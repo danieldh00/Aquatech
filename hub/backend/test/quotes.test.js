@@ -395,7 +395,7 @@ test('digitale offerte: link, openbare pagina, opties, tekenen, vastleggen en e-
     assert.ok(sent[0].html.includes(shared.share.url.replace(/&/g, '&amp;')) && sent[0].text.includes(shared.share.url), 'link in de e-mail');
     assert.strictEqual(sent[0].bcc, undefined, 'zonder voorkeur geen kopie');
     // Mijn profiel: kopie van verstuurde mail naar het eigen adres.
-    assert.strictEqual((await piet.put('/app/api/account/profile', { email: 'piet@aquatech.test', preferences: { mailCopy: true } })).status, 200);
+    assert.strictEqual((await piet.put('/app/api/account/profile', { email: 'piet@aquatech.test', currentPassword: 'Tuin-Plan-2026!', preferences: { mailCopy: true } })).status, 200);
     assert.strictEqual((await piet.post(`/app/api/quotes/${quote.id}/send`, { to: 'jansen@klant.test', url: URL_OK })).status, 200);
     assert.strictEqual(sent[1].bcc, 'piet@aquatech.test');
     sent.splice(1);

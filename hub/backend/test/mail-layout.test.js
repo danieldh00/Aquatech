@@ -187,7 +187,7 @@ test('testmail: naar het eigen adres, met voorbeeldopmaak; geen mailserver of ad
   const noAddress = await admin.post(url, { layout: {}, type: 'verzonden' });
   assert.strictEqual(noAddress.status, 409);
   assert.strictEqual(noAddress.body.error, 'no_email');
-  assert.strictEqual((await admin.put('/app/api/account/profile', { email: 'baas@voorbeeld.nl' })).status, 200);
+  assert.strictEqual((await admin.put('/app/api/account/profile', { email: 'baas@voorbeeld.nl', currentPassword: PW })).status, 200);
   const ok = await admin.post(url, { layout: { footerText: 'Testvoet' }, type: 'verzonden' });
   assert.strictEqual(ok.status, 200, JSON.stringify(ok.body));
   assert.strictEqual(ok.body.to, 'baas@voorbeeld.nl');

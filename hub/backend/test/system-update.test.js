@@ -344,7 +344,7 @@ test('onderhoudsmodus: lezen werkt, schrijven 503, in- en uitloggen en health bl
     assert.strictEqual(health.body.maintenance, true);
     assert.strictEqual(health.body.ok, true);
 
-    const write = await bert.put('/app/api/account/profile', { email: 'bert@example.nl' });
+    const write = await bert.put('/app/api/account/profile', { email: 'bert@example.nl', currentPassword: PW });
     assert.strictEqual(write.status, 503);
     assert.strictEqual(write.body.error, 'maintenance');
     assert.strictEqual(write.headers.get('retry-after'), '60');

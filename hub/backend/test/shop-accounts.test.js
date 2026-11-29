@@ -114,7 +114,7 @@ test('e-mailadres van een ander account is niet te kiezen in het profiel; volgen
   await postForm(base, createClient(base), '/registreren/', { displayName: 'Een', email: 'een@voorbeeld.nl', password: PW, password2: PW, website: '' });
   const other = createClient(base);
   await postForm(base, other, '/registreren/', { displayName: 'Twee', email: 'twee@voorbeeld.nl', password: PW, password2: PW, website: '' });
-  const clash = await other.put('/app/api/account/profile', { email: 'een@voorbeeld.nl' });
+  const clash = await other.put('/app/api/account/profile', { email: 'een@voorbeeld.nl', currentPassword: PW });
   assert.strictEqual(clash.status, 400);
   assert.strictEqual(clash.body.field, 'email');
   const failed = await postForm(base, createClient(base), '/inloggen/', { login: 'nobody', password: 'x', volgende: 'planner' });
@@ -135,7 +135,7 @@ test('profiel: ongewijzigd (gedeeld) e-mailadres blokkeert een andere wijziging 
   await postForm(base, client, '/registreren/', { displayName: 'Deel', email: 'deel@voorbeeld.nl', password: PW, password2: PW, website: '' });
   // Bestaande gegevens (bijv. uit de oude webshop) kunnen hetzelfde adres delen.
   db.prepare("INSERT INTO users (id, tenant_id, username, display_name, role, kind, password_hash, disabled, platform_admin, must_change_password, created_at, email) VALUES ('00000000-0000-4000-8000-0000000000c1', ?, 'dubbel1', 'Dubbel', 'klant', 'account', 'x', 0, 0, 0, '2026-01-01', 'deel@voorbeeld.nl')").run(main);
-  const saved = await client.put('/app/api/account/profile', { email: 'Deel@Voorbeeld.nl ', phone: '0612345678' });
+  const saved = await client.put('/app/api/account/profile', { email: 'Deel@Voorbeeld.nl ', phone: '0612345678', currentPassword: PW });
   assert.strictEqual(saved.status, 200);
   assert.strictEqual(saved.body.user.phone, '0612345678');
 });

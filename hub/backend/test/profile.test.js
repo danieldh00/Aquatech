@@ -54,14 +54,20 @@ test('Mijn profiel: gegevens en voorkeuren wijzigen', async () => {
     assert.deepStrictEqual((await klaas.get('/app/api/me')).body.preferences, { startPage: '', mailCopy: false, newsSeenAt: '', seenRelease: '', seasonReminders: true });
 
     // Ongeldige invoer: niets opgeslagen, met het veld erbij.
-    const bad = await klaas.put('/app/api/account/profile', { email: 'geen-adres' });
+    const bad = await klaas.put('/app/api/account/profile', { email: 'geen-adres', currentPassword: PW });
     assert.strictEqual(bad.status, 400);
     assert.strictEqual(bad.body.field, 'email');
     assert.strictEqual((await klaas.put('/app/api/account/profile', { phone: 'bel me' })).body.field, 'phone');
     assert.strictEqual((await klaas.put('/app/api/account/profile', { displayName: '   ' })).body.field, 'displayName');
     assert.strictEqual((await klaas.put('/app/api/account/profile', { displayName: 'x'.repeat(81) })).status, 400);
 
-    const ok = await klaas.put('/app/api/account/profile', { displayName: '  Klaas   Vaak ', email: 'Klaas@Voorbeeld.TEST', phone: '+31 (0)6 12-34 56 78', preferences: { startPage: 'portaal', onbekend: true } });
+    // BV-03: een ander e-mailadres vraagt het huidige wachtwoord.
+    const noPassword = await klaas.put('/app/api/account/profile', { email: 'kaapen@voorbeeld.test' });
+    assert.strictEqual(noPassword.status, 401);
+    assert.strictEqual(noPassword.body.field, 'currentPassword');
+    assert.strictEqual((await klaas.put('/app/api/account/profile', { email: 'kaapen@voorbeeld.test', currentPassword: 'verkeerd-wachtwoord-1' })).status, 401);
+    assert.strictEqual((await klaas.get('/app/api/account/profile')).body.user.email, '');
+    const ok = await klaas.put('/app/api/account/profile', { currentPassword: PW, displayName: '  Klaas   Vaak ', email: 'Klaas@Voorbeeld.TEST', phone: '+31 (0)6 12-34 56 78', preferences: { startPage: 'portaal', onbekend: true } });
     assert.strictEqual(ok.status, 200, JSON.stringify(ok.body));
     assert.strictEqual(ok.body.user.displayName, 'Klaas Vaak');
     assert.strictEqual(ok.body.user.email, 'klaas@voorbeeld.test');
@@ -75,7 +81,7 @@ test('Mijn profiel: gegevens en voorkeuren wijzigen', async () => {
     assert.strictEqual(me.user.displayName, 'Klaas Vaak');
     assert.strictEqual(me.preferences.startPage, 'portaal');
     // Leegmaken mag.
-    assert.strictEqual((await klaas.put('/app/api/account/profile', { email: '', phone: '' })).body.user.email, '');
+    assert.strictEqual((await klaas.put('/app/api/account/profile', { email: '', phone: '', currentPassword: PW })).body.user.email, '');
 
     // Logboek: welke velden, nooit de waarden.
     const baas = await login(base, 'baas');
@@ -83,7 +89,7 @@ test('Mijn profiel: gegevens en voorkeuren wijzigen', async () => {
     assert.ok(items.length >= 3);
     assert.ok(!JSON.stringify(items).includes('voorbeeld.test') && !JSON.stringify(items).includes('12-34'), 'geen persoonsgegevens in het logboek');
     // De beheerder ziet de contactgegevens in het gebruikersoverzicht.
-    await klaas.put('/app/api/account/profile', { email: 'klaas@voorbeeld.test' });
+    await klaas.put('/app/api/account/profile', { email: 'klaas@voorbeeld.test', currentPassword: PW });
     const users = (await baas.get('/app/api/admin/users')).body;
     const list = users.items || users;
     assert.strictEqual(list.find((user) => user.username === 'klaas').email, 'klaas@voorbeeld.test');
