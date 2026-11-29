@@ -209,7 +209,13 @@ function createCodeConversion(db, { resync = () => {} } = {}) {
     let outcome = null;
     transaction(db, () => { outcome = convert(tenantId, rows); });
     // Open werkorders die nog de oude code dragen houden hun reservering (die zoekt het artikel via het oude nummer).
-    if (outcome.converted) resync(tenantId);
+    if (outcome.converted) {
+      // Een fout hier mag het resultaat niet kwijtmaken: de artikelen zijn al omgezet, de reserveringen herstellen zich bij de volgende werkorderwijziging.
+      try { resync(tenantId); } catch (error) {
+        console.error('Reserveringen opnieuw opbouwen na het omzetten is mislukt:', error.message);
+        outcome.resyncFailed = true;
+      }
+    }
     return outcome;
   }
 

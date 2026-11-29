@@ -1661,9 +1661,11 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
     const rows = prepare(`SELECT id, number, status, data, deleted_at FROM work_orders WHERE tenant_id = ? AND deleted_at IS NULL
       AND status IN (${placeholders(OPEN.length)})`).all(tenantId, ...OPEN);
     const want = codes ? new Set(codes.map(normalizeCode)) : null;
+    // Eén keer alle oude nummers ophalen, niet per materiaalregel.
+    const aliases = want ? currentCodesOf(tenantId) : null;
     let count = 0;
     for (const workOrder of rows) {
-      if (want && ![...needsOf(JSON.parse(workOrder.data).materials).keys()].some((code) => want.has(code) || want.has(currentCodesOf(tenantId, [code]).get(code)))) continue;
+      if (want && ![...needsOf(JSON.parse(workOrder.data).materials).keys()].some((code) => want.has(code) || want.has(aliases.get(code)))) continue;
       syncWorkOrder(tenantId, workOrder.id, workOrder, { nested });
       count++;
     }
