@@ -100,9 +100,10 @@ function pickSubGroup(text, subGroups, mainGroups) {
 /**
  * Maakt de opslag voor het omzetten van bestaande artikelen.
  * @param {object} db De database.
+ * @param {{ resync?: Function }} [hooks] resync(tenantId): werkt de reserveringen van open werkorders bij na het omzetten.
  * @returns {{ proposals: Function, apply: Function }} Het voorstel en het omzetten.
  */
-function createCodeConversion(db) {
+function createCodeConversion(db, { resync = () => {} } = {}) {
   /**
    * Maakt een query klaar.
    * @param {string} sql De query.
@@ -207,6 +208,8 @@ function createCodeConversion(db) {
     // Controle en schrijven in één transactie: een gelijktijdige aanroep of een tussendoor vergeven code geeft een melding per regel, geen databasefout.
     let outcome = null;
     transaction(db, () => { outcome = convert(tenantId, rows); });
+    // Open werkorders die nog de oude code dragen houden hun reservering (die zoekt het artikel via het oude nummer).
+    if (outcome.converted) resync(tenantId);
     return outcome;
   }
 

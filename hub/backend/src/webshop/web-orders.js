@@ -582,6 +582,11 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
     const codes = [...new Set(parts.map((part) => part.baseCode).filter(Boolean))];
     const items = codes.length ? prepare(`SELECT id, code, name, unit FROM stock_items WHERE tenant_id = ? AND is_group = 0 AND archived = 0 AND UPPER(code) IN (${codes.map(() => '?').join(', ')})`).all(tenantId, ...codes) : [];
     const itemOf = new Map(items.map((item) => [String(item.code).toUpperCase(), item]));
+    // Een offerte met de oude code van een omgezet artikel (zie code-conversion.js) wijst naar het artikel met de nieuwe code.
+    const missing = codes.filter((code) => !itemOf.has(code));
+    const renamed = missing.length ? prepare(`SELECT UPPER(a.alias) AS alias, i.id, i.code, i.name, i.unit FROM item_aliases a JOIN stock_items i ON i.tenant_id = a.tenant_id AND i.id = a.item_id
+      WHERE a.tenant_id = ? AND a.kind = 'oud' AND i.is_group = 0 AND i.archived = 0 AND UPPER(a.alias) IN (${missing.map(() => '?').join(', ')})`).all(tenantId, ...missing) : [];
+    for (const row of renamed) itemOf.set(row.alias, row);
     const packagedIds = [...new Set(parts.filter((part) => part.packCode && itemOf.has(part.baseCode)).map((part) => itemOf.get(part.baseCode).id))];
     const packagings = packagedIds.length ? prepare(`SELECT item_id, code, name, factor FROM item_packagings WHERE tenant_id = ? AND active = 1 AND item_id IN (${packagedIds.map(() => '?').join(', ')})`).all(tenantId, ...packagedIds) : [];
     const packagingOf = new Map(packagings.map((row) => [`${row.item_id}|${String(row.code).toUpperCase()}`, row]));

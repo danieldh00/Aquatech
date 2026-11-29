@@ -242,6 +242,22 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
   };
 
   /**
+   * Oude nummers van omgezette artikelen (zie code-conversion.js) met de huidige code van het artikel.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string[]|null} [codes] Alleen deze (genormaliseerde) codes opzoeken; null = alle oude nummers.
+   * @returns {Map<string, string>} Per oud nummer (hoofdletters) de huidige artikelcode (hoofdletters).
+   */
+  const currentCodesOf = (tenantId, codes = null) => {
+    if (codes && !codes.length) return new Map();
+    const rows = codes
+      ? prepare(`SELECT UPPER(a.alias) AS alias, i.code FROM item_aliases a JOIN stock_items i ON i.tenant_id = a.tenant_id AND i.id = a.item_id
+        WHERE a.tenant_id = ? AND a.kind = 'oud' AND UPPER(a.alias) IN (${placeholders(codes.length)})`).all(tenantId, ...codes)
+      : prepare(`SELECT UPPER(a.alias) AS alias, i.code FROM item_aliases a JOIN stock_items i ON i.tenant_id = a.tenant_id AND i.id = a.item_id
+        WHERE a.tenant_id = ? AND a.kind = 'oud'`).all(tenantId);
+    return new Map(rows.map((row) => [row.alias, normalizeCode(row.code)]));
+  };
+
+  /**
    * Reserveringen met de werkorder erbij (nummer, titel, status, datum).
    * @param {string} tenantId Id van de omgeving.
    * @param {string|null} [itemId] Alleen van dit artikel.
@@ -1442,6 +1458,24 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
   const itemsFor = (tenantId, codes) => (codes.length
     ? prepare(`SELECT ${ITEM_COLS} FROM stock_items WHERE tenant_id = ? AND archived = 0 AND is_group = 0 AND code IN (${placeholders(codes.length)})`).all(tenantId, ...codes) : []);
   /**
+   * Zet het benodigde materiaal om naar de huidige artikelcodes: een oud nummer van een omgezet artikel telt mee onder de nieuwe code.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {Map<string, { qty: number, description: string, unit: string }>} need Benodigd per code (needsOf).
+   * @returns {Map<string, { qty: number, description: string, unit: string }>} Benodigd per huidige code.
+   */
+  const currentNeeds = (tenantId, need) => {
+    const current = currentCodesOf(tenantId, [...need.keys()]);
+    if (!current.size) return need;
+    const merged = new Map();
+    for (const [code, entry] of need) {
+      const target = current.get(code) || code;
+      const total = merged.get(target);
+      if (total) total.qty = round3(total.qty + entry.qty);
+      else merged.set(target, { ...entry });
+    }
+    return merged;
+  };
+  /**
    * Netto afgeboekt per artikel voor deze werkorder (afboeking − retour).
    * @param {string} tenantId Id van de omgeving.
    * @param {string} workOrderId Id van de werkorder.
@@ -1478,7 +1512,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
     return inTransaction(() => {
       prepare('DELETE FROM stock_reservations WHERE tenant_id = ? AND work_order_id = ?').run(tenantId, String(workOrderId));
       if (!workOrder || workOrder.deleted_at || !OPEN.includes(workOrder.status)) return 0;
-      const need = needsOf(JSON.parse(workOrder.data).materials);
+      const need = currentNeeds(tenantId, needsOf(JSON.parse(workOrder.data).materials));
       const items = itemsFor(tenantId, [...need.keys()]);
       if (!items.length) return 0;
       const issued = issuedFor(tenantId, workOrder.id);
@@ -1629,7 +1663,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
     const want = codes ? new Set(codes.map(normalizeCode)) : null;
     let count = 0;
     for (const workOrder of rows) {
-      if (want && ![...needsOf(JSON.parse(workOrder.data).materials).keys()].some((code) => want.has(code))) continue;
+      if (want && ![...needsOf(JSON.parse(workOrder.data).materials).keys()].some((code) => want.has(code) || want.has(currentCodesOf(tenantId, [code]).get(code)))) continue;
       syncWorkOrder(tenantId, workOrder.id, workOrder, { nested });
       count++;
     }
@@ -1682,7 +1716,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
   function forWorkOrder(tenantId, workOrderId) {
     const workOrder = findWorkOrder(tenantId, workOrderId);
     if (!workOrder || workOrder.deleted_at) return null;
-    const need = needsOf(JSON.parse(workOrder.data).materials);
+    const need = currentNeeds(tenantId, needsOf(JSON.parse(workOrder.data).materials));
     const issued = issuedFor(tenantId, workOrder.id);
     const issuedIds = [...issued.keys()];
     const items = itemsFor(tenantId, [...need.keys()]);
@@ -1747,6 +1781,8 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
         if (!code || !qty || Math.abs(qty) > MAX_QTY) return { error: 'Ongeldige regel: artikelcode en aantal zijn nodig.', field: 'lines' };
         clean.push({ code, qty });
       }
+      const current = currentCodesOf(tenantId, [...new Set(clean.map((line) => line.code))]);
+      for (const line of clean) line.code = current.get(line.code) || line.code;
       const codes = [...new Set(clean.map((line) => line.code))];
       const items = new Map(itemsFor(tenantId, codes).map((item) => [item.code, item]));
       const unknown = codes.filter((code) => !items.has(code));
@@ -1807,14 +1843,18 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
   function saleInfo(tenantId, codes = null, { withCost = false } = {}) {
     const wanted = codes ? [...new Set(codes.map(normalizeCode))].filter(Boolean) : null;
     if (wanted && !wanted.length) return {};
-    const rows = wanted
-      ? prepare(`SELECT id, code, name, unit, sale_price, cost_price, vat_rate, revenue_group FROM stock_items WHERE tenant_id = ? AND is_group = 0 AND code IN (${placeholders(wanted.length)})`).all(tenantId, ...wanted)
+    // Een oud nummer van een omgezet artikel (documenten die de oude code houden) wijst naar het artikel met de nieuwe code.
+    const old = currentCodesOf(tenantId, wanted);
+    const lookup = wanted ? [...new Set(wanted.map((code) => old.get(code) || code))] : null;
+    const rows = lookup
+      ? prepare(`SELECT id, code, name, unit, sale_price, cost_price, vat_rate, revenue_group FROM stock_items WHERE tenant_id = ? AND is_group = 0 AND code IN (${placeholders(lookup.length)})`).all(tenantId, ...lookup)
       : prepare('SELECT id, code, name, unit, sale_price, cost_price, vat_rate, revenue_group FROM stock_items WHERE tenant_id = ? AND archived = 0 AND is_group = 0').all(tenantId);
     const out = {};
     for (const row of rows) {
-      out[row.code] = { id: row.id, name: row.name, unit: row.unit, salePrice: row.sale_price == null ? null : Number(row.sale_price), vatRate: Number(row.vat_rate), revenueGroup: row.revenue_group };
+      out[row.code] = { id: row.id, code: row.code, name: row.name, unit: row.unit, salePrice: row.sale_price == null ? null : Number(row.sale_price), vatRate: Number(row.vat_rate), revenueGroup: row.revenue_group };
       if (withCost) out[row.code].costPrice = row.cost_price == null ? null : Number(row.cost_price);
     }
+    for (const [alias, code] of old) if (out[code] && !out[alias]) out[alias] = out[code];
     return out;
   }
 
