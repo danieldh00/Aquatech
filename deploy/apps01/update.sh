@@ -19,8 +19,10 @@
 # versie en wordt die versie overgeslagen tot er een nieuwere is of iemand hem in de app
 # opnieuw aanvraagt.
 #
-# Database (PostgreSQL via DATABASE_URL_FILE in compose.yml): vooraf een versleutelde back-up in data/backups; bij
-# terugvallen wordt alleen de image teruggezet (migraties zijn alleen toevoegingen).
+# Database (PostgreSQL via DATABASE_URL_FILE in compose.yml): vooraf een versleutelde app-back-up in data/backups en,
+# met de eigen PostgreSQL (pg-backup.sh aanwezig), ook een verse pg_dump in backups/postgres. Terugvallen zet alleen de
+# image terug; heeft de nieuwe versie al gemigreerd, dan start de vorige niet meer (schema nieuwer dan de code) en
+# is `db-local.sh restore` met die dump van vlak vóór de update het herstel (README, Noodherstel).
 #
 # GHCR krijgt alleen images die de tests en smoketest in release.yml doorstaan.
 set -euo pipefail
@@ -249,6 +251,18 @@ if [[ "$BACKUP_CODE" != 0 ]]; then
   fi
 fi
 
+# Met de eigen PostgreSQL ook een verse pg_dump: de vorige versie start niet meer op een al gemigreerde database, en
+# `db-local.sh restore` zet alleen zo'n dump terug (de app-back-up hierboven niet). Mislukt dat, dan gaat er niets van start.
+if [[ -f pg-backup.sh && ! -L pg-backup.sh ]]; then
+  run_put bezig back-up "PostgreSQL-dump maken."
+  if ! timeout 900 bash ./pg-backup.sh; then
+    date +%s > .backup-failed-at
+    log "PostgreSQL-dump vóór de update mislukt; update naar $NEW_VER gestopt, de huidige versie blijft draaien."
+    run_put mislukt klaar "De PostgreSQL-dump vóór de update mislukte; er is niets bijgewerkt. Controleer schijfruimte en sleutel."
+    exit 1
+  fi
+fi
+
 rm -f .backup-failed-at
 run_put bezig herstarten "Nieuwe versie starten."
 docker compose stop aquatech
@@ -269,7 +283,7 @@ if ! wait_healthy || ! health_version_is "$NEW_VER"; then
     run_put mislukt klaar "Versie $NEW_VER startte niet goed; $CUR_VER draait weer."
   elif logs_tail=$(docker compose logs --tail 80 aquatech 2>/dev/null || true); grep -q 'database nieuwer dan de code' <<<"$logs_tail"; then
     # De vorige versie weigert te starten op een database die de nieuwe versie al heeft gemigreerd (migraties zijn niet altijd terugwaarts compatibel).
-    run_put mislukt klaar "Database nieuwer dan versie $CUR_VER: herstel uit back-up nodig (Beheer > Systeem of db-local.sh restore). Niets is stil beschadigd; de app staat uit."
+    run_put mislukt klaar "Database nieuwer dan versie $CUR_VER: herstel nodig met db-local.sh restore vanaf de Proxmox-host (kies de dump van vlak vóór deze update in backups/postgres). Beheer is niet bereikbaar; de app staat uit en niets is stil beschadigd."
   else
     run_put mislukt klaar "Versie $NEW_VER startte niet goed en de vorige versie start ook niet. Controleer de server."
   fi

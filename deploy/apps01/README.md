@@ -165,6 +165,11 @@ noemt de regel waarmee je bewust opnieuw begint.
 **Nieuwe hoofdversie van PostgreSQL**: niet automatisch (de image staat op `postgres:17`). Dump met `backup`, zet
 `POSTGRES_TAG` in `.env`, verplaats `pgdata/`, start een lege container en `restore` de back-up.
 
+**Mislukte update na een migratie**: `update.sh` maakt vóór het wisselen ook een verse `pg_dump` (`backups/postgres`). Start de
+vorige versie niet meer omdat de database al nieuwer is (melding *database nieuwer dan de code*), dan zet je op de PVE-host de dump van vlak
+vóór de update terug met `db-local.sh restore` (de gegevens van na de dump gaan verloren). De hersteltest meldt een dump ouder dan 36 uur
+als waarschuwing en ouder dan een week als mislukt.
+
 **Noodherstel na verlies van apps01** (de enige kopie buiten de server is de app-back-up op Google Drive; de `pg_dump`-bestanden
 staan op dezelfde VM). Draaiboek, op de PVE-host als root:
 1. Nieuwe VM met Docker zoals bij *Verhuizen naar een VPS* (map `/opt/apps/aquatech` met `compose.yml`, `.env` met `AQUATECH_TAG`;

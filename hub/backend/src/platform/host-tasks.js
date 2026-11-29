@@ -121,6 +121,12 @@ const HOST_TASKS = [
     description: 'Verwijdert de stagingomgeving volledig: de timer en units, de twee stagingcontainers (aquatech-staging en aquatech-staging-postgres), hun netwerk, de lokaal gebouwde stagingimages en de map /opt/apps/aquatech-staging met de stagingdatabase. De testomgeving, de tunnel en de gegevens van de testomgeving worden niet aangeraakt. Daarna kun je in Cloudflare de hostnaam aquatech-staging.den-hollander.com en de bijbehorende Access-toepassing zelf verwijderen.',
     addedAt: '2026-11-25',
   },
+  {
+    id: '017-dump-voor-update-en-leeftijd-bewaken',
+    title: 'PostgreSQL-dump vóór elke update en de leeftijd van de dump bewaken',
+    description: 'Vernieuwt update.sh (zelfde stappen als taak 001, ca. 1 minuut niet beschikbaar) en restore-test.sh. Een update maakt voortaan eerst een verse PostgreSQL-dump (dan werkt db-local.sh restore als de nieuwe versie wel migreert maar niet goed start) en stopt als die dump mislukt. De hersteltest meldt een dump ouder dan 36 uur als waarschuwing en ouder dan een week als mislukt, zodat een stilstaande dagelijkse back-up opvalt.',
+    addedAt: '2026-11-29',
+  },
 ];
 
 const MAX_FILE_BYTES = 64 * 1024;

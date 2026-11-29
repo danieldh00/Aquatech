@@ -293,6 +293,28 @@ test('update.sh: een mislukte back-up vooraf stopt de update vóór het vervange
   assert.strictEqual(manual.tag, '1.14.2', manual.output);
 });
 
+test('update.sh: met de eigen PostgreSQL draait pg-backup.sh vóór het wisselen en een mislukte dump stopt de update (TE-04)', { skip: !bashAvailable }, () => {
+  const setup = install();
+  /**
+   * Een nep-pg-backup.sh dat zijn aanroep logt.
+   * @param {number} exitCode Exitcode van het script.
+   * @returns {string} De scriptinhoud.
+   */
+  const dumpScript = (exitCode) => `#!/usr/bin/env bash\necho dump >> "${setup.state}/dump.log"\nexit ${exitCode}\n`;
+  fs.writeFileSync(path.join(setup.appDir, 'pg-backup.sh'), dumpScript(0), { mode: 0o755 });
+  const ok = setup.run({ FAKE_LATEST: '1.14.2' });
+  assert.strictEqual(ok.status, 0, ok.output);
+  assert.strictEqual(ok.tag, '1.14.2');
+  assert.strictEqual(fs.readFileSync(path.join(setup.state, 'dump.log'), 'utf8').trim(), 'dump');
+  const failing = install();
+  fs.writeFileSync(path.join(failing.appDir, 'pg-backup.sh'), `#!/usr/bin/env bash\nexit 1\n`, { mode: 0o755 });
+  const out = failing.run({ FAKE_LATEST: '1.14.2' });
+  assert.strictEqual(out.status, 1, out.output);
+  assert.strictEqual(out.tag, '1.14.1', 'versie blijft ongewijzigd');
+  assert.ok(!/compose stop/.test(fs.readFileSync(path.join(failing.state, 'calls.log'), 'utf8')), 'container niet gestopt');
+  assert.strictEqual(readStatus(failing.statusDir, 'run.json').state, 'mislukt');
+});
+
 test('update.sh: een oude versie die backup.js create niet kent (exitcode 2) mag door met een waarschuwing', { skip: !bashAvailable }, () => {
   const setup = install();
   const out = setup.run({ FAKE_LATEST: '1.14.2', FAKE_BACKUP_EXIT: '2' });

@@ -395,6 +395,7 @@ HOST_TASK_IDS=(
   014-staging-alias-botsing-herstellen
   015-staging-opnieuw-proberen
   016-staging-verwijderen
+  017-dump-voor-update-en-leeftijd-bewaken
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Functienaam van een taak (streepjes worden underscores).
@@ -514,6 +515,12 @@ hosttask_011_image_handtekening_controleren() {
   rm -rf "$dir"
   "$bin" version >/dev/null 2>&1 || { echo "FOUT: cosign start niet na de installatie." >&2; return 1; }
   echo "cosign $COSIGN_VERSION geïnstalleerd; update.sh controleert voortaan de handtekening van een nieuw image (IMAGE_SIGNATURE in .env: auto, required of off)."
+}
+
+# Taak 017: update.sh (maakt vóór elke update een PostgreSQL-dump) en restore-test.sh (bewaakt de leeftijd van de dump) vernieuwen. Veilig herhaalbaar.
+hosttask_017_dump_voor_update_en_leeftijd_bewaken() {
+  hosttask_001_app_update_opnieuw_inrichten || return 1
+  hosttask_002_hersteltest_back_up_inrichten
 }
 
 # Taak 002: de wekelijkse hersteltest van de back-up inrichten (restore-test.sh + timer + path-unit). Veilig herhaalbaar.
