@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.50.2
+
+- `invoices.depositDeducted` controleert of een eerdere niet-gecrediteerde factuur van de offerte al een aftrekregel (`deposit: true`) heeft; `createDraftFromWorkOrder` geeft dan geen aanbetalingen mee en waarschuwt (FU-25).
+
+## 1.50.1
+
+- `sw.js` bewaart bij een afgewezen wachtrij-item de status; `offline.js` toont `item.error` of `AquatechCommon.statusMessage(status)`. De test op `HTTP ${status}` loopt nu ook over `sw.js` (FU-42).
+
 ## 1.50.0
 
 - `migrateInTransaction` logt `[migratie] mislukt` bij een fout, zodat `update.sh` (`migration_running`) niet meer op een gestrande migratie wacht (vervolg op TE-05).

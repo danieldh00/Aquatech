@@ -13,6 +13,22 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.50.2',
+      date: '2026-11-30',
+      title: 'Een tweede factuur uit dezelfde werkorder trekt de aanbetaling niet nog een keer af',
+      items: [
+        { text: 'Maak je een tweede factuur uit dezelfde werkorder, dan wordt de aanbetaling niet opnieuw afgetrokken en staat er een waarschuwing. [facturen]' },
+      ],
+    },
+    {
+      version: '1.50.1',
+      date: '2026-11-30',
+      title: 'De offline wachtrij toont een leesbare foutmelding',
+      items: [
+        { text: 'Een offline verstuurde wijziging die de server weigert, toont een melding in gewone taal in plaats van "HTTP 500". [offline]' },
+      ],
+    },
+    {
       version: '1.50.0',
       date: '2026-11-30',
       title: 'Update wacht niet onnodig op een migratie die al is mislukt',
