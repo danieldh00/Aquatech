@@ -173,6 +173,20 @@ test('voorraad: retour van een verbruiksregel krijgt de prijs van díe regel', a
   }
 });
 
+test('voorraad: een artikel uit het archief halen herstelt de reservering van open werkorders (FU-04)', async () => {
+  const { server, as } = await setup();
+  try {
+    const kees = await as('kees');
+    await workOrder(kees, [['PE-25', 50]]);
+    const item = (await kees.post('/app/api/stock/items', { code: 'PE-25', name: 'PE-buis', unit: 'm', onHand: 80 })).body;
+    assert.strictEqual(item.reserved, 50);
+    assert.strictEqual((await kees.put(`/app/api/stock/items/${item.id}`, { archived: true })).status, 200);
+    assert.strictEqual((await kees.put(`/app/api/stock/items/${item.id}`, { archived: false })).body.reserved, 50);
+  } finally {
+    server.close();
+  }
+});
+
 test('voorraad: verbruik boeken is idempotent per verbruiksregel; met verbruik vervalt de rest bij Gereed', async () => {
   const { db, server, as, main } = await setup();
   try {

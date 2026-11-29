@@ -587,6 +587,8 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
       // Een andere inkoopprijs komt als nieuwe regel in de historie (de oude blijft staan).
       costs.noteFormPrice(tenantId, existing.id, existing.cost_price, merged.costPrice, user);
       if (archived && !existing.archived) prepare('DELETE FROM stock_reservations WHERE tenant_id = ? AND item_id = ?').run(tenantId, existing.id);
+      // Archiveren wiste de reserveringen van open werkorders; uit het archief halen herstelt ze (FU-04).
+      if (!archived && existing.archived && !isGroup) resyncOpen(tenantId, [existing.code], { nested: true });
       let subItemsToShop = false;
       if (isGroup) subItemsToShop = followGroup(tenantId, existing, merged, archived);
       return { item: get(tenantId, existing.id), toShop: toShop || subItemsToShop };
