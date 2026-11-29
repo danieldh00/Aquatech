@@ -227,7 +227,7 @@ function createShopSync({ db, shop, stock, settingsFor, fetchImpl, log = console
       });
     if (full) shop.replaceProducts(tenantId, products, new Date().toISOString());
     const match = matcher(products, shopConfig.mapping);
-    const mirrorOn = shopConfig.mirror !== false;
+    const mirrorOn = shopConfig.mirror === true;
     /**
      * De verkoopprijs (excl. btw) van een webshopproduct.
      * @param {object} product Het webshopproduct.

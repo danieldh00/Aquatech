@@ -57,7 +57,7 @@
     form.consumerSecret.value = '';
     form.push.checked = Boolean(source.push);
     form.pushStock.checked = source.pushStock !== false;
-    form.mirror.checked = source.mirror !== false;
+    form.mirror.checked = source.mirror === true;
     form.syncSchedule.value = source.syncSchedule || 'night';
     /** Toont de sleutelvelden en het pushblok alleen bij de REST-koppeling. */
     const toggleRestFields = () => { $('#w-keys').style.display = form.mode.value === 'rest' ? '' : 'none'; $('#w-push-box').style.display = form.mode.value === 'rest' ? '' : 'none'; form.pushStock.disabled = !form.push.checked; };

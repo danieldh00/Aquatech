@@ -161,18 +161,24 @@ test('webshop: een artikel in de modus factor neemt de prijs nooit over uit de w
   assert.strictEqual(stock.get(tid, fixedItem.id).salePrice, 2, 'een vast artikel volgt de webshop zoals altijd');
 });
 
+test('webshop: spiegelen staat standaard uit (FU-15)', () => {
+  assert.strictEqual(sanitizeShop({ url: 'http://shop.test', mode: 'rest' }).mirror, false);
+  assert.strictEqual(sanitizeShop({ url: 'http://shop.test', mode: 'rest', mirror: true }).mirror, true);
+});
+
 test('webshop: alles uit de webshop wordt voorraad, rest gearchiveerd en weer teruggezet', async () => {
   const products = new Map([product(21, 'PE-25', '2.42', 4), product(22, '', '10.00', null)]);
-  const { tid, stock, sync } = setup(products, { url: 'http://shop.test', mode: 'rest', push: false, pricesIncludeTax: true, vatRate: 21 });
+  const { tid, stock, sync } = setup(products, { url: 'http://shop.test', mode: 'rest', push: false, mirror: true, pricesIncludeTax: true, vatRate: 21 });
   const user = { id: null, display_name: 'Test' };
   const oud = stock.create(tid, user, { code: 'OUD-1', name: 'Oud artikel' }).item;
 
   const first = await sync.run(tid);
   assert.strictEqual(first.created, 2);
-  assert.strictEqual(first.archived, 1);
-  assert.strictEqual(stock.get(tid, oud.id).archived, true);
+  // FU-15: een artikel dat in de Hub is aangemaakt hing nooit aan een webshopproduct en blijft staan.
+  assert.strictEqual(first.archived, 0);
+  assert.strictEqual(stock.get(tid, oud.id).archived, false);
   const codes = stock.list(tid).map((item) => item.code).sort();
-  assert.deepStrictEqual(codes, ['PE-25', 'WC-22']);
+  assert.deepStrictEqual(codes, ['OUD-1', 'PE-25', 'WC-22']);
 
   // Tweede ronde: niets nieuw, product zonder sku blijft op dezelfde regel.
   const second = await sync.run(tid);
@@ -185,13 +191,13 @@ test('webshop: alles uit de webshop wordt voorraad, rest gearchiveerd en weer te
   assert.strictEqual((await sync.run(tid)).archived, 1);
   products.set('21', gone);
   assert.strictEqual((await sync.run(tid)).restored, 1);
-  assert.deepStrictEqual(stock.list(tid).map((item) => item.code).sort(), ['PE-25', 'WC-22']);
+  assert.deepStrictEqual(stock.list(tid).map((item) => item.code).sort(), ['OUD-1', 'PE-25', 'WC-22']);
 });
 
 test('webshop: nieuwe artikelen krijgen normale prijs en btw van de koppeling; product zonder voorraadbeheer blijft zo', async () => {
   const products = new Map([product(31, 'ACT-1', '12.10', null)]);
   products.get('31').sale_price = '9.99';
-  const { tid, stock, sync, fake } = setup(products, { url: 'http://shop.test', mode: 'rest', push: true, pricesIncludeTax: true, vatRate: 9 });
+  const { tid, stock, sync, fake } = setup(products, { url: 'http://shop.test', mode: 'rest', push: true, mirror: true, pricesIncludeTax: true, vatRate: 9 });
   const first = await sync.run(tid);
   assert.strictEqual(first.created, 1);
   assert.strictEqual(first.skippedProducts, 0);

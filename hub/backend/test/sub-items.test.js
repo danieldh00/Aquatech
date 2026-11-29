@@ -293,7 +293,7 @@ test('subartikelen en WooCommerce: variabel product wordt artikelgroep, prijs en
   const products = new Map([['70', { id: 70, type: 'variable', sku: 'KOPPELING', name: 'Koppeling', status: 'publish', regular_price: '', meta_data: [],
     attributes: [{ id: 1, name: 'Maat', options: ['20 mm', '25 mm'], variation: true, visible: true, position: 0 }, { id: 2, name: 'Merk', options: ['Aquatech'], variation: false, visible: true, position: 1 }] }]]);
   const variations = new Map([['70', [variation(71, 'KOP-20', '20 mm', '2.42', 10), variation(72, 'KOP-25', '25 mm', '3.63', 4)]]]);
-  const { tenantId, stock, sync, shop, calls } = setupShop(products, variations, { url: 'http://shop.test', mode: 'rest', push: true, pricesIncludeTax: true, vatRate: 21 });
+  const { tenantId, stock, sync, shop, calls } = setupShop(products, variations, { url: 'http://shop.test', mode: 'rest', push: true, mirror: true, pricesIncludeTax: true, vatRate: 21 });
 
   // Webshop → Aquatech: artikelgroep met het kenmerk Maat, subartikelen met prijs en stand.
   const first = await sync.run(tenantId);
@@ -395,7 +395,7 @@ test('subartikelen en WooCommerce: een eerder als gewoon artikel overgenomen var
       attributes: [{ id: 1, name: 'Maat', options: ['20 mm'], variation: true, visible: true, position: 0 }] }],
   ]);
   const variations = new Map([['70', [variation(71, 'KOP-20', '20 mm', '2.42', 10)]], ['80', [variation(81, 'KNIE-20', '20 mm', '1.21', 5)]]]);
-  const { tenantId, stock, sync } = setupShop(products, variations, { url: 'http://shop.test', mode: 'rest', push: true, pricesIncludeTax: true, vatRate: 21 });
+  const { tenantId, stock, sync } = setupShop(products, variations, { url: 'http://shop.test', mode: 'rest', push: true, mirror: true, pricesIncludeTax: true, vatRate: 21 });
   const empty = stock.create(tenantId, USER, { code: 'KOPPELING', name: 'Koppeling' }).item;
   const used = stock.create(tenantId, USER, { code: 'KNIE', name: 'Knie', onHand: 3 }).item;
 
@@ -472,7 +472,7 @@ test('samenvoegen en WooCommerce: oude producten krijgen een lege sku en gaan op
     ['12', { id: 12, type: 'simple', sku: 'BUS-40', name: 'Steunbus 40 mm', status: 'publish', regular_price: '1.21', meta_data: [], attributes: [] }],
   ]);
   const variations = new Map();
-  const { tenantId, stock, sync, calls } = setupShop(products, variations, { url: 'http://shop.test', mode: 'rest', push: true, pricesIncludeTax: true, vatRate: 21 });
+  const { tenantId, stock, sync, calls } = setupShop(products, variations, { url: 'http://shop.test', mode: 'rest', push: true, mirror: true, pricesIncludeTax: true, vatRate: 21 });
   assert.strictEqual(sync.canPublish(tenantId), true);
   const first = stock.create(tenantId, USER, { code: 'BUS-32', name: 'Steunbus 32 mm', salePrice: 1, onHand: 3 }).item;
   const second = stock.create(tenantId, USER, { code: 'BUS-40', name: 'Steunbus 40 mm', salePrice: 1, onHand: 2 }).item;
@@ -502,7 +502,7 @@ test('samenvoegen en WooCommerce: lukt de artikelgroep niet, dan komen de sku\'s
   const products = new Map([
     ['21', { id: 21, type: 'simple', sku: 'KAP-1', name: 'Kap 1', status: 'publish', regular_price: '1.21', meta_data: [], attributes: [] }],
   ]);
-  const { tenantId, stock, sync } = setupShop(products, new Map(), { url: 'http://shop.test', mode: 'rest', push: true, pricesIncludeTax: true, vatRate: 21 });
+  const { tenantId, stock, sync } = setupShop(products, new Map(), { url: 'http://shop.test', mode: 'rest', push: true, mirror: true, pricesIncludeTax: true, vatRate: 21 });
   // Een artikelgroep dat niet naar de webshop mag (shop_sync uit) laat publishNow een fout geven.
   const articleGroup = stock.create(tenantId, USER, { code: 'KAP', name: 'Kap' }).item;
   stock.update(tenantId, articleGroup.id, { shopSync: false });
