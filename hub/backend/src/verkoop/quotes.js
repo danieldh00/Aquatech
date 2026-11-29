@@ -1455,6 +1455,9 @@ function registerQuoteRoutes(app, ctx) {
 
   app.delete('/api/quotes/:id', requireQuotes, (req, res) => {
     if (quotes.isConverted(req.user.tenant_id, req.params.id)) return res.status(409).json({ error: 'converted', message: 'Deze offerte is omgezet naar een bestelling en kan niet worden verwijderd. Wissen (AVG) kan via Beheer, met bevestiging.' });
+    // Een offerte met een werkorder of aanbetalingsfactuur blijft staan: de eindfactuur en het klantportaal hebben hem nog nodig (FU-09).
+    const followUps = ctx.followUpsOf ? ctx.followUpsOf(req.user.tenant_id, req.params.id) : { workOrder: false, deposit: false };
+    if (followUps.workOrder || followUps.deposit) return res.status(409).json({ error: 'has_follow_up', message: `Aan deze offerte hangt al ${followUps.workOrder && followUps.deposit ? 'een werkorder en een aanbetalingsfactuur' : followUps.workOrder ? 'een werkorder' : 'een aanbetalingsfactuur'}; verwijder of crediteer die eerst.` });
     if (acceptedGuard(req, res, req.user.tenant_id)) return;
     if (!quotes.remove(req.user, req.params.id)) return notFound(res);
     audit(req, 'offerte_verwijderd', { quoteId: req.params.id });

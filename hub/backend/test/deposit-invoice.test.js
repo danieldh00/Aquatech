@@ -119,6 +119,14 @@ test('akkoord zet een definitieve aanbetalingsfactuur klaar, met de mail en beta
     assert.strictEqual((await baas.post(`/app/api/quotes/${quote.id}/deposit-invoice`, {})).status, 409);
     const invoices = (await baas.get('/app/api/invoices')).body.items;
     assert.strictEqual(invoices.filter((invoice) => invoice.quoteId === quote.id).length, 1);
+    // FU-09: een offerte met werkorder en aanbetalingsfactuur is niet te verwijderen.
+    const refused = await baas.del(`/app/api/quotes/${quote.id}`);
+    assert.deepStrictEqual([refused.status, refused.body.error], [409, 'has_follow_up']);
+    // FU-06: zolang er alleen een aanbetaling is, blijft de opbrengst de offerte (geen negatieve marge).
+    const workOrderId = (await baas.get('/app/api/workorders')).body.items[0].id;
+    const costing = (await baas.get(`/app/api/workorders/${workOrderId}/costing`)).body;
+    assert.strictEqual(costing.invoiced.count, 0);
+    assert.strictEqual(costing.revenueSource, 'offerte');
     // FU-07 en FU-10: zonder werkorder houdt de aanbetalingsfactuur het omzetten naar een bestelling en de terugstap tegen.
     for (const workOrder of (await baas.get('/app/api/workorders')).body.items) assert.strictEqual((await baas.del(`/app/api/workorders/${workOrder.id}`)).status, 200);
     const converted = await baas.post(`/app/api/quotes/${quote.id}/convert`);
