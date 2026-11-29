@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.48.3
+
+- FU-27: `createRateLimiter` kent de optie `refund`; geslaagde logins en de eerste stap van twee stappen tellen niet mee voor de grens per adres; commentaar bijgewerkt. Test `rate-limit-refund.test.js`.
+- TE-17: het uurlijkse onderhoud vangt een fout per omgeving af en logt de omgeving.
+- BV-18: `itemDocuments.add` bewaart een nieuwe PDF met `public = 0`; tests aangepast.
+
 ## 1.48.2
 
 - FU-02: unieke id's (`mgr-table` voor Merken, `rs-list` voor Terugzetten); test `html-ids.test.js` faalt bij een dubbele id in een pagina.

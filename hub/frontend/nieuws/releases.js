@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.48.3',
+      date: '2026-11-29',
+      title: 'Inloggen telt alleen mislukte pogingen, nieuwe PDF\'s standaard niet openbaar',
+      items: [
+        { text: 'Collega\'s achter dezelfde internetaansluiting sluiten elkaar niet meer buiten bij het inloggen: alleen mislukte pogingen tellen mee.', for: ['beheer'] },
+        { text: 'Een nieuw toegevoegde PDF bij een artikel staat niet meer meteen als download op de productpagina; zet hem bewust aan met "Downloaden".', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.48.2',
       date: '2026-11-29',
       title: 'Merken, Terugzetten uit back-up en teksten van subartikelen hersteld',
