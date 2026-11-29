@@ -67,7 +67,7 @@ const marks = (count) => Array.from({ length: count }, () => '?').join(',');
  * Maakt de opslag voor facturen.
  * @param {object} db De database.
  * @param {{ stock?: object, debtors?: object }} [stores] Voorraad (afboeken bij een losse verkoop) en debiteuren (koppelen bij definitief).
- * @returns {object} list, get, create, update, finalize, onFinalized, setPaid, credit, remove, exportList, markExported, nextNumber, workOrder, quote, depositsOf, outstanding, unsentDeposits, byShopOrders en markSent.
+ * @returns {object} list, get, create, update, finalize, onFinalized, setPaid, credit, remove, exportList, markExported, nextNumber, workOrder, quote, depositsOf, outstanding, outstandingMany, unsentDeposits, byShopOrders en markSent.
  */
 function createInvoiceStore(db, { stock = null, debtors = null } = {}) {
   /**
@@ -332,6 +332,21 @@ function createInvoiceStore(db, { stock = null, debtors = null } = {}) {
    */
   function outstanding(tenantId, invoice) {
     return Math.max(0, Core.round2(Number(invoice.total) - creditedSoFar(tenantId, invoice.id).total));
+  }
+
+  /**
+   * Het restbedrag van meerdere facturen met één query.
+   * @param {string} tenantId Id van de tenant.
+   * @param {{ id: string, total: number }[]} list De facturen.
+   * @returns {Map<string, number>} Per factuur-id het nog te betalen bedrag.
+   */
+  function outstandingMany(tenantId, list) {
+    const out = new Map(list.map((invoice) => [invoice.id, Number(invoice.total)]));
+    if (!list.length) return out;
+    const rows = prepare("SELECT credit_of, SUM(total) AS credited FROM invoices WHERE tenant_id = ? AND kind = 'credit' AND status <> 'concept' AND credit_of = ANY(?::text[]) GROUP BY credit_of")
+      .all(tenantId, list.map((invoice) => invoice.id));
+    for (const row of rows) out.set(String(row.credit_of), Math.max(0, Core.round2(out.get(String(row.credit_of)) + Number(row.credited))));
+    return out;
   }
 
   /**
@@ -620,7 +635,7 @@ function createInvoiceStore(db, { stock = null, debtors = null } = {}) {
     return { total, items };
   }
 
-  return { list, listAsync, countList, get, create, update, finalize, onFinalized, setPaid, credit, remove, exportList, markExported, nextNumber, workOrder, quote, depositsOf, outstanding, unsentDeposits, byShopOrders, markSent };
+  return { list, listAsync, countList, get, create, update, finalize, onFinalized, setPaid, credit, remove, exportList, markExported, nextNumber, workOrder, quote, depositsOf, outstanding, outstandingMany, unsentDeposits, byShopOrders, markSent };
 }
 
 /**
