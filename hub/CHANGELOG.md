@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.48.7
+
+- FU-14: `DELETE /api/workorders/:id` weigert (403 zonder recht planning) of vraagt `confirm` met het werkordernummer (409 `confirm_required`) als er uren, materiaal, een factuur of de status Gereed is.
+
 ## 1.48.6
 
 - Beveiliging (BV-03): `PUT /api/account/profile` met een gewijzigd e-mailadres eist `currentPassword`, met inlogachtige begrenzing van mislukte pogingen.

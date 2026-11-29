@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.48.7',
+      date: '2026-11-29',
+      title: 'Werkorder met uren, materiaal of factuur verwijderen vraagt bevestiging',
+      items: [
+        { text: 'Een werkorder met uren, materiaal, factuur of de status Gereed verwijder je alleen nog als planner of beheerder, door het werkordernummer te typen. [planning]' },
+      ],
+    },
+    {
       version: '1.48.6',
       date: '2026-11-29',
       title: 'E-mailadres wijzigen vraagt het huidige wachtwoord',
