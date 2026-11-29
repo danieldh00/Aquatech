@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.48.0',
+      date: '2026-11-29',
+      title: 'Omgezette artikelcodes blijven werken in lopende werkorders en offertes',
+      items: [
+        { text: 'Na het omzetten naar sprekende codes blijven open werkorders en offertes met de oude code gewoon werken: reserveren, afboeken, factureren en nacalculatie vinden het artikel via het oude nummer.', for: ['voorraad', 'werkorders'] },
+      ],
+    },
+    {
       version: '1.47.9',
       date: '2026-11-29',
       title: 'Volledig terugzetten van een back-up werkt ook met voorraadmeldingen en webshopstatistiek',

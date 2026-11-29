@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.48.0
+
+Audit 1.47.8 FU-01: `stock.currentCodesOf` (oude nummers uit `item_aliases`) wordt gebruikt door `syncWorkOrder`/`forWorkOrder`/`resyncOpen`, handmatig afboeken (`issue`), `saleInfo` (ook onder het oude nummer, met `code` = huidige code; geeft prijzen, nacalculatie, offertemarge en planner-assortiment) en `resolveQuoteLines` (Omzetten naar bestelling). `InvoiceCore.fromWorkOrder` vergelijkt offerteregels en verbruik op de huidige code (geen dubbele regel meer). Na het omzetten werkt `resyncOpen` de reserveringen van open werkorders bij. Tests: `code-conversion-references.test.js`.
+
 ## 1.47.9
 
 Audit 1.47.8 DB-01: migratie 106 maakt alle niet-uitstelbare foreign keys (`item_text_drafts`, `stock_alerts`, `shop_search_misses`, `shop_funnel_days`) uitstelbaar, zodat `SET CONSTRAINTS ALL DEFERRED` bij het terugzetten werkt. Test: geen niet-uitstelbare foreign key in het schema en terugzetten met rijen in die tabellen.
