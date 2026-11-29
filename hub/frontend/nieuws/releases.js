@@ -13,6 +13,18 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.48.2',
+      date: '2026-11-29',
+      title: 'Merken, Terugzetten uit back-up en teksten van subartikelen hersteld',
+      items: [
+        { text: 'De lijst met merken in Merken & soorten toont weer de merken en is te wijzigen.', for: ['voorraad'] },
+        { text: 'Zoeken in een back-up (Terugzetten uit back-up) toont de gevonden records weer in het herstelscherm.', for: ['beheer'] },
+        { text: 'Artikelgroepen tonen weer "subartikelen" in plaats van een verkeerd woord.', for: ['voorraad'] },
+        { text: 'De knop voor ontbrekende webshopartikelen zet een subartikel op concept niet meer terug in de webshop.', for: ['voorraad'] },
+        { text: 'Een aanbetaling van een rond bedrag (bijv. € 100,00) geeft een aanbetalingsfactuur met precies dat bedrag, geen cent minder.', for: ['offertes'] },
+      ],
+    },
+    {
       version: '1.48.1',
       date: '2026-11-29',
       title: 'Kleine fixes uit de audit',
