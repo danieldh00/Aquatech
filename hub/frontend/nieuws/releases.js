@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.50.0',
+      date: '2026-11-30',
+      title: 'Update wacht niet onnodig op een migratie die al is mislukt',
+      items: [
+        { text: 'Mislukt een databasemigratie tijdens een update, dan draait de update meteen terug in plaats van tot 30 minuten te wachten. [updates]' },
+      ],
+    },
+    {
       version: '1.49.9',
       date: '2026-11-30',
       title: 'Lijsten met paginering van de server krijgen geen tweede paginabalk meer',

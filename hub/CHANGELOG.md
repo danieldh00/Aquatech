@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.50.0
+
+- `migrateInTransaction` logt `[migratie] mislukt` bij een fout, zodat `update.sh` (`migration_running`) niet meer op een gestrande migratie wacht (vervolg op TE-05).
+
 ## 1.49.9
 
 - `data-no-pager` op de tabellen die al per portie van de server laden (`h-table`, `a-table`, `ai-requests`, `log-table`, `k-table`, `wo-table`, `ct-lines`), zodat de automatische paginering en sortering geen portie halveert (FU-11).
