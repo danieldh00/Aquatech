@@ -600,8 +600,8 @@ function createInvoiceStore(db, { stock = null, debtors = null } = {}) {
    * @returns {object|null} id, number, status, customerId en data, of null.
    */
   function quote(tenantId, id) {
-    const row = prepare("SELECT id, number, status, customer_id, owner_id, data FROM quotes WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL").get(tenantId, String(id));
-    return row ? { id: row.id, number: row.number, status: row.status, customerId: row.customer_id || null, ownerId: row.owner_id || null, data: JSON.parse(row.data) } : null;
+    const row = prepare("SELECT id, number, status, customer_id, owner_id, order_id, data FROM quotes WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL").get(tenantId, String(id));
+    return row ? { id: row.id, number: row.number, status: row.status, orderId: row.order_id || null, customerId: row.customer_id || null, ownerId: row.owner_id || null, data: JSON.parse(row.data) } : null;
   }
 
   /**

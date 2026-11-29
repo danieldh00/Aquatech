@@ -128,6 +128,12 @@ test('één route per offerte: met een werkorder geen bestelling en geen terug n
     // Werkorder weg: omzetten kan, en er komt geen werkorder bij.
     assert.strictEqual((await baas.del(`/app/api/workorders/${workOrder.id}`)).status, 200);
     assert.strictEqual((await baas.post(`/app/api/quotes/${quote.id}/convert`)).status, 201);
+    // Ook met de hand: geen werkorder en geen aanbetalingsfactuur naast de bestelling (andere organisatie 404, installateur zonder recht facturen 403).
+    const manual = await baas.post('/app/api/workorders', { quoteId: quote.id });
+    assert.deepStrictEqual([manual.status, manual.body.error], [409, 'has_order']);
+    assert.strictEqual((await baas.post(`/app/api/quotes/${quote.id}/deposit-invoice`, {})).body.error, 'has_order');
+    assert.strictEqual((await vreemd.post('/app/api/workorders', { quoteId: quote.id })).status, 404);
+    assert.strictEqual((await (await as('kees')).post(`/app/api/quotes/${quote.id}/deposit-invoice`, {})).status, 403);
     // Een omgezette offerte ligt vast; ook een tweede akkoord maakt geen werkorder (de guard in createForAcceptedQuote dekt een gelijktijdig akkoord).
     await baas.put(`/app/api/quotes/${quote.id}`, { status: 'akkoord' });
     assert.strictEqual((await baas.get('/app/api/workorders')).body.items.length, 0, 'omgezette offerte krijgt geen werkorder');
