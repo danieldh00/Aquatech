@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.49.0',
+      date: '2026-11-29',
+      title: 'PostgreSQL-dump vóór elke update en dump-leeftijd bewaken',
+      items: [
+        { text: 'Vóór elke update maakt de server nu ook een verse database-dump, zodat terugzetten na een mislukte update met één commando kan. De hersteltest meldt voortaan een te oude dagelijkse back-up. [beheer]' },
+      ],
+    },
+    {
       version: '1.48.9',
       date: '2026-11-29',
       title: 'Akkoord door een medewerker ligt vast',

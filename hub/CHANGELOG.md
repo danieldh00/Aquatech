@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.49.0
+
+- update.sh draait pg-backup.sh vóór het wisselen (alleen met de eigen PostgreSQL) en stopt de update als dat mislukt; de melding bij "database nieuwer dan de code" verwijst naar `db-local.sh restore` (TE-04).
+- restore-test.sh: dump ouder dan 36 uur = waarschuwing, ouder dan 7 dagen = mislukt (TE-03). Servertaak 017.
+
 ## 1.48.9
 
 - Offerte op Akkoord zetten door een medewerker schrijft een `acceptance` met `via: 'medewerker'` en `responded_at`; het document toont "Vastgelegd door een medewerker" (nl/en).
