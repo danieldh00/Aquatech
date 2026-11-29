@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.47.9',
+      date: '2026-11-29',
+      title: 'Volledig terugzetten van een back-up werkt ook met voorraadmeldingen en webshopstatistiek',
+      items: [
+        { text: 'Een app-back-up (ook de kopie in Google Drive) is nu altijd volledig terug te zetten, ook als er AI-tekstconcepten, voorraadmeldingen of webshopstatistiek in staan.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.47.8',
       date: '2026-11-28',
       title: 'Sorteren in de artikellijst',

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.47.9
+
+Audit 1.47.8 DB-01: migratie 106 maakt alle niet-uitstelbare foreign keys (`item_text_drafts`, `stock_alerts`, `shop_search_misses`, `shop_funnel_days`) uitstelbaar, zodat `SET CONSTRAINTS ALL DEFERRED` bij het terugzetten werkt. Test: geen niet-uitstelbare foreign key in het schema en terugzetten met rijen in die tabellen.
+
 ## 1.47.8
 
 De artikellijst (`data-no-pager`, eigen paginering) sorteert in `artikelen.js` (`STOCK_COLUMNS`, `sortItems`) vóór het pagineren, met `AquatechPager.sortOrder` (getallen op waarde, tekst in Nederlandse volgorde, leeg laatst) en de bewaarde keuze via `storedSort`/`storeSort` uit `shared/pager.js`. Artikelgroepen worden onderling gesorteerd en houden hun subartikelen eronder (ook onderling op dezelfde kolom); de standaardvolgorde blijft de bestaande. `storedSort` en `storeSort` zijn nieuw geëxporteerd.
