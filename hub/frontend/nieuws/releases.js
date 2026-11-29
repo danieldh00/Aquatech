@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.48.1',
+      date: '2026-11-29',
+      title: 'Kleine fixes uit de audit',
+      items: [
+        { text: 'Het formulier "Vaak samen besteld" in de webshop werkt weer.' },
+      ],
+    },
+    {
       version: '1.48.0',
       date: '2026-11-29',
       title: 'Omgezette artikelcodes blijven werken in lopende werkorders en offertes',

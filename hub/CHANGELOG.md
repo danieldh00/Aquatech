@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.48.1
+
+- Webshop: POST `/winkelwagen/samen` staat in `ORDER_POSTS` (FU-36).
+- Meldingen: `customer_id` wordt meegelezen (FU-30).
+- Facturen: `creditLineKey` rekent btw numeriek (TE-20).
+- Inkoop: openstaand aantal telt nooit negatief (FU-40).
+
 ## 1.48.0
 
 Audit 1.47.8 FU-01: `stock.currentCodesOf` (oude nummers uit `item_aliases`) wordt gebruikt door `syncWorkOrder`/`forWorkOrder`/`resyncOpen`, handmatig afboeken (`issue`), `saleInfo` (ook onder het oude nummer, met `code` = huidige code; geeft prijzen, nacalculatie, offertemarge en planner-assortiment) en `resolveQuoteLines` (Omzetten naar bestelling). `InvoiceCore.fromWorkOrder` vergelijkt offerteregels en verbruik op de huidige code (geen dubbele regel meer). Na het omzetten werkt `resyncOpen` de reserveringen van open werkorders bij. Tests: `code-conversion-references.test.js`.
