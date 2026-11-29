@@ -13,6 +13,7 @@
 const { mailStyleOf } = require('../platform/mail-layout');
 const { createMailer, validEmail } = require('../platform/mailer');
 const { mailBody } = require('../verkoop/quotes');
+const { hasUnsafePlanFields } = require('./plan-fields');
 const { createRateLimiter } = require('../beveiliging/rate-limit');
 const { clientKey } = require('../beveiliging/auth');
 
@@ -59,6 +60,7 @@ function sanitizeSubmission(body) {
   const data = fields.data;
   if (!data || typeof data !== 'object' || Array.isArray(data) || !Array.isArray(data.areas)) return { error: 'Ongeldige tekening.' };
   if (!data.areas.length) return { error: 'Teken eerst minstens één vlak van je tuin.' };
+  if (hasUnsafePlanFields(data)) return { error: 'Ongeldige tekening.' };
   // Interne velden van de planner gaan niet mee.
   const { serverId, calc, ...plan } = data;
   return { value: { ...out, data: plan } };

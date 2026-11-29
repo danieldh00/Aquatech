@@ -78,6 +78,7 @@ const { createDebtorStore, registerDebtorRoutes } = require('./verkoop/debtors')
 const { createInvoiceSender } = require('./verkoop/invoice-mail');
 const { createPaymentReminderStore, createPaymentReminderRunner } = require('./verkoop/payment-reminders');
 const { createInvoicePayments } = require('./verkoop/invoice-payments');
+const { hasUnsafePlanFields } = require('./beregening/plan-fields');
 const { registerInvoicePayLinkRoutes } = require('./verkoop/invoice-pay-routes');
 const { createInvoiceStore, registerInvoiceRoutes } = require('./verkoop/invoices');
 const { createDepositInvoices, registerDepositRoutes } = require('./verkoop/deposit-invoices');
@@ -1603,7 +1604,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
    * @param {*} data De invoer.
    * @returns {boolean} true als het een plan is.
    */
-  const validPlan = (data) => data && typeof data === 'object' && !Array.isArray(data) && Array.isArray(data.areas);
+  const validPlan = (data) => data && typeof data === 'object' && !Array.isArray(data) && Array.isArray(data.areas) && !hasUnsafePlanFields(data);
 
   // Eigen plannen; beheerders en installateurs met ?all=1 alle plannen van
   // de organisatie (zonder historie: die is alleen voor beheerders).
