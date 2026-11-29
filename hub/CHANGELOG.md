@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.49.6
+
+- `BATCH_OF` in `table-rows.js` krijgt `item_documents` (2), `web_order_slips` (10), `service_request_photos` (10) en `item_images` en `shop_images` (25); een test bewaakt dat tabellen met een bestandskolom erin staan (TE-02).
+
 ## 1.49.5
 
 - `mirror` in `shopSource` is nu standaard uit (`=== true`) in `sanitizeShop`, `shop-sync.js`, `server.js` en Beheer. `mirrorShop` archiveert alleen artikelen die aan een webshopproduct hingen (`shop_product_id`) (FU-15).

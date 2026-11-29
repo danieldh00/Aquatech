@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.49.6',
+      date: '2026-11-29',
+      title: 'Back-up leest tabellen met grote bestanden in kleinere porties',
+      items: [
+        { text: 'De dagelijkse back-up gebruikt minder geheugen bij veel PDF\'s, afbeeldingen en pakbonnen. [back-up]' },
+      ],
+    },
+    {
       version: '1.49.5',
       date: '2026-11-29',
       title: 'Webshop bepaalt de artikellijst staat standaard uit',
