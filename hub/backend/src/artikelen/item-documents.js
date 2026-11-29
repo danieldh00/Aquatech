@@ -73,9 +73,9 @@ function createItemDocumentStore(db, { vault }) {
     if (late) return late;
     const id = crypto.randomUUID();
     const timestamp = new Date().toISOString();
-    db.prepare('INSERT INTO item_documents (id, tenant_id, item_id, name, pages, size, content_hash, public, data, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)')
+    db.prepare('INSERT INTO item_documents (id, tenant_id, item_id, name, pages, size, content_hash, public, data, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)')
       .run(id, tenantId, item.id, cleanName(name), checked.pages, checked.bytes.length, contentHash, vault.sealBytes(checked.bytes, aadOf(tenantId, id)), timestamp);
-    return { document: { id, name: cleanName(name), pages: checked.pages, size: checked.bytes.length, public: true, createdAt: timestamp } };
+    return { document: { id, name: cleanName(name), pages: checked.pages, size: checked.bytes.length, public: false, createdAt: timestamp } };
   }
 
   /**
