@@ -15,5 +15,5 @@ test('een tabel met een grote beeld- of bestandskolom staat in BATCH_OF', () => 
     .map(([name]) => name)
     .filter((name) => !BATCH_OF[name] && !SMALL_DATA.has(name) && /photo|image|slip|document|file|attachment|blob/.test(name));
   assert.deepStrictEqual(missing, []);
-  for (const name of ['item_documents', 'web_order_slips', 'service_request_photos', 'item_images', 'work_order_photos']) assert.ok(BATCH_OF[name] && BATCH_OF[name] <= 25, name);
+  for (const name of ['item_documents', 'web_order_slips', 'service_request_photos', 'item_images', 'shop_images', 'work_order_photos']) assert.ok(BATCH_OF[name] && BATCH_OF[name] <= 25, name);
 });
