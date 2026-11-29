@@ -78,6 +78,7 @@ function createInvoicePayments({ db, invoices, mollie, settingsFor, linkKey = nu
     return invoices.list(tenantId, { customerId: String(customerId), kinds: ['factuur'], statuses: ['definitief', 'betaald'] }).map((invoice) => ({
       id: invoice.id, number: invoice.number, date: invoice.date, dueDate: invoice.dueDate, total: invoice.total, status: invoice.status,
       overdue: invoice.overdue, paidAt: invoice.paidAt, credited: Boolean(invoice.creditedAt), payable: online && payable(invoice),
+      outstanding: payable(invoice) ? invoices.outstanding(tenantId, invoice) : invoice.total,
     }));
   }
 
