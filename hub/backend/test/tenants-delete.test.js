@@ -126,6 +126,13 @@ test('geaccordeerde offerte alleen verwijderen met het offertenummer', async () 
     const accepted = items.find((quote) => quote.status === 'akkoord');
     const other = items.find((quote) => quote.status === 'concept');
     assert.ok(accepted && other);
+    // FU-09: met een werkorder is de offerte niet te verwijderen; haal die eerst weg.
+    const blocked = await baas.del(`/app/api/quotes/${accepted.id}`, { confirm: accepted.number });
+    if (blocked.status === 409 && blocked.body.error === 'has_follow_up') {
+      for (const workOrder of (await baas.get('/app/api/workorders')).body.items) {
+        if (workOrder.quoteId === accepted.id) assert.strictEqual((await baas.del(`/app/api/workorders/${workOrder.id}`)).status, 200);
+      }
+    }
 
     const no = await baas.del(`/app/api/quotes/${accepted.id}`);
     assert.strictEqual(no.status, 409);
