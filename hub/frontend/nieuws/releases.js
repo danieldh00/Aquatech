@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.48.5',
+      date: '2026-11-29',
+      title: 'Plannerplan weigert onveilige id\'s en kleuren',
+      items: [
+        { text: 'Een ingediende of opgeslagen tekening met vreemde tekens in id\'s of zonekleuren wordt geweigerd. [plannen]' },
+      ],
+    },
+    {
       version: '1.48.4',
       date: '2026-11-29',
       title: 'Omzetten met bevestiging en deelcredit laat het restant openstaan',

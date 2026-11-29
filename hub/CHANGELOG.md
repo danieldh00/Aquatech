@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.48.5
+
+- Audit BV-01: de planner schrijft id's en zonekleuren geëscaped naar de pagina en schoont ze bij het openen op; de server weigert plannen en ingediende tekeningen met id's of kleuren buiten `[A-Za-z0-9_-]` / `#rrggbb`.
+
 ## 1.48.4
 
 - Audit FU-03: Artikelen > Bestaande omzetten start met niets aangevinkt, "Geldige voorstellen op deze pagina aanvinken" gebruikt alleen de zichtbare rijen en omzetten vraagt een bevestiging met het aantal.
