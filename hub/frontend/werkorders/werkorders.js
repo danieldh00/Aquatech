@@ -918,7 +918,15 @@
     } else if (action === 'delete') {
       if (!confirm(`Werkorder ${workOrder.number} verwijderen?`)) return;
       try {
-        await api(`workorders/${encodeURIComponent(workOrder.id)}`, { method: 'DELETE' });
+        try {
+          await api(`workorders/${encodeURIComponent(workOrder.id)}`, { method: 'DELETE' });
+        } catch (error) {
+          if (error.code !== 'confirm_required') throw error;
+          // Met uren, materiaal, factuur of status Gereed: het werkordernummer typen ter bevestiging.
+          const typed = prompt(`${error.message}\nTyp het werkordernummer om te verwijderen:`);
+          if (typed === null) return;
+          await api(`workorders/${encodeURIComponent(workOrder.id)}?confirm=${encodeURIComponent(typed.trim())}`, { method: 'DELETE' });
+        }
         state.dirty = false;
         toast(`Werkorder ${workOrder.number} verwijderd`);
         go('');
