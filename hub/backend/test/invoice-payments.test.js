@@ -288,6 +288,45 @@ test('opnieuw klikken op Nu betalen na een halverwege weggevallen verwerking maa
   assert.strictEqual(fake.payments.size, 1, 'geen tweede betaling bij Mollie');
 });
 
+test('een deelcredit tussen twee keer Nu betalen annuleert de oude betaling en vraagt het restbedrag (FU-05)', async () => {
+  const { createInvoicePayments } = require('../src/verkoop/invoice-payments');
+  const { createMollieFake } = require('./helpers/mollie-fake');
+  const { openDb } = require('../src/database/db');
+  const { createStore } = require('../src/platform/store');
+  const { createMollie } = require('../src/webshop/mollie');
+  const db = openDb();
+  const tenantId = createStore(db).ensureTenant().id;
+  const invoice = { id: INVOICE_ONE, number: 'F3', status: 'definitief', kind: 'factuur', total: 50, customerId: CUSTOMER };
+  let rest = 50;
+  const invoices = {
+    /**
+     * De factuur.
+     * @returns {object} Een kopie.
+     */
+    get: () => ({ ...invoice }),
+    /**
+     * Het restbedrag, dat de test zelf verlaagt.
+     * @returns {number} Het restbedrag.
+     */
+    outstanding: () => rest,
+  };
+  const fake = createMollieFake();
+  /**
+   * Instellingen met online betalen aan.
+   * @returns {{ get: Function }} De instellingen.
+   */
+  const settingsFor = () => ({ get: (name) => (name === 'mollieApiKey' ? 'test_abcdefghij1234567' : { online: true, publicUrl: 'https://winkel.example/' }) });
+  const payments = createInvoicePayments({ db, invoices, mollie: createMollie({ fetchImpl: fake.fetchImpl }), settingsFor, log: { warn() {} } });
+  assert.ok((await payments.start(tenantId, invoice)).checkoutUrl);
+  const [firstId] = [...fake.payments.keys()];
+  rest = 30;
+  assert.ok((await payments.start(tenantId, invoice)).checkoutUrl);
+  assert.strictEqual(fake.payments.size, 2);
+  assert.strictEqual(fake.payments.get(firstId).status, 'canceled', 'de oude betaling met het volle bedrag is geannuleerd');
+  const newest = [...fake.payments.values()][1];
+  assert.strictEqual(Number(newest.amount.value), 30);
+});
+
 /**
  * Haalt de betaallink uit het mailvoorstel van een factuur.
  * @param {object} world Het resultaat van setup.

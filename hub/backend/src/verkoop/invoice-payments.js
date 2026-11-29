@@ -125,8 +125,9 @@ function createInvoicePayments({ db, invoices, mollie, settingsFor, linkKey = nu
       let becamePaid = false;
       const current = invoices.get(tenantId, invoice.id);
       // Een betaling die vóór de creditering is gestart: de rij blijft betaald (het geld is zichtbaar in invoice_payments), maar de gecrediteerde factuur wordt niet op betaald gezet; terugbetalen gaat met de hand.
-      if (current && current.creditedAt && current.status === 'definitief') {
-        log.warn(`Betaling ${payment.id} (${payment.amount}) is binnengekomen op gecrediteerde factuur ${current.number}; handmatig terugbetalen.`);
+      const overpaid = current && Number(payment.amount) > invoices.outstanding(tenantId, current) + 0.005;
+      if (current && (current.creditedAt || overpaid) && current.status === 'definitief') {
+        log.warn(`Betaling ${payment.id} (${payment.amount}) is binnengekomen op een (deels) gecrediteerde factuur ${current.number}; handmatig terugbetalen.`);
         // Eén keer melden (auditregel, Bewaking): alleen bij de overgang van deze betaling naar betaald, niet bij elke herhaalde webhook.
         if (turnedPaid) runHooks(afterCreditHooks, tenantId, current, payment);
         return { becamePaid: false, status: 'betaald', afterCredit: true };
@@ -174,6 +175,7 @@ function createInvoicePayments({ db, invoices, mollie, settingsFor, linkKey = nu
     if (!config.apiKey) return { becamePaid: false, ignored: true };
     const payment = await mollie.getPayment(config.apiKey, id);
     const attempt = attempts.find((candidate) => candidate.mollieId === id);
+    if (!attempt) return { becamePaid: false, ignored: true };
     if (payment.invoiceId !== invoice.id || Math.abs(payment.amount - Number(attempt.amount)) > 0.005) {
       log.warn(`Betaling ${id} hoort niet bij factuur ${invoice.number}; genegeerd.`);
       return { becamePaid: false, ignored: true };
@@ -200,7 +202,7 @@ function createInvoicePayments({ db, invoices, mollie, settingsFor, linkKey = nu
       const attempts = paymentsOf(tenantId, invoice.id);
       const last = attempts[attempts.length - 1];
       // Ook een rij die al betaald is maar waarvan de factuur nog openstaat (verwerking viel halverwege weg): eerst herstellen, nooit een tweede betaling maken.
-      if (last && (last.status === 'open' || last.status === 'betaald') && last.checkoutUrl && (last.status === 'betaald' || Math.abs(Number(last.amount) - amount) <= 0.005)) {
+      if (last && (last.status === 'open' || last.status === 'betaald') && last.checkoutUrl) {
         const current = await mollie.getPayment(config.apiKey, last.mollieId);
         const state = MOLLIE_STATES[current.status];
         if (state === 'betaald') {
@@ -208,8 +210,10 @@ function createInvoicePayments({ db, invoices, mollie, settingsFor, linkKey = nu
           apply(tenantId, invoice, current);
           return { paid: true };
         }
-        if (state === 'open') return { checkoutUrl: last.checkoutUrl };
-        apply(tenantId, invoice, current);
+        if (state === 'open' && Math.abs(Number(last.amount) - amount) <= 0.005) return { checkoutUrl: last.checkoutUrl };
+        // Het restbedrag is veranderd (deelcredit): de oude betaling met het verkeerde bedrag wordt geannuleerd, zodat de klant niet te veel kan betalen.
+        if (state === 'open') await mollie.cancelPayment(config.apiKey, last.mollieId);
+        apply(tenantId, invoice, state === 'open' ? await mollie.getPayment(config.apiKey, last.mollieId) : current);
       }
       const base = config.publicUrl;
       const created = await mollie.createPayment(config.apiKey, {
