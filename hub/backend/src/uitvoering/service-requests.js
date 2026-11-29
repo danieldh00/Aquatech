@@ -344,7 +344,7 @@ function createServiceRequestStore(db, { vault, workorders, photos }) {
    */
   function toWorkOrder(user, tenantId, id, { assigneeId = null } = {}) {
     return transaction(db, () => {
-      const requestRow = prepare(`SELECT id, number, customer_name, kind, urgent, subject, description, address, phone, email, preferred, installation_id, status, work_order_id
+      const requestRow = prepare(`SELECT id, number, customer_name, kind, urgent, subject, description, address, phone, email, preferred, installation_id, status, work_order_id, customer_id
         FROM service_requests WHERE tenant_id = ? AND id = ?`).get(tenantId, String(id));
       if (!requestRow) return { error: 'not_found', status: 404, message: 'Melding niet gevonden.' };
       if (requestRow.work_order_id) return { error: 'has_workorder', status: 409, message: 'Van deze melding is al een werkorder gemaakt.' };

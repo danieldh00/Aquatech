@@ -673,7 +673,7 @@ function createPurchaseOrderStore(db, { stock, suppliers }) {
   function incomingByItem(tenantId, { excludeProposals = false } = {}) {
     const withoutProposals = excludeProposals ? " AND NOT (o.status = 'concept' AND o.origin = ?)" : '';
     const params = excludeProposals ? [tenantId, ...OPEN_STATUSES, ORIGIN_PROPOSAL] : [tenantId, ...OPEN_STATUSES];
-    const rows = prepare(`SELECT l.item_id, SUM(l.qty - l.received_qty) AS open_qty
+    const rows = prepare(`SELECT l.item_id, SUM(GREATEST(l.qty - l.received_qty, 0)) AS open_qty
       FROM purchase_order_lines l JOIN purchase_orders o ON o.tenant_id = l.tenant_id AND o.id = l.order_id
       WHERE l.tenant_id = ? AND o.status IN (${placeholders(OPEN_STATUSES.length)})${withoutProposals} GROUP BY l.item_id`).all(...params);
     const out = new Map();
