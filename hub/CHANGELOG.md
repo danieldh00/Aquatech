@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.49.8
+
+- `startJob` (related-routes.js) hervat met `staleBefore` = oorspronkelijk startmoment in plaats van `again`; `persistence.save` bewaart dat startmoment bij hervatten (TE-01). Het dagplafond blijft in het geheugen staan.
+
 ## 1.49.7
 
 - `migratePg` zet `statement_timeout` voor de migratie op 0 (`SET LOCAL`) en geeft de brug `DATABASE_MIGRATION_TIMEOUT_MS` (standaard 30 minuten) en logt `[migratie] bezig`/`klaar`. `update.sh` wacht tot 30 minuten (`MIGRATION_WAIT_SECONDS`) zolang het log `bezig` meldt. Servertaak `018-update-wacht-op-migratie` vernieuwt update.sh (TE-05).

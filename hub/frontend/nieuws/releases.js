@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.49.8',
+      date: '2026-11-30',
+      title: 'Past bij-taak met opnieuw opzoeken begint na een herstart niet van voren af aan',
+      items: [
+        { text: 'Een Past bij-ronde met "opnieuw opzoeken" gaat na een herstart verder met wat nog niet is opgezocht, in plaats van alles nog eens te betalen. [voorraad]' },
+      ],
+    },
+    {
       version: '1.49.7',
       date: '2026-11-29',
       title: 'Zware databasemigraties mislukken niet meer door de tijdsgrens',
