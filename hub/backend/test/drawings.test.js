@@ -94,6 +94,9 @@ test('tekening indienen zonder account: komt ter controle bij de juiste organisa
 
     assert.strictEqual((await anon.post('/app/api/public/drawing', submission({ consent: false }))).status, 400);
     assert.strictEqual((await anon.post('/app/api/public/drawing', submission({ org: 'bestaat-niet' }))).status, 404);
+    // BV-01: een id of zonekleur met HTML wordt geweigerd.
+    const evil = { ...plan('Kwaad'), areas: [{ ...plan().areas[0], id: '"><img src=x onerror=alert(1)>' }] };
+    assert.strictEqual((await anon.post('/app/api/public/drawing', submission({ data: evil }))).status, 400);
     // Honeypot: lijkt gelukt, maar er komt niets binnen.
     const bot = await anon.post('/app/api/public/drawing', submission({ website: 'https://spam.example' }));
     assert.strictEqual(bot.status, 201);
