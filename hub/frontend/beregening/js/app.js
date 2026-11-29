@@ -103,6 +103,10 @@
   const validPoint = (point) => Boolean(point) && finiteIn(point.x, -MAX_COORDINATE_M, MAX_COORDINATE_M, null) !== null
     && finiteIn(point.y, -MAX_COORDINATE_M, MAX_COORDINATE_M, null) !== null;
 
+  // Id's en kleuren uit een plan komen ook van klanten en bezoekers: alleen deze vormen komen in de pagina.
+  const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+  const SAFE_COLOR = /^#[0-9a-fA-F]{3,8}$/;
+
   /**
    * Schoont plangegevens op vóór gebruik: tekstvelden in meta als tekst,
    * getallen in de instellingen en de ondergrond binnen hun bereik, geen
@@ -139,7 +143,12 @@
      * @returns {object[]} De onderdelen.
      */
     const list = (value) => (Array.isArray(value) ? value.filter((item) => item && typeof item === 'object')
-      .map((item) => (item.name === undefined || typeof item.name === 'string' ? item : { ...item, name: '' })) : []);
+      .map((item) => {
+        const clean = item.name === undefined || typeof item.name === 'string' ? { ...item } : { ...item, name: '' };
+        if (clean.id !== undefined && !SAFE_ID.test(String(clean.id))) clean.id = Geo.uid('x');
+        if (clean.color !== undefined && !SAFE_COLOR.test(String(clean.color))) clean.color = '#888888';
+        return clean;
+      }) : []);
     const seenZones = new Set();
     return {
       ...source,
@@ -1585,7 +1594,7 @@
      */
     _panel_areas() {
       const rows = this.state.areas.map((area) => `
-        <tr data-id="${area.id}" class="${this.editor.selection && this.editor.selection.id === area.id ? 'sel' : ''}">
+        <tr data-id="${escapeHtml(area.id)}" class="${this.editor.selection && this.editor.selection.id === area.id ? 'sel' : ''}">
           <td><span class="swatch" style="background:${Catalog.areaTypes[area.type].stroke}"></span>${escapeHtml(area.name)}</td>
           <td class="num">${formatNumber(Geo.area(area.pts))} m²</td>
         </tr>`).join('');
@@ -1805,7 +1814,7 @@
       const zoneResults = calc ? calc.zones.filter((zoneResult) => !zoneResult.empty) : [];
       const rows = zoneResults.map((zoneResult) => `
         <tr>
-          <td><span class="swatch" style="background:${zoneResult.zone.color}"></span>${escapeHtml(zoneResult.zone.name)}</td>
+          <td><span class="swatch" style="background:${escapeHtml(zoneResult.zone.color)}"></span>${escapeHtml(zoneResult.zone.name)}</td>
           <td>${escapeHtml(Catalog.groups[zoneResult.zone.group].label)}</td>
           <td class="num">${zoneResult.members.length}</td>
           <td class="num">${formatNumber(zoneResult.q / 1000, 2)}</td>
@@ -1873,7 +1882,7 @@
           <label>Beurten/week<input id="t-ses" type="number" min="1" max="7" value="${escapeHtml(settings.sessions)}"></label>
         </div>
         ${schedule.length ? `<table class="list"><tr><th>Zone</th><th>mm/u</th><th>min/beurt</th></tr>
-          ${schedule.map((entry) => `<tr><td><span class="swatch" style="background:${entry.zone.color}"></span>${escapeHtml(entry.zone.name)}</td><td class="num">${formatNumber(entry.pr, 0)}</td><td class="num">${Math.round(entry.minutesSession)}</td></tr>`).join('')}</table>` : ''}
+          ${schedule.map((entry) => `<tr><td><span class="swatch" style="background:${escapeHtml(entry.zone.color)}"></span>${escapeHtml(entry.zone.name)}</td><td class="num">${formatNumber(entry.pr, 0)}</td><td class="num">${Math.round(entry.minutesSession)}</td></tr>`).join('')}</table>` : ''}
         <h3>Stuklijst (${rows.length} regels)</h3>
         ${rows.length ? `<table class="list bom">
           <tr><th>Omschrijving</th><th>Aantal</th><th>Totaal</th></tr>
