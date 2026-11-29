@@ -1,4 +1,7 @@
+---
 titel: Kleine beveiligings- en privacyverbeteringen
+---
+
 ## Nieuws
 - Bij het anonimiseren van een klant wordt nu ook de geüploade pakbon van diens bestellingen gewist.
 ## Changelog
