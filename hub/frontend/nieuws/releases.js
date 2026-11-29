@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.49.2',
+      date: '2026-11-29',
+      title: 'Offerte met werkorder blijft staan, aanbetaling telt als omzet',
+      items: [
+        { text: 'Een offerte waar een werkorder of aanbetalingsfactuur aan hangt is niet meer te verwijderen; zo blijft de eindfactuur kloppen en ziet de klant zijn werkorder. [offertes]' },
+        { text: 'De nacalculatie telt de aanbetalingsfactuur mee zodra de eindfactuur er is, zodat de marge bij een werkorder met aanbetaling niet te laag uitvalt. [nacalculatie]' },
+      ],
+    },
+    {
       version: '1.49.1',
       date: '2026-11-29',
       title: 'Prullenbak voor verwijderde werkorders',

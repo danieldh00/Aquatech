@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.49.2
+
+- `DELETE /api/quotes/:id` weigert met 409 `has_follow_up` bij een werkorder of niet-gecrediteerde aanbetalingsfactuur (FU-09).
+- `GET /api/workorders/:id/costing` telt de aanbetalingsfacturen van de offerte (excl. btw) mee bij `invoiced`, alleen als er ook een eindfactuur is; anders blijft de opbrengst de offerte (FU-06).
+
 ## 1.49.1
 
 - `GET /api/workorders-deleted` en `POST /api/workorders/:id/restore` (recht `planning`, audit `werkorder_hersteld`); terugzetten weigert met 409 `has_work_order` als er intussen een andere werkorder aan dezelfde offerte hangt.
