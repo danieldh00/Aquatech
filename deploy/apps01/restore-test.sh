@@ -194,6 +194,11 @@ fi
 BACKUP_NAME="$(basename "$BACKUP_FILE")"
 BACKUP_BYTES="$(stat -c %s "$BACKUP_FILE")"
 BACKUP_AT="$(date -u -d "@$(stat -c %Y "$BACKUP_FILE")" +%Y-%m-%dT%H:%M:%SZ)"
+# Leeftijd van de dump: staat de dagelijkse back-up (aquatech-pg-backup.timer) stil, dan zou een oude dump ook slagen.
+AGE_HOURS=$(( ($(date +%s) - $(stat -c %Y "$BACKUP_FILE")) / 3600 ))
+(( AGE_HOURS <= 168 )) || finish mislukt "De nieuwste PostgreSQL-dump ($BACKUP_NAME) is $((AGE_HOURS / 24)) dagen oud; de dagelijkse back-up (aquatech-pg-backup.timer) lijkt stil te staan."
+AGE_NOTE=""
+(( AGE_HOURS <= 36 )) || AGE_NOTE="De nieuwste PostgreSQL-dump is $AGE_HOURS uur oud (verwacht: elke nacht een nieuwe). "
 decrypt() { openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass "file:$KEY_FILE" < "$BACKUP_FILE"; }
 
 # Integriteit (zie pg-backup.sh): een bestaande .hmac moet kloppen, anders is de dump gemanipuleerd of beschadigd.
@@ -299,7 +304,7 @@ run_app_check
 if (( SANITY_FAILED > 0 )); then
   finish mislukt "$SANITY_FAILED sanity-controle(s) gaven geen goed resultaat."
 fi
-notes="$APP_NOTE$INTEGRITY_NOTE"
+notes="$APP_NOTE$INTEGRITY_NOTE$AGE_NOTE"
 (( VERSION_BACKUP < VERSION_PROD )) && notes+="De back-up is van een oudere schemaversie ($VERSION_BACKUP, productie $VERSION_PROD). "
 [[ -n "$MISSING" ]] && notes+="Tabellen die in productie wel bestaan en in de back-up niet. "
 (( deviating_count > 0 )) && notes+="$deviating_count tabel(len) met een afwijkend aantal rijen. "
