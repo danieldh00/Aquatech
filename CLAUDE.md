@@ -841,6 +841,7 @@ bewaakt de eerste twee regels voor elk eigen `.js`-bestand (backend `src/`,
 
 ## Harde regels
 
+- **Structuurcheck** (Daniël 2026-11-29): draai `/structuurcheck` bij elke grote mijlpaal (bijv. een release met migraties, een nieuwe module of vóór go-live), en kaart structurele verbeteringen (typecontrole, architectuur, tests, beheer) zelf aan als het project groeit.
 - **Alle URL's in de frontend relatief** (`css/app.css`, nooit `/css/...`),
   zodat de app ook onder een padprefix achter een reverse proxy werkt. Geen CDN's:
   vendor-bestanden lokaal in `frontend/<module>/vendor/` (test controleert dit voor alle pagina's).
