@@ -2013,6 +2013,20 @@ const PG_MIGRATIONS = [
   CREATE UNIQUE INDEX item_documents_hash ON item_documents (tenant_id, item_id, content_hash);
   CREATE INDEX item_documents_item ON item_documents (tenant_id, item_id);
   `,
+  // 106: alle foreign keys uitstelbaar (audit 1.47.8 DB-01): item_text_drafts, stock_alerts, shop_search_misses en shop_funnel_days hadden een
+  // niet-uitstelbare foreign key, waardoor het volledig terugzetten van een app-back-up op de eerste rij stukliep (SET CONSTRAINTS ALL DEFERRED werkt alleen op uitstelbare).
+  `
+  DO $deferrable$
+  DECLARE
+    found record;
+  BEGIN
+    FOR found IN SELECT conrelid::regclass::text AS table_name, conname FROM pg_constraint
+        WHERE contype = 'f' AND NOT condeferrable AND connamespace = current_schema()::regnamespace LOOP
+      EXECUTE format('ALTER TABLE %s ALTER CONSTRAINT %I DEFERRABLE INITIALLY IMMEDIATE', found.table_name, found.conname);
+    END LOOP;
+  END
+  $deferrable$;
+  `,
 ];
 
 module.exports = { PG_BASE, PG_BASE_VERSION, PG_MIGRATIONS, UUID_COLUMNS, RENAMED_COLUMNS, RENAMED_COLUMNS_VERSION, legacyUuid };
