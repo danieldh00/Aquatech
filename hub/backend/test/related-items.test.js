@@ -312,3 +312,21 @@ test('AI-ronde als achtergrondtaak: loopt op de server door, koppelt aan het ein
   assert.strictEqual(job.extra.links, 2, 'na het opzoeken is automatisch gekoppeld');
   assert.strictEqual((await admin.post('/app/api/stock/related-ai/job', {})).status, 409, 'niets meer aan de beurt');
 });
+
+test('Past bij-taak hervat na een herstart zonder artikelen die al zijn opgezocht (TE-01)', async () => {
+  const calls = { count: 0 };
+  const table = { KOP: raw('sproeikop', [{ kind: 'draad', size: '1/2"', gender: 'binnen' }]) };
+  const { admin, app, db } = await setup({ appOptions: { createSpecResearcher: fakeResearcher(table, calls), anthropicApiKey: 'sk-ant-test-test-test-test' } });
+  await admin.post('/app/api/stock/items', { code: 'KOP', name: 'Sproeikop 1/2', onHand: 5, salePrice: 10 });
+  const tenantId = db.prepare('SELECT id FROM tenants ORDER BY created_at LIMIT 1').get().id;
+  await admin.post('/app/api/stock/related-ai/job', {});
+  let job = (await admin.get('/app/api/stock/related-ai/job')).body;
+  for (let round = 0; round < 100 && job.running; round += 1) {
+    await new Promise((resolve) => { setTimeout(resolve, 50); });
+    job = (await admin.get('/app/api/stock/related-ai/job')).body;
+  }
+  const before = calls.count;
+  // Hervatten met "opnieuw" en een startmoment vóór het opzoeken: alles is al behandeld, dus niets te doen.
+  assert.strictEqual(app.locals.resumeRelatedJob(tenantId, { userId: null, startedAt: '2020-01-01T00:00:00.000Z', options: { again: true } }), false);
+  assert.strictEqual(calls.count, before);
+});
