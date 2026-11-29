@@ -49,7 +49,7 @@
           <button id="h-export" class="btn primary">Exporteer naar Excel</button>
         </div>
         <p class="muted small">Elke regel is een aanvraag: een nieuw plan, een reeks wijzigingen (binnen een half uur samengevoegd), een verwijdering of een automatische planherkenning. De historie is alleen voor beheerders zichtbaar en blijft bewaard, ook als een gebruiker het plan verwijdert.</p>
-        <div class="tablewrap"><table class="grid" id="h-table"></table></div>
+        <div class="tablewrap"><table class="grid" id="h-table" data-no-pager></table></div>
         <div class="pager"><button id="h-prev" class="btn">← Nieuwer</button><span id="h-info" class="muted"></span><button id="h-next" class="btn">Ouder →</button></div>
       </section>
 
@@ -1248,7 +1248,7 @@
             <button class="btn" type="button" id="log-export">Exporteer naar Excel</button>
           </div>
           <div id="log-err" class="err" role="alert"></div>
-          <div class="tablewrap"><table class="grid" id="log-table"></table></div>
+          <div class="tablewrap"><table class="grid" id="log-table" data-no-pager></table></div>
           <div class="form-actions"><button class="btn" type="button" id="log-more" hidden>Oudere regels</button></div>
         </section>
       </section>
@@ -1280,12 +1280,12 @@
         </div>
         <h3>Verzoeken</h3>
         <p class="muted small">Klik op een verzoek voor alle details.</p>
-        <div class="tablewrap"><table class="grid" id="ai-requests"></table></div>
+        <div class="tablewrap"><table class="grid" id="ai-requests" data-no-pager></table></div>
         <div class="pager"><button id="ai-prev" class="btn">← Nieuwer</button><span id="ai-info" class="muted"></span><button id="ai-next" class="btn">Ouder →</button></div>
       </section>
       <section id="tab-audit" class="tabpane" hidden>
         <p class="muted small">Beveiligingsgebeurtenissen: inloggen (ook mislukte pogingen), uitloggen, gebruikers en instellingen. Wachtwoorden, codes en sleutels worden nooit vastgelegd.</p>
-        <div class="tablewrap"><table class="grid" id="a-table"></table></div>
+        <div class="tablewrap"><table class="grid" id="a-table" data-no-pager></table></div>
         <div class="pager"><button id="a-prev" class="btn">← Nieuwer</button><span id="a-info" class="muted"></span><button id="a-next" class="btn">Ouder →</button></div>
       </section>
       </div>
