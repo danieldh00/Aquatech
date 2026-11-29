@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.49.1',
+      date: '2026-11-29',
+      title: 'Prullenbak voor verwijderde werkorders',
+      items: [
+        { text: 'Een verwijderde werkorder staat in de Prullenbak (knop op het werkorderoverzicht, voor planner en beheerder) en is daar terug te zetten, met zijn voorraadreservering. [planning]' },
+      ],
+    },
+    {
       version: '1.49.0',
       date: '2026-11-29',
       title: 'PostgreSQL-dump vóór elke update en dump-leeftijd bewaken',

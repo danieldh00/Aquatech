@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.49.1
+
+- `GET /api/workorders-deleted` en `POST /api/workorders/:id/restore` (recht `planning`, audit `werkorder_hersteld`); terugzetten weigert met 409 `has_work_order` als er intussen een andere werkorder aan dezelfde offerte hangt.
+
 ## 1.49.0
 
 - update.sh draait pg-backup.sh vóór het wisselen (alleen met de eigen PostgreSQL) en stopt de update als dat mislukt; de melding bij "database nieuwer dan de code" verwijst naar `db-local.sh restore` (TE-04).
