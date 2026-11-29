@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.48.6
+
+- Beveiliging (BV-03): `PUT /api/account/profile` met een gewijzigd e-mailadres eist `currentPassword`, met inlogachtige begrenzing van mislukte pogingen.
+
 ## 1.48.5
 
 - Audit BV-01: de planner schrijft id's en zonekleuren geëscaped naar de pagina en schoont ze bij het openen op; de server weigert plannen en ingediende tekeningen met id's of kleuren buiten `[A-Za-z0-9_-]` / `#rrggbb`.
