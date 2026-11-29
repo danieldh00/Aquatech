@@ -1,5 +1,5 @@
 // Routes voor het eigen account: wachtwoord wijzigen (/api/account/password) en Mijn profiel (/api/account/profile).
-const { preferencesOf } = require('./store');
+const { preferencesOf, verifyPassword } = require('./store');
 
 /**
  * Registreert de routes onder /api/account (wachtwoord en profiel).
@@ -61,17 +61,29 @@ function registerAccountRoutes(app, { store, auth, identify, audit, requireJson,
     if (owner) res.json(profileOf(owner));
   });
 
-  app.put('/api/account/profile', requireJson, (req, res) => {
+  app.put('/api/account/profile', requireJson, wrap(async (req, res) => {
     const owner = profileOwner(req, res);
     if (!owner) return;
     const input = {};
     for (const field of ['displayName', 'email', 'phone', 'preferences']) if (req.body?.[field] !== undefined) input[field] = req.body[field];
+    // Een ander e-mailadres vraagt het huidige wachtwoord: anders is een open sessie om te zetten in een blijvende overname via "wachtwoord vergeten" (BV-03).
+    const newEmail = input.email === undefined ? null : String(input.email ?? '').trim().toLowerCase();
+    if (newEmail !== null && newEmail !== String(owner.email || '').trim().toLowerCase()) {
+      const key = `profiel:${owner.id}`;
+      if (lockedOut(key)) return res.status(429).json({ error: 'locked', message: 'Te veel mislukte pogingen. Probeer het over een kwartier opnieuw.' });
+      const password = String(req.body?.currentPassword ?? '').slice(0, 1024);
+      if (!password || !owner.password_hash || !(await verifyPassword(password, owner.password_hash))) {
+        if (password) failed(key);
+        return res.status(401).json({ error: 'wrong_password', field: 'currentPassword', message: 'Vul je huidige wachtwoord in om je e-mailadres te wijzigen.' });
+      }
+      failures.delete(key);
+    }
     const out = store.updateProfile(owner.id, input);
     if (out.error) return res.status(400).json({ error: 'invalid_profile', field: out.field, message: out.error });
     // Welke velden, nooit de waarden (persoonsgegevens horen niet in het logboek).
     if (out.changed.length) audit(req, 'profiel_gewijzigd', { velden: out.changed }, owner.id, owner.tenant_id);
     res.json(profileOf(out.user));
-  });
+  }));
 }
 
 module.exports = { registerAccountRoutes };

@@ -109,6 +109,11 @@
 
   let modules = [];
 
+  // Een ander e-mailadres vraagt het huidige wachtwoord (BV-03).
+  $('d-email').addEventListener('input', () => {
+    $('d-pw-wrap').hidden = $('d-email').value.trim().toLowerCase() === String(profile.user.email || '').toLowerCase();
+  });
+
   $('f-details').addEventListener('submit', (event) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -117,12 +122,13 @@
     if (!name) { $('d-name').classList.add('invalid'); say(form, 'Vul je naam in.', 'err'); return; }
     busy(form, async () => {
       try {
-        profile = await api('account/profile', { method: 'PUT', body: JSON.stringify({ displayName: name, email: $('d-email').value.trim(), phone: $('d-phone').value.trim() }) });
+        profile = await api('account/profile', { method: 'PUT', body: JSON.stringify({ displayName: name, email: $('d-email').value.trim(), phone: $('d-phone').value.trim(), currentPassword: $('d-pw').value }) });
       } catch (error) {
-        const field = { displayName: 'd-name', email: 'd-email', phone: 'd-phone' }[error.field];
+        const field = { displayName: 'd-name', email: 'd-email', phone: 'd-phone', currentPassword: 'd-pw' }[error.field];
         if (field) { $(field).classList.add('invalid'); $(field).focus(); }
         throw error;
       }
+      $('d-pw').value = '';
       fill();
       // Naam en initialen in de kopbalk bijwerken.
       window.AquatechAccount.load('../', { fresh: true });
