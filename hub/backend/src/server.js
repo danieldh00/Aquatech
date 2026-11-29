@@ -991,10 +991,16 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
     sendAuthPage(res, PASSWORD_PAGE, session.user.tenant_id);
   });
 
-  // Inloggen: streng begrensd per IP (achter de tunnel is dat het
-  // cloudflared-adres, dus effectief een globale grens -- prima voor een
-  // handvol gebruikers, en precies wat raden van de code onmogelijk maakt).
-  const loginLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10, keyFn: clientKey });
+  // Inloggen: begrensd per bezoekersadres (`clientKey`, het echte adres achter de tunnel). Alleen mislukte
+  // pogingen tellen mee: een geslaagde login en de eerste stap van twee stappen (antwoord `totp_required`)
+  // krijgen hun telling terug, zodat collega's achter één aansluiting elkaar niet buitensluiten.
+  // Het raden per account en per bezoeker remt `loginGuard` daarnaast af.
+  const loginLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    keyFn: clientKey,
+    refund: (_req, res) => res.statusCode < 400 || res.locals.refundLoginLimit === true,
+  });
   // Daarnaast per gebruikersnaam: na 10 mislukte pogingen in 15 minuten is dat
   // account 15 minuten geblokkeerd (ook als de pogingen van veel IP's komen).
   const failures = new Map();
@@ -1169,7 +1175,10 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
       if (totpLocked()) return undefined;
       const second = twoFactor.check(user, String(req.body?.totp ?? '').slice(0, 40));
       if (!second.ok) {
-        if (second.missing) return res.status(401).json({ error: 'totp_required', message: 'Vul de code uit je authenticator-app in.' });
+        if (second.missing) {
+          res.locals.refundLoginLimit = true;
+          return res.status(401).json({ error: 'totp_required', message: 'Vul de code uit je authenticator-app in.' });
+        }
         loginGuard.fail(req, totpKey);
         audit(req, 'inloggen_mislukt', { username, via: 'tweestaps' }, user.id, user.tenant_id);
         return res.status(401).json({ error: 'totp_wrong', message: 'De code klopt niet. Gebruik de nieuwste code uit de app of een herstelcode.' });
@@ -3311,16 +3320,21 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
     app.locals.pruneLoginFailures();
     const total = {};
     for (const environment of allEnvironments()) {
-      const environmentSettings = settingsFor(environment.id);
-      const removed = store.applyRetention(environment.id, { ipDays: environmentSettings.get('ipRetentionDays'), auditDays: environmentSettings.get('auditRetentionDays') });
-      removed.appLogs = appLog.prune(environment.id, environmentSettings.get('logRetentionDays'), environmentSettings.get('logErrorRetentionDays'));
-      removed.aiUsage = aiUsage.prune(environment.id, environmentSettings.get('auditRetentionDays'));
-      removed.drawings = store.purgeStaleDrawings(environment.id, DRAWING_RETENTION_DAYS);
-      removed.guests = store.purgeStaleGuests(environment.id, GUEST_RETENTION_DAYS);
-      removed.accountTokens = accountTokens.purgeExpired(environment.id);
-      removed.vismaLog = vismaLog.prune(environment.id, environmentSettings.get('auditRetentionDays'));
-      removed.oauthGrants = oauthGrants.purge(environment.id);
-      for (const [kind, count] of Object.entries(removed)) total[kind] = (total[kind] || 0) + count;
+      try {
+        const environmentSettings = settingsFor(environment.id);
+        const removed = store.applyRetention(environment.id, { ipDays: environmentSettings.get('ipRetentionDays'), auditDays: environmentSettings.get('auditRetentionDays') });
+        removed.appLogs = appLog.prune(environment.id, environmentSettings.get('logRetentionDays'), environmentSettings.get('logErrorRetentionDays'));
+        removed.aiUsage = aiUsage.prune(environment.id, environmentSettings.get('auditRetentionDays'));
+        removed.drawings = store.purgeStaleDrawings(environment.id, DRAWING_RETENTION_DAYS);
+        removed.guests = store.purgeStaleGuests(environment.id, GUEST_RETENTION_DAYS);
+        removed.accountTokens = accountTokens.purgeExpired(environment.id);
+        removed.vismaLog = vismaLog.prune(environment.id, environmentSettings.get('auditRetentionDays'));
+        removed.oauthGrants = oauthGrants.purge(environment.id);
+        for (const [kind, count] of Object.entries(removed)) total[kind] = (total[kind] || 0) + count;
+      } catch (error) {
+        // Eén omgeving die faalt mag het opruimen van de andere niet stoppen.
+        console.error(`Onderhoud bewaartermijnen mislukt voor omgeving ${environment.id}:`, error.message);
+      }
     }
     return total;
   };

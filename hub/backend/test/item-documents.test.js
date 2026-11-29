@@ -83,7 +83,8 @@ test('artikel-pdf: uploaden, lijst, downloaden, tonen aan/uit en verwijderen', a
   assert.strictEqual(added.status, 201, JSON.stringify(added.body));
   assert.strictEqual(added.body.name, 'Datasheet MP Rotator.pdf');
   assert.strictEqual(added.body.pages, 3);
-  assert.strictEqual(added.body.public, true);
+  assert.strictEqual(added.body.public, false, 'een nieuwe PDF staat nooit meteen op de productpagina');
+  assert.strictEqual((await admin.patch(`/app/api/stock/documents/${added.body.id}`, { public: true })).status, 200);
 
   const list = await admin.get(`/app/api/stock/items/${item.id}/documents`);
   assert.deepStrictEqual(list.body.documents.map((document) => document.id), [added.body.id]);
@@ -173,7 +174,7 @@ test('artikel-pdf: de openbare shop toont alleen openbare PDF\'s van niet-gearch
   const pdf = await upload(world, admin, item.id, await makePdf(2, 'Shop'), { name: 'Technische fiche.pdf' });
   assert.strictEqual(pdf.status, 201, JSON.stringify(pdf.body));
   const hidden = await upload(world, admin, item.id, await makePdf(1, 'Intern'), { name: 'Intern.pdf' });
-  assert.strictEqual((await admin.patch(`/app/api/stock/documents/${hidden.body.id}`, { public: false })).status, 200);
+  assert.strictEqual((await admin.patch(`/app/api/stock/documents/${pdf.body.id}`, { public: true })).status, 200);
 
   const home = await anonymous.get('/');
   const category = await anonymous.get(`/${/href="(categorie\/[^"]+)"/.exec(home.text)[1]}`);

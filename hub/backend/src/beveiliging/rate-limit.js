@@ -4,10 +4,10 @@
 /**
  * Maakt een Express-middleware die per sleutel (bijv. IP-adres) het aantal
  * verzoeken binnen een tijdvenster begrenst; daarboven volgt 429 met Retry-After.
- * @param {{ windowMs: number, max: number|Function, keyFn: Function }} options Lengte van het venster in ms, het maximum (of een functie (req) => maximum) en de functie (req) => sleutel.
+ * @param {{ windowMs: number, max: number|Function, keyFn: Function, refund?: Function }} options Lengte van het venster in ms, het maximum (of een functie (req) => maximum), de functie (req) => sleutel en optioneel (req, res) => boolean: true na afloop telt het verzoek niet mee (bijv. een geslaagde inlogpoging).
  * @returns {Function} De middleware (req, res, next).
  */
-function createRateLimiter({ windowMs, max, keyFn }) {
+function createRateLimiter({ windowMs, max, keyFn, refund }) {
   const hits = new Map();
 
   const timer = setInterval(() => {
@@ -28,6 +28,11 @@ function createRateLimiter({ windowMs, max, keyFn }) {
     if (entry.count > (typeof max === 'function' ? max(req) : max)) {
       res.setHeader('Retry-After', Math.ceil((entry.reset - now) / 1000));
       return res.status(429).json({ error: 'rate_limited', message: 'Te veel verzoeken, probeer het zo opnieuw.' });
+    }
+    if (refund) {
+      res.on('finish', () => {
+        if (entry.count > 0 && refund(req, res)) entry.count -= 1;
+      });
     }
     next();
   };
