@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.49.3
+
+- `stock.update` roept bij het terugzetten van een los artikel `resyncOpen` aan, zodat de reserveringen die het archiveren wiste terugkomen (FU-04).
+
 ## 1.49.2
 
 - `DELETE /api/quotes/:id` weigert met 409 `has_follow_up` bij een werkorder of niet-gecrediteerde aanbetalingsfactuur (FU-09).

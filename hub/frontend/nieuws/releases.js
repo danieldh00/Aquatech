@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.49.3',
+      date: '2026-11-29',
+      title: 'Artikel uit het archief herstelt de reservering van open werkorders',
+      items: [
+        { text: 'Een artikel dat je uit het archief haalt, wordt weer gereserveerd voor open werkorders die het nodig hebben. [voorraad]' },
+      ],
+    },
+    {
       version: '1.49.2',
       date: '2026-11-29',
       title: 'Offerte met werkorder blijft staan, aanbetaling telt als omzet',
