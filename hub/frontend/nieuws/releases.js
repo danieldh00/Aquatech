@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.49.5',
+      date: '2026-11-29',
+      title: 'Webshop bepaalt de artikellijst staat standaard uit',
+      items: [
+        { text: 'De webshopkoppeling archiveert of herstelt geen artikelen meer tenzij je "Webshop bepaalt de artikellijst" zelf aanzet; artikelen die je in de Hub maakt blijven altijd staan. [voorraad]' },
+      ],
+    },
+    {
       version: '1.49.4',
       date: '2026-11-29',
       title: 'Visma boekt een eindfactuur met korting en aanbetaling op het juiste bedrag',

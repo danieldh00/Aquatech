@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.49.5
+
+- `mirror` in `shopSource` is nu standaard uit (`=== true`) in `sanitizeShop`, `shop-sync.js`, `server.js` en Beheer. `mirrorShop` archiveert alleen artikelen die aan een webshopproduct hingen (`shop_product_id`) (FU-15).
+
 ## 1.49.4
 
 - `invoiceBody` (Visma) geeft regels met `deposit: true` geen korting en rekent de kortingsfractie over het subtotaal van de gewone regels (FU-12).
