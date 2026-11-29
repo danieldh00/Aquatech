@@ -213,12 +213,19 @@ function createInvoicePayments({ db, invoices, mollie, settingsFor, linkKey = nu
         }
         if (state === 'open' && Math.abs(Number(last.amount) - amount) <= 0.005) return { checkoutUrl: last.checkoutUrl };
         // Het restbedrag is veranderd (deelcredit): de oude betaling met het verkeerde bedrag wordt geannuleerd, zodat de klant niet te veel kan betalen.
-        if (state === 'open') await mollie.cancelPayment(config.apiKey, last.mollieId);
+        if (state === 'open') {
+          try {
+            await mollie.cancelPayment(config.apiKey, last.mollieId);
+          } catch (cancelError) {
+            // Een overboeking of andere niet-annuleerbare betaling blijft staan: dan kan er nu niet opnieuw betaald worden.
+            return { error: 'Er loopt nog een betaling voor een eerder bedrag; probeer het later opnieuw of neem contact op.', status: 409 };
+          }
+        }
         apply(tenantId, invoice, state === 'open' ? await mollie.getPayment(config.apiKey, last.mollieId) : current);
       }
       const base = config.publicUrl;
       const created = await mollie.createPayment(config.apiKey, {
-        amount, description: `Factuur ${invoice.number}`, idempotencyKey: `factuur:${invoice.id}:${attempts.length + 1}`,
+        amount, description: `Factuur ${invoice.number}`, idempotencyKey: `factuur:${invoice.id}:${attempts.length + 1}:${round2(amount).toFixed(2)}`,
         redirectUrl: returnUrl || `${base}app/portaal/?betaald=${encodeURIComponent(invoice.id)}`,
         webhookUrl: `${base}app/api/public/invoice-payment/${encodeURIComponent(invoice.id)}/webhook`,
         metadata: { invoiceId: invoice.id, number: invoice.number },
