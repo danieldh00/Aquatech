@@ -418,10 +418,21 @@
       for (const line of (quoteData.lines || []).filter((candidate) => !candidate.optional || candidate.selected)) {
         lines.push({ code: line.code, description: line.description, qty: line.qty, unit: line.unit, price: line.price, vat: line.vat, group: SECTION_GROUP[line.section] || 'overig' });
       }
-      const quoted = new Set((quoteData.lines || []).map((line) => String(line.code || '').toUpperCase()).filter(Boolean));
+      // Een omgezet artikel heeft een nieuwe code; de offerte kan nog de oude dragen (de artikelkaart kent beide): vergelijk op de huidige code.
+      /**
+       * De huidige artikelcode (hoofdletters) bij een code uit een document.
+       * @param {string} code Code uit offerte of verbruik.
+       * @returns {string} De huidige code, of dezelfde code als het artikel onbekend is.
+       */
+      const currentOf = (code) => {
+        const upper = String(code || '').toUpperCase();
+        const article = articles[upper];
+        return article && article.code ? String(article.code).toUpperCase() : upper;
+      };
+      const quoted = new Set((quoteData.lines || []).map((line) => currentOf(line.code)).filter(Boolean));
       const extra = new Map();
       for (const material of logged.materials || []) {
-        const code = String(material.code || '').toUpperCase();
+        const code = currentOf(material.code);
         if (!code || quoted.has(code) || !(Number(material.qty) > 0)) continue;
         const entry = extra.get(code) || { code, description: material.description, qty: 0, unit: material.unit };
         entry.qty = round2(entry.qty + Number(material.qty));

@@ -2713,7 +2713,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   // Hoofdgroepen (merken), subgroepen (soorten), het codevoorstel en oude nummers (zie code-groups.js).
   registerCodeGroupRoutes(app, { codeGroups: codeGroupStore, requireRight, requireJson, audit });
   // Bestaande artikelen omzetten naar sprekende codes (zie code-conversion.js).
-  registerCodeConversionRoutes(app, { codeConversion: createCodeConversion(database), requireRight, audit });
+  registerCodeConversionRoutes(app, { codeConversion: createCodeConversion(database, { resync: (tenantId) => stockStore.resyncOpen(tenantId) }), requireRight, audit });
   const priceFactorStore = createPriceFactorStore(database, { stock: stockStore, settingsOf: (tenantId) => settingsFor(tenantId), treeOf: (tenantId) => shopContentStore.publicContent(tenantId).tree });
   stockStore.setPricer((tenantId, item) => priceFactorStore.priceFor(tenantId, item));
   stockStore.setPriceLogger((entries) => store.auditMany(entries));
