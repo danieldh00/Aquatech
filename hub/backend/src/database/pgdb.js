@@ -472,6 +472,8 @@ function migrateInTransaction(db) {
     if (pending > 0) console.log('[migratie] klaar');
   } catch (err) {
     db.exec('ROLLBACK');
+    // Zo blijft update.sh niet wachten op een migratie die al is mislukt (de laatste [migratie]-regel is niet meer "bezig").
+    console.log('[migratie] mislukt');
     throw err;
   }
 }
