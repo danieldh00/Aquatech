@@ -194,7 +194,7 @@
     const rows = queueStatus.items.map((item) => `<li class="offline-item ${esc(item.state)}">
         <b>${esc(item.label)}</b>
         <span class="muted small">${esc(STATE[item.state] || item.state)} · ${esc(when(item.createdAt))}</span>
-        ${item.error ? `<span class="small">${esc(item.error)}${item.conflicts && item.conflicts.length ? ` Beiden wijzigden: ${esc(Core.fieldNames(item.conflicts).join(', '))}.` : ''}</span>` : ''}
+        ${item.error || item.status ? `<span class="small">${esc(item.error || (window.AquatechCommon ? window.AquatechCommon.statusMessage(item.status) : ''))}${item.conflicts && item.conflicts.length ? ` Beiden wijzigden: ${esc(Core.fieldNames(item.conflicts).join(', '))}.` : ''}</span>` : ''}
         ${openLink(item)}
         ${item.state === 'conflict' ? `<span class="offline-actions"><button class="btn small" data-act="force" data-id="${esc(item.id)}">Mijn versie toch opslaan</button><button class="btn small ghost" data-act="discard" data-id="${esc(item.id)}">Weggooien</button></span>` : ''}
         ${item.state === 'failed' ? `<span class="offline-actions"><button class="btn small" data-act="retry" data-id="${esc(item.id)}">Opnieuw proberen</button><button class="btn small ghost" data-act="discard" data-id="${esc(item.id)}">Weggooien</button></span>` : ''}

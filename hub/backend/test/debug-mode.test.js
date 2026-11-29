@@ -442,8 +442,7 @@ test('frontend: modules gebruiken geen kale "HTTP <status>" meer als melding', (
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
       const full = path.join(directory, entry.name);
       if (entry.isDirectory()) { if (entry.name !== 'vendor') walk(full); continue; }
-      // sw.js heeft geen AquatechCommon (service worker); de status staat daar in het wachtrijlogboek.
-      if (!entry.name.endsWith('.js') || entry.name === 'sw.js') continue;
+      if (!entry.name.endsWith('.js')) continue;
       if (/`HTTP \$\{/.test(fs.readFileSync(full, 'utf8'))) offenders.push(path.relative(FRONT, full));
     }
   };

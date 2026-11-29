@@ -641,7 +641,7 @@ async function doFlush() {
     }
     if (verdict === 'retry') {
       item.attempts++;
-      if (item.attempts >= Core.MAX_ATTEMPTS && !Core.unreachable(res.status)) Object.assign(item, { state: 'failed', error: body.message || `HTTP ${res.status}` });
+      if (item.attempts >= Core.MAX_ATTEMPTS && !Core.unreachable(res.status)) Object.assign(item, { state: 'failed', error: body.message || '', status: res.status });
       await putItem(item);
       break;
     }
@@ -654,7 +654,7 @@ async function doFlush() {
       if (mergeResult && !mergeResult.conflicts.length) { await putItem(mergeResult.item); continue; }
       if (mergeResult) Object.assign(item, { conflicts: mergeResult.conflicts.slice(0, 20) });
     }
-    Object.assign(item, { state: verdict, error: body.message || `HTTP ${res.status}` });
+    Object.assign(item, { state: verdict, error: body.message || '', status: res.status });
     await putItem(item);
   }
   broadcast({ type: 'status', status: await status(), sent });
@@ -667,7 +667,7 @@ async function doFlush() {
  * @returns {object} samenvatting van het item
  */
 function summary(item, full = false) {
-  const result = { id: item.id, url: item.url, method: item.method, key: item.key, label: Core.describe(item), state: item.state, error: item.error, conflicts: item.conflicts || [], createdAt: item.createdAt, attempts: item.attempts };
+  const result = { id: item.id, url: item.url, method: item.method, key: item.key, label: Core.describe(item), state: item.state, error: item.error, status: item.status, conflicts: item.conflicts || [], createdAt: item.createdAt, attempts: item.attempts };
   if (full) result.body = item.body;
   return result;
 }
