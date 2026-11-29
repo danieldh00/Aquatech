@@ -163,6 +163,40 @@
     $('#l-count').textContent = `${items.length} van ${state.items.length} werkorders`;
   }
 
+  // ---------- Prullenbak ----------
+  /**
+   * Laadt de verwijderde werkorders en toont ze met een knop Terugzetten (alleen voor de planner of beheerder).
+   * @returns {Promise<void>}
+   */
+  async function loadTrash() {
+    const table = $('#l-trash-table');
+    try {
+      const result = await api('workorders-deleted');
+      const items = (result && result.items) || [];
+      table.innerHTML = items.length
+        ? `<thead><tr><th>Nummer</th><th>Klant</th><th>Titel</th><th>Offerte</th><th>Verwijderd op</th><th></th></tr></thead><tbody>${items.map((item) => `
+          <tr><td>${esc(item.number)}</td><td>${esc(item.customer || '')}</td><td>${esc(item.title || '')}</td><td>${esc(item.quoteNumber || '')}</td><td>${esc(String(item.deletedAt || '').slice(0, 10))}</td>
+          <td><button class="btn small" data-restore="${esc(item.id)}">Terugzetten</button></td></tr>`).join('')}</tbody>`
+        : '<tr><td class="empty">De prullenbak is leeg.</td></tr>';
+      table.querySelectorAll('[data-restore]').forEach((button) => {
+        /** Zet deze werkorder terug en ververst de lijsten. */
+        button.onclick = async () => {
+          button.disabled = true;
+          try {
+            await api(`workorders/${encodeURIComponent(button.dataset.restore)}/restore`, { method: 'POST' });
+            toast('Werkorder teruggezet.');
+            await Promise.all([loadTrash(), loadList()]);
+          } catch (error) {
+            button.disabled = false;
+            toast(error.message, true);
+          }
+        };
+      });
+    } catch (error) {
+      table.innerHTML = `<tr><td class="empty">Kan de prullenbak niet laden (${esc(error.message)}).</td></tr>`;
+    }
+  }
+
   // ---------- Nieuwe werkorder ----------
   /**
    * Haalt een plan op voor de zones van de werkorder.
@@ -1073,6 +1107,13 @@
       workOrder.customerAccount = null;
       renderCustomer(workOrder);
       await save({ customerId: null });
+    };
+    $('#l-trash').hidden = !state.planning;
+    /** Toont of verbergt de prullenbak. */
+    $('#l-trash').onclick = () => {
+      const panel = $('#l-trash-panel');
+      panel.hidden = !panel.hidden;
+      if (!panel.hidden) loadTrash();
     };
     $('#l-new').onclick = pickQuote;
     archive = window.AquatechArchive.attach({ kind: 'werkorders', filters: $('#l-search').closest('.filters'), table: $('#l-table'), onChange: loadList });
