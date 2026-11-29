@@ -520,11 +520,11 @@ function createQuoteStore(db, { vault = createVault() } = {}) {
       const now = currentTimestamp();
       // Een medewerker die de status op Akkoord zet, legt daarmee ook een digitaal akkoord vast: de offerte ligt dan vast.
       const staffAcceptance = newStatus === 'akkoord' && quoteRow.status !== 'akkoord' && !Number(quoteRow.accepted)
-        ? staffAcceptanceOf(user, prepare('SELECT number FROM quotes WHERE id = ?').get(quoteRow.id).number, data, now)
+        ? staffAcceptanceOf(user, prepare('SELECT number FROM quotes WHERE tenant_id = ? AND id = ?').get(quoteRow.tenant_id, quoteRow.id).number, data, now)
         : null;
       prepare(`UPDATE quotes SET plan_id = ?, status = ?, title = ?, customer = ?, total_excl = ?, total_incl = ?, data = ?, updated_at = ?, customer_id = ? WHERE id = ?`)
         .run(data.planId || null, newStatus, columns.title, columns.customer, columns.totalExcl, columns.totalIncl, JSON.stringify(data), now, newCustomerId, quoteRow.id);
-      if (staffAcceptance) prepare('UPDATE quotes SET acceptance = ?, responded_at = ? WHERE id = ?').run(JSON.stringify(staffAcceptance), now, quoteRow.id);
+      if (staffAcceptance) prepare('UPDATE quotes SET acceptance = ?, responded_at = ? WHERE tenant_id = ? AND id = ?').run(JSON.stringify(staffAcceptance), now, quoteRow.tenant_id, quoteRow.id);
       return fullRow(quoteRow.id);
     });
   }
