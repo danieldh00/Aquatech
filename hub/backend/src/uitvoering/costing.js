@@ -29,9 +29,13 @@ function registerCostingRoutes(app, ctx) {
       ...logged.materials.map((line) => line.code),
     ].filter(Boolean);
     const profile = ctx.profileOf(req);
+    // De aanbetalingsfactuur hangt aan de offerte; de eindfactuur trekt hem af. Samen is dat de omzet van de werkorder (FU-06).
+    const depositInvoices = workOrder.quoteId ? invoices.depositsOf(tenantId, workOrder.quoteId).map((deposit) => ({
+      number: deposit.number, status: deposit.status, subtotal: deposit.lines.reduce((sum, line) => sum + line.net, 0),
+    })) : [];
     const result = Core.compute({
       workOrder, quote, logged, articles: ctx.articlesOf(tenantId, codes),
-      invoices: invoices.list(tenantId, { workOrderId: workOrder.id }),
+      invoices: [...invoices.list(tenantId, { workOrderId: workOrder.id }), ...depositInvoices],
       hourlyRate: profile.hourlyRate, hourlyCost: profile.hourlyCost,
     });
     res.json({
