@@ -174,7 +174,7 @@ test('inkooporders: annuleren, weggooien en gearchiveerde leverancier of artikel
 });
 
 test('inkooporders: onderweg telt mee in het bestelvoorstel en een order uit het voorstel', async () => {
-  const { server, as } = await setup();
+  const { db, server, as } = await setup();
   try {
     const kees = await as('kees');
     const { supplier, pipe } = await seed(kees);
@@ -194,6 +194,10 @@ test('inkooporders: onderweg telt mee in het bestelvoorstel en een order uit het
 
     // Wat onderweg is (ook een concept) staat niet meer in het voorstel; een tweede klik maakt niets dubbel.
     assert.deepStrictEqual((await kees.get('/app/api/purchase-orders/incoming')).body.items, [{ itemId: pipe.id, qty: 25 }]);
+    // Meer ontvangen dan besteld op één regel (FU-40) telt als 0 onderweg, niet als negatief.
+    db.prepare('UPDATE purchase_order_lines SET received_qty = qty + 5 WHERE order_id = ?').run(made.body.orders[0].id);
+    assert.deepStrictEqual((await kees.get('/app/api/purchase-orders/incoming')).body.items, []);
+    db.prepare('UPDATE purchase_order_lines SET received_qty = 0 WHERE order_id = ?').run(made.body.orders[0].id);
     assert.deepStrictEqual((await kees.get('/app/api/stock/reorder')).body.items.map((item) => item.code), ['KLEP', 'LOS']);
     assert.strictEqual((await kees.post('/app/api/purchase-orders/from-proposal')).body.orders.length, 0);
 

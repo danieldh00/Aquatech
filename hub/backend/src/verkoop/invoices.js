@@ -288,7 +288,7 @@ function createInvoiceStore(db, { stock = null, debtors = null } = {}) {
    * @param {object} line De factuurregel.
    * @returns {string} De sleutel.
    */
-  const creditLineKey = (line) => [String(line.code || '').toUpperCase(), String(line.description || '').trim(), Core.round2(line.price), Number(line.vatRate) || 0].join('|');
+  const creditLineKey = (line) => [String(line.code || '').toUpperCase(), String(line.description || '').trim(), Core.round2(line.price), Number(line.vat) || 0].join('|');
 
   /**
    * Wat er bij een factuur al definitief gecrediteerd is: het bedrag en de aantallen per artikelcode en per regel.

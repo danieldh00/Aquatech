@@ -110,6 +110,7 @@ test('meldingen: klant meldt met foto, medewerker antwoordt en maakt een werkord
     assert.match(wo.title, /^Storing: Zone 1 gaat niet aan$/);
     assert.ok(wo.data.instructions.includes(request.number) && wo.data.instructions.includes('Sinds gisteren'));
     assert.deepStrictEqual(wo.data.zones.map((zone) => zone.name), ['Zone 1']);
+    assert.ok(db.prepare('SELECT customer_id FROM work_orders WHERE id = ?').get(wo.id).customer_id, 'de werkorder hangt aan het klantrecord van de melding (FU-30)');
     assert.strictEqual(wo.quoteId, null);
     assert.strictEqual((await kees.post(`/app/api/service-requests/${request.id}/workorder`)).status, 409, 'maar één keer');
     assert.strictEqual((await kees.put(`/app/api/service-requests/${request.id}`, { status: 'nieuw' })).status, 409);

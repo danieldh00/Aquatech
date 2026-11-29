@@ -156,3 +156,10 @@ test('shop /planner: bezoeker zonder account gaat direct de planner in, het aanm
   assert.strictEqual(signup.status, 200);
   assert.match(signup.text, /Account maken en naar de planner/);
 });
+
+test('winkelwagen/samen: het formulier "samen besteld" wordt niet meer met 405 geweigerd (FU-36)', async () => {
+  const { base, admin } = await setup();
+  await admin.put('/app/api/admin/settings', { storefront: true, shopOrdering: true });
+  const sent = await postForm(base, createClient(base), '/winkelwagen/samen/', { 'q:PE-32': '1' });
+  assert.notStrictEqual(sent.status, 405);
+});
