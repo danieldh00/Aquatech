@@ -195,10 +195,13 @@ function registerRelatedRoutes(app, { related, requireRight, requireJson, audit,
    * @param {string} tenantId Id van de omgeving.
    * @param {?object} user Wie de taak startte.
    * @param {{ again: boolean }} options Ook artikelen opnieuw opzoeken.
+   * @param {string} [resumedFrom] Bij hervatten na een herstart: het oorspronkelijke startmoment. Dan komen alleen artikelen terug die sinds dat moment nog niet zijn opgezocht (TE-01).
    * @returns {{ error?: string, total?: number }} nothing_to_do of running als het niet kan, anders het aantal artikelen.
    */
-  function startJob(tenantId, user, options) {
-    const todo = related.researchTodo(tenantId, { again: options.again });
+  function startJob(tenantId, user, options, resumedFrom = '') {
+    const todo = options.again && resumedFrom
+      ? related.researchTodo(tenantId, { staleBefore: resumedFrom })
+      : related.researchTodo(tenantId, { again: options.again });
     if (!todo.ids.length) return { error: 'nothing_to_do' };
     const started = jobs.start(jobKeyOf(tenantId), {
       ids: todo.ids, size: RESEARCH_BATCH, options,
@@ -211,7 +214,7 @@ function registerRelatedRoutes(app, { related, requireRight, requireJson, audit,
       onFinish: () => persistence.clear(tenantId, 'pastbij'),
     });
     if (!started) return { error: 'running' };
-    persistence.save(tenantId, 'pastbij', { userId: user ? user.id : null, options });
+    persistence.save(tenantId, 'pastbij', { userId: user ? user.id : null, options, startedAt: resumedFrom });
     return { total: todo.ids.length };
   }
   /**
@@ -221,7 +224,7 @@ function registerRelatedRoutes(app, { related, requireRight, requireJson, audit,
    * @returns {boolean} true als de taak weer loopt.
    */
   app.locals.resumeRelatedJob = (tenantId, entry) => {
-    const out = startJob(tenantId, entry.userId ? { id: entry.userId } : null, { again: Boolean(entry.options.again) });
+    const out = startJob(tenantId, entry.userId ? { id: entry.userId } : null, { again: Boolean(entry.options.again) }, entry.startedAt || '');
     if (out.error === 'nothing_to_do') persistence.clear(tenantId, 'pastbij');
     return !out.error;
   };

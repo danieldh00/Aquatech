@@ -43,11 +43,11 @@ function createJobPersistence(settingsFor) {
      * Legt vast dat een taak loopt.
      * @param {string} tenantId Id van de omgeving.
      * @param {string} kind De soort taak.
-     * @param {{ userId: ?string, options: object }} job Wie de taak startte en met welke opties.
+     * @param {{ userId: ?string, options: object, startedAt?: string }} job Wie de taak startte, met welke opties en (bij hervatten) het oorspronkelijke startmoment.
      * @returns {void}
      */
-    save(tenantId, kind, { userId, options }) {
-      settingsFor(tenantId).update({ backgroundJobs: { ...list(tenantId), [kind]: { userId: userId || null, startedAt: new Date().toISOString(), options } } }, null);
+    save(tenantId, kind, { userId, options, startedAt }) {
+      settingsFor(tenantId).update({ backgroundJobs: { ...list(tenantId), [kind]: { userId: userId || null, startedAt: startedAt || new Date().toISOString(), options } } }, null);
     },
     /**
      * Haalt een taak weg (klaar, gestopt of vastgelopen), zodat hij niet meer hervat wordt.
