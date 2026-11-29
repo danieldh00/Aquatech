@@ -173,7 +173,8 @@ function createInvoicePayments({ db, invoices, mollie, settingsFor, linkKey = nu
     const config = configOf(settingsFor(tenantId));
     if (!config.apiKey) return { becamePaid: false, ignored: true };
     const payment = await mollie.getPayment(config.apiKey, id);
-    if (payment.invoiceId !== invoice.id || Math.abs(payment.amount - invoice.total) > 0.005) {
+    const attempt = attempts.find((candidate) => candidate.mollieId === id);
+    if (payment.invoiceId !== invoice.id || Math.abs(payment.amount - Number(attempt.amount)) > 0.005) {
       log.warn(`Betaling ${id} hoort niet bij factuur ${invoice.number}; genegeerd.`);
       return { becamePaid: false, ignored: true };
     }
@@ -193,15 +194,17 @@ function createInvoicePayments({ db, invoices, mollie, settingsFor, linkKey = nu
     if (invoice.status === 'betaald') return { paid: true };
     if (invoice.creditedAt) return { error: 'Deze factuur is gecrediteerd en hoeft niet meer betaald te worden.', status: 409 };
     if (!payable(invoice)) return { error: 'Deze factuur kan niet online betaald worden.', status: 409 };
+    const amount = invoices.outstanding(tenantId, invoice);
+    if (amount <= 0.005) return { error: 'Deze factuur is gecrediteerd en hoeft niet meer betaald te worden.', status: 409 };
     try {
       const attempts = paymentsOf(tenantId, invoice.id);
       const last = attempts[attempts.length - 1];
       // Ook een rij die al betaald is maar waarvan de factuur nog openstaat (verwerking viel halverwege weg): eerst herstellen, nooit een tweede betaling maken.
-      if (last && (last.status === 'open' || last.status === 'betaald') && last.checkoutUrl) {
+      if (last && (last.status === 'open' || last.status === 'betaald') && last.checkoutUrl && (last.status === 'betaald' || Math.abs(Number(last.amount) - amount) <= 0.005)) {
         const current = await mollie.getPayment(config.apiKey, last.mollieId);
         const state = MOLLIE_STATES[current.status];
         if (state === 'betaald') {
-          if (current.invoiceId !== invoice.id || Math.abs(current.amount - invoice.total) > 0.005) return { error: 'De betaling hoort niet bij deze factuur.', status: 409 };
+          if (current.invoiceId !== invoice.id || Math.abs(current.amount - Number(last.amount)) > 0.005) return { error: 'De betaling hoort niet bij deze factuur.', status: 409 };
           apply(tenantId, invoice, current);
           return { paid: true };
         }
@@ -210,14 +213,14 @@ function createInvoicePayments({ db, invoices, mollie, settingsFor, linkKey = nu
       }
       const base = config.publicUrl;
       const created = await mollie.createPayment(config.apiKey, {
-        amount: invoice.total, description: `Factuur ${invoice.number}`, idempotencyKey: `factuur:${invoice.id}:${attempts.length + 1}`,
+        amount, description: `Factuur ${invoice.number}`, idempotencyKey: `factuur:${invoice.id}:${attempts.length + 1}`,
         redirectUrl: returnUrl || `${base}app/portaal/?betaald=${encodeURIComponent(invoice.id)}`,
         webhookUrl: `${base}app/api/public/invoice-payment/${encodeURIComponent(invoice.id)}/webhook`,
         metadata: { invoiceId: invoice.id, number: invoice.number },
       });
       try {
         prepare('INSERT INTO invoice_payments (id, tenant_id, invoice_id, mollie_id, status, amount, checkout_url, mode, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-          .run(crypto.randomUUID(), tenantId, invoice.id, created.id, 'open', round2(invoice.total), created.checkoutUrl, created.mode, new Date().toISOString());
+          .run(crypto.randomUUID(), tenantId, invoice.id, created.id, 'open', round2(amount), created.checkoutUrl, created.mode, new Date().toISOString());
       } catch (insertError) {
         // Gelijktijdige tweede klik: dezelfde idempotentiesleutel gaf dezelfde betaling terug en de eerste aanroep legde hem al vast.
         if (!paymentsOf(tenantId, invoice.id).some((attempt) => attempt.mollieId === created.id)) throw insertError;

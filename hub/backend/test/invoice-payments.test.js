@@ -206,6 +206,11 @@ test('valt de verwerking halverwege weg, dan herstelt de volgende melding de fac
      */
     get: () => ({ ...invoice }),
     /**
+     * Het te betalen bedrag: de hele factuur (geen credits in deze test).
+     * @returns {number} Het factuurbedrag.
+     */
+    outstanding: () => invoice.total,
+    /**
      * Zet de factuur op betaald; faalt de eerste keer.
      * @returns {{ invoice: object }} De factuur.
      */
@@ -251,6 +256,11 @@ test('opnieuw klikken op Nu betalen na een halverwege weggevallen verwerking maa
      * @returns {object} Een kopie.
      */
     get: () => ({ ...invoice }),
+    /**
+     * Het te betalen bedrag: de hele factuur (geen credits in deze test).
+     * @returns {number} Het factuurbedrag.
+     */
+    outstanding: () => invoice.total,
     /**
      * Zet de factuur op betaald; faalt de eerste keer.
      * @returns {{ invoice: object }} De factuur.
@@ -379,6 +389,11 @@ test('een betaling op een intussen gecrediteerde factuur meldt zich één keer v
      */
     get: () => ({ ...invoice }),
     /**
+     * Het te betalen bedrag: de hele factuur (geen credits in deze test).
+     * @returns {number} Het factuurbedrag.
+     */
+    outstanding: () => invoice.total,
+    /**
      * Telt een poging om de factuur op betaald te zetten.
      * @returns {{ invoice: object }} De factuur.
      */
@@ -475,6 +490,11 @@ test('online factuurbetalen werkt alleen in de hoofdtenant (T-03)', async () => 
      * @returns {object} Een kopie.
      */
     get: () => ({ ...invoice }),
+    /**
+     * Het te betalen bedrag: de hele factuur (geen credits in deze test).
+     * @returns {number} Het factuurbedrag.
+     */
+    outstanding: () => invoice.total,
     /**
      * Zet de factuur op betaald.
      * @returns {{ invoice: object }} De factuur.

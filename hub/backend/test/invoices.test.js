@@ -214,6 +214,8 @@ test('facturen: crediteren kan nooit meer dan de factuur, de voorraad komt één
     await baas.put(`/app/api/invoices/${first.id}`, { data: { ...first.data, lines: [{ ...first.data.lines[0], qty: -1 }] } });
     assert.strictEqual((await baas.post(`/app/api/invoices/${first.id}/finalize`, {})).status, 200);
     assert.strictEqual(await onHand(), 8);
+    // FU-05: een deelcredit laat de factuur openstaan (niet gecrediteerd).
+    assert.strictEqual((await baas.get(`/app/api/invoices/${invoice.id}`)).body.creditedAt, null);
 
     // Tweede credit begint met wat er nog over is; verhogen boven het restant wordt geweigerd bij definitief maken.
     const second = (await baas.post(`/app/api/invoices/${invoice.id}/credit`, {})).body;
@@ -231,6 +233,7 @@ test('facturen: crediteren kan nooit meer dan de factuur, de voorraad komt één
     await baas.put(`/app/api/invoices/${second.id}`, { data: { ...second.data, lines: [{ ...second.data.lines[0], qty: -2 }] } });
     assert.strictEqual((await baas.post(`/app/api/invoices/${second.id}/finalize`, {})).status, 200);
     assert.strictEqual(await onHand(), 10);
+    assert.ok((await baas.get(`/app/api/invoices/${invoice.id}`)).body.creditedAt, 'na de volledige credit is de factuur gecrediteerd');
 
     // Alles is gecrediteerd: geen nieuwe creditfactuur en de voorraad blijft staan.
     const third = await baas.post(`/app/api/invoices/${invoice.id}/credit`, {});
