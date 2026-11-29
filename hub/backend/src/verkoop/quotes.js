@@ -1075,7 +1075,13 @@ function registerQuoteRoutes(app, ctx) {
     const { status } = body;
     const customerChoice = customerIdOf(req, req.body.customerId);
     if (customerChoice.error) return badCustomer(res);
-    const wasAccepted = status !== 'akkoord' || quotes.get(req.user, req.params.id)?.status === 'akkoord';
+    const before = status === undefined ? null : quotes.get(req.user, req.params.id);
+    // Terug van Akkoord naar een andere status kan niet zolang er een werkorder of aanbetalingsfactuur aan hangt (FU-10).
+    if (before && before.status === 'akkoord' && status !== 'akkoord' && ctx.followUpsOf) {
+      const followUps = ctx.followUpsOf(req.user.tenant_id, before.id);
+      if (followUps.workOrder || followUps.deposit) return res.status(409).json({ error: 'status_locked', message: `Aan deze offerte hangt al ${followUps.workOrder && followUps.deposit ? 'een werkorder en een aanbetalingsfactuur' : followUps.workOrder ? 'een werkorder' : 'een aanbetalingsfactuur'}; de status kan niet meer terug. Verwijder of crediteer die eerst.` });
+    }
+    const wasAccepted = status !== 'akkoord' || (before || quotes.get(req.user, req.params.id))?.status === 'akkoord';
     const quote = quotes.update(req.user, req.params.id, data, status, customerChoice.value);
     if (!quote) return notFound(res);
     if (!wasAccepted && quote.status === 'akkoord') afterAccepted(req.tenantId || req.user.tenant_id, quote.id);

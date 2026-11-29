@@ -43,12 +43,14 @@ function createDepositInvoices(ctx) {
    * @param {string} tenantId Id van de omgeving.
    * @param {string} quoteId Id van de offerte.
    * @param {{ user?: object|null, via?: string }} [options] Wie het doet (zonder: de eigenaar van de offerte) en `via` ('akkoord' of 'handmatig') voor het auditlog.
-   * @returns {Promise<{ error?: string, exists?: boolean, invoice?: object, sent?: boolean, sendError?: string }>} De uitkomst; error is not_found, not_accepted of no_deposit.
+   * @returns {Promise<{ error?: string, exists?: boolean, invoice?: object, sent?: boolean, sendError?: string }>} De uitkomst; error is not_found, not_accepted, has_order of no_deposit.
    */
   async function create(tenantId, quoteId, { user = null, via = 'handmatig' } = {}) {
     const quote = invoices.quote(tenantId, quoteId);
     if (!quote) return { error: 'not_found' };
     if (quote.status !== 'akkoord') return { error: 'not_accepted' };
+    // Een offerte die is omgezet naar een bestelling krijgt geen aanbetalingsfactuur meer (FU-07).
+    if (quote.orderId) return { error: 'has_order' };
     const split = QuoteCore.depositSplit(quote.data);
     if (!split) return { error: 'no_deposit' };
     const existing = invoices.depositsOf(tenantId, quote.id)[0];
@@ -124,6 +126,7 @@ function registerDepositRoutes(app, ctx) {
     const out = await ctx.deposits.create(ctx.tenantOf(req), req.params.id, { user: req.user, via: 'handmatig' });
     if (out.error === 'not_found') return res.status(404).json({ error: 'not_found', message: 'Offerte niet gevonden.' });
     if (out.error === 'not_accepted') return res.status(409).json({ error: 'not_accepted', message: 'De aanbetalingsfactuur kan pas na het akkoord op de offerte.' });
+    if (out.error === 'has_order') return res.status(409).json({ error: 'has_order', message: 'Deze offerte is omgezet naar een bestelling; een aanbetalingsfactuur kan niet meer.' });
     if (out.error === 'no_deposit') return res.status(409).json({ error: 'no_deposit', message: 'Deze offerte vraagt geen aanbetaling.' });
     if (out.exists) return res.status(409).json({ error: 'exists', message: `Er is al een aanbetalingsfactuur (${out.invoice.number || 'concept'}).`, invoiceId: out.invoice.id });
     res.status(201).json({ invoice: out.invoice, sent: out.sent, sendError: out.sendError || null });

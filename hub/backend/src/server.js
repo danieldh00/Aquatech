@@ -2394,6 +2394,16 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   const vies = createVies(viesFetch ? { fetchImpl: viesFetch } : {});
 
   /**
+   * Wat er al aan een geaccordeerde offerte hangt: een werkorder en/of een geldige aanbetalingsfactuur (FU-07, FU-08, FU-10).
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} quoteId Id van de offerte.
+   * @returns {{ workOrder: boolean, deposit: boolean }} Of er een niet-verwijderde werkorder is en of er een niet-gecrediteerde aanbetalingsfactuur is.
+   */
+  const followUpsOf = (tenantId, quoteId) => ({
+    workOrder: Boolean(database.prepare('SELECT 1 AS found FROM work_orders WHERE tenant_id = ? AND quote_id = ? AND deleted_at IS NULL LIMIT 1').get(tenantId, String(quoteId))),
+    deposit: invoiceStore.depositsOf(tenantId, quoteId).length > 0,
+  });
+  /**
    * Zet bij een geaccordeerde offerte automatisch een werkorder klaar (status open = In te plannen) en reserveert het materiaal.
    * Doet niets als de organisatie het uit heeft staan, of als er al een werkorder van de offerte is.
    * @param {string} tenantId Id van de omgeving.
@@ -2413,6 +2423,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
     }
   };
   registerQuoteRoutes(app, {
+    followUpsOf,
     // Na een akkoord: de werkorder klaarzetten en, bij een offerte met aanbetaling, de aanbetalingsfactuur versturen.
     onAccepted: (tenantId, quoteId) => { createWorkOrderOnAccept(tenantId, quoteId); depositInvoices.onAccepted(tenantId, quoteId); },
     quotes: quoteStore, vies, identify, requireUser, requireAdmin, requireRight, requireJson, audit,
@@ -3094,7 +3105,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
 
   registerWebOrderRoutes(app, { orders: webOrders, requireJson, audit, invoices: webOrderInvoices, payments: webPayments, returns: webReturns });
   // Offerte omzetten naar bestelling (verkoop/quote-orders.js).
-  const quoteOrders = createQuoteOrders(database, { orders: webOrders });
+  const quoteOrders = createQuoteOrders(database, { orders: webOrders, followUpsOf });
   registerQuoteOrderRoutes(app, {
     quoteOrders, requireRight, audit,
     customerOf: (req, customerId) => {

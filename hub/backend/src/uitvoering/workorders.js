@@ -274,11 +274,11 @@ function createWorkOrderStore(db, { vault = createVault(), staffRoles = () => ['
    * De offerte waaruit een werkorder ontstaat: bestaand, niet verwijderd, in deze omgeving.
    * @param {string} tenantId Id van de omgeving.
    * @param {string} id Id van de offerte.
-   * @returns {object|null} id, number, status, planId, customerId (klantrecord van de offerte) en data, of null.
+   * @returns {object|null} id, number, status, orderId (bestelling waarnaar de offerte is omgezet), planId, customerId (klantrecord van de offerte) en data, of null.
    */
   function quoteOf(tenantId, id) {
-    const quoteRow = prepare('SELECT id, number, status, plan_id, customer_id, data FROM quotes WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL').get(tenantId, String(id));
-    return quoteRow ? { id: quoteRow.id, number: quoteRow.number, status: quoteRow.status, planId: quoteRow.plan_id, customerId: quoteRow.customer_id || null, data: JSON.parse(quoteRow.data) } : null;
+    const quoteRow = prepare('SELECT id, number, status, plan_id, customer_id, order_id, data FROM quotes WHERE tenant_id = ? AND id = ? AND deleted_at IS NULL').get(tenantId, String(id));
+    return quoteRow ? { id: quoteRow.id, number: quoteRow.number, status: quoteRow.status, orderId: quoteRow.order_id || null, planId: quoteRow.plan_id, customerId: quoteRow.customer_id || null, data: JSON.parse(quoteRow.data) } : null;
   }
 
   /**
@@ -464,6 +464,8 @@ function createWorkOrderStore(db, { vault = createVault(), staffRoles = () => ['
   function createForAcceptedQuote(tenantId, quoteId) {
     const quote = quoteOf(tenantId, quoteId);
     if (!quote || quote.status !== 'akkoord') return null;
+    // Een offerte die al is omgezet naar een bestelling krijgt geen werkorder erbij (FU-08).
+    if (quote.orderId) return null;
     if (prepare('SELECT 1 AS found FROM work_orders WHERE tenant_id = ? AND quote_id = ? AND deleted_at IS NULL LIMIT 1').get(tenantId, quote.id)) return null;
     const ownerRow = prepare('SELECT owner_id FROM quotes WHERE tenant_id = ? AND id = ?').get(tenantId, quote.id);
     if (!ownerRow) return null;
@@ -938,6 +940,7 @@ function registerWorkOrderRoutes(app, ctx) {
     const quote = workorders.quoteOf(tenantOf(req), quoteId);
     if (!quote) return res.status(404).json({ error: 'quote_not_found', message: 'Offerte niet gevonden.' });
     if (quote.status !== 'akkoord') return res.status(409).json({ error: 'not_accepted', message: 'Een werkorder kan alleen worden gemaakt van een offerte met status Akkoord.' });
+    if (quote.orderId) return res.status(409).json({ error: 'has_order', message: 'Deze offerte is omgezet naar een bestelling; een werkorder kan niet naast die bestelling.' });
     const assignee = assigneeOf(req, req.body.assigneeId);
     if (assignee.error) return badAssignee(res);
     const workOrder = workorders.create(req.user, quote, data, { assigneeId: assignee.value });

@@ -119,6 +119,12 @@ test('akkoord zet een definitieve aanbetalingsfactuur klaar, met de mail en beta
     assert.strictEqual((await baas.post(`/app/api/quotes/${quote.id}/deposit-invoice`, {})).status, 409);
     const invoices = (await baas.get('/app/api/invoices')).body.items;
     assert.strictEqual(invoices.filter((invoice) => invoice.quoteId === quote.id).length, 1);
+    // FU-07 en FU-10: zonder werkorder houdt de aanbetalingsfactuur het omzetten naar een bestelling en de terugstap tegen.
+    for (const workOrder of (await baas.get('/app/api/workorders')).body.items) assert.strictEqual((await baas.del(`/app/api/workorders/${workOrder.id}`)).status, 200);
+    const converted = await baas.post(`/app/api/quotes/${quote.id}/convert`);
+    assert.deepStrictEqual([converted.status, converted.body.error], [409, 'has_deposit']);
+    const back = await baas.put(`/app/api/quotes/${quote.id}`, { status: 'verzonden' });
+    assert.deepStrictEqual([back.status, back.body.error], [409, 'status_locked']);
   } finally { server.close(); }
 });
 

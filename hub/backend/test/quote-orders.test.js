@@ -34,7 +34,7 @@ async function setup() {
   const customer = await store.createAccount(main, { username: 'klaas', displayName: 'Klaas', role: 'klant', password: PW, mustChangePassword: false });
   const other = store.createTenant({ slug: 'ander', name: 'Ander BV' }).tenant;
   await store.createAccount(other.id, { username: 'vreemd', displayName: 'Vreemd', role: 'beheerder', password: PW, mustChangePassword: false });
-  const app = createApp({ env: { MULTITENANCY: '1' }, addressFetch: createPdokFake().fetchImpl, secret: SECRET, db });
+  const app = createApp({ env: { MULTITENANCY: '1', AUTO_WORK_ORDER: '0' }, addressFetch: createPdokFake().fetchImpl, secret: SECRET, db });
   const { server, base } = await listen(app);
   servers.push(server);
   const admin = await createLogin(base, { password: PW })('baas');

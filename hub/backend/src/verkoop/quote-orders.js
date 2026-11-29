@@ -105,10 +105,10 @@ function specOf(quoteRow, data, customer, by) {
 /**
  * Maakt de functies voor het omzetten van een offerte.
  * @param {object} db De database.
- * @param {{ orders: object }} deps De bestellingen (web-orders.js).
+ * @param {{ orders: object, followUpsOf?: Function }} deps De bestellingen (web-orders.js) en (tenantId, quoteId) => { workOrder, deposit } = wat er al aan de offerte hangt.
  * @returns {{ convert: Function, orderIdOf: Function }} convert(user, id, customer) en orderIdOf(tenantId, id).
  */
-function createQuoteOrders(db, { orders }) {
+function createQuoteOrders(db, { orders, followUpsOf = () => ({ workOrder: false, deposit: false }) }) {
   /**
    * Zet een geaccordeerde offerte om in een bestelling, in één transactie: de offerte wordt vergrendeld, gecontroleerd en pas
    * daarna gekoppeld, zodat twee gelijktijdige verzoeken nooit twee bestellingen geven.
@@ -123,6 +123,10 @@ function createQuoteOrders(db, { orders }) {
       if (!quoteRow || quoteRow.deleted_at) return { error: 'not_found', status: 404, message: 'Offerte niet gevonden.' };
       if (quoteRow.order_id) return { error: 'already_converted', status: 409, message: 'Deze offerte is al omgezet naar een bestelling.' };
       if (quoteRow.status !== 'akkoord') return { error: 'not_accepted', status: 409, message: 'Alleen een geaccordeerde offerte kan worden omgezet naar een bestelling.' };
+      // Eén route per offerte: met een werkorder of een aanbetalingsfactuur zou de bestelling reserveren en factureren naast die van de werkorder (FU-07, FU-08).
+      const followUps = followUpsOf(user.tenant_id, quoteRow.id);
+      if (followUps.workOrder) return { error: 'has_work_order', status: 409, message: 'Van deze offerte is al een werkorder gemaakt; omzetten naar een bestelling kan niet naast een werkorder. Verwijder de werkorder eerst als je liever een bestelling wilt.' };
+      if (followUps.deposit) return { error: 'has_deposit', status: 409, message: 'Voor deze offerte is al een aanbetalingsfactuur gemaakt; de bestelling zou die niet verrekenen. Crediteer de aanbetalingsfactuur eerst of werk via de werkorder.' };
       const data = Core.sanitize(JSON.parse(quoteRow.data));
       if (!data.lines.some((line) => Core.included(line))) return { error: 'empty', status: 409, message: 'Deze offerte heeft geen regels om te bestellen.' };
       const customer = quoteRow.customer_id ? customerOf(quoteRow.customer_id) : null;
