@@ -492,7 +492,7 @@
   function acceptanceHtml(acceptance) {
     if (acceptance.answer === 'akkoord') {
       return `<b>Digitaal geaccordeerd</b> door ${esc(acceptance.name)} op ${esc(QuoteView.dateTime(acceptance.at))}, voor ${eur(acceptance.totalIncl)} incl. btw
-        (${acceptance.via === 'account' ? 'via het klantaccount' : 'via de offertelink'}${acceptance.ip ? `, IP ${esc(acceptance.ip)}` : ''}).
+        (${acceptance.via === 'account' ? 'via het klantaccount' : acceptance.via === 'medewerker' ? 'vastgelegd door een medewerker' : 'via de offertelink'}${acceptance.ip ? `, IP ${esc(acceptance.ip)}` : ''}).
         ${acceptance.options && acceptance.options.length ? `Gekozen opties: ${acceptance.options.length}.` : ''}
         De offerte ligt vast; maak via ⋯ een kopie om iets te wijzigen.
         ${acceptance.signature ? `<img src="${esc(acceptance.signature)}" alt="Handtekening">` : ''}`;

@@ -477,6 +477,26 @@ function createQuoteStore(db, { vault = createVault() } = {}) {
   }
 
   /**
+   * Het akkoord dat wordt vastgelegd als een medewerker de status op Akkoord zet (zonder handtekening van de klant).
+   * @param {object} user De medewerker die de status zet.
+   * @param {string} number Offertenummer.
+   * @param {object} data De opgeslagen offerte-inhoud.
+   * @param {string} at Tijdstip van het akkoord.
+   * @returns {object} Het acceptance-bewijs met via 'medewerker' en een hash van de inhoud.
+   */
+  function staffAcceptanceOf(user, number, data, at) {
+    const totals = Core.totals(data);
+    return {
+      answer: 'akkoord', name: String(user.display_name || user.username || '').slice(0, 120), at, via: 'medewerker', userId: user.id || null,
+      ip: '', forwardedFor: '', userAgent: '', signature: null, termsAccepted: false,
+      options: data.lines.filter((line) => line.optional && line.selected).map((line) => line.id),
+      reason: '', totalExcl: totals.net, totalIncl: totals.total,
+      paymentDays: data.paymentDays === undefined ? null : data.paymentDays,
+      contentHash: sha256(stableStringify({ number, data: withoutInternalNotes(data), totals })),
+    };
+  }
+
+  /**
    * Slaat een offerte op. Na een vastgelegd akkoord ligt hij vast (bewijs van
    * wat er is geaccordeerd); wijzigen kan dan alleen in een kopie.
    * @param {object} user De ingelogde gebruiker.
@@ -497,8 +517,14 @@ function createQuoteStore(db, { vault = createVault() } = {}) {
       const columns = fields(data);
       const newStatus = STATUSES.includes(status) ? status : quoteRow.status;
       const newCustomerId = customerId === undefined ? quoteRow.customer_id : customerId || null;
+      const now = currentTimestamp();
+      // Een medewerker die de status op Akkoord zet, legt daarmee ook een digitaal akkoord vast: de offerte ligt dan vast.
+      const staffAcceptance = newStatus === 'akkoord' && quoteRow.status !== 'akkoord' && !Number(quoteRow.accepted)
+        ? staffAcceptanceOf(user, prepare('SELECT number FROM quotes WHERE tenant_id = ? AND id = ?').get(quoteRow.tenant_id, quoteRow.id).number, data, now)
+        : null;
       prepare(`UPDATE quotes SET plan_id = ?, status = ?, title = ?, customer = ?, total_excl = ?, total_incl = ?, data = ?, updated_at = ?, customer_id = ? WHERE id = ?`)
-        .run(data.planId || null, newStatus, columns.title, columns.customer, columns.totalExcl, columns.totalIncl, JSON.stringify(data), currentTimestamp(), newCustomerId, quoteRow.id);
+        .run(data.planId || null, newStatus, columns.title, columns.customer, columns.totalExcl, columns.totalIncl, JSON.stringify(data), now, newCustomerId, quoteRow.id);
+      if (staffAcceptance) prepare('UPDATE quotes SET acceptance = ?, responded_at = ? WHERE tenant_id = ? AND id = ?').run(JSON.stringify(staffAcceptance), now, quoteRow.tenant_id, quoteRow.id);
       return fullRow(quoteRow.id);
     });
   }
