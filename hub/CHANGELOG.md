@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.49.9
+
+- `data-no-pager` op de tabellen die al per portie van de server laden (`h-table`, `a-table`, `ai-requests`, `log-table`, `k-table`, `wo-table`, `ct-lines`), zodat de automatische paginering en sortering geen portie halveert (FU-11).
+
 ## 1.49.8
 
 - `startJob` (related-routes.js) hervat met `staleBefore` = oorspronkelijk startmoment in plaats van `again`; `persistence.save` bewaart dat startmoment bij hervatten (TE-01). Het dagplafond blijft in het geheugen staan.

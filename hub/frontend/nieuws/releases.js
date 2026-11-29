@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.49.9',
+      date: '2026-11-30',
+      title: 'Lijsten met paginering van de server krijgen geen tweede paginabalk meer',
+      items: [
+        { text: 'In het auditlog, de historie, Klanten, de webshopbestellingen, de AI-verzoeken, het logboek en de telregels staat nu alles wat is geladen in beeld, zonder een extra paginabalk eroverheen. [beheer]' },
+      ],
+    },
+    {
       version: '1.49.8',
       date: '2026-11-30',
       title: 'Past bij-taak met opnieuw opzoeken begint na een herstart niet van voren af aan',
