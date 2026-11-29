@@ -1245,8 +1245,8 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
   /**
    * Maakt de voorraadlijst gelijk aan de webshop: elk webshopproduct met een
    * code of sku wordt een voorraadartikel (nieuw, of een gearchiveerd artikel
-   * komt terug), artikelen die niet in de webshop staan worden gearchiveerd
-   * (nooit verwijderd: werkorders, offertes en facturen houden hun regels).
+   * komt terug), artikelen die niet meer in de webshop staan worden gearchiveerd (alleen
+   * artikelen die aan een webshopproduct hingen; nooit verwijderd: werkorders, offertes en facturen houden hun regels).
    * Een variabel product wordt een artikelgroep, zijn variaties subartikelen; nieuwe
    * waarden van een kenmerk in de webshop komen bij de artikelgroep.
    * @param {string} tenantId Id van de omgeving.
@@ -1276,7 +1276,8 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
           const merged = mergeAttributes(parseJson(item.attributes, []), shopAttributesOf(product));
           if (JSON.stringify(merged) !== item.attributes) attributeUpdates.push({ id: item.id, attributes: JSON.stringify(merged) });
         }
-      } else if (!item.archived) {
+      } else if (!item.archived && item.shop_product_id) {
+        // Alleen artikelen die ooit aan een webshopproduct hingen; wat in de Hub is aangemaakt blijft staan (FU-15).
         archive.push(item);
       }
     }
