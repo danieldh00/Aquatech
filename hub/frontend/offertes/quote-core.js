@@ -224,13 +224,42 @@
     const deposit = depositOf(quote, all.total);
     if (!deposit.on) return null;
     const shares = all.vat.filter((entry) => entry.base + entry.amount > 0);
-    let left = deposit.amount;
-    const groups = shares.map((entry, index) => {
-      const gross = index === shares.length - 1 ? left : round2((deposit.amount * (entry.base + entry.amount)) / all.total);
-      left = round2(left - gross);
-      return { rate: entry.rate, net: round2(gross / (1 + entry.rate / 100)), gross };
-    });
-    return { amount: deposit.amount, rest: deposit.rest, groups };
+    const wanted = shares.map((entry) => round2((deposit.amount * (entry.base + entry.amount)) / all.total));
+    const offsets = [0, 0.01, -0.01, 0.02, -0.02];
+    let best = null;
+    /**
+     * Probeert per btw-groep een bruto verdeling waarvan elk deel precies een nettobedrag heeft (netto + afgeronde btw = bruto); het laatste deel is het restant.
+     * @param {number} index Positie van de btw-groep.
+     * @param {number} left Wat van de aanbetaling nog verdeeld moet worden.
+     * @param {object[]} chosen Tot nu toe gekozen delen.
+     * @returns {boolean} true zodra een volledig sluitende verdeling is gevonden.
+     */
+    const search = (index, left, chosen) => {
+      const entry = shares[index];
+      const last = index === shares.length - 1;
+      for (const offset of last ? [0] : offsets) {
+        const gross = last ? left : round2(wanted[index] + offset);
+        if (gross < 0 || gross > left) continue;
+        const net = round2(gross / (1 + entry.rate / 100));
+        const exact = [0, -0.01, 0.01, -0.02, 0.02].map((step) => round2(net + step)).find((candidate) => round2(candidate + round2((candidate * entry.rate) / 100)) === gross);
+        const part = { rate: entry.rate, net: exact === undefined ? net : exact, gross };
+        const parts = [...chosen, part];
+        if (exact !== undefined && (last || search(index + 1, round2(left - gross), parts))) {
+          if (last) best = parts;
+          return true;
+        }
+      }
+      return false;
+    };
+    if (!shares.length || !search(0, deposit.amount, [])) {
+      let left = deposit.amount;
+      best = shares.map((entry, index) => {
+        const gross = index === shares.length - 1 ? left : wanted[index];
+        left = round2(left - gross);
+        return { rate: entry.rate, net: round2(gross / (1 + entry.rate / 100)), gross };
+      });
+    }
+    return { amount: deposit.amount, rest: deposit.rest, groups: best };
   }
 
   /** Uitkomsten van de btw-controle bij VIES die op een offerte kunnen staan. */

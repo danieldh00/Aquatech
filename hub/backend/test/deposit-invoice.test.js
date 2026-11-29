@@ -92,6 +92,15 @@ test('kern: aanbetaling als percentage of vast bedrag, verdeeld over de btw-tari
   assert.ok(Math.abs(InvoiceCore.totals(final.data).total - discounted.rest) <= 0.02, 'eindfactuur = restant');
 });
 
+test('aanbetaling van een rond bedrag geeft een factuur met precies dat bedrag (geen cent verschil)', () => {
+  for (const amount of [100, 50, 250, 400, 500, 1000]) {
+    const data = QuoteCore.sanitize(quoteData({ deposit: { on: true, type: 'amount', amount } }));
+    const split = QuoteCore.depositSplit(data);
+    const deposit = InvoiceCore.fromQuoteDeposit({ id: 'q1', number: 'OF-1', data }, split);
+    assert.strictEqual(InvoiceCore.totals(deposit.data).total, split.amount, `aanbetaling ${amount}`);
+  }
+});
+
 test('akkoord zet een definitieve aanbetalingsfactuur klaar, met de mail en betaallink; nooit een tweede', async () => {
   const { server, as, sent, customerId } = await setup({ mailer: true });
   try {

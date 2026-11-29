@@ -115,7 +115,7 @@
     const found = (items || []).filter((article) => !term || `${article.code} ${article.name} ${(article.aliases || []).join(' ')} ${(article.subItems || []).map((subItem) => `${subItem.code} ${(subItem.aliases || []).join(' ')}`).join(' ')}`.toLowerCase().includes(term)).slice(0, 60);
     dialog.querySelector('.ap-list').innerHTML = found.map((article) => `<li><button type="button" data-code="${esc(article.code)}">
         <b class="code">${esc(article.code)}</b> ${esc(article.name)}
-        <span class="ap-meta">${article.subItems ? `${article.subItems.length} subartikelen · kies daarna de ${esc((article.attributes || []).map((attribute) => attribute.name.toLowerCase()).join(' en ') || 'subItem')}` : `${esc(eur(article.salePrice))} · ${esc(nl(article.available))} ${esc(article.unit)} beschikbaar`}</span>
+        <span class="ap-meta">${article.subItems ? `${article.subItems.length} subartikelen · kies daarna de ${esc((article.attributes || []).map((attribute) => attribute.name.toLowerCase()).join(' en ') || 'subartikel')}` : `${esc(eur(article.salePrice))} · ${esc(nl(article.available))} ${esc(article.unit)} beschikbaar`}</span>
       </button></li>`).join('') || `<li class="ap-empty">${items && items.length ? 'Niets gevonden.' : 'Geen voorraadartikelen beschikbaar (of geen verbinding).'}</li>`;
   }
 

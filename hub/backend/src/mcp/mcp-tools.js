@@ -500,7 +500,7 @@ function createMcpTools(ctx) {
       definition: {
         title: 'Concept-werkorder maken',
         description: 'Maakt een werkorder zonder offerte aan met status Nieuw: niet ingepland en zonder uitvoerder (de planner plant hem in AquaTech). '
-          + 'Voor een klus die niet uit een offerte komt, bijvoorbeeld onderhoud of een reparatie. Is iets onduidelijk (klant, artikel, subItem), dan maakt deze tool niets aan '
+          + 'Voor een klus die niet uit een offerte komt, bijvoorbeeld onderhoud of een reparatie. Is iets onduidelijk (klant, artikel, subartikel), dan maakt deze tool niets aan '
           + 'maar geeft status "terugvragen" met vragen: stel die aan de gebruiker, pas de invoer aan en roep opnieuw aan. Alleen als de gebruiker bewust met open punten door wil: ookMetOpenPunten=true. '
           + 'Artikelen op de werkorder reserveren voorraad; de medewerker kan alles in AquaTech aanpassen.',
         inputSchema: {
@@ -587,7 +587,7 @@ function createMcpTools(ctx) {
           const article = match.article;
           if (Array.isArray(article.subItems) && article.subItems.length) {
             questions.push({ regel: index + 1, vraag: `${article.code} heeft subartikelen: welke maat/kleur is nodig? Gebruik de code van het subartikel.` });
-            notes.push(`Materiaal ${article.code} (${qty}) heeft een maat/subItem nodig: niet op de werkorder gezet`);
+            notes.push(`Materiaal ${article.code} (${qty}) heeft een maat/subartikel nodig: niet op de werkorder gezet`);
             continue;
           }
           materials.push({ code: article.code, description: article.name || (match.parent ? `${match.parent.name} ${Object.values(article.values || {}).join(' ')}`.trim() : article.code), qty, unit: article.unit || 'st' });
@@ -619,7 +619,7 @@ function createMcpTools(ctx) {
       definition: {
         title: 'Concept-offerte maken',
         description: 'Maakt een offerte als CONCEPT in AquaTech (niet versturen; de medewerker controleert hem). Prijzen, btw en eenheden van artikelen komen uit AquaTech. '
-          + 'Is iets onduidelijk (klant, artikel, subItem, prijs), dan maakt deze tool niets aan maar geeft status "terugvragen" met vragen: stel die aan de gebruiker, '
+          + 'Is iets onduidelijk (klant, artikel, subartikel, prijs), dan maakt deze tool niets aan maar geeft status "terugvragen" met vragen: stel die aan de gebruiker, '
           + 'pas de invoer aan en roep opnieuw aan. Alleen als de gebruiker bewust met open punten door wil: ookMetOpenPunten=true. '
           + 'Twijfel=true met een notitie per regel is voor wat de gebruiker zelf onzeker liet; de notitie is intern en de klant ziet hem nooit.',
         inputSchema: {
@@ -698,7 +698,7 @@ function createMcpTools(ctx) {
           if (match) {
             const article = match.article;
             const isGroup = Array.isArray(article.subItems) && article.subItems.length > 0;
-            if (isGroup) { notes.push('Kies de maat (subItem)'); questions.push({ regel: index + 1, vraag: `${article.code} heeft subartikelen: welke maat/kleur wil de klant? Gebruik de code van het subartikel.` }); }
+            if (isGroup) { notes.push('Kies de maat (subartikel)'); questions.push({ regel: index + 1, vraag: `${article.code} heeft subartikelen: welke maat/kleur wil de klant? Gebruik de code van het subartikel.` }); }
             if (article.salePrice == null) { notes.push('Geen verkoopprijs bekend: prijs invullen'); if (!isGroup) questions.push({ regel: index + 1, vraag: `${article.code} heeft geen verkoopprijs in AquaTech. Welke prijs excl. btw geldt?` }); }
             line = { section: section || 'materiaal', code: article.code, description: article.name || (match.parent ? `${match.parent.name} ${Object.values(article.values || {}).join(' ')}`.trim() : article.code),
               qty, unit: article.unit || 'st', price: article.salePrice == null ? 0 : article.salePrice, vat: article.vatRate == null ? profile.vatRate : article.vatRate };

@@ -366,7 +366,7 @@
     table.innerHTML = `<thead><tr>${window.StockBulk.headerCell(rows)}${STOCK_COLUMNS.map((column) => `<th class="${['Artikel', 'Locatie', 'Webshop'].includes(column.label) ? '' : 'num'} sort-th${state.sort && state.sort.label === column.label ? (state.sort.direction === 1 ? ' sort-asc' : ' sort-desc') : ''}" data-stock-sort="${esc(column.label)}" tabindex="0" aria-sort="${state.sort && state.sort.label === column.label ? (state.sort.direction === 1 ? 'ascending' : 'descending') : 'none'}" title="Klik om te sorteren">${esc(column.label)}</th>`).join('')}</tr></thead>
       <tbody>${rows.map(({ item, subItem, open, count }) => `<tr data-id="${esc(item.id)}" class="${item.low ? 'low' : ''}${item.archived ? ' arch' : ''}${subItem ? ' sub-item' : ''}${item.isGroup ? ' articleGroup' : ''}${window.StockBulk.selected.has(item.id) ? ' picked' : ''}">
         ${window.StockBulk.cell(item)}
-        <td class="wrap">${item.isGroup ? `<button class="toggle" data-toggle="${esc(item.id)}" aria-expanded="${open ? 'true' : 'false'}" title="${open ? 'Subartikelen verbergen' : 'Subartikelen tonen'}">${open ? '▾' : '▸'}</button>` : ''}<b class="code">${esc(item.code)}</b>${item.isGroup ? ` <span class="pill">${count} subItem${count === 1 ? '' : 'en'}</span>` : ''}${item.archived ? ' <span class="pill">Gearchiveerd</span>' : ''}<span class="sub">${esc(subItem && valuesText(item) ? valuesText(item) : item.name)}</span></td>
+        <td class="wrap">${item.isGroup ? `<button class="toggle" data-toggle="${esc(item.id)}" aria-expanded="${open ? 'true' : 'false'}" title="${open ? 'Subartikelen verbergen' : 'Subartikelen tonen'}">${open ? '▾' : '▸'}</button>` : ''}<b class="code">${esc(item.code)}</b>${item.isGroup ? ` <span class="pill">${count} subartikel${count === 1 ? '' : 'en'}</span>` : ''}${item.archived ? ' <span class="pill">Gearchiveerd</span>' : ''}<span class="sub">${esc(subItem && valuesText(item) ? valuesText(item) : item.name)}</span></td>
         <td>${esc(item.location)}</td>
         <td class="num${item.onHand < 0 ? ' neg' : ''}">${esc(nl(item.onHand))} ${esc(item.unit)}</td>
         <td class="num">${item.reserved ? `${esc(nl(item.reserved))}<span class="sub">${item.orders} werkorder${item.orders === 1 ? '' : 's'}</span>` : ''}</td>
@@ -584,7 +584,7 @@
     const names = state.units.map((unit) => unit.name);
     if (extra && !names.includes(extra)) names.push(extra);
     document.querySelectorAll('select[data-units]').forEach((select) => {
-      const keep = select.offsetGroup === null ? '' : select.value;
+      const keep = select.offsetParent === null ? '' : select.value;
       const options = keep && !names.includes(keep) ? [...names, keep] : names;
       select.innerHTML = options.map((name) => `<option value="${esc(name)}">${esc(name)}</option>`).join('');
       select.value = options.includes(keep) ? keep : (options.includes('st') ? 'st' : options[0] || '');
@@ -1048,7 +1048,7 @@
         const result = await api(`stock/items/${encodeURIComponent(state.item.id)}/sub-items`, { method: 'PUT', body: { attributes } });
         state.item = result;
         renderItem();
-        toast(result.created || result.restored ? `${result.created} subItem${result.created === 1 ? '' : 'en'} aangemaakt${result.restored ? `, ${result.restored} teruggezet` : ''}` : 'Opgeslagen');
+        toast(result.created || result.restored ? `${result.created} subartikel${result.created === 1 ? '' : 'en'} aangemaakt${result.restored ? `, ${result.restored} teruggezet` : ''}` : 'Opgeslagen');
       } catch (error) {
         errorBox.textContent = error.message;
       }
