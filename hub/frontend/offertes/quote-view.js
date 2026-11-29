@@ -139,7 +139,7 @@
         <h2>${esc(translate('quote.accepted'))}</h2>
         <div>${accepted}</div>
         ${acceptance.signature ? `<img src="${esc(acceptance.signature)}" alt="${esc(translate('quote.signatureOf', { name: acceptance.name }))}">` : ''}
-        <div class="p-proof">${acceptance.via === 'account' ? esc(translate('quote.viaAccount')) : esc(translate('quote.viaLink'))}${acceptance.ip ? ` · IP ${esc(acceptance.ip)}${acceptance.forwardedFor ? ` (${esc(translate('quote.reported'))} ${esc(acceptance.forwardedFor)})` : ''}` : ''}${acceptance.contentHash ? ` · ${esc(translate('quote.ref'))} ${esc(acceptance.contentHash.slice(0, 16))}` : ''}</div>
+        <div class="p-proof">${esc(translate(acceptance.via === 'account' ? 'quote.viaAccount' : acceptance.via === 'medewerker' ? 'quote.viaStaff' : 'quote.viaLink'))}${acceptance.ip ? ` · IP ${esc(acceptance.ip)}${acceptance.forwardedFor ? ` (${esc(translate('quote.reported'))} ${esc(acceptance.forwardedFor)})` : ''}` : ''}${acceptance.contentHash ? ` · ${esc(translate('quote.ref'))} ${esc(acceptance.contentHash.slice(0, 16))}` : ''}</div>
       </div>`;
     } else if (acceptance && acceptance.answer === 'afgewezen') {
       closing = `<div class="p-accepted rejected"><h2>${esc(translate('quote.rejected'))}</h2><div>${esc(translate('quote.rejectedBy', { name: acceptance.name || translate('quote.theCustomer'), when: dateTime(acceptance.at, lang) }))}${acceptance.reason ? ` ${esc(translate('quote.reason'))}: ${esc(acceptance.reason)}` : ''}</div></div>`;

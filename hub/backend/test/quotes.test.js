@@ -175,6 +175,16 @@ test('API: offertes aanmaken, nummeren, afschermen en verwijderen', async () => 
     assert.strictEqual(upd.body.number, first.body.number, 'nummer blijft');
     assert.strictEqual((await piet.put(`/app/api/quotes/${first.body.id}`, { status: 'weg' })).status, 400);
 
+    // FU-10 vervolg: Akkoord door een medewerker legt een digitaal akkoord vast en zet de offerte vast.
+    const staffAccepted = await kees.put(`/app/api/quotes/${second.body.id}`, { status: 'akkoord' });
+    assert.strictEqual(staffAccepted.status, 200);
+    assert.strictEqual(staffAccepted.body.acceptance.via, 'medewerker');
+    assert.strictEqual(staffAccepted.body.acceptance.answer, 'akkoord');
+    assert.match(staffAccepted.body.acceptance.contentHash, /^[0-9a-f]{64}$/);
+    assert.ok(staffAccepted.body.respondedAt || staffAccepted.body.acceptance.at);
+    const lockedEdit = await kees.put(`/app/api/quotes/${second.body.id}`, { data: { ...data, title: 'Anders' } });
+    assert.deepStrictEqual([lockedEdit.status, lockedEdit.body.error], [409, 'locked']);
+
     assert.strictEqual((await piet.del(`/app/api/quotes/${first.body.id}`)).status, 200);
     assert.strictEqual((await piet.get(`/app/api/quotes/${first.body.id}`)).status, 404);
     const third = await piet.post('/app/api/quotes', { data: { date: `${year}-04-01` } });
