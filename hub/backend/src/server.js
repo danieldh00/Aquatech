@@ -2452,6 +2452,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
     themeOf: (id) => Theme.vars(themeFor(id)),
     photoCounts: (tid, ids) => photoStore.counts(tid, ids),
     loggedOf: (tid, ids) => workLogStore.counts(tid, ids),
+    invoiceCountOf: (tid, workOrderId) => invoiceStore.list(tid, { workOrderId, archive: 'toon' }).length,
     outsourcingOf: (tid) => outsourcingStore.marks(tid),
     can: (user, right) => Roles.can(user, right),
     // Klantrecords voor de klantkeuze en de controle op een gekozen klant (zoals bij de offerte).

@@ -796,6 +796,23 @@ function registerWorkOrderRoutes(app, ctx) {
     try { ctx.onDone(req, id); } catch (error) { console.warn(`Conceptfactuur bij werkorder ${id} niet aangemaakt: ${error.message}`); }
   };
   const loggedOf = ctx.loggedOf || (() => ({}));
+  const invoiceCountOf = ctx.invoiceCountOf || (() => 0);
+
+  /**
+   * Wat er aan een werkorder hangt dat bij verwijderen verloren gaat of niet meer klopt.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {{ id: string, status: string }} workOrder De werkorder.
+   * @returns {string[]} Korte omschrijvingen (leeg = vrij te verwijderen).
+   */
+  function registrationsOf(tenantId, workOrder) {
+    const logged = loggedOf(tenantId, [workOrder.id])[workOrder.id];
+    const reasons = [];
+    if (workOrder.status === 'gereed') reasons.push('de status Gereed');
+    if (logged?.minutes) reasons.push('geboekte uren');
+    if (logged?.materials) reasons.push('geboekt materiaal');
+    if (invoiceCountOf(tenantId, workOrder.id) > 0) reasons.push('een factuur');
+    return reasons;
+  }
   const requireWo = requireRight('werkorders');
   // Inplannen en de afspraak met de klant (planning of de werkorder zelf).
   const requirePlanning = requireRight('planning');
@@ -1101,6 +1118,14 @@ function registerWorkOrderRoutes(app, ctx) {
   }
 
   app.delete('/api/workorders/:id', requireWo, (req, res) => {
+    const existing = workorders.get(tenantOf(req), req.params.id);
+    if (!existing) return notFound(res);
+    // Een werkorder met uren, materiaal, factuur of status Gereed verwijderen vraagt het recht planning en het werkordernummer als bevestiging (FU-14).
+    const reasons = registrationsOf(tenantOf(req), existing);
+    if (reasons.length) {
+      if (!Roles.can(req.user, 'planning')) return res.status(403).json({ error: 'forbidden', message: `Deze werkorder heeft ${reasons.join(', ')}; alleen de planner of beheerder kan hem verwijderen.` });
+      if (String(req.body?.confirm || req.query.confirm || '') !== existing.number) return res.status(409).json({ error: 'confirm_required', message: `Deze werkorder heeft ${reasons.join(', ')}. Bevestig met het werkordernummer ${existing.number}.`, number: existing.number });
+    }
     if (!workorders.remove(tenantOf(req), req.params.id)) return notFound(res);
     changed(req, req.params.id);
     audit(req, 'werkorder_verwijderd', { workOrderId: req.params.id });

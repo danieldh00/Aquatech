@@ -173,6 +173,16 @@ test('API: uren en materiaal boeken, eigen regels, collega alleen met planning, 
     assert.strictEqual(audit.filter((action) => action === 'uren_geboekt').length, 3, 'dubbel verstuurde regel niet opnieuw');
     assert.ok(audit.includes('materiaal_geboekt') && audit.includes('uren_verwijderd'));
 
+    // Verwijderen met uren, materiaal en status Gereed (FU-14): installateur 403, planner alleen met het werkordernummer, andere organisatie 404.
+    assert.strictEqual((await kees.del(url)).status, 403);
+    const unconfirmed = await pim.del(url);
+    assert.strictEqual(unconfirmed.status, 409);
+    assert.strictEqual(unconfirmed.body.error, 'confirm_required');
+    assert.strictEqual((await pim.del(`${url}?confirm=WO-FOUT`)).status, 409);
+    assert.strictEqual((await vreemd.del(url)).status, 404);
+    assert.strictEqual((await pim.del(`${url}?confirm=${encodeURIComponent(unconfirmed.body.number)}`)).status, 200);
+    assert.strictEqual((await pim.get(url)).status, 404);
+
     // Definitief wissen van de werkorder neemt de registratie mee.
     assert.strictEqual((await baas.del(`/app/api/admin/workorders/${wo.id}`)).status, 200);
     assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM work_order_hours').get().n, 0);
