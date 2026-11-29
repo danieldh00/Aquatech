@@ -127,6 +127,12 @@ const HOST_TASKS = [
     description: 'Vernieuwt update.sh (zelfde stappen als taak 001, ca. 1 minuut niet beschikbaar) en restore-test.sh. Een update maakt voortaan eerst een verse PostgreSQL-dump (dan werkt db-local.sh restore als de nieuwe versie wel migreert maar niet goed start) en stopt als die dump mislukt. De hersteltest meldt een dump ouder dan 36 uur als waarschuwing en ouder dan een week als mislukt, zodat een stilstaande dagelijkse back-up opvalt.',
     addedAt: '2026-11-29',
   },
+  {
+    id: '018-update-wacht-op-migratie',
+    title: 'Updates laten wachten op een zware migratie',
+    description: 'Vernieuwt update.sh (zelfde stappen als taak 001, ca. 1 minuut niet beschikbaar). Een update draait de vorige versie niet meer terug zolang de nieuwe versie nog een zware databasemigratie uitvoert (hoogstens 30 minuten extra).',
+    addedAt: '2026-11-29',
+  },
 ];
 
 const MAX_FILE_BYTES = 64 * 1024;

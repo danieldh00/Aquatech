@@ -30,6 +30,10 @@ const APP_ROLE = 'aquatech_app';
 const CROSS_TENANT_TABLES = ['work_order_offers'];
 
 const TIMEOUT_MS = Math.max(1000, Number(process.env.DATABASE_TIMEOUT_MS) || 30000);
+/** Wachttijd van de brug per migratie (DATABASE_MIGRATION_TIMEOUT_MS, standaard 30 minuten): een zware migratie mag langer duren dan een gewone query (TE-05). */
+const MIGRATION_TIMEOUT_MS = Math.max(TIMEOUT_MS, Number(process.env.DATABASE_MIGRATION_TIMEOUT_MS) || 30 * 60 * 1000);
+/** De wachttijd die callBlocking nu hanteert; tijdens migreren is dat MIGRATION_TIMEOUT_MS. */
+let bridgeTimeoutMs = TIMEOUT_MS;
 const SUPABASE_CA = path.join(__dirname, 'certs', 'supabase-root-2021.crt');
 const SCHEMA_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 
@@ -106,7 +110,8 @@ class Bridge {
     const id = ++this.seq;
     Atomics.store(this.flag, 0, 0);
     this.port.postMessage({ ...message, id });
-    const deadline = Date.now() + TIMEOUT_MS;
+    const waitMs = bridgeTimeoutMs;
+    const deadline = Date.now() + waitMs;
     for (;;) {
       const reply = this.take(id);
       if (reply) {
@@ -118,7 +123,7 @@ class Bridge {
         // Laatste kans: het antwoord kan net binnen zijn.
         const late = this.take(id);
         if (late) { if (late.error) throw new DatabaseError(late.error); return late; }
-        throw new DatabaseError({ message: `Database antwoordt niet binnen ${TIMEOUT_MS} ms.`, code: 'ETIMEDOUT' });
+        throw new DatabaseError({ message: `Database antwoordt niet binnen ${waitMs} ms.`, code: 'ETIMEDOUT' });
       }
     }
   }
@@ -419,8 +424,24 @@ const versionOf = (db) => {
  * @returns {void}
  */
 function migratePg(db) {
+  bridgeTimeoutMs = MIGRATION_TIMEOUT_MS;
+  try {
+    migrateInTransaction(db);
+  } finally {
+    bridgeTimeoutMs = TIMEOUT_MS;
+  }
+}
+
+/**
+ * Voert de migraties uit in één transactie, zonder de grens van een gewone query: een zware migratie (tabel herschrijven,
+ * index op een grote tabel) mag langer duren dan 30 seconden, anders mislukt elke start en daarmee elke update (TE-05).
+ * @param {PgDatabase} db De database.
+ * @returns {void}
+ */
+function migrateInTransaction(db) {
   db.exec('BEGIN');
   try {
+    db.exec('SET LOCAL statement_timeout = 0');
     // Twee processen tegelijk (bijv. bij een update) migreren nooit samen.
     db.prepare('SELECT pg_advisory_xact_lock(hashtext(current_schema()))').get();
     let version = versionOf(db);
@@ -439,12 +460,16 @@ function migratePg(db) {
     if (version > newest && process.env.AQUATECH_ALLOW_NEWER_SCHEMA !== '1') {
       throw new Error(`database nieuwer dan de code: schemaversie ${version}, deze versie kent tot ${newest}. Herstel een back-up of start de nieuwere versie (AQUATECH_ALLOW_NEWER_SCHEMA=1 slaat deze controle over).`);
     }
+    const pending = PG_BASE_VERSION + PG_MIGRATIONS.length - version;
+    // update.sh leest deze regels: zolang de laatste "bezig" is wacht het script op de migratie in plaats van terug te draaien.
+    if (pending > 0) console.log(`[migratie] bezig: ${pending} migratie(s) vanaf versie ${version}`);
     for (let step = version; step < PG_BASE_VERSION + PG_MIGRATIONS.length; step++) {
       db.exec(PG_MIGRATIONS[step - PG_BASE_VERSION]);
       db.prepare('UPDATE schema_version SET version = ?').run(step + 1);
     }
     lockDown(db);
     db.exec('COMMIT');
+    if (pending > 0) console.log('[migratie] klaar');
   } catch (err) {
     db.exec('ROLLBACK');
     throw err;
