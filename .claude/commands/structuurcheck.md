@@ -25,5 +25,5 @@ Doel: structurele engineeringhiaten zelf signaleren voordat de gebruiker ernaar 
 3. Volg de beslisladder en de besluiten in `CLAUDE.md`: moet het bestaan, bestaat het al, kan de standaardbibliotheek of het platform het, kan een bestaande dependency het? Pas dan iets nieuws. Geen herschrijvingen of frameworkwissels als een stapsgewijze aanpak volstaat. Stel afgewezen keuzes (bijv. Vue, staging, SQLite) niet opnieuw voor.
 
 ## Oplevering
-- Excel (`.xlsx`, nooit CSV) in `doorlichting/` met per punt: naam, huidige situatie, risico, advies, inspanning (S/M/L), prioriteit, vóór go-live ja/nee.
+- Excel (`.xlsx`, nooit CSV) in de map `doorlichting/` van de projectbestanden (`/mnt/project-files/doorlichting/`, nooit in de repo) met per punt: naam, huidige situatie, risico, advies, inspanning (S/M/L), prioriteit, vóór go-live ja/nee.
 - In de chat: top 5 met per punt één zin, en de vraag welke opgepakt moeten worden.
