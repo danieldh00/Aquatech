@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.48.4
+
+- Audit FU-03: Artikelen > Bestaande omzetten start met niets aangevinkt, "Geldige voorstellen op deze pagina aanvinken" gebruikt alleen de zichtbare rijen en omzetten vraagt een bevestiging met het aantal.
+- Audit FU-05: `credited_at` wordt pas gezet als de definitieve credits het factuurbedrag bereiken; online betalen rekent met het restbedrag (`invoices.outstanding`).
+
 ## 1.48.3
 
 - FU-27: `createRateLimiter` kent de optie `refund`; geslaagde logins en de eerste stap van twee stappen tellen niet mee voor de grens per adres; commentaar bijgewerkt. Test `rate-limit-refund.test.js`.

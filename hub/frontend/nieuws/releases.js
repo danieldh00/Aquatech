@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.48.4',
+      date: '2026-11-29',
+      title: 'Omzetten met bevestiging en deelcredit laat het restant openstaan',
+      items: [
+        { text: 'Bestaande artikelen omzetten vraagt nu eerst om bevestiging en vinkt niets meer vanzelf aan. [voorraad]' },
+        { text: 'Een gedeeltelijke creditfactuur laat de rest van de factuur gewoon openstaan; klanten betalen online het restbedrag. [facturen]' },
+      ],
+    },
+    {
       version: '1.48.3',
       date: '2026-11-29',
       title: 'Inloggen telt alleen mislukte pogingen, nieuwe PDF\'s standaard niet openbaar',
