@@ -30,12 +30,15 @@ function registerCostingRoutes(app, ctx) {
     ].filter(Boolean);
     const profile = ctx.profileOf(req);
     // De aanbetalingsfactuur hangt aan de offerte; de eindfactuur trekt hem af. Samen is dat de omzet van de werkorder (FU-06).
-    const depositInvoices = workOrder.quoteId ? invoices.depositsOf(tenantId, workOrder.quoteId).map((deposit) => ({
+    const workOrderInvoices = invoices.list(tenantId, { workOrderId: workOrder.id });
+    const hasFinal = workOrderInvoices.some((invoice) => invoice.status === 'definitief' || invoice.status === 'betaald');
+    // Zolang er geen eindfactuur is, blijft de opbrengst de offerte: een losse aanbetaling is maar een deel ervan.
+    const depositInvoices = workOrder.quoteId && hasFinal ? invoices.depositsOf(tenantId, workOrder.quoteId).map((deposit) => ({
       number: deposit.number, status: deposit.status, subtotal: deposit.lines.reduce((sum, line) => sum + line.net, 0),
     })) : [];
     const result = Core.compute({
       workOrder, quote, logged, articles: ctx.articlesOf(tenantId, codes),
-      invoices: [...invoices.list(tenantId, { workOrderId: workOrder.id }), ...depositInvoices],
+      invoices: [...workOrderInvoices, ...depositInvoices],
       hourlyRate: profile.hourlyRate, hourlyCost: profile.hourlyCost,
     });
     res.json({
