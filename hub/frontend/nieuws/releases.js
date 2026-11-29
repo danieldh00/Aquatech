@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.49.4',
+      date: '2026-11-29',
+      title: 'Visma boekt een eindfactuur met korting en aanbetaling op het juiste bedrag',
+      items: [
+        { text: 'Een eindfactuur met korting en afgetrokken aanbetaling komt nu met hetzelfde bedrag in Visma als op de factuur die de klant kreeg. [facturen]' },
+      ],
+    },
+    {
       version: '1.49.3',
       date: '2026-11-29',
       title: 'Artikel uit het archief herstelt de reservering van open werkorders',

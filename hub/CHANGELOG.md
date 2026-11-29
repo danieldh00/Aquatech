@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.49.4
+
+- `invoiceBody` (Visma) geeft regels met `deposit: true` geen korting en rekent de kortingsfractie over het subtotaal van de gewone regels (FU-12).
+
 ## 1.49.3
 
 - `stock.update` roept bij het terugzetten van een los artikel `resyncOpen` aan, zodat de reserveringen die het archiveren wiste terugkomen (FU-04).
