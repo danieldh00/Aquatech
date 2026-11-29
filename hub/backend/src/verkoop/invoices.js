@@ -67,7 +67,7 @@ const marks = (count) => Array.from({ length: count }, () => '?').join(',');
  * Maakt de opslag voor facturen.
  * @param {object} db De database.
  * @param {{ stock?: object, debtors?: object }} [stores] Voorraad (afboeken bij een losse verkoop) en debiteuren (koppelen bij definitief).
- * @returns {object} list, get, create, update, finalize, onFinalized, setPaid, credit, remove, exportList, markExported, nextNumber, workOrder, quote, depositsOf, unsentDeposits, byShopOrders en markSent.
+ * @returns {object} list, get, create, update, finalize, onFinalized, setPaid, credit, remove, exportList, markExported, nextNumber, workOrder, quote, depositsOf, outstanding, outstandingMany, unsentDeposits, byShopOrders en markSent.
  */
 function createInvoiceStore(db, { stock = null, debtors = null } = {}) {
   /**
@@ -325,6 +325,31 @@ function createInvoiceStore(db, { stock = null, debtors = null } = {}) {
   }
 
   /**
+   * Het nog te betalen bedrag van een factuur: het factuurbedrag min wat er definitief van gecrediteerd is.
+   * @param {string} tenantId Id van de tenant.
+   * @param {{ id: string, total: number }} invoice De factuur.
+   * @returns {number} Het restbedrag (nooit negatief).
+   */
+  function outstanding(tenantId, invoice) {
+    return Math.max(0, Core.round2(Number(invoice.total) - creditedSoFar(tenantId, invoice.id).total));
+  }
+
+  /**
+   * Het restbedrag van meerdere facturen met één query.
+   * @param {string} tenantId Id van de tenant.
+   * @param {{ id: string, total: number }[]} list De facturen.
+   * @returns {Map<string, number>} Per factuur-id het nog te betalen bedrag.
+   */
+  function outstandingMany(tenantId, list) {
+    const out = new Map(list.map((invoice) => [invoice.id, Number(invoice.total)]));
+    if (!list.length) return out;
+    const rows = prepare("SELECT credit_of, SUM(total) AS credited FROM invoices WHERE tenant_id = ? AND kind = 'credit' AND status <> 'concept' AND credit_of = ANY(?::text[]) GROUP BY credit_of")
+      .all(tenantId, list.map((invoice) => invoice.id));
+    for (const row of rows) out.set(String(row.credit_of), Math.max(0, Core.round2(out.get(String(row.credit_of)) + Number(row.credited))));
+    return out;
+  }
+
+  /**
    * Controleert of een creditfactuur definitief mag worden: samen met de eerdere definitieve credits niet meer dan het bedrag
    * van de oorspronkelijke factuur en per artikel niet meer dan er gefactureerd is. Vergrendelt de oorspronkelijke factuur
    * voor de duur van de transactie, zodat twee credits niet tegelijk langs de controle komen.
@@ -411,7 +436,14 @@ function createInvoiceStore(db, { stock = null, debtors = null } = {}) {
       }
       prepare(`UPDATE invoices SET number = ?, status = 'definitief', finalized_at = ?, stock_booked = ?, debtor_id = ?, updated_at = ? WHERE tenant_id = ? AND id = ?`)
         .run(number, timestamp, booked ? 1 : 0, debtorId, timestamp, tenantId, row.id);
-      if (row.kind === 'credit' && row.credit_of) prepare('UPDATE invoices SET credited_at = ?, updated_at = ? WHERE tenant_id = ? AND id = ?').run(timestamp, timestamp, tenantId, row.credit_of);
+      if (row.kind === 'credit' && row.credit_of) {
+        // Alleen een volledig gecrediteerde factuur telt als gecrediteerd; bij een deelcredit blijft het restant open.
+        const original = prepare('SELECT total FROM invoices WHERE tenant_id = ? AND id = ?').get(tenantId, String(row.credit_of));
+        const credited = creditedSoFar(tenantId, row.credit_of).total;
+        if (original && credited + 0.005 >= Number(original.total)) {
+          prepare('UPDATE invoices SET credited_at = ?, updated_at = ? WHERE tenant_id = ? AND id = ?').run(timestamp, timestamp, tenantId, row.credit_of);
+        }
+      }
       return { invoice: get(tenantId, row.id), booked };
     });
   }
@@ -603,7 +635,7 @@ function createInvoiceStore(db, { stock = null, debtors = null } = {}) {
     return { total, items };
   }
 
-  return { list, listAsync, countList, get, create, update, finalize, onFinalized, setPaid, credit, remove, exportList, markExported, nextNumber, workOrder, quote, depositsOf, unsentDeposits, byShopOrders, markSent };
+  return { list, listAsync, countList, get, create, update, finalize, onFinalized, setPaid, credit, remove, exportList, markExported, nextNumber, workOrder, quote, depositsOf, outstanding, outstandingMany, unsentDeposits, byShopOrders, markSent };
 }
 
 /**

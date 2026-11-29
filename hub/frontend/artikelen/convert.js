@@ -60,7 +60,9 @@
     const open = state.rows.filter((row) => row.status !== 'omgezet');
     const ready = open.filter((row) => codeOf(row)).length;
     $('#cv-summary').textContent = `${open.length} artikelen zonder sprekende code, waarvan ${ready} met een geldig voorstel. Al omgezet: ${state.converted + state.rows.length - open.length}.`;
-    $('#cv-apply').disabled = state.busy || !state.rows.some((row) => row.selected && row.status !== 'omgezet' && codeOf(row));
+    const chosen = state.rows.filter((row) => row.selected && row.status !== 'omgezet' && codeOf(row)).length;
+    $('#cv-apply').disabled = state.busy || !chosen;
+    $('#cv-apply').textContent = chosen ? `${chosen} aangevinkte omzetten` : 'Aangevinkte omzetten';
   }
 
   /** Tekent de tabel met voorstellen. */
@@ -92,7 +94,7 @@
     state.mainGroups = result.groups.mainGroups;
     state.subGroups = result.groups.subGroups;
     state.converted = result.converted;
-    state.rows = result.items.map((item) => ({ ...item, selected: item.status === 'klaar' }));
+    state.rows = result.items.map((item) => ({ ...item, selected: false }));
     renderTable();
   }
 
@@ -120,6 +122,7 @@
   async function apply() {
     const chosen = state.rows.filter((row) => row.selected && row.status !== 'omgezet' && codeOf(row));
     if (!chosen.length || state.busy) return;
+    if (!confirm(`${chosen.length} ${chosen.length === 1 ? 'artikel' : 'artikelen'} omzetten?\n\nCode en soort liggen daarna vast en zijn niet meer te wijzigen. De oude code blijft als zoeknaam bestaan.`)) return;
     state.busy = true;
     renderSummary();
     let converted = 0;
@@ -178,9 +181,10 @@
     Object.assign(context, tools);
     /** Past de lijst aan het gekozen filter aan. */
     $('#cv-filter').onchange = () => { renderTable(); };
-    /** Vinkt alle regels met een geldig voorstel aan. */
+    /** Vinkt de regels met een geldig voorstel aan die nu op de pagina in beeld staan (niet die op andere pagina's). */
     $('#cv-select-ready').onclick = () => {
-      for (const row of state.rows) if (row.status !== 'omgezet') row.selected = Boolean(codeOf(row));
+      const shown = new Set(window.AquatechPager ? window.AquatechPager.shownIds($('#cv-table')) : state.rows.map((row) => row.id));
+      for (const row of state.rows) if (row.status !== 'omgezet' && shown.has(row.id)) row.selected = Boolean(codeOf(row));
       renderTable();
     };
     /** Zet de aangevinkte regels om. */

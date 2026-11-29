@@ -75,9 +75,12 @@ function createInvoicePayments({ db, invoices, mollie, settingsFor, linkKey = nu
    */
   function listOwn(tenantId, customerId) {
     const online = enabled(tenantId);
-    return invoices.list(tenantId, { customerId: String(customerId), kinds: ['factuur'], statuses: ['definitief', 'betaald'] }).map((invoice) => ({
+    const own = invoices.list(tenantId, { customerId: String(customerId), kinds: ['factuur'], statuses: ['definitief', 'betaald'] });
+    const rest = invoices.outstandingMany(tenantId, own.filter(payable));
+    return own.map((invoice) => ({
       id: invoice.id, number: invoice.number, date: invoice.date, dueDate: invoice.dueDate, total: invoice.total, status: invoice.status,
       overdue: invoice.overdue, paidAt: invoice.paidAt, credited: Boolean(invoice.creditedAt), payable: online && payable(invoice),
+      outstanding: rest.has(invoice.id) ? rest.get(invoice.id) : invoice.total,
     }));
   }
 
@@ -125,8 +128,9 @@ function createInvoicePayments({ db, invoices, mollie, settingsFor, linkKey = nu
       let becamePaid = false;
       const current = invoices.get(tenantId, invoice.id);
       // Een betaling die vóór de creditering is gestart: de rij blijft betaald (het geld is zichtbaar in invoice_payments), maar de gecrediteerde factuur wordt niet op betaald gezet; terugbetalen gaat met de hand.
-      if (current && current.creditedAt && current.status === 'definitief') {
-        log.warn(`Betaling ${payment.id} (${payment.amount}) is binnengekomen op gecrediteerde factuur ${current.number}; handmatig terugbetalen.`);
+      const overpaid = current && Number(payment.amount) > invoices.outstanding(tenantId, current) + 0.005;
+      if (current && (current.creditedAt || overpaid) && current.status === 'definitief') {
+        log.warn(`Betaling ${payment.id} (${payment.amount}) is binnengekomen op een (deels) gecrediteerde factuur ${current.number}; handmatig terugbetalen.`);
         // Eén keer melden (auditregel, Bewaking): alleen bij de overgang van deze betaling naar betaald, niet bij elke herhaalde webhook.
         if (turnedPaid) runHooks(afterCreditHooks, tenantId, current, payment);
         return { becamePaid: false, status: 'betaald', afterCredit: true };
@@ -173,7 +177,9 @@ function createInvoicePayments({ db, invoices, mollie, settingsFor, linkKey = nu
     const config = configOf(settingsFor(tenantId));
     if (!config.apiKey) return { becamePaid: false, ignored: true };
     const payment = await mollie.getPayment(config.apiKey, id);
-    if (payment.invoiceId !== invoice.id || Math.abs(payment.amount - invoice.total) > 0.005) {
+    const attempt = attempts.find((candidate) => candidate.mollieId === id);
+    if (!attempt) return { becamePaid: false, ignored: true };
+    if (payment.invoiceId !== invoice.id || Math.abs(payment.amount - Number(attempt.amount)) > 0.005) {
       log.warn(`Betaling ${id} hoort niet bij factuur ${invoice.number}; genegeerd.`);
       return { becamePaid: false, ignored: true };
     }
@@ -193,6 +199,8 @@ function createInvoicePayments({ db, invoices, mollie, settingsFor, linkKey = nu
     if (invoice.status === 'betaald') return { paid: true };
     if (invoice.creditedAt) return { error: 'Deze factuur is gecrediteerd en hoeft niet meer betaald te worden.', status: 409 };
     if (!payable(invoice)) return { error: 'Deze factuur kan niet online betaald worden.', status: 409 };
+    const amount = invoices.outstanding(tenantId, invoice);
+    if (amount <= 0.005) return { error: 'Deze factuur is gecrediteerd en hoeft niet meer betaald te worden.', status: 409 };
     try {
       const attempts = paymentsOf(tenantId, invoice.id);
       const last = attempts[attempts.length - 1];
@@ -201,23 +209,36 @@ function createInvoicePayments({ db, invoices, mollie, settingsFor, linkKey = nu
         const current = await mollie.getPayment(config.apiKey, last.mollieId);
         const state = MOLLIE_STATES[current.status];
         if (state === 'betaald') {
-          if (current.invoiceId !== invoice.id || Math.abs(current.amount - invoice.total) > 0.005) return { error: 'De betaling hoort niet bij deze factuur.', status: 409 };
-          apply(tenantId, invoice, current);
+          if (current.invoiceId !== invoice.id || Math.abs(current.amount - Number(last.amount)) > 0.005) return { error: 'De betaling hoort niet bij deze factuur.', status: 409 };
+          const applied = apply(tenantId, invoice, current);
+          if (applied && applied.afterCredit) return { error: 'Uw betaling is ontvangen, maar de factuur is intussen deels gecrediteerd. Neem contact op als het bedrag niet klopt.', status: 409 };
           return { paid: true };
         }
-        if (state === 'open') return { checkoutUrl: last.checkoutUrl };
-        apply(tenantId, invoice, current);
+        if (state === 'open' && Math.abs(Number(last.amount) - amount) <= 0.005) return { checkoutUrl: last.checkoutUrl };
+        // Het restbedrag is veranderd (deelcredit): de oude betaling met het verkeerde bedrag wordt geannuleerd, zodat de klant niet te veel kan betalen.
+        if (state === 'open') {
+          try {
+            await mollie.cancelPayment(config.apiKey, last.mollieId);
+          } catch (cancelError) {
+            // Misschien was een gelijktijdige klik ons voor: staat er al een open poging met het juiste bedrag, geef die dan terug.
+            const fresh = paymentsOf(tenantId, invoice.id).pop();
+            if (fresh && fresh.status === 'open' && fresh.checkoutUrl && Math.abs(fresh.amount - amount) <= 0.005) return { checkoutUrl: fresh.checkoutUrl };
+            // Een overboeking of andere niet-annuleerbare betaling blijft staan: dan kan er nu niet opnieuw betaald worden.
+            return { error: 'Er loopt nog een betaling voor een eerder bedrag; probeer het later opnieuw of neem contact op.', status: 409 };
+          }
+        }
+        apply(tenantId, invoice, state === 'open' ? await mollie.getPayment(config.apiKey, last.mollieId) : current);
       }
       const base = config.publicUrl;
       const created = await mollie.createPayment(config.apiKey, {
-        amount: invoice.total, description: `Factuur ${invoice.number}`, idempotencyKey: `factuur:${invoice.id}:${attempts.length + 1}`,
+        amount, description: `Factuur ${invoice.number}`, idempotencyKey: `factuur:${invoice.id}:${attempts.length + 1}:${round2(amount).toFixed(2)}`,
         redirectUrl: returnUrl || `${base}app/portaal/?betaald=${encodeURIComponent(invoice.id)}`,
         webhookUrl: `${base}app/api/public/invoice-payment/${encodeURIComponent(invoice.id)}/webhook`,
         metadata: { invoiceId: invoice.id, number: invoice.number },
       });
       try {
         prepare('INSERT INTO invoice_payments (id, tenant_id, invoice_id, mollie_id, status, amount, checkout_url, mode, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-          .run(crypto.randomUUID(), tenantId, invoice.id, created.id, 'open', round2(invoice.total), created.checkoutUrl, created.mode, new Date().toISOString());
+          .run(crypto.randomUUID(), tenantId, invoice.id, created.id, 'open', round2(amount), created.checkoutUrl, created.mode, new Date().toISOString());
       } catch (insertError) {
         // Gelijktijdige tweede klik: dezelfde idempotentiesleutel gaf dezelfde betaling terug en de eerste aanroep legde hem al vast.
         if (!paymentsOf(tenantId, invoice.id).some((attempt) => attempt.mollieId === created.id)) throw insertError;
