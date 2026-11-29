@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.49.7
+
+- `migratePg` zet `statement_timeout` voor de migratie op 0 (`SET LOCAL`) en geeft de brug `DATABASE_MIGRATION_TIMEOUT_MS` (standaard 30 minuten) en logt `[migratie] bezig`/`klaar`. `update.sh` wacht tot 30 minuten (`MIGRATION_WAIT_SECONDS`) zolang het log `bezig` meldt. Servertaak `018-update-wacht-op-migratie` vernieuwt update.sh (TE-05).
+
 ## 1.49.6
 
 - `BATCH_OF` in `table-rows.js` krijgt `item_documents` (2), `web_order_slips` (10), `service_request_photos` (10) en `item_images` en `shop_images` (25); een test bewaakt dat tabellen met een bestandskolom erin staan (TE-02).

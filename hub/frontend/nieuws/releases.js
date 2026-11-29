@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.49.7',
+      date: '2026-11-29',
+      title: 'Zware databasemigraties mislukken niet meer door de tijdsgrens',
+      items: [
+        { text: 'Een update met een zware databasemigratie wordt niet meer teruggedraaid omdat die langer dan 30 seconden duurt. [updates]' },
+      ],
+    },
+    {
       version: '1.49.6',
       date: '2026-11-29',
       title: 'Back-up leest tabellen met grote bestanden in kleinere porties',
