@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.48.9
+
+- Offerte op Akkoord zetten door een medewerker schrijft een `acceptance` met `via: 'medewerker'` en `responded_at`; het document toont "Vastgelegd door een medewerker" (nl/en).
+
 ## 1.48.8
 
 - FU-07, FU-08, FU-10: `POST /api/quotes/:id/convert` geeft 409 `has_work_order` of `has_deposit`; `PUT /api/quotes/:id` geeft 409 `status_locked` bij terug van Akkoord met werkorder of aanbetaling; een al omgezette offerte krijgt geen werkorder (`POST /api/workorders`, automatisch) en geen aanbetalingsfactuur (409 `has_order`); bevestigingsvraag bij Akkoord in de editor.

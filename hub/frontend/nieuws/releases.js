@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.48.9',
+      date: '2026-11-29',
+      title: 'Akkoord door een medewerker ligt vast',
+      items: [
+        { text: 'Zet een medewerker een offerte op Akkoord, dan wordt dat ook als digitaal akkoord vastgelegd (met naam, tijdstip en een kenmerk van de inhoud). De offerte ligt daarna vast; wijzigen kan in een kopie. [offertes]' },
+      ],
+    },
+    {
       version: '1.48.8',
       date: '2026-11-29',
       title: 'Eén route per offerte: werkorder of bestelling, niet beide',
