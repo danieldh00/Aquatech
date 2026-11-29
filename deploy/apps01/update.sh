@@ -27,7 +27,7 @@
 # GHCR krijgt alleen images die de tests en smoketest in release.yml doorstaan.
 set -euo pipefail
 
-# APP_DIR, DRAIN_SECONDS en HEALTH_TRIES zijn alleen voor de test (backend/test/update-script.test.js) te wijzigen.
+# APP_DIR, DRAIN_SECONDS, HEALTH_TRIES en MIGRATION_POLL_SECONDS zijn alleen voor de test (backend/test/update-script.test.js) te wijzigen.
 APP_DIR="${APP_DIR:-/opt/apps/aquatech}"
 IMAGE="ghcr.io/danieldh00/aquatech"
 STATUS_DIR="$APP_DIR/update/status"
@@ -91,7 +91,23 @@ wait_healthy() {
     [[ "$st" == "healthy" ]] && return 0
     sleep 3
   done
-  return 1
+  # Een zware migratie kan langer dan de gewone wachttijd duren (TE-05): zolang de app meldt dat ze migreert, nog wachten (hoogstens MIGRATION_WAIT_SECONDS).
+  local waited=0
+  while [[ "$waited" -lt "${MIGRATION_WAIT_SECONDS:-1800}" ]] && migration_running; do
+    st="$(docker inspect -f '{{.State.Health.Status}}' aquatech 2>/dev/null || true)"
+    [[ "$st" == "healthy" ]] && return 0
+    sleep "${MIGRATION_POLL_SECONDS:-10}"
+    waited=$((waited + ${MIGRATION_POLL_SECONDS:-10}))
+  done
+  [[ "$st" == "healthy" ]]
+}
+
+# Waar als de laatste migratieregel in het log van de app "bezig" is en de container draait.
+migration_running() {
+  [[ "$(docker inspect -f '{{.State.Running}}' aquatech 2>/dev/null || true)" == "true" ]] || return 1
+  local last
+  last="$(docker logs --tail 200 aquatech 2>&1 | grep -F '[migratie]' | tail -n 1 || true)"
+  [[ "$last" == *"bezig"* ]]
 }
 # De container meldt zich met de verwachte versie op /api/health.
 health_version_is() {

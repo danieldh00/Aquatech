@@ -26,9 +26,16 @@ case "$1" in
     if [[ "$2" == "ls" ]]; then for tag in $FAKE_TAGS; do echo "$tag"; done; fi
     exit 0 ;;
   run) echo '{"version":"'"$FAKE_LATEST"'","releases":[{"version":"'"$FAKE_LATEST"'","date":"2026-11-13","title":"Nieuw","items":[{"text":"Punt"}]}]}'; exit 0 ;;
+  logs) [[ -n "\${FAKE_MIGRATING:-}" ]] && echo '[migratie] bezig: 1 migratie(s) vanaf versie 10'; exit 0 ;;
   inspect)
+    if [[ "$*" == *State.Running* ]]; then echo true; exit 0; fi
+    if [[ -n "\${FAKE_MIGRATING:-}" && "$(running)" == "$FAKE_BAD" ]]; then
+      n=$(cat "$state/health-calls" 2>/dev/null || echo 0); echo $((n + 1)) > "$state/health-calls"
+      if [[ "$n" -ge 3 ]]; then echo healthy; else echo starting; fi; exit 0
+    fi
     if [[ "$(running)" == "$FAKE_BAD" ]]; then echo starting; else echo healthy; fi; exit 0 ;;
   exec)
+    if [[ -n "\${FAKE_MIGRATING:-}" && "$(cat "$state/health-calls" 2>/dev/null || echo 0)" -ge 3 ]]; then exit 0; fi
     want="\${@: -1}"
     [[ "$(running)" == "$want" && "$want" != "$FAKE_BAD" ]] && exit 0 || exit 1 ;;
   compose)
@@ -74,7 +81,7 @@ function install({ current = '1.14.1', failed = '' } = {}) {
    */
   const run = (env) => {
     const result = spawnSync('bash', [SCRIPT], {
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, APP_DIR: appDir, FAKE_STATE: state, DRAIN_SECONDS: '0', HEALTH_TRIES: '1', VERIFY_RETRY_SECONDS: '0', FAKE_BAD: '', ...env },
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, APP_DIR: appDir, FAKE_STATE: state, DRAIN_SECONDS: '0', HEALTH_TRIES: '1', MIGRATION_POLL_SECONDS: '0', VERIFY_RETRY_SECONDS: '0', FAKE_BAD: '', ...env },
       encoding: 'utf8', timeout: 60000,
     });
     const tag = /AQUATECH_TAG=(.*)/.exec(fs.readFileSync(path.join(appDir, '.env'), 'utf8'))[1];
@@ -194,6 +201,14 @@ test('update.sh: health check faalt → terug naar de vorige versie, versie over
   const again = setup.run({ FAKE_LATEST: '1.14.2', FAKE_BAD: '1.14.2' });
   assert.strictEqual(again.status, 0, again.output);
   assert.match(again.output, /faalde eerder/);
+});
+
+test('update.sh: wacht op een lopende migratie in plaats van terug te draaien (TE-05)', { skip: !bashAvailable }, () => {
+  const setup = install();
+  const out = setup.run({ FAKE_LATEST: '1.14.2', FAKE_BAD: '1.14.2', FAKE_MIGRATING: '1' });
+  assert.strictEqual(out.status, 0, out.output);
+  assert.strictEqual(out.tag, '1.14.2');
+  assert.ok(!fs.existsSync(path.join(setup.appDir, '.failed-version')));
 });
 
 test('update.sh: zelfde of oudere versie op GHCR doet niets', { skip: !bashAvailable }, () => {
