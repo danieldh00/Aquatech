@@ -74,7 +74,7 @@ async function setup() {
   await createUser(tid, 'pim', 'planner');
   await createUser(tid, 'klaas', 'klant');
   await createUser(other.id, 'vreemd', 'beheerder');
-  const { server, base } = await listen(createApp({ env: { MULTITENANCY: '1' }, secret: SECRET, db }));
+  const { server, base } = await listen(createApp({ env: { MULTITENANCY: '1', AUTO_WORK_ORDER: '0' }, secret: SECRET, db }));
   const as = createLogin(base, { password: PW });
   return { db, server, as };
 }
@@ -182,6 +182,18 @@ test('API: uren en materiaal boeken, eigen regels, collega alleen met planning, 
     assert.strictEqual((await vreemd.del(url)).status, 404);
     assert.strictEqual((await pim.del(`${url}?confirm=${encodeURIComponent(unconfirmed.body.number)}`)).status, 200);
     assert.strictEqual((await pim.get(url)).status, 404);
+
+    // Prullenbak: alleen planner of beheerder ziet en herstelt; andere organisatie 404.
+    assert.strictEqual((await kees.get('/app/api/workorders-deleted')).status, 403);
+    const trash = (await pim.get('/app/api/workorders-deleted')).body.items;
+    assert.deepStrictEqual(trash.map((item) => item.id), [wo.id]);
+    assert.strictEqual((await kees.post(`${url}/restore`, {})).status, 403);
+    assert.strictEqual((await vreemd.post(`${url}/restore`, {})).status, 404);
+    const restored = await pim.post(`${url}/restore`, {}); assert.deepStrictEqual([restored.status, restored.body.error], [200, undefined]);
+    assert.strictEqual((await pim.get(url)).status, 200, 'hersteld');
+    assert.deepStrictEqual((await pim.get('/app/api/workorders-deleted')).body.items, []);
+    assert.strictEqual((await pim.post(`${url}/restore`, {})).status, 404, 'niet verwijderd = niets te herstellen');
+    assert.strictEqual((await pim.del(`${url}?confirm=${encodeURIComponent(unconfirmed.body.number)}`)).status, 200);
 
     // Definitief wissen van de werkorder neemt de registratie mee.
     assert.strictEqual((await baas.del(`/app/api/admin/workorders/${wo.id}`)).status, 200);

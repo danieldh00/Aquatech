@@ -50,11 +50,17 @@
       <label class="chk" id="l-unlinked-wrap" hidden><input type="checkbox" id="l-unlinked"> Alleen zonder klantrecord (<span id="l-unlinked-count">0</span>)</label>
       <button id="l-link" class="btn" hidden title="Koppelt werkorders aan een klant als de naam precies bij één klant past">Koppel op naam</button>
       <button id="l-new" class="btn primary">Nieuwe werkorder uit offerte</button>
+      <button id="l-trash" class="btn" hidden title="Verwijderde werkorders bekijken en terugzetten">Prullenbak</button>
       <button id="l-export" class="btn">Exporteer naar Excel</button>
       <button id="l-hours" class="btn">Urenstaat</button>
       <a id="l-planning" class="btn" href="../planning/">Planning</a>
     </div>
     <div class="tablewrap"><table class="grid sortable" id="l-table"></table></div>
+    <section id="l-trash-panel" class="card-form" hidden>
+      <h2>Prullenbak</h2>
+      <p class="muted small">Verwijderde werkorders. Terugzetten brengt de werkorder en zijn voorraadreservering terug.</p>
+      <div class="tablewrap"><table class="grid" id="l-trash-table"></table></div>
+    </section>
     <p id="l-count" class="muted small"></p>
   </main>
 

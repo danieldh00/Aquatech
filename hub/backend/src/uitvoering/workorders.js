@@ -90,7 +90,7 @@ function appointmentOf(workOrderRow, data) {
  * Maakt de opslag voor werkorders en de afspraaklink.
  * @param {object} db De database.
  * @param {{ vault?: object, staffRoles?: Function, customerScopeOf?: Function }} [options] Kluis voor het token; rollen die een werkorder kunnen uitvoeren (per tenant); (tenantId) => { tenantIds, roleKeys } = waar de klanten van een omgeving wonen en welke rollen klant zijn (voor `autoLink`).
- * @returns {object} list, listAsync, listPage, get, day, quoteOf, staff, create, createReceived, createForAcceptedQuote, listToSchedule, update, schedule, share, unshare, markSent, byToken, markViewed, shareLink, publicView, respond, remove, purge, nextNumber, autoLink en countUnlinked.
+ * @returns {object} list, listAsync, listPage, get, day, quoteOf, staff, create, createReceived, createForAcceptedQuote, listToSchedule, update, schedule, share, unshare, markSent, byToken, markViewed, shareLink, publicView, respond, remove, listDeleted, restore, purge, nextNumber, autoLink en countUnlinked.
  */
 function createWorkOrderStore(db, { vault = createVault(), staffRoles = () => ['beheerder', 'installateur'], customerScopeOf = () => null } = {}) {
   /**
@@ -715,6 +715,34 @@ function createWorkOrderStore(db, { vault = createVault(), staffRoles = () => ['
   }
 
   /**
+   * De verwijderde werkorders van een omgeving (de prullenbak), nieuwste verwijdering eerst.
+   * @param {string} tenantId Id van de omgeving.
+   * @returns {object[]} Per werkorder id, nummer, klant, titel, status, offertenummer en verwijderd op.
+   */
+  function listDeleted(tenantId) {
+    return prepare(`SELECT w.id, w.number, w.customer, w.title, w.status, w.deleted_at, qu.number AS quote_number
+      FROM work_orders w LEFT JOIN quotes qu ON qu.tenant_id = w.tenant_id AND qu.id = w.quote_id
+      WHERE w.tenant_id = ? AND w.deleted_at IS NOT NULL ORDER BY w.deleted_at DESC, w.id LIMIT 200`).all(tenantId)
+      .map((row) => ({ id: row.id, number: row.number, customer: row.customer, title: row.title, status: row.status, deletedAt: row.deleted_at, quoteNumber: row.quote_number || null }));
+  }
+
+  /**
+   * Zet een verwijderde werkorder terug. Hangt er intussen al een andere werkorder aan dezelfde offerte, dan niet (één werkorder per offerte).
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} id Id van de werkorder.
+   * @returns {{ ok: true }|{ error: 'not_found'|'has_work_order' }} Het resultaat.
+   */
+  function restore(tenantId, id) {
+    return transaction(db, () => {
+      const row = prepare('SELECT id, quote_id FROM work_orders WHERE tenant_id = ? AND id = ? AND deleted_at IS NOT NULL').get(tenantId, String(id));
+      if (!row) return { error: 'not_found' };
+      if (row.quote_id && prepare('SELECT 1 AS found FROM work_orders WHERE tenant_id = ? AND quote_id = ? AND deleted_at IS NULL AND id <> ? LIMIT 1').get(tenantId, row.quote_id, row.id)) return { error: 'has_work_order' };
+      prepare('UPDATE work_orders SET deleted_at = NULL WHERE tenant_id = ? AND id = ?').run(tenantId, row.id);
+      return { ok: true };
+    });
+  }
+
+  /**
    * Definitief wissen (AVG-verzoek): ook al verwijderde werkorders, met foto's, uren, materiaal, uitbesteding en reserveringen. Het nummer wordt vastgelegd en komt nooit terug.
    * @param {string} tenantId Id van de omgeving.
    * @param {string} id Id van de werkorder.
@@ -733,7 +761,7 @@ function createWorkOrderStore(db, { vault = createVault(), staffRoles = () => ['
     });
   }
 
-  return { list, listAsync, listPage, get, day, quoteOf, staff, create, createReceived, createForAcceptedQuote, listToSchedule, update, schedule, share, unshare, markSent, byToken, markViewed, shareLink, publicView, respond, remove, purge, nextNumber, autoLink, countUnlinked };
+  return { list, listAsync, listPage, get, day, quoteOf, staff, create, createReceived, createForAcceptedQuote, listToSchedule, update, schedule, share, unshare, markSent, byToken, markViewed, shareLink, publicView, respond, remove, listDeleted, restore, purge, nextNumber, autoLink, countUnlinked };
 }
 
 /**
@@ -911,6 +939,12 @@ function registerWorkOrderRoutes(app, ctx) {
     const logged = loggedOf(tenantOf(req));
     const page = await workorders.listPage(tenantOf(req), { quoteId: req.query.quote || null, archive: archiveModeOf(req.query.archief), ...pageOf(req.query) });
     res.json({ ...page, items: page.items.map((workOrder) => ({ ...workOrder, outsourcing: marks[workOrder.id] || null, logged: logged[workOrder.id] || null })) });
+  });
+
+  // De prullenbak: verwijderde werkorders, alleen voor de planner of beheerder (die verwijdert ook met uren of materiaal).
+  app.get('/api/workorders-deleted', requireWo, requirePlanning, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ items: workorders.listDeleted(tenantOf(req)) });
   });
 
   app.get('/api/workorders/:id', requireWo, (req, res) => {
@@ -1132,6 +1166,15 @@ function registerWorkOrderRoutes(app, ctx) {
     if (!workorders.remove(tenantOf(req), req.params.id)) return notFound(res);
     changed(req, req.params.id);
     audit(req, 'werkorder_verwijderd', { workOrderId: req.params.id });
+    res.json({ ok: true });
+  });
+
+  app.post('/api/workorders/:id/restore', requireWo, requirePlanning, (req, res) => {
+    const result = workorders.restore(tenantOf(req), req.params.id);
+    if (result.error === 'not_found') return notFound(res);
+    if (result.error === 'has_work_order') return res.status(409).json({ error: 'has_work_order', message: 'Voor deze offerte bestaat intussen een andere werkorder; een offerte heeft één werkorder.' });
+    changed(req, req.params.id);
+    audit(req, 'werkorder_hersteld', { workOrderId: req.params.id });
     res.json({ ok: true });
   });
 
