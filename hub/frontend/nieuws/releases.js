@@ -13,6 +13,17 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.48.8',
+      date: '2026-11-29',
+      title: 'Eén route per offerte: werkorder of bestelling, niet beide',
+      items: [
+        { text: 'Een offerte met een werkorder of aanbetalingsfactuur kun je niet meer omzetten naar een bestelling; zo reserveert en factureert niets dubbel. [offertes]' },
+        { text: 'Ook met de hand maak je geen werkorder of aanbetalingsfactuur meer van een offerte die al naar een bestelling is omgezet. [offertes]' },
+        { text: 'Terug van Akkoord naar een andere status kan niet meer zolang er een werkorder of aanbetalingsfactuur aan de offerte hangt. [offertes]' },
+        { text: 'Akkoord kiezen in de offerte vraagt eerst een bevestiging, want er gaat direct een werkorder en bij een aanbetaling een factuur uit. [offertes]' },
+      ],
+    },
+    {
       version: '1.48.7',
       date: '2026-11-29',
       title: 'Werkorder met uren, materiaal of factuur verwijderen vraagt bevestiging',

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.48.8
+
+- FU-07, FU-08, FU-10: `POST /api/quotes/:id/convert` geeft 409 `has_work_order` of `has_deposit`; `PUT /api/quotes/:id` geeft 409 `status_locked` bij terug van Akkoord met werkorder of aanbetaling; een al omgezette offerte krijgt geen werkorder (`POST /api/workorders`, automatisch) en geen aanbetalingsfactuur (409 `has_order`); bevestigingsvraag bij Akkoord in de editor.
+
 ## 1.48.7
 
 - FU-14: `DELETE /api/workorders/:id` weigert (403 zonder recht planning) of vraagt `confirm` met het werkordernummer (409 `confirm_required`) als er uren, materiaal, een factuur of de status Gereed is.
