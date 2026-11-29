@@ -163,6 +163,10 @@ test('visma: adres splitsen, instellingen saneren, factuur opbouwen', () => {
   assert.deepStrictEqual({ ...out.body.Rows[1] }, { LineNumber: 1, ArticleId: ART.producten, IsTextRow: false, Text: 'Sproeier (SPR)', UnitPrice: 10, Quantity: 2, DiscountPercentage: 0.1 });
   assert.strictEqual(out.body.InvoicePostalCode, '8071 AB');
   assert.strictEqual(out.body.IncludesVat, false);
+  // FU-12: een afgetrokken aanbetaling krijgt geen korting en telt niet mee in de kortingsfractie.
+  const withDeposit = { ...inv, data: { ...inv.data, discountType: 'amount', discountAmount: 2, discountPct: 0, lines: [...inv.data.lines, { description: 'Aanbetaling', qty: 1, price: -5, vat: 21, group: 'producten', deposit: true }] } };
+  const depositRows = invoiceBody(withDeposit, 'c1', conf, null).body.Rows;
+  assert.deepStrictEqual([depositRows[1].DiscountPercentage, depositRows[2].DiscountPercentage], [0.1, 0]);
   inv.data.lines.push({ description: 'Arbeid', qty: 1, price: 50, vat: 21, group: 'arbeid' });
   assert.match(invoiceBody(inv, 'c1', conf, null).error, /Omzet diensten hoog tarief/);
 });

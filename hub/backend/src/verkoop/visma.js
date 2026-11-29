@@ -233,8 +233,9 @@ function invoiceBody(invoice, customerId, vismaSettings, invoicing, creditedInvo
   const details = invoice.data;
   const address = splitAddress(details.customer.address);
   // Per regel een kortingsfractie: bij een vast bedrag het deel van het subtotaal dat het kortingsbedrag is.
-  const invoiceTotals = Core.totals(details, invoicing);
-  const discountFraction = Core.discountOf(details, invoiceTotals.subtotal).fraction;
+  // Een afgetrokken aanbetaling is al een bedrag na korting: die regels krijgen geen korting en tellen niet mee in het subtotaal (zoals InvoiceCore.totals).
+  const regularSubtotal = details.lines.filter((line) => !line.deposit).reduce((sum, line) => sum + Core.lineTotal(line), 0);
+  const discountFraction = Core.discountOf(details, Math.round(regularSubtotal * 100) / 100).fraction;
   const rows = [];
   const missing = new Set();
   rows.push({ LineNumber: 0, IsTextRow: true, Text: `${invoice.kind === 'credit' ? 'Creditfactuur' : 'Factuur'} ${invoice.number}${details.reference ? ` – ${details.reference}` : ''}`.slice(0, 250) });
@@ -245,7 +246,7 @@ function invoiceBody(invoice, customerId, vismaSettings, invoicing, creditedInvo
     rows.push({
       LineNumber: rows.length, ArticleId: articleId, IsTextRow: false,
       Text: `${line.description || ''}${line.code ? ` (${line.code})` : ''}`.slice(0, 250),
-      UnitPrice: line.price, Quantity: line.qty, DiscountPercentage: discountFraction ? Math.round(discountFraction * 1000000) / 1000000 : 0,
+      UnitPrice: line.price, Quantity: line.qty, DiscountPercentage: discountFraction && !line.deposit ? Math.round(discountFraction * 1000000) / 1000000 : 0,
     });
   }
   if (missing.size) return { error: `Kies in Facturen → Visma een artikel voor: ${[...missing].join(', ')}.` };
