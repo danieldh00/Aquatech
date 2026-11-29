@@ -976,6 +976,12 @@
      * @returns {Promise<void>}
      */
     $('#e-status').onchange = async (event) => {
+      const previous = state.quote ? state.quote.status : 'concept';
+      // Akkoord zet direct een werkorder klaar en stuurt bij een aanbetaling meteen de factuur naar de klant (FU-10).
+      if (event.target.value === 'akkoord' && previous !== 'akkoord' && !confirm('Status Akkoord zet direct een werkorder klaar en stuurt, bij een aanbetaling, meteen de aanbetalingsfactuur naar de klant. Doorgaan?')) {
+        event.target.value = previous;
+        return;
+      }
       await save({ status: event.target.value });
       if (state.quote) { renderWorkOrder(state.quote); renderConvert(state.quote); }
     };

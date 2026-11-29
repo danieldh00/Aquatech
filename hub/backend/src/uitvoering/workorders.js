@@ -464,6 +464,8 @@ function createWorkOrderStore(db, { vault = createVault(), staffRoles = () => ['
   function createForAcceptedQuote(tenantId, quoteId) {
     const quote = quoteOf(tenantId, quoteId);
     if (!quote || quote.status !== 'akkoord') return null;
+    // Een offerte die al is omgezet naar een bestelling krijgt geen werkorder erbij (FU-08).
+    if (prepare('SELECT 1 AS found FROM quotes WHERE tenant_id = ? AND id = ? AND order_id IS NOT NULL').get(tenantId, quote.id)) return null;
     if (prepare('SELECT 1 AS found FROM work_orders WHERE tenant_id = ? AND quote_id = ? AND deleted_at IS NULL LIMIT 1').get(tenantId, quote.id)) return null;
     const ownerRow = prepare('SELECT owner_id FROM quotes WHERE tenant_id = ? AND id = ?').get(tenantId, quote.id);
     if (!ownerRow) return null;
