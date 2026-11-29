@@ -210,7 +210,8 @@ function createInvoicePayments({ db, invoices, mollie, settingsFor, linkKey = nu
         const state = MOLLIE_STATES[current.status];
         if (state === 'betaald') {
           if (current.invoiceId !== invoice.id || Math.abs(current.amount - Number(last.amount)) > 0.005) return { error: 'De betaling hoort niet bij deze factuur.', status: 409 };
-          apply(tenantId, invoice, current);
+          const applied = apply(tenantId, invoice, current);
+          if (applied && applied.afterCredit) return { error: 'Uw betaling is ontvangen, maar de factuur is intussen deels gecrediteerd. Neem contact op als het bedrag niet klopt.', status: 409 };
           return { paid: true };
         }
         if (state === 'open' && Math.abs(Number(last.amount) - amount) <= 0.005) return { checkoutUrl: last.checkoutUrl };
@@ -219,6 +220,9 @@ function createInvoicePayments({ db, invoices, mollie, settingsFor, linkKey = nu
           try {
             await mollie.cancelPayment(config.apiKey, last.mollieId);
           } catch (cancelError) {
+            // Misschien was een gelijktijdige klik ons voor: staat er al een open poging met het juiste bedrag, geef die dan terug.
+            const fresh = paymentsOf(tenantId, invoice.id).pop();
+            if (fresh && fresh.status === 'open' && fresh.checkoutUrl && Math.abs(fresh.amount - amount) <= 0.005) return { checkoutUrl: fresh.checkoutUrl };
             // Een overboeking of andere niet-annuleerbare betaling blijft staan: dan kan er nu niet opnieuw betaald worden.
             return { error: 'Er loopt nog een betaling voor een eerder bedrag; probeer het later opnieuw of neem contact op.', status: 409 };
           }
