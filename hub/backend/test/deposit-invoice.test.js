@@ -154,6 +154,10 @@ test('zonder mailserver blijft de factuur definitief en onverstuurd, met een taa
     assert.ok(Math.abs(final.body.total - 923.3) <= 0.02, `eindfactuur ${final.body.total}`);
     assert.ok(final.body.data.lines.some((line) => line.deposit === true && line.price < 0), 'negatieve regel');
     assert.match(final.body.data.notes, /aanbetaling/i);
+    // FU-25: een tweede factuur uit dezelfde werkorder trekt de aanbetaling niet nog een keer af.
+    const second = await baas.post('/app/api/invoices', { workOrderId: order.id, force: true });
+    assert.strictEqual(second.status, 201);
+    assert.ok(!second.body.data.lines.some((line) => line.deposit === true), 'geen tweede aftrek');
     // Het kenmerk kan niet via de gewone factuur-API gezet worden, en blijft bij opslaan staan.
     const forged = await baas.post('/app/api/invoices', { data: { customer: { name: 'X' }, deposit: { quoteId: quote.id, quoteNumber: 'Q', amount: 5 }, lines: [] } });
     assert.strictEqual(forged.status, 201);

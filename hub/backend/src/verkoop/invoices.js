@@ -67,7 +67,7 @@ const marks = (count) => Array.from({ length: count }, () => '?').join(',');
  * Maakt de opslag voor facturen.
  * @param {object} db De database.
  * @param {{ stock?: object, debtors?: object }} [stores] Voorraad (afboeken bij een losse verkoop) en debiteuren (koppelen bij definitief).
- * @returns {object} list, get, create, update, finalize, onFinalized, setPaid, credit, remove, exportList, markExported, nextNumber, workOrder, quote, depositsOf, outstanding, outstandingMany, unsentDeposits, byShopOrders en markSent.
+ * @returns {object} list, get, create, update, finalize, onFinalized, setPaid, credit, remove, exportList, markExported, nextNumber, workOrder, quote, depositsOf, depositDeducted, outstanding, outstandingMany, unsentDeposits, byShopOrders en markSent.
  */
 function createInvoiceStore(db, { stock = null, debtors = null } = {}) {
   /**
@@ -621,6 +621,17 @@ function createInvoiceStore(db, { stock = null, debtors = null } = {}) {
   }
 
   /**
+   * Of de aanbetaling van een offerte al op een eerdere, niet-gecrediteerde eindfactuur is afgetrokken (een regel met `deposit: true`).
+   * @param {string} tenantId Id van de tenant.
+   * @param {string} quoteId Id van de offerte.
+   * @returns {boolean} true als een eerdere factuur de aanbetaling al verrekende.
+   */
+  function depositDeducted(tenantId, quoteId) {
+    return Boolean(prepare(`SELECT id FROM invoices WHERE tenant_id = ? AND quote_id = ? AND kind = 'factuur' AND credited_at IS NULL
+      AND (data -> 'deposit') IS NULL AND (data -> 'lines') @> '[{"deposit": true}]'::jsonb LIMIT 1`).get(tenantId, String(quoteId)));
+  }
+
+  /**
    * Definitieve aanbetalingsfacturen die nog niet naar de klant zijn gegaan (geen mailserver, geen adres of een fout), voor de openstaande taken.
    * @param {string} tenantId Id van de tenant.
    * @param {number} [limit] Hoeveel er in de lijst komen (het totaal telt altijd alles).
@@ -635,7 +646,7 @@ function createInvoiceStore(db, { stock = null, debtors = null } = {}) {
     return { total, items };
   }
 
-  return { list, listAsync, countList, get, create, update, finalize, onFinalized, setPaid, credit, remove, exportList, markExported, nextNumber, workOrder, quote, depositsOf, outstanding, outstandingMany, unsentDeposits, byShopOrders, markSent };
+  return { list, listAsync, countList, get, create, update, finalize, onFinalized, setPaid, credit, remove, exportList, markExported, nextNumber, workOrder, quote, depositsOf, depositDeducted, outstanding, outstandingMany, unsentDeposits, byShopOrders, markSent };
 }
 
 /**
@@ -778,7 +789,8 @@ function registerInvoiceRoutes(app, ctx) {
     const settings = invoicingOf(req);
     const quote = workOrder.quoteId ? invoices.quote(tenantId, workOrder.quoteId) : null;
     // Aanbetalingen van de offerte: de definitieve gaan van de factuur af, een concept krijgt een waarschuwing (anders zou de klant dubbel betalen).
-    const deposits = quote ? invoices.depositsOf(tenantId, quote.id) : [];
+    const alreadyDeducted = quote ? invoices.depositDeducted(tenantId, quote.id) : false;
+    const deposits = quote && !alreadyDeducted ? invoices.depositsOf(tenantId, quote.id) : [];
     const language = quote && quote.data && quote.data.language;
     const built = Core.fromWorkOrder(workOrder, {
       quote, logged: ctx.loggedOf(tenantId, workOrder.id), articles: ctx.articlesOf(tenantId), catalog: ctx.catalog(),
@@ -786,6 +798,7 @@ function registerInvoiceRoutes(app, ctx) {
       deposits: deposits.filter((deposit) => deposit.status !== 'concept'),
       text: (key, values) => DocText.text(language, key, values),
     });
+    if (alreadyDeducted) built.warnings.push('De aanbetaling is al afgetrokken van een eerdere factuur van deze offerte; ze wordt hier niet nog een keer afgetrokken.');
     if (deposits.some((candidate) => candidate.status === 'concept')) {
       built.warnings.push('De aanbetalingsfactuur van de offerte is nog een concept: maak die eerst definitief, anders wordt hij niet van deze factuur afgetrokken.');
     }
