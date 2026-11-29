@@ -382,7 +382,7 @@ test('webshop: gearchiveerde en losse subartikelen met de code van een webshoppr
     { id: '6850', type: 'simple', sku: '110-18', code: '', name: 'Bronkop 110 d', price: 6, attributes: [], parentId: null },
   ];
   const out = stock.addMissingShop(tid, products, () => null, { vatRate: 21, priceOf: (item) => item.price });
-  assert.strictEqual(out.restored, 3);
+  assert.strictEqual(out.restored, 2);
   /**
    * Leest de koppelingsvelden van een artikel.
    * @param {string} id Id van het artikel.
@@ -391,7 +391,7 @@ test('webshop: gearchiveerde en losse subartikelen met de code van een webshoppr
   const row = (id) => db.prepare('SELECT archived, archived_by_parent, shop_product_id, shop_sync FROM stock_items WHERE tenant_id = ? AND id = ?').get(tid, id);
   assert.deepStrictEqual([Number(row(hidden.id).archived), Number(row(hidden.id).archived_by_parent), String(row(hidden.id).shop_product_id), Number(row(hidden.id).shop_sync)], [0, 0, '6845', 1], 'een teruggezet subartikel staat in de eigen webshop');
   assert.deepStrictEqual([String(row(visible.id).shop_product_id), Number(row(visible.id).shop_sync)], ['6846', 1], 'een zichtbaar subartikel blijft in de eigen webshop');
-  assert.strictEqual(Number(row(hiddenByOldVersion.id).shop_sync), 1, 'een eerder verborgen gekoppeld subartikel komt weer in de eigen webshop');
+  assert.strictEqual(Number(row(hiddenByOldVersion.id).shop_sync), 0, 'een subartikel dat bewust op concept staat blijft op concept (FU-38)');
   assert.strictEqual(Number(db.prepare('SELECT archived FROM stock_items WHERE tenant_id = ? AND id = ?').get(tid, articleGroup.id).archived), 0, 'de artikelgroep gaat mee terug');
   assert.strictEqual(String(row(linkedElsewhere.id).shop_product_id), '9001', 'een artikel dat al aan een ander product hangt blijft zoals het was');
   assert.ok(out.skippedList.some((entry) => entry.productId === '6848'));

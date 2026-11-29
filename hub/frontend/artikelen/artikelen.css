@@ -48,7 +48,7 @@ table.grid tr[data-id]:hover td { background: var(--at-green-soft); }
 .chips .chip button:disabled { opacity: 0.3; cursor: default; background: none; color: var(--muted); }
 
 /* Artikelgroepen met subartikelen: uitklappen in de lijst, kenmerken op het artikel. */
-table.grid tr.parent td:first-child { font-weight: 600; }
+table.grid tr.articleGroup td:first-child { font-weight: 600; }
 table.grid tr.sub-item td:first-child { padding-left: 34px; }
 table.grid tr.sub-item td { background: color-mix(in srgb, var(--at-teal) 5%, transparent); }
 table.grid .toggle { border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 14px; width: 22px; padding: 0; margin-right: 4px; }

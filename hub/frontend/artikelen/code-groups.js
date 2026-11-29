@@ -29,7 +29,7 @@
   /** Tekent de tabel met merken. */
   function renderMain() {
     const esc = context.esc;
-    $('#mg-table').innerHTML = state.mainGroups.length ? `<thead><tr><th>Code</th><th>Naam</th><th class="num">Artikelen</th><th></th></tr></thead>
+    $('#mgr-table').innerHTML = state.mainGroups.length ? `<thead><tr><th>Code</th><th>Naam</th><th class="num">Artikelen</th><th></th></tr></thead>
       <tbody>${state.mainGroups.map((group) => `<tr class="${group.archived ? 'arch' : ''}"><td><b>${esc(group.code)}</b></td>
         <td class="wrap">${esc(group.name)}${group.archived ? ' <span class="pill">Gearchiveerd</span>' : ''}</td><td class="num">${group.itemCount}</td>
         <td class="num"><button class="btn small" type="button" data-edit-main="${esc(group.id)}">Wijzigen</button></td></tr>`).join('')}</tbody>`
@@ -184,7 +184,7 @@
      * Opent het merk waarop is geklikt.
      * @param {MouseEvent} event de klik
      */
-    $('#mg-table').onclick = (event) => {
+    $('#mgr-table').onclick = (event) => {
       const button = event.target.closest('[data-edit-main]');
       if (button) openForm('main', state.mainGroups.find((group) => group.id === button.dataset.editMain) || null);
     };

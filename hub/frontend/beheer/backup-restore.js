@@ -100,24 +100,24 @@
     byId('r-preview').innerHTML = '';
     byId('r-confirm').hidden = true;
     previews = [];
-    if (!backup) { byId('r-list').textContent = 'Er zijn geen back-ups.'; return; }
-    byId('r-list').textContent = 'Back-up openen…';
+    if (!backup) { byId('rs-list').textContent = 'Er zijn geen back-ups.'; return; }
+    byId('rs-list').textContent = 'Back-up openen…';
     try {
       const query = new URLSearchParams({ backup, kind, q: byId('r-query').value.trim() });
       const found = await call(`/records?${query}`);
-      byId('r-list').innerHTML = found.items.length
+      byId('rs-list').innerHTML = found.items.length
         ? `<table class="list"><thead><tr><th></th><th>Record</th><th>Aangemaakt</th><th>Nu</th></tr></thead><tbody>${found.items.map((item) => `<tr><td><input type="checkbox" data-record="${esc(item.id)}"${item.state === 'gelijk' ? ' disabled' : ''}></td><td>${esc(item.label)}</td><td>${esc(when(item.createdAt))}</td><td>${esc(STATE_TEXT[item.state] || item.state)}</td></tr>`).join('')}</tbody></table>${found.hasMore ? '<p class="muted small">Er zijn meer records: verfijn je zoekopdracht.</p>' : ''}<div class="form-actions"><button type="button" class="btn" id="r-show">Voorbeeld van de gekozen records</button></div>`
         : 'Niets gevonden in deze back-up.';
       const show = byId('r-show');
       if (show) show.addEventListener('click', showPreview);
     } catch (error) {
-      byId('r-list').textContent = error.message;
+      byId('rs-list').textContent = error.message;
     }
   }
 
   /** Haalt het voorbeeld op van de aangevinkte records en toont per record wat er zou veranderen. */
   async function showPreview() {
-    const ids = [...document.querySelectorAll('#r-list [data-record]:checked')].map((box) => box.dataset.record);
+    const ids = [...document.querySelectorAll('#rs-list [data-record]:checked')].map((box) => box.dataset.record);
     if (!ids.length) { say('Vink eerst een of meer records aan.', true); return; }
     say('Voorbeeld ophalen…');
     try {
@@ -174,7 +174,7 @@
     byId('r-totp').value = '';
     byId('r-preview').innerHTML = `<ul class="timeline">${lines.join('')}</ul>`;
     byId('r-confirm').hidden = true;
-    byId('r-list').innerHTML = '';
+    byId('rs-list').innerHTML = '';
     say('Klaar. Vooraf is een back-up gemaakt.');
   }
 
@@ -202,7 +202,7 @@
       byId('r-preview').innerHTML = `<ul class="timeline">${out.results.map((result) => `<li>${esc(result.label || result.id)} · ${esc(STATUS_TEXT[result.status] || result.status)} · ${esc(result.message)}</li>`).join('')}</ul>`;
       byId('r-confirm').hidden = true;
       say(`Klaar. Vooraf is een back-up gemaakt (${out.safetyBackup}).`);
-      byId('r-list').innerHTML = '';
+      byId('rs-list').innerHTML = '';
     } catch (error) {
       say(error.message, true);
     } finally {
