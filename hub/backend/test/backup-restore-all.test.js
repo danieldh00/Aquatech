@@ -136,3 +136,33 @@ test('noodherstel: alleen de hoofdtenant mag er al staan, een tweede tenant is a
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('geen enkele foreign key is niet-uitstelbaar (anders breekt volledig terugzetten op de eerste rij)', () => {
+  const database = openDb();
+  const rows = database.prepare(`SELECT conrelid::regclass::text AS table_name, conname FROM pg_constraint
+    WHERE contype = 'f' AND NOT condeferrable AND connamespace = current_schema()::regnamespace`).all();
+  assert.deepStrictEqual(rows, []);
+});
+
+test('restoreAll zet ook tabellen met voorraadmeldingen, funnelteller, zoektermen en tekstconcepten terug', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aquatech-restore-all-rows-'));
+  try {
+    const vault = createVault(Buffer.alloc(32, 7));
+    const source = openDb();
+    const tenantId = createStore(source).ensureTenant().id;
+    const now = new Date().toISOString();
+    const itemId = crypto.randomUUID();
+    source.prepare('INSERT INTO stock_items (id, tenant_id, code, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)').run(itemId, tenantId, 'TST.1', 'Testartikel', now, now);
+    source.prepare('INSERT INTO stock_alerts (id, tenant_id, item_code, email, created_at) VALUES (?, ?, ?, ?, ?)').run(crypto.randomUUID(), tenantId, 'TST.1', 'a@example.nl', now);
+    source.prepare('INSERT INTO shop_funnel_days (tenant_id, day, step, hits) VALUES (?, ?, ?, ?)').run(tenantId, '2026-11-29', 'view_item', 3);
+    source.prepare('INSERT INTO shop_search_misses (tenant_id, term, hits, first_at, last_at) VALUES (?, ?, ?, ?, ?)').run(tenantId, 'xyz', 1, now, now);
+    source.prepare('INSERT INTO item_text_drafts (id, tenant_id, item_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run(crypto.randomUUID(), tenantId, itemId, now, now);
+    const backup = await createBackup({ db: source, dir, vault });
+    const target = openDb();
+    createStore(target).ensureTenant();
+    await restoreAll({ db: target, file: path.join(dir, backup.name), vault, env: { AQUATECH_RESTORE_TEST: '1', DATABASE_URL: 'postgres://postgres@db:5432/postgres' }, tempDir: dir });
+    assert.deepStrictEqual(fingerprint(target), fingerprint(source));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
