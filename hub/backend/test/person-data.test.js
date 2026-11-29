@@ -61,6 +61,7 @@ async function setup() {
     VALUES ('00000000-0000-4000-8000-0000000000a8', ?, 'B-1', ?, 'afgerond', 'Piet Jansen', 'piet@example.nl', 10, ?, ?, ?)`).run(main, customer.id, JSON.stringify({ customer: { name: 'Piet Jansen', phone: '0612345678' }, address: { street: 'Dorpsstraat' } }), now, now);
   db.prepare(`INSERT INTO web_orders (id, tenant_id, number, user_id, status, customer_name, email, total, data, created_at, updated_at)
     VALUES ('00000000-0000-4000-8000-0000000000a9', ?, 'B-9', ?, 'afgerond', 'Piet Jansen', 'piet@example.nl', 20, '{}', ?, ?)`).run(main, customer.id, now, now);
+  db.prepare("INSERT INTO web_order_slips (tenant_id, order_id, file_name, pages, size, data, created_at) VALUES (?, '00000000-0000-4000-8000-0000000000a8', 'pakbon.pdf', 1, 3, 'xyz', ?)").run(main, now);
   db.prepare(`INSERT INTO invoices (id, tenant_id, number, status, customer_id, customer_name, shop_order_id, invoice_date, due_date, total, data, created_at, updated_at)
     VALUES ('00000000-0000-4000-8000-0000000000a6', ?, 'F-2', 'betaald', ?, 'Piet Jansen', 'web:00000000-0000-4000-8000-0000000000a9', '2026-11-01', '2026-12-01', 20, '{}', ?, ?)`).run(main, customer.id, now, now);
   db.prepare(`INSERT INTO stock_alerts (id, tenant_id, item_code, email, created_at) VALUES ('00000000-0000-4000-8000-0000000000aa', ?, 'X1', 'piet@example.nl', ?)`).run(main, now);
@@ -134,6 +135,7 @@ test('wissen vraagt de naam, anonimiseert en bewaart wat de bewaarplicht bescher
   assert.strictEqual(db.prepare("SELECT customer_name FROM invoices WHERE id = '00000000-0000-4000-8000-0000000000a5'").get().customer_name, 'Verwijderde persoon');
   const order = db.prepare("SELECT customer_name, email, data FROM web_orders WHERE id = '00000000-0000-4000-8000-0000000000a8'").get();
   assert.strictEqual(order.email, '');
+  assert.strictEqual(Number(db.prepare("SELECT COUNT(*) AS n FROM web_order_slips WHERE order_id = '00000000-0000-4000-8000-0000000000a8'").get().n), 0);
   assert.strictEqual(db.prepare("SELECT customer_name FROM web_orders WHERE id = '00000000-0000-4000-8000-0000000000a9'").get().customer_name, 'Piet Jansen');
   assert.strictEqual(done.body.result.kept.orders, 1);
   assert.ok(!order.data.includes('0612345678'));

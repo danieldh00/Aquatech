@@ -830,7 +830,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   // Offertesjablonen (60 regels, intro en voorwaarden) en het bedrijfsprofiel passen niet altijd in de standaardgrens van 16 kB (T-12).
   app.use(['/api/quote-templates', '/api/quote-profile'], express.json({ limit: '128kb' }));
   // Tekening indienen zonder inloggen (drawings.js): plan met achtergrond.
-  app.use('/api/public/drawing', express.json({ limit: '8mb' }));
+  app.use('/api/public/drawing', express.json({ limit: '2560kb' }));
   // Akkoord via de openbare link: met handtekening (PNG).
   app.use('/api/public', express.json({ limit: '512kb' }));
   // Foto's bij een werkorder (base64, verkleind in de browser): vóór de 1 MB hieronder.

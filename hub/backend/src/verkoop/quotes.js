@@ -886,9 +886,9 @@ function registerQuoteRoutes(app, ctx) {
     const settings = settingsOf(req);
     const profile = settings.get('quoteProfile');
     const internal = Roles.can(user, 'beheer') || Roles.can(user, 'nacalculatie');
-    // Een klant (alleen eigen offertes) krijgt alleen de documentgegevens, geen tarieven of opslag.
-    const isCustomer = Roles.can(user, 'offertes.klant') && !Roles.can(user, 'offertes') && !Roles.can(user, 'werkorders');
-    res.json({ profile: isCustomer ? customerProfile(profile) : internal ? profile : withoutInternal(profile), canEdit: Roles.can(user, 'beheer'), mail: Roles.can(user, 'offertes') && mailerFor(settings).configured(),
+    // Alleen wie met offertes, werk, planning of facturen werkt krijgt de tarieven en de opslag; elk ander account (klant, picker, een eigen rol zonder die rechten) alleen de documentgegevens (BV-12).
+    const seesRates = ['offertes', 'werkorders', 'planning', 'facturen'].some((right) => Roles.can(user, right)) || internal;
+    res.json({ profile: !seesRates ? customerProfile(profile) : internal ? profile : withoutInternal(profile), canEdit: Roles.can(user, 'beheer'), mail: Roles.can(user, 'offertes') && mailerFor(settings).configured(),
       // De opmaak van de afgedrukte documenten (logo, kop, kleuren, lettertype, voettekst), zie shared/doc-layout.js.
       documentLayout: sanitizeDocumentLayout(settings.get('documentLayout')) });
   });
