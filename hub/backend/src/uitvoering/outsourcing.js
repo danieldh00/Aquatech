@@ -490,7 +490,7 @@ function createOutsourcingStore(db, { workorders }) {
  * Registreert de API-routes voor uitbesteden (recht 'uitbesteden'); de
  * instelling van de actieve omgeving bepaalt of versturen en ontvangen aan staan.
  * @param {object} app De Express-app.
- * @param {object} ctx outsourcing, store, requireRight, requireJson, audit, settingsForTenant(id), tenantActive(id) en mailerFor(settings).
+ * @param {object} ctx outsourcing, store, requireRight, requireJson, audit, settingsForTenant(id), tenantActive(id), mailerFor(settings) en onWorkOrderCreated(tenantId, workOrderId, user) (reserveert het materiaal).
  */
 function registerOutsourcingRoutes(app, ctx) {
   // Uitbesteden werkt per ontwerp tussen organisaties (aanbod, partners, voortgang bij de ontvanger): deze routes lopen
@@ -500,6 +500,21 @@ function registerOutsourcingRoutes(app, ctx) {
   const tenantActive = ctx.tenantActive || (() => true);
   const mailerFor = ctx.mailerFor || ((settings) => createMailer(settings));
   const requireOut = requireRight('uitbesteden');
+  /**
+   * Zet de voorraadreservering van een nieuw ontvangen werkorder klaar (zoals bij een werkorder uit een offerte). Een fout laat de opdracht staan: de reservering komt bij de eerstvolgende wijziging alsnog.
+   * @param {string} tenantId Id van de ontvangende omgeving.
+   * @param {{ id: string }} workOrder De nieuwe werkorder.
+   * @param {object} user Wie de wijziging doet.
+   * @returns {void}
+   */
+  function reserveFor(tenantId, workOrder, user) {
+    if (!ctx.onWorkOrderCreated) return;
+    try {
+      ctx.onWorkOrderCreated(tenantId, workOrder.id, user);
+    } catch (error) {
+      console.warn(`Reservering voor ontvangen werkorder ${workOrder.id} mislukt: ${error.message}`);
+    }
+  }
   /**
    * De actieve omgeving van het verzoek.
    * @param {object} req Het Express-verzoek.
@@ -670,6 +685,7 @@ function registerOutsourcingRoutes(app, ctx) {
     if (out.error === 'not_found') return notFound(res);
     if (out.error === 'closed' || out.error === 'confirmation_required') return closed(res);
     if (out.error === 'gone') return res.status(409).json({ error: 'gone', message: 'De werkorder is bij de uitbesteder niet meer beschikbaar.' });
+    reserveFor(access.tenantId, out.workOrder, req.user);
     audit(req, 'opdracht_aangenomen', { offerId: access.offerRow.id, workOrderId: out.workOrder.id, number: out.workOrder.number, van: access.offerRow.from_name });
     audit(req, 'opdracht_aangenomen', { offerId: access.offerRow.id, workOrderId: access.offerRow.work_order_id, door: nameOf(access.tenantId) }, null, access.offerRow.tenant_id);
     mail(access.tenantId, [access.offerRow.tenant_id], `Opdracht aangenomen door ${nameOf(access.tenantId)}`, [
@@ -692,6 +708,7 @@ function registerOutsourcingRoutes(app, ctx) {
     if (out.error === 'status') return res.status(409).json({ error: 'status', message: 'Er staat geen aanvraag open voor dit aanbod.' });
     if (out.error === 'gone') return res.status(409).json({ error: 'gone', message: 'De werkorder is niet meer beschikbaar (al in uitvoering of verwijderd).' });
     if (out.error) return res.status(409).json({ error: out.error, message: 'De aanvraag kan niet worden bevestigd: er is geen actief account bij de ontvanger.' });
+    reserveFor(receiverId, out.workOrder, req.user);
     audit(req, 'opdracht_bevestigd', { offerId: offerRow.id, workOrderId: offerRow.work_order_id, aan: out.row.receiver_name });
     audit(req, 'opdracht_bevestigd', { offerId: offerRow.id, workOrderId: out.workOrder.id, number: out.workOrder.number, van: nameOf(tenantId) }, null, receiverId);
     mail(tenantId, [receiverId], `Opdracht bevestigd door ${nameOf(tenantId)}`, [

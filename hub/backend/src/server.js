@@ -2839,6 +2839,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   app.use('/api/outsourcing', (req, res, next) => (multitenancyOn() ? next() : res.status(409).json({ error: 'multitenancy_off', message: 'Uitbesteden werkt alleen met multitenancy aan (Hoofdbeheer > Multitenancy).' })));
   registerOutsourcingRoutes(app, {
     outsourcing: outsourcingStore, store, requireRight, requireJson, audit, mailerFor, tenantActive,
+    onWorkOrderCreated: (tenantId, workOrderId, user) => stockStore.onWorkOrderChange(tenantId, workOrderId, user),
     settingsForTenant: (id) => settingsFor(id),
   });
 

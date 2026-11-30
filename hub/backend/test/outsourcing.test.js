@@ -113,9 +113,14 @@ test('uitbesteden: opt-in aan beide kanten, aannemen geeft een eigen werkorder, 
     await piet.put('/app/api/admin/settings', { outsourcing: { receive: true } });
 
     // Aannemen: Groen krijgt een eigen werkorder met de klantgegevens.
+    assert.strictEqual((await piet.post('/app/api/stock/items', { code: 'PE25', name: 'PE-buis 25 mm', unit: 'm', onHand: 100 })).status, 201);
     const acc = await piet.post(`/app/api/outsourcing/offers/${offer.body.id}/accept`);
     assert.strictEqual(acc.status, 200, JSON.stringify(acc.body));
     const mine = acc.body.workOrder;
+    // FU-34: het materiaal van de aangenomen werkorder is meteen gereserveerd.
+    const reserved = (await piet.get(`/app/api/stock/workorders/${mine.id}`)).body;
+    assert.ok(JSON.stringify(reserved).includes('PE25'), 'materiaal gereserveerd');
+    assert.strictEqual((await piet.get('/app/api/stock')).body.items.find((item) => item.code === 'PE25').reserved, 50);
     assert.match(mine.number, /^WO-\d{4}-0001$/);
     assert.strictEqual(mine.customer, 'Fam. Jansen');
     assert.strictEqual(mine.data.customer.phone, '0612345678');
