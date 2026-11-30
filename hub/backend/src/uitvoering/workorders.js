@@ -35,6 +35,7 @@ const copyTo = (user) => (user && preferencesOf(user).mailCopy && validEmail(use
 const { validShareBase, pinShareBase, mailBody, PUBLIC_URL_MISSING } = require('../verkoop/quotes');
 
 const Core = require(path.join(FRONTEND_DIR, 'werkorders', 'workorder-core.js'));
+const DocText = require(path.join(FRONTEND_DIR, 'shared', 'doc-text.js'));
 
 const STATUSES = Object.keys(Core.STATUSES);
 const PREFIX = 'WO-';
@@ -1056,11 +1057,13 @@ function registerWorkOrderRoutes(app, ctx) {
     const workOrder = shared.workOrder;
     const profile = settings.get('quoteProfile');
     const text = String(message || '').slice(0, 5000);
+    // De vaste teksten van de mail volgen de documenttaal van de klant (FU-29).
+    const language = DocText.clean(current.customerId && ctx.customerOf ? ctx.customerOf(req, current.customerId)?.documentLanguage : 'nl');
     try {
       await mailer.send({
         to: list, replyTo: profile.email, bcc: copyTo(req.user),
-        subject: String(subject || `Uw afspraak met ${profile.companyName}`).slice(0, 300),
-        ...mailBody(profile, text.split(/\n{2,}/), { label: 'Afspraak bekijken en bevestigen', href: workOrder.share.url }, mailStyleOf(settings)),
+        subject: String(subject || DocText.text(language, 'appointment.subject', { company: profile.companyName })).slice(0, 300),
+        ...mailBody(profile, text.split(/\n{2,}/), { label: DocText.text(language, 'appointment.button'), href: workOrder.share.url }, mailStyleOf(settings)),
       });
     } catch (error) {
       console.warn(`Afspraak ${workOrder.number} niet verstuurd: ${error.code || ''} ${error.message}`);

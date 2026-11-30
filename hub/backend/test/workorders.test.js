@@ -420,3 +420,37 @@ test('API: startscherm (my-day): klussen van de dag per uitvoerder, meerdaagse k
     server.close();
   }
 });
+
+test('API: afspraakmail volgt de documenttaal van de gekoppelde klant (FU-29)', async () => {
+  const sent = [];
+  /**
+   * Mailer die niets verstuurt maar elk bericht bewaart.
+   * @returns {object} De mailer.
+   */
+  const mailerFor = () => ({ configured: () => true, send: async (message) => { sent.push(message); } });
+  const { server, base, as } = await setup({ mailerFor });
+  try {
+    const baas = await as('baas');
+    assert.strictEqual((await baas.put('/app/api/quote-profile', { profile: { email: 'info@example.com', companyName: 'Aqua BV' } })).status, 200);
+    const customer = await baas.post('/app/api/customers', { displayName: 'Mr Smith', email: 'smith@example.com', documentLanguage: 'en' });
+    assert.strictEqual(customer.status, 201, JSON.stringify(customer.body));
+    const quote = quoteFromGarden();
+    const savedQuote = (await baas.post('/app/api/quotes', { data: quote.data })).body;
+    await baas.put(`/app/api/quotes/${savedQuote.id}`, { status: 'akkoord' });
+    const workOrder = (await baas.post('/app/api/workorders', { quoteId: savedQuote.id })).body;
+    const linked = await baas.put(`/app/api/workorders/${workOrder.id}`, { customerId: customer.body.customer.id });
+    assert.strictEqual(linked.status, 200, JSON.stringify(linked.body));
+    const future = new Date(Date.now() + 10 * 864e5).toISOString().slice(0, 10);
+    assert.strictEqual((await baas.post(`/app/api/workorders/${workOrder.id}/schedule`, { plannedDate: future })).status, 200);
+    const page = `${base}/app/openbaar/afspraak.html`;
+    assert.strictEqual((await baas.post(`/app/api/workorders/${workOrder.id}/send`, { to: 'smith@example.com', message: 'Hello', url: page })).status, 200);
+    assert.strictEqual(sent[0].subject, 'Your appointment with Aqua BV');
+    assert.ok(sent[0].html.includes('View and confirm the appointment'), 'knoptekst in het Engels');
+    // Zonder gekoppelde klant blijft het Nederlands.
+    assert.strictEqual((await baas.put(`/app/api/workorders/${workOrder.id}`, { customerId: null })).status, 200);
+    assert.strictEqual((await baas.post(`/app/api/workorders/${workOrder.id}/send`, { to: 'smith@example.com', message: 'Hallo', url: page })).status, 200);
+    assert.strictEqual(sent[1].subject, 'Uw afspraak met Aqua BV');
+  } finally {
+    server.close();
+  }
+});
