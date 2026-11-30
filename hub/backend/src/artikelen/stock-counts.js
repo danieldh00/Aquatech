@@ -435,7 +435,7 @@ function createStockCounts(db, { stock }) {
    * @param {string} tenantId Id van de omgeving.
    * @param {string} id Id van de telling.
    * @param {string} lineId Id van de regel.
-   * @param {{ qty?: number, clientId?: string }} body De ingave.
+   * @param {{ qty?: number, clientId?: string, countedAt?: string }} body De ingave (met het moment van tellen als dat van het scherm komt).
    * @param {object} user De teller.
    * @returns {{ line: object, repeated?: boolean }|{ error: string, code: string, status: number }} De blinde regel of een fout.
    */
@@ -457,8 +457,11 @@ function createStockCounts(db, { stock }) {
           return { line: blindOf(line), repeated: true };
         }
         if (row.status !== 'tellen') return { error: 'Deze telling loopt niet meer.', code: 'closed', status: 409 };
+        // Het moment van tellen komt van het scherm (offline kan de ingave uren later aankomen), begrensd tot na het bevriezen en niet in de toekomst.
         const now = new Date().toISOString();
-        const countedAt = now;
+        const claimed = typeof input.countedAt === 'string' ? new Date(input.countedAt) : null;
+        const claimedMs = claimed ? Math.min(Math.max(claimed.getTime(), new Date(row.frozen_at).getTime()), Date.now()) : NaN;
+        const countedAt = Number.isFinite(claimedMs) ? new Date(claimedMs).toISOString() : now;
         const userName = user ? cleanText(user.display_name || user.displayName, 120) : '';
         prepare('INSERT INTO stock_count_entries (id, tenant_id, count_id, line_id, client_id, qty, counted_at, user_id, user_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
           .run(crypto.randomUUID(), tenantId, row.id, line.id, clientId, qty, countedAt, user ? user.id : null, userName);

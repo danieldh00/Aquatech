@@ -51,6 +51,7 @@ test('nextOpenLine en summarize tellen open en te hertellen regels, geteld niet'
 
 test('countBody, newClientId en locationName', () => {
   assert.deepStrictEqual(Core.countBody(3, 'abcdefgh'), { qty: 3, clientId: 'abcdefgh' });
+  assert.deepStrictEqual(Core.countBody(3, 'abcdefgh', '2026-11-30T08:00:00.000Z'), { qty: 3, clientId: 'abcdefgh', countedAt: '2026-11-30T08:00:00.000Z' });
   assert.strictEqual(Core.newClientId({ randomUUID: () => 'uuid-1234' }), 'uuid-1234');
   assert.ok(Core.newClientId().length >= 8);
   assert.notStrictEqual(Core.newClientId(), Core.newClientId());

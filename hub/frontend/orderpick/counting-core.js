@@ -92,12 +92,14 @@
   }
 
   /**
-   * De inhoud van een ingave: het aantal en de eigen sleutel waarmee een herhaalde verzending nooit dubbel telt.
+   * De inhoud van een ingave: het aantal, de eigen sleutel waarmee een herhaalde verzending nooit dubbel telt en het moment van tellen
+   * (bij offline tellen komt de ingave pas later aan; de server rekent mutaties daartussen niet mee als "voor het tellen").
    * @param {number} qty Het getelde aantal.
    * @param {string} clientId De sleutel (minstens 8 tekens).
-   * @returns {{ qty: number, clientId: string }} De aanroep.
+   * @param {string} [countedAt] Het moment van tellen (ISO-tijdstip); weggelaten = het moment van aankomen.
+   * @returns {{ qty: number, clientId: string, countedAt?: string }} De aanroep.
    */
-  const countBody = (qty, clientId) => ({ qty, clientId });
+  const countBody = (qty, clientId, countedAt) => (countedAt ? { qty, clientId, countedAt } : { qty, clientId });
 
   /**
    * Maakt een sleutel voor een ingave.

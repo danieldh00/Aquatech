@@ -15,7 +15,7 @@
   const $ = (selector) => document.querySelector(selector);
 
   const SECTIONS = ['#op-list', '#op-order', '#op-done', '#rc-list', '#rc-order', '#rc-done', '#ct-list', '#ct-location'];
-  const state = { count: null, location: null, lines: [], currentId: null, feedback: null, busy: false, run: 0, pendingKeys: {} };
+  const state = { count: null, location: null, lines: [], currentId: null, feedback: null, busy: false, run: 0, pendingKeys: {}, pendingMoments: {} };
 
   /**
    * Toont precies één scherm van de pagina en verbergt de rest.
@@ -324,12 +324,13 @@
     const qty = fixed !== null ? fixed : (line.packagings || []).length ? enteredTotal(line) : Core.parseQuantity(input && input.value);
     if (qty === null) { toast('Vul het getelde aantal in (0 of meer).', true); if (input) input.focus(); return; }
     const key = `${line.id}:${qty}`;
-    if (!state.pendingKeys[key]) state.pendingKeys[key] = Core.newClientId(window.crypto);
+    if (!state.pendingKeys[key]) { state.pendingKeys[key] = Core.newClientId(window.crypto); state.pendingMoments[key] = new Date().toISOString(); }
     state.busy = true;
     renderCurrent();
     try {
-      const out = await Ui.api(`counts/${encodeURIComponent(state.count.id)}/lines/${encodeURIComponent(line.id)}/count`, { method: 'POST', body: Core.countBody(qty, state.pendingKeys[key]), offlineLabel: `Telling: ${line.name} geteld` });
+      const out = await Ui.api(`counts/${encodeURIComponent(state.count.id)}/lines/${encodeURIComponent(line.id)}/count`, { method: 'POST', body: Core.countBody(qty, state.pendingKeys[key], state.pendingMoments[key]), offlineLabel: `Telling: ${line.name} geteld` });
       delete state.pendingKeys[key];
+      delete state.pendingMoments[key];
       const index = state.lines.findIndex((entry) => entry.id === line.id);
       if (out.queued) {
         // Zonder verbinding: de ingave staat in de wachtrij; de regel telt alvast als geteld.
