@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.52.7',
+      date: '2026-11-30',
+      title: 'Grote imports in porties, back-ups alleen door hoofdbeheerder, extra indexen',
+      items: [
+        { text: 'Een grote Excel-import van artikelen of een leveranciersprijslijst verwerkt de regels in porties, zodat de webshop, de orderpick-app en betalingen tijdens de import gewoon blijven werken. [voorraad]' },
+        { text: 'De bewaartermijn van de back-ups kan alleen nog een hoofdbeheerder wijzigen, en een bewaartermijn van 0 (back-ups uit) geeft nu een waarschuwing in Bewaking. [beheer]' },
+      ],
+    },
+    {
       version: '1.52.6',
       date: '2026-11-30',
       title: 'Artikelscherm, terugzetten van artikelen en openbare tekeningen',
