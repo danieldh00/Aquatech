@@ -26,26 +26,26 @@ function sources({ orders = 0, proposals = 0, withoutSupplier = 0, enabled = tru
   };
 }
 
-test('taken volgen de rechten van de gebruiker en lege taken vallen weg', () => {
+test('taken volgen de rechten van de gebruiker en lege taken vallen weg', async () => {
   const everything = sources({ orders: 3, proposals: 2, withoutSupplier: 4 });
-  const admin = buildTasks({ user: { rights: ['beheer', 'voorraad'] }, tenantId: 't' }, everything);
+  const admin = await buildTasks({ user: { rights: ['beheer', 'voorraad'] }, tenantId: 't' }, everything);
   assert.deepStrictEqual(admin.map((task) => [task.key, task.count]), [['bestellingen', 3], ['bestelvoorstellen', 2], ['zonder-leverancier', 4]]);
   assert.strictEqual(admin[0].items[0].href, 'webshop-bestellingen/?id=o1');
-  assert.deepStrictEqual(buildTasks({ user: { rights: ['voorraad'] }, tenantId: 't' }, everything).map((task) => task.key), ['bestelvoorstellen', 'zonder-leverancier'], 'zonder beheer geen bestellingen');
-  assert.deepStrictEqual(buildTasks({ user: { rights: ['werkorders'] }, tenantId: 't' }, everything), [], 'geen rechten, geen taken');
-  assert.deepStrictEqual(buildTasks({ user: { rights: ['beheer', 'voorraad'] }, tenantId: 't' }, sources()), [], 'niets open = geen taken');
-  assert.deepStrictEqual(buildTasks({ user: { rights: ['voorraad'] }, tenantId: 't' }, sources({ proposals: 1, enabled: false })).map((task) => task.key), [], 'bestelvoorstellen uit = geen taak');
-  assert.deepStrictEqual(buildTasks({ user: { rights: ['beheer', 'voorraad'] }, tenantId: 't' }, sources({ orders: 3, shop: false, stock: false })), [], 'webshop uit en module voorraad uit = geen taken');
+  assert.deepStrictEqual((await buildTasks({ user: { rights: ['voorraad'] }, tenantId: 't' }, everything)).map((task) => task.key), ['bestelvoorstellen', 'zonder-leverancier'], 'zonder beheer geen bestellingen');
+  assert.deepStrictEqual(await buildTasks({ user: { rights: ['werkorders'] }, tenantId: 't' }, everything), [], 'geen rechten, geen taken');
+  assert.deepStrictEqual(await buildTasks({ user: { rights: ['beheer', 'voorraad'] }, tenantId: 't' }, sources()), [], 'niets open = geen taken');
+  assert.deepStrictEqual((await buildTasks({ user: { rights: ['voorraad'] }, tenantId: 't' }, sources({ proposals: 1, enabled: false }))).map((task) => task.key), [], 'bestelvoorstellen uit = geen taak');
+  assert.deepStrictEqual(await buildTasks({ user: { rights: ['beheer', 'voorraad'] }, tenantId: 't' }, sources({ orders: 3, shop: false, stock: false })), [], 'webshop uit en module voorraad uit = geen taken');
 });
 
-test('de dure tellingen worden kort onthouden per omgeving', () => {
+test('de dure tellingen worden kort onthouden per omgeving', async () => {
   let calls = 0;
   const counting = sources({ proposals: 2 });
   counting.purchaseOrders = { proposals: () => { calls += 1; return { orders: [], withoutSupplier: 1 }; } };
   const viewer = { user: { rights: ['voorraad'] }, tenantId: 'cache-test' };
-  buildTasks(viewer, counting);
-  buildTasks(viewer, counting);
+  await buildTasks(viewer, counting);
+  await buildTasks(viewer, counting);
   assert.strictEqual(calls, 1, 'tweede weergave binnen de tijd rekent niet opnieuw');
-  buildTasks({ ...viewer, tenantId: 'andere' }, counting);
+  await buildTasks({ ...viewer, tenantId: 'andere' }, counting);
   assert.strictEqual(calls, 2, 'een andere omgeving heeft een eigen telling');
 });

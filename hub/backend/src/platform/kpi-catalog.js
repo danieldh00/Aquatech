@@ -69,10 +69,10 @@ const CATALOG = [
     /**
      * Telt het openstaande bedrag (incl. btw) van definitieve facturen.
      * @param {{ db: object, tenantId: string, today: string, range: { from: string, to: string }, periodLabel: string }} context Database, omgeving, vandaag en de gekozen periode.
-     * @returns {{ value: number, unit: string, detail: string }} De waarde, de eenheid (euro of aantal) en de toelichting.
+     * @returns {Promise<{ value: number, unit: string, detail: string }>} De waarde, de eenheid (euro of aantal) en de toelichting.
      */
-    compute: ({ db, tenantId }) => {
-      const open = db.prepare("SELECT COALESCE(SUM(total), 0) AS amount, COUNT(*) AS count FROM invoices WHERE tenant_id = ? AND archived_at IS NULL AND status = 'definitief'").get(tenantId);
+    compute: async ({ db, tenantId }) => {
+      const open = await db.async.get("SELECT COALESCE(SUM(total), 0) AS amount, COUNT(*) AS count FROM invoices WHERE tenant_id = ? AND archived_at IS NULL AND status = 'definitief'", tenantId);
       return { value: QuoteCore.round2(Number(open.amount)), unit: 'euro', detail: `${Number(open.count)} open ${plural(open.count, 'factuur', 'facturen')} (incl. btw)` };
     },
   },
@@ -81,10 +81,10 @@ const CATALOG = [
     /**
      * Telt de definitieve facturen die over de vervaldatum zijn.
      * @param {{ db: object, tenantId: string, today: string, range: { from: string, to: string }, periodLabel: string }} context Database, omgeving, vandaag en de gekozen periode.
-     * @returns {{ value: number, unit: string, detail: string }} De waarde, de eenheid (euro of aantal) en de toelichting.
+     * @returns {Promise<{ value: number, unit: string, detail: string }>} De waarde, de eenheid (euro of aantal) en de toelichting.
      */
-    compute: ({ db, tenantId, today }) => {
-      const overdue = db.prepare("SELECT COALESCE(SUM(total), 0) AS amount, COUNT(*) AS count FROM invoices WHERE tenant_id = ? AND archived_at IS NULL AND status = 'definitief' AND kind = 'factuur' AND due_date < ?").get(tenantId, today);
+    compute: async ({ db, tenantId, today }) => {
+      const overdue = await db.async.get("SELECT COALESCE(SUM(total), 0) AS amount, COUNT(*) AS count FROM invoices WHERE tenant_id = ? AND archived_at IS NULL AND status = 'definitief' AND kind = 'factuur' AND due_date < ?", tenantId, today);
       return { value: Number(overdue.count), unit: 'aantal', detail: `${euros(overdue.amount)} voorbij de vervaldatum` };
     },
   },
@@ -93,10 +93,10 @@ const CATALOG = [
     /**
      * Sommeert de omzet excl. btw van definitieve en betaalde facturen in de periode.
      * @param {{ db: object, tenantId: string, today: string, range: { from: string, to: string }, periodLabel: string }} context Database, omgeving, vandaag en de gekozen periode.
-     * @returns {{ value: number, unit: string, detail: string }} De waarde, de eenheid (euro of aantal) en de toelichting.
+     * @returns {Promise<{ value: number, unit: string, detail: string }>} De waarde, de eenheid (euro of aantal) en de toelichting.
      */
-    compute: ({ db, tenantId, range, periodLabel }) => {
-      const sum = db.prepare("SELECT COALESCE(SUM(subtotal), 0) AS amount, COUNT(*) AS count FROM invoices WHERE tenant_id = ? AND archived_at IS NULL AND status IN ('definitief', 'betaald') AND invoice_date >= ? AND invoice_date <= ?").get(tenantId, range.from, range.to);
+    compute: async ({ db, tenantId, range, periodLabel }) => {
+      const sum = await db.async.get("SELECT COALESCE(SUM(subtotal), 0) AS amount, COUNT(*) AS count FROM invoices WHERE tenant_id = ? AND archived_at IS NULL AND status IN ('definitief', 'betaald') AND invoice_date >= ? AND invoice_date <= ?", tenantId, range.from, range.to);
       return { value: QuoteCore.round2(Number(sum.amount)), unit: 'euro', detail: `excl. btw, ${Number(sum.count)} ${plural(sum.count, 'document', 'documenten')} (${periodLabel.toLowerCase()})` };
     },
   },
@@ -105,10 +105,10 @@ const CATALOG = [
     /**
      * Telt de verzonden offertes die op antwoord wachten.
      * @param {{ db: object, tenantId: string, today: string, range: { from: string, to: string }, periodLabel: string }} context Database, omgeving, vandaag en de gekozen periode.
-     * @returns {{ value: number, unit: string, detail: string }} De waarde, de eenheid (euro of aantal) en de toelichting.
+     * @returns {Promise<{ value: number, unit: string, detail: string }>} De waarde, de eenheid (euro of aantal) en de toelichting.
      */
-    compute: ({ db, tenantId }) => {
-      const quotes = db.prepare("SELECT COUNT(*) AS count, COALESCE(SUM(total_excl), 0) AS amount FROM quotes WHERE tenant_id = ? AND status = 'verzonden' AND deleted_at IS NULL AND archived_at IS NULL").get(tenantId);
+    compute: async ({ db, tenantId }) => {
+      const quotes = await db.async.get("SELECT COUNT(*) AS count, COALESCE(SUM(total_excl), 0) AS amount FROM quotes WHERE tenant_id = ? AND status = 'verzonden' AND deleted_at IS NULL AND archived_at IS NULL", tenantId);
       return { value: Number(quotes.count), unit: 'aantal', detail: `${euros(quotes.amount)} excl. btw wacht op antwoord` };
     },
   },
@@ -117,10 +117,10 @@ const CATALOG = [
     /**
      * Telt de offertes met akkoord van de klant in de periode.
      * @param {{ db: object, tenantId: string, today: string, range: { from: string, to: string }, periodLabel: string }} context Database, omgeving, vandaag en de gekozen periode.
-     * @returns {{ value: number, unit: string, detail: string }} De waarde, de eenheid (euro of aantal) en de toelichting.
+     * @returns {Promise<{ value: number, unit: string, detail: string }>} De waarde, de eenheid (euro of aantal) en de toelichting.
      */
-    compute: ({ db, tenantId, range, periodLabel }) => {
-      const quotes = db.prepare("SELECT COUNT(*) AS count, COALESCE(SUM(total_excl), 0) AS amount FROM quotes WHERE tenant_id = ? AND status = 'akkoord' AND deleted_at IS NULL AND archived_at IS NULL AND responded_at >= ? AND responded_at < ?").get(tenantId, range.from, QuoteCore.addDays(range.to, 1));
+    compute: async ({ db, tenantId, range, periodLabel }) => {
+      const quotes = await db.async.get("SELECT COUNT(*) AS count, COALESCE(SUM(total_excl), 0) AS amount FROM quotes WHERE tenant_id = ? AND status = 'akkoord' AND deleted_at IS NULL AND archived_at IS NULL AND responded_at >= ? AND responded_at < ?", tenantId, range.from, QuoteCore.addDays(range.to, 1));
       return { value: Number(quotes.count), unit: 'aantal', detail: `${euros(quotes.amount)} excl. btw (${periodLabel.toLowerCase()})` };
     },
   },
@@ -129,10 +129,10 @@ const CATALOG = [
     /**
      * Telt de werkorders die nog open, gepland of bezig zijn.
      * @param {{ db: object, tenantId: string, today: string, range: { from: string, to: string }, periodLabel: string }} context Database, omgeving, vandaag en de gekozen periode.
-     * @returns {{ value: number, unit: string, detail: string }} De waarde, de eenheid (euro of aantal) en de toelichting.
+     * @returns {Promise<{ value: number, unit: string, detail: string }>} De waarde, de eenheid (euro of aantal) en de toelichting.
      */
-    compute: ({ db, tenantId }) => {
-      const open = db.prepare("SELECT COUNT(*) AS count, SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS unplanned FROM work_orders WHERE tenant_id = ? AND deleted_at IS NULL AND archived_at IS NULL AND status IN ('open', 'gepland', 'bezig')").get(tenantId);
+    compute: async ({ db, tenantId }) => {
+      const open = await db.async.get("SELECT COUNT(*) AS count, SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS unplanned FROM work_orders WHERE tenant_id = ? AND deleted_at IS NULL AND archived_at IS NULL AND status IN ('open', 'gepland', 'bezig')", tenantId);
       return { value: Number(open.count), unit: 'aantal', detail: `${Number(open.unplanned || 0)} nog niet ingepland` };
     },
   },
@@ -141,10 +141,10 @@ const CATALOG = [
     /**
      * Telt de webshopbestellingen met status Nieuw.
      * @param {{ db: object, tenantId: string, today: string, range: { from: string, to: string }, periodLabel: string }} context Database, omgeving, vandaag en de gekozen periode.
-     * @returns {{ value: number, unit: string, detail: string }} De waarde, de eenheid (euro of aantal) en de toelichting.
+     * @returns {Promise<{ value: number, unit: string, detail: string }>} De waarde, de eenheid (euro of aantal) en de toelichting.
      */
-    compute: ({ db, tenantId }) => {
-      const orders = db.prepare("SELECT COUNT(*) AS count, COALESCE(SUM(total), 0) AS amount FROM web_orders WHERE tenant_id = ? AND archived_at IS NULL AND status = 'nieuw'").get(tenantId);
+    compute: async ({ db, tenantId }) => {
+      const orders = await db.async.get("SELECT COUNT(*) AS count, COALESCE(SUM(total), 0) AS amount FROM web_orders WHERE tenant_id = ? AND archived_at IS NULL AND status = 'nieuw'", tenantId);
       return { value: Number(orders.count), unit: 'aantal', detail: `${euros(orders.amount)} incl. btw` };
     },
   },
@@ -153,10 +153,10 @@ const CATALOG = [
     /**
      * Sommeert de webshopbestellingen (zonder geannuleerde) in de periode.
      * @param {{ db: object, tenantId: string, today: string, range: { from: string, to: string }, periodLabel: string }} context Database, omgeving, vandaag en de gekozen periode.
-     * @returns {{ value: number, unit: string, detail: string }} De waarde, de eenheid (euro of aantal) en de toelichting.
+     * @returns {Promise<{ value: number, unit: string, detail: string }>} De waarde, de eenheid (euro of aantal) en de toelichting.
      */
-    compute: ({ db, tenantId, range, periodLabel }) => {
-      const orders = db.prepare("SELECT COUNT(*) AS count, COALESCE(SUM(total), 0) AS amount FROM web_orders WHERE tenant_id = ? AND archived_at IS NULL AND status <> 'geannuleerd' AND created_at >= ? AND created_at < ?").get(tenantId, range.from, QuoteCore.addDays(range.to, 1));
+    compute: async ({ db, tenantId, range, periodLabel }) => {
+      const orders = await db.async.get("SELECT COUNT(*) AS count, COALESCE(SUM(total), 0) AS amount FROM web_orders WHERE tenant_id = ? AND archived_at IS NULL AND status <> 'geannuleerd' AND created_at >= ? AND created_at < ?", tenantId, range.from, QuoteCore.addDays(range.to, 1));
       return { value: QuoteCore.round2(Number(orders.amount)), unit: 'euro', detail: `incl. btw, ${Number(orders.count)} ${plural(orders.count, 'bestelling', 'bestellingen')} (${periodLabel.toLowerCase()})` };
     },
   },
@@ -165,10 +165,10 @@ const CATALOG = [
     /**
      * Telt de artikelen waarvan de voorraad onder het minimum zit.
      * @param {{ db: object, tenantId: string, today: string, range: { from: string, to: string }, periodLabel: string }} context Database, omgeving, vandaag en de gekozen periode.
-     * @returns {{ value: number, unit: string, detail: string }} De waarde, de eenheid (euro of aantal) en de toelichting.
+     * @returns {Promise<{ value: number, unit: string, detail: string }>} De waarde, de eenheid (euro of aantal) en de toelichting.
      */
-    compute: ({ db, tenantId }) => {
-      const items = db.prepare('SELECT COUNT(*) AS count FROM stock_items WHERE tenant_id = ? AND archived = 0 AND is_group = 0 AND stock_managed = 1 AND min_qty > 0 AND on_hand < min_qty').get(tenantId);
+    compute: async ({ db, tenantId }) => {
+      const items = await db.async.get('SELECT COUNT(*) AS count FROM stock_items WHERE tenant_id = ? AND archived = 0 AND is_group = 0 AND stock_managed = 1 AND min_qty > 0 AND on_hand < min_qty', tenantId);
       return { value: Number(items.count), unit: 'aantal', detail: plural(items.count, 'artikel moet', 'artikelen moeten') + ' worden bijbesteld' };
     },
   },
@@ -177,10 +177,10 @@ const CATALOG = [
     /**
      * Telt de bestelde en deels ontvangen inkooporders.
      * @param {{ db: object, tenantId: string, today: string, range: { from: string, to: string }, periodLabel: string }} context Database, omgeving, vandaag en de gekozen periode.
-     * @returns {{ value: number, unit: string, detail: string }} De waarde, de eenheid (euro of aantal) en de toelichting.
+     * @returns {Promise<{ value: number, unit: string, detail: string }>} De waarde, de eenheid (euro of aantal) en de toelichting.
      */
-    compute: ({ db, tenantId }) => {
-      const orders = db.prepare("SELECT COUNT(*) AS count FROM purchase_orders WHERE tenant_id = ? AND status IN ('besteld', 'deels_ontvangen')").get(tenantId);
+    compute: async ({ db, tenantId }) => {
+      const orders = await db.async.get("SELECT COUNT(*) AS count FROM purchase_orders WHERE tenant_id = ? AND status IN ('besteld', 'deels_ontvangen')", tenantId);
       return { value: Number(orders.count), unit: 'aantal', detail: plural(orders.count, 'inkooporder wacht', 'inkooporders wachten') + ' op ontvangst' };
     },
   },
@@ -189,11 +189,11 @@ const CATALOG = [
     /**
      * Telt de ingeplande werkorders van deze week en de uitvoerders.
      * @param {{ db: object, tenantId: string, today: string, range: { from: string, to: string }, periodLabel: string }} context Database, omgeving, vandaag en de gekozen periode.
-     * @returns {{ value: number, unit: string, detail: string }} De waarde, de eenheid (euro of aantal) en de toelichting.
+     * @returns {Promise<{ value: number, unit: string, detail: string }>} De waarde, de eenheid (euro of aantal) en de toelichting.
      */
-    compute: ({ db, tenantId, today }) => {
+    compute: async ({ db, tenantId, today }) => {
       const week = weekOf(today);
-      const planned = db.prepare("SELECT COUNT(*) AS count, COUNT(DISTINCT assignee_id) AS staff FROM work_orders WHERE tenant_id = ? AND deleted_at IS NULL AND archived_at IS NULL AND status IN ('gepland', 'bezig', 'gereed') AND planned_date >= ? AND planned_date <= ?").get(tenantId, week.from, week.to);
+      const planned = await db.async.get("SELECT COUNT(*) AS count, COUNT(DISTINCT assignee_id) AS staff FROM work_orders WHERE tenant_id = ? AND deleted_at IS NULL AND archived_at IS NULL AND status IN ('gepland', 'bezig', 'gereed') AND planned_date >= ? AND planned_date <= ?", tenantId, week.from, week.to);
       return { value: Number(planned.count), unit: 'aantal', detail: `werkorders ingepland, ${Number(planned.staff)} uitvoerder${Number(planned.staff) === 1 ? '' : 's'} (${week.from.slice(8)}-${week.to.slice(8)}/${week.to.slice(5, 7)})` };
     },
   },
@@ -228,20 +228,18 @@ function sanitizeDashboardKpis(raw) {
  * @param {{ user: object, tenantId: string }} viewer De gebruiker (met rechten) en de omgeving.
  * @param {{ db: object, today?: string, config?: object, isModuleOn?: Function }} sources De database, vaste datum (tests),
  *   de instelling `dashboardKpis` en een functie (module-id) → boolean.
- * @returns {{ key: string, title: string, value: number, unit: string, detail: string, href: string, period?: string }[]} De tegels.
+ * @returns {Promise<{ key: string, title: string, value: number, unit: string, detail: string, href: string, period?: string }[]>} De tegels.
  */
-function buildKpis({ user, tenantId }, { db, today = QuoteCore.today(), config = DEFAULT_SETTING, isModuleOn = () => true }) {
-  const tiles = [];
-  if (!Roles.can(user, 'beheer')) return tiles;
+async function buildKpis({ user, tenantId }, { db, today = QuoteCore.today(), config = DEFAULT_SETTING, isModuleOn = () => true }) {
+  if (!Roles.can(user, 'beheer')) return [];
   const setting = sanitizeDashboardKpis(config);
   const range = rangeOf(setting.period, today);
-  for (const item of setting.items) {
-    const entry = CATALOG.find((candidate) => candidate.key === item.key);
-    if (!item.enabled || !isModuleOn(entry.module) || !Roles.can(user, entry.right)) continue;
-    const result = entry.compute({ db, tenantId, today, range, periodLabel: PERIODS[setting.period] });
-    tiles.push({ key: entry.key, title: entry.title, ...result, href: entry.href, ...(entry.periodic ? { period: PERIODS[setting.period] } : {}) });
-  }
-  return tiles;
+  const entries = setting.items
+    .map((item) => ({ item, entry: CATALOG.find((candidate) => candidate.key === item.key) }))
+    .filter(({ item, entry }) => item.enabled && isModuleOn(entry.module) && Roles.can(user, entry.right));
+  // Alle tegels tegelijk via de pool (db.async): de volgorde van de instelling blijft behouden.
+  const results = await Promise.all(entries.map(({ entry }) => entry.compute({ db, tenantId, today, range, periodLabel: PERIODS[setting.period] })));
+  return entries.map(({ entry }, index) => ({ key: entry.key, title: entry.title, ...results[index], href: entry.href, ...(entry.periodic ? { period: PERIODS[setting.period] } : {}) }));
 }
 
 /**
