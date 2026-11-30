@@ -114,7 +114,8 @@
          * @returns {void}
          */
         all.onchange = () => {
-          state.selected = all.checked ? new Set(state.items.slice(0, MAX_SLIPS).map((item) => item.id)) : new Set();
+          const shown = new Set(window.AquatechPager.shownIds(table));
+          state.selected = all.checked ? new Set(state.items.filter((item) => shown.has(item.id)).slice(0, MAX_SLIPS).map((item) => item.id)) : new Set();
           for (const box of table.querySelectorAll('[data-pick]')) box.checked = state.selected.has(box.closest('tr').dataset.id);
           renderSelection();
         };
