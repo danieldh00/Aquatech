@@ -115,7 +115,7 @@ function createShopAccounts({ store, auth, tenant, audit, clearEnvironment, impe
   }
 
   /**
-   * Registreert een nieuwe klant en stuurt een bevestigingslink; inloggen kan pas na het bevestigen (zonder mailserver of webadres is registreren dicht).
+   * Registreert een nieuwe klant en stuurt een bevestigingslink; inloggen kan pas na het bevestigen (zonder mailserver of webadres: meteen ingelogd).
    * @param {object} req Het verzoek.
    * @param {object} res Het antwoord.
    * @param {{ displayName: string, email: string, password: string, password2: string, website: string, business?: string, companyName?: string, kvkNumber?: string, vatNumber?: string }} fields De ingevulde velden (website = verborgen valstrikveld; business = vakje "zakelijke klant" met de bedrijfsgegevens).
@@ -124,8 +124,6 @@ function createShopAccounts({ store, auth, tenant, audit, clearEnvironment, impe
   async function register(req, res, fields) {
     if (limited(registerLimiter, req, res)) return { error: 'Te veel registraties vanaf dit adres. Probeer het later opnieuw.', status: 429 };
     if (fields.website) return { skipped: true };
-    // Zonder mailserver en webadres kan niemand zijn e-mailadres bevestigen; dan is registreren dicht (aanvalsanalyse AV-02).
-    if (verificationRequired && !verificationReady()) return { error: 'Een account aanmaken kan op dit moment niet. Neem contact met ons op of bestel zonder account.', status: 503 };
     if (fields.password2 !== undefined && String(fields.password ?? '') !== String(fields.password2)) return { error: 'De wachtwoorden zijn niet gelijk.', status: 400 };
     let business = null;
     if (wantsBusiness(fields.business)) {
@@ -135,12 +133,14 @@ function createShopAccounts({ store, auth, tenant, audit, clearEnvironment, impe
     }
     const out = await store.createShopCustomer(tenant.id, { displayName: fields.displayName, email: fields.email, password: String(fields.password ?? '').slice(0, 1024), business });
     if (out.error) return { error: out.error, status: 400 };
-    // Geen sessie: inloggen kan pas na het bevestigen van het e-mailadres (aanvalsanalyse AV-02). Een mailfout houdt de
-    // registratie niet tegen; bij het inloggen gaat er dan een nieuwe link. Met de noodschakelaar uit: meteen ingelogd.
-    if (!verificationRequired) startSession(req, res, out.user);
+    // Kan de shop een bevestigingslink mailen (mailserver en webadres), dan geen sessie: inloggen kan pas na het bevestigen
+    // (aanvalsanalyse AV-02). Een mailfout houdt de registratie niet tegen; bij het inloggen gaat er dan een nieuwe link.
+    // Zonder mailserver of webadres (shop nog niet live, besluit Daniël 2026-11-30) of met de noodschakelaar uit: meteen ingelogd.
+    const pendingVerification = verificationRequired && verificationReady();
+    if (!pendingVerification) startSession(req, res, out.user);
     audit(req, 'klant_geregistreerd', { via: 'winkel', zakelijkAangevraagd: Boolean(business) }, out.user.id, out.user.tenant_id);
     if (shopBase()) sendVerification(out.user, shopBase()).catch((error) => console.warn(`Bevestigingsmail niet verstuurd: ${error.message}`));
-    return { user: out.user, pendingVerification: verificationRequired };
+    return { user: out.user, pendingVerification };
   }
 
   /**

@@ -1,5 +1,5 @@
 // E-mailbevestiging van webshopaccounts (aanvalsanalyse 1.50.4, AV-02): wie zich registreert is pas klant met een sessie
-// nadat het e-mailadres bevestigd is; zonder mailserver of webadres is registreren dicht. De testhulp zet de regel standaard
+// nadat het e-mailadres bevestigd is, zolang de shop mail en een webadres heeft (anders meteen ingelogd, shop nog niet live). De testhulp zet de regel standaard
 // uit (test/helpers/fast-scrypt.js); dit bestand zet hem expres aan.
 
 const test = require('node:test');
@@ -55,11 +55,10 @@ test('registreren geeft pas na het bevestigen van het e-mailadres een sessie, in
   assert.strictEqual((await visitor.get('/app/api/me')).body.user.username !== undefined, true);
 });
 
-test('zonder webadres kan niemand zich registreren', async () => {
+test('zonder webadres (shop nog niet live) blijft registreren werken zoals voorheen: meteen ingelogd', async () => {
   const world = await setup();
   const visitor = createClient(world.base);
   const out = await postForm(world.base, visitor, '/registreren/', { displayName: 'Iemand', email: 'iemand@klant.example', password: PW, password2: PW, website: '' });
-  assert.strictEqual(out.status, 503);
-  assert.match(out.text, /kan op dit moment niet/);
-  assert.ok(!hasSession(visitor));
+  assert.strictEqual(out.status, 303);
+  assert.ok(hasSession(visitor));
 });
