@@ -98,7 +98,7 @@ test('restore-app (noodherstel): vraagt de hoofdsleutel, start de app pas na een
   assert.ok(body.indexOf('noodherstel is alleen voor een lege database') < body.indexOf('provision_local_db'), 'eerst de lege-database-controle, dan pas wachtwoorden en de app');
   assert.match(script, /restore-app\) cmd_restore_app/);
   const wrapper = read('pve/db-local.sh');
-  assert.match(wrapper, /migrate \| rollback \| status \| backup \| restore \| restore-app\)/);
+  assert.match(wrapper, /migrate \| rollback \| status \| backup \| restore \| restore-app \| restore-pitr\)/);
   assert.match(wrapper, /backups\/noodherstel/);
 });
 

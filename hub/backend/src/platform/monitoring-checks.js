@@ -18,6 +18,7 @@
 //   listBackups(dir)            backup.js listBackups: [{ name, size, createdAt }] nieuwste eerst → check back-up
 //   systemUpdate                platform/system-update.js: { configured, view() } → check update
 //   restoreTest                 platform/restore-test.js: { view() } → check hersteltest
+//   walArchive                  platform/wal-archive.js: { view() } → check wal-archivering (WAL-archief, basisback-up, herstelproef)
 //   driveRestoreTest            platform/drive-restore-test.js: { view() } → check hersteltest-drive
 //   driveBackup                 platform/drive-backup.js: { status() } → check drive (platform: één koppeling per
 //                               installatie, met de instellingen van de hoofdtenant)
@@ -65,6 +66,9 @@ const AI_RECENT = 3;
 const AI_KEY_PROBLEMS = ['auth', 'permission', 'no_credit', 'not_found'];
 const AI_SERVICE_PROBLEMS = [...AI_KEY_PROBLEMS, 'rate_limited', 'api_error', 'error'];
 const RESTORE_TEST_MAX_HOURS = 9 * 24;
+const WAL_STATUS_MAX_MINUTES = 45;
+const WAL_BASE_WARN_HOURS = 36;
+const WAL_BASE_FAIL_HOURS = 72;
 const DEFAULT_THRESHOLDS = { backupMaxHours: 36, diskMinFreePct: 10, diskMinFreeMb: 1024, errorsPerHour: 20, dbSlowMs: 2000 };
 
 /**
@@ -179,7 +183,7 @@ function createRuntimeStats() {
  */
 function createMonitoringChecks(deps = {}) {
   const {
-    db, settingsFor, dataDir, backupDir, listBackups, systemUpdate, driveBackup, restoreTest, driveRestoreTest, errorCounter,
+    db, settingsFor, dataDir, backupDir, listBackups, systemUpdate, driveBackup, restoreTest, walArchive, driveRestoreTest, errorCounter,
     mailerFor, mollie, visma, shop, tenantIsolation, statfs = fs.statfsSync,
   } = deps;
   const runtimeStats = deps.runtimeStats === false ? null : (deps.runtimeStats || createRuntimeStats());
@@ -419,6 +423,32 @@ function createMonitoringChecks(deps = {}) {
         if (latest.state === 'waarschuwing') return problem('waarschuwing', `De hersteltest slaagde met opmerkingen: ${latest.message || 'zie Beheer > Systeem > Hersteltest.'}`);
         const age = hoursSince(ctx.now(), latest.finishedAt || latest.startedAt);
         if (age > RESTORE_TEST_MAX_HOURS) return problem('waarschuwing', `De laatste hersteltest is ${formatHours(age)} geleden (verwacht: wekelijks). Controleer de timer op de server.`);
+        return OK;
+      },
+    });
+  }
+
+  if (walArchive && typeof walArchive.view === 'function') {
+    checks.push({
+      key: 'wal-archivering', scope: 'platform', title: 'WAL-archivering en herstel tot op een moment', intervalMinutes: 15,
+      /**
+       * Leest de status van het WAL-archief: een falend archive_command of een mislukte herstelproef = fout, een te oude
+       * basisback-up of statusbestand, uitgezette archivering of een herstelproef die te lang geleden is = waarschuwing.
+       * Zolang servertaak 024 niet gedaan is (geen statusbestand) wordt de controle overgeslagen.
+       * @param {object} ctx De context van de monitor.
+       * @returns {Promise<object>} Het resultaat.
+       */
+      async run(ctx) {
+        const { archive, pitrTest } = walArchive.view();
+        if (!archive) return SKIP;
+        if (archive.archiving === 'fout') return problem('fout', `PostgreSQL kan WAL niet archiveren (laatste mislukte poging ${archive.lastFailedAt || 'onbekend'}): herstel tot op een moment is zo niet mogelijk. Controleer de schijfruimte en wal-archive/ op apps01.`);
+        if (pitrTest && pitrTest.state === 'mislukt') return problem('fout', `De herstelproef tot op een moment is mislukt: ${pitrTest.message || 'zie het logboek van aquatech-wal-pitr-test.service.'}`);
+        if (archive.archiving !== 'ok') return problem('waarschuwing', 'WAL-archivering staat niet aan of is niet vast te stellen; het herstelpunt is weer tot 24 uur (alleen de nachtelijke dump).');
+        if (hoursSince(ctx.now(), archive.updatedAt) * 60 > WAL_STATUS_MAX_MINUTES) return problem('waarschuwing', 'De status van de WAL-archivering is niet meer bijgewerkt (timer aquatech-wal-status gestopt?).');
+        const baseAge = hoursSince(ctx.now(), archive.lastBase.at);
+        if (baseAge > WAL_BASE_FAIL_HOURS) return problem('fout', `De laatste basisback-up is ${formatHours(baseAge)} oud; herstel tot op een moment is niet meer (betrouwbaar) mogelijk.`);
+        if (baseAge > WAL_BASE_WARN_HOURS) return problem('waarschuwing', `De laatste basisback-up is ${formatHours(baseAge)} oud (verwacht: elke nacht).`);
+        if (pitrTest && hoursSince(ctx.now(), pitrTest.finishedAt || pitrTest.startedAt) > RESTORE_TEST_MAX_HOURS) return problem('waarschuwing', 'De laatste herstelproef tot op een moment is meer dan 9 dagen geleden (verwacht: wekelijks).');
         return OK;
       },
     });

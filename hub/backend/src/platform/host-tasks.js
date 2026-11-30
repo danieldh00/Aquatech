@@ -161,6 +161,12 @@ const HOST_TASKS = [
     description: 'Vernieuwt update.sh (zelfde stappen als taak 001, ca. 1 minuut niet beschikbaar). Draait de huidige versie niet meer (herstartlus), dan maakt de update de back-up met een eenmalige container van het huidige image en rolt de nieuwe versie met de oplossing alsnog uit, in plaats van te stoppen op een mislukte back-up.',
     addedAt: '2026-11-30',
   },
+  {
+    id: '024-wal-archivering-inrichten',
+    title: 'WAL-archivering en herstel tot op een moment inrichten',
+    description: 'Zet archivering van de PostgreSQL-logboeken (WAL) aan, maakt elke nacht een versleutelde basisback-up en proeft elke week of herstel tot op een moment lukt. Het herstelpunt wordt daarmee ongeveer 5 minuten in plaats van tot 24 uur (alleen de nachtelijke dump). Het archief staat op dezelfde schijf (herstel na een kapotte database of een fout, niet na verlies van de hele server) en kost ongeveer 2 tot 4 GB. PostgreSQL en de app herstarten even; lukt de controle niet, dan zet de taak alles terug. Terugzetten tot een moment gaat met db-local.sh restore-pitr vanaf de Proxmox-host.',
+    addedAt: '2026-11-30',
+  },
 ];
 
 const MAX_FILE_BYTES = 64 * 1024;

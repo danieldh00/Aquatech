@@ -9,6 +9,9 @@
 #   bash db-local.sh restore <bestand>  een back-up terugzetten (naam uit `status`)
 #   bash db-local.sh restore-app <bestand>  NOODHERSTEL op een nieuwe server: een app-back-up (aquatech-*.db.enc uit Google
 #                                       Drive, een bestand op deze host) in een lege database zetten; zie README > Noodherstel
+#   bash db-local.sh restore-pitr ["JJJJ-MM-DD UU:MM"]  de database terugzetten tot op een moment (Nederlandse tijd; zonder tijd: tot het
+#                                       laatste WAL-archief), uit de basisback-ups en het WAL-archief (servertaak 024). De huidige
+#                                       database blijft bewaard als pgdata.voor-pitr-<tijd>. Eerst proberen kan: de app doet elke week een proefherstel.
 #
 # Zonder download, rechtstreeks van GitHub:
 #   curl -fsSL https://raw.githubusercontent.com/danieldh00/Aquatech/master/deploy/apps01/pve/db-local.sh -o /tmp/db-local.sh
@@ -52,9 +55,9 @@ log() { echo "[$(date '+%F %T')] $*"; }
 die() { echo "FOUT: $*" >&2; exit 1; }
 [[ $(id -u) -eq 0 ]] || die "Draai dit als root op de Proxmox-host."
 
-usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 ACTION="${1:-}"; shift || true
-case "$ACTION" in migrate | rollback | status | backup | restore | restore-app) ;; *) usage ;; esac
+case "$ACTION" in migrate | rollback | status | backup | restore | restore-app | restore-pitr) ;; *) usage ;; esac
 
 # ---------- Gast-systeem zoeken: LXC (pct exec) of VM (ssh) ----------
 MODE=""; GUEST_ID=""; SSH_TARGET="${APPS01_SSH:-}"
@@ -110,6 +113,34 @@ guest() {
 }
 if [[ "$MODE" == "pct" ]]; then log "Server: LXC $GUEST_ID ($NAME), via pct exec"; else log "Server: $SSH_TARGET, via ssh"; fi
 guest true || die "Geen verbinding met de server. Controleer ssh (sleutel/wachtwoord; root-login kan uitstaan: gebruik dan APPS01_SSH=<gebruiker>@<server> met sudo zonder wachtwoord) of zet APPS01_SSH / APPS01_CTID."
+
+# ---------- restore-pitr: herstel tot op een moment (draait het script dat servertaak 024 op de server zette) ----------
+if [[ "$ACTION" == "restore-pitr" ]]; then
+  TARGET_TIME="${1:-}"
+  guest test -x "$APP_DIR/pitr-restore.sh" || die "pitr-restore.sh staat nog niet op de server: voer eerst servertaak 024 uit (WAL-archivering inrichten)."
+  if [[ "${YES:-}" != "1" ]]; then
+    echo
+    echo "HERSTEL TOT OP EEN MOMENT: de database wordt teruggezet naar ${TARGET_TIME:-het laatste WAL-archief}."
+    echo "  - Alles wat daarna in de database kwam (bestellingen, betalingen, boekingen) gaat verloren."
+    echo "  - De app en de database zijn enkele minuten uit; de huidige database blijft bewaard als pgdata.voor-pitr-<tijd>."
+    read -r -p "Typ 'ja' om door te gaan: " answer </dev/tty
+    [[ "$answer" == "ja" ]] || die "Afgebroken; niets veranderd."
+  fi
+  PITR_ARGS=(apply --yes)
+  [[ -n "$TARGET_TIME" ]] && PITR_ARGS+=(--target "$TARGET_TIME")
+  log "Uitvoeren: pitr-restore.sh ${PITR_ARGS[*]}"
+  set +e
+  if guest bash -c 'command -v systemd-run' >/dev/null 2>&1; then
+    guest systemd-run --quiet --wait --pipe --collect --unit "aquatech-pitr-$$" --setenv=APP_DIR="$APP_DIR" bash "$APP_DIR/pitr-restore.sh" "${PITR_ARGS[@]}"
+  else
+    guest env APP_DIR="$APP_DIR" bash "$APP_DIR/pitr-restore.sh" "${PITR_ARGS[@]}"
+  fi
+  CODE=$?
+  set -e
+  (( CODE == 0 )) || die "pitr-restore.sh eindigde met code $CODE (zie de meldingen hierboven)."
+  log "Klaar."
+  exit 0
+fi
 
 # ---------- Bestanden verzamelen en naar de server brengen ----------
 STAGE="$(mktemp -d)"
