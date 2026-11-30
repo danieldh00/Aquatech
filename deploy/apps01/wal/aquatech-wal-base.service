@@ -1,0 +1,10 @@
+# dagelijkse basisback-up van de PostgreSQL met WAL-archief (structurele hiaten H-04), gestart door aquatech-wal-base.timer.
+[Unit]
+Description=Aquatech: dagelijkse basisback-up van de PostgreSQL met WAL-archief
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/apps/aquatech/wal-backup.sh base
+TimeoutStartSec=90min

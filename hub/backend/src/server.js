@@ -144,6 +144,7 @@ const { createMonitoringChecks } = require('./platform/monitoring-checks');
 const { registerRoleRoutes } = require('./platform/roles-routes');
 const { registerSystemUpdateRoutes, maintenanceGuard } = require('./platform/system-update-routes');
 const { createRestoreTest } = require('./platform/restore-test');
+const { createWalArchive } = require('./platform/wal-archive');
 const { registerRestoreTestRoutes } = require('./platform/restore-test-routes');
 const { createDriveRestoreTest } = require('./platform/drive-restore-test');
 const { registerDriveRestoreTestRoutes } = require('./platform/drive-restore-test-routes');
@@ -1891,6 +1892,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   const restoreTest = createRestoreTest({ statusDir: env.UPDATE_STATUS_DIR || '', requestDir: env.UPDATE_REQUEST_DIR || '' });
   registerRestoreTestRoutes(app, { restoreTest, audit, mainTenantId: tenant.id, canUpdate });
   app.locals.restoreTest = restoreTest;
+  const walArchive = createWalArchive({ statusDir: env.UPDATE_STATUS_DIR || '' });
   app.locals.systemUpdate = systemUpdate;
   app.locals.recordSystemUpdate = registerSystemUpdateRoutes(app, { systemUpdate, store, audit, mainTenantId: tenant.id, canUpdate }).recordFinished;
 
@@ -3598,7 +3600,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   createMonitoringChecks({
     db: database, settingsFor: (id) => settingsFor(id), dataDir: env.DATA_DIR || (backupDir ? path.dirname(backupDir) : ''), backupDir,
     trustedProxiesSet: () => Boolean(String(process.env.TRUSTED_PROXIES || '').trim()),
-    listBackups: backups.listBackups, systemUpdate, driveBackup, restoreTest, driveRestoreTest, errorCounter, mailerFor,
+    listBackups: backups.listBackups, systemUpdate, driveBackup, restoreTest, walArchive, driveRestoreTest, errorCounter, mailerFor,
     mollie: createMollie(mollieFetch ? { fetchImpl: mollieFetch } : {}), visma, shop: shopStore,
     tenantIsolation: { rlsOn: () => Boolean(database.tenantRls), multitenancyOn },
   }).forEach((check) => monitor.register(check));

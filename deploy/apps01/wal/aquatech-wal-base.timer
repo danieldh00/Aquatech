@@ -1,0 +1,11 @@
+# dagelijkse basisback-up van de PostgreSQL met WAL-archief.
+[Unit]
+Description=Aquatech: dagelijkse basisback-up van de PostgreSQL met WAL-archief
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

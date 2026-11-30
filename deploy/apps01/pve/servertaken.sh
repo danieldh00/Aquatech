@@ -402,6 +402,7 @@ HOST_TASK_IDS=(
   021-aparte-databaserol
   022-update-back-up-zonder-draaiende-app
   023-uitrolvenster-en-migratie-proefrun
+  024-wal-archivering-inrichten
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Functienaam van een taak (streepjes worden underscores).
@@ -556,6 +557,22 @@ hosttask_022_update_back_up_zonder_draaiende_app() {
 # Taak 023 (structurele hiaten H-02/H-03): update.sh (uitrolvenster) en migration-dry-run.sh (proefrun van de migraties) installeren.
 hosttask_023_uitrolvenster_en_migratie_proefrun() {
   hosttask_001_app_update_opnieuw_inrichten
+}
+# Taak 024 (structurele hiaten H-04): WAL-archivering, dagelijkse basisback-ups en wekelijkse herstelproef tot op een moment
+# (deploy/apps01/wal/ + compose.wal.yml op de vaste commit). Zet bij een mislukte controle alles terug. PostgreSQL herstart even.
+hosttask_024_wal_archivering_inrichten() {
+  local dir file rc=0 base="${TASKS_BASE:-https://raw.githubusercontent.com/danieldh00/Aquatech}/$TASKS_REF/deploy/apps01"
+  dir="$(mktemp -d)"
+  for file in wal-setup.sh wal-backup.sh pitr-restore.sh; do
+    fetch_task_file "$dir/$file" "deploy/apps01/wal/$file" || { rm -rf "$dir"; return 1; }
+  done
+  for file in aquatech-wal-base.service aquatech-wal-base.timer aquatech-wal-status.service aquatech-wal-status.timer aquatech-wal-pitr-test.service aquatech-wal-pitr-test.timer; do
+    curl -fsSL -m 60 "$base/wal/$file" -o "$dir/$file" || { echo "FOUT: ophalen van $file mislukt." >&2; rm -rf "$dir"; return 1; }
+  done
+  curl -fsSL -m 60 "$base/compose.wal.yml" -o "$dir/compose.wal.yml" || { echo "FOUT: ophalen van compose.wal.yml mislukt." >&2; rm -rf "$dir"; return 1; }
+  SOURCE_DIR="$dir" APP_DIR="$APP_DIR" bash "$dir/wal-setup.sh" || rc=$?
+  rm -rf "$dir"
+  return "$rc"
 }
 # Taak 020: de hersteltestscripts vernieuwen (de wegwerp-app zet de verplichte tweestapsverificatie uit, zelfde inrichting als taak 002)
 # en compose.yml vernieuwen (taak 001), zodat de noodschakelaar ADMIN_TOTP_REQUIRED uit .env de app bereikt.

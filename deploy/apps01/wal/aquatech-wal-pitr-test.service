@@ -1,0 +1,10 @@
+# wekelijkse proef van herstel tot op een moment (structurele hiaten H-04), gestart door aquatech-wal-pitr-test.timer.
+[Unit]
+Description=Aquatech: wekelijkse proef van herstel tot op een moment
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/apps/aquatech/pitr-restore.sh test
+TimeoutStartSec=40min

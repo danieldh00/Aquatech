@@ -1,0 +1,9 @@
+# Aanvulling op compose.yml + compose.localdb.yml (structurele hiaten H-04): het WAL-archief van de eigen PostgreSQL.
+# Staat op de server in /opt/apps/aquatech/compose.wal.yml en is actief via .env:
+#   COMPOSE_FILE=compose.yml:compose.localdb.yml:compose.runtime-role.yml:compose.wal.yml
+# Inrichten en terugdraaien doet wal/wal-setup.sh (servertaak 024). De archiefinstellingen (archive_mode, archive_command,
+# archive_timeout) staan via ALTER SYSTEM in postgresql.auto.conf; dit bestand levert alleen de map waar de WAL heen gaat.
+services:
+  postgres:
+    volumes:
+      - ./wal-archive:/wal-archive

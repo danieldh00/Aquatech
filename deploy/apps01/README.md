@@ -204,6 +204,25 @@ de eigenaar `aquatech` (`secrets/database-url-local`) migreert alleen bij de sta
 (sudo); dan verbindt de app weer als eigenaar. Na een noodherstel (stap 3 hierboven) draait de app als eigenaar; richt de
 runtimerol daarna opnieuw in door `runtime-role.sh` met de hand te draaien (`OVERRIDE_SOURCE=compose.runtime-role.yml`).
 
+**WAL-archivering en herstel tot op een moment** (structurele hiaten H-04; servertaak `024-wal-archivering-inrichten`, scripts in `wal/`):
+naast de nachtelijke dump schrijft PostgreSQL elk WAL-segment (en minstens elke 5 minuten, `archive_timeout=300`) gecomprimeerd naar
+`wal-archive/` (`archive_command`, ingesteld met `ALTER SYSTEM`; `compose.wal.yml` levert de map). Elke nacht om 03:15 maakt
+`wal-backup.sh base` een versleutelde basisback-up (`backups/basebackup/base-<tijd>.tar.gz.enc` met `.hmac` en `.startwal`, 7 dagen
+bewaard) en ruimt de WAL op die de bewaarde basisback-ups niet meer nodig hebben; `wal-backup.sh status` (elke 10 minuten) schrijft
+`update/status/wal-archive.json` voor de bewaking (controle *WAL-archivering*: archiveren faalt = fout, basisback-up ouder dan
+36 uur = waarschuwing). Het herstelpunt is zo ~5 minuten in plaats van tot 24 uur. **Beperking**: het archief staat op dezelfde schijf als
+de database (net als de dumps in `backups/postgres`); het helpt bij een kapotte database of een fout (bijv. een foute migratie of een
+verwijderde tabel), niet bij verlies van de hele server. Een versleutelde kopie buiten de server hoort bij de VPS-verhuizing.
+Schijfgebruik: de lege segmenten van `archive_timeout` comprimeren tot enkele kB; reken op 2 tot 4 GB voor 7 dagen.
+Elke zondag 05:00 doet `pitr-restore.sh test` een proefherstel in een wegwerpdatabase zonder netwerk (nieuwste basisback-up + alle WAL;
+uitslag in `update/status/pitr-test.json`, ook bewaakt). **Echt herstellen** (vanaf de Proxmox-host): `bash db-local.sh restore-pitr
+"2026-11-30 14:35"` (Nederlandse tijd; zonder tijd tot het laatste archief). Dat stopt de app en de database, zet de huidige
+`pgdata` weg als `pgdata.voor-pitr-<tijd>`, plaatst de herstelde database en start alles; bij een mislukking gaat de oude stand terug.
+Kies het moment vlak vóór de fout; alles daarna in de database gaat verloren (Mollie-betalingen zijn opnieuw af te stemmen).
+**Terugdraaien van het archiveren**: haal `:compose.wal.yml` uit `COMPOSE_FILE`, zet `archive_mode` terug
+(`ALTER SYSTEM RESET archive_mode; ALTER SYSTEM RESET archive_command;`) en herstart `aquatech-postgres`; zet de drie
+`aquatech-wal-*.timer` uit. Een mislukte inrichting draait zichzelf terug.
+
 **Verhuizen naar een VPS**: het afvinkbare draaiboek staat in de app (Beheer > Systeem > *Draaiboek VPS-verhuizing*).
 
 **Op de nieuwe webserver**: kopieer `/opt/apps/aquatech` (of zet een back-up terug met `restore`) en draai `db-local.sh status`

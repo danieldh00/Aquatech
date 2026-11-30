@@ -47,6 +47,10 @@ webserver in Docker (poort 3300) met PostgreSQL als enige database (een eigen co
   van een offerte, werkorder, factuur of bestelling op nummer en wie nog moet betalen, telkens alleen wat de rol mag zien. Ook een **beregeningsplan**: de AI leest een tekening of foto en geeft de vlakken in meters door; AquaTech plaatst de sproeiers, deelt de zones in, maakt de stuklijst met prijzen uit je eigen assortiment en bewaart het als concept (met verslag en aandachtspunten om in de chat te controleren en bij te sturen) en zet het daarna om naar een concept-offerte of een werkorder. Alleen voor medewerkers (klanten kunnen niet koppelen); elke medewerker koppelt zijn eigen account met de
   rechten van zijn rol. Een stap-voor-stap handleiding voor Claude en ChatGPT staat bij de instelling en in Mijn profiel,
   waar ook de gekoppelde apps staan en in te trekken zijn.
+- **Herstel tot op een moment**: naast de nachtelijke dump archiveert PostgreSQL elk logboeksegment (WAL), met elke nacht een
+  versleutelde basisback-up en elke week een proefherstel. Het herstelpunt is zo ongeveer 5 minuten in plaats van tot 24 uur;
+  herstellen gaat met `db-local.sh restore-pitr "<tijd>"` vanaf de Proxmox-host (zie `deploy/apps01/README.md`, servertaak 024).
+  De bewaking meldt een falend archief of een mislukte proef.
 - **Updates** (Beheer → Systeem → Updates, alleen de beheerder van de hoofdorganisatie; met multitenancy alleen een
   hoofdbeheerder): toont de draaiende en de beschikbare versie met wat er nieuw is. *Nu updaten* (met je wachtwoord ter
   bevestiging) laat de server de nieuwe versie meteen installeren; *Automatisch bijwerken* (standaard aan) installeert

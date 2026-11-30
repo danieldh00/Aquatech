@@ -1,0 +1,11 @@
+# wekelijkse proef van herstel tot op een moment.
+[Unit]
+Description=Aquatech: wekelijkse proef van herstel tot op een moment
+
+[Timer]
+OnCalendar=Sun *-*-* 05:00:00
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

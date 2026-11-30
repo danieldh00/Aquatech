@@ -1,0 +1,11 @@
+# status van de WAL-archivering voor de app.
+[Unit]
+Description=Aquatech: status van de WAL-archivering voor de app
+
+[Timer]
+OnCalendar=*:0/10
+RandomizedDelaySec=30s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,10 @@
+# status van de WAL-archivering voor de app (structurele hiaten H-04), gestart door aquatech-wal-status.timer.
+[Unit]
+Description=Aquatech: status van de WAL-archivering voor de app
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/apps/aquatech/wal-backup.sh status
+TimeoutStartSec=5min
