@@ -23,5 +23,12 @@ test('inloggen bij een andere organisatie werkt met een sessie van de eerste org
     const relogin = await browser.post('/app/api/auth/login', { username: 'vreemd', password: PASSWORD, tenant: 'ander' });
     assert.strictEqual(relogin.status, 200, JSON.stringify(relogin.body));
     assert.strictEqual((await browser.get('/app/api/me')).body.user.username, 'vreemd');
+    // Ook met andere hoofdletters en een slash aan het eind, zoals Express ze routeert.
+    const back = await createLogin(base, { password: PASSWORD })('baas');
+    const variant = await back.post('/app/api/Auth/Login/', { username: 'vreemd', password: PASSWORD, tenant: 'ander' });
+    assert.strictEqual(variant.status, 200, JSON.stringify(variant.body));
+    // Een openbare klantlink met de sessie van een andere organisatie wordt niet door de sessie gehinderd.
+    const publicLink = await back.get('/app/api/Public/quote');
+    assert.notStrictEqual(publicLink.status, 500);
   } finally { server.close(); }
 });

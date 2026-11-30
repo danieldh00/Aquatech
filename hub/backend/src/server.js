@@ -931,7 +931,11 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
    * @param {object} req Het verzoek (binnen /api).
    * @returns {boolean} True als de vroege poorten de sessie niet mogen opzoeken.
    */
-  const sessionBlind = (req) => req.path === '/auth/login' || req.path.startsWith('/public/');
+  const sessionBlind = (req) => {
+    // Express routeert zonder hoofdlettergevoeligheid en met of zonder slash aan het eind: dat tellen we mee.
+    const path = req.path.toLowerCase().replace(/\/+$/, '');
+    return path === '/auth/login' || path.startsWith('/public/');
+  };
   const apiWriteLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: Number(env.API_WRITE_LIMIT) || 1200, keyFn: (req) => `api-schrijven:${(!sessionBlind(req) && identify(req)?.id) || clientKey(req)}` });
   app.use('/api', (req, res, next) => {
     if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS' || req.path.startsWith('/public/')) return next();
