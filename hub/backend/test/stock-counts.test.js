@@ -169,15 +169,35 @@ test('voorraadtelling: annuleren, locatiebereik, invoer controleren, rechten en 
   assert.strictEqual(world.db.prepare('SELECT on_hand FROM stock_items WHERE id = ?').get(world.ids.PIJP).on_hand, 20, 'annuleren boekt niets');
 });
 
-test('een tijdstip van de client wordt genegeerd: het telmoment is de servertijd', async () => {
+test('het telmoment komt van het scherm, begrensd tot na het bevriezen en niet in de toekomst (FU-35)', async () => {
   const world = await countWorld();
   const count = (await world.admin.post('/app/api/stock-counts', { kind: 'tussentijds', locations: ['A-2'] })).body.count;
   const line = (await world.admin.get(`/app/api/stock-counts/${count.id}/lines`)).body.lines[0];
-  const frozenAt = world.db.prepare('SELECT frozen_at FROM stock_counts WHERE id = ?').get(count.id).frozen_at;
-  const middle = new Date(new Date(frozenAt).getTime() + 1).toISOString();
-  await world.picker.post(`/app/api/orderpick/counts/${count.id}/lines/${line.id}/count`, { qty: 20, clientId: 'tel-moment-0003', countedAt: middle });
-  const stored = world.db.prepare('SELECT counted_at FROM stock_count_lines WHERE id = ?').get(line.id).counted_at;
-  assert.ok(stored > middle, 'een opgegeven tijdstip telt niet');
+  const frozenAt = new Date(world.db.prepare('SELECT frozen_at FROM stock_counts WHERE id = ?').get(count.id).frozen_at).getTime();
+  /**
+   * Het opgeslagen telmoment van de regel.
+   * @returns {number} Milliseconden sinds 1970.
+   */
+  const storedMoment = () => new Date(world.db.prepare('SELECT counted_at FROM stock_count_lines WHERE id = ?').get(line.id).counted_at).getTime();
+  /**
+   * Een ingave van 20 met een eigen sleutel en telmoment.
+   * @param {string} clientId De sleutel.
+   * @param {string} countedAt Het opgegeven moment.
+   * @returns {Promise<object>} Het antwoord.
+   */
+  const send = (clientId, countedAt) => world.picker.post(`/app/api/orderpick/counts/${count.id}/lines/${line.id}/count`, { qty: 20, clientId, countedAt });
+  // Een moment tussen het bevriezen en nu telt (een offline ingave die later aankomt).
+  const middle = new Date(frozenAt + 1).toISOString();
+  assert.strictEqual((await send('tel-moment-0003', middle)).status, 200);
+  assert.strictEqual(storedMoment(), frozenAt + 1);
+  // Voor het bevriezen wordt het bevriezen; in de toekomst wordt nu; onzin wordt nu.
+  await send('tel-moment-0004', new Date(frozenAt - 60000).toISOString());
+  assert.strictEqual(storedMoment(), frozenAt);
+  const before = Date.now();
+  await send('tel-moment-0005', new Date(before + 3600000).toISOString());
+  assert.ok(storedMoment() <= Date.now() && storedMoment() >= before - 1000, 'niet in de toekomst');
+  await send('tel-moment-0006', 'geen-datum');
+  assert.ok(storedMoment() >= before - 1000, 'onleesbaar = servertijd');
 });
 
 test('de leesroute van de tellers heeft een limiet', async () => {
