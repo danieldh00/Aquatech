@@ -153,7 +153,7 @@ function createDriveRestoreTest({ settings, driveBackup, backupDir, vault, datab
   /**
    * Bewaart het beleid (de runs blijven staan).
    * @param {object} input enabled (boolean), day (0-6) en time ('HH:MM').
-   * @returns {{ policy: object }|{ error: string, status: number, message: string }} Het beleid of een fout.
+   * @returns {{ policy?: object, error?: string, status?: number, message?: string }} Het beleid of een fout.
    */
   function setPolicy(input) {
     const body = input || {};
@@ -215,7 +215,7 @@ function createDriveRestoreTest({ settings, driveBackup, backupDir, vault, datab
   /**
    * Start een test op de achtergrond (één tegelijk).
    * @param {object} [options] trigger ('schema' of 'handmatig').
-   * @returns {{ started: true, done: Promise<object> }|{ error: string, status: number, message: string }} De lopende test of een fout.
+   * @returns {{ started?: true, done?: Promise<object>, error?: string, status?: number, message?: string }} De lopende test of een fout.
    */
   function run({ trigger = 'handmatig' } = {}) {
     if (!configured()) return { error: 'not_configured', status: 409, message: 'Google Drive is niet gekoppeld.' };

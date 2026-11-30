@@ -7,6 +7,7 @@
 //   (met tweestapsverificatie); daarna een toestemmingsscherm met de app, het account, de omgeving en wat de app mag.
 // - Tokens: POST /app/oauth/token (autorisatiecode en vernieuwen) en POST /app/oauth/revoke (RFC 7009).
 // De toestemmingen zelf staan in oauth-grants.js; Mijn profiel toont ze en trekt ze in (/api/account/connections).
+// @ts-check
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -315,7 +316,7 @@ function registerOAuthRoutes(app, ctx) {
   /**
    * Controleert een autorisatieverzoek tot het punt waarop de app terug te sturen is.
    * @param {object} query De parameters.
-   * @returns {{ client: object, redirectUri: string }|{ page: string }} De app en het adres, of de melding voor een foutpagina.
+   * @returns {{ client?: object, redirectUri?: string, page?: string }} De app en het adres, of de melding voor een foutpagina.
    */
   function checkClient(query) {
     const client = verifyClient(single(query, 'client_id'));

@@ -40,7 +40,7 @@ const round = (value) => Math.round(value * 10) / 10;
 
 /**
  * Maakt het logboek voor trage verzoeken, taken en stilstand.
- * @param {{ thresholdMs?: number, stallMs?: number, capacity?: number, write?: Function, now?: Function, onRecord?: Function, onTaskError?: Function }} [options]
+ * @param {{ thresholdMs?: number, stallMs?: number, capacity?: number, write?: Function, now?: Function, onRecord?: Function, onTaskError?: Function, taskThresholdMs?: object, ignoreRequest?: ?Function }} [options]
  *   thresholdMs: vanaf hoeveel ms een verzoek of taak wordt vastgelegd; taskThresholdMs: eigen drempel per taaknaam (een taak die hoort lang te duren, zoals een upload); stallMs: vanaf hoeveel ms stilstand van de
  *   hoofdthread; capacity: aantal regels in het geheugen; write: schrijft een regel (standaard console.warn); now: klok in ms;
  *   onRecord(regel): krijgt elke vastgelegde regel (voor het centrale logboek); onTaskError(naam, fout): een taak die faalt;
@@ -200,8 +200,8 @@ function createSlowLog({ thresholdMs = 1000, taskThresholdMs = {}, stallMs = 100
 
 /**
  * Wikkelt een fetch-functie zodat elke externe aanroep meetelt bij het lopende verzoek (`externalCalls`/`externalMs`).
- * @param {Function} fetchImpl De te wikkelen fetch.
- * @returns {Function} Een fetch met dezelfde werking.
+ * @param {typeof fetch} fetchImpl De te wikkelen fetch.
+ * @returns {typeof fetch} Een fetch met dezelfde werking.
  */
 function timedFetch(fetchImpl) {
   return async (...args) => {

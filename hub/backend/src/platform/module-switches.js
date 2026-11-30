@@ -53,7 +53,7 @@ function createModuleSwitches({ ModuleTools, settingsFor, mainTenantId, multiten
    * @param {string} tenantId Id van de omgeving.
    * @param {object} wanted Id → true (aan) of false (uit).
    * @param {string|null} userId Wie het wijzigt.
-   * @returns {{ ok: true, on: string[], off: string[], settings: string[] }|{ ok: false, status: number, error: string, field: string, message: string }} Wat er echt veranderde, of de weigering.
+   * @returns {{ ok?: true, on?: string[], off?: string[], settings?: string[], status?: number, error?: string, field?: string, message?: string }} Wat er echt veranderde, of de weigering.
    */
   function apply(tenantId, wanted, userId) {
     const known = new Set(ModuleTools.switchIds());

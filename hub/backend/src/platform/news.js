@@ -12,6 +12,7 @@
 //   items; daarvoor houdt de server per omgeving de laatste berichten (alleen
 //   tijdstip, doelgroep en auteur) 30 s in het geheugen, zodat api/me op elke
 //   pagina geen extra query kost.
+// @ts-check
 const { mailStyleOf } = require('../platform/mail-layout');
 const crypto = require('crypto');
 const path = require('path');
@@ -39,7 +40,7 @@ const currentTimestamp = () => new Date().toISOString();
  * Schoont een nieuwsbericht op: titel op één regel, tekst met regels en
  * alinea's maar zonder stuurtekens, doelgroep medewerkers of iedereen.
  * @param {object} raw De ruwe invoer.
- * @returns {{ value: { title: string, body: string, audience: string, pinned: boolean } }|{ error: string, field: string }} Het bericht of een foutmelding.
+ * @returns {{ value?: { title: string, body: string, audience: string, pinned: boolean }, error?: string, field?: string }} Het bericht of een foutmelding.
  */
 function sanitizeNews(raw) {
   const input = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
@@ -125,7 +126,7 @@ function createNewsStore(db) {
    * @param {string} tenantId De omgeving.
    * @param {object} user De auteur.
    * @param {object} raw De invoer.
-   * @returns {{ item: object }|{ error: string, field: string }} Het bericht of een foutmelding.
+   * @returns {{ item?: object, error?: string, field?: string }} Het bericht of een foutmelding.
    */
   function create(tenantId, user, raw) {
     const cleaned = sanitizeNews(raw);
@@ -144,7 +145,7 @@ function createNewsStore(db) {
    * @param {string} tenantId De omgeving.
    * @param {string} id Id van het bericht.
    * @param {object} raw De gewijzigde velden.
-   * @returns {{ item: object }|{ error: string, field?: string, status?: number }} Het bericht of een foutmelding (status 404 als het niet bestaat).
+   * @returns {{ item?: object, error?: string, field?: string, status?: number }} Het bericht of een foutmelding (status 404 als het niet bestaat).
    */
   function update(tenantId, id, raw) {
     const current = get(tenantId, id);

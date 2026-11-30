@@ -4,6 +4,7 @@
 // telmoment, dus een pick of ontvangst tijdens het tellen geeft nooit een vals verschil. Het telmoment is altijd de servertijd van de ingave
 // (een tijdstip van de client wordt genegeerd: dat zou het verschil kunnen verschuiven; een offlinewachtrij krijgt een eigen ontwerp). Een afsluiting die tegelijk met een andere wijziging botst, geeft 409 en boekt niets. Alles loopt per omgeving (tenant).
 
+// @ts-check
 const crypto = require('crypto');
 const express = require('express');
 const { transaction } = require('../database/db');
@@ -185,7 +186,7 @@ function createStockCounts(db, { stock }) {
    * @param {string} tenantId Id van de omgeving.
    * @param {object} user Wie de telling start.
    * @param {{ kind?: string, referenceDate?: string, locations?: string[], threshold?: object, note?: string }} raw De invoer.
-   * @returns {{ count: object }|{ error: string, code: string, status: number }} De nieuwe telling of een fout.
+   * @returns {{ count?: object, error?: string, code?: string, status?: number }} De nieuwe telling of een fout.
    */
   function start(tenantId, user, raw) {
     const input = raw && typeof raw === 'object' ? raw : {};
@@ -418,7 +419,7 @@ function createStockCounts(db, { stock }) {
    * @param {string} tenantId Id van de omgeving.
    * @param {string} id Id van de telling.
    * @param {string} location De locatie (leeg = "geen locatie").
-   * @returns {{ lines: object[] }|{ error: string, code: string, status: number }} De regels of een fout.
+   * @returns {{ lines?: object[], error?: string, code?: string, status?: number }} De regels of een fout.
    */
   function blindLines(tenantId, id, location) {
     const row = findCount(tenantId, id);
@@ -437,7 +438,7 @@ function createStockCounts(db, { stock }) {
    * @param {string} lineId Id van de regel.
    * @param {{ qty?: number, clientId?: string, countedAt?: string }} body De ingave (met het moment van tellen als dat van het scherm komt).
    * @param {object} user De teller.
-   * @returns {{ line: object, repeated?: boolean }|{ error: string, code: string, status: number }} De blinde regel of een fout.
+   * @returns {{ line?: object, repeated?: boolean, error?: string, code?: string, status?: number }} De blinde regel of een fout.
    */
   function record(tenantId, id, lineId, body, user) {
     const input = body && typeof body === 'object' ? body : {};
@@ -480,7 +481,7 @@ function createStockCounts(db, { stock }) {
    * @param {string} tenantId Id van de omgeving.
    * @param {string} id Id van de telling.
    * @param {{ lineIds?: string[], overThreshold?: boolean }} body Welke regels.
-   * @returns {{ marked: number }|{ error: string, code: string, status: number }} Het aantal gemarkeerde regels of een fout.
+   * @returns {{ marked?: number, error?: string, code?: string, status?: number }} Het aantal gemarkeerde regels of een fout.
    */
   function requestRecount(tenantId, id, body) {
     const input = body && typeof body === 'object' ? body : {};
@@ -512,7 +513,7 @@ function createStockCounts(db, { stock }) {
    * @param {string} id Id van de telling.
    * @param {object} user De beheerder.
    * @param {{ open?: string, acceptRecounts?: boolean }} body De keuzes.
-   * @returns {{ count: object }|{ error: string, code: string, status: number, details?: object }} De afgesloten telling of een fout.
+   * @returns {{ count?: object, error?: string, code?: string, status?: number, details?: object }} De afgesloten telling of een fout.
    */
   function closeCount(tenantId, id, user, body) {
     const input = body && typeof body === 'object' ? body : {};
@@ -595,7 +596,7 @@ function createStockCounts(db, { stock }) {
    * @param {string} id Id van de telling.
    * @param {object} user De beheerder.
    * @param {{ open?: string, acceptRecounts?: boolean }} body De keuzes.
-   * @returns {{ count: object, booked: number }|{ error: string, code: string, status: number, details?: object }} De afgesloten telling of een fout.
+   * @returns {{ count?: object, booked?: number, error?: string, code?: string, status?: number, details?: object }} De afgesloten telling of een fout.
    */
   function close(tenantId, id, user, body) {
     try {
@@ -612,7 +613,7 @@ function createStockCounts(db, { stock }) {
    * Annuleert een lopende telling (er wordt niets geboekt; de regels en ingaven blijven bewaard).
    * @param {string} tenantId Id van de omgeving.
    * @param {string} id Id van de telling.
-   * @returns {{ count: object }|{ error: string, code: string, status: number }} De telling of een fout.
+   * @returns {{ count?: object, error?: string, code?: string, status?: number }} De telling of een fout.
    */
   function cancel(tenantId, id) {
     const changed = prepare("UPDATE stock_counts SET status = 'geannuleerd' WHERE tenant_id = ? AND id = ? AND status = 'tellen'").run(tenantId, String(id || ''));

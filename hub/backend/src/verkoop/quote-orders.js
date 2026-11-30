@@ -1,6 +1,7 @@
 // Offerte omzetten naar bestelling (punt 7): een geaccordeerde offerte wordt een bestelling (web_orders, status nieuw) met de
 // regels, prijzen, korting, btw-verlegging, betaaltermijn, documenttaal, klant en het afleveradres van de offerte. De offerte
 // krijgt daarbij `order_id` (migratie 66); daarmee staat ze als Omgezet in de lijst en kan ze maar één keer worden omgezet.
+// @ts-check
 const path = require('path');
 const { FRONTEND_DIR } = require('../paths');
 const { transaction } = require('../database/db');
@@ -76,7 +77,7 @@ function orderTotalsOf(data) {
 /**
  * Maakt van de gegevens van de offerte de opdracht voor de bestelling (zie createFromQuote in web-orders.js).
  * Het interne notitieveld van de offerte en de notities per regel gaan nooit mee.
- * @param {{ id: string, number: string }} quoteRow De offerte.
+ * @param {{ id: string, number: string, customer_id?: ?string }} quoteRow De offerte.
  * @param {object} data De offertegegevens.
  * @param {?object} customer Het klantaccount (klantgroep), of null.
  * @param {string} by Wie de offerte omzet.
@@ -106,7 +107,7 @@ function specOf(quoteRow, data, customer, by) {
  * Maakt de functies voor het omzetten van een offerte.
  * @param {object} db De database.
  * @param {{ orders: object, followUpsOf?: Function }} deps De bestellingen (web-orders.js) en (tenantId, quoteId) => { workOrder, deposit } = wat er al aan de offerte hangt.
- * @returns {{ convert: Function, orderIdOf: Function }} convert(user, id, customer) en orderIdOf(tenantId, id).
+ * @returns {{ convert: Function }} convert(user, id, customer).
  */
 function createQuoteOrders(db, { orders, followUpsOf = () => ({ workOrder: false, deposit: false }) }) {
   /**

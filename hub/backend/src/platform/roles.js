@@ -202,7 +202,7 @@ function createRoleStore(db) {
    * @param {object} input De invoer.
    * @param {string} kind Soort van de rol (bepaalt welke rechten mogen).
    * @param {{ partial: boolean }} options partial = alleen de meegegeven velden controleren.
-   * @returns {{ value: object }|{ error: string, field: string }} De opgeschoonde velden of een foutmelding.
+   * @returns {{ value?: object, error?: string, field?: string }} De opgeschoonde velden of een foutmelding.
    */
   function validate(input, kind, { partial }) {
     const out = {};
@@ -250,7 +250,7 @@ function createRoleStore(db) {
    * Maakt een nieuwe eigen rol.
    * @param {string} tenantId Een omgeving van de organisatie.
    * @param {object} [input] label, description, kind, rights en eventueel key.
-   * @returns {{ role: object }|{ error: string, field: string }} De rol of een foutmelding.
+   * @returns {{ role?: object, error?: string, field?: string }} De rol of een foutmelding.
    */
   function create(tenantId, input = {}) {
     const root = rootOf(tenantId);
@@ -271,7 +271,7 @@ function createRoleStore(db) {
    * @param {string} tenantId Een omgeving van de organisatie.
    * @param {string} key Sleutel van de rol.
    * @param {object} [input] De gewijzigde velden.
-   * @returns {{ role: object, before: object }|{ error: string, field?: string, status?: number }} De rol (en hoe hij was) of een foutmelding.
+   * @returns {{ role?: object, before?: object, error?: string, field?: string, status?: number }} De rol (en hoe hij was) of een foutmelding.
    */
   function update(tenantId, key, input = {}) {
     const root = rootOf(tenantId);
@@ -295,7 +295,7 @@ function createRoleStore(db) {
    * Zet een standaardrol terug naar de standaard, of verwijdert een eigen rol (alleen zonder gebruikers).
    * @param {string} tenantId Een omgeving van de organisatie.
    * @param {string} key Sleutel van de rol.
-   * @returns {{ role: object, reset: boolean }|{ error: string, status: number, code?: string }} De rol en of het een terugzetting was, of een foutmelding.
+   * @returns {{ role?: object, reset?: boolean, error?: string, status?: number, code?: string }} De rol en of het een terugzetting was, of een foutmelding.
    */
   function remove(tenantId, key) {
     const root = rootOf(tenantId);

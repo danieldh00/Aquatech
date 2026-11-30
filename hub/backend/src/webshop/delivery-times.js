@@ -3,6 +3,7 @@
 // Zuivere functies zonder database; de uitkomst is altijd indicatief (we zijn afhankelijk van externe partijen).
 
 /** De twee soorten dagen waarin een levertijd staat. */
+// @ts-check
 const DAY_TYPES = ['calendar', 'working'];
 /** Hoogste levertijd (dagen) die we accepteren. */
 const MAX_LEAD_DAYS = 365;
@@ -61,7 +62,7 @@ function daysUntil(date, today) {
  * Rangorde: de overschrijving van het artikel; op voorraad = het bereik van de methode; niet op voorraad = de aanlevertijd
  * (verwachte datum van een inkooporder, anders de levertijd van de leverancier) plus het bereik van de methode.
  * Zonder bruikbare gegevens is er geen levertijd (null).
- * @param {{ override?: ?{ min: number, max: number }, inStock: boolean, methodLead: ?{ min: number, max: number }, dayType: string, expectedDate?: string, supplierLeadDays?: ?number, today?: Date }} input De gegevens; dayType is de soort dagen van de methode.
+ * @param {{ override?: ?{ min: number, max: number }, inStock: boolean, methodLead: ?{ min: number, max: number }, dayType: string, expectedDate?: string, supplierLeadDays?: ?(number|string), today?: Date }} input De gegevens; dayType is de soort dagen van de methode.
  * @returns {?{ min: number, max: number, dayType: string, source: string }} Het bereik, de soort dagen en waar het vandaan komt (artikel, voorraad, inkoop of leverancier).
  */
 function leadFor({ override = null, inStock, methodLead, dayType, expectedDate = '', supplierLeadDays = null, today = new Date() }) {

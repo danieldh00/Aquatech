@@ -166,7 +166,7 @@ function createServiceRequestStore(db, { vault, workorders, photos }) {
   /**
    * Controleert de invoer van de klant.
    * @param {object} input kind, urgent, subject, description, address, phone, email, preferred en installationId.
-   * @returns {{ value: object }|{ error: string, message: string }} De velden, of een fout.
+   * @returns {{ value?: object, error?: string, message?: string }} De velden, of een fout.
    */
   function sanitize(input) {
     const fields = input && typeof input === 'object' ? input : {};
@@ -193,7 +193,7 @@ function createServiceRequestStore(db, { vault, workorders, photos }) {
    * @param {string} tenantId Id van de omgeving.
    * @param {object} input De invoer (zie sanitize).
    * @param {{ installationOk?: Function }} [checks] installationOk(id): hoort die werkorder bij de klant.
-   * @returns {{ item: object }|{ error: string, message: string }} De melding, of een fout.
+   * @returns {{ item?: object, error?: string, message?: string }} De melding, of een fout.
    */
   function create(user, tenantId, input, { installationOk = () => false } = {}) {
     const checked = sanitize(input);
@@ -228,7 +228,7 @@ function createServiceRequestStore(db, { vault, workorders, photos }) {
    * @param {string} requestId Id van de melding.
    * @param {string} customerId Id van de klant.
    * @param {object} input image en thumb (base64).
-   * @returns {{ photo: object }|{ error: string, status: number, message: string }} De foto, of een fout.
+   * @returns {{ photo?: object, error?: string, status?: number, message?: string }} De foto, of een fout.
    */
   function addPhoto(tenantId, requestId, customerId, input) {
     const requestRow = find(tenantId, requestId, customerId);
@@ -264,7 +264,7 @@ function createServiceRequestStore(db, { vault, workorders, photos }) {
    * @param {string} requestId Id van de melding.
    * @param {string} customerId Id van de klant.
    * @param {string} photoId Id van de foto.
-   * @returns {{ ok: boolean }|{ error: string, status: number, message: string }} Gelukt, of een fout.
+   * @returns {{ ok?: boolean, error?: string, status?: number, message?: string }} Gelukt, of een fout.
    */
   function removePhoto(tenantId, requestId, customerId, photoId) {
     const requestRow = find(tenantId, requestId, customerId);
@@ -297,7 +297,7 @@ function createServiceRequestStore(db, { vault, workorders, photos }) {
    * @param {string} tenantId Id van de omgeving.
    * @param {string} id Id van de melding.
    * @param {string} customerId Id van de klant.
-   * @returns {{ item: object }|{ error: string, status: number, message: string }} De melding, of een fout.
+   * @returns {{ item?: object, error?: string, status?: number, message?: string }} De melding, of een fout.
    */
   function withdraw(tenantId, id, customerId) {
     const requestRow = find(tenantId, id, customerId);
@@ -313,7 +313,7 @@ function createServiceRequestStore(db, { vault, workorders, photos }) {
    * @param {string} tenantId Id van de omgeving.
    * @param {string} id Id van de melding.
    * @param {object} input status, reply en note.
-   * @returns {{ item: object, changed: object }|{ error: string, status: number, message: string }} De melding en wat er veranderd is, of een fout.
+   * @returns {{ item?: object, changed?: object, error?: string, status?: number, message?: string }} De melding en wat er veranderd is, of een fout.
    */
   function update(user, tenantId, id, input) {
     const requestRow = prepare('SELECT id, status, reply, note, work_order_id FROM service_requests WHERE tenant_id = ? AND id = ?').get(tenantId, String(id));
@@ -340,7 +340,7 @@ function createServiceRequestStore(db, { vault, workorders, photos }) {
    * @param {string} tenantId Id van de omgeving.
    * @param {string} id Id van de melding.
    * @param {{ assigneeId?: string }} [options] De installateur.
-   * @returns {{ item: object, workOrder: object, photosCopied: number }|{ error: string, status: number, message: string }} Melding, werkorder en aantal meegekopieerde foto's, of een fout.
+   * @returns {{ item?: object, workOrder?: object, photosCopied?: number, error?: string, status?: number, message?: string }} Melding, werkorder en aantal meegekopieerde foto's, of een fout.
    */
   function toWorkOrder(user, tenantId, id, { assigneeId = null } = {}) {
     return transaction(db, () => {

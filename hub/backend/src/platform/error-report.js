@@ -241,7 +241,7 @@ const errorCounter = createErrorCounter();
  * @param {(line: string, detail: string) => void} [options.log] Schrijft een fout naar het log (standaard console.error); detail = de stacktrace of melding, zonder geheimen.
  * @param {{ add: Function }} [options.counter] Teller van 500-antwoorden (standaard `errorCounter` van dit proces).
  * @param {(info: { req: object, errorId: string, error: Error }) => void} [options.onError] Krijgt elke 500-fout (voor het centrale logboek).
- * @returns {{ attach: Function, handler: Function, counter: object }} Middleware (vroeg plaatsen), foutafhandelaar (als laatste) en de teller.
+ * @returns {{ attach: import("express").RequestHandler, handler: import("express").ErrorRequestHandler, counter: object }} Middleware (vroeg plaatsen), foutafhandelaar (als laatste) en de teller.
  */
 function createErrorReport({ debugFor, log = (line, detail) => console.error('%s %s', line, detail), counter = errorCounter, onError = null }) {
   /**

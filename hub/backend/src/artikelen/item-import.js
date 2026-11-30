@@ -83,7 +83,7 @@ function diffItem(fields, existing) {
 /**
  * Controleert een artikelbestand tegen de bestaande artikelen: per regel nieuw, wijzigt, ongewijzigd of fout. Schrijft niets.
  * @param {{ stock: object, tenantId: string, body: object }} options De voorraadopslag, de omgeving en het verzoek ({ headers, rows }).
- * @returns {{ error: string }|{ unknown: string[], results: object[], counts: object }} De controle of een melding.
+ * @returns {{ error?: string, unknown?: string[], results?: object[], counts?: object }} De controle of een melding.
  */
 function planItemImport({ stock, tenantId, body }) {
   const table = readTable(body, FIELDS);

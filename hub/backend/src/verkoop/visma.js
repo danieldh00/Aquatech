@@ -18,6 +18,7 @@
 //   elke 10 minuten, of met de knop. Alleen facturen vanaf visma.since
 //   (oudere staan al in Visma, bijv. via het oude pakket).
 // Alle hosts liggen vast (geen door een tenant ingevuld adres, dus geen SSRF).
+// @ts-check
 const crypto = require('crypto');
 const path = require('path');
 const { FRONTEND_DIR } = require('../paths');
@@ -227,7 +228,7 @@ function customerBody(debtor, termsOfPaymentId) {
  * @param {object} vismaSettings De instelling visma (artikelen per omzetcategorie).
  * @param {object} invoicing De factuurinstellingen (omzetcategorieën).
  * @param {string|null} [creditedInvoiceId] Visma-id van de gecrediteerde factuur.
- * @returns {{ body: object }|{ error: string }} De body voor POST /customerinvoices, of een fout als er een artikel ontbreekt.
+ * @returns {{ body?: object, error?: string }} De body voor POST /customerinvoices, of een fout als er een artikel ontbreekt.
  */
 function invoiceBody(invoice, customerId, vismaSettings, invoicing, creditedInvoiceId = null) {
   const details = invoice.data;
@@ -676,7 +677,7 @@ function createVisma({ db, settingsFor, debtors, invoices, fetchImpl = fetch, lo
    * Stuurt alle definitieve facturen vanaf visma.since die nog niet in Visma staan (oudste eerst, hooguit BATCH).
    * @param {string} tenantId Id van de omgeving.
    * @param {object} [origin] Wie of wat het startte (voor het logboek).
-   * @returns {Promise<{ sent: number, failed: number, errors: string[] }|{ skipped: string }>} Aantallen en de eerste foutmeldingen.
+   * @returns {Promise<{ sent?: number, failed?: number, errors?: string[], skipped?: string }>} Aantallen en de eerste foutmeldingen.
    */
   async function sync(tenantId, origin = {}) {
     if (!connected(tenantId)) return { skipped: 'not_connected' };

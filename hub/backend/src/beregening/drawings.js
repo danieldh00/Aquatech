@@ -42,7 +42,7 @@ const text = (value, maxLength) => String(value == null ? '' : value).replace(/[
 /**
  * Controleert en schoont de invoer van het indienformulier op.
  * @param {object} body De body van het verzoek (naam, e-mail, telefoon, adres, vraag, toestemming en het plan).
- * @returns {{ value: object }|{ error: string }} De opgeschoonde aanvraag, of een foutmelding voor de indiener.
+ * @returns {{ value?: object, error?: string }} De opgeschoonde aanvraag, of een foutmelding voor de indiener.
  */
 function sanitizeSubmission(body) {
   const fields = body && typeof body === 'object' ? body : {};

@@ -1,3 +1,4 @@
+// @ts-check
 const path = require('path');
 const fs = require('fs');
 const express = require('express');
@@ -379,7 +380,7 @@ function sendPage(res, file, version, head = '') {
  * heeft een ander adres. `private`: alleen de browser, geen proxy (Cloudflare),
  * want de bestanden vallen achter de login.
  * @param {string} version De appversie.
- * @returns {Function} setHeaders voor express.static (res, file).
+ * @returns {(res: import("express").Response, file: string, stat: any) => any} setHeaders voor express.static (res, file).
  */
 function staticHeaders(version) {
   const versionQuery = `v=${encodeURIComponent(version)}`;
@@ -588,8 +589,8 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
     isCustomer: (user) => store.roles.keysOfKind(user.tenant_id, 'klant').includes(user.role) });
   /**
    * Express 4 vangt geen afgewezen promises: doorgeven aan de foutafhandeling.
-   * @param {Function} handler De async handler.
-   * @returns {Function} Middleware.
+   * @param {(req: any, res: any, next: Function) => any} fn De async handler.
+   * @returns {import("express").RequestHandler} Middleware.
    */
   const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
   // De AI-client volgt de API-sleutel en het model uit de instellingen van de
@@ -802,7 +803,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
    * account nodig). Een bezoeker zonder sessie krijgt de kleine standaardlimiet, zodat hij de server niet herhaald
    * megabytes laat inlezen en parsen vóór de inlogcontrole (audit B-26). De sessie is hier al opgehaald door de prefetch.
    * @param {string} limit De ruime limiet, bijv. '12mb'.
-   * @returns {Function} De middleware.
+   * @returns {import("express").RequestHandler} De middleware.
    */
   const gatedJson = (limit) => {
     const large = express.json({ limit });
@@ -1490,7 +1491,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   /**
    * Middleware die een recht eist (rechten per rol in frontend/shared/roles.js).
    * @param {string} right Het recht.
-   * @returns {Function} Middleware.
+   * @returns {import("express").RequestHandler} Middleware.
    */
   const requireRight = (right) => (req, res, next) => {
     const user = identify(req);
@@ -1501,7 +1502,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   /**
    * Middleware die minstens één van de rechten eist.
    * @param {string[]} rights De rechten.
-   * @returns {Function} Middleware.
+   * @returns {import("express").RequestHandler} Middleware.
    */
   const requireAnyRight = (rights) => (req, res, next) => {
     const user = identify(req);
@@ -2269,7 +2270,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
     }
   };
   const stockCounts = createStockCounts(database, { stock: stockStore });
-  const purchaseOrderStore = createPurchaseOrderStore(database, { stock: stockStore, suppliers: supplierStore, proposalsEnabled });
+  const purchaseOrderStore = createPurchaseOrderStore(database, { stock: stockStore, suppliers: supplierStore });
   // Prijs en voorraad in twee richtingen met de webshop (shop-sync.js); na een
   // wijziging gaan de gewijzigde artikelen enkele seconden later mee.
   const shopSync = createShopSync({ db: database, shop: shopStore, stock: stockStore, settingsFor: (id) => settingsFor(id), fetchImpl: shopFetch });
@@ -2501,7 +2502,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
      * Een zoekopdracht in plaats van de hele lijst, want die is bij honderden klanten te groot.
      * @param {object} req Het verzoek (bepaalt de organisatie).
      * @param {string} search De zoektekst.
-     * @returns {object[]} De klanten met id, gebruikersnaam, naam, bedrijf, e-mail, telefoon en adres.
+     * @returns {Promise<object[]>} De klanten met id, gebruikersnaam, naam, bedrijf, e-mail, telefoon en adres.
      */
     searchCustomers: async (req, search) => {
       const tid = req.tenantId || tenant.id;
@@ -3392,6 +3393,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
    */
   app.locals.maintenance = () => {
     app.locals.pruneLoginFailures();
+    /** @type {Object<string, number>} */
     const total = {};
     for (const environment of allEnvironments()) {
       try {
@@ -3658,7 +3660,7 @@ if (require.main === module) {
     try {
       // Resten van een afgebroken back-up, terugzetten of hersteltest (onversleutelde kopieën, tijdelijke schema's) opruimen (audit B-01).
       const leftovers = backupDir ? backups.sweepLeftovers(backupDir) : [];
-      const schemas = slowLog.trackTask('tijdelijke schema\'s opruimen', () => dropStaleScratch(database));
+      const schemas = slowLog.trackTask('tijdelijke schema\'s opruimen', () => dropStaleScratch(db));
       if (leftovers.length || schemas.length) console.log(`Achtergebleven tijdelijke bestanden gewist: ${leftovers.length}, tijdelijke schema's verwijderd: ${schemas.length}`);
     } catch (error) {
       console.error('Tijdelijke resten opruimen mislukt:', error.message);

@@ -2,6 +2,7 @@
 // en een PDF op het formaat van het etiket, één etiket per pagina. Zo print een labelprinter (bijv. Zebra) via het gewone
 // afdrukvenster van de computer, zonder ZPL of eigen stuurprogramma. Streepjescode: de EAN van het artikel (EAN-13/EAN-8)
 // of de eigen artikelcode als Code 128 (frontend/shared/barcode.js).
+// @ts-check
 const path = require('path');
 const express = require('express');
 const { createPdf, wrap } = require('../verkoop/pdf');
@@ -157,7 +158,7 @@ const fitsLabel = (template, code) => (template.widthMm - 4) / (code.modules.len
  * Maakt de PDF met etiketten: per artikel het gevraagde aantal, elk op een eigen pagina van het etiketformaat.
  * @param {object} template Het sjabloon (sanitizeLabelTemplates).
  * @param {{ item: object, qty: number }[]} entries De artikelen met aantallen.
- * @returns {{ pdf: Buffer, count: number }|{ error: string, codes?: string[] }} De PDF, of waarom het niet kan.
+ * @returns {{ pdf?: Buffer, count?: number, error?: string, codes?: string[] }} De PDF, of waarom het niet kan.
  */
 function buildLabelPdf(template, entries) {
   const problems = [];

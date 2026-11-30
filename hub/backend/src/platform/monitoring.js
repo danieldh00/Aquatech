@@ -11,6 +11,7 @@
 // - Meldingen en berichten gaan door redact (error-report.js): geen geheimen.
 // - Alles werkt via db.prepare met ?-parameters. De ronde over alle omgevingen loopt bewust
 //   over organisaties heen (asSystem); elke query filtert zelf op tenant_id.
+// @ts-check
 const crypto = require('crypto');
 const { redact } = require('./error-report');
 const { asSystem } = require('../database/tenant-scope');
@@ -182,6 +183,7 @@ function createIncidentStore({ db }) {
  * @param {object} [options.log] Log (warn/error).
  * @param {number} [options.startGraceMs] Zo lang na het starten slaat een gewone ronde de controles over.
  * @param {number} [options.checkTimeoutMs] Tijdslimiet per controle.
+ * @param {{ info: Function, warn: Function, error: Function }} [options.appLog] Applicatielogboek voor meldingen en trage controles.
  * @returns {object} { register, checks, runAll, report, list, openCount, checkStates, config, sendTest, heartbeat, lastHeartbeat, prune, incidents }.
  */
 function createMonitor({
@@ -317,6 +319,7 @@ function createMonitor({
       const message = redact(result.message || '', MAX_MESSAGE);
       const cleanTitle = redact(title || key, 200);
       let row;
+      /** @type {?("open"|"herinnering"|"opgelost")} */
       let kind = null;
       let opened = false;
       if (!open) {
@@ -498,6 +501,7 @@ function createMonitor({
   }
 
   /** Staart van de laatste ronde: een volgende ronde wacht erop, zodat twee rondes nooit door elkaar lopen. */
+  /** @type {Promise<any>} */
   let lastRound = Promise.resolve();
 
   /**
@@ -520,7 +524,7 @@ function createMonitor({
    * @param {{ ok: boolean, severity?: string, title?: string, message?: string, scope?: string }} event De uitkomst.
    * @returns {Promise<object|null>} Het incident (open of net opgelost), of null.
    */
-  async function report(tenantId, key, { ok, severity, title, message, scope = 'tenant' } = {}) {
+  async function report(tenantId, key, { ok, severity, title, message, scope = 'tenant' } = /** @type {any} */ ({})) {
     const cleanScope = scope === 'platform' ? 'platform' : 'tenant';
     const owner = ownerOf(tenantId, cleanScope);
     if (!owner || typeof key !== 'string' || !key) return null;

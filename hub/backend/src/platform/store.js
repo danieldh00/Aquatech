@@ -1,5 +1,6 @@
 // Gegevenslaag bovenop db.js: gebruikers, plannen en de aanvraaghistorie.
 // Elke functie krijgt de tenant mee; niets leest buiten de eigen tenant.
+// @ts-check
 const { archiveModeOf, archiveClause } = require('./archive-filter');
 const crypto = require('crypto');
 const path = require('path');
@@ -16,7 +17,7 @@ const { transaction, listTables, tableColumns, foreignKeys, deferForeignKeys, js
 const requestCache = new AsyncLocalStorage();
 /**
  * Voert een functie uit met een eigen geheugen voor dit HTTP-verzoek (zie requestCache).
- * @param {Function} callback De afhandeling van het verzoek.
+ * @param {() => any} callback De afhandeling van het verzoek.
  * @returns {*} Wat de functie teruggeeft.
  */
 const withRequestCache = (callback) => requestCache.run(new Map(), callback);
@@ -47,7 +48,7 @@ const MAX_PAYMENT_DAYS = 365;
 /**
  * Controleert een betaaltermijn in dagen: leeg betekent de standaard van de organisatie (null).
  * @param {*} value De ingevulde waarde.
- * @returns {{ value: number|null }|{ error: string }} De termijn (null = standaard) of een foutmelding.
+ * @returns {{ value?: number|null, error?: string }} De termijn (null = standaard) of een foutmelding.
  */
 function cleanPaymentDays(value) {
   if (value === null || value === undefined || value === '') return { value: null };
@@ -119,7 +120,7 @@ function createStore(db) {
    * De gebruiker wijzigt zijn eigen naam, contactgegevens en voorkeuren. Alleen meegegeven velden veranderen.
    * @param {string} id Id van de gebruiker.
    * @param {object} [input] displayName, email, phone en/of preferences.
-   * @returns {{ user: object, changed: string[] }|{ error: string, field: string|null }} De bijgewerkte gebruiker en de gewijzigde velden, of een foutmelding.
+   * @returns {{ user?: object, changed?: string[], error?: string, field?: string|null }} De bijgewerkte gebruiker en de gewijzigde velden, of een foutmelding.
    */
   function updateProfile(id, input = {}) {
     const user = getUser(id);
@@ -240,7 +241,7 @@ function createStore(db) {
    * @param {string} tenantId De tenant.
    * @param {object} rawInput username, displayName, role en password.
    * @param {{ platformAdmin?: boolean, mustChangePassword?: boolean }} [options] Hoofdbeheerder, en of de gebruiker bij de eerste aanmelding zelf een wachtwoord moet kiezen.
-   * @returns {Promise<{ user: object }|{ error: string }>} Het account of een foutmelding.
+   * @returns {Promise<{ user?: object, error?: string }>} Het account of een foutmelding.
    */
   async function createAccount(tenantId, rawInput, { platformAdmin = false, mustChangePassword = false } = {}) {
     const input = withRole(rawInput);
@@ -267,8 +268,8 @@ function createStore(db) {
    * Maakt een klant aan zonder inlog (geen wachtwoord): een beheerder of installateur legt een klant vast voor offertes,
    * werkorders en facturen. De klant kan later worden uitgenodigd om een wachtwoord te kiezen.
    * @param {string} tenantId De tenant.
-   * @param {{ displayName: string, email?: string, phone?: string, address?: string, business?: object|null }} input Gesaneerde gegevens; met `business` ({ companyName, kvkNumber, vatNumber }) wordt de klant zakelijk.
-   * @returns {{ user: object }|{ error: string }} De klant of een foutmelding.
+   * @param {{ displayName: string, email?: string, phone?: string, address?: string, business?: object|null, paymentDays?: *, documentLanguage?: * }} input Gesaneerde gegevens; met `business` ({ companyName, kvkNumber, vatNumber }) wordt de klant zakelijk.
+   * @returns {{ user?: object, error?: string, field?: string }} De klant of een foutmelding.
    */
   function createCustomer(tenantId, input) {
     const displayName = String(input.displayName || '').replace(/\s+/g, ' ').trim();
@@ -344,7 +345,7 @@ function createStore(db) {
    * Hetzelfde account werkt in de planner en het klantportaal.
    * @param {string} tenantId De tenant van de webshop.
    * @param {{ displayName: string, email: string, password: string, business?: { companyName: string, kvkNumber: string, vatNumber: string } }} input Naam, e-mailadres en gekozen wachtwoord; met `business` (al gesaneerd) vraagt de klant een zakelijk account aan, dat een beheerder nog goedkeurt.
-   * @returns {Promise<{ user: object }|{ error: string, field: string }>} Het account of een foutmelding met het veld.
+   * @returns {Promise<{ user?: object, error?: string, field?: string }>} Het account of een foutmelding met het veld.
    */
   async function createShopCustomer(tenantId, { displayName, email, password, business = null }) {
     const name = String(displayName ?? '').replace(/\s+/g, ' ').trim();
@@ -423,7 +424,7 @@ function createStore(db) {
    * @param {string} tenantId De tenant.
    * @param {string} id Id van de gebruiker.
    * @param {object} rawInput displayName, role, disabled, platformAdmin, mustChangePassword, password, customerGroup ('' of 'zakelijk'), wholesale (groothandelsklant, alleen bij een zakelijke klant), wholesaleDiscount (vaste korting 0-50%), paymentDays (betaaltermijn in dagen, null = standaard) en/of business (gesaneerde bedrijfsgegevens).
-   * @returns {Promise<{ user: object }|{ error: string, status?: number }>} De gebruiker of een foutmelding.
+   * @returns {Promise<{ user?: object, error?: string, status?: number, field?: string }>} De gebruiker of een foutmelding.
    */
   async function updateAccount(tenantId, id, rawInput) {
     const input = withRole(rawInput);
@@ -511,7 +512,7 @@ function createStore(db) {
    * beheerder van de tenant of de laatste actieve hoofdbeheerder.
    * @param {string} tenantId De tenant.
    * @param {string} id Id van de gebruiker.
-   * @returns {{ user: object, moved: object }|{ error: string, status: number }} De verwijderde gebruiker en het aantal overgezette items per tabel, of een foutmelding.
+   * @returns {{ user?: object, moved?: object, error?: string, status?: number }} De verwijderde gebruiker en het aantal overgezette items per tabel, of een foutmelding.
    */
   function deleteAccount(tenantId, id) {
     const user = prepare('SELECT id, tenant_id, username, role, kind, disabled, platform_admin FROM users WHERE tenant_id = ? AND id = ?').get(tenantId, String(id));
@@ -692,7 +693,7 @@ function createStore(db) {
   /**
    * Maakt een nieuwe live-tenant (organisatie).
    * @param {{ name: string, slug: string }} tenant Naam en organisatiecode.
-   * @returns {{ tenant: object }|{ error: string }} De tenant of een foutmelding.
+   * @returns {{ tenant?: object, error?: string }} De tenant of een foutmelding.
    */
   function createTenant({ name, slug }) {
     const problem = validateTenant({ name, slug });
@@ -708,7 +709,7 @@ function createStore(db) {
    * Wijzigt naam of status van een tenant. De hoofdtenant (slug 'default') host de hoofdbeheerders en blijft altijd aan.
    * @param {string} id Id van de tenant.
    * @param {{ name?: string, disabled?: boolean }} changes De wijzigingen.
-   * @returns {{ tenant: object }|{ error: string, status?: number }} De tenant of een foutmelding.
+   * @returns {{ tenant?: object, error?: string, status?: number }} De tenant of een foutmelding.
    */
   function updateTenant(id, { name, disabled }) {
     const tenant = getTenant(id);
@@ -738,7 +739,7 @@ function createStore(db) {
    * live te raken.
    * @param {string} parentId Id van de live-tenant.
    * @param {{ name?: string, copyPlans?: boolean, skipSettings?: string[], valueForTest?: Function }} [options] Naam, plannen kopiëren, instellingen die niet worden overgenomen (geheimen en koppelingen met de buitenwereld) en valueForTest(key, value) dat een overgenomen waarde aanpast voor test.
-   * @returns {{ tenant: object, copied: number }|{ error: string, status?: number }} De omgeving en het aantal gekopieerde plannen, of een foutmelding.
+   * @returns {{ tenant?: object, copied?: number, error?: string, status?: number }} De omgeving en het aantal gekopieerde plannen, of een foutmelding.
    */
   function createEnvironment(parentId, { name, copyPlans = false, skipSettings = [], valueForTest = (key, value) => value } = {}) {
     const parent = getTenant(parentId);
@@ -809,7 +810,7 @@ function createStore(db) {
   /**
    * Haalt een testomgeving op (geen live-tenant).
    * @param {string} id Id van de omgeving.
-   * @returns {{ tenant: object }|{ error: string, status: number }} De omgeving of een foutmelding.
+   * @returns {{ tenant?: object, error?: string, status?: number }} De omgeving of een foutmelding.
    */
   function testEnvironment(id) {
     const tenant = getTenant(id);
@@ -837,6 +838,7 @@ function createStore(db) {
   function wipeTenantData(ids, keepTables = []) {
     const tables = listTables(db).filter((name) => name !== 'tenants');
     const marks = ids.map(() => '?').join(', ');
+    /** @type {Object<string, number>} */
     const counts = {};
     deferForeignKeys(db);
     const users = prepare(`SELECT id FROM users WHERE tenant_id IN (${marks})`).all(...ids).map((row) => row.id);
@@ -889,7 +891,7 @@ function createStore(db) {
   /**
    * Maakt een testomgeving leeg (instellingen blijven).
    * @param {string} id Id van de testomgeving.
-   * @returns {{ tenant: object }|{ error: string, status: number }} De omgeving of een foutmelding.
+   * @returns {{ tenant?: object, error?: string, status?: number }} De omgeving of een foutmelding.
    */
   function resetEnvironment(id) {
     const out = testEnvironment(id);
@@ -902,7 +904,7 @@ function createStore(db) {
   /**
    * Verwijdert een testomgeving met alles erin: elke tabel met een tenant_id, in één transactie.
    * @param {string} id Id van de testomgeving.
-   * @returns {{ ok: true }|{ error: string, status: number }} Klaar, of een foutmelding.
+   * @returns {{ ok?: true, error?: string, status?: number }} Klaar, of een foutmelding.
    */
   function deleteEnvironment(id) {
     const out = testEnvironment(id);
@@ -924,7 +926,7 @@ function createStore(db) {
    * leeggemaakt. De hoofdtenant kan niet.
    * @param {string} id Id van de live-tenant.
    * @param {string} mainTenantId Id van de hoofdtenant.
-   * @returns {{ tenant: object, ids: string[], counts: object }|{ error: string, status: number }} De tenant, de gewiste omgevingen en het aantal rijen per tabel, of een foutmelding.
+   * @returns {{ tenant?: object, ids?: string[], counts?: object, error?: string, status?: number }} De tenant, de gewiste omgevingen en het aantal rijen per tabel, of een foutmelding.
    */
   function deleteTenant(id, mainTenantId) {
     const tenant = getTenant(id);
@@ -1093,7 +1095,7 @@ function createStore(db) {
    * @param {string} id Id van de gebruiker.
    * @param {string} current Het huidige wachtwoord.
    * @param {string} next Het nieuwe wachtwoord.
-   * @returns {Promise<{ user: object }|{ error: string, status: number, wrong?: boolean }>} De gebruiker of een foutmelding.
+   * @returns {Promise<{ user?: object, error?: string, status?: number, wrong?: boolean }>} De gebruiker of een foutmelding.
    */
   async function changeOwnPassword(id, current, next) {
     const user = getUser(id);
@@ -1372,7 +1374,7 @@ function createStore(db) {
   /**
    * Bouwt de twee queries (totaal en pagina) voor een klantenpagina; gedeeld door de synchrone en de asynchrone subartikel.
    * @param {string[]} tenantIds De tenants (live-tenant en eventueel de testomgeving).
-   * @param {{ search?: string, group?: string, limit?: number, offset?: number, activeOnly?: boolean }} [options] Zie listCustomerPage.
+   * @param {{ search?: string, group?: string, limit?: number, offset?: number, activeOnly?: boolean, archive?: string }} [options] Zie listCustomerPage.
    * @returns {{ countSql: string, countArgs: Array, pageSql: string, pageArgs: Array }|null} De queries, of null als de organisatie geen klantrollen heeft.
    */
   function customerPageQueries(tenantIds, { search = '', group = '', limit = 50, offset = 0, activeOnly = false, archive = 'verberg' } = {}) {
@@ -1414,7 +1416,7 @@ function createStore(db) {
    * Eén pagina met klanten voor de Klanten-pagina: zoeken over naam, bedrijf, e-mail, telefoon, adres en gebruikersnaam,
    * eventueel op groep, in twee queries (de pagina en het totaal).
    * @param {string[]} tenantIds De tenants (live-tenant en eventueel de testomgeving).
-   * @param {{ search?: string, group?: string, limit?: number, offset?: number, activeOnly?: boolean }} [options] group: particulier | zakelijk | groothandel | aanvraag; activeOnly laat uitgeschakelde accounts weg.
+   * @param {{ search?: string, group?: string, limit?: number, offset?: number, activeOnly?: boolean, archive?: string }} [options] group: particulier | zakelijk | groothandel | aanvraag; activeOnly laat uitgeschakelde accounts weg.
    * @returns {{ items: object[], total: number }} De klanten (met `hasLogin`) en het totaal aantal bij dit filter.
    */
   function listCustomerPage(tenantIds, options = {}) {

@@ -19,7 +19,7 @@ const KVK_PATTERN = /^\d{8}$/;
  * maar moet kloppen als het is ingevuld.
  * @param {{ companyName?: *, kvkNumber?: *, vatNumber?: * }} input De ingevulde velden.
  * @param {{ kvkRequired?: boolean }} [options] kvkRequired (standaard true): of een KvK-nummer verplicht is.
- * @returns {{ profile: { companyName: string, kvkNumber: string, vatNumber: string } }|{ error: string, field: string }} De gesaneerde gegevens of een foutmelding met het veld.
+ * @returns {{ profile?: { companyName: string, kvkNumber: string, vatNumber: string }, error?: string, field?: string }} De gesaneerde gegevens of een foutmelding met het veld.
  */
 function sanitizeBusinessProfile(input = {}, { kvkRequired = true } = {}) {
   const companyName = String(input.companyName ?? '').replace(/\s+/g, ' ').trim();
