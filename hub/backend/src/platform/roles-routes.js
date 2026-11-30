@@ -1,3 +1,4 @@
+// @ts-check
 // Routes voor Beheer > Rollen (/api/admin/roles; de map /api/admin eist al het recht beheer). De opslag staat in roles.js.
 // Rollen gelden voor de hele organisatie (live en testomgevingen). Een testaccount (dat in een testomgeving woont) kan
 // ze zien maar niet wijzigen. Tenant-isolatie: de omgeving komt altijd uit req.tenantId.

@@ -1,6 +1,7 @@
 // Routes voor het terugzetten uit een back-up (Beheer > Back-ups > Terugzetten), achter de hoofdbeheerder-poort van
 // /api/admin/backups. De logica staat in backup-restore.js; hier staan de invoercontrole, het opnieuw invullen van het
 // eigen wachtwoord, de limieten, de back-up vooraf en het auditlog.
+// @ts-check
 const { createRateLimiter } = require('../beveiliging/rate-limit');
 const { createIdentityConfirm } = require('./identity-confirm');
 const restore = require('./backup-restore');
@@ -54,7 +55,7 @@ function registerBackupRestoreRoutes(app, { backupDir, driveSource, vault, datab
   /**
    * Zet een fout om in een antwoord: bewust leesbare fouten (met status) tonen hun melding, de rest wordt een interne fout.
    * @param {object} res Het antwoord.
-   * @param {Error} error De fout.
+   * @param {Error & { status?: number }} error De fout.
    * @param {Function} next Volgende handler voor onverwachte fouten.
    * @returns {void}
    */

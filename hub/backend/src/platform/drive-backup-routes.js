@@ -2,6 +2,7 @@
 // hier staan de invoercontrole van de instelling `backupDrive`, de foutafhandeling, de OAuth-terugkeer en het auditlog.
 // Alleen voor hoofdbeheerders: de controle op /api/admin/backups in server.js geldt ook voor deze routes, en ze moeten
 // vóór /api/admin/backups/:name worden geregistreerd.
+// @ts-check
 const { sanitizeDriveBackup, DriveError, CALLBACK_PATH: DRIVE_CALLBACK_PATH } = require('./drive-backup');
 const { SettingsError } = require('./settings');
 const { createRateLimiter } = require('../beveiliging/rate-limit');
@@ -30,7 +31,7 @@ function registerDriveBackupRoutes(app, { driveBackup, settings, audit, requireJ
   /**
    * Een route met async afhandeling en Drive-fouten.
    * @param {Function} handler De afhandeling.
-   * @returns {Function} De route.
+   * @returns {import("express").RequestHandler} De route.
    */
   const driveRoute = (handler) => (req, res, next) => Promise.resolve(handler(req, res, next)).catch((error) => driveFail(res, error, next));
   /**

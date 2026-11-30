@@ -62,7 +62,8 @@ function registerMcpRoutes(app, ctx) {
    */
   const messageAllowed = (req) => {
     let allowed = false;
-    perMessage(req, { setHeader: () => {}, status: () => ({ json: () => {} }) }, () => { allowed = true; });
+    // Een nagebootst antwoord: de limiter schrijft alleen headers en een 429, die hier niet gebruikt worden.
+    perMessage(req, /** @type {any} */ ({ setHeader: () => {}, status: () => ({ json: () => {} }) }), () => { allowed = true; });
     return allowed;
   };
 

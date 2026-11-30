@@ -1,4 +1,5 @@
 // Routes voor Beheer > Kleuren (/api/admin/theme). Het thema zelf staat in frontend/shared/theme.js en wordt als instelling `theme` bewaard.
+// @ts-check
 const path = require('path');
 const { FRONTEND_DIR } = require('../paths');
 

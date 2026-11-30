@@ -1,6 +1,7 @@
 // Routes voor de hersteltest van de back-up (Beheer > Systeem > Hersteltest): stand opvragen, instellen en nu laten
 // testen. Dezelfde toegang als de systeemupdate (alleen de beheerder van de hoofdorganisatie, `canUpdate`); de test
 // zelf draait op de server (platform/restore-test.js en deploy/apps01/restore-test.sh).
+// @ts-check
 const express = require('express');
 const { createRateLimiter } = require('../beveiliging/rate-limit');
 

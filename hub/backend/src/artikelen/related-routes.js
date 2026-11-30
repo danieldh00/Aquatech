@@ -1,5 +1,6 @@
 // Routes voor gerelateerde artikelen (Artikelen > Past bij): overzicht, handmatig koppelen, de AI-ronde (specificaties opzoeken en koppelen) en
 // "vaak samen besteld" opnieuw berekenen. Recht `voorraad`; het model kiezen vraagt recht `beheer`.
+// @ts-check
 const { AnalyzeError } = require('../beregening/plan-analyzer');
 const path = require('path');
 const { FRONTEND_DIR } = require('../paths');
@@ -103,7 +104,7 @@ function registerRelatedRoutes(app, { related, requireRight, requireJson, audit,
    * @param {string} tenantId Id van de omgeving.
    * @param {?object} user De gebruiker voor het kostenoverzicht (of null).
    * @param {string[]} ids De artikelen van deze portie.
-   * @returns {Promise<{ refused: ?{ status: number, error: string, message: string }, results: object[], aborted: ?object }>} De uitkomsten per artikel, of een weigering van de hele portie.
+   * @returns {Promise<{ refused: ?{ status: number, error: string, message: string }, results?: object[], aborted?: ?object }>} De uitkomsten per artikel, of een weigering van de hele portie.
    */
   async function researchBatch(tenantId, user, ids) {
     if (!settingsFor(tenantId).get('aiEnabled')) return { refused: { status: 409, error: 'disabled', message: 'AI staat uit (Beheer → Integraties → AI-herkenning). Koppel artikelen dan met de hand.' } };
@@ -220,7 +221,7 @@ function registerRelatedRoutes(app, { related, requireRight, requireJson, audit,
   /**
    * Hervat een bewaarde taak van een omgeving.
    * @param {string} tenantId Id van de omgeving.
-   * @param {{ userId: ?string, options: object }} entry De bewaarde taak.
+   * @param {{ userId: ?string, options: object, startedAt?: string }} entry De bewaarde taak.
    * @returns {boolean} true als de taak weer loopt.
    */
   app.locals.resumeRelatedJob = (tenantId, entry) => {

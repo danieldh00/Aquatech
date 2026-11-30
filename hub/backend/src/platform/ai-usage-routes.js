@@ -1,3 +1,4 @@
+// @ts-check
 // Routes voor Beheer > AI-kosten (/api/admin/ai-usage, zie ai-usage.js voor de opslag).
 
 /**

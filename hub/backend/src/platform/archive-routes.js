@@ -1,5 +1,6 @@
 // Routes voor het archief (Beheer > Archief): tellen, bekijken, archiveren per stuk of in bulk, terughalen en het archief definitief
 // verwijderen. Onder /api/admin, dus alleen met het recht beheer; alles binnen de eigen organisatie (req.tenantId).
+// @ts-check
 const express = require('express');
 const { createRateLimiter } = require('../beveiliging/rate-limit');
 
