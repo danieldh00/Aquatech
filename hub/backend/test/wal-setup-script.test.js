@@ -20,6 +20,8 @@ case "$1" in
   exec)
     all="$*"
     if [[ "$all" == *"id -u postgres"* ]]; then echo 999; exit 0; fi
+    # Zoals PostgreSQL: meerdere ALTER SYSTEM in één -c vormen één transactie en worden geweigerd.
+    if [[ "$(grep -o 'ALTER SYSTEM' <<<"$all" | wc -l)" -gt 1 ]]; then echo "ERROR:  ALTER SYSTEM cannot run inside a transaction block" >&2; exit 1; fi
     if [[ "$all" == *"current_setting('archive_mode')"* ]]; then cat "$FAKE_STATE/archive_mode" 2>/dev/null || echo off; exit 0; fi
     if [[ "$all" == *"ALTER SYSTEM SET archive_mode"* ]]; then echo on > "$FAKE_STATE/archive_mode"; exit 0; fi
     if [[ "$all" == *"ALTER SYSTEM RESET"* ]]; then echo off > "$FAKE_STATE/archive_mode"; exit 0; fi
