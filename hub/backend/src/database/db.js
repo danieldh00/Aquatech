@@ -51,17 +51,35 @@ function databaseUrl(env = process.env) {
 }
 
 /**
- * De database van de server: PostgreSQL volgens DATABASE_URL of DATABASE_URL_FILE.
+ * De URL van de eigenaar van het schema (migreren) uit DATABASE_MIGRATE_URL_FILE of DATABASE_MIGRATE_URL.
  * @param {object} [env] Omgevingsvariabelen.
+ * @returns {string} De URL, of '' als er geen is (dan is DATABASE_URL zelf de eigenaar).
+ */
+function migrateUrl(env = process.env) {
+  if (env.DATABASE_MIGRATE_URL_FILE) return fs.readFileSync(env.DATABASE_MIGRATE_URL_FILE, 'utf8').trim();
+  return String(env.DATABASE_MIGRATE_URL || '').trim();
+}
+
+/**
+ * De database van de server: PostgreSQL volgens DATABASE_URL of DATABASE_URL_FILE. Met een aparte eigenaar
+ * (DATABASE_MIGRATE_URL, aanvalsanalyse 1.50.4 AV-11) migreert die bij het openen en draait de app daarna met de rol uit
+ * DATABASE_URL, die alleen gegevens mag lezen en schrijven; zonder blijft DATABASE_URL zelf de eigenaar (zoals voorheen).
+ * @param {object} [env] Omgevingsvariabelen.
+ * @param {{ owner?: boolean }} [options] `owner`: verbind als eigenaar (eenmalige opdrachten die alles terugzetten).
  * @returns {object} De database.
  * @throws {Error} Zonder database-URL: PostgreSQL is de enige ondersteunde database.
  */
-function openDatabase(env = process.env) {
+function openDatabase(env = process.env, { owner = false } = {}) {
   const url = databaseUrl(env);
   if (!url) {
     throw new Error('Geen database ingesteld: zet DATABASE_URL (of DATABASE_URL_FILE) naar een PostgreSQL-database. Zie docker-compose.yml voor een voorbeeld met een eigen PostgreSQL-container.');
   }
-  return require('./pgdb').openPg(url, { schema: env.DATABASE_SCHEMA || 'aquatech' });
+  const schema = env.DATABASE_SCHEMA || 'aquatech';
+  const ownerUrl = migrateUrl(env);
+  const pgdb = require('./pgdb');
+  if (!ownerUrl || ownerUrl === url) return pgdb.openPg(url, { schema });
+  if (owner) return pgdb.openPg(ownerUrl, { schema });
+  return pgdb.openPgAsRuntime({ url, ownerUrl, schema });
 }
 
 /**
@@ -183,6 +201,6 @@ function jsonDigest(_db, expr, { values = [], counts = [] } = {}) {
 }
 
 module.exports = {
-  openDb, openDatabase, databaseUrl, transaction,
+  openDb, openDatabase, databaseUrl, migrateUrl, transaction,
   schemaVersion, listTables, tableColumns, foreignKeys, deferForeignKeys, jsonField, jsonWithout, jsonDigest,
 };
