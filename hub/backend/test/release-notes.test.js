@@ -100,6 +100,11 @@ test('evaluatePullRequest: een verplaatste map zonder inhoudswijziging telt niet
 });
 
 test('evaluatePullRequest: fragment verplicht, versie en releases.js verboden, label als uitzondering', () => {
+  // Een tag achter de tekst (`[voorraad]`) mag eenmalig worden omgezet naar een doelgroep, en alleen dat.
+  const tagged = "items: [\n  { text: 'Een punt. [voorraad, beheer]' },\n]";
+  assert.strictEqual(tool.audienceOnlyChange(tagged, tagged.replace(" [voorraad, beheer]' }", "', for: ['voorraad', 'beheer'] }")), true);
+  assert.strictEqual(tool.audienceOnlyChange(tagged, tagged.replace(" [voorraad, beheer]' }", "', for: ['voorraad'] }")), false);
+  assert.strictEqual(tool.audienceOnlyChange(tagged, tagged.replace(" [voorraad, beheer]' }", " anders', for: ['voorraad', 'beheer'] }")), false);
   const app = { status: 'M', name: 'hub/backend/src/server.js' };
   const fragment = { status: 'A', name: 'changes/iets.md' };
   assert.deepStrictEqual(tool.evaluatePullRequest({ files: [app, fragment], versionLineChanged: false, labels: [] }), []);
@@ -147,4 +152,13 @@ test('releases.js in een PR: alleen een doelgroep (for:) toevoegen aan een punt 
   const releases = { status: 'M', name: 'hub/frontend/nieuws/releases.js' };
   assert.deepStrictEqual(tool.evaluatePullRequest({ files: [app, fragment, { ...releases, audienceOnly: true }], versionLineChanged: false, labels: [] }), []);
   assert.strictEqual(tool.evaluatePullRequest({ files: [app, fragment, { ...releases, audienceOnly: false }], versionLineChanged: false, labels: [] }).length, 1);
+});
+
+test('een fragment met een doelgroeptag achter de tekst wordt geweigerd', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'changes-'));
+  fs.writeFileSync(path.join(directory, 'fout.md'), '---\ntitel: Test\n---\n\n## Nieuws\n- Iets nieuws. [voorraad]\n\n## Changelog\nTest\n');
+  fs.writeFileSync(path.join(directory, 'goed.md'), '---\ntitel: Test\n---\n\n## Nieuws\n- [voorraad] Iets nieuws.\n\n## Changelog\nTest\n');
+  const problems = tool.checkFragments(directory);
+  assert.strictEqual(problems.length, 1);
+  assert.match(problems[0], /fout\.md.*doelgroep vooraan/);
 });

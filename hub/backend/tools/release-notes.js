@@ -170,6 +170,9 @@ function applyFragments(options = {}) {
 /** Termen die zeker alleen medewerkers aangaan (Beheer → …, Uitbesteden); een nieuwspunt erover zonder rechten ziet ook een klant. De planner staat er bewust niet in: de openbare tekenplanner is ook voor klanten. */
 const STAFF_TERMS = /Beheer\s*(?:→|>)\s*\w+|Uitbesteden/i;
 
+/** Een doelgroeptag aan het eind van de tekst (`... [voorraad]`): dat komt letterlijk in het nieuws te staan. */
+const TRAILING_TAG = /\s\[[a-z][a-z., ]*\]\.?$/;
+
 /**
  * Controleert alle bestanden in `changes/` zonder iets te wijzigen.
  * @param {string} [directory] Map met de bestanden.
@@ -181,6 +184,7 @@ function checkFragments(directory = CHANGES_DIR) {
     try {
       const fragment = parseFragment(fs.readFileSync(path.join(directory, name), 'utf8'));
       for (const item of fragment.items) {
+        if (TRAILING_TAG.test(item.text)) problems.push(`changes/${name}: zet de doelgroep vooraan, zoals "- [voorraad] Tekst", niet als [tag] achter de tekst: ${item.text.slice(0, 60)}`);
         if (!item.rights.length && STAFF_TERMS.test(item.text)) problems.push(`changes/${name}: een punt over beheer, planning of uitbesteden hoort een doelgroep te hebben, zoals [beheer]: ${item.text.slice(0, 60)}`);
       }
     } catch (error) {
@@ -188,6 +192,18 @@ function checkFragments(directory = CHANGES_DIR) {
     }
   }
   return problems;
+}
+
+/**
+ * Maakt van een nieuwspunt met een doelgroeptag achter de tekst (`'Tekst. [voorraad]' }`) een punt met `for:`.
+ * @param {string} line Een regel uit releases.js.
+ * @returns {string} De regel met de tag als doelgroep; ongewijzigd als er geen tag achteraan staat.
+ */
+function withTrailingTagAsAudience(line) {
+  return line.replace(/^(\s*\{ text: '(?:[^'\\]|\\.)*?) \[([a-z][a-z., ]*)\]'( \},?)$/, (_match, start, tags, end) => {
+    const rights = tags.split(',').map((right) => right.trim()).filter(Boolean).map((right) => `'${right}'`);
+    return `${start}', for: [${rights.join(', ')}]${end}`;
+  });
 }
 
 /**
@@ -207,7 +223,7 @@ function audienceOnlyChange(before, after) {
     const oldAudience = audience.exec(line);
     // Een bestaande doelgroep blijft ongewijzigd: verbreden of weghalen maakt een punt zichtbaar voor meer mensen.
     if (oldAudience) return line === next;
-    return line === next || line === next.replace(audience, '');
+    return line === next || line === next.replace(audience, '') || withTrailingTagAsAudience(line) === next;
   });
 }
 

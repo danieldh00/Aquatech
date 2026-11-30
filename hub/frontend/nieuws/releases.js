@@ -25,10 +25,10 @@
       date: '2026-11-30',
       title: 'Artikelcodes en concept afgedwongen, updates ook zonder draaiende app',
       items: [
-        { text: 'Een artikel met een gekozen soort krijgt alleen nog een code die met merk en soort begint; een afwijkende code wordt geweigerd met een duidelijke melding. [voorraad]' },
-        { text: 'Artikelen uit een Excel-import komen als concept binnen en zijn dus niet meteen zichtbaar in de webshop. [voorraad]' },
-        { text: 'Bewaking waarschuwt als de vertrouwde proxy op de server niet is ingesteld. [beheer]' },
-        { text: 'Servertaak 022: een update rolt ook uit als de huidige versie niet meer start (de back-up vooraf gebruikt dan een eenmalige container). [beheer]' },
+        { text: 'Een artikel met een gekozen soort krijgt alleen nog een code die met merk en soort begint; een afwijkende code wordt geweigerd met een duidelijke melding.', for: ['voorraad'] },
+        { text: 'Artikelen uit een Excel-import komen als concept binnen en zijn dus niet meteen zichtbaar in de webshop.', for: ['voorraad'] },
+        { text: 'Bewaking waarschuwt als de vertrouwde proxy op de server niet is ingesteld.', for: ['beheer'] },
+        { text: 'Servertaak 022: een update rolt ook uit als de huidige versie niet meer start (de back-up vooraf gebruikt dan een eenmalige container).', for: ['beheer'] },
       ],
     },
     {
@@ -36,8 +36,8 @@
       date: '2026-11-30',
       title: 'Grote imports in porties, back-ups alleen door hoofdbeheerder, extra indexen',
       items: [
-        { text: 'Een grote Excel-import van artikelen of een leveranciersprijslijst verwerkt de regels in porties, zodat de webshop, de orderpick-app en betalingen tijdens de import gewoon blijven werken. [voorraad]' },
-        { text: 'De bewaartermijn van de back-ups kan alleen nog een hoofdbeheerder wijzigen, en een bewaartermijn van 0 (back-ups uit) geeft nu een waarschuwing in Bewaking. [beheer]' },
+        { text: 'Een grote Excel-import van artikelen of een leveranciersprijslijst verwerkt de regels in porties, zodat de webshop, de orderpick-app en betalingen tijdens de import gewoon blijven werken.', for: ['voorraad'] },
+        { text: 'De bewaartermijn van de back-ups kan alleen nog een hoofdbeheerder wijzigen, en een bewaartermijn van 0 (back-ups uit) geeft nu een waarschuwing in Bewaking.', for: ['beheer'] },
       ],
     },
     {
@@ -45,9 +45,9 @@
       date: '2026-11-30',
       title: 'Artikelscherm, terugzetten van artikelen en openbare tekeningen',
       items: [
-        { text: 'Een voorraadmutatie of inkoopprijs op het artikelscherm kan niet meer dubbel geboekt worden door twee keer te klikken, en wat je in het bewerkformulier typt blijft staan als je daarna een mutatie boekt. [voorraad]' },
-        { text: 'Een artikel dat uit een back-up wordt teruggezet krijgt zijn oude nummers en PDF\'s weer terug. [voorraad]' },
-        { text: 'Een openbaar ingediende tekening waar al mee gewerkt is (bewerkt, of er is een offerte verstuurd) wordt niet meer na 60 dagen opgeruimd. [beheer]' },
+        { text: 'Een voorraadmutatie of inkoopprijs op het artikelscherm kan niet meer dubbel geboekt worden door twee keer te klikken, en wat je in het bewerkformulier typt blijft staan als je daarna een mutatie boekt.', for: ['voorraad'] },
+        { text: 'Een artikel dat uit een back-up wordt teruggezet krijgt zijn oude nummers en PDF\'s weer terug.', for: ['voorraad'] },
+        { text: 'Een openbaar ingediende tekening waar al mee gewerkt is (bewerkt, of er is een offerte verstuurd) wordt niet meer na 60 dagen opgeruimd.', for: ['beheer'] },
       ],
     },
     {
@@ -55,7 +55,7 @@
       date: '2026-11-30',
       title: 'Afspraakmail in de documenttaal van de klant',
       items: [
-        { text: 'De afspraakmail aan een klant met documenttaal Engels krijgt nu een Engelse knoptekst, en een Engels standaardonderwerp als het onderwerp leeg is (via de API). De voorgestelde tekst in het verstuurvenster blijft voorlopig Nederlands en kun je zelf aanpassen. [werkorders]' },
+        { text: 'De afspraakmail aan een klant met documenttaal Engels krijgt nu een Engelse knoptekst, en een Engels standaardonderwerp als het onderwerp leeg is (via de API). De voorgestelde tekst in het verstuurvenster blijft voorlopig Nederlands en kun je zelf aanpassen.', for: ['werkorders'] },
       ],
     },
     {
@@ -63,7 +63,7 @@
       date: '2026-11-30',
       title: 'Alles selecteren pakt alleen wat in beeld is',
       items: [
-        { text: 'Het vinkje bovenaan een lijst kiest nu alleen de regels die op de huidige pagina staan, zodat archiveren, AI-teksten schrijven of pakbonnen afdrukken niet per ongeluk ook verborgen regels op andere pagina\'s raken. [voorraad]' },
+        { text: 'Het vinkje bovenaan een lijst kiest nu alleen de regels die op de huidige pagina staan, zodat archiveren, AI-teksten schrijven of pakbonnen afdrukken niet per ongeluk ook verborgen regels op andere pagina\'s raken.', for: ['voorraad'] },
       ],
     },
     {
@@ -71,7 +71,7 @@
       date: '2026-11-30',
       title: 'Inloggen bij een andere organisatie in dezelfde browser',
       items: [
-        { text: 'Wie al is ingelogd bij de ene organisatie kan in dezelfde browser weer inloggen bij een andere, en een klantlink (offerte of afspraak) werkt gewoon, ook als er nog een sessie van een andere organisatie openstaat. [beheer]' },
+        { text: 'Wie al is ingelogd bij de ene organisatie kan in dezelfde browser weer inloggen bij een andere, en een klantlink (offerte of afspraak) werkt gewoon, ook als er nog een sessie van een andere organisatie openstaat.', for: ['beheer'] },
       ],
     },
     {
@@ -79,7 +79,7 @@
       date: '2026-11-30',
       title: 'Aangenomen opdracht reserveert direct voorraad',
       items: [
-        { text: 'Neemt een organisatie een uitbestede opdracht aan, of bevestigt de uitbesteder een aanvraag, dan is het materiaal van die werkorder meteen gereserveerd in de voorraad van de ontvanger. [beheer]' },
+        { text: 'Neemt een organisatie een uitbestede opdracht aan, of bevestigt de uitbesteder een aanvraag, dan is het materiaal van die werkorder meteen gereserveerd in de voorraad van de ontvanger.', for: ['beheer'] },
       ],
     },
     {
@@ -87,7 +87,7 @@
       date: '2026-11-30',
       title: 'Offline tellen houdt het echte telmoment',
       items: [
-        { text: 'Een telling die zonder verbinding is ingevoerd, bewaart nu het moment waarop er geteld is, niet het moment van synchroniseren. Pickers en ontvangsten tussen tellen en synchroniseren zetten de correctie bij het afsluiten daardoor niet meer scheef. [voorraad]' },
+        { text: 'Een telling die zonder verbinding is ingevoerd, bewaart nu het moment waarop er geteld is, niet het moment van synchroniseren. Pickers en ontvangsten tussen tellen en synchroniseren zetten de correctie bij het afsluiten daardoor niet meer scheef.', for: ['voorraad'] },
       ],
     },
     {
@@ -95,7 +95,7 @@
       date: '2026-11-30',
       title: 'Retour van een vrije offerteregel voorkomen',
       items: [
-        { text: 'Bij een retour worden alleen nog echte artikelen aangeboden. Arbeid of vrije tekst uit een offertebestelling kan niet meer als retour worden ingediend, zodat afronden met terugboeken niet meer vastloopt. [webshop]' },
+        { text: 'Bij een retour worden alleen nog echte artikelen aangeboden. Arbeid of vrije tekst uit een offertebestelling kan niet meer als retour worden ingediend, zodat afronden met terugboeken niet meer vastloopt.', for: ['webshop'] },
       ],
     },
     {
@@ -103,7 +103,7 @@
       date: '2026-11-30',
       title: 'Akkoord zet altijd werkorder en aanbetaling klaar',
       items: [
-        { text: 'Een offerte die meteen als akkoord wordt aangemaakt krijgt nu ook de werkorder en de aanbetalingsfactuur. Als het klaarzetten van de werkorder mislukt, wordt de aanbetalingsfactuur toch gemaakt. [offertes]' },
+        { text: 'Een offerte die meteen als akkoord wordt aangemaakt krijgt nu ook de werkorder en de aanbetalingsfactuur. Als het klaarzetten van de werkorder mislukt, wordt de aanbetalingsfactuur toch gemaakt.', for: ['offertes'] },
       ],
     },
     {
@@ -111,7 +111,7 @@
       date: '2026-11-30',
       title: 'Pakbon niet per ongeluk dubbel inboeken',
       items: [
-        { text: 'Bij direct inboeken van een pakbon of factuur waarschuwt de app nu als hetzelfde documentnummer van dezelfde leverancier al is ingeboekt, en een herhaalde klik boekt nooit dubbel. [voorraad]' },
+        { text: 'Bij direct inboeken van een pakbon of factuur waarschuwt de app nu als hetzelfde documentnummer van dezelfde leverancier al is ingeboekt, en een herhaalde klik boekt nooit dubbel.', for: ['voorraad'] },
       ],
     },
     {
@@ -119,7 +119,7 @@
       date: '2026-11-30',
       title: 'Bedrijf krijgt bericht bij afspraakreactie in het portaal',
       items: [
-        { text: 'Bevestigt een klant een afspraak, of vraagt hij een ander moment, via het klantportaal? Dan krijgt het bedrijf nu ook een bericht, net als bij de afsprakenlink. [werkorders]' },
+        { text: 'Bevestigt een klant een afspraak, of vraagt hij een ander moment, via het klantportaal? Dan krijgt het bedrijf nu ook een bericht, net als bij de afsprakenlink.', for: ['werkorders'] },
       ],
     },
     {
@@ -127,7 +127,7 @@
       date: '2026-11-30',
       title: 'Verbruikte optie komt op de factuur',
       items: [
-        { text: 'Een optionele offerteregel die de klant niet koos maar die wel is verbruikt, komt nu als meerwerk op de factuur. [facturen]' },
+        { text: 'Een optionele offerteregel die de klant niet koos maar die wel is verbruikt, komt nu als meerwerk op de factuur.', for: ['facturen'] },
       ],
     },
     {
@@ -135,7 +135,7 @@
       date: '2026-11-30',
       title: 'Klantimport herkent gearchiveerde klanten',
       items: [
-        { text: 'De klantimport ziet nu ook gearchiveerde klanten. Een regel voor zo\'n klant maakt geen dubbele klant meer en geeft een duidelijke melding: haal de klant eerst uit het archief. [klanten]' },
+        { text: 'De klantimport ziet nu ook gearchiveerde klanten. Een regel voor zo\'n klant maakt geen dubbele klant meer en geeft een duidelijke melding: haal de klant eerst uit het archief.', for: ['klanten'] },
       ],
     },
     {
@@ -241,7 +241,7 @@
       date: '2026-11-30',
       title: 'Een tweede factuur uit dezelfde werkorder trekt de aanbetaling niet nog een keer af',
       items: [
-        { text: 'Maak je een tweede factuur uit dezelfde werkorder, dan wordt de aanbetaling niet opnieuw afgetrokken en staat er een waarschuwing. [facturen]' },
+        { text: 'Maak je een tweede factuur uit dezelfde werkorder, dan wordt de aanbetaling niet opnieuw afgetrokken en staat er een waarschuwing.', for: ['facturen'] },
       ],
     },
     {
@@ -249,7 +249,7 @@
       date: '2026-11-30',
       title: 'De offline wachtrij toont een leesbare foutmelding',
       items: [
-        { text: 'Een offline verstuurde wijziging die de server weigert, toont een melding in gewone taal in plaats van "HTTP 500". [offline]' },
+        { text: 'Een offline verstuurde wijziging die de server weigert, toont een melding in gewone taal in plaats van "HTTP 500".', for: ['offline'] },
       ],
     },
     {
@@ -257,7 +257,7 @@
       date: '2026-11-30',
       title: 'Update wacht niet onnodig op een migratie die al is mislukt',
       items: [
-        { text: 'Mislukt een databasemigratie tijdens een update, dan draait de update meteen terug in plaats van tot 30 minuten te wachten. [updates]' },
+        { text: 'Mislukt een databasemigratie tijdens een update, dan draait de update meteen terug in plaats van tot 30 minuten te wachten.', for: ['updates'] },
       ],
     },
     {
@@ -265,7 +265,7 @@
       date: '2026-11-30',
       title: 'Lijsten met paginering van de server krijgen geen tweede paginabalk meer',
       items: [
-        { text: 'In het auditlog, de historie, Klanten, de webshopbestellingen, de AI-verzoeken, het logboek en de telregels staat nu alles wat is geladen in beeld, zonder een extra paginabalk eroverheen. [beheer]' },
+        { text: 'In het auditlog, de historie, Klanten, de webshopbestellingen, de AI-verzoeken, het logboek en de telregels staat nu alles wat is geladen in beeld, zonder een extra paginabalk eroverheen.', for: ['beheer'] },
       ],
     },
     {
@@ -273,7 +273,7 @@
       date: '2026-11-30',
       title: 'Past bij-taak met opnieuw opzoeken begint na een herstart niet van voren af aan',
       items: [
-        { text: 'Een Past bij-ronde met "opnieuw opzoeken" gaat na een herstart verder met wat nog niet is opgezocht, in plaats van alles nog eens te betalen. [voorraad]' },
+        { text: 'Een Past bij-ronde met "opnieuw opzoeken" gaat na een herstart verder met wat nog niet is opgezocht, in plaats van alles nog eens te betalen.', for: ['voorraad'] },
       ],
     },
     {
@@ -281,7 +281,7 @@
       date: '2026-11-29',
       title: 'Zware databasemigraties mislukken niet meer door de tijdsgrens',
       items: [
-        { text: 'Een update met een zware databasemigratie wordt niet meer teruggedraaid omdat die langer dan 30 seconden duurt. [updates]' },
+        { text: 'Een update met een zware databasemigratie wordt niet meer teruggedraaid omdat die langer dan 30 seconden duurt.', for: ['updates'] },
       ],
     },
     {
@@ -297,7 +297,7 @@
       date: '2026-11-29',
       title: 'Webshop bepaalt de artikellijst staat standaard uit',
       items: [
-        { text: 'De webshopkoppeling archiveert of herstelt geen artikelen meer tenzij je "Webshop bepaalt de artikellijst" zelf aanzet; artikelen die je in de Hub maakt blijven altijd staan. [voorraad]' },
+        { text: 'De webshopkoppeling archiveert of herstelt geen artikelen meer tenzij je "Webshop bepaalt de artikellijst" zelf aanzet; artikelen die je in de Hub maakt blijven altijd staan.', for: ['voorraad'] },
       ],
     },
     {
@@ -305,7 +305,7 @@
       date: '2026-11-29',
       title: 'Visma boekt een eindfactuur met korting en aanbetaling op het juiste bedrag',
       items: [
-        { text: 'Een eindfactuur met korting en afgetrokken aanbetaling komt nu met hetzelfde bedrag in Visma als op de factuur die de klant kreeg. [facturen]' },
+        { text: 'Een eindfactuur met korting en afgetrokken aanbetaling komt nu met hetzelfde bedrag in Visma als op de factuur die de klant kreeg.', for: ['facturen'] },
       ],
     },
     {
@@ -313,7 +313,7 @@
       date: '2026-11-29',
       title: 'Artikel uit het archief herstelt de reservering van open werkorders',
       items: [
-        { text: 'Een artikel dat je uit het archief haalt, wordt weer gereserveerd voor open werkorders die het nodig hebben. [voorraad]' },
+        { text: 'Een artikel dat je uit het archief haalt, wordt weer gereserveerd voor open werkorders die het nodig hebben.', for: ['voorraad'] },
       ],
     },
     {
@@ -321,8 +321,8 @@
       date: '2026-11-29',
       title: 'Offerte met werkorder blijft staan, aanbetaling telt als omzet',
       items: [
-        { text: 'Een offerte waar een werkorder of aanbetalingsfactuur aan hangt is niet meer te verwijderen; zo blijft de eindfactuur kloppen en ziet de klant zijn werkorder. [offertes]' },
-        { text: 'De nacalculatie telt de aanbetalingsfactuur mee zodra de eindfactuur er is, zodat de marge bij een werkorder met aanbetaling niet te laag uitvalt. [nacalculatie]' },
+        { text: 'Een offerte waar een werkorder of aanbetalingsfactuur aan hangt is niet meer te verwijderen; zo blijft de eindfactuur kloppen en ziet de klant zijn werkorder.', for: ['offertes'] },
+        { text: 'De nacalculatie telt de aanbetalingsfactuur mee zodra de eindfactuur er is, zodat de marge bij een werkorder met aanbetaling niet te laag uitvalt.', for: ['nacalculatie'] },
       ],
     },
     {
@@ -330,7 +330,7 @@
       date: '2026-11-29',
       title: 'Prullenbak voor verwijderde werkorders',
       items: [
-        { text: 'Een verwijderde werkorder staat in de Prullenbak (knop op het werkorderoverzicht, voor planner en beheerder) en is daar terug te zetten, met zijn voorraadreservering. [planning]' },
+        { text: 'Een verwijderde werkorder staat in de Prullenbak (knop op het werkorderoverzicht, voor planner en beheerder) en is daar terug te zetten, met zijn voorraadreservering.', for: ['planning'] },
       ],
     },
     {
@@ -338,7 +338,7 @@
       date: '2026-11-29',
       title: 'PostgreSQL-dump vóór elke update en dump-leeftijd bewaken',
       items: [
-        { text: 'Vóór elke update maakt de server nu ook een verse database-dump, zodat terugzetten na een mislukte update met één commando kan. De hersteltest meldt voortaan een te oude dagelijkse back-up. [beheer]' },
+        { text: 'Vóór elke update maakt de server nu ook een verse database-dump, zodat terugzetten na een mislukte update met één commando kan. De hersteltest meldt voortaan een te oude dagelijkse back-up.', for: ['beheer'] },
       ],
     },
     {
@@ -346,7 +346,7 @@
       date: '2026-11-29',
       title: 'Akkoord door een medewerker ligt vast',
       items: [
-        { text: 'Zet een medewerker een offerte op Akkoord, dan wordt dat ook als digitaal akkoord vastgelegd (met naam, tijdstip en een kenmerk van de inhoud). De offerte ligt daarna vast; wijzigen kan in een kopie. [offertes]' },
+        { text: 'Zet een medewerker een offerte op Akkoord, dan wordt dat ook als digitaal akkoord vastgelegd (met naam, tijdstip en een kenmerk van de inhoud). De offerte ligt daarna vast; wijzigen kan in een kopie.', for: ['offertes'] },
       ],
     },
     {
@@ -354,10 +354,10 @@
       date: '2026-11-29',
       title: 'Eén route per offerte: werkorder of bestelling, niet beide',
       items: [
-        { text: 'Een offerte met een werkorder of aanbetalingsfactuur kun je niet meer omzetten naar een bestelling; zo reserveert en factureert niets dubbel. [offertes]' },
-        { text: 'Ook met de hand maak je geen werkorder of aanbetalingsfactuur meer van een offerte die al naar een bestelling is omgezet. [offertes]' },
-        { text: 'Terug van Akkoord naar een andere status kan niet meer zolang er een werkorder of aanbetalingsfactuur aan de offerte hangt. [offertes]' },
-        { text: 'Akkoord kiezen in de offerte vraagt eerst een bevestiging, want er gaat direct een werkorder en bij een aanbetaling een factuur uit. [offertes]' },
+        { text: 'Een offerte met een werkorder of aanbetalingsfactuur kun je niet meer omzetten naar een bestelling; zo reserveert en factureert niets dubbel.', for: ['offertes'] },
+        { text: 'Ook met de hand maak je geen werkorder of aanbetalingsfactuur meer van een offerte die al naar een bestelling is omgezet.', for: ['offertes'] },
+        { text: 'Terug van Akkoord naar een andere status kan niet meer zolang er een werkorder of aanbetalingsfactuur aan de offerte hangt.', for: ['offertes'] },
+        { text: 'Akkoord kiezen in de offerte vraagt eerst een bevestiging, want er gaat direct een werkorder en bij een aanbetaling een factuur uit.', for: ['offertes'] },
       ],
     },
     {
@@ -365,7 +365,7 @@
       date: '2026-11-29',
       title: 'Werkorder met uren, materiaal of factuur verwijderen vraagt bevestiging',
       items: [
-        { text: 'Een werkorder met uren, materiaal, factuur of de status Gereed verwijder je alleen nog als planner of beheerder, door het werkordernummer te typen. [planning]' },
+        { text: 'Een werkorder met uren, materiaal, factuur of de status Gereed verwijder je alleen nog als planner of beheerder, door het werkordernummer te typen.', for: ['planning'] },
       ],
     },
     {
@@ -381,7 +381,7 @@
       date: '2026-11-29',
       title: 'Plannerplan weigert onveilige id\'s en kleuren',
       items: [
-        { text: 'Een ingediende of opgeslagen tekening met vreemde tekens in id\'s of zonekleuren wordt geweigerd. [plannen]' },
+        { text: 'Een ingediende of opgeslagen tekening met vreemde tekens in id\'s of zonekleuren wordt geweigerd.', for: ['plannen'] },
       ],
     },
     {
@@ -389,8 +389,8 @@
       date: '2026-11-29',
       title: 'Omzetten met bevestiging en deelcredit laat het restant openstaan',
       items: [
-        { text: 'Bestaande artikelen omzetten vraagt nu eerst om bevestiging en vinkt niets meer vanzelf aan. [voorraad]' },
-        { text: 'Een gedeeltelijke creditfactuur laat de rest van de factuur gewoon openstaan; klanten betalen online het restbedrag. [facturen]' },
+        { text: 'Bestaande artikelen omzetten vraagt nu eerst om bevestiging en vinkt niets meer vanzelf aan.', for: ['voorraad'] },
+        { text: 'Een gedeeltelijke creditfactuur laat de rest van de factuur gewoon openstaan; klanten betalen online het restbedrag.', for: ['facturen'] },
       ],
     },
     {
@@ -475,7 +475,7 @@
       date: '2026-11-27',
       title: 'Specificaties uit de PDF van de leverancier lezen',
       items: [
-        { text: 'In het artikelformulier staat bij de PDF\'s een knop Specificaties uit PDF lezen: de AI leest de PDF en zet de technische kenmerken (materiaal, druk, afmetingen) bij de specificaties van het artikel. Eigen specificaties blijven staan. [voorraad]' },
+        { text: 'In het artikelformulier staat bij de PDF\'s een knop Specificaties uit PDF lezen: de AI leest de PDF en zet de technische kenmerken (materiaal, druk, afmetingen) bij de specificaties van het artikel. Eigen specificaties blijven staan.', for: ['voorraad'] },
       ],
     },
     {
@@ -483,7 +483,7 @@
       date: '2026-11-27',
       title: 'PDF\'s van de leverancier beheren in het artikelformulier',
       items: [
-        { text: 'In het artikelformulier staat nu een blok PDF\'s van de leverancier: PDF toevoegen, kiezen of hij als download op de productpagina staat, en weghalen. [voorraad]' },
+        { text: 'In het artikelformulier staat nu een blok PDF\'s van de leverancier: PDF toevoegen, kiezen of hij als download op de productpagina staat, en weghalen.', for: ['voorraad'] },
       ],
     },
     {
@@ -1402,7 +1402,7 @@
       date: '2026-11-20',
       title: 'Webshopsync schrijft in bulk en alleen bij verschillen',
       items: [
-        { text: 'De synchronisatie met de oude webshop is veel lichter voor de database: een ronde zonder wijzigingen doet nog maar een handvol queries in plaats van duizenden. [beheer]' },
+        { text: 'De synchronisatie met de oude webshop is veel lichter voor de database: een ronde zonder wijzigingen doet nog maar een handvol queries in plaats van duizenden.', for: ['beheer'] },
       ],
     },
     {
