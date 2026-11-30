@@ -73,3 +73,18 @@ test('Permissions-Policy: camera alleen voor de eigen site, de rest uit', async 
     server.close();
   }
 });
+
+test('de bewaartermijn van de back-ups wijzigt alleen een hoofdbeheerder (BV-07)', async () => {
+  const { server, base } = await start();
+  try {
+    const bea = await login(base, 'bea');
+    for (const patch of [{ backupKeepDays: 0 }, { backupKeepDays: 3 }, { reset: ['backupKeepDays'] }]) {
+      const refused = await bea.put('/app/api/admin/settings', patch);
+      assert.strictEqual(refused.status, 403, JSON.stringify(patch));
+    }
+    const baas = await login(base, 'baas');
+    assert.strictEqual((await baas.put('/app/api/admin/settings', { backupKeepDays: 30 })).status, 200);
+  } finally {
+    server.close();
+  }
+});

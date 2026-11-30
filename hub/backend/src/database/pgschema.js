@@ -2027,6 +2027,15 @@ const PG_MIGRATIONS = [
   END
   $deferrable$;
   `,
+  // 107: audit 1.47.8 DB-05 en DB-07: stock_reservations kreeg geen primaire sleutel meer (alleen twee gedeeltelijke unieke indexen); elke rij krijgt een eigen id.
+  // Daarnaast indexen met tenant_id vooraan op verwijzingen die bij verwijderen en terugzoeken worden gebruikt (invoices.quote_id, stock_items.main_group_id, item_together.other_id).
+  `
+  ALTER TABLE stock_reservations ADD COLUMN id UUID NOT NULL DEFAULT gen_random_uuid();
+  ALTER TABLE stock_reservations ADD CONSTRAINT stock_reservations_pkey PRIMARY KEY (id);
+  CREATE INDEX invoices_quote ON invoices (tenant_id, quote_id);
+  CREATE INDEX stock_items_main_group ON stock_items (tenant_id, main_group_id);
+  CREATE INDEX item_together_other ON item_together (tenant_id, other_id);
+  `,
 ];
 
 module.exports = { PG_BASE, PG_BASE_VERSION, PG_MIGRATIONS, UUID_COLUMNS, RENAMED_COLUMNS, RENAMED_COLUMNS_VERSION, legacyUuid };

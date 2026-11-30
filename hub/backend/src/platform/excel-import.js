@@ -161,4 +161,13 @@ function readTable(body, fields, { maxRows = MAX_ROWS } = {}) {
   return { rows, unknown: mapped.unknown, columns: mapped.columns };
 }
 
-module.exports = { MAX_ROWS, normalizeHeader, cellText, parseNumber, parseYesNo, cleanTable, mapColumns, tableRows, countStatuses, readTable };
+/** Hoeveel regels een import achter elkaar verwerkt voordat de server even andere verzoeken mag afhandelen. */
+const BATCH_SIZE = 25;
+
+/**
+ * Geeft de eventloop even vrij, zodat een lange import andere verzoeken (shop, orderpick, webhooks) niet vasthoudt.
+ * @returns {Promise<void>} Klaar zodra de wachtende verzoeken aan de beurt zijn geweest.
+ */
+const yieldToEventLoop = () => new Promise((resolve) => { setImmediate(resolve); });
+
+module.exports = { MAX_ROWS, normalizeHeader, cellText, parseNumber, parseYesNo, cleanTable, mapColumns, tableRows, countStatuses, readTable, BATCH_SIZE, yieldToEventLoop };

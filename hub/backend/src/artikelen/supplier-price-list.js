@@ -4,7 +4,7 @@
 // zonder leverancier) wordt het ook de inkoopprijs van het artikel, waarna de verkoopprijs via de prijsfactor vanzelf volgt.
 // Een backup-leverancier verandert nooit de prijs van het artikel. Artikelen die niet in het assortiment staan worden overgeslagen.
 const { normalizeCode } = require('./stock-helpers');
-const { cellText, parseNumber, readTable, countStatuses } = require('../platform/excel-import');
+const { cellText, parseNumber, readTable, countStatuses, BATCH_SIZE, yieldToEventLoop } = require('../platform/excel-import');
 const { createRateLimiter } = require('../beveiliging/rate-limit');
 const { clientKey } = require('../beveiliging/auth');
 
@@ -144,15 +144,19 @@ class LineError extends Error {}
  * inkoopprijs samen of niet); een mislukte regel komt in `failed` en de rest gaat door. De bestaande koppelingen komen
  * uit de controle (`entriesByItem`), dus er is geen query per regel om ze op te halen.
  * @param {{ stock: object, suppliers: object, tenantId: string, supplier: object, user: object, results: object[], entriesByItem: Map<string, object[]> }} options De opslagen, omgeving, leverancier, gebruiker, de uitkomst van planPriceList en de koppelingen per artikel.
- * @returns {{ created: number, updated: number, itemPrices: number, failed: { line: number, message: string }[] }} De aantallen.
+ * @returns {Promise<{ created: number, updated: number, itemPrices: number, failed: { line: number, message: string }[] }>} De aantallen.
  */
-function applyPriceList({ stock, suppliers, tenantId, supplier, user, results, entriesByItem }) {
+async function applyPriceList({ stock, suppliers, tenantId, supplier, user, results, entriesByItem }) {
   let created = 0;
   let updated = 0;
   let itemPrices = 0;
   const failed = [];
+  let handled = 0;
   for (const result of results) {
     if (!['nieuw', 'wijzigt'].includes(result.status)) continue;
+    // Even ruimte voor andere verzoeken tussen de porties (TE-06).
+    if (handled > 0 && handled % BATCH_SIZE === 0) await yieldToEventLoop();
+    handled += 1;
     const { item, link, followsPrice, price, orderQty, leadDays, sku } = result.plan;
     const entries = (entriesByItem.get(item.id) || []).map((entry) => ({ ...entry }));
     const entry = entries.find((candidate) => candidate.supplierId === supplier.id);
@@ -208,7 +212,7 @@ function registerPriceListRoutes(app, ctx) {
     res.json({ max: MAX_LINES, fields: FIELDS.map(({ key, label, required, example, hint }) => ({ key, label, required: Boolean(required), example, hint })) });
   });
 
-  app.post('/api/stock/price-lists/:supplierId', requireJson, requireStock, perUser, (req, res, next) => {
+  app.post('/api/stock/price-lists/:supplierId', requireJson, requireStock, perUser, async (req, res, next) => {
     try {
       const body = req.body || {};
       const tenantId = req.tenantId || req.user.tenant_id;
@@ -219,7 +223,7 @@ function registerPriceListRoutes(app, ctx) {
       if (plan.error) return res.status(400).json({ error: 'invalid_import', message: plan.error });
       if (body.apply !== true) return res.json(previewOf(plan));
       if (plan.counts.fout && body.skipErrors !== true) return res.status(409).json({ error: 'has_errors', message: 'De prijslijst bevat regels met fouten. Herstel ze, of verwerk alleen de goede regels.', ...previewOf(plan) });
-      const done = applyPriceList({ stock, suppliers, tenantId, supplier, user: req.user, results: plan.results, entriesByItem: plan.entriesByItem });
+      const done = await applyPriceList({ stock, suppliers, tenantId, supplier, user: req.user, results: plan.results, entriesByItem: plan.entriesByItem });
       audit(req, 'leverancier_prijslijst_ingelezen', { leverancier: supplier.name, nieuw: done.created, gewijzigd: done.updated, artikelprijzen: done.itemPrices, onbekend: plan.counts.onbekend, overgeslagen: plan.counts.fout, mislukt: done.failed.length });
       return res.json({ ...done, skipped: plan.counts.fout + plan.counts.onbekend, unchanged: plan.counts.ongewijzigd });
     } catch (error) {

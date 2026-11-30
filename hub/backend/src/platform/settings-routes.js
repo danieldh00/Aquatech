@@ -43,6 +43,10 @@ function registerSettingsRoutes(app, { tenant, auth, audit, requireJson, setting
     if (entryField && !req.user?.platform_admin && auth.session(req)?.via !== 'code') {
       return res.status(403).json({ error: 'forbidden', field: entryField, message: 'De toegangscode en de gastentoegang wijzigt alleen een hoofdbeheerder.' });
     }
+    // De bewaartermijn van de back-ups bepaalt of er na een incident nog iets terug te zetten is: alleen een hoofdbeheerder (BV-07).
+    if ([...Object.keys(patch), ...resets].includes('backupKeepDays') && !req.user?.platform_admin && auth.session(req)?.via !== 'code') {
+      return res.status(403).json({ error: 'forbidden', field: 'backupKeepDays', message: 'De bewaartermijn van de back-ups wijzigt alleen een hoofdbeheerder.' });
+    }
     const platformField = [...Object.keys(patch), ...resets].find((key) => FIELDS[key]?.platform || FIELDS[key]?.internal);
     if (platformField) {
       return res.status(400).json({ error: 'invalid_setting', field: platformField,
