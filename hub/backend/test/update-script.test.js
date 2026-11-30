@@ -193,7 +193,7 @@ test('update.sh: een mislukte proefrun van de migraties stopt de uitrol vóór d
   assert.strictEqual(run.state, 'mislukt');
   assert.match(run.message, /niet uitgerold.*kolom bestaat al/);
   assert.strictEqual(fs.readFileSync(path.join(setup.appDir, '.failed-version'), 'utf8').trim(), '1.14.2');
-  assert.match(fs.readFileSync(path.join(setup.state, 'dry-run.log'), 'utf8'), /ghcr\.io\/danieldh00\/aquatech:1\.14\.2/);
+  assert.ok(fs.readFileSync(path.join(setup.state, 'dry-run.log'), 'utf8').includes('ghcr.io/danieldh00/aquatech:1.14.2'));
   // De volgende automatische ronde slaat de versie over.
   assert.strictEqual(setup.run({ FAKE_LATEST: '1.14.2' }).tag, '1.14.1');
 });

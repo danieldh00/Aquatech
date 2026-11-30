@@ -66,7 +66,7 @@ test('proefrun migraties: slaagt op een kopie en ruimt de wegwerpdatabase op', {
   assert.strictEqual(out.status, 0, out.output);
   assert.match(out.output, /Migraties geslaagd .*schemaversie 105/);
   assert.match(out.calls, /network create --internal/);
-  assert.match(out.calls, new RegExp(`--entrypoint node ${IMAGE.replace(/[.]/g, '\\.')}`));
+  assert.ok(out.calls.includes(`--entrypoint node ${IMAGE}`), out.calls);
   assert.match(out.calls, /--network aquatech-migrate-net-\d+/);
   assert.match(out.calls, /rm -f -v aquatech-migrate-db-/);
   assert.match(out.calls, /network rm aquatech-migrate-net-/);
