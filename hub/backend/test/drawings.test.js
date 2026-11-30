@@ -352,7 +352,7 @@ test('te grote tekening geweigerd; onbehandelde tekeningen na de termijn opgerui
     assert.ok(store.pendingDrawingChars(main.id) > 0);
     assert.strictEqual(store.purgeStaleDrawings(main.id, RETENTION_DAYS), 0, 'een verse aanvraag blijft staan');
     const old = new Date(Date.now() - (RETENTION_DAYS + 1) * 86400000).toISOString();
-    db.prepare('UPDATE plans SET review_requested_at = ? WHERE tenant_id = ?').run(old, main.id);
+    db.prepare('UPDATE plans SET review_requested_at = ?, updated_at = ? WHERE tenant_id = ?').run(old, old, main.id);
     const guestId = db.prepare("SELECT id FROM users WHERE tenant_id = ? AND kind = 'gast'").get(main.id).id;
     const now = new Date().toISOString();
     db.prepare("INSERT INTO quotes (id, tenant_id, owner_id, number, status, customer, data, created_at, updated_at) VALUES (?, ?, ?, 'LEAD-1', 'concept', 'Piet', '{}', ?, ?)").run(crypto.randomUUID(), main.id, guestId, now, now);
@@ -362,6 +362,28 @@ test('te grote tekening geweigerd; onbehandelde tekeningen na de termijn opgerui
     const guest = db.prepare("SELECT email, phone, display_name FROM users WHERE tenant_id = ? AND kind = 'gast'").get(main.id);
     assert.deepStrictEqual({ ...guest }, { email: '', phone: '', display_name: 'Gewiste aanvrager' });
     assert.strictEqual(store.pendingDrawingChars(main.id), 0);
+  } finally {
+    server.close();
+  }
+});
+
+test('een tekening waar al mee gewerkt is wordt niet opgeruimd (FU-23)', async () => {
+  const { db, store, main, server, base } = await setup();
+  try {
+    const anon = createClient(base);
+    assert.strictEqual((await anon.post('/app/api/public/drawing', submission())).status, 201);
+    const old = new Date(Date.now() - (RETENTION_DAYS + 1) * 86400000).toISOString();
+    db.prepare('UPDATE plans SET review_requested_at = ?, updated_at = ? WHERE tenant_id = ?').run(old, old, main.id);
+    const guestId = db.prepare("SELECT id FROM users WHERE tenant_id = ? AND kind = 'gast'").get(main.id).id;
+    const now = new Date().toISOString();
+    // Een medewerker heeft het plan bewerkt.
+    db.prepare('UPDATE plans SET updated_at = ? WHERE tenant_id = ?').run(now, main.id);
+    assert.strictEqual(store.purgeStaleDrawings(main.id, RETENTION_DAYS), 0, 'gewijzigd plan blijft staan');
+    // Ongewijzigd, maar de offerte van de aanvrager is verstuurd.
+    db.prepare('UPDATE plans SET updated_at = ? WHERE tenant_id = ?').run(old, main.id);
+    db.prepare("INSERT INTO quotes (id, tenant_id, owner_id, number, status, customer, data, created_at, updated_at) VALUES (?, ?, ?, 'LEAD-2', 'verzonden', 'Piet', '{}', ?, ?)").run(crypto.randomUUID(), main.id, guestId, now, now);
+    assert.strictEqual(store.purgeStaleDrawings(main.id, RETENTION_DAYS), 0, 'met een verstuurde offerte blijft het plan staan');
+    assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM plans WHERE tenant_id = ?').get(main.id).n, 1);
   } finally {
     server.close();
   }

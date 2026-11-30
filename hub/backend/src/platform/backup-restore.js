@@ -66,7 +66,7 @@ const ENTITIES = {
     // De voorraadstand en alles wat de webshopsynchronisatie bijhoudt worden nooit teruggezet: de stand komt uit boekingen.
     neverColumns: ['on_hand', 'shop_product_id', 'shop_dirty', 'shop_price_seen', 'shop_stock_seen', 'shop_synced_at', 'shop_error', 'image_id'],
     neverOnInsert: ['on_hand', 'shop_product_id', 'shop_dirty', 'shop_price_seen', 'shop_stock_seen', 'shop_synced_at', 'shop_error', 'image_id'],
-    children: [{ table: 'item_packagings', column: 'item_id' }, { table: 'item_suppliers', column: 'item_id' }],
+    children: [{ table: 'item_packagings', column: 'item_id' }, { table: 'item_suppliers', column: 'item_id' }, { table: 'item_aliases', column: 'item_id' }, { table: 'item_documents', column: 'item_id' }],
   },
   supplier: {
     label: 'Leverancier', table: 'suppliers', numberColumn: 'name', searchColumns: ['name', 'email'], jsonColumns: [],
