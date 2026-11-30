@@ -453,7 +453,7 @@ ${vatNote}${deliveryBlock(order)}
 ${dropshipBlock(order, thanks)}${payBlock}<p>Status: <strong>${escapeHtml(order.statusLabel)}</strong></p>
 ${invoiceBlock}${history}
 ${returnsHtml}
-${guest ? guestNote() : ''}${accountCreated ? '<p class="form-info" role="status">Je account is aangemaakt en deze bestelling staat erin. We hebben je een mail gestuurd om je e-mailadres te bevestigen.</p>' : ''}${accountOffer ? accountOfferBlock(order, accountOffer) : ''}
+${guest ? guestNote() : ''}${accountCreated ? '<p class="form-info" role="status">Je account is aangemaakt en deze bestelling staat erin. Bevestig je e-mailadres via de mail die we je stuurden; daarna kun je inloggen.</p>' : ''}${accountOffer ? accountOfferBlock(order, accountOffer) : ''}
 <div class="cart-actions"><a class="button" href="${DETAIL_ROOT}">Verder winkelen</a>${guest ? '' : ` <a class="button secondary" href="${DETAIL_ROOT}bestellingen/">Al mijn bestellingen</a>`}${order.lines.length ? `<form class="inline" method="post" action="opnieuw/"><button class="button secondary" type="submit">Opnieuw bestellen</button></form>` : ''}</div></section>`;
   return layout({ root: DETAIL_ROOT, title: `Bestelling ${order.number} – Aquatechshop.nl`, description: 'Je bestelling bij Aquatechshop.nl.', body, groups, events: thanks && !waiting ? Analytics.purchaseEvents({ number: order.number, total: order.totals.total, tax: order.totals.byRate.reduce((sum, row) => sum + row.vat, 0), shipping: order.shipping ? order.shipping.price : 0, payment: order.payment, guest: Boolean(order.guest), items: analyticsItems(order.lines, business) }) : [], script: order.dropshipping && order.status === 'nieuw' && !order.packingSlip ? 'pakbon.js' : '', refresh: autoPay && waiting && !payError ? 'betalen/' : '' });
 }

@@ -1221,6 +1221,11 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
         audit(req, 'inloggen_geweigerd', { username, reden: 'tenant_uitgeschakeld' }, user.id, user.tenant_id);
         return res.status(403).json({ error: 'tenant_disabled', message: 'Deze organisatie is uitgeschakeld. Neem contact op met de beheerder van het platform.' });
       }
+      // Een webshopklant logt pas in na het bevestigen van zijn e-mailadres (aanvalsanalyse AV-02; shopAccounts staat hieronder).
+      if (shopAccounts.needsVerification(user)) {
+        const refused = shopAccounts.refuseUnverified(req, user, 'app');
+        return res.status(refused.status).json({ error: refused.code, message: refused.error });
+      }
       impersonation.stop(req, res, 'opnieuw_ingelogd');
       auth.setCookie(req, res, user.id);
       clearEnvironment(req, res);
@@ -3228,7 +3233,9 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   // zolang de instelling `storefront` van de hoofdtenant uit staat.
   // Inloggen en registreren in de shop gebruiken dezelfde accounts (rol klant).
   const accountTokens = createAccountTokens(database);
-  const shopAccounts = createShopAccounts({ store, auth, tenant, audit, clearEnvironment, impersonation, loginGuard, twoFactor, tokens: accountTokens, mailerFor, settingsFor: (id) => settingsFor(id), mailBody });
+  const shopAccounts = createShopAccounts({ store, auth, tenant, audit, clearEnvironment, impersonation, loginGuard, twoFactor, tokens: accountTokens, mailerFor, settingsFor: (id) => settingsFor(id), mailBody,
+    // Noodschakelaar SHOP_EMAIL_VERIFICATION=0: registreren en inloggen zonder bevestigd e-mailadres (zoals vóór AV-02).
+    verificationRequired: env.SHOP_EMAIL_VERIFICATION !== '0' && process.env.SHOP_EMAIL_VERIFICATION !== '0' });
   storefrontRouter = createStorefront({
     addressLookup, addressGuard, db: database, tenantId: tenant.id, settingsFor: (id) => settingsFor(id), accounts: shopAccounts, content: shopContentStore, data: storefrontData, itemImages: itemImageStore, itemDocuments: itemDocumentStore,
     orders: webOrders, orderMail: webOrderMail, orderInvoices: webOrderInvoices, orderSlips, returns: webReturns, guestOrders, stockAlerts, searchMisses, funnel, quoteRequests, payments: webPayments,

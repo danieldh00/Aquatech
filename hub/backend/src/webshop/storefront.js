@@ -19,7 +19,7 @@ const { createStorefrontData } = require('./storefront-data');
 const { homePage, aboutPage, contentPage, renderWith, groupPage, categoryPage, searchPage, productPage, notFoundPage } = require('./storefront-pages');
 const { DEFAULT_SITE } = require('./shop-content');
 const { wantsBusiness } = require('./business-profile');
-const { loginPage, registerPage, accountPage, plannerPage, forgotPage, resetPage, verifyPage } = require('./storefront-account-pages');
+const { loginPage, registerPage, accountPage, plannerPage, forgotPage, resetPage, verifyPage, checkMailPage } = require('./storefront-account-pages');
 const { shippingHint, cartPage, checkoutPage, checkoutLoginPage, orderPage, ordersPage, guestNoAccessPage, guestLinkInvalidPage } = require('./storefront-order-pages');
 const { rememberGrant } = require('./guest-orders');
 const { wholesalePage, orderableProducts } = require('./storefront-wholesale-pages');
@@ -564,6 +564,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         if (out.error) return sendWithGroups(req, res, out.status, (groups) => registerPage({ error: out.error, displayName: String(req.body?.displayName ?? '').slice(0, 80), email: String(req.body?.email ?? '').slice(0, 200), next,
           business: wantsBusiness(req.body?.business), companyName: String(req.body?.companyName ?? '').slice(0, 120), kvkNumber: String(req.body?.kvkNumber ?? '').slice(0, 20), vatNumber: String(req.body?.vatNumber ?? '').slice(0, 40) }, groups));
         track(req, 'signup');
+        if (out.pendingVerification) return sendWithGroups(req, res, 200, (groups) => checkMailPage({ email: out.user.email }, groups));
         res.redirect(303, destination(next, '../account/'));
       } catch (error) { next(error); }
     });
@@ -584,6 +585,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         const out = human.ok ? await accounts.register(req, res, { ...(req.body || {}), password2: undefined }) : { error: human.message, status: human.status };
         if (out.skipped) return res.redirect(303, '../');
         if (out.error) return sendWithGroups(req, res, out.status, (groups) => plannerPage({ error: out.error, displayName: String(req.body?.displayName ?? '').slice(0, 80), email: String(req.body?.email ?? '').slice(0, 200) }, groups));
+        if (out.pendingVerification) return sendWithGroups(req, res, 200, (groups) => checkMailPage({ email: out.user.email }, groups));
         res.redirect(303, '../app/beregening/');
       } catch (error) { next(error); }
     });

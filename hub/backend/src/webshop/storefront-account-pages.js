@@ -172,7 +172,7 @@ ${field({ name: 'password2', label: 'Nieuw wachtwoord herhalen', type: 'password
  */
 function verifyPage({ error = '', done = false } = {}, groups = []) {
   const form = done
-    ? `<p role="status">Bedankt, je e-mailadres is bevestigd.</p><p><a class="button" href="${ROOT}account/">Naar mijn account</a></p>`
+    ? `<p role="status">Bedankt, je e-mailadres is bevestigd. Je kunt nu inloggen.</p><p><a class="button" href="${ROOT}inloggen/">Inloggen</a></p>`
     : `${error ? `<p class="form-error" role="alert">${escapeHtml(error)}</p>` : ''}
 <form method="post" action="./" class="account-form" data-token-form data-auto-submit>
 <input type="hidden" name="token" value="">
@@ -180,6 +180,18 @@ function verifyPage({ error = '', done = false } = {}, groups = []) {
 <button class="button" type="submit">E-mailadres bevestigen</button>
 </form>`;
   return formPage({ title: 'E-mailadres bevestigen', heading: 'E-mailadres bevestigen', form, groups, aside: `<a href="${ROOT}account/">Naar mijn account</a>`, script: error ? '' : 'account-link.js' });
+}
+
+/**
+ * Na het registreren: het account bestaat, maar inloggen kan pas na het bevestigen van het e-mailadres (aanvalsanalyse AV-02).
+ * @param {{ email?: string }} [state] email: het adres waar de bevestigingslink heen is gestuurd.
+ * @param {object[]} groups Alle hoofdcategorieën.
+ * @returns {string} De HTML-pagina.
+ */
+function checkMailPage({ email = '' } = {}, groups = []) {
+  const form = `<p role="status">Je account is aangemaakt. We hebben een bevestigingslink gestuurd naar <strong>${escapeHtml(email)}</strong>.</p>
+<p>Open de link in die e-mail; daarna kun je inloggen. Geen mail ontvangen? Kijk ook in je map met ongewenste e-mail, of log in: dan sturen we een nieuwe link.</p>`;
+  return formPage({ title: 'Bevestig je e-mailadres', heading: 'Bevestig je e-mailadres', form, groups, aside: `<a href="${ROOT}inloggen/">Inloggen</a>` });
 }
 
 /**
@@ -228,4 +240,4 @@ ${captchaFields('planner_signup')}
     aside: `Al een account? <a href="${ROOT}inloggen/?volgende=planner">Log in</a>.` });
 }
 
-module.exports = { loginPage, registerPage, accountPage, plannerPage, forgotPage, resetPage, verifyPage };
+module.exports = { loginPage, registerPage, accountPage, plannerPage, forgotPage, resetPage, verifyPage, checkMailPage };
