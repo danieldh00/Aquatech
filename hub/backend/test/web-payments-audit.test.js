@@ -114,6 +114,20 @@ test('BV-16: de betaalpagina verlengt de voorraadreservering hoogstens twee keer
   const pay = await createClient(world.base, { jar: customer.client.jar, followRedirects: false }).get(`/bestelling/${id}/betalen/`);
   assert.strictEqual(pay.status, 303);
   assert.strictEqual(reservedFor(world, id), 0, 'na de grens wordt de voorraad niet opnieuw vastgelegd');
+  // Een lopende reservering wordt via de betaalpagina verlengd, maar niet verder dan 90 minuten na het plaatsen.
+  const fresh = await placeOnline(world, customer);
+  /**
+   * Het moment tot wanneer de voorraad van de bestelling vastligt.
+   * @returns {Promise<string>} Het moment (ISO).
+   */
+  const holdOf = async () => (await adminOrder(world, fresh.id)).stockHoldUntil;
+  const before = Date.parse(await holdOf());
+  await createClient(world.base, { jar: customer.client.jar, followRedirects: false }).get(`/bestelling/${fresh.id}/betalen/`);
+  assert.ok(Date.parse(await holdOf()) >= before, 'binnen de grens wordt hij niet korter');
+  world.db.prepare("UPDATE web_orders SET created_at = ? WHERE id = ?").run(new Date(Date.now() - 2 * 3600 * 1000).toISOString(), fresh.id);
+  const capped = Date.parse(await holdOf());
+  await createClient(world.base, { jar: customer.client.jar, followRedirects: false }).get(`/bestelling/${fresh.id}/betalen/`);
+  assert.strictEqual(Date.parse(await holdOf()), capped, 'na 90 minuten wordt een lopende reservering niet meer verlengd');
 });
 
 test('B-13: is de vrijgegeven voorraad intussen verkocht, dan kan betalen niet meer', async () => {
