@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.52.9
+
+- Migratie 109: `work_order_offers.responded_by_id` bewaart het account van de aanvrager; bevestigen (`approve`) zoekt de eigenaar eerst op dat id, daarna op naam en anders de oudste beheerder (audit 1.47.8, FU-34 deel 2).
+- `restoreAll` (hersteltest Drive en noodherstel) logt een waarschuwing als de back-up een oudere schemaversie heeft en er gegevensmigraties zijn die voor de teruggezette rijen niet worden uitgevoerd (`dataMigrationsBetween`); het draaiboek in `deploy/apps01/README.md` zegt wat dan te doen (TE-07, eerste stap; volledig meemigreren blijft een open punt).
+
 ## 1.52.8
 
 - `create` en `update` van artikelen controleren met `codeFitsGroups` dat de code begint met MERK.SOORT (of SOORT zonder merk) van de gekozen soort, gevolgd door niets, een punt of een streepje; anders 409 op `code` (audit 1.47.8, FU-21).

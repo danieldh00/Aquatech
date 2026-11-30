@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.52.9',
+      date: '2026-11-30',
+      title: 'Terugzetten waarschuwt voor niet nagespeelde migraties, uitbesteden kiest de aanvrager',
+      items: [
+        { text: 'Bij het uitbesteden van een open aanbod krijgt de aanvrager zelf de werkorder, ook als er in zijn organisatie meer accounts met dezelfde naam zijn.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.52.8',
       date: '2026-11-30',
       title: 'Artikelcodes en concept afgedwongen, updates ook zonder draaiende app',
