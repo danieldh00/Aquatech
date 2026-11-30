@@ -61,6 +61,7 @@ jobs:
           SMOKE_USERNAME: ${{ secrets.SMOKE_USERNAME }}
           SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
           SMOKE_ORG: ${{ secrets.SMOKE_ORG }}
+          SMOKE_TOTP_SECRET: ${{ secrets.SMOKE_TOTP_SECRET }}
         run: npx playwright test
 
       - name: Melden bij een fout

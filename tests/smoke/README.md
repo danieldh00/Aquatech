@@ -9,9 +9,10 @@ Secrets (Settings > Secrets and variables > Actions), alle optioneel; zonder geb
 
 | Secret | Inhoud |
 |---|---|
-| `SMOKE_USERNAME` | Testaccount met recht `beheer`, zonder tweestapsverificatie en zonder verplichte wachtwoordwijziging |
+| `SMOKE_USERNAME` | Testaccount met recht `beheer`, zonder verplichte wachtwoordwijziging (tweestapsverificatie is voor beheerders verplicht, zie `SMOKE_TOTP_SECRET`) |
 | `SMOKE_PASSWORD` | Wachtwoord van dat account |
 | `SMOKE_ORG` | Organisatiecode (alleen bij multitenancy) |
+| `SMOKE_TOTP_SECRET` | Het tweestapsgeheim van dat account (de tekst onder de QR-code in Mijn profiel bij het aanzetten); de test berekent er de code mee |
 
 Optionele repository-variabele `SMOKE_BASE_URL` (standaard `https://aquatech.den-hollander.com`).
 Handmatig starten: Actions > Rooktests > Run workflow (optioneel zonder te wachten op een versie).
