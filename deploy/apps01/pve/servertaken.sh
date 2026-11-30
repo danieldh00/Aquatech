@@ -398,6 +398,7 @@ HOST_TASK_IDS=(
   017-dump-voor-update-en-leeftijd-bewaken
   018-update-wacht-op-migratie
   019-geheimen-en-handtekening-afschermen
+  020-hersteltest-tweestaps
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Functienaam van een taak (streepjes worden underscores).
@@ -544,6 +545,12 @@ hosttask_019_geheimen_en_handtekening_afschermen() {
   chmod 600 "$tmp"
   mv -f "$tmp" "$env_file"
   echo "IMAGE_SIGNATURE=required gezet; $env_file is alleen nog leesbaar voor root (0600)."
+}
+# Taak 020: de hersteltestscripts vernieuwen (de wegwerp-app zet de verplichte tweestapsverificatie uit, zelfde inrichting als taak 002)
+# en compose.yml vernieuwen (taak 001), zodat de noodschakelaar ADMIN_TOTP_REQUIRED uit .env de app bereikt.
+hosttask_020_hersteltest_tweestaps() {
+  hosttask_002_hersteltest_back_up_inrichten || return 1
+  hosttask_001_app_update_opnieuw_inrichten
 }
 # Taak 002: de wekelijkse hersteltest van de back-up inrichten (restore-test.sh + timer + path-unit). Veilig herhaalbaar.
 hosttask_002_hersteltest_back_up_inrichten() {

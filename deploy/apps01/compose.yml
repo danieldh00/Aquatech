@@ -21,6 +21,8 @@ services:
       - DATA_DIR=/data
       - TZ=${TZ:-Europe/Amsterdam}
       - AQUATECH_MASTER_KEY_FILE=/run/secrets/master-key
+      # Noodschakelaar: 0 zet de verplichte tweestapsverificatie voor beheerders uit (alleen tijdelijk, via .env).
+      - ADMIN_TOTP_REQUIRED=${ADMIN_TOTP_REQUIRED:-}
       # Database (PostgreSQL, bijvoorbeeld Supabase of een eigen container), zie DOCS.md > Database: PostgreSQL.
       # PostgreSQL is de enige database: zonder deze regel start de app niet.
       - DATABASE_URL_FILE=/run/secrets/database-url

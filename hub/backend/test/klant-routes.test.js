@@ -76,3 +76,45 @@ test('klant komt alleen bij de routes die daarvoor bedoeld zijn (AV-02)', async 
     server.close();
   }
 });
+
+test('klant krijgt via een route met id niets van een andere klant of van het bedrijf (AV-02, IDOR)', async () => {
+  const db = openDb();
+  const store = createStore(db);
+  const tenantId = store.ensureTenant().id;
+  for (const [username, role] of [['baas', 'beheerder'], ['klaas', 'klant'], ['piet', 'klant']]) {
+    await store.createAccount(tenantId, { username, displayName: username, role, password: PASSWORD });
+  }
+  const app = createApp({ env: { AUTO_WORK_ORDER: '0' }, secret: SECRET, db });
+  const routes = routesOf(app._router.stack).filter(([, routePath]) => routePath.startsWith('/api/') && routePath.includes(':')
+    && !routePath.startsWith('/api/public/') && !SKIP.test(routePath));
+  const { server, base } = await listen(app);
+  try {
+    const login = createLogin(base, { password: PASSWORD, extraBody: { mustChangePassword: false } });
+    const baas = await login('baas');
+    const piet = await login('piet');
+    const klaas = await login('klaas');
+    const pietId = (await piet.get('/app/api/me')).body.user.id;
+    // Gegevens van anderen: een offerte en werkorder voor Piet, een plan van Piet en een plan van het bedrijf.
+    const data = { title: 'Aanleg', customer: { name: 'Piet' }, lines: [{ section: 'materiaal', description: 'Sproeier', qty: 1, unit: 'st', price: 20, vat: 21 }] };
+    const quote = (await baas.post('/app/api/quotes', { data, customerId: pietId })).body;
+    await baas.put(`/app/api/quotes/${quote.id}`, { status: 'akkoord' });
+    const workOrder = (await baas.post('/app/api/workorders', { quoteId: quote.id })).body;
+    const pietPlan = (await piet.post('/app/api/plans', { data: { meta: { name: 'Tuin Piet' }, areas: [] } })).body;
+    const companyPlan = (await baas.post('/app/api/plans', { data: { meta: { name: 'Intern' }, areas: [] } })).body;
+    const foreignIds = [quote.id, workOrder.id, pietPlan.id, companyPlan.id];
+    assert.ok(foreignIds.every(Boolean), 'de testgegevens zijn aangemaakt');
+    const leaks = [];
+    for (const [method, routePath] of routes) {
+      for (const foreignId of foreignIds) {
+        const url = `/app${routePath.replace(/:[A-Za-z]+/g, foreignId)}`;
+        const response = method === 'GET' ? await klaas.get(url) : method === 'DELETE' ? await klaas.del(url, {}) : await klaas[method.toLowerCase()](url, {});
+        // Een 400 bij schrijven is een invoerfout vóór de eigendomscontrole en geeft niets prijs; lezen moet echt geweigerd worden.
+        const refused = BLOCKED.has(response.status) || (method !== 'GET' && response.status === 400);
+        if (!refused) leaks.push(`${method} ${routePath} (${response.status})`);
+      }
+    }
+    assert.deepStrictEqual([...new Set(leaks)], [], `klant komt bij gegevens van een ander: ${[...new Set(leaks)].join(', ')}`);
+  } finally {
+    server.close();
+  }
+});

@@ -55,7 +55,7 @@ async function buildWorld() {
   const store = createStore(db);
   const main = store.ensureTenant().id;
   await store.createAccount(main, { username: 'baas', displayName: 'Baas', role: 'beheerder', password: PASSWORD, mustChangePassword: false }, { platformAdmin: true });
-  const app = createApp({ env: { MULTITENANCY: '1' }, secret: 'l'.repeat(64), db, loginDelayMs: 0, mailerFor: () => ({ configured: () => true, send: async () => {} }) });
+  const app = createApp({ env: { MULTITENANCY: '1', ADMIN_TOTP_REQUIRED: '0' }, secret: 'l'.repeat(64), db, loginDelayMs: 0, mailerFor: () => ({ configured: () => true, send: async () => {} }) });
   const { server, base } = await listen(app);
   const admin = createClient(base);
   await admin.login('baas', PASSWORD);

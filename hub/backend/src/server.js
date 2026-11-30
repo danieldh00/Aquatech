@@ -992,6 +992,36 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
     sendAuthPage(res, PASSWORD_PAGE, session.user.tenant_id);
   });
 
+  // Tweestapsverificatie verplicht voor beheerders en hoofdbeheerders (aanvalsanalyse 1.50.4, AV-01): zonder 2FA
+  // stuurt elke pagina door naar Mijn profiel en weigert de API alles behalve wat die pagina nodig heeft om 2FA aan te
+  // zetten. Noodschakelaar: omgeving ADMIN_TOTP_REQUIRED=0 (ook de wegwerp-app van de hersteltest gebruikt die).
+  const adminTotpRequired = env.ADMIN_TOTP_REQUIRED !== '0' && process.env.ADMIN_TOTP_REQUIRED !== '0';
+  /**
+   * Moet dit account eerst tweestapsverificatie aanzetten? Geldt voor eigen accounts met de rol beheerder of hoofdbeheerder.
+   * @param {object|null} user Rij uit users (met totp_enabled_at).
+   * @returns {boolean} true als 2FA verplicht is en nog uit staat.
+   */
+  const needsTotpSetup = (user) => adminTotpRequired && Boolean(user) && user.kind === 'account' && !user.totp_enabled_at
+    && (user.role === 'beheerder' || Number(user.platform_admin) === 1);
+  const TOTP_OPEN = /^\/api\/(me|health|config|auth\/[a-z]+|account\/(password|profile|totp(\/[a-z]+)?))$/i;
+  app.use((req, res, next) => {
+    const api = isApiPath(req.path);
+    const page = !/\.[a-z0-9]+$/i.test(req.path) || req.path.endsWith('.html');
+    if (!api && (!page || (req.method !== 'GET' && req.method !== 'HEAD'))) return next();
+    const session = auth.session(req);
+    const user = session?.via === 'user' ? session.user : null;
+    if (!needsTotpSetup(user)) return next();
+    if (api) {
+      if (TOTP_OPEN.test(req.path)) return next();
+      return res.status(403).json({ error: 'totp_setup_required', message: 'Zet eerst tweestapsverificatie aan in Mijn profiel.' });
+    }
+    const segments = req.path.split('/').filter(Boolean);
+    if (segments[0] === 'profiel') return next();
+    const up = '../'.repeat(req.path.endsWith('/') ? segments.length : Math.max(segments.length - 1, 0));
+    res.setHeader('Cache-Control', 'no-store');
+    return res.redirect(302, `${up}profiel/?tweestaps=verplicht`);
+  });
+
   // Inloggen: begrensd per bezoekersadres (`clientKey`, het echte adres achter de tunnel). Alleen mislukte
   // pogingen tellen mee: een geslaagde login en de eerste stap van twee stappen (antwoord `totp_required`)
   // krijgen hun telling terug, zodat collega's achter één aansluiting elkaar niet buitensluiten.
@@ -2525,6 +2555,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   function userForGrant(grant) {
     const account = store.getUser(grant.userId);
     if (!account || account.disabled || account.kind !== 'account' || account.must_change_password || !account.password_hash) return null;
+    if (needsTotpSetup(account)) return null;
     if (!auth.safeEqual(grant.fingerprint, fingerprintOf(account.password_hash))) return null;
     if (!organizationActive(account.tenant_id)) return null;
     const environment = store.getTenant(grant.tenantId);
