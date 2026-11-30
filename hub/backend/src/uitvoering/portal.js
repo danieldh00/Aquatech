@@ -254,6 +254,7 @@ function registerPortalRoutes(app, ctx) {
       return res.status(out.error === 'not_found' ? 404 : out.error === 'invalid' ? 400 : 409).json({ error: out.error, message: message });
     }
     audit(req, answer === 'bevestigd' ? 'afspraak_bevestigd' : 'afspraak_ander_moment', { workOrderId: row.id, via: 'portaal' });
+    if (ctx.notifyAppointmentResponse) ctx.notifyAppointmentResponse(tenantOf(req), out.row);
     res.json(customerWorkOrder(workorders.get(tenantOf(req), row.id), { detail: true }));
   });
 }

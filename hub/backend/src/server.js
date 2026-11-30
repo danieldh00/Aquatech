@@ -2494,7 +2494,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   });
 
   // ---------- Werkorders (module Werkorders, zie workorders.js) ----------
-  registerWorkOrderRoutes(app, {
+  const workOrderRoutes = registerWorkOrderRoutes(app, {
     workorders: workOrderStore, requireRight, requireAdmin, requireJson, audit, addressGuard,
     settingsOf: (req) => settingsFor(req.tenantId || tenant.id), settingsForTenant: (id) => settingsFor(id),
     remoteIp, mailerFor, tenantActive, scopeToTenant, publicLimiter,
@@ -2889,7 +2889,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
     res.status(200).end();
   });
   registerPortalRoutes(app, {
-    portal: portalStore, store, quotes: quoteStore, workorders: workOrderStore, photos: photoStore, requests: serviceRequestStore,
+    portal: portalStore, store, quotes: quoteStore, workorders: workOrderStore, photos: photoStore, requests: serviceRequestStore, notifyAppointmentResponse: workOrderRoutes.notifyResponse,
     invoicePayments, invoiceSender, payLimiter: createRateLimiter({ windowMs: 60 * 60 * 1000, max: 40, keyFn: (req) => `factuur-betalen:${req.user ? req.user.id : clientKey(req)}` }),
     requireRight, requireJson, audit, remoteIp, settingsOf: (req) => settingsFor(req.tenantId || tenant.id),
   });
