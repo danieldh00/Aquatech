@@ -1465,7 +1465,7 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
    * @returns {string[]} De id's van de bestellingen.
    */
   function withPendingRefunds(tenantId, since, limit = 50) {
-    return prepare(`SELECT id FROM web_orders WHERE tenant_id = ? AND updated_at > ? AND (data->'pay'->'refunds' @> '[{"status":"aangevraagd"}]'::jsonb OR data->'pay'->'duplicates' @> '[{"refund":{"status":"aangevraagd"}}]'::jsonb) ORDER BY created_at, id LIMIT ?`)
+    return prepare(`SELECT id FROM web_orders WHERE tenant_id = ? AND updated_at > ? AND (data->'pay'->'refunds' @> '[{"status":"aangevraagd"}]'::jsonb OR data->'pay'->'refunds' @> '[{"status":"queued"}]'::jsonb OR data->'pay'->'refunds' @> '[{"status":"pending"}]'::jsonb OR data->'pay'->'refunds' @> '[{"status":"processing"}]'::jsonb OR data->'pay'->'duplicates' @> '[{"refund":{"status":"aangevraagd"}}]'::jsonb) ORDER BY created_at, id LIMIT ?`)
       .all(tenantId, String(since), Math.max(1, Math.floor(limit))).map((row) => row.id);
   }
 

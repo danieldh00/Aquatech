@@ -121,6 +121,9 @@ function createInvoicePayments({ db, invoices, mollie, settingsFor, linkKey = nu
     const state = MOLLIE_STATES[payment.status] || 'open';
     if (state === 'betaald') {
       const paidAt = payment.paidAt || new Date().toISOString();
+      // Een betaling die een medewerker bewust heeft teruggezet (factuur weer openstaand) zet de factuur niet opnieuw op betaald bij een herhaalde webhook of controle (FU-26).
+      const earlier = prepare('SELECT status FROM invoice_payments WHERE tenant_id = ? AND mollie_id = ?').get(tenantId, payment.id);
+      if (earlier && earlier.status === 'teruggezet') return { becamePaid: false, status: 'betaald', reverted: true };
       const turnedPaid = prepare("UPDATE invoice_payments SET status = 'betaald', paid_at = ?, method = ? WHERE tenant_id = ? AND mollie_id = ? AND status <> 'betaald'")
         .run(paidAt, payment.method || '', tenantId, payment.id).changes > 0;
       // Ook als de rij al betaald was: staat de factuur nog open (een eerdere verwerking viel halverwege weg), dan herstelt deze aanroep dat.

@@ -468,3 +468,35 @@ test('bedrading: betaald na annuleren geeft een auditregel en een mail dat het b
   assert.match(mail.text, /automatisch teruggestort/);
   assert.strictEqual(mailsWith(world.sent, /Nieuwe webshopbestelling/).length, 0, 'geen bevestiging aan het bedrijf');
 });
+
+test('TE-15: een terugbetaling die bij Mollie alsnog mislukt telt niet meer mee en maakt terugbetalen opnieuw nodig', async () => {
+  const world = await setup({ mollie: true });
+  const [customer] = world.shoppers;
+  const { id, paymentId } = await placeOnline(world, customer);
+  world.mollie.set(paymentId, 'paid');
+  await webhook(world, id, paymentId);
+  assert.strictEqual((await world.admin.post(`/app/api/admin/web-orders/${id}/status`, { status: 'geannuleerd' })).status, 200);
+  assert.strictEqual((await world.admin.post(`/app/api/admin/web-orders/${id}/refund`, {})).status, 200);
+  assert.strictEqual((await adminOrder(world, id)).pay.refunds.length, 1);
+  world.mollie.payments.get(paymentId).refunds[0].status = 'failed';
+  await world.app.locals.webPaymentsExpire();
+  const pay = (await adminOrder(world, id)).pay;
+  assert.deepStrictEqual(pay.refunds, [], 'de mislukte terugbetaling staat er niet meer als terugbetaald');
+  assert.strictEqual(pay.refundNeeded, true);
+});
+
+test('TE-15: een terugbetaling die bij Mollie van pending naar refunded gaat blijft staan en wordt bijgewerkt', async () => {
+  const world = await setup({ mollie: true });
+  const [customer] = world.shoppers;
+  const { id, paymentId } = await placeOnline(world, customer);
+  world.mollie.set(paymentId, 'paid');
+  await webhook(world, id, paymentId);
+  assert.strictEqual((await world.admin.post(`/app/api/admin/web-orders/${id}/status`, { status: 'geannuleerd' })).status, 200);
+  assert.strictEqual((await world.admin.post(`/app/api/admin/web-orders/${id}/refund`, {})).status, 200);
+  world.mollie.payments.get(paymentId).refunds[0].status = 'refunded';
+  await world.app.locals.webPaymentsExpire();
+  const pay = (await adminOrder(world, id)).pay;
+  assert.strictEqual(pay.refunds.length, 1);
+  assert.strictEqual(pay.refunds[0].status, 'refunded');
+  assert.strictEqual(pay.refundNeeded, false);
+});

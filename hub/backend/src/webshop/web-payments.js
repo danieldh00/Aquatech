@@ -35,6 +35,10 @@ const MAX_REMINDER_SCAN = 500;
 
 /** De stand van een terugbetaling die wel is vastgelegd maar waarvan Mollie de uitkomst nog niet heeft bevestigd. */
 const REFUND_PENDING = 'aangevraagd';
+/** Stand van een terugbetaling bij Mollie die nog niet definitief is: ze kan nog mislukken of worden geannuleerd (TE-15). */
+const REFUND_INFLIGHT = ['queued', 'pending', 'processing'];
+/** Stand van een terugbetaling bij Mollie die niet is uitgevoerd. */
+const REFUND_FAILED = ['failed', 'canceled'];
 /** Na zoveel minuten zonder spoor bij Mollie geldt een aangevraagde terugbetaling als niet aangekomen. */
 const REFUND_LOST_AFTER_MINUTES = 15;
 /** Een stap na de betaling die niet lukte wordt na zoveel minuten opnieuw geprobeerd, hoogstens zoveel keer, tot zoveel dagen na de betaling. */
@@ -56,7 +60,7 @@ const duplicateOpen = (pay) => (Array.isArray(pay.duplicates) ? pay.duplicates :
  * @returns {number} Het resterende bedrag (nooit negatief).
  */
 function refundableOf(pay, total) {
-  const earlier = Array.isArray(pay.refunds) ? pay.refunds : [];
+  const earlier = (Array.isArray(pay.refunds) ? pay.refunds : []).filter((entry) => !REFUND_FAILED.includes(entry.status));
   const done = Math.max(earlier.reduce((sum, entry) => sum + Number(entry.amount || 0), 0), round2(pay.refundedTotal)) + round2(pay.chargedBack);
   return Math.max(0, round2(total - done));
 }
@@ -430,7 +434,7 @@ function createWebPayments({ orders, mollie, settingsFor, log = console }) {
    */
   async function findRefund(apiKey, paymentId, key) {
     const list = await mollie.listRefunds(apiKey, paymentId);
-    return list.find((entry) => entry.key === key && !['failed', 'canceled'].includes(entry.status)) || null;
+    return list.find((entry) => entry.key === key && !REFUND_FAILED.includes(entry.status)) || null;
   }
 
   /**
@@ -456,6 +460,22 @@ function createWebPayments({ orders, mollie, settingsFor, log = console }) {
         return { ...next, refundNeeded: duplicateOpen(next) || current.status === 'geannuleerd' };
       });
       if (found) result.settled += 1; else result.dropped += 1;
+    }
+    // Een terugbetaling die Mollie nog niet definitief heeft uitgevoerd kan alsnog mislukken of worden geannuleerd: dan telt ze niet mee en is terugbetalen opnieuw nodig (TE-15).
+    const inflight = (order.pay.refunds || []).filter((candidate) => candidate.id && REFUND_INFLIGHT.includes(candidate.status));
+    if (inflight.length && order.pay.paidId) {
+      const listed = await mollie.listRefunds(config.apiKey, order.pay.paidId);
+      for (const entry of inflight) {
+        const latest = listed.find((candidate) => candidate.id === entry.id);
+        if (!latest || latest.status === entry.status) continue;
+        orders.changePay(tenantId, order.id, (pay) => {
+          const list = Array.isArray(pay.refunds) ? pay.refunds : [];
+          if (!list.some((candidate) => candidate.id === entry.id && candidate.status === entry.status)) return null;
+          if (REFUND_FAILED.includes(latest.status)) return { ...pay, refunds: list.filter((candidate) => candidate.id !== entry.id), refundNeeded: true };
+          return { ...pay, refunds: list.map((candidate) => (candidate.id === entry.id ? { ...candidate, status: latest.status } : candidate)) };
+        });
+        if (REFUND_FAILED.includes(latest.status)) result.dropped += 1; else result.settled += 1;
+      }
     }
     for (const entry of (order.pay.duplicates || []).filter((candidate) => candidate.refund && candidate.refund.status === REFUND_PENDING && !candidate.refund.id)) {
       const found = await findRefund(config.apiKey, entry.id, `dubbel:${entry.id}`);

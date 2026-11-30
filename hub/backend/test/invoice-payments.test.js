@@ -567,3 +567,16 @@ test('onderdeel Online betalen uit in Beheer > Modules: geen knop, de server wei
   await world.admin.put('/app/api/admin/modules', { flags: { 'factuur-online-betalen': true } });
   assert.strictEqual((await world.shoppers[0].client.get('/app/api/portal')).body.invoices[0].payable, true);
 });
+
+test('een bewust teruggezette online betaling zet de factuur bij een herhaalde webhook niet weer op betaald (FU-26)', async () => {
+  const world = await setup({ mollie: true });
+  const { invoiceId } = await finalInvoiceFor(world, 0);
+  await world.shoppers[0].client.post(`/app/api/portal/invoices/${invoiceId}/pay`, {});
+  const [paymentId] = [...world.mollie.payments.keys()].slice(-1);
+  world.mollie.set(paymentId, 'paid');
+  await webhook(world, invoiceId, paymentId);
+  const confirmed = await world.admin.post(`/app/api/invoices/${invoiceId}/paid`, { paid: false, confirm: true });
+  assert.strictEqual(confirmed.status, 200, JSON.stringify(confirmed.body));
+  await webhook(world, invoiceId, paymentId);
+  assert.strictEqual((await world.admin.get(`/app/api/invoices/${invoiceId}`)).body.status, 'definitief', 'blijft openstaand');
+});
