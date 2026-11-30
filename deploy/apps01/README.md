@@ -84,6 +84,13 @@ bash /tmp/servertaken.sh update          # nu updaten naar :latest (zelfde pad a
 | `migraties` | toont databaseversie en verwachte versie; alleen als de database achterloopt: back-up, `docker compose restart aquatech`, wachten op healthy, versie opnieuw controleren | ja, na bevestiging |
 | `update` | haalt `:latest` op en toont draaiend/beschikbaar; alleen bij een nieuwere versie: `aquatech-update.service` starten (onderhoudsmodus, back-up, wisselen, healthcheck, terugval). Staat automatisch bijwerken uit, dan een aanvraag zoals de app die doet (`update/request/request.json`, alleen voor de versie op `:latest`, nooit een eerder mislukte zonder melding) | ja, na bevestiging |
 
+**Openstaande servertaken** gaan via een vaste starter op de Proxmox-host, `/usr/local/sbin/aquatech-servertaken`
+(bron `pve/aquatech-servertaken.sh`). Het commando in de app installeert die eenmalig vanaf de nieuwste master-commit; daarna
+verandert hij niet meer vanzelf. De starter haalt `servertaken.sh` op de nieuwste master-commit op, controleert alleen de
+syntaxis en voert het bestand uitsluitend via ssh op apps01 uit (`sudo -n bash -s`), nooit op de host zelf. Een kwaadaardige
+commit raakt daardoor hoogstens apps01, niet de hypervisor. De starter bijwerken gaat bewust met de hand: verwijder
+`/usr/local/sbin/aquatech-servertaken` en draai het commando uit de app opnieuw.
+
 Opties: `--yes` (of `YES=1`) slaat de bevestigingsvraag over (voor automatisering); `APPS01_NAME`, `APPS01_CTID`,
 `APPS01_VMID`, `APPS01_SSH`, `APP_DIR` en `LOG_SINCE` (standaard `24h`) als bij `db-local.sh`. Zonder verbinding of
 zonder terminal én zonder `--yes` breekt het af zonder iets te wijzigen. Het script is idempotent: opnieuw draaien bij

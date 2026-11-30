@@ -13,10 +13,14 @@ const path = require('path');
 
 /** Eén vast commando voor de Proxmox-host (als root): haalt de nieuwste lijst van master op en pint hem op de exacte commit; het script gaat naar een eigen tijdelijk bestand (mktemp, geen voorspelbaar pad in /tmp) dat daarna wordt opgeruimd. */
 const HOST_COMMAND = [
-  "REF=$(curl -fsSL -H 'Accept: application/vnd.github.sha' https://api.github.com/repos/danieldh00/Aquatech/commits/master)",
+  // Eerst de vaste starter op de Proxmox-host (aanvalsanalyse 1.50.4, AV-04): die voert de servertaken alleen op apps01 uit,
+  // nooit op de host zelf. Staat hij er nog niet, dan wordt hij één keer geïnstalleerd vanaf de nieuwste master-commit.
+  'if [ -x /usr/local/sbin/aquatech-servertaken ]; then /usr/local/sbin/aquatech-servertaken;',
+  "else REF=$(curl -fsSL -H 'Accept: application/vnd.github.sha' https://api.github.com/repos/danieldh00/Aquatech/commits/master)",
   '&& T=$(mktemp) && trap \'rm -f "$T"\' EXIT',
-  '&& curl -fsSL "https://raw.githubusercontent.com/danieldh00/Aquatech/$REF/deploy/apps01/pve/servertaken.sh" -o "$T"',
-  '&& APPS01_SSH=daniel@apps01 TASKS_REF="$REF" bash "$T" openstaand',
+  '&& curl -fsSL "https://raw.githubusercontent.com/danieldh00/Aquatech/$REF/deploy/apps01/pve/aquatech-servertaken.sh" -o "$T"',
+  '&& bash -n "$T" && install -m 755 -o root -g root "$T" /usr/local/sbin/aquatech-servertaken',
+  '&& TASKS_REF="$REF" /usr/local/sbin/aquatech-servertaken; fi',
 ].join(' ');
 
 /**
@@ -132,6 +136,12 @@ const HOST_TASKS = [
     title: 'Updates laten wachten op een zware migratie',
     description: 'Vernieuwt update.sh (zelfde stappen als taak 001, ca. 1 minuut niet beschikbaar). Een update draait de vorige versie niet meer terug zolang de nieuwe versie nog een zware databasemigratie uitvoert (hoogstens 30 minuten extra).',
     addedAt: '2026-11-29',
+  },
+  {
+    id: '019-geheimen-en-handtekening-afschermen',
+    title: 'Servertaken afschermen, .env alleen voor root en handtekening verplicht',
+    description: 'Het commando hierboven installeert eerst eenmalig een vaste starter op de Proxmox-host (/usr/local/sbin/aquatech-servertaken). Die voert de servertaken voortaan alleen op apps01 uit en nooit meer op de host zelf. Daarna maakt deze taak .env (met het tunneltoken) alleen leesbaar voor root en zet IMAGE_SIGNATURE=required: update.sh rolt dan geen image meer uit zonder geldige handtekening van release.yml. De app herstart niet.',
+    addedAt: '2026-11-30',
   },
 ];
 
