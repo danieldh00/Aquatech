@@ -4,6 +4,7 @@
 // createJobPersistence): na een herstart van de container pakt `resume` hem automatisch weer op, ook als de update-timer elke paar uur herstart.
 
 /** De soorten taak die bewaard worden. */
+// @ts-check
 const KINDS = ['omschrijvingen', 'pastbij'];
 
 /**

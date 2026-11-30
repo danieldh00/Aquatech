@@ -164,6 +164,8 @@ hub/                               de app (AquaTech Hub; de planner is module `f
     src/artikelen/                    artikelen en voorraad
     test/                            node --test (ook tegen PostgreSQL met TEST_DATABASE_URL)
     tools/codestyle.js               controle op de codestijl (npm run codestyle)
+    tools/typecheck.js               typecontrole met // @ts-check en tsc (npm run typecheck)
+    tools/generate-row-types.js      genereert src/database/row-types.js uit het schema (npm run row-types)
     tools/tenant-filter.js           controle dat elke query op tenant_id filtert (npm run tenant-filter)
   frontend/                          alle paden relatief, gewone <script>-tags (werkt ook via file://)
     index.html, dashboard/           startpagina en moduleregister (dashboard/modules.js)

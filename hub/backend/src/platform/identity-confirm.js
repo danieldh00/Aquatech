@@ -1,6 +1,7 @@
 // Herbevestiging van de identiteit voor gevaarlijke beheeracties (terugzetten, back-ups verwijderen, de Drive-koppeling
 // verbreken): eigen wachtwoord en, bij tweestapsverificatie, de code opnieuw, binnen dezelfde bewaking als inloggen
 // (oplopende vertraging en blokkade). Gedeeld door de routes voor terugzetten (backup-restore-routes.js) en de back-uproutes.
+// @ts-check
 const { verifyPassword } = require('./store');
 
 /**

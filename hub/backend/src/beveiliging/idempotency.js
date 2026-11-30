@@ -15,6 +15,7 @@
 // Daarnaast `ifBaseOf(req)`: de kop `X-Aquatech-If-Base` (de updatedAt waarop
 // een offline wijziging was gebaseerd). Een route die dat ondersteunt weigert
 // met 409 `conflict` als het item intussen door een ander is gewijzigd.
+// @ts-check
 const crypto = require('node:crypto');
 
 const KEY = /^[A-Za-z0-9-]{8,100}$/;

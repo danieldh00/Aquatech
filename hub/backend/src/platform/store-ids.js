@@ -1,4 +1,5 @@
 // Kleine hulpfuncties van de gegevenslaag: tijdstip en nieuw id.
+// @ts-check
 const crypto = require('crypto');
 
 /**

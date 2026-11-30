@@ -5,6 +5,7 @@
 // staat (geen verborgen tekst).
 
 /** Grenzen: blokken per pagina, vragen per FAQ-blok, artikelen per artikelblok. */
+// @ts-check
 const MAX_BLOCKS = 40;
 const MAX_FAQ_ITEMS = 40;
 const MAX_PRODUCTS = 12;

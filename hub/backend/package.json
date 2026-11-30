@@ -10,7 +10,9 @@
     "test": "node --import ./test/helpers/fast-scrypt.js --test",
     "codestyle": "node tools/codestyle.js",
     "tenant-filter": "node tools/tenant-filter.js",
-    "recog-bench": "node tools/recog-bench.js"
+    "recog-bench": "node tools/recog-bench.js",
+    "typecheck": "node tools/typecheck.js",
+    "row-types": "node tools/generate-row-types.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",
@@ -23,8 +25,12 @@
     "node": ">=22"
   },
   "devDependencies": {
+    "@types/express": "^4.17.25",
+    "@types/node": "^22.20.7",
+    "@types/pg": "^8.23.1",
     "acorn": "^8.19.0",
     "acorn-walk": "^8.3.5",
-    "esbuild": "^0.25.12"
+    "esbuild": "^0.25.12",
+    "typescript": "~5.9.3"
   }
 }

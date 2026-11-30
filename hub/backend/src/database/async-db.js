@@ -8,6 +8,7 @@
 // dezelfde rijen wacht, zou vastlopen tot de statement_timeout.
 
 /** SQL die een transactie begint of afsluit; die hoort niet in db.async. */
+// @ts-check
 const TRANSACTION_SQL = /^\s*(BEGIN|START\s+TRANSACTION|COMMIT|ROLLBACK|END|SAVEPOINT|RELEASE)\b/i;
 
 /**

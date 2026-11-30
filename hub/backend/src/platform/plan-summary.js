@@ -1,3 +1,4 @@
+// @ts-check
 // Samenvatting van een plan voor de historie en overzichten (vlakken, m2, titel, plan zonder achtergrond).
 
 /**

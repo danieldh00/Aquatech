@@ -1,3 +1,4 @@
+// @ts-check
 // Toegangspoort voor schrijfacties in het klantportaal (gedeeld door portal.js en service-requests.js).
 
 /**

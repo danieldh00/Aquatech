@@ -1,5 +1,6 @@
 // Werkthread voor de controle van een geüploade pakbon (order-slips.js, inspectSlip): leest de PDF met pdf-lib, bouwt hem opnieuw op
 // zonder annotaties, paginaacties en metadata en geeft de schone bytes terug. Draait apart zodat een zware PDF de server niet blokkeert.
+// @ts-check
 const { parentPort, workerData } = require('worker_threads');
 const zlib = require('zlib');
 const { PDFDocument, PDFName } = require('pdf-lib');

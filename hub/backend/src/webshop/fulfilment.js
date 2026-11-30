@@ -1,3 +1,4 @@
+// @ts-check
 // Leverstatus van webshopbestellingen (punt 15, backorders en deelleveringen): per orderregel besteld, geleverd, nu leverbaar
 // en backorder, plus de verwachte leverdatum uit de openstaande inkooporders. De voorraad wordt eerst-besteld-eerst-geleverd
 // (FIFO) over de open bestellingen verdeeld: de oudste bestelling krijgt als eerste wat er fysiek ligt. Alles wordt berekend

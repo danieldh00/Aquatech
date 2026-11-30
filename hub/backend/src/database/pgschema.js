@@ -1,4 +1,5 @@
 /** Teksttype van PostgreSQL met binaire sortering, zodat vergelijken en sorteren overal hetzelfde werkt. */
+// @ts-check
 const TEXT_TYPE = 'TEXT COLLATE "C"';
 /**
  * Foreign key die pas bij COMMIT gecontroleerd kan worden (DEFERRABLE).

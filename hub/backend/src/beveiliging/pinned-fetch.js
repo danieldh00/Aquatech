@@ -6,6 +6,7 @@
 // de Host-kop. Ook leest readLimited een antwoord met een grens op het aantal
 // bytes ná het uitpakken, zodat een klein gecomprimeerd antwoord niet
 // ongemerkt heel groot wordt.
+// @ts-check
 const http = require('http');
 const https = require('https');
 const net = require('net');

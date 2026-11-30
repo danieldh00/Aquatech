@@ -16,6 +16,7 @@
 // testen. Alleen in een testomgeving, alleen accounts met een klantrol van de
 // eigen organisatie, geen wachtwoord of toestemming van de klant nodig. Tijdens
 // de klantweergave heeft de beheerder alleen de rechten van de klant.
+// @ts-check
 const crypto = require('crypto');
 const { parseCookies } = require('./auth');
 const { asSystem } = require('../database/tenant-scope');

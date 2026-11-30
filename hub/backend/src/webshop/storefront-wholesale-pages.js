@@ -5,6 +5,7 @@
 // laatste bestellingen om opnieuw te bestellen. Server-side opgebouwd; het script
 // groothandel.js filtert de lijst en rondt aantallen af, zonder script werkt alles ook.
 
+// @ts-check
 const { layout, escapeHtml, formatPrice } = require('./storefront-pages');
 const Wholesale = require('./wholesale');
 

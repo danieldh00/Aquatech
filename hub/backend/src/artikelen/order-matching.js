@@ -2,6 +2,7 @@
 // (zuivere functies, geen database). Volgorde per regel: artikelnummer van de leverancier,
 // artikelcode, exacte omschrijving en tot slot gelijkenis van de omschrijving (alleen een voorstel).
 
+// @ts-check
 const SUGGESTIONS = 3;
 const MIN_SIMILARITY = 0.5;
 

@@ -1,5 +1,6 @@
 // Vaste mappen van de app op één plek, zodat modules in een submap van src/
 // niet zelf '..'-stappen hoeven te tellen.
+// @ts-check
 const path = require('path');
 
 /** Map met de frontend (hub/frontend): pagina's, modules en de gedeelde UMD-code. */

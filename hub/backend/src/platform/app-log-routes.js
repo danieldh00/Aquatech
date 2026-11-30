@@ -1,6 +1,7 @@
 // Routes voor Beheer > Systeem > Logboek (GET /api/admin/logs; de map /api/admin eist al het recht beheer).
 // Wie wat ziet: een beheerder alleen de regels van de eigen omgeving (req.tenantId); platformregels (stilstand, taken zonder
 // omgeving) en het kiezen van een andere omgeving alleen met canPlatform. Elke query filtert op tenant_id.
+// @ts-check
 const { createRateLimiter } = require('../beveiliging/rate-limit');
 
 const BASE = '/api/admin/logs';

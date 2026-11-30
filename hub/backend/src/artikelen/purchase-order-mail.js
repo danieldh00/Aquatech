@@ -2,6 +2,7 @@
 // van ontvanger, onderwerp en tekst voor het scherm, en het versturen met de inkooporder als PDF in de bijlage. Wat er gebeurde
 // (wanneer, naar wie, of het mislukte) komt op de order zelf (purchaseOrders.markMail). De opmaak van de mail is die van de andere
 // zakelijke mails (Beheer > Mail-opmaak, type inkooporder).
+// @ts-check
 const { validEmail, mailFailure } = require('../platform/mailer');
 const { mailStyleOf, composeFor } = require('../platform/mail-layout');
 const { purchaseOrderPdf, purchaseOrderFileName } = require('./purchase-order-pdf');

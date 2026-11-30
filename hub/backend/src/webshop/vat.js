@@ -5,6 +5,7 @@
 // gecontroleerd, de VIES-controle zit in vies.js.
 
 /** Voorvoegsel van het btw-nummer per landcode (Griekenland gebruikt EL). */
+// @ts-check
 const VAT_PREFIX = { GR: 'EL' };
 /** Formaat van het deel na het landvoorvoegsel, per voorvoegsel. */
 const VAT_PATTERNS = {

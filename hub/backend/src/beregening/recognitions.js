@@ -11,6 +11,7 @@
 //   Een goedgekeurd plan (door een mens gecontroleerd) telt dubbel.
 // - Geen afbeelding in de tabel. Het AI-resultaat bevat alleen vlakken,
 //   elementen, schaal en een toelichting.
+// @ts-check
 const crypto = require('crypto');
 
 const FEATURE_VERSION = 1;

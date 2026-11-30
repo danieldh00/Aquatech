@@ -839,6 +839,14 @@ bewaakt de eerste twee regels voor elk eigen `.js`-bestand (backend `src/`,
   een testclient of serverstart in een testbestand. Alle tests voldoen
   sinds 0.68.4 aan de codestijl.
 
+## Typecontrole (stapsgewijs, besluit Daniël 2026-11-29)
+
+Geen herschrijving: `// @ts-check` + JSDoc in de gewone JavaScript, `tsc --noEmit` als controle (`typescript` en `@types/*` alleen devDependency, geen bouwstap). `tsconfig.json` is bewust niet strikt (`noImplicitAny` uit); `checkJs` staat uit, een bestand doet mee met `// @ts-check` direct onder het kopcommentaar (staat er alleen een JSDoc-blok van de eerste functie boven, dan bovenaan het bestand).
+- **Nieuw backendbestand = meteen `// @ts-check` en zonder typefouten.** `tools/typecheck-baseline.json` somt de bestanden op die nog niet meedoen; die lijst wordt alleen korter. Raak je zo'n bestand flink aan, zet het dan op de pragma, los de fouten op en haal het uit de lijst. `test/typecheck.test.js` (in `npm test`, dus ook in CI zonder aparte workflowstap) bewaakt de pragma, `tsc` en het datamodel; lokaal `npm run typecheck`.
+- **Datamodel**: `src/database/row-types.js` wordt gegenereerd uit het schema (`npm run row-types`, `tools/generate-row-types.js`; nooit met de hand wijzigen, na elke migratie opnieuw draaien). Per tabel een `@typedef` zoals de app de rij leest (BIGINT/NUMERIC = number, tijdstip/jsonb = tekst, boolean = 1/0). Gebruik `@param {Partial<import("../database/row-types").StockItemsRow>} row` (met `&` voor extra kolommen uit een JOIN), zodat een verkeerde kolomnaam een fout geeft.
+- **Uitkomsten die een fout kunnen zijn** typ je als één object met optionele velden (`{ value?: X, error?: string, field?: string }`), niet als vereniging van twee vormen: de code leest `result.error` vóór `result.value`.
+- Volgorde van de uitrol: datamodel en kernopslag (artikelen, bestellingen, werkorders, facturen, offertes) → API-routes → de rest; de lijst in de baseline bepaalt wat nog moet.
+
 ## Harde regels
 
 - **Structuurcheck** (Daniël 2026-11-29): draai `/structuurcheck` bij elke grote mijlpaal (bijv. een release met migraties, een nieuwe module of vóór go-live), en kaart structurele verbeteringen (typecontrole, architectuur, tests, beheer) zelf aan als het project groeit.

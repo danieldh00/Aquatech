@@ -1,5 +1,6 @@
 // Mail versturen via Microsoft Graph (Mail.Send als applicatiemachtiging, client credentials): HTTPS naar vaste
 // Microsoft-adressen, dus geen SMTP-poorten nodig. Het token wordt kort onthouden; het clientgeheim komt nooit in een fout.
+// @ts-check
 const crypto = require('node:crypto');
 
 const LOGIN_HOST = 'login.microsoftonline.com';

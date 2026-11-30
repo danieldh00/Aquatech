@@ -1,6 +1,7 @@
 // Het overzicht in Beheer bij een artikel: welke levermethodes de webshop voor dit artikel toont, bij welke aantallen en met welke
 // indicatieve levertijd (op voorraad en niet op voorraad). Alleen lezen; de regels en de eigen levertijd bewerk je in het artikelformulier.
 
+// @ts-check
 const Shipping = require('./shipping');
 const DeliveryRules = require('./delivery-rules');
 const DeliveryTimes = require('./delivery-times');

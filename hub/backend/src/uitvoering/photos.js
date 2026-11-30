@@ -12,6 +12,7 @@
 // opleverinformatie, het ontwerp, de geplaatste materialen en de foto's. Een
 // klant hoort bij een dossier via zijn account (quotes.customer_id) of, zonder
 // account, via de klantnaam op de werkorder.
+// @ts-check
 const crypto = require('crypto');
 const { jsonDigest } = require('../database/db');
 const Roles = require('../../../frontend/shared/roles.js');

@@ -11,6 +11,7 @@
 // Facturen. Voorraad: met voorraad naar de webshop (shopSource.pushStock)
 // is de verkoop al afgeboekt via de webshopsynchronisatie (shop-sync.js);
 // anders boekt de definitieve factuur de artikelen af.
+// @ts-check
 const path = require('path');
 const { FRONTEND_DIR } = require('../paths');
 const { fetchOrders, SourceError } = require('./woocommerce');

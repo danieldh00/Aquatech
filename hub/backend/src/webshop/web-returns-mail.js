@@ -4,6 +4,7 @@
 // het bericht dat de retour is afgerond. Via de mailserver van de organisatie
 // (mailer.js); een mislukte verzending houdt de retour niet tegen maar blijft
 // zichtbaar bij de retour (data.mail).
+// @ts-check
 const { validEmail, mailFailure, MAIL_SETUP_FAILED } = require('../platform/mailer');
 const { mailStyleOf, composeFor } = require('../platform/mail-layout');
 

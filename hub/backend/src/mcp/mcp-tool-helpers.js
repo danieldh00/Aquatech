@@ -1,5 +1,6 @@
 // Hulpmiddelen van de MCP-tools (mcp-tools.js): grenzen en teksten, antwoordvormen (resultOf/errorOf), zoeken in de artikellijst.
 /** Hoeveel klanten zoek_klant hoogstens teruggeeft. */
+// @ts-check
 const CUSTOMER_RESULTS = 10;
 /** Hoeveel regels een concept-offerte via de AI hoogstens heeft. */
 const MAX_LINES = 100;

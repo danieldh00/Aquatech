@@ -1,4 +1,5 @@
 // Wachtwoorden: scrypt-hashes, controle, wachtwoordbeleid en de vingerafdruk voor sessies.
+// @ts-check
 const crypto = require('crypto');
 
 // Parameters volgens de OWASP-aanbeveling voor scrypt (N=2^17, r=8, p=1:

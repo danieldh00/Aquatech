@@ -1,6 +1,7 @@
 // Een kleine Excel-schrijver (.xlsx) zonder bibliotheek: tabbladen met een kopregel, tekst, getallen en datums.
 // Een .xlsx is een zip met een paar XML-bestanden; de zip maken we hier zelf met zlib (deflate + CRC32).
 // Gebruikt door de AI-koppeling (mcp-tools.js) voor rapporten; de browser gebruikt voor zijn eigen exports ExcelJS.
+// @ts-check
 const zlib = require('zlib');
 
 /** Hoeveel rijen een tabblad hoogstens krijgt (Excel kan er 1.048.576). */

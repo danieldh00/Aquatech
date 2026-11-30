@@ -3,6 +3,7 @@
 // was bewaard (geen adres, cookie of account) en medewerkers, voorbeelden en bots tellen niet mee. De tellers staan eerst in het
 // geheugen en gaan elke minuut in één keer naar de database, zodat een winkelpagina geen databasequery kost. Het zijn aantallen
 // paginaweergaven en acties, geen unieke bezoekers, dus de percentages zijn indicatief.
+// @ts-check
 const { transaction } = require('../database/db');
 
 const TIME_ZONE = 'Europe/Amsterdam';

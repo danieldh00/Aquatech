@@ -1,6 +1,7 @@
 // Gedeelde hulpfuncties en constanten van het artikelenbestand (stock.js): invoer saneren,
 // kenmerken en subartikelen, codes normaliseren en de materiaalbehoefte van een werkorder.
 // Letterlijk uit stock.js verplaatst; geen eigen toestand.
+// @ts-check
 const Wholesale = require('../webshop/wholesale');
 const ItemDetails = require('./item-details');
 const path = require('path');

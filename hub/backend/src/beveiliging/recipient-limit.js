@@ -1,3 +1,4 @@
+// @ts-check
 // Beperkt hoeveel mails per ontvanger (e-mailadres) per tijdvenster via een route mogen gaan, zodat één adres
 // niet met offertemails overspoeld kan worden, ook niet door meerdere medewerkers samen. Telling in het geheugen
 // (één container), per organisatie apart.

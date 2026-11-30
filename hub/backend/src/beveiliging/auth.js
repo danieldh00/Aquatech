@@ -2,6 +2,7 @@
 // de toegangscode, gastcookies, ondertekende cookies en het IP-adres van de
 // bezoeker achter de Cloudflare-tunnel.
 
+// @ts-check
 const crypto = require('crypto');
 const { fingerprintOf } = require('../platform/store');
 

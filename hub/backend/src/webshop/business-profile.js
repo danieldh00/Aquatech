@@ -3,6 +3,7 @@
 // aanvraag vanaf "Mijn account" en het beheer van klanten. Een zakelijk account
 // is de basis voor prijzen excl. btw en later voor de groothandel.
 
+// @ts-check
 const Vat = require('./vat');
 
 /** Maximale lengte van de bedrijfsnaam; gelijk aan de limiet van het afrekenformulier, zodat de naam bij het bestellen niet wordt afgekapt. */

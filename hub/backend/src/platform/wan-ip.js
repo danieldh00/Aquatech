@@ -3,6 +3,7 @@
 // Exchange Online-connector op IP-basis moet precies dit adres vertrouwen.
 // Opzoeken bij een externe dienst, met de uitkomst een uur in het geheugen;
 // WAN_IP in de omgeving gaat voor (vast adres, of als opzoeken niet mag).
+// @ts-check
 const https = require('https');
 const net = require('net');
 const { isPublicAddress } = require('../beveiliging/netguard');

@@ -1,5 +1,6 @@
 // Aanbetalingsfactuur bij een geaccordeerde offerte (V-10): na het akkoord komt er één factuur voor de aanbetaling (definitief, per e-mail met
 // betaallink); de eindfactuur uit de werkorder trekt hem weer af (invoices.js, InvoiceCore.fromWorkOrder). Ook met de hand te maken vanaf de offerte.
+// @ts-check
 const path = require('path');
 const { FRONTEND_DIR } = require('../paths');
 

@@ -20,6 +20,7 @@
 // - Uit de webshop: shop-orders.js maakt van een afgeronde bestelling een
 //   factuur (shop_order_id); de voorraad volgt dan uit de webshopsynchronisatie.
 // Alles per omgeving (req.tenantId); recht 'facturen'.
+// @ts-check
 const { floorOf } = require('../platform/number-floors');
 const { archiveModeOf, archiveClause } = require('../platform/archive-filter');
 const path = require('path');
@@ -79,7 +80,7 @@ function createInvoiceStore(db, { stock = null, debtors = null } = {}) {
 
   /**
    * Zet een factuurrij om naar het formaat van de API (zonder de inhoud).
-   * @param {object} row Rij met LIST_COLS (en eventueel debtor_number).
+   * @param {Partial<import("../database/row-types").InvoicesRow> & { debtor_number?: string|null }} row Rij met LIST_COLS (en eventueel debtor_number).
    * @returns {object} De factuur.
    */
   const toInvoice = (row) => ({
@@ -272,7 +273,7 @@ function createInvoiceStore(db, { stock = null, debtors = null } = {}) {
    * @param {string} id Id van de factuur.
    * @param {object} settings De factuurinstellingen.
    * @param {{ skipStock?: boolean }} [options] Zie finalizeTx.
-   * @returns {object|null} Zie finalizeTx.
+   * @returns {{ invoice?: object, booked?: number, error?: string, status?: number, field?: string }|null} Zie finalizeTx.
    */
   function finalize(tenantId, user, id, settings, options) {
     const out = finalizeTx(tenantId, user, id, settings, options);
@@ -393,7 +394,7 @@ function createInvoiceStore(db, { stock = null, debtors = null } = {}) {
    * @param {string} id Id van de factuur.
    * @param {object} settings De factuurinstellingen.
    * @param {{ skipStock?: boolean }} [options] skipStock: niet afboeken (webshopbestelling waarvan de voorraad al via de webshopsynchronisatie is afgeboekt).
-   * @returns {{ invoice: object, booked: number }|{ error: string, status: number, field?: string }|null} De factuur en het aantal afboekingen, een fout, of null.
+   * @returns {{ invoice?: object, booked?: number, error?: string, status?: number, field?: string }|null} De factuur en het aantal afboekingen, een fout, of null.
    */
   function finalizeTx(tenantId, user, id, settings, { skipStock = false } = {}) {
     return transaction(db, () => {

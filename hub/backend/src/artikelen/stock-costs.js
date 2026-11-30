@@ -18,6 +18,7 @@
 // - De lagen volgen altijd de stand: zit er minder in de lagen dan op voorraad (een
 //   oude stand van voor migratie 45 of een rechtstreeks ingevoerde stand), dan komt
 //   het verschil er als beginstand bij; zit er meer in, dan gaat dat van de oudste af.
+// @ts-check
 const crypto = require('crypto');
 
 /**

@@ -30,10 +30,12 @@ DATABASE_URL=postgres://… DATA_DIR=/tmp/bp PORT=3300 node src/server.js   # ht
 TEST_DATABASE_URL=postgres://… npm test            # node --test tegen PostgreSQL (verplicht; CI: test-postgres)
 npm run codestyle                                  # namen + doc-blokken
 npm run tenant-filter                              # tenant_id-filter in queries
+npm run typecheck                                  # // @ts-check + tsc --noEmit (stapsgewijs; lijst in tools/typecheck-baseline.json)
+npm run row-types                                  # src/database/row-types.js opnieuw genereren na een migratie (TEST_DATABASE_URL)
 kill $(lsof -ti tcp:3300)                          # testserver stoppen (nooit pkill -f)
 cd tests/layout && npm ci && node layout-check.js  # uitlijning van alle schermen op 1440 en 375 px (CI: layout.yml; TEST_DATABASE_URL nodig)
 ```
-Docker is niet beschikbaar in de cloud-sandbox. Er is geen aparte linter; `codestyle` en `tenant-filter` zijn onderdeel van `npm test`.
+Docker is niet beschikbaar in de cloud-sandbox. Er is geen aparte linter; `codestyle`, `tenant-filter` en de typecontrole zijn onderdeel van `npm test`; nieuwe backendbestanden krijgen meteen `// @ts-check` (zie CLAUDE.md, *Typecontrole*).
 
 ## Werkwijze en PR
 - Algemene werkwijze: `docs/WERKWIJZE.md` (projectonafhankelijk); AquaTech-context: `docs/AQUATECH-CONTEXT.md`. **Wie de werkwijze verandert, werkt `docs/WERKWIJZE.md` bij in dezelfde PR** (de kopie in de projectbestanden, `werkwijze/WERKWIJZE.md`, wordt door de coördinator gelijkgehouden).

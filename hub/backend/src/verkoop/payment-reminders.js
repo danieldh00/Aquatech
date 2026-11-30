@@ -5,6 +5,7 @@
 // beurt zijn; tabel invoice_reminders onthoudt per factuur welke stap is verstuurd (of waarom niet), zodat niets dubbel gaat.
 // Een klant is uit te zetten met users.reminders_off (klantkaart). Er is geen eigen boekhouding: een betaalde of gecrediteerde
 // factuur valt vanzelf af.
+// @ts-check
 const crypto = require('crypto');
 const path = require('path');
 const { FRONTEND_DIR } = require('../paths');

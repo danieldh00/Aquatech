@@ -1,6 +1,7 @@
 // Het blok Retourneren op de bestelpagina van de eigen webshop: de eerdere
 // retouren van de bestelling (met intrekken zolang ze zijn aangevraagd) en het
 // formulier om een nieuwe retour aan te vragen.
+// @ts-check
 const { escapeHtml } = require('./storefront-pages');
 const { REASONS, RETURN_DAYS } = require('./web-returns');
 

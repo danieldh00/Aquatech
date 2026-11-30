@@ -4,6 +4,7 @@
 // bestelling niet tegen maar blijft zichtbaar bij de bestelling (data.mail).
 // Bij Verzonden volgt een mail met de volgcode van DPD (of: klaar om op te
 // halen); komt de volgcode later, dan volgt één mail met die code (data.shipMail).
+// @ts-check
 const { validEmail, mailFailure, MAIL_SETUP_FAILED } = require('../platform/mailer');
 const { mailStyleOf, composeFor } = require('../platform/mail-layout');
 const { WITHDRAWAL_DAYS } = require('./legal-pages');

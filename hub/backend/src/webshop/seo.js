@@ -5,6 +5,7 @@
 // storefront-pages.js zet de uitkomst in de pagina's.
 
 /** Zoekmachines en AI-crawlers die de shop expliciet mogen lezen (robots.txt). */
+// @ts-check
 const ALLOWED_CRAWLERS = [
   'Googlebot', 'Bingbot', 'GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'Perplexity-User',
   'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'Google-Extended', 'Applebot-Extended',

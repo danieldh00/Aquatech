@@ -2,6 +2,7 @@
 // (GET /api/search?q=). Per soort geldt hetzelfde recht als in de eigen module: wie dat recht niet heeft krijgt
 // die groep niet te zien. Elke groep is begrensd en filtert op de omgeving van de gebruiker; er komt alleen een
 // korte regel per resultaat terug (titel, omschrijving en een link met ?id=), nooit de hele inhoud.
+// @ts-check
 const path = require('path');
 const { FRONTEND_DIR } = require('../paths');
 

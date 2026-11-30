@@ -1,6 +1,7 @@
 // Catalogus van de kengetallen voor het beheerdersdashboard: elke vaste KPI met zijn module, recht, standaardstand en
 // berekening, plus het schoonmaken van de instelling `dashboardKpis` (welke aan staan, in welke volgorde, welke periode).
 // Een nieuwe KPI = één regel in CATALOG (met `compute`); Beheer en het dashboard volgen vanzelf.
+// @ts-check
 const Roles = require('../../../frontend/shared/roles.js');
 const QuoteCore = require('../../../frontend/offertes/quote-core.js');
 

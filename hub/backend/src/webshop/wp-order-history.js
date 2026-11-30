@@ -10,6 +10,7 @@
 //   al een account met dat adres is; dan blijft die ongemoeid. Bestellingen zonder e-mailadres maken geen klant.
 // - Het ophalen draait als serverjob (start geeft meteen antwoord) en gaat door als het venster sluit. Na de eerste keer werkt een uurlijkse ronde de
 //   nieuwe en gewijzigde bestellingen bij zolang het aan staat.
+// @ts-check
 const crypto = require('crypto');
 const { transaction } = require('../database/db');
 const { fetchOrders, SourceError } = require('./woocommerce');

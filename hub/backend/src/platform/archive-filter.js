@@ -1,3 +1,4 @@
+// @ts-check
 // Archieffilter voor lijstqueries: standaard zonder gearchiveerde stukken, met ?archief=toon ook die, met ?archief=alleen alleen het archief.
 
 /**

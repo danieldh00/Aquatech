@@ -1,5 +1,6 @@
 // Offertesjablonen: vaste teksten (inleiding, voorwaarden) en standaardregels die een medewerker op een offerte kan kiezen
 // in plaats van te typen. Instelling quoteTemplates per organisatie, alleen via /api/quote-templates.
+// @ts-check
 const path = require('path');
 const crypto = require('crypto');
 const { FRONTEND_DIR } = require('../paths');

@@ -10,6 +10,7 @@
 // categoriekorting; ze worden dus nooit opgeteld (zie wholesale.js).
 
 /** Hoogste aantal regels in de lijst met categoriekortingen. */
+// @ts-check
 const MAX_RULES = 200;
 /** Hoogste korting (%) per categorie. */
 const MAX_DISCOUNT = 90;

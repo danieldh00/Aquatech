@@ -4,6 +4,7 @@
 //   annotaties, paginaacties en metadata; de controle draait in een werkthread). Hoogstens 10 MB, 40 pagina's en 5 PDF's per artikel.
 // - Bewaard wordt de schone PDF, versleuteld met vault.sealBytes (AAD = omgeving + document), dus ook in back-ups.
 // - Dezelfde inhoud twee keer bij hetzelfde artikel wordt één keer bewaard. `public` bepaalt of de PDF op de productpagina te downloaden is.
+// @ts-check
 const crypto = require('crypto');
 const express = require('express');
 const { inspectSlip } = require('../webshop/order-slips');

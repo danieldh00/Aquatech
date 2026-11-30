@@ -8,6 +8,7 @@
 // tekst). Elk uur kijkt runAll of er een herinnering aan de beurt is; tabel
 // season_reminders_sent zorgt dat een klant hem maar één keer per jaar krijgt.
 // Een klant zet de mails uit met de voorkeur seasonReminders (store.js).
+// @ts-check
 const { mailStyleOf } = require('../platform/mail-layout');
 const crypto = require('crypto');
 const { preferencesOf } = require('../platform/store');

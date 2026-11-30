@@ -5,6 +5,7 @@
 // omgeving (tenant) vooraan, zodat elke opzoeking op `tenant_id` filtert (en via de index loopt).
 // Wordt een al gebruikte code of een oud vernieuwingstoken nog eens aangeboden, dan is er iets uitgelekt: dan vervalt de
 // hele toestemming (RFC 9700, 4.14).
+// @ts-check
 const crypto = require('crypto');
 
 /** Hoelang een autorisatiecode geldig is: de AI-app wisselt hem binnen een paar seconden in. */

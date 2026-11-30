@@ -1,5 +1,6 @@
 // Controle op de vrije-tekstvelden van een plan die de planner in de pagina zet (id's en zonekleuren): BV-01.
 
+// @ts-check
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const SAFE_COLOR = /^#[0-9a-fA-F]{3,8}$/;
 const LISTS = ['areas', 'elements', 'sprinklers', 'zones'];

@@ -14,6 +14,7 @@
 // niet: het installeert alleen de versie die het zelf uit GHCR heeft gehaald, en leest geen symlinks.
 // Onderhoudsmodus: zolang `maintenance.json` bestaat, weigert de server schrijfverzoeken (503), zodat er tijdens
 // het wisselen van de container niets half wordt opgeslagen. Een vergeten bestand telt na MAINTENANCE_MAX_MS niet meer.
+// @ts-check
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');

@@ -2,6 +2,7 @@
 // wordt één keer opgehaald naar een tijdelijke map in de back-upmap (niet in het geheugen) en daar een kwartier bewaard,
 // zodat zoeken, voorbeeld en terugzetten niet elke keer opnieuw downloaden. Daarna, bij een nieuwe start van de app en bij
 // een fout wordt alles opgeruimd; het bestand is alleen voor de eigenaar leesbaar en blijft versleuteld.
+// @ts-check
 const fs = require('fs');
 const path = require('path');
 

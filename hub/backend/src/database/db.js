@@ -8,6 +8,7 @@
 // testomgevingen (eigen tenant met parent_id) maakt een hoofdbeheerder aan.
 // Id's zijn willekeurige UUID's (niet te raden en zonder hernummeren over te
 // zetten naar een andere database).
+// @ts-check
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');

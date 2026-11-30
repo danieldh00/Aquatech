@@ -9,6 +9,7 @@
 // versie geldt de standaard (DEFAULT_SITE, de tekst van aquatechshop.nl).
 // Geüploade afbeeldingen staan versleuteld in shop_images (vault.sealBytes).
 // Alle invoer wordt hier gesaneerd; pagina-HTML via een eigen whitelist.
+// @ts-check
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');

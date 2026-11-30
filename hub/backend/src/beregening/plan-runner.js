@@ -1,4 +1,5 @@
 // Draait de plan-bouwer in een werkthread met een tijdslimiet, voor de AI-koppeling: de berekening kan seconden duren en mag de server niet vasthouden.
+// @ts-check
 const path = require('path');
 const { Worker } = require('worker_threads');
 

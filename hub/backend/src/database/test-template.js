@@ -4,6 +4,7 @@
 // verwijzingen en de rijen die de migraties zelf aanmaken. Afscherming (row level security en policies) zet dezelfde
 // code als in productie erop. `test/test-template.test.js` bewaakt dat een kopie gelijk is aan een gemigreerd schema.
 // Alleen voor tests: de app zelf migreert altijd echt.
+// @ts-check
 const crypto = require('crypto');
 const { PG_BASE, PG_BASE_VERSION, PG_MIGRATIONS } = require('./pgschema');
 

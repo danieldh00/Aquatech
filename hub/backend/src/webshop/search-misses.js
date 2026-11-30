@@ -2,6 +2,7 @@
 // bezoekers zoeken en niet vinden (een artikel dat ontbreekt, een synoniem dat nog niet bestaat). Alleen de term wordt bewaard, nooit
 // wie zocht; termen die op persoonsgegevens lijken (e-mailadres, lang cijfer) worden overgeslagen en na 90 dagen zonder nieuwe
 // zoekopdracht wordt de rij gewist.
+// @ts-check
 const { normalize } = require('./search');
 
 /** Hoeveel verschillende termen er hoogstens bewaard blijven per omgeving (tegen vollopen door een bot). */

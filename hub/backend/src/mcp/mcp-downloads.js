@@ -3,6 +3,7 @@
 // - Het bestand hoort bij één gebruiker in één omgeving; een ander account of een andere omgeving krijgt 404.
 // - Het wacht 15 minuten en verdwijnt bij een herstart (er staat niets op schijf of in de database).
 // - Het token (32 willekeurige bytes) staat alleen in de link; de link zonder inlog geeft niets.
+// @ts-check
 const crypto = require('crypto');
 
 /** Hoelang een rapport klaarstaat. */

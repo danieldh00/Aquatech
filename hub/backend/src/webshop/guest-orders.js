@@ -5,6 +5,7 @@
 // ingewisseld en doorstuurt naar het adres zonder token, zodat het token niet in de adresbalk, de browsergeschiedenis, de Referer of
 // Google Analytics belandt. Een link verloopt zoals andere klantlinks (platform/public-links.js).
 
+// @ts-check
 const crypto = require('node:crypto');
 const { parseCookies } = require('../beveiliging/auth');
 const { linkExpired } = require('../platform/public-links');

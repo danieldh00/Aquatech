@@ -42,6 +42,7 @@
 //   langs de voorraadlagen. Een ontvangst wordt een laag met zijn inkoopprijs, een
 //   afboeking gebruikt de oudste laag eerst; een nieuwe inkoopprijs komt in de
 //   historie en overschrijft de oude niet.
+// @ts-check
 const crypto = require('crypto');
 const path = require('path');
 const { FRONTEND_DIR } = require('../paths');
@@ -109,7 +110,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
 
   /**
    * Zet een artikelrij om naar het formaat van de API.
-   * @param {object} itemRow Rij met ITEM_COLS.
+   * @param {Partial<import("../database/row-types").StockItemsRow>} itemRow Rij met ITEM_COLS.
    * @param {number} [reserved] Gereserveerd aantal.
    * @param {number} [orders] Aantal werkorders met een reservering.
    * @returns {object} Het artikel met stand, beschikbaar en webshopstatus.
@@ -143,7 +144,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
    * Telt bij een artikelgroep de subartikelen op: stand, gereserveerd,
    * beschikbaar, werkorders en waarde; onder het minimum als een subartikel dat is.
    * @param {object} articleGroup De artikelgroep (shapeItem).
-   * @param {object[]} subartikelen Zijn subartikelen (shapeItem), zonder de gearchiveerde.
+   * @param {object[]} subItems Zijn subartikelen (shapeItem), zonder de gearchiveerde.
    * @param {number} orders Aantal verschillende werkorders met een reservering op een van de subartikelen.
    * @returns {object} De artikelgroep met de totalen en subItemCount.
    */
@@ -311,7 +312,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
    * De omschrijving en specificaties uit een rij van findItemWithDetails: de eigen en die van het webshopproduct
    * (wat de shop toont zolang het artikel er zelf geen heeft).
    * @param {object} row De rij.
-   * @returns {{ description: string, specifications: object[], shopDescription: string, shopSpecifications: object[] }} De teksten.
+   * @returns {object} De teksten (description, specifications, seoTitle, seoDescription, brand, deliveryRules, leadDays, shopDescription, shopSpecifications).
    */
   const detailsOf = (row) => ({
     description: ItemDetails.sanitizeDescription(row.description), specifications: ItemDetails.specificationsOf(row.specifications),
@@ -441,7 +442,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
    * Zoekt de soort (en daarmee het merk) voor een artikel op, binnen de omgeving.
    * @param {string} tenantId Id van de omgeving.
    * @param {*} subGroupId Het gekozen soort-id (leeg = geen soort).
-   * @returns {{ subGroupId: string|null, mainGroupId: string|null }|{ error: string, field: string, status: number }} Het soort- en merk-id, of een fout.
+   * @returns {{ subGroupId?: string|null, mainGroupId?: string|null, prefix?: string, error?: string, field?: string, status?: number }} Het soort- en merk-id, of een fout.
    */
   function groupsOf(tenantId, subGroupId) {
     if (!subGroupId) return { subGroupId: null, mainGroupId: null };
@@ -1168,6 +1169,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
       } else if (product.parentId) {
         const articleGroup = groupItems.get(String(product.parentId));
         if (!articleGroup || !Number(articleGroup.is_group)) { skipped++; skippedEntries.push(entry); continue; }
+        /** @type {Object<string, string>} */
         const values = {};
         for (const attribute of product.attributes || []) if (attribute.name && attribute.option) values[cleanText(attribute.name, 40)] = cleanText(attribute.option, 40);
         put.run(crypto.randomUUID(), tenantId, code, Object.keys(values).length ? subItemName(articleGroup.name, values) : cleanText(product.name, 200) || code, timestamp, timestamp,
@@ -1375,7 +1377,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
      * @param {object} product Het webshopproduct.
      * @param {string} code De voorgestelde voorraadcode.
      * @param {string} reason De reden in gewone taal.
-     * @returns {void}
+     * @returns {number} Het nieuwe aantal overgeslagen producten.
      */
     const skip = (product, code, reason) => skippedList.push({ productId: String(product.id), sku: product.sku || '', code, name: cleanText(product.name, 200), reason, url: product.url || product.permalink || '' });
     for (const product of products) {

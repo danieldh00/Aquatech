@@ -7,6 +7,7 @@
 // (recht 'werkorders') zien alle locaties van de omgeving; een klant (recht
 // 'portaal') alleen zijn eigen werkorders en meldingen, zonder prijzen, uren,
 // interne notities en interne foto's.
+// @ts-check
 const { jsonDigest } = require('../database/db');
 const { clientKey } = require('../beveiliging/auth');
 const { installationOf, completedOf, locationKey } = require('./photos');

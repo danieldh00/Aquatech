@@ -21,6 +21,7 @@
 // Aanbieden is begrensd (OFFERS_PER_HOUR) en een ontvanger krijgt per
 // werkorder hoogstens één aanbiedingsmail (audit B-28). Een live-omgeving werkt alleen met
 // live-omgevingen, een testomgeving alleen met testomgevingen.
+// @ts-check
 const { mailStyleOf } = require('../platform/mail-layout');
 const path = require('path');
 const { FRONTEND_DIR } = require('../paths');

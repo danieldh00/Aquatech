@@ -31,7 +31,7 @@ function round2(amount) {
  * een heel aantal vanaf 2 (elk aantal één keer), met een korting boven 0 en hoogstens 90%.
  * De staffels komen oplopend op aantal terug.
  * @param {*} raw De ingevoerde staffels: een lijst van { minQty, discountPct } of de opgeslagen JSON-tekst.
- * @returns {{ tiers: { minQty: number, discountPct: number }[] }|{ error: string }} De staffels (oplopend op aantal) of een foutmelding.
+ * @returns {{ tiers?: { minQty: number, discountPct: number }[], error?: string }} De staffels (oplopend op aantal) of een foutmelding.
  */
 function sanitizeTiers(raw) {
   let list = raw;
@@ -69,7 +69,7 @@ function tiersOf(json) {
  * verpakkingseenheid is een heel aantal vanaf 1 en de minimale afname een
  * veelvoud daarvan (naar boven afgerond).
  * @param {{ packSize?: *, orderMinQty?: * }} input De ingevulde waarden (leeg = 1).
- * @returns {{ packSize: number, orderMinQty: number }|{ error: string, field: string }} De waarden of een foutmelding met het veld.
+ * @returns {{ packSize?: number, orderMinQty?: number, error?: string, field?: string }} De waarden of een foutmelding met het veld.
  */
 function sanitizeTerms(input) {
   const packSize = input.packSize === undefined || input.packSize === '' || input.packSize === null ? 1 : Number(input.packSize);

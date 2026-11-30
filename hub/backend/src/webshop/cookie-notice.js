@@ -1,3 +1,4 @@
+// @ts-check
 // De cookieverklaring van de eigen webshop: per dienst en per cookie wat er wordt gebruikt (aanbieder, doel, cookienamen,
 // bewaartermijn, doorgifte buiten de EU, privacybeleid van de aanbieder). De tekst wordt afgeleid van wat er in de shop
 // aan staat: Google Analytics en Microsoft Clarity alleen als ze zijn ingesteld, het bestellen als gast en de onzichtbare

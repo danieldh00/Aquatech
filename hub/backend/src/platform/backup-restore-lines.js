@@ -2,6 +2,7 @@
 // hier komt per regel een weergave (gelijk, gewijzigd, ontbreekt) en kan een gekozen regel terug naar de stand van de back-up,
 // waarna de totalen opnieuw worden berekend. Een bestelling mag alleen nog worden aangepast zolang er niets mee gebeurd is
 // (status nieuw, niets verzonden, geen online betaling); de voorraadreservering wordt daarbij opnieuw gelegd.
+// @ts-check
 const { transaction } = require('../database/db');
 
 const MAX_KEYS = 100;

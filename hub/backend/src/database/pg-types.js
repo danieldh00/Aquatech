@@ -1,5 +1,6 @@
 // Zet de typeparsers van de pg-driver zo dat de code gelijk blijft als kolommen later van type veranderen
 // (opzet-timestamptz-uuid.md, stap 1): de rest van de app ziet dezelfde JavaScript-waarden als bij de huidige tekstkolommen.
+// @ts-check
 const { types } = require('pg');
 
 /** Typenummers van PostgreSQL (pg_type.oid). */

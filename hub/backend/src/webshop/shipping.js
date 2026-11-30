@@ -223,7 +223,7 @@ function carrierOption(carrier, config, { country, weightGrams, subtotal, quanti
  * De verzendopties voor een winkelwagen en een land, in de volgorde van de keuzelijst: bezorgmethodes die aan staan, afhalen als laatste.
  * @param {object} config De instelling.
  * @param {{ country: string, weightGrams: number, subtotal: number, quantity?: number, blocked?: Object<string, string> }} basket Het land, het gewicht (gram), het bedrag van de artikelen incl. btw, het aantal en de uitgesloten methodes (delivery-rules.js, blockedMethods).
- * @returns {{ method: string, label: string, price: number, free: boolean, freeFrom: number, available: boolean, reason: string, note: string, leadDays: ?object, dayType: string }[]} De opties.
+ * @returns {{ method: string, label: string, price: number, free: boolean, freeFrom: number, available: boolean, reason: string, note: string, leadDays: ?object, dayType: string, lead?: ?object, leadText?: string }[]} De opties (lead en leadText zet shippingQuote erbij).
  */
 function optionsFor(config, basket) {
   const options = CARRIERS.filter((carrier) => config[carrier].enabled).map((carrier) => carrierOption(carrier, config, basket));

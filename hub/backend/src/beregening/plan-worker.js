@@ -1,5 +1,6 @@
 // Werkthread voor de plan-bouwer (plan-runner.js): voert buildPlan of summarizePlan uit in een eigen thread, zodat een zware berekening
 // de server niet blokkeert.
+// @ts-check
 const { parentPort, workerData } = require('worker_threads');
 const builder = require('./plan-builder');
 
