@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.51.1',
+      date: '2026-11-30',
+      title: 'Beheer > Gebruikers alleen voor personeel',
+      items: [
+        { text: 'Beheer > Gebruikers toont alleen nog personeel, met zoeken en een rolfilter. Klanten staan op de pagina Klanten.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.51.0',
       date: '2026-11-30',
       title: 'Webshopaccount pas actief na bevestigen e-mailadres',

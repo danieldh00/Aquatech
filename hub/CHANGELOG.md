@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.51.1
+
+Beheer > Gebruikers (`beheer/beheer.js`, `beheer/index.html`) verbergt accounts met een rol van het soort klant, krijgt een zoekveld (naam of gebruikersnaam) en een rolfilter, en de rolkeuze bij toevoegen noemt alleen personeelsrollen. Sorteren en paginering komen van `shared/pager.js`. Alleen frontend; klantaccounts blijven beheerbaar via het rolfilter Klantaccounts; gasten volgen zoekveld en rolfilter.
+
 ## 1.51.0
 
 - Aanvalsanalyse 1.50.4, AV-02: `shop-accounts.js` `register` start geen sessie meer en stuurt de bevestigingslink (`pendingVerification`, pagina `checkMailPage`); zonder mailserver of `shopPayment.publicUrl` werkt registreren als voorheen (meteen ingelogd; shop nog niet live, besluit Daniël 2026-11-30). `needsVerification` (klantrol in de hoofdtenant, e-mailadres, `email_verified_at` leeg, bevestigen mogelijk) weigert het inloggen in de winkel en via `/app/api/auth/login` (403 `email_unverified`) en stuurt binnen de limiet een nieuwe link (`refuseUnverified`, audit `inloggen_geweigerd` met reden `e-mail_onbevestigd`). Na het bevestigen verwijst de pagina naar Inloggen.
