@@ -47,8 +47,10 @@ function install({ baseAgeDays = 1, withWal = true } = {}) {
   const staging = path.join(root, 'staging');
   fs.mkdirSync(staging);
   fs.writeFileSync(path.join(staging, 'backup_label'), 'label');
+  // Een basisback-up van een eerder hersteld cluster: oude herstelinstellingen staan nog in postgresql.auto.conf.
+  fs.writeFileSync(path.join(staging, 'postgresql.auto.conf'), "archive_mode = 'on'\nrecovery_target_time = '2020-01-01 00:00:00+00'\nrestore_command = 'oud'\n");
   const tarball = path.join(root, 'base.tar.gz');
-  assert.strictEqual(spawnSync('bash', ['-c', `tar -cf - -C '${staging}' backup_label | gzip > '${tarball}'`]).status, 0);
+  assert.strictEqual(spawnSync('bash', ['-c', `tar -cf - -C '${staging}' backup_label postgresql.auto.conf | gzip > '${tarball}'`]).status, 0);
   const file = path.join(baseDir, 'base-20261129-031500.tar.gz.enc');
   assert.strictEqual(spawnSync('openssl', ['enc', '-aes-256-cbc', '-pbkdf2', '-iter', '200000', '-pass', `file:${keyFile}`, '-in', tarball, '-out', file]).status, 0);
   const macKey = spawnSync('bash', ['-c', `{ printf 'aquatech-dump-hmac\\n'; cat '${keyFile}'; } | sha256sum | cut -d' ' -f1`], { encoding: 'utf8' }).stdout.trim();
@@ -136,4 +138,16 @@ test('pitr-restore apply: met --yes wordt de oude pgdata bewaard en de herstelde
   assert.ok(fs.existsSync(path.join(setup.appDir, 'pgdata', 'recovery.signal')));
   assert.match(out.calls, /compose stop aquatech/);
   assert.match(out.calls, /compose up -d aquatech/);
+  const conf = fs.readFileSync(path.join(setup.appDir, 'pgdata', 'postgresql.auto.conf'), 'utf8');
+  assert.ok(!conf.includes('2020-01-01') && !conf.includes("'oud'"), 'oude herstelinstellingen zijn gewist');
+  assert.ok(conf.includes("archive_mode = 'on'"), 'overige instellingen blijven staan');
+  assert.match(out.calls, /ALTER SYSTEM RESET recovery_target_time/);
+});
+
+test('pitr-restore apply: een tweede herstel zonder doel neemt het oude doel niet over', { skip: !available }, () => {
+  const setup = install();
+  assert.strictEqual(setup.run(['apply', '--yes']).status, 0);
+  const conf = fs.readFileSync(path.join(setup.appDir, 'pgdata', 'postgresql.auto.conf'), 'utf8');
+  assert.ok(!/recovery_target_time\s*=/.test(conf), 'zonder --target staat er geen doel in');
+  assert.match(conf, /recovery_target_action = 'promote'/);
 });

@@ -96,6 +96,9 @@ DATA="$WORK_DIR/data"; mkdir -p "$DATA"
 log "Basisback-up $BASE_NAME uitpakken"
 decrypt < "$BASE_FILE" | gzip -dc | tar -xf - -C "$DATA" || die "Uitpakken van $BASE_NAME mislukte (schijfruimte?)."
 mkdir -p "$DATA/pg_wal"
+# Een basisback-up van een eerder hersteld cluster kan oude herstelinstellingen bevatten: eerst wissen, anders stopt dit herstel op het oude doel.
+touch "$DATA/postgresql.auto.conf"
+sed -i -E '/^[[:space:]]*(restore_command|recovery_target[a-z_]*)[[:space:]]*=/d' "$DATA/postgresql.auto.conf"
 {
   echo "restore_command = 'gunzip -c /wal-archive/%f.gz > %p'"
   [[ -n "$TARGET_UTC" ]] && echo "recovery_target_time = '$TARGET_UTC'"
@@ -155,6 +158,11 @@ mv "$PGDATA_DIR" "$OLD" || die "De huidige pgdata verplaatsen mislukte; niets ve
 mv "$DATA" "$PGDATA_DIR" || { mv "$OLD" "$PGDATA_DIR"; docker compose up -d postgres aquatech >/dev/null 2>&1; die "De herstelde database neerzetten mislukte; de oude staat is teruggezet."; }
 docker compose up -d postgres >/dev/null 2>&1
 if wait_recovered "$PG_CONTAINER"; then
+  # Na het promoveren horen de herstelinstellingen niet meer in de database te staan (latere basisback-ups nemen ze anders over).
+  for setting in restore_command recovery_target_time recovery_target_action recovery_target_timeline; do
+    docker exec "$PG_CONTAINER" psql -U postgres -d postgres -X -q -c "ALTER SYSTEM RESET $setting" >/dev/null 2>&1 || log "Waarschuwing: $setting kon niet worden gewist uit postgresql.auto.conf."
+  done
+  docker exec "$PG_CONTAINER" psql -U postgres -d postgres -X -q -c 'SELECT pg_reload_conf()' >/dev/null 2>&1 || true
   docker compose up -d aquatech >/dev/null 2>&1
   rm -f "$STATUS_DIR/maintenance.json"
   log "Klaar: de database is hersteld${TARGET_UTC:+ tot $TARGET_UTC}. De vorige stand staat nog in $OLD (verwijderen als alles klopt)."

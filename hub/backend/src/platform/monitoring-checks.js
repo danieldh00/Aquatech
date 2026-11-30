@@ -445,6 +445,7 @@ function createMonitoringChecks(deps = {}) {
         if (pitrTest && pitrTest.state === 'mislukt') return problem('fout', `De herstelproef tot op een moment is mislukt: ${pitrTest.message || 'zie het logboek van aquatech-wal-pitr-test.service.'}`);
         if (archive.archiving !== 'ok') return problem('waarschuwing', 'WAL-archivering staat niet aan of is niet vast te stellen; het herstelpunt is weer tot 24 uur (alleen de nachtelijke dump).');
         if (hoursSince(ctx.now(), archive.updatedAt) * 60 > WAL_STATUS_MAX_MINUTES) return problem('waarschuwing', 'De status van de WAL-archivering is niet meer bijgewerkt (timer aquatech-wal-status gestopt?).');
+        if (!archive.lastBase || !archive.lastBase.at) return problem('fout', 'Er is nog geen basisback-up; herstel tot op een moment is pas mogelijk na de eerste basisback-up (draai servertaak 024 of aquatech-wal-base.service).');
         const baseAge = hoursSince(ctx.now(), archive.lastBase.at);
         if (baseAge > WAL_BASE_FAIL_HOURS) return problem('fout', `De laatste basisback-up is ${formatHours(baseAge)} oud; herstel tot op een moment is niet meer (betrouwbaar) mogelijk.`);
         if (baseAge > WAL_BASE_WARN_HOURS) return problem('waarschuwing', `De laatste basisback-up is ${formatHours(baseAge)} oud (verwacht: elke nacht).`);

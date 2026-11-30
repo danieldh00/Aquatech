@@ -78,6 +78,8 @@ test('bewaking wal-archivering: overslaan zonder status, ok, en de afwijkingen',
   assert.strictEqual(oldBase.severity, 'waarschuwing');
   const veryOld = await runWalCheck(statusDirWith({ 'wal-archive.json': goodArchive({ lastBase: { name: 'b', at: new Date(NOW - 80 * HOUR).toISOString(), bytes: 1 } }) }));
   assert.strictEqual(veryOld.severity, 'fout');
+  const noBase = await runWalCheck(statusDirWith({ 'wal-archive.json': goodArchive({ lastBase: { name: '', at: '', bytes: 0 } }) }));
+  assert.strictEqual(noBase.severity, 'fout', 'zonder basisback-up is herstel tot op een moment niet mogelijk');
 });
 
 test('bewaking wal-archivering: mislukte of verouderde herstelproef', async () => {
