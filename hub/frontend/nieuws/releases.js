@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.52.1',
+      date: '2026-11-30',
+      title: 'Offline tellen houdt het echte telmoment',
+      items: [
+        { text: 'Een telling die zonder verbinding is ingevoerd, bewaart nu het moment waarop er geteld is, niet het moment van synchroniseren. Pickers en ontvangsten tussen tellen en synchroniseren zetten de correctie bij het afsluiten daardoor niet meer scheef. [voorraad]' },
+      ],
+    },
+    {
       version: '1.52.0',
       date: '2026-11-30',
       title: 'Retour van een vrije offerteregel voorkomen',

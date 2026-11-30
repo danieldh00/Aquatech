@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.52.1
+
+- FU-35: het scherm stuurt `countedAt` mee; de server begrenst dat tot het bevriezen en nu (`record` in stock-counts.js).
+
 ## 1.52.0
 
 - FU-37: `returnableLines` biedt alleen regels met een `itemId` aan; `complete` filtert een lege `itemId` uit de voorraadquery.
