@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.50.6
+
+- Audit 1.47.8 FU-26: betaalrijen van een bewust teruggezette factuur krijgen de stand `teruggezet`; een herhaalde webhook of controle laat de factuur open.
+- Audit 1.47.8 TE-15: `reconcileOrder` volgt terugbetalingen die bij Mollie nog onderweg zijn (queued, pending, processing) en laat mislukte of geannuleerde vallen; `refundableOf` telt ze niet mee.
+
 ## 1.50.5
 
 - BV-11: `POST /api/customers/:id/invite` en `invite: true` bij het aanmaken van een klant vragen het recht `beheer`; het kaartje Toegang meldt dat voor anderen. Voorkomt dat een medewerker een eigen adres bij een klant zonder inlog zet en zichzelf de wachtwoordlink stuurt.

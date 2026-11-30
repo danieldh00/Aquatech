@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.50.6',
+      date: '2026-11-30',
+      title: 'Betalingen en terugbetalingen blijven kloppen',
+      items: [
+        { text: 'Een online betaalde factuur die je bewust terugzet op openstaand springt niet meer vanzelf terug op betaald.' },
+        { text: 'Een terugbetaling die bij Mollie alsnog mislukt of wordt geannuleerd staat niet meer als terugbetaald; de bestelling vraagt dan weer om terugbetalen.' },
+      ],
+    },
+    {
       version: '1.50.5',
       date: '2026-11-30',
       title: 'Klanten uitnodigen alleen door een beheerder',
