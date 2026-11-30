@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.50.8
+
+- Audit 1.47.8 TE-08: de laatste foutafhandelaar geeft 4xx-fouten met `expose` (body-parser, router) als `bad_request` terug zonder foutteller.
+- Audit 1.47.8 TE-15 (vervolg): een terugbetaling die Mollie direct als `failed` of `canceled` teruggeeft wordt niet vastgelegd en zet `refundNeeded`.
+
 ## 1.50.7
 
 Aanvalsanalyse 1.50.4, AV-04 en AV-10 (deel AV-03): `HOST_COMMAND` (platform/host-tasks.js) start voortaan `/usr/local/sbin/aquatech-servertaken` (nieuw: `deploy/apps01/pve/aquatech-servertaken.sh`) en installeert die eenmalig als hij ontbreekt. De starter haalt `servertaken.sh` op de nieuwste master-commit op, voert het alleen via ssh op apps01 uit (`sudo -n env SERVERTAKEN_REMOTE=1 … bash -s`) en nooit lokaal; een kwaadaardige commit op master geeft zo geen root meer op de hypervisor. Servertaak `019-geheimen-en-handtekening-afschermen`: `.env` (tunneltoken) 0600 root en `IMAGE_SIGNATURE=required` (vereist cosign, taak 011). Tests in `test/host-tasks.test.js`.
