@@ -166,3 +166,13 @@ test('restoreAll zet ook tabellen met voorraadmeldingen, funnelteller, zoekterme
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('dataMigrationsBetween: noemt de migraties tussen twee versies die rijen bijwerken (TE-07)', () => {
+  const { dataMigrationsBetween } = require('../src/platform/backup-restore-all');
+  const { PG_BASE_VERSION, PG_MIGRATIONS } = require('../src/database/pgschema');
+  const newest = PG_BASE_VERSION + PG_MIGRATIONS.length;
+  assert.deepStrictEqual(dataMigrationsBetween(newest, newest), []);
+  const all = dataMigrationsBetween(PG_BASE_VERSION, newest);
+  assert.ok(all.length > 0 && all.every((version) => version > PG_BASE_VERSION && version <= newest));
+  assert.ok(dataMigrationsBetween(newest - 1, newest).length <= 1);
+});

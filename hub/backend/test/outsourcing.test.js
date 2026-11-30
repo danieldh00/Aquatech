@@ -154,7 +154,7 @@ test('uitbesteden: opt-in aan beide kanten, aannemen geeft een eigen werkorder, 
 });
 
 test('uitbesteden: open aanbod, afwijzen, intrekken en alleen tussen live-omgevingen', async () => {
-  const { server, as, baas, orgs } = await setup();
+  const { db, server, as, baas, orgs } = await setup();
   try {
     const piet = await as('piet', 'groen');
     const bram = await as('bram', 'blauw');
@@ -208,12 +208,16 @@ test('uitbesteden: open aanbod, afwijzen, intrekken en alleen tussen live-omgevi
     assert.strictEqual((await baas.post(`/app/api/outsourcing/offers/${offer4.id}/reject`, {})).status, 409, 'geen aanvraag meer');
     // Bevestigen: nu krijgt de aanvrager de werkorder met klantgegevens.
     assert.strictEqual((await bram.post(`/app/api/outsourcing/offers/${offer4.id}/accept`)).status, 200);
+    // De aanvraag legt het account van de aanvrager vast (id), niet alleen de naam (FU-34).
+    const bramId = (await bram.get('/app/api/me')).body.user.id;
+    assert.strictEqual(db.prepare('SELECT responded_by_id FROM work_order_offers WHERE id = ?').get(offer4.id).responded_by_id, bramId);
     const approved = await baas.post(`/app/api/outsourcing/offers/${offer4.id}/approve`, {});
     assert.strictEqual(approved.status, 200, JSON.stringify(approved.body));
     assert.strictEqual(approved.body.status, 'geaccepteerd');
     const received = (await bram.get('/app/api/workorders')).body.items;
     assert.strictEqual(received.length, 1);
     assert.strictEqual(received[0].customer, 'Fam. Jansen');
+    assert.strictEqual(db.prepare('SELECT owner_id FROM work_orders WHERE tenant_id = ?').get(orgs.blauw.id).owner_id, bramId, 'de aanvrager is eigenaar van de werkorder');
     assert.strictEqual((await bram.get('/app/api/outsourcing')).body.incoming.find((row) => row.id === offer4.id).myStatus, 'geaccepteerd');
     assert.strictEqual((await baas.post(`/app/api/outsourcing/offers/${offer4.id}/approve`, {})).status, 409, 'al bevestigd');
 
