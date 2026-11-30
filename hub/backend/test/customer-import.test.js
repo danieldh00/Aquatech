@@ -119,3 +119,16 @@ test('een beheerder importeert een zakelijke klant; rechten en andere organisati
   assert.strictEqual((await installer.post('/app/api/customers/import', { headers: HEADERS, rows: [] })).status, 400);
   assert.strictEqual((await installer.get('/app/api/customers/import/fields')).body.fields[0].key, 'displayName');
 });
+
+test('een gearchiveerde klant wordt herkend: geen dubbele klant, wel een duidelijke melding (FU-28)', async () => {
+  const { installer } = await setup();
+  const created = await installer.post('/app/api/customers', { displayName: 'Oud Klant', email: 'oud@voorbeeld.nl' });
+  const archived = await installer.post('/app/api/customers/bulk', { action: 'archiveren', ids: [created.body.customer.id] });
+  assert.strictEqual(archived.body.done, 1, JSON.stringify(archived.body));
+  const rows = [['Oud Klant BV', 'oud@voorbeeld.nl', '', '', '', '', '', '', '', '']];
+  const preview = await installer.post('/app/api/customers/import', { headers: HEADERS, rows });
+  assert.strictEqual(preview.status, 200, JSON.stringify(preview.body));
+  assert.strictEqual(preview.body.counts.nieuw, 0, 'geen dubbele klant');
+  assert.strictEqual(preview.body.counts.fout, 1);
+  assert.match(preview.body.rows[0].problems.join(' '), /gearchiveerd/);
+});
