@@ -162,7 +162,7 @@ async function runPool(tasks, limit) {
 /**
  * Controleert een klantenbestand tegen de bestaande klanten: per regel nieuw, wijzigt, ongewijzigd of fout. Schrijft niets.
  * @param {{ store: object, addressGuard: object, tenantId: string, mayPrice: boolean, body: object }} options De opslag, adrescontrole, omgeving, rechten en het verzoek ({ headers, rows }).
- * @returns {Promise<{ error: string }|{ unknown: string[], results: object[], counts: object }>} De controle of een melding. Elke regel heeft intern `plan` voor het verwerken.
+ * @returns {Promise<{ error?: string, unknown?: string[], results?: object[], counts?: object }>} De controle of een melding. Elke regel heeft intern `plan` voor het verwerken.
  */
 async function planCustomerImport({ store, addressGuard, tenantId, mayPrice, body }) {
   const table = readTable(body, FIELDS);

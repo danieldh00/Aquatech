@@ -538,7 +538,7 @@ function createQuoteStore(db, { vault = createVault() } = {}) {
    * @param {string} answer 'akkoord' of 'afgewezen'.
    * @param {object} input name, terms, signature, options en reason.
    * @param {object} who ip, forwardedFor, userAgent, via en userId.
-   * @returns {{ quote: object, row: object }|{ error: string, status?: string, message?: string }} De offerte en de rij, of een fout.
+   * @returns {{ quote?: object, row?: object, error?: string, status?: string, message?: string }} De offerte en de rij, of een fout.
    */
   function decide(quoteRow, answer, input, who) {
     if (!quoteRow || quoteRow.status === 'concept') return { error: 'not_found' };
@@ -601,7 +601,7 @@ function createQuoteStore(db, { vault = createVault() } = {}) {
    * @param {object} user De ingelogde gebruiker.
    * @param {string} id Id van de offerte.
    * @param {string} url Adres van de openbare pagina (validShareBase).
-   * @returns {{ quote: object }|{ error: string }} De offerte, of de fout invalid_url of not_found.
+   * @returns {{ quote?: object, error?: string }} De offerte, of de fout invalid_url of not_found.
    */
   function share(user, id, url) {
     const base = validShareBase(url);
@@ -863,7 +863,7 @@ function registerQuoteRoutes(app, ctx) {
    * Klantaccount voor een offerte: leeg (geen) of een actieve klant van de organisatie.
    * @param {object} req Het Express-verzoek.
    * @param {*} raw Het id uit het verzoek.
-   * @returns {{ value: string|null|undefined }|{ error: boolean }} Het id (undefined = ongewijzigd), of een fout.
+   * @returns {{ value?: string|null|undefined, error?: boolean }} Het id (undefined = ongewijzigd), of een fout.
    */
   function customerIdOf(req, raw) {
     if (raw === undefined) return { value: undefined };
@@ -974,7 +974,7 @@ function registerQuoteRoutes(app, ctx) {
    * @param {object} req Het verzoek.
    * @param {object|undefined} data De ruwe offertegegevens.
    * @param {object|null} [stored] De opgeslagen offerte.
-   * @returns {Promise<{ data: object|undefined, checked?: boolean }|{ error: string, message: string }>} De gegevens met bewijs (checked = de server heeft vastgesteld dat VIES het nummer geldig noemt), of de fout.
+   * @returns {Promise<{ data?: object|undefined, checked?: boolean, error?: string, message?: string }>} De gegevens met bewijs (checked = de server heeft vastgesteld dat VIES het nummer geldig noemt), of de fout.
    */
   async function applyVatShift(req, data, stored = null) {
     const shift = data && data.vatShift;

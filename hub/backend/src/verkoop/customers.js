@@ -20,7 +20,7 @@ const PHONE = /^\+?[0-9 ()./-]{6,25}$/;
 /**
  * Controleert en normaliseert de contactgegevens uit een verzoek. Alleen velden die zijn meegegeven komen terug.
  * @param {{ email?: *, phone?: *, address?: * }} input De ingevulde velden.
- * @returns {{ contact: object }|{ error: string, field: string }} De gesaneerde velden of een foutmelding met het veld.
+ * @returns {{ contact?: object, error?: string, field?: string }} De gesaneerde velden of een foutmelding met het veld.
  */
 function sanitizeContact(input = {}) {
   const contact = {};

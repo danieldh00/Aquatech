@@ -119,7 +119,7 @@ const rawOf = (excl, vatRate, shopConfig) => round2(shopConfig.pricesIncludeTax 
 /**
  * Maakt de tweerichtingssynchronisatie tussen voorraadartikelen en webshop.
  * @param {object} ctx db, shop (shop.js), stock (stock.js), settingsFor(tenantId), fetchImpl en log.
- * @returns {{ sync: Function, run: Function, schedule: Function, runAll: Function, publish: Function, exclOf: Function, rawOf: Function }} De synchronisatiefuncties.
+ * @returns {{ sync: Function, run: Function, schedule: Function, runAll: Function, publish: Function, exclusive: Function, publishMergedNow: Function, canPublish: Function, exclOf: Function, rawOf: Function, matcher: Function }} De synchronisatiefuncties.
  */
 function createShopSync({ db, shop, stock, settingsFor, fetchImpl, log = console }) {
   /**

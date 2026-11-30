@@ -1,6 +1,7 @@
 // Leesfuncties voor de AI-koppeling (mcp-tools.js): de status van een document op nummer en de openstaande facturen.
 // Alles alleen-lezen, per omgeving (tenant_id) en zonder grote kolommen in overzichten. Welke soort iemand mag opvragen,
 // bepaalt mcp-tools.js met de rechten van de rol.
+// @ts-check
 const { jsonField } = require('../database/db');
 
 /** Hoeveel facturen per getoonde debiteur meekomen (de totalen telt de database altijd volledig). */
@@ -43,7 +44,7 @@ function numberCandidates(value) {
  * Maakt de leesfuncties.
  * @param {object} db De database.
  * @param {{ today?: Function }} [options] today() geeft de datum van vandaag (JJJJ-MM-DD; tests).
- * @returns {{ documentStatus: Function, openInvoices: Function, customerBalance: Function, workOrderByNumber: Function }} De functies.
+ * @returns {{ documentStatus: Function, openInvoices: Function, openInvoiceRows: Function, customerBalance: Function, workOrderByNumber: Function }} De functies.
  */
 function createMcpLookups(db, { today = () => new Date().toISOString().slice(0, 10) } = {}) {
   /**

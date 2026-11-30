@@ -233,7 +233,7 @@ function createAddressGuard(service) {
    * Controleert een adrestekst die in een formulier is ingevuld.
    * @param {*} text Het opgestuurde adres (leeg mag: dan is er geen adres).
    * @param {{ previous?: Function }} [options] previous() geeft het adres (of de adressen) zoals ze nu zijn opgeslagen; een ongewijzigd (ouder) adres blijft altijd geldig.
-   * @returns {Promise<{ ok: true }|{ ok: false, status: number, error: string, message: string }>} De uitkomst.
+   * @returns {Promise<{ ok?: true, status?: number, error?: string, message?: string }>} De uitkomst.
    */
   async function verify(text, { previous = () => '' } = {}) {
     if (!String(text || '').trim()) return { ok: true };
@@ -255,7 +255,7 @@ function createAddressGuard(service) {
   /**
    * Zoekt voor het afrekenen straat en plaats bij een Nederlandse postcode.
    * @param {{ street: *, postcode: *, city?: * }} parts De ingevulde straat (met huisnummer), postcode en plaats.
-   * @returns {Promise<{ ok: true, street: string, postcode: string, city: string }|{ ok: false, status: number, error: string, message: string }>} Het adres zoals PDOK het geeft, of de fout.
+   * @returns {Promise<{ ok?: true, street?: string, postcode?: string, city?: string, status?: number, error?: string, message?: string }>} Het adres zoals PDOK het geeft, of de fout.
    */
   async function resolveParts({ street, postcode }) {
     if (!normalizePostcode(postcode)) return { ok: false, status: 400, error: 'invalid_address', message: 'Vul een geldige postcode in, bijvoorbeeld 8071 AB.' };

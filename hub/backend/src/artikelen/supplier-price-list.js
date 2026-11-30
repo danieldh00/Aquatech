@@ -83,7 +83,7 @@ function numbersOf(values) {
 /**
  * Controleert een prijslijst tegen de artikelen: per regel nieuw, wijzigt, ongewijzigd, niet gevonden of fout. Schrijft niets.
  * @param {{ stock: object, suppliers: object, tenantId: string, supplierId: string, body: object }} options De opslagen, omgeving, leverancier en het verzoek ({ headers, rows }).
- * @returns {{ error: string }|{ unknown: string[], results: object[], entriesByItem: Map, counts: object }} De controle of een melding.
+ * @returns {{ error?: string, unknown?: string[], results?: object[], entriesByItem?: Map, counts?: object }} De controle of een melding.
  */
 function planPriceList({ stock, suppliers, tenantId, supplierId, body }) {
   const table = readTable(body, FIELDS, { maxRows: MAX_LINES });

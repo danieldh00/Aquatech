@@ -2,7 +2,7 @@
   "compilerOptions": {
     "allowJs": true,
     "checkJs": false,
-    "noEmit": true,
+    "resolveJsonModule": true, "noEmit": true,
     "target": "ES2023",
     "module": "commonjs",
     "moduleResolution": "node",

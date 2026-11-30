@@ -442,8 +442,8 @@ const soldSince = () => new Date(Date.now() - 180 * 24 * 3600 * 1000).toISOStrin
  * Maakt de gegevenslaag van de webshop, met een korte cache per omgeving
  * (de pagina's zijn openbaar: niet bij elk bezoek een databasequery).
  * @param {object} db De database.
- * @param {{ treeOf?: Function, discountsOf?: Function }} [options] treeOf(tenantId, preview) = de categorieboom van een omgeving (uit Beheer; zonder de standaardboom); discountsOf(tenantId) = de instelling categoryDiscounts (korting per categorie voor zakelijke klanten).
- * @returns {{ catalogOf: Function, warm: Function, detailsOf: Function, packagingsOf: Function, clearCache: Function }} catalogOf(tenantId, { preview }), warm(tenantId), detailsOf, packagingsOf en clearCache().
+ * @param {{ treeOf?: Function, discountsOf?: Function, relatedOf?: ?Function, relatedWarmOf?: ?Function }} [options] treeOf(tenantId, preview) = de categorieboom van een omgeving (uit Beheer; zonder de standaardboom); discountsOf(tenantId) = de instelling categoryDiscounts (korting per categorie voor zakelijke klanten).
+ * @returns {{ catalogOf: Function, warm: Function, leadInfoOf: Function, detailsOf: Function, packagingsOf: Function, clearCache: Function }} catalogOf(tenantId, { preview }), warm(tenantId), detailsOf, packagingsOf en clearCache().
  */
 function createStorefrontData(db, { treeOf = () => DEFAULT_TREE, discountsOf = () => ({}), relatedOf = null, relatedWarmOf = null } = {}) {
   const cache = new Map();

@@ -15,8 +15,8 @@ const LOGIN_MAX_FAILURES = 10;
 
 /**
  * Maakt de accountfuncties van de webshop.
- * @param {{ store: object, auth: object, tenant: object, audit: Function, clearEnvironment: Function, impersonation: object, loginGuard: object, twoFactor?: object, verificationRequired?: boolean }} deps Opslag, sessies, de hoofdtenant waar de shop bij hoort, de blokkering van het hoofdinlogscherm (per account en bezoeker), de tweestapsverificatie (zo'n account logt niet via de winkel in) en of een klant eerst zijn e-mailadres moet bevestigen (noodschakelaar SHOP_EMAIL_VERIFICATION=0).
- * @returns {{ viewer: Function, login: Function, register: Function, logout: Function, needsVerification: Function, refuseUnverified: Function, businessProfile: Function, requestBusiness: Function, mailReady: Function, sendVerification: Function, verificationLimited: Function, forgotPassword: Function, resetPassword: Function, verifyEmail: Function }} De functies.
+ * @param {{ store: object, auth: object, tenant: object, audit: Function, clearEnvironment: Function, impersonation: object, loginGuard: object, twoFactor?: object, tokens?: object, mailerFor?: Function, settingsFor?: Function, mailBody?: Function, verificationRequired?: boolean }} deps Opslag, sessies, de hoofdtenant waar de shop bij hoort, de blokkering van het hoofdinlogscherm (per account en bezoeker), de tweestapsverificatie (zo'n account logt niet via de winkel in) en of een klant eerst zijn e-mailadres moet bevestigen (noodschakelaar SHOP_EMAIL_VERIFICATION=0).
+ * @returns {{ inviteProblem: Function, invite: Function, viewer: Function, login: Function, register: Function, logout: Function, needsVerification: Function, refuseUnverified: Function, businessProfile: Function, requestBusiness: Function, mailReady: Function, sendVerification: Function, verificationLimited: Function, forgotPassword: Function, resetPassword: Function, verifyEmail: Function }} De functies.
  */
 function createShopAccounts({ store, auth, tenant, audit, clearEnvironment, impersonation, loginGuard, twoFactor = null, tokens = null, mailerFor = null, settingsFor = null, mailBody = null, verificationRequired = true }) {
   const loginLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 20, keyFn: (req) => `login:${clientKey(req)}` });
@@ -84,7 +84,7 @@ function createShopAccounts({ store, auth, tenant, audit, clearEnvironment, impe
    * @param {object} req Het verzoek.
    * @param {object} res Het antwoord.
    * @param {{ login: string, password: string }} fields De ingevulde velden.
-   * @returns {Promise<{ user: object }|{ error: string, status: number }>} Het account of een foutmelding.
+   * @returns {Promise<{ user?: object, error?: string, status?: number }>} Het account of een foutmelding.
    */
   async function login(req, res, { login: typed, password }) {
     if (limited(loginLimiter, req, res)) return { error: 'Te veel pogingen. Probeer het over een kwartier opnieuw.', status: 429 };
@@ -238,7 +238,7 @@ function createShopAccounts({ store, auth, tenant, audit, clearEnvironment, impe
    * @param {object} req Het verzoek (req.shopBaseUrl = webadres van de shop).
    * @param {object} res Het antwoord (alleen de Retry-After-kop bij een limiet).
    * @param {string} email Het ingevulde e-mailadres.
-   * @returns {Promise<{ ok: true }|{ error: string, status: number }>} Gelukt (ook als er geen account is), of een fout.
+   * @returns {Promise<{ ok?: true, error?: string, status?: number }>} Gelukt (ook als er geen account is), of een fout.
    */
   async function forgotPassword(req, res, email) {
     if (limited(recoveryLimiter, req, res)) return { error: 'Te veel aanvragen vanaf dit adres. Probeer het later opnieuw.', status: 429 };
@@ -266,7 +266,7 @@ function createShopAccounts({ store, auth, tenant, audit, clearEnvironment, impe
    * @param {object} req Het verzoek.
    * @param {object} res Het antwoord.
    * @param {{ token: string, password: string, password2: string }} fields Het token uit de link en het nieuwe wachtwoord (twee keer).
-   * @returns {Promise<{ ok: true }|{ error: string, status: number, expired?: boolean }>} Gelukt, of een fout.
+   * @returns {Promise<{ ok?: true, error?: string, status?: number, expired?: boolean }>} Gelukt, of een fout.
    */
   async function resetPassword(req, res, fields) {
     if (limited(recoveryLimiter, req, res)) return { error: 'Te veel pogingen vanaf dit adres. Probeer het later opnieuw.', status: 429 };
@@ -291,7 +291,7 @@ function createShopAccounts({ store, auth, tenant, audit, clearEnvironment, impe
    * @param {object} req Het verzoek.
    * @param {object} res Het antwoord.
    * @param {string} token Het token uit de link.
-   * @returns {{ ok: true }|{ error: string, status: number }} Gelukt, of een fout.
+   * @returns {{ ok?: true, error?: string, status?: number }} Gelukt, of een fout.
    */
   function verifyEmail(req, res, token) {
     if (limited(recoveryLimiter, req, res)) return { error: 'Te veel pogingen vanaf dit adres. Probeer het later opnieuw.', status: 429 };
@@ -329,7 +329,7 @@ function createShopAccounts({ store, auth, tenant, audit, clearEnvironment, impe
    * @param {object} req Het verzoek.
    * @param {{ id: string }} viewer De ingelogde klant.
    * @param {{ companyName?: string, kvkNumber?: string, vatNumber?: string }} fields De ingevulde bedrijfsgegevens.
-   * @returns {{ ok: true }|{ error: string, status: number }} Gelukt, of een foutmelding.
+   * @returns {{ ok?: true, error?: string, status?: number }} Gelukt, of een foutmelding.
    */
   function requestBusiness(req, viewer, fields) {
     if (businessProfile(viewer).customerGroup === 'zakelijk') return { error: 'Je account is al zakelijk.', status: 409 };

@@ -17,7 +17,7 @@ const MAINTENANCE_MESSAGE = 'Er wordt een update geïnstalleerd. Opslaan kan eve
  * Middleware voor de onderhoudsmodus: elk antwoord krijgt de kop X-Aquatech-Maintenance (de pagina's tonen dan een
  * balk), en schrijfverzoeken krijgen 503 met Retry-After, zodat er tijdens het wisselen niets half wordt opgeslagen.
  * @param {object} systemUpdate De koppeling uit createSystemUpdate.
- * @returns {Function} Express-middleware.
+ * @returns {import("express").RequestHandler} Express-middleware.
  */
 function maintenanceGuard(systemUpdate) {
   return (req, res, next) => {

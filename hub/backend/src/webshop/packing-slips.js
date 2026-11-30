@@ -2,6 +2,7 @@
 // zodat er in één ronde gepickt kan worden) en de lijst Te picken (bestellingen met status Nieuw die klaarstaan:
 // bij online betalen alleen de betaalde). Eén bestelling of meer in één PDF ("Alles afdrukken"). Het afdrukken wordt
 // vastgelegd bij de bestelling (`data.packingSlip`). Routes onder /api/admin/web-orders (recht beheer).
+// @ts-check
 const path = require('path');
 const { FRONTEND_DIR } = require('../paths');
 const { createPdf } = require('../verkoop/pdf');
@@ -264,7 +265,7 @@ function packingSlipsPdfWithRanges(orders, { profile = {}, colors = {}, layout =
  * De bestelling zoals één zending hem op de pakbon zet: `fulfilment` krijgt per regel besteld, eerder geleverd, nu (deze zending) en wat er
  * daarna nog op backorder staat. Zo klopt de pakbon met wat de picker echt heeft gepickt, ook als dat minder was dan de berekende voorraad.
  * @param {object} order De bestelling (shapeFull) met regels en alle zendingen.
- * @param {{ lines: { index: number, qty: number }[] }} shipment De zending.
+ * @param {{ id: string, lines: { index: number, qty: number }[] }} shipment De zending.
  * @param {Map<number, string>} expected De verwachte leverdatum per regelnummer (leeg als onbekend of niet meer open).
  * @returns {object} De bestelling met `fulfilment`.
  */

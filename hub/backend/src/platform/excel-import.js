@@ -72,7 +72,7 @@ function parseYesNo(value) {
  * Controleert de ruwe tabel uit het verzoek en begrenst hem.
  * @param {*} body Het verzoek: { headers: string[], rows: any[][] }.
  * @param {number} [maxRows] Hoeveel rijen hoogstens (standaard MAX_ROWS).
- * @returns {{ headers: string[], rows: any[][] }|{ error: string }} De tabel, of een melding.
+ * @returns {{ headers?: string[], rows?: any[][], error?: string }} De tabel, of een melding.
  */
 function cleanTable(body, maxRows = MAX_ROWS) {
   const headers = body && body.headers;
@@ -149,7 +149,7 @@ function countStatuses(results) {
  * @param {*} body Het verzoek.
  * @param {{ key: string, label: string, aliases?: string[], required?: boolean }[]} fields De velden van de import.
  * @param {{ maxRows?: number }} [options] maxRows: hoeveel rijen hoogstens (standaard MAX_ROWS).
- * @returns {{ rows: object[], unknown: string[], columns: Object<string, number> }|{ error: string }} Het resultaat.
+ * @returns {{ rows?: object[], unknown?: string[], columns?: Object<string, number>, error?: string }} Het resultaat.
  */
 function readTable(body, fields, { maxRows = MAX_ROWS } = {}) {
   const table = cleanTable(body, maxRows);

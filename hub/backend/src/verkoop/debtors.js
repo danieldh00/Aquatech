@@ -216,7 +216,7 @@ function createDebtorStore(db) {
    * @param {string} tenantId De omgeving.
    * @param {string} id Id van de debiteur.
    * @param {object} raw Nieuwe waarden (velden die ontbreken blijven gelijk).
-   * @returns {{ debtor: object }|{ error: string, field: string, status: number }|null} De bijgewerkte debiteur, een foutmelding, of null als hij niet bestaat.
+   * @returns {{ debtor?: object, error?: string, field?: string, status?: number }|null} De bijgewerkte debiteur, een foutmelding, of null als hij niet bestaat.
    */
   function update(tenantId, id, raw) {
     const existing = get(tenantId, id);

@@ -1,6 +1,7 @@
 // Voorraadmelding in de eigen webshop: een bezoeker laat bij een artikel dat niet op voorraad is zijn e-mailadres achter en krijgt één
 // mail zodra het weer te bestellen is. Het adres wordt niet langer bewaard dan nodig: na de mail (of na een half jaar) wordt de rij gewist.
 // Zo wordt ook zichtbaar hoeveel bezoekers op een artikel wachten (voor de inkoop).
+// @ts-check
 const crypto = require('node:crypto');
 const { validEmail } = require('../platform/mailer');
 
@@ -21,7 +22,7 @@ function createStockAlerts(db) {
    * Het artikel waarvoor iemand zich wil aanmelden: moet bestaan, niet gearchiveerd zijn, en echt niet op voorraad.
    * @param {string} tenantId Id van de omgeving.
    * @param {string} code De artikelcode.
-   * @returns {?{ code: string, name: string, available: number }} Het artikel, of null.
+   * @returns {?{ code: string, name: string, managed: boolean, available: number }} Het artikel, of null.
    */
   const itemOf = (tenantId, code) => {
     const row = db.prepare(`SELECT i.code, i.name, i.on_hand, i.stock_managed, i.is_group,

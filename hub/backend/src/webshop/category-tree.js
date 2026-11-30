@@ -4,6 +4,7 @@
 // op naam aan de diepste passende categorie van de boom gehangen.
 
 /** De standaardboom (Aquatechshop.nl): een lijst hoofdcategorieën met `group`, `children`, `intro`, `image` ('asset:…'), `hidden` en `match`. */
+// @ts-check
 const DEFAULT_TREE = require('./category-tree.json');
 
 /**
