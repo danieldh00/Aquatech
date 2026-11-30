@@ -1003,12 +1003,8 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
    */
   const needsTotpSetup = (user) => adminTotpRequired && Boolean(user) && user.kind === 'account' && !user.totp_enabled_at
     && (user.role === 'beheerder' || Number(user.platform_admin) === 1);
-<<<<<<< HEAD
   // Openbare routes (offerte-, afspraak- en betaallinks) werken op een token, niet op de sessie; die blijven bereikbaar.
   const TOTP_OPEN = /^\/api\/(me|health|config|auth\/[a-z]+|account\/(password|profile|totp(\/[a-z]+)?)|public\/.*)$/i;
-=======
-  const TOTP_OPEN = /^\/api\/(me|health|config|auth\/[a-z]+|account\/(password|profile|totp(\/[a-z]+)?))$/i;
->>>>>>> origin/master
   app.use((req, res, next) => {
     const api = isApiPath(req.path);
     const page = !/\.[a-z0-9]+$/i.test(req.path) || req.path.endsWith('.html');
@@ -1020,15 +1016,10 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
       if (TOTP_OPEN.test(req.path)) return next();
       return res.status(403).json({ error: 'totp_setup_required', message: 'Zet eerst tweestapsverificatie aan in Mijn profiel.' });
     }
-<<<<<<< HEAD
     // Alleen pagina's van de app; de webshop en de openbare pagina's (offerte, afspraak) blijven gewoon bereikbaar.
     const normalized = path.posix.normalize(req.path);
     const segments = normalized.split('/').filter(Boolean);
     if (!req.inApp || segments[0] === 'profiel' || segments[0] === 'openbaar') return next();
-=======
-    const segments = req.path.split('/').filter(Boolean);
-    if (segments[0] === 'profiel') return next();
->>>>>>> origin/master
     const up = '../'.repeat(req.path.endsWith('/') ? segments.length : Math.max(segments.length - 1, 0));
     res.setHeader('Cache-Control', 'no-store');
     return res.redirect(302, `${up}profiel/?tweestaps=verplicht`);
