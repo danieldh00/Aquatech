@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.51.5',
+      date: '2026-11-30',
+      title: 'Klantimport herkent gearchiveerde klanten',
+      items: [
+        { text: 'De klantimport ziet nu ook gearchiveerde klanten. Een regel voor zo\'n klant maakt geen dubbele klant meer en geeft een duidelijke melding: haal de klant eerst uit het archief. [klanten]' },
+      ],
+    },
+    {
       version: '1.51.4',
       date: '2026-11-30',
       title: 'Servertaak voor de aparte databaserol',
