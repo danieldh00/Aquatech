@@ -691,6 +691,11 @@ function createWebPayments({ orders, mollie, settingsFor, log = console }) {
       return withHiddenCause({ error: `Terugbetalen via Mollie lukte niet: ${reason}${refused ? '' : ' De aanvraag blijft staan en wordt automatisch bij Mollie nagekeken.'}`, status: 502 }, error);
     }
     // Stap 3: afronden met het id van Mollie.
+    // Mollie kan een herhaalde aanvraag binnen het idempotentievenster met het eerdere mislukte antwoord beantwoorden: dan geen terugbetaling vastleggen, wel terugbetalen nodig houden (TE-15).
+    if (REFUND_FAILED.includes(made.status)) {
+      orders.changePay(tenantId, order.id, (pay) => ({ ...pay, refunds: (pay.refunds || []).filter((entry) => entry.key !== key), refundNeeded: true }));
+      return { error: 'Mollie meldt dat de terugbetaling is mislukt of geannuleerd. Probeer het later opnieuw.', status: 502 };
+    }
     const out = orders.changePay(tenantId, order.id, (pay) => ({ ...pay, refunds: (pay.refunds || []).map((entry) => (entry.key === key ? { id: made.id, key, amount: value, at, status: made.status } : entry)), refundNeeded: duplicateOpen(pay) }));
     return { order: out.order || order, refund: { id: made.id, amount: value, status: made.status } };
   }
