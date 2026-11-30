@@ -70,7 +70,7 @@
     $('#t-texts').textContent = drafts ? String(drafts) : '';
     $('#tx-count').textContent = `${data.total} artikel${data.total === 1 ? '' : 'en'}${data.truncated ? ` (eerste ${data.items.length} getoond: verfijn het filter)` : ''} · nog ${data.ai.remainingToday} AI-verzoeken vandaag`;
     $('#tx-table').innerHTML = data.items.length
-      ? `<thead><tr><th><input type="checkbox" id="tx-all" aria-label="Alles kiezen"></th><th>Code</th><th>Naam</th><th>Categorie</th><th>Tekst nu</th><th>AI-tekst</th><th>Concept</th><th></th></tr></thead><tbody>${data.items.map((item) => `<tr>
+      ? `<thead><tr><th><input type="checkbox" id="tx-all" aria-label="Alles kiezen"></th><th>Code</th><th>Naam</th><th>Categorie</th><th>Tekst nu</th><th>AI-tekst</th><th>Concept</th><th></th></tr></thead><tbody>${data.items.map((item) => `<tr data-id="${context.esc(item.id)}">
           <td><input type="checkbox" data-pick="${context.esc(item.id)}" ${state.selected.has(item.id) ? 'checked' : ''} aria-label="Kies ${context.esc(item.code)}"></td>
           <td>${context.esc(item.code)}</td><td class="wrap">${context.esc(item.name)}</td><td>${context.esc(item.category)}</td>
           <td>${item.hasDescription ? 'Omschrijving' : '<span class="muted">Geen omschrijving</span>'}${item.hasSeo ? '' : ' <span class="muted">· zoektekst ontbreekt</span>'}</td>
@@ -347,7 +347,9 @@
     for (const id of ['#tx-category', '#tx-filter']) $(id).addEventListener('change', () => { load().catch((error) => context.toast(error.message, true)); });
     $('#tx-table').addEventListener('change', (event) => {
       if (event.target.id === 'tx-all') {
-        for (const item of state.data.items) { if (event.target.checked) state.selected.add(item.id); else state.selected.delete(item.id); }
+        // Alleen de rijen die in beeld staan, niet de verborgen pagina's.
+        const shown = new Set(window.AquatechPager.shownIds($('#tx-table')));
+        for (const item of state.data.items) { if (!shown.has(item.id)) continue; if (event.target.checked) state.selected.add(item.id); else state.selected.delete(item.id); }
         renderList();
         return;
       }

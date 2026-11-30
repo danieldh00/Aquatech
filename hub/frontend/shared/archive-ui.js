@@ -124,7 +124,9 @@
         const all = element('input', { type: 'checkbox', title: 'Alles selecteren' });
         all.setAttribute('aria-label', 'Alle zichtbare regels selecteren voor het archief');
         all.addEventListener('change', () => {
-          for (const row of rows) { if (all.checked) state.own.add(row.dataset.id); else state.own.delete(row.dataset.id); }
+          // Alleen de rijen die in beeld staan: rijen op andere pagina's blijven buiten de selectie.
+          const shown = new Set(window.AquatechPager ? window.AquatechPager.shownIds(table) : rows.map((row) => row.dataset.id));
+          for (const row of rows) { if (!shown.has(row.dataset.id)) continue; if (all.checked) state.own.add(row.dataset.id); else state.own.delete(row.dataset.id); }
           decorate();
           refresh();
         });
