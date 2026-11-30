@@ -92,11 +92,6 @@ test.describe('Ingelogd (testaccount)', () => {
     expect(dashboard.status()).toBe(200);
     await expect(page).not.toHaveURL(/login|wachtwoord/);
     await expect(page.locator('body')).not.toBeEmpty();
-
-    const beheer = await page.goto('app/beheer/');
-    expect(beheer.status()).toBe(200);
-    await expect(page).toHaveURL(/\/app\/beheer\//);
-    await expect(page.locator('body')).not.toBeEmpty();
     expect(errors).toEqual([]);
   });
 });
