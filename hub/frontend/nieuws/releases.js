@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.53.4',
+      date: '2026-11-30',
+      title: 'Uitrolvenster en proefrun van migraties',
+      items: [
+        { text: 'In Beheer > Systeem > Updates stel je een uitrolvenster in (bijvoorbeeld \'s nachts): nieuwe versies worden dan alleen binnen die uren automatisch geïnstalleerd. Nu updaten werkt altijd meteen.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.53.3',
       date: '2026-11-30',
       title: 'Typecontrole voor server.js en store.js',
