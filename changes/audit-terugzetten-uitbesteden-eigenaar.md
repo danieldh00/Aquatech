@@ -4,7 +4,7 @@ titel: Terugzetten waarschuwt voor niet nagespeelde migraties, uitbesteden kiest
 
 ## Nieuws
 
-- Bij het uitbesteden van een open aanbod krijgt de aanvrager zelf de werkorder, ook als er in zijn organisatie meer accounts met dezelfde naam zijn. [werkorders]
+- Bij het uitbesteden van een open aanbod krijgt de aanvrager zelf de werkorder, ook als er in zijn organisatie meer accounts met dezelfde naam zijn. [beheer]
 
 ## Changelog
 
