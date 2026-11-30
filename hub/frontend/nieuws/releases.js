@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.51.3',
+      date: '2026-11-30',
+      title: 'Aparte databaserol voor de draaiende app',
+      items: [],
+    },
+    {
       version: '1.51.2',
       date: '2026-11-30',
       title: 'Visma stuurt een factuur nooit twee keer door',
