@@ -379,7 +379,22 @@
       $('#order-form .err').textContent = 'Vul bij elke regel de inkoopprijs in voordat je inboekt (staat er geen prijs op het document, dan kun je het ook eerst als concept bewaren).';
       return;
     }
-    await run('Order aangemaakt en ingeboekt, de voorraad is bijgewerkt', () => context.api('purchase-orders', { method: 'POST', body }));
+    // Eén sleutel per inboekpoging: een herhaling na een time-out boekt nooit dubbel (de server onthoudt het antwoord).
+    const key = crypto.randomUUID();
+    /**
+     * Verstuurt de order met de sleutel van deze poging.
+     * @param {boolean} allowDuplicate true als het gelijke documentnummer is bevestigd.
+     * @returns {Promise<object>} De ingeboekte order.
+     */
+    const send = (allowDuplicate) => context.api('purchase-orders', { method: 'POST', headers: { 'Idempotency-Key': key }, body: { ...body, allowDuplicate } });
+    await run('Order aangemaakt en ingeboekt, de voorraad is bijgewerkt', async () => {
+      try {
+        return await send(false);
+      } catch (error) {
+        if (error.code !== 'duplicate_document' || !window.confirm(`${error.message}\n\nToch inboeken?`)) throw error;
+        return send(true);
+      }
+    });
   }
 
   /**

@@ -579,6 +579,12 @@ function createPurchaseOrderStore(db, { stock, suppliers }) {
     if (checked.error) return checked;
     // Direct inboeken legt de kostprijs vast: een prijs die niemand heeft ingevuld of gezien wordt niet geraden.
     if (checked.value.lines.some((line) => line.unitCost == null)) return { error: 'Vul bij elke regel de inkoopprijs in om direct in te boeken.', field: 'unitCost', status: 400 };
+    // Hetzelfde documentnummer van dezelfde leverancier is waarschijnlijk dezelfde pakbon: dubbel inboeken alleen na bevestiging.
+    if (checked.value.supplierReference && !(raw && raw.allowDuplicate === true)) {
+      const same = prepare("SELECT number FROM purchase_orders WHERE tenant_id = ? AND supplier_id = ? AND lower(supplier_reference) = lower(?) AND status <> 'geannuleerd' LIMIT 1")
+        .get(tenantId, checked.value.supplierId, checked.value.supplierReference);
+      if (same) return { error: `Dit documentnummer (${checked.value.supplierReference}) van deze leverancier staat al op order ${same.number}.`, code: 'duplicate_document', status: 409 };
+    }
     // Een teruggegeven fout rolt de transactie niet terug: daarom wordt hij binnen gegooid (alles terug) en buiten weer teruggegeven.
     try {
       return transaction(db, () => {
