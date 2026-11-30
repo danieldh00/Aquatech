@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.52.0',
+      date: '2026-11-30',
+      title: 'Retour van een vrije offerteregel voorkomen',
+      items: [
+        { text: 'Bij een retour worden alleen nog echte artikelen aangeboden. Arbeid of vrije tekst uit een offertebestelling kan niet meer als retour worden ingediend, zodat afronden met terugboeken niet meer vastloopt. [webshop]' },
+      ],
+    },
+    {
       version: '1.51.9',
       date: '2026-11-30',
       title: 'Akkoord zet altijd werkorder en aanbetaling klaar',

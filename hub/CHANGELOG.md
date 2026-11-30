@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.52.0
+
+- FU-37: `returnableLines` biedt alleen regels met een `itemId` aan; `complete` filtert een lege `itemId` uit de voorraadquery.
+
 ## 1.51.9
 
 - TE-10: `POST /api/quotes` met status akkoord roept `afterAccepted` aan; in `onAccepted` (server.js) vangt elke stap zijn eigen fout op.
