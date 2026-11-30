@@ -71,7 +71,11 @@ else
 
   rollback() {
     log "Terugdraaien: archivering uit, $OVERRIDE uit COMPOSE_FILE"
-    psql_admin -c "ALTER SYSTEM RESET archive_mode; ALTER SYSTEM RESET archive_command; ALTER SYSTEM RESET archive_timeout;" >/dev/null 2>&1 || true
+    # Elke ALTER SYSTEM in een eigen aanroep: meerdere opdrachten in één -c vormen één transactie en dat weigert PostgreSQL.
+    local setting
+    for setting in archive_mode archive_command archive_timeout; do
+      psql_admin -c "ALTER SYSTEM RESET $setting" >/dev/null 2>&1 || true
+    done
     set_compose_file "$old_value"
     docker compose up -d --force-recreate postgres >/dev/null 2>&1 || true
     wait_healthy "$PG_CONTAINER" || log "Let op: PostgreSQL is na het terugdraaien niet healthy; zie docker compose logs --tail 60 postgres"
@@ -83,7 +87,8 @@ else
   docker compose up -d --force-recreate postgres >/dev/null || rollback "docker compose up postgres mislukte."
   wait_healthy "$PG_CONTAINER" || rollback "PostgreSQL werd niet healthy met de archiefmap."
   psql_admin -c "ALTER SYSTEM SET archive_command = '${ARCHIVE_COMMAND//\'/\'\'}'" >/dev/null || rollback "archive_command instellen mislukte."
-  psql_admin -c "ALTER SYSTEM SET archive_timeout = 300; ALTER SYSTEM SET archive_mode = 'on';" >/dev/null || rollback "archive_mode instellen mislukte."
+  psql_admin -c "ALTER SYSTEM SET archive_timeout = 300" >/dev/null || rollback "archive_timeout instellen mislukte."
+  psql_admin -c "ALTER SYSTEM SET archive_mode = 'on'" >/dev/null || rollback "archive_mode instellen mislukte."
   # archive_mode vraagt een herstart van PostgreSQL.
   docker restart "$PG_CONTAINER" >/dev/null || rollback "PostgreSQL herstarten mislukte."
   wait_healthy "$PG_CONTAINER" || rollback "PostgreSQL werd niet healthy na het aanzetten van archive_mode."
