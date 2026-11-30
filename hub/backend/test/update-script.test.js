@@ -41,9 +41,8 @@ case "$1" in
   compose)
     case "$2" in
       stop) [[ -f "$APP_DIR/update/status/maintenance.json" ]] && echo yes > "$state/maintenance-at-stop" || echo no > "$state/maintenance-at-stop"; exit 0 ;;
-      exec) if [[ "$*" == *"backup.js create"* ]]; then echo exec >> "$state/backup-via"; exit "\${FAKE_BACKUP_EXIT:-0}"; fi; exit 0 ;;
+      exec) if [[ "$*" == *"backup.js create"* ]]; then echo exec >> "$state/backup-via"; [[ -n "\${FAKE_APP_DOWN:-}" ]] && exit 1; exit "\${FAKE_BACKUP_EXIT:-0}"; fi; exit 0 ;;
       run) if [[ "$*" == *"backup.js create"* ]]; then echo run >> "$state/backup-via"; exit "\${FAKE_BACKUP_EXIT:-0}"; fi; exit 0 ;;
-      ps) [[ -z "\${FAKE_APP_DOWN:-}" ]] && echo containerid; exit 0 ;;
       up) running >> "$state/started.log"; exit 0 ;;
       *) exit 0 ;;
     esac ;;
@@ -413,7 +412,7 @@ test('update.sh: een app die niet draait krijgt de back-up via een eenmalige con
   const setup = install();
   const out = setup.run({ FAKE_LATEST: '1.14.2', FAKE_APP_DOWN: '1' });
   assert.strictEqual(out.status, 0, out.output);
-  assert.strictEqual(fs.readFileSync(path.join(setup.state, 'backup-via'), 'utf8').trim(), 'run');
+  assert.deepStrictEqual(fs.readFileSync(path.join(setup.state, 'backup-via'), 'utf8').trim().split('\n'), ['exec', 'run']);
   const normalSetup = install();
   assert.strictEqual(normalSetup.run({ FAKE_LATEST: '1.14.2' }).status, 0);
   assert.strictEqual(fs.readFileSync(path.join(normalSetup.state, 'backup-via'), 'utf8').trim(), 'exec');
