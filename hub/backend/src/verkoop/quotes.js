@@ -1091,7 +1091,10 @@ function registerQuoteRoutes(app, ctx) {
     const review = data.planId && ctx.planReviewOf ? ctx.planReviewOf(req.user.tenant_id, data.planId) : null;
     if (review && review !== 'goedgekeurd') return res.status(409).json({ error: 'plan_not_approved', message: 'Dit plan is nog niet goedgekeurd. Laat het eerst controleren en goedkeuren door een installateur.' });
     const prefix = settingsOf(req).get('quoteProfile').numberPrefix;
-    res.status(201).json(quotes.create(req.user, data, { status, prefix, customerId: customerChoice.value }));
+    const created = quotes.create(req.user, data, { status, prefix, customerId: customerChoice.value });
+    // Een offerte die meteen als akkoord wordt aangemaakt krijgt ook de werkorder en de aanbetalingsfactuur (TE-10).
+    if (created.status === 'akkoord') afterAccepted(req.tenantId || req.user.tenant_id, created.id);
+    res.status(201).json(created);
   });
 
   app.put('/api/quotes/:id', requireJson, requireQuotes, checkVatShift, requireVerifiedAddress(ctx.addressGuard, addressToVerify, (req) => () => quotes.get(req.user, req.params.id)?.data?.customer?.address), requireVerifiedAddress(ctx.addressGuard, deliveryToVerify, (req) => () => quotes.get(req.user, req.params.id)?.data?.delivery?.address), (req, res) => {
