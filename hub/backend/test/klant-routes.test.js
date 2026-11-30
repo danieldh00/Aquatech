@@ -103,6 +103,13 @@ test('klant krijgt via een route met id niets van een andere klant of van het be
     const companyPlan = (await baas.post('/app/api/plans', { data: { meta: { name: 'Intern' }, areas: [] } })).body;
     const foreignIds = [quote.id, workOrder.id, pietPlan.id, companyPlan.id];
     assert.ok(foreignIds.every(Boolean), 'de testgegevens zijn aangemaakt');
+    /**
+     * Momentopname van de gegevens van anderen, zoals de beheerder ze ziet.
+     * @returns {Promise<string>} De gegevens als JSON.
+     */
+    const snapshot = async () => JSON.stringify(await Promise.all([`/app/api/quotes/${quote.id}`, `/app/api/workorders/${workOrder.id}`,
+      `/app/api/plans/${pietPlan.id}`, `/app/api/plans/${companyPlan.id}`].map(async (url) => (await baas.get(url)).body)));
+    const before = await snapshot();
     const leaks = [];
     for (const [method, routePath] of routes) {
       for (const foreignId of foreignIds) {
@@ -114,6 +121,8 @@ test('klant krijgt via een route met id niets van een andere klant of van het be
       }
     }
     assert.deepStrictEqual([...new Set(leaks)], [], `klant komt bij gegevens van een ander: ${[...new Set(leaks)].join(', ')}`);
+    // Ook een geweigerde schrijfactie (bijvoorbeeld een 400) mag niets van de ander hebben veranderd.
+    assert.strictEqual(await snapshot(), before, 'de gegevens van de ander zijn onveranderd');
   } finally {
     server.close();
   }

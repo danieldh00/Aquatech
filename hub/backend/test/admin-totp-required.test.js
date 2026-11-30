@@ -48,6 +48,10 @@ test('beheerder zonder 2FA komt alleen bij Mijn profiel en het aanzetten van 2FA
     assert.strictEqual((await pages.get('/app/beheer/')).location, '../profiel/?tweestaps=verplicht');
     assert.strictEqual((await pages.get('/app/profiel/')).status, 200);
     assert.strictEqual((await pages.get('/app/shared/common.js')).status, 200);
+    // Buiten de app (webshop, of zonder shop de doorverwijzing naar app/) en de openbare pagina's en routes: geen poort.
+    assert.strictEqual((await pages.get('/')).location, 'app/');
+    assert.strictEqual((await pages.get('/app/openbaar/offerte.html')).status, 200);
+    assert.notStrictEqual((await baas.get('/app/api/public/quote')).body?.error, 'totp_setup_required');
 
     // Aanzetten (wachtwoord + eerste code) heft de blokkade direct op, zonder opnieuw in te loggen.
     const setup = await baas.post('/app/api/account/totp/setup', { password: PASSWORD });

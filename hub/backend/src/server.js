@@ -1003,7 +1003,8 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
    */
   const needsTotpSetup = (user) => adminTotpRequired && Boolean(user) && user.kind === 'account' && !user.totp_enabled_at
     && (user.role === 'beheerder' || Number(user.platform_admin) === 1);
-  const TOTP_OPEN = /^\/api\/(me|health|config|auth\/[a-z]+|account\/(password|profile|totp(\/[a-z]+)?))$/i;
+  // Openbare routes (offerte-, afspraak- en betaallinks) werken op een token, niet op de sessie; die blijven bereikbaar.
+  const TOTP_OPEN = /^\/api\/(me|health|config|auth\/[a-z]+|account\/(password|profile|totp(\/[a-z]+)?)|public\/.*)$/i;
   app.use((req, res, next) => {
     const api = isApiPath(req.path);
     const page = !/\.[a-z0-9]+$/i.test(req.path) || req.path.endsWith('.html');
@@ -1015,8 +1016,10 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
       if (TOTP_OPEN.test(req.path)) return next();
       return res.status(403).json({ error: 'totp_setup_required', message: 'Zet eerst tweestapsverificatie aan in Mijn profiel.' });
     }
-    const segments = req.path.split('/').filter(Boolean);
-    if (segments[0] === 'profiel') return next();
+    // Alleen pagina's van de app; de webshop en de openbare pagina's (offerte, afspraak) blijven gewoon bereikbaar.
+    const normalized = path.posix.normalize(req.path);
+    const segments = normalized.split('/').filter(Boolean);
+    if (!req.inApp || segments[0] === 'profiel' || segments[0] === 'openbaar') return next();
     const up = '../'.repeat(req.path.endsWith('/') ? segments.length : Math.max(segments.length - 1, 0));
     res.setHeader('Cache-Control', 'no-store');
     return res.redirect(302, `${up}profiel/?tweestaps=verplicht`);
@@ -1220,6 +1223,11 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
       if ((home.disabled || !organizationActive(user.tenant_id)) && !user.platform_admin) {
         audit(req, 'inloggen_geweigerd', { username, reden: 'tenant_uitgeschakeld' }, user.id, user.tenant_id);
         return res.status(403).json({ error: 'tenant_disabled', message: 'Deze organisatie is uitgeschakeld. Neem contact op met de beheerder van het platform.' });
+      }
+      // Een webshopklant logt pas in na het bevestigen van zijn e-mailadres (aanvalsanalyse AV-02; shopAccounts staat hieronder).
+      if (shopAccounts.needsVerification(user)) {
+        const refused = shopAccounts.refuseUnverified(req, user, 'app');
+        return res.status(refused.status).json({ error: refused.code, message: refused.error });
       }
       impersonation.stop(req, res, 'opnieuw_ingelogd');
       auth.setCookie(req, res, user.id);
@@ -3228,7 +3236,9 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   // zolang de instelling `storefront` van de hoofdtenant uit staat.
   // Inloggen en registreren in de shop gebruiken dezelfde accounts (rol klant).
   const accountTokens = createAccountTokens(database);
-  const shopAccounts = createShopAccounts({ store, auth, tenant, audit, clearEnvironment, impersonation, loginGuard, twoFactor, tokens: accountTokens, mailerFor, settingsFor: (id) => settingsFor(id), mailBody });
+  const shopAccounts = createShopAccounts({ store, auth, tenant, audit, clearEnvironment, impersonation, loginGuard, twoFactor, tokens: accountTokens, mailerFor, settingsFor: (id) => settingsFor(id), mailBody,
+    // Noodschakelaar SHOP_EMAIL_VERIFICATION=0: registreren en inloggen zonder bevestigd e-mailadres (zoals vóór AV-02).
+    verificationRequired: env.SHOP_EMAIL_VERIFICATION !== '0' && process.env.SHOP_EMAIL_VERIFICATION !== '0' });
   storefrontRouter = createStorefront({
     addressLookup, addressGuard, db: database, tenantId: tenant.id, settingsFor: (id) => settingsFor(id), accounts: shopAccounts, content: shopContentStore, data: storefrontData, itemImages: itemImageStore, itemDocuments: itemDocumentStore,
     orders: webOrders, orderMail: webOrderMail, orderInvoices: webOrderInvoices, orderSlips, returns: webReturns, guestOrders, stockAlerts, searchMisses, funnel, quoteRequests, payments: webPayments,

@@ -2,3 +2,5 @@
 process.env.AQUATECH_TEST_SCRYPT_N = process.env.AQUATECH_TEST_SCRYPT_N || '1024';
 // Tweestapsverificatie verplicht voor beheerders staat in de tests uit; test/admin-totp-required.test.js zet hem expres aan.
 process.env.ADMIN_TOTP_REQUIRED = process.env.ADMIN_TOTP_REQUIRED || '0';
+// E-mailbevestiging van webshopaccounts staat in de tests uit; test/shop-email-verification.test.js zet hem expres aan.
+process.env.SHOP_EMAIL_VERIFICATION = process.env.SHOP_EMAIL_VERIFICATION || '0';

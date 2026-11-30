@@ -15,10 +15,10 @@ const LOGIN_MAX_FAILURES = 10;
 
 /**
  * Maakt de accountfuncties van de webshop.
- * @param {{ store: object, auth: object, tenant: object, audit: Function, clearEnvironment: Function, impersonation: object, loginGuard: object, twoFactor?: object }} deps Opslag, sessies, de hoofdtenant waar de shop bij hoort, de blokkering van het hoofdinlogscherm (per account en bezoeker) en de tweestapsverificatie (zo'n account logt niet via de winkel in).
- * @returns {{ viewer: Function, login: Function, register: Function, logout: Function, businessProfile: Function, requestBusiness: Function, mailReady: Function, sendVerification: Function, verificationLimited: Function, forgotPassword: Function, resetPassword: Function, verifyEmail: Function }} De functies.
+ * @param {{ store: object, auth: object, tenant: object, audit: Function, clearEnvironment: Function, impersonation: object, loginGuard: object, twoFactor?: object, verificationRequired?: boolean }} deps Opslag, sessies, de hoofdtenant waar de shop bij hoort, de blokkering van het hoofdinlogscherm (per account en bezoeker), de tweestapsverificatie (zo'n account logt niet via de winkel in) en of een klant eerst zijn e-mailadres moet bevestigen (noodschakelaar SHOP_EMAIL_VERIFICATION=0).
+ * @returns {{ viewer: Function, login: Function, register: Function, logout: Function, needsVerification: Function, refuseUnverified: Function, businessProfile: Function, requestBusiness: Function, mailReady: Function, sendVerification: Function, verificationLimited: Function, forgotPassword: Function, resetPassword: Function, verifyEmail: Function }} De functies.
  */
-function createShopAccounts({ store, auth, tenant, audit, clearEnvironment, impersonation, loginGuard, twoFactor = null, tokens = null, mailerFor = null, settingsFor = null, mailBody = null }) {
+function createShopAccounts({ store, auth, tenant, audit, clearEnvironment, impersonation, loginGuard, twoFactor = null, tokens = null, mailerFor = null, settingsFor = null, mailBody = null, verificationRequired = true }) {
   const loginLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 20, keyFn: (req) => `login:${clientKey(req)}` });
   const registerLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 5, keyFn: (req) => `register:${clientKey(req)}` });
   const recoveryLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 10, keyFn: (req) => `herstel:${clientKey(req)}` });
@@ -108,13 +108,14 @@ function createShopAccounts({ store, auth, tenant, audit, clearEnvironment, impe
       audit(req, 'inloggen_geweigerd', { username, via: 'winkel', reden: 'tweestaps' }, user.id, user.tenant_id);
       return { error: 'Dit account gebruikt tweestapsverificatie. Log in via de app op app/login; daar vul je ook de code in.', status: 403 };
     }
+    if (needsVerification(user)) return refuseUnverified(req, user, 'winkel');
     startSession(req, res, user);
     audit(req, 'ingelogd', { via: 'winkel' }, user.id, user.tenant_id);
     return { user };
   }
 
   /**
-   * Registreert een nieuwe klant en logt die meteen in.
+   * Registreert een nieuwe klant en stuurt een bevestigingslink; inloggen kan pas na het bevestigen (zonder mailserver of webadres: meteen ingelogd).
    * @param {object} req Het verzoek.
    * @param {object} res Het antwoord.
    * @param {{ displayName: string, email: string, password: string, password2: string, website: string, business?: string, companyName?: string, kvkNumber?: string, vatNumber?: string }} fields De ingevulde velden (website = verborgen valstrikveld; business = vakje "zakelijke klant" met de bedrijfsgegevens).
@@ -132,11 +133,14 @@ function createShopAccounts({ store, auth, tenant, audit, clearEnvironment, impe
     }
     const out = await store.createShopCustomer(tenant.id, { displayName: fields.displayName, email: fields.email, password: String(fields.password ?? '').slice(0, 1024), business });
     if (out.error) return { error: out.error, status: 400 };
-    startSession(req, res, out.user);
+    // Kan de shop een bevestigingslink mailen (mailserver en webadres), dan geen sessie: inloggen kan pas na het bevestigen
+    // (aanvalsanalyse AV-02). Een mailfout houdt de registratie niet tegen; bij het inloggen gaat er dan een nieuwe link.
+    // Zonder mailserver of webadres (shop nog niet live, besluit Daniël 2026-11-30) of met de noodschakelaar uit: meteen ingelogd.
+    const pendingVerification = verificationRequired && verificationReady();
+    if (!pendingVerification) startSession(req, res, out.user);
     audit(req, 'klant_geregistreerd', { via: 'winkel', zakelijkAangevraagd: Boolean(business) }, out.user.id, out.user.tenant_id);
-    // Bevestigingsmail op de achtergrond: een mailfout houdt de registratie niet tegen.
-    if (req.shopBaseUrl) sendVerification(out.user, req.shopBaseUrl).catch((error) => console.warn(`Bevestigingsmail niet verstuurd: ${error.message}`));
-    return { user: out.user };
+    if (shopBase()) sendVerification(out.user, shopBase()).catch((error) => console.warn(`Bevestigingsmail niet verstuurd: ${error.message}`));
+    return { user: out.user, pendingVerification };
   }
 
   /**
@@ -169,6 +173,43 @@ function createShopAccounts({ store, auth, tenant, audit, clearEnvironment, impe
     const body = mailBody(profile, composed.paragraphs, undefined, mailStyleOf(settings));
     await mailerFor(settings).send({ to: user.email, subject: composed.subject, text: body.text, html: body.html, replyTo: validEmail(profile.email) ? profile.email : undefined });
     return true;
+  }
+
+  /**
+   * Het webadres van de shop (Beheer > Webshop > Betalen), met slash; leeg als het niet is ingevuld.
+   * @returns {string} Het webadres of ''.
+   */
+  const shopBase = () => (settingsFor ? cleanPublicUrl((settingsFor(tenant.id).get('shopPayment') || {}).publicUrl) : '');
+
+  /**
+   * Kan de shop een bevestigingslink mailen (mailserver en webadres ingesteld)?
+   * @returns {boolean} true als bevestigen mogelijk is.
+   */
+  const verificationReady = () => mailReady() && Boolean(shopBase());
+
+  /**
+   * Moet dit account eerst zijn e-mailadres bevestigen voordat het mag inloggen? Geldt voor klanten van de shop (hoofdtenant)
+   * met een e-mailadres dat nog niet bevestigd is, zolang de shop bevestigingsmails kan sturen.
+   * @param {object|null} user Rij uit users.
+   * @returns {boolean} true als inloggen moet wachten op de bevestiging.
+   */
+  function needsVerification(user) {
+    if (!user || user.kind !== 'account' || user.tenant_id !== tenant.id || !user.email || user.email_verified_at) return false;
+    if (!verificationRequired || !store.roles.keysOfKind(user.tenant_id, 'klant').includes(user.role)) return false;
+    return verificationReady();
+  }
+
+  /**
+   * Weigert het inloggen van een onbevestigd account en stuurt (binnen de limiet) een nieuwe bevestigingslink.
+   * @param {object} req Het verzoek.
+   * @param {object} user Het account.
+   * @param {string} via Waar werd ingelogd (winkel of app), voor het auditlog.
+   * @returns {{ error: string, status: number, code: string }} De weigering.
+   */
+  function refuseUnverified(req, user, via) {
+    audit(req, 'inloggen_geweigerd', { username: user.username, via, reden: 'e-mail_onbevestigd' }, user.id, user.tenant_id);
+    if (!verificationLimited(req, user)) sendVerification(user, shopBase()).catch((error) => console.warn(`Bevestigingsmail niet verstuurd: ${error.message}`));
+    return { error: 'Bevestig eerst je e-mailadres. We hebben je een nieuwe bevestigingslink gestuurd; open die en log daarna opnieuw in.', status: 403, code: 'email_unverified' };
   }
 
   /**
@@ -331,7 +372,7 @@ function createShopAccounts({ store, auth, tenant, audit, clearEnvironment, impe
     return sendLink({ id: customer.id, displayName: customer.displayName, email: customer.email }, 'wachtwoord', `${inviteBase()}wachtwoord-herstellen/`, { invitation: true });
   }
 
-  return { inviteProblem, invite, viewer, mustChangePassword, login, register, logout, businessProfile, requestBusiness, mailReady, sendVerification, verificationLimited, forgotPassword, resetPassword, verifyEmail };
+  return { inviteProblem, invite, viewer, mustChangePassword, login, register, logout, needsVerification, refuseUnverified, businessProfile, requestBusiness, mailReady, sendVerification, verificationLimited, forgotPassword, resetPassword, verifyEmail };
 }
 
 module.exports = { createShopAccounts };
