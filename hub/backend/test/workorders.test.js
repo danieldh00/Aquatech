@@ -446,6 +446,10 @@ test('API: afspraakmail volgt de documenttaal van de gekoppelde klant (FU-29)', 
     assert.strictEqual((await baas.post(`/app/api/workorders/${workOrder.id}/send`, { to: 'smith@example.com', message: 'Hello', url: page })).status, 200);
     assert.strictEqual(sent[0].subject, 'Your appointment with Aqua BV');
     assert.ok(sent[0].html.includes('View and confirm the appointment'), 'knoptekst in het Engels');
+    // Zonder gekoppelde klant blijft het Nederlands.
+    assert.strictEqual((await baas.put(`/app/api/workorders/${workOrder.id}`, { customerId: null })).status, 200);
+    assert.strictEqual((await baas.post(`/app/api/workorders/${workOrder.id}/send`, { to: 'smith@example.com', message: 'Hallo', url: page })).status, 200);
+    assert.strictEqual(sent[1].subject, 'Uw afspraak met Aqua BV');
   } finally {
     server.close();
   }
