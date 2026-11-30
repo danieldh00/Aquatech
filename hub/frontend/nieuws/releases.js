@@ -13,6 +13,17 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.52.8',
+      date: '2026-11-30',
+      title: 'Artikelcodes en concept afgedwongen, updates ook zonder draaiende app',
+      items: [
+        { text: 'Een artikel met een gekozen soort krijgt alleen nog een code die met merk en soort begint; een afwijkende code wordt geweigerd met een duidelijke melding. [voorraad]' },
+        { text: 'Artikelen uit een Excel-import komen als concept binnen en zijn dus niet meteen zichtbaar in de webshop. [voorraad]' },
+        { text: 'Bewaking waarschuwt als de vertrouwde proxy op de server niet is ingesteld. [beheer]' },
+        { text: 'Servertaak 022: een update rolt ook uit als de huidige versie niet meer start (de back-up vooraf gebruikt dan een eenmalige container). [beheer]' },
+      ],
+    },
+    {
       version: '1.52.7',
       date: '2026-11-30',
       title: 'Grote imports in porties, back-ups alleen door hoofdbeheerder, extra indexen',
