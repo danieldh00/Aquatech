@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.50.3',
+      date: '2026-11-30',
+      title: 'Kleine beveiligings- en privacyverbeteringen',
+      items: [
+        { text: 'Bij het anonimiseren van een klant wordt nu ook de geüploade pakbon van diens bestellingen gewist.' },
+      ],
+    },
+    {
       version: '1.50.2',
       date: '2026-11-30',
       title: 'Een tweede factuur uit dezelfde werkorder trekt de aanbetaling niet nog een keer af',

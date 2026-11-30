@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.50.3
+
+- BV-04: `anonymizeIn` wist `web_order_slips` van de bestellingen van de persoon.
+- BV-12: `quote-profile` geeft uurtarieven alleen aan rollen met offertes, werkorders, planning, facturen, beheer of nacalculatie.
+- BV-13: JSON-limiet van de openbare tekening verhoogd naar 2560 kb zodat een tekening binnen de afbeeldingslimiet past.
+
 ## 1.50.2
 
 - `invoices.depositDeducted` controleert of een eerdere niet-gecrediteerde factuur van de offerte al een aftrekregel (`deposit: true`) heeft; `createDraftFromWorkOrder` geeft dan geen aanbetalingen mee en waarschuwt (FU-25).
