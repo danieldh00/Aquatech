@@ -3,7 +3,7 @@
 // beginvoorraad geldt alleen voor nieuwe artikelen (voorraad wijzigen gaat via een boeking). Opslaan loopt via stock.create en
 // stock.update, dus EAN-regels, inkoopprijshistorie en de prijsfactor werken zoals in het formulier.
 const { sanitizeItem, normalizeCode, MAX_QTY, round3 } = require('./stock-helpers');
-const { cellText, parseNumber, readTable, countStatuses } = require('../platform/excel-import');
+const { cellText, parseNumber, readTable, countStatuses, BATCH_SIZE, yieldToEventLoop } = require('../platform/excel-import');
 const { createRateLimiter } = require('../beveiliging/rate-limit');
 const { clientKey } = require('../beveiliging/auth');
 
@@ -135,22 +135,29 @@ function planItemImport({ stock, tenantId, body }) {
 /**
  * Verwerkt de nieuwe en gewijzigde regels van een gecontroleerd bestand.
  * @param {{ stock: object, tenantId: string, user: object, results: object[] }} options De voorraadopslag, omgeving, gebruiker en de uitkomst van planItemImport.
- * @returns {{ created: number, updated: number, failed: { line: number, code: string, message: string }[] }} De aantallen.
+ * @returns {Promise<{ created: number, updated: number, failed: { line: number, code: string, message: string }[] }>} De aantallen.
  */
-function applyItemImport({ stock, tenantId, user, results }) {
+async function applyItemImport({ stock, tenantId, user, results }) {
   let created = 0;
   let updated = 0;
   const failed = [];
+  const createdCodes = [];
+  let handled = 0;
   for (const result of results) {
     if (!['nieuw', 'wijzigt'].includes(result.status)) continue;
+    // Even ruimte voor andere verzoeken tussen de porties (TE-06).
+    if (handled > 0 && handled % BATCH_SIZE === 0) await yieldToEventLoop();
+    handled += 1;
     const { existing, raw } = result.plan;
     const out = existing
       ? stock.update(tenantId, existing.id, Object.fromEntries(result.changes.filter((change) => change.field !== 'onHand' && change.field !== 'code').map((change) => [change.field, raw[change.field]])), user)
-      : stock.create(tenantId, user, { ...raw, onHand: raw.onHand === undefined ? 0 : round3(raw.onHand) });
+      : stock.create(tenantId, user, { ...raw, onHand: raw.onHand === undefined ? 0 : round3(raw.onHand) }, { resync: false });
     if (out.error) failed.push({ line: result.line, code: result.code, message: out.error });
     else if (existing) updated += 1;
-    else created += 1;
+    else { created += 1; createdCodes.push(raw.code); }
   }
+  // Eén keer de open werkorders bijwerken voor alle nieuwe codes, in plaats van na elk artikel.
+  if (createdCodes.length) stock.resyncOpen(tenantId, createdCodes);
   return { created, updated, failed };
 }
 
@@ -178,7 +185,7 @@ function registerItemImportRoutes(app, ctx) {
     res.json({ max: MAX_ITEMS, fields: FIELDS.map(({ key, label, required, example, hint }) => ({ key, label, required: Boolean(required), example, hint })) });
   });
 
-  app.post('/api/stock/import-excel', requireJson, requireStock, perUser, (req, res, next) => {
+  app.post('/api/stock/import-excel', requireJson, requireStock, perUser, async (req, res, next) => {
     try {
       const body = req.body || {};
       const tenantId = req.tenantId || req.user.tenant_id;
@@ -186,7 +193,7 @@ function registerItemImportRoutes(app, ctx) {
       if (plan.error) return res.status(400).json({ error: 'invalid_import', message: plan.error });
       if (body.apply !== true) return res.json(previewOf(plan));
       if (plan.counts.fout && body.skipErrors !== true) return res.status(409).json({ error: 'has_errors', message: 'Het bestand bevat regels met fouten. Herstel ze, of verwerk alleen de goede regels.', ...previewOf(plan) });
-      const done = applyItemImport({ stock, tenantId, user: req.user, results: plan.results });
+      const done = await applyItemImport({ stock, tenantId, user: req.user, results: plan.results });
       audit(req, 'voorraad_artikelen_geimporteerd', { aangemaakt: done.created, gewijzigd: done.updated, overgeslagen: plan.counts.fout, mislukt: done.failed.length });
       return res.json({ ...done, skipped: plan.counts.fout, unchanged: plan.counts.ongewijzigd });
     } catch (error) {
