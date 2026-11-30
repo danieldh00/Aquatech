@@ -1,5 +1,6 @@
 // Routes voor de servertaken (Beheer > Systeem > Updates): de lijst lezen en een taak met de hand afvinken.
 // Alleen wie het systeem mag bijwerken (canUpdate: beheerder van de hoofdtenant) heeft hier toegang.
+// @ts-check
 const express = require('express');
 const { createRateLimiter } = require('../beveiliging/rate-limit');
 

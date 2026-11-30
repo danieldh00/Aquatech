@@ -6,7 +6,7 @@
  * Maakt een Express-middleware die per sleutel (bijv. IP-adres) het aantal
  * verzoeken binnen een tijdvenster begrenst; daarboven volgt 429 met Retry-After.
  * @param {{ windowMs: number, max: number|Function, keyFn: Function, refund?: Function }} options Lengte van het venster in ms, het maximum (of een functie (req) => maximum), de functie (req) => sleutel en optioneel (req, res) => boolean: true na afloop telt het verzoek niet mee (bijv. een geslaagde inlogpoging).
- * @returns {Function} De middleware (req, res, next).
+ * @returns {import("express").RequestHandler} De middleware (req, res, next).
  */
 function createRateLimiter({ windowMs, max, keyFn, refund }) {
   const hits = new Map();

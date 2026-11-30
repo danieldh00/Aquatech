@@ -5,6 +5,7 @@
 // (web-orders.js), de groothandelspagina's en de artikelopslag (stock.js).
 
 /** Hoogste aantal staffels per artikel. */
+// @ts-check
 const MAX_TIERS = 5;
 /** Hoogste korting (%) in een staffel. */
 const MAX_TIER_DISCOUNT = 90;

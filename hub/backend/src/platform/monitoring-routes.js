@@ -3,6 +3,7 @@
 // wie wat mag zien en wijzigen, de invoercontrole van de instelling `monitoring`, de limieten en het auditlog.
 // Tenant-isolatie: de omgeving komt altijd uit req.tenantId. Platformbewaking (server, database, schijf, back-ups,
 // update) staat onder de hoofdtenant en is alleen zichtbaar en instelbaar voor wie canPlatform(req) is.
+// @ts-check
 const express = require('express');
 const { createRateLimiter } = require('../beveiliging/rate-limit');
 
@@ -299,8 +300,8 @@ function registerMonitoringRoutes(app, { monitor, settingsFor, audit, requireJso
   });
 
   app.get(`${BASE}/incidents`, async (req, res) => {
-    const state = INCIDENT_STATES.includes(req.query.state) ? req.query.state : undefined;
-    const limit = Math.min(500, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
+    const state = INCIDENT_STATES.includes(String(req.query.state)) ? String(req.query.state) : undefined;
+    const limit = Math.min(500, Math.max(1, Number.parseInt(String(req.query.limit), 10) || 50));
     const beforeRaw = String(req.query.before || '').slice(0, 40);
     const before = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(beforeRaw) ? beforeRaw : undefined;
     const incidents = await incidentsFor(req, platformFor(req), { state, limit, before });

@@ -1,5 +1,6 @@
 // Routes voor Beheer > Instellingen van de actieve omgeving (/api/admin/settings en /api/admin/settings/test-ai).
 // De opslag en validatie staan in settings.js; hier staan de modulevergrendeling, de webshopgrenzen en het auditlog.
+// @ts-check
 const { SettingsError, FIELDS } = require('./settings');
 const { AnalyzeError } = require('../beregening/plan-analyzer');
 

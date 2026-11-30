@@ -2,6 +2,7 @@
 // De koppeling met het hostscript staat in system-update.js; hier staan alleen wie wat mag, de limieten en het
 // auditlog. Alleen een eigen account van de hoofdtenant met beheerrechten (bij multitenancy: een hoofdbeheerder)
 // mag een update starten, en alleen na het opnieuw invullen van het eigen wachtwoord.
+// @ts-check
 const express = require('express');
 const { verifyPassword } = require('./store');
 const { createRateLimiter } = require('../beveiliging/rate-limit');

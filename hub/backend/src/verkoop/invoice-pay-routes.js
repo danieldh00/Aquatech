@@ -1,3 +1,4 @@
+// @ts-check
 // Openbare betaallink uit de factuurmail: de klant klikt, komt zonder inloggen bij de betaalpagina van Mollie en na het betalen op een
 // korte bevestigingspagina. De link is een handtekening over de factuur (invoice-payments.js linkFor/publicLinkCheck); wat er te betalen
 // is komt altijd uit de factuur zelf. Alleen de factuur van de link, nooit andere gegevens van de klant.
@@ -24,7 +25,7 @@ const messagePage = (rawTitle, rawText) => {
 /**
  * Registreert de openbare betaallink van een factuur.
  * @param {object} app De Express-app.
- * @param {{ invoicePayments: object, tenantId: string, limiter: Function }} ctx De betaalfuncties, de omgeving van de webshop/facturen en de limiet per bezoeker.
+ * @param {{ invoicePayments: object, tenantId: string, limiter: Function, scopeToTenant?: Function }} ctx De betaalfuncties, de omgeving van de webshop/facturen, de limiet per bezoeker en (optioneel) de functie die het verzoek aan de omgeving bindt.
  * @returns {void}
  */
 function registerInvoicePayLinkRoutes(app, { invoicePayments, tenantId, limiter, scopeToTenant = () => {} }) {

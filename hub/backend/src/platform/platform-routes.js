@@ -1,5 +1,6 @@
 // Hoofdbeheer-routes (`/api/platform/*`): tenants en testomgevingen beheren, multitenancy aan/uit, testdata vullen en
 // gebruikers per organisatie. Uit server.js gehaald (doorlichtingspunt 12); het gedrag is gelijk gebleven.
+// @ts-check
 const { FIELDS, LIVE_ONLY_KEYS, valueForTest } = require('./settings');
 const { hashPassword, passwordProblem } = require('./store');
 const { withCause } = require('./error-report');
@@ -18,7 +19,7 @@ function registerPlatformRoutes(app, { store, tenant, settings, settingsFor, set
   /**
    * Stuurt een fout uit het tenantbeheer terug.
    * @param {object} res Het antwoord.
-   * @param {{ status?: number, error: string }} out De fout.
+   * @param {{ status?: number, error: string, cause?: Error }} out De fout.
    * @returns {void}
    */
   const platformError = (res, out) => (out.cause ? withCause(res, out.cause) : res).status(out.status || 400).json({ error: 'invalid_tenant', message: out.error });

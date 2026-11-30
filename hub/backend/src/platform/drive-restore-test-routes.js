@@ -1,6 +1,7 @@
 // Routes voor de hersteltest van de Google Drive-back-up (Beheer > Systeem > Hersteltest Google Drive): stand, instellen en nu
 // testen. Dezelfde toegang als de lokale hersteltest (alleen de beheerder van de hoofdorganisatie, `canUpdate`); de test zelf
 // draait in de app (platform/drive-restore-test.js).
+// @ts-check
 const express = require('express');
 const { createRateLimiter } = require('../beveiliging/rate-limit');
 
