@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.50.7',
+      date: '2026-11-30',
+      title: 'Servertaken draaien niet meer op de Proxmox-host',
+      items: [
+        { text: 'Het vaste commando voor de servertaken installeert eenmalig een starter op de Proxmox-host. De taken zelf draaien daarna alleen nog op de app-server, nooit op de host. Nieuwe servertaak: .env alleen leesbaar voor root en de handtekening van het image verplicht.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.50.6',
       date: '2026-11-30',
       title: 'Betalingen en terugbetalingen blijven kloppen',
