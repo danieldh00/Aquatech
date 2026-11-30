@@ -1,4 +1,7 @@
+---
 titel: Typecontrole voor server.js en store.js
+---
+
 ## Nieuws
 - [beheer] Een verborgen fout in het uurlijkse onderhoud is hersteld: tijdelijke schema's van afgebroken back-ups en terugzettests werden nooit opgeruimd.
 ## Changelog
