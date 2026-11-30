@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.51.7',
+      date: '2026-11-30',
+      title: 'Bedrijf krijgt bericht bij afspraakreactie in het portaal',
+      items: [
+        { text: 'Bevestigt een klant een afspraak, of vraagt hij een ander moment, via het klantportaal? Dan krijgt het bedrijf nu ook een bericht, net als bij de afsprakenlink. [werkorders]' },
+      ],
+    },
+    {
       version: '1.51.6',
       date: '2026-11-30',
       title: 'Verbruikte optie komt op de factuur',

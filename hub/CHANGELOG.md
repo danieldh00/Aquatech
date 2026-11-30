@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.51.7
+
+- FU-32: de portaalroute voor een afspraakreactie roept dezelfde `notifyResponse` aan als de openbare link (teruggegeven door `registerWorkOrderRoutes`).
+
 ## 1.51.6
 
 - FU-24: `fromWorkOrder` telt alleen gekozen offerteregels als "al in de offerte"; een verbruikte niet-gekozen optie wordt meerwerk.
