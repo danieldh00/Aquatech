@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.52.2
+
+- FU-34: `registerOutsourcingRoutes` krijgt `onWorkOrderCreated` (= `stock.onWorkOrderChange`) en roept die aan na aannemen en bevestigen. De eigenaar bij bevestigen wordt nog op weergavenaam gezocht (een vaste aanvrager-id vraagt een migratie; blijft open).
+
 ## 1.52.1
 
 - FU-35: het scherm stuurt `countedAt` mee; de server begrenst dat tot het bevriezen en nu (`record` in stock-counts.js).

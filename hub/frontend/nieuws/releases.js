@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.52.2',
+      date: '2026-11-30',
+      title: 'Aangenomen opdracht reserveert direct voorraad',
+      items: [
+        { text: 'Neemt een organisatie een uitbestede opdracht aan, of bevestigt de uitbesteder een aanvraag, dan is het materiaal van die werkorder meteen gereserveerd in de voorraad van de ontvanger. [beheer]' },
+      ],
+    },
+    {
       version: '1.52.1',
       date: '2026-11-30',
       title: 'Offline tellen houdt het echte telmoment',
