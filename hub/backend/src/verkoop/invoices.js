@@ -465,6 +465,8 @@ function createInvoiceStore(db, { stock = null, debtors = null } = {}) {
     if (!paid && row.status === 'betaald' && !confirmOnline && paidOnline(tenantId, row)) {
       return { error: 'Deze factuur is online betaald (Mollie). Zet je hem terug op openstaand, dan kan de klant hem opnieuw betalen en krijgt hij weer herinneringen.', status: 409, code: 'confirm_required' };
     }
+    // Bewust terugzetten van een online betaalde factuur: de betaalrijen krijgen de stand 'teruggezet', zodat een late webhook de factuur niet weer op betaald zet (FU-26).
+    if (!paid && row.status === 'betaald') prepare("UPDATE invoice_payments SET status = 'teruggezet' WHERE tenant_id = ? AND invoice_id = ? AND status = 'betaald'").run(tenantId, row.id);
     const paidAt = paid ? (Core.isDate(date) ? `${date}T12:00:00.000Z` : currentTimestamp()) : null;
     prepare('UPDATE invoices SET status = ?, paid_at = ?, updated_at = ? WHERE tenant_id = ? AND id = ?').run(paid ? 'betaald' : 'definitief', paidAt, currentTimestamp(), tenantId, row.id);
     return { invoice: get(tenantId, row.id), changed: row.status !== (paid ? 'betaald' : 'definitief') };
