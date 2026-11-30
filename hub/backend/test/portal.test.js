@@ -53,13 +53,21 @@ test('API: klant ziet eigen plannen, offertes en werkorders; anderen niet', asyn
   const db = openDb();
   const store = createStore(db);
   const tid = store.ensureTenant().id;
+  await store.createAccount(tid, { username: 'baas', displayName: 'Baas', role: 'beheerder', password: PW });
   await store.createAccount(tid, { username: 'kees', displayName: 'Kees', role: 'installateur', password: PW });
   await store.createAccount(tid, { username: 'klaas', displayName: 'Klaas Jansen', role: 'klant', password: PW });
   await store.createAccount(tid, { username: 'piet', displayName: 'Piet', role: 'klant', password: PW });
-  const { server, base } = await listen(createApp({ env: { MULTITENANCY: '1', AUTO_WORK_ORDER: '0' }, addressFetch: createPdokFake().fetchImpl, secret: SECRET, db }));
+  const sent = [];
+  /**
+   * Mailer die niets verstuurt maar elk bericht bewaart.
+   * @returns {object} De mailer.
+   */
+  const mailerFor = () => ({ configured: () => true, send: async (message) => { sent.push(message); } });
+  const { server, base } = await listen(createApp({ env: { MULTITENANCY: '1', AUTO_WORK_ORDER: '0' }, addressFetch: createPdokFake().fetchImpl, secret: SECRET, db, mailerFor }));
   const as = createLogin(base, { password: PW, extraBody: { mustChangePassword: false } });
   try {
     assert.strictEqual((await createClient(base).get('/app/api/portal')).status, 401);
+    assert.strictEqual((await (await as('baas')).put('/app/api/quote-profile', { profile: { email: 'info@example.com' } })).status, 200);
     const kees = await as('kees'), klaas = await as('klaas'), piet = await as('piet');
     assert.strictEqual((await kees.get('/app/api/portal')).status, 403, 'medewerker heeft geen portaal');
 
@@ -96,6 +104,9 @@ test('API: klant ziet eigen plannen, offertes en werkorders; anderen niet', asyn
     const response = await klaas.post(`/app/api/portal/workorders/${wo.id}/appointment`, { answer: 'bevestigd' });
     assert.strictEqual(response.status, 200);
     assert.deepStrictEqual([response.body.appointment.state, response.body.appointment.response.name], ['bevestigd', 'Klaas Jansen']);
+    assert.strictEqual(sent.length, 1, 'het bedrijf krijgt bericht van de reactie via het portaal (FU-32)');
+    assert.strictEqual(sent[0].to, 'info@example.com');
+    assert.match(sent[0].subject, /bevestigd/);
     assert.strictEqual((await klaas.post(`/app/api/portal/workorders/${wo.id}/appointment`, { answer: 'bevestigd' })).status, 409);
 
     const detail = await klaas.get(`/app/api/portal/workorders/${wo.id}`);

@@ -1183,6 +1183,8 @@ function registerWorkOrderRoutes(app, ctx) {
     audit(req, 'werkorder_gewist', { workOrderId: req.params.id });
     res.json({ ok: true });
   });
+
+  return { notifyResponse };
 }
 
 module.exports = { createWorkOrderStore, registerWorkOrderRoutes, Core, momentText };
