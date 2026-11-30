@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.51.0
+
+- Aanvalsanalyse 1.50.4, AV-02: `shop-accounts.js` `register` start geen sessie meer en stuurt de bevestigingslink (`pendingVerification`, pagina `checkMailPage`); zonder mailserver of `shopPayment.publicUrl` werkt registreren als voorheen (meteen ingelogd; shop nog niet live, besluit Daniël 2026-11-30). `needsVerification` (klantrol in de hoofdtenant, e-mailadres, `email_verified_at` leeg, bevestigen mogelijk) weigert het inloggen in de winkel en via `/app/api/auth/login` (403 `email_unverified`) en stuurt binnen de limiet een nieuwe link (`refuseUnverified`, audit `inloggen_geweigerd` met reden `e-mail_onbevestigd`). Na het bevestigen verwijst de pagina naar Inloggen.
+- Noodschakelaar `SHOP_EMAIL_VERIFICATION=0` (omgeving) herstelt het oude gedrag; de testhulp zet hem standaard uit, `test/shop-email-verification.test.js` zet hem aan.
+
 ## 1.50.9
 
 - Aanvalsanalyse 1.50.4, AV-01: middleware in `server.js` na de wachtwoordpoort. Een eigen account met rol `beheerder` of `platform_admin` zonder `totp_enabled_at` krijgt op de API 403 `totp_setup_required` (behalve `me`, `health`, `config`, `auth/*`, `account/password|profile|totp*`); pagina's sturen relatief door naar `profiel/?tweestaps=verplicht`. Ook een AI-koppeling (`userForGrant`) van zo'n account werkt niet. `totp_enabled_at` staat in de sessiekolommen (`USER_COLUMNS`), dus geen extra query.

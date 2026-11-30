@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.51.0',
+      date: '2026-11-30',
+      title: 'Webshopaccount pas actief na bevestigen e-mailadres',
+      items: [
+        { text: 'Wie zich in de webshop registreert, krijgt eerst een mail met een bevestigingslink. Inloggen kan pas daarna. Dit geldt zodra een mailserver en het webadres van de shop zijn ingesteld; tot die tijd werkt registreren zoals voorheen.' },
+        { text: 'Een bestaande klant die zijn e-mailadres nog niet heeft bevestigd, krijgt bij het inloggen een nieuwe link en kan na het bevestigen weer verder.' },
+      ],
+    },
+    {
       version: '1.50.9',
       date: '2026-11-30',
       title: 'Tweestapsverificatie verplicht voor beheerders',
