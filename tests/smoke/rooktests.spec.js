@@ -81,7 +81,7 @@ test.describe('Openbaar', () => {
 test.describe('Ingelogd (testaccount)', () => {
   test.skip(!username || !password, 'SMOKE_USERNAME en SMOKE_PASSWORD ontbreken: ingelogde rooktests overgeslagen.');
 
-  test('dashboard en Beheer laden', async ({ page }) => {
+  test('dashboard laadt', async ({ page }) => {
     const errors = collectPageErrors(page);
     await logIn(page);
 
@@ -91,11 +91,6 @@ test.describe('Ingelogd (testaccount)', () => {
     const dashboard = await page.goto('app/');
     expect(dashboard.status()).toBe(200);
     await expect(page).not.toHaveURL(/login|wachtwoord/);
-    await expect(page.locator('body')).not.toBeEmpty();
-
-    const beheer = await page.goto('app/beheer/');
-    expect(beheer.status()).toBe(200);
-    await expect(page).toHaveURL(/\/app\/beheer\//);
     await expect(page.locator('body')).not.toBeEmpty();
     expect(errors).toEqual([]);
   });

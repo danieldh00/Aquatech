@@ -5,11 +5,11 @@ geslaagde *Release*, wacht tot de server de nieuwe versie draait (`wait-for-vers
 binnen ~15 min uit) en voert dan `rooktests.spec.js` uit. Bij een fout faalt de run en komt er een GitHub-issue
 (label `rooktest`), of een opmerking bij het open issue.
 
-Secrets (Settings > Secrets and variables > Actions), alle optioneel; zonder gebruikersnaam en wachtwoord worden de ingelogde tests overgeslagen:
+Secrets staan in de GitHub-omgeving `rooktest` (Settings > Environments > rooktest > Environment secrets; *Deployment branches* = alleen `master`, zodat een andere branch ze niet kan lezen), alle optioneel; zonder gebruikersnaam en wachtwoord worden de ingelogde tests overgeslagen:
 
 | Secret | Inhoud |
 |---|---|
-| `SMOKE_USERNAME` | Testaccount met recht `beheer`, zonder tweestapsverificatie en zonder verplichte wachtwoordwijziging |
+| `SMOKE_USERNAME` | Testaccount met een eigen rol zonder rechten of met alleen `nieuws` (nooit `beheer`; de test laadt alleen het dashboard), zonder tweestapsverificatie en zonder verplichte wachtwoordwijziging |
 | `SMOKE_PASSWORD` | Wachtwoord van dat account |
 | `SMOKE_ORG` | Organisatiecode (alleen bij multitenancy) |
 
