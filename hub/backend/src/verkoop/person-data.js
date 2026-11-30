@@ -359,6 +359,8 @@ function createPersonData(db, store) {
     for (const row of prepare(`SELECT id, data FROM web_orders WHERE tenant_id = ? AND (user_id = ?${email ? ' OR (user_id IS NULL AND lower(email) = ?)' : ''})`).all(tenantId, userId, ...(email ? [email] : []))) {
       if (keep.orderIds.has(row.id)) { counts.kept.orders += 1; continue; }
       prepare("UPDATE web_orders SET user_id = NULL, customer_name = ?, email = '', data = ? WHERE tenant_id = ? AND id = ?").run(ANONYMOUS_NAME, scrubbed(row.data, scrubOrderData), tenantId, row.id);
+      // De geüploade pakbon (PDF) van een dropshipbestelling bevat naam en adres van de ontvanger: die gaat mee weg (BV-04).
+      prepare('DELETE FROM web_order_slips WHERE tenant_id = ? AND order_id = ?').run(tenantId, row.id);
       counts.orders += 1;
     }
     for (const row of prepare('SELECT id, data FROM web_returns WHERE tenant_id = ? AND user_id = ?').all(tenantId, userId)) {

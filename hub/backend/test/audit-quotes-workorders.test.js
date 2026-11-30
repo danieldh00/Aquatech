@@ -29,6 +29,7 @@ async function setup({ mailerFor } = {}) {
   await store.createAccount(main, { username: 'monteur', displayName: 'Monteur', role: 'installateur', password: PW }, { mustChangePassword: false });
   await store.createAccount(main, { username: 'planner1', displayName: 'Planner', role: 'planner', password: PW }, { mustChangePassword: false });
   await store.createAccount(main, { username: 'uitvoerder', displayName: 'Uitvoerder', role: role.role.key, password: PW }, { mustChangePassword: false });
+  await store.createAccount(main, { username: 'picker1', displayName: 'Picker', role: 'picker', password: PW }, { mustChangePassword: false });
   const customer = await store.createAccount(main, { username: 'klaas', displayName: 'Klaas', role: 'klant', password: PW }, { mustChangePassword: false });
   const { server, base } = await listen(createApp({ env: { APP_PUBLIC_URL: 'https://aquatech.example/' }, secret: 'e'.repeat(64), db, addressFetch: createPdokFake().fetchImpl, loginDelayMs: 0, ...(mailerFor ? { mailerFor } : {}) }));
   servers.push(server);
@@ -49,6 +50,10 @@ test('B-24 en B-25: klant en openbare link krijgen alleen documentgegevens en ge
   const quote = (await monteur.post('/app/api/quotes', { data: quoteData(), customerId })).body;
   assert.ok((await monteur.get('/app/api/quotes')).body.items[0].owner, 'medewerker ziet de eigenaar');
   assert.strictEqual((await monteur.get('/app/api/quote-profile')).body.profile.hourlyRate, 77, 'medewerker houdt het uurtarief');
+  // BV-12: een account zonder offertes, werk, planning of facturen (picker) krijgt de tarieven niet.
+  const pickerProfile = (await (await as('picker1')).get('/app/api/quote-profile')).body.profile;
+  assert.strictEqual(pickerProfile.companyName, 'AquaTech');
+  for (const field of ['markupPct', 'hourlyRate', 'callOutFee']) assert.strictEqual(pickerProfile[field], undefined, `${field} niet naar de picker`);
   const shared = (await monteur.post(`/app/api/quotes/${quote.id}/share`, { url: `${base}/app/openbaar/offerte.html` })).body;
   const token = shared.share.url.split('#t=')[1];
 
