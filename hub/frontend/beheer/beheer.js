@@ -56,7 +56,7 @@
    * @param {string} current de gekozen rol
    * @returns {string} HTML met option-elementen
    */
-  const roleOptions = (current) => state.roles.concat(roleOf(current) || !current ? [] : [{ key: current, label: current }])
+  const roleOptions = (current) => state.roles.filter((role) => role.kind !== 'klant' || role.key === current).concat(roleOf(current) || !current ? [] : [{ key: current, label: current }])
     .map((role) => `<option value="${esc(role.key)}"${role.key === current ? ' selected' : ''}>${esc(role.label)}</option>`).join('');
   const AUDIT = {
     ingelogd: 'Ingelogd', uitgelogd: 'Uitgelogd', inloggen_mislukt: 'Inloggen mislukt', inloggen_geblokkeerd: 'Inloggen geblokkeerd',
@@ -369,7 +369,7 @@
       ? 'Wil je zien hoe de app er voor een klant uitziet? Dat kan alleen in een testomgeving: wissel via je naam rechtsboven naar een testomgeving.'
       : view.items.length
         ? `Bekijk de app in testomgeving ${view.environment} precies zoals een klant hem ziet. Je hebt dan alleen de rechten van die klant; met Terug naar beheer bovenin ben je weer jezelf. Start en einde komen in het auditlog.`
-        : `Er zijn nog geen klantaccounts. Maak een gebruiker met de rol Klant aan of vul de testomgeving met testgegevens.`;
+        : `Er zijn nog geen klantaccounts. Maak een klant aan op de pagina Klanten (met uitnodiging voor een inlog) of vul de testomgeving met testgegevens.`;
     formElement.userId.innerHTML = view.items.map((customer) => `<option value="${esc(customer.id)}">${esc(customer.displayName)} (${esc(customer.username)})</option>`).join('');
   }
 
@@ -399,6 +399,12 @@
    */
   function setRoles(roles) {
     state.roles = roles;
+    const filter = $('#u-role-filter');
+    const chosen = filter.value;
+    filter.innerHTML = '<option value="">Alle rollen</option>' + roles.filter((role) => role.kind !== 'klant')
+      .map((role) => `<option value="${esc(role.key)}">${esc(role.label)}</option>`).join('')
+      + '<option value="@klanten">Klantaccounts</option>';
+    filter.value = chosen;
     const select = $('#u-form').role;
     const current = select.value || 'installateur';
     select.innerHTML = roleOptions(current);
@@ -425,7 +431,18 @@
   /** Tekent de gebruikerstabel met de knoppen per gebruiker. */
   function renderUsers() {
     const showGuests = $('#u-guests').checked;
-    const items = state.users.filter((user) => showGuests || user.kind !== 'gast');
+    const query = $('#u-search').value.trim().toLowerCase();
+    const roleFilter = $('#u-role-filter').value;
+    // Beheer > Gebruikers gaat over personeel: klantaccounts staan op de Klanten-pagina.
+    const items = state.users.filter((user) => {
+      const role = roleOf(user.role);
+      const matches = !query || `${user.displayName} ${user.username}`.toLowerCase().includes(query);
+      if (user.kind === 'gast') return showGuests && !roleFilter && matches;
+      const isCustomer = Boolean(role && role.kind === 'klant');
+      if (roleFilter === '@klanten') return isCustomer && matches;
+      if (isCustomer) return false;
+      return (!roleFilter || user.role === roleFilter) && matches;
+    });
     const table = $('#u-table');
     table.innerHTML = `<thead><tr><th>Naam</th><th>Gebruikersnaam</th><th>Soort</th><th>Rol</th><th class="num">Plannen</th><th class="num">Aanvragen</th><th>Laatst actief</th><th class="num">Sessies</th><th title="De gebruiker moet bij de volgende aanmelding zelf een nieuw wachtwoord kiezen">Nieuw ww. verplicht</th><th></th></tr></thead><tbody>${items.map((user) => {
       const editable = user.kind === 'account';
@@ -1354,6 +1371,8 @@
     $('#u-form').onsubmit = addUser;
     $('#u-view').onsubmit = startCustomerView;
     $('#u-guests').onchange = renderUsers;
+    $('#u-search').oninput = renderUsers;
+    $('#u-role-filter').onchange = renderUsers;
     initSettings();
     window.BeheerMail.init({ toast });
     window.BeheerWebshop.init({ toast });
