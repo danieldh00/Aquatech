@@ -81,7 +81,7 @@ test.describe('Openbaar', () => {
 test.describe('Ingelogd (testaccount)', () => {
   test.skip(!username || !password, 'SMOKE_USERNAME en SMOKE_PASSWORD ontbreken: ingelogde rooktests overgeslagen.');
 
-  test('dashboard en Beheer laden', async ({ page }) => {
+  test('dashboard laadt', async ({ page }) => {
     const errors = collectPageErrors(page);
     await logIn(page);
 
