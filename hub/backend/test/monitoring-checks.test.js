@@ -79,7 +79,7 @@ test('schijf: ruim genoeg, weinig ruimte en erg weinig ruimte; ontbrekende map =
   assert.deepStrictEqual(await runCheck(missing, 'schijf'), { skip: true });
 });
 
-test('back-up: recent ok, te oud fout, geen back-up fout, uitgezet = overslaan', async () => {
+test('back-up: recent ok, te oud fout, geen back-up fout, uitgezet = waarschuwing', async () => {
   /**
    * Maakt de back-upcontrole met nepback-ups.
    * @param {*} backups De lijst back-ups.
@@ -94,7 +94,7 @@ test('back-up: recent ok, te oud fout, geen back-up fout, uitgezet = overslaan',
   assert.deepStrictEqual(await runCheck(build(fresh), 'backup'), { ok: true });
   assert.strictEqual((await runCheck(build(old), 'backup')).severity, 'fout');
   assert.strictEqual((await runCheck(build([]), 'backup')).severity, 'fout');
-  assert.deepStrictEqual(await runCheck(build(old, 0), 'backup'), { skip: true });
+  assert.strictEqual((await runCheck(build(old, 0), 'backup')).severity, 'waarschuwing', 'uitgezet = waarschuwing, niet stil');
   assert.deepStrictEqual(await runCheck(build(old), 'backup', { thresholds: { backupMaxHours: 100 } }), { ok: true });
 });
 

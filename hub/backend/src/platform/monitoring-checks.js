@@ -262,7 +262,8 @@ function createMonitoringChecks(deps = {}) {
        * @returns {Promise<object>} Het resultaat.
        */
       async run(ctx) {
-        if (Number(settingsFor(ctx.tenantId).get('backupKeepDays')) === 0) return SKIP;
+        // Automatische back-ups uitzetten is geen reden om de controle stil te laten: er is dan geen herstelpunt (BV-07).
+        if (Number(settingsFor(ctx.tenantId).get('backupKeepDays')) === 0) return problem('waarschuwing', 'Automatische back-ups staan uit (bewaartermijn 0): er worden geen herstelpunten gemaakt.');
         const { backupMaxHours } = thresholdsOf(ctx.config);
         if (!backupMaxHours) return SKIP;
         const newest = listBackups(backupDir)[0];
