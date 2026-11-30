@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.53.1',
+      date: '2026-11-30',
+      title: 'Doelgroeptags in het nieuws rechtgezet',
+      items: [],
+    },
+    {
       version: '1.53.0',
       date: '2026-11-30',
       title: 'Typecontrole in kleine stappen',
