@@ -120,7 +120,7 @@ async function main() {
     const rows = [];
     for (const route of ROUTES) rows.push(await measure(admin, route, rounds, concurrency));
     rows.sort((left, right) => right.loopP99 - left.loopP99 || right.p95 - left.p95);
-    console.log(`Pool ${process.env.PG_POOL_SIZE}, ${rounds} verzoeken per route, ${concurrency} tegelijk`);
+    console.log('Pool %d, %d verzoeken per route, %d tegelijk', Number(process.env.PG_POOL_SIZE) || 0, rounds, concurrency);
     console.table(rows);
     if (out) {
       const columns = [
@@ -130,7 +130,7 @@ async function main() {
         { header: 'Verzoeken/s', key: 'perSecond', type: 'number' }, { header: 'Antwoord (kB)', key: 'kilobytes', type: 'number' },
       ];
       fs.writeFileSync(out, buildWorkbook([{ name: 'Lastmeting', columns, rows }]));
-      console.log(`Excel geschreven: ${out}`);
+      console.log('Excel geschreven: %s', out.replace(/[\r\n]/g, ''));
     }
   } finally {
     server.close();
