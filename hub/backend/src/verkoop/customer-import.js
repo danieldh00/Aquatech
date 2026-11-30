@@ -43,7 +43,7 @@ function languageOf(text) {
 }
 
 /**
- * Laadt alle klanten van de omgeving en maakt opzoeklijsten op e-mailadres en op naam.
+ * Laadt alle klanten van de omgeving (ook gearchiveerde, zodat een regel nooit een dubbele klant maakt) en maakt opzoeklijsten op e-mailadres en op naam.
  * @param {object} store De platformopslag.
  * @param {string} tenantId De omgeving.
  * @returns {{ byEmail: Map<string, object>, byName: Map<string, object[]> }} De lijsten.
@@ -52,7 +52,7 @@ function loadCustomers(store, tenantId) {
   const byEmail = new Map();
   const byName = new Map();
   for (let offset = 0; ; offset += LOAD_PAGE) {
-    const page = store.listCustomerPage([tenantId], { limit: LOAD_PAGE, offset });
+    const page = store.listCustomerPage([tenantId], { limit: LOAD_PAGE, offset, archive: 'toon' });
     for (const customer of page.items) {
       if (customer.email) byEmail.set(customer.email.toLowerCase(), customer);
       const nameKey = customer.displayName.toLowerCase();
@@ -194,6 +194,7 @@ async function planCustomerImport({ store, addressGuard, tenantId, mayPrice, bod
       if (seenNewNames.has(nameKey)) problems.push('Deze nieuwe klant staat al eerder in het bestand (zonder e-mailadres).');
       seenNewNames.add(nameKey);
     }
+    if (existing && existing.archivedAt) problems.push('Deze klant is gearchiveerd; haal hem eerst uit het archief.');
     if (existing && row.wanted.email && existing.hasLogin && row.wanted.email !== existing.email && !mayPrice) problems.push('Alleen een beheerder wijzigt het e-mailadres van een klant die kan inloggen.');
     if (!existing && emailKey && row.wanted.email && byEmail.has(row.wanted.email)) problems.push('Er is al een klant met dit e-mailadres.');
     const changes = existing && !problems.length ? diffCustomer(row.wanted, row.business, existing) : [];
