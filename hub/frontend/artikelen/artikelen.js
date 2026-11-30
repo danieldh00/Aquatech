@@ -646,19 +646,12 @@
   }
 
   // ---------- Artikel ----------
-  /** Tekent het geopende artikel: tellers, formulier, webshop, reserveringen en mutaties. */
-  function renderItem() {
-    const item = state.item;
-    $('#d-title').innerHTML = `<span class="code">${esc(item.code)}</span> ${esc(item.name)}${item.archived ? ' <span class="pill">Gearchiveerd</span>' : ''}`;
-    document.title = `${item.code} – Artikelen`;
-    $('#d-stats').innerHTML = [
-      [`${nl(item.onHand)} ${item.unit}`, 'op voorraad'],
-      [nl(item.reserved), `gereserveerd (${item.orders} werkorder${item.orders === 1 ? '' : 's'})`],
-      [nl(item.available), item.low ? 'beschikbaar: onder het minimum' : 'beschikbaar'],
-      [item.location || '–', 'locatie'],
-      [eur(item.value) || '–', 'waarde (inkoop)'],
-    ].map(([value, label]) => `<div class="stat"><b>${esc(value)}</b><span>${esc(label)}</span></div>`).join('');
-    const formElement = $('#edit-form');
+  /**
+   * Vult het bewerkformulier met de gegevens van het artikel.
+   * @param {HTMLFormElement} formElement Het formulier.
+   * @param {object} item Het artikel.
+   */
+  function fillEditForm(formElement, item) {
     fillUnits(item.unit);
     for (const key of ['code', 'name', 'unit', 'location', 'notes']) formElement[key].value = item[key] || '';
     // Een uitgegeven sprekende code (artikel met een soort) verandert nooit meer.
@@ -682,6 +675,30 @@
     formElement.orderMinQty.value = item.orderMinQty > 1 ? item.orderMinQty : '';
     formElement.priceTiers.value = tiersText(item.priceTiers);
     renderDetails(formElement, item);
+  }
+
+  /** Tekent het geopende artikel: tellers, formulier, webshop, reserveringen en mutaties. */
+  function renderItem() {
+    const item = state.item;
+    $('#d-title').innerHTML = `<span class="code">${esc(item.code)}</span> ${esc(item.name)}${item.archived ? ' <span class="pill">Gearchiveerd</span>' : ''}`;
+    document.title = `${item.code} – Artikelen`;
+    $('#d-stats').innerHTML = [
+      [`${nl(item.onHand)} ${item.unit}`, 'op voorraad'],
+      [nl(item.reserved), `gereserveerd (${item.orders} werkorder${item.orders === 1 ? '' : 's'})`],
+      [nl(item.available), item.low ? 'beschikbaar: onder het minimum' : 'beschikbaar'],
+      [item.location || '–', 'locatie'],
+      [eur(item.value) || '–', 'waarde (inkoop)'],
+    ].map(([value, label]) => `<div class="stat"><b>${esc(value)}</b><span>${esc(label)}</span></div>`).join('');
+    const formElement = $('#edit-form');
+    // Niet-opgeslagen invoer in het bewerkformulier blijft staan als een andere actie (mutatie, prijs) het scherm ververst.
+    const keepEdits = formElement.dataset.itemId === item.id && formElement.dataset.dirty === '1';
+    if (!keepEdits) fillEditForm(formElement, item);
+    else {
+      // De prijsvelden worden door de mutatie of de inkoopprijs zelf bijgewerkt (verkoopprijs volgt de prijsfactor): die altijd actueel houden.
+      formElement.costPrice.value = item.costPrice == null ? '' : item.costPrice;
+      formElement.salePrice.value = item.salePrice == null ? '' : item.salePrice;
+    }
+    formElement.dataset.itemId = item.id;
     $('#d-shop').innerHTML = item.shop.error ? `Webshop: <span class="err">${esc(item.shop.error)}</span>`
       : !item.shopSync ? 'Concept: dit artikel staat niet in de webshop. Haal het vinkje Concept weg om het te publiceren.'
       : !item.shop.productId ? 'Nog niet gekoppeld aan een webshopproduct (koppelen gaat op SKU = artikelcode).'
@@ -820,6 +837,8 @@
       return;
     }
     if (push) history.pushState(null, '', `./?id=${encodeURIComponent(id)}`);
+    // Een artikel dat opnieuw geopend wordt begint met de opgeslagen gegevens, niet met oude invoer.
+    if (!keepScroll) $('#edit-form').dataset.dirty = '';
     $('#v-list').hidden = true;
     $('#v-item').hidden = false;
     renderItem();
@@ -879,9 +898,11 @@
       errorBox.textContent = '';
       const qty = num(moveForm.qty.value);
       if (qty === null || !Number.isFinite(qty)) { errorBox.textContent = 'Vul een aantal in.'; return; }
+      const submitButton = $('button[type="submit"]', moveForm);
+      submitButton.disabled = true;
       try {
         const unitCost = moveForm.kind.value === 'ontvangst' ? num(moveForm.unitCost.value) : null;
-        state.item = await api(`stock/items/${encodeURIComponent(state.item.id)}/movements`, { method: 'POST', body: { kind: moveForm.kind.value, qty, note: moveForm.note.value, ...(unitCost === null ? {} : { unitCost }) } });
+        state.item = await api(`stock/items/${encodeURIComponent(state.item.id)}/movements`, { method: 'POST', headers: { 'Idempotency-Key': crypto.randomUUID() }, body: { kind: moveForm.kind.value, qty, note: moveForm.note.value, ...(unitCost === null ? {} : { unitCost }) } });
         moveForm.qty.value = '';
         moveForm.note.value = '';
         moveForm.unitCost.value = '';
@@ -889,6 +910,8 @@
         toast('Geboekt');
       } catch (error) {
         errorBox.textContent = error.message;
+      } finally {
+        submitButton.disabled = false;
       }
     };
     const costForm = $('#cost-form');
@@ -903,13 +926,17 @@
       errorBox.textContent = '';
       const price = num(costForm.price.value);
       if (price === null || !Number.isFinite(price)) { errorBox.textContent = 'Vul een inkoopprijs in.'; return; }
+      const submitButton = $('button[type="submit"]', costForm);
+      submitButton.disabled = true;
       try {
-        state.item = await api(`stock/items/${encodeURIComponent(state.item.id)}/cost-prices`, { method: 'POST', body: { price, validFrom: costForm.validFrom.value, note: costForm.note.value } });
+        state.item = await api(`stock/items/${encodeURIComponent(state.item.id)}/cost-prices`, { method: 'POST', headers: { 'Idempotency-Key': crypto.randomUUID() }, body: { price, validFrom: costForm.validFrom.value, note: costForm.note.value } });
         costForm.reset();
         renderItem();
         toast('Inkoopprijs toegevoegd');
       } catch (error) {
         errorBox.textContent = error.message;
+      } finally {
+        submitButton.disabled = false;
       }
     };
     /**
@@ -934,6 +961,9 @@
       }
     };
     const editForm = $('#edit-form');
+    /** Houdt bij dat er niet-opgeslagen invoer in het bewerkformulier staat (blijft behouden bij een verversing). */
+    editForm.addEventListener('input', () => { editForm.dataset.dirty = '1'; });
+    editForm.addEventListener('change', () => { editForm.dataset.dirty = '1'; });
     /**
      * Slaat de gewijzigde artikelgegevens op.
      * @param {SubmitEvent} event het verzenden
@@ -955,6 +985,7 @@
           deliveryRules: parseRules(editForm.deliveryRules.value), leadDays: { min: editForm.leadMin.value, max: editForm.leadMax.value },
         } }) };
         toast('Opgeslagen');
+        editForm.dataset.dirty = '';
         await loadUnits().catch((error) => toast(error.message, true));
         renderItem();
       } catch (error) {

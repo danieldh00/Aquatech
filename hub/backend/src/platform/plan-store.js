@@ -323,7 +323,8 @@ function createPlanStore(db, { insertUser }) {
   /**
    * Ruimt openbaar ingediende tekeningen op die na een termijn nog steeds op
    * een controle wachten (niemand heeft ze behandeld): plan en historie-inhoud
-   * weg, de contactgegevens van de aanvrager gewist (AVG, T-03).
+   * weg, de contactgegevens van de aanvrager gewist (AVG, T-03). Een tekening waar een medewerker
+   * intussen mee heeft gewerkt (gewijzigd of een offerte van de aanvrager die niet meer concept is) blijft staan (FU-23).
    * @param {string} tenantId Id van de omgeving.
    * @param {number} days Bewaartermijn in dagen.
    * @returns {number} Aantal opgeruimde tekeningen.
@@ -332,7 +333,9 @@ function createPlanStore(db, { insertUser }) {
     const cutoff = new Date(Date.now() - days * 86400000).toISOString();
     return transaction(db, () => {
       const stale = prepare(`SELECT id, owner_id FROM plans
-        WHERE tenant_id = ? AND submitted_via = 'openbaar' AND review_status = 'ter_controle' AND review_requested_at < ?`).all(tenantId, cutoff);
+        WHERE tenant_id = ? AND submitted_via = 'openbaar' AND review_status = 'ter_controle' AND review_requested_at < ?
+          AND updated_at <= review_requested_at
+          AND NOT EXISTS (SELECT 1 FROM quotes q WHERE q.tenant_id = plans.tenant_id AND q.owner_id = plans.owner_id AND q.status <> 'concept')`).all(tenantId, cutoff);
       if (!stale.length) return 0;
       const planIds = stale.map((row) => row.id);
       const ownerIds = [...new Set(stale.map((row) => row.owner_id).filter(Boolean))];
