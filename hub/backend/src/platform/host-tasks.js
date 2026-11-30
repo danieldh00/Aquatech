@@ -140,7 +140,13 @@ const HOST_TASKS = [
   {
     id: '019-geheimen-en-handtekening-afschermen',
     title: 'Servertaken afschermen, .env alleen voor root en handtekening verplicht',
-    description: 'Het commando hierboven installeert eerst eenmalig een vaste starter op de Proxmox-host (/usr/local/sbin/aquatech-servertaken). Die voert de servertaken voortaan alleen op apps01 uit en nooit meer op de host zelf. Daarna maakt deze taak .env (met het tunneltoken) alleen leesbaar voor root en zet IMAGE_SIGNATURE=required: update.sh rolt dan geen image meer uit zonder geldige handtekening van release.yml. De app herstart niet.',
+    description: 'Het commando hierboven installeert eerst eenmalig een vaste starter op de Proxmox-host (/usr/local/sbin/aquatech-servertaken). Die voert de servertaken voortaan alleen op apps01 uit en nooit meer op de host zelf. Daarna maakt deze taak .env (met het tunneltoken) alleen leesbaar voor root en zet IMAGE_SIGNATURE=required: update.sh rolt dan geen image meer uit zonder geldige handtekening van release.yml. Met de hand docker compose draaien in /opt/apps/aquatech gaat daarna met sudo. De app herstart niet.',
+    addedAt: '2026-11-30',
+  },
+  {
+    id: '020-hersteltest-tweestaps',
+    title: 'Hersteltest bijwerken voor verplichte tweestapsverificatie',
+    description: 'Beheerders moeten voortaan tweestapsverificatie gebruiken. De wegwerp-app van de wekelijkse hersteltest logt in als beheerder zonder code; deze taak installeert de bijgewerkte hersteltestscripts die die controle in de wegwerp-app uitzetten (alleen daar, nooit in de echte app). Zonder deze taak meldt de hersteltest een mislukte app-controle. De app herstart niet.',
     addedAt: '2026-11-30',
   },
 ];

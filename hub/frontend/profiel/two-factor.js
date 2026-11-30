@@ -129,10 +129,20 @@
     try { state = await api('account/totp'); } catch { return; }
     card.hidden = false;
     render(state);
+    // Beheerders moeten 2FA aanzetten (de server stuurt elke pagina hierheen tot dat gebeurd is).
+    const required = new URLSearchParams(location.search).get('tweestaps') === 'verplicht' && !state.enabled;
+    if (required) {
+      say('Als beheerder moet je tweestapsverificatie aanzetten voordat je verder kunt in de app.', 'err');
+      card.scrollIntoView({ block: 'start' });
+    }
     $('tf-start').addEventListener('click', startSetup);
     $('tf-cancel').addEventListener('click', () => { say(''); render({ enabled: false }); });
     $('tf-setup').addEventListener('submit', confirmSetup);
-    $('tf-done').addEventListener('click', async () => { say(''); render(await api('account/totp')); });
+    $('tf-done').addEventListener('click', async () => {
+      say('');
+      if (required) { location.href = '../'; return; }
+      render(await api('account/totp'));
+    });
     $('tf-on').addEventListener('submit', disable);
   }
 

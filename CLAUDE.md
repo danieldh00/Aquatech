@@ -237,7 +237,7 @@ Zusterprojecten: `danieldh00/Hardlooptool` (poort 3200), `danieldh00/Lijstjes`
 - **Tweestapsverificatie** (migratie 51, `beveiliging/totp.js` + `two-factor.js`, `shared/qr-code.js`): geheim versleuteld
   in `users.totp_secret`, herstelcodes alleen als SHA-256, `totp_last_step` = elke code één keer. Login geeft 401
   `totp_required`/`totp_wrong` (veld `totp`), telling `totp:<user>` in `loginGuard`; winkelinlog weigert zo'n account. Reset door
-  beheerder: `DELETE /api/admin/users/:id/totp`.
+  beheerder: `DELETE /api/admin/users/:id/totp`. **Verplicht voor beheerders en hoofdbeheerders** (aanvalsanalyse 1.50.4, AV-01, geen migratie): middleware na de wachtwoordpoort in server.js (`needsTotpSetup`, `totp_enabled_at` in `USER_COLUMNS`): API 403 `totp_setup_required` behalve `TOTP_OPEN`, pagina's naar `profiel/?tweestaps=verplicht`, ook `userForGrant` weigert. Noodschakelaar `ADMIN_TOTP_REQUIRED=0` (testhulp zet hem uit, `test/admin-totp-required.test.js` aan; wegwerp-app van de hersteltest gebruikt hem, servertaak 020). **Een nieuwe API die Mijn profiel nodig heeft om 2FA aan te zetten komt in `TOTP_OPEN`.**
 - **Echte RLS in PostgreSQL** (`database/tenant-scope.js`, `tenantPolicies` in pgdb.js): rol `aquatech_app` + policy
   `aquatech_tenant` per tabel op `current_setting('aquatech.tenants')`; `identify()` zet de scope (`limitTo(familyIds)`), de
   werkthread doet `SET ROLE` per query. **Nieuwe code die bewust over organisaties heen werkt** (achtergrondtaak, audit,

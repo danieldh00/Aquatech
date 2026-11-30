@@ -25,7 +25,7 @@ elif ! docker run -d --name "$APP_CONTAINER" --memory "$APP_MEMORY" --memory-swa
     --network "$TEST_NETWORK" --read-only --tmpfs /tmp:rw,size=32m --tmpfs /data:rw,size=64m \
     --security-opt no-new-privileges:true --cap-drop ALL --cap-add CHOWN --cap-add FOWNER --cap-add DAC_OVERRIDE --cap-add SETUID --cap-add SETGID \
     -v "$KEY_FILE:/run/secrets/master-key:ro" \
-    -e PORT=3300 -e DATA_DIR=/data -e RUN_AS_ROOT=1 -e CAPTCHA_DISABLED=1 -e AQUATECH_MASTER_KEY_FILE=/run/secrets/master-key \
+    -e PORT=3300 -e DATA_DIR=/data -e RUN_AS_ROOT=1 -e CAPTCHA_DISABLED=1 -e ADMIN_TOTP_REQUIRED=0 -e AQUATECH_MASTER_KEY_FILE=/run/secrets/master-key \
     -e "DATABASE_URL=postgres://postgres@db:5432/postgres?sslmode=disable" \
     "$APP_IMAGE" >/dev/null 2>"$WORK_DIR/app.err"; then
   app_check "App-container gestart" fail
