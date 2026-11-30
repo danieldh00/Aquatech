@@ -401,9 +401,9 @@
     state.roles = roles;
     const filter = $('#u-role-filter');
     const chosen = filter.value;
-    filter.innerHTML = '<option value="">Alle rollen (personeel)</option>' + roles.filter((role) => role.kind !== 'klant')
+    filter.innerHTML = '<option value="">Alle rollen</option>' + roles.filter((role) => role.kind !== 'klant')
       .map((role) => `<option value="${esc(role.key)}">${esc(role.label)}</option>`).join('')
-      + '<option value="@klanten">Klantaccounts (zoeken, uitschakelen, wachtwoord)</option>';
+      + '<option value="@klanten">Klantaccounts</option>';
     filter.value = chosen;
     const select = $('#u-form').role;
     const current = select.value || 'installateur';
