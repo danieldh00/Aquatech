@@ -145,6 +145,22 @@ test('rapportage: periode en indeling', () => {
   assert.deepStrictEqual(bucketsBetween('2026-11-15', '2027-01-03', 'month'), ['2026-11-01', '2026-12-01', '2027-01-01']);
 });
 
+test('BV-05: een artikel wijzigen schrijft een auditregel met oud en nieuw; een ongewijzigde PUT niet', async () => {
+  const world = await setup();
+  const bus = (await world.admin.get('/app/api/stock')).body.items.find((item) => item.code === 'BUS');
+  /**
+   * Telt de auditregels van een artikelwijziging.
+   * @returns {number} Het aantal regels.
+   */
+  const count = () => Number(world.db.prepare("SELECT COUNT(*) AS n FROM audit WHERE action = 'voorraad_artikel_gewijzigd'").get().n);
+  assert.strictEqual((await world.admin.put(`/app/api/stock/items/${bus.id}`, { salePrice: 12.5 })).status, 200);
+  assert.strictEqual(count(), 1);
+  const detail = JSON.parse(world.db.prepare("SELECT detail FROM audit WHERE action = 'voorraad_artikel_gewijzigd'").get().detail);
+  assert.strictEqual(detail.changes.salePrice.nieuw, 12.5);
+  assert.strictEqual((await world.admin.put(`/app/api/stock/items/${bus.id}`, { salePrice: 12.5 })).status, 200);
+  assert.strictEqual(count(), 1, 'niets gewijzigd, dus geen nieuwe regel');
+});
+
 test('rapportage webshop: kostprijs uit de laag, retour tegen dezelfde prijs, rechten en tenant', async () => {
   const world = await setup();
   const bus = (await world.admin.get('/app/api/stock')).body.items.find((item) => item.code === 'BUS');
