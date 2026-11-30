@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.53.0',
+      date: '2026-11-30',
+      title: 'Typecontrole in kleine stappen',
+      items: [],
+    },
+    {
       version: '1.52.9',
       date: '2026-11-30',
       title: 'Terugzetten waarschuwt voor niet nagespeelde migraties, uitbesteden kiest de aanvrager',
