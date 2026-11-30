@@ -149,6 +149,12 @@ const HOST_TASKS = [
     description: 'Beheerders moeten voortaan tweestapsverificatie gebruiken. De wegwerp-app van de wekelijkse hersteltest logt in als beheerder zonder code; deze taak installeert de bijgewerkte hersteltestscripts die die controle in de wegwerp-app uitzetten (alleen daar, nooit in de echte app). Zonder deze taak meldt de hersteltest een mislukte app-controle. Daarnaast vernieuwt de taak compose.yml (zoals taak 001), zodat de noodschakelaar ADMIN_TOTP_REQUIRED=0 in .env de app bereikt; de app herstart daarbij even.',
     addedAt: '2026-11-30',
   },
+  {
+    id: '021-aparte-databaserol',
+    title: 'Aparte databaserol voor de draaiende app',
+    description: 'De app verbindt nu als eigenaar van de database. Deze taak maakt de rol aquatech_runtime (alleen gegevens lezen en schrijven, met een eigen wachtwoord in secrets/database-url-runtime), zet compose.runtime-role.yml in COMPOSE_FILE en start de app opnieuw. Daarna migreert de eigenaar alleen nog bij de start en kan een SQL-injectie geen tabellen, beveiliging of rollen meer wijzigen. De eigenaar verliest het recht om rollen te maken. Start de app niet goed of verbindt hij niet als de nieuwe rol, dan zet de taak alles terug. De app herstart daarbij even.',
+    addedAt: '2026-11-30',
+  },
 ];
 
 const MAX_FILE_BYTES = 64 * 1024;

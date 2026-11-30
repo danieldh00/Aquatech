@@ -450,7 +450,8 @@ function openPgAsRuntime({ url, ownerUrl, schema = process.env.DATABASE_SCHEMA |
   if (current !== runtimeRole) throw new Error(`Verbonden als ${current}, verwacht ${runtimeRole}.`);
   // Met een aparte runtimerol mag de afscherming per organisatie nooit stil wegvallen: zonder lidmaatschap van
   // aquatech_app start de app niet (servertaak 021 regelt dat lidmaatschap).
-  if (policies && !canAssumeAppRole(db)) throw new Error(`De runtimerol ${runtimeRole} is geen lid van ${APP_ROLE}; de tenantafscherming zou wegvallen. Voer servertaak 021 uit of haal DATABASE_MIGRATE_URL weg.`);
+  const problem = policies ? appRoleProblem(db) : '';
+  if (problem) throw new Error(`De runtimerol ${runtimeRole} is geen lid van ${APP_ROLE} (${problem}); de tenantafscherming zou wegvallen. Voer servertaak 021 uit of haal DATABASE_MIGRATE_URL weg.`);
   db.tenantRls = Boolean(policies);
   return withAsync(db, url);
 }
@@ -484,15 +485,14 @@ END $$`);
 /**
  * Kan de runtimerol aquatech_app aannemen? Zonder lidmaatschap zou elk beperkt verzoek mislukken.
  * @param {PgDatabase} db De database als runtimerol.
- * @returns {boolean} true als SET ROLE lukt.
+ * @returns {string} '' als SET ROLE lukt, anders de foutmelding van de database.
  */
-function canAssumeAppRole(db) {
+function appRoleProblem(db) {
   try {
     db.exec(`SET ROLE ${APP_ROLE}; RESET ROLE`);
-    return true;
+    return '';
   } catch (error) {
-    console.warn(`SET ROLE ${APP_ROLE} mislukt voor de runtimerol (${error.message}).`);
-    return false;
+    return error.message;
   }
 }
 

@@ -28,7 +28,7 @@ function createRuntimeRole() {
   admin.exec(`DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aquatech_app') THEN CREATE ROLE aquatech_app NOLOGIN NOBYPASSRLS; END IF;
   END $$`);
-  admin.exec(`CREATE ROLE ${role} LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS PASSWORD '${password}'`);
+  admin.exec(`CREATE ROLE ${role} LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS NOINHERIT PASSWORD '${password}'`);
   admin.exec(`GRANT aquatech_app TO ${role}`);
   admin.exec(`GRANT CONNECT, CREATE ON DATABASE "${database}" TO ${role}`);
   const parsed = new URL(URL_);
@@ -116,7 +116,11 @@ test('runtimerol: een nieuwe tabel uit een migratie is meteen bereikbaar (rechte
   const owner = new PgDatabase(bridgeFor(URL_), schema);
   owner.exec('CREATE TABLE extra_test (id UUID PRIMARY KEY, tenant_id UUID NOT NULL)');
   const reopened = openDatabase({ DATABASE_URL: url, DATABASE_MIGRATE_URL: URL_, DATABASE_SCHEMA: schema });
-  assert.deepStrictEqual(reopened.prepare('SELECT count(*)::int AS count FROM extra_test').get(), { count: 0 });
+  const policy = owner.prepare("SELECT count(*)::int AS count FROM pg_policies WHERE schemaname = current_schema() AND tablename = 'extra_test' AND policyname = 'aquatech_runtime'").get();
+  assert.deepStrictEqual(policy, { count: 1 }, 'de nieuwe tabel krijgt de policy van de runtimerol');
+  assert.ok(owner.prepare("SELECT relrowsecurity AS enabled FROM pg_class WHERE oid = 'extra_test'::regclass").get().enabled, 'en RLS staat aan');
+  reopened.prepare('INSERT INTO extra_test (id, tenant_id) VALUES (?, ?)').run(crypto.randomUUID(), crypto.randomUUID());
+  assert.deepStrictEqual(reopened.prepare('SELECT count(*)::int AS count FROM extra_test').get(), { count: 1 }, 'systeemwerk leest en schrijft de nieuwe tabel');
 });
 
 test('runtimerol zonder lidmaatschap van aquatech_app: de app start niet (geen stil wegvallen van de afscherming)', needPg, () => {
