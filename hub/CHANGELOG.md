@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.51.2
+
+- Audit 1.47.8 TE-14: `visma.pushInvoice` loopt nu in dezelfde wachtrij per omgeving als `run`/`sync` (intern `pushInvoiceNow`).
+
 ## 1.51.1
 
 Beheer > Gebruikers (`beheer/beheer.js`, `beheer/index.html`) verbergt accounts met een rol van het soort klant, krijgt een zoekveld (naam of gebruikersnaam) en een rolfilter, en de rolkeuze bij toevoegen noemt alleen personeelsrollen. Sorteren en paginering komen van `shared/pager.js`. Alleen frontend; klantaccounts blijven beheerbaar via het rolfilter Klantaccounts; gasten volgen zoekveld en rolfilter.

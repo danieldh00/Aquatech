@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.51.2',
+      date: '2026-11-30',
+      title: 'Visma stuurt een factuur nooit twee keer door',
+      items: [
+        { text: 'Een factuur die je handmatig naar Visma stuurt terwijl er tegelijk een doorstuurronde loopt, komt maar één keer in Visma.' },
+      ],
+    },
+    {
       version: '1.51.1',
       date: '2026-11-30',
       title: 'Beheer > Gebruikers alleen voor personeel',
