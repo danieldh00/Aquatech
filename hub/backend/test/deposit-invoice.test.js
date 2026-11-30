@@ -136,6 +136,18 @@ test('akkoord zet een definitieve aanbetalingsfactuur klaar, met de mail en beta
   } finally { server.close(); }
 });
 
+test('een offerte die meteen als akkoord wordt aangemaakt krijgt ook de aanbetalingsfactuur en de werkorder (TE-10)', async () => {
+  const { server, as, customerId } = await setup({ mailer: true });
+  try {
+    const baas = await as('baas');
+    const quote = (await baas.post('/app/api/quotes', { data: quoteData(), customerId, status: 'akkoord' })).body;
+    assert.strictEqual(quote.status, 'akkoord');
+    const status = await waitForDeposit(baas, quote.id);
+    assert.strictEqual(status.invoice.status, 'definitief');
+    assert.strictEqual((await baas.get('/app/api/workorders')).body.items.length, 1);
+  } finally { server.close(); }
+});
+
 test('zonder mailserver blijft de factuur definitief en onverstuurd, met een taak; de eindfactuur trekt hem af', async () => {
   const { server, as, customerId } = await setup();
   try {

@@ -2463,7 +2463,15 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   registerQuoteRoutes(app, {
     followUpsOf,
     // Na een akkoord: de werkorder klaarzetten en, bij een offerte met aanbetaling, de aanbetalingsfactuur versturen.
-    onAccepted: (tenantId, quoteId) => { createWorkOrderOnAccept(tenantId, quoteId); depositInvoices.onAccepted(tenantId, quoteId); },
+    onAccepted: (tenantId, quoteId) => {
+      // Elke stap op zichzelf: faalt de werkorder, dan komt de aanbetalingsfactuur toch (TE-10).
+      try {
+        createWorkOrderOnAccept(tenantId, quoteId);
+      } catch (error) {
+        console.warn(`Werkorder bij akkoord op offerte ${quoteId} niet klaargezet: ${error.message}`);
+      }
+      depositInvoices.onAccepted(tenantId, quoteId);
+    },
     quotes: quoteStore, vies, identify, requireUser, requireAdmin, requireRight, requireJson, audit,
     // Een offerte uit een plan alleen als dat plan is goedgekeurd.
     planReviewOf: (tenantId, planId) => store.planReviewStatus(tenantId, planId),
