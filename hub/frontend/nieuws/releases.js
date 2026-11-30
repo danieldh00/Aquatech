@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.52.3',
+      date: '2026-11-30',
+      title: 'Inloggen bij een andere organisatie in dezelfde browser',
+      items: [
+        { text: 'Wie al is ingelogd bij de ene organisatie kan in dezelfde browser weer inloggen bij een andere, en een klantlink (offerte of afspraak) werkt gewoon, ook als er nog een sessie van een andere organisatie openstaat. [beheer]' },
+      ],
+    },
+    {
       version: '1.52.2',
       date: '2026-11-30',
       title: 'Aangenomen opdracht reserveert direct voorraad',

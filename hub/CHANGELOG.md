@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.52.3
+
+- Inloggen en de openbare klantlinks raadplegen de bestaande sessie niet meer in de vroege API-poorten, zodat de afscherming van een andere organisatie het opzoeken van het account of de offerte niet blokkeert (audit 1.47.8, FU-33).
+
 ## 1.52.2
 
 - FU-34: `registerOutsourcingRoutes` krijgt `onWorkOrderCreated` (= `stock.onWorkOrderChange`) en roept die aan na aannemen en bevestigen. De eigenaar bij bevestigen wordt nog op weergavenaam gezocht (een vaste aanvrager-id vraagt een migratie; blijft open).
