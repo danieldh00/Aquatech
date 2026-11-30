@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.53.3
+
+- Typecontrole uitgebreid naar `server.js`, `store.js` en twaalf andere bestanden (baseline van 100 naar 85 bestanden).
+- Fix: het opruimen van achtergebleven tijdelijke schema's (`dropStaleScratch`) gebruikte een niet-bestaande variabele (`database`) en faalde elk uur.
+- Typebeschrijvingen rechtgezet die niet klopten met de code (levertijden, pakbon per zending, voorraadmeldingen, offerte naar bestelling, bewaking).
+
 ## 1.53.2
 
 Tweede stap van de stapsgewijze typecontrole: alle `*-routes.js`-bestanden en nog 16 andere bestanden doen nu mee met `// @ts-check` (de lijst `tools/typecheck-baseline.json` is korter: 100 bestanden over).

@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.53.3',
+      date: '2026-11-30',
+      title: 'Typecontrole voor server.js en store.js',
+      items: [
+        { text: 'Een verborgen fout in het uurlijkse onderhoud is hersteld: tijdelijke schema\'s van afgebroken back-ups en terugzettests werden nooit opgeruimd.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.53.2',
       date: '2026-11-30',
       title: 'Typecontrole voor de API-routes',
