@@ -98,11 +98,12 @@ test('de lijst in de app en in het hostscript zijn gelijk, met unieke id\'s in h
     assert.ok(task.title && task.description && /^\d{4}-\d{2}-\d{2}$/.test(task.addedAt), `taak ${task.id} is onvolledig`);
     assert.ok(script.includes(`hosttask_${task.id.replace(/-/g, '_')}() {`), `functie voor ${task.id} ontbreekt`);
   }
-  assert.match(HOST_COMMAND, /servertaken\.sh/);
-  assert.match(HOST_COMMAND, /bash "\$T" openstaand/);
+  assert.match(HOST_COMMAND, /^if \[ -x \/usr\/local\/sbin\/aquatech-servertaken \]; then \/usr\/local\/sbin\/aquatech-servertaken;/, 'eerst de vaste starter');
+  assert.match(HOST_COMMAND, /\/deploy\/apps01\/pve\/aquatech-servertaken\.sh"/, 'alleen de starter wordt (eenmalig) gedownload');
+  assert.doesNotMatch(HOST_COMMAND, /bash "\$T"/, 'nooit een gedownload bestand op de Proxmox-host uitvoeren');
+  assert.match(HOST_COMMAND, /\$REF\/deploy/, 'download op een vaste commit, nooit op een branch');
   assert.match(HOST_COMMAND, /T=\$\(mktemp\)/, 'een eigen tijdelijk bestand, geen voorspelbaar pad in /tmp');
   assert.doesNotMatch(HOST_COMMAND, /\/tmp\//);
-  assert.match(HOST_COMMAND, /APPS01_SSH=daniel@apps01/, 'het commando draait vanaf de Proxmox-host via daniel@apps01 + sudo');
   assert.ok(fs.readFileSync(SETUP_SCRIPT, 'utf8').includes('SETUP_REF'));
 });
 
@@ -120,6 +121,8 @@ test('hostscript: openstaand voert de taak uit, legt hem vast en doet daarna nie
   assert.ok(fs.existsSync(path.join(appDir, 'restore-test.sh')), 'taak 002 installeert restore-test.sh');
   assert.ok(fs.existsSync(path.join(appDir, 'restore-test-drive.sh')) && fs.existsSync(path.join(appDir, 'restore-app-check.sh')), 'taak 007 installeert de Drive-app-controle');
   assert.ok(fs.readFileSync(path.join(appDir, '.env'), 'utf8').split('\n').includes('TRUSTED_PROXIES=172.18.0.0/16'), 'taak 008 zet het subnet van het compose-netwerk in .env');
+  assert.ok(fs.readFileSync(path.join(appDir, '.env'), 'utf8').split('\n').includes('IMAGE_SIGNATURE=required'), 'taak 019 maakt de handtekeningcontrole verplicht');
+  assert.strictEqual(fs.statSync(path.join(appDir, '.env')).mode & 0o777, 0o600, 'taak 019: .env alleen voor de eigenaar');
   assert.ok(fs.existsSync(path.join(appDir, 'pg-backup.sh')), 'taak 004 installeert pg-backup.sh');
   assert.ok(fs.existsSync(path.join(appDir, 'backup-gedraaid')), 'taak 004 maakt direct een back-up');
   assert.deepStrictEqual(fs.readdirSync(systemdDir).sort(), ['aquatech-restore-test-drive.path', 'aquatech-restore-test-drive.service', 'aquatech-restore-test.path', 'aquatech-restore-test.service', 'aquatech-restore-test.timer']);
@@ -298,4 +301,37 @@ test('grow-disk.sh: LVM-indeling vergroot partitie, physical volume, logical vol
   assert.strictEqual(result.status, 0, result.stderr + result.stdout);
   const calls = fs.readFileSync(log, 'utf8').trim().split('\n');
   assert.deepStrictEqual(calls, ['growpart /dev/sda 3', 'pvresize /dev/sda3', 'lvextend -l +100%FREE /dev/mapper/ubuntu--vg-root', 'xfs_growfs /']);
+});
+
+const STARTER = path.join(__dirname, '..', '..', '..', 'deploy', 'apps01', 'pve', 'aquatech-servertaken.sh');
+
+test('vaste starter: servertaken.sh gaat via ssh naar apps01 en draait nooit op de Proxmox-host (AV-04)', () => {
+  const root = tempDir();
+  const bin = path.join(root, 'bin');
+  fs.mkdirSync(bin);
+  const marker = path.join(root, 'lokaal-uitgevoerd');
+  const sshLog = path.join(root, 'ssh-args');
+  const sshInput = path.join(root, 'ssh-stdin');
+  // Het "gedownloade" servertaken.sh laat een spoor achter als het op deze host zou draaien.
+  const payload = `#!/usr/bin/env bash\ntouch "${marker}"\n`;
+  fs.writeFileSync(path.join(bin, 'curl'), `#!/usr/bin/env bash
+out=""; url=""
+while [[ $# -gt 0 ]]; do case "$1" in -o) out="$2"; shift 2;; -H|-m) shift 2;; -*) shift;; *) url="$1"; shift;; esac; done
+if [[ "$url" == */commits/master ]]; then printf '%s' "${REF}"; exit 0; fi
+[[ "$url" == */${REF}/deploy/apps01/pve/servertaken.sh ]] || exit 22
+printf '%s' '${payload.replace(/'/g, "'\\''")}' > "$out"
+`, { mode: 0o755 });
+  // Nep-ssh: legt de opdracht en stdin vast; de controle meldt 'niets te doen'.
+  fs.writeFileSync(path.join(bin, 'ssh'), `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${sshLog}"\ncat > "${sshInput}"\nexit 0\n`, { mode: 0o755 });
+  const out = spawnSync('bash', [STARTER], { encoding: 'utf8', env: { PATH: `${bin}:${process.env.PATH}`, HOME: root } });
+  assert.strictEqual(out.status, 0, out.stderr);
+  assert.ok(!fs.existsSync(marker), 'het gedownloade script mag niet op de host draaien');
+  const args = fs.readFileSync(sshLog, 'utf8');
+  assert.match(args, /daniel@apps01/);
+  assert.match(args, /sudo -n env SERVERTAKEN_REMOTE=1/);
+  assert.match(args, new RegExp(`TASKS_REF=${REF}`));
+  assert.match(args, /bash -s -- openstaand-check/);
+  assert.strictEqual(fs.readFileSync(sshInput, 'utf8'), payload, 'het script gaat via stdin naar de server');
+  const bad = spawnSync('bash', [STARTER, 'iets-anders'], { encoding: 'utf8', env: { PATH: `${bin}:${process.env.PATH}`, HOME: root } });
+  assert.notStrictEqual(bad.status, 0);
 });

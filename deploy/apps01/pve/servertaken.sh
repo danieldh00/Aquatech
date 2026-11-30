@@ -397,6 +397,7 @@ HOST_TASK_IDS=(
   016-staging-verwijderen
   017-dump-voor-update-en-leeftijd-bewaken
   018-update-wacht-op-migratie
+  019-geheimen-en-handtekening-afschermen
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Functienaam van een taak (streepjes worden underscores).
@@ -529,6 +530,21 @@ hosttask_018_update_wacht_op_migratie() {
   hosttask_001_app_update_opnieuw_inrichten
 }
 
+
+# Taak 019 (aanvalsanalyse 1.50.4, AV-03/AV-10): .env (met het tunneltoken) alleen leesbaar voor root en de handtekeningcontrole
+# van het image verplicht (IMAGE_SIGNATURE=required), zodat update.sh zonder geldige handtekening van release.yml niets uitrolt.
+# Veilig herhaalbaar; de app herstart niet.
+hosttask_019_geheimen_en_handtekening_afschermen() {
+  local env_file="$APP_DIR/.env" tmp bin="${COSIGN_BIN:-/usr/local/bin/cosign}"
+  [[ -f "$env_file" ]] || { echo "FOUT: $env_file bestaat niet." >&2; return 1; }
+  "$bin" version >/dev/null 2>&1 || { echo "FOUT: cosign staat niet op de server; voer eerst taak 011 uit (handtekening van het image controleren)." >&2; return 1; }
+  tmp="$(mktemp "$APP_DIR/.env.XXXXXX")"
+  { grep -v '^IMAGE_SIGNATURE=' "$env_file" || true; echo "IMAGE_SIGNATURE=required"; } > "$tmp"
+  chown root:root "$tmp" 2>/dev/null || true
+  chmod 600 "$tmp"
+  mv -f "$tmp" "$env_file"
+  echo "IMAGE_SIGNATURE=required gezet; $env_file is alleen nog leesbaar voor root (0600)."
+}
 # Taak 002: de wekelijkse hersteltest van de back-up inrichten (restore-test.sh + timer + path-unit). Veilig herhaalbaar.
 hosttask_002_hersteltest_back_up_inrichten() {
   local dir file
