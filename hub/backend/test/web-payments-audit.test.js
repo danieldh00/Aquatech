@@ -93,6 +93,29 @@ test('B-13: een onbetaalde online bestelling houdt de voorraad een half uur vast
   assert.strictEqual(reservedFor(world, id), 2);
 });
 
+test('BV-16: de betaalpagina verlengt de voorraadreservering hoogstens twee keer', async () => {
+  const world = await setup({ mollie: true });
+  const [customer] = world.shoppers;
+  const { id } = await placeOnline(world, customer);
+  /**
+   * Zet het aantal keer dat de voorraadreservering al verlengd is.
+   * @param {number} count Het aantal verlengingen.
+   * @returns {void}
+   */
+  const setRenewals = (count) => {
+    const data = JSON.parse(world.db.prepare('SELECT data FROM web_orders WHERE id = ?').get(id).data);
+    data.holdRenewals = count;
+    world.db.prepare('UPDATE web_orders SET data = ? WHERE id = ?').run(JSON.stringify(data), id);
+  };
+  setRenewals(2);
+  holdExpired(world, id);
+  await world.app.locals.webPaymentsExpire();
+  assert.strictEqual(reservedFor(world, id), 0);
+  const pay = await createClient(world.base, { jar: customer.client.jar, followRedirects: false }).get(`/bestelling/${id}/betalen/`);
+  assert.strictEqual(pay.status, 303);
+  assert.strictEqual(reservedFor(world, id), 0, 'na de grens wordt de voorraad niet opnieuw vastgelegd');
+});
+
 test('B-13: is de vrijgegeven voorraad intussen verkocht, dan kan betalen niet meer', async () => {
   const world = await setup({ mollie: true });
   const [customer, rival] = world.shoppers;

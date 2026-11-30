@@ -46,6 +46,8 @@ const EXPORT_LIMIT = 500;
  * bewaartijd (`reservedUntil`) betaalbaar zolang de voorraad strekt.
  */
 const PAY_HOLD_MINUTES = 30;
+/** Hoeveel keer de betaalpagina de voorraadreservering van een onbetaalde bestelling mag verlengen (BV-16). */
+const MAX_HOLD_RENEWALS = 2;
 
 /**
  * Tot wanneer een nieuwe bestelling de voorraad vasthoudt (8): online kort (de bewaartijd van een onbetaalde
@@ -1374,6 +1376,11 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
       if (data.payment !== 'online' || !data.pay) return { error: 'Deze bestelling gaat op rekening.', status: 409 };
       if (data.pay.status === 'betaald') return { paid: true };
       if (row.status !== 'nieuw') return { error: 'Deze bestelling kan niet meer betaald worden.', status: 409 };
+      const renewals = Number(data.holdRenewals) || 0;
+      if (renewals >= MAX_HOLD_RENEWALS) {
+        if (data.reservationReleasedAt) return { error: 'De voorraad kan niet meer worden vastgehouden. Plaats een nieuwe bestelling.', status: 409 };
+        return { ok: true };
+      }
       if (data.reservationReleasedAt) {
         const lines = stockLinesOf(data.lines.map((line) => ({ ...line, qty: remainingOf(line) })).filter((line) => line.qty > 0));
         lockItemIds(tenantId, data.lines);
@@ -1383,6 +1390,7 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
         delete data.reservationReleasedAt;
       }
       data.stockHoldUntil = new Date(Date.parse(now) + PAY_HOLD_MINUTES * 60 * 1000).toISOString();
+      data.holdRenewals = renewals + 1;
       prepare('UPDATE web_orders SET data = ? WHERE tenant_id = ? AND id = ?').run(JSON.stringify(data), tenantId, row.id);
       return { ok: true };
     });

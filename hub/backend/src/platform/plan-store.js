@@ -341,6 +341,9 @@ function createPlanStore(db, { insertUser }) {
         WHERE tenant_id = ? AND plan_id IN (${planMarks})`).run(tenantId, ...planIds);
       prepare(`DELETE FROM plans WHERE tenant_id = ? AND id IN (${planMarks})`).run(tenantId, ...planIds);
       if (ownerIds.length) {
+        // BV-08: de concept-offerte met de contactgegevens van de aanvrager gaat mee (alleen concept, eigenaar = dat gastaccount).
+        const ownerMarks = ownerIds.map(() => '?').join(', ');
+        prepare(`DELETE FROM quotes WHERE tenant_id = ? AND status = 'concept' AND owner_id IN (${ownerMarks})`).run(tenantId, ...ownerIds);
         prepare(`UPDATE users SET email = '', phone = '', display_name = 'Gewiste aanvrager' WHERE tenant_id = ? AND kind = 'gast' AND id IN (${ownerIds.map(() => '?').join(', ')})`)
           .run(tenantId, ...ownerIds);
       }

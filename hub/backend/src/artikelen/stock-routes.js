@@ -6,6 +6,9 @@ const { registerPriceListRoutes } = require('./supplier-price-list');
 const { createShopMissingJob } = require('./shop-missing-job');
 const { KINDS, GROUPS, EXPORT_LIMIT, shopCodeOf, isDate } = require('./stock-helpers');
 
+/** Artikelvelden waarvan een wijziging in het auditlog komt (BV-05). */
+const AUDITED_ITEM_FIELDS = ['code', 'name', 'salePrice', 'businessPrice', 'vatRate', 'archived', 'shopSync', 'deliveryRules', 'priceMode', 'priceFactor'];
+
 /**
  * API-routes voor de voorraad. Het beheer valt onder het recht 'voorraad';
  * de voorraad van een werkorder bekijken en afboeken onder 'werkorders'.
@@ -184,8 +187,15 @@ function registerStockRoutes(app, ctx) {
   });
 
   app.put('/api/stock/items/:id', requireJson, requireStock, (req, res) => {
+    const before = stock.get(tenantOf(req), req.params.id);
     const out = stock.update(tenantOf(req), req.params.id, req.body, req.user);
     if (out.error) return fail(res, out);
+    // BV-05: een gewijzigde code, naam, prijs, btw, concept of archief is achteraf te herleiden tot een persoon.
+    const changes = {};
+    for (const field of AUDITED_ITEM_FIELDS) {
+      if (before && JSON.stringify(before[field]) !== JSON.stringify(out.item[field])) changes[field] = { oud: before[field] ?? null, nieuw: out.item[field] ?? null };
+    }
+    if (Object.keys(changes).length) audit(req, 'voorraad_artikel_gewijzigd', { itemId: out.item.id, code: out.item.code, changes });
     res.json(out.item);
   });
 

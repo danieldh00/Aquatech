@@ -1,3 +1,4 @@
+const crypto = require('node:crypto');
 // Tekening indienen zonder inloggen en controle van plannen: een plan van een
 // klant is nooit meteen definitief, een installateur keurt het goed; een
 // offerte kan alleen uit een goedgekeurd plan.
@@ -352,7 +353,11 @@ test('te grote tekening geweigerd; onbehandelde tekeningen na de termijn opgerui
     assert.strictEqual(store.purgeStaleDrawings(main.id, RETENTION_DAYS), 0, 'een verse aanvraag blijft staan');
     const old = new Date(Date.now() - (RETENTION_DAYS + 1) * 86400000).toISOString();
     db.prepare('UPDATE plans SET review_requested_at = ? WHERE tenant_id = ?').run(old, main.id);
+    const guestId = db.prepare("SELECT id FROM users WHERE tenant_id = ? AND kind = 'gast'").get(main.id).id;
+    const now = new Date().toISOString();
+    db.prepare("INSERT INTO quotes (id, tenant_id, owner_id, number, status, customer, data, created_at, updated_at) VALUES (?, ?, ?, 'LEAD-1', 'concept', 'Piet', '{}', ?, ?)").run(crypto.randomUUID(), main.id, guestId, now, now);
     assert.strictEqual(store.purgeStaleDrawings(main.id, RETENTION_DAYS), 1);
+    assert.strictEqual(Number(db.prepare('SELECT COUNT(*) AS n FROM quotes WHERE tenant_id = ? AND owner_id = ?').get(main.id, guestId).n), 0, 'BV-08: de lead-offerte met contactgegevens is mee gewist');
     assert.strictEqual(db.prepare('SELECT COUNT(*) AS n FROM plans WHERE tenant_id = ?').get(main.id).n, 0);
     const guest = db.prepare("SELECT email, phone, display_name FROM users WHERE tenant_id = ? AND kind = 'gast'").get(main.id);
     assert.deepStrictEqual({ ...guest }, { email: '', phone: '', display_name: 'Gewiste aanvrager' });
