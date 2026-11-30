@@ -460,7 +460,8 @@ function createStockCounts(db, { stock }) {
         // Het moment van tellen komt van het scherm (offline kan de ingave uren later aankomen), begrensd tot na het bevriezen en niet in de toekomst.
         const now = new Date().toISOString();
         const claimed = typeof input.countedAt === 'string' ? new Date(input.countedAt) : null;
-        const countedAt = claimed && Number.isFinite(claimed.getTime()) ? new Date(Math.min(Math.max(claimed.getTime(), new Date(row.frozen_at).getTime()), Date.now())).toISOString() : now;
+        const claimedMs = claimed ? Math.min(Math.max(claimed.getTime(), new Date(row.frozen_at).getTime()), Date.now()) : NaN;
+        const countedAt = Number.isFinite(claimedMs) ? new Date(claimedMs).toISOString() : now;
         const userName = user ? cleanText(user.display_name || user.displayName, 120) : '';
         prepare('INSERT INTO stock_count_entries (id, tenant_id, count_id, line_id, client_id, qty, counted_at, user_id, user_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
           .run(crypto.randomUUID(), tenantId, row.id, line.id, clientId, qty, countedAt, user ? user.id : null, userName);
