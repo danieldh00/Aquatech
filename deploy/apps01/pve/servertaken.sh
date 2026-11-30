@@ -401,6 +401,7 @@ HOST_TASK_IDS=(
   020-hersteltest-tweestaps
   021-aparte-databaserol
   022-update-back-up-zonder-draaiende-app
+  023-uitrolvenster-en-migratie-proefrun
   024-wal-archivering-inrichten
 )
 HOST_TASKS_LEDGER="host-tasks.json"
@@ -551,6 +552,10 @@ hosttask_019_geheimen_en_handtekening_afschermen() {
 }
 # Taak 022 (audit TE-13): update.sh vernieuwen; de back-up vooraf gebruikt een eenmalige container als de huidige versie niet draait.
 hosttask_022_update_back_up_zonder_draaiende_app() {
+  hosttask_001_app_update_opnieuw_inrichten
+}
+# Taak 023 (structurele hiaten H-02/H-03): update.sh (uitrolvenster) en migration-dry-run.sh (proefrun van de migraties) installeren.
+hosttask_023_uitrolvenster_en_migratie_proefrun() {
   hosttask_001_app_update_opnieuw_inrichten
 }
 # Taak 024 (structurele hiaten H-04): WAL-archivering, dagelijkse basisback-ups en wekelijkse herstelproef tot op een moment

@@ -638,14 +638,17 @@ function createInvoiceStore(db, { stock = null, debtors = null } = {}) {
    * Definitieve aanbetalingsfacturen die nog niet naar de klant zijn gegaan (geen mailserver, geen adres of een fout), voor de openstaande taken.
    * @param {string} tenantId Id van de tenant.
    * @param {number} [limit] Hoeveel er in de lijst komen (het totaal telt altijd alles).
-   * @returns {{ total: number, items: { id: string, number: string, customer: string, total: number, error: string }[] }} Het aantal en de eerste facturen.
+   * @returns {Promise<{ total: number, items: { id: string, number: string, customer: string, total: number, error: string }[] }>} Het aantal en de eerste facturen.
    */
-  function unsentDeposits(tenantId, limit = 5) {
-    const total = Number(prepare(`SELECT COUNT(*) AS found FROM invoices WHERE tenant_id = ? AND kind = 'factuur' AND status = 'definitief' AND sent_at IS NULL
-      AND paid_at IS NULL AND credited_at IS NULL AND (data -> 'deposit') IS NOT NULL`).get(tenantId).found);
-    const items = prepare(`SELECT id, number, customer_name, total, send_error FROM invoices WHERE tenant_id = ? AND kind = 'factuur' AND status = 'definitief'
-      AND sent_at IS NULL AND paid_at IS NULL AND credited_at IS NULL AND (data -> 'deposit') IS NOT NULL ORDER BY finalized_at, id LIMIT ?`).all(tenantId, limit)
-      .map((row) => ({ id: row.id, number: row.number, customer: row.customer_name, total: Number(row.total), error: row.send_error || '' }));
+  async function unsentDeposits(tenantId, limit = 5) {
+    const [counted, rows] = await Promise.all([
+      db.async.get(`SELECT COUNT(*) AS found FROM invoices WHERE tenant_id = ? AND kind = 'factuur' AND status = 'definitief' AND sent_at IS NULL
+        AND paid_at IS NULL AND credited_at IS NULL AND (data -> 'deposit') IS NOT NULL`, tenantId),
+      db.async.all(`SELECT id, number, customer_name, total, send_error FROM invoices WHERE tenant_id = ? AND kind = 'factuur' AND status = 'definitief'
+        AND sent_at IS NULL AND paid_at IS NULL AND credited_at IS NULL AND (data -> 'deposit') IS NOT NULL ORDER BY finalized_at, id LIMIT ?`, tenantId, limit),
+    ]);
+    const total = Number(counted.found);
+    const items = rows.map((row) => ({ id: row.id, number: row.number, customer: row.customer_name, total: Number(row.total), error: row.send_error || '' }));
     return { total, items };
   }
 

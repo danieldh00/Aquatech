@@ -873,17 +873,19 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
    * De binnengekomen bestellingen die nog niet verwerkt (verzonden) zijn, voor het dashboard: status Nieuw, bij online betalen alleen de betaalde (een onbetaalde bestelling is nog geen order), oudste eerst. Zonder regels en zonder voorraadcontrole, dus goedkoop.
    * @param {string} tenantId Id van de omgeving.
    * @param {number} [limit] Hoogstens zoveel bestellingen in de lijst (standaard 5, ten hoogste 20).
-   * @returns {{ total: number, items: { id: string, number: string, customerName: string, total: number, createdAt: string, payment: string }[] }} Het totale aantal en de oudste bestellingen.
+   * @returns {Promise<{ total: number, items: { id: string, number: string, customerName: string, total: number, createdAt: string, payment: string }[] }>} Het totale aantal en de oudste bestellingen.
    */
-  function listUnprocessed(tenantId, limit = 5) {
+  async function listUnprocessed(tenantId, limit = 5) {
     const payment = "((data)::jsonb ->> 'payment')";
     const payStatus = "((data)::jsonb -> 'pay' ->> 'status')";
     const unprocessed = `status = 'nieuw' AND (COALESCE(${payment}, 'op rekening') <> 'online' OR ${payStatus} = 'betaald')`;
     const size = Math.min(20, Math.max(1, Math.floor(Number(limit)) || 5));
-    const total = Number(prepare(`SELECT COUNT(*) AS n FROM web_orders WHERE tenant_id = ? AND ${unprocessed}`).get(tenantId).n);
-    const rows = prepare(`SELECT id, number, customer_name, total, created_at, COALESCE(${payment}, 'op rekening') AS payment FROM web_orders WHERE tenant_id = ? AND ${unprocessed} ORDER BY created_at ASC, number ASC LIMIT ?`).all(tenantId, size);
+    const [counted, rows] = await Promise.all([
+      db.async.get(`SELECT COUNT(*) AS n FROM web_orders WHERE tenant_id = ? AND ${unprocessed}`, tenantId),
+      db.async.all(`SELECT id, number, customer_name, total, created_at, COALESCE(${payment}, 'op rekening') AS payment FROM web_orders WHERE tenant_id = ? AND ${unprocessed} ORDER BY created_at ASC, number ASC LIMIT ?`, tenantId, size),
+    ]);
     return {
-      total,
+      total: Number(counted.n),
       items: rows.map((row) => ({ id: row.id, number: row.number, customerName: row.customer_name, total: Number(row.total), createdAt: row.created_at, payment: row.payment })),
     };
   }

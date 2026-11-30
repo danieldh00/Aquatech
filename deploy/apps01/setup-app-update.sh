@@ -5,7 +5,7 @@
 #   ssh -t root@apps01 'curl -fsSL https://raw.githubusercontent.com/danieldh00/Aquatech/master/deploy/apps01/setup-app-update.sh -o /tmp/aquatech-app-update.sh && bash /tmp/aquatech-app-update.sh'
 #
 # Doet:
-#   1. haalt update.sh, compose.yml en de systemd-units uit master (oude bestanden blijven als *.bak-<datum>);
+#   1. haalt update.sh, migration-dry-run.sh (proefrun van de migraties), compose.yml en de systemd-units uit master (oude bestanden blijven als *.bak-<datum>);
 #   2. maakt update/status (root, voor de app alleen-lezen) en update/request (uid 1000, mode 700);
 #   3. installeert aquatech-update.path (start de update meteen na "Nu updaten"); service en timer alleen als ze
 #      er nog niet zijn;
@@ -46,12 +46,12 @@ wait_healthy() {
 # ---------- 1. Bestanden ----------
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-for file in update.sh compose.yml systemd/aquatech-update.path systemd/aquatech-update.service systemd/aquatech-update.timer; do
+for file in update.sh migration-dry-run.sh compose.yml systemd/aquatech-update.path systemd/aquatech-update.service systemd/aquatech-update.timer; do
   curl -fsSL "$RAW/$file" -o "$tmp/$(basename "$file")" || die "Kon $file niet ophalen."
 done
 grep -q 'UPDATE_REQUEST_DIR' "$tmp/compose.yml" || die "De compose.yml uit master kent updaten vanuit de app nog niet."
 
-for file in update.sh compose.yml; do
+for file in update.sh migration-dry-run.sh compose.yml; do
   if [[ -f "$file" ]] && ! cmp -s "$file" "$tmp/$file"; then
     cp -a "$file" "$file.bak-$STAMP"
     log "$file bijgewerkt (oude versie: $file.bak-$STAMP). Verschil:"
