@@ -3,6 +3,7 @@
 // mails daarbij en de rechten en tenantgrenzen.
 const test = require('node:test');
 const assert = require('node:assert');
+const crypto = require('node:crypto');
 const { openDb } = require('../src/database/db');
 const { createWebReturnStore, RETURN_DAYS } = require('../src/webshop/web-returns');
 const { createWebOrderInvoices } = require('../src/verkoop/web-order-invoices');
@@ -334,4 +335,13 @@ test('mislukte mail over de afgeronde retour kan opnieuw worden verstuurd', asyn
   assert.strictEqual(mailsWith(world.sent, /is ontvangen en afgehandeld/).length, 1);
   assert.strictEqual((await world.admin.post(`/app/api/admin/web-returns/${record.id}/completion-mail`, {})).status, 409, 'niet twee keer');
   assert.strictEqual((await world.shoppers[0].client.post(`/app/api/admin/web-returns/${record.id}/completion-mail`, {})).status, 403);
+});
+
+test('een regel zonder artikel (arbeid uit een offertebestelling) is niet retour te sturen (FU-37)', () => {
+  const store = createWebReturnStore(openDb(), { orders: {}, stock: {} });
+  const order = {
+    id: crypto.randomUUID(), status: 'verzonden',
+    lines: [{ itemId: crypto.randomUUID(), code: 'PE-25', name: 'PE-buis', unit: 'm', qty: 5, unitExcl: 2, vatRate: 21 }, { itemId: '', code: '', name: 'Arbeid', unit: 'uur', qty: 2, unitExcl: 55, vatRate: 21 }],
+  };
+  assert.deepStrictEqual(store.returnableLines(crypto.randomUUID(), order).map((line) => line.code), ['PE-25']);
 });
