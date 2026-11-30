@@ -10,7 +10,7 @@ const path = require('path');
 const { createApp } = require('../src/server');
 const { openDb } = require('../src/database/db');
 const { createStore } = require('../src/platform/store');
-const { createSystemUpdate, compareVersions, sanitizeReleases, MAINTENANCE_MAX_MS } = require('../src/platform/system-update');
+const { createSystemUpdate, inWindow, compareVersions, sanitizeReleases, MAINTENANCE_MAX_MS } = require('../src/platform/system-update');
 const { releaseInfo } = require('../tools/release-info');
 const { createClient, createLogin, listen } = require('./helpers/http-client');
 
@@ -151,6 +151,23 @@ test('createSystemUpdate: aanvraag, intrekken, automatisch en afgeronde uitrol',
   update.setAuto(true);
   assert.strictEqual(update.auto(), true);
 
+  // Uitrolvenster: standaard uit (altijd open); instellen behoudt de andere instellingen; ongeldige tijden worden geweigerd.
+  assert.deepStrictEqual({ ...update.rolloutWindow(), open: undefined }, { enabled: false, start: '22:00', end: '06:00', open: undefined });
+  assert.strictEqual(update.rolloutWindow().open, true);
+  assert.strictEqual(update.setWindow({ enabled: true, start: '25:00', end: '06:00' }).error, 'invalid');
+  assert.deepStrictEqual(update.setWindow({ enabled: true, start: '00:00', end: '23:59' }), {});
+  assert.strictEqual(update.rolloutWindow().enabled, true);
+  assert.strictEqual(update.auto(), true, 'automatisch blijft staan');
+  update.setAuto(false);
+  assert.strictEqual(update.rolloutWindow().enabled, true, 'venster blijft staan');
+  update.setAuto(true);
+  assert.strictEqual(inWindow('22:00', '06:00', '23:00'), true);
+  assert.strictEqual(inWindow('22:00', '06:00', '12:00'), false);
+  assert.strictEqual(inWindow('08:00', '17:00', '12:00'), true);
+  assert.strictEqual(inWindow('08:00', '17:00', '17:00'), false);
+  assert.strictEqual(inWindow('08:00', '08:00', '12:00'), true);
+  update.setWindow({ enabled: false, start: '22:00', end: '06:00' });
+
   assert.strictEqual(update.finishedRun(), null, 'nog bezig');
   hostWrites(statusDir, { 'run.json': { state: 'geslaagd', step: 'klaar', version: next, finishedAt: '2026-11-13T09:00:00Z', automatic: true, message: 'Versie draait.' } });
   const finished = update.finishedRun();
@@ -277,12 +294,19 @@ test('API: alleen de beheerder van de hoofdtenant, met wachtwoord, en alles in h
     assert.strictEqual(auto.body.auto, false);
     assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(requestDir, 'policy.json'), 'utf8')), { auto: false });
 
+    assert.strictEqual((await bert.put('/app/api/admin/system-update/window', { enabled: 'ja' })).status, 400);
+    assert.strictEqual((await bert.put('/app/api/admin/system-update/window', { enabled: true, start: 'laat', end: '06:00' })).status, 400);
+    const windowSet = await bert.put('/app/api/admin/system-update/window', { enabled: true, start: '22:00', end: '06:00' });
+    assert.strictEqual(windowSet.status, 200);
+    assert.strictEqual(windowSet.body.window.enabled, true);
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(requestDir, 'policy.json'), 'utf8')), { auto: false, windowEnabled: true, windowStart: '22:00', windowEnd: '06:00' });
+
     // Een afgeronde uitrol komt één keer in het auditlog.
     hostWrites(statusDir, { 'run.json': { state: 'mislukt', step: 'klaar', version: next, finishedAt: new Date().toISOString(), message: 'Terug naar de vorige versie.' } });
     await bert.get('/app/api/admin/system-update');
     await bert.get('/app/api/admin/system-update');
     const actions = auditActions(store, main);
-    for (const action of ['update_wachtwoord_fout', 'update_aangevraagd', 'update_ingetrokken', 'update_automatisch', 'update_mislukt']) {
+    for (const action of ['update_wachtwoord_fout', 'update_aangevraagd', 'update_ingetrokken', 'update_automatisch', 'update_uitrolvenster', 'update_mislukt']) {
       assert.ok(actions.includes(action), `${action} staat in het auditlog`);
     }
     assert.strictEqual(actions.filter((action) => action === 'update_mislukt').length, 1);

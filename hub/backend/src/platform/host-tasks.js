@@ -161,6 +161,12 @@ const HOST_TASKS = [
     description: 'Vernieuwt update.sh (zelfde stappen als taak 001, ca. 1 minuut niet beschikbaar). Draait de huidige versie niet meer (herstartlus), dan maakt de update de back-up met een eenmalige container van het huidige image en rolt de nieuwe versie met de oplossing alsnog uit, in plaats van te stoppen op een mislukte back-up.',
     addedAt: '2026-11-30',
   },
+  {
+    id: '023-uitrolvenster-en-migratie-proefrun',
+    title: 'Uitrolvenster en proefrun van migraties',
+    description: 'Vernieuwt update.sh en installeert migration-dry-run.sh (zelfde stappen als taak 001, ca. 1 minuut niet beschikbaar). Daarna kun je in Beheer > Systeem > Updates een uitrolvenster instellen (automatische updates alleen binnen die uren, Nu updaten blijft altijd meteen) en probeert elke update eerst de nieuwe migraties op een wegwerpkopie van de nieuwste dump; een migratie die daar faalt of te lang duurt, wordt niet uitgerold.',
+    addedAt: '2026-11-30',
+  },
 ];
 
 const MAX_FILE_BYTES = 64 * 1024;

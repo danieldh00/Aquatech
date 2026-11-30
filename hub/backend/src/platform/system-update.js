@@ -29,6 +29,39 @@ const CHECK_MIN_GAP_MS = 10 * 1000; // minimale tijd tussen twee handmatige cont
 const CHECK_MAX_MS = 3 * 60 * 1000;
 const LIMITS = { releases: 30, items: 20, title: 200, text: 1000, message: 300 };
 
+const DEFAULT_WINDOW = { start: '22:00', end: '06:00' };
+
+/**
+ * Een kloktijd als 'UU:MM' als die geldig is, anders null.
+ * @param {*} value Invoer.
+ * @returns {string|null} Bijv. '22:00'.
+ */
+function cleanClock(value) {
+  return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : null;
+}
+
+/**
+ * De kloktijd in Nederland.
+ * @param {Date} date Het moment.
+ * @returns {string} 'UU:MM' in Europe/Amsterdam.
+ */
+function amsterdamClock(date) {
+  return new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
+}
+
+/**
+ * Valt een kloktijd binnen een venster? Een venster over middernacht (22:00-06:00) kan; begin gelijk aan eind is altijd open
+ * (zelfde regel als update.sh).
+ * @param {string} start Begin (UU:MM).
+ * @param {string} end Eind (UU:MM, niet inbegrepen).
+ * @param {string} clock De kloktijd (UU:MM).
+ * @returns {boolean} true als het venster open is.
+ */
+function inWindow(start, end, clock) {
+  if (start === end) return true;
+  return start < end ? clock >= start && clock < end : clock >= start || clock < end;
+}
+
 /**
  * Vergelijkt twee versienummers ('1.9.0' < '1.10.0').
  * @param {string} left Eerste versie.
@@ -233,6 +266,18 @@ function createSystemUpdate({ statusDir = '', requestDir = '', currentVersion, n
   }
 
   /**
+   * Het uitrolvenster uit policy.json (tijden in Europe/Amsterdam). Standaard uit: een automatische uitrol mag dan altijd.
+   * @returns {{ enabled: boolean, start: string, end: string, open: boolean }} De instelling en of het venster nu open is.
+   */
+  function rolloutWindow() {
+    const raw = (configured && readJsonFile(requestDir, 'policy.json')) || {};
+    const start = cleanClock(raw.windowStart) || DEFAULT_WINDOW.start;
+    const end = cleanClock(raw.windowEnd) || DEFAULT_WINDOW.end;
+    const enabled = raw.windowEnabled === true;
+    return { enabled, start, end, open: !enabled || inWindow(start, end, amsterdamClock(new Date(now()))) };
+  }
+
+  /**
    * Alles voor het scherm in Beheer.
    * @returns {object} configured, running, available, newer, releases, status, pending, auto en maintenance.
    */
@@ -248,7 +293,7 @@ function createSystemUpdate({ statusDir = '', requestDir = '', currentVersion, n
     // De handmatige controle loopt tot de host een nieuwe checkedAt heeft neergezet (hoogstens drie minuten).
     const checkedAtMs = status.checkedAt ? Date.parse(status.checkedAt) : 0;
     const checking = lastCheckAt > 0 && checkedAtMs < lastCheckAt && now() - lastCheckAt < CHECK_MAX_MS;
-    return { configured: true, running: currentVersion, available: status.available, newer, releases, status, pending: pending(), auto: auto(), maintenance: maintenance(), checking };
+    return { configured: true, running: currentVersion, available: status.available, newer, releases, status, pending: pending(), auto: auto(), window: rolloutWindow(), maintenance: maintenance(), checking };
   }
 
   /**
@@ -303,7 +348,21 @@ function createSystemUpdate({ statusDir = '', requestDir = '', currentVersion, n
    */
   function setAuto(enabled) {
     if (!configured) throw Object.assign(new Error('Updaten vanuit de app is op deze server niet ingericht.'), { status: 501 });
-    writeJsonFile(requestDir, 'policy.json', { auto: enabled === true });
+    writeJsonFile(requestDir, 'policy.json', { ...(readJsonFile(requestDir, 'policy.json') || {}), auto: enabled === true });
+  }
+
+  /**
+   * Zet het uitrolvenster (alleen voor automatische uitrol; "Nu updaten" gaat altijd meteen).
+   * @param {{ enabled: boolean, start: string, end: string }} input Aan/uit en de tijden (HH:MM, Europe/Amsterdam).
+   * @returns {{ error?: string, message?: string }} Een foutmelding bij ongeldige tijden, anders leeg.
+   */
+  function setWindow({ enabled, start, end }) {
+    if (!configured) throw Object.assign(new Error('Updaten vanuit de app is op deze server niet ingericht.'), { status: 501 });
+    const cleanStart = cleanClock(start);
+    const cleanEnd = cleanClock(end);
+    if (!cleanStart || !cleanEnd) return { error: 'invalid', message: 'Geef begin- en eindtijd als UU:MM, bijvoorbeeld 22:00.' };
+    writeJsonFile(requestDir, 'policy.json', { ...(readJsonFile(requestDir, 'policy.json') || {}), windowEnabled: enabled === true, windowStart: cleanStart, windowEnd: cleanEnd });
+    return {};
   }
 
   /**
@@ -326,7 +385,7 @@ function createSystemUpdate({ statusDir = '', requestDir = '', currentVersion, n
     return status;
   }
 
-  return { configured, maintenance, view, request, requestCheck, cancel, setAuto, auto, finishedRun };
+  return { configured, maintenance, view, request, requestCheck, cancel, setAuto, setWindow, auto, rolloutWindow, finishedRun };
 }
 
-module.exports = { createSystemUpdate, compareVersions, sanitizeStatus, sanitizeReleases, readJsonFile, writeJsonFile, cleanTime, cleanText, MAINTENANCE_MAX_MS };
+module.exports = { createSystemUpdate, inWindow, cleanClock, compareVersions, sanitizeStatus, sanitizeReleases, readJsonFile, writeJsonFile, cleanTime, cleanText, MAINTENANCE_MAX_MS };

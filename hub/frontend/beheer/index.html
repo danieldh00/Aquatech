@@ -1000,6 +1000,18 @@
               </div>
               <div id="up-auto-err" class="err" role="alert"></div>
             </section>
+            <section class="card" aria-labelledby="up-window-title">
+              <h3 id="up-window-title">Uitrolvenster</h3>
+              <div class="form-grid">
+                <label class="field chk full"><input type="checkbox" id="up-window-on"> Automatisch alleen installeren binnen dit venster</label>
+                <label class="field">Van<input type="time" id="up-window-start" value="22:00"></label>
+                <label class="field">Tot<input type="time" id="up-window-end" value="06:00"></label>
+                <p class="hint full muted small" id="up-window-state"></p>
+                <p class="hint full muted small">Tijden in Nederlandse tijd. Nieuwe versies wachten tot het venster open is en gaan dan in één keer mee, zodat klanten niet midden in het afrekenen een onderbreking zien. Nu updaten gaat altijd meteen.</p>
+              </div>
+              <div class="form-actions"><button class="btn" type="button" id="up-window-save">Venster opslaan</button></div>
+              <div id="up-window-err" class="err" role="alert"></div>
+            </section>
           </div>
           <section class="card" aria-labelledby="up-notes-title">
             <h3 id="up-notes-title">Wat is er nieuw</h3>

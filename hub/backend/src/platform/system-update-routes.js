@@ -107,6 +107,16 @@ function registerSystemUpdateRoutes(app, { systemUpdate, store, audit, mainTenan
     res.json(systemUpdate.view());
   });
 
+  // Uitrolvenster: een automatische uitrol start alleen binnen deze tijden (Europe/Amsterdam); "Nu updaten" is de uitzondering.
+  app.put('/api/admin/system-update/window', changeLimiter, (req, res) => {
+    if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: 'invalid', message: 'Geef enabled: true of false.' });
+    if (!systemUpdate.configured) return res.status(501).json({ error: 'not_configured', message: 'Updaten vanuit de app is op deze server niet ingericht.' });
+    const out = systemUpdate.setWindow({ enabled: req.body.enabled, start: req.body.start, end: req.body.end });
+    if (out.error) return res.status(400).json({ error: out.error, message: out.message });
+    audit(req, 'update_uitrolvenster', { aan: req.body.enabled, van: req.body.start, tot: req.body.end }, undefined, mainTenantId);
+    res.json(systemUpdate.view());
+  });
+
   return { recordFinished };
 }
 

@@ -12,9 +12,11 @@
 #     maintenance.json  bestaat zolang de uitrol loopt: de app weigert dan schrijfverzoeken (onderhoudsmodus)
 #   update/request/  de app (uid 1000) schrijft hier; dit script vertrouwt de inhoud niet.
 #     request.json      "installeer versie X" (of {"check":true}: alleen controleren, niets installeren): alleen geldig als X precies de versie is die dit script uit GHCR haalde
-#     policy.json       {"auto":false} zet automatisch bijwerken uit
+#     policy.json       {"auto":false} zet automatisch bijwerken uit; {"windowEnabled":true,"windowStart":"22:00","windowEnd":"06:00"}
+#                       is het uitrolvenster (Europe/Amsterdam): een automatische uitrol start alleen daarbinnen (H-02);
+#                       "Nu updaten" in de app is de uitzondering en gaat altijd meteen
 #
-# Uitrol: onderhoudsmodus aan → even wachten tot lopende verzoeken klaar zijn → back-up → container vervangen →
+# Uitrol: proefrun van de migraties op een kopie van de dump → onderhoudsmodus aan → even wachten tot lopende verzoeken klaar zijn → back-up → container vervangen →
 # wachten op healthy én de nieuwe versie op /api/health → onderhoudsmodus uit. Lukt dat niet, dan terug naar de vorige
 # versie en wordt die versie overgeslagen tot er een nieuwere is of iemand hem in de app
 # opnieuw aanvraagt.
@@ -44,6 +46,25 @@ env_set() {
   if grep -q "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else echo "$1=$2" >> .env; fi
 }
 newer() { [[ "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n1)" == "$1" ]]; }
+
+# Uitrolvenster (policy.json): zonder windowEnabled:true mag een automatische uitrol altijd. Tijden zijn HH:MM in
+# Europe/Amsterdam; een venster over middernacht (22:00-06:00) kan, begin = eind betekent altijd open.
+# UPDATE_NOW_HHMM is alleen voor de test (backend/test/update-script.test.js).
+window_open() {
+  local policy start end current
+  policy="$(request_read policy.json || true)"
+  grep -qE '"windowEnabled"[[:space:]]*:[[:space:]]*true' <<<"$policy" || return 0
+  start="$(grep -oE '"windowStart"[[:space:]]*:[[:space:]]*"[0-2][0-9]:[0-5][0-9]"' <<<"$policy" | head -n1 | grep -oE '[0-2][0-9]:[0-5][0-9]' || true)"
+  end="$(grep -oE '"windowEnd"[[:space:]]*:[[:space:]]*"[0-2][0-9]:[0-5][0-9]"' <<<"$policy" | head -n1 | grep -oE '[0-2][0-9]:[0-5][0-9]' || true)"
+  [[ -n "$start" && -n "$end" ]] || return 0
+  current="${UPDATE_NOW_HHMM:-$(TZ=Europe/Amsterdam date +%H:%M)}"
+  if [[ "$start" == "$end" ]]; then return 0; fi
+  if [[ "$start" < "$end" ]]; then
+    [[ ! "$current" < "$start" && "$current" < "$end" ]]
+  else
+    [[ ! "$current" < "$start" || "$current" < "$end" ]]
+  fi
+}
 
 # Eén update tegelijk (timer, path-unit en handmatig starten delen deze service, maar voor de zekerheid).
 exec 9>"$APP_DIR/.update.lock"
@@ -172,6 +193,11 @@ else
   [[ "$AUTO" == 1 ]] || exit 0
   [[ "$NEW_VER" == "$CUR_VER" ]] && exit 0
   [[ "$NEW_VER" == "$FAILED_VER" ]] && { log "Versie $NEW_VER faalde eerder; overslaan."; exit 0; }
+  # Buiten het uitrolvenster wacht een automatische uitrol (alle merges van de dag gaan dan in één keer mee).
+  if ! window_open; then
+    log "Versie $NEW_VER staat klaar; buiten het uitrolvenster, wacht."
+    exit 0
+  fi
   # Alleen vooruit: een oudere :latest (bijv. na handmatig terugzetten) negeren.
   if [[ -n "$CUR_VER" ]] && ! newer "$NEW_VER" "$CUR_VER"; then
     log "GHCR-versie $NEW_VER is ouder dan $CUR_VER; overslaan."
@@ -242,6 +268,26 @@ log "Update ${CUR_VER:-geen} -> $NEW_VER"
 run_put bezig ophalen "Nieuwe versie ophalen."
 docker pull -q "$IMAGE:$NEW_VER" >/dev/null
 verify_signature
+
+# Proefrun van de migraties op een wegwerpkopie van de nieuwste dump (migration-dry-run.sh, H-03), vóór de onderhoudsmodus:
+# een migratie die op echte gegevens faalt of te lang duurt stopt hier, zodat de huidige versie gewoon blijft draaien. Kan de
+# proefrun niet draaien (geen dump, docker-fout), dan gaat de update door met een waarschuwing. MIGRATION_DRYRUN=off in .env zet hem uit.
+if [[ -f migration-dry-run.sh && ! -L migration-dry-run.sh && "$(env_get MIGRATION_DRYRUN)" != off ]]; then
+  run_put bezig ophalen "Migraties proberen op een kopie van de gegevens."
+  DRY_CODE=0
+  DRY_OUTPUT="$(APP_DIR="$APP_DIR" timeout "${DRYRUN_TIMEOUT_SECONDS:-1800}" bash ./migration-dry-run.sh "$IMAGE:$NEW_VER")" || DRY_CODE=$?
+  # Eerst in een variabele, dan opschonen: een pijp met `head -c` kan onder pipefail de exitcode van de proefrun overschrijven (SIGPIPE).
+  DRY_MESSAGE="$(printf '%s' "$DRY_OUTPUT" | tail -n 1 | tr -d '"\\' | tr '[:cntrl:]' ' ' | head -c 280 || true)"
+  case "$DRY_CODE" in
+    0) log "Proefrun migraties: $DRY_MESSAGE" ;;
+    1)
+      echo "$NEW_VER" > .failed-version
+      log "Proefrun migraties mislukt voor $NEW_VER: $DRY_MESSAGE"
+      run_put mislukt klaar "Versie $NEW_VER is niet uitgerold: ${DRY_MESSAGE:-de proefrun van de migraties mislukte}. De huidige versie blijft draaien."
+      exit 1 ;;
+    *) log "Waarschuwing: proefrun migraties niet uitgevoerd (code $DRY_CODE): $DRY_MESSAGE" ;;
+  esac
+fi
 
 # Onderhoudsmodus aan; de app weigert vanaf nu schrijfverzoeken. Even wachten tot lopende verzoeken klaar zijn.
 run_put bezig onderhoud "Onderhoudsmodus aan."
