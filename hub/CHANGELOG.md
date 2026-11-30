@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.52.5
+
+- `POST /api/workorders/:id/send` neemt de knoptekst en het standaardonderwerp (alleen als er geen onderwerp wordt meegestuurd) uit `DocText` (`appointment.subject`, `appointment.button`) in de documenttaal van de gekoppelde klant (audit 1.47.8, FU-29). De voorinvulling in het verstuurvenster (`werkorders/appointment.js`), de openbare afspraakpagina en het klantportaal blijven nog Nederlands.
+
 ## 1.52.4
 
 - Archiefvinkje (Plannen, Werkorders, Webshopbestellingen), Artikelen > Teksten en Te picken beperken "alles selecteren" tot `AquatechPager.shownIds` (audit 1.47.8, FU-31). Klanten blijft zoals het was: die tabel toont de hele serverpagina.

@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.52.5',
+      date: '2026-11-30',
+      title: 'Afspraakmail in de documenttaal van de klant',
+      items: [
+        { text: 'De afspraakmail aan een klant met documenttaal Engels krijgt nu een Engelse knoptekst, en een Engels standaardonderwerp als het onderwerp leeg is (via de API). De voorgestelde tekst in het verstuurvenster blijft voorlopig Nederlands en kun je zelf aanpassen. [werkorders]' },
+      ],
+    },
+    {
       version: '1.52.4',
       date: '2026-11-30',
       title: 'Alles selecteren pakt alleen wat in beeld is',
