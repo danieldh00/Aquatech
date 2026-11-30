@@ -145,8 +145,8 @@ const HOST_TASKS = [
   },
   {
     id: '020-hersteltest-tweestaps',
-    title: 'Hersteltest bijwerken voor verplichte tweestapsverificatie',
-    description: 'Beheerders moeten voortaan tweestapsverificatie gebruiken. De wegwerp-app van de wekelijkse hersteltest logt in als beheerder zonder code; deze taak installeert de bijgewerkte hersteltestscripts die die controle in de wegwerp-app uitzetten (alleen daar, nooit in de echte app). Zonder deze taak meldt de hersteltest een mislukte app-controle. De app herstart niet.',
+    title: 'Hersteltest en noodschakelaar voor verplichte tweestapsverificatie',
+    description: 'Beheerders moeten voortaan tweestapsverificatie gebruiken. De wegwerp-app van de wekelijkse hersteltest logt in als beheerder zonder code; deze taak installeert de bijgewerkte hersteltestscripts die die controle in de wegwerp-app uitzetten (alleen daar, nooit in de echte app). Zonder deze taak meldt de hersteltest een mislukte app-controle. Daarnaast vernieuwt de taak compose.yml (zoals taak 001), zodat de noodschakelaar ADMIN_TOTP_REQUIRED=0 in .env de app bereikt; de app herstart daarbij even.',
     addedAt: '2026-11-30',
   },
 ];

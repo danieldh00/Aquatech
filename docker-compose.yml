@@ -19,6 +19,7 @@ services:
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - AI_DAILY_LIMIT=${AI_DAILY_LIMIT:-}
       - TZ=${TZ:-Europe/Amsterdam}
+      - ADMIN_TOTP_REQUIRED=${ADMIN_TOTP_REQUIRED:-}
       - AQUATECH_MASTER_KEY=${AQUATECH_MASTER_KEY:-}
       - SETUP_CODE=${SETUP_CODE:-}
       # Vast WAN-IP voor de Exchange-connector (leeg = automatisch opzoeken).
