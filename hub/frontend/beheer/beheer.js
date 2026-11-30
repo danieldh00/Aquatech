@@ -401,8 +401,9 @@
     state.roles = roles;
     const filter = $('#u-role-filter');
     const chosen = filter.value;
-    filter.innerHTML = '<option value="">Alle rollen</option>' + roles.filter((role) => role.kind !== 'klant')
-      .map((role) => `<option value="${esc(role.key)}">${esc(role.label)}</option>`).join('');
+    filter.innerHTML = '<option value="">Alle rollen (personeel)</option>' + roles.filter((role) => role.kind !== 'klant')
+      .map((role) => `<option value="${esc(role.key)}">${esc(role.label)}</option>`).join('')
+      + '<option value="@klanten">Klantaccounts (zoeken, uitschakelen, wachtwoord)</option>';
     filter.value = chosen;
     const select = $('#u-form').role;
     const current = select.value || 'installateur';
@@ -435,10 +436,12 @@
     // Beheer > Gebruikers gaat over personeel: klantaccounts staan op de Klanten-pagina.
     const items = state.users.filter((user) => {
       const role = roleOf(user.role);
-      if (user.kind === 'gast') return showGuests;
-      if (role && role.kind === 'klant') return false;
-      if (roleFilter && user.role !== roleFilter) return false;
-      return !query || `${user.displayName} ${user.username}`.toLowerCase().includes(query);
+      const matches = !query || `${user.displayName} ${user.username}`.toLowerCase().includes(query);
+      if (user.kind === 'gast') return showGuests && !roleFilter && matches;
+      const isCustomer = Boolean(role && role.kind === 'klant');
+      if (roleFilter === '@klanten') return isCustomer && matches;
+      if (isCustomer) return false;
+      return (!roleFilter || user.role === roleFilter) && matches;
     });
     const table = $('#u-table');
     table.innerHTML = `<thead><tr><th>Naam</th><th>Gebruikersnaam</th><th>Soort</th><th>Rol</th><th class="num">Plannen</th><th class="num">Aanvragen</th><th>Laatst actief</th><th class="num">Sessies</th><th title="De gebruiker moet bij de volgende aanmelding zelf een nieuw wachtwoord kiezen">Nieuw ww. verplicht</th><th></th></tr></thead><tbody>${items.map((user) => {

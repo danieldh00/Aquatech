@@ -385,7 +385,7 @@
         ${customer.disabled ? '<dt>Status</dt><dd>Uitgeschakeld</dd>' : ''}
       </dl>
       <p class="muted small">${customer.hasLogin ? 'De klant kan al inloggen en wijzigt het wachtwoord zelf via Wachtwoord vergeten.' : 'Stuur een uitnodiging per e-mail; de klant kiest zelf een wachtwoord (de link werkt zeven dagen).'}
-        Wachtwoord, uitschakelen en verwijderen doe je in <a href="../beheer/#users">Beheer &gt; Gebruikers</a>.</p>
+        Wachtwoord, uitschakelen en verwijderen doe je in <a href="../beheer/#users">Beheer &gt; Gebruikers</a> (kies bij Rol: Klantaccounts).</p>
       <div class="err" id="c-access-err" role="alert"></div>
       <div class="form-actions"><button type="button" class="btn" data-invite${inviteProblem || customer.disabled ? ' disabled' : ''}>Uitnodiging sturen</button>
         ${inviteProblem ? `<span class="muted small">${esc(inviteProblem)}</span>` : ''}</div>
