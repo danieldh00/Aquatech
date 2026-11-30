@@ -21,6 +21,7 @@
 //   driveRestoreTest            platform/drive-restore-test.js: { view() } → check hersteltest-drive
 //   driveBackup                 platform/drive-backup.js: { status() } → check drive (platform: één koppeling per
 //                               installatie, met de instellingen van de hoofdtenant)
+//   trustedProxiesSet()         () => boolean: staat TRUSTED_PROXIES in de omgeving → check proxy (alleen met systemUpdate)
 //   errorCounter                platform/error-report.js errorCounter: { count(sinceMs) } → check serverfouten
 //   tenantIsolation             { rlsOn(), multitenancyOn() }: de databaseafscherming per organisatie (RLS) en de
 //                               multitenancy-schakelaar → check tenantafscherming
@@ -318,6 +319,23 @@ function createMonitoringChecks(deps = {}) {
           if (age > UPDATE_CHECK_MAX_HOURS) return problem('waarschuwing', `Het updatescript op de server heeft al ${formatHours(age)} niet gecontroleerd op een nieuwe versie. Controleer de timer op de server.`);
         }
         return OK;
+      },
+    });
+  }
+
+  // Zonder TRUSTED_PROXIES gelooft de app proxykoppen van elk privé-adres (audit BV-15): alleen een melding op een server met hostscript.
+  if (systemUpdate && typeof systemUpdate.view === 'function' && typeof deps.trustedProxiesSet === 'function') {
+    checks.push({
+      key: 'proxy', scope: 'platform', title: 'Vertrouwde proxy ingesteld', intervalMinutes: 360,
+      /**
+       * Waarschuwt als de omgevingsvariabele TRUSTED_PROXIES leeg is op een installatie met updatescript.
+       * @returns {Promise<object>} Het resultaat.
+       */
+      async run() {
+        const view = systemUpdate.view();
+        if (!view || !view.configured) return SKIP;
+        if (deps.trustedProxiesSet()) return OK;
+        return problem('waarschuwing', 'TRUSTED_PROXIES staat niet in .env: de app gelooft proxykoppen van elk privé-adres, waardoor het bezoekersadres te vervalsen is. Voer servertaak 008 uit.');
       },
     });
   }

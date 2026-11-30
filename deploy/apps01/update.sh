@@ -254,6 +254,13 @@ run_put bezig back-up "Back-up maken."
 # (gebruiksmelding, exitcode 2) of een eerste installatie zonder draaiende versie mag door met een waarschuwing.
 BACKUP_CODE=0
 docker compose exec -T -u 1000 aquatech node src/backup.js create || BACKUP_CODE=$?
+# Mislukt exec omdat de huidige versie niet draait (herstartlus)? Dan zou de update met de oplossing nooit uitrollen (audit TE-13):
+# maak de back-up met een eenmalige container van het huidige image (de database wordt zo nodig meegestart).
+if [[ "$BACKUP_CODE" != 0 && "$BACKUP_CODE" != 2 && -n "$CUR_VER" ]]; then
+  log "Back-up in de draaiende app mislukte (exitcode $BACKUP_CODE); nieuwe poging met een eenmalige container."
+  BACKUP_CODE=0
+  docker compose run --rm -T -u 1000 aquatech node src/backup.js create || BACKUP_CODE=$?
+fi
 if [[ "$BACKUP_CODE" != 0 ]]; then
   if [[ -z "$CUR_VER" ]]; then
     log "Waarschuwing: geen back-up vóór de eerste installatie (geen draaiende versie bekend)."

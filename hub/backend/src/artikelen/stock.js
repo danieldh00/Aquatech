@@ -445,10 +445,26 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
    */
   function groupsOf(tenantId, subGroupId) {
     if (!subGroupId) return { subGroupId: null, mainGroupId: null };
-    const row = prepare('SELECT id, main_group_id, archived FROM sub_groups WHERE tenant_id = ? AND id = ?').get(tenantId, String(subGroupId));
+    const row = prepare(`SELECT s.id, s.main_group_id, s.archived, s.code AS kind_code, m.code AS brand_code
+      FROM sub_groups s LEFT JOIN main_groups m ON m.tenant_id = s.tenant_id AND m.id = s.main_group_id
+      WHERE s.tenant_id = ? AND s.id = ?`).get(tenantId, String(subGroupId));
     if (!row) return { error: 'Deze soort bestaat niet.', field: 'subGroupId', status: 404 };
     if (row.archived) return { error: 'Deze soort is gearchiveerd.', field: 'subGroupId', status: 409 };
-    return { subGroupId: row.id, mainGroupId: row.main_group_id || null };
+    return { subGroupId: row.id, mainGroupId: row.main_group_id || null, prefix: row.brand_code ? `${row.brand_code}.${row.kind_code}` : row.kind_code };
+  }
+
+  /**
+   * Controleert dat een code bij de gekozen soort hoort: hij begint met MERK.SOORT (of SOORT zonder merk), gevolgd door niets, een punt of een streepje
+   * (audit FU-21: de server liet elke code als uitgegeven sprekende code bevriezen).
+   * @param {string} code De artikelcode.
+   * @param {{ prefix?: string }} groups De uitkomst van groupsOf.
+   * @returns {{ error: string, field: string, status: number }|null} Een fout als de code niet past, anders null.
+   */
+  function codeFitsGroups(code, groups) {
+    if (!groups.prefix) return null;
+    const rest = String(code).startsWith(groups.prefix) ? String(code).slice(groups.prefix.length) : null;
+    if (rest !== null && (rest === '' || rest[0] === '.' || rest[0] === '-')) return null;
+    return { error: `De code moet beginnen met ${groups.prefix} (merk en soort). Laat de code voorstellen of kies een andere soort.`, field: 'code', status: 409 };
   }
 
   /**
@@ -471,6 +487,8 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
       if (eanProblem) return eanProblem;
       const groups = groupsOf(tenantId, raw && raw.subGroupId);
       if (groups.error) return groups;
+      const fitProblem = codeFitsGroups(fields.code, groups);
+      if (fitProblem) return fitProblem;
       rememberUnit(tenantId, fields.unit);
       const id = crypto.randomUUID();
       const timestamp = currentTimestamp();
@@ -526,6 +544,8 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
         if (existing.sub_group_id) return { error: 'De soort van een artikel met een uitgegeven code verandert niet meer.', field: 'subGroupId', status: 409 };
         groups = groupsOf(tenantId, raw.subGroupId);
         if (groups.error) return groups;
+        const fitProblem = codeFitsGroups(fields.code || existing.code, groups);
+        if (fitProblem) return fitProblem;
       }
       const merged = {
         code: existing.code, name: existing.name, unit: existing.unit, location: existing.location, minQty: existing.min_qty, reorderQty: existing.reorder_qty, costPrice: existing.cost_price, notes: existing.notes,

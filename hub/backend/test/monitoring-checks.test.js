@@ -299,3 +299,21 @@ test('ai: zonder sleutel overslaan, sleutel geweigerd = fout, drie mislukte aanr
   assert.strictEqual(noCredit.severity, 'fout');
   assert.ok(!/sk-ant/.test(noCredit.message));
 });
+
+test('controle proxy: waarschuwt zonder TRUSTED_PROXIES op een server met updatescript (BV-15)', async () => {
+  /**
+   * Een updatestand van een server met hostscript.
+   * @returns {object} De stand.
+   */
+  const view = () => ({ configured: true, status: {} });
+  /**
+   * Bouwt de controles met of zonder ingestelde proxy.
+   * @param {boolean} set Of TRUSTED_PROXIES is ingesteld.
+   * @returns {object[]} De controles.
+   */
+  const build = (set) => createMonitoringChecks({ systemUpdate: { view }, trustedProxiesSet: () => set, runtimeStats: false });
+  assert.strictEqual((await runCheck(build(false), 'proxy')).severity, 'waarschuwing');
+  assert.deepStrictEqual(await runCheck(build(true), 'proxy'), { ok: true });
+  const off = createMonitoringChecks({ systemUpdate: { view: () => ({ configured: false }) }, trustedProxiesSet: () => false, runtimeStats: false });
+  assert.deepStrictEqual(await runCheck(off, 'proxy'), { skip: true });
+});

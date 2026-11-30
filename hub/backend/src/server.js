@@ -3595,6 +3595,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   // De controles van de bewaking; elke ontbrekende afhankelijkheid slaat zijn controle over.
   createMonitoringChecks({
     db: database, settingsFor: (id) => settingsFor(id), dataDir: env.DATA_DIR || (backupDir ? path.dirname(backupDir) : ''), backupDir,
+    trustedProxiesSet: () => Boolean(String(process.env.TRUSTED_PROXIES || '').trim()),
     listBackups: backups.listBackups, systemUpdate, driveBackup, restoreTest, driveRestoreTest, errorCounter, mailerFor,
     mollie: createMollie(mollieFetch ? { fetchImpl: mollieFetch } : {}), visma, shop: shopStore,
     tenantIsolation: { rlsOn: () => Boolean(database.tenantRls), multitenancyOn },
