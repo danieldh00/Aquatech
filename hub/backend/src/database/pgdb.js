@@ -400,10 +400,100 @@ function openPg(url, { schema = process.env.DATABASE_SCHEMA || 'aquatech', build
   const db = new PgDatabase(bridgeFor(url), schema);
   build(db);
   db.tenantRls = TENANT_RLS && (tenantPolicies(db) || tenantPolicies(db));
-  // Losse queries die de hoofdthread niet stilzetten (pg-pool.js); zonder pool (PG_POOL_SIZE=0) via deze verbinding.
+  return withAsync(db, url);
+}
+
+/**
+ * Geeft de database losse queries die de hoofdthread niet stilzetten (pg-pool.js); zonder pool (PG_POOL_SIZE=0) via
+ * de verbinding van de database zelf.
+ * @param {PgDatabase} db De database.
+ * @param {string} url De database-URL van de pool.
+ * @returns {PgDatabase} Dezelfde database, met `async`.
+ */
+function withAsync(db, url) {
   const { createPoolAsync, POOL_SIZE } = require('./pg-pool');
   db.async = POOL_SIZE ? createPoolAsync({ url, config: pgConfig(url), db, toPgValue, DatabaseError }) : syncAsync(db);
   return db;
+}
+
+/** Een rolnaam die veilig in SQL past (de runtimerol komt uit de gebruikersnaam van DATABASE_URL). */
+const ROLE_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
+
+/**
+ * Opent de database met een aparte rol voor de draaiende app (aanvalsanalyse 1.50.4, AV-11). Eerst migreert de eigenaar
+ * (ownerUrl) op een eigen verbinding, zet de afscherming en geeft de runtimerol (de gebruiker uit url) rechten op de
+ * gegevens; daarna sluit die verbinding en draait alles als de runtimerol. Die mag lezen en schrijven, maar geen
+ * tabellen, policies of rollen wijzigen. Lidmaatschap van aquatech_app en CONNECT/CREATE op de database regelt de
+ * beheerder van de server (servertaak 021).
+ * @param {{ url: string, ownerUrl: string, schema?: string }} options De URL van de runtimerol, die van de eigenaar en het schema.
+ * @returns {PgDatabase} De database als runtimerol.
+ * @throws {Error} Bij een ongeldige rolnaam of als de runtimerol het schema niet kan lezen.
+ */
+function openPgAsRuntime({ url, ownerUrl, schema = process.env.DATABASE_SCHEMA || 'aquatech' }) {
+  if (!SCHEMA_NAME.test(schema)) throw new Error(`DATABASE_SCHEMA "${schema}": alleen kleine letters, cijfers en _.`);
+  const runtimeRole = decodeURIComponent(new URL(url).username);
+  if (!ROLE_NAME.test(runtimeRole)) throw new Error('De gebruikersnaam in DATABASE_URL is geen geldige rolnaam (kleine letters, cijfers en _).');
+  // Een eigen verbinding voor de eigenaar (niet uit `bridges`), zodat hij na het migreren echt dicht gaat.
+  const ownerBridge = new Bridge(pgConfig(ownerUrl));
+  let policies;
+  try {
+    const owner = new PgDatabase(ownerBridge, schema);
+    migratePg(owner);
+    policies = TENANT_RLS && (tenantPolicies(owner) || tenantPolicies(owner));
+    grantRuntime(owner, runtimeRole);
+  } finally {
+    ownerBridge.dead = new Error('Eigenaarverbinding gesloten na het migreren.');
+    ownerBridge.worker.terminate();
+  }
+  const db = new PgDatabase(bridgeFor(url), schema);
+  const current = db.prepare('SELECT current_user AS name').get().name;
+  if (current !== runtimeRole) throw new Error(`Verbonden als ${current}, verwacht ${runtimeRole}.`);
+  // Met een aparte runtimerol mag de afscherming per organisatie nooit stil wegvallen: zonder lidmaatschap van
+  // aquatech_app start de app niet (servertaak 021 regelt dat lidmaatschap).
+  if (policies && !canAssumeAppRole(db)) throw new Error(`De runtimerol ${runtimeRole} is geen lid van ${APP_ROLE}; de tenantafscherming zou wegvallen. Voer servertaak 021 uit of haal DATABASE_MIGRATE_URL weg.`);
+  db.tenantRls = Boolean(policies);
+  return withAsync(db, url);
+}
+
+/**
+ * Geeft de runtimerol rechten op de gegevens van het schema (geen DDL) en een policy die alles doorlaat zolang de rol
+ * zelf de query doet (systeemwerk); een beperkt verzoek doet SET ROLE aquatech_app en valt dan onder aquatech_tenant.
+ * Draait bij elke start, zodat een nieuwe tabel uit een migratie meteen bereikbaar is.
+ * @param {PgDatabase} owner De database als eigenaar.
+ * @param {string} role De runtimerol (gecontroleerd met ROLE_NAME).
+ * @returns {void}
+ */
+function grantRuntime(owner, role) {
+  if (!ROLE_NAME.test(role)) throw new Error('Ongeldige rolnaam.');
+  owner.exec(`DO $$
+DECLARE t record;
+BEGIN
+  EXECUTE format('GRANT USAGE ON SCHEMA %I TO ${role}', current_schema());
+  EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA %I TO ${role}', current_schema());
+  EXECUTE format('GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA %I TO ${role}', current_schema());
+  FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = current_schema() LOOP
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = current_schema() AND tablename = t.tablename AND policyname = 'aquatech_runtime') THEN
+      EXECUTE format('CREATE POLICY aquatech_runtime ON %I TO ${role} USING (true) WITH CHECK (true)', t.tablename);
+    ELSIF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = current_schema() AND tablename = t.tablename AND policyname = 'aquatech_runtime' AND '${role}' = ANY (roles)) THEN
+      EXECUTE format('ALTER POLICY aquatech_runtime ON %I TO ${role}', t.tablename);
+    END IF;
+  END LOOP;
+END $$`);
+}
+
+/**
+ * Kan de runtimerol aquatech_app aannemen? Zonder lidmaatschap zou elk beperkt verzoek mislukken.
+ * @param {PgDatabase} db De database als runtimerol.
+ * @returns {boolean} true als SET ROLE lukt.
+ */
+function canAssumeAppRole(db) {
+  try {
+    db.exec(`SET ROLE ${APP_ROLE}; RESET ROLE`);
+    return true;
+  } catch (error) {
+    console.warn(`SET ROLE ${APP_ROLE} mislukt voor de runtimerol (${error.message}).`);
+    return false;
+  }
 }
 
 /**
@@ -637,4 +727,4 @@ function dropSchemas(url, prefix) {
   }
 }
 
-module.exports = { bridgeFor, lockDown, isInvalidUuid, toleratesInvalidUuid, stripNul, openPg, openScratch, dropScratch, dropStaleScratch, pgConfig, pgVersion, toPgParams, dropSchemas, DatabaseError, PgDatabase };
+module.exports = { bridgeFor, lockDown, openPgAsRuntime, isInvalidUuid, toleratesInvalidUuid, stripNul, openPg, openScratch, dropScratch, dropStaleScratch, pgConfig, pgVersion, toPgParams, dropSchemas, DatabaseError, PgDatabase };

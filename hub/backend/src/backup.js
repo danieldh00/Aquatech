@@ -306,13 +306,13 @@ if (require.main === module) {
   } else if (command === 'restore-into') {
     // Hersteltest van de Google Drive-back-up: zet de hele back-up terug in de (lege, gemigreerde) wegwerpdatabase van DATABASE_URL.
     const { openDatabase } = require('./database/db');
-    require('./platform/backup-restore-all').restoreAll({ db: openDatabase(), file: source, vault })
+    require('./platform/backup-restore-all').restoreAll({ db: openDatabase(process.env, { owner: true }), file: source, vault })
       .then((result) => { console.log(`Teruggezet: ${Object.keys(result.tables).length} tabellen, ${Object.values(result.tables).reduce((sum, rows) => sum + rows, 0)} rijen.`); process.exit(0); })
       .catch((err) => { console.error(`Terugzetten mislukt: ${err.message}`); process.exit(1); });
   } else if (command === 'noodherstel') {
     // Noodherstel na verlies van de server: de hele back-up (uit Google Drive) in de nieuwe, lege database van DATABASE_URL(_FILE).
     const { openDatabase } = require('./database/db');
-    require('./platform/backup-restore-all').restoreAll({ db: openDatabase(), file: source, vault, emergency: true })
+    require('./platform/backup-restore-all').restoreAll({ db: openDatabase(process.env, { owner: true }), file: source, vault, emergency: true })
       .then((result) => { console.log(`Noodherstel klaar: ${Object.keys(result.tables).length} tabellen, ${Object.values(result.tables).reduce((sum, rows) => sum + rows, 0)} rijen teruggezet.`); process.exit(0); })
       .catch((err) => { console.error(`Noodherstel mislukt: ${err.message}`); process.exit(1); });
   } else if (fs.existsSync(target)) {
