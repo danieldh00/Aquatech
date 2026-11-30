@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.51.6',
+      date: '2026-11-30',
+      title: 'Verbruikte optie komt op de factuur',
+      items: [
+        { text: 'Een optionele offerteregel die de klant niet koos maar die wel is verbruikt, komt nu als meerwerk op de factuur. [facturen]' },
+      ],
+    },
+    {
       version: '1.51.5',
       date: '2026-11-30',
       title: 'Klantimport herkent gearchiveerde klanten',

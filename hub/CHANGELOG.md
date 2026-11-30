@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.51.6
+
+- FU-24: `fromWorkOrder` telt alleen gekozen offerteregels als "al in de offerte"; een verbruikte niet-gekozen optie wordt meerwerk.
+
 ## 1.51.5
 
 - Klantimport (audit 1.47.8, FU-28): de controle laadt ook gearchiveerde klanten en meldt een regel die een gearchiveerde klant raakt als fout.
