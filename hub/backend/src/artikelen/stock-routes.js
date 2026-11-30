@@ -193,7 +193,7 @@ function registerStockRoutes(app, ctx) {
     // BV-05: een gewijzigde code, naam, prijs, btw, concept of archief is achteraf te herleiden tot een persoon.
     const changes = {};
     for (const field of AUDITED_ITEM_FIELDS) {
-      if (before && JSON.stringify(before[field]) !== JSON.stringify(out.item[field])) changes[field] = { oud: before[field] ?? null, nieuw: out.item[field] ?? null };
+      if (before && JSON.stringify(before[field]) !== JSON.stringify(out.item[field])) changes[field] = field === 'deliveryRules' ? { gewijzigd: true } : { oud: before[field] ?? null, nieuw: out.item[field] ?? null };
     }
     if (Object.keys(changes).length) audit(req, 'voorraad_artikel_gewijzigd', { itemId: out.item.id, code: out.item.code, changes });
     res.json(out.item);

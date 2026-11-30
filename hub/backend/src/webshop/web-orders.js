@@ -1376,19 +1376,16 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
       if (data.payment !== 'online' || !data.pay) return { error: 'Deze bestelling gaat op rekening.', status: 409 };
       if (data.pay.status === 'betaald') return { paid: true };
       if (row.status !== 'nieuw') return { error: 'Deze bestelling kan niet meer betaald worden.', status: 409 };
+      // Een nog lopende reservering blijft zoals ze is; alleen een opnieuw vastgelegde (vrijgegeven) reservering telt als verlenging (BV-16).
+      if (!data.reservationReleasedAt) return { ok: true };
       const renewals = Number(data.holdRenewals) || 0;
-      if (renewals >= MAX_HOLD_RENEWALS) {
-        if (data.reservationReleasedAt) return { error: 'De voorraad kan niet meer worden vastgehouden. Plaats een nieuwe bestelling.', status: 409 };
-        return { ok: true };
-      }
-      if (data.reservationReleasedAt) {
-        const lines = stockLinesOf(data.lines.map((line) => ({ ...line, qty: remainingOf(line) })).filter((line) => line.qty > 0));
-        lockItemIds(tenantId, data.lines);
-        const short = stock.shortageFor(tenantId, lines, `order:${row.id}`);
-        if (short.length) return { error: `Niet meer genoeg op voorraad: ${short.map((item) => item.name).join(', ')}.`, status: 409, short: short.map((item) => item.name) };
-        if (lines.length) stock.reserveOrder(tenantId, row.id, lines);
-        delete data.reservationReleasedAt;
-      }
+      if (renewals >= MAX_HOLD_RENEWALS) return { error: 'De voorraad kan niet meer worden vastgehouden. Plaats een nieuwe bestelling.', status: 409 };
+      const lines = stockLinesOf(data.lines.map((line) => ({ ...line, qty: remainingOf(line) })).filter((line) => line.qty > 0));
+      lockItemIds(tenantId, data.lines);
+      const short = stock.shortageFor(tenantId, lines, `order:${row.id}`);
+      if (short.length) return { error: `Niet meer genoeg op voorraad: ${short.map((item) => item.name).join(', ')}.`, status: 409, short: short.map((item) => item.name) };
+      if (lines.length) stock.reserveOrder(tenantId, row.id, lines);
+      delete data.reservationReleasedAt;
       data.stockHoldUntil = new Date(Date.parse(now) + PAY_HOLD_MINUTES * 60 * 1000).toISOString();
       data.holdRenewals = renewals + 1;
       prepare('UPDATE web_orders SET data = ? WHERE tenant_id = ? AND id = ?').run(JSON.stringify(data), tenantId, row.id);
