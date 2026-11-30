@@ -266,6 +266,7 @@ function registerCustomerRoutes(app, ctx) {
     } else if (body.customerGroup !== undefined && body.customerGroup !== '') {
       return invalid(res, { error: 'Onbekende klantgroep.', field: 'customerGroup' });
     }
+    if (body.invite && !mayPrice(req)) return res.status(403).json({ error: 'forbidden', message: 'Alleen een beheerder stuurt een uitnodiging.' });
     const tenantId = req.tenantId;
     const out = store.createCustomer(tenantId, { displayName: body.displayName, ...contact.contact, business, paymentDays: body.paymentDays, documentLanguage: body.documentLanguage });
     if (out.error) return invalid(res, { error: out.error, field: out.field || 'displayName' });
@@ -284,7 +285,7 @@ function registerCustomerRoutes(app, ctx) {
     });
     res.json({
       customer, ...documents, defaultPaymentDays: ctx.defaultPaymentDays(req), dossierKey: `a-${customer.id}`, mayPrice: mayPrice(req), mayDossier: ctx.can(req.user, 'werkorders'),
-      inviteProblem: customer.email ? (customer.hasLogin ? 'Deze klant kan al inloggen.' : ctx.inviteReady(customer)) : 'Vul eerst een e-mailadres in.',
+      inviteProblem: !mayPrice(req) ? 'Alleen een beheerder stuurt een uitnodiging.' : customer.email ? (customer.hasLogin ? 'Deze klant kan al inloggen.' : ctx.inviteReady(customer)) : 'Vul eerst een e-mailadres in.',
     });
   });
 
@@ -338,6 +339,7 @@ function registerCustomerRoutes(app, ctx) {
   app.post('/api/customers/:id/invite', requireJson, requireCustomers, limitInvites, async (req, res) => {
     const customer = store.getCustomer(tenantsOf(req), req.params.id);
     if (!customer) return unknown(res);
+    if (!mayPrice(req)) return res.status(403).json({ error: 'forbidden', message: 'Alleen een beheerder stuurt een uitnodiging.' });
     if (customer.disabled) return res.status(409).json({ error: 'disabled', message: 'Dit account is uitgeschakeld.' });
     const invite = await sendInvite(customer);
     if (!invite.sent) return res.status(409).json({ error: 'invite_failed', message: invite.problem });

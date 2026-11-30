@@ -165,8 +165,9 @@ test('de klantkaart toont offertes, werkorders en facturen van de klant, alleen 
 });
 
 test('uitnodigen: mail met wachtwoordlink van zeven dagen, daarna kan de klant inloggen', async () => {
-  const { base, installer, sent, as } = await setup();
-  const made = await installer.post('/app/api/customers', { displayName: 'Uitgenodigd', email: 'uit@voorbeeld.nl', invite: true });
+  const { base, installer, admin, sent, as } = await setup();
+  assert.strictEqual((await installer.post('/app/api/customers', { displayName: 'Door installateur', email: 'eigen@voorbeeld.nl', invite: true })).status, 403, 'BV-11: alleen een beheerder nodigt uit');
+  const made = await admin.post('/app/api/customers', { displayName: 'Uitgenodigd', email: 'uit@voorbeeld.nl', invite: true });
   assert.strictEqual(made.status, 201);
   assert.deepStrictEqual(made.body.invite, { sent: true, problem: '' });
   const mail = sent.find((message) => message.to === 'uit@voorbeeld.nl');
@@ -178,7 +179,8 @@ test('uitnodigen: mail met wachtwoordlink van zeven dagen, daarna kan de klant i
   const customer = (await installer.get(`/app/api/customers/${made.body.customer.id}`)).body.customer;
   assert.strictEqual(customer.hasLogin, true);
   // Een klant met inlog: geen nieuwe uitnodiging en geen adreswijziging door een installateur (accountovername).
-  const again = await installer.post(`/app/api/customers/${customer.id}/invite`, {});
+  assert.strictEqual((await installer.post(`/app/api/customers/${customer.id}/invite`, {})).status, 403);
+  const again = await admin.post(`/app/api/customers/${customer.id}/invite`, {});
   assert.strictEqual(again.status, 409);
   assert.match(again.body.message, /al inloggen/);
   assert.strictEqual((await installer.patch(`/app/api/customers/${customer.id}`, { email: 'overname@voorbeeld.nl' })).status, 403);
@@ -190,23 +192,23 @@ test('uitnodigen: mail met wachtwoordlink van zeven dagen, daarna kan de klant i
 
 test('uitnodigen: duidelijke melding zonder e-mailadres of zonder mailserver; opnieuw uitnodigen kan', async () => {
   const noMail = await setup({ mail: false });
-  const made = await noMail.installer.post('/app/api/customers', { displayName: 'Zonder mail', email: 'a@voorbeeld.nl', invite: true });
+  const made = await noMail.admin.post('/app/api/customers', { displayName: 'Zonder mail', email: 'a@voorbeeld.nl', invite: true });
   assert.strictEqual(made.status, 201, 'de klant is wel aangemaakt');
   assert.strictEqual(made.body.invite.sent, false);
   assert.match(made.body.invite.problem, /mailserver/);
-  const refused = await noMail.installer.post(`/app/api/customers/${made.body.customer.id}/invite`, {});
+  const refused = await noMail.admin.post(`/app/api/customers/${made.body.customer.id}/invite`, {});
   assert.strictEqual(refused.status, 409);
   assert.match(refused.body.message, /mailserver/);
-  const { installer } = await setup();
+  const { installer, admin } = await setup();
   const noAddress = (await installer.post('/app/api/customers', { displayName: 'Geen adres' })).body.customer.id;
-  const noEmail = await installer.post(`/app/api/customers/${noAddress}/invite`, {});
+  const noEmail = await admin.post(`/app/api/customers/${noAddress}/invite`, {});
   assert.strictEqual(noEmail.status, 409);
   assert.match(noEmail.body.message, /e-mailadres/);
-  const card = await installer.get(`/app/api/customers/${noAddress}`);
+  const card = await admin.get(`/app/api/customers/${noAddress}`);
   assert.match(card.body.inviteProblem, /e-mailadres/);
   // Met mail en adres lukt een nieuwe uitnodiging.
   await installer.patch(`/app/api/customers/${noAddress}`, { email: 'geen@voorbeeld.nl' });
-  assert.strictEqual((await installer.post(`/app/api/customers/${noAddress}/invite`, {})).status, 200);
+  assert.strictEqual((await admin.post(`/app/api/customers/${noAddress}/invite`, {})).status, 200);
 });
 
 test('de lijst is gepagineerd en een klant zonder e-mail krijgt een eigen gebruikersnaam', async () => {

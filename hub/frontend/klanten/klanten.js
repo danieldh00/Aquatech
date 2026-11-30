@@ -715,6 +715,8 @@
       window.AquatechCommon.getJson('api/me').then((me) => {
         const rights = (me && me.rights) || [];
         if (!rights.includes('beheer')) $('#n-form').customerGroup.querySelector('option[value="zakelijk"]').remove();
+        // BV-11: een uitnodiging stuurt een wachtwoordlink naar het ingevulde adres; dat doet alleen een beheerder.
+        if (!rights.includes('beheer')) $('#n-form').invite.closest('label').remove();
         state.mayDelete = rights.includes('beheer');
         renderBulk();
       }).catch(() => {});
