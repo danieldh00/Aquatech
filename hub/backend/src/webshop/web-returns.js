@@ -112,7 +112,8 @@ function createWebReturnStore(db, { orders, stock }) {
    * artikelen weer vrij.
    * @param {string} tenantId Id van de omgeving.
    * @param {object} order De bestelling (met regels).
-   * @returns {{ itemId: string, code: string, name: string, unit: string, qty: number, unitExcl: number, vatRate: number }[]} De regels met een resterend aantal groter dan nul.
+   * Regels zonder artikel (arbeid of vrije tekst uit een offertebestelling) zijn niet retour te sturen.
+   * @returns {{ itemId: string, code: string, name: string, unit: string, qty: number, unitExcl: number, vatRate: number }[]} De regels met een artikel en een resterend aantal groter dan nul.
    */
   function returnableLines(tenantId, order) {
     if (!['verzonden', 'afgerond'].includes(order.status)) return [];
@@ -125,7 +126,7 @@ function createWebReturnStore(db, { orders, stock }) {
     }
     return order.lines
       .map((line) => ({ itemId: line.itemId, code: line.code, name: line.name, unit: line.unit, qty: line.qty - (used.get(line.code) || 0), unitExcl: line.unitExcl, vatRate: line.vatRate, ...(line.stockPer ? { stockPer: line.stockPer, baseCode: line.baseCode, itemName: line.itemName } : {}) }))
-      .filter((line) => line.qty > 0);
+      .filter((line) => line.itemId && line.qty > 0);
   }
 
   /**
@@ -395,7 +396,10 @@ function createWebReturnStore(db, { orders, stock }) {
     const out = move(tenantId, id, 'afgerond', user, (row, data) => {
       data.restock = Boolean(restock);
       if (!restock) return;
-      const known = new Set(prepare(`SELECT id FROM stock_items WHERE tenant_id = ? AND id IN (${data.lines.map(() => '?').join(', ')})`).all(tenantId, ...data.lines.map((line) => line.itemId)).map((item) => item.id));
+      // Een lege itemId (oudere retour met een vrije regel) hoort niet in de lijst: een niet-uuid in een transactie is een databasefout.
+      const itemIds = data.lines.map((line) => line.itemId).filter(Boolean);
+      if (!itemIds.length) return;
+      const known = new Set(prepare(`SELECT id FROM stock_items WHERE tenant_id = ? AND id IN (${itemIds.map(() => '?').join(', ')})`).all(tenantId, ...itemIds).map((item) => item.id));
       // Eén terugboeking per artikel (stuks en een pallet van hetzelfde artikel samen), zoals de afboeking bij het verzenden.
       for (const line of restockLinesOf(data.lines)) {
         // De retour komt terug tegen de kostprijs waartegen hij met de bestelling is afgeboekt (FIFO).
