@@ -312,6 +312,9 @@ function createErrorReport({ debugFor, log = (line, detail) => console.error('%s
     res.locals.errorCause = error;
     if (error && error.type === 'entity.parse.failed') return res.status(400).json({ error: 'invalid_json', message: 'Ongeldige JSON: het verzoek kon niet worden gelezen.' });
     if (error && error.type === 'entity.too.large') return res.status(413).json({ error: 'too_large', message: 'Het verzoek is te groot (bijvoorbeeld een te grote afbeelding).' });
+    // Andere fouten van de bezoeker (onleesbaar pad, onbekende tekenset of compressie, afgebroken upload): een 4xx zonder eigen tekst, geen serverfout (TE-08).
+    const clientStatus = Number(error && (error.status || error.statusCode));
+    if (error && error.expose === true && clientStatus >= 400 && clientStatus < 500) return res.status(clientStatus).json({ error: 'bad_request', message: 'Het verzoek kon niet worden verwerkt.' });
     // Een id in het verzoek dat geen UUID is (in een transactie, waar de database niet stilletjes geen rijen kon geven): bestaat niet.
     if (error && error.code === '22P02' && /type uuid/.test(String(error.message))) return res.status(404).json({ error: 'not_found', message: 'Niet gevonden.' });
     const errorId = newErrorId();

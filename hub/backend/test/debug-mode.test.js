@@ -74,6 +74,13 @@ test('foutafhandeling: foutcode in antwoord en log, geen details zonder debugmod
     assert.strictEqual(large.status, 413);
     assert.strictEqual((await large.json()).error, 'too_large');
 
+    // Fouten van de bezoeker zelf (onbekende compressie, onleesbaar pad) zijn een 4xx en tellen niet als serverfout (TE-08).
+    const charset = await fetch(`${base}/body`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Encoding': 'zstd' }, body: '{}' });
+    assert.strictEqual(charset.status, 415);
+    assert.strictEqual((await charset.json()).error, 'bad_request');
+    const path = await fetch(`${base}/p/%E0%A4%A`);
+    assert.ok(path.status >= 400 && path.status < 500, `status ${path.status}`);
+
     // Een fout na het versturen verandert het antwoord niet.
     const late = await client.get('/na-versturen');
     assert.strictEqual(late.status, 200);

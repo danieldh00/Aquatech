@@ -386,6 +386,19 @@ test('T-08: lukt automatisch terugbetalen niet, dan blijft terugbetalen nodig en
   assert.deepStrictEqual(orders.current().pay.refunds, []);
 });
 
+test('TE-15: antwoordt Mollie met een eerder mislukte terugbetaling, dan blijft terugbetalen nodig', async () => {
+  const orders = memoryOrders({ status: 'geannuleerd' });
+  const mollie = { getPayment: async () => PAID, createRefund: async (apiKey, paymentId, refund) => ({ id: 're_test0002', status: 'failed', amount: refund.amount }) };
+  const payments = createWebPayments({ orders: orders.store, mollie, settingsFor: SETTINGS, log: QUIET });
+  const late = [];
+  payments.onLatePayment((tenantId, order, detail) => { late.push(detail.refunded); });
+  await payments.sync('t', 'o1');
+  await settle();
+  assert.deepStrictEqual(late, [false]);
+  assert.strictEqual(orders.current().pay.refundNeeded, true);
+  assert.deepStrictEqual(orders.current().pay.refunds, []);
+});
+
 /**
  * Wacht tot een voorwaarde waar is (de stappen na een betaling lopen op de achtergrond).
  * @param {Function} check Geeft iets waars terug als het zover is; mag een belofte geven.
