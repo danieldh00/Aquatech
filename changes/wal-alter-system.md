@@ -1,4 +1,7 @@
+---
 titel: WAL-archivering inrichten werkt weer
+---
+
 ## Nieuws
 - De inrichting van de WAL-archivering (servertaak 024) liep vast op één databaseopdracht; dat is verholpen.
 ## Changelog
