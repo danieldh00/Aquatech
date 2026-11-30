@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.50.5
+
+- BV-11: `POST /api/customers/:id/invite` en `invite: true` bij het aanmaken van een klant vragen het recht `beheer`; het kaartje Toegang meldt dat voor anderen. Voorkomt dat een medewerker een eigen adres bij een klant zonder inlog zet en zichzelf de wachtwoordlink stuurt.
+
 ## 1.50.4
 
 - BV-05: `PUT /api/stock/items/:id` schrijft audit `voorraad_artikel_gewijzigd` met oud en nieuw per gewijzigd veld.

@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.50.5',
+      date: '2026-11-30',
+      title: 'Klanten uitnodigen alleen door een beheerder',
+      items: [
+        { text: 'Een uitnodiging naar een klant sturen kan alleen nog een beheerder.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.50.4',
       date: '2026-11-30',
       title: 'Auditlog bij artikelwijzigingen en kortere voorraadreservering',
