@@ -151,7 +151,7 @@ async function applyItemImport({ stock, tenantId, user, results }) {
     const { existing, raw } = result.plan;
     const out = existing
       ? stock.update(tenantId, existing.id, Object.fromEntries(result.changes.filter((change) => change.field !== 'onHand' && change.field !== 'code').map((change) => [change.field, raw[change.field]])), user)
-      : stock.create(tenantId, user, { ...raw, onHand: raw.onHand === undefined ? 0 : round3(raw.onHand) }, { resync: false });
+      : stock.create(tenantId, user, { shopSync: false, ...raw, onHand: raw.onHand === undefined ? 0 : round3(raw.onHand) }, { resync: false });
     if (out.error) failed.push({ line: result.line, code: result.code, message: out.error });
     else if (existing) updated += 1;
     else { created += 1; createdCodes.push(raw.code); }

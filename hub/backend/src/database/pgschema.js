@@ -2036,6 +2036,29 @@ const PG_MIGRATIONS = [
   CREATE INDEX stock_items_main_group ON stock_items (tenant_id, main_group_id);
   CREATE INDEX item_together_other ON item_together (tenant_id, other_id);
   `,
+  // 108: audit 1.47.8 DB-04 en DB-06. Tijdstippen van de tabellen uit migratie 104 en 105 waren tekst; ze volgen nu de afspraak (timestamptz, de app leest ze nog steeds als ISO-tekst).
+  // De foreign keys en controles uit migratie 90, 92 en 93 stonden op NOT VALID; ze worden nu gevalideerd. Een constraint waarop bestaande rijen niet voldoen blijft op NOT VALID
+  // staan (met een melding in het serverlog) in plaats van de hele migratie en dus de start van de app te laten mislukken.
+  `
+  ALTER TABLE main_groups ALTER COLUMN created_at TYPE TIMESTAMPTZ USING CASE WHEN created_at ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN created_at::timestamptz ELSE 'epoch'::timestamptz END;
+  ALTER TABLE sub_groups ALTER COLUMN created_at TYPE TIMESTAMPTZ USING CASE WHEN created_at ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN created_at::timestamptz ELSE 'epoch'::timestamptz END;
+  ALTER TABLE item_aliases ALTER COLUMN created_at TYPE TIMESTAMPTZ USING CASE WHEN created_at ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN created_at::timestamptz ELSE 'epoch'::timestamptz END;
+  ALTER TABLE item_documents ALTER COLUMN created_at TYPE TIMESTAMPTZ USING CASE WHEN created_at ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN created_at::timestamptz ELSE 'epoch'::timestamptz END;
+  DO $validate$
+  DECLARE
+    found record;
+  BEGIN
+    FOR found IN SELECT conrelid::regclass::text AS table_name, conname FROM pg_constraint
+        WHERE NOT convalidated AND contype IN ('f', 'c') AND connamespace = current_schema()::regnamespace LOOP
+      BEGIN
+        EXECUTE format('ALTER TABLE %s VALIDATE CONSTRAINT %I', found.table_name, found.conname);
+      EXCEPTION WHEN OTHERS THEN
+        RAISE NOTICE 'Constraint % op % blijft NOT VALID: %', found.conname, found.table_name, SQLERRM;
+      END;
+    END LOOP;
+  END
+  $validate$;
+  `,
 ];
 
 module.exports = { PG_BASE, PG_BASE_VERSION, PG_MIGRATIONS, UUID_COLUMNS, RENAMED_COLUMNS, RENAMED_COLUMNS_VERSION, legacyUuid };

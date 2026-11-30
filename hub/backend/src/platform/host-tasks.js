@@ -155,6 +155,12 @@ const HOST_TASKS = [
     description: 'De app verbindt nu als eigenaar van de database. Deze taak maakt de rol aquatech_runtime (alleen gegevens lezen en schrijven, met een eigen wachtwoord in secrets/database-url-runtime), zet compose.runtime-role.yml in COMPOSE_FILE en start de app opnieuw. Daarna migreert de eigenaar alleen nog bij de start en kan een SQL-injectie geen tabellen, beveiliging of rollen meer wijzigen. De eigenaar verliest het recht om rollen te maken. Start de app niet goed of verbindt hij niet als de nieuwe rol, dan zet de taak alles terug. De app herstart daarbij even.',
     addedAt: '2026-11-30',
   },
+  {
+    id: '022-update-back-up-zonder-draaiende-app',
+    title: 'Updates ook uitrollen als de huidige versie niet start',
+    description: 'Vernieuwt update.sh (zelfde stappen als taak 001, ca. 1 minuut niet beschikbaar). Draait de huidige versie niet meer (herstartlus), dan maakt de update de back-up met een eenmalige container van het huidige image en rolt de nieuwe versie met de oplossing alsnog uit, in plaats van te stoppen op een mislukte back-up.',
+    addedAt: '2026-11-30',
+  },
 ];
 
 const MAX_FILE_BYTES = 64 * 1024;

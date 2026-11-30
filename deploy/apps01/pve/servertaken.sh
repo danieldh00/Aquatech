@@ -400,6 +400,7 @@ HOST_TASK_IDS=(
   019-geheimen-en-handtekening-afschermen
   020-hersteltest-tweestaps
   021-aparte-databaserol
+  022-update-back-up-zonder-draaiende-app
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Functienaam van een taak (streepjes worden underscores).
@@ -546,6 +547,10 @@ hosttask_019_geheimen_en_handtekening_afschermen() {
   chmod 600 "$tmp"
   mv -f "$tmp" "$env_file"
   echo "IMAGE_SIGNATURE=required gezet; $env_file is alleen nog leesbaar voor root (0600)."
+}
+# Taak 022 (audit TE-13): update.sh vernieuwen; de back-up vooraf gebruikt een eenmalige container als de huidige versie niet draait.
+hosttask_022_update_back_up_zonder_draaiende_app() {
+  hosttask_001_app_update_opnieuw_inrichten
 }
 # Taak 020: de hersteltestscripts vernieuwen (de wegwerp-app zet de verplichte tweestapsverificatie uit, zelfde inrichting als taak 002)
 # en compose.yml vernieuwen (taak 001), zodat de noodschakelaar ADMIN_TOTP_REQUIRED uit .env de app bereikt.

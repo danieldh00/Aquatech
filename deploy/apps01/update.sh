@@ -253,7 +253,14 @@ run_put bezig back-up "Back-up maken."
 # elke fout stopt de update vóór het vervangen van de container. Alleen een oude versie die 'create' nog niet kent
 # (gebruiksmelding, exitcode 2) of een eerste installatie zonder draaiende versie mag door met een waarschuwing.
 BACKUP_CODE=0
-docker compose exec -T -u 1000 aquatech node src/backup.js create || BACKUP_CODE=$?
+# Draait de huidige versie niet (herstartlus): dan lukt exec niet en zou de update met de oplossing nooit uitrollen (audit TE-13).
+# Maak de back-up dan met een eenmalige container van het huidige image, zonder de afhankelijke services te starten.
+if [[ -n "$CUR_VER" && -z "$(docker compose ps --status running -q aquatech 2>/dev/null)" ]]; then
+  log "De huidige versie $CUR_VER draait niet; back-up met een eenmalige container."
+  docker compose run --rm --no-deps -T -u 1000 aquatech node src/backup.js create || BACKUP_CODE=$?
+else
+  docker compose exec -T -u 1000 aquatech node src/backup.js create || BACKUP_CODE=$?
+fi
 if [[ "$BACKUP_CODE" != 0 ]]; then
   if [[ -z "$CUR_VER" ]]; then
     log "Waarschuwing: geen back-up vóór de eerste installatie (geen draaiende versie bekend)."
