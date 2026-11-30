@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.51.9
+
+- TE-10: `POST /api/quotes` met status akkoord roept `afterAccepted` aan; in `onAccepted` (server.js) vangt elke stap zijn eigen fout op.
+
 ## 1.51.8
 
 - TE-09: `createReceived` weigert een gelijk documentnummer van dezelfde leverancier met 409 `duplicate_document` (`allowDuplicate: true` bevestigt); het scherm stuurt een `Idempotency-Key` per inboekpoging mee.

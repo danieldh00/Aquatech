@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.51.9',
+      date: '2026-11-30',
+      title: 'Akkoord zet altijd werkorder en aanbetaling klaar',
+      items: [
+        { text: 'Een offerte die meteen als akkoord wordt aangemaakt krijgt nu ook de werkorder en de aanbetalingsfactuur. Als het klaarzetten van de werkorder mislukt, wordt de aanbetalingsfactuur toch gemaakt. [offertes]' },
+      ],
+    },
+    {
       version: '1.51.8',
       date: '2026-11-30',
       title: 'Pakbon niet per ongeluk dubbel inboeken',
