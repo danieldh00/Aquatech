@@ -4,7 +4,7 @@ titel: Aangenomen opdracht reserveert direct voorraad
 
 ## Nieuws
 
-- Neemt een organisatie een uitbestede opdracht aan, of bevestigt de uitbesteder een aanvraag, dan is het materiaal van die werkorder meteen gereserveerd in de voorraad van de ontvanger. [uitbesteden]
+- Neemt een organisatie een uitbestede opdracht aan, of bevestigt de uitbesteder een aanvraag, dan is het materiaal van die werkorder meteen gereserveerd in de voorraad van de ontvanger. [beheer]
 
 ## Changelog
 
