@@ -35,6 +35,8 @@ cleanup() {
   [[ -n "$WORK_DIR" ]] && rm -rf "$WORK_DIR"
 }
 trap cleanup EXIT
+# Bij een time-out of afbreken (SIGTERM/SIGINT) toch opruimen: anders blijft de wegwerpcontainer achter.
+trap 'exit 143' TERM INT
 
 [[ -n "$IMAGE_NEW" ]] || result 2 "Geen image opgegeven."
 [[ -s "$KEY_FILE" ]] || result 2 "Geen hoofdsleutel; proefrun overgeslagen."

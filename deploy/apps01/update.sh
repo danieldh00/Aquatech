@@ -275,7 +275,9 @@ verify_signature
 if [[ -f migration-dry-run.sh && ! -L migration-dry-run.sh && "$(env_get MIGRATION_DRYRUN)" != off ]]; then
   run_put bezig ophalen "Migraties proberen op een kopie van de gegevens."
   DRY_CODE=0
-  DRY_MESSAGE="$(APP_DIR="$APP_DIR" timeout "${DRYRUN_TIMEOUT_SECONDS:-1800}" bash ./migration-dry-run.sh "$IMAGE:$NEW_VER" | tail -n 1 | tr -d '"\\' | tr '[:cntrl:]' ' ' | head -c 280)" || DRY_CODE=$?
+  DRY_OUTPUT="$(APP_DIR="$APP_DIR" timeout "${DRYRUN_TIMEOUT_SECONDS:-1800}" bash ./migration-dry-run.sh "$IMAGE:$NEW_VER")" || DRY_CODE=$?
+  # Eerst in een variabele, dan opschonen: een pijp met `head -c` kan onder pipefail de exitcode van de proefrun overschrijven (SIGPIPE).
+  DRY_MESSAGE="$(printf '%s' "$DRY_OUTPUT" | tail -n 1 | tr -d '"\\' | tr '[:cntrl:]' ' ' | head -c 280 || true)"
   case "$DRY_CODE" in
     0) log "Proefrun migraties: $DRY_MESSAGE" ;;
     1)
