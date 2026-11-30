@@ -113,6 +113,31 @@
     byId('up-pending-actions').hidden = !view.pending;
     byId('up-auto').checked = view.auto !== false;
     byId('up-notes').innerHTML = notesHtml(view.releases);
+    const rollout = view.window || { enabled: false, start: '22:00', end: '06:00', open: true };
+    byId('up-window-on').checked = rollout.enabled;
+    byId('up-window-start').value = rollout.start;
+    byId('up-window-end').value = rollout.end;
+    byId('up-window-state').textContent = !rollout.enabled ? 'Venster uit: een nieuwe versie gaat binnen een kwartier live.'
+      : rollout.open ? 'Het venster is nu open.' : `Het venster is nu dicht; automatisch installeren wacht tot ${rollout.start}.`;
+  }
+
+  /**
+   * Slaat het uitrolvenster op.
+   * @returns {Promise<void>}
+   */
+  async function saveWindow() {
+    byId('up-window-err').textContent = '';
+    try {
+      const response = await fetch('api/admin/system-update/window', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: byId('up-window-on').checked, start: byId('up-window-start').value, end: byId('up-window-end').value }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.message || window.AquatechCommon.statusMessage(response.status));
+      render(body);
+    } catch (error) {
+      byId('up-window-err').textContent = error.message;
+    }
   }
 
   /**
@@ -302,6 +327,7 @@
       byId('up-check').addEventListener('click', checkNow);
       byId('up-cancel').addEventListener('click', cancelUpdate);
       byId('up-auto').addEventListener('change', saveAuto);
+      byId('up-window-save').addEventListener('click', saveWindow);
       byId('ht-list').addEventListener('change', toggleHostTask);
       byId('ht-done-list').addEventListener('change', toggleHostTask);
       byId('ht-copy').addEventListener('click', copyHostCommand);

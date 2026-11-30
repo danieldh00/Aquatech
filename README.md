@@ -50,7 +50,10 @@ webserver in Docker (poort 3300) met PostgreSQL als enige database (een eigen co
 - **Updates** (Beheer → Systeem → Updates, alleen de beheerder van de hoofdorganisatie; met multitenancy alleen een
   hoofdbeheerder): toont de draaiende en de beschikbare versie met wat er nieuw is. *Nu updaten* (met je wachtwoord ter
   bevestiging) laat de server de nieuwe versie meteen installeren; *Automatisch bijwerken* (standaard aan) installeert
-  een nieuwe versie zelf binnen een kwartier. Tijdens de update staat de site ongeveer een minuut in onderhoudsmodus
+  een nieuwe versie zelf binnen een kwartier, of met het **uitrolvenster** (bijvoorbeeld 22:00 tot 06:00, Nederlandse tijd)
+  alleen binnen die uren, zodat klanten niet midden in het afrekenen een onderbreking zien (*Nu updaten* gaat altijd meteen).
+  Vóór elke uitrol probeert `update.sh` de nieuwe migraties op een wegwerpkopie van de nieuwste dump
+  (`migration-dry-run.sh`); faalt of duurt een migratie daar te lang, dan wordt die versie niet uitgerold. Tijdens de update staat de site ongeveer een minuut in onderhoudsmodus
   (bekijken kan, opslaan niet); start de nieuwe versie niet goed, dan gaat de server terug naar de vorige. De app
   rolt zelf niets uit: het updatescript op de server pakt de aanvraag op (zie `deploy/apps01/README.md`, eenmalig
   inrichten met `setup-app-update.sh`). Onder de update-knop staat de **afvinklijst Servertaken**: wat er op de

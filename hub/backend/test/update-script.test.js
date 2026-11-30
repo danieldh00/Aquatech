@@ -145,6 +145,79 @@ test('update.sh: automatisch uit installeert niets, maar meldt wel de beschikbar
   assert.strictEqual(readStatus(setup.statusDir, 'run.json'), null);
 });
 
+test('update.sh: buiten het uitrolvenster wacht een automatische uitrol, binnen het venster (ook over middernacht) gaat hij door', { skip: !bashAvailable }, () => {
+  const policy = '{"auto":true,"windowEnabled":true,"windowStart":"22:00","windowEnd":"06:00"}';
+  const closed = install();
+  fs.writeFileSync(path.join(closed.requestDir, 'policy.json'), policy);
+  const midday = closed.run({ FAKE_LATEST: '1.14.2', UPDATE_NOW_HHMM: '13:30' });
+  assert.strictEqual(midday.status, 0, midday.output);
+  assert.strictEqual(midday.tag, '1.14.1');
+  assert.match(midday.output, /buiten het uitrolvenster/);
+  assert.strictEqual(readStatus(closed.statusDir, 'status.json').available, '1.14.2', 'de beschikbare versie wordt wel gemeld');
+  assert.strictEqual(readStatus(closed.statusDir, 'run.json'), null);
+  for (const clock of ['23:15', '02:00', '05:59']) {
+    const open = install();
+    fs.writeFileSync(path.join(open.requestDir, 'policy.json'), policy);
+    assert.strictEqual(open.run({ FAKE_LATEST: '1.14.2', UPDATE_NOW_HHMM: clock }).tag, '1.14.2', `open om ${clock}`);
+  }
+  const edge = install();
+  fs.writeFileSync(path.join(edge.requestDir, 'policy.json'), policy);
+  assert.strictEqual(edge.run({ FAKE_LATEST: '1.14.2', UPDATE_NOW_HHMM: '06:00' }).tag, '1.14.1', 'eindtijd valt erbuiten');
+});
+
+test('update.sh: Nu updaten uit de app gaat ook buiten het uitrolvenster meteen door', { skip: !bashAvailable }, () => {
+  const setup = install();
+  fs.writeFileSync(path.join(setup.requestDir, 'policy.json'), '{"auto":true,"windowEnabled":true,"windowStart":"22:00","windowEnd":"06:00"}');
+  putRequest(setup.requestDir, '1.14.2');
+  assert.strictEqual(setup.run({ FAKE_LATEST: '1.14.2', UPDATE_NOW_HHMM: '13:30' }).tag, '1.14.2');
+});
+
+/**
+ * Zet een nep-proefrun (migration-dry-run.sh) in de appmap die de gegeven uitkomst geeft en zijn aanroep logt.
+ * @param {object} setup De nep-installatie.
+ * @param {number} exitCode Exitcode van de proefrun.
+ * @param {string} message Uitkomst (laatste regel).
+ * @returns {void}
+ */
+const installDryRun = (setup, exitCode, message) => fs.writeFileSync(path.join(setup.appDir, 'migration-dry-run.sh'), `#!/usr/bin/env bash\necho "$*" >> "${setup.state}/dry-run.log"\necho '${message}'\nexit ${exitCode}\n`, { mode: 0o755 });
+
+test('update.sh: een mislukte proefrun van de migraties stopt de uitrol vóór de onderhoudsmodus', { skip: !bashAvailable }, () => {
+  const setup = install();
+  installDryRun(setup, 1, 'De migraties faalden op een kopie van de gegevens: kolom bestaat al');
+  const out = setup.run({ FAKE_LATEST: '1.14.2' });
+  assert.strictEqual(out.status, 1, out.output);
+  assert.strictEqual(out.tag, '1.14.1', 'huidige versie blijft draaien');
+  assert.ok(!fs.existsSync(path.join(setup.state, 'maintenance-at-stop')), 'nooit in onderhoudsmodus gegaan');
+  assert.ok(!fs.readFileSync(path.join(setup.state, 'calls.log'), 'utf8').includes('backup.js create'), 'ook geen back-up meer nodig');
+  const run = readStatus(setup.statusDir, 'run.json');
+  assert.strictEqual(run.state, 'mislukt');
+  assert.match(run.message, /niet uitgerold.*kolom bestaat al/);
+  assert.strictEqual(fs.readFileSync(path.join(setup.appDir, '.failed-version'), 'utf8').trim(), '1.14.2');
+  assert.match(fs.readFileSync(path.join(setup.state, 'dry-run.log'), 'utf8'), /ghcr\.io\/danieldh00\/aquatech:1\.14\.2/);
+  // De volgende automatische ronde slaat de versie over.
+  assert.strictEqual(setup.run({ FAKE_LATEST: '1.14.2' }).tag, '1.14.1');
+});
+
+test('update.sh: een geslaagde of niet uitvoerbare proefrun laat de uitrol doorgaan; MIGRATION_DRYRUN=off slaat hem over', { skip: !bashAvailable }, () => {
+  const passed = install();
+  installDryRun(passed, 0, 'Migraties geslaagd op een kopie van de dump: schemaversie 105, 12 seconden.');
+  const okOut = passed.run({ FAKE_LATEST: '1.14.2' });
+  assert.strictEqual(okOut.tag, '1.14.2', okOut.output);
+  assert.match(okOut.output, /Proefrun migraties: Migraties geslaagd/);
+
+  const skipped = install();
+  installDryRun(skipped, 2, 'Geen PostgreSQL-dump gevonden; proefrun overgeslagen.');
+  const skippedOut = skipped.run({ FAKE_LATEST: '1.14.2' });
+  assert.strictEqual(skippedOut.tag, '1.14.2', skippedOut.output);
+  assert.match(skippedOut.output, /Waarschuwing: proefrun migraties niet uitgevoerd/);
+
+  const off = install();
+  installDryRun(off, 1, 'zou falen');
+  fs.appendFileSync(path.join(off.appDir, '.env'), 'MIGRATION_DRYRUN=off\n');
+  assert.strictEqual(off.run({ FAKE_LATEST: '1.14.2' }).tag, '1.14.2');
+  assert.ok(!fs.existsSync(path.join(off.state, 'dry-run.log')));
+});
+
 test('update.sh: aanvraag uit de app installeert, ook met automatisch uit, en ook een eerder mislukte versie', { skip: !bashAvailable }, () => {
   const setup = install({ failed: '1.14.2' });
   fs.writeFileSync(path.join(setup.requestDir, 'policy.json'), '{"auto":false}');

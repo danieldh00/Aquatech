@@ -532,6 +532,8 @@ function migrateInTransaction(db) {
   db.exec('BEGIN');
   try {
     db.exec('SET LOCAL statement_timeout = 0');
+    // Wachten op een slot (bijv. een lopende dump) mag even, maar niet eeuwig: dan faalt de migratie en draait de update terug (H-03).
+    db.exec("SET LOCAL lock_timeout = '300s'");
     // Twee processen tegelijk (bijv. bij een update) migreren nooit samen.
     db.prepare('SELECT pg_advisory_xact_lock(hashtext(current_schema()))').get();
     let version = versionOf(db);
