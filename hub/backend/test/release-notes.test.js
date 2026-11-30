@@ -105,6 +105,13 @@ test('evaluatePullRequest: fragment verplicht, versie en releases.js verboden, l
   assert.strictEqual(tool.audienceOnlyChange(tagged, tagged.replace(" [voorraad, beheer]' }", "', for: ['voorraad', 'beheer'] }")), true);
   assert.strictEqual(tool.audienceOnlyChange(tagged, tagged.replace(" [voorraad, beheer]' }", "', for: ['voorraad'] }")), false);
   assert.strictEqual(tool.audienceOnlyChange(tagged, tagged.replace(" [voorraad, beheer]' }", " anders', for: ['voorraad', 'beheer'] }")), false);
+  // Een tag die geen recht is, wordt bij de omzetting het bijbehorende recht.
+  const alias = "items: [\n  { text: 'Een punt. [updates]' },\n]";
+  assert.strictEqual(tool.audienceOnlyChange(alias, alias.replace(" [updates]' }", "', for: ['beheer'] }")), true);
+  assert.strictEqual(tool.audienceOnlyChange(alias, alias.replace(" [updates]' }", "', for: ['updates'] }")), false);
+  const existing = "items: [\n  { text: 'Een punt.', for: ['updates'] },\n]";
+  assert.strictEqual(tool.audienceOnlyChange(existing, existing.replace("'updates'", "'beheer'")), true);
+  assert.strictEqual(tool.audienceOnlyChange(existing, existing.replace("'updates'", "'planning'")), false);
   const app = { status: 'M', name: 'hub/backend/src/server.js' };
   const fragment = { status: 'A', name: 'changes/iets.md' };
   assert.deepStrictEqual(tool.evaluatePullRequest({ files: [app, fragment], versionLineChanged: false, labels: [] }), []);
@@ -161,4 +168,6 @@ test('een fragment met een doelgroeptag achter de tekst wordt geweigerd', () => 
   const problems = tool.checkFragments(directory);
   assert.strictEqual(problems.length, 1);
   assert.match(problems[0], /fout\.md.*doelgroep vooraan/);
+  fs.writeFileSync(path.join(directory, 'onbekend.md'), '---\ntitel: Test\n---\n\n## Nieuws\n- [bestaatniet] Iets nieuws.\n\n## Changelog\nTest\n');
+  assert.ok(tool.checkFragments(directory).some((problem) => /onbekend\.md.*onbekend recht \[bestaatniet\]/.test(problem)));
 });

@@ -11,6 +11,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const Roles = require('../../frontend/shared/roles');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 const CHANGES_DIR = path.join(REPO_ROOT, 'changes');
@@ -170,6 +171,9 @@ function applyFragments(options = {}) {
 /** Termen die zeker alleen medewerkers aangaan (Beheer → …, Uitbesteden); een nieuwspunt erover zonder rechten ziet ook een klant. De planner staat er bewust niet in: de openbare tekenplanner is ook voor klanten. */
 const STAFF_TERMS = /Beheer\s*(?:→|>)\s*\w+|Uitbesteden/i;
 
+/** Tags uit oude fragmenten die geen recht zijn, en het recht dat erbij hoort (anders zag niemand behalve een hoofdbeheerder het punt). */
+const TAG_ALIASES = { updates: 'beheer', webshop: 'beheer', offline: 'werkorders' };
+
 /** Een doelgroeptag aan het eind van de tekst (`... [voorraad]`): dat komt letterlijk in het nieuws te staan. */
 const TRAILING_TAG = /\s\[[a-z][a-z., ]*\]\.?$/;
 
@@ -184,6 +188,8 @@ function checkFragments(directory = CHANGES_DIR) {
     try {
       const fragment = parseFragment(fs.readFileSync(path.join(directory, name), 'utf8'));
       for (const item of fragment.items) {
+        const unknown = item.rights.filter((right) => !Roles.RIGHT_INFO[right]);
+        if (unknown.length) problems.push(`changes/${name}: onbekend recht [${unknown.join(', ')}]; gebruik een recht uit shared/roles.js: ${item.text.slice(0, 60)}`);
         if (TRAILING_TAG.test(item.text)) problems.push(`changes/${name}: zet de doelgroep vooraan, zoals "- [voorraad] Tekst", niet als [tag] achter de tekst: ${item.text.slice(0, 60)}`);
         if (!item.rights.length && STAFF_TERMS.test(item.text)) problems.push(`changes/${name}: een punt over beheer, planning of uitbesteden hoort een doelgroep te hebben, zoals [beheer]: ${item.text.slice(0, 60)}`);
       }
@@ -201,7 +207,7 @@ function checkFragments(directory = CHANGES_DIR) {
  */
 function withTrailingTagAsAudience(line) {
   return line.replace(/^(\s*\{ text: '(?:[^'\\]|\\.)*?) \[([a-z][a-z., ]*)\]'( \},?)$/, (_match, start, tags, end) => {
-    const rights = tags.split(',').map((right) => right.trim()).filter(Boolean).map((right) => `'${right}'`);
+    const rights = tags.split(',').map((right) => right.trim()).filter(Boolean).map((right) => `'${TAG_ALIASES[right] || right}'`);
     return `${start}', for: [${rights.join(', ')}]${end}`;
   });
 }
@@ -221,8 +227,8 @@ function audienceOnlyChange(before, after) {
   return beforeLines.every((line, index) => {
     const next = afterLines[index];
     const oldAudience = audience.exec(line);
-    // Een bestaande doelgroep blijft ongewijzigd: verbreden of weghalen maakt een punt zichtbaar voor meer mensen.
-    if (oldAudience) return line === next;
+    // Een bestaande doelgroep blijft ongewijzigd (alleen een tag die geen recht is, wordt het bijbehorende recht): verbreden of weghalen maakt een punt zichtbaar voor meer mensen.
+    if (oldAudience) return line === next || line.replace(audience, (found) => found.replace(/'([a-z]+)'/g, (_tag, right) => `'${TAG_ALIASES[right] || right}'`)) === next;
     return line === next || line === next.replace(audience, '') || withTrailingTagAsAudience(line) === next;
   });
 }

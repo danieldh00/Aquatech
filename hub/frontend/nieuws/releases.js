@@ -95,7 +95,7 @@
       date: '2026-11-30',
       title: 'Retour van een vrije offerteregel voorkomen',
       items: [
-        { text: 'Bij een retour worden alleen nog echte artikelen aangeboden. Arbeid of vrije tekst uit een offertebestelling kan niet meer als retour worden ingediend, zodat afronden met terugboeken niet meer vastloopt.', for: ['webshop'] },
+        { text: 'Bij een retour worden alleen nog echte artikelen aangeboden. Arbeid of vrije tekst uit een offertebestelling kan niet meer als retour worden ingediend, zodat afronden met terugboeken niet meer vastloopt.', for: ['beheer'] },
       ],
     },
     {
@@ -249,7 +249,7 @@
       date: '2026-11-30',
       title: 'De offline wachtrij toont een leesbare foutmelding',
       items: [
-        { text: 'Een offline verstuurde wijziging die de server weigert, toont een melding in gewone taal in plaats van "HTTP 500".', for: ['offline'] },
+        { text: 'Een offline verstuurde wijziging die de server weigert, toont een melding in gewone taal in plaats van "HTTP 500".', for: ['werkorders'] },
       ],
     },
     {
@@ -257,7 +257,7 @@
       date: '2026-11-30',
       title: 'Update wacht niet onnodig op een migratie die al is mislukt',
       items: [
-        { text: 'Mislukt een databasemigratie tijdens een update, dan draait de update meteen terug in plaats van tot 30 minuten te wachten.', for: ['updates'] },
+        { text: 'Mislukt een databasemigratie tijdens een update, dan draait de update meteen terug in plaats van tot 30 minuten te wachten.', for: ['beheer'] },
       ],
     },
     {
@@ -281,7 +281,7 @@
       date: '2026-11-29',
       title: 'Zware databasemigraties mislukken niet meer door de tijdsgrens',
       items: [
-        { text: 'Een update met een zware databasemigratie wordt niet meer teruggedraaid omdat die langer dan 30 seconden duurt.', for: ['updates'] },
+        { text: 'Een update met een zware databasemigratie wordt niet meer teruggedraaid omdat die langer dan 30 seconden duurt.', for: ['beheer'] },
       ],
     },
     {
@@ -2123,7 +2123,7 @@
       items: [
         { text: 'De webshop toont bij een artikel in gewone taal welke levermethode bij welk aantal geldt, bijvoorbeeld "pallet vanaf 100 stuks".' },
         { text: 'De bestelpagina en de orderbevestigingsmail noemen de verwachte levertijd, steeds als indicatie en niet als toezegging.' },
-        { text: 'Bij een webshopbestelling staan de levermethode en de levertijd bij het bestellen, ook in de Excel-export.', for: ['webshop'] },
+        { text: 'Bij een webshopbestelling staan de levermethode en de levertijd bij het bestellen, ook in de Excel-export.', for: ['beheer'] },
         { text: 'Bij een artikel toont Beheer per levermethode de aantallen en de levertijd, op voorraad en niet op voorraad.', for: ['voorraad'] },
       ],
     },
