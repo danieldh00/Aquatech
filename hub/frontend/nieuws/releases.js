@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.53.7',
+      date: '2026-11-30',
+      title: 'WAL-archivering inrichten werkt weer',
+      items: [
+        { text: 'De inrichting van de WAL-archivering (servertaak 024) liep vast op één databaseopdracht; dat is verholpen.' },
+      ],
+    },
+    {
       version: '1.53.6',
       date: '2026-11-30',
       title: 'Herstel tot op een moment (WAL-archivering)',

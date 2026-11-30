@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.53.7
+
+- `wal-setup.sh`: elke `ALTER SYSTEM` in een eigen `psql -c` (meerdere in één aanroep vormen één transactie, wat PostgreSQL weigert); ook het terugdraaien wist de instellingen nu echt. De nagebootste docker in de test weigert dit nu net als PostgreSQL.
+
 ## 1.53.6
 
 - WAL-archivering (H-04): `compose.wal.yml`, `deploy/apps01/wal/` (`wal-setup.sh`, `wal-backup.sh`, `pitr-restore.sh`, systemd-timers) en servertaak 024; dagelijkse versleutelde basisback-up, wekelijkse herstelproef in een wegwerpdatabase en `db-local.sh restore-pitr`.
