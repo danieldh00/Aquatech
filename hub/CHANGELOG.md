@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.52.4
+
+- Archiefvinkje (Plannen, Werkorders, Webshopbestellingen), Artikelen > Teksten en Te picken beperken "alles selecteren" tot `AquatechPager.shownIds` (audit 1.47.8, FU-31). Klanten blijft zoals het was: die tabel toont de hele serverpagina.
+
 ## 1.52.3
 
 - Inloggen en de openbare klantlinks raadplegen de bestaande sessie niet meer in de vroege API-poorten, zodat de afscherming van een andere organisatie het opzoeken van het account of de offerte niet blokkeert (audit 1.47.8, FU-33).

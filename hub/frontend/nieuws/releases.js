@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.52.4',
+      date: '2026-11-30',
+      title: 'Alles selecteren pakt alleen wat in beeld is',
+      items: [
+        { text: 'Het vinkje bovenaan een lijst kiest nu alleen de regels die op de huidige pagina staan, zodat archiveren, AI-teksten schrijven of pakbonnen afdrukken niet per ongeluk ook verborgen regels op andere pagina\'s raken. [voorraad]' },
+      ],
+    },
+    {
       version: '1.52.3',
       date: '2026-11-30',
       title: 'Inloggen bij een andere organisatie in dezelfde browser',
