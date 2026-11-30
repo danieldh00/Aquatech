@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.51.8',
+      date: '2026-11-30',
+      title: 'Pakbon niet per ongeluk dubbel inboeken',
+      items: [
+        { text: 'Bij direct inboeken van een pakbon of factuur waarschuwt de app nu als hetzelfde documentnummer van dezelfde leverancier al is ingeboekt, en een herhaalde klik boekt nooit dubbel. [voorraad]' },
+      ],
+    },
+    {
       version: '1.51.7',
       date: '2026-11-30',
       title: 'Bedrijf krijgt bericht bij afspraakreactie in het portaal',

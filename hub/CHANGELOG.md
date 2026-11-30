@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.51.8
+
+- TE-09: `createReceived` weigert een gelijk documentnummer van dezelfde leverancier met 409 `duplicate_document` (`allowDuplicate: true` bevestigt); het scherm stuurt een `Idempotency-Key` per inboekpoging mee.
+
 ## 1.51.7
 
 - FU-32: de portaalroute voor een afspraakreactie roept dezelfde `notifyResponse` aan als de openbare link (teruggegeven door `registerWorkOrderRoutes`).
