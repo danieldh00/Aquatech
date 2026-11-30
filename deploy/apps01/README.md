@@ -177,6 +177,8 @@ vorige versie niet meer omdat de database al nieuwer is (melding *database nieuw
 vóór de update terug met `db-local.sh restore` (de gegevens van na de dump gaan verloren). De hersteltest meldt een dump ouder dan 36 uur
 als waarschuwing en ouder dan een week als mislukt.
 
+**Back-up van een oudere schemaversie terugzetten**: `restoreAll` zet de rijen in de nieuwste database en speelt de gegevensmigraties tussen de versie van de back-up en de huidige versie niet na voor die rijen; het logt dan een regel `[terugzetten] Waarschuwing … gegevensmigraties …`. Zie je die regel, controleer de gegevens of start het herstel met de app-versie (AQUATECH_TAG) die bij de back-up hoort.
+
 **Noodherstel na verlies van apps01** (de enige kopie buiten de server is de app-back-up op Google Drive; de `pg_dump`-bestanden
 staan op dezelfde VM). Draaiboek, op de PVE-host als root:
 1. Nieuwe VM met Docker zoals bij *Verhuizen naar een VPS* (map `/opt/apps/aquatech` met `compose.yml`, `.env` met `AQUATECH_TAG`;

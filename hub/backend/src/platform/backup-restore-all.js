@@ -11,8 +11,9 @@ const path = require('path');
 const zlib = require('zlib');
 const readline = require('readline');
 const { decryptFile, keyOf } = require('../backup');
-const { listTables } = require('../database/db');
+const { listTables, schemaVersion } = require('../database/db');
 const { importLines } = require('../database/table-rows');
+const { PG_BASE_VERSION, PG_MIGRATIONS } = require('../database/pgschema');
 
 // Het enige dat een vers gemigreerde database mag bevatten: de rij van de hoofdtenant (door de eerste start aangemaakt).
 const SEED_TABLES = ['tenants'];
@@ -44,6 +45,37 @@ function clearTables(db) {
 }
 
 /**
+ * Telt de migraties tussen twee schemaversies die bestaande rijen bijwerken (UPDATE, DELETE of INSERT). Bij het terugzetten van een
+ * oudere back-up worden die niet voor de teruggezette rijen uitgevoerd (audit 1.47.8 TE-07): de rijen komen binnen zoals ze waren.
+ * @param {number} fromVersion De schemaversie uit de kop van de back-up.
+ * @param {number} toVersion De schemaversie van de database.
+ * @returns {number[]} De versienummers (de migratie die naar die versie leidt) met een gegevenswijziging.
+ */
+function dataMigrationsBetween(fromVersion, toVersion) {
+  const found = [];
+  for (let version = Number(fromVersion) + 1; version <= toVersion; version++) {
+    const sql = PG_MIGRATIONS[version - PG_BASE_VERSION - 1];
+    if (sql && /\b(UPDATE\s+\w+\s+SET|DELETE\s+FROM|INSERT\s+INTO)\b/i.test(sql)) found.push(version);
+  }
+  return found;
+}
+
+/**
+ * Leest de schemaversie uit de kop (eerste regel) van een ontsleuteld back-upbestand.
+ * @param {string} plain Pad van het ontsleutelde, gezipte bestand.
+ * @returns {Promise<number>} De schemaversie, 0 als die ontbreekt.
+ */
+async function headerVersionOf(plain) {
+  const lines = readline.createInterface({ input: fs.createReadStream(plain).pipe(zlib.createGunzip()), crlfDelay: Infinity });
+  try {
+    for await (const line of lines) return Number(JSON.parse(line).schemaVersion) || 0;
+  } finally {
+    lines.close();
+  }
+  return 0;
+}
+
+/**
  * Zet een back-up volledig terug: ontsleutelen, tabellen leegmaken en alle rijen inlezen.
  * @param {{ db: object, file: string, vault: object, env?: object, tempDir?: string, emergency?: boolean }} options De database, het back-upbestand, de kluis, de omgeving, een map voor het ontsleutelde tussenbestand en of het noodherstel is (lege echte database i.p.v. de wegwerpdatabase van de hersteltest).
  * @returns {Promise<{ tables: Object<string, number> }>} Aantal ingelezen rijen per tabel.
@@ -70,6 +102,9 @@ async function restoreAll({ db, file, vault, env = process.env, tempDir = os.tmp
   const plain = path.join(tempDir, `restore-all-${process.pid}.ndjson.gz`);
   try {
     await decryptFile(file, plain, keyOf(vault));
+    const backupVersion = await headerVersionOf(plain);
+    const skipped = backupVersion ? dataMigrationsBetween(backupVersion, schemaVersion(db)) : [];
+    if (skipped.length) console.warn(`[terugzetten] Waarschuwing: de back-up is van schemaversie ${backupVersion}, de database van ${schemaVersion(db)}; de gegevensmigraties ${skipped.join(', ')} worden niet voor de teruggezette rijen uitgevoerd. Controleer de gegevens, of zet terug met de app-versie van de back-up.`);
     clearTables(db);
     const lines = readline.createInterface({ input: fs.createReadStream(plain).pipe(zlib.createGunzip()), crlfDelay: Infinity });
     return await importLines(db, lines, { deferForeignKeys: true });
@@ -78,4 +113,4 @@ async function restoreAll({ db, file, vault, env = process.env, tempDir = os.tmp
   }
 }
 
-module.exports = { restoreAll, clearTables, realDataOf };
+module.exports = { restoreAll, clearTables, realDataOf, dataMigrationsBetween };

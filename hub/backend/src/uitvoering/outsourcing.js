@@ -127,7 +127,7 @@ function handoverOf(raw) {
 }
 
 // Kolommen van een aanbod die de weergaven gebruiken (elke query noemt zijn kolommen).
-const COLS = 'id, tenant_id, work_order_id, to_tenant_id, status, message, fee, preview, from_name, created_by_name, declined, receiver_tenant_id, receiver_name, received_work_order_id, responded_by_name, responded_at, reason, created_at';
+const COLS = 'id, tenant_id, work_order_id, to_tenant_id, status, message, fee, preview, from_name, created_by_name, declined, receiver_tenant_id, receiver_name, received_work_order_id, responded_by_name, responded_by_id, responded_at, reason, created_at';
 const F_COLS = COLS.split(', ').map((column) => `f.${column}`).join(', ');
 
 /**
@@ -357,7 +357,7 @@ function createOutsourcingStore(db, { workorders }) {
       const timestamp = currentTimestamp();
       if (problem === 'pending') {
         // Eigen aanvraag intrekken: het open aanbod staat weer voor anderen open.
-        prepare(`UPDATE work_order_offers SET receiver_tenant_id = NULL, receiver_name = '', responded_by_name = '', responded_at = NULL, declined = ?, updated_at = ? WHERE tenant_id = ? AND id = ?`)
+        prepare(`UPDATE work_order_offers SET receiver_tenant_id = NULL, receiver_name = '', responded_by_name = '', responded_by_id = NULL, responded_at = NULL, declined = ?, updated_at = ? WHERE tenant_id = ? AND id = ?`)
           .run(JSON.stringify([...declinedOf(offerRow), tenantId].slice(-500)), timestamp, offerRow.tenant_id, offerRow.id);
       } else if (offerRow.to_tenant_id) {
         prepare(`UPDATE work_order_offers SET status = 'afgewezen', responded_by_name = ?, responded_at = ?, reason = ?, updated_at = ? WHERE id = ?`)
@@ -410,22 +410,24 @@ function createOutsourcingStore(db, { workorders }) {
       if (problem) return { error: problem };
       if (offerRow.to_tenant_id) return { error: 'direct' };
       const timestamp = currentTimestamp();
-      prepare(`UPDATE work_order_offers SET receiver_tenant_id = ?, receiver_name = ?, responded_by_name = ?, responded_at = ?, updated_at = ?
+      prepare(`UPDATE work_order_offers SET receiver_tenant_id = ?, receiver_name = ?, responded_by_name = ?, responded_by_id = ?, responded_at = ?, updated_at = ?
           WHERE tenant_id = ? AND id = ? AND receiver_tenant_id IS NULL`)
-        .run(tenantId, cleanText(receiverName, 200), cleanText(user.display_name, 120), timestamp, timestamp, offerRow.tenant_id, offerRow.id);
+        .run(tenantId, cleanText(receiverName, 200), cleanText(user.display_name, 120), user.id || null, timestamp, timestamp, offerRow.tenant_id, offerRow.id);
       const row = find(offerRow.id);
       return row.receiver_tenant_id === tenantId ? { row } : { error: 'closed' };
     });
   }
 
   /**
-   * Het account dat de aanvraag deed (op naam in de ontvangende omgeving), anders de oudste actieve beheerder daar.
+   * Het account dat de aanvraag deed (op id, bij oudere aanvragen op naam, in de ontvangende omgeving), anders de oudste actieve beheerder daar.
    * @param {string} tenantId Id van de ontvangende omgeving.
    * @param {string} displayName Naam die bij de aanvraag is vastgelegd.
+   * @param {string|null} [userId] Id van het account dat de aanvraag deed.
    * @returns {{ id: string }|null} Het account, of null.
    */
-  function ownerFor(tenantId, displayName) {
-    return prepare("SELECT id FROM users WHERE tenant_id = ? AND display_name = ? AND kind = 'account' AND disabled = 0 ORDER BY created_at LIMIT 1").get(tenantId, displayName)
+  function ownerFor(tenantId, displayName, userId = null) {
+    const byId = userId ? prepare("SELECT id FROM users WHERE tenant_id = ? AND id = ? AND kind = 'account' AND disabled = 0").get(tenantId, userId) : null;
+    return byId || prepare("SELECT id FROM users WHERE tenant_id = ? AND display_name = ? AND kind = 'account' AND disabled = 0 ORDER BY created_at LIMIT 1").get(tenantId, displayName)
       || prepare("SELECT id FROM users WHERE tenant_id = ? AND role = 'beheerder' AND kind = 'account' AND disabled = 0 ORDER BY created_at LIMIT 1").get(tenantId) || null;
   }
 
@@ -443,7 +445,7 @@ function createOutsourcingStore(db, { workorders }) {
       if (!isPending(offerRow)) return { error: 'status' };
       const source = offerable(offerRow.tenant_id, offerRow.work_order_id);
       if (!source || !OFFERABLE.includes(source.status)) return { error: 'gone' };
-      const owner = ownerFor(offerRow.receiver_tenant_id, offerRow.responded_by_name);
+      const owner = ownerFor(offerRow.receiver_tenant_id, offerRow.responded_by_name, offerRow.responded_by_id);
       if (!owner) return { error: 'no_owner' };
       const workOrder = workorders.createReceived({ id: owner.id, tenant_id: offerRow.receiver_tenant_id }, handoverOf(parseJson(source.data, {})));
       const timestamp = currentTimestamp();

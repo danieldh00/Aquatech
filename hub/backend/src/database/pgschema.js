@@ -2059,6 +2059,11 @@ const PG_MIGRATIONS = [
   END
   $validate$;
   `,
+  // 109: audit 1.47.8 FU-34: bij een aanvraag van een open aanbod wordt het account van de aanvrager (id) bewaard, zodat bevestigen de werkorder aan dat account geeft en niet aan een gelijknamig account.
+  // Geen foreign key: het account woont in een andere omgeving dan de uitbesteder.
+  `
+  ALTER TABLE work_order_offers ADD COLUMN responded_by_id UUID;
+  `,
 ];
 
 module.exports = { PG_BASE, PG_BASE_VERSION, PG_MIGRATIONS, UUID_COLUMNS, RENAMED_COLUMNS, RENAMED_COLUMNS_VERSION, legacyUuid };
