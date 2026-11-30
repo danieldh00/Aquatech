@@ -448,7 +448,10 @@ function openPgAsRuntime({ url, ownerUrl, schema = process.env.DATABASE_SCHEMA |
   const db = new PgDatabase(bridgeFor(url), schema);
   const current = db.prepare('SELECT current_user AS name').get().name;
   if (current !== runtimeRole) throw new Error(`Verbonden als ${current}, verwacht ${runtimeRole}.`);
-  db.tenantRls = Boolean(policies) && canAssumeAppRole(db);
+  // Met een aparte runtimerol mag de afscherming per organisatie nooit stil wegvallen: zonder lidmaatschap van
+  // aquatech_app start de app niet (servertaak 021 regelt dat lidmaatschap).
+  if (policies && !canAssumeAppRole(db)) throw new Error(`De runtimerol ${runtimeRole} is geen lid van ${APP_ROLE}; de tenantafscherming zou wegvallen. Voer servertaak 021 uit of haal DATABASE_MIGRATE_URL weg.`);
+  db.tenantRls = Boolean(policies);
   return withAsync(db, url);
 }
 
@@ -479,8 +482,7 @@ END $$`);
 }
 
 /**
- * Kan de runtimerol aquatech_app aannemen? Zonder lidmaatschap zou elk beperkt verzoek mislukken; dan blijft alleen het
- * tenantfilter in de code over en meldt de app dat.
+ * Kan de runtimerol aquatech_app aannemen? Zonder lidmaatschap zou elk beperkt verzoek mislukken.
  * @param {PgDatabase} db De database als runtimerol.
  * @returns {boolean} true als SET ROLE lukt.
  */
@@ -489,7 +491,7 @@ function canAssumeAppRole(db) {
     db.exec(`SET ROLE ${APP_ROLE}; RESET ROLE`);
     return true;
   } catch (error) {
-    console.warn(`Tenantafscherming in PostgreSQL niet actief: de runtimerol is geen lid van ${APP_ROLE} (${error.message}).`);
+    console.warn(`SET ROLE ${APP_ROLE} mislukt voor de runtimerol (${error.message}).`);
     return false;
   }
 }

@@ -119,6 +119,19 @@ test('runtimerol: een nieuwe tabel uit een migratie is meteen bereikbaar (rechte
   assert.deepStrictEqual(reopened.prepare('SELECT count(*)::int AS count FROM extra_test').get(), { count: 0 });
 });
 
+test('runtimerol zonder lidmaatschap van aquatech_app: de app start niet (geen stil wegvallen van de afscherming)', needPg, () => {
+  const { role, url, admin, database } = createRuntimeRole();
+  admin.exec(`REVOKE aquatech_app FROM ${role}`);
+  const schema = `aqt_test_rt_${crypto.randomBytes(6).toString('hex')}`;
+  cleanups.push(() => {
+    admin.exec(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    admin.exec(`REVOKE ALL ON DATABASE "${database}" FROM ${role}`);
+    admin.exec(`DROP OWNED BY ${role}`);
+    admin.exec(`DROP ROLE IF EXISTS ${role}`);
+  });
+  assert.throws(() => openDatabase({ DATABASE_URL: url, DATABASE_MIGRATE_URL: URL_, DATABASE_SCHEMA: schema }), /geen lid van aquatech_app/);
+});
+
 test('zonder DATABASE_MIGRATE_URL werkt alles zoals voorheen (de app is zelf eigenaar)', needPg, () => {
   const schema = `aqt_test_rt_${crypto.randomBytes(6).toString('hex')}`;
   const admin = new PgDatabase(bridgeFor(URL_), 'public');
