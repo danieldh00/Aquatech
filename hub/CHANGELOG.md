@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.53.6
+
+- WAL-archivering (H-04): `compose.wal.yml`, `deploy/apps01/wal/` (`wal-setup.sh`, `wal-backup.sh`, `pitr-restore.sh`, systemd-timers) en servertaak 024; dagelijkse versleutelde basisback-up, wekelijkse herstelproef in een wegwerpdatabase en `db-local.sh restore-pitr`.
+- `platform/wal-archive.js` leest de statusbestanden; nieuwe bewakingscontrole `wal-archivering`.
+
+## 1.53.5
+
+Structureel hiaat H-01/H-08 (synchrone databaselaag), eerste stap. Nieuw: `tools/load-measure.js` meet per leesroute de antwoordtijd en de vertraging van de hoofdthread (testdata, Excel-uitvoer, `--pool 0|5` om met en zonder pool te vergelijken). `GET /api/kpis` (alle tegels tegelijk via `db.async`) en `GET /api/tasks` (`workorders.listToSchedule`, `invoices.unsentDeposits`, `webOrders.listUnprocessed` nu async) blokkeren de hoofdthread niet meer. Op de lege testdata daalde de vertraging van de hoofdthread (p99) van 24 naar 13 ms (kpis) en van 38 naar 10 ms (tasks). Meting voor en na: `doorlichting/lastmeting-voor-2026-11-30.xlsx` en `lastmeting-na-2026-11-30.xlsx`.
+
 ## 1.53.4
 
 - Uitrolvenster (H-02): `policy.json` krijgt `windowEnabled|windowStart|windowEnd`; `update.sh` wacht met een automatische uitrol buiten het venster, `PUT /api/admin/system-update/window` + scherm in Beheer.

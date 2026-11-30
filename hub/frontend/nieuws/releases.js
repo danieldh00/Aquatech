@@ -13,6 +13,22 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.53.6',
+      date: '2026-11-30',
+      title: 'Herstel tot op een moment (WAL-archivering)',
+      items: [
+        { text: 'De database wordt nu continu gearchiveerd: bij een ernstige fout is herstel tot op ongeveer 5 minuten nauwkeurig mogelijk in plaats van tot de nachtelijke back-up. De bewaking meldt als dat niet goed gaat.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.53.5',
+      date: '2026-11-30',
+      title: 'Dashboard laadt sneller',
+      items: [
+        { text: 'Het beheerdersdashboard (kengetallen en openstaande taken) laadt vloeiender, ook als er veel tegelijk gebeurt.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.53.4',
       date: '2026-11-30',
       title: 'Uitrolvenster en proefrun van migraties',
