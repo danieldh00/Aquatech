@@ -429,7 +429,7 @@
         const article = articles[upper];
         return article && article.code ? String(article.code).toUpperCase() : upper;
       };
-      const quoted = new Set((quoteData.lines || []).map((line) => currentOf(line.code)).filter(Boolean));
+      const quoted = new Set((quoteData.lines || []).filter((line) => !line.optional || line.selected).map((line) => currentOf(line.code)).filter(Boolean));
       const extra = new Map();
       for (const material of logged.materials || []) {
         const code = currentOf(material.code);

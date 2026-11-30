@@ -61,6 +61,20 @@ test('factuurkern: totalen per btw-tarief en omzetcategorie, instellingen, credi
   assert.match(Core.paymentText(settings, { number: 'F1', iban: 'NL00BANK0123456789' }), /30 dagen.*NL00BANK0123456789.*F1/);
 });
 
+test('facturen: een niet gekozen optie die toch is verbruikt komt als meerwerk op de factuur (FU-24)', () => {
+  const quote = { data: { lines: [
+    { code: 'PE-25', description: 'PE-buis', qty: 5, unit: 'm', price: 2, vat: 21, section: 'materiaal' },
+    { code: 'X-OPT', description: 'Regensensor', qty: 1, unit: 'st', price: 80, vat: 21, section: 'materiaal', optional: true, selected: false }] } };
+  const articles = { 'X-OPT': { name: 'Regensensor', unit: 'st', salePrice: 90, vatRate: 21, revenueGroup: 'producten' } };
+  const built = Core.fromWorkOrder({ data: {} }, { quote, articles, logged: { hours: [], materials: [{ code: 'X-OPT', description: 'Regensensor', qty: 1, unit: 'st' }] } });
+  assert.deepStrictEqual(built.data.lines.map((line) => [line.code, line.qty, line.price]), [['PE-25', 5, 2], ['X-OPT', 1, 90]]);
+  assert.match(built.data.lines[1].description, /^Meerwerk/);
+  // Een gekozen optie blijft één regel van de offerte, zonder meerwerk.
+  quote.data.lines[1].selected = true;
+  const chosen = Core.fromWorkOrder({ data: {} }, { quote, articles, logged: { hours: [], materials: [{ code: 'X-OPT', qty: 1 }] } });
+  assert.deepStrictEqual(chosen.data.lines.map((line) => [line.code, line.price]), [['PE-25', 2], ['X-OPT', 80]]);
+});
+
 test('facturen: uit een werkorder, definitief met nummer, betaald, credit en export', async () => {
   const { server, as } = await setup();
   try {
