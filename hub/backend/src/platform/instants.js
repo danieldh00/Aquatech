@@ -1,3 +1,4 @@
+// @ts-check
 // Controle op tijdstippen uit een zoekopdracht of cursor: alleen echte datums gaan naar een TIMESTAMPTZ-kolom.
 
 /**

@@ -9,6 +9,7 @@
 // (status open, betaald, mislukt of verlopen) en kan pas op Verzonden als hij
 // betaald is; een onbetaalde online bestelling houdt de voorraad vast tot hij
 // betaald, geannuleerd of verlopen is.
+// @ts-check
 const { floorOf } = require('../platform/number-floors');
 const { archiveModeOf, archiveClause } = require('../platform/archive-filter');
 const crypto = require('crypto');
@@ -229,7 +230,7 @@ function sanitizeCheckout(raw, { method = 'dpd', country = 'NL', billingCountry 
  * Maakt de opslag voor bestellingen van de eigen webshop.
  * @param {object} db De database.
  * @param {{ stock: object, categoryDiscountsOf?: Function, deliveryRulesOf?: Function }} deps De voorraadopslag (reserveren en afboeken), categoryDiscountsOf(tenantId) = per artikelcode de categoriekorting (%) voor zakelijke klanten (zonder: geen) en deliveryRulesOf(tenantId) = per artikelcode de levermethoderegels van de categorie (zonder: geen).
- * @returns {{ priceCart: Function, shippingQuote: Function, orderTotals: Function, place: Function, get: Function, getForUser: Function, listForUser: Function, list: Function, setStatus: Function, setTracking: Function, updateData: Function, changePay: Function, unpaidOnline: Function, reminderAllowed: Function, listToPick: Function, listUnprocessed: Function, getMany: Function, pickable: Function, markPackingSlipsPrinted: Function, onShipped: Function, onCancelled: Function, onTracking: Function }} De functies.
+ * @returns {Object<string, Function>} De functies van de bestelopslag (naam → functie).
  */
 function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(), deliveryRulesOf = () => new Map() }) {
   const shippedHooks = [];
@@ -253,7 +254,7 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
    * @param {string} tenantId Id van de omgeving.
    * @param {{ code: string, qty: number }[]} wanted De gewenste artikelen en aantallen.
    * @param {{ group?: string, wholesale?: ?{ discountPct: number } }} [customer] De klantgroep: 'zakelijk' rekent met de zakelijke prijs (excl. btw, anders de verkoopprijs) en toont prijzen excl. btw. Met `wholesale` (alleen bij zakelijk) gelden ook de groothandelsvoorwaarden: staffelkorting, de vaste korting `discountPct` van de klant, verpakkingseenheid en minimale afname.
-   * @returns {{ lines: object[], missing: string[], totals: object, ok: boolean, pricesExcl: boolean }} De regels (itemId, code, name, unit, unitContent, qty, available, unitExcl, vatRate, unitIncl, lineTotal, enough, weightGrams en bij zakelijk lineExcl; bij groothandel ook listExcl, discountPct, discountSource en packProblem), de codes die niet (meer) te koop zijn, de totalen, of er besteld kan worden en of de prijzen excl. btw getoond worden.
+   * @returns {{ lines: object[], missing: string[], delivery: object, totals: object, ok: boolean, pricesExcl: boolean }} De regels (itemId, code, name, unit, unitContent, qty, available, unitExcl, vatRate, unitIncl, lineTotal, enough, weightGrams en bij zakelijk lineExcl; bij groothandel ook listExcl, discountPct, discountSource en packProblem), de codes die niet (meer) te koop zijn, de totalen, of er besteld kan worden en of de prijzen excl. btw getoond worden.
    */
   function priceCart(tenantId, wanted, { group = '', wholesale = null } = {}) {
     const business = group === 'zakelijk';
@@ -387,7 +388,7 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
 
   /**
    * Zet een rij om naar het formaat van de API (zonder regels).
-   * @param {object} row Rij met id, number, user_id, status, customer_name, email, total, created_at en updated_at.
+   * @param {Partial<import("../database/row-types").WebOrdersRow> & { pay_status?: string|null }} row Rij met id, number, user_id, status, customer_name, email, total, created_at en updated_at.
    * @returns {object} De bestelling.
    */
   const shape = (row) => ({
@@ -397,7 +398,7 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
   });
   /**
    * Zet een rij met data om naar de volledige bestelling.
-   * @param {object} row De rij, met data.
+   * @param {Partial<import("../database/row-types").WebOrdersRow>} row De rij, met data.
    * @returns {object} De bestelling met regels, adres, opmerking, totalen en verloop.
    */
   const shapeFull = (row) => {
@@ -745,8 +746,8 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
   /**
    * Bestellingen voor Beheer, nieuwste eerst, met een telling per status.
    * @param {string} tenantId Id van de omgeving.
-   * @param {{ status?: string, query?: string, limit?: number, offset?: number, withLines?: boolean }} [options] Filter op status en zoekterm (nummer, naam of e-mail), paginering en of de regels meekomen (export).
-   * @returns {{ total: number, items: object[], counts: Object<string, number> }} Aantal, bestellingen en aantal per status.
+   * @param {{ status?: string, query?: string, limit?: number, offset?: number, withLines?: boolean, archive?: string, source?: string }} [options] Filter op status en zoekterm (nummer, naam of e-mail), paginering en of de regels meekomen (export).
+   * @returns {{ total: number, items: object[], counts: Object<string, number>, wordpress?: number }} Aantal, bestellingen en aantal per status.
    */
   function list(tenantId, { status = '', query = '', limit = 50, offset = 0, withLines = false, archive = 'verberg', source = 'systeem' } = {}) {
     if (!withLines && (source === 'alle' || source === 'wordpress')) return listWithWordPress(tenantId, { status, query, limit, offset, archive, source });

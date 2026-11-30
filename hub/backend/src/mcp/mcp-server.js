@@ -3,6 +3,7 @@
 // Authorization. Het antwoord is gewoon JSON; een eigen stroom (GET, Server-Sent Events) is er niet.
 // Elk verzoek werkt als de gebruiker van het token, in de omgeving van het token, met de rechten van zijn rol op dit
 // moment (en hoogstens de rechten uit de toestemming). De tools staan in mcp-tools.js.
+// @ts-check
 const { createRateLimiter } = require('../beveiliging/rate-limit');
 const { clientKey } = require('../beveiliging/auth');
 const { limitTo } = require('../database/tenant-scope');

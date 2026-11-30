@@ -3,6 +3,7 @@
 // met logo en bedrijfsgegevens, klant en factuurgegevens, regels, totalen,
 // betaaltekst en een voetregel met KvK, btw en IBAN. Kleuren uit het
 // kleurthema van de organisatie.
+// @ts-check
 const path = require('path');
 const { FRONTEND_DIR } = require('../paths');
 const { createPdf, textWidth } = require('./pdf');

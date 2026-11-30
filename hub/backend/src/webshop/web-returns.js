@@ -5,6 +5,7 @@
 // retour:<nummer>) en maakt web-order-invoices.js de creditnota. Tabel
 // web_returns (migratie 40); beheer via /api/admin/web-returns (Beheer >
 // Retouren). Alles per omgeving (tenantId).
+// @ts-check
 const crypto = require('crypto');
 const { transaction } = require('../database/db');
 const { withCause } = require('../platform/error-report');

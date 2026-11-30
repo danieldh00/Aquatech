@@ -8,6 +8,7 @@
 // - Een geslaagde leesactie van hetzelfde onderdeel binnen 30 minuten wordt niet opnieuw gelogd.
 // - Bewaartermijn: die van het auditlog (auditRetentionDays), via prune().
 // - Lijst met keyset-paginering (nieuwste eerst), dus snel bij een groot logboek.
+// @ts-check
 const crypto = require('crypto');
 const { isInstant } = require('../platform/instants');
 

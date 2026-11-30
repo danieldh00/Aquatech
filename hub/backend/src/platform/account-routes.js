@@ -1,4 +1,5 @@
 // Routes voor het eigen account: wachtwoord wijzigen (/api/account/password) en Mijn profiel (/api/account/profile).
+// @ts-check
 const { preferencesOf, verifyPassword } = require('./store');
 
 /**

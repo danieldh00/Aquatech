@@ -1,5 +1,6 @@
 // API-routes van de voorraad (artikelen, eenheden, mutaties, subartikelen, samenvoegen, import en
 // werkorderverbruik). Letterlijk uit stock.js verplaatst; de opslag komt binnen via ctx.stock.
+// @ts-check
 const { respondShopError } = require('../webshop/woocommerce');
 const { registerItemImportRoutes } = require('./item-import');
 const { registerPriceListRoutes } = require('./supplier-price-list');

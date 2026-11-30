@@ -7,6 +7,7 @@
 // (nooit uit het verzoek van de klant of de webhook).
 
 /** Basisadres van de Mollie API. */
+// @ts-check
 const API = 'https://api.mollie.com/v2';
 /** Wie op rekening mag bestellen als dat aan staat. */
 const ON_ACCOUNT = ['iedereen', 'zakelijk', 'nooit'];

@@ -1,5 +1,6 @@
 // Kengetallen voor het beheerdersdashboard (`GET /api/kpis`): welke KPI's, in welke volgorde en over welke periode komt
 // uit de instelling `dashboardKpis` (Beheer > Modules > Dashboard: kengetallen); de catalogus staat in kpi-catalog.js.
+// @ts-check
 const Roles = require('../../../frontend/shared/roles.js');
 const { buildKpis, weekOf } = require('./kpi-catalog');
 

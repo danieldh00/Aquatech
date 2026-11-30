@@ -2,6 +2,7 @@
 // (related-research.js, researchPdfFeatures), de code controleert bron en zin per kenmerk (related-compat.js) en de kenmerken komen als specificaties bij het artikel.
 // - Een kenmerk uit de PDF gaat voor een eerder opgezocht kenmerk met dezelfde naam; de andere eerder opgezochte kenmerken blijven bewaard.
 // - Eigen specificaties van het artikel worden nooit overschreven (drafts.applySpecs voegt alleen nieuwe namen toe).
+// @ts-check
 const { AnalyzeError } = require('../beregening/plan-analyzer');
 const { createRateLimiter } = require('../beveiliging/rate-limit');
 

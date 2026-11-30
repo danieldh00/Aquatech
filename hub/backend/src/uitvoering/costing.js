@@ -3,6 +3,7 @@
 // materiaalverbruik, de prijzen uit de voorraad en de facturen van de
 // werkorder op (een vast aantal queries) en rekent met
 // frontend/werkorders/costing-core.js. De Excel-export maakt de browser.
+// @ts-check
 const path = require('path');
 const { FRONTEND_DIR } = require('../paths');
 

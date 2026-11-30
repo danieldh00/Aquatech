@@ -1,4 +1,5 @@
 // Historie van aanvragen en plannen (opslaan, controle, tekeningen indienen), los van de rest van de gegevenslaag.
+// @ts-check
 const { archiveModeOf, archiveClause } = require('./archive-filter');
 const crypto = require('crypto');
 const path = require('path');

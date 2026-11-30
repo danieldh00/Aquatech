@@ -12,6 +12,7 @@
 //   niet leverbaar, dan kiest het bestelvoorstel de eerste backup die dat wel is (met diens artikelnummer en prijs).
 //   De verkoopprijs blijft bij de voorkeursleverancier horen.
 // - Een artikelgroep (met subartikelen) heeft zelf geen leverancier: die hoort bij de subartikelen.
+// @ts-check
 const crypto = require('crypto');
 const { transaction } = require('../database/db');
 

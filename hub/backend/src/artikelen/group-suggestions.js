@@ -4,6 +4,7 @@
 // zonder database, zodat ze los te testen zijn (stock.js haalt de artikelen op).
 
 /** Eenheden die achter een getal horen en dan samen de maat vormen (16 mm, 3/4 inch). */
+// @ts-check
 const MEASURE_UNITS = new Set(['mm', 'cm', 'm', 'meter', 'l', 'ltr', 'liter', 'kg', 'g', 'gr', 'bar', 'inch', 'mtr', 'cm²', 'm²', 'm2', 'ml', 'w', 'v', 'volt', 'watt', 'lit']);
 /** Kleuren die als kenmerk "Kleur" gelden als een artikel geen maat heeft. */
 const COLOURS = new Set(['zwart', 'wit', 'grijs', 'antraciet', 'blauw', 'groen', 'rood', 'geel', 'bruin', 'oranje', 'naturel', 'transparant', 'zilver', 'goud']);

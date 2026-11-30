@@ -1,6 +1,7 @@
 // De inkooporder als PDF voor de leverancier (bijlage bij de mail en download): kop uit de documentopmaak van de organisatie,
 // leverancier en ordergegevens, regels met het artikelnummer van de leverancier, totaal excl. btw en de opmerking. Alleen Nederlands:
 // leveranciers krijgen dit document, geen klanten (die hebben een documenttaal).
+// @ts-check
 const { createPdf } = require('../verkoop/pdf');
 const { sanitizeDocumentLayout, paletteOf, drawHeader, drawFooter } = require('../verkoop/document-layout');
 

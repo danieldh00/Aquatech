@@ -3,6 +3,7 @@
 // `buildFacts` zet die gegevens om naar bronvelden (voor de opdracht aan de AI én als bron voor de controle);
 // `checkText` vergelijkt getallen, getal + eenheid en claims (certificeringen, garantie) in de concepttekst met die bron en
 // geeft elke afwijking terug als waarschuwing voor het goedkeuringsscherm. Alles zuivere functies, zonder database of netwerk.
+// @ts-check
 const ItemDetails = require('./item-details');
 
 /** Eenheden die bij een getal gecontroleerd worden, met hun vaste schrijfwijze. */

@@ -7,6 +7,7 @@
 // openbare link (openbaar/afspraak.html#t=<token>, zoals de digitale offerte)
 // ziet hij wanneer de klus gepland staat en bevestigt hij die of vraagt hij
 // een ander moment.
+// @ts-check
 const { floorOf, recordFloor } = require('../platform/number-floors');
 const { archiveModeOf, archiveClause } = require('../platform/archive-filter');
 const { mailStyleOf } = require('../platform/mail-layout');
@@ -122,7 +123,7 @@ function createWorkOrderStore(db, { vault = createVault(), staffRoles = () => ['
 
   /**
    * Zet een werkorderrij om naar het formaat van de API.
-   * @param {object} workOrderRow Rij met SELECT of LIST_SELECT.
+   * @param {Partial<import("../database/row-types").WorkOrdersRow> & { customer_account_name?: string|null, customer_account_company?: string|null, assignee_name?: string|null, owner_name?: string|null }} workOrderRow Rij met SELECT of LIST_SELECT.
    * @param {boolean} withData Ook de volledige data en de klantlink.
    * @returns {object} De werkorder.
    */
@@ -171,7 +172,7 @@ function createWorkOrderStore(db, { vault = createVault(), staffRoles = () => ['
   /**
    * Bouwt de lijstquery van de werkorders (gedeeld door list en listAsync).
    * @param {string} tenantId Id van de omgeving.
-   * @param {{ quoteId?: string, customerId?: string, limit?: number, offset?: number }} filters Alleen van die offerte; alleen van dat klantaccount; limit en offset voor een pagina.
+   * @param {{ quoteId?: string, customerId?: string, archive?: string, limit?: number, offset?: number }} filters Alleen van die offerte; alleen van dat klantaccount; archiefweergave; limit en offset voor een pagina.
    * @returns {{ sql: string, countSql: string, args: Array, customerId: string|null }} De query, de telquery met dezelfde parameters en het klantaccount.
    */
   function listQuery(tenantId, { quoteId = null, customerId = null, archive = 'verberg', limit = LIST_LIMIT, offset = 0 } = {}) {
@@ -790,7 +791,7 @@ function momentText(moment) {
  * (/api/public/appointment) is openbaar: de tenant volgt uit de werkorder bij het token.
  * @param {object} app De Express-app.
  * @param {object} ctx { workorders, staffTenantsOf(req), requireRight, requireAdmin, requireJson, audit, settingsOf(req), settingsForTenant(id), tenantActive(id), mailerFor(settings), remoteIp(req), publicLimiter }.
- * @returns {void}
+ * @returns {{ notifyResponse: Function }} De functie die het bedrijf mailt als een klant reageert.
  */
 function registerWorkOrderRoutes(app, ctx) {
   const { workorders, requireRight, requireAdmin, requireJson, staffTenantsOf, audit } = ctx;

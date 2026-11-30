@@ -4,6 +4,7 @@
 // code twee keer werkt, users.totp_recovery bewaart alleen de SHA-256 van de herstelcodes.
 // Inloggen (server.js) vraagt de code met `check`; een beheerder kan de tweestapsverificatie van een collega
 // uitzetten als diens telefoon kwijt is (`/api/admin/users/:id/totp`).
+// @ts-check
 const Totp = require('./totp');
 
 /** Naam van de uitgever in de authenticator-app. */

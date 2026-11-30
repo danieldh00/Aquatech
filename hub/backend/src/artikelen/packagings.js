@@ -9,6 +9,7 @@
 // - De EAN is uniek over artikelen én verpakkingen, gecontroleerd vóór het schrijven; de unieke indexen vangen alleen een
 //   botsing binnen één tabel op. Een artikel en een verpakking die gelijktijdig dezelfde EAN krijgen kan dus (heel zelden)
 //   allebei slagen; wie later op EAN zoekt behandelt een dubbele treffer als fout.
+// @ts-check
 const crypto = require('crypto');
 const path = require('path');
 const { transaction } = require('../database/db');

@@ -1,5 +1,6 @@
 // Routes voor de WordPress-orderhistorie (Artikelen > Past bij): stand, starten (serverjob), stoppen met uurlijks bijwerken en niet-gekoppelde producten
 // met de hand koppelen. Recht `voorraad`. Alleen lezen uit WordPress: er gaat niets terug naar de webshop.
+// @ts-check
 const { createRateLimiter } = require('../beveiliging/rate-limit');
 
 /**

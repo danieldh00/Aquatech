@@ -10,6 +10,7 @@
 // - Geen afbeelding, prompt of antwoord in de tabel: alleen getallen en een
 //   kleine samenvatting in detail (aantal vlakken, afmetingen, foutcode).
 // - Bewaartermijn: die van het auditlog (auditRetentionDays), via prune().
+// @ts-check
 const crypto = require('crypto');
 const path = require('path');
 const { FRONTEND_DIR } = require('../paths');

@@ -1,6 +1,7 @@
 // Vangnet voor fouten buiten een verzoek (timers, achtergrondtaken): een niet-afgevangen belofte of uitzondering komt
 // in het centrale logboek en de foutteller van Bewaking, in plaats van stil het proces te stoppen (audit T-14).
 // Alles wat naar de console of het logboek gaat, loopt eerst door `redact` (geen geheimen in logs).
+// @ts-check
 const { redact } = require('./error-report');
 
 /**

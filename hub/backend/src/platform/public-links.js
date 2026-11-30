@@ -6,6 +6,7 @@
 // blijvend inzage in naam, adres en bedragen.
 
 /** Dagen na het delen dat een link in elk geval werkt. */
+// @ts-check
 const DAYS_AFTER_SHARING = 180;
 /** Dagen na de datum van de offerte of afspraak dat een link nog werkt. */
 const DAYS_AFTER_REFERENCE = 90;

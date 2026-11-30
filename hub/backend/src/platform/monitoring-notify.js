@@ -4,6 +4,7 @@
 // Webhook en heartbeat gaan alleen naar openbare https-adressen: de naam wordt eerst opgezocht (netguard.js) en de
 // verbinding gaat naar precies dat adres (pinned-fetch.js), zonder omleidingen. Meldingen bevatten nooit geheimen
 // (redact uit error-report.js) en een mislukte melding gooit nooit: de uitkomst komt terug als { ok, message }.
+// @ts-check
 const { validEmail, mailFailure } = require('./mailer');
 const { redact } = require('./error-report');
 const { publicAddress, privateAllowed } = require('../beveiliging/netguard');

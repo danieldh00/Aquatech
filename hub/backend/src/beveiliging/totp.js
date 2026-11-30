@@ -3,6 +3,7 @@
 // (HMAC-SHA1, 30 seconden, 6 cijfers), een ingevoerde code controleren met één stap speling en
 // zonder hergebruik (`lastStep`), en herstelcodes maken en controleren (alleen SHA-256 bewaard).
 // De opslag (versleuteld geheim in users.totp_secret) zit in platform/store.js.
+// @ts-check
 const crypto = require('crypto');
 
 /** Het base32-alfabet (RFC 4648) waarin authenticator-apps het geheim verwachten. */

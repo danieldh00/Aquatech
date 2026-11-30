@@ -1,3 +1,4 @@
+// @ts-check
 // Ondergrens voor documentnummers: bij het definitief verwijderen van het archief wordt het hoogste volgnummer per voorvoegsel vastgelegd,
 // zodat een nummer nooit opnieuw wordt uitgegeven (offertes, werkorders, facturen en webshopbestellingen).
 

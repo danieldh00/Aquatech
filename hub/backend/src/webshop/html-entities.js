@@ -2,6 +2,7 @@
 // als HTML teruggeeft, zodat ze als gewone tekst worden opgeslagen en getoond.
 
 /** Benoemde tekens die in productnamen en categorieën voorkomen. */
+// @ts-check
 const NAMED_ENTITIES = {
   amp: '&', lt: '<', gt: '>', Lt: '≪', Gt: '≫', quot: '"', apos: "'", nbsp: ' ',
   euro: '€', deg: '°', plusmn: '±', times: '×', frac12: '½', micro: 'µ', sup2: '²', sup3: '³',

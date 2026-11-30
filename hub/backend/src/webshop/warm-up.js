@@ -3,6 +3,7 @@
 // die bezoeker na elke uitrol 1 tot 3 seconden extra). Er wordt niets bewaard behalve wat de pagina's zelf cachen.
 
 /** Pagina's die altijd worden opgewarmd (relatief aan de hoofdmap van de shop). */
+// @ts-check
 const FIXED_PATHS = ['/', '/winkelwagen/'];
 /** Hoogstens zoveel groepen/categorieën en productpagina's uit de startpagina erbij. */
 const MAX_LISTINGS = 6;

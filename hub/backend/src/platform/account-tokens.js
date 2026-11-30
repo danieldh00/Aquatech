@@ -4,6 +4,7 @@
 // in de database; het token zelf gaat alleen in de mail. Een link verloopt,
 // werkt één keer, en een nieuwe link maakt de vorige van hetzelfde soort ongeldig.
 
+// @ts-check
 const crypto = require('crypto');
 const { transaction } = require('../database/db');
 

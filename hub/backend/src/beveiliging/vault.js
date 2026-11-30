@@ -11,6 +11,7 @@
 //
 // Van de hoofdsleutel worden per doel aparte sleutels afgeleid (HKDF), zodat
 // bijvoorbeeld een back-upsleutel niets zegt over de sleutel voor instellingen.
+// @ts-check
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');

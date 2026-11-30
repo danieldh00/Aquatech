@@ -1,6 +1,7 @@
 // Offerte aanvragen vanuit de winkelwagen van een zakelijke klant: bij een grote winkelwagen kan de klant eerst een offerte vragen in
 // plaats van af te rekenen. Dat maakt een concept in Offertes (nooit verstuurd, een medewerker controleert en verstuurt het zelf) en
 // meldt het aan het bedrijf. De prijzen en btw komen uit dezelfde berekening als de winkelwagen (priceCart), dus nooit uit de browser.
+// @ts-check
 const { mailStyleOf } = require('../platform/mail-layout');
 const crypto = require('node:crypto');
 const { validEmail, mailFailure } = require('../platform/mailer');

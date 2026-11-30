@@ -1,6 +1,7 @@
 // Het openbare adres van de app (Beheer > Instellingen > Openbaar adres van de app): de basis voor klantlinks in
 // mails (offerte, afspraak) en het adres van de AI-koppeling (OAuth). Los van het webadres van de webshop, maar dat
 // geldt als terugval zolang dit adres leeg is.
+// @ts-check
 const { cleanPublicUrl } = require('../webshop/mollie');
 
 /**

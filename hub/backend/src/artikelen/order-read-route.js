@@ -1,6 +1,7 @@
 // Route om een leveranciersdocument (PDF of foto) met AI in te lezen en aan artikelen te koppelen.
 // Schrijft niets: de gebruiker controleert het resultaat in het inkoopscherm en bewaart zelf.
 
+// @ts-check
 const { AnalyzeError } = require('../beregening/plan-analyzer');
 const { matchSupplier, matchLines, normalize } = require('./order-matching');
 

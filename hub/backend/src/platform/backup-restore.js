@@ -8,6 +8,7 @@
 //  - gevoelige velden (wachtwoorden, 2FA, voorraadstand) worden nooit teruggezet.
 // Eerst altijd een voorbeeld (preview, schrijft niets); het terugzetten zelf maakt eerst een verse back-up en gebeurt in één
 // transactie. Welke soorten records kunnen, en wat er per soort niet overschreven mag worden, staat in ENTITIES.
+// @ts-check
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');

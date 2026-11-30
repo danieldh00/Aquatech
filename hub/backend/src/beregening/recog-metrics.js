@@ -4,6 +4,7 @@
 // de tests ze kunnen gebruiken. Alle coördinaten zijn beeldpixels.
 
 /** Vlaksoorten, in dezelfde volgorde als de AI-uitvoer (plan-analyzer.js). */
+// @ts-check
 const AREA_TYPES = ['lawn', 'bed', 'hedge', 'planter', 'wet', 'dry'];
 /** Bij overlap wint het vlak dat later in deze lijst staat (terras en water liggen "boven" het gazon). Een vlak met een eigen `layer` (getal) gaat daarvoor: een hogere laag ligt boven een lagere. Meng binnen één lijst geen vlakken met en zonder `layer`: de volgorde tussen die twee is dan niet zinvol. */
 const DRAW_ORDER = ['lawn', 'bed', 'hedge', 'planter', 'wet', 'dry'];

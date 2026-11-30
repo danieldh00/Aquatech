@@ -5,6 +5,7 @@
 // herinneringen hoogstens. Elk uur kijkt runAll welke verzonden offertes aan de beurt zijn. Per offerte
 // staan het aantal herinneringen en het laatste tijdstip in quotes.followup_count/followup_at.
 // Een verlopen offerte, een offerte met antwoord of zonder mailadres krijgt nooit een herinnering.
+// @ts-check
 const path = require('path');
 const { FRONTEND_DIR } = require('../paths');
 const { validEmail } = require('../platform/mailer');

@@ -4,6 +4,7 @@
 // De magazijnmedewerker krijgt bewust geen prijzen, bedragen of leveranciersvoorwaarden te zien, alleen wat nodig is om te tellen en te scannen.
 // Alles loopt per omgeving (tenant); de aantallen en wat de medewerker eerder zag worden op de server gecontroleerd.
 
+// @ts-check
 const { createRateLimiter } = require('../beveiliging/rate-limit');
 
 const RECEIVABLE = ['besteld', 'deels_ontvangen'];

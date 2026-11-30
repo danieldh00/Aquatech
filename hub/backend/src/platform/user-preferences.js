@@ -4,6 +4,7 @@
 // sleutels (met hun standaardwaarde) worden bewaard.
 // newsSeenAt/seenRelease: vorige bezoek aan Nieuws (zie news.js), niet in het profielformulier.
 // seasonReminders: klant wil seizoensherinneringen per mail (season-reminders.js, uit te zetten in het portaal).
+// @ts-check
 const PREFERENCES = { startPage: '', mailCopy: false, newsSeenAt: '', seenRelease: '', seasonReminders: true };
 const EMAIL = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]+$/;
 const PHONE = /^\+?[0-9 ()./-]{6,25}$/;

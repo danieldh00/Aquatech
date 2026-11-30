@@ -1,6 +1,7 @@
 // De voorraadtelling als PDF: de telstaat (verslag voor de boekhouding en de beheerder: verwacht aantal op het telmoment, geteld, verschil en
 // waarde per regel) en het blanco telformulier (voor tellen op papier: per locatie een blad met alleen artikel, eenheid en een leeg vak, zonder
 // verwacht aantal of prijs). Kop en voet komen uit de documentopmaak van de organisatie. Alleen Nederlands (intern document).
+// @ts-check
 const { createPdf } = require('../verkoop/pdf');
 const { sanitizeDocumentLayout, paletteOf, drawHeader, drawFooter } = require('../verkoop/document-layout');
 

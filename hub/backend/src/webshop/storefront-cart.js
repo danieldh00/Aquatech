@@ -2,6 +2,7 @@
 // artikelcodes en aantallen. De cookie is alleen een wensenlijst; prijzen,
 // btw en voorraad komen bij elke pagina en bij het afrekenen opnieuw uit de
 // database (web-orders.js, priceCart).
+// @ts-check
 const { parseCookies } = require('../beveiliging/auth');
 const { MAX_LINES, MAX_QTY } = require('./web-orders');
 

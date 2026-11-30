@@ -4,6 +4,7 @@
 // factuur definitief wordt (instelling invoicing.autoSend; ook voor facturen
 // uit webshopbestellingen). Een mislukte verzending blijft zichtbaar op de
 // factuur (send_error); de factuur zelf blijft gewoon definitief.
+// @ts-check
 const { mailStyleOf } = require('../platform/mail-layout');
 const path = require('path');
 const { FRONTEND_DIR } = require('../paths');

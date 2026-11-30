@@ -3,6 +3,7 @@
 // uitslag in de statusmap (UPDATE_STATUS_DIR/drive-restore-app.json). Het script zet de back-up terug in een wegwerpdatabase, start
 // er een wegwerp-app op en meldt of die inlogt en gegevens ophaalt. Ontbreekt het script (servertaak 007 nog niet uitgevoerd), dan
 // meldt `run` dat de controle niet kon draaien; dat is een waarschuwing, geen mislukking van de back-up zelf.
+// @ts-check
 const fs = require('fs');
 const crypto = require('crypto');
 const path = require('path');

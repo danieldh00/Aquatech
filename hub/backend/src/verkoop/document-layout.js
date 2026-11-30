@@ -2,6 +2,7 @@
 // (`documentLayout`, Beheer > Documentopmaak) met logo, kopstijl, kleuren, lettertype en voettekst. De kop en de
 // voet worden hier getekend, zodat alle documenten er hetzelfde uitzien; invoice-pdf.js en packing-slips.js
 // roepen alleen `drawHeader` en `drawFooter` aan. Ook de voorbeeld-PDF voor het beheerscherm en de routes staan hier.
+// @ts-check
 const fs = require('fs');
 const path = require('path');
 const { FRONTEND_DIR } = require('../paths');

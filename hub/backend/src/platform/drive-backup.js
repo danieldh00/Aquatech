@@ -10,6 +10,7 @@
 //   `backupDriveState` (map-id, account, wat al op Drive staat, laatste gebeurtenissen); alles internal.
 // - Uploaden gaat met een hervatbare upload (stream, ook voor grote bestanden). Een mislukte upload wordt het volgende
 //   uur opnieuw geprobeerd (na een korte wachttijd); elke uitkomst komt in het overzicht, nooit een token of geheim.
+// @ts-check
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');

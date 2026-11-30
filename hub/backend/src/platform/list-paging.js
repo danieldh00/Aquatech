@@ -1,5 +1,6 @@
 // Gedeelde paginering voor lijsten (offertes, werkorders): een harde bovengrens en ?limit/?offset, zodat een lijst bij veel gegevens niet de hele omgeving leest (audit T-05).
 
+// @ts-check
 const LIST_LIMIT = 2000;
 
 /**

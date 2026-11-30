@@ -10,6 +10,7 @@
 //   opnieuw met SprinklerLib.sanitize (de browser is niet te vertrouwen).
 // - De planner en de offertes halen de eigen regels op (GET, elke ingelogde
 //   gebruiker van de omgeving) en leggen ze over de standaard.
+// @ts-check
 const crypto = require('crypto');
 const path = require('path');
 const { FRONTEND_DIR } = require('../paths');

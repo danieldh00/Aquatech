@@ -1,3 +1,4 @@
+// @ts-check
 // Eenvoudige in-memory rate limiter (vast venster per sleutel). `max` mag een
 // functie zijn, zodat een gewijzigde instelling meteen geldt. Genoeg voor
 // één Raspberry Pi met een handvol toestellen; geen externe afhankelijkheid.

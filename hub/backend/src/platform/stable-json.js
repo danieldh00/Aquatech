@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Stabiele JSON-tekst: objectsleutels altijd alfabetisch, zodat een hash over gegevens
  * niet afhangt van de sleutelvolgorde (jsonb in PostgreSQL bewaart een eigen volgorde).

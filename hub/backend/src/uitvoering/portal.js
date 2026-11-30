@@ -13,6 +13,7 @@
 // - ctx.requests: eigen meldingen (storing, onderhoud; service-requests.js);
 // - ctx.invoicePayments (+ ctx.invoiceSender): eigen facturen met PDF en online betalen via Mollie (verkoop/invoice-payments.js).
 // Seizoensherinneringen (season-reminders.js) staan bovenaan als ze lopen.
+// @ts-check
 const path = require('path');
 const { FRONTEND_DIR } = require('../paths');
 const { forCustomer } = require('./service-requests');

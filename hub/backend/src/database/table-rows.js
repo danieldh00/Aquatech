@@ -6,6 +6,7 @@
 // regel per rij (een array met de waarden in de volgorde van "columns"). Er wordt niets omgezet of opnieuw
 // versleuteld: id's (UUID's), tenant_id's, wachtwoord-hashes, sessie-hashes en versleutelde geheimen (vault, met de
 // tenant in de AAD) gaan ongewijzigd mee. De hoofdsleutel blijft dus nodig.
+// @ts-check
 const crypto = require('crypto');
 const { listTables, tableColumns, schemaVersion, deferForeignKeys } = require('./db');
 const { UUID_COLUMNS, RENAMED_COLUMNS, RENAMED_COLUMNS_VERSION, legacyUuid } = require('./pgschema');
@@ -17,9 +18,10 @@ const BATCH_OF = { work_order_photos: 10, item_documents: 2, web_order_slips: 10
 /**
  * Beschrijft alle tabellen van een database: de kolommen en de volgorde (primaire sleutel, anders alle kolommen).
  * @param {object} db Databaseverbinding.
- * @returns {Object<string, { columns: string[], order: string[], keyed: boolean }>} Per tabelnaam de kolommen, de sorteervolgorde en of die een primaire sleutel is.
+ * @returns {Object<string, { columns: string[], required: string[], order: string[], keyed: boolean }>} Per tabelnaam de kolommen, de verplichte kolommen, de sorteervolgorde en of die een primaire sleutel is.
  */
 function describe(db) {
+  /** @type {Object<string, { columns: string[], required: string[], order: string[], keyed: boolean }>} */
   const tables = {};
   for (const name of listTables(db)) {
     const columnInfo = tableColumns(db, name);
@@ -157,6 +159,7 @@ function* exportLines(db) {
  */
 async function importLines(db, lines, options = {}) {
   let header = null;
+  /** @type {Object<string, number>} */
   const counts = {};
   let insert = null;
   let currentTable = '';

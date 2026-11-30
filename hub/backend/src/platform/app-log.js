@@ -8,6 +8,7 @@
 // - Privacy: elke tekst gaat door `redact` (geheimen) en daarna door de e-mail- en IBAN-filter; sleutels als password,
 //   token, cookie of authorization krijgen nooit hun waarde mee; nooit lichamen, koppen of querystrings.
 // - Platformregels (geen omgeving, bijvoorbeeld stilstand van de server) staan onder de hoofdtenant met scope 'platform'.
+// @ts-check
 const crypto = require('crypto');
 const { redact } = require('./error-report');
 const { asSystem } = require('../database/tenant-scope');

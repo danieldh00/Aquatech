@@ -7,6 +7,7 @@
 //   en `restore-test-now.json` (het signaal "nu testen"; een path-unit op de host start het script).
 //
 // Alles uit de statusmap wordt gesaneerd; het hostscript vertrouwt de aanvraagmap evenmin.
+// @ts-check
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');

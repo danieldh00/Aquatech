@@ -1,3 +1,4 @@
+// @ts-check
 // Kleine cache in het geheugen voor afbeeldingen die vaak worden opgevraagd
 // (artikelfoto's en afbeeldingen van de webshop). Zonder cache haalt elk
 // verzoek de versleutelde afbeelding uit de database (bij PostgreSQL een

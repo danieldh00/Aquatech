@@ -1,3 +1,4 @@
+// @ts-check
 const { cookieBody, ALL_SERVICES } = require('./cookie-notice');
 
 // Standaardteksten van de juridische pagina's van de eigen webshop: algemene

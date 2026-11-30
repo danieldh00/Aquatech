@@ -7,6 +7,7 @@
 // en bron in het auditlog (stock.repriceItem / stock.applyAutoPrices). Artikelen met een vaste prijs doen niet mee.
 // Kortingen voor zakelijke klanten (category-discounts.js) rekenen over de uitkomst; verpakkingen zonder eigen prijs volgen
 // de stukprijs. De instelling `priceFactors` bewaart standaardfactor, afronding en de factoren per categorie en leverancier.
+// @ts-check
 const { placeIn } = require('../webshop/category-tree');
 const { categoryNamesOf } = require('../webshop/storefront-data');
 const { flatten } = require('../webshop/category-discounts');
