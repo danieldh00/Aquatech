@@ -135,6 +135,19 @@ test('inboeken: order direct ontvangen, alles of niets, en leveranciersnummers o
     const links = await baas.get(`/app/api/stock/items/${valve.id}/suppliers`);
     assert.strictEqual(links.body.items[0].supplierSku, 'X-1');
     assert.strictEqual(links.body.items[0].preferred, true);
+    // Hetzelfde documentnummer van dezelfde leverancier boekt niet nog eens in, tenzij dat bevestigd is (TE-09).
+    const repeat = { supplierId: supplier.id, receiveNow: true, supplierReference: 'ob-77', lines: [{ itemId: valve.id, qty: 1, unitCost: 9 }] };
+    const duplicate = await baas.post('/app/api/purchase-orders', repeat);
+    assert.deepStrictEqual([duplicate.status, duplicate.body.error], [409, 'duplicate_document']);
+    assert.strictEqual((await baas.get(`/app/api/stock/items/${valve.id}`)).body.onHand, 4, 'niets bijgeboekt');
+    assert.strictEqual((await baas.post('/app/api/purchase-orders', { ...repeat, allowDuplicate: true })).status, 201);
+    assert.strictEqual((await baas.get(`/app/api/stock/items/${valve.id}`)).body.onHand, 5);
+    // Een herhaling met dezelfde Idempotency-Key geeft het eerste antwoord terug en boekt niet opnieuw.
+    const keyed = { supplierId: supplier.id, receiveNow: true, lines: [{ itemId: valve.id, qty: 2, unitCost: 9 }] };
+    const first = await baas.post('/app/api/purchase-orders', keyed, { 'Idempotency-Key': 'inboeken-1' });
+    const second = await baas.post('/app/api/purchase-orders', keyed, { 'Idempotency-Key': 'inboeken-1' });
+    assert.deepStrictEqual([first.status, second.body.number], [201, first.body.number]);
+    assert.strictEqual((await baas.get(`/app/api/stock/items/${valve.id}`)).body.onHand, 7);
     // Een bestaande koppeling met nummer blijft ongemoeid; een leeg nummer wordt wel gevuld.
     const again = await baas.post('/app/api/purchase-orders', { supplierId: supplier.id, rememberSkus: true, lines: [{ itemId: valve.id, qty: 1, supplierSku: 'ANDERS' }] });
     assert.strictEqual(again.status, 201);
