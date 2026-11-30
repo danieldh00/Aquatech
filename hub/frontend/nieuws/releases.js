@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.50.9',
+      date: '2026-11-30',
+      title: 'Tweestapsverificatie verplicht voor beheerders',
+      items: [
+        { text: 'Beheerders en hoofdbeheerders moeten voortaan tweestapsverificatie gebruiken. Wie dat nog niet heeft, komt na het inloggen op Mijn profiel en kan pas verder als het aan staat. Andere rollen merken er niets van.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.50.8',
       date: '2026-11-30',
       title: 'Fouten van de bezoeker tellen niet meer als serverfout',
