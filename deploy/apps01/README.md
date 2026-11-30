@@ -194,6 +194,14 @@ staan op dezelfde VM). Draaiboek, op de PVE-host als root:
 Het terugzetten zelf wordt wekelijks getest door *Hersteltest Google Drive* (zelfde `restoreAll`, zelfde back-up, in een
 wegwerpdatabase met een wegwerp-app).
 
+**Aparte databaserol voor de app** (aanvalsanalyse 1.50.4, AV-11; servertaak `021-aparte-databaserol`, `runtime-role.sh`):
+de draaiende app verbindt als `aquatech_runtime` (alleen gegevens lezen en schrijven, wachtwoord in `secrets/database-url-runtime`);
+de eigenaar `aquatech` (`secrets/database-url-local`) migreert alleen bij de start (`DATABASE_MIGRATE_URL_FILE`) en heeft geen
+`CREATEROLE` meer. Actief via `compose.runtime-role.yml` in `COMPOSE_FILE` in `.env`. **Terugdraaien**: haal
+`:compose.runtime-role.yml` uit `COMPOSE_FILE` en start de app opnieuw met `docker compose up -d --force-recreate aquatech`
+(sudo); dan verbindt de app weer als eigenaar. Na een noodherstel (stap 3 hierboven) draait de app als eigenaar; richt de
+runtimerol daarna opnieuw in door `runtime-role.sh` met de hand te draaien (`OVERRIDE_SOURCE=compose.runtime-role.yml`).
+
 **Verhuizen naar een VPS**: het afvinkbare draaiboek staat in de app (Beheer > Systeem > *Draaiboek VPS-verhuizing*).
 
 **Op de nieuwe webserver**: kopieer `/opt/apps/aquatech` (of zet een back-up terug met `restore`) en draai `db-local.sh status`

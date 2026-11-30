@@ -177,7 +177,7 @@ provision_local_db() {
   {
     cat <<SQL
 DO \$\$ BEGIN
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'aquatech') THEN CREATE ROLE aquatech LOGIN CREATEROLE; END IF;
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'aquatech') THEN CREATE ROLE aquatech LOGIN; END IF;
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'aquatech_app') THEN CREATE ROLE aquatech_app NOLOGIN NOBYPASSRLS; END IF;
 END \$\$;
 ALTER ROLE aquatech PASSWORD '$app_password';

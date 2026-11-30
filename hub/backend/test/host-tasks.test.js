@@ -64,6 +64,9 @@ function install(setupBody) {
   fs.writeFileSync(path.join(repo, 'remove-staging.sh'), `#!/usr/bin/env bash
 echo "staging verwijderd" > "${path.join(root, 'staging-gedaan')}"
 `, { mode: 0o755 });
+  // Taak 021 haalt runtime-role.sh en compose.runtime-role.yml op de vaste commit op (het script zelf: runtime-role-script.test.js).
+  fs.writeFileSync(path.join(repo, 'runtime-role.sh'), `#!/usr/bin/env bash\ncp "$OVERRIDE_SOURCE" "${path.join(root, 'runtimerol-gedaan')}"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(repo, 'compose.runtime-role.yml'), 'services: {}\n');
   fs.writeFileSync(path.join(repo, 'grow-disk.sh'), `#!/usr/bin/env bash\necho "schijf vergroot" > "${path.join(root, 'schijf-gedaan')}"\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(repo, 'setup-app-update.sh'), `#!/usr/bin/env bash\necho "setup met \$SETUP_REF"\n${setupBody}\n`, { mode: 0o755 });
   // Een nep-cosign: de installatietaak haalt hem van een bestand en controleert de SHA-256 zoals bij het echte bestand.
@@ -130,6 +133,7 @@ test('hostscript: openstaand voert de taak uit, legt hem vast en doet daarna nie
   assert.ok(fs.existsSync(path.join(root, 'cosign-geinstalleerd')), 'taak 011 installeert cosign');
   assert.ok(fs.existsSync(path.join(root, 'staging-gedaan')), 'taak 016 draait remove-staging.sh van de vaste commit');
   assert.ok(fs.existsSync(path.join(root, 'schijf-gedaan')), 'taak 013 draait grow-disk.sh van de vaste commit');
+  assert.ok(fs.existsSync(path.join(root, 'runtimerol-gedaan')), 'taak 021 draait runtime-role.sh met compose.runtime-role.yml van de vaste commit');
   assert.ok(Date.parse(ledger.checkedAt) > 0);
   const again = run('openstaand-check', { TASKS_REF: REF });
   assert.strictEqual(again.status, 0);

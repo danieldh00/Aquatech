@@ -399,6 +399,7 @@ HOST_TASK_IDS=(
   018-update-wacht-op-migratie
   019-geheimen-en-handtekening-afschermen
   020-hersteltest-tweestaps
+  021-aparte-databaserol
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Functienaam van een taak (streepjes worden underscores).
@@ -551,6 +552,18 @@ hosttask_019_geheimen_en_handtekening_afschermen() {
 hosttask_020_hersteltest_tweestaps() {
   hosttask_002_hersteltest_back_up_inrichten || return 1
   hosttask_001_app_update_opnieuw_inrichten
+}
+# Taak 021 (aanvalsanalyse 1.50.4, AV-11): de draaiende app verbindt als aquatech_runtime (alleen lezen en schrijven) in plaats van als
+# eigenaar (deploy/apps01/runtime-role.sh + compose.runtime-role.yml op de vaste commit). Zet bij een mislukte start alles terug.
+hosttask_021_aparte_databaserol() {
+  local dir rc=0
+  dir="$(mktemp -d)"
+  fetch_task_file "$dir/runtime-role.sh" deploy/apps01/runtime-role.sh || { rm -rf "$dir"; return 1; }
+  curl -fsSL -m 60 "${TASKS_BASE:-https://raw.githubusercontent.com/danieldh00/Aquatech}/$TASKS_REF/deploy/apps01/compose.runtime-role.yml" -o "$dir/compose.runtime-role.yml" \
+    || { echo "FOUT: ophalen van compose.runtime-role.yml mislukt." >&2; rm -rf "$dir"; return 1; }
+  OVERRIDE_SOURCE="$dir/compose.runtime-role.yml" APP_DIR="$APP_DIR" bash "$dir/runtime-role.sh" || rc=$?
+  rm -rf "$dir"
+  return "$rc"
 }
 # Taak 002: de wekelijkse hersteltest van de back-up inrichten (restore-test.sh + timer + path-unit). Veilig herhaalbaar.
 hosttask_002_hersteltest_back_up_inrichten() {

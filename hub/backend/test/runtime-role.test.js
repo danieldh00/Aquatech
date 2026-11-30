@@ -28,7 +28,7 @@ function createRuntimeRole() {
   admin.exec(`DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aquatech_app') THEN CREATE ROLE aquatech_app NOLOGIN NOBYPASSRLS; END IF;
   END $$`);
-  admin.exec(`CREATE ROLE ${role} LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS PASSWORD '${password}'`);
+  admin.exec(`CREATE ROLE ${role} LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS NOINHERIT PASSWORD '${password}'`);
   admin.exec(`GRANT aquatech_app TO ${role}`);
   admin.exec(`GRANT CONNECT, CREATE ON DATABASE "${database}" TO ${role}`);
   const parsed = new URL(URL_);

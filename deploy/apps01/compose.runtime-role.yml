@@ -1,0 +1,19 @@
+# Aanvulling op compose.yml + compose.localdb.yml (aanvalsanalyse 1.50.4, AV-11): de draaiende app verbindt met de rol
+# aquatech_runtime, die alleen gegevens mag lezen en schrijven. De eigenaar (aquatech) migreert alleen bij de start.
+# Staat op de server in /opt/apps/aquatech/compose.runtime-role.yml en is actief via .env:
+#   COMPOSE_FILE=compose.yml:compose.localdb.yml:compose.runtime-role.yml
+# Inrichten en terugdraaien doet runtime-role.sh (servertaak 021); terugdraaien = dit bestand uit COMPOSE_FILE halen.
+services:
+  aquatech:
+    environment:
+      - DATABASE_MIGRATE_URL_FILE=/run/secrets/database-migrate-url
+    secrets:
+      - database-migrate-url
+
+secrets:
+  # De runtimerol (wachtwoord gemaakt door runtime-role.sh).
+  database-url:
+    file: ./secrets/database-url-runtime
+  # De eigenaar van het schema, alleen voor het migreren bij de start.
+  database-migrate-url:
+    file: ./secrets/database-url-local

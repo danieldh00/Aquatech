@@ -4,7 +4,7 @@
 # (doet `db-local.sh migrate` vanaf de Proxmox-host; terugdraaien = die regel weghalen, zie README.md).
 #
 # - Alleen de app bereikt de database, via het interne Docker-netwerk (host `postgres`); er is geen poort
-#   gepubliceerd. De rol `aquatech` is geen superuser (wel CREATEROLE, de app maakt `aquatech_app` zelf aan).
+#   gepubliceerd. De rol `aquatech` is geen superuser en sinds servertaak 021 ook geen CREATEROLE; de draaiende app verbindt als `aquatech_runtime` (compose.runtime-role.yml).
 # - De Supabase-URL blijft ongemoeid in secrets/database-url (terugvaloptie); de app krijgt via dit bestand
 #   in plaats daarvan secrets/database-url-local.
 # - Dagelijkse back-ups: pg-backup.sh via aquatech-pg-backup.timer.
