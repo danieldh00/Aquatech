@@ -322,6 +322,26 @@ test('visma: automatisch doorsturen alleen als het aan staat, vanaf de gekozen d
   }
 });
 
+test('visma: gelijktijdig handmatig doorsturen en een ronde zetten dezelfde factuur maar één keer in Visma (TE-14)', async () => {
+  const { app, server, as, visma } = await setup();
+  try {
+    const baas = await as('baas');
+    await baas.put('/app/api/visma/app', { clientId: 'aquatech-test', clientSecret: 'heel-geheim-secret', redirectUri: REDIRECT });
+    await connect(baas);
+    await baas.put('/app/api/visma/settings', { articles: { 'producten:21': ART.producten }, termsOfPaymentId: TERMS });
+    const invoice = await finalInvoice(baas, { name: 'Dubbel' }, [{ description: 'X', qty: 1, price: 1 }]);
+    await Promise.all([
+      baas.post(`/app/api/visma/invoices/${invoice.id}`, {}),
+      baas.post(`/app/api/visma/invoices/${invoice.id}`, {}),
+      baas.post('/app/api/visma/sync', {}),
+    ]);
+    assert.strictEqual(visma.invoices.length, 1);
+    assert.ok(app);
+  } finally {
+    server.close();
+  }
+});
+
 test('visma: rechten en scheiding tussen organisaties', async () => {
   const { server, as } = await setup();
   try {

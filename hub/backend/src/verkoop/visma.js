@@ -607,7 +607,7 @@ function createVisma({ db, settingsFor, debtors, invoices, fetchImpl = fetch, lo
    * @param {object} [origin] Wie of wat het startte (voor het logboek).
    * @returns {Promise<object>} De bijgewerkte factuur. Gooit een VismaError.
    */
-  async function pushInvoice(tenantId, invoiceId, origin = {}) {
+  async function pushInvoiceNow(tenantId, invoiceId, origin = {}) {
     const invoice = invoices.get(tenantId, invoiceId);
     if (!invoice) throw new VismaError('not_found', 'Factuur niet gevonden.', 404);
     if (invoice.status === 'concept') throw new VismaError('not_final', 'Maak de factuur eerst definitief.', 409);
@@ -637,6 +637,21 @@ function createVisma({ db, settingsFor, debtors, invoices, fetchImpl = fetch, lo
       throw error;
     }
     return invoices.get(tenantId, invoice.id);
+  }
+
+  /**
+   * Handmatig één factuur doorsturen, in dezelfde wachtrij per omgeving als sync: een gelijktijdige ronde of tweede klik kan dezelfde factuur zo niet twee keer in Visma zetten (TE-14).
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} invoiceId Id van de factuur.
+   * @param {object} [origin] Wie of wat het startte (voor het logboek).
+   * @returns {Promise<object>} De bijgewerkte factuur. Gooit een VismaError.
+   */
+  function pushInvoice(tenantId, invoiceId, origin = {}) {
+    const previous = running.get(tenantId) || Promise.resolve();
+    const next = previous.catch(() => {}).then(() => pushInvoiceNow(tenantId, invoiceId, origin));
+    running.set(tenantId, next);
+    next.finally(() => { if (running.get(tenantId) === next) running.delete(tenantId); }).catch(() => {});
+    return next;
   }
 
   /**
@@ -673,7 +688,7 @@ function createVisma({ db, settingsFor, debtors, invoices, fetchImpl = fetch, lo
     const out = { sent: 0, failed: 0, errors: [] };
     for (const id of ids) {
       try {
-        await pushInvoice(tenantId, id, origin);
+        await pushInvoiceNow(tenantId, id, origin);
         out.sent++;
       } catch (error) {
         if (!(error instanceof VismaError)) throw error;
