@@ -925,7 +925,14 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
 
   // Algemene bovengrens op schrijfacties via de API (CodeQL: missing rate limiting): per ingelogde gebruiker, anders per bezoeker.
   // Ruim genoeg voor de offline wachtrij; routes met een eigen, strengere limiet houden die. Openbare routes (/api/public) hebben hun eigen limieten.
-  const apiWriteLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: Number(env.API_WRITE_LIMIT) || 1200, keyFn: (req) => `api-schrijven:${identify(req)?.id || clientKey(req)}` });
+  /**
+   * Inloggen en de openbare klantlinks horen bij geen enkele sessie: een bestaande sessie van een andere organisatie
+   * zou anders de gegevens van de eigen organisatie afschermen (FU-33 uit de audit van 1.47.8).
+   * @param {object} req Het verzoek (binnen /api).
+   * @returns {boolean} True als de vroege poorten de sessie niet mogen opzoeken.
+   */
+  const sessionBlind = (req) => req.path === '/auth/login' || req.path.startsWith('/public/');
+  const apiWriteLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: Number(env.API_WRITE_LIMIT) || 1200, keyFn: (req) => `api-schrijven:${(!sessionBlind(req) && identify(req)?.id) || clientKey(req)}` });
   app.use('/api', (req, res, next) => {
     if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS' || req.path.startsWith('/public/')) return next();
     apiWriteLimiter(req, res, next);
@@ -937,7 +944,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   // hij niet onder diens naam uitgevoerd.
   app.use('/api', (req, res, next) => {
     const owner = req.headers['x-aquatech-owner'];
-    if (owner === undefined || req.method === 'GET' || req.method === 'HEAD') return next();
+    if (owner === undefined || req.method === 'GET' || req.method === 'HEAD' || sessionBlind(req)) return next();
     const user = identify(req);
     if (user && String(owner) === `${user.id}@${req.tenantId}`) return next();
     res.status(409).json({ error: 'owner_mismatch', message: 'Deze wijziging is gemaakt door een andere gebruiker of in een andere omgeving.' });
@@ -952,12 +959,12 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
     // Express routeert zonder hoofdlettergevoeligheid en met of zonder slash aan het eind: beide tellen hier mee.
     const routePath = `/api${req.path}`.toLowerCase().replace(/\/+$/, '');
     if (!everBlocked.some((pattern) => ModuleTools.matchesRoute(pattern, routePath, req.method))) return next();
-    if (!identify(req)) return next();
+    if (sessionBlind(req) || !identify(req)) return next();
     if (!ModuleTools.blockedRoutes(moduleFlagsOf(req.tenantId)).some((pattern) => ModuleTools.matchesRoute(pattern, routePath, req.method))) return next();
     res.status(409).json({ error: 'module_off', message: 'Dit onderdeel staat uit. Zet het eerst aan in Beheer > Modules aan/uit.' });
   });
   app.use('/api', (req, res, next) => {
-    if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
+    if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS' || sessionBlind(req)) return next();
     const user = identify(req);
     if (!user) return next();
     // Express routeert zonder hoofdlettergevoeligheid: ook /api/Sprinkler-Library moet vergrendeld zijn.
@@ -971,7 +978,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   // Idempotency-Key wordt niet nog eens uitgevoerd (zie idempotency.js).
   const idempotency = createIdempotency();
   app.use('/api', idempotency.middleware((req) => {
-    const user = identify(req);
+    const user = sessionBlind(req) ? null : identify(req);
     return user ? `${user.id}@${req.tenantId}` : null;
   }));
 
