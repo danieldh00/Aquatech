@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.52.6
+
+- FU-18: mutatie en inkoopprijs met `Idempotency-Key` en uitgezette knop; het bewerkformulier wordt alleen herladen als er geen niet-opgeslagen invoer is (verkoop- en inkoopprijs blijven actueel).
+- FU-22: `item_aliases` en `item_documents` als onderliggende rijen van een artikel bij Terugzetten uit back-up; een test legt de lijst naast wat `stock.removeRow` wist.
+- FU-23: `purgeStaleDrawings` slaat tekeningen over die na indienen zijn gewijzigd of waarvan de aanvrager een niet-concept offerte heeft.
+
 ## 1.52.5
 
 - `POST /api/workorders/:id/send` neemt de knoptekst en het standaardonderwerp (alleen als er geen onderwerp wordt meegestuurd) uit `DocText` (`appointment.subject`, `appointment.button`) in de documenttaal van de gekoppelde klant (audit 1.47.8, FU-29). De voorinvulling in het verstuurvenster (`werkorders/appointment.js`), de openbare afspraakpagina en het klantportaal blijven nog Nederlands.

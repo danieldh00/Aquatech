@@ -13,6 +13,16 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.52.6',
+      date: '2026-11-30',
+      title: 'Artikelscherm, terugzetten van artikelen en openbare tekeningen',
+      items: [
+        { text: 'Een voorraadmutatie of inkoopprijs op het artikelscherm kan niet meer dubbel geboekt worden door twee keer te klikken, en wat je in het bewerkformulier typt blijft staan als je daarna een mutatie boekt. [voorraad]' },
+        { text: 'Een artikel dat uit een back-up wordt teruggezet krijgt zijn oude nummers en PDF\'s weer terug. [voorraad]' },
+        { text: 'Een openbaar ingediende tekening waar al mee gewerkt is (bewerkt, of er is een offerte verstuurd) wordt niet meer na 60 dagen opgeruimd. [beheer]' },
+      ],
+    },
+    {
       version: '1.52.5',
       date: '2026-11-30',
       title: 'Afspraakmail in de documenttaal van de klant',
