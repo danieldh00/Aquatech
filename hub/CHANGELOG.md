@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.50.9
+
+- Aanvalsanalyse 1.50.4, AV-01: middleware in `server.js` na de wachtwoordpoort. Een eigen account met rol `beheerder` of `platform_admin` zonder `totp_enabled_at` krijgt op de API 403 `totp_setup_required` (behalve `me`, `health`, `config`, `auth/*`, `account/password|profile|totp*`); pagina's sturen relatief door naar `profiel/?tweestaps=verplicht`. Ook een AI-koppeling (`userForGrant`) van zo'n account werkt niet. `totp_enabled_at` staat in de sessiekolommen (`USER_COLUMNS`), dus geen extra query.
+- Noodschakelaar `ADMIN_TOTP_REQUIRED=0` (omgeving). De testhulp zet hem standaard uit; `test/admin-totp-required.test.js` test de regel. De wegwerp-app van de hersteltest gebruikt de schakelaar (servertaak `020-hersteltest-tweestaps` installeert de bijgewerkte scripts).
+- Test `klant-routes.test.js`: een klant komt via geen enkele route met een id bij een offerte, werkorder of plan van een ander (IDOR).
+
+## 1.50.8
+
+- Audit 1.47.8 TE-08: de laatste foutafhandelaar geeft 4xx-fouten met `expose` (body-parser, router) als `bad_request` terug zonder foutteller.
+- Audit 1.47.8 TE-15 (vervolg): een terugbetaling die Mollie direct als `failed` of `canceled` teruggeeft wordt niet vastgelegd en zet `refundNeeded`.
+
 ## 1.50.7
 
 Aanvalsanalyse 1.50.4, AV-04 en AV-10 (deel AV-03): `HOST_COMMAND` (platform/host-tasks.js) start voortaan `/usr/local/sbin/aquatech-servertaken` (nieuw: `deploy/apps01/pve/aquatech-servertaken.sh`) en installeert die eenmalig als hij ontbreekt. De starter haalt `servertaken.sh` op de nieuwste master-commit op, voert het alleen via ssh op apps01 uit (`sudo -n env SERVERTAKEN_REMOTE=1 … bash -s`) en nooit lokaal; een kwaadaardige commit op master geeft zo geen root meer op de hypervisor. Servertaak `019-geheimen-en-handtekening-afschermen`: `.env` (tunneltoken) 0600 root en `IMAGE_SIGNATURE=required` (vereist cosign, taak 011). Tests in `test/host-tasks.test.js`.

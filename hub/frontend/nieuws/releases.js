@@ -13,6 +13,23 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.50.9',
+      date: '2026-11-30',
+      title: 'Tweestapsverificatie verplicht voor beheerders',
+      items: [
+        { text: 'Beheerders en hoofdbeheerders moeten voortaan tweestapsverificatie gebruiken. Wie dat nog niet heeft, komt na het inloggen op Mijn profiel en kan pas verder als het aan staat. Andere rollen merken er niets van.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.50.8',
+      date: '2026-11-30',
+      title: 'Fouten van de bezoeker tellen niet meer als serverfout',
+      items: [
+        { text: 'Een verzoek met een onleesbaar adres, onbekende compressie of afgebroken upload geeft een nette melding in plaats van een foutcode, en telt niet meer mee in de bewaking van serverfouten.' },
+        { text: 'Een terugbetaling die Mollie meteen als mislukt teruggeeft blijft als "terugbetalen nodig" staan.' },
+      ],
+    },
+    {
       version: '1.50.7',
       date: '2026-11-30',
       title: 'Servertaken draaien niet meer op de Proxmox-host',
