@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.51.4
+
+- Aanvalsanalyse 1.50.4, AV-11 deel 2: servertaak `021-aparte-databaserol` (`deploy/apps01/runtime-role.sh` + `compose.runtime-role.yml`). Maakt `aquatech_runtime` (LOGIN, NOSUPERUSER, NOCREATEROLE, NOBYPASSRLS, lid van `aquatech_app`, CONNECT en CREATE op de database) met een nieuw wachtwoord in `secrets/database-url-runtime`, zet `compose.runtime-role.yml` in `COMPOSE_FILE` (de eigenaar alleen als `DATABASE_MIGRATE_URL_FILE`), start de app opnieuw en controleert dat hij healthy is en als `aquatech_runtime` verbindt; anders terug. Pas daarna verliest `aquatech` `CREATEROLE` (ook in `local-db.sh` bij het inrichten).
+- Test: `test/runtime-role-script.test.js` (nagebootste docker).
+
 ## 1.51.3
 
 - Aanvalsanalyse 1.50.4, AV-11: met `DATABASE_MIGRATE_URL(_FILE)` migreert de app bij de start als eigenaar van het schema op een eigen verbinding, die daarna sluit. Daarna draait alles met de rol uit `DATABASE_URL`. Die rol krijgt alleen SELECT/INSERT/UPDATE/DELETE en een policy `aquatech_runtime` (alles doorlaten voor systeemwerk); beperkte verzoeken blijven `SET ROLE aquatech_app` doen. Een SQL-injectie kan zo geen tabellen, policies of rollen meer wijzigen en `RESET ROLE` geeft nooit meer eigenaarsrechten (`openPgAsRuntime`, `grantRuntime` in pgdb.js).

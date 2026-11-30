@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.51.4',
+      date: '2026-11-30',
+      title: 'Servertaak voor de aparte databaserol',
+      items: [
+        { text: 'Nieuwe servertaak *Aparte databaserol voor de draaiende app*: de app verbindt daarna met een databaserol die alleen gegevens mag lezen en schrijven. Voer de openstaande servertaken uit om hem te activeren.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.51.3',
       date: '2026-11-30',
       title: 'Aparte databaserol voor de draaiende app',
