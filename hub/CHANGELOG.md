@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.53.2
+
+Tweede stap van de stapsgewijze typecontrole: alle `*-routes.js`-bestanden en nog 16 andere bestanden doen nu mee met `// @ts-check` (de lijst `tools/typecheck-baseline.json` is korter: 100 bestanden over).
+- `src/express-types.d.ts` (alleen typen) vult het Express-verzoek aan met wat `server.js` erop zet (`req.tenantId`, `req.user`, …), zodat de routebestanden die kennen.
+- JSDoc-typen van middleware (`createRateLimiter` e.a.) en enkele resultaatvormen rechtgezet; geen gedragswijziging.
+
 ## 1.53.1
 
 Ongeveer 45 nieuwspunten in `frontend/nieuws/releases.js` hadden de doelgroeptag achter de tekst (`... [voorraad]`) in plaats van als `for:`, waardoor de tag in de tekst stond en iedereen het punt zag. Eenmalig rechtgezet. De releaseguard (`audienceOnlyChange`) accepteert alleen die ene omzetting; `checkFragments` weigert voortaan een fragment met een tag achter de tekst.

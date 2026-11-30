@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.53.2',
+      date: '2026-11-30',
+      title: 'Typecontrole voor de API-routes',
+      items: [],
+    },
+    {
       version: '1.53.1',
       date: '2026-11-30',
       title: 'Doelgroeptags in het nieuws rechtgezet',
