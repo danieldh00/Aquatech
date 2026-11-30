@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.50.4',
+      date: '2026-11-30',
+      title: 'Auditlog bij artikelwijzigingen en kortere voorraadreservering',
+      items: [
+        { text: 'Wijzigingen aan een artikel (prijs, code, naam, btw, archief) staan nu in het auditlog.' },
+        { text: 'Een onbetaalde online bestelling houdt de voorraad nog maar beperkt vast als de betaalpagina steeds opnieuw wordt geopend.' },
+      ],
+    },
+    {
       version: '1.50.3',
       date: '2026-11-30',
       title: 'Kleine beveiligings- en privacyverbeteringen',

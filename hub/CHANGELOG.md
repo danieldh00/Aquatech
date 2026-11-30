@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.50.4
+
+- BV-05: `PUT /api/stock/items/:id` schrijft audit `voorraad_artikel_gewijzigd` met oud en nieuw per gewijzigd veld.
+- BV-08: `purgeStaleDrawings` wist ook de concept-offerte van het gastaccount van een niet-behandelde openbare tekening.
+- BV-16: `holdForPayment` verlengt de voorraadreservering hoogstens twee keer (`data.holdRenewals`); daarna geen nieuwe reservering meer voor een vrijgegeven bestelling.
+
 ## 1.50.3
 
 - BV-04: `anonymizeIn` wist `web_order_slips` van de bestellingen van de persoon.
