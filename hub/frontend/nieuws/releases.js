@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.54.4',
+      date: '2026-12-01',
+      title: 'Uitgaande mail gaat niet meer verloren bij een tijdelijke storing',
+      items: [
+        { text: 'Bestelbevestigingen, verzendmails, betalingsherinneringen en seizoensherinneringen worden bij een tijdelijke mailstoring bewaard en automatisch opnieuw geprobeerd. Lukt het uiteindelijk niet, dan krijgt de beheerder een melding in Bewaking.' },
+      ],
+    },
+    {
       version: '1.54.3',
       date: '2026-12-01',
       title: 'Codescan-melding in de lastmeting opgelost',
