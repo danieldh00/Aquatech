@@ -1551,7 +1551,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
     if (workOrderId) { sql += ' AND m.work_order_id = ?'; args.push(String(workOrderId)); }
     const rowLimit = Math.max(1, Math.min(EXPORT_LIMIT, Number(limit) || EXPORT_LIMIT));
     if (countOnly) return { sql, args };
-    const skip = Math.max(0, Math.floor(Number(offset)) || 0);
+    const skip = Math.min(1e9, Math.max(0, Math.floor(Number(offset)) || 0));
     return { sql: `${sql} ORDER BY m.created_at DESC, m.id LIMIT ${rowLimit} OFFSET ${skip}`, args };
   }
 

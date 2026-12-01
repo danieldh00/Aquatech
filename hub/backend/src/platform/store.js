@@ -1429,7 +1429,7 @@ function createStore(db) {
     if (role) { filters.push('u.role = ?'); filterArgs.push(String(role)); }
     const where = filters.length ? ` AND ${filters.join(' AND ')}` : '';
     if (countOnly) return { args: [tenantId, ...filterArgs], sql: `SELECT COUNT(*) AS n FROM users u WHERE u.tenant_id = ? ${includeGuests ? '' : "AND u.kind <> 'gast'"}${where}` };
-    const page = Number(limit) > 0 ? ` LIMIT ${Math.min(500, Math.floor(Number(limit)))} OFFSET ${Math.max(0, Math.floor(Number(offset)) || 0)}` : '';
+    const page = Number(limit) > 0 ? ` LIMIT ${Math.min(500, Math.floor(Number(limit)))} OFFSET ${Math.min(1e9, Math.max(0, Math.floor(Number(offset)) || 0))}` : '';
     return { args: [currentTimestamp(), tenantId, ...filterArgs], sql: `
       SELECT ${PUBLIC_USER_COLUMNS},
         (SELECT COUNT(*) FROM plans p WHERE p.owner_id = u.id AND p.deleted_at IS NULL) AS plan_count,
