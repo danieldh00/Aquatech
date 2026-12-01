@@ -25,6 +25,9 @@ const MAX_PAYLOAD = 4 * 1024 * 1024;
 const CLAIM_MINUTES = 15;
 /** Hoeveel berichten per ronde. */
 const BATCH = 50;
+/** Is het dagmaximum bereikt, dan wacht het bericht zoveel uur zonder dat een poging meetelt, hoogstens zoveel dagen na het aanmaken. */
+const LIMIT_WAIT_HOURS = 6;
+const LIMIT_MAX_DAYS = 3;
 /** Foutcodes van een tijdelijke storing (verbinding, time-out, Graph overbelast of onwel). */
 const TRANSIENT_CODES = ['ETIMEDOUT', 'ECONNECTION', 'ESOCKET', 'EDNS', 'ECONNRESET', 'EGRAPH_THROTTLED', 'EGRAPH_ERROR'];
 
@@ -133,7 +136,7 @@ function createMailOutbox({ db, vault, mailerFor, settingsFor, monitor = null, n
 
   /**
    * Doet een nieuwe poging voor één regel.
-   * @param {{ id: string, tenant_id: string, attempts: number, payload: string }} row De regel.
+   * @param {{ id: string, tenant_id: string, attempts: number, payload: string, created_at: string }} row De regel.
    * @returns {Promise<'verstuurd'|'wacht'|'mislukt'>} De nieuwe stand.
    */
   async function attempt(row) {
@@ -141,6 +144,7 @@ function createMailOutbox({ db, vault, mailerFor, settingsFor, monitor = null, n
     let failure = '';
     let transient = false;
     let sent = false;
+    let limitReached = false;
     // Alleen een fout van het versturen zelf telt als mislukte poging; een databasefout bij het vastleggen daarna niet.
     try {
       const message = deserialize(vault.open(row.payload, contextOf(row.tenant_id, row.id)));
@@ -149,10 +153,16 @@ function createMailOutbox({ db, vault, mailerFor, settingsFor, monitor = null, n
     } catch (error) {
       failure = mailFailure(error).slice(0, 300);
       transient = isTransient(error);
+      limitReached = Boolean(error && error.code === 'daily_limit');
     }
     if (sent) {
       db.prepare("UPDATE mail_outbox SET status = 'verstuurd', payload = '', last_error = '', attempts = ?, finished_at = ? WHERE tenant_id = ? AND id = ?").run(Number(row.attempts) + 1, moment.toISOString(), row.tenant_id, row.id);
       return 'verstuurd';
+    }
+    if (limitReached && moment.getTime() - new Date(row.created_at).getTime() < LIMIT_MAX_DAYS * 86400000) {
+      db.prepare('UPDATE mail_outbox SET next_attempt_at = ?, last_error = ? WHERE tenant_id = ? AND id = ?')
+        .run(new Date(moment.getTime() + LIMIT_WAIT_HOURS * 3600000).toISOString(), failure, row.tenant_id, row.id);
+      return 'wacht';
     }
     const attempts = Number(row.attempts) + 1;
     if (transient && attempts <= RETRY_MINUTES.length - 1) {
@@ -172,7 +182,7 @@ function createMailOutbox({ db, vault, mailerFor, settingsFor, monitor = null, n
   function runDue() {
     return asSystem(async () => {
       const moment = now();
-      const due = db.prepare("SELECT id, tenant_id, attempts, payload FROM mail_outbox WHERE status = 'wacht' AND next_attempt_at <= ? ORDER BY next_attempt_at LIMIT ?")
+      const due = db.prepare("SELECT id, tenant_id, attempts, payload, created_at FROM mail_outbox WHERE status = 'wacht' AND next_attempt_at <= ? ORDER BY next_attempt_at LIMIT ?")
         .all(moment.toISOString(), BATCH);
       const out = { sent: 0, waiting: 0, failed: 0 };
       for (const row of due) {

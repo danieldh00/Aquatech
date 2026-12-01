@@ -144,3 +144,21 @@ test('twee rondes tegelijk versturen een bericht maar één keer', async () => {
   assert.strictEqual(mailer.sent.length, 1);
   assert.strictEqual(results[0].sent + results[1].sent, 1);
 });
+
+test('een vol dagmaximum is geen mislukte poging: het bericht wacht en gaat later alsnog', async () => {
+  const { wrapped, mailer, db, clock, outbox } = setup();
+  mailer.failWith = timeout();
+  await wrapped.send(message, { retry: true });
+  mailer.failWith = Object.assign(new Error('Het dagmaximum is bereikt'), { code: 'daily_limit' });
+  clock.advance(6 * MINUTE);
+  assert.deepStrictEqual(await outbox.runDue(), { sent: 0, waiting: 1, failed: 0 });
+  assert.deepStrictEqual([db.prepare('SELECT status, attempts FROM mail_outbox').get().status, Number(db.prepare('SELECT attempts FROM mail_outbox').get().attempts)], ['wacht', 0]);
+  mailer.failWith = null;
+  clock.advance(7 * 3600000);
+  assert.deepStrictEqual(await outbox.runDue(), { sent: 1, waiting: 0, failed: 0 });
+  mailer.failWith = timeout();
+  await wrapped.send(message, { retry: true });
+  mailer.failWith = Object.assign(new Error('Het dagmaximum is bereikt'), { code: 'daily_limit' });
+  clock.advance(4 * 86400000);
+  assert.deepStrictEqual(await outbox.runDue(), { sent: 0, waiting: 0, failed: 1 }, 'na drie dagen geven we het op');
+});
