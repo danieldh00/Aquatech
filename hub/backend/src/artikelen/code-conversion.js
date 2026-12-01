@@ -110,6 +110,12 @@ function createCodeConversion(db, { resync = () => {} } = {}) {
    * @returns {object} De voorbereide query.
    */
   const prepare = (sql) => db.prepare(sql);
+  const MAIN_GROUPS_SQL = 'SELECT id, code, name FROM main_groups WHERE tenant_id = ? AND archived = 0 ORDER BY sort, code';
+  const SUB_GROUPS_SQL = 'SELECT id, code, name, main_group_id FROM sub_groups WHERE tenant_id = ? AND archived = 0 ORDER BY sort, code';
+  const CODES_SQL = 'SELECT id::text AS id, code FROM stock_items WHERE tenant_id = ?';
+  const ALIASES_SQL = 'SELECT alias FROM item_aliases WHERE tenant_id = ?';
+  const OPEN_ROWS_SQL = 'SELECT id::text AS id, code, name, is_group, group_id::text AS group_id, sub_values FROM stock_items WHERE tenant_id = ? AND sub_group_id IS NULL AND archived = 0 ORDER BY code';
+  const CONVERTED_SQL = 'SELECT COUNT(*) AS total FROM stock_items WHERE tenant_id = ? AND sub_group_id IS NOT NULL';
 
   /**
    * Haalt de actieve merken en soorten op.
@@ -118,8 +124,8 @@ function createCodeConversion(db, { resync = () => {} } = {}) {
    */
   function groupsOf(tenantId) {
     return {
-      mainGroups: prepare('SELECT id, code, name FROM main_groups WHERE tenant_id = ? AND archived = 0 ORDER BY sort, code').all(tenantId),
-      subGroups: prepare('SELECT id, code, name, main_group_id FROM sub_groups WHERE tenant_id = ? AND archived = 0 ORDER BY sort, code').all(tenantId),
+      mainGroups: prepare(MAIN_GROUPS_SQL).all(tenantId),
+      subGroups: prepare(SUB_GROUPS_SQL).all(tenantId),
     };
   }
 
@@ -129,9 +135,17 @@ function createCodeConversion(db, { resync = () => {} } = {}) {
    * @returns {{ codes: Map<string, string>, aliases: Set<string> }} Code naar artikel-id, en de oude nummers.
    */
   function takenOf(tenantId) {
-    const codes = new Map(prepare('SELECT id::text AS id, code FROM stock_items WHERE tenant_id = ?').all(tenantId).map((row) => [row.code.toLowerCase(), row.id]));
-    const aliases = new Set(prepare('SELECT alias FROM item_aliases WHERE tenant_id = ?').all(tenantId).map((row) => row.alias.toLowerCase()));
-    return { codes, aliases };
+    return takenFrom(prepare(CODES_SQL).all(tenantId), prepare(ALIASES_SQL).all(tenantId));
+  }
+
+  /**
+   * Zet de gelezen codes en oude nummers om naar opzoeklijsten.
+   * @param {{ id: string, code: string }[]} codeRows De artikelen.
+   * @param {{ alias: string }[]} aliasRows De oude nummers.
+   * @returns {{ codes: Map<string, string>, aliases: Set<string> }} Code naar artikel-id, en de oude nummers.
+   */
+  function takenFrom(codeRows, aliasRows) {
+    return { codes: new Map(codeRows.map((row) => [row.code.toLowerCase(), row.id])), aliases: new Set(aliasRows.map((row) => row.alias.toLowerCase())) };
   }
 
   /**
@@ -176,8 +190,29 @@ function createCodeConversion(db, { resync = () => {} } = {}) {
   function proposals(tenantId) {
     const { mainGroups, subGroups } = groupsOf(tenantId);
     const taken = takenOf(tenantId);
-    const rows = prepare('SELECT id::text AS id, code, name, is_group, group_id::text AS group_id, sub_values FROM stock_items WHERE tenant_id = ? AND sub_group_id IS NULL AND archived = 0 ORDER BY code').all(tenantId);
-    const converted = Number(prepare('SELECT COUNT(*) AS total FROM stock_items WHERE tenant_id = ? AND sub_group_id IS NOT NULL').get(tenantId).total);
+    const rows = prepare(OPEN_ROWS_SQL).all(tenantId);
+    const converted = Number(prepare(CONVERTED_SQL).get(tenantId).total);
+    return proposalsFrom({ mainGroups, subGroups, taken, rows, converted });
+  }
+
+  /**
+   * Zelfde voorstellen als proposals, maar de queries lopen gelijktijdig via de pool (db.async).
+   * @param {string} tenantId Id van de omgeving.
+   * @returns {Promise<{ items: object[], converted: number, groups: object }>} Zie proposals.
+   */
+  async function proposalsAsync(tenantId) {
+    const [mainGroups, subGroups, codeRows, aliasRows, rows, convertedRow] = await Promise.all([
+      db.async.all(MAIN_GROUPS_SQL, tenantId), db.async.all(SUB_GROUPS_SQL, tenantId), db.async.all(CODES_SQL, tenantId),
+      db.async.all(ALIASES_SQL, tenantId), db.async.all(OPEN_ROWS_SQL, tenantId), db.async.get(CONVERTED_SQL, tenantId)]);
+    return proposalsFrom({ mainGroups, subGroups, taken: takenFrom(codeRows, aliasRows), rows, converted: Number(convertedRow.total) });
+  }
+
+  /**
+   * Bouwt de voorstellen uit de gelezen gegevens.
+   * @param {{ mainGroups: object[], subGroups: object[], taken: { codes: Map<string, string>, aliases: Set<string> }, rows: object[], converted: number }} data De gelezen gegevens.
+   * @returns {{ items: object[], converted: number, groups: object }} Zie proposals.
+   */
+  function proposalsFrom({ mainGroups, subGroups, taken, rows, converted }) {
     const batch = new Map();
     const items = rows.map((row) => {
       const isGroup = Boolean(Number(row.is_group));
@@ -264,7 +299,7 @@ function createCodeConversion(db, { resync = () => {} } = {}) {
     return { converted: results.filter((result) => result.ok).length, results };
   }
 
-  return { proposals, apply };
+  return { proposals, proposalsAsync, apply };
 }
 
 /**
@@ -282,9 +317,9 @@ function registerCodeConversionRoutes(app, { codeConversion, requireRight, audit
    */
   const tenantOf = (req) => req.tenantId || req.user.tenant_id;
 
-  app.get('/api/stock/code-conversion', requireStock, (req, res) => {
+  app.get('/api/stock/code-conversion', requireStock, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    res.json(codeConversion.proposals(tenantOf(req)));
+    res.json(await codeConversion.proposalsAsync(tenantOf(req)));
   });
 
   app.post('/api/stock/code-conversion/apply', express.json({ limit: '512kb' }), requireStock, (req, res) => {

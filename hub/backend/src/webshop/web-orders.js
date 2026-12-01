@@ -749,8 +749,42 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
    * @param {{ status?: string, query?: string, limit?: number, offset?: number, withLines?: boolean, archive?: string, source?: string }} [options] Filter op status en zoekterm (nummer, naam of e-mail), paginering en of de regels meekomen (export).
    * @returns {{ total: number, items: object[], counts: Object<string, number>, wordpress?: number }} Aantal, bestellingen en aantal per status.
    */
-  function list(tenantId, { status = '', query = '', limit = 50, offset = 0, withLines = false, archive = 'verberg', source = 'systeem' } = {}) {
+  function list(tenantId, options = {}) {
+    const { status = '', query = '', limit = 50, offset = 0, withLines = false, archive = 'verberg', source = 'systeem' } = options;
     if (!withLines && (source === 'alle' || source === 'wordpress')) return listWithWordPress(tenantId, { status, query, limit, offset, archive, source });
+    const plan = listQuery(tenantId, { status, query, limit, offset, withLines, archive });
+    const total = Number(prepare(plan.totalSql).get(...plan.args).n);
+    const rows = prepare(plan.rowsSql).all(...plan.args, plan.size, plan.start);
+    const counts = plan.emptyCounts;
+    for (const row of prepare(plan.countsSql).all(tenantId)) counts[row.status] = Number(row.n);
+    return { total, items: rows.map((row) => (withLines ? shapeFull(row) : shape(row))), counts, wordpress: wordpressCount(tenantId) };
+  }
+
+  /**
+   * Zelfde lijst als list, maar de queries lopen via de pool (db.async). De lijst met WordPress-bestellingen blijft synchroon.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {object} [options] Zie list.
+   * @returns {Promise<{ total: number, items: object[], counts: Object<string, number>, wordpress?: number }>} Zie list.
+   */
+  async function listAsync(tenantId, options = {}) {
+    const { status = '', query = '', limit = 50, offset = 0, withLines = false, archive = 'verberg', source = 'systeem' } = options;
+    if (!withLines && (source === 'alle' || source === 'wordpress')) return list(tenantId, options);
+    const plan = listQuery(tenantId, { status, query, limit, offset, withLines, archive });
+    const [totalRow, rows, countRows, wordpress] = await Promise.all([
+      db.async.get(plan.totalSql, ...plan.args), db.async.all(plan.rowsSql, ...plan.args, plan.size, plan.start),
+      db.async.all(plan.countsSql, tenantId), db.async.get('SELECT COUNT(*) AS n FROM wp_orders WHERE tenant_id = ?', tenantId)]);
+    const counts = plan.emptyCounts;
+    for (const row of countRows) counts[row.status] = Number(row.n);
+    return { total: Number(totalRow.n), items: rows.map((row) => (withLines ? shapeFull(row) : shape(row))), counts, wordpress: Number(wordpress.n) };
+  }
+
+  /**
+   * De SQL en parameters van de bestellijst (gedeeld door list en listAsync).
+   * @param {string} tenantId Id van de omgeving.
+   * @param {{ status: string, query: string, limit: *, offset: *, withLines: boolean, archive: string }} options De filters.
+   * @returns {{ totalSql: string, rowsSql: string, countsSql: string, args: any[], size: number, start: number, emptyCounts: Object<string, number> }} De queries.
+   */
+  function listQuery(tenantId, { status, query, limit, offset, withLines, archive }) {
     const where = ['tenant_id = ?'];
     const args = [tenantId];
     const archiveSql = archiveClause('archived_at', archive).replace(/^ AND /, '');
@@ -759,15 +793,17 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
     const words = String(query || '').replace(/[%_\\]/g, ' ').trim().toLowerCase().slice(0, 80);
     if (words) { where.push('(lower(number) LIKE ? OR lower(customer_name) LIKE ? OR lower(email) LIKE ?)'); args.push(`%${words}%`, `%${words}%`, `%${words}%`); }
     const cap = withLines ? EXPORT_LIMIT : PAGE_LIMIT;
-    const size = Math.min(cap, Math.max(1, Math.floor(Number(limit)) || 50));
-    const start = Math.max(0, Math.floor(Number(offset)) || 0);
     const clause = where.join(' AND ');
-    const total = Number(prepare(`SELECT COUNT(*) AS n FROM web_orders WHERE ${clause}`).get(...args).n);
     const payStatus = "((data)::jsonb -> 'pay' ->> 'status')";
-    const rows = prepare(`SELECT ${COLUMNS}${withLines ? ', data' : `, ${payStatus} AS pay_status`} FROM web_orders WHERE ${clause} ORDER BY created_at DESC, number DESC LIMIT ? OFFSET ?`).all(...args, size, start);
-    const counts = Object.fromEntries(Object.keys(STATUSES).map((key) => [key, 0]));
-    for (const row of prepare(`SELECT status, COUNT(*) AS n FROM web_orders WHERE tenant_id = ?${archiveClause('archived_at', archive)} GROUP BY status`).all(tenantId)) counts[row.status] = Number(row.n);
-    return { total, items: rows.map((row) => (withLines ? shapeFull(row) : shape(row))), counts, wordpress: wordpressCount(tenantId) };
+    return {
+      totalSql: `SELECT COUNT(*) AS n FROM web_orders WHERE ${clause}`,
+      rowsSql: `SELECT ${COLUMNS}${withLines ? ', data' : `, ${payStatus} AS pay_status`} FROM web_orders WHERE ${clause} ORDER BY created_at DESC, number DESC LIMIT ? OFFSET ?`,
+      countsSql: `SELECT status, COUNT(*) AS n FROM web_orders WHERE tenant_id = ?${archiveClause('archived_at', archive)} GROUP BY status`,
+      args,
+      size: Math.min(cap, Math.max(1, Math.floor(Number(limit)) || 50)),
+      start: Math.max(0, Math.floor(Number(offset)) || 0),
+      emptyCounts: Object.fromEntries(Object.keys(STATUSES).map((key) => [key, 0])),
+    };
   }
 
   /**
@@ -1553,7 +1589,7 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
     return { released };
   }
 
-  return { deliveryRulesOf, priceCart, shippingQuote, orderTotals, place, createFromQuote, countSince, countGuestSince, countOpenUnpaidGuest, unpaidAmong, guestAccessOf, attachToUser, get, getForUser, listForUser, list, getWordPress, setStatus, setTracking, updateData, changePay, holdForPayment, releaseUnpaidHolds, paidWithOpenHooks, withPendingRefunds, lateRefundsNeeded, unpaidOnline, reminderAllowed, releaseExpired, listToPick, listUnprocessed, getMany, pickable, markPackingSlipsPrinted, setDropshippingSlip, onShipped, onCancelled, onTracking, withFulfilment, getDetailed, ship, recordShipmentLabel, setAllowPartial, listBackorders, markBackorderReady, onPartialShipped };
+  return { deliveryRulesOf, priceCart, shippingQuote, orderTotals, place, createFromQuote, countSince, countGuestSince, countOpenUnpaidGuest, unpaidAmong, guestAccessOf, attachToUser, get, getForUser, listForUser, list, listAsync, getWordPress, setStatus, setTracking, updateData, changePay, holdForPayment, releaseUnpaidHolds, paidWithOpenHooks, withPendingRefunds, lateRefundsNeeded, unpaidOnline, reminderAllowed, releaseExpired, listToPick, listUnprocessed, getMany, pickable, markPackingSlipsPrinted, setDropshippingSlip, onShipped, onCancelled, onTracking, withFulfilment, getDetailed, ship, recordShipmentLabel, setAllowPartial, listBackorders, markBackorderReady, onPartialShipped };
 }
 
 /**
@@ -1571,8 +1607,8 @@ function registerWebOrderRoutes(app, { orders, requireJson, audit, invoices = nu
    */
   const wrap = (handler) => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
 
-  app.get('/api/admin/web-orders', (req, res) => {
-    const out = orders.list(req.tenantId, {
+  app.get('/api/admin/web-orders', async (req, res) => {
+    const out = await orders.listAsync(req.tenantId, {
       status: String(req.query.status || ''), query: String(req.query.q || ''), limit: req.query.limit, offset: req.query.offset, withLines: req.query.lines === '1', archive: archiveModeOf(req.query.archief),
       source: SOURCES.includes(req.query.bron) ? req.query.bron : 'systeem',
     });

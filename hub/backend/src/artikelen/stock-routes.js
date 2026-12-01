@@ -52,11 +52,10 @@ function registerStockRoutes(app, ctx) {
    */
   const noStore = (res) => res.setHeader('Cache-Control', 'no-store');
 
-  app.get('/api/stock', requireStock, (req, res) => {
+  app.get('/api/stock', requireStock, async (req, res) => {
     noStore(res);
-    const items = stock.list(tenantOf(req), { archived: req.query.archived === '1' });
     // Oude nummers (zoeknamen) per artikel, zodat de lijst er ook op kan zoeken.
-    const aliases = ctx.codeGroups ? ctx.codeGroups.aliasesByItem(tenantOf(req)) : new Map();
+    const [items, aliases] = await Promise.all([stock.listAsync(tenantOf(req), { archived: req.query.archived === '1' }), ctx.codeGroups ? ctx.codeGroups.aliasesByItemAsync(tenantOf(req)) : new Map()]);
     res.json({ items: items.map((item) => (aliases.has(item.id) ? { ...item, aliases: aliases.get(item.id) } : item)), kinds: KINDS, groups: GROUPS });
   });
 
@@ -81,9 +80,9 @@ function registerStockRoutes(app, ctx) {
   });
 
   // Artikelen om uit te kiezen (eerst het artikel, dan de maat): zonder inkoopprijs.
-  app.get('/api/stock/articles', requirePicker, (req, res) => {
+  app.get('/api/stock/articles', requirePicker, async (req, res) => {
     noStore(res);
-    res.json({ items: stock.articleChoices(tenantOf(req)) });
+    res.json({ items: await stock.articleChoicesAsync(tenantOf(req)) });
   });
 
   app.get('/api/stock/reservations', requireStock, (req, res) => {
@@ -92,17 +91,17 @@ function registerStockRoutes(app, ctx) {
   });
 
   // Bestelvoorstel: wat onder het minimum zit en hoeveel er bij moet (de Excel maakt de browser).
-  app.get('/api/stock/reorder', requireStock, (req, res) => {
+  app.get('/api/stock/reorder', requireStock, async (req, res) => {
     noStore(res);
-    res.json(stock.reorderProposal(tenantOf(req), { preferred: ctx.suppliers ? ctx.suppliers.preferredByItem(tenantOf(req)) : new Map(), incoming: ctx.purchaseOrders ? ctx.purchaseOrders.incomingByItem(tenantOf(req)) : new Map() }));
+    res.json(await stock.reorderProposalAsync(tenantOf(req), { preferred: ctx.suppliers ? ctx.suppliers.preferredByItem(tenantOf(req)) : new Map(), incoming: ctx.purchaseOrders ? ctx.purchaseOrders.incomingByItem(tenantOf(req)) : new Map() }));
   });
 
-  app.get('/api/stock/movements', requireStock, (req, res) => {
+  app.get('/api/stock/movements', requireStock, async (req, res) => {
     noStore(res);
     const from = String(req.query.from || '');
     const to = String(req.query.to || '');
     if ((from && !isDate(from)) || (to && !isDate(to))) return res.status(400).json({ error: 'invalid_date', message: 'Ongeldige datum.' });
-    res.json({ items: stock.movements(tenantOf(req), { from, to, limit: req.query.limit }), limit: EXPORT_LIMIT });
+    res.json({ items: await stock.movementsAsync(tenantOf(req), { from, to, limit: req.query.limit }), limit: EXPORT_LIMIT });
   });
 
   app.get('/api/stock/items/:id', requireStock, (req, res) => {
@@ -132,10 +131,10 @@ function registerStockRoutes(app, ctx) {
   });
 
   // Webshopproducten die nog geen voorraadartikel zijn (om over te nemen).
-  app.get('/api/stock/shop-products', requireStock, (req, res) => {
+  app.get('/api/stock/shop-products', requireStock, async (req, res) => {
     noStore(res);
     const products = ctx.shopProductsOf ? ctx.shopProductsOf(tenantOf(req)) : [];
-    const have = new Set(stock.list(tenantOf(req), { archived: true }).flatMap((item) => [item.code, item.shop.productId ? `#${item.shop.productId}` : '']));
+    const have = new Set((await stock.listAsync(tenantOf(req), { archived: true })).flatMap((item) => [item.code, item.shop.productId ? `#${item.shop.productId}` : '']));
     const variationCount = new Map();
     for (const product of products) if (product.parentId) variationCount.set(String(product.parentId), (variationCount.get(String(product.parentId)) || 0) + 1);
     res.json({

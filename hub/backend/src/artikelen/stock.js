@@ -63,7 +63,7 @@ const { KINDS, GROUPS, VAT_RATES } = require('./stock-helpers');
  * Maakt de opslag voor voorraadartikelen, mutaties en reserveringen.
  * @param {object} db De database.
  * @param {{ articles?: Function, onDirty?: Function }} [options] Catalogus van de planner; aanroep na een wijziging voor de webshop.
- * @returns {object} list, get, create, update, remove, move, setSubItems, articleChoices, mergeSuggestions, mergeIntoGroup, unmergePreview, unmergeSubItems, importCatalog, importShop, mirrorShop, addMissingShop, movements, reservations, syncWorkOrder, resyncOpen, complete, onWorkOrderChange, forWorkOrder, issue, syncUsage, book, saleInfo, findCode, reorderProposal, reserveOrder, releaseOrder, issueOrder en onDirty.
+ * @returns {object} list, get, create, update, remove, move, setSubItems, articleChoices, mergeSuggestions, mergeIntoGroup, unmergePreview, unmergeSubItems, importCatalog, importShop, mirrorShop, addMissingShop, movements, reservations, syncWorkOrder, resyncOpen, complete, onWorkOrderChange, forWorkOrder, issue, syncUsage, book, saleInfo, findCode, reorderProposal, reorderProposalAsync, listAsync, articleChoicesAsync, movementsAsync, reserveOrder, releaseOrder, issueOrder en onDirty.
  */
 function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) {
   /**
@@ -182,7 +182,25 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
    * @returns {object[]} De artikelen, op code.
    */
   function list(tenantId, { archived = false } = {}) {
-    const items = listRows(tenantId, { archived });
+    return withGroupTotals(listRows(tenantId, { archived }));
+  }
+
+  /**
+   * Zelfde overzicht als list, maar de query loopt via de pool (db.async) zodat de hoofdthread niet stilstaat.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {{ archived?: boolean }} [options] Ook gearchiveerde artikelen.
+   * @returns {Promise<object[]>} De artikelen, op code.
+   */
+  async function listAsync(tenantId, { archived = false } = {}) {
+    return withGroupTotals(await listRowsAsync(tenantId, { archived }));
+  }
+
+  /**
+   * Zet de totalen van de subartikelen bij de artikelgroepen.
+   * @param {object[]} items De artikelen (listRows).
+   * @returns {object[]} De artikelen, groepen met totalen.
+   */
+  function withGroupTotals(items) {
     const subItemsOf = new Map();
     for (const item of items) {
       if (!item.groupId || item.archived) continue;
@@ -201,14 +219,43 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
    * @param {{ archived?: boolean, groupId?: string|null }} [filters] Ook gearchiveerde; alleen de subartikelen van deze artikelgroep.
    * @returns {object[]} De artikelen (shapeItem met familyOrders), op code.
    */
-  function listRows(tenantId, { archived = false, groupId = null } = {}) {
+  function listRows(tenantId, filters = {}) {
+    const { sql, args } = listRowsQuery(tenantId, filters);
+    return prepare(sql).all(...args).map(shapeListRow);
+  }
+
+  /**
+   * Zelfde als listRows, via de pool (db.async).
+   * @param {string} tenantId Id van de omgeving.
+   * @param {{ archived?: boolean, groupId?: string|null }} [filters] Ook gearchiveerde; alleen de subartikelen van deze artikelgroep.
+   * @returns {Promise<object[]>} De artikelen (shapeItem met familyOrders), op code.
+   */
+  async function listRowsAsync(tenantId, filters = {}) {
+    const { sql, args } = listRowsQuery(tenantId, filters);
+    return (await db.async.all(sql, ...args)).map(shapeListRow);
+  }
+
+  /**
+   * Vormt een rij van de artikelquery om tot een artikel met reservering en aantal werkorders.
+   * @param {object} itemRow De rij.
+   * @returns {object} Het artikel (shapeItem met familyOrders).
+   */
+  const shapeListRow = (itemRow) => ({ ...shapeItem(itemRow, itemRow.reserved, itemRow.orders), familyOrders: Number(itemRow.family_orders) || 0 });
+
+  /**
+   * De SQL en parameters van de artikelquery.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {{ archived?: boolean, groupId?: string|null }} [filters] Ook gearchiveerde; alleen de subartikelen van deze artikelgroep.
+   * @returns {{ sql: string, args: any[] }} De query.
+   */
+  function listRowsQuery(tenantId, { archived = false, groupId = null } = {}) {
     const family = groupId ? String(groupId) : null;
     const reservedFilter = family ? ' AND item_id IN (SELECT id FROM stock_items WHERE tenant_id = ? AND group_id = ?)' : '';
     const familyFilter = family ? ' AND sibling.group_id = ?' : '';
     const args = [tenantId, ...(family ? [tenantId, family] : []), tenantId, tenantId, ...(family ? [family] : []), tenantId];
     let where = archived ? '' : ' AND i.archived = 0';
     if (family) { where += ' AND i.group_id = ?'; args.push(family); }
-    return prepare(`SELECT i.id, i.code, i.name, i.unit, i.location, i.min_qty, i.reorder_qty, i.on_hand, i.cost_price, i.notes, i.archived, i.created_at, i.updated_at,
+    const sql = `SELECT i.id, i.code, i.name, i.unit, i.location, i.min_qty, i.reorder_qty, i.on_hand, i.cost_price, i.notes, i.archived, i.created_at, i.updated_at,
         i.sale_price, i.business_price, i.vat_rate, i.revenue_group, i.weight_grams, i.shop_sync, i.shop_product_id, i.shop_dirty, i.shop_synced_at, i.shop_error,
         i.order_pack_size, i.order_min_qty, i.price_tiers, i.unit_content, i.ean, i.price_mode, i.price_factor, i.group_id, i.is_group, i.attributes, i.sub_values, i.image_id, i.main_group_id, i.sub_group_id,
         COALESCE(r.qty, 0) AS reserved, COALESCE(r.orders, 0) AS orders, COALESCE(f.orders, 0) AS family_orders
@@ -218,8 +265,8 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
           JOIN stock_items sibling ON sibling.id = family.item_id AND sibling.tenant_id = ?
           WHERE family.tenant_id = ? AND sibling.archived = 0 AND sibling.group_id IS NOT NULL${familyFilter} GROUP BY sibling.group_id) f
         ON f.group_id = COALESCE(i.group_id, i.id)
-      WHERE i.tenant_id = ?${where} ORDER BY i.code`)
-      .all(...args).map((itemRow) => ({ ...shapeItem(itemRow, itemRow.reserved, itemRow.orders), familyOrders: Number(itemRow.family_orders) || 0 }));
+      WHERE i.tenant_id = ?${where} ORDER BY i.code`;
+    return { sql, args };
   }
 
   /**
@@ -1045,8 +1092,26 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
    * @returns {object[]} code, name, unit, salePrice, vatRate en available; een artikelgroep ook attributes en subartikelen (met values).
    */
   function articleChoices(tenantId) {
-    const items = listRows(tenantId);
-    const aliasRows = prepare('SELECT item_id, alias FROM item_aliases WHERE tenant_id = ?').all(tenantId);
+    return choicesFrom(listRows(tenantId), prepare('SELECT item_id, alias FROM item_aliases WHERE tenant_id = ?').all(tenantId));
+  }
+
+  /**
+   * Zelfde keuzelijst als articleChoices, via de pool (db.async).
+   * @param {string} tenantId Id van de omgeving.
+   * @returns {Promise<object[]>} De keuzelijst.
+   */
+  async function articleChoicesAsync(tenantId) {
+    const [items, aliasRows] = await Promise.all([listRowsAsync(tenantId), db.async.all('SELECT item_id, alias FROM item_aliases WHERE tenant_id = ?', tenantId)]);
+    return choicesFrom(items, aliasRows);
+  }
+
+  /**
+   * Bouwt de keuzelijst (artikelgroepen met subartikelen) uit de artikelen en hun oude nummers.
+   * @param {object[]} items De artikelen (listRows).
+   * @param {{ item_id: string, alias: string }[]} aliasRows De oude nummers.
+   * @returns {object[]} De keuzelijst.
+   */
+  function choicesFrom(items, aliasRows) {
     const aliasesOf = new Map();
     for (const row of aliasRows) aliasesOf.set(row.item_id, [...(aliasesOf.get(row.item_id) || []), row.alias]);
     /**
@@ -1444,7 +1509,29 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
    * @param {{ from?: string, to?: string, itemId?: string, workOrderId?: string, limit?: number }} [filters] Periode, artikel, werkorder en maximum.
    * @returns {object[]} De mutaties met code, naam en eenheid.
    */
-  function movements(tenantId, { from = '', to = '', itemId = null, workOrderId = null, limit = EXPORT_LIMIT } = {}) {
+  function movements(tenantId, filters = {}) {
+    const { sql, args } = movementsQuery(tenantId, filters);
+    return prepare(sql).all(...args).map(shapeMove);
+  }
+
+  /**
+   * Zelfde logboek als movements, via de pool (db.async).
+   * @param {string} tenantId Id van de omgeving.
+   * @param {{ from?: string, to?: string, itemId?: string, workOrderId?: string, limit?: number }} [filters] Periode, artikel, werkorder en maximum.
+   * @returns {Promise<object[]>} De mutaties met code, naam en eenheid.
+   */
+  async function movementsAsync(tenantId, filters = {}) {
+    const { sql, args } = movementsQuery(tenantId, filters);
+    return (await db.async.all(sql, ...args)).map(shapeMove);
+  }
+
+  /**
+   * De SQL en parameters van het logboek.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {{ from?: string, to?: string, itemId?: string, workOrderId?: string, limit?: number }} [filters] Periode, artikel, werkorder en maximum.
+   * @returns {{ sql: string, args: any[] }} De query.
+   */
+  function movementsQuery(tenantId, { from = '', to = '', itemId = null, workOrderId = null, limit = EXPORT_LIMIT } = {}) {
     const args = [tenantId];
     let sql = `SELECT ${MOVE_COLS}, i.code, i.name, i.unit FROM stock_movements m JOIN stock_items i ON i.id = m.item_id WHERE m.tenant_id = ?`;
     if (isDate(from)) { sql += ' AND m.created_at >= ?'; args.push(`${from}T00:00:00.000Z`); }
@@ -1452,7 +1539,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
     if (itemId) { sql += ' AND m.item_id = ?'; args.push(String(itemId)); }
     if (workOrderId) { sql += ' AND m.work_order_id = ?'; args.push(String(workOrderId)); }
     const rowLimit = Math.max(1, Math.min(EXPORT_LIMIT, Number(limit) || EXPORT_LIMIT));
-    return prepare(`${sql} ORDER BY m.created_at DESC, m.id LIMIT ${rowLimit}`).all(...args).map(shapeMove);
+    return { sql: `${sql} ORDER BY m.created_at DESC, m.id LIMIT ${rowLimit}`, args };
   }
 
   // ---------- Werkorders: reserveren en afboeken ----------
@@ -1887,10 +1974,30 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
    * @param {{ preferred?: Map<string, object>, incoming?: Map<string, number> }} [options] preferred = voorkeursleverancier per artikel-id (suppliers.preferredByItem), incoming = aantal onderweg per artikel-id (purchaseOrders.incomingByItem).
    * @returns {{ items: object[], total: number|null, suppliers: object[] }} De regels (artikel plus orderQty, target, amount, supplierId, supplierName en supplierSku), het totaal en per leverancier het aantal regels en het bedrag (zonder leverancier als laatste).
    */
-  function reorderProposal(tenantId, { preferred = new Map(), incoming = new Map() } = {}) {
+  function reorderProposal(tenantId, options = {}) {
+    return proposalFrom(list(tenantId), options);
+  }
+
+  /**
+   * Zelfde bestelvoorstel als reorderProposal, maar de artikelen komen via de pool (db.async).
+   * @param {string} tenantId Id van de omgeving.
+   * @param {{ preferred?: Map<string, object>, incoming?: Map<string, number> }} [options] Zie reorderProposal.
+   * @returns {Promise<{ items: object[], total: number|null, suppliers: object[] }>} Zie reorderProposal.
+   */
+  async function reorderProposalAsync(tenantId, options = {}) {
+    return proposalFrom(await listAsync(tenantId), options);
+  }
+
+  /**
+   * Rekent het bestelvoorstel uit de artikelen.
+   * @param {object[]} allItems De artikelen (list).
+   * @param {{ preferred?: Map<string, object>, incoming?: Map<string, number> }} [options] Zie reorderProposal.
+   * @returns {{ items: object[], total: number|null, suppliers: object[] }} Zie reorderProposal.
+   */
+  function proposalFrom(allItems, { preferred = new Map(), incoming = new Map() } = {}) {
     let total = null;
     const groups = new Map();
-    const items = list(tenantId).filter((item) => !item.isGroup && item.available + (incoming.get(item.id) || 0) < item.minQty).map((item) => {
+    const items = allItems.filter((item) => !item.isGroup && item.available + (incoming.get(item.id) || 0) < item.minQty).map((item) => {
       const onTheWay = incoming.get(item.id) || 0;
       const target = item.reorderQty != null && item.reorderQty >= item.minQty ? item.reorderQty : round3(item.minQty * 2);
       const supplier = preferred.get(item.id) || null;
@@ -2133,7 +2240,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
     units, addUnit, removeUnit, setSubItems, articleChoices, mergeSuggestions, mergeIntoGroup, unmergePreview, unmergeSubItems,
     list, get, create, update, remove, move, importCatalog, importShop, mirrorShop, addMissingShop, movements, reservations: reservationsOf,
     syncWorkOrder, resyncOpen, complete, onWorkOrderChange, forWorkOrder, issue, syncUsage, book, saleInfo, findCode,
-    reorderProposal, reserveOrder, releaseOrder, issueOrder, issueOrderPart, shortageFor, onDirty: setDirtyHook, setPricer, setPriceLogger, setSalePrices, repriceItem, applyAutoPrices, receiptCost,
+    reorderProposal, reorderProposalAsync, listAsync, articleChoicesAsync, movementsAsync, reserveOrder, releaseOrder, issueOrder, issueOrderPart, shortageFor, onDirty: setDirtyHook, setPricer, setPriceLogger, setSalePrices, repriceItem, applyAutoPrices, receiptCost,
     addCostPrice, setLayerCost, stockValue: costs.stockValue,
   };
 }
