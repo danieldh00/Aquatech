@@ -3,6 +3,7 @@ name: Layoutcheck
 # Doorloopt alle app- en shoppagina's per rol op 1440 en 375 px met Playwright en faalt bij nieuwe uitlijnproblemen
 # (horizontale overflow, elementen buiten hun container, overlap, tabelcellen die uit hun rij vallen, afgekapte tekst,
 # kaarten van ongelijke hoogte). Draait alleen als een PR frontend, webshop-CSS of de check zelf raakt (ca. 3 minuten).
+# Daarna lopen twee volledige klantreizen (gastbestelling, offerte tot factuur) in dezelfde browser (`npm run e2e`).
 # Geen verplichte controle; nieuwe bevindingen: los ze op of voeg ze met reden toe aan tests/layout/baseline.json
 # (`npm run check -- --update-baseline`).
 on:
@@ -53,6 +54,9 @@ jobs:
       - name: Pagina's doorlopen
         working-directory: tests/layout
         run: node layout-check.js
+      - name: Klantreizen doorlopen (e2e)
+        working-directory: tests/layout
+        run: npm run e2e
       - name: Rapport bewaren
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
