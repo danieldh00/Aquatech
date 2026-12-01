@@ -2,8 +2,7 @@
  * End-to-end-flows: start de app in dit proces (PostgreSQL via TEST_DATABASE_URL, nagebootste Mollie, PDOK en mailserver) en
  * loopt met Playwright in een echte browser de belangrijkste klantreizen door; elke reis eindigt met controles op wat de server
  * heeft vastgelegd (bestelling, betaling, mail). Gebruik: `node e2e-flows.js [--flow=gast]`; exitcode 1 bij een mislukte reis.
- * Flows: gast (bestelt als gast en betaalt online), offerte (klant keurt een openbare offerte goed, de beheerder maakt er een factuur van),
- * orderpick (picker pickt een bestelling), portaal (klant ziet zijn offerte en factuur).
+ * Flows: gast (bestelt als gast en betaalt online) en offerte (klant keurt een openbare offerte goed, de beheerder maakt er een factuur van).
  */
 const path = require('path');
 const assert = require('node:assert');
@@ -137,24 +136,39 @@ flow('offerte', async ({ base, admin, page }) => {
 async function main() {
   const only = (process.argv.find((arg) => arg.startsWith('--flow=')) || '').slice(7);
   const selected = flows.filter((entry) => !only || entry.name === only);
-  const world = await buildWorld();
-  const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox'] } : {});
-  let failed = 0;
-  for (const entry of selected) {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-    const page = await context.newPage();
-    try {
-      await entry.run({ ...world, page, context });
-      console.log(`OK    ${entry.name}`);
-    } catch (error) {
-      failed += 1;
-      console.log(`FOUT  ${entry.name}: ${String(error && error.message || error).split('\n')[0]}`);
-      console.log(`      adres: ${page.url()}`);
-    }
-    await context.close();
+  if (!selected.length) {
+    console.log(`Onbekende flow: ${only}`);
+    process.exit(1);
   }
-  await browser.close();
-  world.server.close();
+  let world = null;
+  let browser = null;
+  let failed = 0;
+  try {
+    world = await buildWorld();
+    browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox'] } : {});
+    for (const entry of selected) {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const page = await context.newPage();
+      try {
+        await entry.run({ ...world, page, context });
+        console.log(`OK    ${entry.name}`);
+      } catch (error) {
+        failed += 1;
+        console.log(`FOUT  ${entry.name}: ${String(error && error.message || error).split('\n')[0]}`);
+        console.log(`      adres: ${page.url()}`);
+      }
+      await context.close();
+    }
+  } catch (error) {
+    failed += 1;
+    console.log(`FOUT  voorbereiding: ${String(error && error.message || error).split('\n')[0]}`);
+  } finally {
+    if (browser) await browser.close();
+    if (world) {
+      world.server.close();
+      if (typeof world.db.close === 'function') world.db.close();
+    }
+  }
   process.exit(failed ? 1 : 0);
 }
 
