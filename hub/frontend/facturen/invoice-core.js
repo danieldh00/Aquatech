@@ -18,11 +18,16 @@
   const MAX_LINES = 400;
 
   /**
-   * Rondt af op twee decimalen (centen).
+   * Rondt af op twee decimalen (centen), half van nul af; zelfde regel als shared/money.js (de test bewaakt dat).
    * @param {*} value Getal of tekst met een getal.
    * @returns {number} Het afgeronde getal (0 als het geen getal is).
    */
-  const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
+  const round2 = (value) => {
+    const amount = Number(value);
+    if (!Number.isFinite(amount)) return 0;
+    const cents = Math.round(Number((Math.abs(amount) * 100).toPrecision(12)));
+    return cents === 0 ? 0 : (amount < 0 ? -cents : cents) / 100;
+  };
   /**
    * Maakt van een waarde tekst van hoogstens max tekens.
    * @param {*} value De waarde (null/undefined = leeg).

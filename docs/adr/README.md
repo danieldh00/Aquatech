@@ -12,3 +12,4 @@ Eén korte notitie per besluit, zodat een besluit niet opnieuw ter sprake komt. 
 | 0006 | WooCommerce-koppeling is tijdelijk | 2026-11-26 |
 | 0007 | Repository privé pas bij de VPS | 2026-11-30 |
 | 0008 | Geen menselijke review (CODEOWNERS) en geen onwisbare back-up, voor nu | 2026-11-30 |
+| 0009 | Geldrekenen op hele centen met één afrondingsregel | 2026-12-01 |
