@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.53.9',
+      date: '2026-12-01',
+      title: 'Zware lijsten sneller en in porties',
+      items: [
+        { text: 'Het overzicht van backorders, de lijst Te picken en de orderpick-app laden sneller bij veel bestellingen.', for: ['orderpick'] },
+        { text: 'Beheer > Gebruikers en het mutatielogboek van Artikelen laden in porties met *Meer laden*; de Excel-export van mutaties bevat nog steeds alles.', for: ['beheer', 'voorraad'] },
+      ],
+    },
+    {
       version: '1.53.8',
       date: '2026-12-01',
       title: 'Zware lijsten blokkeren de server niet meer',
