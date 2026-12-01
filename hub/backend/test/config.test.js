@@ -26,7 +26,9 @@ test('elke omgevingsvariabele die src/ leest staat in config.js', () => {
   for (const file of listFiles(path.join(__dirname, '..', 'src'))) {
     if (file.endsWith(`${path.sep}config.js`)) continue;
     const source = fs.readFileSync(file, 'utf8');
-    for (const match of source.matchAll(/\b(?:process\.)?env(?:\.|\[')([A-Z][A-Z0-9_]{3,})\b/g)) {
+    // Direct gelezen (`env.NAAM`) en, in settings.js, de startwaarden die via `env: 'NAAM'` lopen.
+    const pattern = file.endsWith(`${path.sep}settings.js`) ? /\benv: '([A-Z][A-Z0-9_]{3,})'/g : /\b(?:process\.)?env(?:\.|\[')([A-Z][A-Z0-9_]{3,})\b/g;
+    for (const match of source.matchAll(pattern)) {
       if (!known.has(match[1]) && !outside.has(match[1])) missing.add(match[1]);
     }
   }
@@ -34,9 +36,9 @@ test('elke omgevingsvariabele die src/ leest staat in config.js', () => {
 });
 
 test('foute waarden worden gemeld in plaats van stil genegeerd', () => {
-  const result = readConfig({ PORT: 'abc', PG_POOL_SIZE: '99', PG_TENANT_RLS: 'nee', WARM_UP: '0', DATABASE_URL: '' });
-  assert.deepStrictEqual(result.problems.map((problem) => [problem.name, problem.fatal]), [['PORT', true], ['PG_POOL_SIZE', false], ['PG_TENANT_RLS', false]]);
-  assert.deepStrictEqual(result.set, ['PORT', 'PG_POOL_SIZE', 'PG_TENANT_RLS', 'WARM_UP']);
+  const result = readConfig({ PORT: 'abc', PG_POOL_SIZE: '99', PG_TENANT_RLS: ' 0', MULTITENANCY: 'ja', AI_DAILY_LIMIT: 'abc', WARM_UP: '0', DATABASE_URL: '' });
+  assert.deepStrictEqual(result.problems.map((problem) => [problem.name, problem.fatal]).sort(), [['AI_DAILY_LIMIT', false], ['MULTITENANCY', false], ['PG_POOL_SIZE', false], ['PG_TENANT_RLS', false], ['PORT', true]]);
+  assert.deepStrictEqual(result.set.sort(), ['AI_DAILY_LIMIT', 'MULTITENANCY', 'PG_POOL_SIZE', 'PG_TENANT_RLS', 'PORT', 'WARM_UP']);
 });
 
 test('een geldige omgeving geeft geen problemen', () => {

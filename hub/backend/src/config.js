@@ -9,7 +9,7 @@
 /**
  * @typedef {object} ConfigVariable
  * @property {string} name Naam van de omgevingsvariabele.
- * @property {'string'|'int'|'flag'|'path'} kind Soort waarde; `flag` is `1` of `0`.
+ * @property {'string'|'int'|'flag'|'bool'|'path'} kind Soort waarde; `flag` is `1` of `0`, `bool` is `1`, `0`, `true` of `false`.
  * @property {string} doc Uitleg in één zin.
  * @property {string|number|null} [fallback] Standaardwaarde als de variabele ontbreekt (null = geen).
  * @property {number} [min] Kleinste toegestane waarde (alleen `int`).
@@ -23,6 +23,15 @@ const VARIABLES = [
   { name: 'PORT', kind: 'int', min: 1, max: 65535, fallback: 3300, fatal: true, doc: 'Poort van de webserver in de container.' },
   { name: 'DATA_DIR', kind: 'path', fallback: 'data/', doc: 'Map met sessiesleutel, hoofdsleutel en back-ups.' },
   { name: 'BACKUP_DIR', kind: 'path', fallback: 'DATA_DIR/backups', doc: 'Map voor lokale back-ups.' },
+  { name: 'ACCESS_CODE', kind: 'string', secret: true, doc: 'Startwaarde van de gedeelde toegangscode (Beheer > Instellingen gaat voor).' },
+  { name: 'ANTHROPIC_API_KEY', kind: 'string', secret: true, doc: 'Startwaarde van de AI-sleutel (Beheer > Instellingen gaat voor).' },
+  { name: 'APP_PUBLIC_URL', kind: 'string', doc: 'Startwaarde van het openbare adres van de app.' },
+  { name: 'GUEST_ACCESS', kind: 'bool', doc: 'Startwaarde: gasten zonder inloggen toestaan.' },
+  { name: 'MULTITENANCY', kind: 'bool', doc: 'Startwaarde: meerdere organisaties toestaan.' },
+  { name: 'AI_DAILY_LIMIT', kind: 'int', min: 0, max: 500, doc: 'Startwaarde van het aantal AI-analyses per dag.' },
+  { name: 'BACKUP_KEEP_DAYS', kind: 'int', min: 0, max: 365, doc: 'Startwaarde van het aantal dagen dat back-ups bewaard blijven.' },
+  { name: 'AUTO_WORK_ORDER', kind: 'string', doc: 'Startwaarde van de automatische werkorder bij akkoord (0 = uit; tests).' },
+  { name: 'AUTO_DEPOSIT_INVOICE', kind: 'string', doc: 'Startwaarde van de automatische aanbetalingsfactuur (0 = uit; tests).' },
   { name: 'DATABASE_URL', kind: 'string', secret: true, doc: 'Verbindings-URL van PostgreSQL (bevat een wachtwoord).' },
   { name: 'DATABASE_URL_FILE', kind: 'path', doc: 'Bestand met de verbindings-URL (Docker-secret).' },
   { name: 'DATABASE_MIGRATE_URL', kind: 'string', secret: true, doc: 'Verbindings-URL van de eigenaarsrol die migreert.' },
@@ -77,7 +86,9 @@ function checkValue(variable, raw) {
     if (variable.min !== undefined && number < variable.min) return `moet minstens ${variable.min} zijn, kreeg ${number}`;
     if (variable.max !== undefined && number > variable.max) return `mag hoogstens ${variable.max} zijn, kreeg ${number}`;
   }
-  if (variable.kind === 'flag' && !['0', '1'].includes(raw.trim())) return `moet 0 of 1 zijn, kreeg "${raw}"`;
+  // Vlaggen worden zonder trim vergeleken, net als in de code: " 0" telt daar niet als 0.
+  if (variable.kind === 'flag' && !['0', '1'].includes(raw)) return `moet 0 of 1 zijn, kreeg "${raw}"`;
+  if (variable.kind === 'bool' && !['0', '1', 'true', 'false'].includes(raw)) return `moet 1, 0, true of false zijn, kreeg "${raw}"`;
   return null;
 }
 
