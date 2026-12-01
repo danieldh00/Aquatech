@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.54.1',
+      date: '2026-12-01',
+      title: 'Omgevingsvariabelen worden bij het opstarten gecontroleerd',
+      items: [],
+    },
+    {
       version: '1.54.0',
       date: '2026-12-01',
       title: 'Kwaliteitspoorten voor modulegrenzen en toegankelijkheid',
