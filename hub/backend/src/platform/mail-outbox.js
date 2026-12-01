@@ -140,14 +140,19 @@ function createMailOutbox({ db, vault, mailerFor, settingsFor, monitor = null, n
     const moment = now();
     let failure = '';
     let transient = false;
+    let sent = false;
+    // Alleen een fout van het versturen zelf telt als mislukte poging; een databasefout bij het vastleggen daarna niet.
     try {
       const message = deserialize(vault.open(row.payload, contextOf(row.tenant_id, row.id)));
       await mailerFor(settingsFor(row.tenant_id)).send(message);
-      db.prepare("UPDATE mail_outbox SET status = 'verstuurd', payload = '', last_error = '', attempts = ?, finished_at = ? WHERE tenant_id = ? AND id = ?").run(Number(row.attempts) + 1, moment.toISOString(), row.tenant_id, row.id);
-      return 'verstuurd';
+      sent = true;
     } catch (error) {
       failure = mailFailure(error).slice(0, 300);
       transient = isTransient(error);
+    }
+    if (sent) {
+      db.prepare("UPDATE mail_outbox SET status = 'verstuurd', payload = '', last_error = '', attempts = ?, finished_at = ? WHERE tenant_id = ? AND id = ?").run(Number(row.attempts) + 1, moment.toISOString(), row.tenant_id, row.id);
+      return 'verstuurd';
     }
     const attempts = Number(row.attempts) + 1;
     if (transient && attempts <= RETRY_MINUTES.length - 1) {
