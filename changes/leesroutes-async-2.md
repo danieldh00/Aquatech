@@ -3,7 +3,7 @@ titel: Zware lijsten sneller en in porties
 ---
 
 ## Nieuws
-- Het overzicht van backorders, de lijst Te picken en de orderpick-app laden sneller bij veel bestellingen. [orderpick]
+- [orderpick] Het overzicht van backorders, de lijst Te picken en de orderpick-app laden sneller bij veel bestellingen.
 - Beheer > Gebruikers en het mutatielogboek van Artikelen laden in porties met *Meer laden*; de Excel-export van mutaties bevat nog steeds alles.
 
 ## Changelog
