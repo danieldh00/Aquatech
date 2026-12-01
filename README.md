@@ -212,4 +212,5 @@ TEST_DATABASE_URL=postgres://… npm test         # node --test tegen PostgreSQL
 - Na het mergen verhoogt `release.yml` de versie (+1 patch) en bouwt het image `ghcr.io/danieldh00/aquatech:<versie>`; de server
   (`deploy/apps01/`) rolt het binnen 15 minuten uit (of meteen met *Nu updaten* in Beheer; automatisch bijwerken kan
   daar uit), met onderhoudsmodus, een back-up vooraf en rollback bij een fout.
+- **Omgevingsvariabelen** staan met type, standaard en uitleg in `hub/backend/src/config.js`; een foute waarde stopt het opstarten (`PORT`) of staat als waarschuwing in het log. `npm run coverage` geeft een dekkingsrapport, `tools/module-boundaries.js` bewaakt de afhankelijkheden tussen backendmappen en de layoutcheck test de shopschermen met axe-core op toegankelijkheid.
 - Werkafspraken (codestijl, queries, beveiliging, mappen) staan in `CLAUDE.md`.
