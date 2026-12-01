@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.53.8
+
+- Lastmeting (`tools/load-measure.js`) heeft `--schaal klein|middel|groot` (`tools/load-scale.js`): vult het testschema met extra voorraadartikelen, mutaties, bestellingen, auditregels, historie en gebruikers, zodat zware routes zichtbaar worden.
+- Via `db.async` (pool): `GET /api/stock`, `/api/stock/articles`, `/api/stock/reorder`, `/api/stock/movements`, `/api/stock/shop-products`, `/api/stock/code-conversion`, `/api/admin/web-orders`, `/api/admin/audit` en `/api/admin/users`. Nieuwe `…Async`-varianten naast de synchrone functies (`stock.listAsync`, `articleChoicesAsync`, `reorderProposalAsync`, `movementsAsync`, `orders.listAsync`, `store.listAuditAsync`, `listUsersAsync`, `codeGroups.aliasesByItemAsync`, `codeConversion.proposalsAsync`); de SQL staat op één plek per functie.
+
 ## 1.53.7
 
 - `wal-setup.sh`: elke `ALTER SYSTEM` in een eigen `psql -c` (meerdere in één aanroep vormen één transactie, wat PostgreSQL weigert); ook het terugdraaien wist de instellingen nu echt. De nagebootste docker in de test weigert dit nu net als PostgreSQL.

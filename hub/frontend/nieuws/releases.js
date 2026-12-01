@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.53.8',
+      date: '2026-12-01',
+      title: 'Zware lijsten blokkeren de server niet meer',
+      items: [
+        { text: 'Grote lijsten in Beheer (voorraad, bestellingen, gebruikers, auditlog, artikelkeuze, bestelvoorstel, mutaties) laden vlotter en houden de rest van de app snel, ook als er veel gegevens zijn.' },
+      ],
+    },
+    {
       version: '1.53.7',
       date: '2026-11-30',
       title: 'WAL-archivering inrichten werkt weer',
