@@ -187,11 +187,11 @@ function createMailer(settings, { createTransport = nodemailer.createTransport, 
   /**
    * Verstuurt een e-mail via de mailserver van de tenant.
    * @param {{ to: string|string[], subject: string, text?: string, html?: string, replyTo?: string, bcc?: string, attachments?: object[] }} message Het bericht; attachments: [{ filename, content (Buffer), contentType }], hoogstens 5.
-   * @param {{ system?: boolean }} [options] system: true voor systeemmeldingen (Bewaking): die tellen niet mee voor het dagmaximum en worden er ook niet door geblokkeerd.
+   * @param {{ system?: boolean, retry?: boolean }} [options] system: true voor systeemmeldingen (Bewaking): die tellen niet mee voor het dagmaximum en worden er ook niet door geblokkeerd. retry: true (alleen via de wachtrij in mail-outbox.js) bewaart het bericht bij een tijdelijke storing voor een nieuwe poging in plaats van een fout te geven.
    * @returns {Promise<object>} Het resultaat van nodemailer.
    * @throws {Error} Met code not_configured, invalid_to of invalid_host.
    */
-  async function send({ to, subject, text, html, replyTo, bcc, attachments }, { system = false } = {}) {
+  async function send({ to, subject, text, html, replyTo, bcc, attachments }, { system = false } = /** @type {any} */ ({})) {
     if (!modeAllowed(config())) throw Object.assign(new Error('De Exchange-connector is alleen beschikbaar voor de hoofdorganisatie; kies SMTP of Microsoft Graph.'), { code: 'connector_not_allowed' });
     if (!configured()) throw Object.assign(new Error('Er is geen mailserver ingesteld.'), { code: 'not_configured' });
     const list = (Array.isArray(to) ? to : [to]).filter(validEmail);

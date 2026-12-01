@@ -223,7 +223,7 @@ function createSeasonReminderRunner(reminders, { settingsFor, mailerFor, userTen
           'Wilt u deze herinneringen niet meer ontvangen? Zet ze uit in uw portaal.',
         ], button, mailStyleOf(settings));
         try {
-          await mailer.send({ to: customer.email, subject: item.title, text: body.text, html: body.html });
+          await mailer.send({ to: customer.email, subject: item.title, text: body.text, html: body.html }, { retry: true });
           reminders.markSent(tenantId, customer.id, item.key, year);
           result.sent++;
         } catch (error) {

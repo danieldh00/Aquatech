@@ -417,6 +417,8 @@ test('bedrading: een mislukte bevestigingsmail na het betalen wordt in een later
   const world = await setup({ mollie: true });
   const [customer] = world.shoppers;
   const { id, paymentId } = await placeOnline(world, customer);
+  // Een blijvende fout (geen tijdelijke storing): de mail komt niet in de wachtrij van mail-outbox.js, de aanroeper probeert het zelf opnieuw.
+  world.mailFailing.code = 'EAUTH';
   world.mailFailing.on = true;
   world.mollie.set(paymentId, 'paid');
   await webhook(world, id, paymentId);

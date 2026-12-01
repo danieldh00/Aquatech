@@ -94,6 +94,8 @@ test('voorraadmelding: mislukte mail blijft staan, limiet per adres, verlopen en
   assert.deepStrictEqual(alerts.waitingByItem(tenantId).slice(0, 1), [{ code: 'L0', name: 'Leeg 0', waiting: 1 }]);
   // Mislukte mail: de melding blijft voor de volgende ronde.
   world.db.prepare("UPDATE stock_items SET on_hand = 2 WHERE code = 'L0'").run();
+  // Een blijvende fout (geen tijdelijke storing): de mail komt niet in de wachtrij van mail-outbox.js, de aanroeper probeert het zelf opnieuw.
+  world.mailFailing.code = 'EAUTH';
   world.mailFailing.on = true;
   assert.strictEqual((await world.app.locals.stockAlertsRun()).sent, 0);
   assert.strictEqual(alerts.due(tenantId).length, 1);

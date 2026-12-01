@@ -73,6 +73,7 @@ webserver in Docker (poort 3300) met PostgreSQL als enige database (een eigen co
   AI-dienst werken. Bij een storing komt er een incident in Beheer en een melding per e-mail en/of webhook; bij herstel volgt
   een herstelmelding en een herinnering zolang het open blijft. Een extern *heartbeat*-adres (bijvoorbeeld healthchecks.io)
   vangt het geval dat de app of de server zelf uitvalt. Alles is instelbaar in de app (ontvangers, drempels, dempen per controle).
+- **Uitgaande mail met herhaalpogingen**: klantmails die zonder toezicht verstuurd worden (bestelbevestiging, verzendmail, betaal- en seizoensherinneringen) worden bij een tijdelijke mailstoring versleuteld bewaard en na 5 min, 30 min, 2 u en 6 u opnieuw geprobeerd; blijft het mislukken, dan meldt Bewaking dat. Een blijvende fout (geen mailserver, ongeldig adres) geeft meteen een fout, zoals altijd.
 - **Trage verzoeken en stilstand** (serverlog): elk verzoek of elke achtergrondtaak vanaf `SLOW_REQUEST_MS` (standaard 1000 ms) komt met
   `[traag]` in het log, met genormaliseerd pad (zonder id's of querystring), status, omgeving, aantal databasequeries en
   -tijd en externe aanroepen. Stilt de hele server `SLOW_STALL_MS` (standaard 1000 ms) of langer, dan volgt een regel

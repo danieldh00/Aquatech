@@ -70,6 +70,22 @@
       "sql": "SELECT ${}, u.display_name, u.username, u.kind, t.name AS tenant_name, t.environment FROM ai_usage a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN tenants t ON t.id = a.tenant_id WHERE ${} ORDER BY a.created_at DESC, a.id LIMIT ${} OFFSET ${}"
     },
     {
+      "file": "platform/mail-outbox.js",
+      "sql": "SELECT id, tenant_id, attempts, payload, created_at FROM mail_outbox WHERE status = 'wacht' AND next_attempt_at <= ? ORDER BY next_attempt_at LIMIT ?"
+    },
+    {
+      "file": "platform/mail-outbox.js",
+      "sql": "DELETE FROM mail_outbox WHERE status <> 'wacht' AND finished_at < ?"
+    },
+    {
+      "file": "platform/mail-outbox.js",
+      "sql": "SELECT tenant_id, COUNT(*) AS n FROM mail_outbox WHERE status = 'mislukt' AND finished_at >= ? GROUP BY tenant_id"
+    },
+    {
+      "file": "platform/mail-outbox.js",
+      "sql": "SELECT DISTINCT tenant_id FROM mail_outbox"
+    },
+    {
       "file": "platform/plan-store.js",
       "sql": "UPDATE history SET title = ?, customer = ?, address = ?, summary = ?, snapshot = ?, ip = ?, updated_at = ? WHERE id = ?"
     },
