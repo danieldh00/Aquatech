@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.54.0',
+      date: '2026-12-01',
+      title: 'Kwaliteitspoorten voor modulegrenzen en toegankelijkheid',
+      items: [],
+    },
+    {
       version: '1.53.9',
       date: '2026-12-01',
       title: 'Zware lijsten sneller en in porties',
