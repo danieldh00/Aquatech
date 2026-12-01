@@ -159,7 +159,15 @@ function createMailOutbox({ db, vault, mailerFor, settingsFor, monitor = null, n
       limitReached = Boolean(error && error.code === 'daily_limit');
     }
     if (sent) {
-      db.prepare("UPDATE mail_outbox SET status = 'verstuurd', payload = '', last_error = '', attempts = ?, finished_at = ? WHERE tenant_id = ? AND id = ?").run(Number(row.attempts) + 1, moment.toISOString(), row.tenant_id, row.id);
+      // De mail is weg: een databasefout hier mag de ronde niet stoppen en het bericht niet opnieuw laten versturen. Twee keer proberen, anders loggen.
+      for (let tries = 1; tries <= 2; tries += 1) {
+        try {
+          db.prepare("UPDATE mail_outbox SET status = 'verstuurd', payload = '', last_error = '', attempts = ?, finished_at = ? WHERE tenant_id = ? AND id = ?").run(Number(row.attempts) + 1, moment.toISOString(), row.tenant_id, row.id);
+          break;
+        } catch (error) {
+          if (tries === 2) console.error('[mail] Bericht is verstuurd maar niet als verstuurd vastgelegd (kan na 15 minuten dubbel gaan):', String(error && error.message || error).slice(0, 200));
+        }
+      }
       return 'verstuurd';
     }
     if (limitReached && moment.getTime() - new Date(row.created_at).getTime() < LIMIT_MAX_DAYS * 86400000) {
