@@ -1394,20 +1394,50 @@ function createStore(db) {
   }
 
   /**
+   * Het aantal gebruikers dat bij dezelfde zoekopdracht hoort (zonder pagina).
+   * @param {string} tenantId Id van de tenant.
+   * @param {object} [options] Dezelfde filters als `listUsersAsync`.
+   * @returns {Promise<number>} Het aantal.
+   */
+  async function countUsersAsync(tenantId, options = {}) {
+    const query = usersQuery(tenantId, { ...options, countOnly: true });
+    return Number((await db.async.get(query.sql, ...query.args)).n) || 0;
+  }
+
+  /**
    * De SQL en parameters voor de gebruikerslijst.
    * @param {string} tenantId Id van de tenant.
-   * @param {{ includeGuests?: boolean }} options Gasten meenemen.
+   * @param {{ includeGuests?: boolean, search?: string, customerKeys?: string[], group?: string, role?: string, limit?: number, offset?: number, countOnly?: boolean }} options Gasten meenemen, zoektekst, de rolsleutels van klanten, groep (personeel|klanten|gasten), rol, pagina (zonder limiet alles; hoogstens 500) en of alleen geteld wordt.
    * @returns {{ sql: string, args: any[] }} De query.
    */
-  function usersQuery(tenantId, { includeGuests = true } = {}) {
-    return { args: [currentTimestamp(), tenantId], sql: `
+  function usersQuery(tenantId, { includeGuests = true, search = '', customerKeys = null, group = '', role = '', limit = 0, offset = 0, countOnly = false } = {}) {
+    const filters = [];
+    const filterArgs = [];
+    if (search) {
+      const like = `%${String(search).toLowerCase().replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+      filters.push("(lower(u.display_name) LIKE ? OR lower(u.username) LIKE ?)");
+      filterArgs.push(like, like);
+    }
+    // Groepen: personeel (geen gast en geen klantrol), klanten (klantrollen) en gasten.
+    const customers = Array.isArray(customerKeys) ? customerKeys : [];
+    if (group === 'gasten') filters.push("u.kind = 'gast'");
+    else if (group === 'personeel+gasten' && customers.length) { filters.push(`(u.kind = 'gast' OR u.role NOT IN (${customers.map(() => '?').join(', ')}))`); filterArgs.push(...customers); }
+    else if (group === 'klanten' || group === 'personeel') {
+      filters.push("u.kind <> 'gast'");
+      if (customers.length) { filters.push(`u.role ${group === 'klanten' ? '' : 'NOT '}IN (${customers.map(() => '?').join(', ')})`); filterArgs.push(...customers); } else if (group === 'klanten') filters.push('1 = 0');
+    }
+    if (role) { filters.push('u.role = ?'); filterArgs.push(String(role)); }
+    const where = filters.length ? ` AND ${filters.join(' AND ')}` : '';
+    if (countOnly) return { args: [tenantId, ...filterArgs], sql: `SELECT COUNT(*) AS n FROM users u WHERE u.tenant_id = ? ${includeGuests ? '' : "AND u.kind <> 'gast'"}${where}` };
+    const page = Number(limit) > 0 ? ` LIMIT ${Math.min(500, Math.floor(Number(limit)))} OFFSET ${Math.max(0, Math.floor(Number(offset)) || 0)}` : '';
+    return { args: [currentTimestamp(), tenantId, ...filterArgs], sql: `
       SELECT ${PUBLIC_USER_COLUMNS},
         (SELECT COUNT(*) FROM plans p WHERE p.owner_id = u.id AND p.deleted_at IS NULL) AS plan_count,
         (SELECT COUNT(*) FROM history h WHERE h.user_id = u.id) AS history_count,
         (SELECT COUNT(*) FROM sessions s WHERE s.tenant_id = u.tenant_id AND s.user_id = u.id AND s.expires_at > ?) AS session_count,
         CASE WHEN u.totp_enabled_at IS NOT NULL AND u.totp_secret IS NOT NULL THEN 1 ELSE 0 END AS totp_on
-      FROM users u WHERE u.tenant_id = ? ${includeGuests ? '' : "AND u.kind <> 'gast'"}
-      ORDER BY CASE u.kind WHEN 'systeem' THEN 0 WHEN 'account' THEN 1 ELSE 2 END, lower(u.display_name)` };
+      FROM users u WHERE u.tenant_id = ? ${includeGuests ? '' : "AND u.kind <> 'gast'"}${where}
+      ORDER BY CASE u.kind WHEN 'systeem' THEN 0 WHEN 'account' THEN 1 ELSE 2 END, lower(u.display_name), u.id${page}` };
   }
 
   /**
@@ -1521,15 +1551,15 @@ function createStore(db) {
 
 
   const planStore = createPlanStore(db, { insertUser });
-  const { record, listHistory, getHistory, listPlans, getPlan, savePlan, deletePlan, purgePlan,
+  const { record, listHistory, listHistoryAsync, getHistory, listPlans, getPlan, savePlan, deletePlan, purgePlan,
     planReviewStatus, requestReview, reviewPlan, getPlanReview, submitDrawing, pendingDrawingChars, purgeStaleDrawings } = planStore;
 
   return {
     getTenant, getTenantBySlug, tenantRow, listTenants, createTenant, updateTenant, createEnvironment, resetEnvironment, deleteEnvironment, deleteTenant, seedEnvironment,
     roles, accessibleTenants, countPlatformAdmins, dropEmptyTenant, accountProblem, listCustomers,
-    ensureTenant, familyIds, systemUser, createGuest, createAccount, createCustomer, listCustomerPage, listCustomerPageAsync, getCustomer, createShopCustomer, businessProfile, saveBusinessProfile, loginNameFor, accountIdsByEmail, markEmailVerified, updateAccount, deleteAccount, changeOwnPassword, updateProfile, countAdmins, authenticate, loginTenant, loginTenantOfTestAccount, getUser, touchUser, listUsers, listUsersAsync, publicUser,
+    ensureTenant, familyIds, systemUser, createGuest, createAccount, createCustomer, listCustomerPage, listCustomerPageAsync, getCustomer, createShopCustomer, businessProfile, saveBusinessProfile, loginNameFor, accountIdsByEmail, markEmailVerified, updateAccount, deleteAccount, changeOwnPassword, updateProfile, countAdmins, authenticate, loginTenant, loginTenantOfTestAccount, getUser, touchUser, listUsers, listUsersAsync, countUsersAsync, publicUser,
     createSession, findSessionWithUser, prefetchSession, touchSession, deleteSession, dropSession, revokeSessions, audit, auditMany, listAudit, listAuditAsync, applyRetention, purgeStaleGuests,
-    record, listHistory, getHistory, listPlans, getPlan, savePlan, deletePlan, purgePlan,
+    record, listHistory, listHistoryAsync, getHistory, listPlans, getPlan, savePlan, deletePlan, purgePlan,
     planReviewStatus, requestReview, reviewPlan, getPlanReview, submitDrawing, pendingDrawingChars, purgeStaleDrawings,
   };
 }

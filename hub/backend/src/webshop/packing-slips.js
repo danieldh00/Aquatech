@@ -313,10 +313,10 @@ function createPackingSlips(db, { orders, slips, settingsFor, colorsOf = () => (
   /**
    * De bestellingen die gepickt moeten worden, met per bestelling het aantal regels en stuks.
    * @param {string} tenantId Id van de omgeving.
-   * @returns {{ items: object[], waitingForSlip: object[], waitingForStock: object[], truncated: boolean }} Per bestelling: id, nummer, klant, datum, verzendmethode, aantal regels, aantal stuks, opmerking, of het dropshipping is en of de pakbon al is afgedrukt; en de dropshippingbestellingen die nog op de pakbon van de klant wachten.
+   * @returns {Promise<{ items: object[], waitingForSlip: object[], waitingForStock: object[], truncated: boolean }>} Per bestelling: id, nummer, klant, datum, verzendmethode, aantal regels, aantal stuks, opmerking, of het dropshipping is en of de pakbon al is afgedrukt; en de dropshippingbestellingen die nog op de pakbon van de klant wachten.
    */
-  function toPick(tenantId) {
-    const { items, truncated, waitingForSlip, waitingForStock } = orders.listToPick(tenantId);
+  async function toPick(tenantId) {
+    const { items, truncated, waitingForSlip, waitingForStock } = await orders.listToPickAsync(tenantId);
     return { truncated, waitingForSlip, waitingForStock, items: items.map((order) => ({
       id: order.id, number: order.number, customerName: order.customerName, createdAt: order.createdAt,
       shippingLabel: order.shipping ? order.shipping.label : '', pickup: !!(order.shipping && order.shipping.method === 'ophalen'),
@@ -393,8 +393,8 @@ function registerPackingSlipRoutes(app, { slips, audit, requireJson }) {
   };
 
   // Vóór /:id in web-orders.js: de lijst met te picken bestellingen.
-  app.get('/api/admin/web-orders/to-pick', (req, res) => {
-    res.json(slips.toPick(req.tenantId));
+  app.get('/api/admin/web-orders/to-pick', async (req, res) => {
+    res.json(await slips.toPick(req.tenantId));
   });
 
   // Eén pakbon (opnieuw afdrukken telt ook). Een POST, want het afdrukken wordt vastgelegd.

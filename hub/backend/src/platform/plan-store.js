@@ -89,7 +89,31 @@ function createPlanStore(db, { insertUser }) {
    * @param {object} [options] limit, offset en de filters userId, search, action en planId.
    * @returns {{ total: number, items: object[] }} Totaal aantal en de regels van deze pagina.
    */
-  function listHistory(tenantId, { limit = 100, offset = 0, userId = '', search = '', action = '', planId = '' } = {}) {
+  function listHistory(tenantId, options = {}) {
+    const query = historyQuery(tenantId, options);
+    const total = prepare(`SELECT COUNT(*) AS n ${query.from}`).get(...query.args).n;
+    return { total, items: prepare(query.pageSql).all(...query.args, query.pageSize, query.skip).map((entry) => historyRow(entry, false)) };
+  }
+
+  /**
+   * Zoals `listHistory`, maar de twee queries lopen naast elkaar via de pool.
+   * @param {string} tenantId Id van de tenant.
+   * @param {object} [options] limit, offset en de filters userId, search, action en planId.
+   * @returns {Promise<{ total: number, items: object[] }>} Totaal aantal en de regels van deze pagina.
+   */
+  async function listHistoryAsync(tenantId, options = {}) {
+    const query = historyQuery(tenantId, options);
+    const [counted, rows] = await Promise.all([db.async.get(`SELECT COUNT(*) AS n ${query.from}`, ...query.args), db.async.all(query.pageSql, ...query.args, query.pageSize, query.skip)]);
+    return { total: counted.n, items: rows.map((entry) => historyRow(entry, false)) };
+  }
+
+  /**
+   * De SQL-delen van een historiepagina.
+   * @param {string} tenantId Id van de tenant.
+   * @param {object} options limit, offset en de filters userId, search, action en planId.
+   * @returns {{ from: string, args: any[], pageSql: string, pageSize: number, skip: number }} FROM-deel, filterparameters, de paginaquery (parameters: filter, limit, offset), paginagrootte en over te slaan aantal.
+   */
+  function historyQuery(tenantId, { limit = 100, offset = 0, userId = '', search = '', action = '', planId = '' } = {}) {
     const where = ['h.tenant_id = ?'];
     const args = [tenantId];
     if (planId) { where.push('h.plan_id = ?'); args.push(String(planId)); }
@@ -103,11 +127,9 @@ function createPlanStore(db, { insertUser }) {
       args.push(like, like, like, like, like);
     }
     const from = `FROM history h LEFT JOIN users u ON u.id = h.user_id WHERE ${where.join(' AND ')}`;
-    const total = prepare(`SELECT COUNT(*) AS n ${from}`).get(...args).n;
     const pageSize = Math.max(1, Math.min(1000, Math.floor(Number(limit)) || 100));
     const skip = Math.max(0, Math.floor(Number(offset)) || 0);
-    const rows = prepare(`${HISTORY_SELECT} ${from} ORDER BY h.updated_at DESC, h.id LIMIT ? OFFSET ?`).all(...args, pageSize, skip);
-    return { total, items: rows.map((entry) => historyRow(entry, false)) };
+    return { from, args, pageSql: `${HISTORY_SELECT} ${from} ORDER BY h.updated_at DESC, h.id LIMIT ? OFFSET ?`, pageSize, skip };
   }
 
   /**
@@ -427,7 +449,7 @@ function createPlanStore(db, { insertUser }) {
     });
   }
 
-  return { record, listHistory, getHistory, listPlans, getPlan, savePlan, deletePlan, purgePlan,
+  return { record, listHistory, listHistoryAsync, getHistory, listPlans, getPlan, savePlan, deletePlan, purgePlan,
     planReviewStatus, requestReview, reviewPlan, getPlanReview, submitDrawing, pendingDrawingChars, purgeStaleDrawings };
 }
 

@@ -61,10 +61,10 @@ function createOrderpick(db, { orders, slips, labels }) {
   /**
    * De bestellingen die nu gepickt kunnen worden (oudste eerst), zonder prijzen, adres of klantnaam.
    * @param {string} tenantId Id van de omgeving.
-   * @returns {{ items: object[], waitingForStock: number, truncated: boolean }} Per bestelling: id, nummer, datum, verzendmethode, aantal regels en stuks, en of het een deellevering of dropshipping is (de vrije opmerking van de klant blijft bewust weg: daar staan vaak persoonsgegevens in).
+   * @returns {Promise<{ items: object[], waitingForStock: number, truncated: boolean }>} Per bestelling: id, nummer, datum, verzendmethode, aantal regels en stuks, en of het een deellevering of dropshipping is (de vrije opmerking van de klant blijft bewust weg: daar staan vaak persoonsgegevens in).
    */
-  function list(tenantId) {
-    const { items, truncated, waitingForStock } = orders.listToPick(tenantId);
+  async function list(tenantId) {
+    const { items, truncated, waitingForStock } = await orders.listToPickAsync(tenantId);
     return {
       truncated, waitingForStock: waitingForStock.length,
       items: items.map((order) => ({
@@ -232,8 +232,8 @@ function registerOrderpickRoutes(app, { orderpick, requireRight, requireJson, au
   // Wijzigingen van de orderpick-app staan nooit in de browsercache; de lijst mag offline uit de cache van de service worker (sw.js).
   app.use('/api/orderpick', (req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); }, allowed);
 
-  app.get('/api/orderpick/orders', (req, res) => {
-    res.json(orderpick.list(req.tenantId));
+  app.get('/api/orderpick/orders', async (req, res) => {
+    res.json(await orderpick.list(req.tenantId));
   });
 
   app.get('/api/orderpick/orders/:id', (req, res) => {

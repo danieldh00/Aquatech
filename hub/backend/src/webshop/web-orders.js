@@ -888,17 +888,66 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
    * @returns {{ items: object[], waitingForSlip: { id: string, number: string }[], waitingForStock: { id: string, number: string }[], truncated: boolean }} De bestellingen met regels, adres, verzending en leverstatus (`fulfilment`), de dropshippingbestellingen die nog op de pakbon van de klant wachten, de bestellingen die op voorraad wachten, en of er meer waren dan `limit` (dan ontbreken de nieuwste).
    */
   function listToPick(tenantId, limit = PAGE_LIMIT) {
+    const { sql, size } = toPickQuery(limit);
+    const rows = prepare(sql).all(tenantId, size + 1);
+    const { shaped, waitingForSlip, candidates } = toPickCandidates(rows, size);
+    return finishToPick(tenantId, rows, size, shaped, waitingForSlip, candidates, candidates.length ? fulfilment.plan(tenantId, candidates) : new Map());
+  }
+
+  /**
+   * Zoals `listToPick`, maar de queries (bestellingen en voorraadgegevens) lopen via de pool.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {number} [limit] Hoogstens zoveel bestellingen (standaard 200).
+   * @returns {Promise<{ items: object[], waitingForSlip: { id: string, number: string }[], waitingForStock: { id: string, number: string }[], truncated: boolean }>} Hetzelfde als `listToPick`.
+   */
+  async function listToPickAsync(tenantId, limit = PAGE_LIMIT) {
+    const { sql, size } = toPickQuery(limit);
+    const rows = await db.async.all(sql, tenantId, size + 1);
+    const { shaped, waitingForSlip, candidates } = toPickCandidates(rows, size);
+    return finishToPick(tenantId, rows, size, shaped, waitingForSlip, candidates, candidates.length ? await fulfilment.planAsync(tenantId, candidates) : new Map());
+  }
+
+  /**
+   * De query voor Te picken: status Nieuw, online alleen betaald, oudste eerst.
+   * @param {number} limit Gevraagde limiet.
+   * @returns {{ sql: string, size: number }} De query (parameters: omgeving, size + 1) en de gebruikte limiet.
+   */
+  function toPickQuery(limit) {
     // Online bestellingen alleen als ze betaald zijn: in SQL, zodat onbetaalde de lijst niet vullen of de limiet opeten.
     const payment = "((data)::jsonb ->> 'payment')";
     const payStatus = "((data)::jsonb -> 'pay' ->> 'status')";
-    const rows = prepare(`SELECT ${COLUMNS}, data FROM web_orders WHERE tenant_id = ? AND status = 'nieuw' AND (COALESCE(${payment}, 'op rekening') <> 'online' OR ${payStatus} = 'betaald') ORDER BY created_at ASC, number ASC LIMIT ?`).all(tenantId, Math.min(limit, EXPORT_LIMIT) + 1);
-    const size = Math.min(limit, EXPORT_LIMIT);
+    return {
+      sql: `SELECT ${COLUMNS}, data FROM web_orders WHERE tenant_id = ? AND status = 'nieuw' AND (COALESCE(${payment}, 'op rekening') <> 'online' OR ${payStatus} = 'betaald') ORDER BY created_at ASC, number ASC LIMIT ?`,
+      size: Math.min(limit, EXPORT_LIMIT),
+    };
+  }
+
+  /**
+   * Maakt van de rijen van Te picken de bestellingen en bepaalt welke gepickt kunnen worden.
+   * @param {object[]} rows De rijen (hoogstens size + 1).
+   * @param {number} size De limiet.
+   * @returns {{ shaped: object[], waitingForSlip: { id: string, number: string }[], candidates: object[] }} Alle bestellingen, de dropshipping-wachtenden en de kandidaten.
+   */
+  function toPickCandidates(rows, size) {
     const shaped = rows.slice(0, size).map(shapeFull);
     // Dropshipping zonder pakbon van de klant staat niet in de lijst, maar wordt wel gemeld (anders lijkt de bestelling zoek).
     const waitingForSlip = shaped.filter((order) => order.status === 'nieuw' && order.dropshipping && !order.dropshipping.slip).map((order) => ({ id: order.id, number: order.number }));
     // Alleen wat er nu uit het magazijn gehaald kan worden: bij een tekort wacht de bestelling (of gaat een deel mee als deellevering is toegestaan).
-    const candidates = shaped.filter(pickable);
-    const plans = fulfilment.plan(tenantId, candidates);
+    return { shaped, waitingForSlip, candidates: shaped.filter(pickable) };
+  }
+
+  /**
+   * Zet de leverstatus bij de kandidaten en splitst in te picken en wachtend op voorraad.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {object[]} rows De rijen van de query.
+   * @param {number} size De limiet.
+   * @param {object[]} shaped Alle bestellingen.
+   * @param {{ id: string, number: string }[]} waitingForSlip Wachtend op de pakbon van de klant.
+   * @param {object[]} candidates De kandidaten.
+   * @param {Map<string, any>} plans De leverstatus per bestelling.
+   * @returns {{ items: object[], waitingForSlip: object[], waitingForStock: object[], truncated: boolean }} De uitkomst van Te picken.
+   */
+  function finishToPick(tenantId, rows, size, shaped, waitingForSlip, candidates, plans) {
     rememberBackorders(tenantId, candidates.map((order) => ({ ...order, fulfilment: plans.get(order.id) })));
     const items = candidates.filter((order) => plans.get(order.id).canShip).map((order) => ({ ...order, fulfilment: plans.get(order.id) }));
     const waitingForStock = candidates.filter((order) => !plans.get(order.id).canShip).map((order) => ({ id: order.id, number: order.number }));
@@ -1169,11 +1218,43 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
    * @returns {{ items: object[], truncated: boolean }} De bestellingen met leverstatus (online bestellingen alleen als ze betaald zijn) en of er meer waren dan de limiet.
    */
   function listBackorders(tenantId) {
+    const { sql } = backorderQuery();
+    const rows = prepare(sql).all(tenantId, EXPORT_LIMIT + 1);
+    const shaped = rows.slice(0, EXPORT_LIMIT).map(shapeFull);
+    return backorderResult(tenantId, rows, shaped, fulfilment.plan(tenantId, shaped));
+  }
+
+  /**
+   * Zoals `listBackorders`, maar de queries lopen via de pool.
+   * @param {string} tenantId Id van de omgeving.
+   * @returns {Promise<{ items: object[], truncated: boolean }>} Hetzelfde als `listBackorders`.
+   */
+  async function listBackordersAsync(tenantId) {
+    const { sql } = backorderQuery();
+    const rows = await db.async.all(sql, tenantId, EXPORT_LIMIT + 1);
+    const shaped = rows.slice(0, EXPORT_LIMIT).map(shapeFull);
+    return backorderResult(tenantId, rows, shaped, await fulfilment.planAsync(tenantId, shaped));
+  }
+
+  /**
+   * De query voor backorders: open bestellingen, online alleen betaald, oudste eerst (parameters: omgeving, limiet).
+   * @returns {{ sql: string }} De query.
+   */
+  function backorderQuery() {
     const payment = "((data)::jsonb ->> 'payment')";
     const payStatus = "((data)::jsonb -> 'pay' ->> 'status')";
-    const rows = prepare(`SELECT ${COLUMNS}, data FROM web_orders WHERE tenant_id = ? AND status = 'nieuw' AND (COALESCE(${payment}, 'op rekening') <> 'online' OR ${payStatus} = 'betaald') ORDER BY created_at ASC, number ASC LIMIT ?`).all(tenantId, EXPORT_LIMIT + 1);
-    const shaped = rows.slice(0, EXPORT_LIMIT).map(shapeFull);
-    const plans = fulfilment.plan(tenantId, shaped);
+    return { sql: `SELECT ${COLUMNS}, data FROM web_orders WHERE tenant_id = ? AND status = 'nieuw' AND (COALESCE(${payment}, 'op rekening') <> 'online' OR ${payStatus} = 'betaald') ORDER BY created_at ASC, number ASC LIMIT ?` };
+  }
+
+  /**
+   * Zet de leverstatus bij de bestellingen, onthoudt de backorders en houdt alleen de bestellingen met een backorder over.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {object[]} rows De gelezen rijen.
+   * @param {object[]} shaped De bestellingen.
+   * @param {Map<string, any>} plans De leverstatus per bestelling.
+   * @returns {{ items: object[], truncated: boolean }} De uitkomst.
+   */
+  function backorderResult(tenantId, rows, shaped, plans) {
     const withPlan = shaped.map((order) => ({ ...order, fulfilment: plans.get(order.id) }));
     rememberBackorders(tenantId, withPlan);
     return { items: withPlan.filter((order) => order.fulfilment.backorder), truncated: rows.length > EXPORT_LIMIT };
@@ -1589,7 +1670,7 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
     return { released };
   }
 
-  return { deliveryRulesOf, priceCart, shippingQuote, orderTotals, place, createFromQuote, countSince, countGuestSince, countOpenUnpaidGuest, unpaidAmong, guestAccessOf, attachToUser, get, getForUser, listForUser, list, listAsync, getWordPress, setStatus, setTracking, updateData, changePay, holdForPayment, releaseUnpaidHolds, paidWithOpenHooks, withPendingRefunds, lateRefundsNeeded, unpaidOnline, reminderAllowed, releaseExpired, listToPick, listUnprocessed, getMany, pickable, markPackingSlipsPrinted, setDropshippingSlip, onShipped, onCancelled, onTracking, withFulfilment, getDetailed, ship, recordShipmentLabel, setAllowPartial, listBackorders, markBackorderReady, onPartialShipped };
+  return { deliveryRulesOf, priceCart, shippingQuote, orderTotals, place, createFromQuote, countSince, countGuestSince, countOpenUnpaidGuest, unpaidAmong, guestAccessOf, attachToUser, get, getForUser, listForUser, list, listAsync, getWordPress, setStatus, setTracking, updateData, changePay, holdForPayment, releaseUnpaidHolds, paidWithOpenHooks, withPendingRefunds, lateRefundsNeeded, unpaidOnline, reminderAllowed, releaseExpired, listToPick, listToPickAsync, listUnprocessed, getMany, pickable, markPackingSlipsPrinted, setDropshippingSlip, onShipped, onCancelled, onTracking, withFulfilment, getDetailed, ship, recordShipmentLabel, setAllowPartial, listBackorders, listBackordersAsync, markBackorderReady, onPartialShipped };
 }
 
 /**
@@ -1616,8 +1697,8 @@ function registerWebOrderRoutes(app, { orders, requireJson, audit, invoices = nu
   });
 
   // Vóór /:id: het overzicht van backorders.
-  app.get('/api/admin/web-orders/backorders', (req, res) => {
-    res.json(orders.listBackorders(req.tenantId));
+  app.get('/api/admin/web-orders/backorders', async (req, res) => {
+    res.json(await orders.listBackordersAsync(req.tenantId));
   });
 
   // Een WordPress-bestelling (alleen lezen); vóór /:id.

@@ -335,22 +335,33 @@
 
   // ---------- Gebruikers ----------
   /**
-   * Laadt de gebruikers, vult het gebruikersfilter van de historie en tekent de tabel.
+   * Laadt de gebruikers (een portie, met de gekozen filters), vult het gebruikersfilter van de historie en tekent de tabel.
+   * @param {boolean} [more] Voeg de volgende portie toe aan de lijst in plaats van opnieuw te beginnen.
    * @returns {Promise<void>}
    */
-  async function loadUsers() {
-    const { items, roles } = await api('users');
-    state.users = items;
+  async function loadUsers(more) {
+    const roleFilter = $('#u-role-filter').value;
+    // Het scherm toont personeel (met gasten als dat aanstaat); klantaccounts via het rolfilter. De server zoekt, filtert en pagineert.
+    const group = roleFilter === '@klanten' ? 'klanten' : roleFilter ? '' : ($('#u-guests').checked ? 'personeel+gasten' : 'personeel');
+    const params = new URLSearchParams({ limit: String(USERS_PAGE), offset: String(more ? state.users.length : 0), q: $('#u-search').value.trim() });
+    if (group) params.set('groep', group);
+    if (roleFilter && roleFilter !== '@klanten') params.set('rol', roleFilter);
+    const { items, roles, total } = await api(`users?${params}`);
+    state.users = more ? state.users.concat(items) : items;
+    state.usersTotal = total;
     if (roles) setRoles(roles);
     const select = $('#h-user');
     const current = select.value;
-    select.innerHTML = '<option value="">Alle gebruikers</option>' + items
+    select.innerHTML = '<option value="">Alle gebruikers</option>' + state.users
       .filter((user) => user.historyCount > 0 || user.kind !== 'gast')
       .map((user) => `<option value="${esc(user.id)}">${esc(user.displayName)}${user.kind === 'gast' ? ' (gast)' : ''}</option>`).join('');
     select.value = current;
     renderUsers();
     loadCustomerView();
   }
+
+  /** Zoveel gebruikers per keer van de server. */
+  const USERS_PAGE = 200;
 
   // ---------- Bekijken als klant (alleen in een testomgeving) ----------
   /**
@@ -430,19 +441,10 @@
 
   /** Tekent de gebruikerstabel met de knoppen per gebruiker. */
   function renderUsers() {
-    const showGuests = $('#u-guests').checked;
-    const query = $('#u-search').value.trim().toLowerCase();
-    const roleFilter = $('#u-role-filter').value;
-    // Beheer > Gebruikers gaat over personeel: klantaccounts staan op de Klanten-pagina.
-    const items = state.users.filter((user) => {
-      const role = roleOf(user.role);
-      const matches = !query || `${user.displayName} ${user.username}`.toLowerCase().includes(query);
-      if (user.kind === 'gast') return showGuests && !roleFilter && matches;
-      const isCustomer = Boolean(role && role.kind === 'klant');
-      if (roleFilter === '@klanten') return isCustomer && matches;
-      if (isCustomer) return false;
-      return (!roleFilter || user.role === roleFilter) && matches;
-    });
+    const items = state.users;
+    const remaining = (state.usersTotal || 0) - items.length;
+    $('#u-more').hidden = remaining <= 0;
+    $('#u-more').textContent = `Meer laden (nog ${remaining} van ${state.usersTotal})`;
     const table = $('#u-table');
     table.innerHTML = `<thead><tr><th>Naam</th><th>Gebruikersnaam</th><th>Soort</th><th>Rol</th><th class="num">Plannen</th><th class="num">Aanvragen</th><th>Laatst actief</th><th class="num">Sessies</th><th title="De gebruiker moet bij de volgende aanmelding zelf een nieuw wachtwoord kiezen">Nieuw ww. verplicht</th><th></th></tr></thead><tbody>${items.map((user) => {
       const editable = user.kind === 'account';
@@ -1370,9 +1372,22 @@
     $('#a-next').onclick = () => { state.auditOffset += PAGE; loadAudit(); };
     $('#u-form').onsubmit = addUser;
     $('#u-view').onsubmit = startCustomerView;
-    $('#u-guests').onchange = renderUsers;
-    $('#u-search').oninput = renderUsers;
-    $('#u-role-filter').onchange = renderUsers;
+    /**
+     * Laadt de gebruikers opnieuw met de gekozen filters (vanaf de eerste portie).
+     * @returns {Promise<void>}
+     */
+    const reloadUsers = () => loadUsers();
+    /**
+     * Laadt de volgende portie gebruikers erbij.
+     * @returns {Promise<void>}
+     */
+    const moreUsers = () => loadUsers(true);
+    /** Zoekt na een korte vertraging opnieuw, zodat niet elke toetsaanslag een verzoek geeft. */
+    const searchUsers = () => { clearTimeout(searchTimer); searchTimer = setTimeout(reloadUsers, 250); };
+    $('#u-guests').onchange = reloadUsers;
+    $('#u-search').oninput = searchUsers;
+    $('#u-role-filter').onchange = reloadUsers;
+    $('#u-more').onclick = moreUsers;
     initSettings();
     window.BeheerMail.init({ toast });
     window.BeheerWebshop.init({ toast });

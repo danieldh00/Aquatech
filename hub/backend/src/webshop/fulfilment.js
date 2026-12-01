@@ -69,7 +69,7 @@ function assignExpected(incoming, shortages) {
 /**
  * Maakt de berekening van de leverstatus.
  * @param {object} db De database.
- * @returns {{ plan: Function }} De functies.
+ * @returns {{ plan: Function, planAsync: Function }} De functies.
  */
 function createFulfilment(db) {
   /**
@@ -80,48 +80,94 @@ function createFulfilment(db) {
   const prepare = (sql) => db.prepare(sql);
 
   /**
-   * Leest per artikel de fysieke voorraad, de reserveringen van werkorders, de reserveringen van webbestellingen (oudste eerst)
-   * en de openstaande inkoop. Vier queries, ongeacht het aantal bestellingen.
+   * De vier queries voor één groep artikelen (voorraad, reserveringen van werkorders, reserveringen van bestellingen en openstaande inkoop).
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string[]} chunk Hoogstens 200 artikel-id's.
+   * @returns {{ sql: string, params: any[] }[]} De queries, in vaste volgorde.
+   */
+  function chunkQueries(tenantId, chunk) {
+    const marks = chunk.map(() => '?').join(', ');
+    return [
+      { sql: `SELECT id, on_hand, stock_managed FROM stock_items WHERE tenant_id = ? AND id IN (${marks})`, params: [tenantId, ...chunk] },
+      { sql: `SELECT item_id, SUM(qty) AS qty FROM stock_reservations WHERE tenant_id = ? AND item_id IN (${marks}) AND web_order_id IS NULL GROUP BY item_id`, params: [tenantId, ...chunk] },
+      { sql: `SELECT r.item_id, r.qty, r.web_order_id, o.created_at, o.number FROM stock_reservations r
+        JOIN web_orders o ON o.tenant_id = r.tenant_id AND o.id = r.web_order_id
+        WHERE r.tenant_id = ? AND r.item_id IN (${marks}) AND r.web_order_id IS NOT NULL AND o.status = 'nieuw'`, params: [tenantId, ...chunk] },
+      { sql: `SELECT l.item_id, l.qty, l.received_qty, p.expected_date FROM purchase_order_lines l
+        JOIN purchase_orders p ON p.tenant_id = l.tenant_id AND p.id = l.order_id
+        WHERE l.tenant_id = ? AND l.item_id IN (${marks}) AND p.status IN ('besteld', 'deels_ontvangen')`, params: [tenantId, ...chunk] },
+    ];
+  }
+
+  /**
+   * Verwerkt de rijen van één groep artikelen in de verzamelde gegevens.
+   * @param {{ items: Map<string, object>, workOrderReserved: Map<string, number>, queues: Map<string, object[]>, incoming: Map<string, object[]> }} state De verzamelde gegevens.
+   * @param {object[][]} rowSets De rijen van de vier queries uit `chunkQueries`.
+   * @returns {void}
+   */
+  function absorb(state, rowSets) {
+    const [itemRows, reservedRows, reservations, lines] = rowSets;
+    for (const row of itemRows) {
+      state.items.set(String(row.id), { onHand: Number(row.on_hand) || 0, managed: row.stock_managed === undefined || row.stock_managed === null || Boolean(Number(row.stock_managed)) });
+    }
+    for (const row of reservedRows) state.workOrderReserved.set(String(row.item_id), Number(row.qty) || 0);
+    for (const row of reservations) {
+      const queue = state.queues.get(String(row.item_id)) || [];
+      queue.push({ orderId: String(row.web_order_id), qty: Number(row.qty) || 0, createdAt: row.created_at, number: row.number });
+      state.queues.set(String(row.item_id), queue);
+    }
+    for (const row of lines) {
+      const open = round3((Number(row.qty) || 0) - (Number(row.received_qty) || 0));
+      if (open <= 0) continue;
+      const list = state.incoming.get(String(row.item_id)) || [];
+      list.push({ date: String(row.expected_date || ''), qty: open });
+      state.incoming.set(String(row.item_id), list);
+    }
+  }
+
+  /**
+   * Rondt het verzamelen af: de vrije voorraad per artikel en de inkoop op datum.
+   * @param {{ items: Map<string, any>, workOrderReserved: Map<string, number>, queues: Map<string, object[]>, incoming: Map<string, object[]> }} state De verzamelde gegevens.
+   * @returns {{ items: Map<string, any>, queues: Map<string, object[]>, incoming: Map<string, object[]> }} De gegevens per artikel.
+   */
+  function finish(state) {
+    for (const [itemId, item] of state.items) item.pool = Math.max(0, round3(item.onHand - (state.workOrderReserved.get(itemId) || 0)));
+    for (const list of state.incoming.values()) list.sort((left, right) => (left.date && !right.date ? -1 : !left.date && right.date ? 1 : left.date.localeCompare(right.date)));
+    return { items: state.items, queues: state.queues, incoming: state.incoming };
+  }
+
+  /**
+   * Een leeg verzamelrecord.
+   * @returns {{ items: Map<string, any>, workOrderReserved: Map<string, number>, queues: Map<string, object[]>, incoming: Map<string, object[]> }} Lege kaarten.
+   */
+  const emptyState = () => ({ items: new Map(), workOrderReserved: new Map(), queues: new Map(), incoming: new Map() });
+
+  /**
+   * Leest per artikel de fysieke voorraad, de reserveringen en de openstaande inkoop (synchroon). Vier queries per 200 artikelen.
    * @param {string} tenantId Id van de omgeving.
    * @param {string[]} itemIds De artikelen.
    * @returns {{ items: Map<string, object>, queues: Map<string, object[]>, incoming: Map<string, object[]> }} De gegevens per artikel.
    */
   function load(tenantId, itemIds) {
-    const items = new Map();
-    const workOrderReserved = new Map();
-    const queues = new Map();
-    const incoming = new Map();
+    const state = emptyState();
     for (let start = 0; start < itemIds.length; start += 200) {
-      const chunk = itemIds.slice(start, start + 200);
-      const marks = chunk.map(() => '?').join(', ');
-      for (const row of prepare(`SELECT id, on_hand, stock_managed FROM stock_items WHERE tenant_id = ? AND id IN (${marks})`).all(tenantId, ...chunk)) {
-        items.set(String(row.id), { onHand: Number(row.on_hand) || 0, managed: row.stock_managed === undefined || row.stock_managed === null || Boolean(Number(row.stock_managed)) });
-      }
-      for (const row of prepare(`SELECT item_id, SUM(qty) AS qty FROM stock_reservations WHERE tenant_id = ? AND item_id IN (${marks}) AND web_order_id IS NULL GROUP BY item_id`).all(tenantId, ...chunk)) {
-        workOrderReserved.set(String(row.item_id), Number(row.qty) || 0);
-      }
-      const reservations = prepare(`SELECT r.item_id, r.qty, r.web_order_id, o.created_at, o.number FROM stock_reservations r
-        JOIN web_orders o ON o.tenant_id = r.tenant_id AND o.id = r.web_order_id
-        WHERE r.tenant_id = ? AND r.item_id IN (${marks}) AND r.web_order_id IS NOT NULL AND o.status = 'nieuw'`).all(tenantId, ...chunk);
-      for (const row of reservations) {
-        const queue = queues.get(String(row.item_id)) || [];
-        queue.push({ orderId: String(row.web_order_id), qty: Number(row.qty) || 0, createdAt: row.created_at, number: row.number });
-        queues.set(String(row.item_id), queue);
-      }
-      const lines = prepare(`SELECT l.item_id, l.qty, l.received_qty, p.expected_date FROM purchase_order_lines l
-        JOIN purchase_orders p ON p.tenant_id = l.tenant_id AND p.id = l.order_id
-        WHERE l.tenant_id = ? AND l.item_id IN (${marks}) AND p.status IN ('besteld', 'deels_ontvangen')`).all(tenantId, ...chunk);
-      for (const row of lines) {
-        const open = round3((Number(row.qty) || 0) - (Number(row.received_qty) || 0));
-        if (open <= 0) continue;
-        const list = incoming.get(String(row.item_id)) || [];
-        list.push({ date: String(row.expected_date || ''), qty: open });
-        incoming.set(String(row.item_id), list);
-      }
+      absorb(state, chunkQueries(tenantId, itemIds.slice(start, start + 200)).map((query) => prepare(query.sql).all(...query.params)));
     }
-    for (const [itemId, item] of items) item.pool = Math.max(0, round3(item.onHand - (workOrderReserved.get(itemId) || 0)));
-    for (const list of incoming.values()) list.sort((left, right) => (left.date && !right.date ? -1 : !left.date && right.date ? 1 : left.date.localeCompare(right.date)));
-    return { items, queues, incoming };
+    return finish(state);
+  }
+
+  /**
+   * Zoals `load`, maar via de pool zodat de hoofdthread vrij blijft (de vier queries per groep lopen naast elkaar).
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string[]} itemIds De artikelen.
+   * @returns {Promise<{ items: Map<string, object>, queues: Map<string, object[]>, incoming: Map<string, object[]> }>} De gegevens per artikel.
+   */
+  async function loadAsync(tenantId, itemIds) {
+    const state = emptyState();
+    for (let start = 0; start < itemIds.length; start += 200) {
+      absorb(state, await Promise.all(chunkQueries(tenantId, itemIds.slice(start, start + 200)).map((query) => db.async.all(query.sql, ...query.params))));
+    }
+    return finish(state);
   }
 
   /**
@@ -133,9 +179,37 @@ function createFulfilment(db) {
    *   verzonden worden (alles, of bij toegestane deellevering een deel), `backorder` = er blijft iets achter.
    */
   function plan(tenantId, orders) {
+    const itemIds = itemIdsOf(orders);
+    return planFrom(orders, itemIds, itemIds.length ? load(tenantId, itemIds) : finish(emptyState()));
+  }
+
+  /**
+   * Zoals `plan`, maar de voorraadgegevens komen via de pool.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {{ id: string, number: string, createdAt: string, status: string, lines: object[], allowPartial?: boolean }[]} orders De bestellingen.
+   * @returns {Promise<Map<string, { lines: object[], canShip: boolean, complete: boolean, backorder: boolean }>>} Per bestelling-id de leverstatus.
+   */
+  async function planAsync(tenantId, orders) {
+    const itemIds = itemIdsOf(orders);
+    return planFrom(orders, itemIds, itemIds.length ? await loadAsync(tenantId, itemIds) : finish(emptyState()));
+  }
+
+  /**
+   * De artikelen waar nog iets van geleverd moet worden.
+   * @param {{ lines: object[] }[]} orders De bestellingen.
+   * @returns {string[]} De unieke artikel-id's.
+   */
+  const itemIdsOf = (orders) => [...new Set(orders.flatMap((order) => (order.lines || []).filter((line) => line.itemId && remainingOf(line) > 0).map((line) => String(line.itemId))))];
+
+  /**
+   * De verdeling van voorraad over de bestellingen, uit de al gelezen gegevens.
+   * @param {{ id: string, number: string, createdAt: string, lines: object[], allowPartial?: boolean }[]} orders De bestellingen.
+   * @param {string[]} itemIds De artikelen van `itemIdsOf`.
+   * @param {{ items: Map<string, any>, queues: Map<string, any[]>, incoming: Map<string, any[]> }} data De gegevens van `load`.
+   * @returns {Map<string, { lines: object[], canShip: boolean, complete: boolean, backorder: boolean }>} Per bestelling-id de leverstatus.
+   */
+  function planFrom(orders, itemIds, data) {
     const result = new Map();
-    const itemIds = [...new Set(orders.flatMap((order) => (order.lines || []).filter((line) => line.itemId && remainingOf(line) > 0).map((line) => String(line.itemId))))];
-    const data = itemIds.length ? load(tenantId, itemIds) : { items: new Map(), queues: new Map(), incoming: new Map() };
     // Per artikel: de volgorde van voorrang. Bestellingen met een reservering gaan voor, de rest (vrijgegeven reservering) sluit achteraan aan.
     const allocated = new Map();
     const shortage = new Map();
@@ -182,7 +256,7 @@ function createFulfilment(db) {
     return result;
   }
 
-  return { plan };
+  return { plan, planAsync };
 }
 
 module.exports = { createFulfilment, remainingOf, allocate, assignExpected, factorOf };
