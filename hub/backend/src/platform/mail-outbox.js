@@ -2,8 +2,9 @@
 // Uitgaande mail met herhaalpogingen (structurele hiaat H-10). Een bericht dat door een tijdelijke storing niet wegkomt
 // (mailserver of Microsoft Graph onbereikbaar, time-out, tijdelijke weigering) gaat niet verloren: het wordt versleuteld
 // in `mail_outbox` bewaard en na 5 minuten, 30 minuten, 2 uur en 6 uur opnieuw geprobeerd. Lukt het dan nog niet, dan
-// staat het bericht op `mislukt` en meldt Bewaking dat (sleutel `mail-outbox`). Een blijvende fout (geen mailserver,
-// ongeldig adres, dagmaximum) wordt niet bewaard maar gaat zoals altijd als fout naar de aanroeper.
+// staat het bericht op `mislukt` en meldt Bewaking dat (sleutel `mail-outbox`). Een vol dagmaximum wordt ook bewaard
+// (het bericht wacht 6 uur en telt dan niet als poging, hoogstens 3 dagen). Een blijvende fout (geen mailserver,
+// ongeldig adres) wordt niet bewaard maar gaat zoals altijd als fout naar de aanroeper.
 //
 // Alleen een aanroep die dat vraagt (`mailer.send(bericht, { retry: true })`) wordt bewaard. Dat is bedoeld voor mail
 // die zonder dat iemand ernaar kijkt wordt verstuurd (bestelbevestigingen, herinneringen); een scherm waar iemand het
@@ -88,15 +89,16 @@ function createMailOutbox({ db, vault, mailerFor, settingsFor, monitor = null, n
    * @param {string} tenantId De omgeving.
    * @param {object} message Het bericht.
    * @param {string} reason De melding van de eerste fout (zonder geheimen).
+   * @param {number} waitMinutes Wachttijd tot de eerste nieuwe poging.
    * @returns {string|null} Het id van de regel, of null als het bericht te groot is om te bewaren.
    */
-  function enqueue(tenantId, message, reason) {
+  function enqueue(tenantId, message, reason, waitMinutes) {
     const json = serialize(message);
     if (json.length > MAX_PAYLOAD) return null;
     const id = crypto.randomUUID();
     const moment = now();
     db.prepare('INSERT INTO mail_outbox (id, tenant_id, status, attempts, next_attempt_at, last_error, payload, created_at) VALUES (?, ?, ?, 0, ?, ?, ?, ?)')
-      .run(id, tenantId, 'wacht', new Date(moment.getTime() + RETRY_MINUTES[0] * 60000).toISOString(), reason.slice(0, 300), vault.seal(json, contextOf(tenantId, id)), moment.toISOString());
+      .run(id, tenantId, 'wacht', new Date(moment.getTime() + waitMinutes * 60000).toISOString(), reason.slice(0, 300), vault.seal(json, contextOf(tenantId, id)), moment.toISOString());
     return id;
   }
 
@@ -120,10 +122,11 @@ function createMailOutbox({ db, vault, mailerFor, settingsFor, monitor = null, n
         try {
           return await mailer.send(message, rest);
         } catch (error) {
-          if (!retry || !isTransient(error)) throw error;
+          const limit = Boolean(error && error.code === 'daily_limit');
+          if (!retry || !(limit || isTransient(error))) throw error;
           let id = null;
           try {
-            id = enqueue(tenantId, message, mailFailure(error));
+            id = enqueue(tenantId, message, mailFailure(error), limit ? LIMIT_WAIT_HOURS * 60 : RETRY_MINUTES[0]);
           } catch (queueError) {
             console.error('[mail] Bericht kon niet in de wachtrij worden gezet:', String(queueError && queueError.message || queueError).slice(0, 200));
           }

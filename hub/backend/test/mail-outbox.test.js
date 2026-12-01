@@ -91,6 +91,18 @@ test('met retry wordt een tijdelijk mislukt bericht bewaard, versleuteld, en lat
   assert.deepStrictEqual([done.status, done.payload], ['verstuurd', ''], 'het bericht is na verzenden gewist');
 });
 
+test('een vol dagmaximum bij de eerste verzending wordt bewaard en wacht 6 uur', async () => {
+  const { wrapped, mailer, db, clock, outbox } = setup();
+  mailer.failWith = Object.assign(new Error('Het dagmaximum is bereikt'), { code: 'daily_limit' });
+  assert.strictEqual((await wrapped.send(message, { retry: true })).queued, true);
+  clock.advance(10 * MINUTE);
+  assert.deepStrictEqual(await outbox.runDue(), { sent: 0, waiting: 0, failed: 0 }, 'na 10 minuten nog niet aan de beurt');
+  mailer.failWith = null;
+  clock.advance(6 * 3600000);
+  assert.deepStrictEqual(await outbox.runDue(), { sent: 1, waiting: 0, failed: 0 });
+  assert.strictEqual(db.prepare('SELECT status FROM mail_outbox').get().status, 'verstuurd');
+});
+
 test('een blijvende fout wordt niet bewaard maar gaat naar de aanroeper', async () => {
   const { wrapped, mailer, db } = setup();
   mailer.failWith = Object.assign(new Error('geen mailserver'), { code: 'not_configured' });
