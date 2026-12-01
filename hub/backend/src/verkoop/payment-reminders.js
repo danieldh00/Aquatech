@@ -335,7 +335,7 @@ function createPaymentReminderRunner(reminders, { invoices, sender, settingsFor,
             to: [to], replyTo: profile.email, subject: composed.subject,
             ...mailBody(profile, composed.paragraphs, undefined, mailStyleOf(settings)),
             attachments: [{ filename: `${invoice.number || 'factuur'}.pdf`, content: sender.pdfOf(tenantId, invoice), contentType: 'application/pdf' }],
-          });
+          }, { retry: true });
         } catch (error) {
           result.failed++;
           // Adres definitief geweigerd: vastleggen, anders blokkeert deze factuur elke ronde.

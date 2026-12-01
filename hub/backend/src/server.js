@@ -32,6 +32,7 @@ const { createPersonData, registerPersonDataRoutes } = require('./verkoop/person
 const { registerPlatformRoutes } = require('./platform/platform-routes');
 const { createGlobalSearch, registerSearchRoutes } = require('./platform/global-search');
 const { createMailer, mailFailure } = require('./platform/mailer');
+const { createMailOutbox } = require('./platform/mail-outbox');
 const { createWanIp } = require('./platform/wan-ip');
 const { createAddressLookup, createAddressGuard, registerAddressRoute } = require('./platform/address-lookup');
 const { createWorkOrderStore, registerWorkOrderRoutes } = require('./uitvoering/workorders');
@@ -402,6 +403,16 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   const version = readVersion();
   const database = db || openDb();
   const store = createStore(database);
+  // Uitgaande mail: een aanroep met `{ retry: true }` die door een tijdelijke storing mislukt, wordt bewaard en later opnieuw geprobeerd (platform/mail-outbox.js).
+  const rawMailerFor = mailerFor;
+  /** @type {ReturnType<typeof createMailOutbox>|null} */
+  let mailOutbox = null;
+  /**
+   * De mailer van een omgeving, met de wachtrij voor nieuwe pogingen (zodra die er is).
+   * @param {{ tenantId?: string }} mailSettings De instellingen van de omgeving.
+   * @returns {object} De mailer.
+   */
+  mailerFor = (mailSettings) => (mailOutbox ? mailOutbox.wrap(rawMailerFor(mailSettings), mailSettings.tenantId) : rawMailerFor(mailSettings));
   // De hoofdtenant ('default') bestaat altijd: daar horen de hoofdbeheerders,
   // de toegangscode, gasten en het instelscherm bij. Andere tenants en de
   // testomgevingen maakt een hoofdbeheerder aan in de module Hoofdbeheer.
@@ -1920,6 +1931,12 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   registerAppLogRoutes(app, { appLog, canPlatform: canUpdate, environmentIds: () => allEnvironmentIds() });
   registerGraphSetupRoutes(app, { setup: graphSetup, settingsFor: (id) => settingsFor(id), requireAdmin, audit });
   registerMonitoringRoutes(app, { monitor, settingsFor: (id) => settingsFor(id), audit, requireJson, canPlatform: canUpdate, mainTenantId: tenant.id, mailerFor });
+  mailOutbox = createMailOutbox({ db: database, vault, mailerFor: rawMailerFor, settingsFor: (id) => settingsFor(id), monitor });
+  /**
+   * Nieuwe poging voor uitgaande mail die door een tijdelijke storing is blijven liggen (elke 5 minuten vanuit main).
+   * @returns {Promise<{ sent: number, waiting: number, failed: number }>} Aantallen van deze ronde.
+   */
+  app.locals.mailOutboxRun = () => mailOutbox.runDue();
 
   // ---------- Beheer: back-ups ----------
   // Alleen versleutelde bestanden; downloaden is dus veilig voor een kopie
@@ -3725,6 +3742,12 @@ if (require.main === module) {
   };
   runMaintenance();
   setInterval(runMaintenance, 60 * 60 * 1000).unref();
+  setInterval(() => {
+    if (app.locals.systemUpdate.maintenance().active) return;
+    slowLog.trackTask('uitgaande mail opnieuw proberen', () => app.locals.mailOutboxRun())
+      .then((out) => { if (out.sent || out.failed) console.log(`Uitgaande mail: ${out.sent} alsnog verstuurd, ${out.failed} definitief mislukt`); })
+      .catch((error) => console.error('Uitgaande mail opnieuw proberen mislukt:', error.message));
+  }, 5 * 60 * 1000).unref();
   // Een achtergrondtaak met AI die liep toen de server stopte (update, herstart) gaat na een halve minuut vanzelf verder; tijdens een update later opnieuw proberen.
   /**
    * Hervat de bewaarde achtergrondtaken, of probeert het over een minuut opnieuw als er een systeemupdate loopt.

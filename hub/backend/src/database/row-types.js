@@ -347,6 +347,21 @@
  */
 
 /**
+ * Een rij uit de tabel mail_outbox.
+ * @typedef {{
+ *   id: string,
+ *   tenant_id: string,
+ *   status: string,
+ *   attempts: number,
+ *   next_attempt_at: string,
+ *   last_error: string,
+ *   payload: string,
+ *   created_at: string,
+ *   finished_at: string|null,
+ * }} MailOutboxRow
+ */
+
+/**
  * Een rij uit de tabel main_groups.
  * @typedef {{
  *   id: string,

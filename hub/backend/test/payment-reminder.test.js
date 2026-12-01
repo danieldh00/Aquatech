@@ -93,6 +93,8 @@ test('een mail die niet lukt wordt de volgende ronde opnieuw geprobeerd; een mis
   const { id, paymentId } = await placeOpen(world, shopper);
   world.mollie.set(paymentId, 'failed');
   backdate(world, id, 2);
+  // Een blijvende fout (geen tijdelijke storing): de mail komt niet in de wachtrij van mail-outbox.js, de aanroeper probeert het zelf opnieuw.
+  world.mailFailing.code = 'EAUTH';
   world.mailFailing.on = true;
   assert.deepStrictEqual(await world.app.locals.webPaymentsRemind(), { sent: 0 });
   assert.strictEqual(JSON.parse(world.db.prepare('SELECT data FROM web_orders WHERE id = ?').get(id).data).pay.reminderAt, undefined, 'niet als verstuurd vastgelegd');

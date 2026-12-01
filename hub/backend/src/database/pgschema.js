@@ -2065,6 +2065,22 @@ const PG_MIGRATIONS = [
   `
   ALTER TABLE work_order_offers ADD COLUMN responded_by_id UUID;
   `,
+  // 110: structurele hiaat H-10: uitgaande mail die door een tijdelijke storing niet wegkomt wacht hier op een nieuwe poging (platform/mail-outbox.js). Het bericht staat versleuteld in payload (AAD <omgeving>:mail-outbox:<id>) en wordt gewist zodra het is verstuurd of definitief mislukt.
+  `
+  CREATE TABLE mail_outbox (
+    id              UUID PRIMARY KEY,
+    tenant_id       UUID NOT NULL ${references('tenants(id)')},
+    status          ${TEXT_TYPE} NOT NULL DEFAULT 'wacht' CHECK (status IN ('wacht', 'verstuurd', 'mislukt')),
+    attempts        BIGINT NOT NULL DEFAULT 0,
+    next_attempt_at TIMESTAMPTZ NOT NULL,
+    last_error      ${TEXT_TYPE} NOT NULL DEFAULT '',
+    payload         ${TEXT_TYPE} NOT NULL DEFAULT '',
+    created_at      TIMESTAMPTZ NOT NULL,
+    finished_at     TIMESTAMPTZ
+  );
+  CREATE INDEX mail_outbox_due ON mail_outbox (status, next_attempt_at);
+  CREATE INDEX mail_outbox_tenant ON mail_outbox (tenant_id, status);
+  `,
 ];
 
 module.exports = { PG_BASE, PG_BASE_VERSION, PG_MIGRATIONS, UUID_COLUMNS, RENAMED_COLUMNS, RENAMED_COLUMNS_VERSION, legacyUuid };

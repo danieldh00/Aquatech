@@ -127,7 +127,7 @@ function createOrderMailer({ orders, settingsFor, mailerFor, mailBody, guestLink
       const withdrawal = `Als consument kun je binnen ${WITHDRAWAL_DAYS} dagen na ontvangst herroepen: ${link ? 'open je bestelling via de link hierboven' : 'log in'} en kies bij je bestelling Retour aanvragen, of antwoord op deze mail. Onze algemene voorwaarden, privacyverklaring en het herroepingsrecht met modelformulier staan onderaan elke pagina van de webshop.`;
       const customerMail = mailBody(profile, [...composed.paragraphs, withdrawal], undefined, style);
       if (!customerSent) {
-        await mailer.send({ to: order.email, subject: composed.subject, text: customerMail.text, html: customerMail.html, replyTo: validEmail(profile.email) ? profile.email : undefined });
+        await mailer.send({ to: order.email, subject: composed.subject, text: customerMail.text, html: customerMail.html, replyTo: validEmail(profile.email) ? profile.email : undefined }, { retry: true });
         customerSent = true;
       }
       if (validEmail(profile.email)) {
@@ -245,7 +245,7 @@ function createOrderMailer({ orders, settingsFor, mailerFor, mailBody, guestLink
         backorder: backorderText ? `Nog niet geleverd (backorder):\n${backorderText}\n\nZodra de rest binnen is, sturen we het je na. Je ontvangt dan opnieuw bericht.` : '',
       });
       const message = mailBody(profile, composed.paragraphs, undefined, style);
-      await mailer.send({ to: order.email, subject: composed.subject, text: message.text, html: message.html, replyTo: validEmail(profile.email) ? profile.email : undefined });
+      await mailer.send({ to: order.email, subject: composed.subject, text: message.text, html: message.html, replyTo: validEmail(profile.email) ? profile.email : undefined }, { retry: true });
       // Dropshipping: het adres voor het afleverbewijs krijgt een eigen, vast bericht (alleen bestelnummer en volgcode, nooit tekst van de klant),
       // want dat adres is niet geverifieerd en mag de shop-afzender niet als doorgeefluik gebruiken.
       const proofEmail = !pickup && order.dropshipping && validEmail(order.dropshipping.proofEmail) && order.dropshipping.proofEmail !== order.email ? order.dropshipping.proofEmail : '';
@@ -289,7 +289,7 @@ function createOrderMailer({ orders, settingsFor, mailerFor, mailBody, guestLink
     const link = base ? `${base}zoeken/?q=${encodeURIComponent(code)}` : '';
     const composed = composeFor(settings, 'weer_op_voorraad', { artikel: name, code, artikellink: link ? `\n\nBekijk het artikel: ${link}` : '' });
     const mail = mailBody(profile, composed.paragraphs, undefined, mailStyleOf(settings));
-    await mailer.send({ to: email, subject: composed.subject, text: mail.text, html: mail.html, replyTo: validEmail(profile.email) ? profile.email : undefined });
+    await mailer.send({ to: email, subject: composed.subject, text: mail.text, html: mail.html, replyTo: validEmail(profile.email) ? profile.email : undefined }, { retry: true });
     return true;
   }
 
@@ -326,7 +326,7 @@ function createOrderMailer({ orders, settingsFor, mailerFor, mailBody, guestLink
       reservering: !until ? '' : order.reservationReleasedAt ? `Je kunt je bestelling nog afrekenen tot ${until}, zolang de voorraad strekt. ` : `We houden de artikelen voor je gereserveerd tot ${until}. `,
     });
     const mail = mailBody(profile, composed.paragraphs, undefined, mailStyleOf(settings));
-    await mailer.send({ to: order.email, subject: composed.subject, text: mail.text, html: mail.html, replyTo: validEmail(profile.email) ? profile.email : undefined });
+    await mailer.send({ to: order.email, subject: composed.subject, text: mail.text, html: mail.html, replyTo: validEmail(profile.email) ? profile.email : undefined }, { retry: true });
     return true;
   }
 
