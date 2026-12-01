@@ -3,6 +3,11 @@
   "private": true,
   "version": "0.0.0",
   "description": "Playwright-layoutcheck voor alle app- en shoppagina's",
-  "scripts": { "check": "node layout-check.js" },
-  "dependencies": { "playwright": "1.49.1" }
+  "scripts": {
+    "check": "node layout-check.js"
+  },
+  "dependencies": {
+    "playwright": "1.49.1",
+    "axe-core": "4.10.2"
+  }
 }
