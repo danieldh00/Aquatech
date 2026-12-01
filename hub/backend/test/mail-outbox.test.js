@@ -6,7 +6,7 @@ const assert = require('node:assert');
 const crypto = require('node:crypto');
 const { openDb } = require('../src/database/db');
 const { createVault } = require('../src/beveiliging/vault');
-const { createMailOutbox, isTransient } = require('../src/platform/mail-outbox');
+const { createMailOutbox, isTransient, MAX_WAITING } = require('../src/platform/mail-outbox');
 
 const TENANT = '00000000-0000-4000-8000-00000000b001';
 const OTHER = '00000000-0000-4000-8000-00000000b002';
@@ -173,4 +173,12 @@ test('een vol dagmaximum is geen mislukte poging: het bericht wacht en gaat late
   mailer.failWith = Object.assign(new Error('Het dagmaximum is bereikt'), { code: 'daily_limit' });
   clock.advance(4 * 86400000);
   assert.deepStrictEqual(await outbox.runDue(), { sent: 0, waiting: 0, failed: 1 }, 'na drie dagen geven we het op');
+});
+
+test('er wachten hoogstens MAX_WAITING berichten per omgeving; daarboven gaat de fout naar de aanroeper', async () => {
+  const { wrapped, mailer, db, outbox } = setup();
+  mailer.failWith = timeout();
+  db.prepare('INSERT INTO mail_outbox (id, tenant_id, status, next_attempt_at, created_at) SELECT gen_random_uuid(), ?, \'wacht\', now(), now() FROM generate_series(1, ?)').run(TENANT, MAX_WAITING);
+  await assert.rejects(() => wrapped.send(message, { retry: true }), { code: 'ETIMEDOUT' });
+  assert.strictEqual((await outbox.wrap(mailer, OTHER).send(message, { retry: true })).queued, true, 'een andere omgeving heeft eigen ruimte');
 });

@@ -71,7 +71,7 @@
     },
     {
       "file": "platform/mail-outbox.js",
-      "sql": "SELECT id, tenant_id, attempts, payload FROM mail_outbox WHERE status = 'wacht' AND next_attempt_at <= ? ORDER BY next_attempt_at LIMIT ?"
+      "sql": "SELECT id, tenant_id, attempts, payload, created_at FROM mail_outbox WHERE status = 'wacht' AND next_attempt_at <= ? ORDER BY next_attempt_at LIMIT ?"
     },
     {
       "file": "platform/mail-outbox.js",

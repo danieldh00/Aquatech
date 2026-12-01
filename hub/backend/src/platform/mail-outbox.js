@@ -24,6 +24,8 @@ const KEEP_DAYS = 14;
 const MAX_PAYLOAD = 4 * 1024 * 1024;
 /** Zolang een regel in behandeling is (geclaimd), pakt geen andere ronde hem op; na deze tijd wordt hij alsnog opnieuw geprobeerd (bijv. na een herstart midden in een poging). */
 const CLAIM_MINUTES = 15;
+/** Hoogstens zoveel wachtende berichten per omgeving; daarboven gaat de fout gewoon naar de aanroeper (geen onbegrensde groei bij een vol dagmaximum of een lange storing). */
+const MAX_WAITING = 1000;
 /** Hoeveel berichten per ronde. */
 const BATCH = 50;
 /** Is het dagmaximum bereikt, dan wacht het bericht zoveel uur zonder dat een poging meetelt, hoogstens zoveel dagen na het aanmaken. */
@@ -90,11 +92,12 @@ function createMailOutbox({ db, vault, mailerFor, settingsFor, monitor = null, n
    * @param {object} message Het bericht.
    * @param {string} reason De melding van de eerste fout (zonder geheimen).
    * @param {number} waitMinutes Wachttijd tot de eerste nieuwe poging.
-   * @returns {string|null} Het id van de regel, of null als het bericht te groot is om te bewaren.
+   * @returns {string|null} Het id van de regel, of null als het bericht te groot is of er al te veel berichten wachten.
    */
   function enqueue(tenantId, message, reason, waitMinutes) {
     const json = serialize(message);
     if (json.length > MAX_PAYLOAD) return null;
+    if (Number(db.prepare("SELECT COUNT(*) AS n FROM mail_outbox WHERE tenant_id = ? AND status = 'wacht'").get(tenantId).n) >= MAX_WAITING) return null;
     const id = crypto.randomUUID();
     const moment = now();
     db.prepare('INSERT INTO mail_outbox (id, tenant_id, status, attempts, next_attempt_at, last_error, payload, created_at) VALUES (?, ?, ?, 0, ?, ?, ?, ?)')
@@ -233,4 +236,4 @@ function createMailOutbox({ db, vault, mailerFor, settingsFor, monitor = null, n
   return { wrap, runDue, isTransient };
 }
 
-module.exports = { createMailOutbox, isTransient, RETRY_MINUTES };
+module.exports = { createMailOutbox, isTransient, RETRY_MINUTES, MAX_WAITING };
