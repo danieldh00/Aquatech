@@ -1,0 +1,41 @@
+# Incidentdraaiboek (H-13)
+
+Doel: een storing buiten kantooruren of tijdens vakantie heeft een vaste volgorde en kan door een tweede persoon worden opgepakt. Vul de gemarkeerde plaatsen in en bewaar de uitgeprinte versie in de wachtwoordkluis.
+
+## Ernstniveaus
+| Niveau | Voorbeeld | Reactie |
+|---|---|---|
+| 1 Kritiek | shop of app onbereikbaar, betaalstoring, vermoeden van lek | direct, ook 's nachts |
+| 2 Hoog | mail of Visma stuk, update blijft hangen | zelfde dag |
+| 3 Laag | losse fout, trage pagina | gewone werkdag |
+
+## Eerste controles (in deze volgorde)
+1. **Beheer > Systeem > Bewaking:** wat staat open? Elke melding noemt de oorzaak.
+2. **Beheer > Systeem > Updates:** loopt er een uitrol, staat de onderhoudsmodus aan (`maintenance.json`, maximaal 30 minuten), is `.failed-version` gevuld?
+3. **Logboek** (Beheer > Systeem > Logboek) op de foutcode uit de melding.
+4. **Cloudflare:** tunnel `apps01` gezond? **Proxmox:** VM `apps01` draait? **Mollie:** dashboard en webhooks.
+5. Niet opgelost: terugdraaien via de updater (`update.sh` doet rollback) of herstel via `deploy/apps01/README.md` (*Noodherstel na verlies van apps01*).
+
+## Wie heeft toegang (invullen)
+| Systeem | Eerste persoon | Tweede persoon |
+|---|---|---|
+| GitHub (repo, Actions, secrets) | Daniël | ... |
+| Cloudflare | Daniël | ... |
+| Proxmox / apps01 | Daniël | ... |
+| Mollie | Daniël | ... |
+| Wachtwoordkluis | Daniël | ... |
+
+Minstens één tweede persoon moet bij de kluis en bij Proxmox kunnen.
+
+## Klantcommunicatie
+Sjabloon (shop of portaal): *"Wij ondervinden een storing en werken aan herstel. Bestellingen die al betaald zijn blijven geldig. Verwachte oplossing: …. Meer informatie: …."* Zet het ook op de startpagina van de shop als de shop bereikbaar is.
+
+## Datalek (AVG, 72 uur)
+1. Leg vast: wat, sinds wanneer, welke gegevens, welke organisaties, welke maatregelen.
+2. Meld binnen 72 uur na ontdekking bij de Autoriteit Persoonsgegevens als er een risico voor personen is.
+3. Informeer de getroffen klanten (en bij tenants de verwerkingsverantwoordelijke) zonder onnodige vertraging als het risico hoog is.
+4. Noteer het incident ook als geen melding nodig is; leg de afweging vast.
+5. Bij een lek van de hoofdsleutel of van geheimen: `docs/sleutelbeleid.md`.
+
+## Na afloop
+Korte notitie: oorzaak, duur, wat was merkbaar, wat verandert er (nieuwe controle in Bewaking, test, taak).
