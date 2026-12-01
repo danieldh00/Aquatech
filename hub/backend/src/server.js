@@ -163,6 +163,7 @@ const { sanitizeContact } = require('./verkoop/customers');
 const crypto = require('crypto');
 
 const { FRONTEND_DIR, PAGES_DIR } = require('./paths');
+const { readConfig, describeConfig } = require('./config');
 const Roles = require(path.join(FRONTEND_DIR, 'shared', 'roles.js'));
 const InvoiceCore = require(path.join(FRONTEND_DIR, 'facturen', 'invoice-core.js'));
 const MODULES = require(path.join(FRONTEND_DIR, 'dashboard', 'modules.js'));
@@ -3621,6 +3622,11 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
 }
 
 if (require.main === module) {
+  // Omgevingsvariabelen controleren (H-19): een foute waarde stopt het opstarten (fataal) of komt als waarschuwing in het log.
+  const configCheck = readConfig(process.env);
+  for (const problem of configCheck.problems) console[problem.fatal ? 'error' : 'warn'](`Omgevingsvariabele ${problem.name} ${problem.message}`);
+  if (configCheck.problems.some((problem) => problem.fatal)) process.exit(1);
+  console.log(describeConfig(process.env));
   const dataDir = process.env.DATA_DIR || path.join(__dirname, '..', '..', '..', 'data');
   fs.mkdirSync(dataDir, { recursive: true });
   dropPrivileges(dataDir);
