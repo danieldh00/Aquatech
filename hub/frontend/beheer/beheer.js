@@ -346,7 +346,13 @@
     const params = new URLSearchParams({ limit: String(USERS_PAGE), offset: String(more ? state.users.length : 0), q: $('#u-search').value.trim() });
     if (group) params.set('groep', group);
     if (roleFilter && roleFilter !== '@klanten') params.set('rol', roleFilter);
+    // Alleen het antwoord op het laatste verzoek telt (een filterwijziging of dubbelklik tijdens het laden).
+    usersRequest += 1;
+    const request = usersRequest;
+    $('#u-more').disabled = true;
     const { items, roles, total } = await api(`users?${params}`);
+    if (request !== usersRequest) return;
+    $('#u-more').disabled = false;
     state.users = more ? state.users.concat(items) : items;
     state.usersTotal = total;
     if (roles) setRoles(roles);
@@ -362,6 +368,8 @@
 
   /** Zoveel gebruikers per keer van de server. */
   const USERS_PAGE = 200;
+  /** Teller van het laatste verzoek om de gebruikers, om late antwoorden te negeren. */
+  let usersRequest = 0;
 
   // ---------- Bekijken als klant (alleen in een testomgeving) ----------
   /**

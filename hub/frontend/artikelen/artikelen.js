@@ -426,6 +426,8 @@
 
   /** Zoveel mutaties per keer van de server (de rest komt met Meer laden of bij de Excel-export). */
   const MOVES_PAGE = 1000;
+  /** Teller van het laatste verzoek om mutaties, om late antwoorden te negeren. */
+  let movesRequest = 0;
 
   /**
    * Laadt de mutaties in de gekozen periode en tekent het logboek.
@@ -435,18 +437,23 @@
   async function loadMoves(everything) {
     const from = $('#m-from').value;
     const to = $('#m-to').value;
-    state.moves = [];
-    state.movesTotal = 0;
+    movesRequest += 1;
+    const request = movesRequest;
+    const loaded = [];
+    let total = 0;
     try {
       do {
-        const page = await api(`stock/movements?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&limit=${MOVES_PAGE}&offset=${state.moves.length}`);
-        state.moves = state.moves.concat(page.items);
-        state.movesTotal = page.total;
+        const page = await api(`stock/movements?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&limit=${MOVES_PAGE}&offset=${loaded.length}`);
+        loaded.push(...page.items);
+        total = page.total;
         if (!page.items.length) break;
-      } while (everything && state.moves.length < state.movesTotal);
+      } while (everything && loaded.length < total);
     } catch (error) {
       toast(error.message, true);
     }
+    if (request !== movesRequest) return;
+    state.moves = loaded;
+    state.movesTotal = total;
     renderMoves();
   }
 
@@ -454,13 +461,18 @@
   async function loadMoreMoves() {
     const from = $('#m-from').value;
     const to = $('#m-to').value;
+    movesRequest += 1;
+    const request = movesRequest;
+    $('#m-more').disabled = true;
     try {
       const page = await api(`stock/movements?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&limit=${MOVES_PAGE}&offset=${state.moves.length}`);
+      if (request !== movesRequest) return;
       state.moves = state.moves.concat(page.items);
       state.movesTotal = page.total;
     } catch (error) {
       toast(error.message, true);
     }
+    $('#m-more').disabled = false;
     renderMoves();
   }
 
@@ -489,6 +501,7 @@
     const more = $('#m-more');
     const remaining = (state.movesTotal || 0) - (state.moves || []).length;
     more.hidden = remaining <= 0;
+    more.disabled = false;
     more.textContent = `Meer laden (nog ${nl(remaining)} van ${nl(state.movesTotal)})`;
   }
 
