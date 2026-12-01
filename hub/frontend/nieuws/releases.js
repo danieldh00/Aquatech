@@ -13,6 +13,20 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.54.3',
+      date: '2026-12-01',
+      title: 'Codescan-melding in de lastmeting opgelost',
+      items: [],
+    },
+    {
+      version: '1.54.2',
+      date: '2026-12-01',
+      title: 'Bedragen worden overal op dezelfde manier afgerond',
+      items: [
+        { text: 'Bedragen op offertes en facturen worden overal op dezelfde manier afgerond (half cent van nul af). Een creditfactuur is daardoor precies het spiegelbeeld van de factuur.' },
+      ],
+    },
+    {
       version: '1.54.1',
       date: '2026-12-01',
       title: 'Omgevingsvariabelen worden bij het opstarten gecontroleerd',
