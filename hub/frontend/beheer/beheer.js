@@ -358,7 +358,8 @@
     if (roles) setRoles(roles);
     const select = $('#h-user');
     const current = select.value;
-    select.innerHTML = '<option value="">Alle gebruikers</option>' + state.users
+    // Het historiefilter volgt de lijst alleen zolang er niets gekozen of gefilterd is: een zoekterm of rolkeuze hoort een gekozen gebruiker niet te laten verdwijnen.
+    if (!current && !$('#u-search').value.trim() && !roleFilter) select.innerHTML = '<option value="">Alle gebruikers</option>' + state.users
       .filter((user) => user.historyCount > 0 || user.kind !== 'gast')
       .map((user) => `<option value="${esc(user.id)}">${esc(user.displayName)}${user.kind === 'gast' ? ' (gast)' : ''}</option>`).join('');
     select.value = current;

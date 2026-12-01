@@ -432,7 +432,7 @@
   /**
    * Laadt de mutaties in de gekozen periode en tekent het logboek.
    * @param {boolean} [everything] Ook alle volgende porties ophalen (voor de Excel-export).
-   * @returns {Promise<void>}
+   * @returns {Promise<boolean>} Of alle gevraagde porties zijn opgehaald (bij een fout false).
    */
   async function loadMoves(everything) {
     const from = $('#m-from').value;
@@ -441,6 +441,7 @@
     const request = movesRequest;
     const loaded = [];
     let total = 0;
+    let complete = true;
     try {
       do {
         const page = await api(`stock/movements?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&limit=${MOVES_PAGE}&offset=${loaded.length}`);
@@ -449,12 +450,14 @@
         if (!page.items.length) break;
       } while (everything && loaded.length < total);
     } catch (error) {
+      complete = false;
       toast(error.message, true);
     }
-    if (request !== movesRequest) return;
+    if (request !== movesRequest) return false;
     state.moves = loaded;
     state.movesTotal = total;
     renderMoves();
+    return complete;
   }
 
   /** Haalt de volgende portie mutaties op en voegt ze toe aan het logboek. */

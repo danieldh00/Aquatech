@@ -160,8 +160,8 @@
     exportButton.disabled = true;
     try {
       // De Excel bevat alle mutaties van de periode, niet alleen de portie op het scherm.
-      if (!state.moves || state.moves.length < state.movesTotal) await loadMoves(true);
-      if (state.moves.length < state.movesTotal) throw new Error('niet alle mutaties konden worden opgehaald, probeer het opnieuw');
+      const complete = state.moves && state.moves.length >= state.movesTotal ? true : await loadMoves(true);
+      if (!complete) throw new Error('niet alle mutaties konden worden opgehaald, probeer het opnieuw');
       const excelWorkbook = await workbook();
       if (!excelWorkbook) return;
       movesSheet(excelWorkbook, movesShown());
