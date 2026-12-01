@@ -4,7 +4,8 @@
   "version": "0.0.0",
   "description": "Playwright-layoutcheck voor alle app- en shoppagina's",
   "scripts": {
-    "check": "node layout-check.js"
+    "check": "node layout-check.js",
+    "e2e": "node --import ../../hub/backend/test/helpers/fast-scrypt.js e2e-flows.js"
   },
   "dependencies": {
     "playwright": "1.49.1",
