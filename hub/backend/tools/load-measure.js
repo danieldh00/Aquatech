@@ -5,7 +5,7 @@
 // en is een kandidaat voor db.async. Het resultaat komt als tabel in de console en als Excel-bestand.
 //
 // Gebruik (TEST_DATABASE_URL verplicht, de testwachtwoord-hash gaat sneller met de import):
-//   TEST_DATABASE_URL=postgres://… node --import ./test/helpers/fast-scrypt.js tools/load-measure.js [--pool 0|5] [--rounds 30] [--concurrency 8] [--out bestand.xlsx]
+//   TEST_DATABASE_URL=postgres://… node --import ./test/helpers/fast-scrypt.js tools/load-measure.js [--pool 0|5] [--schaal klein|middel|groot] [--rounds 30] [--concurrency 8] [--out bestand.xlsx]
 //   Met PG_POOL_SIZE=0 draait db.async synchroon (de situatie vóór de pool), handig om beide te vergelijken.
 const fs = require('fs');
 const { monitorEventLoopDelay } = require('perf_hooks');
@@ -14,6 +14,7 @@ const { openDb } = require('../src/database/db');
 const { createStore } = require('../src/platform/store');
 const { createClient, listen } = require('../test/helpers/http-client');
 const { buildWorkbook } = require('../src/mcp/xlsx-writer');
+const { inflate } = require('./load-scale');
 
 /** Leesroutes van de beheerder die gemeten worden (alleen GET, zonder id's in het pad). */
 const ROUTES = [
@@ -117,6 +118,9 @@ async function main() {
     const account = seeded.body.accounts.find((entry) => entry.username.endsWith('.beheerder'));
     const login = await admin.login(account.username, seeded.body.password, env.slug);
     if (login.status !== 200) throw new Error(`Inloggen mislukt (${login.status}).`);
+    const scale = option('schaal', 'klein');
+    const added = inflate(db, env.id, scale);
+    console.log('Schaal %s, extra rijen: %s', scale.replace(/[^a-z]/g, ''), JSON.stringify(added));
     const rows = [];
     for (const route of ROUTES) rows.push(await measure(admin, route, rounds, concurrency));
     rows.sort((left, right) => right.loopP99 - left.loopP99 || right.p95 - left.p95);

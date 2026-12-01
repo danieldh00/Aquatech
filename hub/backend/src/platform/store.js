@@ -1249,17 +1249,52 @@ function createStore(db) {
    * @param {object} [options] limit, offset en action (filter).
    * @returns {{ total: number, items: object[] }} Totaal aantal en de regels van deze pagina.
    */
-  function listAudit(tenantId, { limit = 100, offset = 0, action = '' } = {}) {
+  function listAudit(tenantId, options = {}) {
+    const query = auditQuery(tenantId, options);
+    return auditPage(prepare(query.countSql).get(...query.args).n, prepare(query.pageSql).all(...query.args, query.pageSize, query.skip));
+  }
+
+  /**
+   * Zelfde als listAudit, via de pool (db.async).
+   * @param {string} tenantId Id van de tenant.
+   * @param {object} [options] limit, offset en action (filter).
+   * @returns {Promise<{ total: number, items: object[] }>} Totaal aantal en de regels van deze pagina.
+   */
+  async function listAuditAsync(tenantId, options = {}) {
+    const query = auditQuery(tenantId, options);
+    const [count, rows] = await Promise.all([db.async.get(query.countSql, ...query.args), db.async.all(query.pageSql, ...query.args, query.pageSize, query.skip)]);
+    return auditPage(count.n, rows);
+  }
+
+  /**
+   * De SQL en parameters voor een pagina van het auditlog.
+   * @param {string} tenantId Id van de tenant.
+   * @param {{ limit?: number, offset?: number, action?: string }} options Paginering en filter.
+   * @returns {{ countSql: string, pageSql: string, args: any[], pageSize: number, skip: number }} De query.
+   */
+  function auditQuery(tenantId, { limit = 100, offset = 0, action = '' } = {}) {
     const where = ['a.tenant_id = ?'];
     const args = [tenantId];
     if (action) { where.push('a.action = ?'); args.push(String(action)); }
     const from = `FROM audit a LEFT JOIN users u ON u.id = a.user_id WHERE ${where.join(' AND ')}`;
-    const total = prepare(`SELECT COUNT(*) AS n ${from}`).get(...args).n;
-    const pageSize = Math.max(1, Math.min(1000, Math.floor(Number(limit)) || 100));
-    const skip = Math.max(0, Math.floor(Number(offset)) || 0);
-    const items = prepare(`SELECT a.id, a.user_id, a.action, a.detail, a.ip, a.created_at, u.username, u.display_name ${from} ORDER BY a.created_at DESC, a.id LIMIT ? OFFSET ?`).all(...args, pageSize, skip)
-      .map((entry) => ({ id: entry.id, action: entry.action, detail: JSON.parse(entry.detail || '{}'), ip: entry.ip, createdAt: entry.created_at,
-        user: entry.user_id ? { id: entry.user_id, username: entry.username, displayName: entry.display_name } : null }));
+    return {
+      countSql: `SELECT COUNT(*) AS n ${from}`,
+      pageSql: `SELECT a.id, a.user_id, a.action, a.detail, a.ip, a.created_at, u.username, u.display_name ${from} ORDER BY a.created_at DESC, a.id LIMIT ? OFFSET ?`,
+      args,
+      pageSize: Math.max(1, Math.min(1000, Math.floor(Number(limit)) || 100)),
+      skip: Math.max(0, Math.floor(Number(offset)) || 0),
+    };
+  }
+
+  /**
+   * Vormt de rijen van het auditlog om naar de antwoordvorm.
+   * @param {number} total Totaal aantal regels.
+   * @param {object[]} rows De rijen van deze pagina.
+   * @returns {{ total: number, items: object[] }} Totaal en regels.
+   */
+  function auditPage(total, rows) {
+    const items = rows.map((entry) => ({ id: entry.id, action: entry.action, detail: JSON.parse(entry.detail || '{}'), ip: entry.ip, createdAt: entry.created_at,
+      user: entry.user_id ? { id: entry.user_id, username: entry.username, displayName: entry.display_name } : null }));
     return { total, items };
   }
 
@@ -1342,18 +1377,45 @@ function createStore(db) {
    * @param {{ includeGuests?: boolean }} [options] Gasten meenemen (standaard ja).
    * @returns {object[]} De gebruikers (openbare velden).
    */
-  function listUsers(tenantId, { includeGuests = true } = {}) {
-    return prepare(`
+  function listUsers(tenantId, options = {}) {
+    const query = usersQuery(tenantId, options);
+    return prepare(query.sql).all(...query.args).map(shapeListedUser);
+  }
+
+  /**
+   * Zelfde als listUsers, via de pool (db.async).
+   * @param {string} tenantId Id van de tenant.
+   * @param {{ includeGuests?: boolean }} [options] Gasten meenemen (standaard ja).
+   * @returns {Promise<object[]>} De gebruikers (openbare velden).
+   */
+  async function listUsersAsync(tenantId, options = {}) {
+    const query = usersQuery(tenantId, options);
+    return (await db.async.all(query.sql, ...query.args)).map(shapeListedUser);
+  }
+
+  /**
+   * De SQL en parameters voor de gebruikerslijst.
+   * @param {string} tenantId Id van de tenant.
+   * @param {{ includeGuests?: boolean }} options Gasten meenemen.
+   * @returns {{ sql: string, args: any[] }} De query.
+   */
+  function usersQuery(tenantId, { includeGuests = true } = {}) {
+    return { args: [currentTimestamp(), tenantId], sql: `
       SELECT ${PUBLIC_USER_COLUMNS},
         (SELECT COUNT(*) FROM plans p WHERE p.owner_id = u.id AND p.deleted_at IS NULL) AS plan_count,
         (SELECT COUNT(*) FROM history h WHERE h.user_id = u.id) AS history_count,
         (SELECT COUNT(*) FROM sessions s WHERE s.tenant_id = u.tenant_id AND s.user_id = u.id AND s.expires_at > ?) AS session_count,
         CASE WHEN u.totp_enabled_at IS NOT NULL AND u.totp_secret IS NOT NULL THEN 1 ELSE 0 END AS totp_on
       FROM users u WHERE u.tenant_id = ? ${includeGuests ? '' : "AND u.kind <> 'gast'"}
-      ORDER BY CASE u.kind WHEN 'systeem' THEN 0 WHEN 'account' THEN 1 ELSE 2 END, lower(u.display_name)`)
-      .all(currentTimestamp(), tenantId)
-      .map((user) => ({ ...publicUser(user), planCount: user.plan_count, historyCount: user.history_count, sessionCount: user.session_count, twoFactor: Boolean(Number(user.totp_on)) }));
+      ORDER BY CASE u.kind WHEN 'systeem' THEN 0 WHEN 'account' THEN 1 ELSE 2 END, lower(u.display_name)` };
   }
+
+  /**
+   * Vormt een rij van de gebruikerslijst om naar de antwoordvorm.
+   * @param {object} user De rij.
+   * @returns {object} De gebruiker met aantallen en tweestapsverificatie.
+   */
+  const shapeListedUser = (user) => ({ ...publicUser(user), planCount: user.plan_count, historyCount: user.history_count, sessionCount: user.session_count, twoFactor: Boolean(Number(user.totp_on)) });
 
   /**
    * Klantaccounts van een of meer tenants (om een offerte aan te koppelen), in
@@ -1465,8 +1527,8 @@ function createStore(db) {
   return {
     getTenant, getTenantBySlug, tenantRow, listTenants, createTenant, updateTenant, createEnvironment, resetEnvironment, deleteEnvironment, deleteTenant, seedEnvironment,
     roles, accessibleTenants, countPlatformAdmins, dropEmptyTenant, accountProblem, listCustomers,
-    ensureTenant, familyIds, systemUser, createGuest, createAccount, createCustomer, listCustomerPage, listCustomerPageAsync, getCustomer, createShopCustomer, businessProfile, saveBusinessProfile, loginNameFor, accountIdsByEmail, markEmailVerified, updateAccount, deleteAccount, changeOwnPassword, updateProfile, countAdmins, authenticate, loginTenant, loginTenantOfTestAccount, getUser, touchUser, listUsers, publicUser,
-    createSession, findSessionWithUser, prefetchSession, touchSession, deleteSession, dropSession, revokeSessions, audit, auditMany, listAudit, applyRetention, purgeStaleGuests,
+    ensureTenant, familyIds, systemUser, createGuest, createAccount, createCustomer, listCustomerPage, listCustomerPageAsync, getCustomer, createShopCustomer, businessProfile, saveBusinessProfile, loginNameFor, accountIdsByEmail, markEmailVerified, updateAccount, deleteAccount, changeOwnPassword, updateProfile, countAdmins, authenticate, loginTenant, loginTenantOfTestAccount, getUser, touchUser, listUsers, listUsersAsync, publicUser,
+    createSession, findSessionWithUser, prefetchSession, touchSession, deleteSession, dropSession, revokeSessions, audit, auditMany, listAudit, listAuditAsync, applyRetention, purgeStaleGuests,
     record, listHistory, getHistory, listPlans, getPlan, savePlan, deletePlan, purgePlan,
     planReviewStatus, requestReview, reviewPlan, getPlanReview, submitDrawing, pendingDrawingChars, purgeStaleDrawings,
   };

@@ -323,8 +323,26 @@ function createCodeGroupStore(db) {
    * @returns {Map<string, string[]>} Per artikel-id de nummers (alleen de tekst).
    */
   function aliasesByItem(tenantId) {
+    return groupAliases(prepare('SELECT item_id, alias FROM item_aliases WHERE tenant_id = ?').all(tenantId));
+  }
+
+  /**
+   * Zelfde als aliasesByItem, via de pool (db.async).
+   * @param {string} tenantId Id van de omgeving.
+   * @returns {Promise<Map<string, string[]>>} Per artikel-id de nummers (alleen de tekst).
+   */
+  async function aliasesByItemAsync(tenantId) {
+    return groupAliases(await db.async.all('SELECT item_id, alias FROM item_aliases WHERE tenant_id = ?', tenantId));
+  }
+
+  /**
+   * Zet de rijen met oude nummers om naar een lijst per artikel.
+   * @param {{ item_id: string, alias: string }[]} rows De rijen.
+   * @returns {Map<string, string[]>} Per artikel-id de nummers.
+   */
+  function groupAliases(rows) {
     const map = new Map();
-    for (const row of prepare('SELECT item_id, alias FROM item_aliases WHERE tenant_id = ?').all(tenantId)) {
+    for (const row of rows) {
       if (!map.has(row.item_id)) map.set(row.item_id, []);
       map.get(row.item_id).push(row.alias);
     }
@@ -358,7 +376,7 @@ function createCodeGroupStore(db) {
     return { aliases: clean.value };
   }
 
-  return { list, createMain, updateMain, removeMain, createSub, updateSub, removeSub, proposeCode, aliasesForItem, aliasesByItem, setAliases };
+  return { list, createMain, updateMain, removeMain, createSub, updateSub, removeSub, proposeCode, aliasesForItem, aliasesByItem, aliasesByItemAsync, setAliases };
 }
 
 /**

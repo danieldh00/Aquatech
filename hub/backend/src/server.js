@@ -1759,9 +1759,9 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
     return true;
   }
 
-  app.get('/api/admin/users', (req, res) => {
+  app.get('/api/admin/users', async (req, res) => {
     const home = usersTenantOf(req);
-    res.json({ items: store.listUsers(home), roles: store.roles.list(home) });
+    res.json({ items: await store.listUsersAsync(home), roles: store.roles.list(home) });
   });
 
   // ---------- Rollen (Beheer > Rollen, zie platform/roles-routes.js) ----------
@@ -2010,9 +2010,9 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   }));
 
   // Auditlog: beveiligingsgebeurtenissen.
-  app.get('/api/admin/audit', (req, res) => {
+  app.get('/api/admin/audit', async (req, res) => {
     const { limit, offset, action } = req.query;
-    res.json(store.listAudit(req.tenantId, { limit, offset, action }));
+    res.json(await store.listAuditAsync(req.tenantId, { limit, offset, action }));
   });
 
   registerSettingsRoutes(app, { tenant, auth, audit, requireJson, settingsFor, aiTenantOf, currentAnalyzer, moduleFlagsOf, ModuleTools });
