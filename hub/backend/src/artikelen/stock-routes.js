@@ -101,7 +101,9 @@ function registerStockRoutes(app, ctx) {
     const from = String(req.query.from || '');
     const to = String(req.query.to || '');
     if ((from && !isDate(from)) || (to && !isDate(to))) return res.status(400).json({ error: 'invalid_date', message: 'Ongeldige datum.' });
-    res.json({ items: await stock.movementsAsync(tenantOf(req), { from, to, limit: req.query.limit }), limit: EXPORT_LIMIT });
+    const filters = { from, to, limit: req.query.limit, offset: req.query.offset };
+    const [items, total] = await Promise.all([stock.movementsAsync(tenantOf(req), filters), stock.movementsCountAsync(tenantOf(req), filters)]);
+    res.json({ items, total, limit: EXPORT_LIMIT });
   });
 
   app.get('/api/stock/items/:id', requireStock, (req, res) => {

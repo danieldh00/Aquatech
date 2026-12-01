@@ -63,7 +63,7 @@ const { KINDS, GROUPS, VAT_RATES } = require('./stock-helpers');
  * Maakt de opslag voor voorraadartikelen, mutaties en reserveringen.
  * @param {object} db De database.
  * @param {{ articles?: Function, onDirty?: Function }} [options] Catalogus van de planner; aanroep na een wijziging voor de webshop.
- * @returns {object} list, get, create, update, remove, move, setSubItems, articleChoices, mergeSuggestions, mergeIntoGroup, unmergePreview, unmergeSubItems, importCatalog, importShop, mirrorShop, addMissingShop, movements, reservations, syncWorkOrder, resyncOpen, complete, onWorkOrderChange, forWorkOrder, issue, syncUsage, book, saleInfo, findCode, reorderProposal, reorderProposalAsync, listAsync, articleChoicesAsync, movementsAsync, reserveOrder, releaseOrder, issueOrder en onDirty.
+ * @returns {object} list, get, create, update, remove, move, setSubItems, articleChoices, mergeSuggestions, mergeIntoGroup, unmergePreview, unmergeSubItems, importCatalog, importShop, mirrorShop, addMissingShop, movements, reservations, syncWorkOrder, resyncOpen, complete, onWorkOrderChange, forWorkOrder, issue, syncUsage, book, saleInfo, findCode, reorderProposal, reorderProposalAsync, listAsync, articleChoicesAsync, movementsAsync, movementsCountAsync, reserveOrder, releaseOrder, issueOrder en onDirty.
  */
 function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) {
   /**
@@ -1517,7 +1517,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
   /**
    * Zelfde logboek als movements, via de pool (db.async).
    * @param {string} tenantId Id van de omgeving.
-   * @param {{ from?: string, to?: string, itemId?: string, workOrderId?: string, limit?: number }} [filters] Periode, artikel, werkorder en maximum.
+   * @param {{ from?: string, to?: string, itemId?: string, workOrderId?: string, limit?: number, offset?: number }} [filters] Periode, artikel, werkorder, maximum en het aantal over te slaan mutaties.
    * @returns {Promise<object[]>} De mutaties met code, naam en eenheid.
    */
   async function movementsAsync(tenantId, filters = {}) {
@@ -1526,20 +1526,33 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
   }
 
   /**
+   * Het aantal mutaties in dezelfde selectie (zonder maximum), voor "Meer laden".
+   * @param {string} tenantId Id van de omgeving.
+   * @param {{ from?: string, to?: string, itemId?: string, workOrderId?: string }} [filters] Periode, artikel en werkorder.
+   * @returns {Promise<number>} Het aantal.
+   */
+  async function movementsCountAsync(tenantId, filters = {}) {
+    const { sql, args } = movementsQuery(tenantId, { ...filters, countOnly: true });
+    return Number((await db.async.get(sql, ...args)).n) || 0;
+  }
+
+  /**
    * De SQL en parameters van het logboek.
    * @param {string} tenantId Id van de omgeving.
-   * @param {{ from?: string, to?: string, itemId?: string, workOrderId?: string, limit?: number }} [filters] Periode, artikel, werkorder en maximum.
+   * @param {{ from?: string, to?: string, itemId?: string, workOrderId?: string, limit?: number, offset?: number, countOnly?: boolean }} [filters] Periode, artikel, werkorder, maximum, over te slaan aantal, en of alleen geteld wordt.
    * @returns {{ sql: string, args: any[] }} De query.
    */
-  function movementsQuery(tenantId, { from = '', to = '', itemId = null, workOrderId = null, limit = EXPORT_LIMIT } = {}) {
+  function movementsQuery(tenantId, { from = '', to = '', itemId = null, workOrderId = null, limit = EXPORT_LIMIT, offset = 0, countOnly = false } = {}) {
     const args = [tenantId];
-    let sql = `SELECT ${MOVE_COLS}, i.code, i.name, i.unit FROM stock_movements m JOIN stock_items i ON i.id = m.item_id WHERE m.tenant_id = ?`;
+    let sql = `SELECT ${countOnly ? 'COUNT(*) AS n' : `${MOVE_COLS}, i.code, i.name, i.unit`} FROM stock_movements m JOIN stock_items i ON i.id = m.item_id WHERE m.tenant_id = ?`;
     if (isDate(from)) { sql += ' AND m.created_at >= ?'; args.push(`${from}T00:00:00.000Z`); }
     if (isDate(to)) { sql += ' AND m.created_at <= ?'; args.push(`${to}T23:59:59.999Z`); }
     if (itemId) { sql += ' AND m.item_id = ?'; args.push(String(itemId)); }
     if (workOrderId) { sql += ' AND m.work_order_id = ?'; args.push(String(workOrderId)); }
     const rowLimit = Math.max(1, Math.min(EXPORT_LIMIT, Number(limit) || EXPORT_LIMIT));
-    return { sql: `${sql} ORDER BY m.created_at DESC, m.id LIMIT ${rowLimit}`, args };
+    if (countOnly) return { sql, args };
+    const skip = Math.min(1e9, Math.max(0, Math.floor(Number(offset)) || 0));
+    return { sql: `${sql} ORDER BY m.created_at DESC, m.id LIMIT ${rowLimit} OFFSET ${skip}`, args };
   }
 
   // ---------- Werkorders: reserveren en afboeken ----------
@@ -2240,7 +2253,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
     units, addUnit, removeUnit, setSubItems, articleChoices, mergeSuggestions, mergeIntoGroup, unmergePreview, unmergeSubItems,
     list, get, create, update, remove, move, importCatalog, importShop, mirrorShop, addMissingShop, movements, reservations: reservationsOf,
     syncWorkOrder, resyncOpen, complete, onWorkOrderChange, forWorkOrder, issue, syncUsage, book, saleInfo, findCode,
-    reorderProposal, reorderProposalAsync, listAsync, articleChoicesAsync, movementsAsync, reserveOrder, releaseOrder, issueOrder, issueOrderPart, shortageFor, onDirty: setDirtyHook, setPricer, setPriceLogger, setSalePrices, repriceItem, applyAutoPrices, receiptCost,
+    reorderProposal, reorderProposalAsync, listAsync, articleChoicesAsync, movementsAsync, movementsCountAsync, reserveOrder, releaseOrder, issueOrder, issueOrderPart, shortageFor, onDirty: setDirtyHook, setPricer, setPriceLogger, setSalePrices, repriceItem, applyAutoPrices, receiptCost,
     addCostPrice, setLayerCost, stockValue: costs.stockValue,
   };
 }

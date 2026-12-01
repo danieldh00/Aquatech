@@ -424,19 +424,58 @@
       </tr>`).join('')}</tbody>`;
   }
 
+  /** Zoveel mutaties per keer van de server (de rest komt met Meer laden of bij de Excel-export). */
+  const MOVES_PAGE = 1000;
+  /** Teller van het laatste verzoek om mutaties, om late antwoorden te negeren. */
+  let movesRequest = 0;
+
   /**
    * Laadt de mutaties in de gekozen periode en tekent het logboek.
-   * @returns {Promise<void>}
+   * @param {boolean} [everything] Ook alle volgende porties ophalen (voor de Excel-export).
+   * @returns {Promise<boolean>} Of alle gevraagde porties zijn opgehaald (bij een fout false).
    */
-  async function loadMoves() {
+  async function loadMoves(everything) {
     const from = $('#m-from').value;
     const to = $('#m-to').value;
+    movesRequest += 1;
+    const request = movesRequest;
+    const loaded = [];
+    let total = 0;
+    let complete = true;
     try {
-      state.moves = (await api(`stock/movements?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`)).items;
+      do {
+        const page = await api(`stock/movements?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&limit=${MOVES_PAGE}&offset=${loaded.length}`);
+        loaded.push(...page.items);
+        total = page.total;
+        if (!page.items.length) break;
+      } while (everything && loaded.length < total);
+    } catch (error) {
+      complete = false;
+      toast(error.message, true);
+    }
+    if (request !== movesRequest) return false;
+    state.moves = loaded;
+    state.movesTotal = total;
+    renderMoves();
+    return complete;
+  }
+
+  /** Haalt de volgende portie mutaties op en voegt ze toe aan het logboek. */
+  async function loadMoreMoves() {
+    const from = $('#m-from').value;
+    const to = $('#m-to').value;
+    movesRequest += 1;
+    const request = movesRequest;
+    $('#m-more').disabled = true;
+    try {
+      const page = await api(`stock/movements?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&limit=${MOVES_PAGE}&offset=${state.moves.length}`);
+      if (request !== movesRequest) return;
+      state.moves = state.moves.concat(page.items);
+      state.movesTotal = page.total;
     } catch (error) {
       toast(error.message, true);
-      state.moves = [];
     }
+    $('#m-more').disabled = false;
     renderMoves();
   }
 
@@ -462,6 +501,11 @@
         <td>${movement.workOrderId ? woLink({ id: movement.workOrderId, number: movement.workOrderNumber }) : ''}</td>
         <td>${esc(movement.userName)}</td><td class="wrap">${esc(movement.note)}</td>
       </tr>`).join('')}</tbody>` : '<tbody><tr><td class="empty">Geen mutaties in deze periode.</td></tr></tbody>';
+    const more = $('#m-more');
+    const remaining = (state.movesTotal || 0) - (state.moves || []).length;
+    more.hidden = remaining <= 0;
+    more.disabled = false;
+    more.textContent = `Meer laden (nog ${nl(remaining)} van ${nl(state.movesTotal)})`;
   }
 
   /** De tabbladen, ook als #-adres (de zijbalk onder Inkoop wijst naar moves, reorder, suppliers en orders). */
@@ -1198,8 +1242,14 @@
      * @returns {Promise<void>}
      */
     $('#m-export').onclick = () => window.ArtikelenExports.exportMoves().catch((error) => toast(`Export mislukt: ${error.message}`, true));
-    $('#m-from').onchange = loadMoves;
-    $('#m-to').onchange = loadMoves;
+    /**
+     * Laadt het logboek opnieuw na een andere periode (vanaf de eerste portie).
+     * @returns {Promise<void>}
+     */
+    const reloadMoves = () => loadMoves();
+    $('#m-from').onchange = reloadMoves;
+    $('#m-more').onclick = loadMoreMoves;
+    $('#m-to').onchange = reloadMoves;
     $('#m-kind').onchange = renderMoves;
     /**
      * Berekent de reserveringen van alle open werkorders opnieuw.

@@ -1702,9 +1702,9 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   // ---------- Beheer: historie, alle plannen, gebruikers ----------
   app.use('/api/admin', (req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); }, requireAdmin);
 
-  app.get('/api/admin/history', (req, res) => {
+  app.get('/api/admin/history', async (req, res) => {
     const { limit, offset, user, q: search, action } = req.query;
-    res.json(store.listHistory(req.tenantId, { limit, offset, userId: user, search, action }));
+    res.json(await store.listHistoryAsync(req.tenantId, { limit, offset, userId: user, search, action }));
   });
 
   app.get('/api/admin/history/:id', (req, res) => {
@@ -1761,7 +1761,11 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
 
   app.get('/api/admin/users', async (req, res) => {
     const home = usersTenantOf(req);
-    res.json({ items: await store.listUsersAsync(home), roles: store.roles.list(home) });
+    // Zonder limit komt alles (zoals voorheen); Beheer vraagt met zoektekst, groep, rol en pagina.
+    const options = { search: String(req.query.q || '').trim().slice(0, 100), group: String(req.query.groep || ''), role: String(req.query.rol || ''), customerKeys: store.roles.keysOfKind(home, 'klant'), limit: req.query.limit, offset: req.query.offset };
+    if (!(Number(options.limit) > 0)) return res.json({ items: await store.listUsersAsync(home, options), roles: store.roles.list(home) });
+    const [items, total] = await Promise.all([store.listUsersAsync(home, options), store.countUsersAsync(home, options)]);
+    res.json({ items, total, roles: store.roles.list(home) });
   });
 
   // ---------- Rollen (Beheer > Rollen, zie platform/roles-routes.js) ----------

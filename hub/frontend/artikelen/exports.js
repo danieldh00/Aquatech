@@ -159,7 +159,9 @@
     const exportButton = $('#m-export');
     exportButton.disabled = true;
     try {
-      if (!state.moves) await loadMoves();
+      // De Excel bevat alle mutaties van de periode, niet alleen de portie op het scherm.
+      const complete = state.moves && state.moves.length >= state.movesTotal ? true : await loadMoves(true);
+      if (!complete) throw new Error('niet alle mutaties konden worden opgehaald, probeer het opnieuw');
       const excelWorkbook = await workbook();
       if (!excelWorkbook) return;
       movesSheet(excelWorkbook, movesShown());
