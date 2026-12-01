@@ -133,3 +133,14 @@ test('een bericht van een andere omgeving blijft bij die omgeving', async () => 
   await outbox.runDue();
   assert.strictEqual(mailer.sent.length, 1);
 });
+
+test('twee rondes tegelijk versturen een bericht maar één keer', async () => {
+  const { wrapped, mailer, clock, outbox } = setup();
+  mailer.failWith = timeout();
+  await wrapped.send(message, { retry: true });
+  mailer.failWith = null;
+  clock.advance(6 * MINUTE);
+  const results = await Promise.all([outbox.runDue(), outbox.runDue()]);
+  assert.strictEqual(mailer.sent.length, 1);
+  assert.strictEqual(results[0].sent + results[1].sent, 1);
+});

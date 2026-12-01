@@ -21,6 +21,8 @@ const RETRY_MINUTES = [5, 30, 120, 360];
 const KEEP_DAYS = 14;
 /** Grootste bericht (in tekens van het versleutelde JSON) dat bewaard wordt. */
 const MAX_PAYLOAD = 4 * 1024 * 1024;
+/** Zolang een regel in behandeling is (geclaimd), pakt geen andere ronde hem op; na deze tijd wordt hij alsnog opnieuw geprobeerd (bijv. na een herstart midden in een poging). */
+const CLAIM_MINUTES = 15;
 /** Hoeveel berichten per ronde. */
 const BATCH = 50;
 /** Foutcodes van een tijdelijke storing (verbinding, time-out, Graph overbelast of onwel). */
@@ -169,6 +171,10 @@ function createMailOutbox({ db, vault, mailerFor, settingsFor, monitor = null, n
         .all(moment.toISOString(), BATCH);
       const out = { sent: 0, waiting: 0, failed: 0 };
       for (const row of due) {
+        // Eerst claimen: een overlappende ronde (een trage mailserver) pakt dezelfde regel niet nog eens op, dus nooit dubbel versturen.
+        const claimed = db.prepare("UPDATE mail_outbox SET next_attempt_at = ? WHERE tenant_id = ? AND id = ? AND status = 'wacht' AND next_attempt_at <= ?")
+          .run(new Date(moment.getTime() + CLAIM_MINUTES * 60000).toISOString(), row.tenant_id, row.id, moment.toISOString()).changes;
+        if (!claimed) continue;
         const state = await attempt(row);
         if (state === 'verstuurd') out.sent += 1;
         else if (state === 'wacht') out.waiting += 1;
