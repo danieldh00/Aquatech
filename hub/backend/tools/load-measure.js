@@ -14,7 +14,7 @@ const { openDb } = require('../src/database/db');
 const { createStore } = require('../src/platform/store');
 const { createClient, listen } = require('../test/helpers/http-client');
 const { buildWorkbook } = require('../src/mcp/xlsx-writer');
-const { inflate } = require('./load-scale');
+const { inflate, SCALES } = require('./load-scale');
 
 /** Leesroutes van de beheerder die gemeten worden (alleen GET, zonder id's in het pad). */
 const ROUTES = [
@@ -104,6 +104,9 @@ async function main() {
   const rounds = Number(option('rounds', '30'));
   const concurrency = Number(option('concurrency', '8'));
   const out = option('out', '');
+  // Alleen een naam uit de vaste lijst gaat verder (en in het log): geen invoer van de opdrachtregel in de uitvoer.
+  const scale = Object.keys(SCALES).find((name) => name === option('schaal', 'klein'));
+  if (!scale) throw new Error('Onbekende schaal (kies klein, middel of groot).');
   const db = openDb();
   const store = createStore(db);
   await store.createAccount(store.ensureTenant().id, { username: 'baas', displayName: 'Baas', role: 'beheerder', password: 'Tuin-Plan-2026!' }, { platformAdmin: true });
@@ -118,9 +121,8 @@ async function main() {
     const account = seeded.body.accounts.find((entry) => entry.username.endsWith('.beheerder'));
     const login = await admin.login(account.username, seeded.body.password, env.slug);
     if (login.status !== 200) throw new Error(`Inloggen mislukt (${login.status}).`);
-    const scale = option('schaal', 'klein');
     const added = inflate(db, env.id, scale);
-    console.log('Schaal %s, extra rijen: %s', scale.replace(/[^a-z]/g, ''), JSON.stringify(added));
+    console.log('Schaal %s, extra rijen: %s', scale, JSON.stringify(added));
     const rows = [];
     for (const route of ROUTES) rows.push(await measure(admin, route, rounds, concurrency));
     rows.sort((left, right) => right.loopP99 - left.loopP99 || right.p95 - left.p95);
@@ -134,7 +136,7 @@ async function main() {
         { header: 'Verzoeken/s', key: 'perSecond', type: 'number' }, { header: 'Antwoord (kB)', key: 'kilobytes', type: 'number' },
       ];
       fs.writeFileSync(out, buildWorkbook([{ name: 'Lastmeting', columns, rows }]));
-      console.log('Excel geschreven: %s', out.replace(/[\r\n]/g, ''));
+      console.log('Excel geschreven naar het bestand van --out.');
     }
   } finally {
     server.close();
