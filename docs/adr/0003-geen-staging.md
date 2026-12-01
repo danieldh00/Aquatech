@@ -3,7 +3,7 @@
 **Status:** geldig · **Besluit van:** Daniël, 2026-11-25
 
 ## Besluit
-De tweede opstelling op apps01 is verwijderd (servertaak 016). Werk gaat direct naar `master`.
+De tweede opstelling op apps01 is verwijderd (servertaak 016). Wijzigingen gaan via een PR naar `master` en worden na de merge automatisch uitgerold; er is geen tussenomgeving.
 
 ## Reden
 Niet meer nodig; het kostte capaciteit op een kleine VM.
