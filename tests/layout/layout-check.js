@@ -1,13 +1,16 @@
 /**
  * Layoutcheck: start de app in dit proces (PostgreSQL via TEST_DATABASE_URL), vult een testomgeving met testdata en
  * doorloopt met Playwright alle app- en shoppagina's per rol (ook hoofdbeheerder) op 1440 en 375 px. Elke pagina gaat door de detectoren in
- * detectors.js. Gebruik: `node layout-check.js [--rol=klant] [--update-baseline]`; bevindingen die niet in
+ * detectors.js; de shopschermen van bezoeker en klant gaan ook door axe-core (toegankelijkheid). Gebruik: `node layout-check.js [--rol=klant] [--update-baseline]`; bevindingen die niet in
  * baseline.json staan laten het proces falen (exitcode 1). Rapport: layout-rapport.json (en een tabel in de uitvoer).
  */
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 const { detectLayoutProblems } = require('./detectors');
+
+const AXE_SOURCE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+const AXE_ROLES = new Set(['shop-bezoeker', 'shop-klant']);
 
 const BACKEND = path.join(__dirname, '..', '..', 'hub', 'backend');
 const { createApp } = require(path.join(BACKEND, 'src', 'server'));
@@ -130,6 +133,20 @@ function consoleKey(message) {
 let jobCounter = 0;
 
 /**
+ * Toegankelijkheidscontrole met axe-core (WCAG 2.0 A en AA) op een geladen pagina; alleen ernstige en kritieke schendingen.
+ * Het script wordt met evaluate uitgevoerd, dus de CSP van de shop blijft ongemoeid.
+ * @param {import('playwright').Page} page Een geladen pagina.
+ * @returns {Promise<object[]>} Bevindingen met soort `a11y-<regel>`.
+ */
+async function accessibilityFindings(page) {
+  await page.evaluate(AXE_SOURCE);
+  const report = await page.evaluate(() => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] } }));
+  return report.violations
+    .filter((violation) => violation.impact === 'serious' || violation.impact === 'critical')
+    .map((violation) => ({ kind: `a11y-${violation.id}`, selector: String(violation.nodes[0].target[0]).slice(0, 80), detail: `${violation.help} (${violation.nodes.length}x)` }));
+}
+
+/**
  * Controleert één pagina op één schermbreedte.
  * @param {import('playwright').Browser} browser De browser.
  * @param {object} job role, url, viewport, cookies.
@@ -154,6 +171,7 @@ async function checkPage(browser, { role, url, viewport, cookies, base }) {
       await page.screenshot({ path: path.join(process.env.LAYOUT_SHOTS, `${role}-${viewport.name}-${url.replace(base, '').replace(/[^a-z0-9]+/gi, '_')}.png`), fullPage: true });
     }
     const findings = await page.evaluate(detectLayoutProblems, { tolerance: 2 });
+    if (AXE_ROLES.has(role) && viewport.name === '1440') findings.push(...await accessibilityFindings(page));
     const label = url.replace(base, '');
     const redirected = shown !== label && !label.includes('#') ? ` (doorgestuurd naar ${shown})` : '';
     for (const message of [...new Set(consoleErrors)]) findings.push({ kind: 'console-fout', selector: consoleKey(message), detail: message.slice(0, 160) });

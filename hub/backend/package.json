@@ -12,6 +12,7 @@
     "tenant-filter": "node tools/tenant-filter.js",
     "recog-bench": "node tools/recog-bench.js",
     "typecheck": "node tools/typecheck.js",
+    "coverage": "node --import ./test/helpers/fast-scrypt.js --test --experimental-test-coverage",
     "row-types": "node tools/generate-row-types.js"
   },
   "dependencies": {
