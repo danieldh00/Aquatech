@@ -21,7 +21,7 @@
 /** @type {ConfigVariable[]} */
 const VARIABLES = [
   { name: 'PORT', kind: 'int', min: 1, max: 65535, fallback: 3300, fatal: true, doc: 'Poort van de webserver in de container.' },
-  { name: 'DATA_DIR', kind: 'path', fallback: 'data/', doc: 'Map met sessiesleutel, hoofdsleutel en back-ups.' },
+  { name: 'DATA_DIR', kind: 'path', fallback: 'data/ naast de code (hub/../data)', doc: 'Map met sessiesleutel, hoofdsleutel en back-ups.' },
   { name: 'BACKUP_DIR', kind: 'path', fallback: 'DATA_DIR/backups', doc: 'Map voor lokale back-ups.' },
   { name: 'ACCESS_CODE', kind: 'string', secret: true, doc: 'Startwaarde van de gedeelde toegangscode (Beheer > Instellingen gaat voor).' },
   { name: 'ANTHROPIC_API_KEY', kind: 'string', secret: true, doc: 'Startwaarde van de AI-sleutel (Beheer > Instellingen gaat voor).' },
@@ -40,7 +40,7 @@ const VARIABLES = [
   { name: 'DATABASE_CA_FILE', kind: 'path', doc: 'Eigen CA-bestand voor de databaseverbinding.' },
   { name: 'DATABASE_TIMEOUT_MS', kind: 'int', min: 1000, fallback: 30000, doc: 'Wachttijd van de synchrone databasebrug per query.' },
   { name: 'DATABASE_MIGRATION_TIMEOUT_MS', kind: 'int', min: 1000, fallback: 1800000, doc: 'Wachttijd van de brug per migratie.' },
-  { name: 'PG_POOL_SIZE', kind: 'int', min: 0, max: 50, fallback: 5, doc: 'Verbindingen in de pool voor async queries (0 = uit).' },
+  { name: 'PG_POOL_SIZE', kind: 'int', min: 0, max: 50, fallback: 5, doc: 'Verbindingen in de pool voor async queries (0 = uit; boven 50 wordt 50 gebruikt, geen of onleesbare waarde = 5).' },
   { name: 'PG_STATEMENT_TIMEOUT_MS', kind: 'int', min: 0, fallback: 30000, doc: 'statement_timeout van PostgreSQL per query.' },
   { name: 'PG_TENANT_RLS', kind: 'flag', fallback: 1, doc: '0 zet de tenantafscherming (RLS) uit; alleen als noodgreep.' },
   { name: 'AQUATECH_ALLOW_NEWER_SCHEMA', kind: 'flag', fallback: 0, doc: '1 laat een nieuwere database dan de code toe (alleen noodgeval).' },
