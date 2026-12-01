@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.54.3
+
+- `tools/load-measure.js`: de schaal wordt vooraf tegen de vaste lijst `SCALES` gecontroleerd en alleen die vaste naam komt in het log; het pad van `--out` wordt niet meer gelogd. Lost de CodeQL-melding *Log injection* (invoer van de opdrachtregel in de console-uitvoer) op. Alleen een ontwikkelhulpmiddel, geen effect op de app.
+
 ## 1.54.2
 
 - Structurele hiaat H-09. Nieuw `shared/money.js` (afronden op hele centen, `allocate` verdeelt zonder centenverlies, `vatOf`), ADR 0009 en `test/money.test.js` (eigenschapstest: afronding is spiegel en idempotent, kernen gelijk aan `Money.round`, factuurtotalen sluiten). De afronding in `quote-core.js` en `invoice-core.js` rondt half van nul af (1,005 wordt 1,01 in plaats van 1,00); de kernen houden een eigen kopie zodat ze afhankelijkheidsvrij blijven.

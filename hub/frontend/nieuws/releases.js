@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.54.3',
+      date: '2026-12-01',
+      title: 'Codescan-melding in de lastmeting opgelost',
+      items: [],
+    },
+    {
       version: '1.54.2',
       date: '2026-12-01',
       title: 'Bedragen worden overal op dezelfde manier afgerond',
