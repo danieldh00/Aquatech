@@ -14,7 +14,7 @@ Loop dit af voordat je de PR maakt (details in CLAUDE.md, secties *Checklist voo
 5. **Invoer**: server-side saneren, parameters via `?`, eigen `express.json({ limit })` voor body-routes, `Sec-Fetch-Site`-controle niet omzeilen. Id's zijn uuid (`crypto.randomUUID()`).
 6. **Openbaar of duur?** Limiet per bezoeker met `createRateLimiter` + `clientKey(req)`; openbaar formulier: captchaactie in `ACTIONS` en `captchaGate` na de limiet en vóór het werk. Uitgaande verbinding naar een door een tenant ingevulde host: `netguard.publicAddress`.
 7. **Fouten**: eigen foutantwoord na `catch` met `withCause(res, error)`; nooit `error.message` van een interne fout in `message`.
-8. **Instelling of module**: een niet-essentiële functie krijgt een schakelaar (skill-regel in CLAUDE.md: *Modules aan/uit*); een instelling die een extern systeem aanstuurt is `liveOnly`; een geheim is `type: 'secret'`.
+8. **Instelling of module**: een niet-essentiële functie krijgt een schakelaar (zie CLAUDE.md, sectie *Modules aan/uit met onderdelen*); een instelling die een extern systeem aanstuurt is `liveOnly`; een geheim is `type: 'secret'`.
 9. **Offline** (alleen als de route offline moet werken): `CACHEABLE`/`QUEUEABLE` in `offline-core.js`, `Idempotency-Key`.
 10. **Tests** (PostgreSQL, `TEST_DATABASE_URL`): andere tenant geeft 404, ontbrekend recht geeft 403, ongeldige invoer geeft 400; gedeelde hulp uit `test/helpers/`. Breid `test/queries.test.js` uit voor een nieuwe route. Testdata: `platform/test-data.js` als er een tabel of status bij komt.
 11. `npm run typecheck`, `npm run codestyle`, dan alleen de geraakte tests (`node --test test/<naam>.test.js`). Daarna skill `pr-voorbereiden`.
