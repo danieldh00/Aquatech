@@ -2,6 +2,7 @@
 // (tools/codestyle.js) op alleen dat bestand. Exitcode 2 + melding op stderr = Claude ziet de fout meteen.
 // Uitzetten voor één sessie kan alleen door de mens: omgevingsvariabele AQUATECH_HOOKS_OFF=1.
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,6 +34,9 @@ async function main() {
   const relativePath = relative(projectRoot, resolve(filePath)).split('\\').join('/');
   if (!isOwnSource(relativePath) || !existsSync(resolve(filePath))) return;
   if (!existsSync(resolve(projectRoot, 'hub', 'backend', 'node_modules', 'acorn'))) return; // dependencies niet geïnstalleerd: niets te controleren
+  // Bestanden uit de codestijl-baseline zijn nog niet opgeschoond: die slaan we over (alleen bij flink aanraken opschonen).
+  const codestyle = createRequire(import.meta.url)(resolve(projectRoot, 'hub', 'backend', 'tools', 'codestyle.js'));
+  if (codestyle.readBaseline().includes(relativePath.replace(/^hub\//, ''))) return;
   const run = spawnSync('node', ['tools/codestyle.js', resolve(filePath)], { cwd: resolve(projectRoot, 'hub', 'backend'), encoding: 'utf8', timeout: 20000 });
   if (run.status !== 0 && run.status !== null) {
     process.stderr.write(`Codestijl (${relativePath}):\n${run.stdout}${run.stderr}`);
