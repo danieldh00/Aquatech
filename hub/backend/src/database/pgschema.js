@@ -2081,6 +2081,52 @@ const PG_MIGRATIONS = [
   CREATE INDEX mail_outbox_due ON mail_outbox (status, next_attempt_at);
   CREATE INDEX mail_outbox_tenant ON mail_outbox (tenant_id, status);
   `,
+  // 111: subartikelen: maten met een × ertussen. Een maat als "50 x 25 x 50 mm" werd als "50 25 50 mm" bewaard en liet "x x" achter in de naam van de artikelgroep.
+  // Herstel (alleen de weergave; artikelcodes blijven zoals uitgegeven): "50 25 50 mm" wordt "50 × 25 × 50 mm" in de waarden, in de kenmerken van de artikelgroep en in de naam
+  // van het subartikel, en een rij losse x'en ("t-stuk x x tyleen") verdwijnt uit de naam. Opnieuw uitvoeren verandert niets meer.
+  `
+  DO $fix$
+  DECLARE
+    found record;
+    old_value record;
+    fixed_values text;
+    fixed_name text;
+    fixed_attributes text;
+    fixed_value text;
+  BEGIN
+    FOR found IN SELECT id, tenant_id, name, sub_values, attributes, group_id FROM stock_items
+        WHERE name ~ '(^|\\s)[xX×](\\s+[xX×])+(\\s|$)' OR sub_values ~ '"[0-9]+([.,/][0-9]+)?( [0-9]+([.,/][0-9]+)?)+[ "]'
+          OR attributes ~ '"[0-9]+([.,/][0-9]+)?( [0-9]+([.,/][0-9]+)?)+[ "]' LOOP
+      fixed_name := regexp_replace(found.name, '(^|\\s)[xX×](\\s+[xX×])+(?=\\s|$)', '', 'g');
+      fixed_values := found.sub_values;
+      fixed_attributes := found.attributes;
+      FOR i IN 1..4 LOOP
+        fixed_values := regexp_replace(fixed_values, '("|× )([0-9]+(?:[.,/][0-9]+)?) (?=[0-9])', '\\1\\2 × ', 'g');
+        fixed_attributes := regexp_replace(fixed_attributes, '("|× )([0-9]+(?:[.,/][0-9]+)?) (?=[0-9])', '\\1\\2 × ', 'g');
+      END LOOP;
+      IF found.group_id IS NOT NULL AND found.sub_values <> fixed_values THEN
+        -- De naam van een subartikel eindigt op de waarden: dezelfde omzetting per waarde.
+        FOR old_value IN SELECT value FROM jsonb_each_text(found.sub_values::jsonb) LOOP
+          fixed_value := old_value.value;
+          FOR i IN 1..4 LOOP
+            fixed_value := regexp_replace(fixed_value, '(^|× )([0-9]+(?:[.,/][0-9]+)?) (?=[0-9])', '\\1\\2 × ', 'g');
+          END LOOP;
+          fixed_name := replace(fixed_name, old_value.value, fixed_value);
+        END LOOP;
+      END IF;
+      IF fixed_name <> found.name OR fixed_values <> found.sub_values OR fixed_attributes <> found.attributes THEN
+        UPDATE stock_items SET name = fixed_name, sub_values = fixed_values, attributes = fixed_attributes
+          WHERE tenant_id = found.tenant_id AND id = found.id;
+      END IF;
+    END LOOP;
+  END
+  $fix$;
+  `,
+  // 112: eigen webshopcategorie per artikel (JSON-lijst met namen uit het menu, zoals de categorieën van een webshopproduct). Een artikel dat in Aquatech is aangemaakt had geen categorie
+  // (die kwam alleen uit het gekoppelde WooCommerce-product) en stond daardoor onder Overig. Een gekoppeld product met categorieën gaat voor.
+  `
+  ALTER TABLE stock_items ADD COLUMN shop_categories ${TEXT_TYPE};
+  `,
 ];
 
 module.exports = { PG_BASE, PG_BASE_VERSION, PG_MIGRATIONS, UUID_COLUMNS, RENAMED_COLUMNS, RENAMED_COLUMNS_VERSION, legacyUuid };

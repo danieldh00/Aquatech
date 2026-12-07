@@ -710,6 +710,10 @@
     formElement.businessPrice.value = item.businessPrice == null ? '' : item.businessPrice;
     formElement.revenueGroup.value = item.revenueGroup;
     formElement.concept.checked = !item.shopSync;
+    // De webshopcategorie: alleen voor een artikel dat zelf in het menu hangt (een subartikel volgt zijn artikelgroep).
+    $('#d-category-label').hidden = Boolean(item.groupId);
+    delete formElement.shopCategory.dataset.loaded;
+    window.ArtikelenNew.fillCategories(formElement.shopCategory, item.shopCategory).catch(() => {});
     formElement.packSize.value = item.packSize > 1 ? item.packSize : '';
     formElement.unitContent.value = item.unitContent == null ? '' : item.unitContent;
     formElement.ean.value = item.ean || '';
@@ -826,9 +830,14 @@
     const card = $('#d-sub-items');
     card.hidden = Boolean(item.groupId) || (item.archived && !item.isGroup);
     if (card.hidden) return;
-    const subItems = item.subItems || [];
+    // Klein naar groot, zoals in de webshop.
+    const subItems = [...(item.subItems || [])].sort((left, right) => ArticleCode.compareCodes(left.code, right.code));
+    // Een nieuw subartikel toevoegen: per kenmerk één waarde, de rest (code, naam, prijs) volgt de artikelgroep.
+    const quickAdd = $('#sub-quick-add');
+    quickAdd.hidden = !item.isGroup || item.archived;
+    $('#v-quick-fields').innerHTML = item.isGroup ? item.attributes.map((attribute, index) => `<label>${esc(attribute.name)}<input data-q="${index}" maxlength="60" placeholder="${esc(attribute.values[attribute.values.length - 1] || 'Bijv. 63 mm')}"></label>`).join('') : '';
     $('#v-hint').textContent = item.isGroup
-      ? 'Voeg waarden toe om nieuwe subartikelen te maken. Een subartikel weghalen doe je op het subartikel zelf.'
+      ? 'Klik op een subartikel om het aan te passen (prijs, voorraad, code). Nieuwe subartikelen voeg je toe met de knop Subartikel toevoegen; extra waarden of kenmerken kun je hieronder bijwerken. Een subartikel weghalen doe je op het subartikel zelf.'
       : 'Heeft dit artikel maten, kleuren of lengtes? Geef de kenmerken op; elke combinatie wordt een subartikel met een eigen code, prijs en voorraad. Kan alleen zolang dit artikel zelf geen voorraad of boekingen heeft.';
     $('#v-unmerge-row').hidden = !item.isGroup;
     $('#v-attrs').innerHTML = (item.attributes.length ? item.attributes : [{ name: '', values: [] }]).map(attributeRow).join('');
@@ -1021,7 +1030,7 @@
         state.item = { ...state.item, ...await api(`stock/items/${encodeURIComponent(state.item.id)}`, { method: 'PUT', body: {
           code: editForm.code.value, name: editForm.name.value, unit: editForm.unit.value, location: editForm.location.value, notes: editForm.notes.value,
           minQty: num(editForm.minQty.value), reorderQty: num(editForm.reorderQty.value), costPrice: num(editForm.costPrice.value),
-          salePrice: num(editForm.salePrice.value), vatRate: Number(editForm.vatRate.value), weightGrams: num(editForm.weightGrams.value), businessPrice: num(editForm.businessPrice.value), revenueGroup: editForm.revenueGroup.value, shopSync: !editForm.concept.checked,
+          salePrice: num(editForm.salePrice.value), vatRate: Number(editForm.vatRate.value), weightGrams: num(editForm.weightGrams.value), businessPrice: num(editForm.businessPrice.value), revenueGroup: editForm.revenueGroup.value, shopSync: !editForm.concept.checked, shopCategory: state.item.groupId || !editForm.shopCategory.dataset.loaded ? undefined : editForm.shopCategory.value,
           packSize: num(editForm.packSize.value), orderMinQty: num(editForm.orderMinQty.value), priceTiers: parseTiers(editForm.priceTiers.value), unitContent: num(editForm.unitContent.value), ean: editForm.ean.value,
           priceMode: editForm.priceMode.value, priceFactor: num(editForm.priceFactor.value),
           description: editForm.description.value, specifications: editForm.specifications.value,
@@ -1119,6 +1128,33 @@
         name: $('[data-a="name"]', row).value, values: $('[data-a="values"]', row).value.split(','),
       })).filter((attribute) => attribute.name.trim() || attribute.values.some((value) => value.trim()));
       if (!state.item.isGroup && !attributes.length) { errorBox.textContent = 'Geef minstens één kenmerk met waarden op.'; return; }
+      await saveSubItemAttributes(attributes, errorBox);
+    };
+    /**
+     * Voegt één subartikel toe aan de artikelgroep: de ingevulde waarde per kenmerk komt bij de bestaande waarden.
+     * @param {SubmitEvent} event het verzenden
+     * @returns {Promise<void>}
+     */
+    $('#sub-quick-add').onsubmit = async (event) => {
+      event.preventDefault();
+      const errorBox = $('.err', event.target);
+      errorBox.textContent = '';
+      const added = [...event.target.querySelectorAll('[data-q]')].map((input) => input.value.trim());
+      if (!added.length || added.some((value) => !value)) { errorBox.textContent = 'Vul bij elk kenmerk een waarde in.'; return; }
+      const attributes = state.item.attributes.map((attribute, index) => ({
+        name: attribute.name,
+        values: attribute.values.some((value) => value.toLowerCase() === added[index].toLowerCase()) ? attribute.values : [...attribute.values, added[index]],
+      }));
+      if (attributes.every((attribute, index) => attribute.values.length === state.item.attributes[index].values.length)) { errorBox.textContent = 'Dit subartikel bestaat al.'; return; }
+      await saveSubItemAttributes(attributes, errorBox);
+    };
+    /**
+     * Slaat de kenmerken van de artikelgroep op; de server maakt de ontbrekende subartikelen aan.
+     * @param {{ name: string, values: string[] }[]} attributes de kenmerken met alle waarden
+     * @param {Element} errorBox waar een fout getoond wordt
+     * @returns {Promise<void>}
+     */
+    async function saveSubItemAttributes(attributes, errorBox) {
       try {
         const result = await api(`stock/items/${encodeURIComponent(state.item.id)}/sub-items`, { method: 'PUT', body: { attributes } });
         state.item = result;
@@ -1127,7 +1163,7 @@
       } catch (error) {
         errorBox.textContent = error.message;
       }
-    };
+    }
     /**
      * Zet het artikel (met subartikelen) als nieuw product in de webshop.
      * @returns {Promise<void>}

@@ -88,6 +88,7 @@
             <label>Zakelijke prijs excl. btw<input name="businessPrice" type="number" min="0" step="0.01" inputmode="decimal" placeholder="= verkoopprijs"></label>
             <label>Gewicht (gram)<input name="weightGrams" type="number" min="0" max="1000000" step="1" placeholder="standaard"></label>
             <label>Omzetgroep<select name="revenueGroup"><option value="producten">Producten</option><option value="arbeid">Arbeid</option><option value="overig">Overig</option></select></label>
+            <label class="span-2" title="Waar het artikel in het menu van de webshop komt. Zonder categorie staat het onder Overig. Het voorstel komt uit de naam.">Webshopcategorie<select name="shopCategory"><option value="">Kies een categorie…</option></select><span class="muted small" id="n-category-hint"></span></label>
             <label class="chk" title="Een concept staat niet in de webshop. Haal het vinkje weg om het artikel te publiceren."><input type="checkbox" name="concept" checked> Concept (nog niet in de webshop)</label>
           </div>
           <div class="row pricing-row">
@@ -707,7 +708,7 @@
       </form>
       <form id="edit-form" class="card-form" novalidate>
         <h3>Gegevens</h3>
-        <p class="muted small" id="d-parent-note" hidden>Dit is een artikelgroep: de voorraad zit bij de subartikelen. Eenheid, btw en omzetgroep gelden voor alle subartikelen; prijzen zijn de standaard voor nieuwe subartikelen.</p>
+        <p class="muted small" id="d-articleGroup-note" hidden>Dit is een artikelgroep: de voorraad zit bij de subartikelen. Eenheid, btw en omzetgroep gelden voor alle subartikelen; prijzen zijn de standaard voor nieuwe subartikelen.</p>
         <div class="item-groups">
           <fieldset class="item-group">
             <legend>Basis</legend>
@@ -757,6 +758,7 @@
             <legend>Webshop</legend>
             <p class="muted small" id="d-shop"></p>
             <div class="form-grid">
+          <label id="d-category-label" title="Waar het artikel in het menu van de webshop komt. Leeg = de categorie van het gekoppelde webshopproduct, anders Overig.">Webshopcategorie<select name="shopCategory"><option value="">Volgens gekoppeld webshopproduct, anders Overig</option></select></label>
           <label class="chk" title="Een concept staat niet in de webshop. Haal het vinkje weg om het artikel te publiceren."><input type="checkbox" name="concept"> Concept (nog niet in de webshop)</label>
           <label title="De titel in zoekresultaten. Leeg = de naam van het artikel met de naam van de shop. Maximaal 70 tekens.">Titel voor zoekmachines<input name="seoTitle" maxlength="70" autocomplete="off" placeholder="Leeg = naam – Aquatechshop.nl"></label>
               <label class="full" title="Staat op de productpagina en in de productfeed. Een lege regel begint een nieuwe alinea, een regel die met • begint is een lijstpunt.">Omschrijving in de webshop<textarea name="description" rows="5" maxlength="5000"></textarea></label>
@@ -887,6 +889,11 @@
             <button class="btn small" type="button" id="v-add-attr">+ Kenmerk</button>
             <button class="btn primary" type="submit">Subartikelen bijwerken</button>
           </div>
+          <div class="err" role="alert"></div>
+        </form>
+        <form id="sub-quick-add" class="row" novalidate hidden>
+          <div id="v-quick-fields" class="row"></div>
+          <button class="btn primary" type="submit">Subartikel toevoegen</button>
           <div class="err" role="alert"></div>
         </form>
         <div class="tablewrap"><table class="grid" id="d-var-table"></table></div>

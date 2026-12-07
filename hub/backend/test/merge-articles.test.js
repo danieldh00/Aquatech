@@ -28,7 +28,7 @@ const looseItem = (id, code, name, extra = {}) => ({ id, code, name, unit: 'st',
 test('samenvoegen: omschrijving splitsen in basis en maat of kleur', () => {
   assert.deepStrictEqual(splitName('PE-buis 16 mm'), { kind: 'Maat', base: 'PE-buis', baseKey: 'pe-buis', value: '16 mm' });
   assert.deepStrictEqual(splitName('Koppeling 3/4" binnendraad'), { kind: 'Maat', base: 'Koppeling binnendraad', baseKey: 'koppeling binnendraad', value: '3/4"' });
-  assert.deepStrictEqual(splitName('Kabel 2x1,5 mm'), { kind: 'Maat', base: 'Kabel', baseKey: 'kabel', value: '2x1,5 mm' });
+  assert.deepStrictEqual(splitName('Kabel 2x1,5 mm'), { kind: 'Maat', base: 'Kabel', baseKey: 'kabel', value: '2 × 1,5 mm' });
   assert.deepStrictEqual(splitName('Plantenbak Zwart'), { kind: 'Kleur', base: 'Plantenbak', baseKey: 'plantenbak', value: 'Zwart' });
   assert.strictEqual(splitName('Sproeier'), null);
   assert.strictEqual(splitName('16 mm'), null);

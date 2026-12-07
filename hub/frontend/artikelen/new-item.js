@@ -15,7 +15,7 @@
    */
   const esc = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
   const Catalog = window.Catalog || { articles: {} };
-  let state; let api; let toast; let num; let parseTiers; let load; let loadUnits; let fillUnits;
+  let categoryTouched = false; let state; let api; let toast; let num; let parseTiers; let load; let loadUnits; let fillUnits;
 
   /**
    * Geeft de module wat hij van de pagina nodig heeft (gedeelde state en hulpfuncties van artikelen.js).
@@ -24,6 +24,23 @@
    */
   function setup(context) {
     ({ state, api, toast, num, parseTiers, load, loadUnits, fillUnits } = context);
+  }
+
+  // ---------- Webshopcategorie ----------
+  /**
+   * Vult een keuzelijst met de categorieën van het menu van de webshop (ingesprongen per niveau) en vraagt een voorstel bij de naam.
+   * @param {HTMLSelectElement} select De keuzelijst; de eerste optie (leeg) blijft staan.
+   * @param {string} [current] De huidige categorie (blijft gekozen).
+   * @param {string} [name] De naam van het artikel voor een voorstel.
+   * @returns {Promise<string>} De voorgestelde categorie, of leeg.
+   */
+  async function fillCategories(select, current = '', name = '') {
+    const result = await api(`stock/shop-categories?name=${encodeURIComponent(name)}`);
+    const first = select.options[0].outerHTML;
+    select.innerHTML = first + result.categories.map((category) => `<option value="${esc(category.name)}" title="${esc(category.path)}">${'&nbsp;&nbsp;'.repeat(category.depth)}${esc(category.name)}</option>`).join('');
+    select.value = current && result.categories.some((category) => category.name === current) ? current : '';
+    select.dataset.loaded = '1';
+    return result.suggestion;
   }
 
   // ---------- Nieuw artikel en uit de catalogus ----------
@@ -41,6 +58,10 @@
     $('#catalog-codes').innerHTML = Object.entries(Catalog.articles).filter(([code]) => !have.has(code)).map(([code, article]) => `<option value="${esc(code)}">${esc(article.name)}</option>`).join('');
     formElement.hidden = false;
     formElement.code.focus();
+    categoryTouched = false;
+    $('#n-category-hint').textContent = '';
+    fillCategories(formElement.shopCategory).catch(() => {});
+    formElement.shopCategory.required = !formElement.concept.checked;
   }
 
   /**
@@ -80,6 +101,22 @@
       }
     };
     setupCodeProposal(formElement);
+    // Een publicatie (geen concept) vraagt een categorie; de naam geeft een voorstel dat de gebruiker kan aanpassen.
+    /** Zet de categorie verplicht zodra het artikel geen concept meer is. */
+    formElement.concept.onchange = () => { formElement.shopCategory.required = !formElement.concept.checked; };
+    /** Onthoudt dat de gebruiker zelf koos, zodat een voorstel de keuze niet meer overschrijft. */
+    formElement.shopCategory.onchange = () => { categoryTouched = true; $('#n-category-hint').textContent = ''; };
+    let suggestTimer = null;
+    formElement.name.addEventListener('input', () => {
+      clearTimeout(suggestTimer);
+      suggestTimer = setTimeout(async () => {
+        if (categoryTouched || formElement.name.value.trim().length < 4) return;
+        try {
+          const suggestion = await fillCategories(formElement.shopCategory, formElement.shopCategory.value, formElement.name.value.trim());
+          if (suggestion && !categoryTouched) { formElement.shopCategory.value = suggestion; $('#n-category-hint').textContent = 'Voorstel uit de naam; pas aan als het niet klopt.'; }
+        } catch (error) { /* geen voorstel */ }
+      }, 400);
+    });
     /** Sluit het formulier. */
     $('[data-cancel]', formElement).onclick = () => { formElement.hidden = true; };
     /**
@@ -91,13 +128,18 @@
       event.preventDefault();
       const errorBox = $('.err', formElement);
       errorBox.textContent = '';
+      if (!formElement.concept.checked && !formElement.shopCategory.value) {
+        errorBox.textContent = 'Kies een webshopcategorie, anders komt het artikel onder Overig. Of laat het op Concept staan.';
+        formElement.shopCategory.focus();
+        return;
+      }
       try {
         const item = await api('stock/items', { method: 'POST', body: {
           code: formElement.code.value, name: formElement.name.value, unit: formElement.unit.value, location: formElement.location.value,
           onHand: num(formElement.onHand.value), minQty: num(formElement.minQty.value), reorderQty: num(formElement.reorderQty.value), costPrice: num(formElement.costPrice.value),
           salePrice: num(formElement.salePrice.value), vatRate: Number(formElement.vatRate.value), weightGrams: num(formElement.weightGrams.value), businessPrice: num(formElement.businessPrice.value), revenueGroup: formElement.revenueGroup.value, shopSync: !formElement.concept.checked,
           packSize: num(formElement.packSize.value), orderMinQty: num(formElement.orderMinQty.value), priceTiers: parseTiers(formElement.priceTiers.value), unitContent: num(formElement.unitContent.value), ean: formElement.ean.value,
-          priceMode: formElement.priceMode.value, priceFactor: num(formElement.priceFactor.value), subGroupId: formElement.subGroupId.value || null,
+          priceMode: formElement.priceMode.value, priceFactor: num(formElement.priceFactor.value), subGroupId: formElement.subGroupId.value || null, shopCategory: formElement.shopCategory.value,
         } });
         formElement.hidden = true;
         toast(`${item.code} toegevoegd`);
@@ -259,5 +301,5 @@
     setupShop();
   }
 
-  window.ArtikelenNew = { setup, setupAll, openNew, openImport, importShop };
+  window.ArtikelenNew = { setup, setupAll, fillCategories, openNew, openImport, importShop };
 })();
