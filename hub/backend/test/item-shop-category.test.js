@@ -27,6 +27,7 @@ test('een gekozen categorie bepaalt de plek in de webshop; een onbekende categor
   const db = openDb();
   const store = createStore(db);
   const main = store.ensureTenant().id;
+  await store.createAccount(main, { username: 'klant', displayName: 'Klant', role: 'klant', password: PW });
   await store.createAccount(main, { username: 'baas', displayName: 'Baas', role: 'beheerder', password: PW }, { platformAdmin: true });
   const { server, base } = await listen(createApp({ env: { MULTITENANCY: '1' }, secret: 'f'.repeat(64), db }));
   try {
@@ -37,6 +38,7 @@ test('een gekozen categorie bepaalt de plek in de webshop; een onbekende categor
   assert.ok(list.body.categories.some((category) => category.name === 'Pop-up sproeiers'));
   assert.strictEqual(list.body.suggestion, 'Pop-up sproeiers');
   assert.strictEqual((await createClient(base).get('/app/api/stock/shop-categories')).status, 401, 'zonder inlog');
+  assert.strictEqual((await (await createLogin(base, { password: PW })('klant')).get('/app/api/stock/shop-categories')).status, 403, 'zonder recht voorraad');
 
   const bad = await admin.post('/app/api/stock/items', { code: 'PU-1', name: 'Pop-up sproeier', salePrice: 5, onHand: 3, shopCategory: 'Bestaat niet' });
   assert.strictEqual(bad.status, 400);

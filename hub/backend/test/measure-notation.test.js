@@ -27,7 +27,7 @@ test('migratie: "50 25 50 mm" wordt "50 × 25 × 50 mm" en "x x" verdwijnt uit d
   const insert = db.prepare(`INSERT INTO stock_items (id, tenant_id, code, name, unit, location, min_qty, on_hand, notes, archived, created_at, updated_at, is_group, attributes, group_id, sub_values)
     VALUES (?, ?, ?, ?, 'st', '', 0, 0, '', 0, ?, ?, ?, ?, ?, ?)`);
   const now = new Date().toISOString();
-  insert.run(groupId, tenantId, 'UD.TST', 'Unidelta PE verloop t-stuk x x tyleen koppeling', now, now, 1, JSON.stringify([{ name: 'Maat', values: ['50 25 50 mm', '16'] }]), null, '');
+  insert.run(groupId, tenantId, 'UD.TST', 'Unidelta PE verloop t-stuk x x tyleen koppeling', now, now, 1, JSON.stringify([{ name: 'Maat', values: ['50 25 50 mm', '16', '1 1/2"'] }]), null, '');
   insert.run(subId, tenantId, 'UD.TST.50', 'Unidelta PE verloop t-stuk x x tyleen koppeling 50 25 50 mm', now, now, 0, '', groupId, JSON.stringify({ Maat: '50 25 50 mm' }));
   insert.run(plainId, tenantId, 'KLEP-1', 'Klep 24 V', now, now, 0, '', null, '');
   const sql = PG_MIGRATIONS[PG_MIGRATIONS.length - 2];
@@ -37,7 +37,7 @@ test('migratie: "50 25 50 mm" wordt "50 × 25 × 50 mm" en "x x" verdwijnt uit d
     const group = db.prepare('SELECT code, name, attributes FROM stock_items WHERE id = ?').get(groupId);
     const sub = db.prepare('SELECT code, name, sub_values FROM stock_items WHERE id = ?').get(subId);
     assert.strictEqual(group.name, 'Unidelta PE verloop t-stuk tyleen koppeling');
-    assert.deepStrictEqual(JSON.parse(group.attributes)[0].values, ['50 × 25 × 50 mm', '16']);
+    assert.deepStrictEqual(JSON.parse(group.attributes)[0].values, ['50 × 25 × 50 mm', '16', '1 1/2"']);
     assert.strictEqual(sub.name, 'Unidelta PE verloop t-stuk tyleen koppeling 50 × 25 × 50 mm');
     assert.deepStrictEqual(JSON.parse(sub.sub_values), { Maat: '50 × 25 × 50 mm' });
     assert.strictEqual(sub.code, 'UD.TST.50', 'een uitgegeven code verandert nooit');

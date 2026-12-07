@@ -2101,15 +2101,15 @@ const PG_MIGRATIONS = [
       fixed_values := found.sub_values;
       fixed_attributes := found.attributes;
       FOR i IN 1..4 LOOP
-        fixed_values := regexp_replace(fixed_values, '("|× )([0-9]+(?:[.,/][0-9]+)?) (?=[0-9])', '\\1\\2 × ', 'g');
-        fixed_attributes := regexp_replace(fixed_attributes, '("|× )([0-9]+(?:[.,/][0-9]+)?) (?=[0-9])', '\\1\\2 × ', 'g');
+        fixed_values := regexp_replace(fixed_values, '("|× )([0-9]+(?:[.,/][0-9]+)?) (?=[0-9]+(?![0-9/]))', '\\1\\2 × ', 'g');
+        fixed_attributes := regexp_replace(fixed_attributes, '("|× )([0-9]+(?:[.,/][0-9]+)?) (?=[0-9]+(?![0-9/]))', '\\1\\2 × ', 'g');
       END LOOP;
       IF found.group_id IS NOT NULL AND found.sub_values <> fixed_values THEN
         -- De naam van een subartikel eindigt op de waarden: dezelfde omzetting per waarde.
         FOR old_value IN SELECT value FROM jsonb_each_text(found.sub_values::jsonb) LOOP
           fixed_value := old_value.value;
           FOR i IN 1..4 LOOP
-            fixed_value := regexp_replace(fixed_value, '(^|× )([0-9]+(?:[.,/][0-9]+)?) (?=[0-9])', '\\1\\2 × ', 'g');
+            fixed_value := regexp_replace(fixed_value, '(^|× )([0-9]+(?:[.,/][0-9]+)?) (?=[0-9]+(?![0-9/]))', '\\1\\2 × ', 'g');
           END LOOP;
           fixed_name := replace(fixed_name, old_value.value, fixed_value);
         END LOOP;
