@@ -104,7 +104,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
    */
   const dirty = (tenantId) => { if (dirtyHook) dirtyHook(tenantId); };
   const SALE_COLS = 'stock_managed, sale_price, business_price, vat_rate, revenue_group, weight_grams, shop_sync, shop_product_id, shop_dirty, shop_synced_at, shop_error, order_pack_size, order_min_qty, price_tiers, unit_content, ean, price_mode, price_factor';
-  const GROUP_COLS = 'group_id, is_group, attributes, sub_values, image_id, main_group_id, sub_group_id';
+  const GROUP_COLS = 'group_id, is_group, attributes, sub_values, image_id, main_group_id, sub_group_id, shop_categories';
   const ITEM_COLS = `id, code, name, unit, location, min_qty, reorder_qty, on_hand, cost_price, notes, archived, created_at, updated_at, ${SALE_COLS}, ${GROUP_COLS}`;
   const MOVE_COLS = 'm.id, m.item_id, m.kind, m.qty, m.balance, m.work_order_id, m.work_order_number, m.source, m.note, m.user_name, m.created_at';
 
@@ -133,6 +133,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
       unitContent: itemRow.unit_content == null ? null : Number(itemRow.unit_content), ean: itemRow.ean || null,
       stockManaged: itemRow.stock_managed === undefined ? true : Boolean(Number(itemRow.stock_managed)),
       shopSync: itemRow.shop_sync === undefined ? true : Boolean(Number(itemRow.shop_sync)),
+      shopCategory: parseJson(itemRow.shop_categories, [])[0] || '',
       shop: { productId: itemRow.shop_product_id || null, pending: Boolean(Number(itemRow.shop_dirty)), syncedAt: itemRow.shop_synced_at || null, error: itemRow.shop_error || '' },
       groupId: itemRow.group_id || null, mainGroupId: itemRow.main_group_id || null, subGroupId: itemRow.sub_group_id || null, imageId: itemRow.image_id || null, isGroup: Boolean(Number(itemRow.is_group)),
       attributes: Number(itemRow.is_group) ? parseJson(itemRow.attributes, []) : [],
@@ -548,6 +549,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(id, tenantId, fields.code, fields.name, fields.unit, fields.location, fields.minQty, fields.reorderQty, fields.costPrice, fields.notes, timestamp, timestamp, fields.salePrice, fields.businessPrice ?? null, fields.vatRate, fields.revenueGroup, fields.shopSync ? 1 : 0, fields.weightGrams ?? null, fields.packSize ?? 1, fields.orderMinQty ?? 1, JSON.stringify(fields.priceTiers || []), fields.unitContent ?? null, fields.ean || null, fields.priceMode || 'vast', fields.priceFactor ?? null);
       if (groups.subGroupId) prepare('UPDATE stock_items SET main_group_id = ?, sub_group_id = ? WHERE tenant_id = ? AND id = ?').run(groups.mainGroupId, groups.subGroupId, tenantId, id);
+      if (fields.shopCategory) prepare('UPDATE stock_items SET shop_categories = ? WHERE tenant_id = ? AND id = ?').run(JSON.stringify([fields.shopCategory]), tenantId, id);
       if (fields.description || fields.specifications.length || fields.seoTitle || fields.seoDescription || fields.brand || fields.deliveryRules.length || fields.leadDays) saveDetails(tenantId, id, fields);
       costs.noteFormPrice(tenantId, id, null, fields.costPrice, user);
       const start = Number(raw && raw.onHand);
@@ -651,6 +653,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
           merged.packSize, mergedTerms.orderMinQty, JSON.stringify(merged.priceTiers), merged.unitContent ?? null, ean, merged.priceMode, merged.priceFactor ?? null,
           toShop && merged.shopSync ? 1 : 0, tenantId, existing.id);
       if (groups && groups.subGroupId) prepare('UPDATE stock_items SET main_group_id = ?, sub_group_id = ? WHERE tenant_id = ? AND id = ?').run(groups.mainGroupId, groups.subGroupId, tenantId, existing.id);
+      if (fields.shopCategory !== undefined) prepare('UPDATE stock_items SET shop_categories = ? WHERE tenant_id = ? AND id = ?').run(fields.shopCategory ? JSON.stringify([fields.shopCategory]) : null, tenantId, existing.id);
       if (['description', 'specifications', 'seoTitle', 'seoDescription', 'brand', 'deliveryRules', 'leadDays'].some((key) => fields[key] !== undefined)) saveDetails(tenantId, existing.id, fields);
       // Een andere inkoopprijs komt als nieuwe regel in de historie (de oude blijft staan).
       costs.noteFormPrice(tenantId, existing.id, existing.cost_price, merged.costPrice, user);

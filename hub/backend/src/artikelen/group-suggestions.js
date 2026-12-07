@@ -23,6 +23,15 @@ function isMeasureWord(word) {
 }
 
 /**
+ * Zet een maat in de vaste notatie met een ×-teken met spaties ertussen: "50x25x50 mm" en "50×25×50 mm" worden "50 × 25 × 50 mm".
+ * @param {string} value De maat.
+ * @returns {string} De maat met × tussen de getallen.
+ */
+function formatMeasure(value) {
+  return String(value).replace(/(\d)\s*[x×]\s*(?=[ø⌀]?\d)/gi, '$1 × ');
+}
+
+/**
  * Splitst een omschrijving in de vaste basis en het deel dat per artikel verschilt.
  * Een maat is een getal (met eventueel een eenheid erachter, ook los: "16 mm");
  * bij een artikel zonder maat telt een kleur.
@@ -30,7 +39,9 @@ function isMeasureWord(word) {
  * @returns {{ kind: 'Maat'|'Kleur', base: string, baseKey: string, value: string }|null} Het kenmerk, de basis (met hoofdletters zoals ingevoerd), dezelfde basis in kleine letters en de waarde; null als er geen maat of kleur in staat of er niets overblijft.
  */
 function splitName(name) {
-  const words = String(name || '').trim().split(/\s+/).filter(Boolean);
+  // "50 x 25 x 50 mm": de losse x of × tussen twee maten hoort bij de maat, niet bij de basis (anders blijft "x x" in de naam achter).
+  const joined = String(name || '').replace(/(\d(?:["”″']|mm|cm)?)\s+[x×]\s+(?=[ø⌀]?\d)/gi, '$1×');
+  const words = joined.trim().split(/\s+/).filter(Boolean);
   const measure = [];
   const rest = [];
   for (let index = 0; index < words.length; index++) {
@@ -42,7 +53,7 @@ function splitName(name) {
     } else rest.push(word);
   }
   if (measure.length && rest.length) {
-    return { kind: 'Maat', base: rest.join(' '), baseKey: rest.join(' ').toLowerCase(), value: measure.join(' ') };
+    return { kind: 'Maat', base: rest.join(' '), baseKey: rest.join(' ').toLowerCase(), value: formatMeasure(measure.join(' ')) };
   }
   const colours = words.filter((word) => COLOURS.has(word.toLowerCase()));
   const others = words.filter((word) => !COLOURS.has(word.toLowerCase()));
@@ -125,4 +136,4 @@ function suggestGroups(items, takenCodes = new Set()) {
   return groups.slice(0, MAX_GROUPS);
 }
 
-module.exports = { suggestGroups, splitName, commonCodePrefix, MAX_GROUP_SIZE };
+module.exports = { suggestGroups, splitName, formatMeasure, commonCodePrefix, MAX_GROUP_SIZE };

@@ -260,6 +260,8 @@ function sanitizeItem(raw, { partial = false } = {}) {
     out.weightGrams = weightGrams === null ? null : Math.round(weightGrams);
   }
   if (!partial || input.shopSync !== undefined) out.shopSync = input.shopSync !== false;
+  // De webshopcategorie (een naam uit het menu; de route controleert dat die in het menu staat). Leeg = geen eigen categorie.
+  if (input.shopCategory !== undefined) out.shopCategory = cleanText(input.shopCategory, 100);
   // Groothandelsvoorwaarden: verpakkingseenheid en minimale afname horen bij elkaar (de minimale afname is een veelvoud van de eenheid).
   if (!partial || input.packSize !== undefined || input.orderMinQty !== undefined) {
     const terms = Wholesale.sanitizeTerms(input);

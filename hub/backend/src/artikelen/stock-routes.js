@@ -5,10 +5,12 @@ const { respondShopError } = require('../webshop/woocommerce');
 const { registerItemImportRoutes } = require('./item-import');
 const { registerPriceListRoutes } = require('./supplier-price-list');
 const { createShopMissingJob } = require('./shop-missing-job');
+const { flatten } = require('../webshop/category-discounts');
+const { suggestCategory, categoryProblem } = require('./shop-category');
 const { KINDS, GROUPS, EXPORT_LIMIT, shopCodeOf, isDate } = require('./stock-helpers');
 
 /** Artikelvelden waarvan een wijziging in het auditlog komt (BV-05). */
-const AUDITED_ITEM_FIELDS = ['code', 'name', 'salePrice', 'businessPrice', 'vatRate', 'archived', 'shopSync', 'deliveryRules', 'priceMode', 'priceFactor'];
+const AUDITED_ITEM_FIELDS = ['code', 'name', 'salePrice', 'businessPrice', 'vatRate', 'archived', 'shopSync', 'deliveryRules', 'priceMode', 'priceFactor', 'shopCategory'];
 
 /**
  * API-routes voor de voorraad. Het beheer valt onder het recht 'voorraad';
@@ -113,7 +115,23 @@ function registerStockRoutes(app, ctx) {
     res.json(item);
   });
 
+  // De categorieën van het menu van de webshop om uit te kiezen, met een voorstel bij een omschrijving (?name=).
+  app.get('/api/stock/shop-categories', requireStock, (req, res) => {
+    noStore(res);
+    const categories = ctx.treeOf ? flatten(ctx.treeOf(tenantOf(req))) : [];
+    res.json({ categories, suggestion: suggestCategory(String(req.query.name || '').slice(0, 200), categories) });
+  });
+
+  /**
+   * Controleert de gekozen webshopcategorie van een aanmaak- of wijzigverzoek.
+   * @param {object} req Het verzoek.
+   * @returns {string} Een foutmelding, of leeg als het goed is.
+   */
+  const categoryError = (req) => (req.body && req.body.shopCategory ? categoryProblem(String(req.body.shopCategory).trim(), ctx.treeOf ? flatten(ctx.treeOf(tenantOf(req))) : []) : '');
+
   app.post('/api/stock/items', requireJson, requireStock, (req, res) => {
+    const problem = categoryError(req);
+    if (problem) return fail(res, { error: problem, field: 'shopCategory' });
     const out = stock.create(tenantOf(req), req.user, req.body);
     if (out.error) return fail(res, out);
     audit(req, 'voorraad_artikel_aangemaakt', { itemId: out.item.id, code: out.item.code });
@@ -189,6 +207,8 @@ function registerStockRoutes(app, ctx) {
   });
 
   app.put('/api/stock/items/:id', requireJson, requireStock, (req, res) => {
+    const problem = categoryError(req);
+    if (problem) return fail(res, { error: problem, field: 'shopCategory' });
     const before = stock.get(tenantOf(req), req.params.id);
     const out = stock.update(tenantOf(req), req.params.id, req.body, req.user);
     if (out.error) return fail(res, out);
