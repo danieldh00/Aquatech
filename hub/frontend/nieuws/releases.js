@@ -13,6 +13,16 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.54.5',
+      date: '2026-12-07',
+      title: 'Subartikelen en webshopcategorie',
+      items: [
+        { text: 'Een artikel openen werkt weer volledig: de artikelgroep toont zijn subartikelen (klein naar groot) en je kunt er met één veld een subartikel bijzetten.', for: ['voorraad'] },
+        { text: 'Maten van subartikelen staan met een ×-teken ertussen, bijvoorbeeld 50 × 25 × 50 mm, en de naam van de artikelgroep houdt geen losse "x x" meer over. Bestaande namen en maten zijn aangepast; artikelcodes blijven gelijk.', for: ['voorraad'] },
+        { text: 'Bij een nieuw artikel kies je de webshopcategorie (met een voorstel uit de naam). Zonder categorie kwam een artikel onder Overig in de webshop.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.54.4',
       date: '2026-12-01',
       title: 'Uitgaande mail gaat niet meer verloren bij een tijdelijke storing',

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.54.5
+
+- Fout hersteld: `renderItem` in `artikelen.js` zocht `#d-articleGroup-note`, terwijl `index.html` `d-parent-note` had (restant van de hernoeming naar artikelgroep). Daardoor stopte het tekenen van elk artikel vóór het blok Subartikelen. Id aangepast; `test/artikelen-element-ids.test.js` bewaakt alle `$('#id')`-zoekacties van Artikelen.
+- `splitName` (samenvoegen) rekent een losse x of × tussen twee maten tot de maat (`formatMeasure`: "50 × 25 × 50 mm"); migratie 111 herstelt bestaande waarden (`sub_values`, `attributes`), de naam van subartikelen en losse "x x" in namen. Codes blijven ongewijzigd.
+- Migratie 112: `stock_items.shop_categories` (JSON-lijst met namen uit het menu). Een gekoppeld webshopproduct met categorieën gaat voor (`storefront-data.js`, `price-factor.js`). `GET /api/stock/shop-categories?name=` geeft het menu en een voorstel (`artikelen/shop-category.js`); `POST|PUT /api/stock/items` nemen `shopCategory` aan en weigeren een naam die niet in het menu staat.
+- Artikelgroep: veld *Subartikel toevoegen* (een waarde per kenmerk) boven de tabel; de lijst staat klein naar groot.
+- Nieuw artikel: webshopcategorie verplicht zodra het geen concept is, voorgevuld uit de naam.
+
 ## 1.54.4
 
 - Structurele hiaat H-10. Migratie 110: tabel `mail_outbox` (bericht versleuteld, status wacht/verstuurd/mislukt, pogingen, volgende poging). Nieuw `platform/mail-outbox.js`: `mailer.send(bericht, { retry: true })` bewaart een bericht bij een tijdelijke fout (ETIMEDOUT, ECONNECTION, ESOCKET, EDNS, Graph throttling of -fout, SMTP 4xx; geen TLS-fout) en probeert het na 5 min, 30 min, 2 u en 6 u opnieuw (elke 5 minuten een ronde vanuit `main`). Een blijvende fout (geen mailserver, ongeldig adres, 5xx) gaat zoals altijd als fout naar de aanroeper. Een vol dagmaximum wordt ook bewaard: het bericht wacht 6 uur en telt dan niet als poging (hoogstens 3 dagen). Na de laatste poging staat het bericht op `mislukt` en meldt Bewaking (sleutel `mail-outbox`, sluit na een week zonder nieuw mislukt bericht). Het bericht wordt na verzenden of mislukken gewist; de regel blijft 14 dagen.
