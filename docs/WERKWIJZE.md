@@ -38,6 +38,17 @@ Algemene afspraken voor samenwerken met Claude in een project met een coördinat
 - Groot item: eerst een korte opzet (spec), dan pas bouwen.
 - Bundel kleine taken in één thread.
 
+## Meldingen van gebruikers
+Meldingen (bugs en wensen, code TAK-xxxx) komen niet van de beheerder maar van collega's die functioneel en soms vaag formuleren. Voor het bouwen gelden deze regels:
+- **Eerst vertalen, dan bouwen:** zet elke melding om in een technische opdracht en loop de beslisladder af. Een wens is een probleem, geen ontwerp: los het op in de bestaande structuur, niet letterlijk zoals gevraagd.
+- **Bestaat het al?** Dan komt dat als reactie op de melding terug (waar en hoe het werkt) en wordt de melding afgewezen met die reden. Er wordt niets gebouwd.
+- **Afwijzen of doorzetten:** strijdig met de projectregels (prijsregels, beveiliging, SaaS-hold, Vue, eigen boekhouding/CRM/HR, afhalen promoten) = afwijzen met reden, of voorleggen aan de beheerder. Raakt het een migratie, een kernbestand of een nieuwe module, dan eerst een korte opzet.
+- **Klein en gericht:** geen ombouw of refactor naar aanleiding van een melding. Eén melding, of een bundel gerelateerde meldingen, per PR.
+- **Bug altijd met test:** eerst een test die de bug laat zien, dan de fix.
+- **Visueel:** een nieuw scherm of ander uiterlijk krijgt eerst mockup-opties bij de melding; bouwen na akkoord.
+- **Openbare repo:** in PR's, commits en code alleen `Melding: TAK-xxxx`, nooit namen, klantgegevens of screenshots.
+- **Hooks:** de harde verboden (geen nieuwe dependency, nooit `releases.js`) blijven door de guard-hooks afgedwongen.
+
 ## Niet wachten
 - Wat op de gebruiker wacht, parkeren en doorgaan met de rest.
 - Is een stap terug te draaien, doe hem en meld het. Alleen onomkeerbare stappen (productie, bulkverwijdering, bericht naar buiten) wachten op een go.
