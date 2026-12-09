@@ -10,7 +10,7 @@ const { suggestCategory, categoryProblem } = require('./shop-category');
 const { KINDS, GROUPS, EXPORT_LIMIT, shopCodeOf, isDate } = require('./stock-helpers');
 
 /** Artikelvelden waarvan een wijziging in het auditlog komt (BV-05). */
-const AUDITED_ITEM_FIELDS = ['code', 'name', 'salePrice', 'businessPrice', 'vatRate', 'archived', 'shopSync', 'deliveryRules', 'priceMode', 'priceFactor', 'shopCategory'];
+const AUDITED_ITEM_FIELDS = ['code', 'name', 'salePrice', 'businessPrice', 'vatRate', 'archived', 'shopSync', 'deliveryRules', 'priceMode', 'priceFactor', 'shopCategory', 'categoryId'];
 
 /**
  * API-routes voor de voorraad. Het beheer valt onder het recht 'voorraad';
@@ -129,9 +129,13 @@ function registerStockRoutes(app, ctx) {
    */
   const categoryError = (req) => (req.body && req.body.shopCategory ? categoryProblem(String(req.body.shopCategory).trim(), ctx.treeOf ? flatten(ctx.treeOf(tenantOf(req))) : []) : '');
 
+  const CATEGORY_REQUIRED = 'Kies een hoofdcategorie en een tweede categorie.';
+
   app.post('/api/stock/items', requireJson, requireStock, (req, res) => {
     const problem = categoryError(req);
     if (problem) return fail(res, { error: problem, field: 'shopCategory' });
+    // Een nieuw artikel heeft vanaf het begin een categorie (de tweede categorie bepaalt ook de hoofdcategorie).
+    if (ctx.categoryRequired && !(req.body && req.body.categoryId)) return fail(res, { error: CATEGORY_REQUIRED, field: 'categoryId' });
     const out = stock.create(tenantOf(req), req.user, req.body);
     if (out.error) return fail(res, out);
     audit(req, 'voorraad_artikel_aangemaakt', { itemId: out.item.id, code: out.item.code });
@@ -210,6 +214,12 @@ function registerStockRoutes(app, ctx) {
     const problem = categoryError(req);
     if (problem) return fail(res, { error: problem, field: 'shopCategory' });
     const before = stock.get(tenantOf(req), req.params.id);
+    // Elke wijziging van een artikel (behalve archiveren of terugzetten) vraagt een categorie; een subartikel erft die van zijn artikelgroep.
+    const onlyArchive = req.body && Object.keys(req.body).every((key) => key === 'archived');
+    if (ctx.categoryRequired && before && !before.groupId && !onlyArchive) {
+      const categoryId = req.body && req.body.categoryId !== undefined ? req.body.categoryId : before.categoryId;
+      if (!categoryId) return fail(res, { error: CATEGORY_REQUIRED, field: 'categoryId' });
+    }
     const out = stock.update(tenantOf(req), req.params.id, req.body, req.user);
     if (out.error) return fail(res, out);
     // BV-05: een gewijzigde code, naam, prijs, btw, concept of archief is achteraf te herleiden tot een persoon.

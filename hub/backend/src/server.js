@@ -2580,7 +2580,9 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   });
 
   // ---------- Voorraadbeheer: reserveren en afboeken op werkorders (zie stock.js) ----------
-  registerStockRoutes(app, { stock: stockStore, codeGroups: codeGroupStore, suppliers: supplierStore, purchaseOrders: purchaseOrderStore, pruneImages: (tid) => itemImageStore.prune(tid), treeOf: (tid) => shopContentStore.publicContent(tid).tree, requireRight, requireAnyRight, requireJson, audit, shopProductsOf: (tid) => shopStore.products(tid),
+  // Een artikel heeft een categorie (TAK-0005): nieuw en bij elke wijziging verplicht. Noodschakelaar: omgeving ITEM_CATEGORY_REQUIRED=0.
+  const itemCategoryRequired = env.ITEM_CATEGORY_REQUIRED !== '0' && process.env.ITEM_CATEGORY_REQUIRED !== '0';
+  registerStockRoutes(app, { stock: stockStore, categoryRequired: itemCategoryRequired, codeGroups: codeGroupStore, suppliers: supplierStore, purchaseOrders: purchaseOrderStore, pruneImages: (tid) => itemImageStore.prune(tid), treeOf: (tid) => shopContentStore.publicContent(tid).tree, requireRight, requireAnyRight, requireJson, audit, shopProductsOf: (tid) => shopStore.products(tid),
     syncShop: (tid, user, options = {}) => shopSync.run(tid, { full: true, user, ...options }),
     rematchWpOrders: (tenantId) => wpOrderHistory.rematch(tenantId),
     publishToShop: (tid, itemId) => shopSync.publish(tid, itemId),

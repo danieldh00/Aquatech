@@ -4,3 +4,5 @@ process.env.AQUATECH_TEST_SCRYPT_N = process.env.AQUATECH_TEST_SCRYPT_N || '1024
 process.env.ADMIN_TOTP_REQUIRED = process.env.ADMIN_TOTP_REQUIRED || '0';
 // E-mailbevestiging van webshopaccounts staat in de tests uit; test/shop-email-verification.test.js zet hem expres aan.
 process.env.SHOP_EMAIL_VERIFICATION = process.env.SHOP_EMAIL_VERIFICATION || '0';
+// Een categorie bij een artikel verplicht staat in de tests uit; test/item-category-required.test.js zet hem expres aan.
+process.env.ITEM_CATEGORY_REQUIRED = process.env.ITEM_CATEGORY_REQUIRED || '0';

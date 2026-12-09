@@ -118,6 +118,12 @@
       submitButton.disabled = false;
       return;
     }
+    if (!formElement.categoryId.value) {
+      errorBox.textContent = 'Kies een hoofdcategorie en een tweede categorie.';
+      (formElement.mainCategory.value ? formElement.categoryId : formElement.mainCategory).focus();
+      submitButton.disabled = false;
+      return;
+    }
     let item;
     try {
       item = await api('stock/items', { method: 'POST', body: { ...itemFields(formElement, null), subGroupId: formElement.subGroupId.value || null, onHand: num(formElement.onHand.value) } });
