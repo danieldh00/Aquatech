@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.56.2',
+      date: '2026-12-09',
+      title: 'Webshopmenu volgt de artikelcategorie',
+      items: [
+        { text: 'Een artikel met een categorie staat in de webshop onder die categorie. De opmaak van het menu (volgorde, verbergen, afbeeldingen, teksten) blijft apart en wordt nooit overschreven.', for: ['voorraad', 'beheer'] },
+      ],
+    },
+    {
       version: '1.56.1',
       date: '2026-12-09',
       title: 'Artikelen in bulk indelen in categorieën',
