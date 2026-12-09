@@ -557,6 +557,24 @@ test('vernieuwen roteert het token; het oude werkt niet meer', async () => {
   assert.strictEqual((await token(base, { grant_type: 'refresh_token', refresh_token: renewed.body.refresh_token, client_id: otherClient })).body.error, 'invalid_grant');
 });
 
+test('vernieuwen schuift de toestemming op: een gebruikte koppeling verloopt niet', async () => {
+  const { base, admin, db } = await setup();
+  const connection = await connect(base, admin);
+  const soon = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString();
+  db.prepare('UPDATE oauth_grants SET expires_at = ?, refresh_expires_at = ?').run(soon, soon);
+  const renewed = await token(base, { grant_type: 'refresh_token', refresh_token: connection.refreshToken, client_id: connection.clientId });
+  assert.strictEqual(renewed.status, 200);
+  const row = db.prepare('SELECT expires_at, refresh_expires_at FROM oauth_grants').get();
+  /**
+   * Aantal dagen tot een tijdstip.
+   * @param {string} value Het tijdstip (ISO).
+   * @returns {number} De dagen.
+   */
+  const daysLeft = (value) => (Date.parse(value) - Date.now()) / (24 * 60 * 60 * 1000);
+  assert.ok(daysLeft(row.expires_at) > 170, 'toestemming schuift mee');
+  assert.ok(daysLeft(row.refresh_expires_at) > 170, 'vernieuwingstoken leeft 180 dagen');
+});
+
 test('overzicht van tools: alleen beheerder, elke tool heeft een soort', async () => {
   const { base, admin, installer } = await setup();
   const overview = await admin.get('/app/api/admin/ai-connector/tools');

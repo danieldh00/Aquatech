@@ -1,6 +1,6 @@
 // Opslag van de toestemmingen (grants) van de AI-koppeling (OAuth 2.1, zie oauth-server.js). Eén rij per keer dat een
 // gebruiker een AI-app (Claude, ChatGPT) toegang geeft: eerst met een eenmalige autorisatiecode, daarna met een
-// toegangstoken (1 uur) en een vernieuwingstoken (30 dagen, bij elk gebruik een nieuwe). Van elke code en elk token staat
+// toegangstoken (1 uur) en een vernieuwingstoken (180 dagen, bij elk gebruik een nieuwe). Van elke code en elk token staat
 // alleen de SHA-256 in de database; het token zelf zien alleen de AI-app en de gebruiker nooit. Een token draagt de
 // omgeving (tenant) vooraan, zodat elke opzoeking op `tenant_id` filtert (en via de index loopt).
 // Wordt een al gebruikte code of een oud vernieuwingstoken nog eens aangeboden, dan is er iets uitgelekt: dan vervalt de
@@ -13,9 +13,9 @@ const CODE_TTL_MS = 5 * 60 * 1000;
 /** Hoelang een toegangstoken geldig is. */
 const ACCESS_TTL_MS = 60 * 60 * 1000;
 /** Hoelang een vernieuwingstoken geldig is (elke vernieuwing begint opnieuw). */
-const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-/** Hoelang een toestemming hoogstens bestaat; daarna moet de gebruiker opnieuw toestaan. */
-const GRANT_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+const REFRESH_TTL_MS = 180 * 24 * 60 * 60 * 1000;
+/** Hoelang een toestemming bestaat na het laatste gebruik (schuivend); zonder gebruik moet de gebruiker daarna opnieuw toestaan. */
+const GRANT_TTL_MS = 180 * 24 * 60 * 60 * 1000;
 /**
  * Een tweede vernieuwing met hetzelfde (net geroteerde) token binnen deze tijd (gelijktijdig verzoek, herhaling na een
  * netwerkfout) trekt de toestemming niet in, maar krijgt wel invalid_grant: het nieuwe token wordt bewust nergens leesbaar
@@ -155,12 +155,13 @@ function createOAuthGrants(db) {
     const accessToken = newToken('at', grant.tenantId);
     const refreshToken = newToken('rt', grant.tenantId);
     const now = Date.now();
-    // Het vernieuwingstoken leeft niet langer dan de toestemming zelf.
-    const refreshExpires = Math.min(now + REFRESH_TTL_MS, Date.parse(grant.expiresAt));
-    const result = prepare(`UPDATE oauth_grants SET access_hash = ?, access_expires_at = ?, refresh_hash = ?, refresh_expires_at = ?,
+    // De toestemming schuift mee bij elke vernieuwing, zodat een gebruikte koppeling niet verloopt.
+    const grantExpires = Math.max(now + GRANT_TTL_MS, Date.parse(grant.expiresAt));
+    const refreshExpires = Math.min(now + REFRESH_TTL_MS, grantExpires);
+    const result = prepare(`UPDATE oauth_grants SET expires_at = ?, access_hash = ?, access_expires_at = ?, refresh_hash = ?, refresh_expires_at = ?,
         previous_refresh_hash = COALESCE(?, previous_refresh_hash), rotated_at = ?, code_used_at = COALESCE(code_used_at, ?), last_used_at = ?
       WHERE tenant_id = ? AND id = ? AND revoked_at IS NULL AND ${condition}`)
-      .run(sha256(accessToken), isoIn(ACCESS_TTL_MS, now), sha256(refreshToken), new Date(refreshExpires).toISOString(), previousRefreshHash,
+      .run(new Date(grantExpires).toISOString(), sha256(accessToken), isoIn(ACCESS_TTL_MS, now), sha256(refreshToken), new Date(refreshExpires).toISOString(), previousRefreshHash,
         new Date(now).toISOString(), new Date(now).toISOString(), new Date(now).toISOString(), grant.tenantId, grant.id, conditionValue);
     if (Number(result.changes) !== 1) return null;
     return { accessToken, refreshToken, expiresIn: Math.round(ACCESS_TTL_MS / 1000) };
