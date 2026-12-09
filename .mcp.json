@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "dashboard": {
+      "type": "http",
+      "url": "${DASHBOARD_MCP_URL}",
+      "headers": {
+        "Authorization": "Bearer ${DASHBOARD_MCP_TOKEN}"
+      }
+    }
+  }
+}
