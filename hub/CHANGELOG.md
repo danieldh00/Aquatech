@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.54.6
+
+Artikelscherm: blok Subartikelen met opties (Optie, + Optie, Opties bijwerken); knop en dialoog Samenvoeging ongedaan maken uit de interface gehaald. Bewaking: `test/artikelgroep-weergave.test.js`.
+
 ## 1.54.5
 
 - Fout hersteld: `renderItem` in `artikelen.js` zocht `#d-articleGroup-note`, terwijl `index.html` `d-parent-note` had (restant van de hernoeming naar artikelgroep). Daardoor stopte het tekenen van elk artikel vóór het blok Subartikelen. Id aangepast; `test/artikelen-element-ids.test.js` bewaakt alle `$('#id')`-zoekacties van Artikelen.

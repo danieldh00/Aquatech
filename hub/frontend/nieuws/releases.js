@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.54.6',
+      date: '2026-12-09',
+      title: 'Artikelgroep: opties in plaats van kenmerken, geen samenvoegknop meer',
+      items: [
+        { text: 'Op een artikelgroep heten de kenmerken nu opties (Diameter, Draad) en is de knop Samenvoeging ongedaan maken weg.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.54.5',
       date: '2026-12-07',
       title: 'Subartikelen en webshopcategorie',
