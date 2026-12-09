@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.54.8',
+      date: '2026-12-09',
+      title: 'Overzicht van AI-tools in Beheer',
+      items: [
+        { text: 'Beheer > Instellingen > AI-koppeling toont nu alle tools die de AI mag gebruiken, met per tool wat hij doet, of hij alleen leest of ook iets aanmaakt, en welk recht nodig is.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.54.7',
       date: '2026-12-09',
       title: 'Openstaande webshopbestellingen opvragen via de AI-koppeling',
