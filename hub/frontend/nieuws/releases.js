@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.55.8',
+      date: '2026-12-09',
+      title: 'Transportkosten bij de inkoop vastleggen',
+      items: [
+        { text: 'Bij een artikel kun je onder Prijzen en prijsbepaling de transportkosten van de inkoop invullen (euro per eenheid). Alleen voor intern gebruik: klanten zien het nergens. Het veld zit ook in de import en export met Excel.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.55.7',
       date: '2026-12-09',
       title: 'Nieuw artikel opslaan betrouwbaarder',

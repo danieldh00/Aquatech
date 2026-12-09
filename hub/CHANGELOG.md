@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.55.8
+
+Nieuwe kolom `stock_items.transport_cost` (migratie 113, NUMERIC(14,4), leeg = 0). Veld `transportCost` in de artikel-API (opslaan, wissen, validatie), het artikelformulier, de Excel-import en -export; een nieuw subartikel neemt de waarde van de artikelgroep over. Het bedrag wordt alleen vastgelegd en heeft nog geen invloed op marge, prijsfactor of voorraadwaarde. Melding: TAK-0007.
+
 ## 1.55.7
 
 Melding: TAK-0004 (opvolging op de review). `ArtikelenNew.create` laadt eerst de categorielijst voordat de categoriecontrole draait; alleen het aanmaken zelf staat in de try, zodat een fout daarna (afbeelding, PDF, openen) nooit tot een tweede aanmaak (409) leidt. Test: `nieuw-artikel-formulier.test.js`.
