@@ -1023,7 +1023,7 @@
      */
     editForm.onsubmit = async (event) => {
       event.preventDefault();
-      const errorBox = $('.err', editForm);
+      const errorBox = $(':scope > .err', editForm);
       errorBox.textContent = '';
       try {
         state.item = { ...state.item, ...await api(`stock/items/${encodeURIComponent(state.item.id)}`, { method: 'PUT', body: {
