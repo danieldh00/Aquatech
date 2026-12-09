@@ -186,8 +186,9 @@
        * @returns {void}
        */
       all.onchange = () => {
-        for (const item of visibleItems) { if (all.checked) selected.add(item.id); else selected.delete(item.id); }
-        context.rerender();
+        for (const item of visibleItems) applyToggle(selected, item, all.checked, context.items());
+        syncRows(table);
+        renderBar();
       };
     }
     renderBar();
