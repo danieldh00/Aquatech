@@ -98,6 +98,8 @@
         { header: 'Omschrijving', key: 'name', width: 44 },
         { header: 'Artikelgroep', key: 'articleGroup', width: 16 },
         { header: 'Subartikel', key: 'subItem', width: 22 },
+        { header: 'Hoofdcategorie', key: 'mainCategory', width: 18 },
+        { header: 'Tweede categorie', key: 'subCategory', width: 18 },
         { header: 'Eenheid', key: 'unit', width: 9 },
         { header: 'Locatie', key: 'location', width: 18 },
         { header: 'Op voorraad', key: 'onHand', width: 13, style: quantityStyle },
@@ -127,12 +129,14 @@
       const lowOnly = $('#f-low').checked;
       const items = state.items.filter((item) => !item.isGroup && (matchedIds.has(item.id) || (item.groupId && matchedGroup.has(item.groupId) && (!lowOnly || item.low))));
       for (const item of items) {
-        worksheet.addRow({ ...item, articleGroup: item.groupId ? codeOf.get(item.groupId) || '' : '', subItem: valuesText(item), low: item.low ? 'ja' : '', archived: item.archived ? 'ja' : '', costPrice: item.costPrice, value: item.value, salePrice: item.salePrice,
+        const category = state.categories.find((candidate) => candidate.id === item.categoryId);
+        const mainCategory = category && state.categories.find((candidate) => candidate.id === category.parentId);
+        worksheet.addRow({ ...item, mainCategory: mainCategory ? mainCategory.name : '', subCategory: category ? category.name : '', articleGroup: item.groupId ? codeOf.get(item.groupId) || '' : '', subItem: valuesText(item), low: item.low ? 'ja' : '', archived: item.archived ? 'ja' : '', costPrice: item.costPrice, value: item.value, salePrice: item.salePrice,
           vat: `${item.vatRate}%`, group: GROUPS[item.revenueGroup] || item.revenueGroup,
           shop: !item.shopSync ? 'concept' : item.shop.error ? 'fout' : item.shop.productId ? `product ${item.shop.productId}` : 'niet gekoppeld' });
       }
       worksheet.getRow(1).font = { bold: true };
-      worksheet.autoFilter = `A1:T${items.length + 1}`;
+      worksheet.autoFilter = `A1:W${items.length + 1}`;
       const reservedSheet = excelWorkbook.addWorksheet('Gereserveerd', { views: [{ state: 'frozen', ySplit: 1 }] });
       reservedSheet.columns = [
         { header: 'Werkorder', key: 'wo', width: 14 }, { header: 'Titel', key: 'title', width: 30 }, { header: 'Klant', key: 'customer', width: 24 },

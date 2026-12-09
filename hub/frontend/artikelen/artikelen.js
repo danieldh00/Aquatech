@@ -178,7 +178,7 @@
   };
   const KINDS = { ontvangst: 'Ontvangst', afboeking: 'Afboeking', retour: 'Retour', correctie: 'Correctie', telling: 'Telling' };
 
-  const state = { items: [], reservations: [], moves: null, tab: 'stock', item: null, units: [], open: new Set(), creating: false, newImage: null, media: null, sort: null };
+  const state = { items: [], reservations: [], moves: null, categories: [], tab: 'stock', item: null, units: [], open: new Set(), creating: false, newImage: null, media: null, sort: null };
 
   /**
    * Toont kort een melding onderin het scherm.
@@ -237,6 +237,33 @@
 
   // ---------- Overzicht ----------
   /**
+   * Past een artikel bij het gekozen categoriefilter? Leeg = alles, 'none' = zonder categorie, 'm:<id>' = een hoofdcategorie, 'c:<id>' = een tweede categorie.
+   * @param {object} item het artikel
+   * @returns {boolean} true als het in beeld mag
+   */
+  function inCategory(item) {
+    const choice = $('#f-category').value;
+    if (!choice) return true;
+    if (choice === 'none') return !item.categoryId;
+    const category = state.categories.find((candidate) => candidate.id === item.categoryId);
+    if (!category) return false;
+    return choice === `c:${category.id}` || choice === `m:${category.parentId}`;
+  }
+
+  /** Vult het categoriefilter: alle, zonder categorie (met aantal), per hoofdcategorie en per tweede categorie. */
+  function fillCategoryFilter() {
+    const select = $('#f-category');
+    const chosen = select.value;
+    const options = ['<option value="">Alle categorieën</option>', `<option value="none">Zonder categorie (${state.items.filter((item) => !item.archived && !item.groupId && !item.categoryId).length})</option>`];
+    for (const root of state.categories.filter((category) => !category.parentId)) {
+      options.push(`<option value="m:${esc(root.id)}">${esc(root.name)} (alle)</option>`);
+      for (const child of state.categories.filter((category) => category.parentId === root.id)) options.push(`<option value="c:${esc(child.id)}">${esc(root.name)} › ${esc(child.name)}</option>`);
+    }
+    select.innerHTML = options.join('');
+    select.value = [...select.options].some((option) => option.value === chosen) ? chosen : '';
+  }
+
+  /**
    * Geeft de artikelen die door de zoekterm en het filter "onder minimum" komen.
    * @returns {object[]} de zichtbare artikelen
    */
@@ -244,7 +271,7 @@
     const term = $('#f-search').value.trim().toLowerCase();
     const low = $('#f-low').checked;
     const conceptOnly = $('#f-concept').checked;
-    return state.items.filter((item) => (!low || item.low) && (!conceptOnly || !item.shopSync) && (!term || `${item.code} ${item.name} ${item.location} ${(item.aliases || []).join(' ')}`.toLowerCase().includes(term)));
+    return state.items.filter((item) => inCategory(item) && (!low || item.low) && (!conceptOnly || !item.shopSync) && (!term || `${item.code} ${item.name} ${item.location} ${(item.aliases || []).join(' ')}`.toLowerCase().includes(term)));
   }
 
   /** De sorteerbare kolommen van de artikellijst: kopnaam en de waarde per artikel (tekst of getal). */
@@ -288,7 +315,7 @@
      * @param {object} item het artikel
      * @returns {boolean} true als het in beeld moet
      */
-    const matches = (item) => (!low || item.low) && (!conceptOnly || !item.shopSync) && (!term || `${item.code} ${item.name} ${item.location} ${(item.aliases || []).join(' ')}`.toLowerCase().includes(term));
+    const matches = (item) => inCategory(item) && (!low || item.low) && (!conceptOnly || !item.shopSync) && (!term || `${item.code} ${item.name} ${item.location} ${(item.aliases || []).join(' ')}`.toLowerCase().includes(term));
     const groupIds = new Set(state.items.filter((item) => item.isGroup).map((item) => item.id));
     const subItemsOf = new Map();
     for (const item of state.items) {
@@ -307,7 +334,7 @@
       }
       const subItems = subItemsOf.get(item.id) || [];
       const found = sortItems(subItems.filter(matches));
-      const filtered = Boolean(term || low || conceptOnly);
+      const filtered = Boolean(term || low || conceptOnly || $('#f-category').value);
       if (!matches(item) && !found.length) continue;
       const open = state.open.has(item.id) || (filtered && found.length > 0);
       rows.push({ item, open, count: subItems.filter((subItem) => !subItem.archived).length });
@@ -608,8 +635,10 @@
    * @returns {Promise<void>}
    */
   async function load() {
-    const [stock, reservations] = await Promise.all([api(`stock${$('#f-archived').checked ? '?archived=1' : ''}`), api('stock/reservations')]);
+    const [stock, reservations, categories] = await Promise.all([api(`stock${$('#f-archived').checked ? '?archived=1' : ''}`), api('stock/reservations'), api('stock/categories')]);
     state.items = stock.items;
+    state.categories = categories.categories;
+    fillCategoryFilter();
     state.reservations = reservations.items;
     renderStats();
     renderStock();
@@ -1222,6 +1251,7 @@
     $('#f-search').oninput = restartList;
     $('#f-low').onchange = restartList;
     $('#f-concept').onchange = restartList;
+    $('#f-category').onchange = restartList;
     /**
      * Laadt het overzicht opnieuw (met of zonder gearchiveerde artikelen).
      * @returns {Promise<void>}
@@ -1243,7 +1273,7 @@
     $('#b-shop-missing').onclick = () => window.ArtikelenShopMissing.open();
     /** Opent het venster om de afbeeldingen van de webshop over te nemen. */
     $('#b-images').onclick = () => { window.ArtikelenMedia.openImagesImport(); };
-    window.StockBulk.init({ api, toast, reload: load, rerender: renderStock, items: () => state.items });
+    window.StockBulk.init({ api, toast, reload: load, rerender: renderStock, items: () => state.items, categories: () => state.categories });
     /**
      * Opent het importvenster: Excel kiezen, controleren en verwerken.
      * @returns {void}
@@ -1349,6 +1379,8 @@
       // De teller van de voorstellen tegelijk met het overzicht; op het tabblad Bestelvoorstel haalt dat ze zelf op.
       if (hash !== 'reorder') window.ArtikelenProposals.loadCount();
       try { await load(); } catch (error) { toast(error.message, true); }
+      // Vanuit het dashboard: alleen de artikelen zonder categorie.
+      if (params.get('zonderCategorie')) { $('#f-category').value = 'none'; renderStock(); }
       if (orderId) await openPurchaseOrder(orderId);
       else if (TABS.includes(hash)) await showTabFromAddress(hash);
       // Vanuit een werkorder: "Op voorraad nemen" met de ontbrekende codes.
