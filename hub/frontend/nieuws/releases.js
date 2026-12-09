@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.54.9',
+      date: '2026-12-09',
+      title: 'AI-koppeling blijft verbonden',
+      items: [
+        { text: 'De AI-koppeling (MCP) blijft verbonden zolang je hem gebruikt: opnieuw koppelen is pas nodig na een half jaar zonder gebruik, of als je hem zelf intrekt.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.54.8',
       date: '2026-12-09',
       title: 'Overzicht van AI-tools in Beheer',
