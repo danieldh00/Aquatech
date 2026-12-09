@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.55.2
+
+- Nieuwe Beheer-sectie `visma` (`beheer/visma.js`, groep Koppelingen, hoort bij de module Visma via `configuration.sections`) met status, verbinden/verbreken, bediening, toestemmingen, app-gegevens en de formulieren voor artikelen, betalingstermijn en automatisch doorsturen.
+- Facturen > Visma toont nog de status, *Nu doorsturen* en het logboek, met een verwijzing naar Beheer.
+- De terugkeer na het verbinden (`/api/visma/callback`) gaat naar `beheer/#visma`; meldingen en monitoringteksten verwijzen naar de nieuwe plek. Geen API- of databasewijzigingen.
+
 ## 1.55.1
 
 Artikelscherm: het blok Afbeelding (`#d-image`) is van onderaan het scherm verplaatst naar de rechterkolom in het formulier, onder Prijzen en prijsbepaling. Functies en element-id's ongewijzigd. Melding: TAK-0006.

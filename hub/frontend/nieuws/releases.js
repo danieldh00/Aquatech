@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.55.2',
+      date: '2026-12-09',
+      title: 'Visma-instellingen staan nu in Beheer',
+      items: [
+        { text: 'De instellingen van Visma eAccounting (verbinden, app-gegevens, artikel per omzetcategorie, automatisch doorsturen, pauzeren) staan nu in Beheer > Koppelingen > Visma eAccounting. Doorsturen en het logboek blijven bij Facturen > Visma.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.55.1',
       date: '2026-12-09',
       title: 'Afbeelding staat nu bovenaan het artikelscherm',
