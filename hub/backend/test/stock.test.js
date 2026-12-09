@@ -51,7 +51,7 @@ async function workOrder(client, lines) {
 
 test('voorraad: artikel opschonen en benodigd per code', () => {
   assert.deepStrictEqual(sanitizeItem({ code: ' pe-25 ', name: ' PE-buis ', minQty: '5', costPrice: '0.84937' }).value,
-    { code: 'PE-25', name: 'PE-buis', unit: 'st', location: '', notes: '', minQty: 5, reorderQty: null, costPrice: 0.8494, salePrice: null, vatRate: 21, weightGrams: null, businessPrice: null, revenueGroup: 'producten', shopSync: true, packSize: 1, orderMinQty: 1, priceTiers: [], unitContent: null, description: '', specifications: [], seoTitle: '', seoDescription: '', brand: '', deliveryRules: [], leadDays: null, ean: null, priceMode: 'vast', priceFactor: null });
+    { code: 'PE-25', name: 'PE-buis', unit: 'st', location: '', notes: '', minQty: 5, reorderQty: null, costPrice: 0.8494, transportCost: null, salePrice: null, vatRate: 21, weightGrams: null, businessPrice: null, revenueGroup: 'producten', shopSync: true, packSize: 1, orderMinQty: 1, priceTiers: [], unitContent: null, description: '', specifications: [], seoTitle: '', seoDescription: '', brand: '', deliveryRules: [], leadDays: null, ean: null, priceMode: 'vast', priceFactor: null });
   assert.strictEqual(sanitizeItem({ code: '', name: 'x' }).field, 'code');
   assert.strictEqual(sanitizeItem({ code: 'A B;C', name: 'x' }).field, 'code');
   assert.strictEqual(sanitizeItem({ code: 'A', name: '' }).field, 'name');
@@ -354,6 +354,29 @@ test('voorraad: eenheden beheren, een gebruikte eenheid blijft staan, andere org
     assert.strictEqual(last.length, 1);
     assert.strictEqual((await piet.del(`/app/api/stock/units/${last[0].id}`)).status, 409);
     assert.strictEqual((await piet.get('/app/api/stock/units')).body.items.length, 1);
+  } finally {
+    server.close();
+  }
+});
+
+test('transportkosten inkoop: opslaan, wissen, ongeldig en overnemen door een nieuw subartikel (TAK-0007)', async () => {
+  const { server, as } = await setup();
+  try {
+    const kees = await as('kees');
+    const created = await kees.post('/app/api/stock/items', { code: 'TRANSPORT-1', name: 'Buis met transport', unit: 'm', costPrice: 2, transportCost: 0.35 });
+    assert.strictEqual(created.status, 201);
+    assert.strictEqual(created.body.transportCost, 0.35);
+    // Alleen vastleggen: de marge en de verkoopprijs veranderen er niet door.
+    assert.strictEqual(created.body.costPrice, 2);
+    const cleared = await kees.put(`/app/api/stock/items/${created.body.id}`, { transportCost: '' });
+    assert.strictEqual(cleared.body.transportCost, null);
+    const changed = await kees.put(`/app/api/stock/items/${created.body.id}`, { transportCost: '1,5' });
+    assert.strictEqual(changed.status, 400);
+    assert.strictEqual(changed.body.field, 'transportCost');
+    const negative = await kees.put(`/app/api/stock/items/${created.body.id}`, { transportCost: -1 });
+    assert.strictEqual(negative.status, 400);
+    const listed = (await kees.get('/app/api/stock')).body.items.find((item) => item.code === 'TRANSPORT-1');
+    assert.strictEqual(listed.transportCost, null);
   } finally {
     server.close();
   }

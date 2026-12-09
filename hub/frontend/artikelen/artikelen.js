@@ -704,6 +704,7 @@
     formElement.minQty.value = item.minQty || '';
     formElement.reorderQty.value = item.reorderQty == null ? '' : item.reorderQty;
     formElement.costPrice.value = item.costPrice == null ? '' : item.costPrice;
+    formElement.transportCost.value = item.transportCost == null ? '' : item.transportCost;
     formElement.salePrice.value = item.salePrice == null ? '' : item.salePrice;
     formElement.vatRate.value = String(item.vatRate);
     formElement.weightGrams.value = item.weightGrams == null ? '' : item.weightGrams;
@@ -734,7 +735,7 @@
   function itemFields(formElement, groupId) {
     return {
       code: formElement.code.value, name: formElement.name.value, unit: formElement.unit.value, location: formElement.location.value, notes: formElement.notes.value,
-      minQty: num(formElement.minQty.value), reorderQty: num(formElement.reorderQty.value), costPrice: num(formElement.costPrice.value),
+      minQty: num(formElement.minQty.value), reorderQty: num(formElement.reorderQty.value), costPrice: num(formElement.costPrice.value), transportCost: num(formElement.transportCost.value),
       salePrice: num(formElement.salePrice.value), vatRate: Number(formElement.vatRate.value), weightGrams: num(formElement.weightGrams.value), businessPrice: num(formElement.businessPrice.value), revenueGroup: formElement.revenueGroup.value, shopSync: !formElement.concept.checked, shopCategory: groupId || !formElement.shopCategory.dataset.loaded ? undefined : formElement.shopCategory.value,
       packSize: num(formElement.packSize.value), orderMinQty: num(formElement.orderMinQty.value), priceTiers: parseTiers(formElement.priceTiers.value), unitContent: num(formElement.unitContent.value), ean: formElement.ean.value,
       priceMode: formElement.priceMode.value, priceFactor: num(formElement.priceFactor.value),

@@ -943,6 +943,7 @@
  *   main_group_id: string|null,
  *   sub_group_id: string|null,
  *   shop_categories: string|null,
+ *   transport_cost: number|null,
  * }} StockItemsRow
  */
 

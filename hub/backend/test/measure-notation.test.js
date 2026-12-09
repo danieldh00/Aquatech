@@ -30,7 +30,7 @@ test('migratie: "50 25 50 mm" wordt "50 × 25 × 50 mm" en "x x" verdwijnt uit d
   insert.run(groupId, tenantId, 'UD.TST', 'Unidelta PE verloop t-stuk x x tyleen koppeling', now, now, 1, JSON.stringify([{ name: 'Maat', values: ['50 25 50 mm', '16', '1 1/2"'] }]), null, '');
   insert.run(subId, tenantId, 'UD.TST.50', 'Unidelta PE verloop t-stuk x x tyleen koppeling 50 25 50 mm', now, now, 0, '', groupId, JSON.stringify({ Maat: '50 25 50 mm' }));
   insert.run(plainId, tenantId, 'KLEP-1', 'Klep 24 V', now, now, 0, '', null, '');
-  const sql = PG_MIGRATIONS[PG_MIGRATIONS.length - 2];
+  const sql = PG_MIGRATIONS.find((migration) => migration.includes('fixed_values'));
   assert.match(sql, /50 × 25|× /);
   for (let run = 0; run < 2; run++) {
     db.exec(sql);

@@ -234,6 +234,11 @@ function sanitizeItem(raw, { partial = false } = {}) {
     // Vier decimalen, net als de prijshistorie en de voorraadlagen (stock-costs.js).
     out.costPrice = costPrice === null ? null : Math.round(costPrice * 10000) / 10000;
   }
+  if (!partial || input.transportCost !== undefined) {
+    const transportCost = input.transportCost === '' || input.transportCost == null ? null : Number(input.transportCost);
+    if (transportCost !== null && (!Number.isFinite(transportCost) || transportCost < 0 || transportCost > MAX_QTY)) return { error: 'Ongeldige transportkosten.', field: 'transportCost' };
+    out.transportCost = transportCost === null ? null : Math.round(transportCost * 10000) / 10000;
+  }
   if (!partial || input.salePrice !== undefined) {
     const salePrice = input.salePrice === '' || input.salePrice == null ? null : Number(input.salePrice);
     if (salePrice !== null && (!Number.isFinite(salePrice) || salePrice < 0 || salePrice > MAX_QTY)) return { error: 'Ongeldige verkoopprijs.', field: 'salePrice' };
