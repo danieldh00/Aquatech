@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.55.1
+
+Artikelscherm: het blok Afbeelding (`#d-image`) is van onderaan het scherm verplaatst naar de rechterkolom in het formulier, onder Prijzen en prijsbepaling. Functies en element-id's ongewijzigd. Melding: TAK-0006.
+
 ## 1.55.0
 
 `shared/pager.js`: klikluisteraar (capture) op het document; een klik in de eerste cel van een rij met precies één selectievakje zet dat vakje om en stopt de klik (`selectBoxFor`), alleen in `table.grid` zonder `data-no-select-click` en niet na tekst selecteren. Links, knoppen en labels in de cel blijven werken. Test in `pager.test.js`.

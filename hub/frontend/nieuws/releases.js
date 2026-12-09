@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.55.1',
+      date: '2026-12-09',
+      title: 'Afbeelding staat nu bovenaan het artikelscherm',
+      items: [
+        { text: 'Bij een artikel staat het blok Afbeelding nu in de rechterkolom onder Prijzen en prijsbepaling, zodat je de afbeelding ziet en wijzigt zonder te scrollen.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.55.0',
       date: '2026-12-09',
       title: 'Eerste cel selecteert de rij',
