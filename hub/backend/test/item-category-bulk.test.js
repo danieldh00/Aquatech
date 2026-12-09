@@ -77,6 +77,14 @@ test('categorieën in de Excel-import: namen worden herkend, fouten per regel, w
     assert.deepStrictEqual(preview.rows[0].changes, [{ field: 'categoryId', label: 'Categorie', from: 'Beregening / Slangen', to: 'Beregening / Sproeiers' }]);
     assert.ok(preview.rows[2].problems[0].includes('Bestaat niet'));
     assert.ok(preview.rows[3].problems[0].includes('beide leeg'));
+    // Een subartikel erft de categorie van zijn artikelgroep: een andere categorie is een fout in de controle.
+    const group = (await kees.post('/app/api/stock/items', { code: 'IMP-G', name: 'Groep', categoryId: other.id, isGroup: true })).body;
+    assert.strictEqual((await kees.put(`/app/api/stock/items/${group.id}/sub-items`, { attributes: [{ name: 'Maat', values: ['S'] }] })).status, 200);
+    const subs = (await kees.get('/app/api/stock')).body.items.filter((item) => item.groupId === group.id);
+    assert.strictEqual(subs.length, 1);
+    const subCheck = (await kees.post('/app/api/stock/import-excel', { headers, rows: [[subs[0].code, '', 'Beregening', 'Sproeiers']] })).body;
+    assert.strictEqual(subCheck.rows[0].status, 'fout');
+    assert.ok(subCheck.rows[0].problems[0].includes('subartikel'));
     const applied = await kees.post('/app/api/stock/import-excel', { headers, rows, apply: true, skipErrors: true });
     assert.strictEqual(applied.status, 200, JSON.stringify(applied.body));
     const items = (await kees.get('/app/api/stock')).body.items;
