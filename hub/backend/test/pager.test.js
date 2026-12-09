@@ -73,7 +73,11 @@ test('parseNumber en parseDate: herkennen alleen echte getallen en datums', () =
 
 test('selectBoxFor: klik naast het vakje in de eerste cel zet het vakje om, elders niet', () => {
   const box = { disabled: false };
-  /** Maakt een nagebootst element met closest. */
+  /**
+   * Maakt een nagebootst element met closest.
+   * @param {object} matches De treffers per selector.
+   * @returns {object} Het element.
+   */
   const element = (matches) => ({ closest: (selector) => matches[selector] || null });
   const firstCell = { previousElementSibling: null, closest: () => ({}), querySelectorAll: () => [box] };
   const secondCell = { previousElementSibling: {}, querySelectorAll: () => [box] };

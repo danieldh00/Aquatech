@@ -497,7 +497,11 @@
     return boxes.length === 1 && !boxes[0].disabled ? boxes[0] : null;
   }
 
-  /** Zet een klik in de eerste cel om in het omzetten van het vakje, zonder dat de rij opent. */
+  /**
+   * Zet een klik in de eerste cel om in het omzetten van het vakje, zonder dat de rij opent.
+   * @param {MouseEvent} event De klik.
+   * @returns {void}
+   */
   function onCellClick(event) {
     if (event.button !== 0 || event.defaultPrevented) return;
     if (root.getSelection && String(root.getSelection()).length) return;
