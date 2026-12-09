@@ -174,7 +174,7 @@ function marginPct(salePrice, costPrice) {
 
 /** De kolommen en koppelingen die de herberekening van een artikel nodig heeft; parameter: de omgeving, daarna volgen de extra voorwaarden met AND. */
 const ROWS_SQL = `SELECT i.id, i.code, i.name, i.unit, i.cost_price, i.sale_price, i.price_mode, i.price_factor, i.shop_sync, i.shop_product_id,
-    COALESCE(CASE WHEN ic.id IS NOT NULL THEN jsonb_build_array(ic.name, icm.name)::text END, NULLIF(NULLIF(p.categories, '[]'), ''), i.shop_categories, pp.categories) AS categories,
+    COALESCE(CASE WHEN ic.id IS NOT NULL THEN to_jsonb(array_remove(ARRAY[ic.name, icm.name], NULL))::text END, NULLIF(NULLIF(p.categories, '[]'), ''), i.shop_categories, pp.categories) AS categories,
     (SELECT l.supplier_id FROM item_suppliers l JOIN suppliers s ON s.tenant_id = l.tenant_id AND s.id = l.supplier_id
       WHERE l.tenant_id = i.tenant_id AND l.item_id = i.id AND l.preferred = 1 AND s.archived = 0 LIMIT 1) AS supplier_id
   FROM stock_items i
