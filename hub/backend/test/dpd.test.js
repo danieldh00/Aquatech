@@ -149,6 +149,8 @@ test('beheerroutes: opslaan, wachtwoord nooit terug, testen, alleen hoofdtenant 
   assert.strictEqual(refused.status, 400);
   assert.match(refused.body.message, /Delis ID/);
   assert.strictEqual((await admin.put('/app/api/admin/dpd', { clearPassword: true })).body.passwordSet, false);
-  assert.strictEqual((await vreemd.get('/app/api/admin/dpd')).status, 404, 'een andere organisatie heeft geen DPD-instelling');
+  const foreign = await vreemd.get('/app/api/admin/dpd');
+  assert.deepStrictEqual(foreign.body, { available: false }, 'een andere organisatie ziet alleen dat er geen DPD-koppeling is');
+  assert.strictEqual((await vreemd.put('/app/api/admin/dpd', { enabled: true })).status, 404, 'en kan niets wijzigen');
   assert.strictEqual((await world.shoppers[0].client.get('/app/api/admin/dpd')).status === 200, false);
 });

@@ -24,6 +24,11 @@ function registerDpdRoutes(app, { dpd, settings, audit, requireJson, mainTenantI
     if (req.tenantId === mainTenantId) next();
     else res.status(404).json({ error: 'not_found' });
   }
+  /** Andere organisaties lezen alleen dat de koppeling er niet is (het scherm toont dan een melding); schrijven en testen blijft 404. */
+  app.get('/api/admin/dpd', (req, res, next) => {
+    if (req.tenantId === mainTenantId) next();
+    else res.json({ available: false });
+  });
   app.use('/api/admin/dpd', mainOnly);
 
   app.get('/api/admin/dpd', (req, res) => {

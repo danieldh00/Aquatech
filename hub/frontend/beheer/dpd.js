@@ -116,7 +116,14 @@
   /** Haalt de instelling op en toont hem. */
   async function load() {
     try {
-      render(await api());
+      const view = await api();
+      if (view.available === false) {
+        const form = $('#dpd-form');
+        $('.err', form).textContent = 'DPD-labels zijn alleen beschikbaar voor de hoofdorganisatie.';
+        form.querySelectorAll('input, button').forEach((field) => { field.disabled = true; });
+        return;
+      }
+      render(view);
     } catch (error) {
       $('#dpd-form .err').textContent = error.message;
     }
