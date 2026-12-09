@@ -1074,7 +1074,7 @@
     const subItemsForm = $('#sub-items-form');
     /** Voegt een lege regel voor een optie toe (hooguit drie). */
     $('#v-add-attr').onclick = () => {
-      if ($('#v-attrs').children.length >= 3) { toast('Hooguit drie kenmerken per artikel.', true); return; }
+      if ($('#v-attrs').children.length >= 3) { toast('Hooguit drie opties per artikel.', true); return; }
       $('#v-attrs').insertAdjacentHTML('beforeend', attributeRow({ name: '', values: [] }));
     };
     /**
@@ -1097,7 +1097,7 @@
       const attributes = [...subItemsForm.querySelectorAll('.v-attr')].map((row) => ({
         name: $('[data-a="name"]', row).value, values: $('[data-a="values"]', row).value.split(','),
       })).filter((attribute) => attribute.name.trim() || attribute.values.some((value) => value.trim()));
-      if (!state.item.isGroup && !attributes.length) { errorBox.textContent = 'Geef minstens één kenmerk met waarden op.'; return; }
+      if (!state.item.isGroup && !attributes.length) { errorBox.textContent = 'Geef minstens één optie met waarden op.'; return; }
       await saveSubItemAttributes(attributes, errorBox);
     };
     /**
@@ -1110,7 +1110,7 @@
       const errorBox = $('.err', event.target);
       errorBox.textContent = '';
       const added = [...event.target.querySelectorAll('[data-q]')].map((input) => input.value.trim());
-      if (!added.length || added.some((value) => !value)) { errorBox.textContent = 'Vul bij elk kenmerk een waarde in.'; return; }
+      if (!added.length || added.some((value) => !value)) { errorBox.textContent = 'Vul bij elke optie een waarde in.'; return; }
       const attributes = state.item.attributes.map((attribute, index) => ({
         name: attribute.name,
         values: attribute.values.some((value) => value.toLowerCase() === added[index].toLowerCase()) ? attribute.values : [...attribute.values, added[index]],

@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 const DIR = path.join(__dirname, '..', '..', 'frontend', 'artikelen');
-const FORBIDDEN = ['Samenvoeging ongedaan maken', 'v-unmerge', 'variabel artikel', 'hoofdartikel'];
+const FORBIDDEN = ['drie kenmerken', 'één kenmerk', 'elk kenmerk', 'Samenvoeging ongedaan maken', 'v-unmerge', 'variabel artikel', 'hoofdartikel'];
 
 test('het artikelscherm toont geen oude samenvoegknop of verboden woorden', () => {
   const found = [];
