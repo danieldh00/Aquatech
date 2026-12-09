@@ -608,7 +608,7 @@ function createMonitoringChecks(deps = {}) {
           failures += Math.max(1, Number(row.repeat_count) || 1);
           if (!firstMessage) firstMessage = row.message || '';
         }
-        if (loginFailure) return problem('fout', `Visma weigert de aanmelding: ${loginFailure.message || 'verbind opnieuw'}. Verbind opnieuw in Facturen > Visma.`);
+        if (loginFailure) return problem('fout', `Visma weigert de aanmelding: ${loginFailure.message || 'verbind opnieuw'}. Verbind opnieuw in Beheer > Instellingen > Visma eAccounting.`);
         if (failures >= VISMA_REPEATED) return problem('waarschuwing', `${failures} mislukte acties naar Visma in de laatste 24 uur. Laatste fout: ${firstMessage || 'zie het logboek in Facturen > Visma'}.`);
         return OK;
       },

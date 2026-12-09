@@ -1273,6 +1273,69 @@
           <div class="form-actions"><button class="btn" type="button" id="log-more" hidden>Oudere regels</button></div>
         </section>
       </section>
+      <section id="tab-visma" class="tabpane" hidden>
+        <div class="card-form">
+          <h3>Koppeling met Visma eAccounting</h3>
+          <p class="muted small">Definitieve facturen gaan als verkoopfactuur naar je eigen Visma-administratie. De debiteur wordt daar een klant met hetzelfde debiteurnummer. Elke factuurregel komt op het Visma-artikel dat je hieronder per omzetcategorie kiest; dat artikel bepaalt in Visma de grootboekrekening en de btw. Visma geeft de factuur een eigen nummer; ons nummer staat erbij als referentie. Doorsturen, de status per factuur en het logboek staan bij <a href="../facturen/#visma">Facturen &gt; Visma</a>.</p>
+          <div id="vi-status"></div>
+          <div class="row">
+            <button class="btn primary" id="vi-connect" hidden>Verbinden met Visma</button>
+            <button class="btn danger" id="vi-disconnect" hidden>Verbinding verbreken</button>
+          </div>
+        </div>
+        <div class="card-form" id="vi-controls" hidden>
+          <h3>Bediening</h3>
+          <p class="muted small" id="vi-controls-state"></p>
+          <div class="row"><button class="btn" type="button" id="vi-pause"></button></div>
+          <h4>Onderdelen</h4>
+          <p class="muted small">Zet een onderdeel uit en het gaat niet meer naar Visma; wat er al staat blijft staan. Een factuur van een uitgezet onderdeel blijft wachten tot je het weer aanzet.</p>
+          <label class="chk"><input type="checkbox" data-part="invoices"> Verkoopfacturen doorsturen</label>
+          <label class="chk"><input type="checkbox" data-part="credits"> Creditfacturen doorsturen</label>
+          <label class="chk"><input type="checkbox" data-part="customers"> Klanten aanmaken in Visma (uit: alleen debiteuren die al aan een Visma-klant gekoppeld zijn)</label>
+        </div>
+        <div class="card-form" id="vi-overview" hidden>
+          <h3>Wat kan de koppeling?</h3>
+          <h4 id="vi-scopes-title">Toestemmingen</h4>
+          <ul class="vi-scopes" id="vi-scopes"></ul>
+          <h4>Wat er heen en weer gaat</h4>
+          <div class="tablewrap"><table class="grid" id="vi-parts"></table></div>
+          <p class="muted small" id="vi-notdone"></p>
+        </div>
+        <form id="vi-app" class="card-form settings" novalidate>
+          <h3>App-gegevens van Visma</h3>
+          <p class="muted small">Registreer een app in het Visma Developer Portal en vul hier de gegevens in. Ze gelden alleen voor deze organisatie. Het secret wordt nooit teruggestuurd naar de browser.</p>
+          <div class="row">
+            <label>Client ID<input name="clientId" maxlength="120" autocomplete="off" spellcheck="false"></label>
+            <label>Omgeving<select name="environment">
+              <option value="sandbox">Sandbox (testen)</option>
+              <option value="production">Productie</option>
+            </select></label>
+            <label>Client secret<input name="clientSecret" type="password" maxlength="500" autocomplete="new-password"></label>
+          </div>
+          <label class="chk" id="vi-app-clear" hidden><input type="checkbox" name="clearSecret"> Secret wissen</label>
+          <label>Redirect URI<input name="redirectUri" maxlength="300" spellcheck="false"></label>
+          <p class="muted small" id="vi-app-hint"></p>
+          <div class="row"><button class="btn primary" type="submit">Opslaan</button></div>
+          <div class="err" role="alert"></div>
+        </form>
+        <form id="vi-form" class="card-form settings" novalidate hidden>
+          <h3>Artikel per omzetcategorie</h3>
+          <p class="muted small">Kies voor elke omzetcategorie die je gebruikt een artikel uit Visma (bijv. een artikel <i>Arbeid</i> met omzetrekening 8140 en 21% btw). Een factuur met een regel in een categorie zonder artikel blijft staan met een melding.</p>
+          <div class="tablewrap"><table class="grid" id="vi-arts"></table></div>
+          <h3>Nieuwe klanten</h3>
+          <label>Betalingstermijn in Visma<select name="terms"></select></label>
+          <h3>Automatisch doorsturen</h3>
+          <label class="chk"><input type="checkbox" name="autoSync"> Een factuur vanzelf naar Visma sturen zodra hij definitief is (anders alleen met de knop)</label>
+          <label>Alleen facturen vanaf factuurdatum<input name="since" type="date"></label>
+          <p class="muted small">Facturen van vóór deze datum gaan niet mee, zodat wat al in Visma staat (bijv. uit het oude pakket) er niet dubbel in komt. Zet je automatisch aan zonder datum, dan geldt vandaag.</p>
+          <div class="row">
+            <button class="btn primary" type="submit">Opslaan</button>
+            <button class="btn" type="button" id="vi-reload">Artikelen opnieuw ophalen</button>
+          </div>
+          <div class="err" role="alert"></div>
+        </form>
+      </section>
+
       <section id="tab-aikosten" class="tabpane" hidden>
         <div class="filters">
           <select id="ai-range" aria-label="Periode">
@@ -1356,6 +1419,8 @@
   <script src="vps-draaiboek.js"></script>
   <script src="dashboard-kpis.js"></script>
   <script src="backup-restore.js"></script>
+  <script src="../facturen/invoice-core.js"></script>
+  <script src="visma.js"></script>
   <script src="mail.js"></script>
   <script src="verzending.js"></script>
   <script src="herinneringen.js"></script>

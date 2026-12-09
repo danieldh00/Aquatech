@@ -2,10 +2,10 @@
 //
 // - Elke organisatie heeft haar eigen app-registratie bij Visma (client ID en
 //   secret, sandbox of productie): instelling vismaApp + geheim
-//   vismaClientSecret per omgeving, in te vullen in Facturen → Visma (recht
+//   vismaClientSecret per omgeving, in te vullen in Beheer → Instellingen → Visma (recht
 //   facturen). Er is dus geen platformbrede koppeling meer.
 // - Elke organisatie verbindt haar eigen Visma-administratie via OAuth2
-//   (knop in Facturen → Visma). Het refresh token staat versleuteld per
+//   (knop in Beheer → Instellingen → Visma). Het refresh token staat versleuteld per
 //   omgeving (geheim vismaRefreshToken); het access token (60 min) alleen in
 //   het geheugen.
 // - Doorsturen: een definitieve factuur wordt een verkoopfactuur in Visma
@@ -250,7 +250,7 @@ function invoiceBody(invoice, customerId, vismaSettings, invoicing, creditedInvo
       UnitPrice: line.price, Quantity: line.qty, DiscountPercentage: discountFraction && !line.deposit ? Math.round(discountFraction * 1000000) / 1000000 : 0,
     });
   }
-  if (missing.size) return { error: `Kies in Facturen → Visma een artikel voor: ${[...missing].join(', ')}.` };
+  if (missing.size) return { error: `Kies in Beheer → Instellingen → Visma een artikel voor: ${[...missing].join(', ')}.` };
   return {
     body: {
       CustomerId: customerId,
@@ -347,8 +347,8 @@ function createVisma({ db, settingsFor, debtors, invoices, fetchImpl = fetch, lo
    */
   function authorizeUrl(tenantId, userId) {
     const registration = app(tenantId);
-    if (!registration.configured) throw new VismaError('not_configured', 'Vul eerst de app-gegevens van Visma in (Facturen → Visma).', 409);
-    if (!registration.redirectUri) throw new VismaError('not_configured', 'Er is geen redirect URI: vul hem in bij de app-gegevens (Facturen → Visma) of vul het webadres in bij Beheer → Webshop → Betalen.', 409);
+    if (!registration.configured) throw new VismaError('not_configured', 'Vul eerst de app-gegevens van Visma in (Beheer → Instellingen → Visma).', 409);
+    if (!registration.redirectUri) throw new VismaError('not_configured', 'Er is geen redirect URI: vul hem in bij de app-gegevens (Beheer → Instellingen → Visma) of vul het webadres in bij Beheer → Webshop → Betalen.', 409);
     const now = Date.now();
     for (const [key, entry] of states) if (entry.exp < now) states.delete(key);
     const state = crypto.randomBytes(24).toString('base64url');
@@ -458,7 +458,7 @@ function createVisma({ db, settingsFor, debtors, invoices, fetchImpl = fetch, lo
     if (cached && cached.exp > Date.now()) return cached.access;
     const refresh = settingsFor(tenantId).get('vismaRefreshToken');
     if (!refresh) throw new VismaError('not_connected', 'Deze omgeving is niet verbonden met Visma.', 409);
-    if (!app(tenantId).configured) throw new VismaError('not_configured', 'Vul eerst de app-gegevens van Visma in (Facturen → Visma).', 409);
+    if (!app(tenantId).configured) throw new VismaError('not_configured', 'Vul eerst de app-gegevens van Visma in (Beheer → Instellingen → Visma).', 409);
     let granted;
     try {
       granted = await tokenRequest(tenantId, { grant_type: 'refresh_token', refresh_token: refresh });
@@ -569,7 +569,7 @@ function createVisma({ db, settingsFor, debtors, invoices, fetchImpl = fetch, lo
     if (!row) throw new VismaError('no_debtor', 'De factuur heeft geen debiteur.', 409);
     if (row.visma_customer_id) return row.visma_customer_id;
     const debtor = debtors.get(tenantId, debtorId);
-    if (!vismaSettings.termsOfPaymentId) throw new VismaError('no_terms', 'Kies in Facturen → Visma een betalingstermijn voor nieuwe klanten.', 409);
+    if (!vismaSettings.termsOfPaymentId) throw new VismaError('no_terms', 'Kies in Beheer → Instellingen → Visma een betalingstermijn voor nieuwe klanten.', 409);
     // Bestaat het klantnummer al in Visma? Alleen koppelen als het dezelfde klant is.
     const found = dataOf(await api(tenantId, 'GET', `/customers?$filter=${encodeURIComponent(`CustomerNumber eq '${debtor.number}'`)}`))[0];
     let id;
@@ -850,11 +850,11 @@ function registerVismaRoutes(app, { visma, requireRight, requireJson, audit, set
 
   app.get('/api/visma/callback', requireInvoices, wrap(async (req, res) => {
     /**
-     * Stuurt de browser terug naar Facturen (relatief, werkt ook onder een padprefix).
+     * Stuurt de browser terug naar Beheer > Visma (relatief, werkt ook onder een padprefix).
      * @param {string} query De querystring met de uitkomst.
      * @returns {object} Het antwoord.
      */
-    const back = (query) => res.redirect(303, `../../facturen/?${query}#visma`);
+    const back = (query) => res.redirect(303, `../../beheer/?${query}#visma`);
     if (req.query.error) {
       visma.note(tenantOf(req), { kind: 'aanmelding', ok: false, message: 'Verbinden is afgebroken of geweigerd bij Visma' }, { source: 'handmatig', actor: req.user.display_name });
       return back('visma=geweigerd');
