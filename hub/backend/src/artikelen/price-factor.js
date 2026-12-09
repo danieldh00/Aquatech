@@ -174,13 +174,15 @@ function marginPct(salePrice, costPrice) {
 
 /** De kolommen en koppelingen die de herberekening van een artikel nodig heeft; parameter: de omgeving, daarna volgen de extra voorwaarden met AND. */
 const ROWS_SQL = `SELECT i.id, i.code, i.name, i.unit, i.cost_price, i.sale_price, i.price_mode, i.price_factor, i.shop_sync, i.shop_product_id,
-    COALESCE(NULLIF(NULLIF(p.categories, '[]'), ''), i.shop_categories, pp.categories) AS categories,
+    COALESCE(CASE WHEN ic.id IS NOT NULL THEN to_jsonb(array_remove(ARRAY[ic.name, icm.name], NULL))::text END, NULLIF(NULLIF(p.categories, '[]'), ''), i.shop_categories, pp.categories) AS categories,
     (SELECT l.supplier_id FROM item_suppliers l JOIN suppliers s ON s.tenant_id = l.tenant_id AND s.id = l.supplier_id
       WHERE l.tenant_id = i.tenant_id AND l.item_id = i.id AND l.preferred = 1 AND s.archived = 0 LIMIT 1) AS supplier_id
   FROM stock_items i
   LEFT JOIN shop_products p ON p.tenant_id = i.tenant_id AND p.id = i.shop_product_id
   LEFT JOIN stock_items articleGroup ON articleGroup.tenant_id = i.tenant_id AND articleGroup.id = i.group_id
   LEFT JOIN shop_products pp ON pp.tenant_id = i.tenant_id AND pp.id = articleGroup.shop_product_id
+  LEFT JOIN item_categories ic ON ic.tenant_id = i.tenant_id AND ic.id = i.category_id
+  LEFT JOIN item_categories icm ON icm.tenant_id = ic.tenant_id AND icm.id = ic.parent_id
   WHERE i.tenant_id = ?`;
 
 /**
