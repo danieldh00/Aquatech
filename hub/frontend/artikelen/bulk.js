@@ -24,6 +24,38 @@
   const escapeHtml = (text) => String(text).replace(/[&<>"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[character]));
 
   /**
+   * Zet een artikel in of uit de selectie. Een artikelgroep neemt al zijn subartikelen mee; een subartikel zet zijn groep aan als alle
+   * subartikelen aan staan en anders uit.
+   * @param {Set<string>} chosen De selectie (wordt aangepast).
+   * @param {object} item Het artikel waarvan het vinkje is omgezet.
+   * @param {boolean} checked De nieuwe stand van het vinkje.
+   * @param {object[]} allItems Alle artikelen (ook ingeklapte subartikelen).
+   * @returns {void}
+   */
+  function applyToggle(chosen, item, checked, allItems) {
+    /**
+     * Zet één id aan of uit.
+     * @param {string} id Het id.
+     * @returns {void}
+     */
+    const mark = (id) => { if (checked) chosen.add(id); else chosen.delete(id); };
+    mark(item.id);
+    if (item.isGroup) {
+      for (const subItem of allItems) if (subItem.groupId === item.id) mark(subItem.id);
+    } else if (item.groupId) {
+      const siblings = allItems.filter((candidate) => candidate.groupId === item.groupId);
+      if (siblings.every((sibling) => chosen.has(sibling.id))) chosen.add(item.groupId); else chosen.delete(item.groupId);
+    }
+  }
+
+  /**
+   * Geeft de subartikelen van een artikelgroep (ook als de groep is ingeklapt en ze niet getekend zijn).
+   * @param {string} groupId Het id van de artikelgroep.
+   * @returns {object[]} De subartikelen.
+   */
+  const subItemsOf = (groupId) => context.items().filter((item) => item.groupId === groupId);
+
+  /**
    * Geeft de geselecteerde artikelen die nu in het overzicht staan: wat je ziet is wat er gebeurt.
    * @returns {object[]} De geselecteerde zichtbare artikelen.
    */
@@ -69,6 +101,8 @@
    */
   function renderBar() {
     const shownIds = new Set(visibleItems.map((item) => item.id));
+    // Subartikelen van een zichtbare artikelgroep blijven gekozen, ook als de groep is ingeklapt.
+    for (const item of visibleItems) if (item.isGroup) for (const subItem of subItemsOf(item.id)) shownIds.add(subItem.id);
     for (const id of [...selected]) if (!shownIds.has(id)) selected.delete(id);
     const chosen = chosenItems();
     byId('s-bulk').hidden = !chosen.length;
@@ -102,10 +136,19 @@
        */
       box.onchange = () => {
         const row = box.closest('tr');
-        if (box.checked) selected.add(row.dataset.id); else selected.delete(row.dataset.id);
-        row.classList.toggle('picked', box.checked);
-        renderBar();
+        const item = visibleItems.find((candidate) => candidate.id === row.dataset.id);
+        if (item) applyToggle(selected, item, box.checked, context.items());
+        else if (box.checked) selected.add(row.dataset.id); else selected.delete(row.dataset.id);
+        context.rerender();
       };
+    });
+    // Halfvol vinkje bij een artikelgroep waarvan maar een deel van de subartikelen gekozen is.
+    table.querySelectorAll('input[data-select]').forEach((box) => {
+      const row = box.closest('tr');
+      if (!row.classList.contains('articleGroup')) return;
+      const subItems = subItemsOf(row.dataset.id);
+      const chosen = subItems.filter((subItem) => selected.has(subItem.id)).length;
+      box.indeterminate = chosen > 0 && chosen < subItems.length;
     });
     const all = table.querySelector('input[data-select-all]');
     if (all) {
@@ -222,5 +265,5 @@
     loadTemplates();
   }
 
-  window.StockBulk = { init, headerCell, cell, bind, selected };
+  window.StockBulk = { init, headerCell, cell, bind, selected, applyToggle };
 }());

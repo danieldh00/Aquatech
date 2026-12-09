@@ -85,3 +85,21 @@ test('selectBoxFor: klik naast het vakje in de eerste cel zet het vakje om, elde
   assert.strictEqual(Pager.selectBoxFor(element({ 'td, th': { previousElementSibling: null, closest: () => ({}), querySelectorAll: () => [] } })), null, 'cel zonder vakje');
   assert.strictEqual(Pager.selectBoxFor(element({ 'td, th': { previousElementSibling: null, closest: () => ({}), querySelectorAll: () => [{ disabled: true }] } })), null, 'uitgeschakeld vakje');
 });
+
+test('artikellijst: vinkje bij artikelgroep selecteert de subartikelen, en omgekeerd', () => {
+  const sandbox = { window: {}, document: {} };
+  require('node:vm').runInNewContext(fs.readFileSync(path.join(FRONTEND, 'artikelen', 'bulk.js'), 'utf8'), sandbox);
+  const { applyToggle } = sandbox.window.StockBulk;
+  const items = [{ id: 'g', isGroup: true }, { id: 'a', groupId: 'g' }, { id: 'b', groupId: 'g' }, { id: 'x' }];
+  const chosen = new Set();
+  applyToggle(chosen, items[0], true, items);
+  assert.deepStrictEqual([...chosen].sort(), ['a', 'b', 'g']);
+  applyToggle(chosen, items[1], false, items);
+  assert.deepStrictEqual([...chosen].sort(), ['b'], 'subartikel uit: groep ook uit');
+  applyToggle(chosen, items[1], true, items);
+  assert.deepStrictEqual([...chosen].sort(), ['a', 'b', 'g'], 'alle subartikelen aan: groep aan');
+  applyToggle(chosen, items[0], false, items);
+  assert.strictEqual(chosen.size, 0);
+  applyToggle(chosen, items[3], true, items);
+  assert.deepStrictEqual([...chosen], ['x']);
+});
