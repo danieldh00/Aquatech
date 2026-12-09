@@ -10,6 +10,10 @@ const INVOICES_PER_DEBTOR = 10;
 const GROUP_KEY = "(CASE WHEN customer_id IS NOT NULL THEN 'k:' || customer_id WHEN debtor_id IS NOT NULL THEN 'd:' || debtor_id ELSE 'n:' || lower(customer_name) END)";
 /** De soorten documenten die de AI op nummer kan opvragen. */
 const DOCUMENT_KINDS = ['offerte', 'werkorder', 'factuur', 'bestelling'];
+/** De statussen van een webshopbestelling waarop het overzicht kan filteren (standaard `nieuw` = openstaand). */
+const ORDER_STATUSES = ['nieuw', 'verzonden', 'afgerond', 'geannuleerd'];
+/** Hoeveel bestellingen het overzicht hoogstens toont. */
+const MAX_ORDER_LIST = 50;
 
 /**
  * Een getal als bedrag (twee decimalen).
@@ -44,7 +48,7 @@ function numberCandidates(value) {
  * Maakt de leesfuncties.
  * @param {object} db De database.
  * @param {{ today?: Function }} [options] today() geeft de datum van vandaag (JJJJ-MM-DD; tests).
- * @returns {{ documentStatus: Function, openInvoices: Function, openInvoiceRows: Function, customerBalance: Function, workOrderByNumber: Function }} De functies.
+ * @returns {{ documentStatus: Function, webOrderList: Function, openInvoices: Function, openInvoiceRows: Function, customerBalance: Function, workOrderByNumber: Function }} De functies.
  */
 function createMcpLookups(db, { today = () => new Date().toISOString().slice(0, 10) } = {}) {
   /**
@@ -113,6 +117,24 @@ function createMcpLookups(db, { today = () => new Date().toISOString().slice(0, 
         betaling: row.payment || 'op rekening', ...(row.pay_status ? { betaalstatus: row.pay_status } : {}) };
     }
     return null;
+  }
+
+  /**
+   * Overzicht van webshopbestellingen met een bepaalde status (standaard de openstaande, status `nieuw`), oudste eerst.
+   * @param {string} tenantId De omgeving.
+   * @param {{ status?: string, limit?: number }} [options] De status (een van ORDER_STATUSES) en hoeveel bestellingen (hoogstens 50).
+   * @returns {{ status: string, aantalGevonden: number, aantalGetoond: number, bestellingen: object[] }} Het overzicht.
+   */
+  function webOrderList(tenantId, { status = 'nieuw', limit = 20 } = {}) {
+    const wanted = ORDER_STATUSES.includes(status) ? status : 'nieuw';
+    const shown = Math.min(MAX_ORDER_LIST, Math.max(1, Number(limit) || 20));
+    const found = Number(prepare('SELECT COUNT(*) AS n FROM web_orders WHERE tenant_id = ? AND status = ?').get(tenantId, wanted).n) || 0;
+    const rows = prepare(`SELECT number, status, customer_name, total, created_at, ${jsonField(db, 'data', 'payment')} AS payment,
+        ((data)::jsonb -> 'pay' ->> 'status') AS pay_status
+      FROM web_orders WHERE tenant_id = ? AND status = ? ORDER BY created_at, id LIMIT ?`).all(tenantId, wanted, shown);
+    return { status: wanted, aantalGevonden: found, aantalGetoond: rows.length, bestellingen: rows.map((row) => ({
+      nummer: row.number, status: row.status, klant: row.customer_name, totaalInclBtw: amountOf(row.total), besteldOp: row.created_at,
+      betaling: row.payment || 'op rekening', ...(row.pay_status ? { betaalstatus: row.pay_status } : {}) })) };
   }
 
   /**
@@ -204,7 +226,7 @@ function createMcpLookups(db, { today = () => new Date().toISOString().slice(0, 
     };
   }
 
-  return { documentStatus, openInvoices, openInvoiceRows, customerBalance, workOrderByNumber };
+  return { documentStatus, webOrderList, openInvoices, openInvoiceRows, customerBalance, workOrderByNumber };
 }
 
-module.exports = { createMcpLookups, DOCUMENT_KINDS, daysLate, numberCandidates };
+module.exports = { createMcpLookups, DOCUMENT_KINDS, ORDER_STATUSES, daysLate, numberCandidates };

@@ -447,6 +447,18 @@ test('leesfuncties: klantkaart, prijs voor een zakelijke klant, status op nummer
   assert.ok(invoiceStatus.dagenTeLaat > 0);
   assert.strictEqual((await callTool(base, connection.accessToken, 'status_opvragen', { soort: 'werkorder', nummer: 'WO-2099-9999' })).isError, true);
   assert.strictEqual((await callTool(base, connection.accessToken, 'status_opvragen', { soort: 'bestelling', nummer: 'WEB-2099-0001' })).isError, true);
+  // Overzicht van openstaande webshopbestellingen (zonder nummer), met statusfilter.
+  const orderStamp = new Date().toISOString();
+  for (const [number, status] of [['WEB-OV-0001', 'nieuw'], ['WEB-OV-0002', 'verzonden']]) {
+    db.prepare(`INSERT INTO web_orders (id, tenant_id, number, status, customer_name, email, total, data, created_at, updated_at)
+      VALUES (?, ?, ?, ?, 'Overzichtklant', 'o@example.nl', 12.5, '{}', ?, ?)`).run(crypto.randomUUID(), main, number, status, orderStamp, orderStamp);
+  }
+  const openOrders = (await callTool(base, connection.accessToken, 'status_opvragen', { soort: 'bestelling' })).structuredContent;
+  assert.deepStrictEqual(openOrders.bestellingen.map((order) => order.nummer), ['WEB-OV-0001']);
+  assert.strictEqual(openOrders.bestellingen[0].totaalInclBtw, 12.5);
+  const shippedOrders = (await callTool(base, connection.accessToken, 'status_opvragen', { soort: 'bestelling', status: 'verzonden' })).structuredContent;
+  assert.deepStrictEqual(shippedOrders.bestellingen.map((order) => order.nummer), ['WEB-OV-0002']);
+  assert.strictEqual((await callTool(base, connection.accessToken, 'status_opvragen', { soort: 'offerte' })).isError, true);
 
   // Installateur: geen facturen en geen webshopbestellingen in de app, dus ook niet via de AI; de klantkaart zonder openstaand bedrag.
   const viaInstaller = await connect(base, installer);
@@ -455,6 +467,7 @@ test('leesfuncties: klantkaart, prijs voor een zakelijke klant, status op nummer
   assert.strictEqual(forbidden.isError, true);
   assert.ok(!JSON.stringify(forbidden).includes('definitief'));
   assert.strictEqual((await callTool(base, viaInstaller.accessToken, 'status_opvragen', { soort: 'bestelling', nummer: 'WEB-2099-0001' })).isError, true);
+  assert.strictEqual((await callTool(base, viaInstaller.accessToken, 'status_opvragen', { soort: 'bestelling' })).isError, true);
   const installerCard = (await callTool(base, viaInstaller.accessToken, 'klant_details', { klantId: created.id })).structuredContent;
   assert.strictEqual(installerCard.openstaand, undefined);
   assert.strictEqual(installerCard.recenteOffertes[0].nummer, quote.nummer);
@@ -463,7 +476,7 @@ test('leesfuncties: klantkaart, prijs voor een zakelijke klant, status op nummer
   // De leesfuncties hebben samen een limiet per gebruiker per uur (300, over al zijn koppelingen); daarna een leesbare fout.
   // Drie koppelingen, omdat elke koppeling los ook 120 verzoeken per minuut mag.
   const tokens = [viaInstaller.accessToken, (await connect(base, installer)).accessToken, (await connect(base, installer)).accessToken];
-  let used = 4; // al gedaan hierboven met viaInstaller: drie keer status_opvragen en één klantkaart (debiteuren telt apart)
+  let used = 5; // al gedaan hierboven met viaInstaller: vier keer status_opvragen en één klantkaart (debiteuren telt apart)
   while (used < 300) {
     const next = tokens[Math.floor(used / 100)];
     const answer = await callTool(base, next, 'status_opvragen', { soort: 'werkorder', nummer: `WO-2099-${used}` });

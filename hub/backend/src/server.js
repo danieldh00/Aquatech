@@ -2804,6 +2804,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
       bookMaterial: (req, workOrderId, input) => workLogStore.addMaterial(req.tenantId, workOrderId, input, { actor: req.user, forUser: { id: req.user.id, displayName: req.user.display_name } }),
       today: () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' }),
       documentStatus: (req, kind, number, options) => mcpLookups.documentStatus(req.tenantId, kind, number, options),
+      webOrderList: (req, options) => mcpLookups.webOrderList(req.tenantId, options),
       openInvoices: (req, options) => mcpLookups.openInvoices(req.tenantId, options),
       audit,
     }),

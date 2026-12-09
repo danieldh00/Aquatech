@@ -21,7 +21,7 @@
 // Versturen, wijzigen of verwijderen kan de AI niet: daar is geen tool voor.
 const { createRateLimiter } = require('../beveiliging/rate-limit');
 const { CUSTOMER_RESULTS, MAX_LINES, MAX_ORDER_ITEMS, LOCKED_STATUSES, DUPLICATE_WINDOW_MS, HOUR_KINDS, MAX_REPORT_ROWS, PLANS_PER_HOUR, MAX_PRICE_CODES, DOCUMENT_RIGHTS, DOCUMENT_PLURALS, DOCUMENT_PAGES, READS_LIMITED, DATA_NOTICE, ARTICLE_CACHE_MS, fold, cleanText, round2, resultOf, errorOf, choiceHint, searchArticles, articleView, findArticle } = require('./mcp-tool-helpers');
-const { DOCUMENT_KINDS } = require('./mcp-lookups');
+const { DOCUMENT_KINDS, ORDER_STATUSES } = require('./mcp-lookups');
 const { createPlanTools } = require('./mcp-tools-plan');
 const { createReportTools } = require('./mcp-tools-report');
 
@@ -318,11 +318,17 @@ function createMcpTools(ctx) {
       definition: {
         title: 'Status opvragen',
         description: 'De status van een offerte (bijv. OF-2026-0012), werkorder (WO-2026-0003), factuur of webshopbestelling (WEB-2026-0040) op nummer. '
-          + 'Alleen de soorten die de gebruiker in AquaTech mag zien.',
+          + 'Alleen de soorten die de gebruiker in AquaTech mag zien. '
+          + 'Bij soort "bestelling" zonder nummer komt een overzicht van de webshopbestellingen met de gekozen status (standaard nieuw = openstaand), oudste eerst.',
         inputSchema: {
           type: 'object',
-          properties: { soort: { type: 'string', enum: DOCUMENT_KINDS }, nummer: { type: 'string', minLength: 1, maxLength: 40 } },
-          required: ['soort', 'nummer'], additionalProperties: false,
+          properties: {
+            soort: { type: 'string', enum: DOCUMENT_KINDS },
+            nummer: { type: 'string', minLength: 1, maxLength: 40, description: 'Verplicht, behalve voor een bestellingenoverzicht.' },
+            status: { type: 'string', enum: ORDER_STATUSES, description: 'Alleen voor het bestellingenoverzicht (zonder nummer); standaard nieuw.' },
+            maxResultaten: { type: 'integer', minimum: 1, maximum: 50, default: 20, description: 'Alleen voor het bestellingenoverzicht.' },
+          },
+          required: ['soort'], additionalProperties: false,
         },
         annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       },
@@ -337,6 +343,11 @@ function createMcpTools(ctx) {
         const kind = DOCUMENT_KINDS.includes(args.soort) ? args.soort : '';
         if (!kind) return errorOf(`Kies de soort: ${DOCUMENT_KINDS.join(', ')}.`);
         if (!ctx.can(req.user, DOCUMENT_RIGHTS[kind])) return errorOf(`Je mag in AquaTech geen ${DOCUMENT_PLURALS[kind]} bekijken.`);
+        if (kind === 'bestelling' && !String(args.nummer || '').trim()) {
+          const list = ctx.webOrderList(req, { status: args.status, limit: args.maxResultaten });
+          return resultOf({ soort: kind, ...list, link: ctx.appUrl(req, `${DOCUMENT_PAGES[kind]}/`) });
+        }
+        if (!String(args.nummer || '').trim()) return errorOf('Geef het nummer van het document op.');
         const found = ctx.documentStatus(req, kind, args.nummer, { withWorkOrders: ctx.can(req.user, 'werkorders') });
         if (!found) return errorOf(`Geen ${kind} met dit nummer gevonden in deze omgeving.`);
         const { id, ...shown } = found;
