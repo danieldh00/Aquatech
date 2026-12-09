@@ -56,10 +56,21 @@
   const subItemsOf = (groupId) => context.items().filter((item) => item.groupId === groupId);
 
   /**
-   * Geeft de geselecteerde artikelen die nu in het overzicht staan: wat je ziet is wat er gebeurt.
-   * @returns {object[]} De geselecteerde zichtbare artikelen.
+   * Geeft de artikelen waarop een selectie kan staan: de zichtbare rijen plus de subartikelen van zichtbare artikelgroepen.
+   * @returns {Map<string, object>} De artikelen per id.
    */
-  const chosenItems = () => visibleItems.filter((item) => selected.has(item.id));
+  const shownItems = () => {
+    const shown = new Map(visibleItems.map((item) => [item.id, item]));
+    // Subartikelen van een zichtbare artikelgroep tellen mee, ook als de groep is ingeklapt.
+    for (const item of visibleItems) if (item.isGroup) for (const subItem of subItemsOf(item.id)) shown.set(subItem.id, subItem);
+    return shown;
+  };
+
+  /**
+   * Geeft de geselecteerde artikelen (zichtbaar, of subartikel van een zichtbare artikelgroep).
+   * @returns {object[]} De geselecteerde artikelen.
+   */
+  const chosenItems = () => [...shownItems().values()].filter((item) => selected.has(item.id));
 
   /**
    * Of een artikel gearchiveerd kan worden (nog niet gearchiveerd).
@@ -100,10 +111,8 @@
    * @returns {void}
    */
   function renderBar() {
-    const shownIds = new Set(visibleItems.map((item) => item.id));
-    // Subartikelen van een zichtbare artikelgroep blijven gekozen, ook als de groep is ingeklapt.
-    for (const item of visibleItems) if (item.isGroup) for (const subItem of subItemsOf(item.id)) shownIds.add(subItem.id);
-    for (const id of [...selected]) if (!shownIds.has(id)) selected.delete(id);
+    const shown = shownItems();
+    for (const id of [...selected]) if (!shown.has(id)) selected.delete(id);
     const chosen = chosenItems();
     byId('s-bulk').hidden = !chosen.length;
     byId('s-bulk-count').textContent = `${chosen.length} geselecteerd`;
