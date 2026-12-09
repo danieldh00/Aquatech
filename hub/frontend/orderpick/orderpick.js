@@ -553,9 +553,8 @@
     done.className = 'op-done';
     done.dataset.order = order.id;
     done.dataset.shipment = result.shipment.id;
-    const labelBlock = !result.label.required ? ''
-      : result.label.available ? '<button type="button" class="btn big" data-doc="label">Verzendlabel maken</button>'
-        : '<p class="note">Geen verzendlabel: DPD staat niet aan. De bestelling is wel gewoon afgemeld.</p>';
+    // Zonder werkende DPD-koppeling is er geen label en ook geen melding: afmelden en pakbon werken gewoon.
+    const labelBlock = result.label.required && result.label.available ? '<button type="button" class="btn big" data-doc="label">Verzendlabel maken</button>' : '';
     done.innerHTML = `
       <h1>✓ ${esc(result.number)} gepickt</h1>
       <p>${esc(pieces)} stuks verzonden${result.complete ? ': de bestelling is volledig verzonden.' : '. De rest staat op backorder.'}</p>
