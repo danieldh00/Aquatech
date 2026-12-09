@@ -75,12 +75,13 @@ test('selectBoxFor: klik naast het vakje in de eerste cel zet het vakje om, elde
   const box = { disabled: false };
   /** Maakt een nagebootst element met closest. */
   const element = (matches) => ({ closest: (selector) => matches[selector] || null });
-  const firstCell = { previousElementSibling: null, querySelectorAll: () => [box] };
+  const firstCell = { previousElementSibling: null, closest: () => ({}), querySelectorAll: () => [box] };
   const secondCell = { previousElementSibling: {}, querySelectorAll: () => [box] };
   const ignored = 'input, a, button, label, select, textarea, summary';
   assert.strictEqual(Pager.selectBoxFor(element({ 'td, th': firstCell })), box);
+  assert.strictEqual(Pager.selectBoxFor(element({ 'td, th': { ...firstCell, closest: () => null } })), null, 'geen selectietabel (table.grid)');
   assert.strictEqual(Pager.selectBoxFor(element({ 'td, th': secondCell })), null, 'niet de eerste cel');
   assert.strictEqual(Pager.selectBoxFor(element({ [ignored]: {}, 'td, th': firstCell })), null, 'klik op het vakje zelf of een link');
-  assert.strictEqual(Pager.selectBoxFor(element({ 'td, th': { previousElementSibling: null, querySelectorAll: () => [] } })), null, 'cel zonder vakje');
-  assert.strictEqual(Pager.selectBoxFor(element({ 'td, th': { previousElementSibling: null, querySelectorAll: () => [{ disabled: true }] } })), null, 'uitgeschakeld vakje');
+  assert.strictEqual(Pager.selectBoxFor(element({ 'td, th': { previousElementSibling: null, closest: () => ({}), querySelectorAll: () => [] } })), null, 'cel zonder vakje');
+  assert.strictEqual(Pager.selectBoxFor(element({ 'td, th': { previousElementSibling: null, closest: () => ({}), querySelectorAll: () => [{ disabled: true }] } })), null, 'uitgeschakeld vakje');
 });

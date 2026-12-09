@@ -492,7 +492,7 @@
   function selectBoxFor(target) {
     if (!target || !target.closest || target.closest('input, a, button, label, select, textarea, summary')) return null;
     const cell = target.closest('td, th');
-    if (!cell || cell.previousElementSibling) return null;
+    if (!cell || cell.previousElementSibling || !cell.closest('table.grid:not([data-no-select-click])')) return null;
     const boxes = cell.querySelectorAll('input[type="checkbox"]');
     return boxes.length === 1 && !boxes[0].disabled ? boxes[0] : null;
   }
@@ -500,6 +500,7 @@
   /** Zet een klik in de eerste cel om in het omzetten van het vakje, zonder dat de rij opent. */
   function onCellClick(event) {
     if (event.button !== 0 || event.defaultPrevented) return;
+    if (root.getSelection && String(root.getSelection()).length) return;
     const box = selectBoxFor(event.target);
     if (!box) return;
     event.stopPropagation();
