@@ -13,6 +13,22 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.55.7',
+      date: '2026-12-09',
+      title: 'Nieuw artikel opslaan betrouwbaarder',
+      items: [
+        { text: 'Een nieuw artikel opslaan wacht nu altijd op de lijst met webshopcategorieën, zodat een artikel niet per ongeluk zonder categorie live gaat.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.55.6',
+      date: '2026-12-09',
+      title: 'Verzendlabels van DPD in de orderpick-app',
+      items: [
+        { text: 'Bij een DPD-zending maakt de orderpick-app nu het verzendlabel: de picker tikt op de knop voor het label, drukt het af en de volgcode komt bij de bestelling en in de verzendmail. De inloggegevens van DPD vul je in bij Beheer > Koppelingen > DPD verzendlabels. De koppeling staat eerst in testmodus.', for: ['orderpick'] },
+      ],
+    },
+    {
       version: '1.55.5',
       date: '2026-12-09',
       title: 'Nieuw artikel met alle velden in één keer',

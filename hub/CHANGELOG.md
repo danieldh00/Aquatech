@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.55.7
+
+Melding: TAK-0004 (opvolging op de review). `ArtikelenNew.create` laadt eerst de categorielijst voordat de categoriecontrole draait; alleen het aanmaken zelf staat in de try, zodat een fout daarna (afbeelding, PDF, openen) nooit tot een tweede aanmaak (409) leidt. Test: `nieuw-artikel-formulier.test.js`.
+
+## 1.55.6
+
+- Nieuwe koppeling met de DPD Shipper Webservice (REST): `webshop/dpd.js` (inloggen met bewaard token, storeOrders met A6-PDF, volgcode uit `parcelLabelNumber`, leesbare foutmeldingen) in de bestaande labelhaak; `createApp({ dpdFetch })` voor tests.
+- Instellingen `dpd` (Delis ID, depot, afzender, testmodus) en geheim `dpdPassword` (`internal`, `liveOnly`, alleen hoofdtenant) via `GET|PUT /api/admin/dpd` en `POST /api/admin/dpd/test`; Beheer-sectie `dpd` in groep Koppelingen.
+- Gewicht per zending naar verhouding van het bestelde gewicht (hoogstens 31,5 kg), product B2B bij klantgroep zakelijk, anders B2C. Geen migratie.
+
 ## 1.55.5
 
 Melding: TAK-0004. Het formulier "Nieuw voorraadartikel" (`#new-form`) is vervangen door een nieuw-modus van het artikelscherm (`#edit-form`, klasse `is-new` op `#v-item`, adres `?nieuw=1`): één formulier voor nieuw en bewerken (`itemFields` in artikelen.js). Blokken die een bestaand artikel nodig hebben (leveranciers, verpakkingen doos/pallet, subartikelen, Past bij, mutaties) staan pas na opslaan open. De gekozen afbeelding en PDF's worden vastgehouden en direct na `POST /api/stock/items` geüpload (`ArtikelenNew.create`, `ArtikelenDocuments.uploadPending`). Geen backendwijziging.
