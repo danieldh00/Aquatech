@@ -108,28 +108,34 @@
     const errorBox = $(':scope > .err', formElement);
     const submitButton = $('button[type="submit"]', formElement);
     errorBox.textContent = '';
+    // Een categorielijst die nog laadt geeft een leeg veld: eerst afwachten, anders valt de controle hieronder weg.
+    if (!formElement.shopCategory.dataset.loaded) await fillCategories(formElement.shopCategory, formElement.shopCategory.value).catch(() => {});
     if (!formElement.concept.checked && !formElement.shopCategory.value) {
       errorBox.textContent = 'Kies een webshopcategorie, anders komt het artikel onder Overig. Of laat het op Concept staan.';
       formElement.shopCategory.focus();
       return;
     }
     submitButton.disabled = true;
+    let item;
     try {
-      const item = await api('stock/items', { method: 'POST', body: { ...itemFields(formElement, null), subGroupId: formElement.subGroupId.value || null, onHand: num(formElement.onHand.value) } });
-      const problems = [];
-      if (state.newImage) await window.ItemImages.upload(item.id, state.newImage).catch((error) => problems.push(`de afbeelding (${error.message})`));
-      problems.push(...await window.ArtikelenDocuments.uploadPending(item.id));
-      leaveNew();
-      history.pushState(null, '', `./?id=${encodeURIComponent(item.id)}`);
-      await openItem(item.id);
-      toast(problems.length ? `${item.code} is toegevoegd, maar niet gelukt: ${problems.join(', ')}` : `${item.code} toegevoegd`, problems.length > 0);
-      await Promise.all([load(), loadUnits().catch((error) => toast(error.message, true))]);
+      item = await api('stock/items', { method: 'POST', body: { ...itemFields(formElement, null), subGroupId: formElement.subGroupId.value || null, onHand: num(formElement.onHand.value) } });
     } catch (error) {
       errorBox.textContent = error.message;
       if (error.field && formElement[error.field]) formElement[error.field].focus();
-    } finally {
       submitButton.disabled = false;
+      return;
     }
+    // Het artikel bestaat nu. Alles hierna meldt een fout als melding en laat het scherm van het nieuwe artikel staan:
+    // opnieuw opslaan zou een tweede aanmaak (409 op de code) geven.
+    const problems = [];
+    if (state.newImage) await window.ItemImages.upload(item.id, state.newImage).catch((error) => problems.push(`de afbeelding (${error.message})`));
+    problems.push(...await window.ArtikelenDocuments.uploadPending(item.id));
+    leaveNew();
+    submitButton.disabled = false;
+    history.pushState(null, '', `./?id=${encodeURIComponent(item.id)}`);
+    await openItem(item.id);
+    toast(problems.length ? `${item.code} is toegevoegd, maar niet gelukt: ${problems.join(', ')}` : `${item.code} toegevoegd`, problems.length > 0);
+    await Promise.all([load(), loadUnits()]).catch((error) => toast(error.message, true));
   }
 
   /** Koppelt de velden van het artikelformulier die alleen bij een nieuw artikel iets doen (catalogus, categorievoorstel, codevoorstel). */
