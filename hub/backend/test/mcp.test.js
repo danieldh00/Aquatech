@@ -15,6 +15,7 @@ const { searchArticles, findArticle } = require('../src/mcp/mcp-tools');
 const { daysLate, numberCandidates } = require('../src/mcp/mcp-lookups');
 const { allowedRedirect, parseScope } = require('../src/mcp/oauth-server');
 const { pkceMatches, parseToken } = require('../src/mcp/oauth-grants');
+const { TOOL_KINDS } = require('../src/mcp/mcp-tools');
 
 const SECRET = 'm'.repeat(64);
 const PW = 'Tuin-Plan-2026!';
@@ -554,6 +555,20 @@ test('vernieuwen roteert het token; het oude werkt niet meer', async () => {
   // Met een ander client_id niet.
   const otherClient = (await register(base, { redirect_uris: [REDIRECT, 'http://127.0.0.1:9/cb'] })).body.client_id;
   assert.strictEqual((await token(base, { grant_type: 'refresh_token', refresh_token: renewed.body.refresh_token, client_id: otherClient })).body.error, 'invalid_grant');
+});
+
+test('overzicht van tools: alleen beheerder, elke tool heeft een soort', async () => {
+  const { base, admin, installer } = await setup();
+  const overview = await admin.get('/app/api/admin/ai-connector/tools');
+  assert.strictEqual(overview.status, 200);
+  const tools = overview.body.tools;
+  assert.ok(tools.length >= 15);
+  for (const tool of tools) {
+    assert.ok(tool.name in TOOL_KINDS, `${tool.name} mist een soort in TOOL_KINDS`);
+    assert.ok(tool.rights.length > 0 && tool.summary);
+  }
+  assert.strictEqual((await installer.get('/app/api/admin/ai-connector/tools')).status, 403);
+  assert.ok(base);
 });
 
 test('toestemmingsscherm: CSRF, ander account, andere site en weigeren', async () => {
