@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.55.0',
+      date: '2026-12-09',
+      title: 'Eerste cel selecteert de rij',
+      items: [
+        { text: 'In elke tabel met selectievakjes zet een klik in de eerste cel (naast het vakje) de rij aan of uit, zonder de rij te openen.' },
+        { text: 'In Artikelen selecteert het vinkje van een artikelgroep al zijn subartikelen (ook ingeklapt); een deel gekozen geeft een halfvol vinkje.' },
+      ],
+    },
+    {
       version: '1.54.9',
       date: '2026-12-09',
       title: 'AI-koppeling blijft verbonden',

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.55.0
+
+`shared/pager.js`: klikluisteraar (capture) op het document; een klik in de eerste cel van een rij met precies één selectievakje zet dat vakje om en stopt de klik (`selectBoxFor`), alleen in `table.grid` zonder `data-no-select-click` en niet na tekst selecteren. Links, knoppen en labels in de cel blijven werken. Test in `pager.test.js`.
+`artikelen/bulk.js`: `applyToggle` zet groep en subartikelen samen aan/uit; selectie van ingeklapte subartikelen blijft bewaard; halfvol vinkje bij een deel.
+Let op: subartikelen van een gekozen groep tellen mee voor de grens van 100 bij archiveren.
+
 ## 1.54.9
 
 OAuth-toestemming van de AI-koppeling: vernieuwingstoken 30 → 180 dagen; de toestemming (`expires_at`) schuift bij elke vernieuwing 180 dagen op in plaats van een vaste 90 dagen vanaf het koppelen. Intrekken, wachtwoordwijziging (vingerafdruk) en rotatie met hergebruikdetectie blijven ongewijzigd.
