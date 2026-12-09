@@ -483,10 +483,34 @@
     root.document.addEventListener('keydown', onHeaderEvent);
   }
 
-  const api = { PAGE_SIZES, PAGE_SIZE_KEY, storedSize, windowOf, groupRows, attach, shownIds, sortOrder, parseNumber, parseDate, storedSort, storeSort };
+  /**
+   * Zoekt het selectievakje dat bij een klik in de eerste cel van een rij hoort. Alleen een klik naast het vakje telt; een klik op het
+   * vakje, een link, knop, label of keuzelijst doet hier niets.
+   * @param {Element} target Het element waarop is geklikt.
+   * @returns {HTMLInputElement|null} Het vakje om om te zetten, of null.
+   */
+  function selectBoxFor(target) {
+    if (!target || !target.closest || target.closest('input, a, button, label, select, textarea, summary')) return null;
+    const cell = target.closest('td, th');
+    if (!cell || cell.previousElementSibling) return null;
+    const boxes = cell.querySelectorAll('input[type="checkbox"]');
+    return boxes.length === 1 && !boxes[0].disabled ? boxes[0] : null;
+  }
+
+  /** Zet een klik in de eerste cel om in het omzetten van het vakje, zonder dat de rij opent. */
+  function onCellClick(event) {
+    if (event.button !== 0 || event.defaultPrevented) return;
+    const box = selectBoxFor(event.target);
+    if (!box) return;
+    event.stopPropagation();
+    box.click();
+  }
+
+  const api = { PAGE_SIZES, PAGE_SIZE_KEY, storedSize, windowOf, groupRows, attach, shownIds, sortOrder, parseNumber, parseDate, storedSort, storeSort, selectBoxFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root.document) {
     root.AquatechPager = api;
+    root.document.addEventListener('click', onCellClick, true);
     if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', start); else start();
   }
 }(typeof window !== 'undefined' ? window : globalThis));

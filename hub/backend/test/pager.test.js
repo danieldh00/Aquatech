@@ -70,3 +70,17 @@ test('parseNumber en parseDate: herkennen alleen echte getallen en datums', () =
   assert.strictEqual(Pager.parseDate('2026-11-27'), Date.UTC(2026, 10, 27));
   assert.strictEqual(Pager.parseDate('nu'), null);
 });
+
+test('selectBoxFor: klik naast het vakje in de eerste cel zet het vakje om, elders niet', () => {
+  const box = { disabled: false };
+  /** Maakt een nagebootst element met closest. */
+  const element = (matches) => ({ closest: (selector) => matches[selector] || null });
+  const firstCell = { previousElementSibling: null, querySelectorAll: () => [box] };
+  const secondCell = { previousElementSibling: {}, querySelectorAll: () => [box] };
+  const ignored = 'input, a, button, label, select, textarea, summary';
+  assert.strictEqual(Pager.selectBoxFor(element({ 'td, th': firstCell })), box);
+  assert.strictEqual(Pager.selectBoxFor(element({ 'td, th': secondCell })), null, 'niet de eerste cel');
+  assert.strictEqual(Pager.selectBoxFor(element({ [ignored]: {}, 'td, th': firstCell })), null, 'klik op het vakje zelf of een link');
+  assert.strictEqual(Pager.selectBoxFor(element({ 'td, th': { previousElementSibling: null, querySelectorAll: () => [] } })), null, 'cel zonder vakje');
+  assert.strictEqual(Pager.selectBoxFor(element({ 'td, th': { previousElementSibling: null, querySelectorAll: () => [{ disabled: true }] } })), null, 'uitgeschakeld vakje');
+});
