@@ -80,7 +80,10 @@
     };
     heading.addEventListener('click', toggle);
     heading.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle(); } });
-    new MutationObserver(refresh).observe(section, { childList: true, subtree: true, characterData: true });
+    // Een veld waarvan de waarde met script wordt gezet geeft geen DOM-wijziging; het tonen van het blok (hidden) wel.
+    new MutationObserver(refresh).observe(section, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
+    section.addEventListener('input', refresh);
+    section.addEventListener('change', refresh);
     refresh();
   }
 
