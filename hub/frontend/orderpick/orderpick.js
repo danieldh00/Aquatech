@@ -207,7 +207,7 @@
       <div class="op-recent-row" data-shipment="${esc(entry.shipmentId)}" data-order="${esc(entry.orderId)}">
         <span class="what"><b>${esc(entry.number)}</b><span class="sub" style="display:block;font-size:12px;color:var(--muted)">${esc(when(entry.at))} · ${esc(entry.pieces)} stuks · ${entry.complete ? 'alles verzonden' : 'deels, rest op backorder'}</span></span>
         <button type="button" class="btn" data-doc="packing-slip">Pakbon</button>
-        ${entry.label && entry.label.required && entry.label.available ? '<button type="button" class="btn" data-doc="label">Label</button>' : ''}
+        ${entry.label && entry.label.required ? '<button type="button" class="btn" data-doc="label">Label</button>' : ''}
       </div>`).join('');
   }
 
