@@ -2127,6 +2127,10 @@ const PG_MIGRATIONS = [
   `
   ALTER TABLE stock_items ADD COLUMN shop_categories ${TEXT_TYPE};
   `,
+  // 113: transportkosten bij de inkoop per artikel (euro per eenheid, alleen intern, leeg = 0). Wordt alleen vastgelegd; nergens verder gebruikt.
+  `
+  ALTER TABLE stock_items ADD COLUMN transport_cost NUMERIC(14,4);
+  `,
 ];
 
 module.exports = { PG_BASE, PG_BASE_VERSION, PG_MIGRATIONS, UUID_COLUMNS, RENAMED_COLUMNS, RENAMED_COLUMNS_VERSION, legacyUuid };

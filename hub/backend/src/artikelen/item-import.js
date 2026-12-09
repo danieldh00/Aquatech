@@ -19,6 +19,7 @@ const FIELDS = [
   { key: 'minQty', label: 'Minimumvoorraad', aliases: ['minimum', 'min voorraad'], kind: 'number', example: '5', hint: '' },
   { key: 'reorderQty', label: 'Bestellen tot', aliases: ['bestelniveau'], kind: 'number', example: '20', hint: '' },
   { key: 'costPrice', label: 'Inkoopprijs', aliases: ['inkoop', 'kostprijs'], kind: 'number', example: '4,50', hint: 'Excl. btw. Een nieuwe prijs komt in de prijshistorie.' },
+  { key: 'transportCost', label: 'Transportkosten inkoop', aliases: ['transportkosten', 'transport'], kind: 'number', example: '0,35', hint: 'Euro per eenheid, alleen intern; leeg = 0.' },
   { key: 'salePrice', label: 'Verkoopprijs', aliases: ['verkoop', 'prijs'], kind: 'number', example: '9,95', hint: 'Excl. btw.' },
   { key: 'businessPrice', label: 'Zakelijke prijs', aliases: ['prijs zakelijk'], kind: 'number', example: '', hint: 'Excl. btw; leeg = geen eigen zakelijke prijs.' },
   { key: 'vatRate', label: 'Btw', aliases: ['btw tarief', 'btw %'], kind: 'number', example: '21', hint: '21, 9 of 0 (leeg = 21 bij een nieuw artikel).' },
@@ -34,7 +35,7 @@ const FIELDS = [
 /** Veld → kolomkop, voor het overzicht van wijzigingen. */
 const LABELS = Object.fromEntries(FIELDS.map((field) => [field.key, field.label]));
 /** De velden die met een bestaand artikel worden vergeleken. */
-const COMPARED = ['name', 'unit', 'location', 'minQty', 'reorderQty', 'costPrice', 'salePrice', 'businessPrice', 'vatRate', 'revenueGroup', 'weightGrams', 'ean', 'priceMode', 'priceFactor', 'notes'];
+const COMPARED = ['name', 'unit', 'location', 'minQty', 'reorderQty', 'costPrice', 'transportCost', 'salePrice', 'businessPrice', 'vatRate', 'revenueGroup', 'weightGrams', 'ean', 'priceMode', 'priceFactor', 'notes'];
 
 /**
  * Zet de cellen van één regel om naar het formaat van het artikelformulier; alleen gevulde cellen komen mee.

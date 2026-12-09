@@ -107,6 +107,7 @@
         { header: 'Bestellen tot', key: 'reorderQty', width: 13, style: quantityStyle },
         { header: 'Bijbestellen', key: 'low', width: 12 },
         { header: 'Inkoopprijs', key: 'costPrice', width: 12, style: { numFmt: '€ #,##0.00' } },
+        { header: 'Transportkosten inkoop', key: 'transportCost', width: 14, style: { numFmt: '€ #,##0.00##' } },
         { header: 'Waarde', key: 'value', width: 12, style: { numFmt: '€ #,##0.00' } },
         { header: 'Verkoopprijs excl. btw', key: 'salePrice', width: 14, style: { numFmt: '€ #,##0.00' } },
         { header: 'Btw', key: 'vat', width: 7 },
