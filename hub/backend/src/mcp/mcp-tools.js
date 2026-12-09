@@ -25,13 +25,21 @@ const { DOCUMENT_KINDS, ORDER_STATUSES } = require('./mcp-lookups');
 const { createPlanTools } = require('./mcp-tools-plan');
 const { createReportTools } = require('./mcp-tools-report');
 
+/** Soort per tool, voor het overzicht in Beheer: alleen lezen, maakt een concept, of boekt/maakt gegevens. Een nieuwe tool komt hier ook in (test bewaakt dat). */
+const TOOL_KINDS = {
+  zoek_klant: 'lezen', zoek_artikelen: 'lezen', klant_details: 'lezen', prijs_voor_klant: 'lezen', status_opvragen: 'lezen',
+  openstaande_debiteuren: 'lezen', plan_details: 'lezen', maak_rapport_excel: 'lezen',
+  maak_concept_offerte: 'concept', maak_concept_werkorder: 'concept', plan_maken: 'concept', plan_omzetten: 'concept',
+  maak_klant: 'schrijft', boek_uren: 'schrijft', boek_materiaal: 'schrijft',
+};
+
 /**
  * Maakt de tools van de MCP-server.
  * @param {object} ctx { can(user, recht), searchCustomers(req, zoektekst), getCustomer(req, id), createCustomer(req, invoer),
  *   lookupAddress(invoer), verifyAddress(tekst), articleChoices(tenantId), quoteProfile(req), createDraft(req, data, customerId), quoteUrl(req, id),
  *   appUrl(req, pad), buildPlan(req, invoer), savePlan(req, planId, data), getPlan(req, planId), summarizePlan(req, data), periodLog(req, { from, to, userId, limit }), openInvoiceRows(req, limit), storeReport(req, bestandsnaam, buffer) (geeft { error } als het niet past), maxReportRows (voor tests), createWorkOrder(req, data, klantId), planLines(req, planData, profiel), findWorkOrder(req, nummer), workLogOf(req, werkorderId), bookHours(req, werkorderId, invoer), bookMaterial(req, werkorderId, invoer), today(), customerOverview(req, klantId, gevraagd), defaultPaymentDays(req), customerBalance(req, klantId), priceCart(req, regels, klant),
  *   documentStatus(req, soort, nummer, opties), openInvoices(req, opties), audit(req, actie, detail) }.
- * @returns {{ list: Function, has: Function, call: Function }} De tools.
+ * @returns {{ catalog: Function, list: Function, has: Function, call: Function }} De tools.
  */
 function createMcpTools(ctx) {
   const articleCache = new Map();
@@ -766,6 +774,14 @@ function createMcpTools(ctx) {
 
   return {
     /**
+     * Alle tools met wat ze mogen, voor het overzicht in Beheer (geen rechtencontrole: dit is alleen beschrijving).
+     * @returns {{ name: string, title: string, summary: string, kind: string, scopes: string[], rights: string[] }[]} De tools.
+     */
+    catalog: () => Object.entries(TOOLS).map(([name, tool]) => ({
+      name, title: tool.definition.title || name, summary: tool.definition.description.split('. ')[0].replace(/\.$/, ''),
+      kind: TOOL_KINDS[name] || 'schrijft', scopes: [].concat(tool.scope), rights: tool.rights,
+    })),
+    /**
      * De tools die deze gebruiker mag gebruiken (voor tools/list).
      * @param {object} req Het verzoek.
      * @returns {object[]} De definities.
@@ -797,4 +813,4 @@ function createMcpTools(ctx) {
   };
 }
 
-module.exports = { createMcpTools, searchArticles, findArticle };
+module.exports = { createMcpTools, TOOL_KINDS, searchArticles, findArticle };

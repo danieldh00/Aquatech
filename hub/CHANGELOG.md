@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.54.8
+
+`GET /api/admin/ai-connector/tools` (recht `beheer`) geeft `createMcpTools().catalog()`: naam, titel, korte omschrijving, soort (`TOOL_KINDS`: lezen, concept, schrijft), scopes en rechten. Tabel in Beheer onder de AI-koppeling. Een nieuwe tool moet in `TOOL_KINDS` (test bewaakt dat).
+
 ## 1.54.7
 
 Melding: TAK-0001. Tool `status_opvragen` met soort `bestelling` zonder nummer geeft een overzicht (`status`, standaard `nieuw`; `maxResultaten` tot 50, oudste eerst) via `mcpLookups.webOrderList`. Zelfde recht als de status op nummer (`beheer`).

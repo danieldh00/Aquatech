@@ -167,6 +167,12 @@ function registerMcpRoutes(app, ctx) {
     return failure(id, -32601, `Onbekende methode: ${method.slice(0, 60)}.`);
   }
 
+  // Overzicht van alle tools voor Beheer: wat ze doen, soort en welk recht ze vragen.
+  app.get('/api/admin/ai-connector/tools', ctx.requireRight('beheer'), (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ tools: ctx.tools.catalog() });
+  });
+
   app.post(MCP_PATH.replace('/app', ''), checkOrigin, checkVersion, perVisitor, authenticate, perGrant, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     if (!ctx.connectorOn(req.tenantId)) return res.status(403).json(failure(null, -32003, 'De AI-koppeling staat uit in deze omgeving (Beheer > Instellingen > AI-koppeling).'));
