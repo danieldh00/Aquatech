@@ -22,7 +22,12 @@
   /** Blokken met hun samenvatting; `count` geeft het aantal (0 = leeg). */
   const BLOCKS = [
     { id: 'tx-detail', summary: (section) => { const live = section.querySelector('#tx-live-description'); return live && live.value.trim() ? { empty: false, text: 'tekst ingevuld' } : { empty: true, text: 'tekst leeg' }; } },
-    { id: 'd-documents', summary: (section) => { const count = rowCount(section, '#d-doc-table'); return { empty: !count, text: `${count} PDF's` }; } },
+    { id: 'd-documents', summary: (section) => {
+      // Bij een nieuw artikel blijft het blok open (de gekozen PDF's staan er nog niet in de database).
+      const creating = Boolean(section.closest('.is-new'));
+      const count = creating ? section.querySelectorAll('[data-pending-drop]').length : rowCount(section, '#d-doc-table');
+      return { empty: creating || !count, text: `${count} PDF's` };
+    } },
     { id: 'd-sub-items', summary: (section) => { const count = rowCount(section, '#d-var-table'); return { empty: !count, text: `${count} subartikelen` }; } },
   ];
 

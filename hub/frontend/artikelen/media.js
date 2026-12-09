@@ -77,11 +77,13 @@
     };
   }
 
-  /** Tekent het blok Afbeelding van het geopende artikel. */
+  /** Tekent het blok Afbeelding van het geopende artikel (bij een nieuw artikel: de gekozen afbeelding, die pas bij het opslaan wordt geüpload). */
   function renderImage() {
     const item = state.item;
-    $('#d-image-view').innerHTML = item.imageId ? `<img src="${esc(window.ItemImages.src(item.imageId))}" alt="">` : '<span class="muted small">Geen afbeelding</span>';
-    $('#d-image-remove').hidden = !item.imageId;
+    const picked = state.creating ? state.newImage : null;
+    const imageHtml = picked ? `<img src="data:image/*;base64,${picked.data}" alt="">` : item && item.imageId ? `<img src="${esc(window.ItemImages.src(item.imageId))}" alt="">` : '';
+    $('#d-image-view').innerHTML = imageHtml || '<span class="muted small">Geen afbeelding</span>';
+    $('#d-image-remove').hidden = !imageHtml;
     $('#d-image-file').value = '';
     $('.err', $('#d-image')).textContent = '';
   }
@@ -94,6 +96,11 @@
       const file = $('#d-image-file').files && $('#d-image-file').files[0];
       if (!file) return;
       errorBox.textContent = '';
+      if (state.creating) {
+        try { state.newImage = await window.ItemImages.prepare(file); } catch (error) { errorBox.textContent = error.message; }
+        renderImage();
+        return;
+      }
       try {
         state.item.imageId = await window.ItemImages.upload(state.item.id, await window.ItemImages.prepare(file));
         toast('Afbeelding opgeslagen');
@@ -103,6 +110,7 @@
     /** Haalt de afbeelding weg. */
     $('#d-image-remove').onclick = async () => {
       errorBox.textContent = '';
+      if (state.creating) { state.newImage = null; renderImage(); return; }
       try {
         await window.ItemImages.remove(state.item.id);
         state.item.imageId = null;

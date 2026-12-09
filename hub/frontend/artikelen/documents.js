@@ -7,8 +7,9 @@
    */
   const $ = (selector) => document.querySelector(selector);
   const context = {};
-  const state = { item: null, documents: [] };
+  const state = { item: null, documents: [], pending: null };
   const MAX_BYTES = 10 * 1024 * 1024;
+  const MAX_DOCUMENTS = 5;
 
   /**
    * Maakt van een aantal bytes een leesbare grootte.
@@ -32,6 +33,53 @@
     return result;
   }
 
+  /** Tekent de lijst met gekozen PDF's van een nieuw artikel (ze worden pas bij het opslaan geüpload). */
+  function renderPending() {
+    const { esc } = context;
+    $('#d-doc-table').innerHTML = state.pending.length ? `<thead><tr><th>Bestand</th><th class="num">Grootte</th><th>Op de productpagina</th><th></th></tr></thead>
+      <tbody>${state.pending.map((entry, index) => `<tr>
+        <td class="wrap">${esc(entry.file.name)}</td><td class="num">${esc(sizeText(entry.file.size))}</td>
+        <td><label><input type="checkbox" data-pending-public="${index}" ${entry.public ? 'checked' : ''} aria-label="Tonen als download op de productpagina"> Downloaden</label></td>
+        <td class="num"><button class="btn small danger" type="button" data-pending-drop="${index}">Weghalen</button></td></tr>`).join('')}</tbody>`
+      : '<tbody><tr><td class="muted">Nog geen PDF gekozen; ze worden toegevoegd zodra je het artikel opslaat.</td></tr></tbody>';
+    $('#d-doc-add').hidden = state.pending.length >= MAX_DOCUMENTS;
+    $('#d-doc-specs').hidden = true;
+  }
+
+  /** Toont het blok voor een nieuw artikel: lege lijst van gekozen PDF's. */
+  function showNew() {
+    state.item = null;
+    state.documents = [];
+    state.pending = [];
+    $('#d-documents').hidden = false;
+    $('#d-documents .err').textContent = '';
+    renderPending();
+  }
+
+  /** Verlaat het nieuwe artikel: de gekozen PDF's vervallen. */
+  function leaveNew() {
+    state.pending = null;
+  }
+
+  /**
+   * Uploadt de gekozen PDF's naar het zojuist aangemaakte artikel.
+   * @param {string} itemId Id van het nieuwe artikel.
+   * @returns {Promise<string[]>} Wat niet gelukt is, per bestand (leeg als alles gelukt is).
+   */
+  async function uploadPending(itemId) {
+    const problems = [];
+    for (const entry of state.pending || []) {
+      try {
+        const result = await call(`stock/items/${encodeURIComponent(itemId)}/documents`, { method: 'POST', headers: { 'Content-Type': 'application/pdf', 'X-Bestandsnaam': encodeURIComponent(entry.file.name) }, body: entry.file });
+        if (entry.public) await call(`stock/documents/${encodeURIComponent(result.id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ public: true }) });
+      } catch (error) {
+        problems.push(`PDF ${entry.file.name} (${error.message})`);
+      }
+    }
+    state.pending = null;
+    return problems;
+  }
+
   /** Tekent de lijst met PDF's van het artikel. */
   function render() {
     const { esc } = context;
@@ -43,7 +91,7 @@
         <td><label><input type="checkbox" data-public="${esc(document_.id)}" ${document_.public ? 'checked' : ''} ${archived ? 'disabled' : ''} aria-label="Tonen als download op de productpagina"> Downloaden</label></td>
         <td class="num"><button class="btn small danger" type="button" data-drop="${esc(document_.id)}" ${archived ? 'disabled' : ''}>Weghalen</button></td></tr>`).join('')}</tbody>`
       : '<tbody><tr><td class="muted">Nog geen PDF bij dit artikel.</td></tr></tbody>';
-    $('#d-doc-add').hidden = archived || state.documents.length >= 5;
+    $('#d-doc-add').hidden = archived || state.documents.length >= MAX_DOCUMENTS;
     $('#d-doc-specs').hidden = archived || !state.documents.length;
   }
 
@@ -56,6 +104,7 @@
     const section = $('#d-documents');
     state.item = item;
     state.documents = [];
+    state.pending = null;
     $('#d-doc-table').innerHTML = '';
     $('.err', section).textContent = '';
     section.hidden = Boolean(item.articleGroup);
@@ -82,6 +131,11 @@
     errorBox.textContent = '';
     if (!file) return;
     if (file.size > MAX_BYTES) { errorBox.textContent = 'De PDF is te groot (hoogstens 10 MB).'; return; }
+    if (state.pending) {
+      if (state.pending.length < MAX_DOCUMENTS) state.pending.push({ file, public: false });
+      renderPending();
+      return;
+    }
     const item = state.item;
     try {
       await call(`stock/items/${encodeURIComponent(item.id)}/documents`, { method: 'POST', headers: { 'Content-Type': 'application/pdf', 'X-Bestandsnaam': encodeURIComponent(file.name) }, body: file });
@@ -114,6 +168,13 @@
      */
     const act = async (event) => {
       const errorBox = $('#d-documents .err');
+      if (state.pending) {
+        const pendingToggle = event.target.closest('[data-pending-public]');
+        const pendingDrop = event.target.closest('[data-pending-drop]');
+        if (pendingToggle && event.type === 'change') state.pending[Number(pendingToggle.dataset.pendingPublic)].public = pendingToggle.checked;
+        if (pendingDrop && event.type === 'click') { state.pending.splice(Number(pendingDrop.dataset.pendingDrop), 1); renderPending(); }
+        return;
+      }
       const toggle = event.target.closest('[data-public]');
       const drop = event.target.closest('[data-drop]');
       if (!toggle && !drop) return;
@@ -148,5 +209,5 @@
     $('#d-doc-table').addEventListener('click', act);
   }
 
-  window.ArtikelenDocuments = { setup, showItem };
+  window.ArtikelenDocuments = { setup, showItem, showNew, leaveNew, uploadPending };
 })();
