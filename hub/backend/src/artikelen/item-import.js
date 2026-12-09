@@ -29,13 +29,15 @@ const FIELDS = [
   { key: 'priceMode', label: 'Prijsbepaling', aliases: ['prijsmodus'], example: 'vast', hint: 'vast of factor (verkoopprijs volgt de inkoopprijs × prijsfactor).' },
   { key: 'priceFactor', label: 'Prijsfactor', aliases: ['factor'], kind: 'number', example: '', hint: 'Eigen factor; leeg = volgens leverancier, categorie of standaard.' },
   { key: 'onHand', label: 'Beginvoorraad', aliases: ['voorraad', 'aantal op voorraad'], kind: 'number', example: '10', hint: 'Alleen voor nieuwe artikelen.' },
+  { key: 'mainCategory', label: 'Hoofdcategorie', aliases: ['categorie', 'hoofd categorie'], example: 'Beregening', hint: 'Samen met Tweede categorie; moet bestaan (Artikelen > Categorieën). Leeg = categorie ongewijzigd.' },
+  { key: 'subCategory', label: 'Tweede categorie', aliases: ['subcategorie', 'tweede categorie', 'sub categorie'], example: 'Sproeiers', hint: 'Hoort bij de hoofdcategorie ervoor.' },
   { key: 'notes', label: 'Opmerking', aliases: ['notitie', 'opmerkingen'], example: '', hint: '' },
 ];
 
 /** Veld → kolomkop, voor het overzicht van wijzigingen. */
-const LABELS = Object.fromEntries(FIELDS.map((field) => [field.key, field.label]));
+const LABELS = { ...Object.fromEntries(FIELDS.map((field) => [field.key, field.label])), categoryId: 'Categorie' };
 /** De velden die met een bestaand artikel worden vergeleken. */
-const COMPARED = ['name', 'unit', 'location', 'minQty', 'reorderQty', 'costPrice', 'transportCost', 'salePrice', 'businessPrice', 'vatRate', 'revenueGroup', 'weightGrams', 'ean', 'priceMode', 'priceFactor', 'notes'];
+const COMPARED = ['categoryId', 'name', 'unit', 'location', 'minQty', 'reorderQty', 'costPrice', 'transportCost', 'salePrice', 'businessPrice', 'vatRate', 'revenueGroup', 'weightGrams', 'ean', 'priceMode', 'priceFactor', 'notes'];
 
 /**
  * Zet de cellen van één regel om naar het formaat van het artikelformulier; alleen gevulde cellen komen mee.
@@ -46,7 +48,7 @@ function rawOf(values) {
   const raw = {};
   const problems = [];
   for (const field of FIELDS) {
-    if (field.key === 'code' || !cellText(values[field.key])) continue;
+    if (field.key === 'code' || field.key === 'mainCategory' || field.key === 'subCategory' || !cellText(values[field.key])) continue;
     if (field.kind === 'number') {
       const number = parseNumber(values[field.key]);
       if (number === undefined) problems.push(`${field.label} is geen getal.`);
@@ -57,6 +59,42 @@ function rawOf(values) {
   if (raw.priceMode) raw.priceMode = String(raw.priceMode).toLowerCase();
   if (raw.ean !== undefined) raw.ean = String(raw.ean).replace(/\s/g, '').replace(/\.0$/, '');
   return { raw, problems };
+}
+
+/**
+ * Geeft een categorie als 'Hoofd / Tweede' voor het overzicht.
+ * @param {{ categories: object[] }} list De categorieën van de omgeving.
+ * @param {string} id Id van de tweede categorie (leeg = geen).
+ * @returns {string} De naam, of leeg.
+ */
+function nameOfCategory(list, id) {
+  const sub = list.categories.find((category) => category.id === id);
+  const main = sub && list.categories.find((category) => category.id === sub.parentId);
+  return sub ? `${main ? `${main.name} / ` : ''}${sub.name}` : '';
+}
+
+/**
+ * Zoekt de tweede categorie die bij de namen in het bestand hoort.
+ * @param {{ categories: object[] }} list De categorieën van de omgeving (uit itemCategories.list).
+ * @param {string} mainName Naam van de hoofdcategorie (hoofdletters maken niet uit).
+ * @param {string} subName Naam van de tweede categorie.
+ * @returns {{ category?: object, error?: string }} De categorie, of een melding.
+ */
+function categoryByNames(list, mainName, subName) {
+  if (!mainName || !subName) return { error: 'Vul Hoofdcategorie én Tweede categorie in, of laat beide leeg.' };
+  /**
+   * Vergelijkt twee namen zonder letterverschil of spaties aan de randen.
+   * @param {string} left De ene naam.
+   * @param {string} right De andere naam.
+   * @returns {boolean} true als ze gelijk zijn.
+   */
+  const same = (left, right) => String(left).trim().toLowerCase() === String(right).trim().toLowerCase();
+  const main = list.categories.find((category) => !category.parentId && same(category.name, mainName));
+  if (!main) return { error: `Hoofdcategorie "${mainName}" bestaat niet.` };
+  const sub = list.categories.find((category) => category.parentId === main.id && same(category.name, subName));
+  if (!sub) return { error: `Tweede categorie "${subName}" bestaat niet onder ${main.name}.` };
+  if (!sub.selectable) return { error: `Categorie ${main.name} / ${sub.name} is uitgezet.` };
+  return { category: sub };
 }
 
 /**
@@ -83,10 +121,10 @@ function diffItem(fields, existing) {
 
 /**
  * Controleert een artikelbestand tegen de bestaande artikelen: per regel nieuw, wijzigt, ongewijzigd of fout. Schrijft niets.
- * @param {{ stock: object, tenantId: string, body: object }} options De voorraadopslag, de omgeving en het verzoek ({ headers, rows }).
+ * @param {{ stock: object, tenantId: string, body: object, categories?: { categories: object[] } }} options De voorraadopslag, de omgeving, het verzoek ({ headers, rows }) en de categorieën van de omgeving.
  * @returns {{ error?: string, unknown?: string[], results?: object[], counts?: object }} De controle of een melding.
  */
-function planItemImport({ stock, tenantId, body }) {
+function planItemImport({ stock, tenantId, body, categories = { categories: [] } }) {
   const table = readTable(body, FIELDS);
   if (table.error) return table;
   if (table.rows.length > MAX_ITEMS) return { error: `Hoogstens ${MAX_ITEMS} artikelen per keer.` };
@@ -102,6 +140,13 @@ function planItemImport({ stock, tenantId, body }) {
     const existing = byCode.get(code) || null;
     const { raw, problems: numberProblems } = rawOf(values);
     problems.push(...numberProblems);
+    const mainName = cellText(values.mainCategory);
+    const subName = cellText(values.subCategory);
+    if (mainName || subName) {
+      const found = categoryByNames(categories, mainName, subName);
+      if (found.error) problems.push(found.error);
+      else raw.categoryId = found.category.id;
+    }
     if (!code) problems.push('Artikelcode ontbreekt.');
     else if (seenCodes.has(code)) problems.push('Deze artikelcode staat al eerder in het bestand.');
     seenCodes.add(code);
@@ -114,7 +159,7 @@ function planItemImport({ stock, tenantId, body }) {
         else if (existing.isGroup) problems.push('Een artikelgroep met subartikelen wijzig je niet via de import; importeer de subartikelen zelf.');
         else {
           const diff = diffItem(checked.value, existing);
-          changes = diff.changes;
+          changes = diff.changes.map((change) => (change.field === 'categoryId' ? { ...change, from: nameOfCategory(categories, change.from), to: nameOfCategory(categories, change.to) } : change));
           warnings.push(...diff.warnings);
           if (raw.onHand !== undefined) warnings.push('De beginvoorraad geldt alleen voor nieuwe artikelen; wijzig voorraad met een boeking.');
         }
@@ -178,7 +223,7 @@ function previewOf(plan) {
  * @returns {void}
  */
 function registerItemImportRoutes(app, ctx) {
-  const { stock, requireRight, requireJson, audit } = ctx;
+  const { stock, itemCategories, requireRight, requireJson, audit } = ctx;
   const requireStock = requireRight('voorraad');
   const perUser = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 30, keyFn: (req) => `artikelimport:${req.user?.id || clientKey(req)}` });
 
@@ -190,7 +235,7 @@ function registerItemImportRoutes(app, ctx) {
     try {
       const body = req.body || {};
       const tenantId = req.tenantId || req.user.tenant_id;
-      const plan = planItemImport({ stock, tenantId, body });
+      const plan = planItemImport({ stock, tenantId, body, categories: itemCategories ? itemCategories.list(tenantId) : undefined });
       if (plan.error) return res.status(400).json({ error: 'invalid_import', message: plan.error });
       if (body.apply !== true) return res.json(previewOf(plan));
       if (plan.counts.fout && body.skipErrors !== true) return res.status(409).json({ error: 'has_errors', message: 'Het bestand bevat regels met fouten. Herstel ze, of verwerk alleen de goede regels.', ...previewOf(plan) });

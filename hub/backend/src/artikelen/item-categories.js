@@ -8,6 +8,10 @@
 const crypto = require('crypto');
 const { transaction } = require('../database/db');
 
+/** Hoeveel artikelen in één keer ingedeeld mogen worden. */
+const MAX_ASSIGN = 500;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * Maakt tekst schoon: stuurtekens weg, spaties aan de randen af, ingekort.
  * @param {*} value De invoer.
@@ -76,6 +80,13 @@ function createItemCategoryStore(db) {
   });
 
   /**
+   * Telt de artikelen die nog geen categorie hebben (niet gearchiveerd, subartikelen volgen hun artikelgroep).
+   * @param {string} tenantId Id van de omgeving.
+   * @returns {number} Het aantal.
+   */
+  const countWithout = (tenantId) => Number(prepare('SELECT COUNT(*) AS n FROM stock_items WHERE tenant_id = ? AND archived = 0 AND group_id IS NULL AND category_id IS NULL').get(tenantId).n);
+
+  /**
    * Alle categorieën van de omgeving, hoofdcategorieën eerst met hun tweede categorieën, en het aantal artikelen zonder categorie.
    * @param {string} tenantId Id van de omgeving.
    * @returns {{ categories: object[], withoutCategory: number }} De categorieën (itemCount van een hoofdcategorie = som van haar kinderen).
@@ -107,8 +118,7 @@ function createItemCategoryStore(db) {
       const children = rows.filter((row) => row.parent_id === root.id).map((row) => categoryOf(row, counts.get(row.id) || 0, 0, archivedRoots.has(row.parent_id))).sort(bySort);
       categories.push(...children);
     }
-    const withoutCategory = Number(prepare('SELECT COUNT(*) AS n FROM stock_items WHERE tenant_id = ? AND archived = 0 AND group_id IS NULL AND category_id IS NULL').get(tenantId).n);
-    return { categories, withoutCategory };
+    return { categories, withoutCategory: countWithout(tenantId) };
   }
 
   /**
@@ -244,7 +254,32 @@ function createItemCategoryStore(db) {
     return { created };
   }
 
-  return { list, create, update, remove, seedFromTree, find };
+  /**
+   * Deelt artikelen in één keer in een tweede categorie in (alles of niets). Een subartikel volgt zijn artikelgroep: de groep wordt ingedeeld en zijn subartikelen krijgen dezelfde categorie.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string[]} ids Id's van de artikelen (hoogstens MAX_ASSIGN).
+   * @param {string} categoryId Id van de tweede categorie.
+   * @returns {{ updated?: number, error?: string, field?: string, status?: number }} Het aantal ingedeelde artikelen (zonder de subartikelen), of een fout.
+   */
+  function assign(tenantId, ids, categoryId) {
+    if (!Array.isArray(ids) || !ids.length) return { error: 'Kies eerst artikelen.', field: 'ids', status: 400 };
+    if (ids.length > MAX_ASSIGN) return { error: `Je kunt hoogstens ${MAX_ASSIGN} artikelen in één keer indelen.`, field: 'ids', status: 400 };
+    if (!ids.every((id) => UUID.test(String(id)))) return { error: 'Een artikel is onbekend.', field: 'ids', status: 400 };
+    const category = UUID.test(String(categoryId)) ? prepare(`SELECT c.archived AS archived, p.archived AS parent_archived FROM item_categories c
+      JOIN item_categories p ON p.tenant_id = c.tenant_id AND p.id = c.parent_id WHERE c.tenant_id = ? AND c.id = ?`).get(tenantId, categoryId) : null;
+    if (!category) return { error: 'Kies een hoofdcategorie en een tweede categorie uit de lijst.', field: 'categoryId', status: 400 };
+    if (Number(category.archived) || Number(category.parent_archived)) return { error: 'Deze categorie is uitgezet. Kies een andere.', field: 'categoryId', status: 400 };
+    return transaction(db, () => {
+      const found = prepare('SELECT id, group_id FROM stock_items WHERE tenant_id = ? AND id = ANY(?::uuid[])').all(tenantId, ids);
+      if (found.length !== new Set(ids).size) return { error: 'Een artikel is onbekend.', field: 'ids', status: 404 };
+      const targets = [...new Set(found.map((row) => row.group_id || row.id))];
+      const at = new Date().toISOString();
+      prepare('UPDATE stock_items SET category_id = ?, updated_at = ? WHERE tenant_id = ? AND (id = ANY(?::uuid[]) OR group_id = ANY(?::uuid[]))').run(categoryId, at, tenantId, targets, targets);
+      return { updated: targets.length };
+    });
+  }
+
+  return { list, create, update, remove, seedFromTree, find, assign, countWithout };
 }
 
 /**
@@ -281,6 +316,13 @@ function registerItemCategoryRoutes(app, ctx) {
     if (out.error) return fail(res, out);
     audit(req, 'artikelcategorie_aangemaakt', { name: out.category.name, parentId: out.category.parentId });
     res.status(201).json(out.category);
+  });
+
+  app.post('/api/stock/categories/assign', requireJson, requireStock, (req, res) => {
+    const out = itemCategories.assign(tenantOf(req), (req.body || {}).ids, (req.body || {}).categoryId);
+    if (out.error) return fail(res, out);
+    audit(req, 'artikelcategorie_ingedeeld', { count: out.updated, categoryId: req.body.categoryId });
+    res.json({ updated: out.updated });
   });
 
   app.post('/api/stock/categories/seed', requireJson, requireStock, (req, res) => {

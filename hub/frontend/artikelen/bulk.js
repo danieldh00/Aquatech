@@ -116,6 +116,9 @@
     const chosen = chosenItems();
     byId('s-bulk').hidden = !chosen.length;
     byId('s-bulk-count').textContent = `${chosen.length} geselecteerd`;
+    if (!chosen.length) byId('s-bulk-main').dataset.filled = '';
+    else if (!byId('s-bulk-main').dataset.filled || byId('s-bulk-main').options.length < 2) { fillCategorySelects(); byId('s-bulk-main').dataset.filled = '1'; }
+    byId('s-bulk-assign').disabled = !chosen.length || !byId('s-bulk-sub').value;
     const toArchive = chosen.filter(archivable);
     const toLabel = chosen.filter(labelable);
     byId('s-bulk-archive').disabled = !toArchive.length;
@@ -237,6 +240,43 @@
     }
   }
 
+  /** Hoeveel artikelen in één keer een categorie krijgen (gelijk aan de server). */
+  const MAX_ASSIGN = 500;
+
+  /** Vult de twee keuzelijsten voor een categorie (alleen niet-uitgezette categorieën); de gekozen hoofdcategorie bepaalt de tweede lijst. */
+  function fillCategorySelects() {
+    const all = context.categories();
+    const mainSelect = byId('s-bulk-main');
+    const subSelect = byId('s-bulk-sub');
+    const chosen = mainSelect.value;
+    mainSelect.innerHTML = `<option value="">Hoofdcategorie…</option>${all.filter((category) => !category.parentId && !category.archived).map((root) => `<option value="${escapeHtml(root.id)}">${escapeHtml(root.name)}</option>`).join('')}`;
+    mainSelect.value = [...mainSelect.options].some((option) => option.value === chosen) ? chosen : '';
+    subSelect.innerHTML = `<option value="">${mainSelect.value ? 'Tweede categorie…' : 'Kies eerst een hoofdcategorie'}</option>${all.filter((category) => category.parentId === mainSelect.value && category.selectable).map((child) => `<option value="${escapeHtml(child.id)}">${escapeHtml(child.name)}</option>`).join('')}`;
+  }
+
+  /**
+   * Geeft de geselecteerde artikelen één categorie (een subartikel volgt zijn artikelgroep).
+   * @returns {Promise<void>}
+   */
+  async function assignSelected() {
+    const items = chosenItems();
+    const categoryId = byId('s-bulk-sub').value;
+    if (!items.length || !categoryId) { context.toast('Kies een hoofdcategorie en een tweede categorie.', true); return; }
+    if (items.length > MAX_ASSIGN) { context.toast(`Hoogstens ${MAX_ASSIGN} artikelen per keer; je hebt er ${items.length} gekozen.`, true); return; }
+    const button = byId('s-bulk-assign');
+    button.disabled = true;
+    try {
+      const result = await context.api('stock/categories/assign', { method: 'POST', body: { ids: items.map((item) => item.id), categoryId } });
+      selected.clear();
+      await context.reload();
+      context.toast(`${result.updated} ${result.updated === 1 ? 'artikel' : 'artikelen'} ingedeeld`);
+    } catch (error) {
+      context.toast(error.message, true);
+    } finally {
+      renderBar();
+    }
+  }
+
   /**
    * Drukt etiketten voor de geselecteerde artikelen (het gekozen aantal per artikel, gekozen sjabloon).
    * @returns {Promise<void>}
@@ -285,6 +325,10 @@
     context = given;
     byId('s-bulk-archive').onclick = archiveSelected;
     byId('s-bulk-labels').onclick = printSelected;
+    byId('s-bulk-assign').onclick = assignSelected;
+    /** Een andere hoofdcategorie: de tweede lijst wordt opnieuw gevuld. */
+    byId('s-bulk-main').onchange = () => { fillCategorySelects(); renderBar(); };
+    byId('s-bulk-sub').onchange = renderBar;
     byId('s-bulk-clear').onclick = clear;
     loadTemplates();
   }

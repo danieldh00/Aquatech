@@ -28,7 +28,7 @@ function remembered(key, compute) {
  * @param {{ orders: object, purchaseOrders: object, proposalsEnabled: Function, shopEnabled: Function, stockEnabled: Function, workorders?: object, planningEnabled?: Function, invoices?: object, invoicesEnabled?: Function }} sources De opslag per soort taak (hostTasks = de servertaken, workorders met planningEnabled = de werkorders in te plannen; mogen ontbreken); shopEnabled en stockEnabled zeggen of de webshop en de module voorraad aan staan, planningEnabled of de module planning aan staat.
  * @returns {Promise<{ key: string, title: string, count: number, href: string, items: { label: string, meta: string, href: string }[] }[]>} Alleen taken met minstens één openstaand punt.
  */
-async function buildTasks({ user, tenantId, canHostTasks = false }, { hostTasks, orders, purchaseOrders, proposalsEnabled, shopEnabled, stockEnabled, workorders, planningEnabled, invoices, invoicesEnabled }) {
+async function buildTasks({ user, tenantId, canHostTasks = false }, { hostTasks, orders, purchaseOrders, proposalsEnabled, shopEnabled, stockEnabled, workorders, planningEnabled, invoices, invoicesEnabled, itemCategories }) {
   const tasks = [];
   if (workorders && Roles.can(user, 'planning') && planningEnabled && planningEnabled(tenantId)) {
     const open = await workorders.listToSchedule(tenantId, 5);
@@ -60,6 +60,10 @@ async function buildTasks({ user, tenantId, canHostTasks = false }, { hostTasks,
       });
       tasks.push({ key: 'zonder-leverancier', title: 'Artikelen onder het minimum zonder voorkeursleverancier', count: proposals.withoutSupplier, href: 'artikelen/#reorder', items: [] });
     }
+  }
+  if (itemCategories && Roles.can(user, 'voorraad') && stockEnabled(tenantId)) {
+    const withoutCategory = remembered(`zonder-categorie:${tenantId}`, () => itemCategories.countWithout(tenantId));
+    tasks.push({ key: 'zonder-categorie', title: 'Artikelen zonder categorie indelen', count: withoutCategory, href: 'artikelen/?zonderCategorie=1', items: [] });
   }
   if (canHostTasks && hostTasks) {
     const hostView = hostTasks.view();

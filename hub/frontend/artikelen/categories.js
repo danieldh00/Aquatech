@@ -3,6 +3,8 @@
 (function () {
   const context = { api: null, toast: null, esc: null };
   const state = { categories: [], withoutCategory: 0, editing: null };
+  /** Telt de aanroepen van fillForm, zodat een trager antwoord van een eerdere aanroep niet over een nieuwere heen schrijft. */
+  let fillCounter = 0;
 
   /**
    * Zoekt het eerste element dat bij de selector past.
@@ -120,7 +122,10 @@
     $('#d-category-main').hidden = hidden;
     $('#d-category-sub').hidden = hidden;
     if (hidden) return;
+    fillCounter += 1;
+    const requestId = fillCounter;
     const result = await context.api('stock/categories');
+    if (requestId !== fillCounter) return;
     const all = result.categories;
     const current = all.find((category) => category.id === categoryId) || null;
     const roots = all.filter((category) => !category.parentId && (!category.archived || (current && current.parentId === category.id)));

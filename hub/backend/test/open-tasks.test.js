@@ -49,3 +49,16 @@ test('de dure tellingen worden kort onthouden per omgeving', async () => {
   await buildTasks({ ...viewer, tenantId: 'andere' }, counting);
   assert.strictEqual(calls, 2, 'een andere omgeving heeft een eigen telling');
 });
+
+test('artikelen zonder categorie: taak voor wie voorraad mag, weg bij nul', async () => {
+  /**
+   * Bronnen met een vast aantal artikelen zonder categorie.
+   * @param {number} count Het aantal.
+   * @returns {object} De bronnen voor buildTasks.
+   */
+  const withCategories = (count) => ({ ...sources(), itemCategories: { countWithout: () => count } });
+  const tasks = await buildTasks({ user: { rights: ['voorraad'] }, tenantId: 'cat-test-1' }, withCategories(7));
+  assert.deepStrictEqual(tasks.map((task) => [task.key, task.count]), [['zonder-categorie', 7]]);
+  assert.deepStrictEqual(await buildTasks({ user: { rights: ['voorraad'] }, tenantId: 'cat-test-2' }, withCategories(0)), []);
+  assert.deepStrictEqual(await buildTasks({ user: { rights: ['werkorders'] }, tenantId: 'cat-test-3' }, withCategories(7)), []);
+});
