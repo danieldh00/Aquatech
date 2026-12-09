@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.55.5',
+      date: '2026-12-09',
+      title: 'Nieuw artikel met alle velden in één keer',
+      items: [
+        { text: 'Bij "+ Artikel" vul je nu alles in één keer in: ook de webshopgegevens (categorie, titel, omschrijving, specificaties, levermethodes en levertijd), de afbeelding en de PDF\'s. Na het opslaan blijf je in het scherm van het artikel.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.55.4',
       date: '2026-12-09',
       title: 'Blokken in het artikelscherm inklapbaar',

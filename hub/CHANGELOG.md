@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.55.5
+
+Melding: TAK-0004. Het formulier "Nieuw voorraadartikel" (`#new-form`) is vervangen door een nieuw-modus van het artikelscherm (`#edit-form`, klasse `is-new` op `#v-item`, adres `?nieuw=1`): één formulier voor nieuw en bewerken (`itemFields` in artikelen.js). Blokken die een bestaand artikel nodig hebben (leveranciers, verpakkingen doos/pallet, subartikelen, Past bij, mutaties) staan pas na opslaan open. De gekozen afbeelding en PDF's worden vastgehouden en direct na `POST /api/stock/items` geüpload (`ArtikelenNew.create`, `ArtikelenDocuments.uploadPending`). Geen backendwijziging.
+
 ## 1.55.4
 
 - `frontend/artikelen/collapsible.js` (+ CSS): kop als knop (`aria-expanded`), samenvatting uit de tabelrijen/tekst, keuze per gebruiker in localStorage (`aquatech_artikel_blok:<gebruiker>:<blok>`). `ArtikelenCollapsible.attach(section, summarize)` is bruikbaar voor andere blokken.
