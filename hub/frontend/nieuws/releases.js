@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.56.0',
+      date: '2026-12-09',
+      title: 'Categorie kiezen bij een artikel',
+      items: [
+        { text: 'In het artikelformulier kies je nu een hoofdcategorie en een tweede categorie. Bij een nieuw artikel is dat verplicht en bij het wijzigen van een artikel ook. Subartikelen nemen de categorie van hun artikelgroep over; wijzig je die bij de artikelgroep, dan gaan alle subartikelen mee.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.55.9',
       date: '2026-12-09',
       title: 'Artikelcategorieën beheren',

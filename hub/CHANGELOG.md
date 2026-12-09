@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.56.0
+
+Melding: TAK-0005 (deel 2 van 5). `stock_items.category_id` (migratie 114) wordt gebruikt: `categoryId` in de artikel-API (aanmaken, wijzigen, lijst, detail); validatie in `stock.js` (`categoryProblem`: tweede categorie van de eigen omgeving, niet uitgezet). Verplicht in `POST` en `PUT /api/stock/items` (niet bij alleen archiveren en niet bij subartikelen); noodschakelaar `ITEM_CATEGORY_REQUIRED=0`, in de tests standaard uit. Subartikelen erven bij aanmaken (`setSubItems`), bij een wijziging van de artikelgroep en bij samenvoegen. Daarnaast uit de review van deel 1: de startinrichting controleert op een lege lijst binnen de transactie en slaat dubbele hoofdcategorieën over; een gelijktijdige dubbele naam geeft 409 in plaats van 500.
+
 ## 1.55.9
 
 Melding: TAK-0005 (deel 1 van 5). Migratie 114: tabel `item_categories` (twee niveaus, `parent_id` leeg = hoofdcategorie) en kolom `stock_items.category_id` (nog leeg en niet verplicht). `artikelen/item-categories.js`: opslag en routes `/api/stock/categories` (lijst met aantal artikelen en teller zonder categorie, aanmaken, wijzigen/verplaatsen/uitzetten, verwijderen alleen als leeg, eenmalige startinrichting uit de bovenste twee niveaus van het webshopmenu). Tabblad Categorieën in Artikelen (Beheer). Testdata en tests bijgewerkt.
