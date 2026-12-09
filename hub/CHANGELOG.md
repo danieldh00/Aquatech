@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.55.4
+
+- `frontend/artikelen/collapsible.js` (+ CSS): kop als knop (`aria-expanded`), samenvatting uit de tabelrijen/tekst, keuze per gebruiker in localStorage (`aquatech_artikel_blok:<gebruiker>:<blok>`). `ArtikelenCollapsible.attach(section, summarize)` is bruikbaar voor andere blokken.
+- Melding: TAK-0006
+
+## 1.55.3
+
+- `frontend/shared/description-format.js` (UMD): `## kop` = h3, `**vet**` = strong, regel met `*`, `-` of `•` = lijstpunt, lege regel = alinea. Productpagina (`detailsSection`), meta-omschrijving, JSON-LD en productfeed gebruiken het (`toHtml`/`toPlain`). Oude teksten blijven werken.
+- Artikelscherm: `artikelen/description-editor.js` met opmaakknoppen en voorbeeld onder het veld.
+- Melding: TAK-0003
+
 ## 1.55.2
 
 - Nieuwe Beheer-sectie `visma` (`beheer/visma.js`, groep Koppelingen, hoort bij de module Visma via `configuration.sections`) met status, verbinden/verbreken, bediening, toestemmingen, app-gegevens en de formulieren voor artikelen, betalingstermijn en automatisch doorsturen.

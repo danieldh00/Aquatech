@@ -13,6 +13,22 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.55.4',
+      date: '2026-12-09',
+      title: 'Blokken in het artikelscherm inklapbaar',
+      items: [
+        { text: 'In het artikelscherm klap je de blokken Producttekst, PDF\'s van de leverancier en Subartikelen open en dicht met een klik op de kop. De kop toont een korte samenvatting. Een leeg blok staat open, de rest is standaard ingeklapt en je keuze wordt onthouden.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.55.3',
+      date: '2026-12-09',
+      title: 'Opmaak in de webshoptekst van een artikel',
+      items: [
+        { text: 'De omschrijving in de webshop heeft knoppen voor vet, kop en opsomming en een voorbeeld. Regels met * of - zijn nu ook lijstpunten.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.55.2',
       date: '2026-12-09',
       title: 'Visma-instellingen staan nu in Beheer',
