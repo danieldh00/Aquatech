@@ -60,61 +60,6 @@
 
       <div id="v-forms">
 
-        <form id="new-form" class="card-form" hidden novalidate>
-          <h3>Nieuw voorraadartikel</h3>
-          <datalist id="catalog-codes"></datalist>
-          <div class="row">
-            <label>Artikelcode<input name="code" maxlength="40" list="catalog-codes" required autocomplete="off" placeholder="Bijv. PE-25"></label>
-            <label class="grow">Omschrijving<input name="name" maxlength="200" required></label>
-            <label>Eenheid<select name="unit" data-units></select></label>
-            <label title="Het artikelnummer van de fabrikant (8 of 13 cijfers, staat onder de streepjescode op de verpakking). Leeg = het etiket krijgt de artikelcode als streepjescode.">EAN<input name="ean" maxlength="20" inputmode="numeric" autocomplete="off" placeholder="8 of 13 cijfers"></label>
-          </div>
-          <div class="row">
-            <label title="Kies een soort (en merk) om een sprekende code te laten voorstellen: MERK.SOORT.DIAMETER.DRAADMAAT. Een uitgegeven code verandert nooit meer.">Soort<select name="subGroupId"><option value="">Geen (eigen code)</option></select></label>
-            <label>Diameter (mm)<input name="diameter" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="Bijv. 20"></label>
-            <label title="BSP in duimen, bijvoorbeeld 3/4&quot; of 1 1/4&quot;. Bij een metrische maat het getal zelf.">Draadmaat<input name="thread" maxlength="12" autocomplete="off" placeholder="Bijv. 3/4&quot;"></label>
-            <span class="hint cp-result" id="n-code-hint" aria-live="polite"></span>
-          </div>
-          <div class="row">
-            <label>Locatie<input name="location" maxlength="60" placeholder="Bijv. magazijn A3, bus 1"></label>
-            <label>Beginvoorraad<input name="onHand" type="number" min="0" step="any" inputmode="decimal"></label>
-            <label>Minimumvoorraad<input name="minQty" type="number" min="0" step="any" inputmode="decimal"></label>
-            <label title="Het bestelvoorstel vult aan tot dit aantal; leeg of lager dan het minimum = 2× minimum">Bestellen tot<input name="reorderQty" type="number" min="0" step="any" inputmode="decimal" placeholder="2× minimum"></label>
-            <label>Inkoopprijs (€, excl. btw)<input name="costPrice" type="number" min="0" step="0.0001" inputmode="decimal"></label>
-          </div>
-          <div class="row">
-            <label>Verkoopprijs (€, excl. btw)<input name="salePrice" type="number" min="0" step="0.01" inputmode="decimal"></label>
-            <label>Btw<select name="vatRate"><option value="21">21%</option><option value="9">9%</option><option value="0">0%</option></select></label>
-            <label>Zakelijke prijs excl. btw<input name="businessPrice" type="number" min="0" step="0.01" inputmode="decimal" placeholder="= verkoopprijs"></label>
-            <label>Gewicht (gram)<input name="weightGrams" type="number" min="0" max="1000000" step="1" placeholder="standaard"></label>
-            <label>Omzetgroep<select name="revenueGroup"><option value="producten">Producten</option><option value="arbeid">Arbeid</option><option value="overig">Overig</option></select></label>
-            <label class="span-2" title="Waar het artikel in het menu van de webshop komt. Zonder categorie staat het onder Overig. Het voorstel komt uit de naam.">Webshopcategorie<select name="shopCategory"><option value="">Kies een categorie…</option></select><span class="muted small" id="n-category-hint"></span></label>
-            <label class="chk" title="Een concept staat niet in de webshop. Haal het vinkje weg om het artikel te publiceren."><input type="checkbox" name="concept" checked> Concept (nog niet in de webshop)</label>
-          </div>
-          <div class="row pricing-row">
-            <label title="Vaste verkoopprijs: je vult de prijs zelf in. Inkoopprijs × factor: de prijs volgt uit de inkoopprijs (zie tabblad Prijsfactor).">Prijsbepaling<select name="priceMode"><option value="vast">Vaste verkoopprijs</option><option value="factor">Inkoopprijs × factor</option></select></label>
-            <label title="Leeg = de factor van de voorkeursleverancier, de categorie of de standaardfactor (tabblad Prijsfactor)">Eigen factor<input name="priceFactor" type="number" min="0.1" max="50" step="0.01" inputmode="decimal" placeholder="volgens instelling"></label>
-            <output class="margin-hint muted small" data-margin></output>
-          </div>
-          <div class="row">
-            <label title="Groothandel: een klant bestelt alleen per dit aantal (leeg = 1)">Verpakkingseenheid<input name="packSize" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="1"></label>
-            <label title="Groothandel: het kleinste aantal dat een klant kan bestellen (leeg = 1)">Minimale afname<input name="orderMinQty" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="1"></label>
-            <label title="Groothandel: korting per aantal, in de vorm aantal:korting%, bijvoorbeeld 50:10, 100:15 (vanaf 50 stuks 10%, vanaf 100 stuks 15%)">Staffelkorting<input name="priceTiers" maxlength="120" placeholder="bijv. 50:10, 100:15"></label>
-            <label title="Planner: hoeveel meter (of stuks) één eenheid van dit artikel bevat, bijvoorbeeld 50 voor een rol van 50 m. De planner rekent daarmee om naar hele eenheden. Leeg = alleen bij dezelfde eenheid.">Inhoud per eenheid<input name="unitContent" type="number" min="0" max="100000" step="any" inputmode="decimal" placeholder="bijv. 50"></label>
-          </div>
-          <div class="row image-row">
-            <span class="image-preview" id="n-image-preview"><span class="muted small">Geen afbeelding</span></span>
-            <label>Afbeelding<input type="file" name="image" accept="image/jpeg,image/png,image/webp"></label>
-            <button class="btn small" type="button" id="n-image-clear" hidden>Afbeelding weghalen</button>
-            <span class="muted small image-hint">JPEG, PNG of WebP; grote afbeeldingen worden verkleind.</span>
-          </div>
-          <div class="row actions">
-            <button class="btn primary" type="submit">Toevoegen</button>
-            <button class="btn" type="button" data-cancel>Annuleren</button>
-          </div>
-          <div class="err" role="alert"></div>
-        </form>
-
         <form id="import-form" class="card-form" hidden novalidate>
           <h3>Artikelen uit de catalogus op voorraad nemen</h3>
           <p class="muted small">Kies de artikelen die je op voorraad houdt. Omschrijving en eenheid komen uit de catalogus; de stand begint op 0 (boek daarna een ontvangst of telling).</p>
@@ -689,9 +634,9 @@
         <a id="d-back" class="btn" href="./">← Voorraad</a>
         <h1 id="d-title"></h1>
       </div>
-      <p id="d-sub-item-of" class="muted" hidden></p>
-      <div id="d-stats" class="stats"></div>
-      <form id="move-form" class="card-form move-card" novalidate>
+      <p id="d-sub-item-of" class="muted" hidden data-existing-only></p>
+      <div id="d-stats" class="stats" data-existing-only></div>
+      <form id="move-form" class="card-form move-card" novalidate data-existing-only>
         <h3>Mutatie boeken</h3>
         <div class="row move-row">
           <label>Soort<select name="kind">
@@ -707,14 +652,20 @@
         <div class="err" role="alert"></div>
       </form>
       <form id="edit-form" class="card-form" novalidate>
-        <h3>Gegevens</h3>
+        <h3 id="d-form-title">Gegevens</h3>
+        <datalist id="catalog-codes"></datalist>
+        <p class="muted small" data-new-only>Vul hier alles in één keer in, ook de webshopgegevens, de afbeelding en de PDF's. Leveranciers, verpakkingen (doos of pallet), subartikelen en Past bij vul je in zodra het artikel is opgeslagen; je blijft dan in het scherm van het artikel.</p>
         <p class="muted small" id="d-articleGroup-note" hidden>Dit is een artikelgroep: de voorraad zit bij de subartikelen. Eenheid, btw en omzetgroep gelden voor alle subartikelen; prijzen zijn de standaard voor nieuwe subartikelen.</p>
         <div class="item-groups">
           <fieldset class="item-group">
             <legend>Basis</legend>
             <div class="form-grid">
-          <label>Artikelcode<input name="code" maxlength="40" required></label>
+          <label>Artikelcode<input name="code" maxlength="40" required autocomplete="off"></label>
           <label>Eenheid<select name="unit" data-units></select></label>
+          <label data-new-only title="Kies een soort (en merk) om een sprekende code te laten voorstellen: MERK.SOORT.DIAMETER.DRAADMAAT. Een uitgegeven code verandert nooit meer.">Soort<select name="subGroupId"><option value="">Geen (eigen code)</option></select></label>
+          <label data-new-only>Diameter (mm)<input name="diameter" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="Bijv. 20"></label>
+          <label data-new-only title="BSP in duimen, bijvoorbeeld 3/4&quot; of 1 1/4&quot;. Bij een metrische maat het getal zelf.">Draadmaat<input name="thread" maxlength="12" autocomplete="off" placeholder="Bijv. 3/4&quot;"></label>
+          <span class="hint cp-result span-2" id="n-code-hint" data-new-only aria-live="polite"></span>
           <label class="span-2">Omschrijving<input name="name" maxlength="200" required></label>
           <label title="Het artikelnummer van de fabrikant (8 of 13 cijfers, staat onder de streepjescode op de verpakking). Leeg = het etiket krijgt de artikelcode als streepjescode.">EAN<input name="ean" maxlength="20" inputmode="numeric" autocomplete="off" placeholder="8 of 13 cijfers"></label>
           <label title="Het merk staat in de gestructureerde gegevens van de productpagina (voor zoekmachines). Een subartikel neemt het merk van de artikelgroep over zolang hij er zelf geen heeft.">Merk<input name="brand" maxlength="60" autocomplete="off"></label>
@@ -751,6 +702,7 @@
             <legend>Voorraad en locatie</legend>
             <div class="form-grid">
           <label>Locatie<input name="location" maxlength="60"></label>
+          <label data-new-only>Beginvoorraad<input name="onHand" type="number" min="0" step="any" inputmode="decimal"></label>
           <label>Minimumvoorraad<input name="minQty" type="number" min="0" step="any" inputmode="decimal"></label>
           <label title="Het bestelvoorstel vult aan tot dit aantal; leeg of lager dan het minimum = 2× minimum">Bestellen tot<input name="reorderQty" type="number" min="0" step="any" inputmode="decimal" placeholder="2× minimum"></label>
             </div>
@@ -770,7 +722,7 @@
             <legend>Webshop</legend>
             <p class="muted small" id="d-shop"></p>
             <div class="form-grid">
-          <label id="d-category-label" title="Waar het artikel in het menu van de webshop komt. Leeg = de categorie van het gekoppelde webshopproduct, anders Overig.">Webshopcategorie<select name="shopCategory"><option value="">Volgens gekoppeld webshopproduct, anders Overig</option></select></label>
+          <label id="d-category-label" title="Waar het artikel in het menu van de webshop komt. Leeg = de categorie van het gekoppelde webshopproduct, anders Overig.">Webshopcategorie<select name="shopCategory"><option value="">Volgens gekoppeld webshopproduct, anders Overig</option></select><span class="muted small" id="n-category-hint"></span></label>
           <label class="chk" title="Een concept staat niet in de webshop. Haal het vinkje weg om het artikel te publiceren."><input type="checkbox" name="concept"> Concept (nog niet in de webshop)</label>
           <label title="De titel in zoekresultaten. Leeg = de naam van het artikel met de naam van de shop. Maximaal 70 tekens.">Titel voor zoekmachines<input name="seoTitle" maxlength="70" autocomplete="off" placeholder="Leeg = naam – Aquatechshop.nl"></label>
               <label class="full" title="Staat op de productpagina en in de productfeed. Een lege regel begint een nieuwe alinea. Opmaak met de knoppen: ## voor een kop, **vet**, een regel met • of * is een lijstpunt.">Omschrijving in de webshop<textarea name="description" rows="5" maxlength="5000"></textarea></label>
@@ -786,13 +738,13 @@
         </div>
         <div class="row actions">
           <button class="btn primary" type="submit">Opslaan</button>
-          <button class="btn danger" type="button" id="d-remove">Verwijderen</button>
-          <button class="btn" type="button" id="d-restore" hidden>Terugzetten uit archief</button>
-          <button class="btn" type="button" id="d-publish" hidden title="Maakt dit artikel (met subartikelen) aan als nieuw product in de gekoppelde webshop">In webshop zetten</button>
+          <button class="btn danger" type="button" id="d-remove" data-existing-only>Verwijderen</button>
+          <button class="btn" type="button" id="d-restore" hidden data-existing-only>Terugzetten uit archief</button>
+          <button class="btn" type="button" id="d-publish" hidden data-existing-only title="Maakt dit artikel (met subartikelen) aan als nieuw product in de gekoppelde webshop">In webshop zetten</button>
         </div>
         <div class="err" role="alert"></div>
       </form>
-      <section id="tx-detail" class="card-form tx-detail" hidden aria-labelledby="tx-detail-title">
+      <section id="tx-detail" class="card-form tx-detail" hidden aria-labelledby="tx-detail-title" data-existing-only>
         <div class="tx-detail-head"><h3 id="tx-detail-title">Producttekst</h3></div>
         <p class="muted small">De AI schrijft een concept van de omschrijving en de zoekmachineteksten, alleen met de gegevens van dit artikel. Niets gaat live zonder jouw goedkeuring.</p>
         <div id="tx-warnings"></div>
@@ -817,7 +769,7 @@
           <button class="btn" id="tx-restore" type="button" hidden>Vorige omschrijving terugzetten</button>
         </div>
       </section>
-      <section class="card-form" id="d-costs">
+      <section class="card-form" id="d-costs" data-existing-only>
         <h3>Inkoopprijs en voorraadlagen (FIFO)</h3>
         <p class="muted small">Een nieuwe inkoopprijs overschrijft de oude niet: elke prijs blijft met zijn datum bewaard. Elke ontvangst is een eigen partij (laag) met de inkoopprijs van dat moment; bij verkoop of verbruik gaat de oudste partij eerst. Zo blijft in de rapportages de inkoopprijs staan waarvoor de artikelen echt zijn ingekocht.</p>
         <form id="cost-form" class="row" novalidate>
@@ -838,7 +790,7 @@
           </div>
         </div>
       </section>
-      <section class="card-form" id="d-suppliers" hidden>
+      <section class="card-form" id="d-suppliers" hidden data-existing-only>
         <h3>Leveranciers</h3>
         <p class="muted small">Wie levert dit artikel? De bovenste is de voorkeur, daaronder staan de backups in volgorde (gebruik ▲ en ▼). Staat de voorkeur op Niet leverbaar, dan bestelt het bestelvoorstel bij de eerste leverbare backup, met het artikelnummer en de prijs van die leverancier. De verkoopprijs blijft bij de voorkeur horen. De bestelhoeveelheid is de verpakking: er wordt in veelvouden daarvan besteld. Laat de inkoopprijs leeg om die van het artikel te gebruiken.</p>
         <p class="sup-notice" id="d-sup-notice" hidden></p>
@@ -849,7 +801,7 @@
         </div>
         <div class="err" role="alert"></div>
       </section>
-      <section class="card-form" id="d-packagings" hidden>
+      <section class="card-form" id="d-packagings" hidden data-existing-only>
         <h3>Verpakkingen</h3>
         <p class="muted small">Verkoop dit artikel ook per doos of pallet. De voorraad blijft in de basiseenheid staan; laat de prijs leeg om aantal × de stukprijs te gebruiken. Met een eigen EAN scan je de doos of pallet apart.</p>
         <div class="tablewrap"><table class="grid" id="d-pk-table"></table></div>
@@ -871,7 +823,7 @@
         </div>
         <div class="err" role="alert"></div>
       </section>
-      <section class="card-form" id="d-labels" data-feature="etiketten">
+      <section class="card-form" id="d-labels" data-feature="etiketten" data-existing-only>
         <h3>Etiketten</h3>
         <p class="muted small" id="l-hint">Druk de PDF af op een labelprinter (bijvoorbeeld Zebra) via het afdrukvenster: kies daar het etiketformaat en schaal 100%. Sjablonen beheer je in Beheer → Instellingen → Etiketten.</p>
         <form id="labels-form" class="row" novalidate>
@@ -882,7 +834,7 @@
         <div class="label-preview" id="l-preview"></div>
         <div class="err" role="alert" id="l-err"></div>
       </section>
-      <section class="card-form" id="d-sub-items" hidden>
+      <section class="card-form" id="d-sub-items" hidden data-existing-only>
         <h3>Subartikelen</h3>
         <p class="muted small" id="v-hint"></p>
         <form id="sub-items-form" novalidate>
@@ -900,11 +852,11 @@
         </form>
         <div class="tablewrap"><table class="grid" id="d-var-table"></table></div>
       </section>
-      <section class="card-form" id="d-res-card">
+      <section class="card-form" id="d-res-card" data-existing-only>
         <h3>Gereserveerd op werkorders</h3>
         <div class="tablewrap"><table class="grid" id="d-res"></table></div>
       </section>
-      <section class="card-form" id="d-moves-card">
+      <section class="card-form" id="d-moves-card" data-existing-only>
         <h3>Mutaties</h3>
         <div class="tablewrap"><table class="grid" id="d-moves"></table></div>
       </section>

@@ -178,7 +178,7 @@
   };
   const KINDS = { ontvangst: 'Ontvangst', afboeking: 'Afboeking', retour: 'Retour', correctie: 'Correctie', telling: 'Telling' };
 
-  const state = { items: [], reservations: [], moves: null, tab: 'stock', item: null, units: [], open: new Set(), newImage: null, media: null, sort: null };
+  const state = { items: [], reservations: [], moves: null, tab: 'stock', item: null, units: [], open: new Set(), creating: false, newImage: null, media: null, sort: null };
 
   /**
    * Toont kort een melding onderin het scherm.
@@ -725,6 +725,25 @@
     renderDetails(formElement, item);
   }
 
+  /**
+   * Leest alle velden van het artikelformulier (nieuw en bewerken) als verzoek aan de server.
+   * @param {HTMLFormElement} formElement Het formulier.
+   * @param {string|null} groupId Id van de artikelgroep als het artikel een subartikel is (die volgt de categorie van de groep), anders leeg.
+   * @returns {object} De velden voor POST of PUT /api/stock/items.
+   */
+  function itemFields(formElement, groupId) {
+    return {
+      code: formElement.code.value, name: formElement.name.value, unit: formElement.unit.value, location: formElement.location.value, notes: formElement.notes.value,
+      minQty: num(formElement.minQty.value), reorderQty: num(formElement.reorderQty.value), costPrice: num(formElement.costPrice.value),
+      salePrice: num(formElement.salePrice.value), vatRate: Number(formElement.vatRate.value), weightGrams: num(formElement.weightGrams.value), businessPrice: num(formElement.businessPrice.value), revenueGroup: formElement.revenueGroup.value, shopSync: !formElement.concept.checked, shopCategory: groupId || !formElement.shopCategory.dataset.loaded ? undefined : formElement.shopCategory.value,
+      packSize: num(formElement.packSize.value), orderMinQty: num(formElement.orderMinQty.value), priceTiers: parseTiers(formElement.priceTiers.value), unitContent: num(formElement.unitContent.value), ean: formElement.ean.value,
+      priceMode: formElement.priceMode.value, priceFactor: num(formElement.priceFactor.value),
+      description: formElement.description.value, specifications: formElement.specifications.value,
+      brand: formElement.brand.value, seoTitle: formElement.seoTitle.value, seoDescription: formElement.seoDescription.value,
+      deliveryRules: parseRules(formElement.deliveryRules.value), leadDays: { min: formElement.leadMin.value, max: formElement.leadMax.value },
+    };
+  }
+
   /** Tekent het geopende artikel: tellers, formulier, webshop, reserveringen en mutaties. */
   function renderItem() {
     const item = state.item;
@@ -738,6 +757,8 @@
       [eur(item.value) || '–', 'waarde (inkoop)'],
     ].map(([value, label]) => `<div class="stat"><b>${esc(value)}</b><span>${esc(label)}</span></div>`).join('');
     const formElement = $('#edit-form');
+    formElement.code.removeAttribute('list');
+    $('button[type="submit"]', formElement).textContent = 'Opslaan';
     // Niet-opgeslagen invoer in het bewerkformulier blijft staan als een andere actie (mutatie, prijs) het scherm ververst.
     const keepEdits = formElement.dataset.itemId === item.id && formElement.dataset.dirty === '1';
     if (!keepEdits) fillEditForm(formElement, item);
@@ -888,6 +909,7 @@
       showList();
       return;
     }
+    window.ArtikelenNew.leaveNew();
     if (push) history.pushState(null, '', `./?id=${encodeURIComponent(id)}`);
     // Een artikel dat opnieuw geopend wordt begint met de opgeslagen gegevens, niet met oude invoer.
     if (!keepScroll) $('#edit-form').dataset.dirty = '';
@@ -909,6 +931,7 @@
 
   /** Toont het overzicht in plaats van het artikel. */
   function showList() {
+    window.ArtikelenNew.leaveNew();
     $('#v-item').hidden = true;
     $('#v-list').hidden = false;
     document.title = 'Artikelen – AquaTech Hub';
@@ -1025,17 +1048,9 @@
       event.preventDefault();
       const errorBox = $(':scope > .err', editForm);
       errorBox.textContent = '';
+      if (state.creating) { await window.ArtikelenNew.create(editForm); return; }
       try {
-        state.item = { ...state.item, ...await api(`stock/items/${encodeURIComponent(state.item.id)}`, { method: 'PUT', body: {
-          code: editForm.code.value, name: editForm.name.value, unit: editForm.unit.value, location: editForm.location.value, notes: editForm.notes.value,
-          minQty: num(editForm.minQty.value), reorderQty: num(editForm.reorderQty.value), costPrice: num(editForm.costPrice.value),
-          salePrice: num(editForm.salePrice.value), vatRate: Number(editForm.vatRate.value), weightGrams: num(editForm.weightGrams.value), businessPrice: num(editForm.businessPrice.value), revenueGroup: editForm.revenueGroup.value, shopSync: !editForm.concept.checked, shopCategory: state.item.groupId || !editForm.shopCategory.dataset.loaded ? undefined : editForm.shopCategory.value,
-          packSize: num(editForm.packSize.value), orderMinQty: num(editForm.orderMinQty.value), priceTiers: parseTiers(editForm.priceTiers.value), unitContent: num(editForm.unitContent.value), ean: editForm.ean.value,
-          priceMode: editForm.priceMode.value, priceFactor: num(editForm.priceFactor.value),
-          description: editForm.description.value, specifications: editForm.specifications.value,
-          brand: editForm.brand.value, seoTitle: editForm.seoTitle.value, seoDescription: editForm.seoDescription.value,
-          deliveryRules: parseRules(editForm.deliveryRules.value), leadDays: { min: editForm.leadMin.value, max: editForm.leadMax.value },
-        } }) };
+        state.item = { ...state.item, ...await api(`stock/items/${encodeURIComponent(state.item.id)}`, { method: 'PUT', body: itemFields(editForm, state.item.groupId) }) };
         toast('Opgeslagen');
         editForm.dataset.dirty = '';
         await loadUnits().catch((error) => toast(error.message, true));
@@ -1208,7 +1223,8 @@
      * @returns {Promise<void>}
      */
     $('#f-archived').onchange = () => load().catch((error) => toast(error.message, true));
-    $('#b-new').onclick = window.ArtikelenNew.openNew;
+    /** Opent het scherm voor een nieuw artikel. */
+    $('#b-new').onclick = () => { window.ArtikelenNew.openNew(true); };
     /** Opent het formulier "Uit catalogus". */
     $('#b-import').onclick = () => { window.ArtikelenNew.openImport(); };
     /**
@@ -1270,7 +1286,7 @@
     };
     setupUnits();
     window.ArtikelenExports.setup({ state, api, toast, visible, valuesText, loadMoves, movesShown, KINDS });
-    window.ArtikelenNew.setup({ state, api, toast, num, parseTiers, load, loadUnits, fillUnits });
+    window.ArtikelenNew.setup({ state, api, toast, num, load, loadUnits, fillUnits, fillEditForm, itemFields, openItem });
     window.ArtikelenShopMissing.setup({ api, toast, load });
     window.ArtikelenNew.setupAll();
     window.ArtikelenMedia.setup({ state, api, toast, load, openItem });
@@ -1294,12 +1310,10 @@
     window.ArtikelenConvert.setup({ api, toast, esc });
     window.ArtikelenPackagings.setup({ api, toast, esc });
     window.ArtikelenDocuments.setup({ toast, esc, reload: (id) => openItem(id, false, null, { keepScroll: true }) });
-    for (const formId of ['#new-form', '#edit-form']) {
-      const pricingForm = $(formId);
-      pricingForm.addEventListener('input', () => syncPricing(pricingForm));
-      pricingForm.addEventListener('change', () => syncPricing(pricingForm));
-      pricingForm.addEventListener('reset', () => setTimeout(() => syncPricing(pricingForm)));
-    }
+    const pricingForm = $('#edit-form');
+    pricingForm.addEventListener('input', () => syncPricing(pricingForm));
+    pricingForm.addEventListener('change', () => syncPricing(pricingForm));
+    pricingForm.addEventListener('reset', () => setTimeout(() => syncPricing(pricingForm)));
     window.ArtikelenRelated.setup({ api, toast, esc });
     window.ArtikelenTexts.setup({ api, toast, esc, openItem: (id) => openItem(id, true), reloadItem: () => reloadItem() });
     window.ArtikelenCounts.setup({ api, toast, esc, nl, eur, workbook: window.ArtikelenExports.workbook, save: window.ArtikelenExports.save, stamp: window.ArtikelenExports.stamp });
@@ -1313,11 +1327,15 @@
     loadUnits().catch((error) => toast(error.message, true));
     setupItem();
     window.addEventListener('popstate', () => {
-      const itemId = new URLSearchParams(location.search).get('id');
-      if (itemId) openItem(itemId); else { showList(); load().catch(() => {}); }
+      const query = new URLSearchParams(location.search);
+      const itemId = query.get('id');
+      if (itemId) openItem(itemId); else if (query.get('nieuw')) window.ArtikelenNew.openNew(false); else { showList(); load().catch(() => {}); }
     });
     if (id) {
       await openItem(id, false, pendingItem);
+      load().catch(() => {});
+    } else if (params.get('nieuw')) {
+      window.ArtikelenNew.openNew(false);
       load().catch(() => {});
     } else {
       $('#v-list').hidden = false;

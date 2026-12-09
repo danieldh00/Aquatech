@@ -304,7 +304,7 @@
 
   /** Opent het formulier op de eerste stap. */
   function open() {
-    ['#new-form', '#import-form', '#units-form'].forEach((selector) => { if ($(selector)) $(selector).hidden = true; });
+    ['#import-form', '#units-form'].forEach((selector) => { if ($(selector)) $(selector).hidden = true; });
     $('#merge-form').hidden = false;
     $('#mg-search').value = '';
     showPick();
