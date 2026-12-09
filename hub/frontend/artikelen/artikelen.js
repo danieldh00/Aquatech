@@ -819,9 +819,9 @@
    * @returns {string} HTML van de regel
    */
   const attributeRow = (attribute) => `<div class="row v-attr">
-      <label>Kenmerk<input data-a="name" maxlength="40" value="${esc(attribute.name)}" placeholder="Bijv. Maat"></label>
+      <label>Optie<input data-a="name" maxlength="40" value="${esc(attribute.name)}" placeholder="Bijv. Diameter"></label>
       <label class="grow">Waarden (met komma's)<input data-a="values" value="${esc(attribute.values.join(', '))}" placeholder="Bijv. 16 mm, 20 mm, 25 mm"></label>
-      <button class="btn ghost icon" type="button" data-del-attr title="Kenmerk weghalen">✕</button>
+      <button class="btn ghost icon" type="button" data-del-attr title="Optie weghalen">✕</button>
     </div>`;
 
   /** Tekent het blok Subartikelen: de kenmerken en de subartikelen van een artikelgroep (niet bij een subartikel). */
@@ -837,9 +837,8 @@
     quickAdd.hidden = !item.isGroup || item.archived;
     $('#v-quick-fields').innerHTML = item.isGroup ? item.attributes.map((attribute, index) => `<label>${esc(attribute.name)}<input data-q="${index}" maxlength="60" placeholder="${esc(attribute.values[attribute.values.length - 1] || 'Bijv. 63 mm')}"></label>`).join('') : '';
     $('#v-hint').textContent = item.isGroup
-      ? 'Klik op een subartikel om het aan te passen (prijs, voorraad, code). Nieuwe subartikelen voeg je toe met de knop Subartikel toevoegen; extra waarden of kenmerken kun je hieronder bijwerken. Een subartikel weghalen doe je op het subartikel zelf.'
-      : 'Heeft dit artikel maten, kleuren of lengtes? Geef de kenmerken op; elke combinatie wordt een subartikel met een eigen code, prijs en voorraad. Kan alleen zolang dit artikel zelf geen voorraad of boekingen heeft.';
-    $('#v-unmerge-row').hidden = !item.isGroup;
+      ? 'Klik op een subartikel om het aan te passen (prijs, voorraad, code). Nieuwe subartikelen voeg je toe met de knop Subartikel toevoegen; extra waarden of opties kun je hieronder bijwerken. Een subartikel weghalen doe je op het subartikel zelf.'
+      : 'Heeft dit artikel maten, kleuren of lengtes? Geef de opties op (bijvoorbeeld Diameter of Draad); elke combinatie wordt een subartikel met een eigen code, prijs en voorraad. Kan alleen zolang dit artikel zelf geen voorraad of boekingen heeft.';
     $('#v-attrs').innerHTML = (item.attributes.length ? item.attributes : [{ name: '', values: [] }]).map(attributeRow).join('');
     $('#d-var-table').innerHTML = subItems.length ? `<thead><tr><th>Subartikel</th><th class="num">Op voorraad</th><th class="num">Gereserveerd</th><th class="num">Beschikbaar</th><th class="num">Minimum</th><th class="num">Inkoopprijs</th><th class="num">Verkoopprijs</th><th>Webshop</th></tr></thead>
       <tbody>${subItems.map((subItem) => `<tr data-id="${esc(subItem.id)}" class="${subItem.low ? 'low' : ''}${subItem.archived ? ' arch' : ''}">
@@ -1063,35 +1062,6 @@
       }
     };
     /**
-     * Draait het samenvoegen terug na bevestiging: de subartikelen worden weer losse artikelen.
-     * @returns {Promise<void>}
-     */
-    $('#v-unmerge').onclick = async () => {
-      const item = state.item;
-      const button = $('#v-unmerge');
-      button.disabled = true;
-      try {
-        const preview = await api(`stock/items/${encodeURIComponent(item.id)}/unmerge`);
-        if (preview.blocked) { toast(preview.blocked, true); return; }
-        const outcomeText = { weg: ' (na het samenvoegen bijgemaakt: wordt verwijderd)', gearchiveerd: ' (na het samenvoegen bijgemaakt, heeft boekingen: wordt gearchiveerd)' };
-        const codes = preview.subItems.map((subItem) => `• ${subItem.code} ${subItem.name}${outcomeText[subItem.outcome] || ''}`).join('\n');
-        const looseCount = preview.subItems.filter((subItem) => subItem.outcome === 'los').length;
-        const origin = preview.logged
-          ? `Samengevoegd op ${new Date(preview.mergedAt).toLocaleDateString('nl-NL')}. ${preview.restoresLinks ? `${preview.restoresLinks} webshopkoppeling${preview.restoresLinks === 1 ? '' : 'en'} komt terug.` : ''}`
-          : 'Van deze samenvoeging is geen momentopname (gemaakt vóór deze functie): de subartikelen worden losgemaakt, eerdere webshopkoppelingen komen niet terug.';
-        if (!confirm(`${item.code} ongedaan maken?\n\n${looseCount} ${looseCount === 1 ? 'artikel wordt' : 'artikelen worden'} weer los en ${item.code} verdwijnt:\n${codes}\n\nCode, omschrijving, prijzen, voorraad (ook boekingen sinds het samenvoegen) en afbeelding blijven zoals ze nu zijn. ${origin}`)) return;
-        const result = await api(`stock/items/${encodeURIComponent(item.id)}/unmerge`, { method: 'POST', body: {} });
-        toast(`${result.restored} artikelen weer los${result.linksRestored ? `, ${result.linksRestored} webshopkoppeling${result.linksRestored === 1 ? '' : 'en'} hersteld` : ''}`);
-        history.pushState(null, '', './');
-        showList();
-        await load();
-      } catch (error) {
-        toast(error.message, true);
-      } finally {
-        button.disabled = false;
-      }
-    };
-    /**
      * Opent de artikelgroep vanaf een subartikel.
      * @param {MouseEvent} event de klik
      */
@@ -1102,13 +1072,13 @@
       openItem(link.dataset.open, true);
     };
     const subItemsForm = $('#sub-items-form');
-    /** Voegt een lege regel voor een kenmerk toe (hooguit drie). */
+    /** Voegt een lege regel voor een optie toe (hooguit drie). */
     $('#v-add-attr').onclick = () => {
       if ($('#v-attrs').children.length >= 3) { toast('Hooguit drie kenmerken per artikel.', true); return; }
       $('#v-attrs').insertAdjacentHTML('beforeend', attributeRow({ name: '', values: [] }));
     };
     /**
-     * Haalt een kenmerk weg uit het formulier.
+     * Haalt een optie weg uit het formulier.
      * @param {MouseEvent} event de klik
      */
     $('#v-attrs').onclick = (event) => {
