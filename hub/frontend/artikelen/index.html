@@ -721,6 +721,7 @@
               <label class="span-2">Notities<textarea name="notes" rows="2" maxlength="1000"></textarea></label>
             </div>
           </fieldset>
+          <div class="item-stack">
           <fieldset class="item-group">
             <legend>Prijzen en prijsbepaling</legend>
             <div class="form-grid">
@@ -734,6 +735,17 @@
               <output class="margin-hint muted small span-2" data-margin></output>
             </div>
           </fieldset>
+          <fieldset class="item-group" id="d-image">
+            <legend>Afbeelding</legend>
+            <div class="row image-row">
+              <span class="image-preview large" id="d-image-view"></span>
+              <label>Nieuwe afbeelding<input type="file" id="d-image-file" accept="image/jpeg,image/png,image/webp"></label>
+              <button class="btn danger small" type="button" id="d-image-remove" hidden>Afbeelding verwijderen</button>
+            </div>
+            <p class="muted small" id="d-image-note">Wordt getoond in de webshop. JPEG, PNG of WebP; grote afbeeldingen worden verkleind.</p>
+            <div class="err" role="alert"></div>
+          </fieldset>
+          </div>
           <div class="item-stack">
           <fieldset class="item-group">
             <legend>Voorraad en locatie</legend>
@@ -857,16 +869,6 @@
         <div class="row actions">
           <button class="btn" type="button" id="d-doc-specs" hidden>Specificaties uit PDF lezen</button>
         </div>
-        <div class="err" role="alert"></div>
-      </section>
-      <section class="card-form" id="d-image">
-        <h3>Afbeelding</h3>
-        <div class="row image-row">
-          <span class="image-preview large" id="d-image-view"></span>
-          <label>Nieuwe afbeelding<input type="file" id="d-image-file" accept="image/jpeg,image/png,image/webp"></label>
-          <button class="btn danger small" type="button" id="d-image-remove" hidden>Afbeelding verwijderen</button>
-        </div>
-        <p class="muted small" id="d-image-note">Wordt getoond in de webshop. JPEG, PNG of WebP; grote afbeeldingen worden verkleind.</p>
         <div class="err" role="alert"></div>
       </section>
       <section class="card-form" id="d-labels" data-feature="etiketten">
