@@ -90,9 +90,9 @@ test('AI-koppeling: tools krijgen een waarschuwing voor veldinhoud en boeken is 
 
 test('AI-koppeling: een batch heeft hoogstens 5 berichten en elk bericht telt voor de limiet', async () => {
   const handlers = {};
-  const app = { post: (path, ...chain) => { handlers.post = chain; }, all: () => {} };
+  const app = { post: (path, ...chain) => { handlers.post = chain; }, get: () => {}, all: () => {} };
   registerMcpRoutes(app, {
-    grants: { findAccess: () => ({ id: 'g1', resource: 'https://x/app/mcp', tenantId: 't', scope: 'klanten.lezen' }), revoke() {}, touch() {} },
+    requireRight: () => () => {}, grants: { findAccess: () => ({ id: 'g1', resource: 'https://x/app/mcp', tenantId: 't', scope: 'klanten.lezen' }), revoke() {}, touch() {} },
     tools: { list: () => [], has: () => true, call: async () => ({ content: [], isError: false }) },
     userForGrant: () => ({ id: 'u' }), connectorOn: () => true, familyOf: () => ['t'], originOf: () => 'https://x', resourceOf: () => 'https://x/app/mcp', version: 't',
   });
