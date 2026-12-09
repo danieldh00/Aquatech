@@ -606,7 +606,7 @@ function sitePhotoPng(kind = 'oplevering', seed = 1, imageWidth = 480, imageHeig
  * @returns {object} Aantallen per soort aangemaakte gegevens.
  */
 function seedFeatures(stores, testSet, seeded, { shareBase = null } = {}) {
-  const { db, quotes, quoteOrders, workorders, shop, settings, photos, worklog, outsourcing, news, aiUsage, recognitions, stock, stockCounts, suppliers, codeGroups, packagings, purchaseOrders, itemImages, itemDocuments, requests, invoices, sprinklers, seasonReminders, paymentReminders, related } = stores;
+  const { db, quotes, quoteOrders, workorders, shop, settings, photos, worklog, outsourcing, news, aiUsage, recognitions, stock, stockCounts, suppliers, codeGroups, itemCategories, packagings, purchaseOrders, itemImages, itemDocuments, requests, invoices, sprinklers, seasonReminders, paymentReminders, related } = stores;
   /**
    * Bereidt een SQL-opdracht voor.
    * @param {string} sql De SQL.
@@ -905,6 +905,11 @@ function seedFeatures(stores, testSet, seeded, { shareBase = null } = {}) {
         codeGroups.createSub(tenantId, { code: 'KBI', name: 'Koppeling met buitendraad (zonder merk)' });
         if (items[0]) codeGroups.setAliases(tenantId, items[0].id, [{ alias: `OUD-${items[0].code}`, kind: 'oud' }]);
         counts.codeGroups = 3;
+      }
+      if (itemCategories) {
+        const main = itemCategories.create(tenantId, { name: 'Beregening' }).category;
+        itemCategories.create(tenantId, { name: 'Sproeiers', parentId: main.id });
+        itemCategories.create(tenantId, { name: 'Druppelslangen', parentId: main.id });
       }
       // Drie inkooporders: een concept, een bestelde en een deels ontvangen (de voorraad gaat daarbij omhoog).
       if (purchaseOrders && items.length >= 4) {

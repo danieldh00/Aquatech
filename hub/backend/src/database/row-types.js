@@ -215,6 +215,19 @@
  */
 
 /**
+ * Een rij uit de tabel item_categories.
+ * @typedef {{
+ *   id: string,
+ *   tenant_id: string,
+ *   parent_id: string|null,
+ *   name: string,
+ *   sort: number,
+ *   archived: number,
+ *   created_at: string,
+ * }} ItemCategoriesRow
+ */
+
+/**
  * Een rij uit de tabel item_documents.
  * @typedef {{
  *   id: string,
@@ -944,6 +957,7 @@
  *   sub_group_id: string|null,
  *   shop_categories: string|null,
  *   transport_cost: number|null,
+ *   category_id: string|null,
  * }} StockItemsRow
  */
 

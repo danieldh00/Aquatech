@@ -103,6 +103,7 @@ const { registerDeliveryPreviewRoutes } = require('./webshop/delivery-preview');
 const { sanitizeCategoryRules, registerDeliveryRuleRoutes, resolverFor: resolveDeliveryRules } = require('./webshop/delivery-rules');
 const { createSupplierStore, registerSupplierRoutes } = require('./artikelen/suppliers');
 const { createCodeGroupStore, registerCodeGroupRoutes } = require('./artikelen/code-groups');
+const { createItemCategoryStore, registerItemCategoryRoutes } = require('./artikelen/item-categories');
 const { createCodeConversion, registerCodeConversionRoutes } = require('./artikelen/code-conversion');
 const { createPriceFactorStore, registerPriceFactorRoutes } = require('./artikelen/price-factor');
 const { createOrderReader: createDefaultOrderReader } = require('./artikelen/order-reader');
@@ -2282,6 +2283,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   const itemDocumentStore = createItemDocumentStore(database, { vault });
   const supplierStore = createSupplierStore(database);
   const codeGroupStore = createCodeGroupStore(database);
+  const itemCategoryStore = createItemCategoryStore(database);
   const packagingStore = createPackagingStore(database);
   /**
    * Of de automatische bestelvoorstellen in een omgeving aan staan: de instelling `purchaseProposals.enabled` en de
@@ -2823,6 +2825,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   registerSupplierRoutes(app, { suppliers: supplierStore, requireRight, requireJson, audit });
   // Hoofdgroepen (merken), subgroepen (soorten), het codevoorstel en oude nummers (zie code-groups.js).
   registerCodeGroupRoutes(app, { codeGroups: codeGroupStore, requireRight, requireJson, audit });
+  registerItemCategoryRoutes(app, { itemCategories: itemCategoryStore, treeOf: (tid) => shopContentStore.publicContent(tid).tree, requireRight, requireJson, audit });
   // Bestaande artikelen omzetten naar sprekende codes (zie code-conversion.js).
   registerCodeConversionRoutes(app, { codeConversion: createCodeConversion(database, { resync: (tenantId) => stockStore.resyncOpen(tenantId) }), requireRight, audit });
   const priceFactorStore = createPriceFactorStore(database, { stock: stockStore, settingsOf: (tenantId) => settingsFor(tenantId), treeOf: (tenantId) => shopContentStore.publicContent(tenantId).tree });
@@ -3260,7 +3263,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
     store, tenant, settings, settingsFor, settingsCache, dailyCounts, requirePlatformAdmin, requireJson, wrap, audit,
     inScope, inScopeOnly, multitenancyOn, itemImageStore, itemDocumentStore, shopContentStore, database, quoteStore, quoteOrders,
     workOrderStore, shopStore, photoStore, workLogStore, outsourcingStore, newsStore, aiUsage, recognitions,
-    stockStore, stockCounts, supplierStore, codeGroupStore, packagingStore, purchaseOrderStore, serviceRequestStore, invoiceStore, sprinklerStore,
+    stockStore, stockCounts, supplierStore, codeGroupStore, itemCategoryStore, packagingStore, purchaseOrderStore, serviceRequestStore, invoiceStore, sprinklerStore,
     seasonReminderStore, paymentReminderStore, relatedStore, impersonation, withMustChange, auditUserChange, deleteUser,
   });
 
