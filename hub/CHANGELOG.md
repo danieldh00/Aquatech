@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.56.1
+
+Melding: TAK-0005 (deel 3).
+- `POST /api/stock/categories/assign` (recht voorraad, alles of niets, hoogstens 500): artikelen in één tweede categorie zetten; een subartikel volgt zijn artikelgroep, een artikelgroep neemt zijn subartikelen mee.
+- Artikellijst: categoriefilter (alle, zonder categorie, per hoofd- of tweede categorie), bulkbalk met twee keuzelijsten, export met twee categoriekolommen (autofilter nu t/m kolom W).
+- Excel-import: kolommen Hoofdcategorie en Tweede categorie worden op naam herkend (beide of geen), verandering staat in het overzicht.
+- Dashboardtaak `zonder-categorie` (`itemCategories.countWithout`), met link naar `artikelen/?zonderCategorie=1`.
+- `fillForm` negeert een trager antwoord van een eerdere aanroep.
+
 ## 1.56.0
 
 Melding: TAK-0005 (deel 2 van 5). `stock_items.category_id` (migratie 114) wordt gebruikt: `categoryId` in de artikel-API (aanmaken, wijzigen, lijst, detail); validatie in `stock.js` (`categoryProblem`: tweede categorie van de eigen omgeving, niet uitgezet). Verplicht in `POST` en `PUT /api/stock/items` (niet bij alleen archiveren en niet bij subartikelen); noodschakelaar `ITEM_CATEGORY_REQUIRED=0`, in de tests standaard uit. Subartikelen erven bij aanmaken (`setSubItems`), bij een wijziging van de artikelgroep en bij samenvoegen. Daarnaast uit de review van deel 1: de startinrichting controleert op een lege lijst binnen de transactie en slaat dubbele hoofdcategorieën over; een gelijktijdige dubbele naam geeft 409 in plaats van 500.

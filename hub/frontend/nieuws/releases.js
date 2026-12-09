@@ -13,6 +13,16 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.56.1',
+      date: '2026-12-09',
+      title: 'Artikelen in bulk indelen in categorieën',
+      items: [
+        { text: 'In Alle artikelen kun je filteren op categorie, ook op "Zonder categorie". Selecteer artikelen en kies een categorie om ze in één keer in te delen.', for: ['voorraad'] },
+        { text: 'De Excel-export en -import hebben de kolommen Hoofdcategorie en Tweede categorie.', for: ['voorraad'] },
+        { text: 'Op het dashboard staat een taak met het aantal artikelen zonder categorie.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.56.0',
       date: '2026-12-09',
       title: 'Categorie kiezen bij een artikel',
