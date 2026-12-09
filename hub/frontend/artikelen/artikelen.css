@@ -229,3 +229,11 @@ body.has-nav .tabs[role="tablist"] { display: none; }
 .desc-preview summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .desc-preview-body { margin-top: 8px; padding: 8px 12px; border: 1px solid var(--line, var(--border, #ddd)); border-radius: 6px; background: var(--panel); }
 .desc-preview-body h3 { margin: 8px 0 4px; font-size: 15px; }
+
+/* In- en uitklapbare blokken (kop = knop met pijltje en samenvatting). */
+.collapsible > .coll-head { cursor: pointer; }
+.collapsible h3[role="button"] { user-select: none; }
+.collapsible h3[role="button"]::before { content: "\25BE"; display: inline-block; margin-right: 8px; transition: transform .15s; }
+.collapsible.is-collapsed h3[role="button"]::before { transform: rotate(-90deg); }
+.collapsible.is-collapsed > :not(.coll-head) { display: none; }
+.collapsible .coll-summary { font-weight: 400; }
