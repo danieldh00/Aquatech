@@ -41,6 +41,7 @@
       { id: 'mail', label: 'E-mail', pane: 'settings', form: 's-mail', words: 'smtp exchange office 365 connector afzender wan ip offertes versturen' },
       { id: 'app-address', label: 'Openbaar adres van de app', pane: 'settings', form: 's-app-address', words: 'webadres url domein klantlink offerte afspraak oauth ai-koppeling basis herkomst' },
       { id: 'visma', label: 'Visma eAccounting', pane: 'visma', words: 'boekhouding facturen debiteuren verbinden oauth client id secret sandbox productie omzetcategorie artikel betalingstermijn automatisch doorsturen pauzeren toestemmingen' },
+      { id: 'dpd', label: 'DPD verzendlabels', pane: 'dpd', words: 'dpd label verzenden pakket volgcode track trace delis depot orderpick afzender testmodus' },
       { id: 'ai', label: 'AI-herkenning', pane: 'settings', form: 's-ai', words: 'anthropic claude api sleutel model limiet koers dag uur' },
       { id: 'ai-connector', label: 'AI-koppeling (MCP)', pane: 'settings', form: 's-ai-connector', words: 'mcp claude chatgpt connector offerte concept koppelen oauth handleiding spraak' },
     ] },

@@ -9,6 +9,7 @@ const { postForm, postCheckout } = require('./helpers/http-client');
 const { setup, PERSON, PW } = require('./helpers/webshop-world');
 const { byLocation } = require('../src/webshop/orderpick');
 const { orderForShipment } = require('../src/webshop/packing-slips');
+const { createDpdFake } = require('./helpers/dpd-fake');
 
 const EAN_ITEM = '4006381333931';
 const EAN_BOX = '5901234123457';
@@ -354,4 +355,29 @@ test('label van een deelzending: de volgcode gaat bij de laatste zending naar de
   const second = await picker.post(`/app/api/orderpick/orders/${id}/pick`, { lines: [{ index: 0, qty: 2 }], shipmentCount: 1 });
   assert.strictEqual(second.body.complete, true);
   assert.strictEqual((await admin.get(`/app/api/admin/web-orders/${id}`)).body.order.shipping.tracking.code, 'DPD555123');
+});
+
+test('verzendlabel via de eigen DPD-koppeling: label, volgcode bij de bestelling en leesbare melding bij een weigering', async () => {
+  const fake = createDpdFake();
+  const world = await pickWorld({ appOptions: { dpdFetch: fake.fetchImpl } });
+  const { picker, admin } = world;
+  const saved = await admin.put('/app/api/admin/dpd', { enabled: true, delisId: 'DELIS123', depot: '0522', password: 'geheim-wachtwoord', sender: { name: 'AquaTech Service', street: 'Industrieweg 12', postcode: '8071 AB', city: 'Nunspeet', email: 'info@aquatech.example' } });
+  assert.strictEqual(saved.status, 200, JSON.stringify(saved.body));
+  const id = await placeOrder(world, [['BUS', '2']], { shippingMethod: 'dpd' });
+  assert.deepStrictEqual((await picker.get(`/app/api/orderpick/orders/${id}`)).body.order.label, { required: true, available: true, carrier: 'dpd' });
+  const done = await picker.post(`/app/api/orderpick/orders/${id}/pick`, { lines: [{ index: 0, qty: 2 }], shipmentCount: 0 });
+  assert.strictEqual(done.status, 200, JSON.stringify(done.body));
+  fake.state.fault = 'Postcode klopt niet bij de straat';
+  const refused = await picker.post(`/app/api/orderpick/orders/${id}/shipments/${done.body.shipment.id}/label`, {});
+  assert.strictEqual(refused.status, 502);
+  assert.match(refused.body.message || refused.body.error, /Postcode klopt niet bij de straat/);
+  fake.state.fault = '';
+  const label = await picker.post(`/app/api/orderpick/orders/${id}/shipments/${done.body.shipment.id}/label`, {});
+  assert.strictEqual(label.status, 200);
+  assert.strictEqual(label.raw.toString('latin1'), '%PDF-1.4 dpd-label');
+  const order = (await admin.get(`/app/api/admin/web-orders/${id}`)).body.order;
+  assert.strictEqual(order.shipping.tracking.code, '05222835034925');
+  const request = fake.calls.filter((call) => call.url.endsWith('storeOrders')).pop().body.storeOrders.order[0];
+  assert.strictEqual(request.generalShipmentData.recipient.zipCode, '8071AB');
+  assert.strictEqual(request.parcels[0].weight, 80, '2 stuks van 400 g = 800 g = 80 decagram');
 });
