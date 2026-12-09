@@ -13,6 +13,8 @@ const Seo = require('./seo');
 const { FOOTER_METHODS } = require('./mollie');
 const { blocksOf, faqEntriesOfBlocks } = require('./page-blocks');
 const Analytics = require('./shop-analytics');
+const { FRONTEND_DIR } = require('../paths');
+const DescriptionFormat = require(path.join(FRONTEND_DIR, 'shared', 'description-format.js'));
 
 const SHOP_NAME = 'Aquatechshop.nl';
 /** Maximaal aantal resultaten op de zoekpagina. */
@@ -889,18 +891,13 @@ function shortText(text, maxLength) {
 }
 
 /**
- * Het blok Omschrijving en Specificaties onder een product (12): alinea's uit de platte tekst (lege regel = nieuwe
- * alinea, een regel met • = lijstpunt) en een tabel met de specificaties.
+ * Het blok Omschrijving en Specificaties onder een product (12): opgemaakte tekst (zie shared/description-format.js: kop, vet, lijst, alinea) en een tabel met de specificaties.
  * @param {{ description: string, specifications: { name: string, value: string }[], documents?: { id: string, name: string, size: number }[] }} details Wat het artikel toont (documents = de PDF's die openbaar staan).
  * @param {string} root Relatief pad naar de hoofdmap van de shop.
  * @returns {string} De HTML, leeg als er niets is.
  */
 function detailsSection(details, root) {
-  const blocks = details.description ? details.description.split(/\n{2,}/).map((block) => {
-    const lines = block.split('\n');
-    if (lines.every((line) => line.startsWith('• '))) return `<ul>${lines.map((line) => `<li>${escapeHtml(line.slice(2))}</li>`).join('')}</ul>`;
-    return `<p>${lines.map(escapeHtml).join('<br>')}</p>`;
-  }).join('\n') : '';
+  const blocks = DescriptionFormat.toHtml(details.description);
   const specs = details.specifications.length ? `<table class="product-specs"><tbody>${details.specifications.map((entry) => `<tr><th scope="row">${escapeHtml(entry.name)}</th><td>${escapeHtml(entry.value)}</td></tr>`).join('')}</tbody></table>` : '';
   const documents = (details.documents || []).length ? `<ul class="product-downloads">${details.documents.map((document) => `<li><a href="${root}artikel-pdf/${encodeURIComponent(document.id)}/${encodeURIComponent(document.name)}" rel="nofollow">${escapeHtml(document.name.replace(/\.pdf$/i, ''))}</a> <small>(PDF, ${escapeHtml(formatFileSize(document.size))})</small></li>`).join('')}</ul>` : '';
   if (!blocks && !specs && !documents) return '';
@@ -964,9 +961,9 @@ ${related ? relatedSections(related, root, shown, product) : ''}`;
   const productPath = `product/${product.slug}/`;
   // Een subartikelpagina heeft één aanbieding (de eigen prijs en voorraad); een artikelgroep een prijsbereik over de subartikelen.
   const jsonProduct = product.articleGroupSlug ? { ...product, subItems: [] } : product;
-  const productDescription = shownDetails.description ? shortText(shownDetails.description, 500) : `${product.name}, artikelnummer ${product.code}${product.categoryName ? `, uit de categorie ${product.categoryName}` : ''} bij ${SHOP_NAME}.`;
+  const productDescription = shownDetails.description ? shortText(DescriptionFormat.toPlain(shownDetails.description), 500) : `${product.name}, artikelnummer ${product.code}${product.categoryName ? `, uit de categorie ${product.categoryName}` : ''} bij ${SHOP_NAME}.`;
   const breadcrumbSteps = [{ name: 'Shop', path: '' }, ...(group ? [{ name: group.name, path: `groep/${group.slug}/` }] : []), { name: product.categoryName, path: `categorie/${product.categorySlug}/` }, { name: product.name, path: productPath }];
-  return layout({ root, events: viewedItem ? Analytics.viewItemEvents(viewedItem, { inStock: pack ? pack.inStock : shown.inStock }) : [], canonicalPath: productPath, ogType: 'product', ogImage: Seo.imageUrlOf(activeShop.baseUrl, imageUrl), subItemScript: Boolean(chosen || packagings.length), jsonLd: [Seo.productJsonLd({ product: jsonProduct, baseUrl: activeShop.baseUrl, canonicalPath: productPath, shopName: SHOP_NAME, description: productDescription, brand: shownDetails.brand, ean: shownDetails.ean, specifications: shownDetails.specifications }), Seo.breadcrumbJsonLd(breadcrumbSteps, activeShop.baseUrl)], title: Seo.pageTitleOf(shownDetails.seoTitle, `${product.name} – ${SHOP_NAME}`), description: shownDetails.seoDescription || (shownDetails.description ? shortText(shownDetails.description, 155) : `${product.name} (${formatPrice(shownPrice(shown))} ${activeShop.business ? 'excl.' : 'incl.'} btw) bij AquaTech Service.`), body, groups });
+  return layout({ root, events: viewedItem ? Analytics.viewItemEvents(viewedItem, { inStock: pack ? pack.inStock : shown.inStock }) : [], canonicalPath: productPath, ogType: 'product', ogImage: Seo.imageUrlOf(activeShop.baseUrl, imageUrl), subItemScript: Boolean(chosen || packagings.length), jsonLd: [Seo.productJsonLd({ product: jsonProduct, baseUrl: activeShop.baseUrl, canonicalPath: productPath, shopName: SHOP_NAME, description: productDescription, brand: shownDetails.brand, ean: shownDetails.ean, specifications: shownDetails.specifications }), Seo.breadcrumbJsonLd(breadcrumbSteps, activeShop.baseUrl)], title: Seo.pageTitleOf(shownDetails.seoTitle, `${product.name} – ${SHOP_NAME}`), description: shownDetails.seoDescription || (shownDetails.description ? shortText(DescriptionFormat.toPlain(shownDetails.description), 155) : `${product.name} (${formatPrice(shownPrice(shown))} ${activeShop.business ? 'excl.' : 'incl.'} btw) bij AquaTech Service.`), body, groups });
 }
 
 /** Hoeveel gerelateerde artikelen direct zichtbaar zijn; de rest staat achter *Bekijk meer*. */

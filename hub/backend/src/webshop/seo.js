@@ -6,6 +6,9 @@
 
 /** Zoekmachines en AI-crawlers die de shop expliciet mogen lezen (robots.txt). */
 // @ts-check
+const path = require('path');
+const { FRONTEND_DIR } = require('../paths');
+const DescriptionFormat = require(path.join(FRONTEND_DIR, 'shared', 'description-format.js'));
 const ALLOWED_CRAWLERS = [
   'Googlebot', 'Bingbot', 'GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'Perplexity-User',
   'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'Google-Extended', 'Applebot-Extended',
@@ -296,7 +299,7 @@ function llmsTxt({ shopName, baseUrl, site, groups, pages }) {
  * @returns {string} De omschrijving.
  */
 function feedDescription(details, fallback) {
-  const text = details && details.description ? details.description.replace(/\s+/g, ' ').trim() : '';
+  const text = details && details.description ? DescriptionFormat.toPlain(details.description).replace(/\s+/g, ' ').trim() : '';
   return text ? text.slice(0, 5000) : fallback;
 }
 

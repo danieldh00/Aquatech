@@ -773,7 +773,7 @@
           <label id="d-category-label" title="Waar het artikel in het menu van de webshop komt. Leeg = de categorie van het gekoppelde webshopproduct, anders Overig.">Webshopcategorie<select name="shopCategory"><option value="">Volgens gekoppeld webshopproduct, anders Overig</option></select></label>
           <label class="chk" title="Een concept staat niet in de webshop. Haal het vinkje weg om het artikel te publiceren."><input type="checkbox" name="concept"> Concept (nog niet in de webshop)</label>
           <label title="De titel in zoekresultaten. Leeg = de naam van het artikel met de naam van de shop. Maximaal 70 tekens.">Titel voor zoekmachines<input name="seoTitle" maxlength="70" autocomplete="off" placeholder="Leeg = naam – Aquatechshop.nl"></label>
-              <label class="full" title="Staat op de productpagina en in de productfeed. Een lege regel begint een nieuwe alinea, een regel die met • begint is een lijstpunt.">Omschrijving in de webshop<textarea name="description" rows="5" maxlength="5000"></textarea></label>
+              <label class="full" title="Staat op de productpagina en in de productfeed. Een lege regel begint een nieuwe alinea. Opmaak met de knoppen: ## voor een kop, **vet**, een regel met • of * is een lijstpunt.">Omschrijving in de webshop<textarea name="description" rows="5" maxlength="5000"></textarea></label>
               <label class="full" title="Eén specificatie per regel, als naam: waarde (bijvoorbeeld Aansluiting: 3/4 inch). Komt als tabel op de productpagina.">Specificaties (naam: waarde per regel)<textarea name="specifications" rows="4" maxlength="8000"></textarea></label>
               <label class="full" title="De tekst onder de titel in zoekresultaten. Leeg = het begin van de omschrijving. Maximaal 160 tekens.">Omschrijving voor zoekmachines<textarea name="seoDescription" rows="2" maxlength="160"></textarea></label>
           <label title="Welke bezorgmethodes bij welk aantal (in de basiseenheid) mogen, als methode:van-tot, gescheiden door komma's. Bijvoorbeeld dpd:1-99, pallet:100- (vanaf 100 alleen pallet). Leeg = de regels van de categorie, anders geen beperking. Ophalen kan altijd. Een gemengde bestelling gaat met de zwaarste methode mee.">Toegestane levermethodes<input name="deliveryRules" maxlength="300" autocomplete="off" placeholder="Leeg = geen beperking, bijv. dpd:1-99, pallet:100-"></label>
@@ -920,6 +920,9 @@
   <script src="../beregening/js/sprinklerlib.js"></script>
   <script src="../beregening/js/catalog.js"></script>
   <script src="../werkorders/workorder-core.js"></script>
+  <script src="../shared/description-format.js"></script>
+  <script src="description-editor.js"></script>
+  <script src="collapsible.js"></script>
   <script src="item-images.js"></script>
   <script src="../shared/barcode.js"></script>
   <script src="labels.js"></script>

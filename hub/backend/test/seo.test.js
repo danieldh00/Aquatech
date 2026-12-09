@@ -391,3 +391,14 @@ test('productpagina: eigen omschrijving en specificaties, anders die uit de oude
   db.prepare("UPDATE shop_products SET description = ? WHERE tenant_id = ? AND id = '77'").run('Diameter < 20 mm > 10 mm', main);
   assert.strictEqual((await admin.get(`/app/api/stock/items/${buis.id}`)).body.shopDescription, 'Diameter < 20 mm > 10 mm');
 });
+
+test('productpagina: omschrijving met kop, vet en lijst met *; meta-omschrijving en JSON-LD zonder opmaaktekens', async () => {
+  const { anonymous, admin } = await setupShop();
+  const sproeier = (await admin.get('/app/api/stock')).body.items.find((item) => item.code === 'SPR-1');
+  assert.strictEqual((await admin.put(`/app/api/stock/items/${sproeier.id}`, { description: '## Kenmerken\n* **Stil** en zuinig\n* Robuust' })).status, 200);
+  const page = await anonymous.get('/product/sproeier-pro-spr-1/');
+  assert.match(page.text, /<h3>Kenmerken<\/h3>\n<ul><li><strong>Stil<\/strong> en zuinig<\/li><li>Robuust<\/li><\/ul>/);
+  assert.ok(!jsonLdOf(page.text).find((item) => item['@type'] === 'Product').description.includes('**'));
+  assert.ok(!page.text.includes('content="## '));
+  assert.ok(!jsonLdOf(page.text).find((item) => item['@type'] === 'Product').description.includes('* '));
+});
