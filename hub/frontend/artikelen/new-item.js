@@ -108,14 +108,16 @@
     const errorBox = $(':scope > .err', formElement);
     const submitButton = $('button[type="submit"]', formElement);
     errorBox.textContent = '';
+    // Meteen uitzetten: tijdens het laden van de categorielijst mag een dubbele klik of Enter geen tweede aanmaak starten.
+    submitButton.disabled = true;
     // Een categorielijst die nog laadt geeft een leeg veld: eerst afwachten, anders valt de controle hieronder weg.
     if (!formElement.shopCategory.dataset.loaded) await fillCategories(formElement.shopCategory, formElement.shopCategory.value).catch(() => {});
     if (!formElement.concept.checked && !formElement.shopCategory.value) {
       errorBox.textContent = 'Kies een webshopcategorie, anders komt het artikel onder Overig. Of laat het op Concept staan.';
       formElement.shopCategory.focus();
+      submitButton.disabled = false;
       return;
     }
-    submitButton.disabled = true;
     let item;
     try {
       item = await api('stock/items', { method: 'POST', body: { ...itemFields(formElement, null), subGroupId: formElement.subGroupId.value || null, onHand: num(formElement.onHand.value) } });

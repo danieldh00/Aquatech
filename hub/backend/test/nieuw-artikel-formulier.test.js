@@ -29,6 +29,8 @@ test('er is geen apart formulier voor een nieuw artikel meer en de velden alleen
 test('opslaan van een nieuw artikel wacht op de categorielijst en blijft na het aanmaken nooit in de nieuw-modus', () => {
   const source = read('new-item.js');
   const create = source.slice(source.indexOf('async function create('), source.indexOf('function setupNew('));
+  // De knop staat uit vóór het wachten op de categorielijst (geen dubbele aanmaak bij een dubbele klik).
+  assert.ok(create.indexOf('submitButton.disabled = true') < create.indexOf('fillCategories('));
   // De categorie wordt eerst geladen, daarna gecontroleerd.
   assert.ok(create.indexOf('fillCategories(') > -1 && create.indexOf('fillCategories(') < create.indexOf('Kies een webshopcategorie'));
   // Vóór het openen van het nieuwe artikel is de nieuw-modus verlaten, en alleen het aanmaken zelf staat in de try.
