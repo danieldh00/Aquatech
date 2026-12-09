@@ -140,6 +140,8 @@
       const chosen = subItems.filter((subItem) => selected.has(subItem.id)).length;
       box.indeterminate = chosen > 0 && chosen < subItems.length;
     });
+    const allBox = table.querySelector('input[data-select-all]');
+    if (allBox) allBox.checked = visibleItems.length > 0 && visibleItems.every((item) => selected.has(item.id));
   }
 
   /**
