@@ -39,7 +39,7 @@
    */
   const num = (value) => (String(value).trim() === '' ? 0 : Number(String(value).replace(',', '.')) || 0);
 
-  const state = { selected: new Set(), items: [], tab: 'list', invoice: null, settings: null, profile: {}, articles: {}, dirty: false, config: {}, debtors: [], debtor: null, visma: null, vismaOptions: null, vismaLog: { items: [], next: null, onlyErrors: false } };
+  const state = { selected: new Set(), items: [], tab: 'list', invoice: null, settings: null, profile: {}, articles: {}, dirty: false, config: {}, debtors: [], debtor: null, visma: null, vismaLog: { items: [], next: null, onlyErrors: false } };
   /**
    * Formatteert een tijdstip kort met tijd.
    * @param {string} iso tijdstip in ISO-formaat
@@ -449,7 +449,7 @@
     document.querySelectorAll('.tab').forEach((button) => button.classList.toggle('active', button.dataset.tab === name));
     for (const tabName of TABS) $(`#tab-${tabName}`).hidden = tabName !== name;
     if (name === 'settings') renderSettings();
-    if (name === 'visma') loadVisma(true).catch((error) => toast(error.message, true));
+    if (name === 'visma') loadVisma().catch((error) => toast(error.message, true));
     if (name === 'debtors') loadDebtors().catch((error) => toast(error.message, true));
     try { history.replaceState(null, '', `./#${name}`); } catch { /* file:// */ }
   }
@@ -527,7 +527,7 @@
   }
 
   // ---------- Visma eAccounting (zie visma.js) ----------
-  const { loadVisma, setupVisma, vismaReturn } = window.Facturen.createVisma({ InvoiceCore, state, api, toast, esc, day, when, warn, load, $ });
+  const { loadVisma, setupVisma } = window.Facturen.createVisma({ state, api, toast, esc, day, when, load, $ });
 
 
   // ---------- Factuur ----------
@@ -1171,7 +1171,7 @@
     } else {
       $('#v-list').hidden = false;
       try { await load(); } catch (error) { toast(error.message, true); }
-      const hash = vismaReturn(params) ? 'visma' : location.hash.slice(1);
+      const hash = location.hash.slice(1);
       if (TABS.includes(hash)) showTab(hash);
     }
     if (window.AquatechCommon) {

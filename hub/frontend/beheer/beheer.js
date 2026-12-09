@@ -1345,6 +1345,7 @@
     if (section.pane === 'kleuren') window.BeheerKleuren.load();
     if (section.pane === 'documentopmaak') window.BeheerDocumentopmaak.load();
     if (section.pane === 'mailopmaak') window.BeheerMailopmaak.load();
+    if (section.pane === 'visma') window.BeheerVisma.load();
     if (section.pane === 'updates') window.BeheerUpdates.load(); else window.BeheerUpdates.stop();
     if (section.pane === 'hersteltest') window.BeheerHersteltest.load(); else window.BeheerHersteltest.stop();
     if (section.pane === 'hersteltest-drive') window.BeheerHersteltestDrive.load(); else window.BeheerHersteltestDrive.stop();
@@ -1419,6 +1420,7 @@
     $('#u-more').onclick = moreUsers;
     initSettings();
     window.BeheerMail.init({ toast });
+    window.BeheerVisma.init({ toast });
     window.BeheerWebshop.init({ toast });
     window.BeheerWebshopInhoud.init({ toast });
     window.BeheerKortingen.init({ toast });

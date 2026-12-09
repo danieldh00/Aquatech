@@ -217,7 +217,7 @@ test('visma: app instellen (hoofdbeheerder), verbinden, doorsturen, token vernie
     // Een andere gebruiker kan de state van een ander niet gebruiken.
     const stolen = await anna.get(`/app/api/visma/callback?code=goede-code&state=${url.searchParams.get('state')}`);
     assert.match(stolen.location, /visma=fout/);
-    assert.match(await connect(baas), /^\.\.\/\.\.\/facturen\/\?visma=verbonden#visma$/);
+    assert.match(await connect(baas), /^\.\.\/\.\.\/beheer\/\?visma=verbonden#visma$/);
     assert.strictEqual(visma.tokenCalls[0].auth, `Basic ${Buffer.from('aquatech-test:heel-geheim-secret').toString('base64')}`);
     const st = (await baas.get('/app/api/visma')).body;
     assert.strictEqual(st.connected, true);
@@ -504,7 +504,7 @@ test('visma: logboek via de API – verbinden, doorsturen, fouten, verbreken, re
     assert.strictEqual(failed.length, 1);
     assert.strictEqual(failed[0].reference, bad.number);
     assert.strictEqual(failed[0].count, 3);
-    assert.match(failed[0].message, /Kies in Facturen/);
+    assert.match(failed[0].message, /Kies in Beheer/);
     assert.strictEqual((await baas.get('/app/api/visma/log?errors=1')).body.items.every((entry) => !entry.ok), true);
     // Pagina's en cursor.
     const page = (await baas.get('/app/api/visma/log?limit=2')).body;
