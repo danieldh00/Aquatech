@@ -57,10 +57,10 @@
   /**
    * Haalt de opmaaktekens uit de tekst, voor plaatsen waar geen opmaak kan (zoekresultaten, productfeed).
    * @param {string} text De omschrijving.
-   * @returns {string} De tekst zonder ## en **.
+   * @returns {string} De tekst zonder ##, ** en * of - voor een lijstpunt (• blijft staan).
    */
   function toPlain(text) {
-    return String(text || '').replace(/^#{2,3}\s+/gm, '').replace(/\*\*(?=\S)(.+?)\*\*/g, '$1');
+    return String(text || '').replace(/^#{2,3}\s+/gm, '').replace(/^[*-]\s+/gm, '\u2022 ').replace(/\*\*(?=\S)(.+?)\*\*/g, '$1');
   }
 
   return { toHtml, toPlain };

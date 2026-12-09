@@ -23,4 +23,5 @@ test('oude teksten blijven zoals ze waren en HTML wordt onschadelijk gemaakt', (
 
 test('toPlain haalt alleen de opmaaktekens weg', () => {
   assert.strictEqual(DescriptionFormat.toPlain('## Kop\nEen **sterke** pomp'), 'Kop\nEen sterke pomp');
+  assert.strictEqual(DescriptionFormat.toPlain('## Kop\n* Stil\n- Zuinig'), 'Kop\n\u2022 Stil\n\u2022 Zuinig');
 });
