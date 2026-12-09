@@ -449,12 +449,14 @@ test('leesfuncties: klantkaart, prijs voor een zakelijke klant, status op nummer
   assert.strictEqual((await callTool(base, connection.accessToken, 'status_opvragen', { soort: 'bestelling', nummer: 'WEB-2099-0001' })).isError, true);
   // Overzicht van openstaande webshopbestellingen (zonder nummer), met statusfilter.
   const orderStamp = new Date().toISOString();
-  for (const [number, status] of [['WEB-OV-0001', 'nieuw'], ['WEB-OV-0002', 'verzonden']]) {
-    db.prepare(`INSERT INTO web_orders (id, tenant_id, number, status, customer_name, email, total, data, created_at, updated_at)
-      VALUES (?, ?, ?, ?, 'Overzichtklant', 'o@example.nl', 12.5, '{}', ?, ?)`).run(crypto.randomUUID(), main, number, status, orderStamp, orderStamp);
+  for (const [number, status] of [['WEB-OV-0001', 'nieuw'], ['WEB-OV-0002', 'verzonden'], ['WEB-OV-0003', 'nieuw']]) {
+    // De derde bestelling is gearchiveerd en hoort niet in het overzicht.
+    db.prepare(`INSERT INTO web_orders (id, tenant_id, number, status, customer_name, email, total, data, created_at, updated_at, archived_at)
+      VALUES (?, ?, ?, ?, 'Overzichtklant', 'o@example.nl', 12.5, '{}', ?, ?, ?)`).run(crypto.randomUUID(), main, number, status, orderStamp, orderStamp, number === 'WEB-OV-0003' ? orderStamp : null);
   }
   const openOrders = (await callTool(base, connection.accessToken, 'status_opvragen', { soort: 'bestelling' })).structuredContent;
   assert.deepStrictEqual(openOrders.bestellingen.map((order) => order.nummer), ['WEB-OV-0001']);
+  assert.strictEqual(openOrders.aantalGevonden, 1);
   assert.strictEqual(openOrders.bestellingen[0].totaalInclBtw, 12.5);
   const shippedOrders = (await callTool(base, connection.accessToken, 'status_opvragen', { soort: 'bestelling', status: 'verzonden' })).structuredContent;
   assert.deepStrictEqual(shippedOrders.bestellingen.map((order) => order.nummer), ['WEB-OV-0002']);

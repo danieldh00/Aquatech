@@ -128,10 +128,10 @@ function createMcpLookups(db, { today = () => new Date().toISOString().slice(0, 
   function webOrderList(tenantId, { status = 'nieuw', limit = 20 } = {}) {
     const wanted = ORDER_STATUSES.includes(status) ? status : 'nieuw';
     const shown = Math.min(MAX_ORDER_LIST, Math.max(1, Number(limit) || 20));
-    const found = Number(prepare('SELECT COUNT(*) AS n FROM web_orders WHERE tenant_id = ? AND status = ?').get(tenantId, wanted).n) || 0;
+    const found = Number(prepare('SELECT COUNT(*) AS n FROM web_orders WHERE tenant_id = ? AND status = ? AND archived_at IS NULL').get(tenantId, wanted).n) || 0;
     const rows = prepare(`SELECT number, status, customer_name, total, created_at, ${jsonField(db, 'data', 'payment')} AS payment,
         ((data)::jsonb -> 'pay' ->> 'status') AS pay_status
-      FROM web_orders WHERE tenant_id = ? AND status = ? ORDER BY created_at, id LIMIT ?`).all(tenantId, wanted, shown);
+      FROM web_orders WHERE tenant_id = ? AND status = ? AND archived_at IS NULL ORDER BY created_at, id LIMIT ?`).all(tenantId, wanted, shown);
     return { status: wanted, aantalGevonden: found, aantalGetoond: rows.length, bestellingen: rows.map((row) => ({
       nummer: row.number, status: row.status, klant: row.customer_name, totaalInclBtw: amountOf(row.total), besteldOp: row.created_at,
       betaling: row.payment || 'op rekening', ...(row.pay_status ? { betaalstatus: row.pay_status } : {}) })) };
