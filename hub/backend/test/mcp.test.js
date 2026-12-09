@@ -564,6 +564,11 @@ test('vernieuwen schuift de toestemming op: een gebruikte koppeling verloopt nie
   const renewed = await token(base, { grant_type: 'refresh_token', refresh_token: connection.refreshToken, client_id: connection.clientId });
   assert.strictEqual(renewed.status, 200);
   const row = db.prepare('SELECT expires_at, refresh_expires_at FROM oauth_grants').get();
+  /**
+   * Aantal dagen tot een tijdstip.
+   * @param {string} value Het tijdstip (ISO).
+   * @returns {number} De dagen.
+   */
   const daysLeft = (value) => (Date.parse(value) - Date.now()) / (24 * 60 * 60 * 1000);
   assert.ok(daysLeft(row.expires_at) > 170, 'toestemming schuift mee');
   assert.ok(daysLeft(row.refresh_expires_at) > 170, 'vernieuwingstoken leeft 180 dagen');
