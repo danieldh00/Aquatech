@@ -400,4 +400,5 @@ test('productpagina: omschrijving met kop, vet en lijst met *; meta-omschrijving
   assert.match(page.text, /<h3>Kenmerken<\/h3>\n<ul><li><strong>Stil<\/strong> en zuinig<\/li><li>Robuust<\/li><\/ul>/);
   assert.ok(!jsonLdOf(page.text).find((item) => item['@type'] === 'Product').description.includes('**'));
   assert.ok(!page.text.includes('content="## '));
+  assert.ok(!jsonLdOf(page.text).find((item) => item['@type'] === 'Product').description.includes('* '));
 });
