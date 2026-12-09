@@ -2131,6 +2131,25 @@ const PG_MIGRATIONS = [
   `
   ALTER TABLE stock_items ADD COLUMN transport_cost NUMERIC(14,4);
   `,
+  // 114: artikelcategorieën (TAK-0005): eigen indeling van het voorraadbeheer in een hoofdcategorie en een tweede categorie (parent_id leeg = hoofdcategorie).
+  // Een artikel kiest de tweede categorie (stock_items.category_id); de hoofdcategorie volgt daaruit. De kolom is bewust nog leeg en niet verplicht: eerst worden de
+  // bestaande artikelen ingedeeld, daarna volgt een aparte migratie met de verplichting. Uitzetten (archived) laat bestaande artikelen staan.
+  `
+  CREATE TABLE item_categories (
+    id         UUID PRIMARY KEY,
+    tenant_id  UUID NOT NULL ${references('tenants(id)')},
+    parent_id  UUID ${references('item_categories(id)')},
+    name       ${TEXT_TYPE} NOT NULL,
+    sort       BIGINT NOT NULL DEFAULT 0,
+    archived   BIGINT NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL
+  );
+  CREATE UNIQUE INDEX item_categories_name ON item_categories (tenant_id, parent_id, LOWER(name)) WHERE parent_id IS NOT NULL;
+  CREATE UNIQUE INDEX item_categories_name_root ON item_categories (tenant_id, LOWER(name)) WHERE parent_id IS NULL;
+  CREATE INDEX item_categories_parent ON item_categories (tenant_id, parent_id);
+  ALTER TABLE stock_items ADD COLUMN category_id UUID ${references('item_categories(id)')};
+  CREATE INDEX stock_items_category ON stock_items (tenant_id, category_id);
+  `,
 ];
 
 module.exports = { PG_BASE, PG_BASE_VERSION, PG_MIGRATIONS, UUID_COLUMNS, RENAMED_COLUMNS, RENAMED_COLUMNS_VERSION, legacyUuid };

@@ -1,0 +1,288 @@
+// @ts-check
+// Artikelcategorieën (tabel item_categories, migratie 114, melding TAK-0005): de eigen indeling van het voorraadbeheer in twee niveaus,
+// een hoofdcategorie en daaronder een tweede categorie. Een artikel kiest de tweede categorie (stock_items.category_id); de hoofdcategorie volgt daaruit.
+//
+// - Beheerbaar: toevoegen, hernoemen, verplaatsen (een tweede categorie naar een andere hoofdcategorie), volgorde en uitzetten.
+// - Een categorie met artikelen of onderliggende categorieën wordt nooit verwijderd (409); uitzetten kan wel en laat de artikelen staan.
+// - De startinrichting komt eenmalig uit de bovenste twee niveaus van het webshopmenu (`seedFromTree`).
+const crypto = require('crypto');
+const { transaction } = require('../database/db');
+
+/**
+ * Maakt tekst schoon: stuurtekens weg, spaties aan de randen af, ingekort.
+ * @param {*} value De invoer.
+ * @param {number} maxLength Maximale lengte.
+ * @returns {string} De schone tekst.
+ */
+const cleanText = (value, maxLength) => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, maxLength);
+
+/**
+ * Controleert en schoont de velden van een categorie.
+ * @param {*} input De invoer (name, sort, archived).
+ * @param {{ partial?: boolean }} [options] Bij een wijziging mogen velden ontbreken.
+ * @returns {{ value?: { name?: string, sort?: number, archived?: boolean }, error?: string, field?: string }} De schone velden, of een fout.
+ */
+function sanitizeCategory(input, { partial = false } = {}) {
+  const source = input && typeof input === 'object' ? input : {};
+  /** @type {{ name?: string, sort?: number, archived?: boolean }} */
+  const value = {};
+  if (!partial || source.name !== undefined) {
+    value.name = cleanText(source.name, 120);
+    if (!value.name) return { error: 'Vul een naam in.', field: 'name' };
+  }
+  if (source.sort !== undefined) {
+    const sort = Number(source.sort);
+    if (!Number.isInteger(sort) || sort < 0 || sort > 100000) return { error: 'De volgorde is een heel getal.', field: 'sort' };
+    value.sort = sort;
+  }
+  if (partial && source.archived !== undefined) {
+    if (typeof source.archived !== 'boolean') return { error: 'Uitzetten is ja of nee.', field: 'archived' };
+    value.archived = source.archived;
+  }
+  return { value };
+}
+
+/**
+ * Maakt de opslag voor artikelcategorieën.
+ * @param {object} db De database.
+ * @returns {object} list, create, update, remove, seedFromTree, categoryOf.
+ */
+function createItemCategoryStore(db) {
+  /**
+   * Maakt een query klaar.
+   * @param {string} sql De query.
+   * @returns {object} De voorbereide query.
+   */
+  const prepare = (sql) => db.prepare(sql);
+
+  /**
+   * Zet een rij om naar het formaat van de API.
+   * @param {object} row De rij.
+   * @param {number} itemCount Aantal artikelen direct in deze categorie.
+   * @param {number} childCount Aantal tweede categorieën eronder.
+   * @param {boolean} parentArchived De hoofdcategorie is uitgezet.
+   * @returns {object} De categorie.
+   */
+  const categoryOf = (row, itemCount, childCount, parentArchived) => ({
+    id: row.id, parentId: row.parent_id || null, name: row.name, sort: Number(row.sort), archived: Boolean(Number(row.archived)),
+    itemCount, childCount, selectable: !Number(row.archived) && !parentArchived && Boolean(row.parent_id),
+  });
+
+  /**
+   * Alle categorieën van de omgeving, hoofdcategorieën eerst met hun tweede categorieën, en het aantal artikelen zonder categorie.
+   * @param {string} tenantId Id van de omgeving.
+   * @returns {{ categories: object[], withoutCategory: number }} De categorieën (itemCount van een hoofdcategorie = som van haar kinderen).
+   */
+  function list(tenantId) {
+    const rows = prepare('SELECT id, parent_id, name, sort, archived FROM item_categories WHERE tenant_id = ?').all(tenantId);
+    const counts = new Map(prepare('SELECT category_id, COUNT(*) AS n FROM stock_items WHERE tenant_id = ? AND category_id IS NOT NULL GROUP BY category_id').all(tenantId).map((row) => [row.category_id, Number(row.n)]));
+    const archivedRoots = new Set(rows.filter((row) => !row.parent_id && Number(row.archived)).map((row) => row.id));
+    /** @type {Map<string, number>} */
+    const childCounts = new Map();
+    /** @type {Map<string, number>} */
+    const rootItems = new Map();
+    for (const row of rows) {
+      if (!row.parent_id) continue;
+      childCounts.set(row.parent_id, (childCounts.get(row.parent_id) || 0) + 1);
+      rootItems.set(row.parent_id, (rootItems.get(row.parent_id) || 0) + (counts.get(row.id) || 0));
+    }
+    /**
+     * Sorteert op volgorde en dan op naam.
+     * @param {object} left De eerste categorie.
+     * @param {object} right De tweede categorie.
+     * @returns {number} Negatief, nul of positief.
+     */
+    const bySort = (left, right) => left.sort - right.sort || left.name.localeCompare(right.name, 'nl');
+    const roots = rows.filter((row) => !row.parent_id).map((row) => categoryOf(row, rootItems.get(row.id) || 0, childCounts.get(row.id) || 0, false)).sort(bySort);
+    const categories = [];
+    for (const root of roots) {
+      categories.push(root);
+      const children = rows.filter((row) => row.parent_id === root.id).map((row) => categoryOf(row, counts.get(row.id) || 0, 0, archivedRoots.has(row.parent_id))).sort(bySort);
+      categories.push(...children);
+    }
+    const withoutCategory = Number(prepare('SELECT COUNT(*) AS n FROM stock_items WHERE tenant_id = ? AND archived = 0 AND group_id IS NULL AND category_id IS NULL').get(tenantId).n);
+    return { categories, withoutCategory };
+  }
+
+  /**
+   * Zoekt een categorie van een omgeving.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} id Id van de categorie.
+   * @returns {object|undefined} De rij.
+   */
+  const find = (tenantId, id) => prepare('SELECT id, parent_id, name, sort, archived FROM item_categories WHERE tenant_id = ? AND id = ?').get(tenantId, String(id || ''));
+
+  /**
+   * Is deze naam al bezet onder dezelfde hoofdcategorie (of bij de hoofdcategorieën)? Hoofdletters tellen niet.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string|null} parentId De hoofdcategorie, of null voor een hoofdcategorie.
+   * @param {string} name De naam.
+   * @param {string} [exceptId] Deze categorie telt niet mee.
+   * @returns {boolean} true als de naam bezet is.
+   */
+  function nameTaken(tenantId, parentId, name, exceptId = '') {
+    const row = parentId
+      ? prepare('SELECT id FROM item_categories WHERE tenant_id = ? AND parent_id = ? AND LOWER(name) = LOWER(?) AND id::text <> ?').get(tenantId, parentId, name, exceptId)
+      : prepare('SELECT id FROM item_categories WHERE tenant_id = ? AND parent_id IS NULL AND LOWER(name) = LOWER(?) AND id::text <> ?').get(tenantId, name, exceptId);
+    return Boolean(row);
+  }
+
+  /**
+   * Maakt een hoofdcategorie of een tweede categorie aan.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {{ name?: string, sort?: number, parentId?: string|null }} input De gegevens; met parentId is het een tweede categorie.
+   * @returns {{ category?: object, error?: string, field?: string, status?: number }} De categorie, of een fout.
+   */
+  function create(tenantId, input) {
+    const clean = sanitizeCategory(input);
+    if (clean.error) return clean;
+    const parentId = input && input.parentId ? String(input.parentId) : null;
+    if (parentId) {
+      const parent = find(tenantId, parentId);
+      if (!parent) return { error: 'Deze hoofdcategorie bestaat niet.', field: 'parentId', status: 400 };
+      if (parent.parent_id) return { error: 'Er zijn maar twee niveaus: een tweede categorie kan geen eigen onderdelen krijgen.', field: 'parentId', status: 400 };
+    }
+    const name = /** @type {string} */ (clean.value && clean.value.name);
+    if (nameTaken(tenantId, parentId, name)) return { error: `De naam ${name} bestaat hier al.`, field: 'name', status: 409 };
+    const id = crypto.randomUUID();
+    prepare('INSERT INTO item_categories (id, tenant_id, parent_id, name, sort, archived, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)')
+      .run(id, tenantId, parentId, name, (clean.value && clean.value.sort) || 0, new Date().toISOString());
+    return { category: categoryOf(find(tenantId, id), 0, 0, false) };
+  }
+
+  /**
+   * Wijzigt een categorie: naam, volgorde, uitzetten en bij een tweede categorie ook de hoofdcategorie (verplaatsen).
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} id Id van de categorie.
+   * @param {{ name?: string, sort?: number, archived?: boolean, parentId?: string|null }} input De gewijzigde velden.
+   * @returns {{ category?: object, error?: string, field?: string, status?: number }} De categorie, of een fout.
+   */
+  function update(tenantId, id, input) {
+    const row = find(tenantId, id);
+    if (!row) return { error: 'not_found', status: 404 };
+    const clean = sanitizeCategory(input, { partial: true });
+    if (clean.error) return clean;
+    const value = clean.value || {};
+    let parentId = row.parent_id || null;
+    if (input && input.parentId !== undefined && String(input.parentId || '') !== String(parentId || '')) {
+      if (!parentId) return { error: 'Een hoofdcategorie verplaats je niet.', field: 'parentId', status: 400 };
+      const target = input.parentId ? find(tenantId, input.parentId) : null;
+      if (!target || target.parent_id) return { error: 'Kies een hoofdcategorie om naartoe te verplaatsen.', field: 'parentId', status: 400 };
+      parentId = target.id;
+    }
+    const name = value.name ?? row.name;
+    if (nameTaken(tenantId, parentId, name, row.id)) return { error: `De naam ${name} bestaat hier al.`, field: 'name', status: 409 };
+    prepare('UPDATE item_categories SET parent_id = ?, name = ?, sort = ?, archived = ? WHERE tenant_id = ? AND id = ?')
+      .run(parentId, name, value.sort ?? Number(row.sort), value.archived === undefined ? Number(row.archived) : (value.archived ? 1 : 0), tenantId, row.id);
+    return { category: list(tenantId).categories.find((category) => category.id === row.id) };
+  }
+
+  /**
+   * Verwijdert een categorie die leeg is. Met artikelen of onderliggende categorieën gebeurt er niets (409): zet hem dan uit.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} id Id van de categorie.
+   * @returns {{ name?: string, error?: string, status?: number }|null} De verwijderde categorie, een fout, of null als hij niet bestaat.
+   */
+  function remove(tenantId, id) {
+    const row = find(tenantId, id);
+    if (!row) return null;
+    const items = Number(prepare('SELECT COUNT(*) AS n FROM stock_items WHERE tenant_id = ? AND category_id = ?').get(tenantId, row.id).n);
+    const children = Number(prepare('SELECT COUNT(*) AS n FROM item_categories WHERE tenant_id = ? AND parent_id = ?').get(tenantId, row.id).n);
+    if (items || children) return { error: 'Deze categorie bevat nog artikelen of onderliggende categorieën. Zet hem uit in plaats van te verwijderen.', status: 409 };
+    prepare('DELETE FROM item_categories WHERE tenant_id = ? AND id = ?').run(tenantId, row.id);
+    return { name: row.name };
+  }
+
+  /**
+   * Neemt eenmalig de bovenste twee niveaus van het webshopmenu over als categorieën (verborgen onderdelen niet). Alleen als er nog geen categorie bestaat.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {object[]} tree Het webshopmenu (hoofdcategorieën met `children`, elk met `name` en eventueel `hidden`).
+   * @returns {{ created?: { main: number, sub: number }, error?: string, status?: number }} Het aantal aangemaakte categorieën, of een fout.
+   */
+  function seedFromTree(tenantId, tree) {
+    if (Number(prepare('SELECT COUNT(*) AS n FROM item_categories WHERE tenant_id = ?').get(tenantId).n)) {
+      return { error: 'Er zijn al categorieën. De startinrichting kan alleen bij een lege lijst.', status: 409 };
+    }
+    const created = { main: 0, sub: 0 };
+    const at = new Date().toISOString();
+    transaction(db, () => {
+      (tree || []).filter((root) => root && root.name && !root.hidden).forEach((root, rootIndex) => {
+        const rootId = crypto.randomUUID();
+        prepare('INSERT INTO item_categories (id, tenant_id, parent_id, name, sort, archived, created_at) VALUES (?, ?, NULL, ?, ?, 0, ?)').run(rootId, tenantId, cleanText(root.name, 120), rootIndex, at);
+        created.main += 1;
+        const seen = new Set();
+        (root.children || []).filter((child) => child && child.name && !child.hidden).forEach((child, childIndex) => {
+          const name = cleanText(child.name, 120);
+          if (!name || seen.has(name.toLowerCase())) return;
+          seen.add(name.toLowerCase());
+          prepare('INSERT INTO item_categories (id, tenant_id, parent_id, name, sort, archived, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)').run(crypto.randomUUID(), tenantId, rootId, name, childIndex, at);
+          created.sub += 1;
+        });
+      });
+    });
+    return { created };
+  }
+
+  return { list, create, update, remove, seedFromTree, find };
+}
+
+/**
+ * Registreert de routes voor artikelcategorieën (recht voorraad).
+ * @param {object} app De Express-app.
+ * @param {{ itemCategories: object, treeOf: Function, requireRight: Function, requireJson: Function, audit: Function }} ctx De opslag en hulpfuncties.
+ * @returns {void}
+ */
+function registerItemCategoryRoutes(app, ctx) {
+  const { itemCategories, treeOf, requireRight, requireJson, audit } = ctx;
+  const requireStock = requireRight('voorraad');
+  /**
+   * De actieve omgeving van het verzoek.
+   * @param {object} req Het verzoek.
+   * @returns {string} Id van de omgeving.
+   */
+  const tenantOf = (req) => req.tenantId || req.user.tenant_id;
+  /**
+   * Stuurt een fout uit de opslag terug (404, 409 of 400 met het veld).
+   * @param {object} res Het antwoord.
+   * @param {{ error?: string, status?: number, field?: string }} out De fout.
+   * @returns {void}
+   */
+  const fail = (res, out) => (out.status === 404 ? res.status(404).json({ error: 'not_found', message: 'Categorie niet gevonden.' })
+    : res.status(out.status || 400).json({ error: out.status === 409 ? 'conflict' : 'invalid', message: out.error, field: out.field }));
+
+  app.get('/api/stock/categories', requireStock, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(itemCategories.list(tenantOf(req)));
+  });
+
+  app.post('/api/stock/categories', requireJson, requireStock, (req, res) => {
+    const out = itemCategories.create(tenantOf(req), req.body);
+    if (out.error) return fail(res, out);
+    audit(req, 'artikelcategorie_aangemaakt', { name: out.category.name, parentId: out.category.parentId });
+    res.status(201).json(out.category);
+  });
+
+  app.post('/api/stock/categories/seed', requireJson, requireStock, (req, res) => {
+    const out = itemCategories.seedFromTree(tenantOf(req), treeOf(tenantOf(req)));
+    if (out.error) return fail(res, out);
+    audit(req, 'artikelcategorie_startinrichting', out.created);
+    res.status(201).json({ ...out.created, ...itemCategories.list(tenantOf(req)) });
+  });
+
+  app.patch('/api/stock/categories/:id', requireJson, requireStock, (req, res) => {
+    const out = itemCategories.update(tenantOf(req), req.params.id, req.body);
+    if (out.error) return fail(res, out);
+    audit(req, 'artikelcategorie_gewijzigd', { name: out.category.name });
+    res.json(out.category);
+  });
+
+  app.delete('/api/stock/categories/:id', requireStock, (req, res) => {
+    const out = itemCategories.remove(tenantOf(req), req.params.id);
+    if (!out) return fail(res, { status: 404 });
+    if (out.error) return fail(res, out);
+    audit(req, 'artikelcategorie_verwijderd', { name: out.name });
+    res.json({ deleted: true });
+  });
+}
+
+module.exports = { createItemCategoryStore, registerItemCategoryRoutes, sanitizeCategory };

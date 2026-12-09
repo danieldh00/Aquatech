@@ -320,6 +320,17 @@
       right: 'voorraad',
     },
     {
+      id: 'artikelen-categorieen',
+      navGroup: 'artikelen',
+      partOf: 'voorraad',
+      title: 'Categorieën',
+      description: 'Hoofd- en tweede categorieën waarin elk artikel wordt ingedeeld.',
+      href: 'artikelen/#categories',
+      icon: 'tag',
+      status: 'actief',
+      right: 'voorraad',
+    },
+    {
       id: 'artikelen-omzetten',
       navGroup: 'artikelen',
       partOf: 'voorraad',

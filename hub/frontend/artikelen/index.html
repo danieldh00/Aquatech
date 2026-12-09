@@ -54,6 +54,7 @@
         <button class="tab" data-tab="related" data-feature="gerelateerde-artikelen" role="tab">Past bij</button>
         <button class="tab" data-tab="import" role="tab">Import &amp; export</button>
         <button class="tab" data-tab="groups" role="tab">Merken &amp; soorten</button>
+        <button class="tab" data-tab="categories" role="tab">Categorieën</button>
         <button class="tab" data-tab="convert" role="tab">Bestaande omzetten</button>
         <button class="tab" data-tab="units" role="tab">Eenheden</button>
       </nav>
@@ -212,6 +213,33 @@
             <input id="rl-wp-search" type="search" placeholder="Zoek op code of naam" autocomplete="off"></label>
           <ul id="rl-wp-results" class="rl-list"></ul>
         </section>
+      </section>
+
+      <section id="tab-categories" class="tabpane" hidden>
+        <div class="card-grid">
+          <form id="ic-form" class="card card-form" novalidate>
+            <h3>Categorieën</h3>
+            <p class="muted small">Elk artikel hoort in een hoofdcategorie en een tweede categorie. Een categorie met artikelen verwijder je niet; zet hem uit.</p>
+            <div class="form-grid">
+              <label class="field">Hoofdcategorie<select name="parentId"></select><span class="hint">Kies "Nieuwe hoofdcategorie" om er een toe te voegen.</span></label>
+              <label class="field">Naam<input name="name" maxlength="120" required autocomplete="off"></label>
+              <label class="field">Volgorde<input name="sort" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="0"></label>
+            </div>
+            <div class="row actions">
+              <button class="btn primary" type="submit">Bewaren</button>
+              <button class="btn" type="button" data-cancel hidden>Annuleren</button>
+              <button class="btn" type="button" id="ic-toggle" hidden>Uitzetten</button>
+              <button class="btn danger" type="button" id="ic-remove" hidden>Verwijderen</button>
+            </div>
+            <div class="err" role="alert"></div>
+          </form>
+          <div class="card">
+            <h3>Overzicht</h3>
+            <p class="muted small" id="ic-summary"></p>
+            <div class="row actions"><button class="btn" type="button" id="ic-seed" hidden>Overnemen uit het webshopmenu</button></div>
+            <div class="tablewrap"><table class="grid" id="ic-table"></table></div>
+          </div>
+        </div>
       </section>
 
       <section id="tab-groups" class="tabpane" hidden>
@@ -883,6 +911,7 @@
   <script src="merge.js"></script>
   <script src="../shared/article-code.js"></script>
   <script src="code-groups.js"></script>
+  <script src="categories.js"></script>
   <script src="convert.js"></script>
   <script src="suppliers.js"></script>
   <script src="packagings.js"></script>
