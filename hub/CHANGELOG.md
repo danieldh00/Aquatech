@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.54.7
+
+Melding: TAK-0001. Tool `status_opvragen` met soort `bestelling` zonder nummer geeft een overzicht (`status`, standaard `nieuw`; `maxResultaten` tot 50, oudste eerst) via `mcpLookups.webOrderList`. Zelfde recht als de status op nummer (`beheer`).
+
 ## 1.54.6
 
 Artikelscherm: blok Subartikelen met opties (Optie, + Optie, Opties bijwerken); knop en dialoog Samenvoeging ongedaan maken uit de interface gehaald. Bewaking: `test/artikelgroep-weergave.test.js`.

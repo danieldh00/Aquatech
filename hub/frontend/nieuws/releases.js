@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.54.7',
+      date: '2026-12-09',
+      title: 'Openstaande webshopbestellingen opvragen via de AI-koppeling',
+      items: [
+        { text: 'Via de AI-koppeling kun je nu een overzicht van de openstaande webshopbestellingen opvragen, met nummer, klant, datum, bedrag en status. Filteren op status kan ook.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.54.6',
       date: '2026-12-09',
       title: 'Artikelgroep: opties in plaats van kenmerken, geen samenvoegknop meer',
