@@ -2665,7 +2665,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   registerDownloadRoute(app, { downloads: mcpDownloads, requireUser, audit });
   const mcpCustomers = createCustomerStore(database);
   registerMcpRoutes(app, {
-    grants: oauthGrants, userForGrant, connectorOn, familyOf: familyOfUser, originOf: oauth.originOf, resourceOf: oauth.resourceOf, version,
+    requireRight, grants: oauthGrants, userForGrant, connectorOn, familyOf: familyOfUser, originOf: oauth.originOf, resourceOf: oauth.resourceOf, version,
     tools: createMcpTools({
       can: (user, right) => Roles.can(user, right),
       /**

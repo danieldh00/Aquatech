@@ -630,6 +630,7 @@
     $('#s-purchase-proposals').purchaseProposalsEnabled.checked = view.purchaseProposals?.value?.enabled !== false;
     $('#s-ai-connector-url').textContent = new URL('../mcp', location.href).href;
     showConnectorUrl();
+    showConnectorTools();
     const shopForm = $('#s-shop');
     shopForm.storefront.checked = Boolean(view.storefront?.value);
     shopForm.shopPlanner.checked = view.shopPlanner?.value !== false;
@@ -767,6 +768,25 @@
     } catch (error) {
       errorBox.textContent = error.message;
       return false;
+    }
+  }
+
+  /**
+   * Toont alle tools van de AI-koppeling met soort en benodigde rechten.
+   * @returns {Promise<void>}
+   */
+  async function showConnectorTools() {
+    const table = $('#s-ai-tools');
+    const kindLabels = { lezen: 'Alleen lezen', concept: 'Maakt een concept', schrijft: 'Boekt of maakt gegevens' };
+    try {
+      const res = await fetch('../api/admin/ai-connector/tools', { cache: 'no-store' });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.message || '');
+      table.innerHTML = '<thead><tr><th>Tool</th><th>Wat doet hij</th><th>Soort</th><th>Recht nodig</th></tr></thead><tbody>'
+        + body.tools.map((tool) => `<tr><td><strong>${esc(tool.title)}</strong><br><code>${esc(tool.name)}</code></td><td>${esc(tool.summary)}</td><td>${esc(kindLabels[tool.kind] || tool.kind)}</td><td>${esc(tool.rights.join(', '))}</td></tr>`).join('')
+        + '</tbody>';
+    } catch {
+      table.innerHTML = '<tbody><tr><td class="muted">Het overzicht kon niet geladen worden.</td></tr></tbody>';
     }
   }
 
