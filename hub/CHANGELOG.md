@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.55.9
+
+Melding: TAK-0005 (deel 1 van 5). Migratie 114: tabel `item_categories` (twee niveaus, `parent_id` leeg = hoofdcategorie) en kolom `stock_items.category_id` (nog leeg en niet verplicht). `artikelen/item-categories.js`: opslag en routes `/api/stock/categories` (lijst met aantal artikelen en teller zonder categorie, aanmaken, wijzigen/verplaatsen/uitzetten, verwijderen alleen als leeg, eenmalige startinrichting uit de bovenste twee niveaus van het webshopmenu). Tabblad Categorieën in Artikelen (Beheer). Testdata en tests bijgewerkt.
+
 ## 1.55.8
 
 Nieuwe kolom `stock_items.transport_cost` (migratie 113, NUMERIC(14,4), leeg = 0). Veld `transportCost` in de artikel-API (opslaan, wissen, validatie), het artikelformulier, de Excel-import en -export; een nieuw subartikel neemt de waarde van de artikelgroep over. Het bedrag wordt alleen vastgelegd en heeft nog geen invloed op marge, prijsfactor of voorraadwaarde. Melding: TAK-0007.

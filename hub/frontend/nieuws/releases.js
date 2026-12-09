@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.55.9',
+      date: '2026-12-09',
+      title: 'Artikelcategorieën beheren',
+      items: [
+        { text: 'Nieuw onderdeel Artikelen > Categorieën: een eigen indeling in hoofdcategorieën en tweede categorieën. Je kunt ze toevoegen, hernoemen, verplaatsen en uitzetten, en de eerste indeling overnemen uit het webshopmenu. Artikelen worden in een volgende stap ingedeeld.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.55.8',
       date: '2026-12-09',
       title: 'Transportkosten bij de inkoop vastleggen',
