@@ -207,7 +207,7 @@
       <div class="op-recent-row" data-shipment="${esc(entry.shipmentId)}" data-order="${esc(entry.orderId)}">
         <span class="what"><b>${esc(entry.number)}</b><span class="sub" style="display:block;font-size:12px;color:var(--muted)">${esc(when(entry.at))} · ${esc(entry.pieces)} stuks · ${entry.complete ? 'alles verzonden' : 'deels, rest op backorder'}</span></span>
         <button type="button" class="btn" data-doc="packing-slip">Pakbon</button>
-        ${entry.label && entry.label.required ? '<button type="button" class="btn" data-doc="label">Label</button>' : ''}
+        ${entry.label && entry.label.required && entry.label.available ? '<button type="button" class="btn" data-doc="label">Label</button>' : ''}
       </div>`).join('');
   }
 
@@ -555,7 +555,7 @@
     done.dataset.shipment = result.shipment.id;
     const labelBlock = !result.label.required ? ''
       : result.label.available ? '<button type="button" class="btn big" data-doc="label">Verzendlabel maken</button>'
-        : '<p class="note">De DPD-koppeling is nog niet ingesteld: er kan nog geen verzendlabel worden gemaakt.</p>';
+        : '<p class="note">Geen verzendlabel: DPD staat niet aan. De bestelling is wel gewoon afgemeld.</p>';
     done.innerHTML = `
       <h1>✓ ${esc(result.number)} gepickt</h1>
       <p>${esc(pieces)} stuks verzonden${result.complete ? ': de bestelling is volledig verzonden.' : '. De rest staat op backorder.'}</p>
