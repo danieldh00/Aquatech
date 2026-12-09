@@ -108,6 +108,39 @@
   }
 
   /**
+   * Vult de twee keuzelijsten (hoofdcategorie en tweede categorie) van het artikelformulier. Uitgezette categorieën staan er alleen in als het artikel er al in zit.
+   * Een subartikel erft de categorie van zijn artikelgroep: dan blijven de lijsten verborgen.
+   * @param {HTMLFormElement} formElement Het artikelformulier (velden mainCategory en categoryId).
+   * @param {string|null} categoryId De tweede categorie van het artikel, of leeg.
+   * @param {boolean} inherits true bij een subartikel.
+   * @returns {Promise<void>}
+   */
+  async function fillForm(formElement, categoryId, inherits) {
+    const hidden = Boolean(inherits);
+    $('#d-category-main').hidden = hidden;
+    $('#d-category-sub').hidden = hidden;
+    if (hidden) return;
+    const result = await context.api('stock/categories');
+    const all = result.categories;
+    const current = all.find((category) => category.id === categoryId) || null;
+    const roots = all.filter((category) => !category.parentId && (!category.archived || (current && current.parentId === category.id)));
+    const mainSelect = formElement.mainCategory;
+    const subSelect = formElement.categoryId;
+    const esc = context.esc;
+    mainSelect.innerHTML = `<option value="">Kies een hoofdcategorie</option>${roots.map((root) => `<option value="${esc(root.id)}">${esc(root.name)}</option>`).join('')}`;
+    /** Vult de tweede categorieën bij de gekozen hoofdcategorie. */
+    const fillSub = () => {
+      const children = all.filter((category) => category.parentId === mainSelect.value && (category.selectable || category.id === categoryId));
+      subSelect.innerHTML = `<option value="">${mainSelect.value ? 'Kies een tweede categorie' : 'Kies eerst een hoofdcategorie'}</option>${children.map((child) => `<option value="${esc(child.id)}">${esc(child.name)}</option>`).join('')}`;
+    };
+    mainSelect.value = current ? current.parentId : '';
+    fillSub();
+    subSelect.value = current ? current.id : '';
+    /** Wisselt de hoofdcategorie: de tweede categorie moet opnieuw gekozen worden. */
+    mainSelect.onchange = () => { fillSub(); };
+  }
+
+  /**
    * Koppelt de formulieren en knoppen van het tabblad.
    * @param {{ api: Function, toast: Function, esc: Function }} options De hulpfuncties van de pagina.
    * @returns {void}
@@ -145,5 +178,5 @@
     };
   }
 
-  window.ArtikelenCategories = { setup, load };
+  window.ArtikelenCategories = { setup, load, fillForm };
 }());

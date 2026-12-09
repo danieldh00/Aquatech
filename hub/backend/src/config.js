@@ -61,6 +61,7 @@ const VARIABLES = [
   { name: 'APP_UID', kind: 'int', min: 1, fallback: 1000, doc: 'Gebruikers-id waarnaar het proces zakt.' },
   { name: 'APP_GID', kind: 'int', min: 1, fallback: 1000, doc: 'Groeps-id waarnaar het proces zakt.' },
   { name: 'ADMIN_TOTP_REQUIRED', kind: 'flag', fallback: 1, doc: '0 maakt tweestapsverificatie voor beheerders niet verplicht (noodrem).' },
+  { name: 'ITEM_CATEGORY_REQUIRED', kind: 'flag', fallback: 1, doc: '0 maakt een categorie bij een artikel niet verplicht (noodrem en tests).' },
   { name: 'SHOP_EMAIL_VERIFICATION', kind: 'flag', fallback: 1, doc: '0 zet verplicht bevestigen van het e-mailadres uit (noodrem).' },
   { name: 'CAPTCHA_DISABLED', kind: 'flag', fallback: 0, doc: '1 zet de captcha uit (noodrem bij een foute sleutel).' },
   { name: 'SHOP_ALLOW_INSECURE', kind: 'flag', fallback: 0, doc: '1 staat http en lokale adressen toe voor de webshopbron (alleen tests).' },

@@ -695,6 +695,8 @@
           <label data-new-only title="BSP in duimen, bijvoorbeeld 3/4&quot; of 1 1/4&quot;. Bij een metrische maat het getal zelf.">Draadmaat<input name="thread" maxlength="12" autocomplete="off" placeholder="Bijv. 3/4&quot;"></label>
           <span class="hint cp-result span-2" id="n-code-hint" data-new-only aria-live="polite"></span>
           <label class="span-2">Omschrijving<input name="name" maxlength="200" required></label>
+          <label id="d-category-main" title="De indeling van het voorraadbeheer. Elk artikel hoort in een hoofdcategorie en een tweede categorie. Een subartikel erft de categorie van zijn artikelgroep.">Hoofdcategorie<select name="mainCategory"></select></label>
+          <label id="d-category-sub">Tweede categorie<select name="categoryId"></select></label>
           <label title="Het artikelnummer van de fabrikant (8 of 13 cijfers, staat onder de streepjescode op de verpakking). Leeg = het etiket krijgt de artikelcode als streepjescode.">EAN<input name="ean" maxlength="20" inputmode="numeric" autocomplete="off" placeholder="8 of 13 cijfers"></label>
           <label title="Het merk staat in de gestructureerde gegevens van de productpagina (voor zoekmachines). Een subartikel neemt het merk van de artikelgroep over zolang hij er zelf geen heeft.">Merk<input name="brand" maxlength="60" autocomplete="off"></label>
               <label class="span-2">Notities<textarea name="notes" rows="2" maxlength="1000"></textarea></label>

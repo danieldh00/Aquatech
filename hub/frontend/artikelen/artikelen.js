@@ -716,6 +716,7 @@
     $('#d-category-label').hidden = Boolean(item.groupId);
     delete formElement.shopCategory.dataset.loaded;
     window.ArtikelenNew.fillCategories(formElement.shopCategory, item.shopCategory).catch(() => {});
+    window.ArtikelenCategories.fillForm(formElement, item.categoryId || null, Boolean(item.groupId)).catch((error) => toast(error.message, true));
     formElement.packSize.value = item.packSize > 1 ? item.packSize : '';
     formElement.unitContent.value = item.unitContent == null ? '' : item.unitContent;
     formElement.ean.value = item.ean || '';
@@ -735,6 +736,7 @@
    */
   function itemFields(formElement, groupId) {
     return {
+      categoryId: groupId ? undefined : formElement.categoryId.value || null,
       code: formElement.code.value, name: formElement.name.value, unit: formElement.unit.value, location: formElement.location.value, notes: formElement.notes.value,
       minQty: num(formElement.minQty.value), reorderQty: num(formElement.reorderQty.value), costPrice: num(formElement.costPrice.value), transportCost: num(formElement.transportCost.value),
       salePrice: num(formElement.salePrice.value), vatRate: Number(formElement.vatRate.value), weightGrams: num(formElement.weightGrams.value), businessPrice: num(formElement.businessPrice.value), revenueGroup: formElement.revenueGroup.value, shopSync: !formElement.concept.checked, shopCategory: groupId || !formElement.shopCategory.dataset.loaded ? undefined : formElement.shopCategory.value,

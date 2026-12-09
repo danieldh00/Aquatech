@@ -104,7 +104,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
    */
   const dirty = (tenantId) => { if (dirtyHook) dirtyHook(tenantId); };
   const SALE_COLS = 'stock_managed, sale_price, business_price, vat_rate, revenue_group, weight_grams, shop_sync, shop_product_id, shop_dirty, shop_synced_at, shop_error, order_pack_size, order_min_qty, price_tiers, unit_content, ean, price_mode, price_factor, transport_cost';
-  const GROUP_COLS = 'group_id, is_group, attributes, sub_values, image_id, main_group_id, sub_group_id, shop_categories';
+  const GROUP_COLS = 'group_id, is_group, attributes, sub_values, image_id, main_group_id, sub_group_id, shop_categories, category_id';
   const ITEM_COLS = `id, code, name, unit, location, min_qty, reorder_qty, on_hand, cost_price, notes, archived, created_at, updated_at, ${SALE_COLS}, ${GROUP_COLS}`;
   const MOVE_COLS = 'm.id, m.item_id, m.kind, m.qty, m.balance, m.work_order_id, m.work_order_number, m.source, m.note, m.user_name, m.created_at';
 
@@ -134,7 +134,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
       unitContent: itemRow.unit_content == null ? null : Number(itemRow.unit_content), ean: itemRow.ean || null,
       stockManaged: itemRow.stock_managed === undefined ? true : Boolean(Number(itemRow.stock_managed)),
       shopSync: itemRow.shop_sync === undefined ? true : Boolean(Number(itemRow.shop_sync)),
-      shopCategory: parseJson(itemRow.shop_categories, [])[0] || '',
+      shopCategory: parseJson(itemRow.shop_categories, [])[0] || '', categoryId: itemRow.category_id || null,
       shop: { productId: itemRow.shop_product_id || null, pending: Boolean(Number(itemRow.shop_dirty)), syncedAt: itemRow.shop_synced_at || null, error: itemRow.shop_error || '' },
       groupId: itemRow.group_id || null, mainGroupId: itemRow.main_group_id || null, subGroupId: itemRow.sub_group_id || null, imageId: itemRow.image_id || null, isGroup: Boolean(Number(itemRow.is_group)),
       attributes: Number(itemRow.is_group) ? parseJson(itemRow.attributes, []) : [],
@@ -259,7 +259,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
     if (family) { where += ' AND i.group_id = ?'; args.push(family); }
     const sql = `SELECT i.id, i.code, i.name, i.unit, i.location, i.min_qty, i.reorder_qty, i.on_hand, i.cost_price, i.notes, i.archived, i.created_at, i.updated_at,
         i.sale_price, i.business_price, i.vat_rate, i.revenue_group, i.weight_grams, i.shop_sync, i.shop_product_id, i.shop_dirty, i.shop_synced_at, i.shop_error,
-        i.order_pack_size, i.order_min_qty, i.price_tiers, i.unit_content, i.ean, i.price_mode, i.price_factor, i.transport_cost, i.group_id, i.is_group, i.attributes, i.sub_values, i.image_id, i.main_group_id, i.sub_group_id,
+        i.order_pack_size, i.order_min_qty, i.price_tiers, i.unit_content, i.ean, i.price_mode, i.price_factor, i.transport_cost, i.group_id, i.is_group, i.attributes, i.sub_values, i.image_id, i.main_group_id, i.sub_group_id, i.category_id,
         COALESCE(r.qty, 0) AS reserved, COALESCE(r.orders, 0) AS orders, COALESCE(f.orders, 0) AS family_orders
       FROM stock_items i
       LEFT JOIN (SELECT item_id, SUM(qty) AS qty, COUNT(*) AS orders FROM stock_reservations WHERE tenant_id = ?${reservedFilter} GROUP BY item_id) r ON r.item_id = i.id
@@ -518,6 +518,21 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
   }
 
   /**
+   * Controleert of een categorie gekozen mag worden: een tweede categorie (heeft een hoofdcategorie) die van deze omgeving is en niet is uitgezet, onder een hoofdcategorie die niet is uitgezet.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} categoryId Id van de tweede categorie.
+   * @returns {{ error: string, field: string, status: number }|null} De fout, of null als het goed is.
+   */
+  function categoryProblem(tenantId, categoryId) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(categoryId))) return { error: 'Kies een hoofdcategorie en een tweede categorie uit de lijst.', field: 'categoryId', status: 400 };
+    const row = prepare(`SELECT c.archived AS archived, p.archived AS parent_archived FROM item_categories c
+      JOIN item_categories p ON p.tenant_id = c.tenant_id AND p.id = c.parent_id WHERE c.tenant_id = ? AND c.id = ?`).get(tenantId, categoryId);
+    if (!row) return { error: 'Kies een hoofdcategorie en een tweede categorie uit de lijst.', field: 'categoryId', status: 400 };
+    if (Number(row.archived) || Number(row.parent_archived)) return { error: 'Deze categorie is uitgezet. Kies een andere.', field: 'categoryId', status: 400 };
+    return null;
+  }
+
+  /**
    * Nieuw voorraadartikel (met eventueel een beginvoorraad in raw.onHand).
    * @param {string} tenantId Id van de omgeving.
    * @param {object} user Wie het aanmaakt.
@@ -537,6 +552,8 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
       if (eanProblem) return eanProblem;
       const groups = groupsOf(tenantId, raw && raw.subGroupId);
       if (groups.error) return groups;
+      const newCategoryProblem = fields.categoryId ? categoryProblem(tenantId, fields.categoryId) : null;
+      if (newCategoryProblem) return newCategoryProblem;
       const fitProblem = codeFitsGroups(fields.code, groups);
       if (fitProblem) return fitProblem;
       rememberUnit(tenantId, fields.unit);
@@ -551,6 +568,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
         .run(id, tenantId, fields.code, fields.name, fields.unit, fields.location, fields.minQty, fields.reorderQty, fields.costPrice, fields.notes, timestamp, timestamp, fields.salePrice, fields.businessPrice ?? null, fields.vatRate, fields.revenueGroup, fields.shopSync ? 1 : 0, fields.weightGrams ?? null, fields.packSize ?? 1, fields.orderMinQty ?? 1, JSON.stringify(fields.priceTiers || []), fields.unitContent ?? null, fields.ean || null, fields.priceMode || 'vast', fields.priceFactor ?? null, fields.transportCost ?? null);
       if (groups.subGroupId) prepare('UPDATE stock_items SET main_group_id = ?, sub_group_id = ? WHERE tenant_id = ? AND id = ?').run(groups.mainGroupId, groups.subGroupId, tenantId, id);
       if (fields.shopCategory) prepare('UPDATE stock_items SET shop_categories = ? WHERE tenant_id = ? AND id = ?').run(JSON.stringify([fields.shopCategory]), tenantId, id);
+      if (fields.categoryId) prepare('UPDATE stock_items SET category_id = ? WHERE tenant_id = ? AND id = ?').run(fields.categoryId, tenantId, id);
       if (fields.description || fields.specifications.length || fields.seoTitle || fields.seoDescription || fields.brand || fields.deliveryRules.length || fields.leadDays) saveDetails(tenantId, id, fields);
       costs.noteFormPrice(tenantId, id, null, fields.costPrice, user);
       const start = Number(raw && raw.onHand);
@@ -597,6 +615,13 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
         if (groups.error) return groups;
         const fitProblem = codeFitsGroups(fields.code || existing.code, groups);
         if (fitProblem) return fitProblem;
+      }
+      // Een subartikel erft de categorie van zijn artikelgroep; een andere categorie kies je bij de artikelgroep.
+      const categoryChanged = fields.categoryId !== undefined && (fields.categoryId || null) !== (existing.category_id || null);
+      if (categoryChanged) {
+        if (existing.group_id) return { error: 'Een subartikel erft de categorie van de artikelgroep. Wijzig de categorie bij de artikelgroep.', field: 'categoryId', status: 409 };
+        const newCategoryProblem = fields.categoryId ? categoryProblem(tenantId, fields.categoryId) : null;
+        if (newCategoryProblem) return newCategoryProblem;
       }
       const merged = {
         code: existing.code, name: existing.name, unit: existing.unit, location: existing.location, minQty: existing.min_qty, reorderQty: existing.reorder_qty, costPrice: existing.cost_price, notes: existing.notes,
@@ -655,6 +680,11 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
           toShop && merged.shopSync ? 1 : 0, tenantId, existing.id);
       if (groups && groups.subGroupId) prepare('UPDATE stock_items SET main_group_id = ?, sub_group_id = ? WHERE tenant_id = ? AND id = ?').run(groups.mainGroupId, groups.subGroupId, tenantId, existing.id);
       if (fields.shopCategory !== undefined) prepare('UPDATE stock_items SET shop_categories = ? WHERE tenant_id = ? AND id = ?').run(fields.shopCategory ? JSON.stringify([fields.shopCategory]) : null, tenantId, existing.id);
+      if (categoryChanged) {
+        prepare('UPDATE stock_items SET category_id = ? WHERE tenant_id = ? AND id = ?').run(fields.categoryId || null, tenantId, existing.id);
+        // Subartikelen erven: ze krijgen dezelfde categorie als de artikelgroep.
+        if (isGroup) prepare('UPDATE stock_items SET category_id = ?, updated_at = ? WHERE tenant_id = ? AND group_id = ?').run(fields.categoryId || null, currentTimestamp(), tenantId, existing.id);
+      }
       if (['description', 'specifications', 'seoTitle', 'seoDescription', 'brand', 'deliveryRules', 'leadDays'].some((key) => fields[key] !== undefined)) saveDetails(tenantId, existing.id, fields);
       // Een andere inkoopprijs komt als nieuwe regel in de historie (de oude blijft staan).
       costs.noteFormPrice(tenantId, existing.id, existing.cost_price, merged.costPrice, user);
@@ -812,8 +842,8 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
       const byKey = new Map(subItems.map((subItem) => [valuesKey(parseJson(subItem.sub_values, {})), subItem]));
       const taken = new Set(prepare('SELECT code FROM stock_items WHERE tenant_id = ?').all(tenantId).map((row) => row.code));
       const insert = prepare(`INSERT INTO stock_items (id, tenant_id, code, name, unit, location, min_qty, on_hand, cost_price, notes, archived, created_at, updated_at,
-          sale_price, business_price, vat_rate, revenue_group, shop_sync, group_id, sub_values, weight_grams, transport_cost)
-        VALUES (?, ?, ?, ?, ?, '', 0, 0, ?, '', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+          sale_price, business_price, vat_rate, revenue_group, shop_sync, group_id, sub_values, weight_grams, transport_cost, category_id)
+        VALUES (?, ?, ?, ?, ?, '', 0, 0, ?, '', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
       const created = [];
       let restored = 0;
       let removed = 0;
@@ -842,7 +872,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
         for (let suffix = 2; taken.has(code); suffix++) code = `${base}-${suffix}`;
         taken.add(code);
         insert.run(crypto.randomUUID(), tenantId, code, subItemName(existing.name, values), existing.unit, existing.cost_price, timestamp, timestamp,
-          existing.sale_price, existing.business_price ?? null, existing.vat_rate, existing.revenue_group, existing.shop_sync, existing.id, JSON.stringify(values), existing.weight_grams ?? null, existing.transport_cost ?? null);
+          existing.sale_price, existing.business_price ?? null, existing.vat_rate, existing.revenue_group, existing.shop_sync, existing.id, JSON.stringify(values), existing.weight_grams ?? null, existing.transport_cost ?? null, existing.category_id || null);
         created.push(code);
       }
       // Een gekoppeld artikelgroep: de nieuwe subartikelen komen bij de volgende ronde in de webshop.
@@ -912,7 +942,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
       valueOf.set(id, value);
     }
     return transaction(db, () => {
-      const rows = prepare(`SELECT id, code, unit, location, cost_price, sale_price, business_price, vat_rate, revenue_group, shop_sync, shop_product_id, shop_price_seen, shop_stock_seen, shop_dirty, shop_error, image_id, archived, group_id, is_group
+      const rows = prepare(`SELECT id, code, unit, location, cost_price, sale_price, business_price, vat_rate, revenue_group, shop_sync, shop_product_id, shop_price_seen, shop_stock_seen, shop_dirty, shop_error, image_id, archived, group_id, is_group, category_id
           FROM stock_items WHERE tenant_id = ? AND id IN (${placeholders(ids.length)})`).all(tenantId, ...ids);
       if (rows.length !== ids.length) return { error: 'not_found', status: 404 };
       for (const row of rows) {
@@ -939,6 +969,9 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
         VALUES (?, ?, ?, ?, ?, '', 0, 0, ?, '', 0, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`)
         .run(groupId, tenantId, code, name, first.unit, first.cost_price, timestamp, timestamp, first.sale_price, first.business_price ?? null, first.vat_rate, first.revenue_group,
           rows.some((row) => Number(row.shop_sync) || row.shop_product_id) ? 1 : 0, JSON.stringify(checked.value), (rows.find((row) => row.image_id) || {}).image_id || null);
+      // De artikelgroep krijgt de categorie van het eerste artikel (op code) dat er een heeft; alle subartikelen erven die.
+      const categoryId = ([...rows].sort((left, right) => (left.code < right.code ? -1 : left.code > right.code ? 1 : 0)).find((row) => row.category_id) || {}).category_id || null;
+      if (categoryId) prepare('UPDATE stock_items SET category_id = ? WHERE tenant_id = ? AND (id = ? OR id IN (' + placeholders(ids.length) + '))').run(categoryId, tenantId, groupId, ...ids);
       let unlinked = 0;
       for (const row of rows) {
         // Een apart webshopproduct past niet bij een variatie: de koppeling vervalt, de artikelgroep wordt later als geheel aan de webshop gekoppeld.

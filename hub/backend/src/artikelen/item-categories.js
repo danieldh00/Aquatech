@@ -43,6 +43,13 @@ function sanitizeCategory(input, { partial = false } = {}) {
 }
 
 /**
+ * Is dit een fout van de unieke index (twee gelijktijdige verzoeken met dezelfde naam)?
+ * @param {*} error De fout.
+ * @returns {boolean} true bij een dubbele waarde (23505).
+ */
+const isDuplicate = (error) => Boolean(error && (error.code === '23505' || (error.cause && error.cause.code === '23505')));
+
+/**
  * Maakt de opslag voor artikelcategorieën.
  * @param {object} db De database.
  * @returns {object} list, create, update, remove, seedFromTree, categoryOf.
@@ -145,8 +152,13 @@ function createItemCategoryStore(db) {
     const name = /** @type {string} */ (clean.value && clean.value.name);
     if (nameTaken(tenantId, parentId, name)) return { error: `De naam ${name} bestaat hier al.`, field: 'name', status: 409 };
     const id = crypto.randomUUID();
-    prepare('INSERT INTO item_categories (id, tenant_id, parent_id, name, sort, archived, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)')
-      .run(id, tenantId, parentId, name, (clean.value && clean.value.sort) || 0, new Date().toISOString());
+    try {
+      prepare('INSERT INTO item_categories (id, tenant_id, parent_id, name, sort, archived, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)')
+        .run(id, tenantId, parentId, name, (clean.value && clean.value.sort) || 0, new Date().toISOString());
+    } catch (error) {
+      if (isDuplicate(error)) return { error: `De naam ${name} bestaat hier al.`, field: 'name', status: 409 };
+      throw error;
+    }
     return { category: categoryOf(find(tenantId, id), 0, 0, false) };
   }
 
@@ -172,8 +184,13 @@ function createItemCategoryStore(db) {
     }
     const name = value.name ?? row.name;
     if (nameTaken(tenantId, parentId, name, row.id)) return { error: `De naam ${name} bestaat hier al.`, field: 'name', status: 409 };
-    prepare('UPDATE item_categories SET parent_id = ?, name = ?, sort = ?, archived = ? WHERE tenant_id = ? AND id = ?')
-      .run(parentId, name, value.sort ?? Number(row.sort), value.archived === undefined ? Number(row.archived) : (value.archived ? 1 : 0), tenantId, row.id);
+    try {
+      prepare('UPDATE item_categories SET parent_id = ?, name = ?, sort = ?, archived = ? WHERE tenant_id = ? AND id = ?')
+        .run(parentId, name, value.sort ?? Number(row.sort), value.archived === undefined ? Number(row.archived) : (value.archived ? 1 : 0), tenantId, row.id);
+    } catch (error) {
+      if (isDuplicate(error)) return { error: `De naam ${name} bestaat hier al.`, field: 'name', status: 409 };
+      throw error;
+    }
     return { category: list(tenantId).categories.find((category) => category.id === row.id) };
   }
 
@@ -200,15 +217,17 @@ function createItemCategoryStore(db) {
    * @returns {{ created?: { main: number, sub: number }, error?: string, status?: number }} Het aantal aangemaakte categorieën, of een fout.
    */
   function seedFromTree(tenantId, tree) {
-    if (Number(prepare('SELECT COUNT(*) AS n FROM item_categories WHERE tenant_id = ?').get(tenantId).n)) {
-      return { error: 'Er zijn al categorieën. De startinrichting kan alleen bij een lege lijst.', status: 409 };
-    }
     const created = { main: 0, sub: 0 };
     const at = new Date().toISOString();
-    transaction(db, () => {
+    const taken = transaction(db, () => {
+      if (Number(prepare('SELECT COUNT(*) AS n FROM item_categories WHERE tenant_id = ?').get(tenantId).n)) return true;
+      const seenRoots = new Set();
       (tree || []).filter((root) => root && root.name && !root.hidden).forEach((root, rootIndex) => {
+        const rootName = cleanText(root.name, 120);
+        if (!rootName || seenRoots.has(rootName.toLowerCase())) return;
+        seenRoots.add(rootName.toLowerCase());
         const rootId = crypto.randomUUID();
-        prepare('INSERT INTO item_categories (id, tenant_id, parent_id, name, sort, archived, created_at) VALUES (?, ?, NULL, ?, ?, 0, ?)').run(rootId, tenantId, cleanText(root.name, 120), rootIndex, at);
+        prepare('INSERT INTO item_categories (id, tenant_id, parent_id, name, sort, archived, created_at) VALUES (?, ?, NULL, ?, ?, 0, ?)').run(rootId, tenantId, rootName, rootIndex, at);
         created.main += 1;
         const seen = new Set();
         (root.children || []).filter((child) => child && child.name && !child.hidden).forEach((child, childIndex) => {
@@ -219,7 +238,9 @@ function createItemCategoryStore(db) {
           created.sub += 1;
         });
       });
+      return false;
     });
+    if (taken) return { error: 'Er zijn al categorieën. De startinrichting kan alleen bij een lege lijst.', status: 409 };
     return { created };
   }
 
