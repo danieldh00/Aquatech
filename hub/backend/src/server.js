@@ -61,6 +61,8 @@ const { createOrderpick, registerOrderpickRoutes } = require('./webshop/orderpic
 const { createGoodsReceipt, registerGoodsReceiptRoutes } = require('./artikelen/goods-receipt');
 const { createStockCounts, registerStockCountRoutes } = require('./artikelen/stock-counts');
 const { createShippingLabels } = require('./webshop/shipping-labels');
+const { createDpd } = require('./webshop/dpd');
+const { registerDpdRoutes } = require('./webshop/dpd-routes');
 const { createOrderSlips } = require('./webshop/order-slips');
 const { createQuoteOrders, registerQuoteOrderRoutes } = require('./verkoop/quote-orders');
 const { createWebOrderInvoices } = require('./verkoop/web-order-invoices');
@@ -396,10 +398,10 @@ function staticHeaders(version) {
 
 /**
  * Bouwt de Express-app met alle routes en opslag.
- * @param {object} options accessCode, anthropicApiKey en aiDailyLimit (alleen startwaarden, net als env; de actuele waarden komen uit de instellingen), secret, analyzer, db, env, createAnalyzer, vault, setupCode, backupDir, graphFetch (Microsoft Graph, ook de automatische inrichting), graphSetup, mailerFor, shopFetch, vismaFetch, mollieFetch, addressFetch, viesFetch, captchaFetch (reCAPTCHA), googleFetch (Google Drive), shippingLabelProviders (koppelingen voor verzendlabels per vervoerder) en wanIp (tests vervangen hiermee de buitenwereld).
+ * @param {object} options accessCode, anthropicApiKey en aiDailyLimit (alleen startwaarden, net als env; de actuele waarden komen uit de instellingen), secret, analyzer, db, env, createAnalyzer, vault, setupCode, backupDir, graphFetch (Microsoft Graph, ook de automatische inrichting), graphSetup, mailerFor, shopFetch, vismaFetch, mollieFetch, addressFetch, viesFetch, captchaFetch (reCAPTCHA), googleFetch (Google Drive), shippingLabelProviders (koppelingen voor verzendlabels per vervoerder, overschrijft de eigen DPD-koppeling), dpdFetch (DPD) en wanIp (tests vervangen hiermee de buitenwereld).
  * @returns {object} De app; app.locals bevat settings, onderhoud en synchronisatie.
  */
-function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit, analyzer, db, env = {}, createAnalyzer = createPlanAnalyzer, createOrderReader = createDefaultOrderReader, createItemTextWriter = createDefaultItemTextWriter, createSpecResearcher = createDefaultSpecResearcher, vault = createVault(), setupCode, backupDir = null, graphFetch, graphSetup = createGraphSetup(graphFetch ? { fetchImpl: graphFetch } : {}), mailerFor = (settings) => createMailer(settings, graphFetch ? { fetchImpl: graphFetch } : {}), shopFetch, vismaFetch, mollieFetch, addressFetch, imageFetch, viesFetch, captchaFetch, googleFetch, shippingLabelProviders = {}, wanIp = createWanIp(), loginDelayMs = 1000, backupInChild = false }) {
+function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit, analyzer, db, env = {}, createAnalyzer = createPlanAnalyzer, createOrderReader = createDefaultOrderReader, createItemTextWriter = createDefaultItemTextWriter, createSpecResearcher = createDefaultSpecResearcher, vault = createVault(), setupCode, backupDir = null, graphFetch, graphSetup = createGraphSetup(graphFetch ? { fetchImpl: graphFetch } : {}), mailerFor = (settings) => createMailer(settings, graphFetch ? { fetchImpl: graphFetch } : {}), shopFetch, vismaFetch, mollieFetch, addressFetch, imageFetch, viesFetch, captchaFetch, googleFetch, shippingLabelProviders = {}, dpdFetch, wanIp = createWanIp(), loginDelayMs = 1000, backupInChild = false }) {
   const version = readVersion();
   const database = db || openDb();
   const store = createStore(database);
@@ -1989,6 +1991,9 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
 
   // ----- Back-ups naar Google Drive (platform/drive-backup-routes.js; vóór /:name) -----
   registerDriveBackupRoutes(app, { driveBackup, settings, audit, requireJson, mainTenantId: tenant.id, confirmIdentity: createIdentityConfirm({ store, loginGuard, twoFactor, audit, auditAction: 'backup_beheer_wachtwoord_fout' }) });
+  // ----- DPD (webshop/dpd.js): verzendlabels in de orderpick-app; instellingen in Beheer > Koppelingen -----
+  const dpd = createDpd({ settingsFor, ...(dpdFetch ? { fetchImpl: dpdFetch } : {}) });
+  registerDpdRoutes(app, { dpd, settings, audit, requireJson, mainTenantId: tenant.id });
   // Hersteltest van de Google Drive-back-up: draait in de app zelf (platform/drive-restore-test.js), los van de lokale test.
   const driveRestoreTest = createDriveRestoreTest({ settings, driveBackup, backupDir, vault, database });
   registerDriveRestoreTestRoutes(app, { driveRestoreTest, audit, mainTenantId: tenant.id, canUpdate });
@@ -3158,7 +3163,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   registerDocumentLayoutRoutes(app, { settingsOf: (req) => settingsFor(req.tenantId), colorsOf: documentColorsOf, invoicePdf, packingSlipsPdf, audit, requireJson });
   // Orderpick-app voor het magazijn (webshop/orderpick.js, recht orderpick); verzendlabels via een koppeling per vervoerder (DPD volgt).
   registerOrderpickRoutes(app, {
-    orderpick: createOrderpick(database, { orders: webOrders, slips: packingSlips, labels: createShippingLabels({ providers: shippingLabelProviders }) }),
+    orderpick: createOrderpick(database, { orders: webOrders, slips: packingSlips, labels: createShippingLabels({ providers: { dpd, ...shippingLabelProviders } }) }),
     requireRight, requireJson, audit,
     limiter: createRateLimiter({ windowMs: 60 * 1000, max: 60, keyFn: (req) => req.user?.id || clientKey(req) }),
   });

@@ -1336,6 +1336,33 @@
         </form>
       </section>
 
+      <section id="tab-dpd" class="tabpane" hidden>
+        <form id="dpd-form" class="card-form settings" novalidate>
+          <h3>Koppeling met DPD</h3>
+          <p class="muted small">Met deze koppeling maakt de orderpick-app het verzendlabel voor DPD-zendingen. De picker tikt op de knop voor het label, krijgt het label om af te drukken en de volgcode komt bij de bestelling en in de verzendmail. De inloggegevens en het depotnummer vind je in de DPD-plug-in van de oude webshop, of vraag ze aan bij DPD. Alleen voor de hoofdtenant.</p>
+          <p class="state" id="dpd-state"></p>
+          <div class="form-grid">
+            <label class="field chk full"><input type="checkbox" name="enabled"> <span>Verzendlabels via DPD aanzetten</span></label>
+            <label class="field chk full"><input type="checkbox" name="test"> <span>Testmodus: labels uit de testomgeving van DPD zijn niet geldig voor echte pakketten</span></label>
+            <label class="field">Delis ID<input name="delisId" maxlength="10" autocomplete="off" spellcheck="false"></label>
+            <label class="field">Wachtwoord<input name="password" type="password" maxlength="200" autocomplete="new-password" placeholder="leeg = ongewijzigd"><span class="hint" id="dpd-password-state"></span></label>
+            <label class="field">Depotnummer (4 cijfers)<input name="depot" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="0522"></label>
+            <h4 class="full">Afzender op het label</h4>
+            <label class="field span-2">Naam<input name="senderName" maxlength="35"></label>
+            <label class="field span-2">Straat en huisnummer<input name="senderStreet" maxlength="60" placeholder="Industrieweg 12"></label>
+            <label class="field">Postcode<input name="senderPostcode" maxlength="9" autocomplete="off"></label>
+            <label class="field">Plaats<input name="senderCity" maxlength="35"></label>
+            <label class="field">Telefoon<input name="senderPhone" maxlength="30"></label>
+            <label class="field">E-mailadres<input name="senderEmail" type="email" maxlength="50"></label>
+          </div>
+          <div class="form-actions">
+            <button class="btn primary" type="submit">Opslaan</button>
+            <button class="btn" type="button" id="dpd-test">Verbinding testen</button>
+          </div>
+          <div class="err" role="alert"></div>
+        </form>
+      </section>
+
       <section id="tab-aikosten" class="tabpane" hidden>
         <div class="filters">
           <select id="ai-range" aria-label="Periode">
@@ -1421,6 +1448,7 @@
   <script src="backup-restore.js"></script>
   <script src="../facturen/invoice-core.js"></script>
   <script src="visma.js"></script>
+  <script src="dpd.js"></script>
   <script src="mail.js"></script>
   <script src="verzending.js"></script>
   <script src="herinneringen.js"></script>

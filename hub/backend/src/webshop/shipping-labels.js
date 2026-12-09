@@ -45,7 +45,8 @@ function createShippingLabels({ providers = {} } = {}) {
       if (!made || !Buffer.isBuffer(made.pdf) || !made.pdf.length) return { code: 'label_failed', error: 'De vervoerder gaf geen label terug.', status: 502 };
       return { pdf: made.pdf, trackingCode: made.trackingCode || '' };
     } catch (error) {
-      return { code: 'label_failed', error: 'Het label maken is niet gelukt. Probeer het zo opnieuw.', status: 502, cause: error };
+      // Een fout van de koppeling met een leesbare melding (`readable`, bijv. een geweigerd adres) gaat zo naar de picker.
+      return { code: 'label_failed', error: error && error.readable ? error.message : 'Het label maken is niet gelukt. Probeer het zo opnieuw.', status: 502, cause: error };
     }
   }
 
