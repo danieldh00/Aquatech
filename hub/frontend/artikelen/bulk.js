@@ -116,6 +116,24 @@
   }
 
   /**
+   * Zet vinkjes, rijmarkering en het halfvolle vinkje van artikelgroepen gelijk aan de selectie, zonder de tabel opnieuw te tekenen (de focus blijft staan).
+   * @param {HTMLElement} table De tabel.
+   * @returns {void}
+   */
+  function syncRows(table) {
+    table.querySelectorAll('input[data-select]').forEach((box) => {
+      const row = box.closest('tr');
+      const picked = selected.has(row.dataset.id);
+      box.checked = picked;
+      row.classList.toggle('picked', picked);
+      if (!row.classList.contains('articleGroup')) { box.indeterminate = false; return; }
+      const subItems = subItemsOf(row.dataset.id);
+      const chosen = subItems.filter((subItem) => selected.has(subItem.id)).length;
+      box.indeterminate = chosen > 0 && chosen < subItems.length;
+    });
+  }
+
+  /**
    * Koppelt de vinkjes in de zojuist getekende tabel en toont de balk.
    * @param {HTMLElement} table De tabel.
    * @param {object[]} rows De zichtbare rijen ({ item }).
@@ -139,17 +157,11 @@
         const item = visibleItems.find((candidate) => candidate.id === row.dataset.id);
         if (item) applyToggle(selected, item, box.checked, context.items());
         else if (box.checked) selected.add(row.dataset.id); else selected.delete(row.dataset.id);
-        context.rerender();
+        syncRows(table);
+        renderBar();
       };
     });
-    // Halfvol vinkje bij een artikelgroep waarvan maar een deel van de subartikelen gekozen is.
-    table.querySelectorAll('input[data-select]').forEach((box) => {
-      const row = box.closest('tr');
-      if (!row.classList.contains('articleGroup')) return;
-      const subItems = subItemsOf(row.dataset.id);
-      const chosen = subItems.filter((subItem) => selected.has(subItem.id)).length;
-      box.indeterminate = chosen > 0 && chosen < subItems.length;
-    });
+    syncRows(table);
     const all = table.querySelector('input[data-select-all]');
     if (all) {
       /**
