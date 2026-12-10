@@ -292,7 +292,7 @@
           const adopt = document.createElement('button');
           adopt.type = 'button';
           adopt.className = 'btn small';
-          adopt.textContent = 'Deze naam overnemen';
+          adopt.textContent = 'Voorgestelde bedrijfsnaam gebruiken';
           adopt.addEventListener('click', () => { form.companyName.value = name; hint.textContent = 'Bedrijfsnaam overgenomen uit VIES.'; });
           hint.append(adopt);
         }

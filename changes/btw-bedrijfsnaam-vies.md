@@ -7,5 +7,5 @@ titel: Bedrijfsnaam ophalen bij het btw-nummer
 - Een klant die in de webshop een zakelijk account aanvraagt krijgt de naam van VIES voor als die afwijkt van wat is ingevuld, en kiest zelf welke naam gebruikt wordt.
 
 ## Changelog
-- `GET /api/customers/vat-lookup?vatNumber=` (recht `klanten`, limiet `vies-klant`) geeft status en bedrijfsnaam uit `vies.check`; het klantformulier en de klantkaart (`wireVatLookup` in `klanten.js`) vullen een lege bedrijfsnaam of bieden *Deze naam overnemen* aan.
+- `GET /api/customers/vat-lookup?vatNumber=` (recht `klanten`, limiet `vies-klant`) geeft status en bedrijfsnaam uit `vies.check`; het klantformulier en de klantkaart (`wireVatLookup` in `klanten.js`) vullen een lege bedrijfsnaam of bieden *Voorgestelde bedrijfsnaam gebruiken* aan.
 - Webshop `POST /account/zakelijk/`: bij een geldig btw-nummer met een afwijkende naam komt eerst een keuze (`viesChoice` `vies`|`keep`); er wordt niets stil overschreven. Limiet `vies-winkel` per bezoeker. Het adres komt niet mee: dat blijft de PDOK-controle.
