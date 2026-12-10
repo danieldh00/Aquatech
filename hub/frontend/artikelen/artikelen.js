@@ -1341,7 +1341,7 @@
     });
     window.ArtikelenSuppliers.setup({ api, toast, esc, nl, eur });
     window.ArtikelenCodeGroups.setup({ api, toast, esc });
-    window.ArtikelenCategories.setup({ api, toast, esc });
+    window.ArtikelenCategories.setup({ api, toast, esc, canCreate: rights.includes('beheer') });
     window.ArtikelenConvert.setup({ api, toast, esc });
     window.ArtikelenPackagings.setup({ api, toast, esc });
     window.ArtikelenDocuments.setup({ toast, esc, reload: (id) => openItem(id, false, null, { keepScroll: true }) });
