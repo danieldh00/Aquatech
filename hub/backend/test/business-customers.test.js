@@ -22,6 +22,7 @@ const COMPANY = { companyName: 'Tuinbedrijf De Groene Duim BV', kvkNumber: '1234
 
 /**
  * Hoofdtenant met beheerder, een andere organisatie en artikelen (met en zonder zakelijke prijs) in de shop.
+ * @param {{ vies?: { fetchImpl: Function } }} [options] De nep-VIES (standaard kent die geen enkel btw-nummer).
  * @returns {Promise<object>} base, store, main, admin, vreemd, db en shopper() om een klant te registreren.
  */
 async function setup({ vies = createViesFake() } = {}) {
