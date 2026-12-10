@@ -297,7 +297,7 @@
           hint.append(adopt);
         }
       } catch (error) {
-        hint.textContent = '';
+        hint.textContent = error.message;
       }
     });
   }
