@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.56.7',
+      date: '2026-12-10',
+      title: 'Voorraadweergave in de webshop per artikel instellen',
+      items: [
+        { text: 'Per artikel kies je nu wat de klant in de webshop onder de prijs ziet: automatisch, op voorraad, op voorraad met aantal, in nalevering (met levertijd in dagen), niet leverbaar of wordt samengesteld. Bestellen blijft zoals het was.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.56.6',
       date: '2026-12-10',
       title: 'Nieuwe categorie aanmaken vanaf het artikel',

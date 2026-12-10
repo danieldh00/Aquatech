@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.56.7
+
+Voorraadweergave per artikel (Melding: TAK-0011, stap 1: per artikel; de artikelgroep volgt later).
+- Migratie 116: `stock_items.stock_display` (standaard `auto`) en `stock_display_days`.
+- `webshop/stock-display.js`: vaste statussen, controle (`sanitize`) en tekst (`displayOf`); `sanitizeItem` en `saveDetails` slaan ze op, de artikel-API geeft ze terug.
+- Productpagina en productregel tonen de gekozen tekst; bij nalevering, niet leverbaar en samengesteld vervalt de standaard levertijdregel. Bij `auto` verandert niets.
+- Artikelformulier: keuzelijst "Voorraadweergave in de webshop" met dagenveld bij nalevering.
+
 ## 1.56.6
 
 - Artikelformulier (`artikelen/categories.js`, `index.html`): optie `+ Nieuwe hoofdcategorie…` en `+ Nieuwe tweede categorie…` (alleen met recht `beheer`) met een naamveld op dezelfde pagina; gebruikt `POST /api/stock/categories` (dubbele naam binnen dezelfde bovenliggende categorie geeft 409). Enter bewaart, Escape annuleert. Melding: TAK-0016.
