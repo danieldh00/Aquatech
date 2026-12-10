@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.56.6',
+      date: '2026-12-10',
+      title: 'Nieuwe categorie aanmaken vanaf het artikel',
+      items: [
+        { text: 'Op het artikelscherm (bewerken en nieuw artikel) kies je onderaan de keuzelijst Hoofdcategorie of Tweede categorie voor "+ Nieuwe…". Je typt de naam, de categorie wordt aangemaakt en meteen gekozen. Wat je al had ingevuld blijft staan.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.56.5',
       date: '2026-12-10',
       title: 'Leveranciers met adres, financiële gegevens en contactpersonen',
