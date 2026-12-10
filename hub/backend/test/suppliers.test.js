@@ -29,10 +29,25 @@ async function setup() {
 }
 
 test('leveranciers: invoer opschonen en controleren', () => {
-  assert.deepStrictEqual(sanitizeSupplier({ name: '  Groothandel  ', email: 'inkoop@x.nl', phone: '0341\n1' }).value,
-    { name: 'Groothandel', contactName: '', email: 'inkoop@x.nl', phone: '0341 1', address: '', notes: '' });
-  assert.strictEqual(sanitizeSupplier({ name: ' ' }).field, 'name');
-  assert.strictEqual(sanitizeSupplier({ name: 'X', email: 'geen-adres' }).field, 'email');
+  const base = { country: 'Nederland', currency: 'eur', orderEmail: 'bestel@x.nl' };
+  const clean = sanitizeSupplier({ ...base, name: '  Groothandel  ', email: 'inkoop@x.nl', phone: '0341\n1', address: 'Weg 1' }).value;
+  assert.strictEqual(clean.name, 'Groothandel');
+  assert.strictEqual(clean.phone, '0341 1');
+  assert.strictEqual(clean.street, 'Weg 1');
+  assert.strictEqual(clean.currency, 'EUR');
+  assert.strictEqual(clean.paymentDays, null);
+  // Zonder die velden geldt de standaard; leeg meesturen (zoals het scherm doet) wordt geweigerd.
+  const defaults = sanitizeSupplier({ name: 'Y', email: 'a@x.nl' }).value;
+  assert.deepStrictEqual([defaults.country, defaults.currency, defaults.orderEmail], ['Nederland', 'EUR', 'a@x.nl']);
+  assert.strictEqual(sanitizeSupplier({ ...base, name: ' ' }).field, 'name');
+  assert.strictEqual(sanitizeSupplier({ ...base, name: 'X', email: 'geen-adres' }).field, 'email');
+  assert.strictEqual(sanitizeSupplier({ ...base, name: 'X', orderEmail: '' }).field, 'orderEmail');
+  assert.strictEqual(sanitizeSupplier({ ...base, name: 'X', country: ' ' }).field, 'country');
+  assert.strictEqual(sanitizeSupplier({ ...base, name: 'X', currency: '' }).field, 'currency');
+  assert.strictEqual(sanitizeSupplier({ ...base, name: 'X', incoterm: 'ABC' }).field, 'incoterm');
+  assert.strictEqual(sanitizeSupplier({ ...base, name: 'X', paymentDays: 1.5 }).field, 'paymentDays');
+  assert.strictEqual(sanitizeSupplier({ ...base, name: 'X', contacts: [{ name: '' }] }).field, 'contacts');
+  assert.strictEqual(sanitizeSupplier({ ...base, name: 'X', contacts: [{ name: 'A', role: 'baas' }] }).field, 'contacts');
   assert.deepStrictEqual(sanitizeSupplier({ phone: '1' }, { partial: true }).value, { phone: '1' });
   assert.strictEqual(sanitizeSupplier({ archived: 'false' }, { partial: true }).field, 'archived');
   assert.deepStrictEqual(sanitizeSupplier({ archived: false }, { partial: true }).value, { archived: false });
@@ -264,6 +279,47 @@ test('leveranciers: prioriteit, voorraadstatus en een backup in het bestelvoorst
     const placed4 = (await kees.post(`/app/api/purchase-orders/${later.id}/place`)).body;
     await kees.post(`/app/api/purchase-orders/${later.id}/receive`, { lines: [{ lineId: placed4.lines[0].id, qty: 1, seen: 0 }] });
     assert.strictEqual((await kees.get(`/app/api/stock/items/${item.id}`)).body.costPrice, 2.5);
+  } finally {
+    server.close();
+  }
+});
+
+test('leveranciers: uitgebreide velden, contactpersonen en verplichte velden bewaard na opnieuw openen', async () => {
+  const { server, as } = await setup();
+  try {
+    const kees = await as('kees');
+    const missing = await kees.post('/app/api/suppliers', { name: 'Jilin Yicheng', country: 'China', currency: 'USD', orderEmail: '' });
+    assert.strictEqual(missing.status, 400);
+    assert.strictEqual(missing.body.field, 'orderEmail');
+    assert.strictEqual((await kees.post('/app/api/suppliers', { name: 'Jilin Yicheng', country: '', currency: 'USD', orderEmail: 'o@x.cn' })).body.field, 'country');
+    assert.strictEqual((await kees.post('/app/api/suppliers', { name: 'Jilin Yicheng', country: 'China', currency: '', orderEmail: 'o@x.cn' })).body.field, 'currency');
+
+    const body = {
+      name: 'Jilin Yicheng', website: 'https://yicheng.example', street: 'Road 1', postalCode: '130000', city: 'Jilin', country: 'China', email: 'info@yicheng.cn',
+      orderEmail: 'orders@yicheng.cn', phone: '+86 1', language: 'en', chamberNo: '123', vatNo: 'CN1', bank: 'ICBC', iban: 'CN00 1', bic: 'ICBKCNBJ', currency: 'USD',
+      paymentDays: 30, prepayment: true, depositPct: 30, minOrderAmount: 1500.5, productionDays: 21, transportDays: 32, incoterm: 'FOB', francoAmount: 5000, customerNo: 'K-9',
+      creditorNo: 'C-1', pickupAddress: 'Haven 2', notes: 'Intern',
+      contacts: [{ name: 'Li', role: 'verkoop', email: 'li@yicheng.cn', phone: '1', mobile: '2' }, { name: 'Wang', role: 'logistiek' }],
+    };
+    const created = await kees.post('/app/api/suppliers', body);
+    assert.strictEqual(created.status, 201, JSON.stringify(created.body));
+    assert.match(created.body.code, /^L\d{4}$/);
+    const reopened = (await kees.get('/app/api/suppliers')).body.items.find((supplier) => supplier.id === created.body.id);
+    for (const [key, value] of Object.entries(body)) if (key !== 'contacts') assert.deepStrictEqual(reopened[key], value, key);
+    assert.strictEqual(reopened.contactName, 'Li');
+    assert.deepStrictEqual(reopened.contacts, body.contacts.map((contact) => ({ email: '', phone: '', mobile: '', ...contact })));
+
+    // Contactpersonen vervangen, een contact zonder naam of met een onbekende rol geweigerd, en de code blijft uniek.
+    const changed = await kees.patch(`/app/api/suppliers/${created.body.id}`, { contacts: [{ name: 'Zhao', role: 'administratie' }], paymentDays: null });
+    assert.strictEqual(changed.status, 200, JSON.stringify(changed.body));
+    assert.deepStrictEqual(changed.body.contacts.map((contact) => contact.name), ['Zhao']);
+    assert.strictEqual(changed.body.paymentDays, null);
+    assert.strictEqual((await kees.patch(`/app/api/suppliers/${created.body.id}`, { contacts: [{ name: '' }] })).status, 400);
+    const second = (await kees.post('/app/api/suppliers', { name: 'Tweede', orderEmail: 'b@x.nl' })).body;
+    assert.notStrictEqual(second.code, created.body.code);
+    assert.strictEqual((await kees.patch(`/app/api/suppliers/${second.id}`, { code: created.body.code.toLowerCase() })).status, 409);
+    // Verwijderen haalt de contactpersonen mee weg.
+    assert.deepStrictEqual((await kees.del(`/app/api/suppliers/${created.body.id}`)).body, { deleted: true });
   } finally {
     server.close();
   }

@@ -240,3 +240,8 @@ body.has-nav .tabs[role="tablist"] { display: none; }
 
 /* Nieuw artikel: hetzelfde formulier als bij bewerken; onderdelen die een bestaand artikel nodig hebben of alleen bij nieuw horen. */
 #v-item:not(.is-new) [data-new-only], #v-item.is-new [data-existing-only] { display: none !important; }
+
+/* Leveranciersformulier: blokken (Algemeen, Adres, Communicatie, ...) met een kop. */
+.card-form fieldset.form-block { border: 1px solid var(--at-border, #dbe2ea); border-radius: 8px; margin: 0 0 14px; padding: 10px 14px 14px; min-width: 0; }
+.card-form fieldset.form-block legend { font-weight: 600; padding: 0 6px; }
+.card-form fieldset.form-block .tablewrap { margin-bottom: 8px; }

@@ -474,13 +474,62 @@
         </div>
         <form id="supplier-form" class="card-form" hidden novalidate>
           <h3>Nieuwe leverancier</h3>
+          <fieldset class="form-block"><legend>Algemeen</legend>
+            <div class="form-grid">
+              <label class="field">Leverancierscode<input name="code" maxlength="30" autocomplete="off" placeholder="Wordt automatisch gevuld"></label>
+              <label class="field span-2">Naam<input name="name" maxlength="120" required autocomplete="off"></label>
+              <label class="field">Website<input name="website" maxlength="200" autocomplete="off" placeholder="https://"></label>
+            </div>
+          </fieldset>
+          <fieldset class="form-block"><legend>Adres</legend>
+            <div class="form-grid">
+              <label class="field span-2">Straat en huisnummer<input name="street" maxlength="300" autocomplete="off"></label>
+              <label class="field">Postcode<input name="postalCode" maxlength="20" autocomplete="off"></label>
+              <label class="field">Plaats<input name="city" maxlength="100" autocomplete="off"></label>
+              <label class="field">Land<input name="country" maxlength="80" list="sup-countries" required autocomplete="off"></label>
+              <label class="field span-2">Ophaaladres<input name="pickupAddress" maxlength="300" autocomplete="off"></label>
+            </div>
+            <datalist id="sup-countries"><option>Nederland</option><option>België</option><option>Duitsland</option><option>Frankrijk</option><option>Italië</option><option>Spanje</option><option>Polen</option><option>Verenigd Koninkrijk</option><option>Verenigde Staten</option><option>China</option><option>Taiwan</option><option>Turkije</option></datalist>
+          </fieldset>
+          <fieldset class="form-block"><legend>Communicatie</legend>
+            <div class="form-grid">
+              <label class="field">E-mail (algemeen)<input name="email" type="email" maxlength="200" autocomplete="off"></label>
+              <label class="field">E-mail voor bestellingen<input name="orderEmail" type="email" maxlength="200" required autocomplete="off"></label>
+              <label class="field">Telefoon<input name="phone" maxlength="40" autocomplete="off"></label>
+              <label class="field">Taal<select name="language"><option value="nl">Nederlands</option><option value="en">Engels</option><option value="de">Duits</option></select></label>
+            </div>
+          </fieldset>
+          <fieldset class="form-block"><legend>Financieel</legend>
+            <div class="form-grid">
+              <label class="field">KvK-nummer<input name="chamberNo" maxlength="30" autocomplete="off"></label>
+              <label class="field">Btw-nummer<input name="vatNo" maxlength="30" autocomplete="off"></label>
+              <label class="field">Crediteurnummer<input name="creditorNo" maxlength="40" autocomplete="off"></label>
+              <label class="field">Bank<input name="bank" maxlength="100" autocomplete="off"></label>
+              <label class="field">IBAN / rekeningnummer<input name="iban" maxlength="40" autocomplete="off"></label>
+              <label class="field">BIC<input name="bic" maxlength="20" autocomplete="off"></label>
+              <label class="field">Valuta<input name="currency" maxlength="3" list="sup-currencies" required autocomplete="off" placeholder="EUR"></label>
+              <label class="field">Betaaltermijn (dagen)<input name="paymentDays" type="number" min="0" max="365" step="1" inputmode="numeric"></label>
+              <label class="field">Vooruitbetaling<select name="prepayment"><option value="">Nee</option><option value="1">Ja</option></select></label>
+              <label class="field">Aanbetaling (%)<input name="depositPct" type="number" min="0" max="100" step="0.01" inputmode="decimal"></label>
+              <label class="field">Minimaal bestelbedrag<input name="minOrderAmount" type="number" min="0" step="0.01" inputmode="decimal"></label>
+            </div>
+            <datalist id="sup-currencies"><option>EUR</option><option>USD</option><option>GBP</option><option>CNY</option><option>PLN</option><option>TRY</option></datalist>
+          </fieldset>
+          <fieldset class="form-block"><legend>Leveringscondities</legend>
+            <div class="form-grid">
+              <label class="field">Productietijd (dagen)<input name="productionDays" type="number" min="0" max="365" step="1" inputmode="numeric"></label>
+              <label class="field">Transporttijd (dagen)<input name="transportDays" type="number" min="0" max="365" step="1" inputmode="numeric"></label>
+              <label class="field">Leveringsvoorwaarde (Incoterm)<select name="incoterm"><option value="">Geen</option><option>EXW</option><option>FCA</option><option>FOB</option><option>CIF</option><option>DAP</option><option>DDP</option></select></label>
+              <label class="field">Franco-grens<input name="francoAmount" type="number" min="0" step="0.01" inputmode="decimal"></label>
+              <label class="field">Ons klantnummer bij de leverancier<input name="customerNo" maxlength="60" autocomplete="off"></label>
+            </div>
+          </fieldset>
+          <fieldset class="form-block"><legend>Contactpersonen</legend>
+            <div class="tablewrap"><table class="grid" id="sup-contacts"></table></div>
+            <div class="row actions"><button class="btn small" type="button" id="sup-contact-add">+ Contactpersoon</button></div>
+          </fieldset>
           <div class="form-grid">
-            <label class="field span-2">Naam<input name="name" maxlength="120" required autocomplete="off"></label>
-            <label class="field">Contactpersoon<input name="contactName" maxlength="120" autocomplete="off"></label>
-            <label class="field">E-mail<input name="email" type="email" maxlength="200" autocomplete="off"></label>
-            <label class="field">Telefoon<input name="phone" maxlength="40" autocomplete="off"></label>
-            <label class="field span-2">Adres<input name="address" maxlength="300" autocomplete="off"></label>
-            <label class="field full">Notities<textarea name="notes" rows="2" maxlength="2000"></textarea></label>
+            <label class="field full">Interne notitie<textarea name="notes" rows="2" maxlength="2000"></textarea></label>
           </div>
           <div class="row actions">
             <button class="btn primary" type="submit">Bewaren</button>

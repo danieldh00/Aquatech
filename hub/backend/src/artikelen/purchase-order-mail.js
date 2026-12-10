@@ -99,9 +99,9 @@ function createPurchaseOrderMailer({ purchaseOrders, suppliers, settingsFor, mai
     let problem = '';
     if (!SENDABLE_STATUSES.includes(order.status)) problem = order.status === 'concept' ? 'Zet de order eerst op besteld (knop Bestellen); daarna kun je hem naar de leverancier sturen.' : 'Alleen een bestelde order is naar de leverancier te sturen.';
     else if (!mailerFor(settings).configured()) problem = 'Er is geen mailserver ingesteld (Beheer → Integraties → E-mail).';
-    else if (!validEmail(supplier.email)) problem = `Bij leverancier ${supplier.name} staat geen geldig e-mailadres; vul het hieronder in of bij Leveranciers.`;
+    else if (!validEmail((supplier.orderEmail || supplier.email))) problem = `Bij leverancier ${supplier.name} staat geen geldig e-mailadres; vul het hieronder in of bij Leveranciers.`;
     return {
-      to: validEmail(supplier.email) ? supplier.email : '',
+      to: validEmail((supplier.orderEmail || supplier.email)) ? (supplier.orderEmail || supplier.email) : '',
       subject: singleLine(composed.subject, MAX_SUBJECT),
       message: composed.paragraphs.join('\n\n'),
       fileName: purchaseOrderFileName(order),
@@ -129,8 +129,8 @@ function createPurchaseOrderMailer({ purchaseOrders, suppliers, settingsFor, mai
     const settings = settingsFor(tenantId);
     const mailer = mailerFor(settings);
     if (!mailer.configured()) throw failure('not_configured', 'Er is geen mailserver ingesteld (Beheer → Integraties → E-mail).');
-    const { addresses, invalid } = parseRecipients(to === undefined || to === '' ? supplier.email : to);
-    if (invalid || !addresses.length) throw failure('invalid_to', `Geef een geldig e-mailadres op${supplier.email ? '' : ` (bij leverancier ${supplier.name} staat er geen)`}.`);
+    const { addresses, invalid } = parseRecipients(to === undefined || to === '' ? (supplier.orderEmail || supplier.email) : to);
+    if (invalid || !addresses.length) throw failure('invalid_to', `Geef een geldig e-mailadres op${(supplier.orderEmail || supplier.email) ? '' : ` (bij leverancier ${supplier.name} staat er geen)`}.`);
     const defaults = draft(tenantId, id);
     const key = `${tenantId}:${order.id}`;
     if (sending.has(key)) throw failure('busy', 'Deze order wordt al verstuurd.');

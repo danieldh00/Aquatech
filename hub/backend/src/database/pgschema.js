@@ -2150,6 +2150,55 @@ const PG_MIGRATIONS = [
   ALTER TABLE stock_items ADD COLUMN category_id UUID ${references('item_categories(id)')};
   CREATE INDEX stock_items_category ON stock_items (tenant_id, category_id);
   `,
+  // 115: leveranciers uitgebreid (TAK-0012): adres, communicatie, financieel, leveringscondities en meerdere contactpersonen. Het bestaande veld
+  // address blijft het veld straat. Bestaande leveranciers krijgen een code, land Nederland, valuta EUR en het algemene e-mailadres als bestel-e-mailadres;
+  // hun contactpersoon wordt de eerste regel in supplier_contacts. Alles eerst toevoegen, niets verwijderen.
+  `
+  ALTER TABLE suppliers ADD COLUMN code ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE suppliers ADD COLUMN website ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE suppliers ADD COLUMN postal_code ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE suppliers ADD COLUMN city ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE suppliers ADD COLUMN country ${TEXT_TYPE} NOT NULL DEFAULT 'Nederland';
+  ALTER TABLE suppliers ADD COLUMN pickup_address ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE suppliers ADD COLUMN order_email ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE suppliers ADD COLUMN language ${TEXT_TYPE} NOT NULL DEFAULT 'nl';
+  ALTER TABLE suppliers ADD COLUMN chamber_no ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE suppliers ADD COLUMN vat_no ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE suppliers ADD COLUMN bank ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE suppliers ADD COLUMN iban ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE suppliers ADD COLUMN bic ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE suppliers ADD COLUMN creditor_no ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE suppliers ADD COLUMN currency ${TEXT_TYPE} NOT NULL DEFAULT 'EUR';
+  ALTER TABLE suppliers ADD COLUMN payment_days BIGINT;
+  ALTER TABLE suppliers ADD COLUMN prepayment BIGINT NOT NULL DEFAULT 0;
+  ALTER TABLE suppliers ADD COLUMN deposit_pct NUMERIC(5,2);
+  ALTER TABLE suppliers ADD COLUMN min_order_amount NUMERIC(14,2);
+  ALTER TABLE suppliers ADD COLUMN production_days BIGINT;
+  ALTER TABLE suppliers ADD COLUMN transport_days BIGINT;
+  ALTER TABLE suppliers ADD COLUMN incoterm ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE suppliers ADD COLUMN franco_amount NUMERIC(14,2);
+  ALTER TABLE suppliers ADD COLUMN customer_no ${TEXT_TYPE} NOT NULL DEFAULT '';
+  UPDATE suppliers SET code = 'L' || LPAD(numbered.position::text, 4, '0')
+    FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY tenant_id ORDER BY created_at, id) AS position FROM suppliers) numbered
+    WHERE suppliers.id = numbered.id;
+  UPDATE suppliers SET order_email = email;
+  CREATE UNIQUE INDEX suppliers_tenant_code_ci ON suppliers (tenant_id, LOWER(code)) WHERE code <> '';
+  CREATE TABLE supplier_contacts (
+    id          UUID PRIMARY KEY,
+    tenant_id   UUID NOT NULL ${references('tenants(id)')},
+    supplier_id UUID NOT NULL ${references('suppliers(id)')},
+    sort        BIGINT NOT NULL DEFAULT 0,
+    name        ${TEXT_TYPE} NOT NULL,
+    role        ${TEXT_TYPE} NOT NULL DEFAULT 'overig',
+    email       ${TEXT_TYPE} NOT NULL DEFAULT '',
+    phone       ${TEXT_TYPE} NOT NULL DEFAULT '',
+    mobile      ${TEXT_TYPE} NOT NULL DEFAULT '',
+    created_at  TIMESTAMPTZ NOT NULL
+  );
+  CREATE INDEX supplier_contacts_supplier ON supplier_contacts (tenant_id, supplier_id, sort);
+  INSERT INTO supplier_contacts (id, tenant_id, supplier_id, sort, name, role, email, phone, mobile, created_at)
+    SELECT gen_random_uuid(), tenant_id, id, 0, contact_name, 'overig', email, phone, '', NOW() FROM suppliers WHERE contact_name <> '';
+  `,
 ];
 
 module.exports = { PG_BASE, PG_BASE_VERSION, PG_MIGRATIONS, UUID_COLUMNS, RENAMED_COLUMNS, RENAMED_COLUMNS_VERSION, legacyUuid };

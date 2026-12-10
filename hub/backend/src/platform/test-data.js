@@ -889,8 +889,8 @@ function seedFeatures(stores, testSet, seeded, { shareBase = null } = {}) {
     }
     // Twee leveranciers; de artikelen verdelen zich erover (om en om de voorkeur, elk derde artikel bij beide).
     if (suppliers) {
-      const wholesaler = suppliers.create(tenantId, { name: 'Tuintechniek Groothandel', contactName: 'Inkoop', email: 'inkoop@tuintechniek.example', phone: '0341 000 111', address: 'Industrieweg 1, 8071 AA Nunspeet' }).supplier;
-      const importer = suppliers.create(tenantId, { name: 'Irrigatie Import BV', contactName: 'Verkoopbinnendienst', email: 'orders@irrigatie-import.example' }).supplier;
+      const wholesaler = suppliers.create(tenantId, { name: 'Tuintechniek Groothandel', email: 'info@tuintechniek.example', orderEmail: 'inkoop@tuintechniek.example', phone: '0341 000 111', street: 'Industrieweg 1', postalCode: '8071 AA', city: 'Nunspeet', country: 'Nederland', currency: 'EUR', paymentDays: 30, transportDays: 2, contacts: [{ name: 'Inkoop', role: 'verkoop', email: 'inkoop@tuintechniek.example', phone: '0341 000 111' }, { name: 'Administratie', role: 'administratie', email: 'admin@tuintechniek.example' }] }).supplier;
+      const importer = suppliers.create(tenantId, { name: 'Irrigatie Import BV', orderEmail: 'orders@irrigatie-import.example', country: 'China', currency: 'USD', language: 'en', incoterm: 'FOB', productionDays: 21, transportDays: 32, prepayment: true, depositPct: 30, contacts: [{ name: 'Verkoopbinnendienst', role: 'verkoop', email: 'orders@irrigatie-import.example' }] }).supplier;
       items.forEach((item, itemIndex) => {
         // Elk zesde artikel heeft een voorkeur die niet leverbaar is: het bestelvoorstel kiest dan de backup (de tweede leverancier).
         const lines = [{ supplierId: itemIndex % 2 ? importer.id : wholesaler.id, supplierSku: `LEV-${item.code}`, orderQty: itemIndex % 5 === 0 ? 10 : 1, preferred: true, stockStatus: itemIndex % 6 === 0 ? 'out' : 'in_stock' }];
