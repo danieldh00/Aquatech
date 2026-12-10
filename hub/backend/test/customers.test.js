@@ -328,6 +328,19 @@ test('buitenlandse klant: VIES onbereikbaar laat de adrescontrole gelden; een an
   assert.strictEqual((await planner.post('/app/api/customers', { displayName: 'X' })).status, 403);
 });
 
+test('btw-nummer opzoeken: naam uit VIES, afwijking gemeld, ongeldig nummer 400, zonder recht 403', async () => {
+  const { installer, as } = await setup();
+  const found = await installer.post('/app/api/customers/vat-lookup', { vatNumber: 'de 123 456 789', companyName: '' });
+  assert.strictEqual(found.status, 200, JSON.stringify(found.body));
+  assert.deepStrictEqual({ status: found.body.status, name: found.body.name, differs: found.body.differs }, { status: 'geldig', name: 'BAKKER TUINEN BV', differs: true });
+  const same = await installer.post('/app/api/customers/vat-lookup', { vatNumber: 'DE123456789', companyName: 'Bakker Tuinen B.V.' });
+  assert.strictEqual(same.body.differs, false);
+  const unknown = await installer.post('/app/api/customers/vat-lookup', { vatNumber: 'DE000000000' });
+  assert.deepStrictEqual({ status: unknown.body.status, name: unknown.body.name }, { status: 'ongeldig', name: '' });
+  assert.strictEqual((await installer.post('/app/api/customers/vat-lookup', { vatNumber: 'abc' })).status, 400);
+  assert.strictEqual((await (await as('planner1')).post('/app/api/customers/vat-lookup', { vatNumber: 'DE123456789' })).status, 403);
+});
+
 test('betalingsherinneringen per klant uitzetten: alleen met het recht klanten, niet bij een andere organisatie', async () => {
   const { installer, as } = await setup();
   const id = (await installer.post('/app/api/customers', { displayName: 'Herinnering Klant' })).body.customer.id;

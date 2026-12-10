@@ -90,10 +90,10 @@ ${captchaFields('register')}
  * Het blok over zakelijk bestellen op "Mijn account": de status voor een zakelijke klant of een open aanvraag, of het formulier om een zakelijk account aan te vragen.
  * @param {{ isCustomer: boolean }} viewer De ingelogde gebruiker.
  * @param {{ customerGroup?: string, companyName?: string, kvkNumber?: string, vatNumber?: string, businessRequest?: string }} profile Klantgroep en bedrijfsgegevens.
- * @param {{ error: string, values: object, requested: boolean }} state Fout, ingevulde waarden en of de aanvraag net is verstuurd.
+ * @param {{ error: string, values: object, requested: boolean, nameSuggestion?: string }} state Fout, ingevulde waarden, of de aanvraag net is verstuurd en de bedrijfsnaam die VIES bij het btw-nummer kent (als die afwijkt van de ingevulde naam).
  * @returns {string} HTML van het blok (leeg voor een gebruiker die geen klant is).
  */
-function businessSection(viewer, profile, { error, values, requested }) {
+function businessSection(viewer, profile, { error, values, requested, nameSuggestion = '' }) {
   if (!viewer.isCustomer) return '';
   if (profile.customerGroup === 'zakelijk') {
     const details = [profile.companyName, profile.kvkNumber && `KvK ${profile.kvkNumber}`, profile.vatNumber && `btw ${profile.vatNumber}`].filter(Boolean).map(escapeHtml).join(' · ');
@@ -102,10 +102,14 @@ function businessSection(viewer, profile, { error, values, requested }) {
   if (profile.businessRequest === 'aangevraagd') {
     return `<div class="business-status"><p>${requested ? 'Bedankt! ' : ''}Je aanvraag voor een zakelijk account wordt beoordeeld. Je hoort van ons zodra het is goedgekeurd; tot die tijd zie je de prijzen incl. btw.</p></div>`;
   }
-  return `<details class="business-request"${error ? ' open' : ''}><summary>Zakelijk bestellen? Vraag een zakelijk account aan</summary>
+  const suggestion = nameSuggestion ? `<fieldset class="name-choice"><legend>Bij dit btw-nummer staat een andere bedrijfsnaam geregistreerd. Welke naam gebruiken we?</legend>
+<label class="check"><input type="radio" name="nameChoice" value="voorstel" checked> ${escapeHtml(nameSuggestion)} (geregistreerd bij dit btw-nummer)</label>
+<label class="check"><input type="radio" name="nameChoice" value="eigen"> ${escapeHtml(values.companyName || '')} (zoals ik het invulde)</label></fieldset>` : '';
+  return `<details class="business-request"${error || nameSuggestion ? ' open' : ''}><summary>Zakelijk bestellen? Vraag een zakelijk account aan</summary>
 ${error ? `<p class="form-error" role="alert">${escapeHtml(error)}</p>` : ''}
 <form method="post" action="${ROOT}account/zakelijk/" class="account-form">
 ${businessFields(values)}
+${suggestion}
 <button class="button" type="submit">Aanvragen</button>
 </form></details>`;
 }
@@ -198,16 +202,16 @@ function checkMailPage({ email = '' } = {}, groups = []) {
  * "Mijn account": wie is ingelogd, met knoppen naar de planner en het portaal.
  * @param {{ displayName: string, username: string, email: string, isCustomer: boolean }} viewer De ingelogde gebruiker.
  * @param {object[]} groups Alle hoofdcategorieën.
- * @param {{ ordering?: boolean, profile?: object, error?: string, values?: object, requested?: boolean, verification?: object }} [options] ordering: bestellen staat aan, dus een knop naar de bestelhistorie; profile: klantgroep en bedrijfsgegevens uit het account; error/values: fout en ingevulde waarden van het aanvraagformulier; requested: de aanvraag is net verstuurd; verification: zie verificationSection.
+ * @param {{ ordering?: boolean, profile?: object, error?: string, values?: object, requested?: boolean, verification?: object, nameSuggestion?: string }} [options] nameSuggestion: de naam uit VIES die afwijkt van de ingevulde naam (de klant kiest); ordering: bestellen staat aan, dus een knop naar de bestelhistorie; profile: klantgroep en bedrijfsgegevens uit het account; error/values: fout en ingevulde waarden van het aanvraagformulier; requested: de aanvraag is net verstuurd; verification: zie verificationSection.
  * @returns {string} De HTML-pagina.
  */
-function accountPage(viewer, groups = [], { ordering = false, profile = {}, error = '', values = {}, requested = false, verification = {} } = {}) {
+function accountPage(viewer, groups = [], { ordering = false, profile = {}, error = '', values = {}, requested = false, verification = {}, nameSuggestion = '' } = {}) {
   const orders = ordering ? `<a class="button" href="${ROOT}bestellingen/">Mijn bestellingen</a>` : '';
   const portal = viewer.isCustomer ? `<a class="button secondary" href="${APP_ROOT}portaal/">Mijn portaal</a>` : '';
   const body = `<section class="account-card"><h1>Mijn account</h1>
 <p>Ingelogd als <strong>${escapeHtml(viewer.displayName)}</strong> (${escapeHtml(viewer.username)}${viewer.email ? `, ${escapeHtml(viewer.email)}` : ''}).</p>
 ${verificationSection(viewer, verification)}
-${businessSection(viewer, profile, { error, values, requested })}
+${businessSection(viewer, profile, { error, values, requested, nameSuggestion })}
 <div class="account-actions">
 ${orders}
 <a class="button" href="${APP_ROOT}beregening/">Naar de planner</a>

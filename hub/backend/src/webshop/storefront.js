@@ -30,6 +30,7 @@ const Shipping = require('./shipping');
 const DeliveryTimes = require('./delivery-times');
 const DeliveryRules = require('./delivery-rules');
 const Vat = require('./vat');
+const { sameCompanyName } = require('./vies');
 const { validPaymentId, cleanPublicUrl, sanitizePayment } = require('./mollie');
 const Analytics = require('./shop-analytics');
 const Seo = require('./seo');
@@ -504,18 +505,47 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
       if (out.error) return sendWithGroups(req, res, out.status, (groups) => verifyPage({ error: out.error }, groups));
       sendWithGroups(req, res, 200, (groups) => verifyPage({ done: true }, groups));
     });
-    router.post('/account/zakelijk', form, (req, res) => {
+    const businessVatLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 10, keyFn: (req) => `zakelijk-btw:${clientKey(req)}` });
+    /**
+     * Begrenst het aantal aanvragen met een btw-nummer (elk geeft een vraag aan VIES); zonder btw-nummer geldt geen limiet.
+     * @param {object} req Express-verzoek (met het gelezen formulier).
+     * @param {object} res Express-antwoord.
+     * @param {Function} next Volgende stap.
+     * @returns {void}
+     */
+    const limitVatLookups = (req, res, next) => (Vat.validVatNumber(Vat.normalizeVatNumber(req.body?.vatNumber)) ? businessVatLimiter(req, res, next) : next());
+    router.post('/account/zakelijk', form, limitVatLookups, async (req, res, next) => {
       if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
       const viewer = accounts.viewer(req);
       if (!viewer) return res.redirect(303, '../../inloggen/');
       if (!viewer.isCustomer) return res.status(403).type('text').send('Alleen klanten kunnen een zakelijk account aanvragen.');
-      const out = accounts.requestBusiness(req, viewer, req.body || {});
-      if (out.error) {
-        const values = { companyName: String(req.body?.companyName ?? '').slice(0, 120), kvkNumber: String(req.body?.kvkNumber ?? '').slice(0, 20), vatNumber: String(req.body?.vatNumber ?? '').slice(0, 40) };
-        res.setHeader('Cache-Control', 'no-store');
-        return sendWithGroups(req, res, out.status, (groups) => accountPage(viewer, groups, { ordering: orderingOn(), profile: accounts.businessProfile(viewer), error: out.error, values }));
-      }
-      res.redirect(303, '../?aangevraagd=1');
+      try {
+        const body = req.body || {};
+        const values = { companyName: String(body.companyName ?? '').slice(0, 120), kvkNumber: String(body.kvkNumber ?? '').slice(0, 20), vatNumber: String(body.vatNumber ?? '').slice(0, 40) };
+        /**
+         * Toont Mijn account opnieuw met de ingevulde waarden en een melding of keuze.
+         * @param {number} status HTTP-status.
+         * @param {{ error?: string, nameSuggestion?: string }} extra Foutmelding of de naam uit VIES waaruit de klant kiest.
+         * @returns {void}
+         */
+        const renderForm = (status, extra) => {
+          res.setHeader('Cache-Control', 'no-store');
+          return sendWithGroups(req, res, status, (groups) => accountPage(viewer, groups, { ordering: orderingOn(), profile: accounts.businessProfile(viewer), values, ...extra }));
+        };
+        let fields = body;
+        const vatNumber = Vat.normalizeVatNumber(body.vatNumber);
+        // Het btw-nummer bij VIES opzoeken: een afwijkende bedrijfsnaam laat de klant eerst kiezen (de naam uit VIES of de eigen naam).
+        if (vies && Vat.validVatNumber(vatNumber)) {
+          const found = await vies.check(vatNumber);
+          if (found.status === 'geldig' && found.name && !sameCompanyName(found.name, body.companyName)) {
+            if (body.nameChoice === 'voorstel') fields = { ...body, companyName: found.name };
+            else if (body.nameChoice !== 'eigen') return renderForm(200, { nameSuggestion: found.name });
+          }
+        }
+        const out = accounts.requestBusiness(req, viewer, fields);
+        if (out.error) return renderForm(out.status, { error: out.error });
+        res.redirect(303, '../?aangevraagd=1');
+      } catch (error) { next(error); }
     });
     /**
      * Waar een bezoeker na inloggen of registreren naartoe gaat (het veld volgende): de planner, het afrekenen of het account.

@@ -9,6 +9,7 @@ const { sanitizeBusinessProfile } = require('../webshop/business-profile');
 const { createRateLimiter } = require('../beveiliging/rate-limit');
 const { clientKey } = require('../beveiliging/auth');
 const { normalizeVatNumber, validVatNumber } = require('../webshop/vat');
+const { sameCompanyName } = require('../webshop/vies');
 
 /** Hoeveel regels een klantkaart per soort (offertes, werkorders, facturen) toont. */
 const OVERVIEW_LIMIT = 100;
@@ -201,6 +202,24 @@ function registerCustomerRoutes(app, ctx) {
     if (req.foreignVatChecked && !/\b\d{4}\s?[A-Za-z]{2}\b/.test(String(address || ''))) return undefined;
     return address;
   }
+
+  /**
+   * Zoekt een btw-nummer op bij VIES (max. 20 vragen per minuut per gebruiker) en geeft de status en de geregistreerde bedrijfsnaam terug.
+   * Zo kan het formulier een lege bedrijfsnaam invullen; `differs` is waar als de meegestuurde bedrijfsnaam niet op de geregistreerde naam lijkt.
+   */
+  app.post('/api/customers/vat-lookup', requireJson, requireCustomers, (req, res, next) => {
+    const vatNumber = normalizeVatNumber((req.body || {}).vatNumber);
+    if (!validVatNumber(vatNumber) || !ctx.checkVat) return res.status(400).json({ error: 'invalid', message: 'Vul een geldig btw-nummer in, bijvoorbeeld NL123456789B01.', field: 'vatNumber' });
+    viesPerUser(req, res, async () => {
+      try {
+        const { status, name } = await ctx.checkVat(req, vatNumber);
+        const registered = status === 'geldig' ? name : '';
+        res.json({ status, name: registered, differs: Boolean(registered) && !sameCompanyName(registered, (req.body || {}).companyName) });
+      } catch (error) {
+        next(error);
+      }
+    });
+  });
 
   app.get('/api/customers', requireCustomers, async (req, res) => {
     const limit = Math.min(200, Math.max(1, Number.parseInt(req.query.limit, 10) || PAGE_SIZE));

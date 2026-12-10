@@ -10,6 +10,7 @@ const { createStore } = require('../src/platform/store');
 const { sanitizeBusinessProfile, wantsBusiness } = require('../src/webshop/business-profile');
 const { buildCatalog } = require('../src/webshop/storefront-data');
 const { createLogin, createClient, listen, postForm } = require('./helpers/http-client');
+const { createViesFake } = require('./helpers/vies-fake');
 
 const SECRET = 'd'.repeat(64);
 const PW = 'Tuin-Plan-2026!';
@@ -30,7 +31,7 @@ async function setup() {
   await store.createAccount(main, { username: 'baas', displayName: 'Baas', role: 'beheerder', password: PW }, { platformAdmin: true });
   const other = store.createTenant({ slug: 'ander', name: 'Ander BV' }).tenant;
   await store.createAccount(other.id, { username: 'vreemd', displayName: 'Vreemd', role: 'beheerder', password: PW, mustChangePassword: false });
-  const { server, base } = await listen(createApp({ env: { MULTITENANCY: '1' }, secret: SECRET, db }));
+  const { server, base } = await listen(createApp({ env: { MULTITENANCY: '1' }, secret: SECRET, db, viesFetch: createViesFake({ valid: ['NL999999999B01'] }).fetchImpl }));
   servers.push(server);
   const admin = await createLogin(base, { password: PW })('baas');
   await admin.put('/app/api/admin/settings', { storefront: true, shopOrdering: true });
@@ -190,6 +191,33 @@ test('aanvragen vanaf Mijn account: validatie, alleen ingelogd, niet voor een za
   assert.strictEqual(crossSite.status, 403);
   await admin.patch(`/app/api/admin/users/${person.id}`, { customerGroup: 'zakelijk' });
   assert.strictEqual((await postForm(base, person.client, '/account/zakelijk/', COMPANY)).status, 409);
+});
+
+test('aanvragen: een afwijkende bedrijfsnaam bij VIES laat de klant kiezen tussen de geregistreerde en de eigen naam', async () => {
+  const { base, admin, shopper } = await setup();
+  const person = await shopper();
+  const fields = { companyName: 'Bakker Tuinen', kvkNumber: '12345678', vatNumber: 'NL999999999B01' };
+  const asked = await postForm(base, person.client, '/account/zakelijk/', fields);
+  assert.strictEqual(asked.status, 200, 'nog niets opgeslagen: eerst kiezen');
+  assert.match(asked.text, /BAKKER TUINEN BV/);
+  assert.match(asked.text, /name="nameChoice"/);
+  const own = await postForm(base, person.client, '/account/zakelijk/', { ...fields, nameChoice: 'eigen' });
+  assert.strictEqual(own.status, 303);
+  let user = (await admin.get('/app/api/admin/users')).body.items.find((candidate) => candidate.id === person.id);
+  assert.strictEqual(user.companyName, 'Bakker Tuinen');
+  await admin.patch(`/app/api/admin/users/${person.id}`, { customerGroup: '' });
+  const proposed = await postForm(base, person.client, '/account/zakelijk/', { ...fields, nameChoice: 'voorstel' });
+  assert.strictEqual(proposed.status, 303);
+  user = (await admin.get('/app/api/admin/users')).body.items.find((candidate) => candidate.id === person.id);
+  assert.strictEqual(user.companyName, 'BAKKER TUINEN BV', 'de naam komt van VIES, niet uit het formulier');
+});
+
+test('aanvragen: dezelfde naam in andere hoofdletters of een ongeldig btw-nummer geeft geen keuze', async () => {
+  const { base, shopper } = await setup();
+  const same = await postForm(base, (await shopper()).client, '/account/zakelijk/', { companyName: 'Bakker Tuinen B.V.', kvkNumber: '12345678', vatNumber: 'NL999999999B01' });
+  assert.strictEqual(same.status, 303, 'gelijke naam zonder leestekens');
+  const unknown = await postForm(base, (await shopper()).client, '/account/zakelijk/', COMPANY);
+  assert.strictEqual(unknown.status, 303, 'VIES kent het nummer niet: de aanvraag gaat gewoon door');
 });
 
 test('beheer: bedrijfsgegevens wijzigen, validatie, andere organisatie 404, klant zelf 403', async () => {

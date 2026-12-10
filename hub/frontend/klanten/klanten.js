@@ -261,6 +261,45 @@
     else delete addressField.dataset.addressManual;
   }
 
+  /**
+   * Zoekt het btw-nummer van een zakelijke klant bij VIES zodra het veld wordt verlaten: een lege bedrijfsnaam wordt ingevuld,
+   * bij een afwijkende naam staat de geregistreerde naam eronder met een knop om hem over te nemen. Een storing of onbekend nummer laat alles ongemoeid.
+   * @param {HTMLFormElement} form Het formulier met de velden vatNumber en companyName.
+   * @returns {void}
+   */
+  function wireVatLookup(form) {
+    if (!form.vatNumber || form.vatNumber.dataset.lookupWatched) return;
+    form.vatNumber.dataset.lookupWatched = '1';
+    const suggestion = document.createElement('span');
+    suggestion.className = 'hint';
+    suggestion.hidden = true;
+    suggestion.setAttribute('role', 'status');
+    form.vatNumber.closest('label').appendChild(suggestion);
+    form.vatNumber.addEventListener('change', async () => {
+      suggestion.hidden = true;
+      suggestion.textContent = '';
+      const vatNumber = form.vatNumber.value.trim();
+      if (!vatNumber) return;
+      try {
+        const found = await api('customers/vat-lookup', { method: 'POST', body: { vatNumber, companyName: form.companyName.value } });
+        if (found.status !== 'geldig' || !found.name) return;
+        if (!form.companyName.value.trim()) { form.companyName.value = found.name.slice(0, form.companyName.maxLength > 0 ? form.companyName.maxLength : 80); return; }
+        if (!found.differs) return;
+        suggestion.append(`Geregistreerd bij dit btw-nummer: ${found.name} `);
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn small';
+        button.textContent = 'Overnemen';
+        /** Neemt de geregistreerde naam over in het bedrijfsnaamveld. */
+        button.onclick = () => { form.companyName.value = found.name.slice(0, form.companyName.maxLength > 0 ? form.companyName.maxLength : 80); suggestion.hidden = true; };
+        suggestion.appendChild(button);
+        suggestion.hidden = false;
+      } catch (error) {
+        // Geen melding: de controle is een hulp, het formulier werkt zonder.
+      }
+    });
+  }
+
   /** Maakt het formulier voor een nieuwe klant leeg. */
   function openNew() {
     const form = $('#n-form');
@@ -268,6 +307,7 @@
     $('#n-err').textContent = '';
     syncBusinessFields(form);
     syncManualAddress(form.address, '');
+    wireVatLookup(form);
     if (!form.vatNumber.dataset.manualWatched) { form.vatNumber.dataset.manualWatched = '1'; form.vatNumber.addEventListener('input', () => syncManualAddress(form.address, form.vatNumber.value)); }
     form.querySelectorAll('.addr-lookup').forEach((group) => group.remove());
     delete form.address.dataset.addressEnhanced;
@@ -473,6 +513,7 @@
     const contact = $('#c-contact');
     const businessForm = $('#c-business');
     if (businessForm && businessForm.vatNumber) {
+      wireVatLookup(businessForm);
       syncManualAddress(contact.address, businessForm.vatNumber.value);
       businessForm.vatNumber.addEventListener('input', () => syncManualAddress(contact.address, businessForm.vatNumber.value));
     }

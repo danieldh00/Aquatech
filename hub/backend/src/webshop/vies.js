@@ -76,4 +76,20 @@ function createVies({ fetchImpl = (...args) => fetch(...args), now = Date.now } 
   return { check };
 }
 
-module.exports = { createVies, splitVatNumber, VIES_URL };
+/**
+ * Of twee bedrijfsnamen op hetzelfde neerkomen: hoofdletters, leestekens en spaties tellen niet mee (VIES geeft de naam vaak in hoofdletters).
+ * @param {string} left De ene naam.
+ * @param {string} right De andere naam.
+ * @returns {boolean} true als ze (op die punten na) gelijk zijn.
+ */
+function sameCompanyName(left, right) {
+  /**
+   * Maakt een naam vergelijkbaar: kleine letters, alleen letters en cijfers.
+   * @param {string} name De naam.
+   * @returns {string} De opgeschoonde naam.
+   */
+  const clean = (name) => String(name || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  return clean(left) === clean(right);
+}
+
+module.exports = { createVies, splitVatNumber, sameCompanyName, VIES_URL };
