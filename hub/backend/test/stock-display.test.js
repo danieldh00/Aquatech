@@ -42,6 +42,7 @@ test('webshop: een gekozen voorraadweergave vervangt de standaardtekst op de pro
     const anonymous = createClient(base);
     const created = (await admin.post('/app/api/stock/items', { code: 'VD-1', name: 'Pomp nalevering', onHand: 5, salePrice: 50, stockDisplay: 'nalevering', stockDisplayDays: 10 })).body;
     assert.ok(created.id, JSON.stringify(created));
+    await admin.post('/app/api/stock/items', { code: 'VD-3', name: 'Pomp niet leverbaar', onHand: 5, salePrice: 50, stockDisplay: 'niet_leverbaar' });
     await admin.post('/app/api/stock/items', { code: 'VD-2', name: 'Pomp gewoon', onHand: 5, salePrice: 50 });
     assert.strictEqual((await admin.put('/app/api/admin/settings', { storefront: true, shopClarity: { enabled: false } })).status, 200);
     const fetched = (await admin.get(`/app/api/stock/items/${created.id}`)).body;
@@ -55,6 +56,11 @@ test('webshop: een gekozen voorraadweergave vervangt de standaardtekst op de pro
     assert.strictEqual(plain.status, 200);
     assert.match(plain.text, /class="stock in"/);
     assert.ok(!plain.text.includes('In nalevering'));
+    // Een vaste weergave telt ook als beschikbaarheid: niet leverbaar met voorraad staat als niet op voorraad (pagina, feed en gestructureerde gegevens).
+    const unavailable = await anonymous.get('/product/pomp-niet-leverbaar-vd-3/');
+    assert.strictEqual(unavailable.status, 200);
+    assert.match(unavailable.text, /Niet leverbaar/);
+    assert.match(unavailable.text, /class="stock out"/);
     const bad = await admin.put(`/app/api/stock/items/${created.id}`, { stockDisplay: 'nalevering', stockDisplayDays: -3 });
     assert.strictEqual(bad.status, 400);
     const cleared = await admin.put(`/app/api/stock/items/${created.id}`, { stockDisplay: 'auto' });
