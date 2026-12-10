@@ -9,7 +9,6 @@ const Wholesale = require('./wholesale');
 const { DEFAULT_TREE, placeIn } = require('./category-tree');
 const { resolverFor } = require('./category-discounts');
 const ItemDetails = require('../artikelen/item-details');
-const StockDisplay = require('./stock-display');
 
 /** Hoe lang (ms) een opgebouwde catalogus per omgeving wordt hergebruikt. */
 const CACHE_MS = 30 * 1000;
@@ -328,16 +327,6 @@ function buildCatalog(rows, soldByCode = new Map(), tree = DEFAULT_TREE, discoun
   };
 
   /**
-   * Of de gekozen voorraadweergave van het artikel (beheer) het artikel beschikbaar of niet leverbaar noemt; zo gaan pagina, feed en JSON-LD gelijk.
-   * @param {object} row Artikelrij met stock_display.
-   * @returns {?boolean} true of false bij een vaste weergave, null bij automatisch.
-   */
-  const displayOverride = (row) => {
-    const display = StockDisplay.displayOf(String(row.stock_display || 'auto'), null);
-    return display ? display.available : null;
-  };
-
-  /**
    * Zet een rij van de database om in een product (zonder categorie-indeling).
    * @param {object} row De rij.
    * @returns {object} Het product.
@@ -353,7 +342,8 @@ function buildCatalog(rows, soldByCode = new Map(), tree = DEFAULT_TREE, discoun
       priceIncl: Math.round(priceExcl * (1 + vatRate / 100) * 100) / 100,
       priceBusiness, priceBusinessIncl: Math.round(priceBusiness * (1 + vatRate / 100) * 100) / 100,
       explicitBusinessPrice: row.business_price != null,
-      inStock: displayOverride(row) ?? stockOf(row), stockQty: stockQtyOf(row), stockDisplay: String(row.stock_display || 'auto'), stockDisplayDays: row.stock_display_days == null ? null : Number(row.stock_display_days), image: imageOf(row), updatedAt: String(row.updated_at || '').slice(0, 10),
+      // Alleen "Niet leverbaar" haalt de beschikbaarheid naar beneden (pagina, feed, knop); de andere weergaves veranderen alleen de tekst, de echte voorraad blijft bestellen bepalen.
+      inStock: row.stock_display === 'niet_leverbaar' ? false : stockOf(row), stockQty: stockQtyOf(row), stockDisplay: String(row.stock_display || 'auto'), stockDisplayDays: row.stock_display_days == null ? null : Number(row.stock_display_days), image: imageOf(row), updatedAt: String(row.updated_at || '').slice(0, 10),
       // Groothandelsvoorwaarden (alleen gebruikt op de groothandelspagina's): verpakkingseenheid, minimale afname en staffels.
       packSize: Number(row.order_pack_size) || 1, minimum: Wholesale.minimumOf({ packSize: row.order_pack_size, orderMinQty: row.order_min_qty }), tiers: Wholesale.tiersOf(row.price_tiers),
     };

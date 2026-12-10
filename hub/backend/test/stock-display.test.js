@@ -56,7 +56,7 @@ test('webshop: een gekozen voorraadweergave vervangt de standaardtekst op de pro
     assert.strictEqual(plain.status, 200);
     assert.match(plain.text, /class="stock in"/);
     assert.ok(!plain.text.includes('In nalevering'));
-    // Een vaste weergave telt ook als beschikbaarheid: niet leverbaar met voorraad staat als niet op voorraad (pagina, feed en gestructureerde gegevens).
+    // Een vaste weergave haalt de beschikbaarheid naar beneden: niet leverbaar met voorraad staat als niet op voorraad op de pagina.
     const unavailable = await anonymous.get('/product/pomp-niet-leverbaar-vd-3/');
     assert.strictEqual(unavailable.status, 200);
     assert.match(unavailable.text, /Niet leverbaar/);
