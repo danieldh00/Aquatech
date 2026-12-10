@@ -107,3 +107,15 @@ test('artikellijst: vinkje bij artikelgroep selecteert de subartikelen, en omgek
   applyToggle(chosen, items[3], true, items);
   assert.deepStrictEqual([...chosen], ['x']);
 });
+
+test('artikellijst: archiveren telt geen artikelgroep en archiveert de groep alleen als alle subartikelen weg zijn', () => {
+  const sandbox = { window: {}, document: {} };
+  require('node:vm').runInNewContext(fs.readFileSync(path.join(FRONTEND, 'artikelen', 'bulk.js'), 'utf8'), sandbox);
+  const { archivable, groupsToArchive } = sandbox.window.StockBulk;
+  const items = [{ id: 'g', isGroup: true }, { id: 'a', groupId: 'g' }, { id: 'b', groupId: 'g' }, { id: 'c', groupId: 'g', archived: true }];
+  assert.strictEqual(archivable(items[0]), false, 'artikelgroep telt niet mee');
+  assert.strictEqual(archivable(items[1]), true);
+  assert.strictEqual(archivable(items[3]), false);
+  assert.deepStrictEqual(groupsToArchive(items, new Set(['a'])), [], 'subartikel b blijft actief: groep blijft');
+  assert.deepStrictEqual(groupsToArchive(items, new Set(['a', 'b'])).map((group) => group.id), ['g'], 'alle actieve subartikelen weg: groep mee');
+});

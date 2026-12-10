@@ -73,11 +73,23 @@
   const chosenItems = () => [...shownItems().values()].filter((item) => selected.has(item.id));
 
   /**
-   * Of een artikel gearchiveerd kan worden (nog niet gearchiveerd).
+   * Of een artikel gearchiveerd kan worden (een echt artikel dat nog niet gearchiveerd is; een artikelgroep telt nooit mee).
    * @param {object} item Het artikel.
    * @returns {boolean} true als archiveren zin heeft.
    */
-  const archivable = (item) => !item.archived;
+  const archivable = (item) => !item.archived && !item.isGroup;
+
+  /**
+   * Geeft de artikelgroepen die na het archiveren van de gegeven subartikelen geen actief subartikel meer hebben.
+   * @param {object[]} allItems Alle artikelen (ook ingeklapte subartikelen).
+   * @param {Set<string>} archivedIds De id's van de zojuist gearchiveerde artikelen.
+   * @returns {object[]} De artikelgroepen die ook gearchiveerd moeten worden.
+   */
+  function groupsToArchive(allItems, archivedIds) {
+    const touched = new Set(allItems.filter((item) => archivedIds.has(item.id) && item.groupId).map((item) => item.groupId));
+    return allItems.filter((group) => group.isGroup && !group.archived && touched.has(group.id)
+      && allItems.filter((item) => item.groupId === group.id).every((item) => item.archived || archivedIds.has(item.id)));
+  }
 
   /**
    * Of er etiketten voor een artikel kunnen worden afgedrukt (geen artikelgroep en niet gearchiveerd).
@@ -214,22 +226,32 @@
     const items = chosenItems().filter(archivable);
     if (!items.length) return;
     if (items.length > MAX_ARCHIVE) { context.toast(`Hoogstens ${MAX_ARCHIVE} artikelen per keer archiveren; je hebt er ${items.length} gekozen.`, true); return; }
-    const selectedIds = new Set(items.map((item) => item.id));
-    const subItemCount = context.items().filter((item) => item.groupId && !item.archived && !selectedIds.has(item.id) && selectedIds.has(item.groupId)).length;
-    const subItemText = subItemCount ? ` Van de gekozen artikelgroepen worden ook ${subItemCount} ${subItemCount === 1 ? 'subartikel' : 'subartikelen'} gearchiveerd.` : '';
-    if (!confirm(`${items.length} ${items.length === 1 ? 'artikel' : 'artikelen'} archiveren?${subItemText} Het logboek blijft bewaard en je kunt een artikel per stuk weer terugzetten. Een artikel op een open bestelling of werkorder blijft staan.`)) return;
+    const allItems = context.items();
+    const groupCount = groupsToArchive(allItems, new Set(items.map((item) => item.id))).length;
+    const groupText = groupCount ? ` Een artikelgroep zonder actieve subartikelen wordt ook gearchiveerd (${groupCount}).` : '';
+    if (!confirm(`${items.length} ${items.length === 1 ? 'artikel' : 'artikelen'} archiveren?${groupText} Het logboek blijft bewaard en je kunt een artikel per stuk weer terugzetten. Een artikel op een open bestelling of werkorder blijft staan.`)) return;
     const button = byId('s-bulk-archive');
     button.disabled = true;
     const skipped = [];
+    const archivedIds = new Set();
     let done = 0;
     try {
       for (const item of items) {
         try {
           await context.api(`stock/items/${encodeURIComponent(item.id)}`, { method: 'PUT', body: { archived: true } });
           selected.delete(item.id);
+          archivedIds.add(item.id);
           done += 1;
         } catch (error) {
           skipped.push(`${item.code}: ${error.message}`);
+        }
+      }
+      for (const group of groupsToArchive(allItems, archivedIds)) {
+        try {
+          await context.api(`stock/items/${encodeURIComponent(group.id)}`, { method: 'PUT', body: { archived: true } });
+          selected.delete(group.id);
+        } catch (error) {
+          skipped.push(`${group.code}: ${error.message}`);
         }
       }
       try { await context.reload(); } catch (error) { skipped.push(`overzicht verversen mislukt: ${error.message}`); }
@@ -333,5 +355,5 @@
     loadTemplates();
   }
 
-  window.StockBulk = { init, headerCell, cell, bind, selected, applyToggle };
+  window.StockBulk = { init, headerCell, cell, bind, selected, applyToggle, archivable, groupsToArchive };
 }());
