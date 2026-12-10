@@ -26,6 +26,16 @@ function splitVatNumber(vatNumber) {
 }
 
 /**
+ * De bedrijfsnaam uit een VIES-antwoord, zonder stuurtekens. Veel landen (ook NL en DE) geven geen naam vrij en sturen `---` of `N/A`: zonder letters of cijfers is er geen naam.
+ * @param {*} rawName De naam uit VIES.
+ * @returns {string} De naam (hoogstens 120 tekens), of een lege tekst als VIES er geen geeft.
+ */
+function usableCompanyName(rawName) {
+  const name = String(rawName || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 120);
+  return /[\p{L}\p{N}]/u.test(name) && !/^n\/?a$/i.test(name) ? name : '';
+}
+
+/**
  * Maakt de VIES-controle.
  * @param {{ fetchImpl?: Function, now?: Function }} [options] fetch (tests vervangen hiermee VIES) en de klok.
  * @returns {{ check: Function }} De controle.
@@ -59,7 +69,7 @@ function createVies({ fetchImpl = (...args) => fetch(...args), now = Date.now } 
       } else {
         result = {
           status: answer.valid ? 'geldig' : 'ongeldig', checkedAt,
-          requestId: String(answer.requestIdentifier || '').slice(0, 60), name: String(answer.name || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 120),
+          requestId: String(answer.requestIdentifier || '').slice(0, 60), name: usableCompanyName(answer.name),
         };
       }
     } catch (error) {
@@ -92,4 +102,4 @@ function sameCompanyName(left, right) {
   return clean(left) === clean(right);
 }
 
-module.exports = { createVies, splitVatNumber, sameCompanyName, VIES_URL };
+module.exports = { createVies, splitVatNumber, sameCompanyName, usableCompanyName, VIES_URL };

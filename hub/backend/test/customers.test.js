@@ -341,6 +341,12 @@ test('btw-nummer opzoeken: naam uit VIES, afwijking gemeld, ongeldig nummer 400,
   assert.strictEqual((await (await as('planner1')).post('/app/api/customers/vat-lookup', { vatNumber: 'DE123456789' })).status, 403);
 });
 
+test('btw-nummer opzoeken: een land dat de naam niet vrijgeeft (---) geeft geen naam en geen voorstel', async () => {
+  const { installer } = await setup({ vies: createViesFake({ valid: ['NL999999999B01'], hiddenName: ['NL999999999B01'] }) });
+  const found = await installer.post('/app/api/customers/vat-lookup', { vatNumber: 'NL999999999B01', companyName: 'Jansen' });
+  assert.deepStrictEqual({ status: found.body.status, name: found.body.name, differs: found.body.differs }, { status: 'geldig', name: '', differs: false });
+});
+
 test('betalingsherinneringen per klant uitzetten: alleen met het recht klanten, niet bij een andere organisatie', async () => {
   const { installer, as } = await setup();
   const id = (await installer.post('/app/api/customers', { displayName: 'Herinnering Klant' })).body.customer.id;

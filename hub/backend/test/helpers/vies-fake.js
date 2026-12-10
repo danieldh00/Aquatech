@@ -2,10 +2,10 @@
 
 /**
  * Maakt een nep-VIES.
- * @param {{ valid?: string[], down?: boolean }} [options] De btw-nummers die geldig zijn en of VIES onbereikbaar is.
+ * @param {{ valid?: string[], down?: boolean, hiddenName?: string[] }} [options] De btw-nummers die geldig zijn, of VIES onbereikbaar is en de geldige nummers waarvan het land de naam niet vrijgeeft (VIES stuurt dan `---`).
  * @returns {{ fetchImpl: Function, calls: object[] }} fetch voor createApp({ env: { MULTITENANCY: '1' }, viesFetch }) en de ontvangen verzoeken.
  */
-function createViesFake({ valid = [], down = false } = {}) {
+function createViesFake({ valid = [], down = false, hiddenName = [] } = {}) {
   const calls = [];
   const state = { down };
   /**
@@ -19,7 +19,7 @@ function createViesFake({ valid = [], down = false } = {}) {
     calls.push(body);
     if (state.down) return { ok: false, status: 503, json: async () => ({ actionSucceed: false }) };
     const isValid = valid.includes(`${body.countryCode}${body.vatNumber}`);
-    return { ok: true, status: 200, json: async () => ({ valid: isValid, requestIdentifier: body.requesterNumber ? 'WAPIAAAAW1234567' : '', name: isValid ? 'BAKKER TUINEN BV' : '---' }) };
+    return { ok: true, status: 200, json: async () => ({ valid: isValid, requestIdentifier: body.requesterNumber ? 'WAPIAAAAW1234567' : '', name: isValid && !hiddenName.includes(`${body.countryCode}${body.vatNumber}`) ? 'BAKKER TUINEN BV' : '---' }) };
   };
   return { fetchImpl, calls, state };
 }

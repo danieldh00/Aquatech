@@ -31,7 +31,7 @@ async function setup() {
   await store.createAccount(main, { username: 'baas', displayName: 'Baas', role: 'beheerder', password: PW }, { platformAdmin: true });
   const other = store.createTenant({ slug: 'ander', name: 'Ander BV' }).tenant;
   await store.createAccount(other.id, { username: 'vreemd', displayName: 'Vreemd', role: 'beheerder', password: PW, mustChangePassword: false });
-  const { server, base } = await listen(createApp({ env: { MULTITENANCY: '1' }, secret: SECRET, db, viesFetch: createViesFake({ valid: ['NL999999999B01'] }).fetchImpl }));
+  const { server, base } = await listen(createApp({ env: { MULTITENANCY: '1' }, secret: SECRET, db, viesFetch: createViesFake({ valid: ['NL999999999B01', 'NL888888888B01'], hiddenName: ['NL888888888B01'] }).fetchImpl }));
   servers.push(server);
   const admin = await createLogin(base, { password: PW })('baas');
   await admin.put('/app/api/admin/settings', { storefront: true, shopOrdering: true });
@@ -216,6 +216,8 @@ test('aanvragen: dezelfde naam in andere hoofdletters of een ongeldig btw-nummer
   const { base, shopper } = await setup();
   const same = await postForm(base, (await shopper()).client, '/account/zakelijk/', { companyName: 'Bakker Tuinen B.V.', kvkNumber: '12345678', vatNumber: 'NL999999999B01' });
   assert.strictEqual(same.status, 303, 'gelijke naam zonder leestekens');
+  const hidden = await postForm(base, (await shopper()).client, '/account/zakelijk/', { ...COMPANY, vatNumber: 'NL888888888B01' });
+  assert.strictEqual(hidden.status, 303, 'VIES geeft de naam niet vrij (---): geen keuze');
   const unknown = await postForm(base, (await shopper()).client, '/account/zakelijk/', COMPANY);
   assert.strictEqual(unknown.status, 303, 'VIES kent het nummer niet: de aanvraag gaat gewoon door');
 });
