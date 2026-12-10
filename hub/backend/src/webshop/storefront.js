@@ -18,7 +18,7 @@ const { catchAsync } = require('../platform/error-report');
 const { createStorefrontData } = require('./storefront-data');
 const { homePage, aboutPage, contentPage, renderWith, groupPage, categoryPage, searchPage, productPage, notFoundPage } = require('./storefront-pages');
 const { DEFAULT_SITE } = require('./shop-content');
-const { wantsBusiness } = require('./business-profile');
+const { wantsBusiness, sanitizeBusinessProfile } = require('./business-profile');
 const { loginPage, registerPage, accountPage, plannerPage, forgotPage, resetPage, verifyPage, checkMailPage } = require('./storefront-account-pages');
 const { shippingHint, cartPage, checkoutPage, checkoutLoginPage, orderPage, ordersPage, guestNoAccessPage, guestLinkInvalidPage } = require('./storefront-order-pages');
 const { rememberGrant } = require('./guest-orders');
@@ -515,7 +515,8 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         // Bedrijfsnaam voorstellen (nooit stil overschrijven): kent VIES bij het btw-nummer een andere naam, dan kiest de klant zelf.
         const choice = String(req.body?.viesChoice ?? '');
         const vatNumber = Vat.normalizeVatNumber(values.vatNumber);
-        if (vies && choice !== 'keep' && values.companyName.trim() && Vat.validVatNumber(vatNumber)) {
+        // Alleen voor een verder geldige aanvraag (een fout in de invoer meldt requestBusiness zelf, zonder VIES-vraag). Bij een volle limiet blijft het voorstel weg en gaat de aanvraag door met de eigen naam.
+        if (vies && choice !== 'keep' && values.companyName.trim() && Vat.validVatNumber(vatNumber) && !sanitizeBusinessProfile(values).error) {
           const looked = await new Promise((resolve) => viesPerVisitor(req, { setHeader: () => {}, status: () => ({ json: () => resolve(null) }) }, async () => resolve(await vies.check(vatNumber))));
           const known = looked && looked.status === 'geldig' && looked.name && looked.name !== '---' ? looked.name.slice(0, 80) : '';
           if (known && known.toLowerCase() !== values.companyName.trim().toLowerCase()) {
