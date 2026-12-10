@@ -2199,6 +2199,12 @@ const PG_MIGRATIONS = [
   INSERT INTO supplier_contacts (id, tenant_id, supplier_id, sort, name, role, email, phone, mobile, created_at)
     SELECT gen_random_uuid(), tenant_id, id, 0, contact_name, 'overig', email, phone, '', NOW() FROM suppliers WHERE contact_name <> '';
   `,
+  // 116: voorraadweergave in de webshop per artikel (TAK-0011): automatisch (zoals voorheen), vast "op voorraad", met aantal, in nalevering (met
+  // levertijd in dagen), niet leverbaar of wordt samengesteld. Alleen toevoegen; bestaande artikelen blijven op automatisch.
+  `
+  ALTER TABLE stock_items ADD COLUMN stock_display ${TEXT_TYPE} NOT NULL DEFAULT 'auto';
+  ALTER TABLE stock_items ADD COLUMN stock_display_days BIGINT;
+  `,
 ];
 
 module.exports = { PG_BASE, PG_BASE_VERSION, PG_MIGRATIONS, UUID_COLUMNS, RENAMED_COLUMNS, RENAMED_COLUMNS_VERSION, legacyUuid };

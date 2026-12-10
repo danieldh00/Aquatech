@@ -958,6 +958,8 @@
  *   shop_categories: string|null,
  *   transport_cost: number|null,
  *   category_id: string|null,
+ *   stock_display: string,
+ *   stock_display_days: number|null,
  * }} StockItemsRow
  */
 

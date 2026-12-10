@@ -334,7 +334,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
    * Moet binnen de transactie van de aanroeper lopen.
    * @param {string} tenantId Id van de omgeving.
    * @param {string} id Id van het artikel.
-   * @param {{ description?: string, specifications?: object[], seoTitle?: string, seoDescription?: string, brand?: string, deliveryRules?: object[], leadDays?: ?object }} fields De opgeschoonde velden (sanitizeItem).
+   * @param {{ description?: string, specifications?: object[], seoTitle?: string, seoDescription?: string, brand?: string, deliveryRules?: object[], leadDays?: ?object, stockDisplay?: string, stockDisplayDays?: ?number }} fields De opgeschoonde velden (sanitizeItem).
    * @returns {void}
    */
   function saveDetails(tenantId, id, fields) {
@@ -345,6 +345,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
     if (fields.brand !== undefined) prepare('UPDATE stock_items SET brand = ? WHERE tenant_id = ? AND id = ?').run(fields.brand, tenantId, id);
     if (fields.deliveryRules !== undefined) prepare('UPDATE stock_items SET delivery_rules = ? WHERE tenant_id = ? AND id = ?').run(JSON.stringify(fields.deliveryRules), tenantId, id);
     if (fields.leadDays !== undefined) prepare('UPDATE stock_items SET lead_days_min = ?, lead_days_max = ? WHERE tenant_id = ? AND id = ?').run(fields.leadDays ? fields.leadDays.min : null, fields.leadDays ? fields.leadDays.max : null, tenantId, id);
+    if (fields.stockDisplay !== undefined) prepare('UPDATE stock_items SET stock_display = ?, stock_display_days = ? WHERE tenant_id = ? AND id = ?').run(fields.stockDisplay, fields.stockDisplayDays ?? null, tenantId, id);
   }
 
   /**
@@ -354,7 +355,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
    * @param {string} id Id van het artikel.
    * @returns {object|undefined} De rij met ITEM_COLS plus description, specifications, shop_description en shop_attributes.
    */
-  const findItemWithDetails = (tenantId, id) => prepare(`SELECT ${ITEM_COLS.split(', ').map((column) => `i.${column}`).join(', ')}, i.description, i.specifications, i.seo_title, i.seo_description, i.brand, i.delivery_rules, i.lead_days_min, i.lead_days_max, p.description AS shop_description, p.attributes AS shop_attributes
+  const findItemWithDetails = (tenantId, id) => prepare(`SELECT ${ITEM_COLS.split(', ').map((column) => `i.${column}`).join(', ')}, i.description, i.specifications, i.seo_title, i.seo_description, i.brand, i.delivery_rules, i.lead_days_min, i.lead_days_max, i.stock_display, i.stock_display_days, p.description AS shop_description, p.attributes AS shop_attributes
     FROM stock_items i LEFT JOIN shop_products p ON p.tenant_id = i.tenant_id AND p.id = i.shop_product_id
     WHERE i.tenant_id = ? AND i.id = ?`).get(tenantId, String(id));
   /**
@@ -367,6 +368,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
     description: ItemDetails.sanitizeDescription(row.description), specifications: ItemDetails.specificationsOf(row.specifications),
     seoTitle: ItemDetails.sanitizeSeoTitle(row.seo_title), seoDescription: ItemDetails.sanitizeSeoDescription(row.seo_description), brand: ItemDetails.sanitizeBrand(row.brand),
     deliveryRules: DeliveryRules.sanitizeRules(row.delivery_rules), leadDays: row.lead_days_min == null ? null : { min: Number(row.lead_days_min), max: Number(row.lead_days_max) },
+    stockDisplay: row.stock_display || 'auto', stockDisplayDays: row.stock_display_days == null ? null : Number(row.stock_display_days),
     shopDescription: ItemDetails.sanitizeDescription(row.shop_description), shopSpecifications: ItemDetails.specificationsFromShop(row.shop_attributes),
   });
 
@@ -569,7 +571,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
       if (groups.subGroupId) prepare('UPDATE stock_items SET main_group_id = ?, sub_group_id = ? WHERE tenant_id = ? AND id = ?').run(groups.mainGroupId, groups.subGroupId, tenantId, id);
       if (fields.shopCategory) prepare('UPDATE stock_items SET shop_categories = ? WHERE tenant_id = ? AND id = ?').run(JSON.stringify([fields.shopCategory]), tenantId, id);
       if (fields.categoryId) prepare('UPDATE stock_items SET category_id = ? WHERE tenant_id = ? AND id = ?').run(fields.categoryId, tenantId, id);
-      if (fields.description || fields.specifications.length || fields.seoTitle || fields.seoDescription || fields.brand || fields.deliveryRules.length || fields.leadDays) saveDetails(tenantId, id, fields);
+      if (fields.description || fields.specifications.length || fields.seoTitle || fields.seoDescription || fields.brand || fields.deliveryRules.length || fields.leadDays || fields.stockDisplay !== 'auto') saveDetails(tenantId, id, fields);
       costs.noteFormPrice(tenantId, id, null, fields.costPrice, user);
       const start = Number(raw && raw.onHand);
       if (Number.isFinite(start) && start > 0 && start <= MAX_QTY) book(tenantId, id, start, { kind: 'ontvangst', note: 'Beginvoorraad', user });
@@ -685,7 +687,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
         // Subartikelen erven: ze krijgen dezelfde categorie als de artikelgroep.
         if (isGroup) prepare('UPDATE stock_items SET category_id = ?, updated_at = ? WHERE tenant_id = ? AND group_id = ?').run(fields.categoryId || null, currentTimestamp(), tenantId, existing.id);
       }
-      if (['description', 'specifications', 'seoTitle', 'seoDescription', 'brand', 'deliveryRules', 'leadDays'].some((key) => fields[key] !== undefined)) saveDetails(tenantId, existing.id, fields);
+      if (['description', 'specifications', 'seoTitle', 'seoDescription', 'brand', 'deliveryRules', 'leadDays', 'stockDisplay'].some((key) => fields[key] !== undefined)) saveDetails(tenantId, existing.id, fields);
       // Een andere inkoopprijs komt als nieuwe regel in de historie (de oude blijft staan).
       costs.noteFormPrice(tenantId, existing.id, existing.cost_price, merged.costPrice, user);
       if (archived && !existing.archived) prepare('DELETE FROM stock_reservations WHERE tenant_id = ? AND item_id = ?').run(tenantId, existing.id);
