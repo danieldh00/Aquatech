@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.56.3
+
+Voorraadlijst, bulkselectie: `archivable` sluit artikelgroepen uit; na het archiveren van subartikelen archiveert `groupsToArchive` de groep alleen als er geen actief subartikel overblijft. Melding: TAK-0009.
+
 ## 1.56.2
 
 Melding: TAK-0005 (deel 4).

@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.56.3',
+      date: '2026-12-10',
+      title: 'Archiveren telt artikelgroepen niet meer mee',
+      items: [
+        { text: 'Bij het selecteren van artikelen tellen artikelgroepen niet meer mee in "geselecteerd" en "Archiveren". Een artikelgroep wordt alleen gearchiveerd als al zijn subartikelen gearchiveerd zijn.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.56.2',
       date: '2026-12-09',
       title: 'Webshopmenu volgt de artikelcategorie',
