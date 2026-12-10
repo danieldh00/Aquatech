@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.56.5',
+      date: '2026-12-10',
+      title: 'Leveranciers met adres, financiële gegevens en contactpersonen',
+      items: [
+        { text: 'Leveranciers hebben nu een eigen leverancierscode, een volledig adres, aparte e-mailadressen (algemeen en voor bestellingen), financiële gegevens, leveringscondities (productie- en transporttijd, Incoterm, franco-grens) en meerdere contactpersonen met functie.', for: ['voorraad'] },
+        { text: 'Een leverancier opslaan kan alleen met naam, land, valuta en het e-mailadres voor bestellingen. Inkooporders gaan naar dat bestel-e-mailadres.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.56.4',
       date: '2026-12-10',
       title: 'Bedrijfsnaam ophalen bij het btw-nummer',

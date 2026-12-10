@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.56.5
+
+Melding: TAK-0012. Migratie 115: kolommen op `suppliers` (code, website, postcode, plaats, land, ophaaladres, bestel-e-mail, taal, KvK, btw, bank, IBAN, BIC, crediteurnummer, valuta, betaaltermijn, vooruitbetaling, aanbetaling, minimaal bestelbedrag, productie- en transporttijd, Incoterm, franco-grens, klantnummer) en de tabel `supplier_contacts`. Het bestaande veld `address` blijft het veld straat; bestaande leveranciers krijgen een code, land Nederland, valuta EUR, het algemene e-mailadres als bestel-e-mailadres en hun contactpersoon als eerste regel. `sanitizeSupplier` controleert de velden; zonder die velden in de aanroep (MCP, import, testdata) gelden de standaarden. Inkooporder-mail gebruikt `orderEmail` vóór `email`. Frontend: formulier in blokken met een tabel voor contactpersonen.
+
 ## 1.56.4
 
 - `GET /api/customers/vat-lookup?vatNumber=` (recht `klanten`, limiet `vies-klant`) geeft status en bedrijfsnaam uit `vies.check`; het klantformulier en de klantkaart (`wireVatLookup` in `klanten.js`) vullen een lege bedrijfsnaam of bieden *Voorgestelde bedrijfsnaam gebruiken* aan.
