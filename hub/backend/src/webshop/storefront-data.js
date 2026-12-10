@@ -342,7 +342,8 @@ function buildCatalog(rows, soldByCode = new Map(), tree = DEFAULT_TREE, discoun
       priceIncl: Math.round(priceExcl * (1 + vatRate / 100) * 100) / 100,
       priceBusiness, priceBusinessIncl: Math.round(priceBusiness * (1 + vatRate / 100) * 100) / 100,
       explicitBusinessPrice: row.business_price != null,
-      inStock: stockOf(row), stockQty: stockQtyOf(row), image: imageOf(row), updatedAt: String(row.updated_at || '').slice(0, 10),
+      // Alleen "Niet leverbaar" haalt de beschikbaarheid naar beneden (pagina, feed, knop); de andere weergaves veranderen alleen de tekst, de echte voorraad blijft bestellen bepalen.
+      inStock: row.stock_display === 'niet_leverbaar' ? false : stockOf(row), stockQty: stockQtyOf(row), stockDisplay: String(row.stock_display || 'auto'), stockDisplayDays: row.stock_display_days == null ? null : Number(row.stock_display_days), image: imageOf(row), updatedAt: String(row.updated_at || '').slice(0, 10),
       // Groothandelsvoorwaarden (alleen gebruikt op de groothandelspagina's): verpakkingseenheid, minimale afname en staffels.
       packSize: Number(row.order_pack_size) || 1, minimum: Wholesale.minimumOf({ packSize: row.order_pack_size, orderMinQty: row.order_min_qty }), tiers: Wholesale.tiersOf(row.price_tiers),
     };
@@ -395,7 +396,7 @@ function buildCatalog(rows, soldByCode = new Map(), tree = DEFAULT_TREE, discoun
       subItems: subItems.map((subItem) => ({
         slug: subItem.slug, itemId: subItem.itemId, code: subItem.code, aliases: subItem.aliases, label: Object.values(subItem.values).join(' / ') || subItem.code,
         meta: Object.entries(subItem.values).map(([name, value]) => `${name}: ${value}`).join(' | '),
-        priceIncl: subItem.priceIncl, priceBusiness: subItem.priceBusiness, priceBusinessIncl: subItem.priceBusinessIncl, vatRate: subItem.vatRate, inStock: subItem.inStock, stockQty: subItem.stockQty, image: subItem.image || imageOf(articleGroup),
+        priceIncl: subItem.priceIncl, priceBusiness: subItem.priceBusiness, priceBusinessIncl: subItem.priceBusinessIncl, vatRate: subItem.vatRate, inStock: subItem.inStock, stockQty: subItem.stockQty, stockDisplay: subItem.stockDisplay, stockDisplayDays: subItem.stockDisplayDays, image: subItem.image || imageOf(articleGroup),
       })),
     };
     for (const subItem of subItems) {
@@ -422,7 +423,7 @@ function buildCatalog(rows, soldByCode = new Map(), tree = DEFAULT_TREE, discoun
 // De catalogus van een omgeving (parameters: tenant, tenant): niet-gearchiveerde artikelen met verkoopprijs die naar de
 // webshop mogen, met reservering, categorie en afbeelding van het gekoppelde webshopproduct.
 // Staat een artikel in een eigen categorie (hoofd en tweede, TAK-0005), dan bepaalt die de plek in de webshop en niet de categorie uit het webshopproduct.
-const CATALOG_SQL = `SELECT i.id, i.code, i.name, i.unit, i.on_hand, i.stock_managed, p.in_stock AS shop_in_stock, i.group_id, i.is_group, i.attributes, i.sub_values, COALESCE(r.qty, 0) AS reserved, i.sale_price, i.business_price, i.vat_rate, i.image_id, i.order_pack_size, i.order_min_qty, i.price_tiers, i.updated_at, CASE WHEN ic.id IS NOT NULL THEN to_jsonb(array_remove(ARRAY[ic.name, icm.name], NULL))::text WHEN p.categories IS NULL OR p.categories IN ('', '[]') THEN i.shop_categories ELSE p.categories END AS categories, p.image,
+const CATALOG_SQL = `SELECT i.id, i.code, i.name, i.unit, i.on_hand, i.stock_managed, p.in_stock AS shop_in_stock, i.group_id, i.is_group, i.attributes, i.sub_values, COALESCE(r.qty, 0) AS reserved, i.sale_price, i.business_price, i.vat_rate, i.image_id, i.order_pack_size, i.order_min_qty, i.price_tiers, i.stock_display, i.stock_display_days, i.updated_at, CASE WHEN ic.id IS NOT NULL THEN to_jsonb(array_remove(ARRAY[ic.name, icm.name], NULL))::text WHEN p.categories IS NULL OR p.categories IN ('', '[]') THEN i.shop_categories ELSE p.categories END AS categories, p.image,
         (SELECT string_agg(a.alias, ' ') FROM item_aliases a WHERE a.tenant_id = i.tenant_id AND a.item_id = i.id) AS aliases
         FROM stock_items i
         LEFT JOIN (SELECT item_id, SUM(qty) AS qty FROM stock_reservations WHERE tenant_id = ? GROUP BY item_id) r ON r.item_id = i.id

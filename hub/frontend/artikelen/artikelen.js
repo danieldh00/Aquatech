@@ -125,6 +125,15 @@
   });
 
   /**
+   * Toont het veld voor de levertijd bij nalevering alleen als die voorraadweergave gekozen is.
+   * @param {HTMLFormElement} formElement Het artikelformulier.
+   * @returns {void}
+   */
+  const toggleStockDisplayDays = (formElement) => {
+    $('#d-stock-display-days').hidden = formElement.stockDisplay.value !== 'nalevering';
+  };
+
+  /**
    * Toont onder de levervelden wat de webshop met dit artikel doet: per levermethode het aantalbereik en de levertijd (op voorraad en niet op voorraad).
    * @param {object} item Het artikel (id).
    * @returns {Promise<void>}
@@ -162,6 +171,9 @@
     formElement.deliveryRules.value = rulesText(item.deliveryRules);
     formElement.leadMin.value = item.leadDays ? item.leadDays.min : '';
     formElement.leadMax.value = item.leadDays ? item.leadDays.max : '';
+    formElement.stockDisplay.value = item.stockDisplay || 'auto';
+    formElement.stockDisplayDays.value = item.stockDisplayDays == null ? '' : item.stockDisplayDays;
+    toggleStockDisplayDays(formElement);
     renderDeliveryPreview(item);
     const hasShop = Boolean(item.shopDescription) || Boolean((item.shopSpecifications || []).length);
     const note = $('#d-details-shop');
@@ -774,6 +786,7 @@
       description: formElement.description.value, specifications: formElement.specifications.value,
       brand: formElement.brand.value, seoTitle: formElement.seoTitle.value, seoDescription: formElement.seoDescription.value,
       deliveryRules: parseRules(formElement.deliveryRules.value), leadDays: { min: formElement.leadMin.value, max: formElement.leadMax.value },
+      stockDisplay: formElement.stockDisplay.value, stockDisplayDays: formElement.stockDisplay.value === 'nalevering' ? formElement.stockDisplayDays.value : '',
     };
   }
 
@@ -1072,6 +1085,7 @@
     /** Houdt bij dat er niet-opgeslagen invoer in het bewerkformulier staat (blijft behouden bij een verversing). */
     editForm.addEventListener('input', () => { editForm.dataset.dirty = '1'; });
     editForm.addEventListener('change', () => { editForm.dataset.dirty = '1'; });
+    editForm.stockDisplay.addEventListener('change', () => toggleStockDisplayDays(editForm));
     /**
      * Slaat de gewijzigde artikelgegevens op.
      * @param {SubmitEvent} event het verzenden

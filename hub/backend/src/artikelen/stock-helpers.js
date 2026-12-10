@@ -10,6 +10,7 @@ const Barcode = require(path.join(FRONTEND_DIR, 'shared', 'barcode.js'));
 const PriceFactor = require('./price-factor');
 const DeliveryRules = require('../webshop/delivery-rules');
 const DeliveryTimes = require('../webshop/delivery-times');
+const StockDisplay = require('../webshop/stock-display');
 
 const KINDS = { ontvangst: 'Ontvangst', afboeking: 'Afboeking', retour: 'Retour', correctie: 'Correctie', telling: 'Telling' };
 // Mutaties die een beheerder op het artikel zelf doet (de rest hoort bij een werkorder).
@@ -316,6 +317,13 @@ function sanitizeItem(raw, { partial = false } = {}) {
     const lead = input.leadDays === undefined || input.leadDays === null ? null : DeliveryTimes.sanitizeLead(input.leadDays);
     if (input.leadDays && input.leadDays.min !== '' && input.leadDays.min != null && !lead) return { error: `De levertijd is een bereik in hele dagen van 0 tot en met ${DeliveryTimes.MAX_LEAD_DAYS}.`, field: 'leadDays' };
     out.leadDays = lead;
+  }
+  // Voorraadweergave in de webshop (webshop/stock-display.js); los opgeslagen zoals de levertijd.
+  if (!partial || input.stockDisplay !== undefined || input.stockDisplayDays !== undefined) {
+    const display = StockDisplay.sanitize(input.stockDisplay, input.stockDisplayDays);
+    if (display.error) return { error: display.error, field: display.field };
+    out.stockDisplay = display.status;
+    out.stockDisplayDays = display.days;
   }
   if (!partial || input.priceTiers !== undefined) {
     const tiers = Wholesale.sanitizeTiers(input.priceTiers);
