@@ -1,7 +1,11 @@
 // Categorieën (module Artikelen): het tabblad Categorieën met de hoofdcategorieën en hun tweede categorieën waarin elk artikel wordt ingedeeld.
 // Praat met /api/stock/categories (recht 'voorraad'): toevoegen, hernoemen, verplaatsen, uitzetten, verwijderen en de eenmalige startinrichting.
 (function () {
-  const context = { api: null, toast: null, esc: null };
+  const context = { api: null, toast: null, esc: null, canCreate: false };
+  /** Waarde van de keuzelijstoptie "+ Nieuwe…". */
+  const NEW = '__new';
+  /** De stand van de keuzelijsten op het artikelformulier: alle categorieën, de laatste echte keuze en het niveau dat wordt aangemaakt. */
+  let formState = null;
   const state = { categories: [], withoutCategory: 0, editing: null };
   /** Telt de aanroepen van fillForm, zodat een trager antwoord van een eerdere aanroep niet over een nieuwere heen schrijft. */
   let fillCounter = 0;
@@ -110,7 +114,76 @@
   }
 
   /**
-   * Vult de twee keuzelijsten (hoofdcategorie en tweede categorie) van het artikelformulier. Uitgezette categorieën staan er alleen in als het artikel er al in zit.
+   * Tekent de keuzelijsten Hoofdcategorie en Tweede categorie van het artikelformulier opnieuw. Beheerders krijgen onderaan "+ Nieuwe…".
+   * @param {string} mainId De gekozen hoofdcategorie, of leeg.
+   * @param {string} subId De gekozen tweede categorie, of leeg.
+   * @returns {void}
+   */
+  function renderLists(mainId, subId) {
+    const { formElement, all } = formState;
+    const esc = context.esc;
+    formState.main = mainId;
+    formState.sub = subId;
+    const roots = all.filter((category) => !category.parentId && (!category.archived || category.id === mainId));
+    const children = mainId ? all.filter((category) => category.parentId === mainId && (category.selectable || category.id === subId)) : [];
+    const newMain = context.canCreate ? `<option value="${NEW}">+ Nieuwe hoofdcategorie…</option>` : '';
+    const newSub = context.canCreate ? `<option value="${NEW}"${mainId ? '' : ' disabled'}>+ Nieuwe tweede categorie…</option>` : '';
+    formElement.mainCategory.innerHTML = `<option value="">Kies een hoofdcategorie</option>${roots.map((root) => `<option value="${esc(root.id)}">${esc(root.name)}</option>`).join('')}${newMain}`;
+    formElement.mainCategory.value = mainId || '';
+    formElement.categoryId.innerHTML = `<option value="">${mainId ? 'Kies een tweede categorie' : 'Kies eerst een hoofdcategorie'}</option>${children.map((child) => `<option value="${esc(child.id)}">${esc(child.name)}</option>`).join('')}${newSub}`;
+    formElement.categoryId.value = subId || '';
+  }
+
+  /**
+   * Sluit het naamveld voor een nieuwe categorie en zet de keuzelijsten terug op de laatste echte keuze.
+   * @returns {void}
+   */
+  function closeNewBox() {
+    $('#d-category-new').hidden = true;
+    $('#d-category-new-err').textContent = '';
+    $('#d-category-new-name').value = '';
+    formState.level = null;
+    renderLists(formState.main, formState.sub);
+  }
+
+  /**
+   * Toont het naamveld voor een nieuwe hoofd- of tweede categorie.
+   * @param {'main'|'sub'} level Welk niveau er wordt aangemaakt.
+   * @returns {void}
+   */
+  function openNewBox(level) {
+    formState.level = level;
+    // De lijsten gaan terug naar de laatste echte keuze, zodat "+ Nieuwe…" nooit als waarde meegaat bij het opslaan van het artikel.
+    renderLists(formState.main, formState.sub);
+    $('#d-category-new-label').textContent = level === 'main' ? 'Naam nieuwe hoofdcategorie' : 'Naam nieuwe tweede categorie';
+    $('#d-category-new').hidden = false;
+    $('#d-category-new-name').focus();
+  }
+
+  /**
+   * Maakt de nieuwe categorie aan, kiest hem meteen op het artikel en laat de rest van het formulier ongemoeid.
+   * @returns {Promise<void>}
+   */
+  async function saveNewBox() {
+    const errorBox = $('#d-category-new-err');
+    errorBox.textContent = '';
+    const level = formState.level;
+    try {
+      const created = await context.api('stock/categories', { method: 'POST', body: { name: $('#d-category-new-name').value, parentId: level === 'sub' ? formState.main : null } });
+      formState.all = (await context.api('stock/categories')).categories;
+      formState.level = null;
+      $('#d-category-new').hidden = true;
+      $('#d-category-new-name').value = '';
+      if (level === 'main') renderLists(created.id, '');
+      else renderLists(formState.main, created.id);
+      context.toast('Categorie aangemaakt');
+    } catch (error) {
+      errorBox.textContent = error.message;
+    }
+  }
+
+  /**
+   * Vult de keuzelijsten (hoofdcategorie en tweede categorie) van het artikelformulier. Uitgezette categorieën staan er alleen in als het artikel er al in zit.
    * Een subartikel erft de categorie van zijn artikelgroep: dan blijven de lijsten verborgen.
    * @param {HTMLFormElement} formElement Het artikelformulier (velden mainCategory en categoryId).
    * @param {string|null} categoryId De tweede categorie van het artikel, of leeg.
@@ -121,33 +194,32 @@
     const hidden = Boolean(inherits);
     $('#d-category-main').hidden = hidden;
     $('#d-category-sub').hidden = hidden;
+    $('#d-category-new').hidden = true;
     if (hidden) return;
     fillCounter += 1;
     const requestId = fillCounter;
     const result = await context.api('stock/categories');
     if (requestId !== fillCounter) return;
-    const all = result.categories;
-    const current = all.find((category) => category.id === categoryId) || null;
-    const roots = all.filter((category) => !category.parentId && (!category.archived || (current && current.parentId === category.id)));
-    const mainSelect = formElement.mainCategory;
-    const subSelect = formElement.categoryId;
-    const esc = context.esc;
-    mainSelect.innerHTML = `<option value="">Kies een hoofdcategorie</option>${roots.map((root) => `<option value="${esc(root.id)}">${esc(root.name)}</option>`).join('')}`;
-    /** Vult de tweede categorieën bij de gekozen hoofdcategorie. */
-    const fillSub = () => {
-      const children = all.filter((category) => category.parentId === mainSelect.value && (category.selectable || category.id === categoryId));
-      subSelect.innerHTML = `<option value="">${mainSelect.value ? 'Kies een tweede categorie' : 'Kies eerst een hoofdcategorie'}</option>${children.map((child) => `<option value="${esc(child.id)}">${esc(child.name)}</option>`).join('')}`;
-    };
-    mainSelect.value = current ? current.parentId : '';
-    fillSub();
-    subSelect.value = current ? current.id : '';
+    const current = result.categories.find((category) => category.id === categoryId) || null;
+    formState = { formElement, all: result.categories, main: '', sub: '', level: null };
+    renderLists(current ? current.parentId : '', current ? current.id : '');
     /** Wisselt de hoofdcategorie: de tweede categorie moet opnieuw gekozen worden. */
-    mainSelect.onchange = () => { fillSub(); };
+    formElement.mainCategory.onchange = () => {
+      if (formElement.mainCategory.value === NEW) { openNewBox('main'); return; }
+      $('#d-category-new').hidden = true;
+      renderLists(formElement.mainCategory.value, '');
+    };
+    /** Kiest een tweede categorie, of opent het naamveld voor een nieuwe. */
+    formElement.categoryId.onchange = () => {
+      if (formElement.categoryId.value === NEW) { openNewBox('sub'); return; }
+      $('#d-category-new').hidden = true;
+      formState.sub = formElement.categoryId.value;
+    };
   }
 
   /**
    * Koppelt de formulieren en knoppen van het tabblad.
-   * @param {{ api: Function, toast: Function, esc: Function }} options De hulpfuncties van de pagina.
+   * @param {{ api: Function, toast: Function, esc: Function, canCreate?: boolean }} options De hulpfuncties van de pagina.
    * @returns {void}
    */
   function setup(options) {
@@ -170,6 +242,18 @@
     $('#ic-table').onclick = (event) => {
       const button = event.target.closest('[data-edit-category]');
       if (button) openForm(state.categories.find((category) => category.id === button.dataset.editCategory) || null);
+    };
+    /** Bewaart de nieuwe categorie van het artikelformulier. */
+    $('#d-category-new-save').onclick = () => { saveNewBox(); };
+    /** Sluit het naamveld zonder iets aan te maken. */
+    $('#d-category-new-cancel').onclick = () => { closeNewBox(); };
+    /**
+     * Enter bewaart de nieuwe categorie (zonder het artikel te verzenden), Escape annuleert.
+     * @param {KeyboardEvent} event de toets
+     */
+    $('#d-category-new-name').onkeydown = (event) => {
+      if (event.key === 'Enter') { event.preventDefault(); saveNewBox(); }
+      if (event.key === 'Escape') { event.preventDefault(); closeNewBox(); }
     };
     /** Neemt de bovenste twee niveaus van het webshopmenu over. */
     $('#ic-seed').onclick = async () => {
