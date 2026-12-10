@@ -153,6 +153,8 @@
    */
   function openNewBox(level) {
     formState.level = level;
+    // De lijsten gaan terug naar de laatste echte keuze, zodat "+ Nieuwe…" nooit als waarde meegaat bij het opslaan van het artikel.
+    renderLists(formState.main, formState.sub);
     $('#d-category-new-label').textContent = level === 'main' ? 'Naam nieuwe hoofdcategorie' : 'Naam nieuwe tweede categorie';
     $('#d-category-new').hidden = false;
     $('#d-category-new-name').focus();
