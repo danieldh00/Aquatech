@@ -5,7 +5,10 @@
 (function () {
   const context = { api: null, toast: null, esc: null, nl: null, eur: null };
   const STOCK_STATUSES = [['', 'Onbekend'], ['in_stock', 'Leverbaar'], ['out', 'Niet leverbaar']];
-  const state = { suppliers: [], choices: [], editing: null, item: null, lines: [], loaded: false };
+  const state = { suppliers: [], choices: [], editing: null, item: null, lines: [], loaded: false, contacts: [] };
+  const TEXT_FIELDS = ['code', 'name', 'website', 'street', 'postalCode', 'city', 'country', 'pickupAddress', 'email', 'orderEmail', 'phone', 'language', 'chamberNo', 'vatNo', 'creditorNo', 'bank', 'iban', 'bic', 'currency', 'incoterm', 'customerNo', 'notes'];
+  const NUMBER_FIELDS = ['paymentDays', 'depositPct', 'minOrderAmount', 'productionDays', 'transportDays', 'francoAmount'];
+  const CONTACT_ROLES = [['verkoop', 'Verkoop'], ['administratie', 'Administratie'], ['logistiek', 'Logistiek'], ['overig', 'Overig']];
 
   /**
    * Zoekt het eerste element dat bij de selector past.
@@ -51,6 +54,28 @@
     });
   }
 
+  /** Tekent de tabel met contactpersonen in het formulier. */
+  function renderContacts() {
+    const esc = context.esc;
+    $('#sup-contacts').innerHTML = state.contacts.length ? `<thead><tr><th>Naam</th><th>Functie</th><th>E-mail</th><th>Direct nummer</th><th>Mobiel</th><th></th></tr></thead>
+      <tbody>${state.contacts.map((contact, index) => `<tr data-contact="${index}">
+        <td><input data-field="name" maxlength="120" value="${esc(contact.name)}" aria-label="Naam"></td>
+        <td><select data-field="role" aria-label="Functie">${CONTACT_ROLES.map(([value, label]) => `<option value="${value}" ${contact.role === value ? 'selected' : ''}>${label}</option>`).join('')}</select></td>
+        <td><input data-field="email" type="email" maxlength="200" value="${esc(contact.email)}" aria-label="E-mail"></td>
+        <td><input data-field="phone" maxlength="40" value="${esc(contact.phone)}" aria-label="Direct nummer"></td>
+        <td><input data-field="mobile" maxlength="40" value="${esc(contact.mobile)}" aria-label="Mobiel"></td>
+        <td class="num"><button class="btn small danger" type="button" data-contact-drop="${index}">Weghalen</button></td></tr>`).join('')}</tbody>`
+      : '<tbody><tr><td class="muted">Nog geen contactpersonen.</td></tr></tbody>';
+  }
+
+  /** Neemt de ingevulde contactpersonen uit de tabel over in de stand. */
+  function readContacts() {
+    document.querySelectorAll('#sup-contacts tr[data-contact]').forEach((row) => {
+      const contact = state.contacts[Number(row.dataset.contact)];
+      for (const field of ['name', 'role', 'email', 'phone', 'mobile']) contact[field] = row.querySelector(`[data-field=${field}]`).value;
+    });
+  }
+
   /**
    * Opent het formulier voor een nieuwe of bestaande leverancier.
    * @param {object|null} supplier De leverancier om te wijzigen, of null voor een nieuwe.
@@ -60,7 +85,12 @@
     state.editing = supplier;
     form.reset();
     $('h3', form).textContent = supplier ? `Leverancier ${supplier.name}` : 'Nieuwe leverancier';
-    for (const field of ['name', 'contactName', 'email', 'phone', 'address', 'notes']) form[field].value = supplier ? supplier[field] : '';
+    const blank = { country: 'Nederland', currency: 'EUR', language: 'nl' };
+    for (const field of TEXT_FIELDS) form[field].value = supplier ? supplier[field] : (blank[field] || '');
+    for (const field of NUMBER_FIELDS) form[field].value = supplier && supplier[field] !== null ? supplier[field] : '';
+    form.prepayment.value = supplier && supplier.prepayment ? '1' : '';
+    state.contacts = supplier ? supplier.contacts.map((contact) => ({ ...contact })) : [];
+    renderContacts();
     $('#sup-remove').hidden = !supplier || supplier.archived;
     $('#sup-restore').hidden = !supplier || !supplier.archived;
     $('.err', form).textContent = '';
@@ -78,8 +108,10 @@
     const form = event.target;
     const errorBox = $('.err', form);
     errorBox.textContent = '';
-    const body = {};
-    for (const field of ['name', 'contactName', 'email', 'phone', 'address', 'notes']) body[field] = form[field].value;
+    readContacts();
+    const body = { prepayment: form.prepayment.value === '1', contacts: state.contacts };
+    for (const field of TEXT_FIELDS) body[field] = form[field].value;
+    for (const field of NUMBER_FIELDS) body[field] = form[field].value === '' ? null : Number(form[field].value);
     try {
       if (state.editing) await context.api(`suppliers/${encodeURIComponent(state.editing.id)}`, { method: 'PATCH', body });
       else await context.api('suppliers', { method: 'POST', body });
@@ -237,6 +269,19 @@
     /** Laadt de lijst opnieuw met of zonder gearchiveerde leveranciers. */
     $('#sup-archived').onchange = () => { load().catch((error) => context.toast(error.message, true)); };
     $('#supplier-form').onsubmit = submitForm;
+    /** Voegt een lege contactpersoon toe. */
+    $('#sup-contact-add').onclick = () => { readContacts(); state.contacts.push({ name: '', role: 'verkoop', email: '', phone: '', mobile: '' }); renderContacts(); };
+    /**
+     * Haalt een contactpersoon weg (pas bewaard met Bewaren).
+     * @param {MouseEvent} event de klik
+     */
+    $('#sup-contacts').onclick = (event) => {
+      const button = event.target.closest('[data-contact-drop]');
+      if (!button) return;
+      readContacts();
+      state.contacts.splice(Number(button.dataset.contactDrop), 1);
+      renderContacts();
+    };
     /** Sluit het formulier. */
     $('#supplier-form [data-cancel]').onclick = () => { $('#supplier-form').hidden = true; };
     /** Verwijdert of archiveert de leverancier. */

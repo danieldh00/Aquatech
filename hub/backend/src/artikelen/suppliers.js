@@ -21,6 +21,29 @@ const MAX_COST_PRICE = 1000000;
 const MAX_ORDER_QTY = 1000000;
 const STOCK_STATUSES = ['', 'in_stock', 'out'];
 const EMAIL_PATTERN = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+const MAX_CONTACTS = 25;
+const LANGUAGES = ['nl', 'en', 'de'];
+const INCOTERMS = ['', 'EXW', 'FCA', 'FOB', 'CIF', 'DAP', 'DDP'];
+const CONTACT_ROLES = ['verkoop', 'administratie', 'logistiek', 'overig'];
+const CURRENCY_PATTERN = /^[A-Z]{3}$/;
+const MAX_AMOUNT = 1000000000;
+// Tekstvelden van een leverancier: API-naam, kolom, maximale lengte.
+/** @type {Array<[string, string, number]>} */
+const TEXT_FIELDS = [
+  ['code', 'code', 30], ['website', 'website', 200], ['street', 'address', 300], ['postalCode', 'postal_code', 20], ['city', 'city', 100],
+  ['pickupAddress', 'pickup_address', 300], ['phone', 'phone', 40], ['chamberNo', 'chamber_no', 30], ['vatNo', 'vat_no', 30], ['bank', 'bank', 100],
+  ['iban', 'iban', 40], ['bic', 'bic', 20], ['creditorNo', 'creditor_no', 40], ['customerNo', 'customer_no', 60], ['notes', 'notes', 2000], ['contactName', 'contact_name', 120],
+];
+// Getalvelden: API-naam, kolom, bovengrens, heel getal of bedrag.
+/** @type {Array<[string, string, number, boolean, string]>} */
+const NUMBER_FIELDS = [
+  ['paymentDays', 'payment_days', 365, true, 'De betaaltermijn is een heel aantal dagen van 0 tot en met 365.'],
+  ['productionDays', 'production_days', 365, true, 'De productietijd is een heel aantal dagen van 0 tot en met 365.'],
+  ['transportDays', 'transport_days', 365, true, 'De transporttijd is een heel aantal dagen van 0 tot en met 365.'],
+  ['depositPct', 'deposit_pct', 100, false, 'De aanbetaling is een percentage van 0 tot en met 100.'],
+  ['minOrderAmount', 'min_order_amount', MAX_AMOUNT, false, 'Het minimale bestelbedrag is niet geldig.'],
+  ['francoAmount', 'franco_amount', MAX_AMOUNT, false, 'De franco-grens is niet geldig.'],
+];
 
 /**
  * Het huidige moment.
@@ -51,26 +74,101 @@ const round4 = (value) => Math.round(value * 10000) / 10000;
 const round3 = (value) => Math.round(value * 1000) / 1000;
 
 /**
+ * Controleert en schoont een e-mailadres (leeg mag).
+ * @param {*} value De invoer.
+ * @returns {string|null} Het schone adres, of null als het niet geldig is.
+ */
+function cleanEmail(value) {
+  const email = cleanText(value, 200);
+  return !email || EMAIL_PATTERN.test(email) ? email : null;
+}
+
+/**
+ * Controleert en schoont de contactpersonen van een leverancier.
+ * @param {*} contacts De invoer: [{ name, role, email, phone, mobile }].
+ * @returns {{ value?: object[], error?: string, field?: string }} De schone contactpersonen, of een fout.
+ */
+function sanitizeContacts(contacts) {
+  if (!Array.isArray(contacts)) return { error: 'Geef de contactpersonen als lijst.', field: 'contacts' };
+  if (contacts.length > MAX_CONTACTS) return { error: `Een leverancier kan hoogstens ${MAX_CONTACTS} contactpersonen hebben.`, field: 'contacts' };
+  const value = [];
+  for (const entry of contacts) {
+    const source = entry && typeof entry === 'object' ? entry : {};
+    const name = cleanText(source.name, 120);
+    if (!name) return { error: 'Vul bij elke contactpersoon een naam in.', field: 'contacts' };
+    const role = cleanText(source.role, 20) || 'overig';
+    if (!CONTACT_ROLES.includes(role)) return { error: 'De rol van de contactpersoon is onbekend (verkoop, administratie, logistiek of overig).', field: 'contacts' };
+    const email = cleanEmail(source.email);
+    if (email === null) return { error: `Het e-mailadres van ${name} is niet geldig.`, field: 'contacts' };
+    value.push({ name, role, email, phone: cleanText(source.phone, 40), mobile: cleanText(source.mobile, 40) });
+  }
+  return { value };
+}
+
+/**
  * Controleert en schoont de gegevens van een leverancier.
- * @param {object} input De invoer (name, contactName, email, phone, address, notes).
+ * @param {object} input De invoer (algemeen, adres, communicatie, financieel, leveringscondities, contacts en notes).
  * @param {{ partial?: boolean }} [options] Bij een wijziging mogen velden ontbreken.
  * @returns {{ value?: object, error?: string, field?: string }} De schone velden, of een fout.
  */
 function sanitizeSupplier(input, { partial = false } = {}) {
-  const source = input && typeof input === 'object' ? input : {};
+  const source = input && typeof input === 'object' ? { ...input } : {};
+  // Het oude veld address is nu street.
+  if (source.street === undefined && source.address !== undefined) source.street = source.address;
   const value = {};
-  if (!partial || source.name !== undefined) {
+  /**
+   * Moet dit veld gecontroleerd worden? Bij een wijziging alleen als het is meegestuurd.
+   * @param {string} key De naam van het veld.
+   * @returns {boolean} true als het veld meetelt.
+   */
+  const has = (key) => !partial || source[key] !== undefined;
+  if (has('name')) {
     value.name = cleanText(source.name, 120);
     if (!value.name) return { error: 'Vul de naam van de leverancier in.', field: 'name' };
   }
-  if (!partial || source.contactName !== undefined) value.contactName = cleanText(source.contactName, 120);
-  if (!partial || source.email !== undefined) {
-    value.email = cleanText(source.email, 200);
-    if (value.email && !EMAIL_PATTERN.test(value.email)) return { error: 'Dit e-mailadres is niet geldig.', field: 'email' };
+  for (const [key, , maxLength] of TEXT_FIELDS) if (has(key)) value[key] = cleanText(source[key], maxLength);
+  for (const key of ['email', 'orderEmail']) {
+    if (!has(key)) continue;
+    const email = cleanEmail(source[key]);
+    if (email === null) return { error: 'Dit e-mailadres is niet geldig.', field: key };
+    value[key] = email;
   }
-  if (!partial || source.phone !== undefined) value.phone = cleanText(source.phone, 40);
-  if (!partial || source.address !== undefined) value.address = cleanText(source.address, 300);
-  if (!partial || source.notes !== undefined) value.notes = cleanText(source.notes, 2000);
+  // Een veld dat niet is meegestuurd (een aanroep zonder scherm) krijgt een standaard; een veld dat leeg is meegestuurd (het scherm) wordt geweigerd.
+  if (has('orderEmail')) {
+    if (source.orderEmail === undefined) value.orderEmail = value.email || '';
+    else if (!value.orderEmail) return { error: 'Vul het e-mailadres voor bestellingen in.', field: 'orderEmail' };
+  }
+  if (has('country')) {
+    value.country = source.country === undefined ? 'Nederland' : cleanText(source.country, 80);
+    if (!value.country) return { error: 'Kies het land van de leverancier.', field: 'country' };
+  }
+  if (has('currency')) {
+    value.currency = source.currency === undefined ? 'EUR' : cleanText(source.currency, 3).toUpperCase();
+    if (!CURRENCY_PATTERN.test(value.currency)) return { error: 'Kies de valuta van de leverancier.', field: 'currency' };
+  }
+  if (has('language')) {
+    value.language = cleanText(source.language, 2) || 'nl';
+    if (!LANGUAGES.includes(value.language)) return { error: 'De taal is Nederlands, Engels of Duits.', field: 'language' };
+  }
+  if (has('incoterm')) {
+    value.incoterm = cleanText(source.incoterm, 3).toUpperCase();
+    if (!INCOTERMS.includes(value.incoterm)) return { error: 'Deze leveringsvoorwaarde (Incoterm) is onbekend.', field: 'incoterm' };
+  }
+  if (has('prepayment')) value.prepayment = source.prepayment === true || source.prepayment === 1 || source.prepayment === 'true';
+  for (const [key, , max, whole, message] of NUMBER_FIELDS) {
+    if (!has(key)) continue;
+    if (source[key] === undefined || source[key] === null || source[key] === '') { value[key] = null; continue; }
+    const number = Number(source[key]);
+    if (!Number.isFinite(number) || number < 0 || number > max || (whole && !Number.isInteger(number))) return { error: message, field: key };
+    value[key] = whole ? number : Math.round(number * 100) / 100;
+  }
+  // Een aanroep zonder contactpersonen maar met een contactnaam (het oude veld) maakt één contactpersoon.
+  if (!partial && source.contacts === undefined && value.contactName) source.contacts = [{ name: value.contactName, role: 'overig', email: value.email, phone: value.phone }];
+  if (has('contacts')) {
+    const checked = sanitizeContacts(source.contacts ?? []);
+    if (checked.error) return checked;
+    value.contacts = checked.value;
+  }
   if (partial && source.archived !== undefined) {
     if (typeof source.archived !== 'boolean') return { error: 'Archiveren is ja of nee.', field: 'archived' };
     value.archived = source.archived;
@@ -121,15 +219,56 @@ function sanitizeItemSuppliers(entries) {
   return { value };
 }
 
+// Kolommen die create en update schrijven: API-naam en kolom.
+const WRITABLE_COLUMNS = [
+  ['name', 'name'], ['email', 'email'], ['orderEmail', 'order_email'], ['country', 'country'], ['language', 'language'],
+  ['currency', 'currency'], ['incoterm', 'incoterm'], ['prepayment', 'prepayment'],
+  ...TEXT_FIELDS.map(([key, column]) => [key, column]), ...NUMBER_FIELDS.map(([key, column]) => [key, column]),
+];
+
+/**
+ * De waarde van een veld zoals de database haar wil hebben (ja/nee als 1 of 0, ontbrekend als leeg).
+ * @param {object} fields De schone velden.
+ * @param {string} key De naam van het veld.
+ * @returns {*} De waarde voor de query.
+ */
+function valueForColumn(fields, key) {
+  if (key === 'prepayment') return fields.prepayment ? 1 : 0;
+  if (fields[key] === undefined) return NUMBER_FIELDS.some(([numberKey]) => numberKey === key) ? null : '';
+  return fields[key];
+}
+
+// Kolommen van suppliers die de API teruggeeft.
+const SUPPLIER_COLUMNS = `id, code, name, contact_name, email, order_email, phone, website, address, postal_code, city, country, pickup_address, language, chamber_no, vat_no, bank, iban, bic,
+  creditor_no, currency, payment_days, prepayment, deposit_pct, min_order_amount, production_days, transport_days, incoterm, franco_amount, customer_no, notes, archived`;
+
+/**
+ * Zet een getal uit de database om naar een getal, of null als het leeg is.
+ * @param {*} value De waarde.
+ * @returns {number|null} Het getal.
+ */
+const numberOrNull = (value) => (value === null || value === undefined ? null : Number(value));
+
 /**
  * Zet een rij uit suppliers om naar het formaat van de API.
  * @param {object} row De rij.
  * @param {number} [itemCount] Aantal artikelen dat de leverancier levert.
+ * @param {object[]} [contacts] De contactpersonen (alleen bij één leverancier).
  * @returns {object} De leverancier.
  */
-function supplierOf(row, itemCount) {
-  const out = { id: row.id, name: row.name, contactName: row.contact_name, email: row.email, phone: row.phone, address: row.address, notes: row.notes, archived: Boolean(Number(row.archived)) };
+function supplierOf(row, itemCount, contacts) {
+  const out = {
+    id: row.id, code: row.code, name: row.name, contactName: row.contact_name, email: row.email, orderEmail: row.order_email, phone: row.phone, website: row.website,
+    street: row.address, postalCode: row.postal_code, city: row.city, country: row.country, pickupAddress: row.pickup_address, language: row.language,
+    chamberNo: row.chamber_no, vatNo: row.vat_no, bank: row.bank, iban: row.iban, bic: row.bic, creditorNo: row.creditor_no, currency: row.currency,
+    paymentDays: numberOrNull(row.payment_days), prepayment: Boolean(Number(row.prepayment)), depositPct: numberOrNull(row.deposit_pct), minOrderAmount: numberOrNull(row.min_order_amount),
+    productionDays: numberOrNull(row.production_days), transportDays: numberOrNull(row.transport_days), incoterm: row.incoterm, francoAmount: numberOrNull(row.franco_amount),
+    customerNo: row.customer_no, notes: row.notes, archived: Boolean(Number(row.archived)),
+  };
+  // Het oude veld address blijft onder dezelfde naam beschikbaar voor schermen die het nog lezen.
+  out.address = out.street;
   if (itemCount !== undefined) out.itemCount = itemCount;
+  if (contacts) out.contacts = contacts;
   return out;
 }
 
@@ -153,7 +292,7 @@ function createSupplierStore(db) {
    * @returns {object|undefined} De rij.
    */
   function findRow(tenantId, id) {
-    return prepare('SELECT id, name, contact_name, email, phone, address, notes, archived FROM suppliers WHERE tenant_id = ? AND id = ?').get(tenantId, String(id || ''));
+    return prepare(`SELECT ${SUPPLIER_COLUMNS} FROM suppliers WHERE tenant_id = ? AND id = ?`).get(tenantId, String(id || ''));
   }
 
   /**
@@ -168,6 +307,53 @@ function createSupplierStore(db) {
   }
 
   /**
+   * De contactpersonen van een leverancier, in de volgorde van het scherm.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} supplierId Id van de leverancier.
+   * @returns {object[]} De contactpersonen.
+   */
+  function contactsOf(tenantId, supplierId) {
+    return prepare('SELECT name, role, email, phone, mobile FROM supplier_contacts WHERE tenant_id = ? AND supplier_id = ? ORDER BY sort, id')
+      .all(tenantId, supplierId).map((row) => ({ name: row.name, role: row.role, email: row.email, phone: row.phone, mobile: row.mobile }));
+  }
+
+  /**
+   * Vervangt de contactpersonen van een leverancier (binnen de transactie van de aanroeper).
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} supplierId Id van de leverancier.
+   * @param {object[]} contacts De schone contactpersonen.
+   */
+  function saveContacts(tenantId, supplierId, contacts) {
+    prepare('DELETE FROM supplier_contacts WHERE tenant_id = ? AND supplier_id = ?').run(tenantId, supplierId);
+    contacts.forEach((contact, sort) => {
+      prepare('INSERT INTO supplier_contacts (id, tenant_id, supplier_id, sort, name, role, email, phone, mobile, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(crypto.randomUUID(), tenantId, supplierId, sort, contact.name, contact.role, contact.email, contact.phone, contact.mobile, currentTimestamp());
+    });
+  }
+
+  /**
+   * Is deze leverancierscode al in gebruik (zonder hoofdletters)?
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} code De code.
+   * @param {string} [exceptId] Deze leverancier telt niet mee.
+   * @returns {boolean} true als de code bezet is.
+   */
+  function codeTaken(tenantId, code, exceptId = '') {
+    return Boolean(prepare('SELECT id FROM suppliers WHERE tenant_id = ? AND LOWER(code) = LOWER(?) AND id::text <> ?').get(tenantId, code, exceptId));
+  }
+
+  /**
+   * De eerstvolgende vrije leverancierscode (L0001, L0002, ...).
+   * @param {string} tenantId Id van de omgeving.
+   * @returns {string} De code.
+   */
+  function nextCode(tenantId) {
+    let number = Number(prepare('SELECT COUNT(*) AS n FROM suppliers WHERE tenant_id = ?').get(tenantId).n) + 1;
+    while (codeTaken(tenantId, `L${String(number).padStart(4, '0')}`)) number += 1;
+    return `L${String(number).padStart(4, '0')}`;
+  }
+
+  /**
    * De leveranciers van de omgeving, op naam, met het aantal artikelen per leverancier.
    * @param {string} tenantId Id van de omgeving.
    * @param {{ archived?: boolean }} [options] Ook de gearchiveerde.
@@ -175,8 +361,13 @@ function createSupplierStore(db) {
    */
   function list(tenantId, { archived = false } = {}) {
     const counts = new Map(prepare('SELECT supplier_id, COUNT(*) AS n FROM item_suppliers WHERE tenant_id = ? GROUP BY supplier_id').all(tenantId).map((row) => [row.supplier_id, Number(row.n)]));
-    const rows = prepare(`SELECT id, name, contact_name, email, phone, address, notes, archived FROM suppliers WHERE tenant_id = ?${archived ? '' : ' AND archived = 0'}`).all(tenantId);
-    return rows.map((row) => supplierOf(row, counts.get(row.id) || 0)).sort((left, right) => left.name.localeCompare(right.name, 'nl'));
+    const rows = prepare(`SELECT ${SUPPLIER_COLUMNS} FROM suppliers WHERE tenant_id = ?${archived ? '' : ' AND archived = 0'}`).all(tenantId);
+    const contacts = new Map();
+    for (const row of prepare('SELECT supplier_id, name, role, email, phone, mobile FROM supplier_contacts WHERE tenant_id = ? ORDER BY sort, id').all(tenantId)) {
+      if (!contacts.has(row.supplier_id)) contacts.set(row.supplier_id, []);
+      contacts.get(row.supplier_id).push({ name: row.name, role: row.role, email: row.email, phone: row.phone, mobile: row.mobile });
+    }
+    return rows.map((row) => supplierOf(row, counts.get(row.id) || 0, contacts.get(row.id) || [])).sort((left, right) => left.name.localeCompare(right.name, 'nl'));
   }
 
   /**
@@ -189,7 +380,7 @@ function createSupplierStore(db) {
     const row = findRow(tenantId, id);
     if (!row) return null;
     const count = prepare('SELECT COUNT(*) AS n FROM item_suppliers WHERE tenant_id = ? AND supplier_id = ?').get(tenantId, row.id).n;
-    return supplierOf(row, Number(count));
+    return supplierOf(row, Number(count), contactsOf(tenantId, row.id));
   }
 
   /**
@@ -204,10 +395,16 @@ function createSupplierStore(db) {
     const fields = checked.value;
     return transaction(db, () => {
       if (nameTaken(tenantId, fields.name)) return { error: 'Er is al een leverancier met deze naam.', field: 'name', status: 409 };
+      if (!fields.code) fields.code = nextCode(tenantId);
+      else if (codeTaken(tenantId, fields.code)) return { error: 'Deze leverancierscode is al in gebruik.', field: 'code', status: 409 };
       const id = crypto.randomUUID();
       const timestamp = currentTimestamp();
-      prepare('INSERT INTO suppliers (id, tenant_id, name, contact_name, email, phone, address, notes, archived, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)')
-        .run(id, tenantId, fields.name, fields.contactName, fields.email, fields.phone, fields.address, fields.notes, timestamp, timestamp);
+      const contacts = fields.contacts || [];
+      fields.contactName = contacts.length ? contacts[0].name : '';
+      const columns = [...WRITABLE_COLUMNS.map(([, column]) => column)];
+      prepare(`INSERT INTO suppliers (id, tenant_id, ${columns.join(', ')}, archived, created_at, updated_at) VALUES (?, ?, ${columns.map(() => '?').join(', ')}, 0, ?, ?)`)
+        .run(id, tenantId, ...WRITABLE_COLUMNS.map(([key]) => valueForColumn(fields, key)), timestamp, timestamp);
+      saveContacts(tenantId, id, contacts);
       return { supplier: get(tenantId, id) };
     });
   }
@@ -227,13 +424,17 @@ function createSupplierStore(db) {
       const row = findRow(tenantId, id);
       if (!row) return { error: 'not_found', status: 404 };
       if (fields.name !== undefined && nameTaken(tenantId, fields.name, row.id)) return { error: 'Er is al een leverancier met deze naam.', field: 'name', status: 409 };
-      const merged = {
-        name: fields.name ?? row.name, contactName: fields.contactName ?? row.contact_name, email: fields.email ?? row.email,
-        phone: fields.phone ?? row.phone, address: fields.address ?? row.address, notes: fields.notes ?? row.notes,
-        archived: fields.archived !== undefined ? (fields.archived ? 1 : 0) : Number(row.archived),
-      };
-      prepare('UPDATE suppliers SET name = ?, contact_name = ?, email = ?, phone = ?, address = ?, notes = ?, archived = ?, updated_at = ? WHERE tenant_id = ? AND id = ?')
-        .run(merged.name, merged.contactName, merged.email, merged.phone, merged.address, merged.notes, merged.archived, currentTimestamp(), tenantId, row.id);
+      if (fields.code !== undefined) {
+        if (!fields.code) return { error: 'Vul de leverancierscode in.', field: 'code', status: 400 };
+        if (codeTaken(tenantId, fields.code, row.id)) return { error: 'Deze leverancierscode is al in gebruik.', field: 'code', status: 409 };
+      }
+      if (fields.contacts) fields.contactName = fields.contacts.length ? fields.contacts[0].name : '';
+      const changed = WRITABLE_COLUMNS.filter(([key]) => fields[key] !== undefined);
+      const sets = changed.map(([, column]) => `${column} = ?`);
+      const params = changed.map(([key]) => valueForColumn(fields, key));
+      if (fields.archived !== undefined) { sets.push('archived = ?'); params.push(fields.archived ? 1 : 0); }
+      prepare(`UPDATE suppliers SET ${[...sets, 'updated_at = ?'].join(', ')} WHERE tenant_id = ? AND id = ?`).run(...params, currentTimestamp(), tenantId, row.id);
+      if (fields.contacts) saveContacts(tenantId, row.id, fields.contacts);
       return { supplier: get(tenantId, row.id) };
     });
   }
@@ -254,6 +455,7 @@ function createSupplierStore(db) {
         prepare('UPDATE suppliers SET archived = 1, updated_at = ? WHERE tenant_id = ? AND id = ?').run(currentTimestamp(), tenantId, row.id);
         return { archived: true, name: row.name };
       }
+      prepare('DELETE FROM supplier_contacts WHERE tenant_id = ? AND supplier_id = ?').run(tenantId, row.id);
       prepare('DELETE FROM suppliers WHERE tenant_id = ? AND id = ?').run(tenantId, row.id);
       return { deleted: true, name: row.name };
     });

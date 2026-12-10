@@ -257,10 +257,10 @@ test('queries: leveranciers en inkooporders kosten een vast aantal queries, onge
     }
     for (let count = 0; count < 3; count += 1) assert.strictEqual((await client.post('/app/api/purchase-orders', { supplierId: supplier.id, lines })).status, 201);
     const probe = instrument(db);
-    // Leveranciers met aantal artikelen: een telling in één query (plus de sessie).
+    // Leveranciers met aantal artikelen en contactpersonen: elk in één query (plus de sessie).
     probe.reset();
     assert.strictEqual((await client.get('/app/api/suppliers')).body.items.length, 1);
-    assert.ok(probe.stats.queries <= 3, probe.stats.sql.join('\n'));
+    assert.ok(probe.stats.queries <= 4, probe.stats.sql.join('\n'));
     // Orderlijst: orders en de som van de regels, niet een query per order.
     probe.reset();
     assert.strictEqual((await client.get('/app/api/purchase-orders')).body.items.length, 3);

@@ -1049,6 +1049,22 @@
  */
 
 /**
+ * Een rij uit de tabel supplier_contacts.
+ * @typedef {{
+ *   id: string,
+ *   tenant_id: string,
+ *   supplier_id: string,
+ *   sort: number,
+ *   name: string,
+ *   role: string,
+ *   email: string,
+ *   phone: string,
+ *   mobile: string,
+ *   created_at: string,
+ * }} SupplierContactsRow
+ */
+
+/**
  * Een rij uit de tabel suppliers.
  * @typedef {{
  *   id: string,
@@ -1062,6 +1078,30 @@
  *   archived: number,
  *   created_at: string,
  *   updated_at: string,
+ *   code: string,
+ *   website: string,
+ *   postal_code: string,
+ *   city: string,
+ *   country: string,
+ *   pickup_address: string,
+ *   order_email: string,
+ *   language: string,
+ *   chamber_no: string,
+ *   vat_no: string,
+ *   bank: string,
+ *   iban: string,
+ *   bic: string,
+ *   creditor_no: string,
+ *   currency: string,
+ *   payment_days: number|null,
+ *   prepayment: number,
+ *   deposit_pct: number|null,
+ *   min_order_amount: number|null,
+ *   production_days: number|null,
+ *   transport_days: number|null,
+ *   incoterm: string,
+ *   franco_amount: number|null,
+ *   customer_no: string,
  * }} SuppliersRow
  */
 
