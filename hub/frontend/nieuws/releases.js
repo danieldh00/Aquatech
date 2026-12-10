@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.56.4',
+      date: '2026-12-10',
+      title: 'Bedrijfsnaam ophalen bij het btw-nummer',
+      items: [
+        { text: 'Vul je bij een zakelijke klant een btw-nummer in, dan controleert het systeem het nummer bij VIES en vult de bedrijfsnaam automatisch in als die nog leeg is. Staat er al een andere naam, dan zie je de naam van VIES en kies je zelf of je die overneemt.', for: ['klanten'] },
+        { text: 'Een klant die in de webshop een zakelijk account aanvraagt krijgt de naam van VIES voor als die afwijkt van wat is ingevuld, en kiest zelf welke naam gebruikt wordt.' },
+      ],
+    },
+    {
       version: '1.56.3',
       date: '2026-12-10',
       title: 'Archiveren telt artikelgroepen niet meer mee',

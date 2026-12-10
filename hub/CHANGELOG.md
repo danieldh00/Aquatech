@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.56.4
+
+- `GET /api/customers/vat-lookup?vatNumber=` (recht `klanten`, limiet `vies-klant`) geeft status en bedrijfsnaam uit `vies.check`; het klantformulier en de klantkaart (`wireVatLookup` in `klanten.js`) vullen een lege bedrijfsnaam of bieden *Voorgestelde bedrijfsnaam gebruiken* aan.
+- Webshop `POST /account/zakelijk/`: bij een geldig btw-nummer met een afwijkende naam komt eerst een keuze (`viesChoice` `vies`|`keep`); er wordt niets stil overschreven. Limiet `vies-winkel` per bezoeker. Het adres komt niet mee: dat blijft de PDOK-controle.
+
 ## 1.56.3
 
 Voorraadlijst, bulkselectie: `archivable` sluit artikelgroepen uit; na het archiveren van subartikelen archiveert `groupsToArchive` de groep alleen als er geen actief subartikel overblijft. Melding: TAK-0009.
