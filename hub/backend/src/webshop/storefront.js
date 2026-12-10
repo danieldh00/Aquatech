@@ -504,18 +504,35 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
       if (out.error) return sendWithGroups(req, res, out.status, (groups) => verifyPage({ error: out.error }, groups));
       sendWithGroups(req, res, 200, (groups) => verifyPage({ done: true }, groups));
     });
-    router.post('/account/zakelijk', form, (req, res) => {
+    const viesPerVisitor = createRateLimiter({ windowMs: 60 * 1000, max: 10, keyFn: (req) => `vies-winkel:${clientKey(req)}` });
+    router.post('/account/zakelijk', form, async (req, res, next) => {
       if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
-      const viewer = accounts.viewer(req);
-      if (!viewer) return res.redirect(303, '../../inloggen/');
-      if (!viewer.isCustomer) return res.status(403).type('text').send('Alleen klanten kunnen een zakelijk account aanvragen.');
-      const out = accounts.requestBusiness(req, viewer, req.body || {});
-      if (out.error) {
+      try {
+        const viewer = accounts.viewer(req);
+        if (!viewer) return res.redirect(303, '../../inloggen/');
+        if (!viewer.isCustomer) return res.status(403).type('text').send('Alleen klanten kunnen een zakelijk account aanvragen.');
         const values = { companyName: String(req.body?.companyName ?? '').slice(0, 120), kvkNumber: String(req.body?.kvkNumber ?? '').slice(0, 20), vatNumber: String(req.body?.vatNumber ?? '').slice(0, 40) };
-        res.setHeader('Cache-Control', 'no-store');
-        return sendWithGroups(req, res, out.status, (groups) => accountPage(viewer, groups, { ordering: orderingOn(), profile: accounts.businessProfile(viewer), error: out.error, values }));
-      }
-      res.redirect(303, '../?aangevraagd=1');
+        // Bedrijfsnaam voorstellen (nooit stil overschrijven): kent VIES bij het btw-nummer een andere naam, dan kiest de klant zelf.
+        const choice = String(req.body?.viesChoice ?? '');
+        const vatNumber = Vat.normalizeVatNumber(values.vatNumber);
+        if (vies && choice !== 'keep' && values.companyName.trim() && Vat.validVatNumber(vatNumber)) {
+          const looked = await new Promise((resolve) => viesPerVisitor(req, { setHeader: () => {}, status: () => ({ json: () => resolve(null) }) }, async () => resolve(await vies.check(vatNumber))));
+          const known = looked && looked.status === 'geldig' && looked.name && looked.name !== '---' ? looked.name.slice(0, 80) : '';
+          if (known && known.toLowerCase() !== values.companyName.trim().toLowerCase()) {
+            if (choice === 'vies') values.companyName = known;
+            else {
+              res.setHeader('Cache-Control', 'no-store');
+              return sendWithGroups(req, res, 200, (groups) => accountPage(viewer, groups, { ordering: orderingOn(), profile: accounts.businessProfile(viewer), values, viesName: known }));
+            }
+          }
+        }
+        const out = accounts.requestBusiness(req, viewer, values);
+        if (out.error) {
+          res.setHeader('Cache-Control', 'no-store');
+          return sendWithGroups(req, res, out.status, (groups) => accountPage(viewer, groups, { ordering: orderingOn(), profile: accounts.businessProfile(viewer), error: out.error, values }));
+        }
+        res.redirect(303, '../?aangevraagd=1');
+      } catch (error) { next(error); }
     });
     /**
      * Waar een bezoeker na inloggen of registreren naartoe gaat (het veld volgende): de planner, het afrekenen of het account.

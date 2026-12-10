@@ -261,6 +261,47 @@
     else delete addressField.dataset.addressManual;
   }
 
+  /**
+   * Controleert een ingevuld btw-nummer bij VIES (zodra het veld verlaten wordt) en vult een leeg bedrijfsnaamveld met de naam die VIES kent.
+   * Een al ingevulde bedrijfsnaam blijft staan: wijkt VIES af, dan staat de naam in de hulptekst.
+   * @param {HTMLFormElement} form Het formulier met de velden vatNumber en companyName.
+   * @returns {void}
+   */
+  function wireVatLookup(form) {
+    const input = form.vatNumber;
+    if (!input || input.dataset.vatWatched) return;
+    input.dataset.vatWatched = '1';
+    const hint = document.createElement('span');
+    hint.className = 'hint';
+    hint.setAttribute('aria-live', 'polite');
+    input.after(hint);
+    input.addEventListener('change', async () => {
+      hint.textContent = '';
+      const number = input.value.replace(/[\s.\-]/g, '');
+      if (!number) return;
+      try {
+        const out = await api(`customers/vat-lookup?vatNumber=${encodeURIComponent(number)}`);
+        if (out.status === 'ongeldig') { hint.textContent = 'VIES kent dit btw-nummer niet.'; return; }
+        if (out.status !== 'geldig') { hint.textContent = 'VIES is nu niet bereikbaar: het btw-nummer is niet gecontroleerd.'; return; }
+        const name = out.name.slice(0, form.companyName.maxLength);
+        if (!name) hint.textContent = 'Btw-nummer geldig bij VIES.';
+        else if (!form.companyName.value.trim()) { form.companyName.value = name; hint.textContent = 'Btw-nummer geldig. Bedrijfsnaam ingevuld uit VIES.'; }
+        else if (form.companyName.value.trim().toLowerCase() === name.toLowerCase()) hint.textContent = 'Btw-nummer geldig bij VIES.';
+        else {
+          hint.textContent = `Btw-nummer geldig. VIES noemt dit bedrijf: ${name}. `;
+          const adopt = document.createElement('button');
+          adopt.type = 'button';
+          adopt.className = 'btn small';
+          adopt.textContent = 'Deze naam overnemen';
+          adopt.addEventListener('click', () => { form.companyName.value = name; hint.textContent = 'Bedrijfsnaam overgenomen uit VIES.'; });
+          hint.append(adopt);
+        }
+      } catch (error) {
+        hint.textContent = '';
+      }
+    });
+  }
+
   /** Maakt het formulier voor een nieuwe klant leeg. */
   function openNew() {
     const form = $('#n-form');
@@ -269,6 +310,7 @@
     syncBusinessFields(form);
     syncManualAddress(form.address, '');
     if (!form.vatNumber.dataset.manualWatched) { form.vatNumber.dataset.manualWatched = '1'; form.vatNumber.addEventListener('input', () => syncManualAddress(form.address, form.vatNumber.value)); }
+    wireVatLookup(form);
     form.querySelectorAll('.addr-lookup').forEach((group) => group.remove());
     delete form.address.dataset.addressEnhanced;
     if (window.AddressLookup) window.AddressLookup.enhance(form.address);
@@ -363,7 +405,7 @@
         ${group}
         <label class="field full" data-business>Bedrijfsnaam<input name="companyName" maxlength="80" value="${esc(customer.companyName)}"></label>
         <label class="field" data-business>KvK-nummer<input name="kvkNumber" inputmode="numeric" maxlength="12" value="${esc(customer.kvkNumber)}"><span class="hint">Leeg laten bij een buitenlands bedrijf.</span></label>
-        <label class="field" data-business>Btw-nummer<input name="vatNumber" maxlength="20" value="${esc(customer.vatNumber)}"><span class="hint">Optioneel.</span></label>
+        <label class="field" data-business>Btw-nummer<input name="vatNumber" maxlength="20" value="${esc(customer.vatNumber)}"><span class="hint">Optioneel. Bij het verlaten van het veld controleert het systeem het nummer bij VIES.</span></label>
         ${wholesale}
       </div>
       <div class="err" id="c-business-err" role="alert"></div>
@@ -473,6 +515,7 @@
     const contact = $('#c-contact');
     const businessForm = $('#c-business');
     if (businessForm && businessForm.vatNumber) {
+      wireVatLookup(businessForm);
       syncManualAddress(contact.address, businessForm.vatNumber.value);
       businessForm.vatNumber.addEventListener('input', () => syncManualAddress(contact.address, businessForm.vatNumber.value));
     }

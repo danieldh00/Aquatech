@@ -387,3 +387,14 @@ test('bulkacties: archiveren en terughalen, verwijderen alleen zonder koppelinge
   const foreign = await (await as('vreemd', 'ander')).post('/app/api/customers/bulk', { action: 'archiveren', ids: [linked] });
   assert.strictEqual(foreign.body.done, 0, 'een klant van een andere organisatie wordt niet aangeraakt');
 });
+
+test('btw-nummer opzoeken: naam van VIES voor het klantformulier, alleen met het recht klanten', async () => {
+  const { installer, as } = await setup({ vies: createViesFake({ valid: ['NL123456789B01'] }) });
+  const found = await installer.get('/app/api/customers/vat-lookup?vatNumber=nl 1234.56.789 b01');
+  assert.strictEqual(found.status, 200, JSON.stringify(found.body));
+  assert.deepStrictEqual({ status: found.body.status, name: found.body.name, vatNumber: found.body.vatNumber }, { status: 'geldig', name: 'BAKKER TUINEN BV', vatNumber: 'NL123456789B01' });
+  const unknown = await installer.get('/app/api/customers/vat-lookup?vatNumber=NL999999999B01');
+  assert.deepStrictEqual({ status: unknown.body.status, name: unknown.body.name }, { status: 'ongeldig', name: '' });
+  assert.strictEqual((await installer.get('/app/api/customers/vat-lookup?vatNumber=abc')).status, 400);
+  assert.strictEqual((await (await as('klant1')).get('/app/api/customers/vat-lookup?vatNumber=NL123456789B01')).status, 403);
+});

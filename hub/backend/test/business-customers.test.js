@@ -10,6 +10,7 @@ const { createStore } = require('../src/platform/store');
 const { sanitizeBusinessProfile, wantsBusiness } = require('../src/webshop/business-profile');
 const { buildCatalog } = require('../src/webshop/storefront-data');
 const { createLogin, createClient, listen, postForm } = require('./helpers/http-client');
+const { createViesFake } = require('./helpers/vies-fake');
 
 const SECRET = 'd'.repeat(64);
 const PW = 'Tuin-Plan-2026!';
@@ -23,14 +24,14 @@ const COMPANY = { companyName: 'Tuinbedrijf De Groene Duim BV', kvkNumber: '1234
  * Hoofdtenant met beheerder, een andere organisatie en artikelen (met en zonder zakelijke prijs) in de shop.
  * @returns {Promise<object>} base, store, main, admin, vreemd, db en shopper() om een klant te registreren.
  */
-async function setup() {
+async function setup({ vies = createViesFake() } = {}) {
   const db = openDb();
   const store = createStore(db);
   const main = store.ensureTenant().id;
   await store.createAccount(main, { username: 'baas', displayName: 'Baas', role: 'beheerder', password: PW }, { platformAdmin: true });
   const other = store.createTenant({ slug: 'ander', name: 'Ander BV' }).tenant;
   await store.createAccount(other.id, { username: 'vreemd', displayName: 'Vreemd', role: 'beheerder', password: PW, mustChangePassword: false });
-  const { server, base } = await listen(createApp({ env: { MULTITENANCY: '1' }, secret: SECRET, db }));
+  const { server, base } = await listen(createApp({ env: { MULTITENANCY: '1' }, secret: SECRET, db, viesFetch: vies.fetchImpl }));
   servers.push(server);
   const admin = await createLogin(base, { password: PW })('baas');
   await admin.put('/app/api/admin/settings', { storefront: true, shopOrdering: true });
@@ -220,4 +221,26 @@ test('afrekenen: zakelijke klant krijgt bedrijfsnaam en btw-nummer vooraf ingevu
   const checkout = await applicant.client.get('/afrekenen/');
   assert.match(checkout.text, /name="company"[^>]*value="Tuinbedrijf De Groene Duim BV"/);
   assert.match(checkout.text, /name="vatNumber"[^>]*value="NL123456789B01"/);
+});
+
+test('zakelijk aanvragen: wijkt de naam af van VIES, dan stelt de winkel de VIES-naam voor en kiest de klant zelf', async () => {
+  const { base, shopper, admin } = await setup({ vies: createViesFake({ valid: ['NL123456789B01'] }) });
+  const person = await shopper();
+  const mine = { ...COMPANY, companyName: 'Groene Duim' };
+  const proposal = await postForm(base, person.client, '/account/zakelijk/', mine);
+  assert.strictEqual(proposal.status, 200);
+  assert.match(proposal.text, /BAKKER TUINEN BV/);
+  assert.match(proposal.text, /name="viesChoice" value="vies"/);
+  let profile = (await admin.get('/app/api/admin/users')).body.items.find((user) => user.id === person.id);
+  assert.notStrictEqual(profile.businessRequest, 'aangevraagd', 'een voorstel slaat niets op');
+  const chosen = await postForm(base, person.client, '/account/zakelijk/', { ...mine, viesChoice: 'vies' });
+  assert.strictEqual(chosen.status, 303);
+  profile = (await admin.get('/app/api/admin/users')).body.items.find((user) => user.id === person.id);
+  assert.strictEqual(profile.companyName, 'BAKKER TUINEN BV');
+  const second = await shopper();
+  const kept = await postForm(base, second.client, '/account/zakelijk/', { ...mine, viesChoice: 'keep' });
+  assert.strictEqual(kept.status, 303);
+  assert.strictEqual((await admin.get('/app/api/admin/users')).body.items.find((user) => user.id === second.id).companyName, 'Groene Duim');
+  const third = await shopper();
+  assert.strictEqual((await postForm(base, third.client, '/account/zakelijk/', { ...COMPANY, companyName: 'bakker tuinen bv' })).status, 303, 'dezelfde naam (hoofdletters negeren) geeft geen voorstel');
 });

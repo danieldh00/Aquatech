@@ -90,10 +90,10 @@ ${captchaFields('register')}
  * Het blok over zakelijk bestellen op "Mijn account": de status voor een zakelijke klant of een open aanvraag, of het formulier om een zakelijk account aan te vragen.
  * @param {{ isCustomer: boolean }} viewer De ingelogde gebruiker.
  * @param {{ customerGroup?: string, companyName?: string, kvkNumber?: string, vatNumber?: string, businessRequest?: string }} profile Klantgroep en bedrijfsgegevens.
- * @param {{ error: string, values: object, requested: boolean }} state Fout, ingevulde waarden en of de aanvraag net is verstuurd.
+ * @param {{ error: string, values: object, requested: boolean, viesName?: string }} state Fout, ingevulde waarden, of de aanvraag net is verstuurd en de bedrijfsnaam die VIES bij het btw-nummer kent (als die afwijkt van de ingevulde naam).
  * @returns {string} HTML van het blok (leeg voor een gebruiker die geen klant is).
  */
-function businessSection(viewer, profile, { error, values, requested }) {
+function businessSection(viewer, profile, { error, values, requested, viesName = '' }) {
   if (!viewer.isCustomer) return '';
   if (profile.customerGroup === 'zakelijk') {
     const details = [profile.companyName, profile.kvkNumber && `KvK ${profile.kvkNumber}`, profile.vatNumber && `btw ${profile.vatNumber}`].filter(Boolean).map(escapeHtml).join(' · ');
@@ -106,7 +106,9 @@ function businessSection(viewer, profile, { error, values, requested }) {
 ${error ? `<p class="form-error" role="alert">${escapeHtml(error)}</p>` : ''}
 <form method="post" action="${ROOT}account/zakelijk/" class="account-form">
 ${businessFields(values)}
-<button class="button" type="submit">Aanvragen</button>
+${viesName ? `<p class="form-error" role="alert">Bij dit btw-nummer hoort volgens VIES (de btw-database van de EU) de naam <strong>${escapeHtml(viesName)}</strong>. Jij vulde <strong>${escapeHtml(values.companyName || '')}</strong> in. Welke naam wil je gebruiken?</p>
+<button class="button" type="submit" name="viesChoice" value="vies">Naam van VIES gebruiken</button>
+<button class="button secondary" type="submit" name="viesChoice" value="keep">Mijn eigen naam houden</button>` : `<button class="button" type="submit">Aanvragen</button>`}
 </form></details>`;
 }
 
@@ -198,16 +200,16 @@ function checkMailPage({ email = '' } = {}, groups = []) {
  * "Mijn account": wie is ingelogd, met knoppen naar de planner en het portaal.
  * @param {{ displayName: string, username: string, email: string, isCustomer: boolean }} viewer De ingelogde gebruiker.
  * @param {object[]} groups Alle hoofdcategorieën.
- * @param {{ ordering?: boolean, profile?: object, error?: string, values?: object, requested?: boolean, verification?: object }} [options] ordering: bestellen staat aan, dus een knop naar de bestelhistorie; profile: klantgroep en bedrijfsgegevens uit het account; error/values: fout en ingevulde waarden van het aanvraagformulier; requested: de aanvraag is net verstuurd; verification: zie verificationSection.
+ * @param {{ ordering?: boolean, profile?: object, error?: string, values?: object, requested?: boolean, verification?: object }} [options] ordering: bestellen staat aan, dus een knop naar de bestelhistorie; profile: klantgroep en bedrijfsgegevens uit het account; error/values: fout en ingevulde waarden van het aanvraagformulier; requested: de aanvraag is net verstuurd; verification: zie verificationSection; viesName: de naam van VIES die ter goedkeuring wordt voorgesteld.
  * @returns {string} De HTML-pagina.
  */
-function accountPage(viewer, groups = [], { ordering = false, profile = {}, error = '', values = {}, requested = false, verification = {} } = {}) {
+function accountPage(viewer, groups = [], { ordering = false, profile = {}, error = '', values = {}, requested = false, verification = {}, viesName = '' } = {}) {
   const orders = ordering ? `<a class="button" href="${ROOT}bestellingen/">Mijn bestellingen</a>` : '';
   const portal = viewer.isCustomer ? `<a class="button secondary" href="${APP_ROOT}portaal/">Mijn portaal</a>` : '';
   const body = `<section class="account-card"><h1>Mijn account</h1>
 <p>Ingelogd als <strong>${escapeHtml(viewer.displayName)}</strong> (${escapeHtml(viewer.username)}${viewer.email ? `, ${escapeHtml(viewer.email)}` : ''}).</p>
 ${verificationSection(viewer, verification)}
-${businessSection(viewer, profile, { error, values, requested })}
+${businessSection(viewer, profile, { error, values, requested, viesName })}
 <div class="account-actions">
 ${orders}
 <a class="button" href="${APP_ROOT}beregening/">Naar de planner</a>

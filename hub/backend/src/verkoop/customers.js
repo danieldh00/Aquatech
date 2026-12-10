@@ -277,6 +277,24 @@ function registerCustomerRoutes(app, ctx) {
     res.status(201).json({ customer: created, invite });
   });
 
+  /**
+   * Zoekt een btw-nummer op bij VIES voor het klantformulier: geeft de uitkomst en de bedrijfsnaam die VIES kent, zodat het formulier een leeg veld kan vullen.
+   * Schrijft niets; alleen met recht klanten, max. 20 nieuwe vragen per minuut per gebruiker.
+   */
+  app.get('/api/customers/vat-lookup', requireCustomers, (req, res, next) => {
+    const number = normalizeVatNumber(String(req.query.vatNumber || ''));
+    if (!validVatNumber(number)) return invalid(res, { error: 'Dit is geen geldig btw-nummer.', field: 'vatNumber' });
+    if (!ctx.checkVat) return res.status(404).json({ error: 'not_found', message: 'Niet beschikbaar.' });
+    return viesPerUser(req, res, async () => {
+      try {
+        const result = await ctx.checkVat(req, number);
+        res.set('Cache-Control', 'no-store').json({ vatNumber: number, status: result.status, name: result.status === 'geldig' && result.name !== '---' ? result.name : '' });
+      } catch (error) {
+        next(error);
+      }
+    });
+  });
+
   app.get('/api/customers/:id', requireCustomers, (req, res) => {
     const customer = store.getCustomer(tenantsOf(req), req.params.id);
     if (!customer) return unknown(res);
