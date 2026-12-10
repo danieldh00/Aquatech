@@ -245,3 +245,12 @@ test('zakelijk aanvragen: wijkt de naam af van VIES, dan stelt de winkel de VIES
   const third = await shopper();
   assert.strictEqual((await postForm(base, third.client, '/account/zakelijk/', { ...COMPANY, companyName: 'bakker tuinen bv' })).status, 303, 'dezelfde naam (hoofdletters negeren) geeft geen voorstel');
 });
+
+test('zakelijk aanvragen: VIES onbereikbaar bij de keuze "voorgestelde naam" geeft een melding en slaat niets op', async () => {
+  const { base, shopper } = await setup({ vies: createViesFake({ down: true }) });
+  const person = await shopper();
+  const out = await postForm(base, person.client, '/account/zakelijk/', { ...COMPANY, viesChoice: 'vies' });
+  assert.strictEqual(out.status, 200);
+  assert.match(out.text, /VIES is nu niet bereikbaar/);
+  assert.strictEqual((await postForm(base, person.client, '/account/zakelijk/', COMPANY)).status, 303, 'zonder keuze gaat de aanvraag gewoon door');
+});

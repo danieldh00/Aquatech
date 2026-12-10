@@ -519,6 +519,10 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         if (vies && choice !== 'keep' && values.companyName.trim() && Vat.validVatNumber(vatNumber) && !sanitizeBusinessProfile(values).error) {
           const looked = await new Promise((resolve) => viesPerVisitor(req, { setHeader: () => {}, status: () => ({ json: () => resolve(null) }) }, async () => resolve(await vies.check(vatNumber))));
           const known = looked && looked.status === 'geldig' && looked.name && looked.name !== '---' ? looked.name.slice(0, 80) : '';
+          if (choice === 'vies' && !known) {
+            res.setHeader('Cache-Control', 'no-store');
+            return sendWithGroups(req, res, 200, (groups) => accountPage(viewer, groups, { ordering: orderingOn(), profile: accounts.businessProfile(viewer), values, error: 'VIES is nu niet bereikbaar, dus de voorgestelde bedrijfsnaam kan niet worden gebruikt. Probeer het later opnieuw of vraag aan met je eigen naam.' }));
+          }
           if (known && known.toLowerCase() !== values.companyName.trim().toLowerCase()) {
             if (choice === 'vies') values.companyName = known;
             else {
