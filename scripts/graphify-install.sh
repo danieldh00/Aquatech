@@ -66,6 +66,39 @@ else
 fi
 echo "ok  $SETTINGS"
 
+# 2b. Nudge-hook (PreToolUse hint naar de graph; blokkeert nooit, werkt naast bestaande hooks)
+cat > .claude/hooks/graphify-guard.sh <<'GUARD'
+#!/usr/bin/env bash
+# PreToolUse-nudge: wijst Grep/Bash-zoekopdrachten en Read/Glob naar de code-graph (Graphify).
+# Argument: `search` (Bash|Grep) of `read` (Read|Glob). Alleen een hint: blokkeert nooit. Stil zonder graph, zonder graphify of in CI.
+[ -n "$GITHUB_ACTIONS" ] && exit 0
+cd "${CLAUDE_PROJECT_DIR:-.}" 2>/dev/null || exit 0
+[ -f graphify-out/graph.json ] || exit 0
+if ! command -v graphify >/dev/null 2>&1; then
+  export PATH="$(uv tool dir --bin 2>/dev/null):$HOME/.local/bin:$PATH"
+  command -v graphify >/dev/null 2>&1 || exit 0
+fi
+graphify hook-guard "${1:-search}" 2>/dev/null
+exit 0
+GUARD
+chmod +x .claude/hooks/graphify-guard.sh
+node - "$SETTINGS" <<'JS'
+const fs = require('fs');
+const file = process.argv[2];
+const settings = JSON.parse(fs.readFileSync(file, 'utf8') || '{}');
+const guard = (arg) => `bash "$CLAUDE_PROJECT_DIR/.claude/hooks/graphify-guard.sh" ${arg}`;
+const add = (event, matcher, command) => {
+  settings.hooks[event] ??= [];
+  const present = settings.hooks[event].some((entry) => entry.matcher === matcher && (entry.hooks || []).some((hook) => hook.command === command));
+  if (!present) settings.hooks[event].push({ matcher, hooks: [{ type: 'command', command, timeout: 10 }] });
+};
+add('PreToolUse', 'Bash|Grep', guard('search'));
+add('PreToolUse', 'Read|Glob', guard('read'));
+add('SessionStart', 'compact', guard('compact'));
+fs.writeFileSync(file, JSON.stringify(settings, null, 2) + '\n');
+JS
+echo "ok  .claude/hooks/graphify-guard.sh"
+
 # 3. .gitignore
 touch .gitignore
 if ! grep -qxF 'graphify-out/' .gitignore; then
@@ -82,7 +115,7 @@ if ! grep -q '^## Graphify' CLAUDE.md; then
 Hulpmiddel in de sessie: Graphify (\`graphifyy\`, vaste versie in \`.claude/hooks/graphify-start.sh\`) bouwt bij sessiestart een kennisgraaf van de code (SessionStart-hook, geen model, geen sleutel; installatie van uv en graphifyy via PyPI, op vaste versie; de hook slaat CI over). Het zit niet in het product.
 - \`graphify def NAAM\`, \`graphify callers NAAM\`, \`graphify importers BESTAND\`, \`graphify outline BESTAND\`, \`graphify query "vraag"\` geven file:line zonder brede greps. Leeg antwoord: val terug op \`rg\`.
 - \`graphify-out/\` staat in \`.gitignore\` en wordt nooit gecommit. Na grote wijzigingen: \`graphify update .\`.
-- Geen \`graphify claude install\` en geen Glob/Grep-hook.
+- Sturing: \`.claude/hooks/graphify-guard.sh\` geeft bij Grep/Read een hint met graph-treffers (blokkeert nooit). Docs: \`graphify section "<kopje>"\`. Geen \`graphify claude install\`.
 MD
 fi
 echo "ok  CLAUDE.md"
