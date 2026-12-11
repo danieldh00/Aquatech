@@ -21,6 +21,7 @@ const { transaction } = require('../database/db');
 const { createRateLimiter } = require('../beveiliging/rate-limit');
 const { withCause } = require('../platform/error-report');
 const { sanitizeDelivery, parseDelivery } = require('./delivery-address');
+const { deliveryOfOrder } = require('./supplier-fulfilment');
 
 const STATUSES = ['concept', 'besteld', 'deels_ontvangen', 'ontvangen', 'geannuleerd'];
 const OPEN_STATUSES = ['concept', 'besteld', 'deels_ontvangen'];
@@ -1220,11 +1221,11 @@ function createPurchaseOrderStore(db, { stock, suppliers, freight = () => null, 
 /**
  * Hangt de routes voor inkooporders aan de app (recht voorraad).
  * @param {object} app De Express-app.
- * @param {{ purchaseOrders: object, requireRight: Function, requireJson: Function, audit: Function, afterReceive?: Function, proposalsEnabled?: Function, mail?: object, supplierFulfilment?: object, webOrderOf?: Function, onSupplierTracking?: Function }} ctx De opslag en hulpfuncties van de server; `mail` = createPurchaseOrderMailer (zonder die geen PDF- en mailroutes); afterReceive(tenantId, itemIds) draait na een ontvangst (backorders die nu leverbaar zijn); proposalsEnabled(tenantId) zegt of de automatische voorstellen aan staan (instelling purchaseProposals).
+ * @param {{ purchaseOrders: object, requireRight: Function, requireJson: Function, audit: Function, afterReceive?: Function, proposalsEnabled?: Function, mail?: object, supplierFulfilment?: object, webOrderOf?: Function, profileOf?: Function, onSupplierTracking?: Function }} ctx De opslag en hulpfuncties van de server; `mail` = createPurchaseOrderMailer (zonder die geen PDF- en mailroutes); afterReceive(tenantId, itemIds) draait na een ontvangst (backorders die nu leverbaar zijn); proposalsEnabled(tenantId) zegt of de automatische voorstellen aan staan (instelling purchaseProposals).
  * @returns {void}
  */
 function registerPurchaseOrderRoutes(app, ctx) {
-  const { purchaseOrders, requireRight, requireJson, audit, afterReceive = () => {}, proposalsEnabled = () => true, mail = null, supplierFulfilment = null, webOrderOf = () => null, onSupplierTracking = null } = ctx;
+  const { purchaseOrders, requireRight, requireJson, audit, afterReceive = () => {}, proposalsEnabled = () => true, mail = null, supplierFulfilment = null, webOrderOf = () => null, profileOf = () => ({}), onSupplierTracking = null } = ctx;
   const requireStock = requireRight('voorraad');
   /**
    * De actieve omgeving van het verzoek.
@@ -1441,7 +1442,15 @@ function registerPurchaseOrderRoutes(app, ctx) {
   });
 
   app.put('/api/purchase-orders/:id', requireJson, requireStock, (req, res) => {
-    const out = purchaseOrders.update(tenantOf(req), req.params.id, req.body);
+    let body = req.body;
+    // Bij een bestelling voor een klantorder is het afleveradres "klant" of "magazijn" genoeg: de server vult het adres in.
+    const delivery = body && body.delivery;
+    if (delivery && typeof delivery === 'object' && ['klant', 'magazijn'].includes(delivery.kind) && !delivery.street) {
+      const current = purchaseOrders.get(tenantOf(req), req.params.id);
+      const webOrder = current && current.webOrderId ? webOrderOf(tenantOf(req), current.webOrderId) : null;
+      if (webOrder) body = { ...body, delivery: deliveryOfOrder(delivery.kind === 'magazijn' ? { ...webOrder, shipping: { method: 'ophalen' } } : { ...webOrder, shipping: { method: 'dpd' } }, profileOf(tenantOf(req)) || {}) };
+    }
+    const out = purchaseOrders.update(tenantOf(req), req.params.id, body);
     respond(res, out, () => {
       audit(req, 'inkooporder_gewijzigd', { number: out.order.number });
       res.json(out.order);

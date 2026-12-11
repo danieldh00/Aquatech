@@ -14,7 +14,7 @@
   /** Waar het tabblad staat in de adresbalk (#retouren, #rapportage). */
   const TABS = ['bestellingen', 'te-picken', 'backorders', 'retouren', 'rapportage', 'zoektermen', 'funnel'];
   /** De code achter elk tabblad. */
-  const PANES = { bestellingen: () => window.BeheerBestellingen, 'te-picken': () => window.BeheerTePicken, backorders: () => window.BeheerBackorders, retouren: () => window.BeheerRetouren, rapportage: () => window.BeheerRapportage, zoektermen: () => window.BeheerZoektermen, funnel: () => window.BeheerFunnel };
+  const PANES = { bestellingen: () => window.BeheerBestellingen, 'te-picken': () => window.BeheerTePicken, backorders: () => ({ load: () => Promise.all([window.BeheerBackorders.load(), window.BeheerSupplierOrders.loadList()]) }), retouren: () => window.BeheerRetouren, rapportage: () => window.BeheerRapportage, zoektermen: () => window.BeheerZoektermen, funnel: () => window.BeheerFunnel };
 
   /**
    * Toont kort een melding onderin het scherm.
@@ -65,6 +65,7 @@
     window.BeheerBestellingen.init({ toast });
     window.BeheerTePicken.init({ toast });
     window.BeheerBackorders.init({ toast });
+    window.BeheerSupplierOrders.init({ toast });
     window.BeheerRetouren.init({ toast });
     window.BeheerRapportage.init({ toast });
     window.BeheerZoektermen.init({ toast });

@@ -2860,7 +2860,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
     // Een ontvangst kan een backorder leverbaar maken: zulke bestellingen krijgen een markering en staan weer in Te picken.
     afterReceive: (tenantId, itemIds) => { try { webOrders.markBackorderReady(tenantId, itemIds); } catch (error) { console.warn(`Backorders na ontvangst: ${error.message}`); } },
     // Leveranciersbestellingen bij klantorders (TAK-0022): concepten klaarzetten, en de volgcode van de leverancier naar de klant mailen.
-    supplierFulfilment, webOrderOf: (tenantId, id) => webOrders.get(tenantId, id),
+    supplierFulfilment, webOrderOf: (tenantId, id) => webOrders.get(tenantId, id), profileOf: (tenantId) => settingsFor(tenantId).get('quoteProfile'),
     onSupplierTracking: (tenantId, supplierOrder) => webOrderMail.sendSupplierTracking(tenantId, webOrders.get(tenantId, supplierOrder.webOrderId), supplierOrder),
   });
 

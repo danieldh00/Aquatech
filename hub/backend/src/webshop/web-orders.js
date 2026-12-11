@@ -1466,11 +1466,11 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
 
   /**
    * Plaatst een bestelling (zie place) en meldt hem daarna aan de haken.
-   * @param {...*} args De argumenten van place.
+   * @param {Parameters<typeof place>} args De argumenten van place.
    * @returns {object} Het resultaat van place.
    */
   function placeAndNotify(...args) {
-    const out = place(...args);
+    const out = place(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7]);
     if (out && out.order) notifyPlaced(args[0], out.order);
     return out;
   }

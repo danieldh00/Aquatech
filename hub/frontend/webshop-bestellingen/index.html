@@ -77,6 +77,10 @@
         </div>
         <p class="muted small">Open bestellingen met artikelen die nog niet (allemaal) leverbaar zijn. De voorraad gaat eerst naar de oudste bestelling. De verwachte datum komt uit de bestelde inkooporders. Zodra er voorraad binnenkomt, staat de bestelling in Te picken met een nieuwe pakbon.</p>
         <div class="tablewrap"><table class="grid" id="bo-table"></table></div>
+        <h3>Bestellingen bij leveranciers</h3>
+        <p class="muted small">Klantorders met artikelen die de leverancier levert (vinkje "Laten leveren door leverancier" bij het artikel). Een concept gaat pas na goedkeuring in de geopende bestelling naar de leverancier.</p>
+        <div class="filters"><label>Status <select id="so-status"><option value="">Alle</option><option value="Concept">Concept</option><option value="Verstuurd">Verstuurd</option><option value="Track &amp; trace ontvangen">Track &amp; trace ontvangen</option></select></label></div>
+        <div class="tablewrap"><table class="grid" id="so-table"></table></div>
       </section>
       <section id="tab-retouren" class="tabpane" role="tabpanel" aria-labelledby="t-retouren" hidden>
         <div class="filters">
@@ -172,6 +176,7 @@
   <script src="bestellingen.js"></script>
   <script src="te-picken.js"></script>
   <script src="backorders.js"></script>
+  <script src="leveranciersbestelling.js"></script>
   <script src="retouren.js"></script>
   <script src="rapportage.js"></script>
   <script src="zoektermen.js"></script>

@@ -49,7 +49,7 @@ function parseRecipients(value) {
 /**
  * Maakt de verzender voor inkooporders per e-mail.
  * @param {{ purchaseOrders: object, suppliers: object, settingsFor: Function, mailerFor: Function, mailBody: Function, colorsOf?: Function }} deps De orderopslag (get, markMail), de leveranciersopslag (get), de instellingen per omgeving, de mailserver, de opmaak van de mail en de themakleuren per omgeving.
- * @returns {{ draft: Function, send: Function, pdfOf: Function, fileName: Function }} De functies.
+ * @returns {{ draft: Function, send: Function, ready: Function, pdfOf: Function, fileName: Function }} De functies.
  */
 function createPurchaseOrderMailer({ purchaseOrders, suppliers, settingsFor, mailerFor, mailBody, colorsOf = () => ({}) }) {
   /** Orders waarvan nu een mail onderweg is (tegen een dubbele klik of twee schermen). */
