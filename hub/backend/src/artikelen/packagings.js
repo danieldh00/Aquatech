@@ -21,7 +21,9 @@ const MAX_FACTOR = 1000000;
 const MAX_PRICE = 1000000;
 /** Wie de verpakking ziet, van breed naar smal. */
 const AUDIENCES = ['iedereen', 'zakelijk', 'groothandel'];
-const CODE_PATTERN = /^[A-Z0-9]{1,12}$/;
+/** Een verpakkingscode mag net zo lang zijn als een artikelcode (40 tekens, letters, cijfers en - . / +), bijvoorbeeld ATN.PF230V13A-D12. */
+const CODE_MAX_LENGTH = 40;
+const CODE_PATTERN = /^[A-Z0-9][A-Z0-9._\-/+]*$/;
 
 /**
  * Het huidige moment.
@@ -63,8 +65,8 @@ function sanitizePackagings(entries) {
   const eans = new Set();
   for (const entry of entries) {
     const source = entry && typeof entry === 'object' ? entry : {};
-    const code = cleanText(source.code, 12).toUpperCase();
-    if (!CODE_PATTERN.test(code)) return { error: 'Geef een korte code van letters en cijfers (hoogstens 12), bijvoorbeeld PAL.', field: 'code' };
+    const code = cleanText(source.code, CODE_MAX_LENGTH).toUpperCase();
+    if (!CODE_PATTERN.test(code)) return { error: 'Geef een code van letters, cijfers en - . / + (hoogstens 40 tekens), bijvoorbeeld PAL of ATN.PF230V13A-D12.', field: 'code' };
     if (codes.has(code)) return { error: `De code ${code} staat er twee keer in.`, field: 'code' };
     codes.add(code);
     const name = cleanText(source.name, 40);

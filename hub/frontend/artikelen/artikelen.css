@@ -245,3 +245,6 @@ body.has-nav .tabs[role="tablist"] { display: none; }
 .card-form fieldset.form-block { border: 1px solid var(--at-border, #dbe2ea); border-radius: 8px; margin: 0 0 14px; padding: 10px 14px 14px; min-width: 0; }
 .card-form fieldset.form-block legend { font-weight: 600; padding: 0 6px; }
 .card-form fieldset.form-block .tablewrap { margin-bottom: 8px; }
+
+/* Verpakkingen: de code is net zo lang als een artikelcode (40 tekens), dus het veld krijgt genoeg breedte. */
+#d-pk-table input[data-field="code"] { min-width: 22ch; }

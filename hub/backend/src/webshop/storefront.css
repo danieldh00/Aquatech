@@ -864,3 +864,9 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
   .related-bundle { flex-direction: column; align-items: stretch; }
   .related-bundle .button { width: 100%; }
 }
+
+/* Verpakking gekozen: onder de hoofdprijs één compacte regel met de prijs per stuk; het voordeel heeft het kleuraccent. */
+.pack-note { margin: 2px 0 0; font-size: 0.8rem; color: var(--at-muted); }
+.pack-note[hidden] { display: none; }
+.pack-note .pack-benefit { color: var(--at-shop-green-dark); font-weight: 600; }
+.product-card .pack-note { white-space: normal; }

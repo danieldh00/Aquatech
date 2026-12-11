@@ -12,6 +12,8 @@ const CART_COOKIE = 'aquatech_winkelwagen';
 const CART_MAX_AGE = 30 * 24 * 60 * 60;
 /** Grootste cookie (tekens, na base64) dat de winkelwagen mag worden; de browser staat 4096 bytes per cookie toe. */
 const MAX_COOKIE_CHARS = 3600;
+/** Langste winkelwagencode: artikelcode (40) + @ + verpakkingscode (40). */
+const CART_CODE_MAX = 81;
 
 /**
  * Leest de winkelwagen uit de cookie. Ongeldige of te grote inhoud geeft een lege wagen.
@@ -26,7 +28,7 @@ function readCart(req) {
     if (!Array.isArray(list)) return [];
     const lines = [];
     for (const entry of list.slice(0, MAX_LINES)) {
-      const code = Array.isArray(entry) ? String(entry[0] || '').trim().toUpperCase().slice(0, 60) : '';
+      const code = Array.isArray(entry) ? String(entry[0] || '').trim().toUpperCase().slice(0, CART_CODE_MAX) : '';
       const qty = Array.isArray(entry) ? Math.floor(Number(entry[1])) : 0;
       if (code && qty >= 1 && !lines.some((line) => line.code === code)) lines.push({ code, qty: Math.min(MAX_QTY, qty) });
     }
@@ -124,7 +126,7 @@ function plannedLinesFrom(body) {
   const lines = [];
   for (const [key, value] of Object.entries(fields)) {
     if (!key.startsWith('q:')) continue;
-    const code = key.slice(2).trim().toUpperCase().slice(0, 60);
+    const code = key.slice(2).trim().toUpperCase().slice(0, CART_CODE_MAX);
     const planQty = Number(value);
     const qty = Math.ceil(planQty);
     const unit = String(fields[`u:${key.slice(2)}`] || '').trim().slice(0, 12);
@@ -209,7 +211,7 @@ function lastListPath(req) {
  * @returns {{ code: string, qty: number }[]} De nieuwe regels.
  */
 function applyCartAction(lines, fields) {
-  const code = String(fields.code || '').trim().toUpperCase().slice(0, 60);
+  const code = String(fields.code || '').trim().toUpperCase().slice(0, CART_CODE_MAX);
   const qty = Math.floor(Number(fields.qty));
   const next = lines.map((line) => ({ ...line }));
   const existing = next.find((line) => line.code === code);
@@ -235,7 +237,7 @@ function applyCartAction(lines, fields) {
  * @returns {boolean} true als de wijziging niet is doorgevoerd.
  */
 function cartActionRejected(before, after, fields) {
-  const code = String(fields.code || '').trim().toUpperCase().slice(0, 60);
+  const code = String(fields.code || '').trim().toUpperCase().slice(0, CART_CODE_MAX);
   const qty = Math.floor(Number(fields.qty));
   const previous = before.find((line) => line.code === code);
   const current = after.find((line) => line.code === code);

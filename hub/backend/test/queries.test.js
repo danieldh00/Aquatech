@@ -382,3 +382,28 @@ test('webshop: met een warme cache kost een shop-pagina geen query, ook de produ
     server.close();
   }
 });
+
+test('webshop: een warme categorie- en zoekpagina met verpakkingskeuze op de kaarten kost geen query', async () => {
+  const db = openDb();
+  const store = createStore(db);
+  const main = store.ensureTenant().id;
+  await store.createAccount(main, { username: 'baas', displayName: 'Baas', role: 'beheerder', password: PASSWORD, mustChangePassword: false }, { platformAdmin: true });
+  const { server, base } = await listen(createApp({ env: { MULTITENANCY: '1', ADMIN_TOTP_REQUIRED: '0' }, secret: SECRET, db }));
+  try {
+    const admin = createClient(base);
+    assert.strictEqual((await admin.post('/app/api/auth/login', { username: 'baas', password: PASSWORD })).status, 200);
+    const item = (await admin.post('/app/api/stock/items', { code: 'SPR-1', name: 'Sproeier Pro', onHand: 50, salePrice: 10 })).body;
+    assert.strictEqual((await admin.put(`/app/api/stock/items/${item.id}/packagings`, { packagings: [{ code: 'DOOS', name: 'Doos', factor: 10, salePrice: 80 }] })).status, 200);
+    assert.strictEqual((await admin.put('/app/api/admin/settings', { storefront: true, shopOrdering: true, shopPayment: { online: false, publicUrl: `${base}/` } })).status, 200);
+    const visitor = createClient(base);
+    const productLink = /href="(?:\.\.\/)*(product\/[^"]+)"/.exec((await visitor.get('/zoeken/?q=spr')).text)[1];
+    const categoryLink = /href="(?:\.\.\/)*(categorie\/[^"]+)"/.exec((await visitor.get(`/${productLink}`)).text)[1];
+    const urls = ['/zoeken/?q=spr', `/${categoryLink}`];
+    for (const url of urls) assert.match((await visitor.get(url)).text, /data-pack-select/);
+    const counter = instrument(db);
+    for (const url of urls) await visitor.get(url);
+    assert.strictEqual(counter.stats.queries, 0, counter.stats.sql.join('\n'));
+  } finally {
+    server.close();
+  }
+});
