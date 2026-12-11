@@ -58,7 +58,7 @@
     const price = line.unitCost == null ? '<span class="muted">geen inkoopprijs</span>' : `× ${esc(eur(line.unitCost))}`;
     const sku = line.supplierSku ? ` · ${esc(line.supplierSku)}` : '';
     return `<li class="pp-line">
-      <span class="pp-name">${esc(line.name || line.code)}<span class="sub"><span class="code">${esc(line.code)}</span>${sku}</span>${backupHtml(line)}</span>
+      <span class="pp-name">${esc(line.name || line.code)}<span class="sub"><span class="code">${esc(line.code)}</span>${sku}</span>${backupHtml(line)}${line.backorder ? `<span class="sub">Backorder: ${esc(nl(line.backorder.qty))} voor ${esc(line.backorder.orders.map((entry) => entry.number).join(', '))}</span>` : ''}</span>
       <span class="pp-amount">${amount == null ? '' : esc(eur(amount))}</span>
       <span class="pp-qty"><b>${esc(nl(line.qty))}</b> ${esc(line.unit)} ${price}</span>
       <button class="linkbtn pp-drop" type="button" data-dismiss-line="${esc(line.itemId)}" data-order="${esc(order.id)}">Niet bestellen</button>

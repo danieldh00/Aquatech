@@ -66,7 +66,9 @@ function slipLines(order, locations) {
       ...(status ? { ordered: status.ordered, shipped: status.shipped, backorder: status.backorder, expected: status.expected } : {}),
     };
   });
-  return lines.sort((left, right) => (left.location && !right.location ? -1 : !left.location && right.location ? 1
+  // Een nalevering toont alleen wat in die zending zit.
+  const shown = order.followUp ? lines.filter((line) => line.qty > 0) : lines;
+  return shown.sort((left, right) => (left.location && !right.location ? -1 : !left.location && right.location ? 1
     : left.location.localeCompare(right.location, 'nl', { numeric: true }) || left.name.localeCompare(right.name, 'nl')));
 }
 
@@ -141,7 +143,7 @@ function packingSlipsPdfWithRanges(orders, { profile = {}, colors = {}, layout =
      */
     const header = (first) => {
       pdf.addPage();
-      const continuedTitle = `${translate('packing.title')} ${order.number} (${translate('packing.continued')})`;
+      const continuedTitle = `${order.followUp ? translate('packing.followUp', { number: order.number }) : `${translate('packing.title')} ${order.number}`} (${translate('packing.continued')})`;
       top = drawHeader(pdf, documentLayout, { palette, company, first, continuedTitle }) + 24;
     };
     header(true);
@@ -174,7 +176,7 @@ function packingSlipsPdfWithRanges(orders, { profile = {}, colors = {}, layout =
       infoTop += 13 + (Math.min(valueLines.length, 2) - 1) * 12;
     }
     top = Math.max(recipientTop, infoTop) + 18;
-    pdf.text(`${translate('packing.title')} ${order.number}`, leftEdge, top, { size: 18, bold: true, color: palette.navy });
+    pdf.text(order.followUp ? translate('packing.followUp', { number: order.number }) : `${translate('packing.title')} ${order.number}`, leftEdge, top, { size: 18, bold: true, color: palette.navy });
     top += 30;
 
     // ---------- Regels ----------
@@ -283,7 +285,7 @@ function orderForShipment(order, shipment, expected) {
     const backorder = Math.max(0, Math.round((ordered - shipped - now) * 1000) / 1000);
     return { index, ordered, shipped, remaining: backorder + now, ready: now, backorder, expected: backorder > 0 ? expected.get(index) || '' : '' };
   });
-  return { ...order, fulfilment: { lines, canShip: false, complete: lines.every((entry) => entry.backorder === 0), backorder: lines.some((entry) => entry.backorder > 0) } };
+  return { ...order, followUp: position > 0, fulfilment: { lines, canShip: false, complete: lines.every((entry) => entry.backorder === 0), backorder: lines.some((entry) => entry.backorder > 0) } };
 }
 
 /**
@@ -399,9 +401,11 @@ function registerPackingSlipRoutes(app, { slips, audit, requireJson }) {
 
   // Eén pakbon (opnieuw afdrukken telt ook). Een POST, want het afdrukken wordt vastgelegd.
   app.post('/api/admin/web-orders/:id/packing-slip', requireJson, async (req, res) => {
-    const out = await slips.pdfFor(req.tenantId, [req.params.id]);
+    // Met `shipmentId` is het de pakbon van één zending (bij een tweede zending of later: "Nalevering"), zonder het afdrukken vast te leggen.
+    const shipmentId = req.body && typeof req.body.shipmentId === 'string' ? req.body.shipmentId : '';
+    const out = await slips.pdfFor(req.tenantId, [req.params.id], shipmentId ? { shipmentId, markPrinted: false } : {});
     if (out.error) return res.status(out.status || 400).json({ error: 'packing_slip_failed', message: out.error });
-    audit(req, 'webshop_pakbon', { number: out.orders[0].number });
+    audit(req, 'webshop_pakbon', { number: out.orders[0].number, ...(shipmentId ? { shipmentId } : {}) });
     sendPdf(res, out);
   });
 

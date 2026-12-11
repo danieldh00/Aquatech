@@ -27,6 +27,8 @@ const { visibleFor: packagingVisibleFor } = require('../artikelen/packagings');
 /** Statussen van een bestelling met hun weergavenaam. */
 const STATUSES = { nieuw: 'Nieuw', verzonden: 'Verzonden', afgerond: 'Afgerond', geannuleerd: 'Geannuleerd' };
 /** Statussen van WordPress-bestellingen in de lijst (alleen lezen); de filtersleutel is `wp-<status>`. */
+/** Redenen waarom een regel (deels) in backorder gaat tijdens het verwerken (sleutel: label). */
+const BACKORDER_REASONS = { voorraad_klopte_niet: 'Voorraad klopte niet', onvoldoende_voorraad: 'Onvoldoende voorraad (bestelling groter dan voorraad)' };
 const WP_STATUSES = { completed: 'Afgerond', processing: 'In behandeling', 'on-hold': 'In de wacht', pending: 'Wacht op betaling', cancelled: 'Geannuleerd', refunded: 'Terugbetaald', failed: 'Mislukt' };
 /** De bronnen van de lijst: de eigen webshop, de oude WordPress-webshop, of beide. */
 const SOURCES = ['alle', 'systeem', 'wordpress'];
@@ -403,7 +405,7 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
    */
   const shapeFull = (row) => {
     const data = JSON.parse(row.data);
-    return { ...shape(row), lines: data.lines, customer: data.customer, address: data.address, billingAddress: data.billingAddress || null, deliverySame: data.deliverySame !== false, note: data.note, totals: data.totals, history: data.history, mail: data.mail || null, shipping: data.shipping || null, customerGroup: data.customerGroup || '', vat: data.vat || null, consent: data.consent || null, invoiceError: data.invoiceError || '', shipMail: data.shipMail || null, payment: data.payment || 'op rekening', pay: data.pay || null, creditNote: data.creditNote || null, reservedUntil: data.reservedUntil || null, stockHoldUntil: data.stockHoldUntil || null, reservationReleasedAt: data.reservationReleasedAt || null, quote: data.quote || null, paymentDays: data.paymentDays === undefined ? null : data.paymentDays, language: data.language === 'en' ? 'en' : 'nl', packingSlip: data.packingSlip || null, dropshipping: data.dropshipping || null, allowPartial: data.allowPartial !== false, shipments: data.shipments || [], backorderSince: data.backorderSince || null, backorderReadyAt: data.backorderReadyAt || null, guest: Boolean(data.guest) };
+    return { ...shape(row), lines: data.lines, customer: data.customer, address: data.address, billingAddress: data.billingAddress || null, deliverySame: data.deliverySame !== false, note: data.note, totals: data.totals, history: data.history, mail: data.mail || null, shipping: data.shipping || null, customerGroup: data.customerGroup || '', vat: data.vat || null, consent: data.consent || null, invoiceError: data.invoiceError || '', shipMail: data.shipMail || null, payment: data.payment || 'op rekening', pay: data.pay || null, creditNote: data.creditNote || null, reservedUntil: data.reservedUntil || null, stockHoldUntil: data.stockHoldUntil || null, reservationReleasedAt: data.reservationReleasedAt || null, quote: data.quote || null, paymentDays: data.paymentDays === undefined ? null : data.paymentDays, language: data.language === 'en' ? 'en' : 'nl', packingSlip: data.packingSlip || null, dropshipping: data.dropshipping || null, allowPartial: data.allowPartial !== false, shipments: data.shipments || [], backorderSince: data.backorderSince || null, backorderReadyAt: data.backorderReadyAt || null, backorderLog: data.backorderLog || [], guest: Boolean(data.guest) };
   };
   const COLUMNS = 'id, number, user_id, status, customer_name, email, total, created_at, updated_at';
 
@@ -1096,10 +1098,54 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
    * @param {string} id Id van de bestelling.
    * @param {{ index: number, qty: number }[]|null} parts De regels en aantallen (in de eenheid van de orderregel); null = alles wat nu leverbaar is. Een minder gepickt aantal laat het verschil op backorder staan.
    * @param {object|null} user Wie verzendt.
-   * @param {{ trackingCode?: string, ignoreStock?: boolean, expectedShipments?: number }} [options] De volgcode van DPD (leeg mag), of meer dan de nu leverbare hoeveelheid mag en het aantal zendingen dat de aanroeper kent (orderpick: is er intussen verzonden, dan 409 `changed` en gebeurt er niets).
+   * @param {{ trackingCode?: string, ignoreStock?: boolean, expectedShipments?: number, reasons?: { index: number, reason: string, actualStock?: number }[] }} [options] De volgcode van DPD (leeg mag), of meer dan de nu leverbare hoeveelheid mag en het aantal zendingen dat de aanroeper kent (orderpick: is er intussen verzonden, dan 409 `changed` en gebeurt er niets). `reasons`: per regel die minder dan het restant krijgt de reden van de backorder (`BACKORDER_REASONS`); bij `voorraad_klopte_niet` hoort het werkelijke aantal op voorraad (`actualStock`, basiseenheid), dat vóór het verzenden als voorraadcorrectie met verwijzing naar de bestelling wordt geboekt. Alles gaat in dezelfde transactie en wordt bij de bestelling gelogd (`backorderLog`).
    * @returns {{ order?: object, shipment?: object, complete?: boolean, error?: string, code?: string, status?: number }} De bijgewerkte bestelling, de zending en of alles geleverd is, of een foutmelding.
    */
-  function ship(tenantId, id, parts, user, { trackingCode = '', ignoreStock = false, expectedShipments = null } = {}) {
+  function ship(tenantId, id, parts, user, options = {}) {
+    try {
+      return shipOnce(tenantId, id, parts, user, options);
+    } catch (error) {
+      // Een mislukte controle ná een voorraadcorrectie draait de hele transactie terug: er blijft niets half geboekt.
+      if (error && error.shipError) return error.shipError;
+      throw error;
+    }
+  }
+
+  /**
+   * Controleert de redenen van een backorder tegen de gevraagde delen.
+   * @param {*} reasons Lijst { index, reason, actualStock } of niets.
+   * @param {*} parts De gevraagde delen van `ship` (een reden mag alleen bij een regel in die lijst).
+   * @returns {{ list?: { index: number, reason: string, actualStock: ?number }[], error?: string }} De geldige redenen (leeg zonder redenen) of een foutmelding.
+   */
+  function checkReasons(reasons, parts) {
+    if (reasons === null || reasons === undefined) return { list: [] };
+    if (!Array.isArray(reasons) || reasons.length > MAX_LINES || !Array.isArray(parts)) return { error: 'Een reden voor de backorder hoort bij een gekozen regel.' };
+    const seen = new Set();
+    const list = [];
+    for (const entry of reasons) {
+      const index = entry && Number(entry.index);
+      const reason = entry && String(entry.reason || '');
+      if (!Number.isInteger(index) || seen.has(index) || !Object.hasOwn(BACKORDER_REASONS, reason) || !parts.some((part) => part && Number(part.index) === index)) return { error: 'Ongeldige regel of reden voor de backorder.' };
+      seen.add(index);
+      const actual = entry.actualStock === undefined || entry.actualStock === null || entry.actualStock === '' ? null : Number(entry.actualStock);
+      if (reason === 'voorraad_klopte_niet' && (actual === null || !Number.isFinite(actual) || actual < 0)) return { error: 'Vul bij "Voorraad klopte niet" het werkelijke aantal op voorraad in.' };
+      list.push({ index, reason, actualStock: reason === 'voorraad_klopte_niet' ? Math.round(actual * 1000) / 1000 : null });
+    }
+    return { list };
+  }
+
+  /**
+   * De eigenlijke verzending van `ship` (een fout met `shipError` na een voorraadcorrectie rolt de transactie terug).
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} id Id van de bestelling.
+   * @param {{ index: number, qty: number }[]|null} parts De regels en aantallen.
+   * @param {object|null} user Wie verzendt.
+   * @param {{ trackingCode?: string, ignoreStock?: boolean, expectedShipments?: number, reasons?: object[] }} options Zie `ship`.
+   * @returns {object} Zie `ship`.
+   */
+  function shipOnce(tenantId, id, parts, user, { trackingCode = '', ignoreStock = false, expectedShipments = null, reasons = null } = {}) {
+    const checkedReasons = checkReasons(reasons, parts);
+    if (checkedReasons.error) return { error: checkedReasons.error, status: 400 };
     const tracking = String(trackingCode || '').trim() ? Shipping.trackingOf(trackingCode) : null;
     if (String(trackingCode || '').trim() && !tracking) return { error: 'Ongeldige volgcode (6 tot 40 letters, cijfers of streepjes).', status: 400 };
     const out = transaction(db, () => {
@@ -1111,18 +1157,44 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
       if (expectedShipments !== null && (Array.isArray(data.shipments) ? data.shipments.length : 0) !== expectedShipments) return { error: 'Deze bestelling is intussen al (deels) verzonden of aangepast. Ververs de bestelling.', code: 'changed', status: 409 };
       // Rijsloten op id: tot het einde van de transactie kan niemand deze voorraad reserveren of afboeken.
       lockItemIds(tenantId, data.lines);
+      const timestamp = currentTimestamp();
+      const by = user ? user.display_name || user.displayName || '' : '';
+      // Een backorder-reden hoort bij een regel die minder krijgt dan er nog te leveren is; bij "voorraad klopte niet" gaat de voorraad eerst naar het werkelijke aantal.
+      const reasonLog = [];
+      /**
+       * Geeft een fout terug; na een voorraadcorrectie wordt hij gegooid zodat de transactie terugdraait.
+       * @param {object} failure De foutuitkomst van ship.
+       * @returns {object} De foutuitkomst (alleen zonder correctie).
+       */
+      const fail = (failure) => {
+        if (reasonLog.some((entry) => entry.stockBefore !== undefined)) throw Object.assign(new Error(failure.error), { shipError: failure });
+        return failure;
+      };
+      for (const entry of checkedReasons.list) {
+        const line = data.lines[entry.index];
+        const wantedQty = Number(parts.find((part) => Number(part.index) === entry.index).qty) || 0;
+        if (!line || wantedQty >= remainingOf(line) - 0.0005) return fail({ error: 'Een reden voor de backorder hoort bij een regel die minder dan het restant krijgt.', status: 400 });
+        let stockBefore = null;
+        if (entry.reason === 'voorraad_klopte_niet') {
+          if (!line.itemId) return fail({ error: `${line.name} heeft geen voorraadartikel: er valt niets te corrigeren.`, status: 400 });
+          const item = prepare('SELECT on_hand FROM stock_items WHERE tenant_id = ? AND id = ?').get(tenantId, line.itemId);
+          if (!item) return fail({ error: `Het artikel van ${line.name} bestaat niet meer.`, status: 409 });
+          stockBefore = Number(item.on_hand);
+          const delta = Math.round((entry.actualStock - stockBefore) * 1000) / 1000;
+          if (delta) stock.book(tenantId, line.itemId, delta, { kind: 'correctie', source: `bestelling:${row.number}`, note: `Voorraadcorrectie bij bestelling ${row.number}: voorraad klopte niet (was ${stockBefore}, werkelijk ${entry.actualStock})`, user });
+        }
+        reasonLog.push({ at: timestamp, by, index: entry.index, code: line.code || '', name: line.name || '', reason: entry.reason, reasonLabel: BACKORDER_REASONS[entry.reason], ...(stockBefore !== null ? { stockBefore, stockAfter: entry.actualStock } : {}) });
+      }
       const order = shapeFull(row);
       const plan = fulfilment.plan(tenantId, [order]).get(order.id);
       const checked = checkParts(order, plan, parts, ignoreStock);
-      if (checked.error) return { error: checked.error, status: 400 };
-      if (!checked.wanted.length) return { error: 'Er is niets om te verzenden: er is nu niets leverbaar.', code: 'nothing_to_ship', status: 409 };
+      if (checked.error) return fail({ error: checked.error, status: 400 });
+      if (!checked.wanted.length) return fail({ error: 'Er is niets om te verzenden: er is nu niets leverbaar.', code: 'nothing_to_ship', status: 409 });
       const shippedNow = new Map(checked.wanted.map((entry) => [entry.index, entry.qty]));
       const afterLines = data.lines.map((line, index) => ({ ...line, shippedQty: Math.round(((Number(line.shippedQty) || 0) + (shippedNow.get(index) || 0)) * 1000) / 1000 }));
       const rest = afterLines.map((line) => ({ ...line, qty: remainingOf(line) })).filter((line) => line.qty > 0);
       const complete = rest.length === 0;
-      if (!complete && data.allowPartial === false) return { error: 'Deellevering is niet toegestaan voor deze bestelling: verzend alle regels in één keer, of sta deellevering toe.', code: 'partial_not_allowed', status: 409 };
-      const timestamp = currentTimestamp();
-      const by = user ? user.display_name || user.displayName || '' : '';
+      if (!complete && data.allowPartial === false) return fail({ error: 'Deellevering is niet toegestaan voor deze bestelling: verzend alle regels in één keer, of sta deellevering toe.', code: 'partial_not_allowed', status: 409 });
       const sentLines = checked.wanted.map((entry) => ({ ...data.lines[entry.index], qty: entry.qty })).filter((line) => line.itemId);
       stock.issueOrderPart(tenantId, { id: row.id, number: row.number }, stockLinesOf(sentLines), stockLinesOf(rest.filter((line) => line.itemId)), user, { keepReservation: !data.reservationReleasedAt });
       data.lines = afterLines;
@@ -1137,6 +1209,7 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
       delete data.backorderReadyAt;
       if (complete) delete data.backorderSince; else data.backorderSince = data.backorderSince || timestamp;
       data.history.push({ at: timestamp, status: complete ? 'verzonden' : 'nieuw', by, ...(complete ? {} : { note: 'Deellevering verzonden; de rest staat op backorder' }) });
+      if (reasonLog.length) data.backorderLog = [...(Array.isArray(data.backorderLog) ? data.backorderLog : []), ...reasonLog.map((entry) => ({ ...entry, shipmentId: shipment.id, qty: remainingOf(afterLines[entry.index]) }))];
       prepare('UPDATE web_orders SET status = ?, data = ?, updated_at = ? WHERE tenant_id = ? AND id = ?').run(complete ? 'verzonden' : 'nieuw', JSON.stringify(data), timestamp, tenantId, row.id);
       return { shipment, complete };
     });
@@ -1244,6 +1317,52 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
     const payment = "((data)::jsonb ->> 'payment')";
     const payStatus = "((data)::jsonb -> 'pay' ->> 'status')";
     return { sql: `SELECT ${COLUMNS}, data FROM web_orders WHERE tenant_id = ? AND status = 'nieuw' AND (COALESCE(${payment}, 'op rekening') <> 'online' OR ${payStatus} = 'betaald') ORDER BY created_at ASC, number ASC LIMIT ?` };
+  }
+
+  /**
+   * Zet de backorders om naar het openstaande aantal per artikel (basiseenheid), met de bestellingen waar het bij hoort.
+   * Een bestelling waarvan de reservering is vervallen telt niet mee (die houdt de voorraad niet meer vast).
+   * @param {{ items: object[] }} backorders De uitkomst van `listBackorders`.
+   * @returns {Map<string, { qty: number, orders: { number: string, qty: number }[] }>} Per artikel-id het backorder-aantal en de bestellingen.
+   */
+  function demandOf(backorders) {
+    const demand = new Map();
+    for (const order of backorders.items) {
+      if (order.reservationReleasedAt) continue;
+      for (const status of order.fulfilment.lines) {
+        const line = order.lines[status.index];
+        if (!(status.backorder > 0) || !line || !line.itemId) continue;
+        const qty = Math.round(status.backorder * (Number(line.stockPer) > 1 ? Number(line.stockPer) : 1) * 1000) / 1000;
+        const entry = demand.get(String(line.itemId)) || { qty: 0, orders: [] };
+        entry.qty = Math.round((entry.qty + qty) * 1000) / 1000;
+        entry.orders.push({ number: order.number, qty });
+        demand.set(String(line.itemId), entry);
+      }
+    }
+    return demand;
+  }
+
+  /**
+   * Het openstaande backorder-aantal per artikel voor het bestelvoorstel. Alleen lezen (anders dan `listBackorders` onthoudt dit niets),
+   * zodat het ook binnen een transactie kan.
+   * @param {string} tenantId Id van de omgeving.
+   * @returns {Map<string, { qty: number, orders: { number: string, qty: number }[] }>} Zie `demandOf`.
+   */
+  function backorderDemand(tenantId) {
+    const rows = prepare(backorderQuery().sql).all(tenantId, EXPORT_LIMIT + 1).slice(0, EXPORT_LIMIT).map(shapeFull);
+    const plans = fulfilment.plan(tenantId, rows);
+    return demandOf({ items: rows.map((order) => ({ ...order, fulfilment: plans.get(order.id) })) });
+  }
+
+  /**
+   * Zoals `backorderDemand`, maar de queries lopen via de pool.
+   * @param {string} tenantId Id van de omgeving.
+   * @returns {Promise<Map<string, { qty: number, orders: { number: string, qty: number }[] }>>} Zie `demandOf`.
+   */
+  async function backorderDemandAsync(tenantId) {
+    const rows = (await db.async.all(backorderQuery().sql, tenantId, EXPORT_LIMIT + 1)).slice(0, EXPORT_LIMIT).map(shapeFull);
+    const plans = await fulfilment.planAsync(tenantId, rows);
+    return demandOf({ items: rows.map((order) => ({ ...order, fulfilment: plans.get(order.id) })) });
   }
 
   /**
@@ -1670,7 +1789,7 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
     return { released };
   }
 
-  return { deliveryRulesOf, priceCart, shippingQuote, orderTotals, place, createFromQuote, countSince, countGuestSince, countOpenUnpaidGuest, unpaidAmong, guestAccessOf, attachToUser, get, getForUser, listForUser, list, listAsync, getWordPress, setStatus, setTracking, updateData, changePay, holdForPayment, releaseUnpaidHolds, paidWithOpenHooks, withPendingRefunds, lateRefundsNeeded, unpaidOnline, reminderAllowed, releaseExpired, listToPick, listToPickAsync, listUnprocessed, getMany, pickable, markPackingSlipsPrinted, setDropshippingSlip, onShipped, onCancelled, onTracking, withFulfilment, getDetailed, ship, recordShipmentLabel, setAllowPartial, listBackorders, listBackordersAsync, markBackorderReady, onPartialShipped };
+  return { deliveryRulesOf, priceCart, shippingQuote, orderTotals, place, createFromQuote, countSince, countGuestSince, countOpenUnpaidGuest, unpaidAmong, guestAccessOf, attachToUser, get, getForUser, listForUser, list, listAsync, getWordPress, setStatus, setTracking, updateData, changePay, holdForPayment, releaseUnpaidHolds, paidWithOpenHooks, withPendingRefunds, lateRefundsNeeded, unpaidOnline, reminderAllowed, releaseExpired, listToPick, listToPickAsync, listUnprocessed, getMany, pickable, markPackingSlipsPrinted, setDropshippingSlip, onShipped, onCancelled, onTracking, withFulfilment, getDetailed, ship, recordShipmentLabel, setAllowPartial, listBackorders, listBackordersAsync, backorderDemand, backorderDemandAsync, markBackorderReady, onPartialShipped };
 }
 
 /**
@@ -1726,7 +1845,7 @@ function registerWebOrderRoutes(app, { orders, requireJson, audit, invoices = nu
   // Een deel of alles verzenden; wat niet wordt meegestuurd blijft op backorder.
   app.post('/api/admin/web-orders/:id/ship', requireJson, (req, res) => {
     const body = req.body || {};
-    const out = orders.ship(req.tenantId, req.params.id, body.lines === undefined ? null : body.lines, req.user, { trackingCode: String(body.trackingCode || ''), ignoreStock: body.ignoreStock === true });
+    const out = orders.ship(req.tenantId, req.params.id, body.lines === undefined ? null : body.lines, req.user, { trackingCode: String(body.trackingCode || ''), ignoreStock: body.ignoreStock === true, reasons: body.reasons === undefined ? null : body.reasons });
     if (out.error) return res.status(out.status || 400).json({ error: out.code || 'ship_failed', message: out.error });
     audit(req, 'webshop_bestelling_verzonden', { number: out.order.number, complete: out.complete, lines: out.shipment.lines.length, ...(body.ignoreStock === true ? { ignoreStock: true } : {}) });
     res.json({ order: out.order, shipment: out.shipment, complete: out.complete });
@@ -1777,4 +1896,4 @@ function registerWebOrderRoutes(app, { orders, requireJson, audit, invoices = nu
   });
 }
 
-module.exports = { createWebOrderStore, registerWebOrderRoutes, sanitizeCheckout, deliverySameOf, totalsOf, STATUSES, TRANSITIONS, WP_STATUSES, MAX_QTY, MAX_LINES, PAY_HOLD_MINUTES, stockQtyOf, stockLinesOf, splitCartCode };
+module.exports = { createWebOrderStore, registerWebOrderRoutes, sanitizeCheckout, deliverySameOf, totalsOf, STATUSES, BACKORDER_REASONS, TRANSITIONS, WP_STATUSES, MAX_QTY, MAX_LINES, PAY_HOLD_MINUTES, stockQtyOf, stockLinesOf, splitCartCode };

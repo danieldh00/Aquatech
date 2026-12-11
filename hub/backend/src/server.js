@@ -2305,7 +2305,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
     }
   };
   const stockCounts = createStockCounts(database, { stock: stockStore });
-  const purchaseOrderStore = createPurchaseOrderStore(database, { stock: stockStore, suppliers: supplierStore, freight: () => freightStore });
+  const purchaseOrderStore = createPurchaseOrderStore(database, { stock: stockStore, suppliers: supplierStore, freight: () => freightStore, backorders: (tenantId) => webOrders.backorderDemand(tenantId) });
   // Prijs en voorraad in twee richtingen met de webshop (shop-sync.js); na een
   // wijziging gaan de gewijzigde artikelen enkele seconden later mee.
   const shopSync = createShopSync({ db: database, shop: shopStore, stock: stockStore, settingsFor: (id) => settingsFor(id), fetchImpl: shopFetch });
@@ -2588,6 +2588,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   const itemCategoryRequired = env.ITEM_CATEGORY_REQUIRED !== '0' && process.env.ITEM_CATEGORY_REQUIRED !== '0';
   registerStockRoutes(app, { stock: stockStore, itemCategories: itemCategoryStore, categoryRequired: itemCategoryRequired, codeGroups: codeGroupStore, suppliers: supplierStore, purchaseOrders: purchaseOrderStore, pruneImages: (tid) => itemImageStore.prune(tid), treeOf: (tid) => shopContentStore.publicContent(tid).tree, requireRight, requireAnyRight, requireJson, audit, shopProductsOf: (tid) => shopStore.products(tid),
     syncShop: (tid, user, options = {}) => shopSync.run(tid, { full: true, user, ...options }),
+    backorders: (tenantId) => webOrders.backorderDemandAsync(tenantId),
     rematchWpOrders: (tenantId) => wpOrderHistory.rematch(tenantId),
     publishToShop: (tid, itemId) => shopSync.publish(tid, itemId),
     shopMatchOf: (tid) => shopSync.matcher(shopStore.products(tid), (settingsFor(tid).get('shopSource') || {}).mapping),
