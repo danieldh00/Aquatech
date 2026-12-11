@@ -160,3 +160,26 @@ test('factuur en marge met verpakkingen: pallet en stuks op de factuur, rapporta
   assert.deepStrictEqual(report.items.map((item) => [item.code, item.name, item.qty]), [['KLINK', 'Klinker', 300]]);
   assert.deepStrictEqual(report.lines.map((line) => [line.name, line.qty]), [['Klinker', 300]], 'de naam van de samengevoegde regel noemt geen verpakking');
 });
+
+test('geneste verpakking: een doos van 13 zakken van 100 boekt 1300 stuks af van het basisartikel', async () => {
+  const { base, admin, shopper } = await setup();
+  const itemId = (await admin.post('/app/api/stock/items', { code: 'ANKER', name: 'Anker', unit: 'st', onHand: 3000, salePrice: 1, vatRate: 21 })).body.id;
+  const saved = await admin.put(`/app/api/stock/items/${itemId}/packagings`, { packagings: [
+    { code: 'ZAK', name: 'Zak', factor: 100, salePrice: 900, audience: 'iedereen' },
+    { code: 'DOOS', name: 'Doos', parentCode: 'ZAK', parentQty: 13, salePrice: 11000, audience: 'iedereen' },
+  ] });
+  assert.strictEqual(saved.status, 200, JSON.stringify(saved.body));
+  const { client } = await shopper();
+  await postForm(base, client, '/winkelwagen/', { action: 'add', code: 'ANKER@DOOS', qty: '1' });
+  const placed = await postCheckout(base, client, PICKUP);
+  assert.strictEqual(placed.status, 303, placed.text.slice(0, 300));
+  const orderId = (await admin.get('/app/api/admin/web-orders')).body.items[0].id;
+  const order = (await admin.get(`/app/api/admin/web-orders/${orderId}`)).body.order;
+  assert.strictEqual(order.lines[0].stockPer, 1300);
+  assert.strictEqual((await admin.get(`/app/api/stock/items/${itemId}`)).body.reserved, 1300);
+  assert.strictEqual((await admin.post(`/app/api/admin/web-orders/${orderId}/status`, { status: 'verzonden' })).status, 200);
+  assert.strictEqual((await admin.get(`/app/api/stock/items/${itemId}`)).body.onHand, 1700, '3000 min 1 doos van 1300');
+  const after = (await admin.get(`/app/api/stock/items/${itemId}/packagings`)).body;
+  assert.strictEqual(after.items.find((line) => line.code === 'DOOS').stock, 1);
+  assert.deepStrictEqual(after.breakdown, { parts: [{ code: 'DOOS', name: 'Doos', count: 1 }, { code: 'ZAK', name: 'Zak', count: 4 }], rest: 0 });
+});

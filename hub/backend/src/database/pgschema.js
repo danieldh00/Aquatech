@@ -2205,6 +2205,13 @@ const PG_MIGRATIONS = [
   ALTER TABLE stock_items ADD COLUMN stock_display ${TEXT_TYPE} NOT NULL DEFAULT 'auto';
   ALTER TABLE stock_items ADD COLUMN stock_display_days BIGINT;
   `,
+  // 117: verpakking van verpakkingen (TAK-0010 deel 2): een verpakking kan bestaan uit `parent_qty` stuks van een andere verpakking van hetzelfde
+  // artikel (parent_id; leeg = bestaat uit basiseenheden). `factor` blijft het aantal basiseenheden (bij een verpakking van een verpakking
+  // afgeleid: factor van de onderliggende × parent_qty), dus de vorige appversie leest en boekt af zoals altijd. Alleen toevoegen.
+  `
+  ALTER TABLE item_packagings ADD COLUMN parent_id UUID ${references('item_packagings(id)')};
+  ALTER TABLE item_packagings ADD COLUMN parent_qty BIGINT;
+  `,
 ];
 
 module.exports = { PG_BASE, PG_BASE_VERSION, PG_MIGRATIONS, UUID_COLUMNS, RENAMED_COLUMNS, RENAMED_COLUMNS_VERSION, legacyUuid };

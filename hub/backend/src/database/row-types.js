@@ -276,6 +276,8 @@
  *   audience: string,
  *   active: number,
  *   created_at: string,
+ *   parent_id: string|null,
+ *   parent_qty: number|null,
  * }} ItemPackagingsRow
  */
 

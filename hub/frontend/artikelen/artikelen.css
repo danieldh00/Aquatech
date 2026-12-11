@@ -248,3 +248,8 @@ body.has-nav .tabs[role="tablist"] { display: none; }
 
 /* Verpakkingen: de code is net zo lang als een artikelcode (40 tekens), dus het veld krijgt genoeg breedte. */
 #d-pk-table input[data-field="code"] { min-width: 22ch; }
+/* Verpakking van verpakkingen: keuzelijst "bestaat uit" met het aantal ernaast; smal scherm (tabelwikkel scrolt) houdt ze op één regel. */
+#d-pk-table .pk-parent { display: flex; gap: 6px; align-items: center; min-width: 16ch; }
+#d-pk-table .pk-parent select { min-width: 0; flex: 1 1 auto; }
+#d-pk-table .pk-parent input { width: 7ch; flex: 0 0 auto; }
+#d-pk-table td[data-derived] { white-space: nowrap; color: var(--at-muted, #5b6b7d); }
