@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.57.1
+
+Ontvangstbon (TAK-0020, migratie 119): `purchase_orders.freight_amount` en `freight_note`; een ontvangst via `createReceived` (POST `/api/purchase-orders` met `receiveNow`) krijgt `origin` `ontvangst` en neemt `freight {amount, note}` aan, dat binnen dezelfde transactie via `freight.applyManual` over de ontvangen lagen wordt verdeeld (bron handmatig). `GET /api/purchase-orders` filtert op `origin`, `from` en `to`; de order geeft `freight` (bedrag in de kostprijs, bron, vrachtfacturen). Nieuw `POST /api/purchase-orders/:id/freight-invoices` (recht voorraad) boekt een vrachtfactuur op de ontvangen lagen van de order. Testdata met een ontvangstbon.
+
 ## 1.57.0
 
 Vracht in de FIFO-kostprijs (TAK-0018, migratie 118): `stock_layers` krijgt `freight_unit_cost`, `freight_amount` en `freight_source` (geschat, handmatig, factuur); de kostprijs van een afboeking, de voorraadwaarde en de gemiddelden van de voorraadtelling rekenen met inkoopprijs plus vracht. Tabellen `freight_invoices` en `freight_invoice_layers`; vrachtregels op `stock_items` en `item_categories` (`freight_mode|pct|per_qty|unit`); instelling `freightSettings` (standaardpercentage, eenheden met laadmeters). Nieuw `artikelen/freight.js` (verdeling: percentage-regels eerst, de rest naar laadmeters, anders naar inkoopwaarde; totaal klopt op de cent) met routes `/api/stock/freight/*`, `/api/stock/items/:id/freight` en `/api/stock/categories/:id/freight`. Een latere factuur wijzigt alleen wat nog op voorraad is; wat al verkocht is behoudt zijn kostprijs. `stock_items.transport_cost` volgt de laatste levering. Verkoopprijzen worden niet automatisch aangepast. Testdata met een vrachtfactuur.

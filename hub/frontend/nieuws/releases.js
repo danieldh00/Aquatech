@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.57.1',
+      date: '2026-12-11',
+      title: 'Ontvangstbon met vracht',
+      items: [
+        { text: 'Goederen ontvangen zonder inkooporder kan bij Inkoop > Inkooporders met Bewaren en inboeken. Die ontvangst heet nu een ontvangstbon, met een eigen markering in de lijst. Je kunt de vracht van de zending meteen invullen; die wordt over de artikelen verdeeld.', for: ['voorraad'] },
+        { text: 'Inkooporders zijn te filteren op leverancier en datum, en op alleen ontvangstbonnen. Bij een ontvangen order of bon boek je later de vrachtfactuur (ook meerdere); die vervangt het bedrag van de bon en werkt de kostprijs bij.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.57.0',
       date: '2026-12-11',
       title: 'Vracht verdeeld over de kostprijs',
