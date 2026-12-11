@@ -2023,7 +2023,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
    * leverbaar, dan bestelt het voorstel bij de eerste backup (`backup` met het prijsverschil per eenheid en in totaal).
    * @param {string} tenantId Id van de omgeving.
    * Wat al onderweg is (inkooporders die nog niet zijn ontvangen) telt mee als voorraad, zodat niets dubbel wordt besteld.
-   * @param {{ preferred?: Map<string, object>, incoming?: Map<string, number> }} [options] preferred = voorkeursleverancier per artikel-id (suppliers.preferredByItem), incoming = aantal onderweg per artikel-id (purchaseOrders.incomingByItem).
+   * @param {{ preferred?: Map<string, object>, incoming?: Map<string, number>, backorders?: Map<string, { qty: number, orders: object[] }> }} [options] preferred = voorkeursleverancier per artikel-id (suppliers.preferredByItem), incoming = aantal onderweg per artikel-id (purchaseOrders.incomingByItem), backorders = openstaand backorder-aantal per artikel-id met de bestellingen (webOrders.backorderDemand): telt ook boven het minimum mee.
    * @returns {{ items: object[], total: number|null, suppliers: object[] }} De regels (artikel plus orderQty, target, amount, supplierId, supplierName en supplierSku), het totaal en per leverancier het aantal regels en het bedrag (zonder leverancier als laatste).
    */
   function reorderProposal(tenantId, options = {}) {
@@ -2033,7 +2033,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
   /**
    * Zelfde bestelvoorstel als reorderProposal, maar de artikelen komen via de pool (db.async).
    * @param {string} tenantId Id van de omgeving.
-   * @param {{ preferred?: Map<string, object>, incoming?: Map<string, number> }} [options] Zie reorderProposal.
+   * @param {{ preferred?: Map<string, object>, incoming?: Map<string, number>, backorders?: Map<string, object> }} [options] Zie reorderProposal.
    * @returns {Promise<{ items: object[], total: number|null, suppliers: object[] }>} Zie reorderProposal.
    */
   async function reorderProposalAsync(tenantId, options = {}) {
@@ -2043,18 +2043,33 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
   /**
    * Rekent het bestelvoorstel uit de artikelen.
    * @param {object[]} allItems De artikelen (list).
-   * @param {{ preferred?: Map<string, object>, incoming?: Map<string, number> }} [options] Zie reorderProposal.
+   * @param {{ preferred?: Map<string, object>, incoming?: Map<string, number>, backorders?: Map<string, object> }} [options] Zie reorderProposal.
    * @returns {{ items: object[], total: number|null, suppliers: object[] }} Zie reorderProposal.
    */
-  function proposalFrom(allItems, { preferred = new Map(), incoming = new Map() } = {}) {
+  function proposalFrom(allItems, { preferred = new Map(), incoming = new Map(), backorders = new Map() } = {}) {
     let total = null;
     const groups = new Map();
-    const items = allItems.filter((item) => !item.isGroup && item.available + (incoming.get(item.id) || 0) < item.minQty).map((item) => {
+    /**
+     * Het deel van de vraag dat uit backorders komt: wat openstaat min wat al onderweg is (nooit negatief).
+     * @param {{ id: string }} item Het artikel.
+     * @returns {number} Het aantal dat voor backorders nog besteld moet worden.
+     */
+    const backorderNeed = (item) => (backorders.has(item.id) ? Math.max(0, round3(backorders.get(item.id).qty - (incoming.get(item.id) || 0))) : 0);
+    /**
+     * Of het artikel (met wat onderweg is) onder zijn minimum zit.
+     * @param {{ id: string, available: number, minQty: number }} item Het artikel.
+     * @returns {boolean} true als aanvullen nodig is.
+     */
+    const belowMinimum = (item) => item.available + (incoming.get(item.id) || 0) < item.minQty;
+    const items = allItems.filter((item) => !item.isGroup && (belowMinimum(item) || backorderNeed(item) > 0)).map((item) => {
       const onTheWay = incoming.get(item.id) || 0;
       const target = item.reorderQty != null && item.reorderQty >= item.minQty ? item.reorderQty : round3(item.minQty * 2);
       const supplier = preferred.get(item.id) || null;
       const pack = supplier && supplier.orderQty > 0 ? supplier.orderQty : 1;
-      const orderQty = round3(Math.ceil(round3(round3(target - item.available - onTheWay) / pack)) * pack);
+      // Onder het minimum: aanvullen tot "bestellen tot" (de reservering van een backorder staat al in `available`, dus telt hier mee).
+      // Daarboven, of als dat te weinig is: minstens het backorder-aantal min wat onderweg is.
+      const baseQty = belowMinimum(item) ? round3(target - item.available - onTheWay) : 0;
+      const orderQty = round3(Math.ceil(round3(Math.max(baseQty, backorderNeed(item)) / pack)) * pack);
       const unitCost = supplier && supplier.costPrice != null ? supplier.costPrice : item.costPrice;
       const amount = unitCost == null ? null : Math.round(orderQty * unitCost * 100) / 100;
       // Bestelt het voorstel bij een backup (de voorkeur is niet leverbaar), dan staat het prijsverschil per eenheid met de voorkeur erbij.
@@ -2070,7 +2085,8 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
       group.count += 1;
       if (amount != null) group.total = Math.round(((group.total || 0) + amount) * 100) / 100;
       groups.set(key, group);
-      return { ...item, costPrice: unitCost, target, incoming: onTheWay, orderQty, amount, supplierId: supplier ? supplier.supplierId : null, supplierName: supplier ? supplier.supplierName : '', supplierSku: supplier ? supplier.supplierSku : '', backup, allSuppliersUnavailable: Boolean(supplier && supplier.allUnavailable) };
+      const backorder = backorders.has(item.id) ? { qty: backorders.get(item.id).qty, orders: backorders.get(item.id).orders } : null;
+      return { ...item, costPrice: unitCost, target, incoming: onTheWay, backorder, orderQty, amount, supplierId: supplier ? supplier.supplierId : null, supplierName: supplier ? supplier.supplierName : '', supplierSku: supplier ? supplier.supplierSku : '', backup, allSuppliersUnavailable: Boolean(supplier && supplier.allUnavailable) };
     });
     const suppliers = [...groups.values()].sort((left, right) => (left.supplierId ? 0 : 1) - (right.supplierId ? 0 : 1) || left.supplierName.localeCompare(right.supplierName, 'nl'));
     return { items, total, suppliers };

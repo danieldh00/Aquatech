@@ -95,7 +95,7 @@ function registerStockRoutes(app, ctx) {
   // Bestelvoorstel: wat onder het minimum zit en hoeveel er bij moet (de Excel maakt de browser).
   app.get('/api/stock/reorder', requireStock, async (req, res) => {
     noStore(res);
-    res.json(await stock.reorderProposalAsync(tenantOf(req), { preferred: ctx.suppliers ? ctx.suppliers.preferredByItem(tenantOf(req)) : new Map(), incoming: ctx.purchaseOrders ? ctx.purchaseOrders.incomingByItem(tenantOf(req)) : new Map() }));
+    res.json(await stock.reorderProposalAsync(tenantOf(req), { preferred: ctx.suppliers ? ctx.suppliers.preferredByItem(tenantOf(req)) : new Map(), incoming: ctx.purchaseOrders ? ctx.purchaseOrders.incomingByItem(tenantOf(req)) : new Map(), backorders: ctx.backorders ? await ctx.backorders(tenantOf(req)) : new Map() }));
   });
 
   app.get('/api/stock/movements', requireStock, async (req, res) => {

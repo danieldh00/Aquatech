@@ -28,6 +28,8 @@
   const euro = (value) => `€ ${Number(value || 0).toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   /** Welke status op welke mag volgen, met de tekst van de knop. */
   const NEXT = { nieuw: [['verzonden', 'Markeer als verzonden'], ['geannuleerd', 'Annuleren']], verzonden: [['afgerond', 'Markeer als afgerond']] };
+  /** Redenen om een regel (deels) in backorder te zetten (zelfde sleutels als de server: web-orders.js BACKORDER_REASONS). */
+  const REASONS = { onvoldoende_voorraad: 'Onvoldoende voorraad (bestelling groter dan voorraad)', voorraad_klopte_niet: 'Voorraad klopte niet' };
   const PAGE = 50;
   const state = { status: '', query: '', source: 'alle', offset: 0, statuses: {}, openId: null };
   /** Toont een melding; wordt door init vervangen door die van Beheer. */
@@ -96,22 +98,30 @@
    */
   function renderDetail(order, invoice = null) {
     const box = $('#wo-detail');
-    // Bij een deellevering of tekort: per regel besteld, geleverd, leverbaar en backorder, met een veld voor wat nu wordt verzonden.
-    const plan = order.fulfilment && (order.fulfilment.backorder || order.shipments.length) ? order.fulfilment : null;
+    // Een open bestelling: per regel besteld, geleverd, leverbaar en backorder, met een veld "Te leveren nu" (standaard wat leverbaar is).
+    // Wat minder is dan het restant gaat in backorder; daarvoor kiest de medewerker een reden (extra regel onder de artikelregel).
+    const plan = order.fulfilment && order.status === 'nieuw' ? order.fulfilment : null;
     const lines = order.lines.map((line, index) => {
       const status = plan ? plan.lines[index] : null;
-      const extra = status ? `<td class="num">${status.shipped}</td><td class="num">${status.ready}</td><td class="num">${status.backorder > 0 ? `<b>${status.backorder}</b>${status.expected ? `<span class="sub">verwacht ${esc(status.expected.slice(0, 10))}</span>` : ''}` : '0'}</td><td class="num">${status.remaining > 0 ? `<input type="number" class="qty-now" data-line="${index}" min="0" max="${status.remaining}" step="${Number(line.stockPer) > 1 ? 1 : 'any'}" value="${status.ready}" aria-label="Nu verzenden: ${esc(line.name)}">` : '–'}</td>` : '';
-      return `<tr><td>${esc(line.name)}<span class="sub">${esc(line.code)}</span></td><td class="num">${line.qty}</td>${extra}<td class="num">${euro(line.unitIncl)}</td><td class="num">${euro(line.lineTotal)}</td></tr>`;
+      const extra = status ? `<td class="num">${status.shipped}</td><td class="num">${status.ready}</td><td class="num">${status.backorder > 0 ? `<b>${status.backorder}</b>${status.expected ? `<span class="sub">verwacht ${esc(status.expected.slice(0, 10))}</span>` : ''}` : '0'}</td><td class="num">${status.remaining > 0 ? `<input type="number" class="qty-now" data-line="${index}" data-remaining="${status.remaining}" min="0" max="${status.remaining}" step="${Number(line.stockPer) > 1 ? 1 : 'any'}" value="${status.ready}" aria-label="Te leveren nu: ${esc(line.name)}">` : '–'}</td>` : '';
+      const reasonRow = status && status.remaining > 0 ? `<tr class="bo-reason" data-reason-line="${index}" hidden><td colspan="${3 + 4}"><label>Reden backorder <select class="bo-reason-select" data-line="${index}" aria-label="Reden backorder: ${esc(line.name)}">${Object.entries(REASONS).map(([key, label]) => `<option value="${key}">${esc(label)}</option>`).join('')}</select></label>
+        <label class="bo-actual" hidden>Werkelijk op voorraad (${esc(line.unit || 'st')}) <input type="number" class="bo-actual-input" data-line="${index}" min="0" step="any" aria-label="Werkelijk op voorraad: ${esc(line.name)}"></label> <span class="muted small bo-hint"></span></td></tr>` : '';
+      return `<tr><td>${esc(line.name)}<span class="sub">${esc(line.code)}</span></td><td class="num">${line.qty}</td>${extra}<td class="num">${euro(line.unitIncl)}</td><td class="num">${euro(line.lineTotal)}</td></tr>${reasonRow}`;
     }).join('');
-    const extraHead = plan ? '<th class="num">Geleverd</th><th class="num">Leverbaar</th><th class="num">Backorder</th><th class="num">Nu verzenden</th>' : '';
+    const extraHead = plan ? '<th class="num">Geleverd</th><th class="num">Leverbaar</th><th class="num">Backorder</th><th class="num">Te leveren nu</th>' : '';
     const extraCols = plan ? 4 : 0;
     const partialBox = order.status === 'nieuw' && order.fulfilment ? `<p class="partial"><label><input type="checkbox" id="wo-partial"${order.allowPartial ? ' checked' : ''}> Deellevering toestaan</label> <span class="muted small">${order.allowPartial ? 'Wat op voorraad is kan alvast mee; de rest staat op backorder.' : 'De bestelling wordt pas verzonden als alles leverbaar is.'}</span>${order.backorderReadyAt ? ` <span class="pill verzonden">Backorder klaar sinds ${esc(when(order.backorderReadyAt))}</span>` : ''}</p>` : '';
-    const shipmentsText = order.shipments.length > 1 || (order.shipments.length === 1 && order.status === 'nieuw')
-      ? `<p class="muted small">Zendingen: ${order.shipments.map((shipment) => `${esc(when(shipment.at))} (${shipment.lines.map((entry) => `${entry.qty} × ${esc(order.lines[entry.index] ? order.lines[entry.index].name : '')}`).join(', ')}${shipment.tracking ? `, volgcode ${esc(shipment.tracking)}` : ''})`).join(' → ')}</p>` : '';
+    // Elke zending met zijn eigen pakbon (de tweede en volgende heten Nalevering) en de historie van de backorders (wie, wanneer, reden).
+    const shipmentsText = order.shipments.length && order.status !== 'geannuleerd'
+      ? `<p class="muted small">Zendingen: ${order.shipments.map((shipment, position) => `${esc(when(shipment.at))} (${shipment.lines.map((entry) => `${entry.qty} × ${esc(order.lines[entry.index] ? order.lines[entry.index].name : '')}`).join(', ')}${shipment.tracking ? `, volgcode ${esc(shipment.tracking)}` : ''}) <button type="button" class="linkbtn" data-slip-shipment="${esc(shipment.id)}">${position ? 'Pakbon nalevering' : 'Pakbon zending'}</button>`).join(' → ')}</p>` : '';
+    const backorderLog = (order.backorderLog || []).length
+      ? `<p class="muted small" id="wo-backorder-log">Backorder-historie: ${order.backorderLog.map((entry) => `${esc(when(entry.at))}${entry.by ? ` door ${esc(entry.by)}` : ''}: ${esc(entry.name)}, ${esc(entry.qty)} in backorder, ${esc(String(entry.reasonLabel || '').toLowerCase())}${entry.stockBefore !== undefined ? ` (voorraad gecorrigeerd van ${esc(entry.stockBefore)} naar ${esc(entry.stockAfter)})` : ''}`).join(' · ')}</p>` : '';
     const vat = order.totals.byRate.map((row) => `<tr><td colspan="3">Waarvan ${row.rate}% btw over ${euro(row.excl)}</td><td class="num">${euro(row.vat)}</td></tr>`).join('');
     const unpaid = order.payment === 'online' && !(order.pay && order.pay.status === 'betaald');
-    const shipPart = plan && order.fulfilment.canShip && !unpaid ? '<button class="btn primary" id="wo-ship-part">Verzend gekozen aantallen</button> ' : '';
-    const buttons = shipPart + (NEXT[order.status] || []).filter(([status]) => !(status === 'verzonden' && unpaid) && !(status === 'geannuleerd' && order.shipments.length)).map(([status, label]) => `<button class="btn ${status === 'geannuleerd' ? 'danger' : status === 'verzonden' && plan ? '' : 'primary'}" data-status="${status}">${status === 'verzonden' && plan ? 'Markeer rest als verzonden' : label}</button>`).join(' ');
+    const shipPart = plan && order.fulfilment.canShip && !unpaid ? `<button class="btn primary" id="wo-ship-part">${order.shipments.length ? 'Nalevering verzenden' : 'Markeer als verzonden'}</button> ` : '';
+    // Kan alles in één keer mee, dan is de knop hierboven genoeg; "Markeer rest als verzonden" is voor als de voorraad niet leverbaar lijkt of er al geleverd is.
+    const showStatusShip = !(plan && order.fulfilment.canShip && order.fulfilment.complete && !unpaid && !order.shipments.length);
+    const buttons = shipPart + (NEXT[order.status] || []).filter(([status]) => !(status === 'verzonden' && (unpaid || !showStatusShip)) && !(status === 'geannuleerd' && order.shipments.length)).map(([status, label]) => `<button class="btn ${status === 'geannuleerd' ? 'danger' : status === 'verzonden' && plan ? '' : 'primary'}" data-status="${status}">${status === 'verzonden' && plan ? 'Markeer rest als verzonden' : label}</button>`).join(' ');
     // Een geannuleerde, online betaalde bestelling kan in één keer via Mollie worden terugbetaald (W-05).
     const canRefund = order.status === 'geannuleerd' && order.payment === 'online' && order.pay && order.pay.status === 'betaald' && !(order.pay.refunds || []).some((entry) => entry.key === 'annulering');
     const shipping = order.shipping;
@@ -129,7 +139,7 @@
     const needsInvoice = ['verzonden', 'afgerond'].includes(order.status) && !invoice;
     const invoiceLine = invoice ? `<p>Factuur: <a href="../facturen/?id=${encodeURIComponent(invoice.id)}">${esc(invoice.number || 'concept')}</a> (${esc(invoice.status)}${invoice.paidAt ? ', betaald' : ''})${order.creditNote ? (order.creditNote.invoiceId ? ` · creditnota ${esc(order.creditNote.number || 'concept')} (${esc(order.creditNote.status)})` : ' · de factuur was al gecrediteerd') : ''}${order.invoiceError ? ` <span class="muted small">${esc(order.invoiceError)}</span>` : ''}</p>`
       : needsInvoice ? `<p>${order.invoiceError ? `Er is nog geen factuur: ${esc(order.invoiceError)} ` : 'Er is nog geen factuur. '}<button class="btn" id="wo-invoice">Factuur maken</button></p>` : '';
-    box.innerHTML = `<h3>${esc(order.number)} <span class="pill ${esc(order.status)}">${esc(order.statusLabel)}</span></h3>
+    box.innerHTML = `<h3>${esc(order.number)} <span class="pill ${esc(order.status)}">${esc(order.status === 'nieuw' && order.backorderSince ? 'Backorder' : order.statusLabel)}</span></h3>
       <p>${esc(order.customer.company ? `${order.customer.company} – ` : '')}${esc(order.customer.name)} · <a href="mailto:${esc(mailtoAddress(order.email))}">${esc(order.email)}</a>${order.customer.phone ? ` · ${esc(order.customer.phone)}` : ''}<br>
       ${shipping && shipping.method === 'ophalen' ? 'Wordt opgehaald' : `${esc(order.address.street)}, ${esc(order.address.postcode)} ${esc(order.address.city)}${order.address.country && order.address.country !== 'NL' ? ` (${esc(order.address.country)})` : ''}${order.address.unverified ? ' <span class="pill analyse" title="De klant vond zijn adres niet bij het opzoeken op postcode (of het opzoeken werkte niet) en heeft het zelf ingevuld.">Adres niet gecontroleerd</span>' : ''}`}${(!shipping || shipping.method !== 'ophalen') && order.deliverySame === false ? ' <span class="muted small">(afleveradres)</span>' : ''}${billingLine}</p>
       ${order.customerGroup === 'zakelijk' ? `<p><b>Zakelijke klant</b>${order.vat && order.vat.number ? ` · btw-nummer ${esc(order.vat.number)}` : ''}${order.vat && order.vat.shifted ? ' · <b>btw verlegd</b> (factureren zonder btw)' : ''}${order.vat && order.vat.vies ? ` · VIES ${esc(order.vat.vies.status)} op ${esc(String(order.vat.vies.checkedAt || '').slice(0, 10))}${order.vat.vies.requestId ? ` (consultatienummer ${esc(order.vat.vies.requestId)})` : ''}` : ''}. Bedragen hieronder zijn incl. btw, behalve bij verlegging.</p>` : ''}
@@ -139,7 +149,7 @@
       ${order.dropshipping ? `<p><b>Dropshipping:</b> afleverbewijs naar ${esc(order.dropshipping.proofEmail)} · ${order.dropshipping.slip ? `pakbon van de klant ontvangen (${order.dropshipping.slip.pages} p.)` : '<span class="pill nieuw">pakbon van de klant ontbreekt</span>'}</p>` : ''}
       <div class="tablewrap"><table class="grid"><thead><tr><th>Artikel</th><th class="num">Besteld</th>${extraHead}<th class="num">Prijs</th><th class="num">Totaal</th></tr></thead><tbody>${lines}${shippingRow.replace('colspan="3"', `colspan="${3 + extraCols}"`)}${vat.replace(/colspan="3"/g, `colspan="${3 + extraCols}"`)}
         <tr><th colspan="${3 + extraCols}">${order.vat && order.vat.shifted ? 'Totaal (btw verlegd)' : 'Totaal incl. btw'}</th><td class="num"><b>${euro(order.totals.total)}</b></td></tr></tbody></table></div>
-      ${partialBox}${shipmentsText}
+      ${partialBox}${shipmentsText}${backorderLog}
       ${deliveryLine}${trackingForm}
       ${invoiceLine}
       <p class="muted small">Betaling: ${paymentText(order)} · ${mail}${shipMail ? ` · ${shipMail}` : ''}<br>Verloop: ${order.history.map((step) => `${esc(state.statuses[step.status] || step.status)} (${when(step.at)})${step.note ? `: ${esc(step.note)}` : ''}`).join(' → ')}${reservationText(order)}</p>
@@ -163,17 +173,57 @@
       };
     }
     const shipPartButton = $('#wo-ship-part');
+    /**
+     * Toont per regel met minder dan het restant de reden (en bij "voorraad klopte niet" het werkelijke aantal) en past de knoptekst aan.
+     * @returns {void}
+     */
+    const updateReasons = () => {
+      let allFull = true;
+      for (const input of box.querySelectorAll('.qty-now')) {
+        const short = (Number(input.value) || 0) < Number(input.dataset.remaining) - 0.0005;
+        if (short) allFull = false;
+        const row = box.querySelector(`[data-reason-line="${input.dataset.line}"]`);
+        if (!row) continue;
+        row.hidden = !short;
+        const wrong = row.querySelector('.bo-reason-select').value === 'voorraad_klopte_niet';
+        row.querySelector('.bo-actual').hidden = !wrong;
+        row.querySelector('.bo-hint').textContent = wrong ? 'De voorraad wordt vóór het verzenden naar dit aantal gecorrigeerd (gelogd bij deze bestelling).' : '';
+      }
+      if (shipPartButton) shipPartButton.textContent = order.shipments.length ? 'Nalevering verzenden' : (allFull ? 'Markeer als verzonden' : 'Verzend gekozen aantallen');
+    };
+    for (const element of box.querySelectorAll('.qty-now, .bo-reason-select')) element.addEventListener('input', updateReasons);
+    updateReasons();
+    for (const slipShipment of box.querySelectorAll('[data-slip-shipment]')) {
+      /**
+       * Downloadt de pakbon van één zending (de tweede en volgende zijn een Nalevering).
+       * @returns {Promise<void>}
+       */
+      slipShipment.onclick = async () => {
+        slipShipment.disabled = true;
+        try { await window.BeheerTePicken.downloadPdf(`/${encodeURIComponent(order.id)}/packing-slip`, { method: 'POST', body: { shipmentId: slipShipment.dataset.slipShipment } }); } catch (error) { toast(error.message, true); }
+        slipShipment.disabled = false;
+      };
+    }
     if (shipPartButton) {
       /**
-       * Verzendt de ingevulde aantallen; wat minder is dan besteld blijft op backorder.
+       * Verzendt de ingevulde aantallen; wat minder is dan het restant blijft op backorder, met de gekozen reden.
        * @returns {Promise<void>}
        */
       shipPartButton.onclick = async () => {
         const chosen = Array.from(box.querySelectorAll('.qty-now')).map((input) => ({ index: Number(input.dataset.line), qty: Number(input.value) || 0 }));
+        const reasons = [];
+        for (const input of box.querySelectorAll('.qty-now')) {
+          if ((Number(input.value) || 0) >= Number(input.dataset.remaining) - 0.0005) continue;
+          const row = box.querySelector(`[data-reason-line="${input.dataset.line}"]`);
+          const reason = row.querySelector('.bo-reason-select').value;
+          const actual = row.querySelector('.bo-actual-input').value;
+          if (reason === 'voorraad_klopte_niet' && actual === '') { toast('Vul het werkelijke aantal op voorraad in.', true); row.querySelector('.bo-actual-input').focus(); return; }
+          reasons.push({ index: Number(input.dataset.line), reason, ...(reason === 'voorraad_klopte_niet' ? { actualStock: Number(actual) } : {}) });
+        }
         shipPartButton.disabled = true;
         try {
           const trackingInput = $('#wo-tracking');
-          const out = await api(`/${encodeURIComponent(order.id)}/ship`, { method: 'POST', body: { lines: chosen, trackingCode: trackingInput ? trackingInput.value : '' } });
+          const out = await api(`/${encodeURIComponent(order.id)}/ship`, { method: 'POST', body: { lines: chosen, trackingCode: trackingInput ? trackingInput.value : '', ...(reasons.length ? { reasons } : {}) } });
           toast(out.complete ? `Bestelling ${out.order.number} is helemaal verzonden` : `Deellevering van ${out.order.number} verzonden; de rest staat op backorder`);
           open(order.id);
           load();

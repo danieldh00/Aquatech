@@ -194,11 +194,11 @@ class ReceiveFailed extends Error {
 /**
  * Maakt de opslag voor inkooporders.
  * @param {object} db De database.
- * @param {{ stock: object, suppliers: object, freight?: () => (object|null) }} parts De voorraadopslag (book, reorderProposal), de leveranciersopslag (preferredByItem) en een functie die de vrachtopslag geeft (die wordt later gemaakt).
+ * @param {{ stock: object, suppliers: object, freight?: () => (object|null), backorders?: (tenantId: string) => Map<string, object> }} parts De voorraadopslag (book, reorderProposal), de leveranciersopslag (preferredByItem), een functie die de vrachtopslag geeft (die wordt later gemaakt) en `backorders(tenantId)`, het openstaande backorder-aantal per artikel (webOrders.backorderDemand, ook later gemaakt).
  * @returns {object} list, get, create, createReceived, update, place, receive, close, markMail, cancel, remove, incomingByItem, fromProposal,
  *   autoPropose, proposals, approve, dismiss, restore.
  */
-function createPurchaseOrderStore(db, { stock, suppliers, freight = () => null }) {
+function createPurchaseOrderStore(db, { stock, suppliers, freight = () => null, backorders: backordersOf = () => new Map() }) {
   /**
    * Maakt een query klaar.
    * @param {string} sql De query.
@@ -858,7 +858,7 @@ function createPurchaseOrderStore(db, { stock, suppliers, freight = () => null }
    */
   function fromProposal(tenantId, user) {
     return transaction(db, () => {
-      const proposal = stock.reorderProposal(tenantId, { preferred: suppliers.preferredByItem(tenantId), incoming: incomingByItem(tenantId) });
+      const proposal = stock.reorderProposal(tenantId, { preferred: suppliers.preferredByItem(tenantId), incoming: incomingByItem(tenantId), backorders: backordersOf(tenantId) });
       const bySupplier = new Map();
       let skipped = 0;
       for (const item of proposal.items) {
@@ -888,7 +888,7 @@ function createPurchaseOrderStore(db, { stock, suppliers, freight = () => null }
    * @param {string} tenantId Id van de omgeving.
    * @returns {{ items: object[], total: number|null, suppliers: object[] }} Het bestelvoorstel (stock.reorderProposal).
    */
-  const freshProposal = (tenantId) => stock.reorderProposal(tenantId, { preferred: suppliers.preferredByItem(tenantId), incoming: incomingByItem(tenantId, { excludeProposals: true }) });
+  const freshProposal = (tenantId) => stock.reorderProposal(tenantId, { preferred: suppliers.preferredByItem(tenantId), incoming: incomingByItem(tenantId, { excludeProposals: true }), backorders: backordersOf(tenantId) });
 
   /**
    * De automatische voorstellen (concept, origin voorstel) van een omgeving, oudste eerst.
@@ -1042,8 +1042,10 @@ function createPurchaseOrderStore(db, { stock, suppliers, freight = () => null }
   function proposals(tenantId) {
     const rows = proposalRows(tenantId);
     const lines = linesByOrder(tenantId, rows.map((row) => row.id));
+    const backorders = rows.length ? backordersOf(tenantId) : new Map();
     const orders = rows.map((row) => {
-      const orderLines = lines.get(row.id);
+      // Per regel het deel dat voor backorders is, met de ordernummers (alleen informatie; de aantallen staan al in de regel).
+      const orderLines = lines.get(row.id).map((line) => (backorders.has(line.itemId) ? { ...line, backorder: backorders.get(line.itemId) } : line));
       return { ...orderOf(row), lines: orderLines, total: totalOf(orderLines), openQty: round3(orderLines.reduce((sum, line) => sum + line.openQty, 0)) };
     });
     annotateBackups(tenantId, orders);

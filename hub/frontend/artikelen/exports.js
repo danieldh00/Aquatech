@@ -204,6 +204,8 @@
         { header: 'Beschikbaar', key: 'available', width: 13, style: quantity },
         { header: 'Minimum', key: 'minQty', width: 11, style: quantity },
         { header: 'Bestellen tot', key: 'target', width: 13, style: quantity },
+        { header: 'Backorder', key: 'backorderQty', width: 11, style: quantity },
+        { header: 'Backorder bij bestelling', key: 'backorderOrders', width: 26 },
         { header: 'Te bestellen', key: 'orderQty', width: 13, style: quantity },
         { header: 'Inkoopprijs', key: 'costPrice', width: 12, style: euro },
         { header: 'Bedrag', key: 'amount', width: 12, style: euro },
@@ -211,12 +213,12 @@
       // Per leverancier bij elkaar (op naam, zonder leverancier als laatste), zoals de server de groepen geeft.
       const groupOrder = new Map(proposal.suppliers.map((group, index) => [group.supplierId, index]));
       const sorted = [...proposal.items].sort((left, right) => groupOrder.get(left.supplierId) - groupOrder.get(right.supplierId));
-      for (const item of sorted) sheet.addRow({ ...item, supplierName: item.supplierName || 'Zonder leverancier' });
+      for (const item of sorted) sheet.addRow({ ...item, supplierName: item.supplierName || 'Zonder leverancier', backorderQty: item.backorder ? item.backorder.qty : null, backorderOrders: item.backorder ? item.backorder.orders.map((entry) => entry.number).join(', ') : '' });
       const totalRow = sheet.addRow({ name: 'Totaal (artikelen met inkoopprijs)', amount: proposal.total });
       totalRow.font = { bold: true };
       sheet.getRow(1).font = { bold: true };
       // Filter over de kop en de artikelregels, zonder de totaalregel.
-      sheet.autoFilter = `A1:N${proposal.items.length + 1}`;
+      sheet.autoFilter = `A1:P${proposal.items.length + 1}`;
       const summary = excelWorkbook.addWorksheet('Per leverancier', { views: [{ state: 'frozen', ySplit: 1 }] });
       summary.columns = [
         { header: 'Leverancier', key: 'supplierName', width: 28 },

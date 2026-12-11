@@ -3,6 +3,7 @@
 // de mail en de markering na een ontvangst.
 const test = require('node:test');
 const assert = require('node:assert');
+const crypto = require('node:crypto');
 const { allocate, assignExpected, remainingOf, createFulfilment } = require('../src/webshop/fulfilment');
 const { slipLines } = require('../src/webshop/packing-slips');
 const { openDb } = require('../src/database/db');
@@ -322,4 +323,138 @@ test('een tekort door een telverschil wordt onthouden en na een ontvangst gemark
   assert.ok((await admin.get(`/app/api/admin/web-orders/${id}`)).body.order.backorderSince, 'het tekort is onthouden bij het bekijken van Te picken');
   await receive(world, 6);
   assert.ok((await admin.get(`/app/api/admin/web-orders/${id}`)).body.order.backorderReadyAt, 'na de ontvangst gemarkeerd als klaar');
+});
+
+test('reden bij backorder: "voorraad klopte niet" corrigeert de voorraad (gelogd), "onvoldoende voorraad" niet; alles komt in de historie', async () => {
+  const world = await setup();
+  const { admin, db } = world;
+  const id = await orderTen(world);
+  /**
+   * De fysieke voorraad van BUS.
+   * @returns {number} De stand.
+   */
+  const onHand = () => db.prepare("SELECT on_hand FROM stock_items WHERE code = 'BUS'").get().on_hand;
+  // Een regel met minder dan het restant vraagt om een reden; een reden bij een regel die alles krijgt of zonder lijst is ongeldig.
+  /**
+   * Verzendt de bestelling met deze invoer.
+   * @param {object} body De invoer van de route.
+   * @returns {Promise<object>} Het antwoord.
+   */
+  const ship = (body) => admin.post(`/app/api/admin/web-orders/${id}/ship`, body);
+  assert.strictEqual((await ship({ lines: [{ index: 0, qty: 3 }], reasons: [{ index: 0, reason: 'verzonnen' }] })).status, 400);
+  assert.strictEqual((await ship({ lines: [{ index: 0, qty: 3 }], reasons: [{ index: 0, reason: 'voorraad_klopte_niet' }] })).status, 400, 'het werkelijke aantal ontbreekt');
+  assert.strictEqual((await ship({ lines: [{ index: 0, qty: 10 }], reasons: [{ index: 0, reason: 'onvoldoende_voorraad' }] })).status, 400, 'alles gaat mee: geen backorder');
+  assert.strictEqual((await ship({ reasons: [{ index: 0, reason: 'onvoldoende_voorraad' }] })).status, 400, 'zonder gekozen regels');
+  assert.strictEqual(onHand(), 50);
+
+  // Voorraad klopte niet: het systeem zegt 50, er ligt 3. Er gaan 3 mee, 7 in backorder.
+  const wrong = await ship({ lines: [{ index: 0, qty: 3 }], reasons: [{ index: 0, reason: 'voorraad_klopte_niet', actualStock: 3 }] });
+  assert.strictEqual(wrong.status, 200, JSON.stringify(wrong.body));
+  assert.strictEqual(onHand(), 0, 'gecorrigeerd naar 3 en daarna 3 verzonden');
+  const movements = db.prepare("SELECT kind, qty, source, note FROM stock_movements WHERE source = ? ORDER BY created_at, kind").all(`bestelling:${wrong.body.order.number}`);
+  assert.deepStrictEqual(movements.map((movement) => [movement.kind, Number(movement.qty)]).sort(), [['afboeking', -3], ['correctie', -47]]);
+  assert.match(movements.find((movement) => movement.kind === 'correctie').note, /voorraad klopte niet \(was 50, werkelijk 3\)/);
+  const log = wrong.body.order.backorderLog;
+  assert.deepStrictEqual([log.length, log[0].qty, log[0].reason, log[0].stockBefore, log[0].stockAfter, log[0].shipmentId], [1, 7, 'voorraad_klopte_niet', 50, 3, wrong.body.shipment.id]);
+  assert.strictEqual(wrong.body.order.fulfilment.lines[0].backorder, 7);
+
+  // Onvoldoende voorraad: geen correctie.
+  setStock(db, 5);
+  const enough = await ship({ lines: [{ index: 0, qty: 5 }], reasons: [] });
+  assert.strictEqual(enough.status, 200);
+  setStock(db, 1);
+  const short = await ship({ lines: [{ index: 0, qty: 1 }], reasons: [{ index: 0, reason: 'onvoldoende_voorraad' }] });
+  assert.strictEqual(short.status, 200, JSON.stringify(short.body));
+  assert.strictEqual(db.prepare("SELECT COUNT(*) AS n FROM stock_movements WHERE kind = 'correctie' AND source = ?").get(`bestelling:${short.body.order.number}`).n, 1, 'alleen de eerste correctie');
+  assert.deepStrictEqual(short.body.order.backorderLog.map((entry) => entry.reason), ['voorraad_klopte_niet', 'onvoldoende_voorraad']);
+  assert.strictEqual(short.body.order.backorderLog[1].stockBefore, undefined);
+});
+
+test('een fout na de voorraadcorrectie draait alles terug', async () => {
+  const world = await setup();
+  const { admin, db } = world;
+  const id = await orderTen(world);
+  // Werkelijk 2 op voorraad, maar 5 gevraagd (zonder ignoreStock): de correctie mag dan niet blijven staan.
+  const out = await admin.post(`/app/api/admin/web-orders/${id}/ship`, { lines: [{ index: 0, qty: 5 }], reasons: [{ index: 0, reason: 'voorraad_klopte_niet', actualStock: 2 }] });
+  assert.strictEqual(out.status, 400);
+  assert.match(out.body.message, /nu maar 2 leverbaar/);
+  assert.strictEqual(db.prepare("SELECT on_hand FROM stock_items WHERE code = 'BUS'").get().on_hand, 50, 'de voorraad is niet gewijzigd');
+  assert.strictEqual(db.prepare("SELECT COUNT(*) AS n FROM stock_movements WHERE kind = 'correctie'").get().n, 0);
+  assert.deepStrictEqual((await admin.get(`/app/api/admin/web-orders/${id}`)).body.order.backorderLog, []);
+});
+
+test('de pakbon van een tweede zending heet Nalevering en toont alleen wat in die zending zit', async () => {
+  const world = await setup();
+  const { admin, db } = world;
+  const id = await orderTen(world);
+  setStock(db, 4);
+  const first = await admin.post(`/app/api/admin/web-orders/${id}/ship`, {});
+  assert.strictEqual(first.status, 200);
+  setStock(db, 6);
+  const second = await admin.post(`/app/api/admin/web-orders/${id}/ship`, {});
+  assert.strictEqual(second.status, 200);
+  const order = (await admin.get(`/app/api/admin/web-orders/${id}`)).body.order;
+  /**
+   * De pakbon van één zending.
+   * @param {{ id: string }} shipment De zending.
+   * @returns {Promise<object>} Het antwoord.
+   */
+  const slipOf = (shipment) => admin.post(`/app/api/admin/web-orders/${id}/packing-slip`, { shipmentId: shipment.id });
+  const one = await slipOf(order.shipments[0]);
+  const two = await slipOf(order.shipments[1]);
+  assert.strictEqual(one.status, 200);
+  assert.strictEqual(two.status, 200);
+  assert.strictEqual(two.raw.subarray(0, 5).toString('latin1'), '%PDF-');
+  assert.strictEqual((await admin.post(`/app/api/admin/web-orders/${id}/packing-slip`, { shipmentId: crypto.randomUUID() })).status, 404);
+  // De titel en de regels zelf: orderForShipment markeert het als nalevering, slipLines laat alleen de regels van de zending zien.
+  const { orderForShipment } = require('../src/webshop/packing-slips');
+  const base = { shipments: [{ id: 'a', lines: [{ index: 0, qty: 4 }] }, { id: 'b', lines: [{ index: 1, qty: 2 }] }], lines: [{ qty: 4 }, { qty: 2 }, { qty: 9 }] };
+  assert.strictEqual(orderForShipment(base, base.shipments[0], new Map()).followUp, false);
+  const follow = orderForShipment(base, base.shipments[1], new Map());
+  assert.strictEqual(follow.followUp, true);
+  assert.deepStrictEqual(slipLines(follow, new Map()).map((line) => line.qty), [2]);
+});
+
+test('bestelvoorstel: de backorder staat bij het artikel met het ordernummer (voorbeeld: minimum 20, voorraad 32, besteld 36 = 24)', async () => {
+  const world = await setup();
+  const { admin, db } = world;
+  const item = db.prepare("SELECT id FROM stock_items WHERE code = 'BUS'").get();
+  const supplier = (await admin.post('/app/api/suppliers', { name: 'Pressflow BV' })).body;
+  assert.strictEqual((await admin.put(`/app/api/stock/items/${item.id}`, { code: 'BUS', name: 'Sproeier', minQty: 20, reorderQty: 20 })).status, 200);
+  await admin.put(`/app/api/stock/items/${item.id}/suppliers`, { suppliers: [{ supplierId: supplier.id, orderQty: 1, preferred: true }] });
+  const id = await orderTen(world, 0, '36');
+  setStock(db, 32);
+  const shipped = await admin.post(`/app/api/admin/web-orders/${id}/ship`, {});
+  assert.strictEqual(shipped.status, 200, JSON.stringify(shipped.body));
+  assert.strictEqual(shipped.body.order.lines[0].shippedQty, 32);
+  const number = shipped.body.order.number;
+  const row = (await admin.get('/app/api/stock/reorder')).body.items.find((entry) => entry.code === 'BUS');
+  assert.deepStrictEqual([row.orderQty, row.backorder.qty, row.backorder.orders], [24, 4, [{ number, qty: 4 }]]);
+  // Het automatische voorstel noemt de backorder ook bij de regel.
+  await admin.post('/app/api/purchase-orders/proposals/refresh');
+  const proposed = (await admin.get('/app/api/purchase-orders/proposals')).body.orders[0].lines[0];
+  assert.deepStrictEqual([proposed.qty, proposed.backorder.qty], [24, 4]);
+  // Een ontvangst die de backorder dekt en daarna leveren: het artikel telt niet meer mee als backorder.
+  await receive(world, 4);
+  const done = await admin.post(`/app/api/admin/web-orders/${id}/ship`, {});
+  assert.strictEqual(done.status, 200);
+  const after = (await admin.get('/app/api/stock/reorder')).body.items.find((entry) => entry.code === 'BUS');
+  assert.ok(!after || after.backorder === null, 'geen backorder meer');
+});
+
+test('bestelvoorstel: boven het minimum telt een backorder toch mee, min wat onderweg is', () => {
+  const { createStockStore } = require('../src/artikelen/stock');
+  const db = openDb();
+  const tenantId = '00000000-0000-4000-8000-0a0500000011';
+  db.prepare("INSERT INTO tenants (id, slug, name, created_at) VALUES (?, 'bo-voorstel', 'Voorstel', '2026-01-01')").run(tenantId);
+  const now = '2026-11-01T10:00:00.000Z';
+  const itemId = '00000000-0000-4000-8000-0a0500000012';
+  db.prepare('INSERT INTO stock_items (id, tenant_id, code, name, unit, on_hand, min_qty, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(itemId, tenantId, 'A', 'Artikel A', 'st', 8, 5, now, now);
+  const stock = createStockStore(db);
+  const backorders = new Map([[itemId, { qty: 2, orders: [{ number: 'WEB-2026-0003', qty: 2 }] }]]);
+  assert.strictEqual(stock.reorderProposal(tenantId).items.length, 0, 'zonder backorder niets te bestellen');
+  const [row] = stock.reorderProposal(tenantId, { backorders }).items;
+  assert.deepStrictEqual([row.orderQty, row.backorder.orders[0].number], [2, 'WEB-2026-0003']);
+  assert.strictEqual(stock.reorderProposal(tenantId, { backorders, incoming: new Map([[itemId, 2]]) }).items.length, 0, 'wat onderweg is dekt de backorder');
+  assert.strictEqual(stock.reorderProposal(tenantId, { backorders, incoming: new Map([[itemId, 1]]) }).items[0].orderQty, 1);
 });

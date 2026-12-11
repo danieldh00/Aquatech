@@ -582,9 +582,10 @@
       window.ArtikelenProposals.load().catch((error) => toast(error.message, true)),
     ]);
     $('#rv-table').innerHTML = proposal.items.length
-      ? `<thead><tr><th>Leverancier</th><th>Code</th><th>Omschrijving</th><th class="num">Beschikbaar</th><th class="num">Onderweg</th><th class="num">Minimum</th><th class="num">Te bestellen</th><th class="num">Bedrag</th></tr></thead><tbody>${proposal.items.map((item) => `<tr>
+      ? `<thead><tr><th>Leverancier</th><th>Code</th><th>Omschrijving</th><th class="num">Beschikbaar</th><th class="num">Onderweg</th><th class="num">Minimum</th><th class="num">Backorder</th><th class="num">Te bestellen</th><th class="num">Bedrag</th></tr></thead><tbody>${proposal.items.map((item) => `<tr>
         <td>${esc(item.supplierName || 'Zonder leverancier')}${backupNote(item)}</td><td>${esc(item.code)}</td><td class="wrap">${esc(item.name)}</td>
         <td class="num">${esc(nl(item.available))} ${esc(item.unit)}</td><td class="num">${item.incoming ? esc(nl(item.incoming)) : ''}</td><td class="num">${esc(nl(item.minQty))}</td>
+        <td class="num">${item.backorder ? `${esc(nl(item.backorder.qty))}<span class="sub">${esc(item.backorder.orders.map((entry) => entry.number).join(', '))}</span>` : ''}</td>
         <td class="num"><b>${esc(nl(item.orderQty))}</b> ${esc(item.unit)}</td><td class="num">${item.amount == null ? '' : esc(eur(item.amount))}</td></tr>`).join('')}</tbody>`
       : '<tbody><tr><td class="empty">Niets te bestellen: alle artikelen zitten op of boven de minimumvoorraad.</td></tr></tbody>';
   }
