@@ -885,7 +885,7 @@ function seedFeatures(stores, testSet, seeded, { shareBase = null } = {}) {
     // Verpakkingseenheden: een doos voor iedereen en een pallet voor zakelijke klanten (voorraad blijft in zakken).
     if (packagings) {
       const sandItem = items.find((item) => item.code === 'EIGEN-ZAND') || stock.list(tenantId).find((item) => item.code === 'EIGEN-ZAND');
-      if (sandItem) packagings.setForItem(tenantId, sandItem.id, [{ code: 'PAL', name: 'Pallet', factor: 40, businessPrice: 1400, audience: 'zakelijk' }, { code: 'DUO', name: 'Duo-pak', factor: 2 }]);
+      if (sandItem) packagings.setForItem(tenantId, sandItem.id, [{ code: 'PAL', name: 'Pallet', factor: 40, businessPrice: 1400, audience: 'zakelijk' }, { code: 'DUO', name: 'Duo-pak', factor: 2 }, { code: 'KAR', name: 'Karton', parentCode: 'DUO', parentQty: 5 }]);
     }
     // Twee leveranciers; de artikelen verdelen zich erover (om en om de voorkeur, elk derde artikel bij beide).
     if (suppliers) {

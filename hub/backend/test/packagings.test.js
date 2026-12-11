@@ -6,7 +6,7 @@ const assert = require('node:assert');
 const { createApp } = require('../src/server');
 const { openDb } = require('../src/database/db');
 const { createStore } = require('../src/platform/store');
-const { sanitizePackagings, visibleFor } = require('../src/artikelen/packagings');
+const { sanitizePackagings, breakdownOf, visibleFor } = require('../src/artikelen/packagings');
 const { createLogin, listen } = require('./helpers/http-client');
 
 const SECRET = 'e'.repeat(64);
@@ -114,4 +114,51 @@ test('een artikelgroep heeft geen verpakkingen en verwijderen ruimt ze op', asyn
   await admin.del(`/app/api/stock/items/${moved.id}`);
   const archived = await admin.put(`/app/api/stock/items/${moved.id}/packagings`, { packagings: [{ code: 'DOOS', name: 'Doos', factor: 5 }] });
   assert.strictEqual(archived.status, 409, JSON.stringify(archived.body));
+});
+
+test('geneste verpakking: factor afgeleid, kring en diepte geweigerd', () => {
+  const nested = sanitizePackagings([{ code: 'DOOS', name: 'Doos', parentCode: 'ZAK', parentQty: 13 }, { code: 'ZAK', name: 'Zak', factor: 100 }, { code: 'PAL', name: 'Pallet', parentCode: 'DOOS', parentQty: 4 }]);
+  assert.ok(nested.value, JSON.stringify(nested));
+  assert.deepStrictEqual(nested.value.map((line) => [line.code, line.factor, line.level]), [['DOOS', 1300, 2], ['ZAK', 100, 1], ['PAL', 5200, 3]]);
+  assert.strictEqual(sanitizePackagings([{ code: 'A', name: 'A', parentCode: 'B', parentQty: 2 }, { code: 'B', name: 'B', parentCode: 'A', parentQty: 2 }]).field, 'parentCode', 'kring');
+  assert.strictEqual(sanitizePackagings([{ code: 'A', name: 'A', parentCode: 'A', parentQty: 2 }]).field, 'parentCode', 'bestaat uit zichzelf');
+  assert.strictEqual(sanitizePackagings([{ code: 'A', name: 'A', parentCode: 'NIETS', parentQty: 2 }]).field, 'parentCode', 'onbekende onderliggende');
+  assert.strictEqual(sanitizePackagings([{ code: 'A', name: 'A', parentCode: 'B', parentQty: 1 }, { code: 'B', name: 'B', factor: 5 }]).field, 'parentQty');
+  const tooDeep = sanitizePackagings([{ code: 'A', name: 'A', factor: 2 }, { code: 'B', name: 'B', parentCode: 'A', parentQty: 2 }, { code: 'C', name: 'C', parentCode: 'B', parentQty: 2 }, { code: 'D', name: 'D', parentCode: 'C', parentQty: 2 }]);
+  assert.strictEqual(tooDeep.field, 'parentCode', 'vier niveaus is te diep');
+  assert.strictEqual(sanitizePackagings([{ code: 'A', name: 'A', factor: 900000 }, { code: 'B', name: 'B', parentCode: 'A', parentQty: 900000 }]).field, 'parentQty', 'te groot');
+});
+
+test('uitsplitsing van de voorraad in verpakkingen', () => {
+  const packagings = [{ code: 'ZAK', name: 'Zak', factor: 100 }, { code: 'DOOS', name: 'Doos', factor: 1300 }];
+  assert.deepStrictEqual(breakdownOf(15904, packagings), { parts: [{ code: 'DOOS', name: 'Doos', count: 12 }, { code: 'ZAK', name: 'Zak', count: 3 }], rest: 4 });
+  assert.deepStrictEqual(breakdownOf(50, packagings), { parts: [], rest: 50 });
+  assert.deepStrictEqual(breakdownOf(0, []), { parts: [], rest: 0 });
+});
+
+test('geneste verpakking opslaan: voorraad, kostprijs en uitsplitsing afgeleid; geen eigen voorraadwaarde', async () => {
+  const { admin, customer } = await setup();
+  const item = (await admin.post('/app/api/stock/items', { code: 'ANKER', name: 'Anker', unit: 'st', onHand: 15904, costPrice: 0.12, salePrice: 0.3, vatRate: 21 })).body;
+  const url = `/app/api/stock/items/${item.id}/packagings`;
+  const valueBefore = (await admin.get('/app/api/stock')).body;
+  const saved = await admin.put(url, { packagings: [{ code: 'DOOS', name: 'Doos', parentCode: 'zak', parentQty: 13 }, { code: 'ZAK', name: 'Zak', factor: 100 }] });
+  assert.strictEqual(saved.status, 200, JSON.stringify(saved.body));
+  const [zak, doos] = saved.body.items;
+  assert.deepStrictEqual([zak.code, zak.factor, zak.stock, zak.costPrice, zak.parentCode], ['ZAK', 100, 159, 12, null]);
+  assert.deepStrictEqual([doos.code, doos.factor, doos.stock, doos.costPrice, doos.parentCode, doos.parentQty], ['DOOS', 1300, 12, 156, 'ZAK', 13]);
+  assert.deepStrictEqual(saved.body.breakdown, { parts: [{ code: 'DOOS', name: 'Doos', count: 12 }, { code: 'ZAK', name: 'Zak', count: 3 }], rest: 4 });
+  assert.strictEqual(saved.body.onHand, 15904);
+  const read = (await admin.get(url)).body;
+  assert.strictEqual(read.items.find((line) => line.code === 'DOOS').parentCode, 'ZAK');
+  // Een kring of te veel niveaus wordt geweigerd en laat de bestaande verpakkingen staan.
+  const loop = await admin.put(url, { packagings: [{ code: 'A', name: 'A', parentCode: 'B', parentQty: 2 }, { code: 'B', name: 'B', parentCode: 'A', parentQty: 2 }] });
+  assert.strictEqual(loop.status, 400);
+  assert.strictEqual((await admin.get(url)).body.items.length, 2);
+  // Een verpakking is geen eigen artikel: de lijst en de totale voorraadwaarde veranderen er niet door.
+  const valueAfter = (await admin.get('/app/api/stock')).body;
+  assert.deepStrictEqual(valueAfter, valueBefore);
+  assert.ok(!JSON.stringify(valueAfter).includes('"DOOS"'));
+  const rows = (await admin.get('/app/api/stock')).body.items || valueAfter.items || [];
+  assert.ok(!rows.some((row) => row.code === 'DOOS' || row.code === 'ZAK'));
+  assert.strictEqual((await customer.get(url)).status, 403);
 });
