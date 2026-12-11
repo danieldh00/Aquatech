@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.56.8
+
+TAK-0010 deel 1. Verpakkingscode tot 40 tekens (letters, cijfers en - . / +; `@` blijft verboden). Productkaarten in categorie- en zoeklijsten krijgen een keuzelijst Verpakking (`packagingsForMany` in storefront.js: één prijsberekening per pagina via `priceCart`, alleen actieve verpakkingen die voor de klantgroep zichtbaar zijn); `storefront-sub-items.js` past prijs, voorraadlabel en winkelwagencode direct aan. `webshop/pack-price.js` rekent prijs per stuk, percentage en voordeel; de regel staat ook op de productpagina na het kiezen. Geen migratie.
+
 ## 1.56.7
 
 Voorraadweergave per artikel (Melding: TAK-0011, stap 1: per artikel; de artikelgroep volgt later).

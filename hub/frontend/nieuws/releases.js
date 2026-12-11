@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.56.8',
+      date: '2026-12-11',
+      title: 'Verpakking kiezen op de productkaart, met prijs per stuk en voordeel',
+      items: [
+        { text: 'De code van een verpakking mag nu net zo lang zijn als een artikelcode (bijvoorbeeld ATN.PF230V13A-D12).', for: ['voorraad'] },
+        { text: 'In de winkel kies je op de productkaart (categorie en zoekresultaten) direct een verpakking, zoals doos of pallet. De prijs wordt de totaalprijs van de verpakking, met eronder de prijs per stuk en het voordeel. Je ziet alleen verpakkingen die voor jouw klantgroep zijn bedoeld.' },
+      ],
+    },
+    {
       version: '1.56.7',
       date: '2026-12-10',
       title: 'Voorraadweergave in de webshop per artikel instellen',
