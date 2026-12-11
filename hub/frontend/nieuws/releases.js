@@ -13,6 +13,16 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.57.3',
+      date: '2026-12-11',
+      title: 'Per orderregel een deel of alles in backorder zetten',
+      items: [
+        { text: 'In een geopende bestelling kies je per regel hoeveel er nu meegaat. Wat minder is dan besteld gaat in backorder, met een reden: onvoldoende voorraad of voorraad klopte niet. Bij "voorraad klopte niet" vul je het werkelijke aantal in en wordt de voorraad gecorrigeerd en gelogd.', for: ['beheer'] },
+        { text: 'Een nalevering krijgt een eigen pakbon "Nalevering bij bestelling ..." met alleen de regels van die zending, en een backorder-historie per bestelling.', for: ['beheer'] },
+        { text: 'Openstaande backorders komen bovenop het bestelvoorstel, met het ordernummer erbij.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.57.2',
       date: '2026-12-11',
       title: 'Document inlezen bij een ontvangst',

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.57.3
+
+- Webshopbestellingen: `ship` accepteert `reasons` (`voorraad_klopte_niet` met `actualStock` = voorraadcorrectie vóór de zending in dezelfde transactie, of `onvoldoende_voorraad`); `data.backorderLog` en `backorderLog` in de bestelling; orderdetail met kolom Te leveren nu en redenkeuze.
+- Pakbon per zending via `POST /api/admin/web-orders/:id/packing-slip` met `shipmentId`; tweede en volgende zending heet Nalevering en toont alleen de regels van de zending.
+- Bestelvoorstel: `webOrders.backorderDemand` (alleen lezen) en `reorderProposal({ backorders })`; kolom Backorder in tabel en Excel, per regel bij de automatische voorstellen. Geen migratie.
+
 ## 1.57.2
 
 Document inlezen bij ontvangst (TAK-0021, migratie 120 `purchase_order_documents`): de lezer (`order-reader.js`) geeft nu ook `ean` per regel, `freightAmount` en documentsoort proforma, met de netto prijs na korting, en leest met `kind: 'freight'` een vrachtfactuur (vervoerder, nummer, datum, bedrag). `order-matching.js` koppelt zeker op leveranciersnummer, code, EAN en oud nummer/fabrikantcode (`stock.aliasMap`), een exacte omschrijving is voortaan alleen een voorstel (`sure` false). Nieuw `artikelen/order-documents.js`: PDF's bij een order (gecontroleerd met `inspectSlip`, versleuteld, `/api/purchase-orders/:id/documents`). `POST /api/purchase-orders/:id/read-invoice` vergelijkt een factuur met de bon (schrijft niets), `POST /api/purchase-orders/:id/apply-invoice` zet bevestigde prijzen door op de orderregel, de ontvangen lagen (`stock.reviseLayerCost`: verkocht houdt zijn kostprijs) en de inkoopprijs van het artikel (alleen bij de nieuwste ontvangst). Testdata met een document bij de ontvangstbon.
