@@ -21,6 +21,16 @@
           }
         ]
       }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/graphify-start.sh\""
+          }
+        ]
+      }
     ]
   },
   "permissions": {
@@ -33,7 +43,8 @@
       "Bash(git fetch:*)",
       "Bash(git status:*)",
       "Bash(git diff:*)",
-      "Bash(git log:*)"
+      "Bash(git log:*)",
+      "Bash(graphify:*)"
     ]
   }
 }

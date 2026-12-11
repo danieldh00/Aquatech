@@ -100,3 +100,9 @@ Eenvoud is geen code golf: namen, commentaar en leesbaarheid blijven volgens de 
 - Doorlichtingen, takenlijsten en rapporten als Excel in de projectbestanden, met een statuskolom die threads bijwerken.
 - Een bijgehouden wachtlijst/overzicht wordt bij elke wijziging in de wachtrij bijgewerkt door de coördinator.
 - Houd het projectgeheugen compact: durable afspraken en lopend werk, geen lijsten met afgeronde PR's.
+
+## Graphify (code-graph voor threads, besluit Daniël 2026-12-11)
+Uitzondering op "geen tools van derden": Graphify (`graphifyy`, vaste versie in `.claude/hooks/graphify-start.sh`) bouwt een kennisgraaf van de code. Het draait alleen als hulpmiddel in de sessie (SessionStart-hook, ~25 s, geen model, geen sleutel, geen netwerk behalve de installatie); het zit niet in het image of de app.
+- `graphify def NAAM`, `graphify callers NAAM`, `graphify importers BESTAND`, `graphify outline BESTAND`, `graphify query "vraag"` geven file:line zonder brede greps. Een `graph-miss` of leeg antwoord: val terug op `rg`.
+- `graphify-out/` staat in `.gitignore` en wordt nooit gecommit (9,7 MB per versie, bouwt in ~12 s opnieuw). Na grote wijzigingen: `graphify update .`.
+- Geen `graphify claude install` en geen Glob/Grep-hook: dat botst met de bestaande vangrails.
