@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.56.9
+
+TAK-0010 deel 2. Migratie 117: `item_packagings.parent_id` en `parent_qty` (nullable, alleen toevoegen). `factor` blijft het aantal basiseenheden en wordt bij een verpakking van een verpakking afgeleid (factor van de onderliggende × aantal), dus afboeken (`stockQtyOf`/`stockLinesOf`) en de vorige appversie werken ongewijzigd. `sanitizePackagings` weigert een kring, een onbekende onderliggende verpakking en meer dan drie niveaus. `GET|PUT /api/stock/items/:id/packagings` geven daarnaast `onHand`, per verpakking `stock` (voorraad ÷ factor, naar beneden), `costPrice` (kostprijs × factor, alleen tonen) en `parentCode`, en `breakdown` (uitsplitsing, `breakdownOf`). Scherm: kolom Bestaat uit, Voorraad en Kostprijs in het blok Verpakkingen. Tests: `packagings.test.js`, `packaging-cart.test.js`.
+
 ## 1.56.8
 
 TAK-0010 deel 1. Verpakkingscode tot 40 tekens (letters, cijfers en - . / +; `@` blijft verboden). Productkaarten in categorie- en zoeklijsten krijgen een keuzelijst Verpakking (`packagingsForMany` in storefront.js: één prijsberekening per pagina via `priceCart`, alleen actieve verpakkingen die voor de klantgroep zichtbaar zijn); `storefront-sub-items.js` past prijs, voorraadlabel en winkelwagencode direct aan. `webshop/pack-price.js` rekent prijs per stuk, percentage en voordeel; de regel staat ook op de productpagina na het kiezen. Geen migratie.

@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.56.9',
+      date: '2026-12-11',
+      title: 'Verpakking van verpakkingen, met voorraad en kostprijs per verpakking',
+      items: [
+        { text: 'Een verpakking kan nu uit een andere verpakking bestaan: een doos van 13 zakken van 100 stuks is 1300 stuks. Bij Verpakkingen kies je "Bestaat uit" en het aantal; het totaal rekent zichzelf uit (hoogstens drie niveaus).', for: ['voorraad', 'beheer'] },
+        { text: 'Bij Verpakkingen zie je per verpakking de voorraad en de kostprijs (alleen ter info), en de voorraad van het artikel in verpakkingen, bijvoorbeeld 12 × Doos + 4 × Zak. Een verpakking heeft geen eigen voorraad of voorraadwaarde; verkoop van een doos boekt altijd af in stuks.', for: ['voorraad', 'beheer'] },
+      ],
+    },
+    {
       version: '1.56.8',
       date: '2026-12-11',
       title: 'Verpakking kiezen op de productkaart, met prijs per stuk en voordeel',
