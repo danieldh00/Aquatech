@@ -160,7 +160,7 @@ function createStockCounts(db, { stock }) {
    * @returns {Map<string, number>} Per artikel-id het gemiddelde van de lagen met prijs.
    */
   function layerAverages(tenantId) {
-    const rows = prepare(`SELECT item_id, SUM(remaining) AS known_qty, SUM(remaining * unit_cost) AS value
+    const rows = prepare(`SELECT item_id, SUM(remaining) AS known_qty, SUM(remaining * (unit_cost + COALESCE(freight_unit_cost, 0))) AS value
       FROM stock_layers WHERE tenant_id = ? AND remaining > 0 AND unit_cost IS NOT NULL GROUP BY item_id`).all(tenantId);
     const averages = new Map();
     for (const row of rows) {

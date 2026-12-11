@@ -48,6 +48,7 @@
         <button class="tab" data-tab="suppliers" data-purchasing role="tab">Leveranciers</button>
         <button class="tab" data-tab="orders" data-purchasing role="tab">Inkooporders</button>
         <button class="tab" data-tab="pricefactor" data-purchasing role="tab">Prijsfactor</button>
+        <button class="tab" data-tab="freight" data-purchasing role="tab">Vracht</button>
         <button class="tab" data-tab="counts" data-feature="voorraadtelling" role="tab">Telling</button>
         <button class="tab" data-tab="media" role="tab">Afbeeldingen</button>
         <button class="tab" data-tab="texts" role="tab">Teksten <span id="t-texts" class="count"></span></button>
@@ -228,6 +229,12 @@
               <label class="field">Hoofdcategorie<select name="parentId"></select><span class="hint">Kies "Nieuwe hoofdcategorie" om er een toe te voegen.</span></label>
               <label class="field">Naam<input name="name" maxlength="120" required autocomplete="off"></label>
               <label class="field">Volgorde<input name="sort" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="0"></label>
+            </div>
+            <div class="form-grid" id="ic-freight" hidden>
+              <label class="field">Vracht verdelen<select name="mode"><option value="">Volgens de hoofdcategorie of het standaardpercentage</option><option value="percentage">Percentage van de inkoopwaarde</option><option value="per_eenheid">Aantal stuks per eenheid</option></select><span class="hint">Geldt voor artikelen in deze categorie zonder eigen vrachtregel.</span></label>
+              <label class="field" data-mode="percentage">Percentage<input name="pct" type="number" min="0" max="100" step="0.01" inputmode="decimal"></label>
+              <label class="field" data-mode="per_eenheid">Stuks per eenheid<input name="perQty" type="number" min="0.0001" step="any" inputmode="decimal"></label>
+              <label class="field" data-mode="per_eenheid">Eenheid<select name="unit"></select></label>
             </div>
             <div class="row actions">
               <button class="btn primary" type="submit">Bewaren</button>
@@ -570,6 +577,43 @@
         <div class="tablewrap"><table class="grid" id="pf-table"></table></div>
       </section>
 
+      <section id="tab-freight" class="tabpane" hidden>
+        <form id="fr-settings" class="card-form" novalidate>
+          <h3>Vracht in de kostprijs</h3>
+          <p class="muted small">De vracht van een zending komt per stuk bovenop de inkoopprijs van de ontvangst (FIFO). Per artikel, artikelgroep of categorie stel je een percentage van de inkoopwaarde in, of een aantal stuks per eenheid (bijv. 120 stuks per europallet). Zonder eigen regel geldt het standaardpercentage. Een vrachtfactuur vervangt de schatting; wat al verkocht is behoudt zijn kostprijs. Verkoopprijzen worden niet automatisch aangepast.</p>
+          <div class="form-grid">
+            <label class="field">Standaardpercentage<input name="defaultPct" type="number" min="0" max="100" step="0.01" inputmode="decimal"><span class="hint">Schatting van de vracht als percentage van de inkoopwaarde.</span></label>
+            <div class="field full"><b>Eenheden en laadmeters</b><div id="fr-units"></div><button class="btn small" id="fr-add-unit" type="button">+ Eenheid</button><span class="hint">Het aandeel in de vracht van artikelen per eenheid volgt de laadmeters die hun aantal inneemt.</span></div>
+          </div>
+          <div class="row actions"><button class="btn primary" type="submit">Opslaan</button><span class="muted small">Opslaan kan alleen met het recht Beheer.</span></div>
+          <div class="err" role="alert"></div>
+        </form>
+        <form id="fr-form" class="card-form" novalidate>
+          <h3>Vrachtfactuur boeken</h3>
+          <div class="form-grid">
+            <label class="field">Bedrag excl. btw<input name="amount" type="text" inputmode="decimal" placeholder="bijv. 900,00"></label>
+            <label class="field">Vervoerder<input name="carrier" type="text" maxlength="80"></label>
+            <label class="field">Factuurnummer<input name="invoiceNumber" type="text" maxlength="60"></label>
+            <label class="field">Factuurdatum<input name="invoiceDate" type="date"></label>
+            <label class="field full">Opmerking<input name="note" type="text" maxlength="200"></label>
+          </div>
+          <div class="filters">
+            <input id="fr-search" type="search" placeholder="Zoek ontvangst op artikel of opmerking">
+            <label class="chk"><input type="checkbox" id="fr-all"> Ook ontvangsten met vrachtfactuur</label>
+            <span class="spacer"></span><span id="fr-chosen" class="muted"></span>
+          </div>
+          <div class="tablewrap"><table class="grid" id="fr-layers"></table></div>
+          <div id="fr-preview"></div>
+          <div class="row actions">
+            <button class="btn" id="fr-preview-button" type="button">Verdeling tonen</button>
+            <button class="btn primary" type="submit">Factuur boeken</button>
+          </div>
+          <div class="err" role="alert"></div>
+        </form>
+        <h3>Geboekte vrachtfacturen</h3>
+        <div class="tablewrap"><table class="grid" id="fr-invoices"></table></div>
+      </section>
+
       <section id="tab-media" class="tabpane" hidden>
         <div class="filters">
           <input id="m-search" type="search" placeholder="Zoek op artikelcode, omschrijving of bestandsnaam">
@@ -766,7 +810,7 @@
             <legend>Prijzen en prijsbepaling</legend>
             <div class="form-grid">
           <label>Inkoopprijs (€)<input name="costPrice" type="number" min="0" step="0.0001" inputmode="decimal"></label>
-          <label title="Alleen intern vastgelegd; leeg = 0. Niet zichtbaar voor klanten.">Transportkosten inkoop (€ per eenheid)<input name="transportCost" type="number" min="0" step="0.0001" inputmode="decimal"></label>
+          <label title="Volgt de vracht van de laatste ontvangst; wijzigen kan via een vrachtfactuur (tabblad Vracht). Alleen intern; niet zichtbaar voor klanten.">Transportkosten inkoop (€ per eenheid)<input name="transportCost" type="number" min="0" step="0.0001" inputmode="decimal" readonly><span class="hint" id="f-transport-hint"></span></label>
           <label title="Vaste verkoopprijs: je vult de prijs zelf in. Inkoopprijs × factor: de prijs volgt uit de inkoopprijs (zie tabblad Prijsfactor).">Prijsbepaling<select name="priceMode"><option value="vast">Vaste verkoopprijs</option><option value="factor">Inkoopprijs × factor</option></select></label>
           <label title="Leeg = de factor van de voorkeursleverancier, de categorie of de standaardfactor (tabblad Prijsfactor)">Eigen factor<input name="priceFactor" type="number" min="0.1" max="50" step="0.01" inputmode="decimal" placeholder="volgens instelling"></label>
           <label>Verkoopprijs (€, excl. btw)<input name="salePrice" type="number" min="0" step="0.01" inputmode="decimal"></label>
@@ -882,6 +926,18 @@
           </div>
         </div>
       </section>
+      <section class="card-form" id="d-freight" hidden data-existing-only>
+        <h3>Vracht in de kostprijs</h3>
+        <p class="muted small">Hoe de vracht van een zending over dit artikel wordt verdeeld. Zonder eigen regel geldt de regel van de artikelgroep of de categorie, anders het standaardpercentage. Het aantal per eenheid bepaalt hoeveel laadmeters dit artikel inneemt.</p>
+        <form id="d-freight-form" class="form-grid" novalidate>
+          <label class="field">Regel<select name="mode"><option value="">Volgens categorie</option><option value="percentage">Percentage van de inkoopwaarde</option><option value="per_eenheid">Aantal stuks per eenheid</option></select></label>
+          <label class="field" data-mode="percentage">Percentage<input name="pct" type="number" min="0" max="100" step="0.01" inputmode="decimal"></label>
+          <label class="field" data-mode="per_eenheid">Stuks per eenheid<input name="perQty" type="number" min="0.0001" step="any" inputmode="decimal"></label>
+          <label class="field" data-mode="per_eenheid">Eenheid<select name="unit"></select></label>
+          <div class="field full"><span class="muted small" id="d-freight-resolved"></span></div>
+          <div class="row actions full"><button class="btn primary" type="submit">Vrachtregel opslaan</button><span class="err" role="alert" id="d-freight-err"></span></div>
+        </form>
+      </section>
       <section class="card-form" id="d-suppliers" hidden data-existing-only>
         <h3>Leveranciers</h3>
         <p class="muted small">Wie levert dit artikel? De bovenste is de voorkeur, daaronder staan de backups in volgorde (gebruik ▲ en ▼). Staat de voorkeur op Niet leverbaar, dan bestelt het bestelvoorstel bij de eerste leverbare backup, met het artikelnummer en de prijs van die leverancier. De verkoopprijs blijft bij de voorkeur horen. De bestelhoeveelheid is de verpakking: er wordt in veelvouden daarvan besteld. Laat de inkoopprijs leeg om die van het artikel te gebruiken.</p>
@@ -985,6 +1041,7 @@
   <script src="proposals-core.js"></script>
   <script src="proposals.js"></script>
   <script src="price-factor.js"></script>
+  <script src="freight.js"></script>
   <script src="item-texts.js"></script>
   <script src="related.js"></script>
   <script src="counts.js"></script>

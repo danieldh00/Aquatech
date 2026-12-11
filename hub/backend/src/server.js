@@ -106,6 +106,7 @@ const { createCodeGroupStore, registerCodeGroupRoutes } = require('./artikelen/c
 const { createItemCategoryStore, registerItemCategoryRoutes } = require('./artikelen/item-categories');
 const { createCodeConversion, registerCodeConversionRoutes } = require('./artikelen/code-conversion');
 const { createPriceFactorStore, registerPriceFactorRoutes } = require('./artikelen/price-factor');
+const { createFreightStore, registerFreightRoutes } = require('./artikelen/freight');
 const { createOrderReader: createDefaultOrderReader } = require('./artikelen/order-reader');
 const { registerOrderReadRoute } = require('./artikelen/order-read-route');
 const { createItemTextWriter: createDefaultItemTextWriter } = require('./artikelen/item-text-writer');
@@ -2834,6 +2835,9 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   stockStore.setPricer((tenantId, item) => priceFactorStore.priceFor(tenantId, item));
   stockStore.setPriceLogger((entries) => store.auditMany(entries));
   registerPriceFactorRoutes(app, { priceFactors: priceFactorStore, suppliers: supplierStore, settingsOf: (tenantId) => settingsFor(tenantId), treeOf: (tenantId) => shopContentStore.publicContent(tenantId).tree, requireRight, requireJson, audit });
+  // Vracht van inkomende zendingen in de kostprijs (zie freight.js).
+  const freightStore = createFreightStore(database, { stock: stockStore, settingsOf: (tenantId) => settingsFor(tenantId) });
+  registerFreightRoutes(app, { freight: freightStore, settingsOf: (tenantId) => settingsFor(tenantId), requireRight, requireJson, audit });
   // Producttekst door de AI: de browser vraagt per portie van 5 artikelen, dus ruimer dan de limiet voor plannen (de dagelijkse limiet telt per artikel).
   const itemTextLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 120, keyFn: (req) => `${req.tenantId || tenant.id}|${clientKey(req)}` });
   registerWpOrderHistoryRoutes(app, { history: wpOrderHistory, requireRight, requireJson, audit });
@@ -3265,7 +3269,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
     store, tenant, settings, settingsFor, settingsCache, dailyCounts, requirePlatformAdmin, requireJson, wrap, audit,
     inScope, inScopeOnly, multitenancyOn, itemImageStore, itemDocumentStore, shopContentStore, database, quoteStore, quoteOrders,
     workOrderStore, shopStore, photoStore, workLogStore, outsourcingStore, newsStore, aiUsage, recognitions,
-    stockStore, stockCounts, supplierStore, codeGroupStore, itemCategoryStore, packagingStore, purchaseOrderStore, serviceRequestStore, invoiceStore, sprinklerStore,
+    stockStore, stockCounts, freightStore, supplierStore, codeGroupStore, itemCategoryStore, packagingStore, purchaseOrderStore, serviceRequestStore, invoiceStore, sprinklerStore,
     seasonReminderStore, paymentReminderStore, relatedStore, impersonation, withMustChange, auditUserChange, deleteUser,
   });
 

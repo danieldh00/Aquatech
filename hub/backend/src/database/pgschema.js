@@ -2212,6 +2212,49 @@ const PG_MIGRATIONS = [
   ALTER TABLE item_packagings ADD COLUMN parent_id UUID ${references('item_packagings(id)')};
   ALTER TABLE item_packagings ADD COLUMN parent_qty BIGINT;
   `,
+  // 118: vracht van inkomende zendingen in de kostprijs (TAK-0018). Een vrachtfactuur (freight_invoices) wordt verdeeld over ontvangen voorraadlagen
+  // (freight_invoice_layers: het deel per laag); de laag houdt de vracht per eenheid (freight_unit_cost, totaal freight_amount, bron freight_source:
+  // leeg|geschat|handmatig|factuur) naast de inkoopprijs. Per artikel en per categorie staat de verdeelregel (freight_mode leeg = volgens de categorie of
+  // het standaardpercentage, percentage of per_eenheid met freight_per_qty stuks per vrachteenheid freight_unit). Alleen toevoegen; de vorige appversie
+  // leest de inkoopprijs van de lagen zoals altijd.
+  `
+  CREATE TABLE freight_invoices (
+    id             UUID PRIMARY KEY,
+    tenant_id      UUID NOT NULL ${references('tenants(id)')},
+    invoice_number ${TEXT_TYPE} NOT NULL,
+    carrier        ${TEXT_TYPE} NOT NULL DEFAULT '',
+    invoice_date   ${TEXT_TYPE} NOT NULL,
+    amount         NUMERIC(14,2) NOT NULL,
+    note           ${TEXT_TYPE} NOT NULL DEFAULT '',
+    created_by     ${TEXT_TYPE} NOT NULL DEFAULT '',
+    created_at     TIMESTAMPTZ NOT NULL
+  );
+  CREATE UNIQUE INDEX freight_invoices_number ON freight_invoices (tenant_id, LOWER(carrier), LOWER(invoice_number));
+  CREATE INDEX freight_invoices_date ON freight_invoices (tenant_id, invoice_date);
+  CREATE TABLE freight_invoice_layers (
+    id         UUID PRIMARY KEY,
+    tenant_id  UUID NOT NULL ${references('tenants(id)')},
+    invoice_id UUID NOT NULL ${references('freight_invoices(id)')},
+    layer_id   UUID NOT NULL ${references('stock_layers(id)')},
+    item_id    UUID NOT NULL ${references('stock_items(id)')},
+    amount     NUMERIC(14,2) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL
+  );
+  CREATE UNIQUE INDEX freight_invoice_layers_once ON freight_invoice_layers (invoice_id, layer_id);
+  CREATE INDEX freight_invoice_layers_layer ON freight_invoice_layers (tenant_id, layer_id);
+  CREATE INDEX freight_invoice_layers_item ON freight_invoice_layers (tenant_id, item_id);
+  ALTER TABLE stock_layers ADD COLUMN freight_unit_cost NUMERIC(16,6);
+  ALTER TABLE stock_layers ADD COLUMN freight_amount NUMERIC(14,2);
+  ALTER TABLE stock_layers ADD COLUMN freight_source ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE stock_items ADD COLUMN freight_mode ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE stock_items ADD COLUMN freight_pct NUMERIC(6,2);
+  ALTER TABLE stock_items ADD COLUMN freight_per_qty NUMERIC(14,4);
+  ALTER TABLE stock_items ADD COLUMN freight_unit ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE item_categories ADD COLUMN freight_mode ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE item_categories ADD COLUMN freight_pct NUMERIC(6,2);
+  ALTER TABLE item_categories ADD COLUMN freight_per_qty NUMERIC(14,4);
+  ALTER TABLE item_categories ADD COLUMN freight_unit ${TEXT_TYPE} NOT NULL DEFAULT '';
+  `,
 ];
 
 module.exports = { PG_BASE, PG_BASE_VERSION, PG_MIGRATIONS, UUID_COLUMNS, RENAMED_COLUMNS, RENAMED_COLUMNS_VERSION, legacyUuid };

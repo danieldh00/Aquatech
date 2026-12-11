@@ -95,6 +95,34 @@
  */
 
 /**
+ * Een rij uit de tabel freight_invoice_layers.
+ * @typedef {{
+ *   id: string,
+ *   tenant_id: string,
+ *   invoice_id: string,
+ *   layer_id: string,
+ *   item_id: string,
+ *   amount: number,
+ *   created_at: string,
+ * }} FreightInvoiceLayersRow
+ */
+
+/**
+ * Een rij uit de tabel freight_invoices.
+ * @typedef {{
+ *   id: string,
+ *   tenant_id: string,
+ *   invoice_number: string,
+ *   carrier: string,
+ *   invoice_date: string,
+ *   amount: number,
+ *   note: string,
+ *   created_by: string,
+ *   created_at: string,
+ * }} FreightInvoicesRow
+ */
+
+/**
  * Een rij uit de tabel history.
  * @typedef {{
  *   id: string,
@@ -224,6 +252,10 @@
  *   sort: number,
  *   archived: number,
  *   created_at: string,
+ *   freight_mode: string,
+ *   freight_pct: number|null,
+ *   freight_per_qty: number|null,
+ *   freight_unit: string,
  * }} ItemCategoriesRow
  */
 
@@ -962,6 +994,10 @@
  *   category_id: string|null,
  *   stock_display: string,
  *   stock_display_days: number|null,
+ *   freight_mode: string,
+ *   freight_pct: number|null,
+ *   freight_per_qty: number|null,
+ *   freight_unit: string,
  * }} StockItemsRow
  */
 
@@ -978,6 +1014,9 @@
  *   unit_cost: number|null,
  *   source: string,
  *   created_at: string,
+ *   freight_unit_cost: number|null,
+ *   freight_amount: number|null,
+ *   freight_source: string,
  * }} StockLayersRow
  */
 

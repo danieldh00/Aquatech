@@ -159,7 +159,8 @@ test('queries: sessie in één query, opslaan zonder het plan terug te lezen, ov
     assert.strictEqual(probe.stats.queries, 3, probe.stats.sql.join('\n'));
     probe.reset();
     assert.strictEqual((await client.get(`/app/api/stock/items/${stock[0].id}`)).status, 200);
-    assert.strictEqual(probe.stats.queries, 5, probe.stats.sql.join('\n'));
+    // Vijf plus de voorraadlagen met vracht en vrachtfacturen (eigen query, want de prijshistorie heeft die kolommen niet).
+    assert.strictEqual(probe.stats.queries, 6, probe.stats.sql.join('\n'));
     // Etiketten: de sjablonen komen uit de instellingen, de artikelen uit één query ongeacht het aantal.
     probe.reset();
     const labelRequest = await client.post('/app/api/stock/labels', { items: stock.map((item) => ({ id: item.id, qty: 2 })) });

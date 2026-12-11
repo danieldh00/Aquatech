@@ -70,10 +70,24 @@ const EPSILON = 0.0005;
 
 /** Bronnen van een mutatie die niets over de oorspronkelijke afboeking zeggen; dan telt de werkorder. */
 const GENERAL_SOURCES = new Set(['handmatig', 'gereed', '']);
+/**
+ * De vracht per eenheid van een laag (0 zonder vracht).
+ * @param {{ freight_unit_cost?: * }} layer De laagrij.
+ * @returns {number} De vracht per eenheid.
+ */
+const freightOf = (layer) => (layer.freight_unit_cost == null ? 0 : Number(layer.freight_unit_cost));
+/**
+ * De kostprijs per eenheid van een laag: inkoopprijs plus vracht (TAK-0018). Een onbekende inkoopprijs blijft onbekend.
+ * @param {{ unit_cost?: *, freight_unit_cost?: * }} layer De laagrij.
+ * @returns {number|null} De kostprijs per eenheid, of null als de inkoopprijs onbekend is.
+ */
+const effectiveCost = (layer) => (layer.unit_cost == null ? null : Number(layer.unit_cost) + freightOf(layer));
 /** Hoeveel prijsregels en lagen het artikel toont. */
 const HISTORY_LIMIT = 100;
 /** Waar een laag vandaan komt, in gewone woorden. */
 const LAYER_SOURCES = { ontvangst: 'Ontvangst', retour: 'Retour', correctie: 'Correctie', telling: 'Telling', beginstand: 'Beginstand' };
+/** Waar de vracht van een laag vandaan komt: leeg = geen vracht, geschat = van de vorige levering, handmatig = bij de ontvangst ingevuld, factuur = een geboekte vrachtfactuur. */
+const FREIGHT_SOURCES = ['', 'geschat', 'handmatig', 'factuur'];
 
 /**
  * Controleert een inkoopprijs uit de invoer.
@@ -143,7 +157,7 @@ function createStockCosts(db) {
    */
   function takeFromLayers(tenantId, itemId, qty, onTake) {
     let rest = round3(qty);
-    const layers = prepare(`SELECT id, remaining, unit_cost FROM stock_layers WHERE tenant_id = ? AND item_id = ? AND remaining > 0
+    const layers = prepare(`SELECT id, remaining, unit_cost, freight_unit_cost FROM stock_layers WHERE tenant_id = ? AND item_id = ? AND remaining > 0
       ORDER BY received_at, created_at, id`).all(tenantId, itemId);
     const update = prepare('UPDATE stock_layers SET remaining = ? WHERE tenant_id = ? AND id = ?');
     for (const layer of layers) {
@@ -154,6 +168,49 @@ function createStockCosts(db) {
       rest = round3(rest - taken);
     }
     return Math.max(0, rest);
+  }
+
+  /**
+   * De vracht per eenheid van de laatste levering van een artikel die vracht kreeg (om een nieuwe ontvangst te schatten).
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} itemId Id van het artikel.
+   * @returns {number|null} De vracht per eenheid, of null als er nog geen vracht bekend is.
+   */
+  function lastFreightUnit(tenantId, itemId) {
+    const row = prepare(`SELECT freight_unit_cost FROM stock_layers WHERE tenant_id = ? AND item_id = ? AND freight_unit_cost IS NOT NULL
+      ORDER BY received_at DESC, created_at DESC, id LIMIT 1`).get(tenantId, itemId);
+    return row ? Number(row.freight_unit_cost) : null;
+  }
+
+  /**
+   * Zet "Transportkosten inkoop" van het artikel op de vracht per eenheid van de laatste levering met vracht (datum en bron staan bij de lagen).
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} itemId Id van het artikel.
+   * @returns {void}
+   */
+  function syncTransportCost(tenantId, itemId) {
+    const latest = lastFreightUnit(tenantId, itemId);
+    if (latest == null) return;
+    prepare('UPDATE stock_items SET transport_cost = ?, updated_at = ? WHERE tenant_id = ? AND id = ?').run(round4(latest), currentTimestamp(), tenantId, itemId);
+  }
+
+  /**
+   * Legt de vracht van een laag vast (totaalbedrag over het hele ontvangen aantal) en zet hem om naar vracht per eenheid. Wat al uit de laag is
+   * verkocht houdt zijn kostprijs; alleen het nog aanwezige deel telt voortaan met de nieuwe vracht. Binnen de transactie van de aanroeper.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} layerId Id van de laag.
+   * @param {{ amount: number, source: string }} freight Het vrachtbedrag (excl. btw, over de hele laag) en de bron ('handmatig' of 'factuur').
+   * @returns {{ itemId?: string, error?: string }} Het artikel van de laag, of een fout als de laag niet bestaat.
+   */
+  function setLayerFreight(tenantId, layerId, { amount, source }) {
+    const layer = prepare('SELECT id, item_id, qty FROM stock_layers WHERE tenant_id = ? AND id = ?').get(tenantId, layerId);
+    if (!layer) return { error: 'not_found' };
+    const qty = Number(layer.qty);
+    const unit = qty > 0 ? Math.round((Number(amount) / qty) * 1e6) / 1e6 : null;
+    prepare('UPDATE stock_layers SET freight_amount = ?, freight_unit_cost = ?, freight_source = ? WHERE tenant_id = ? AND id = ?')
+      .run(round2(amount), unit, FREIGHT_SOURCES.includes(source) ? source : 'handmatig', tenantId, layer.id);
+    syncTransportCost(tenantId, layer.item_id);
+    return { itemId: layer.item_id };
   }
 
   /**
@@ -202,18 +259,23 @@ function createStockCosts(db) {
       // Bij een negatieve stand vult de ontvangst eerst het tekort aan; alleen de rest komt in de laag.
       const remaining = Math.max(0, round3(qty - Math.max(0, -round3(onHandBefore))));
       const layerId = crypto.randomUUID();
-      prepare(`INSERT INTO stock_layers (id, tenant_id, item_id, movement_id, received_at, qty, remaining, unit_cost, source, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(layerId, tenantId, item.id, movementId, at, qty, remaining, cost == null ? null : round4(cost), LAYER_SOURCES[kind] ? kind : 'ontvangst', at);
+      // Zonder vrachtfactuur (nog) krijgt een ontvangst de vracht per eenheid van de vorige levering, gemarkeerd als geschat.
+      const estimate = kind === 'ontvangst' ? lastFreightUnit(tenantId, item.id) : null;
+      prepare(`INSERT INTO stock_layers (id, tenant_id, item_id, movement_id, received_at, qty, remaining, unit_cost, source, created_at, freight_unit_cost, freight_amount, freight_source)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(layerId, tenantId, item.id, movementId, at, qty, remaining, cost == null ? null : round4(cost), LAYER_SOURCES[kind] ? kind : 'ontvangst', at,
+          estimate == null ? null : estimate, estimate == null ? null : round2(estimate * qty), estimate == null ? '' : 'geschat');
       addEntry(tenantId, { movementId, itemId: item.id, layerId, qty, unitCost: cost, at });
+      if (estimate != null) syncTransportCost(tenantId, item.id);
       return { cost: 0, unknownQty: 0 };
     }
     if (qty < 0) {
       let cost = 0;
       let unknownQty = 0;
       const shortage = takeFromLayers(tenantId, item.id, -qty, (layer, taken) => {
-        addEntry(tenantId, { movementId, itemId: item.id, layerId: layer.id, qty: -taken, unitCost: layer.unit_cost, at });
-        if (layer.unit_cost == null) unknownQty += taken; else cost += taken * Number(layer.unit_cost);
+        const layerCost = effectiveCost(layer);
+        addEntry(tenantId, { movementId, itemId: item.id, layerId: layer.id, qty: -taken, unitCost: layerCost, at });
+        if (layerCost == null) unknownQty += taken; else cost += taken * layerCost;
       });
       if (shortage > EPSILON) {
         const current = item.cost_price == null ? null : Number(item.cost_price);
@@ -280,15 +342,23 @@ function createStockCosts(db) {
 
   /**
    * Zet een laagrij om naar het formaat van de API.
-   * @param {object} row Rij met id, received_at, source, qty, remaining en unit_cost.
-   * @returns {{ id: string, receivedAt: string, source: string, qty: number, remaining: number, unitCost: ?number, value: ?number, editable: boolean }} De laag.
+   * @param {object} row Rij met id, received_at, source, qty, remaining, unit_cost en de vrachtvelden (freight_unit_cost, freight_amount, freight_source, note, invoices).
+   * @returns {object} De laag: aantallen, inkoopprijs, vracht per eenheid (met bron), kostprijs per eenheid en waarde van wat er nog in zit (inkoop plus vracht).
    */
-  const shapeLayer = (row) => ({
-    id: row.id, receivedAt: row.received_at, source: row.source, qty: round3(row.qty), remaining: round3(row.remaining),
-    unitCost: row.unit_cost == null ? null : Number(row.unit_cost),
-    value: row.unit_cost == null ? null : round2(Number(row.remaining) * Number(row.unit_cost)),
-    editable: row.unit_cost == null || row.source === 'beginstand',
-  });
+  const shapeLayer = (row) => {
+    const total = effectiveCost(row);
+    return {
+      id: row.id, receivedAt: row.received_at, source: row.source, qty: round3(row.qty), remaining: round3(row.remaining),
+      unitCost: row.unit_cost == null ? null : Number(row.unit_cost),
+      freightUnitCost: row.freight_unit_cost == null ? null : round4(Number(row.freight_unit_cost)),
+      freightAmount: row.freight_amount == null ? null : Number(row.freight_amount),
+      freightSource: row.freight_source || '',
+      totalUnitCost: total == null ? null : round4(total),
+      note: row.note || '', invoices: row.invoices ? String(row.invoices).split('\u0001') : [],
+      value: total == null ? null : round2(Number(row.remaining) * total),
+      editable: row.unit_cost == null || row.source === 'beginstand',
+    };
+  };
 
   /**
    * De prijshistorie (nieuwste eerst) en de voorraadlagen (oudste eerst, zoals ze
@@ -299,19 +369,17 @@ function createStockCosts(db) {
    * @returns {{ prices: object[], layers: object[] }} prices: id, price, validFrom, note, userName, createdAt; layers: zie shapeLayer.
    */
   function historyOf(tenantId, itemId) {
-    const rows = prepare(`SELECT 'prijs' AS part, id, valid_from AS moment, note AS label, 0 AS qty, 0 AS remaining, price AS amount, user_name, created_at FROM (
-        SELECT id, valid_from, note, price, user_name, created_at FROM stock_cost_prices WHERE tenant_id = ? AND item_id = ?
-        ORDER BY valid_from DESC, created_at DESC LIMIT ${HISTORY_LIMIT}) AS price_rows
-      UNION ALL
-      SELECT 'laag' AS part, id, to_char(received_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS moment, source AS label, qty, remaining, unit_cost AS amount, '' AS user_name, created_at FROM (
-        SELECT id, received_at, source, qty, remaining, unit_cost, created_at FROM stock_layers WHERE tenant_id = ? AND item_id = ? AND (remaining > 0 OR unit_cost IS NULL)
-        ORDER BY received_at, created_at, id LIMIT ${HISTORY_LIMIT}) AS layer_rows`).all(tenantId, itemId, tenantId, itemId);
-    const prices = rows.filter((row) => row.part === 'prijs')
-      .sort((left, right) => String(right.moment).localeCompare(String(left.moment)) || String(right.created_at).localeCompare(String(left.created_at)))
-      .map((row) => ({ id: row.id, price: Number(row.amount), validFrom: row.moment, note: row.label, userName: row.user_name, createdAt: row.created_at }));
-    const layers = rows.filter((row) => row.part === 'laag')
-      .sort((left, right) => String(left.moment).localeCompare(String(right.moment)) || String(left.created_at).localeCompare(String(right.created_at)) || String(left.id).localeCompare(String(right.id)))
-      .map((row) => shapeLayer({ id: row.id, received_at: row.moment, source: row.label, qty: row.qty, remaining: row.remaining, unit_cost: row.amount }));
+    const priceRows = prepare(`SELECT id, valid_from, note, price, user_name, created_at FROM stock_cost_prices WHERE tenant_id = ? AND item_id = ?
+        ORDER BY valid_from DESC, created_at DESC LIMIT ${HISTORY_LIMIT}`).all(tenantId, itemId);
+    const prices = priceRows.map((row) => ({ id: row.id, price: Number(row.price), validFrom: row.valid_from, note: row.note, userName: row.user_name, createdAt: row.created_at }));
+    const layerRows = prepare(`SELECT l.id, to_char(l.received_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS received_at, l.source, l.qty, l.remaining, l.unit_cost,
+        l.freight_unit_cost, l.freight_amount, l.freight_source, l.created_at, COALESCE(m.note, '') AS note,
+        (SELECT string_agg(f.invoice_number, chr(1) ORDER BY f.invoice_date, f.invoice_number) FROM freight_invoice_layers fl
+          JOIN freight_invoices f ON f.tenant_id = fl.tenant_id AND f.id = fl.invoice_id WHERE fl.tenant_id = l.tenant_id AND fl.layer_id = l.id) AS invoices
+      FROM stock_layers l LEFT JOIN stock_movements m ON m.tenant_id = l.tenant_id AND m.id = l.movement_id
+      WHERE l.tenant_id = ? AND l.item_id = ? AND (l.remaining > 0 OR l.unit_cost IS NULL)
+      ORDER BY l.received_at, l.created_at, l.id LIMIT ${HISTORY_LIMIT}`).all(tenantId, itemId);
+    const layers = layerRows.map(shapeLayer);
     return { prices, layers };
   }
 
@@ -327,13 +395,13 @@ function createStockCosts(db) {
   function setLayerCost(tenantId, itemId, layerId, unitCost) {
     const checked = parsePrice(unitCost);
     if (checked.error) return { error: checked.error, field: 'unitCost', status: 400 };
-    const layer = prepare('SELECT id, source, unit_cost FROM stock_layers WHERE tenant_id = ? AND item_id = ? AND id = ?').get(tenantId, String(itemId), String(layerId));
+    const layer = prepare('SELECT id, source, unit_cost, freight_unit_cost FROM stock_layers WHERE tenant_id = ? AND item_id = ? AND id = ?').get(tenantId, String(itemId), String(layerId));
     if (!layer) return { error: 'not_found', status: 404 };
     if (layer.unit_cost != null && layer.source !== 'beginstand') {
       return { error: 'De inkoopprijs van een ontvangst ligt vast. Alleen een onbekende prijs of de beginstand kun je invullen.', status: 409 };
     }
     prepare('UPDATE stock_layers SET unit_cost = ? WHERE tenant_id = ? AND id = ?').run(checked.value, tenantId, layer.id);
-    prepare('UPDATE stock_cost_entries SET unit_cost = ? WHERE tenant_id = ? AND layer_id = ?').run(checked.value, tenantId, layer.id);
+    prepare('UPDATE stock_cost_entries SET unit_cost = ? WHERE tenant_id = ? AND layer_id = ?').run(round4(checked.value + freightOf(layer)), tenantId, layer.id);
     return { ok: true };
   }
 
@@ -343,7 +411,7 @@ function createStockCosts(db) {
    * @returns {{ value: number, unknownQty: number, unknownItems: number }} Waarde van de lagen met een prijs, aantal zonder prijs en het aantal artikelen daarmee.
    */
   function stockValue(tenantId) {
-    const row = prepare(`SELECT SUM(CASE WHEN unit_cost IS NULL THEN 0 ELSE remaining * unit_cost END) AS value,
+    const row = prepare(`SELECT SUM(CASE WHEN unit_cost IS NULL THEN 0 ELSE remaining * (unit_cost + COALESCE(freight_unit_cost, 0)) END) AS value,
         SUM(CASE WHEN unit_cost IS NULL THEN remaining ELSE 0 END) AS unknown_qty,
         COUNT(DISTINCT CASE WHEN unit_cost IS NULL THEN item_id END) AS unknown_items
       FROM stock_layers WHERE tenant_id = ? AND remaining > 0`).get(tenantId);
@@ -358,11 +426,12 @@ function createStockCosts(db) {
    */
   function removeItem(tenantId, itemId) {
     prepare('DELETE FROM stock_cost_entries WHERE tenant_id = ? AND item_id = ?').run(tenantId, itemId);
+    prepare('DELETE FROM freight_invoice_layers WHERE tenant_id = ? AND item_id = ?').run(tenantId, itemId);
     prepare('DELETE FROM stock_layers WHERE tenant_id = ? AND item_id = ?').run(tenantId, itemId);
     prepare('DELETE FROM stock_cost_prices WHERE tenant_id = ? AND item_id = ?').run(tenantId, itemId);
   }
 
-  return { record, addPrice, noteFormPrice, priceOn, historyOf, setLayerCost, stockValue, removeItem };
+  return { record, addPrice, noteFormPrice, priceOn, historyOf, setLayerCost, setLayerFreight, syncTransportCost, stockValue, removeItem };
 }
 
-module.exports = { createStockCosts, parsePrice, LAYER_SOURCES };
+module.exports = { createStockCosts, parsePrice, LAYER_SOURCES, FREIGHT_SOURCES };

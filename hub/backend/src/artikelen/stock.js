@@ -2293,7 +2293,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
     list, get, create, update, remove, move, importCatalog, importShop, mirrorShop, addMissingShop, movements, reservations: reservationsOf,
     syncWorkOrder, resyncOpen, complete, onWorkOrderChange, forWorkOrder, issue, syncUsage, book, saleInfo, findCode,
     reorderProposal, reorderProposalAsync, listAsync, articleChoicesAsync, movementsAsync, movementsCountAsync, reserveOrder, releaseOrder, issueOrder, issueOrderPart, shortageFor, onDirty: setDirtyHook, setPricer, setPriceLogger, setSalePrices, repriceItem, applyAutoPrices, receiptCost,
-    addCostPrice, setLayerCost, stockValue: costs.stockValue,
+    addCostPrice, setLayerCost, stockValue: costs.stockValue, setLayerFreight: costs.setLayerFreight,
   };
 }
 

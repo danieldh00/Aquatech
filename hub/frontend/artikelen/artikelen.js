@@ -47,6 +47,8 @@
    * @returns {string} Bijv. "€ 0,1234" (leeg zonder prijs).
    */
   const unitEur = (value) => (value == null ? '' : (Number(value) || 0).toLocaleString('nl-NL', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 4 }));
+  /** Waar de vracht van een laag vandaan komt. */
+  const FREIGHT_SOURCES = { geschat: 'geschat', handmatig: 'handmatig', factuur: 'factuur' };
   /** Waar een voorraadlaag vandaan komt, in gewone woorden. */
   const LAYER_SOURCES = { ontvangst: 'Ontvangst', retour: 'Retour', correctie: 'Correctie', telling: 'Telling', beginstand: 'Beginstand' };
   /**
@@ -548,12 +550,12 @@
   }
 
   /** De tabbladen, ook als #-adres (de zijbalk onder Inkoop wijst naar moves, reorder, suppliers en orders). */
-  const TABS = ['stock', 'reserved', 'moves', 'reorder', 'suppliers', 'orders', 'pricefactor', 'counts', 'media', 'texts', 'related', 'import', 'groups', 'categories', 'convert', 'units'];
+  const TABS = ['stock', 'reserved', 'moves', 'reorder', 'suppliers', 'orders', 'pricefactor', 'freight', 'counts', 'media', 'texts', 'related', 'import', 'groups', 'categories', 'convert', 'units'];
 
   /** De titel boven de pagina per onderdeel (zonder zijbalk staan de tabbladen er nog; met zijbalk laat de titel zien waar je bent). */
   const TAB_TITLES = {
     stock: 'Artikelen', reserved: 'Artikelen · Gereserveerd', moves: 'Artikelen · Mutaties', reorder: 'Artikelen · Bestelvoorstel', suppliers: 'Artikelen · Leveranciers',
-    orders: 'Artikelen · Inkooporders', pricefactor: 'Artikelen · Prijsfactor', counts: 'Artikelen · Telling', media: 'Artikelen · Afbeeldingen',
+    orders: 'Artikelen · Inkooporders', pricefactor: 'Artikelen · Prijsfactor', freight: 'Artikelen · Vracht', counts: 'Artikelen · Telling', media: 'Artikelen · Afbeeldingen',
     texts: 'Artikelen · Specificaties en teksten', related: 'Artikelen · Past bij', import: 'Artikelen · Import en export', groups: 'Artikelen · Merken en soorten', categories: 'Artikelen · Categorieën', convert: 'Artikelen · Bestaande omzetten', units: 'Artikelen · Eenheden',
   };
 
@@ -610,6 +612,7 @@
     if (name === 'suppliers') window.ArtikelenSuppliers.load().catch((error) => toast(error.message, true));
     if (name === 'orders') window.ArtikelenOrders.load().catch((error) => toast(error.message, true));
     if (name === 'pricefactor') window.ArtikelenPriceFactor.load().catch((error) => toast(error.message, true));
+    if (name === 'freight') window.ArtikelenFreight.load().catch((error) => toast(error.message, true));
     if (name === 'counts') window.ArtikelenCounts.load().catch((error) => toast(error.message, true));
     if (name === 'texts') window.ArtikelenTexts.load().catch((error) => toast(error.message, true));
     if (name === 'import') window.ArtikelenRelated.loadWp().catch((error) => toast(error.message, true));
@@ -747,6 +750,10 @@
     formElement.reorderQty.value = item.reorderQty == null ? '' : item.reorderQty;
     formElement.costPrice.value = item.costPrice == null ? '' : item.costPrice;
     formElement.transportCost.value = item.transportCost == null ? '' : item.transportCost;
+    const freightLayer = (item.layers || []).find((layer) => layer.freightSource);
+    $('#f-transport-hint').innerHTML = freightLayer
+      ? `Laatste levering ${esc(day(String(freightLayer.receivedAt).slice(0, 10)))}, ${esc(FREIGHT_SOURCES[freightLayer.freightSource])}${freightLayer.invoices && freightLayer.invoices.length ? ` ${esc(freightLayer.invoices.join(', '))}` : ''} (<a href="#layer-${esc(freightLayer.id)}">naar de laag</a>)`
+      : 'Volgt de vracht van de laatste ontvangst.';
     formElement.salePrice.value = item.salePrice == null ? '' : item.salePrice;
     formElement.vatRate.value = String(item.vatRate);
     formElement.weightGrams.value = item.weightGrams == null ? '' : item.weightGrams;
@@ -834,6 +841,7 @@
     subItemOf.innerHTML = item.articleGroup ? `Subartikel van <a href="./?id=${encodeURIComponent(item.articleGroup.id)}" data-open="${esc(item.articleGroup.id)}">${esc(item.articleGroup.code)} ${esc(item.articleGroup.name)}</a>${valuesText(item) ? ` · ${esc(valuesText(item))}` : ''}` : '';
     renderSubItems();
     renderCosts();
+    window.ArtikelenFreight.showItem(item).catch((error) => toast(error.message, true));
     window.ArtikelenSuppliers.showItem(item).catch((error) => toast(error.message, true));
     window.ArtikelenPackagings.showItem(item).catch((error) => toast(error.message, true));
     window.ArtikelenDocuments.showItem(item).catch((error) => toast(error.message, true));
@@ -871,11 +879,13 @@
   }).join('')}</tbody>`
       : '<tbody><tr><td class="empty">Nog geen inkoopprijs.</td></tr></tbody>';
     const layers = item.layers || [];
-    $('#d-layers').innerHTML = layers.length ? `<thead><tr><th>Ontvangen</th><th>Soort</th><th class="num">Over</th><th class="num">Inkoopprijs</th><th class="num">Waarde</th></tr></thead>
-      <tbody>${layers.map((layer) => `<tr><td>${esc(day(String(layer.receivedAt).slice(0, 10)))}</td><td>${esc(LAYER_SOURCES[layer.source] || layer.source)}</td>
+    $('#d-layers').innerHTML = layers.length ? `<thead><tr><th>Ontvangen</th><th>Soort</th><th class="num">Over</th><th class="num">Inkoopprijs</th><th class="num">Vracht per stuk</th><th class="num">Kostprijs per stuk</th><th class="num">Waarde</th></tr></thead>
+      <tbody>${layers.map((layer) => `<tr id="layer-${esc(layer.id)}"><td>${esc(day(String(layer.receivedAt).slice(0, 10)))}${layer.note ? `<br><span class="muted small">${esc(layer.note)}</span>` : ''}</td><td>${esc(LAYER_SOURCES[layer.source] || layer.source)}</td>
         <td class="num">${esc(nl(layer.remaining))} <span class="muted">van ${esc(nl(layer.qty))}</span></td>
         <td class="num">${layer.unitCost == null ? '<span class="pill k-correctie">onbekend</span>' : esc(unitEur(layer.unitCost))}${layer.editable && !item.archived
     ? `<form class="layer-cost" data-layer="${esc(layer.id)}" novalidate><input name="unitCost" type="number" min="0" step="0.0001" inputmode="decimal" aria-label="Inkoopprijs van deze laag" placeholder="${layer.unitCost == null ? 'prijs' : 'wijzig'}"><button class="btn small" type="submit">${layer.unitCost == null ? 'Invullen' : 'Wijzigen'}</button></form>` : ''}</td>
+        <td class="num">${layer.freightSource ? `${esc(unitEur(layer.freightUnitCost))}<br><span class="muted small">${esc(FREIGHT_SOURCES[layer.freightSource] || '')}${layer.invoices && layer.invoices.length ? ` ${esc(layer.invoices.join(', '))}` : ''}</span>` : '–'}</td>
+        <td class="num">${layer.totalUnitCost == null ? '–' : esc(unitEur(layer.totalUnitCost))}</td>
         <td class="num">${layer.value == null ? '–' : esc(eur(layer.value))}</td></tr>`).join('')}</tbody>`
       : '<tbody><tr><td class="empty">Niets op voorraad.</td></tr></tbody>';
   }
@@ -1366,6 +1376,7 @@
     window.ArtikelenRelated.setup({ api, toast, esc });
     window.ArtikelenTexts.setup({ api, toast, esc, openItem: (id) => openItem(id, true), reloadItem: () => reloadItem() });
     window.ArtikelenCounts.setup({ api, toast, esc, nl, eur, workbook: window.ArtikelenExports.workbook, save: window.ArtikelenExports.save, stamp: window.ArtikelenExports.stamp });
+    window.ArtikelenFreight.setup({ api, toast, esc, nl, eur });
     window.ArtikelenPriceFactor.setup({ api, toast, esc, nl, eur, workbook: window.ArtikelenExports.workbook, save: window.ArtikelenExports.save, stamp: window.ArtikelenExports.stamp });
     window.ArtikelenOrders.setup({ api, toast, esc, nl, eur, getItems: () => state.items, workbook: window.ArtikelenExports.workbook, save: window.ArtikelenExports.save, stamp: window.ArtikelenExports.stamp, afterProposal: () => loadReorder().catch((error) => toast(error.message, true)) });
     window.ArtikelenProposals.setup({

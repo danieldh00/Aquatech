@@ -24,6 +24,7 @@ const { sanitizeQuoteTemplates } = require('../verkoop/quote-templates');
 const { sanitizeCategoryDiscounts } = require('../webshop/category-discounts');
 const { sanitizeCategoryRules } = require('../webshop/delivery-rules');
 const { sanitizePriceFactors } = require('../artikelen/price-factor');
+const { sanitizeFreightSettings } = require('../artikelen/freight');
 const { sanitizeDocumentLayout } = require('../verkoop/document-layout');
 const { sanitizeMailLayout } = require('./mail-layout');
 const { sanitizeMonitoring } = require('./monitoring-notify');
@@ -225,6 +226,8 @@ const FIELDS = {
   depositInvoice: { type: 'object', env: 'AUTO_DEPOSIT_INVOICE', default: { enabled: true }, sanitize: sanitizeDepositInvoice },
   // Prijsfactor op de inkoopprijs (Artikelen > Prijsfactor; alleen via /api/stock/price-factors).
   priceFactors: { type: 'object', default: {}, sanitize: sanitizePriceFactors, internal: true },
+  // Vracht in de kostprijs (Artikelen > Vracht; alleen via /api/stock/freight/settings): standaardpercentage en vrachteenheden met laadmeters.
+  freightSettings: { type: 'object', default: {}, sanitize: sanitizeFreightSettings, internal: true },
   // Kleurthema (shared/theme.js): per organisatie te kiezen in Beheer > Kleuren (eigen
   // scherm met contrastcontrole, platform: niet via Beheer > Instellingen). In de hoofdtenant
   // geldt het voor alle organisaties zonder eigen thema, in een live-tenant als eigen thema.
