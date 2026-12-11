@@ -267,8 +267,8 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
    * @returns {boolean} true als de instelling shopPlanner aan staat en de shop accounts heeft.
    */
   const plannerOn = () => Boolean(accounts) && settingsFor(tenantId).get('shopPlanner') !== false;
-  /** Prijsberekeningen van verpakkingen voor lijstpagina's, kort bewaard (zie packagingsForMany). */
-  const packagingPriceCache = new Map();
+  /** Prijsberekeningen van verpakkingen voor lijstpagina's, per catalogus bewaard (zie packagingsForMany). */
+  const packagingPriceCache = new WeakMap();
   /**
    * Of bestellen aan staat: de instelling shopOrdering, met accounts en een bestelopslag.
    * @returns {boolean} true als klanten mogen bestellen.
@@ -281,9 +281,10 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
    * bezoeker zichtbaar zijn. Eén prijsberekening voor alle artikelen samen; artikelen zonder zichtbare verpakking kosten niets extra.
    * @param {object} req Het verzoek (voor de klantgroep van de bezoeker).
    * @param {string[]} itemCodes Artikelcodes (bij een artikelgroep: van het getoonde subartikel).
+   * @param {?object} [catalog] De catalogus van de lijstpagina: de prijsberekening wordt zolang bewaard als die catalogus geldt (leeg = altijd opnieuw rekenen).
    * @returns {Map<string, { packCode: string, cartCode: string, name: string, factor: number, price: number, priceIncl: number, unitPrice: ?number, inStock: boolean }[]>} Per artikelcode de keuzes, kleinste eerst (zonder keuze ontbreekt de code).
    */
-  const packagingsForMany = (req, itemCodes) => {
+  const packagingsForMany = (req, itemCodes, catalog = null) => {
     const result = new Map();
     if (!orders || !accounts || !orderingOn() || !data.packagingsOf || !itemCodes.length) return result;
     const viewer = accounts.viewer(req);
@@ -298,15 +299,15 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     if (!visibleOf.size) return result;
     const wanted = [];
     for (const [itemCode, visible] of visibleOf) wanted.push({ code: itemCode, qty: 1 }, ...visible.map((packaging) => ({ code: `${itemCode}@${packaging.code}`, qty: 1 })));
-    // Korte cache per klantgroep en codelijst: een categorie- of zoekpagina rekent dan niet bij elk bezoek opnieuw (zelfde bewaartijd als de catalogus).
+    // Met de catalogus van de pagina (lijsten) blijft de prijsberekening bewaard zolang die catalogus geldt: een categorie- of zoekpagina
+    // rekent dan niet bij elk bezoek opnieuw, en een wijziging van prijzen of kortingen bouwt de catalogus (en dit) vanzelf opnieuw op.
     const cacheKey = `${group}|${wholesale ? wholesale.discountPct : ''}|${wanted.map((entry) => entry.code).join(',')}`;
-    let cached = packagingPriceCache.get(cacheKey);
-    if (!cached || cached.until < Date.now()) {
-      if (packagingPriceCache.size >= 200) packagingPriceCache.delete(packagingPriceCache.keys().next().value);
-      cached = { priced: orders.priceCart(tenantId, wanted, { group, wholesale }), until: Date.now() + 30 * 1000 };
-      packagingPriceCache.set(cacheKey, cached);
+    const perCatalog = catalog ? (packagingPriceCache.get(catalog) || packagingPriceCache.set(catalog, new Map()).get(catalog)) : null;
+    let priced = perCatalog && perCatalog.get(cacheKey);
+    if (!priced) {
+      priced = orders.priceCart(tenantId, wanted, { group, wholesale });
+      if (perCatalog && perCatalog.size < 200) perCatalog.set(cacheKey, priced);
     }
-    const priced = cached.priced;
     const lineOf = new Map(priced.lines.map((line) => [line.code.toUpperCase(), line]));
     /**
      * De getoonde stuksprijs van een regel (excl. btw voor zakelijke klanten, anders incl.).
@@ -1594,7 +1595,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     const { products: found, widened } = searchProducts(catalog.products, query, { onlyInStock });
     // Een zoekopdracht zonder enig resultaat (ook zonder voorraadfilter, en niet in het voorbeeld) telt mee voor het overzicht in Beheer.
     if (searchMisses && query && !found.length && !onlyInStock && !isPreview(req)) searchMisses.record(tenantId, query);
-    sendPage(req, res, 200, () => searchPage(query, found, catalog.groups, onlyInStock, isPreview(req), widened, (codes) => packagingsForMany(req, codes)));
+    sendPage(req, res, 200, () => searchPage(query, found, catalog.groups, onlyInStock, isPreview(req), widened, (codes) => packagingsForMany(req, codes, catalog)));
   });
 
   router.get('/categorie/:slug', (req, res) => {
@@ -1618,7 +1619,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     };
     const inCategory = catalog.products.filter((product) => product.categorySlug === category.slug);
     if (orderingOn()) rememberList(req, res, 'categorie', category.slug);
-    sendPage(req, res, 200, () => categoryPage(category, inCategory, catalog.groups, { ...options, packagingsForMany: (codes) => packagingsForMany(req, codes) }));
+    sendPage(req, res, 200, () => categoryPage(category, inCategory, catalog.groups, { ...options, packagingsForMany: (codes) => packagingsForMany(req, codes, catalog) }));
   });
 
   router.get('/product/:slug', (req, res) => {
