@@ -606,7 +606,7 @@ function sitePhotoPng(kind = 'oplevering', seed = 1, imageWidth = 480, imageHeig
  * @returns {object} Aantallen per soort aangemaakte gegevens.
  */
 function seedFeatures(stores, testSet, seeded, { shareBase = null } = {}) {
-  const { db, quotes, quoteOrders, workorders, shop, settings, photos, worklog, outsourcing, news, aiUsage, recognitions, stock, stockCounts, suppliers, codeGroups, itemCategories, packagings, purchaseOrders, itemImages, itemDocuments, requests, invoices, sprinklers, seasonReminders, paymentReminders, related } = stores;
+  const { db, quotes, quoteOrders, workorders, shop, settings, photos, worklog, outsourcing, news, aiUsage, recognitions, stock, stockCounts, freight, suppliers, codeGroups, itemCategories, packagings, purchaseOrders, itemImages, itemDocuments, requests, invoices, sprinklers, seasonReminders, paymentReminders, related } = stores;
   /**
    * Bereidt een SQL-opdracht voor.
    * @param {string} sql De SQL.
@@ -881,6 +881,11 @@ function seedFeatures(stores, testSet, seeded, { shareBase = null } = {}) {
     if (first) {
       stock.move(tenantId, admin, first.id, { kind: 'telling', qty: Math.ceil((need.get(first.code) || 1) * 1.5) + 1, note: 'Kwartaaltelling' });
       stock.move(tenantId, admin, first.id, { kind: 'correctie', qty: -1, note: 'Beschadigd bij het laden' });
+    }
+    // Een vrachtfactuur (TAK-0018) over de eerste ontvangsten: de vracht komt als vracht per eenheid in de lagen.
+    if (freight) {
+      const layers = prepare("SELECT id FROM stock_layers WHERE tenant_id = ? AND source = 'ontvangst' ORDER BY received_at, id LIMIT 3").all(tenantId);
+      if (layers.length) freight.book(tenantId, { amount: 185, carrier: 'DSV Road', invoiceNumber: 'DSV-2026-0412', layerIds: layers.map((layer) => layer.id), note: 'Testvracht' }, admin);
     }
     // Verpakkingseenheden: een doos voor iedereen en een pallet voor zakelijke klanten (voorraad blijft in zakken).
     if (packagings) {

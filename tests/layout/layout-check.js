@@ -21,7 +21,7 @@ const { createClient, listen } = require(path.join(BACKEND, 'test', 'helpers', '
 const PASSWORD = 'Tuin-Plan-2026!';
 const VIEWPORTS = [{ name: '1440', width: 1440, height: 900 }, { name: '375', width: 375, height: 812 }];
 const BASELINE_FILE = path.join(__dirname, 'baseline.json');
-const ARTICLE_TABS = ['stock', 'reserved', 'moves', 'reorder', 'suppliers', 'orders', 'pricefactor', 'counts', 'media', 'texts'];
+const ARTICLE_TABS = ['stock', 'reserved', 'moves', 'reorder', 'suppliers', 'orders', 'pricefactor', 'freight', 'counts', 'media', 'texts'];
 
 /**
  * Leest de ids van de Beheer-secties uit indeling.js.

@@ -237,7 +237,7 @@
       status: 'actief',
       right: 'voorraad',
       // Bestelvoorstellen: alleen de voorstel-routes vergrendeld, niet /api/purchase-orders zelf (die volgt het recht voorraad).
-      configuration: { sections: ['labels', 'bestelvoorstellen'], settings: ['labelTemplates', 'priceFactors', 'purchaseProposals'], routes: ['/api/stock/label-templates', '/api/stock/labels', '/api/stock/price-factors', '/api/purchase-orders/proposals', '/api/orderpick/receipts', '/api/stock-counts', '/api/orderpick/counts', '/api/stock/item-texts'] },
+      configuration: { sections: ['labels', 'bestelvoorstellen'], settings: ['labelTemplates', 'priceFactors', 'purchaseProposals', 'freightSettings'], routes: ['/api/stock/label-templates', '/api/stock/labels', '/api/stock/price-factors', '/api/stock/freight', '/api/purchase-orders/proposals', '/api/orderpick/receipts', '/api/stock-counts', '/api/orderpick/counts', '/api/stock/item-texts'] },
     },
     {
       id: 'artikelen-gereserveerd',
@@ -381,6 +381,17 @@
       title: 'Prijsfactor',
       description: 'Verkoopprijs uit de inkoopprijs maal een factor (standaard, per categorie, leverancier of artikel), met afronding, marge en een voorbeeld voordat de prijzen worden doorgevoerd.',
       href: 'artikelen/#pricefactor',
+      icon: 'tag',
+      status: 'actief',
+      right: 'voorraad',
+    },
+    {
+      id: 'vracht',
+      navGroup: 'inkoop',
+      partOf: 'voorraad',
+      title: 'Vracht',
+      description: 'Vrachtfacturen boeken en automatisch verdelen over de ontvangen artikelen, zodat de vracht in de kostprijs (FIFO) zit; met een schatting als de factuur er nog niet is.',
+      href: 'artikelen/#freight',
       icon: 'tag',
       status: 'actief',
       right: 'voorraad',

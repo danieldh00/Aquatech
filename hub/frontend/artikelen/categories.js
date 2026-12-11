@@ -64,6 +64,8 @@
     $('#ic-toggle').textContent = category && category.archived ? 'Weer aanzetten' : 'Uitzetten';
     $('#ic-remove').hidden = !category;
     $('.err', form).textContent = '';
+    $('#ic-freight').hidden = !category;
+    if (category) window.ArtikelenFreight.showCategory(form, category.id).catch((error) => context.toast(error.message, true));
     form.name.focus();
   }
 
@@ -82,7 +84,10 @@
     const editing = state.editing;
     if (!editing || editing.parentId) body.parentId = form.parentId.value || null;
     try {
-      if (editing) await context.api(`stock/categories/${encodeURIComponent(editing.id)}`, { method: 'PATCH', body });
+      if (editing) {
+        await context.api(`stock/categories/${encodeURIComponent(editing.id)}`, { method: 'PATCH', body });
+        await window.ArtikelenFreight.saveRule(`stock/categories/${encodeURIComponent(editing.id)}/freight`, form);
+      }
       else await context.api('stock/categories', { method: 'POST', body });
       await load();
       openForm(null);
@@ -229,6 +234,7 @@
      * @param {SubmitEvent} event het verzenden
      */
     $('#ic-form').onsubmit = (event) => { submit(event); };
+    $('#ic-form').addEventListener('change', (event) => { if (event.target.name === 'mode') window.ArtikelenFreight.toggleFields($('#ic-form')); });
     /** Stopt met wijzigen. */
     $('#ic-form [data-cancel]').onclick = () => { openForm(null); };
     /** Zet de categorie uit of aan. */

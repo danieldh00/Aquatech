@@ -9,3 +9,5 @@ Alleen de regels voor deze map; bij tegenspraak geldt de root-`CLAUDE.md`. het v
 - Etiketten via `ItemLabels.print`, streepjescodes via `Barcode`. EAN is uniek over artikelen én verpakkingen (`eanTaken`).
 - Bestelvoorstellen worden nooit automatisch besteld (alleen concepten); goedkeuring = `place`.
 - Een nieuwe migratie komt alleen in `PG_MIGRATIONS` (pgschema.js); neem het eerstvolgende vrije nummer op `master`.
+
+- Vracht (`freight.js`, migratie 118): vracht staat per voorraadlaag (`freight_unit_cost`, bron geschat|handmatig|factuur) en telt mee in de kostprijs (`effectiveCost` in stock-costs.js); wijzig laagvracht alleen via `stock.setLayerFreight`. Regel: artikel > artikelgroep > tweede categorie > hoofdcategorie > `freightSettings.defaultPct`; verdeling via `allocate` (percentage eerst, rest naar laadmeters, anders inkoopwaarde). Verkoopprijzen volgen vracht niet automatisch.

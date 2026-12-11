@@ -77,6 +77,7 @@ function createItemCategoryStore(db) {
   const categoryOf = (row, itemCount, childCount, parentArchived) => ({
     id: row.id, parentId: row.parent_id || null, name: row.name, sort: Number(row.sort), archived: Boolean(Number(row.archived)),
     itemCount, childCount, selectable: !Number(row.archived) && !parentArchived && Boolean(row.parent_id),
+    freight: { mode: row.freight_mode || '', pct: row.freight_pct == null ? null : Number(row.freight_pct), perQty: row.freight_per_qty == null ? null : Number(row.freight_per_qty), unit: row.freight_unit || '' },
   });
 
   /**
@@ -92,7 +93,7 @@ function createItemCategoryStore(db) {
    * @returns {{ categories: object[], withoutCategory: number }} De categorieën (itemCount van een hoofdcategorie = som van haar kinderen).
    */
   function list(tenantId) {
-    const rows = prepare('SELECT id, parent_id, name, sort, archived FROM item_categories WHERE tenant_id = ?').all(tenantId);
+    const rows = prepare('SELECT id, parent_id, name, sort, archived, freight_mode, freight_pct, freight_per_qty, freight_unit FROM item_categories WHERE tenant_id = ?').all(tenantId);
     const counts = new Map(prepare('SELECT category_id, COUNT(*) AS n FROM stock_items WHERE tenant_id = ? AND category_id IS NOT NULL GROUP BY category_id').all(tenantId).map((row) => [row.category_id, Number(row.n)]));
     const archivedRoots = new Set(rows.filter((row) => !row.parent_id && Number(row.archived)).map((row) => row.id));
     /** @type {Map<string, number>} */
@@ -127,7 +128,7 @@ function createItemCategoryStore(db) {
    * @param {string} id Id van de categorie.
    * @returns {object|undefined} De rij.
    */
-  const find = (tenantId, id) => prepare('SELECT id, parent_id, name, sort, archived FROM item_categories WHERE tenant_id = ? AND id = ?').get(tenantId, String(id || ''));
+  const find = (tenantId, id) => prepare('SELECT id, parent_id, name, sort, archived, freight_mode, freight_pct, freight_per_qty, freight_unit FROM item_categories WHERE tenant_id = ? AND id = ?').get(tenantId, String(id || ''));
 
   /**
    * Is deze naam al bezet onder dezelfde hoofdcategorie (of bij de hoofdcategorieën)? Hoofdletters tellen niet.
