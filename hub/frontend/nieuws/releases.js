@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.57.0',
+      date: '2026-12-11',
+      title: 'Vracht verdeeld over de kostprijs',
+      items: [
+        { text: 'Nieuw tabblad Inkoop > Vracht: boek een vrachtfactuur op een of meer ontvangsten en de vracht wordt automatisch over de artikelen verdeeld, zodat de kostprijs klopt. Zonder factuur rekent het systeem met een schatting (standaard 3% van de inkoopwaarde); per artikel, artikelgroep of categorie kun je een eigen percentage of een aantal stuks per eenheid (bijv. per europallet) instellen.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.56.9',
       date: '2026-12-11',
       title: 'Verpakking van verpakkingen, met voorraad en kostprijs per verpakking',
