@@ -1,6 +1,7 @@
 // Koppelt de regels die uit een leveranciersdocument zijn gelezen aan artikelen en leveranciers
-// (zuivere functies, geen database). Volgorde per regel: artikelnummer van de leverancier,
-// artikelcode, exacte omschrijving en tot slot gelijkenis van de omschrijving (alleen een voorstel).
+// (zuivere functies, geen database). Volgorde per regel: artikelnummer van de leverancier, artikelcode, EAN of
+// oud nummer (ook de code van de fabrikant) en tot slot de omschrijving. Wat op nummer, code of EAN klopt is zeker;
+// een omschrijving (ook een exacte) is altijd alleen een voorstel dat de gebruiker bevestigt.
 
 // @ts-check
 const SUGGESTIONS = 3;
@@ -84,14 +85,29 @@ function bestMatches(lineWords, candidates) {
 
 /**
  * Koppelt gelezen regels aan artikelen.
- * @param {Array<{ supplierSku: string, description: string }>} lines De gelezen regels.
- * @param {Array<{ id: string, code: string, name: string }>} items De artikelen om uit te kiezen (geen artikelgroepen of gearchiveerde).
+ * @param {Array<{ supplierSku: string, description: string, ean?: string }>} lines De gelezen regels.
+ * @param {Array<{ id: string, code: string, name: string, ean?: ?string }>} items De artikelen om uit te kiezen (geen artikelgroepen of gearchiveerde).
  * @param {Map<string, string>} skuToItem Artikelnummer van de leverancier (genormaliseerd) naar artikel-id.
+ * @param {Map<string, string[]>} [aliasesOf] Per artikel-id de oude nummers en fabrikantcodes.
  * @returns {object[]} Per regel: itemId, itemCode, itemName, matchedBy (leveranciersnummer, code, omschrijving, gelijkenis of null), sure en suggestions.
  */
-function matchLines(lines, items, skuToItem) {
+function matchLines(lines, items, skuToItem, aliasesOf = new Map()) {
   const itemById = new Map(items.map((item) => [item.id, item]));
   const itemByCode = new Map(items.map((item) => [normalize(item.code), item]));
+  const itemByEan = new Map();
+  const itemByAlias = new Map();
+  /**
+   * Onthoudt dat een sleutel bij dit artikel hoort; hoort hij bij twee artikelen, dan is hij niet eenduidig en telt hij niet.
+   * @param {Map<string, object|null>} map De opzoeklijst.
+   * @param {string} key De sleutel (genormaliseerd).
+   * @param {object} item Het artikel.
+   * @returns {void}
+   */
+  const remember = (map, key, item) => { if (key) map.set(key, map.has(key) && map.get(key) !== item ? null : item); };
+  for (const item of items) {
+    remember(itemByEan, normalize(item.ean), item);
+    for (const alias of aliasesOf.get(item.id) || []) remember(itemByAlias, normalize(alias), item);
+  }
   const itemsByName = new Map();
   for (const item of items) {
     const key = normalize(item.name);
@@ -105,6 +121,11 @@ function matchLines(lines, items, skuToItem) {
     let matchedBy = null;
     if (skuKey && skuToItem.has(skuKey)) { item = itemById.get(skuToItem.get(skuKey)) || null; if (item) matchedBy = 'leveranciersnummer'; }
     if (!item && skuKey && itemByCode.has(skuKey)) { item = itemByCode.get(skuKey); matchedBy = 'code'; }
+    // EAN en oud nummer (ook de code van de fabrikant) gelden als eenduidig zolang ze bij precies één artikel horen.
+    const eanKey = normalize(line.ean);
+    if (!item && eanKey && itemByEan.get(eanKey)) { item = itemByEan.get(eanKey); matchedBy = 'ean'; }
+    if (!item && skuKey && itemByAlias.get(skuKey)) { item = itemByAlias.get(skuKey); matchedBy = 'oud nummer'; }
+    if (!item && eanKey && itemByAlias.get(eanKey)) { item = itemByAlias.get(eanKey); matchedBy = 'ean'; }
     if (!item) {
       const named = itemsByName.get(normalize(line.description));
       if (named) { item = named; matchedBy = 'omschrijving'; }
@@ -112,9 +133,9 @@ function matchLines(lines, items, skuToItem) {
     // Suggesties alleen voor een regel die nog geen artikel heeft; een lus houdt de beste drie bij (geen volledige sortering).
     const ranked = item ? [] : bestMatches(wordsOf(line.description), candidates);
     if (!item && ranked.length) { item = ranked[0].candidate; matchedBy = 'gelijkenis'; }
-    // Zeker is alleen wat op nummer, code of exacte omschrijving klopt; een gok op gelijkenis nooit.
+    // Zeker is alleen wat op nummer, code of EAN klopt; een omschrijving (ook een exacte) en een gok op gelijkenis nooit.
     return {
-      itemId: item ? item.id : null, itemCode: item ? item.code : '', itemName: item ? item.name : '', matchedBy, sure: Boolean(item) && matchedBy !== 'gelijkenis',
+      itemId: item ? item.id : null, itemCode: item ? item.code : '', itemName: item ? item.name : '', matchedBy, sure: Boolean(item) && matchedBy !== 'gelijkenis' && matchedBy !== 'omschrijving',
       suggestions: ranked.map((entry) => ({ itemId: entry.candidate.id, code: entry.candidate.code, name: entry.candidate.name })),
     };
   });

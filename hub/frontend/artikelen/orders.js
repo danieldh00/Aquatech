@@ -4,7 +4,7 @@
 // Praat met /api/purchase-orders (recht 'voorraad'); de server rekent en controleert alles.
 (function () {
   const context = { api: null, toast: null, esc: null, nl: null, eur: null, getItems: null, workbook: null, save: null, stamp: null };
-  const state = { orders: [], suppliers: [], order: null, lines: [], unmatched: [], imported: false };
+  const state = { orders: [], suppliers: [], order: null, lines: [], unmatched: [], imported: false, document: null, invoiceFile: null, comparison: null };
   const STATUS_LABELS = { concept: 'Concept', besteld: 'Besteld', deels_ontvangen: 'Deels ontvangen', ontvangen: 'Ontvangen', geannuleerd: 'Geannuleerd' };
 
   /**
@@ -84,6 +84,7 @@
     state.lines = order ? order.lines.map((line) => ({ ...line })) : [];
     state.unmatched = [];
     state.imported = false;
+    state.document = null;
     form.reset();
     $('#po-mail').hidden = true;
     form.supplierReference.value = order ? order.supplierReference || '' : '';
@@ -111,11 +112,127 @@
     form.freightNote.value = '';
     const freight = order && order.freight;
     $('#po-freight').hidden = !freight;
+    $('#po-compare').hidden = true;
+    state.comparison = null;
+    renderDocuments(order).catch((error) => context.toast(error.message, true));
     if (!freight) return;
     const { eur } = context;
     const source = freight.invoices.length ? `vrachtfactuur ${freight.invoices.join(', ')}` : freight.source === 'handmatig' ? 'bedrag van de bon' : freight.source === 'geschat' ? 'schatting' : 'nog geen vracht';
     $('#po-freight-summary').textContent = `Nu in de kostprijs: ${eur(freight.amount)} (${source}).${freight.declared != null ? ` Op de bon stond ${eur(freight.declared)}${freight.note ? `, ${freight.note}` : ''}.` : ''} Een vrachtfactuur vervangt dit bedrag; meerdere facturen tellen op.${freight.layers ? '' : ` Er is nog niets ontvangen.`}`;
     for (const name of ['invoiceAmount', 'invoiceCarrier', 'invoiceNumber', 'invoiceDate']) form[name].value = '';
+  }
+
+  /**
+   * Leest een bestand als PDF-bytes en bewaart het bij een order.
+   * @param {string} orderId Id van de order.
+   * @param {File} file De PDF.
+   * @param {string} kind Soort document (orderbevestiging, proforma, factuur, vrachtfactuur, ...).
+   * @returns {Promise<void>}
+   */
+  async function uploadDocument(orderId, file, kind) {
+    const response = await fetch(`../api/purchase-orders/${encodeURIComponent(orderId)}/documents`, {
+      method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/pdf', 'X-Bestandsnaam': encodeURIComponent(file.name), 'X-Documentsoort': kind }, body: file,
+    });
+    // Dezelfde PDF die er al staat is geen fout.
+    if (!response.ok && response.status !== 409) {
+      const result = await response.json().catch(() => ({}));
+      throw new Error(result.message || AquatechCommon.statusMessage(response.status));
+    }
+  }
+
+  /**
+   * Toont de documenten van de geopende order (alleen een bestaande, ontvangen order) met een link om ze te openen.
+   * @param {object|null} order De geopende order, of null voor een nieuwe.
+   * @returns {Promise<void>}
+   */
+  async function renderDocuments(order) {
+    const section = $('#po-documents');
+    section.hidden = !(order && order.freight);
+    if (section.hidden) return;
+    const result = await context.api(`purchase-orders/${encodeURIComponent(order.id)}/documents`);
+    if (!state.order || state.order.id !== order.id) return;
+    const { esc } = context;
+    $('#po-doc-table').innerHTML = result.documents.length ? `<thead><tr><th>Document</th><th>Soort</th><th>Toegevoegd</th></tr></thead><tbody>${result.documents.map((entry) => `<tr>
+      <td class="wrap"><a href="../api/purchase-orders/${esc(order.id)}/documents/${esc(entry.id)}" target="_blank" rel="noopener">${esc(entry.name)}</a></td><td>${esc(entry.kind)}</td>
+      <td>${esc(String(entry.createdAt).slice(0, 10).split('-').reverse().join('-'))} ${esc(entry.createdBy)}</td></tr>`).join('')}</tbody>`
+      : '<tbody><tr><td class="muted">Nog geen document bij deze order. Lees een document in bij een nieuwe ontvangst, of een factuur hieronder.</td></tr></tbody>';
+  }
+
+  /**
+   * Leest een factuur bij de geopende order en toont de afwijkingen met wat is geboekt.
+   * @param {File} file De PDF of foto.
+   * @returns {Promise<void>}
+   */
+  async function readInvoice(file) {
+    if (file.size > 8 * 1024 * 1024) { context.toast('Het bestand is groter dan 8 MB.', true); return; }
+    const button = $('#po-documents [data-act="invoice-read"]');
+    button.disabled = true;
+    try {
+      const result = await context.api(`purchase-orders/${encodeURIComponent(state.order.id)}/read-invoice`, { method: 'POST', body: { file: await fileAsDataUrl(file) } });
+      state.invoiceFile = file.type === 'application/pdf' ? file : null;
+      state.comparison = result;
+      renderComparison();
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  /** Tekent de afwijkingen tussen de ingelezen factuur en de order; de prijzen met een verschil staan vooraf aangevinkt (alleen als de koppeling zeker is). */
+  function renderComparison() {
+    const { esc, nl, eur } = context;
+    const result = state.comparison;
+    $('#po-compare').hidden = !result;
+    if (!result) return;
+    const notes = [`Document ${result.documentType} ${result.documentNumber || ''} ${result.documentDate || ''}.`];
+    if (result.freightAmount != null) notes.push(`Vracht op het document ${eur(result.freightAmount)}, nu in de kostprijs ${eur(result.bookedFreight || 0)}${result.freightAmount !== (result.bookedFreight || 0) ? ' (boek een vrachtfactuur om dit aan te passen)' : ''}.`);
+    if (result.unmatched.length) notes.push(`${result.unmatched.length} regel${result.unmatched.length === 1 ? '' : 's'} op het document ${result.unmatched.length === 1 ? 'is' : 'zijn'} niet gekoppeld: ${result.unmatched.map((row) => row.supplierSku || row.description).join(', ')}.`);
+    if (result.extra.length) notes.push(`Niet op de order: ${result.extra.map((row) => row.code).join(', ')}.`);
+    if (result.missing.length) notes.push(`Niet op het document: ${result.missing.map((row) => row.code).join(', ')}.`);
+    notes.push('Aantallen worden hier niet aangepast; corrigeer een verschil met een mutatie of telling.');
+    $('#po-compare-note').textContent = notes.join(' ');
+    $('#po-compare-table').innerHTML = result.rows.length ? `<thead><tr><th></th><th>Artikel</th><th class="num">Aantal geboekt</th><th class="num">Aantal factuur</th><th class="num">Prijs geboekt</th><th class="num">Prijs factuur</th><th class="num">Verschil</th></tr></thead>
+      <tbody>${result.rows.map((row, index) => `<tr>
+        <td><input type="checkbox" data-compare="${index}" aria-label="Prijs bijwerken"${row.priceDiff && row.sure ? ' checked' : ''}${row.documentPrice == null ? ' disabled' : ''}></td>
+        <td class="wrap"><b>${esc(row.code)}</b> ${esc(row.name)}${row.sure ? '' : `<br><span class="err">Koppeling op ${esc(row.matchedBy || 'omschrijving')}: controleer of dit hetzelfde artikel is.</span>`}</td>
+        <td class="num">${nl(row.bookedQty)}</td><td class="num">${nl(row.documentQty)}${row.qtyDiff ? ` <span class="err">(${row.qtyDiff > 0 ? '+' : ''}${nl(row.qtyDiff)})</span>` : ''}</td>
+        <td class="num">${row.bookedPrice == null ? '–' : eur(row.bookedPrice)}</td><td class="num">${row.documentPrice == null ? '–' : eur(row.documentPrice)}</td>
+        <td class="num">${row.priceDiff == null ? '' : `<span class="${row.priceDiff ? 'err' : 'muted'}">${row.priceDiff > 0 ? '+' : ''}${nl(row.priceDiff, 4)}</span>`}</td></tr>`).join('')}</tbody>`
+      : '<tbody><tr><td class="muted">Geen enkele regel van het document kon aan deze order worden gekoppeld.</td></tr></tbody>';
+  }
+
+  /**
+   * Werkt de aangevinkte prijzen bij (inkoopprijs op de order, de ontvangen lagen en het artikel) en bewaart de factuur bij de order.
+   * @returns {Promise<void>}
+   */
+  async function applyInvoice() {
+    const result = state.comparison;
+    const chosen = [...document.querySelectorAll('#po-compare-table [data-compare]:checked')].map((box) => result.rows[Number(box.dataset.compare)]);
+    if (!chosen.length) { context.toast('Vink de regels aan waarvan de prijs moet worden bijgewerkt.', true); return; }
+    const done = await context.api(`purchase-orders/${encodeURIComponent(state.order.id)}/apply-invoice`, {
+      method: 'POST', body: { documentNumber: result.documentNumber, lines: chosen.map((row) => ({ lineId: row.lineId, unitCost: row.documentPrice })) },
+    });
+    if (state.invoiceFile) await uploadDocument(state.order.id, state.invoiceFile, result.documentType === 'proforma' ? 'proforma' : 'factuur');
+    state.invoiceFile = null;
+    await load();
+    await openForm(done.order);
+    context.toast(`Prijzen bijgewerkt (${done.changed} regel${done.changed === 1 ? '' : 's'}), de factuur staat bij de order`);
+  }
+
+  /**
+   * Leest een vrachtfactuur (PDF of foto) en vult het bedrag, het nummer en de datum van het veld in; boeken doet de gebruiker zelf.
+   * @param {File} file De PDF of foto.
+   * @returns {Promise<void>}
+   */
+  async function readFreightInvoice(file) {
+    if (file.size > 8 * 1024 * 1024) { context.toast('Het bestand is groter dan 8 MB.', true); return; }
+    const form = $('#order-form');
+    const result = await context.api('purchase-orders/read', { method: 'POST', body: { file: await fileAsDataUrl(file), kind: 'freight' } });
+    form.invoiceAmount.value = result.amount == null ? '' : String(result.amount).replace('.', ',');
+    form.invoiceCarrier.value = result.carrier;
+    form.invoiceNumber.value = result.invoiceNumber;
+    form.invoiceDate.value = result.invoiceDate;
+    state.freightFile = file.type === 'application/pdf' ? file : null;
+    context.toast(result.amount == null ? 'Het bedrag is niet gevonden: vul het zelf in.' : 'Ingelezen: controleer de gegevens en boek de vrachtfactuur.');
   }
 
   /**
@@ -128,6 +245,8 @@
     const result = await context.api(`purchase-orders/${encodeURIComponent(state.order.id)}/freight-invoices`, {
       method: 'POST', body: { amount, carrier: form.invoiceCarrier.value, invoiceNumber: form.invoiceNumber.value, invoiceDate: form.invoiceDate.value },
     });
+    if (state.freightFile) await uploadDocument(state.order.id, state.freightFile, 'vrachtfactuur').catch((error) => context.toast(error.message, true));
+    state.freightFile = null;
     state.order = result.order;
     renderFreight(result.order);
     context.toast('Vrachtfactuur geboekt: de kostprijs is bijgewerkt');
@@ -397,6 +516,8 @@
       await openForm(null);
       const form = $('#order-form');
       state.imported = true;
+      state.document = file.type === 'application/pdf' ? { file, kind: result.documentType } : null;
+      if (result.freightAmount != null) form.freightAmount.value = String(result.freightAmount).replace('.', ',');
       form.supplierId.value = result.supplier ? result.supplier.id : '';
       form.supplierReference.value = result.documentNumber || '';
       form.notes.value = [result.documentType !== 'overig' ? `Ingelezen ${result.documentType}${result.documentDate ? ` van ${result.documentDate}` : ''}` : '', result.notes].filter(Boolean).join('. ');
@@ -440,13 +561,18 @@
      * @returns {Promise<object>} De ingeboekte order.
      */
     const send = (allowDuplicate) => context.api('purchase-orders', { method: 'POST', headers: { 'Idempotency-Key': key }, body: { ...body, allowDuplicate } });
-    await run('Order aangemaakt en ingeboekt, de voorraad is bijgewerkt', async () => {
+    const readDocumentFile = state.document;
+    await run('Ontvangst ingeboekt, de voorraad is bijgewerkt', async () => {
+      let order;
       try {
-        return await send(false);
+        order = await send(false);
       } catch (error) {
         if (error.code !== 'duplicate_document' || !window.confirm(`${error.message}\n\nToch inboeken?`)) throw error;
-        return send(true);
+        order = await send(true);
       }
+      // Het ingelezen document hoort bij de ontvangstbon. Lukt het bewaren niet, dan staat de ontvangst er wel (het document is dan opnieuw toe te voegen via Factuur inlezen).
+      if (readDocumentFile) await uploadDocument(order.id, readDocumentFile.file, readDocumentFile.kind).catch((error) => context.toast(`Het document is niet bewaard: ${error.message}`, true));
+      return order;
     });
   }
 
@@ -644,6 +770,40 @@
     };
     $('#po-unmatched-table').onclick = resolveUnmatched;
     /**
+     * Leest de gekozen factuur bij de geopende order.
+     * @param {Event} event de keuze
+     */
+    $('#po-invoice-file').onchange = (event) => {
+      const file = event.target.files[0];
+      event.target.value = '';
+      if (file) readInvoice(file).catch((error) => context.toast(error.message, true));
+    };
+    /**
+     * Leest de gekozen vrachtfactuur.
+     * @param {Event} event de keuze
+     */
+    $('#po-freight-file').onchange = (event) => {
+      const file = event.target.files[0];
+      event.target.value = '';
+      if (file) readFreightInvoice(file).catch((error) => context.toast(error.message, true));
+    };
+    const pane = $('#tab-orders');
+    /**
+     * Staat neerzetten van een bestand toe op het tabblad.
+     * @param {DragEvent} event het slepen
+     */
+    pane.ondragover = (event) => { if (event.dataTransfer && [...event.dataTransfer.types].includes('Files')) event.preventDefault(); };
+    /**
+     * Leest een neergezet bestand in als nieuw document (zoals Inlezen uit document).
+     * @param {DragEvent} event het neerzetten
+     */
+    pane.ondrop = (event) => {
+      const file = event.dataTransfer && event.dataTransfer.files[0];
+      if (!file) return;
+      event.preventDefault();
+      readDocument(file);
+    };
+    /**
      * Opent de order waarop is geklikt (de lijst heeft geen regels, dus de volledige order wordt opgehaald).
      * @param {MouseEvent} event de klik
      */
@@ -679,7 +839,7 @@
       $('#po-add-qty').value = '';
       renderLines();
     };
-    const actions = { receivenow: receiveNow, place, receive, mail: openMail, 'mail-send': sendMail, 'mail-cancel': closeMail, excel: exportOrder, close: closeOrder, cancel: cancelOrder, remove: removeOrder, hide: hideForm, 'freight-book': bookFreight };
+    const actions = { receivenow: receiveNow, place, receive, mail: openMail, 'mail-send': sendMail, 'mail-cancel': closeMail, excel: exportOrder, close: closeOrder, cancel: cancelOrder, remove: removeOrder, hide: hideForm, 'freight-book': bookFreight, 'freight-read': () => $('#po-freight-file').click(), 'invoice-read': () => $('#po-invoice-file').click(), 'invoice-apply': applyInvoice };
     /**
      * Voert de actie van de aangeklikte knop uit.
      * @param {MouseEvent} event de klik

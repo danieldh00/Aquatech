@@ -2261,6 +2261,24 @@ const PG_MIGRATIONS = [
   ALTER TABLE purchase_orders ADD COLUMN freight_amount NUMERIC(14,2);
   ALTER TABLE purchase_orders ADD COLUMN freight_note ${TEXT_TYPE} NOT NULL DEFAULT '';
   `,
+  // 120: document bij een ontvangstbon of inkooporder (TAK-0021): de ingelezen orderbevestiging, proforma of factuur als PDF, versleuteld bewaard
+  // (data = vault.sealBytes met AAD <omgeving>:order-pdf:<id>). Dezelfde inhoud twee keer bij één order wordt één keer bewaard. Alleen toevoegen.
+  `
+  CREATE TABLE purchase_order_documents (
+    id           UUID PRIMARY KEY,
+    tenant_id    UUID NOT NULL ${references('tenants(id)')},
+    order_id     UUID NOT NULL ${references('purchase_orders(id)')},
+    name         ${TEXT_TYPE} NOT NULL,
+    kind         ${TEXT_TYPE} NOT NULL DEFAULT 'overig',
+    pages        BIGINT NOT NULL DEFAULT 0,
+    size         BIGINT NOT NULL DEFAULT 0,
+    content_hash ${TEXT_TYPE} NOT NULL,
+    data         ${TEXT_TYPE} NOT NULL,
+    created_by   ${TEXT_TYPE} NOT NULL DEFAULT '',
+    created_at   TIMESTAMPTZ NOT NULL
+  );
+  CREATE INDEX purchase_order_documents_order ON purchase_order_documents (tenant_id, order_id);
+  `,
 ];
 
 module.exports = { PG_BASE, PG_BASE_VERSION, PG_MIGRATIONS, UUID_COLUMNS, RENAMED_COLUMNS, RENAMED_COLUMNS_VERSION, legacyUuid };

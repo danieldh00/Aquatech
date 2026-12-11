@@ -214,6 +214,22 @@ function createStockCosts(db) {
   }
 
   /**
+   * Past de inkoopprijs van een ontvangen laag aan op de prijs van de factuur. Wat al uit de laag is verkocht houdt zijn kostprijs; alleen het
+   * deel dat nog op voorraad is (en de waarde van de laag) volgt de nieuwe prijs. Binnen de transactie van de aanroeper.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} layerId Id van de laag.
+   * @param {number} unitCost De nieuwe inkoopprijs per eenheid (excl. btw en excl. vracht).
+   * @returns {{ itemId?: string, newest?: boolean, error?: string }} Het artikel, of de laag de nieuwste ontvangst van het artikel is; of een fout als de laag niet bestaat.
+   */
+  function reviseLayerCost(tenantId, layerId, unitCost) {
+    const layer = prepare("SELECT id, item_id, received_at FROM stock_layers WHERE tenant_id = ? AND id = ? AND source = 'ontvangst'").get(tenantId, layerId);
+    if (!layer) return { error: 'not_found' };
+    prepare('UPDATE stock_layers SET unit_cost = ? WHERE tenant_id = ? AND id = ?').run(round4(unitCost), tenantId, layer.id);
+    const later = prepare("SELECT 1 AS found FROM stock_layers WHERE tenant_id = ? AND item_id = ? AND source = 'ontvangst' AND received_at > ? LIMIT 1").get(tenantId, layer.item_id, layer.received_at);
+    return { itemId: layer.item_id, newest: !later };
+  }
+
+  /**
    * De gemiddelde kostprijs waartegen eerder is afgeboekt, om een retour tegen
    * dezelfde prijs terug te nemen.
    * @param {string} tenantId Id van de omgeving.
@@ -431,7 +447,7 @@ function createStockCosts(db) {
     prepare('DELETE FROM stock_cost_prices WHERE tenant_id = ? AND item_id = ?').run(tenantId, itemId);
   }
 
-  return { record, addPrice, noteFormPrice, priceOn, historyOf, setLayerCost, setLayerFreight, syncTransportCost, stockValue, removeItem };
+  return { record, addPrice, noteFormPrice, priceOn, historyOf, setLayerCost, setLayerFreight, reviseLayerCost, syncTransportCost, stockValue, removeItem };
 }
 
 module.exports = { createStockCosts, parsePrice, LAYER_SOURCES, FREIGHT_SOURCES };

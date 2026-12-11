@@ -23,14 +23,23 @@ function contentMatches(mediaType, base64) {
 }
 
 /**
- * Hangt `POST /api/purchase-orders/read` aan de app.
+ * Hangt `POST /api/purchase-orders/read` en `POST /api/purchase-orders/:id/read-invoice` aan de app.
  * @param {object} app De Express-app.
- * @param {object} ctx De opslag en hulpfuncties: stock, suppliers, requireRight, requireJson, audit, settingsFor, aiTenantOf, currentOrderReader, dailyFor, limiter, aiUsage, tenantIdOf.
+ * @param {object} ctx De opslag en hulpfuncties: stock, suppliers, purchaseOrders, requireRight, requireJson, audit, settingsFor, aiTenantOf, currentOrderReader, dailyFor, limiter, aiUsage, tenantIdOf.
  * @returns {void}
  */
 function registerOrderReadRoute(app, ctx) {
-  const { stock, suppliers, requireRight, audit, settingsFor, aiTenantOf, currentOrderReader, dailyFor, limiter, aiUsage } = ctx;
-  app.post('/api/purchase-orders/read', requireRight('voorraad'), limiter, async (req, res, next) => {
+  const { stock, suppliers, purchaseOrders, requireRight, audit, settingsFor, aiTenantOf, currentOrderReader, dailyFor, limiter, aiUsage } = ctx;
+
+  /**
+   * Leest het meegestuurde bestand met de AI van de omgeving (controle van bestand, instellingen en dagmaximum) en roept `handle` met de uitkomst aan.
+   * @param {object} req Het verzoek (body.file = data-URL).
+   * @param {object} res Het antwoord.
+   * @param {Function} next Voor onverwachte fouten.
+   * @param {{ kind: string, handle: Function }} options kind = 'document' of 'freight'; handle(tenantId, result) geeft het JSON-antwoord.
+   * @returns {Promise<void>}
+   */
+  async function readUpload(req, res, next, { kind, handle }) {
     const tenantId = req.tenantId || req.user.tenant_id;
     const match = FILE_PATTERN.exec(String((req.body && req.body.file) || ''));
     if (!match) return res.status(400).json({ error: 'invalid_file', message: 'Kies een PDF of een foto (JPEG, PNG of WebP).' });
@@ -65,20 +74,9 @@ function registerOrderReadRoute(app, ctx) {
       }
     };
     try {
-      const result = await reader.read({ mediaType: match[1], data: match[2] });
-      logUsage({ model: result.model, usage: result.usage, detail: { lines: result.lines.length, type: result.documentType } });
-      const supplierList = suppliers.list(tenantId);
-      const supplier = req.body.supplierId ? supplierList.find((entry) => entry.id === String(req.body.supplierId)) || null : matchSupplier(result.supplierName, supplierList);
-      const items = stock.list(tenantId).filter((item) => !item.isGroup && !item.archived);
-      const skuToItem = new Map();
-      if (supplier) for (const link of suppliers.skusOf(tenantId, supplier.id)) skuToItem.set(normalize(link.supplierSku), link.itemId);
-      const matches = matchLines(result.lines, items, skuToItem);
-      audit(req, 'inkooporder_ingelezen', { lines: result.lines.length });
-      return res.json({
-        supplier: supplier ? { id: supplier.id, name: supplier.name } : null, supplierName: result.supplierName,
-        documentNumber: result.documentNumber, documentDate: result.documentDate, documentType: result.documentType, notes: result.notes,
-        lines: result.lines.map((line, index) => ({ ...line, match: matches[index] })),
-      });
+      const result = await reader.read({ mediaType: match[1], data: match[2], kind });
+      logUsage({ model: result.model, usage: result.usage, detail: kind === 'freight' ? { type: 'vrachtfactuur' } : { lines: result.lines.length, type: result.documentType } });
+      return res.json(handle(tenantId, result));
     } catch (error) {
       if (error instanceof AnalyzeError) {
         if (error.code !== 'not_configured') logUsage({ model: error.model, usage: error.usage, status: error.code });
@@ -87,6 +85,53 @@ function registerOrderReadRoute(app, ctx) {
       logUsage({ status: 'error' });
       return next(error);
     }
+  }
+
+  /**
+   * Koppelt de gelezen regels aan artikelen (leveranciersnummer, code, EAN en oud nummer zijn zeker, de rest een voorstel).
+   * @param {string} tenantId Id van de omgeving.
+   * @param {object} result Het gelezen document.
+   * @param {?string} supplierId Gekozen leverancier, anders volgt hij uit de naam op het document.
+   * @returns {{ supplier: object|null, lines: object[] }} De leverancier en de regels met hun koppeling.
+   */
+  function matchDocument(tenantId, result, supplierId) {
+    const supplierList = suppliers.list(tenantId);
+    const supplier = supplierId ? supplierList.find((entry) => entry.id === String(supplierId)) || null : matchSupplier(result.supplierName, supplierList);
+    const items = stock.list(tenantId).filter((item) => !item.isGroup && !item.archived);
+    const skuToItem = new Map();
+    if (supplier) for (const link of suppliers.skusOf(tenantId, supplier.id)) skuToItem.set(normalize(link.supplierSku), link.itemId);
+    const matches = matchLines(result.lines, items, skuToItem, stock.aliasMap(tenantId));
+    return { supplier, lines: result.lines.map((line, index) => ({ ...line, match: matches[index] })) };
+  }
+
+  app.post('/api/purchase-orders/read', requireRight('voorraad'), limiter, (req, res, next) => {
+    if (req.body && req.body.kind === 'freight') {
+      return readUpload(req, res, next, { kind: 'freight', handle: (tenantId, result) => {
+        audit(req, 'vrachtfactuur_ingelezen', {});
+        return { carrier: result.carrier, invoiceNumber: result.invoiceNumber, invoiceDate: result.invoiceDate, amount: result.amount, notes: result.notes };
+      } });
+    }
+    return readUpload(req, res, next, { kind: 'document', handle: (tenantId, result) => {
+      const { supplier, lines } = matchDocument(tenantId, result, req.body.supplierId);
+      audit(req, 'inkooporder_ingelezen', { lines: result.lines.length });
+      return {
+        supplier: supplier ? { id: supplier.id, name: supplier.name } : null, supplierName: result.supplierName,
+        documentNumber: result.documentNumber, documentDate: result.documentDate, documentType: result.documentType, freightAmount: result.freightAmount, notes: result.notes,
+        lines,
+      };
+    } });
+  });
+
+  // Factuur (of ander document) bij een bestaande ontvangstbon: alleen vergelijken met wat is geboekt, er wordt niets gewijzigd.
+  app.post('/api/purchase-orders/:id/read-invoice', requireRight('voorraad'), limiter, (req, res, next) => {
+    const tenantId = req.tenantId || req.user.tenant_id;
+    const order = purchaseOrders.get(tenantId, req.params.id);
+    if (!order) return res.status(404).json({ error: 'not_found', message: 'Inkooporder niet gevonden.' });
+    return readUpload(req, res, next, { kind: 'document', handle: (tenant, result) => {
+      const { lines } = matchDocument(tenant, result, order.supplierId);
+      audit(req, 'inkooporder_factuur_ingelezen', { order: order.number, lines: result.lines.length });
+      return { ...purchaseOrders.compareInvoice(order, { ...result, lines }) };
+    } });
   });
 }
 

@@ -374,7 +374,24 @@
               <label class="field">Factuurnummer<input name="invoiceNumber" maxlength="60"></label>
               <label class="field">Factuurdatum<input name="invoiceDate" type="date"></label>
             </div>
-            <div class="row actions"><button class="btn" type="button" data-act="freight-book">Vrachtfactuur boeken</button></div>
+            <div class="row actions">
+              <button class="btn" type="button" data-act="freight-read" data-feature="inkoop-inlezen" title="Leest het bedrag, het nummer en de datum uit een PDF van de vervoerder; jij controleert en boekt zelf">Vrachtfactuur inlezen</button>
+              <input id="po-freight-file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden>
+              <button class="btn" type="button" data-act="freight-book">Vrachtfactuur boeken</button>
+            </div>
+          </section>
+          <section id="po-documents" class="subcard" hidden aria-label="Documenten bij deze order">
+            <h4>Documenten</h4>
+            <div class="tablewrap"><table class="grid" id="po-doc-table"></table></div>
+            <div class="row actions">
+              <button class="btn" type="button" data-act="invoice-read" data-feature="inkoop-inlezen" title="Leest een latere factuur en toont de afwijkingen met wat is geboekt; er verandert niets zonder jouw bevestiging">Factuur inlezen</button>
+              <input id="po-invoice-file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden>
+            </div>
+            <div id="po-compare" hidden>
+              <p class="muted small" id="po-compare-note"></p>
+              <div class="tablewrap"><table class="grid" id="po-compare-table"></table></div>
+              <div class="row actions"><button class="btn primary" type="button" data-act="invoice-apply">Gekozen prijzen bijwerken</button></div>
+            </div>
           </section>
           <div class="tablewrap"><table class="grid" id="po-lines"></table></div>
           <div id="po-unmatched" hidden>

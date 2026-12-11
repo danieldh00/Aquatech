@@ -2288,12 +2288,23 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
     if (name && !unitRows(tenantId, { nested: true }).some((row) => row.name.toLowerCase() === name.toLowerCase())) addUnit(tenantId, name, { nested: true });
   }
 
+  /**
+   * De oude nummers en fabrikantcodes per artikel (zoeknamen uit item_aliases).
+   * @param {string} tenantId Id van de omgeving.
+   * @returns {Map<string, string[]>} Per artikel-id de nummers.
+   */
+  function aliasMap(tenantId) {
+    const map = new Map();
+    for (const row of prepare('SELECT item_id, alias FROM item_aliases WHERE tenant_id = ?').all(tenantId)) map.set(row.item_id, [...(map.get(row.item_id) || []), row.alias]);
+    return map;
+  }
+
   return {
-    units, addUnit, removeUnit, setSubItems, articleChoices, mergeSuggestions, mergeIntoGroup, unmergePreview, unmergeSubItems,
+    aliasMap, units, addUnit, removeUnit, setSubItems, articleChoices, mergeSuggestions, mergeIntoGroup, unmergePreview, unmergeSubItems,
     list, get, create, update, remove, move, importCatalog, importShop, mirrorShop, addMissingShop, movements, reservations: reservationsOf,
     syncWorkOrder, resyncOpen, complete, onWorkOrderChange, forWorkOrder, issue, syncUsage, book, saleInfo, findCode,
     reorderProposal, reorderProposalAsync, listAsync, articleChoicesAsync, movementsAsync, movementsCountAsync, reserveOrder, releaseOrder, issueOrder, issueOrderPart, shortageFor, onDirty: setDirtyHook, setPricer, setPriceLogger, setSalePrices, repriceItem, applyAutoPrices, receiptCost,
-    addCostPrice, setLayerCost, stockValue: costs.stockValue, setLayerFreight: costs.setLayerFreight,
+    addCostPrice, setLayerCost, stockValue: costs.stockValue, setLayerFreight: costs.setLayerFreight, reviseLayerCost: costs.reviseLayerCost,
   };
 }
 
