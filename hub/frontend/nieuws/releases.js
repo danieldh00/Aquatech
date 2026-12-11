@@ -13,6 +13,26 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.57.5',
+      date: '2026-12-11',
+      title: 'Bestelling bij de leverancier vanuit een klantorder',
+      items: [
+        { text: 'Bij een artikel staat nu het vinkje "Laten leveren door leverancier" (blok Leveranciers). Een klantorder met zo\'n artikel zet automatisch een concept-bestelling klaar bij de voorkeursleverancier, één per leverancier. Er wordt niets verstuurd zonder jouw goedkeuring.', for: ['voorraad'] },
+        { text: 'In de geopende bestelling staat het blok "Bestelling bij leverancier": het concept aanpassen (aantallen, regels weghalen, opmerking), het afleveradres kiezen (adres van de klant, ons magazijn of een ander adres zoals een doorstuurpartij) en "Goedkeuren en versturen". De leverancier krijgt een e-mail met PDF, wij een kopie. Met de knop "Bestelling naar leverancier" maak je het concept aan als het er nog niet is. Het tabblad Backorders toont alle bestellingen bij leveranciers met status Concept, Verstuurd of Track & trace ontvangen.', for: ['beheer'] },
+        { text: 'De volgcode van de leverancier sla je op bij de leveranciersbestelling. Gaat de levering naar de klant, dan krijgt de klant daarna automatisch een e-mail met de track & trace. Het veld bij de eigen verzending heet nu algemeen "Volgcode".', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.57.4',
+      date: '2026-12-11',
+      title: 'Per orderregel een deel of alles in backorder zetten',
+      items: [
+        { text: 'In een geopende bestelling kies je per regel hoeveel er nu meegaat. Wat minder is dan besteld gaat in backorder, met een reden: onvoldoende voorraad of voorraad klopte niet. Bij "voorraad klopte niet" vul je het werkelijke aantal in en wordt de voorraad gecorrigeerd en gelogd.', for: ['beheer'] },
+        { text: 'Een nalevering krijgt een eigen pakbon "Nalevering bij bestelling ..." met alleen de regels van die zending, en een backorder-historie per bestelling.', for: ['beheer'] },
+        { text: 'Openstaande backorders komen bovenop het bestelvoorstel, met het ordernummer erbij.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.57.3',
       date: '2026-12-11',
       title: 'Per orderregel een deel of alles in backorder zetten',

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.57.5
+
+- Migratie 121: `stock_items.supplier_delivers`; `purchase_orders.web_order_id`, `delivery_kind`, `delivery_to`, `tracking_code`, `tracking_at`, `tracking_mailed_at` (unieke index per klantorder en leverancier, herkomst `klantorder`).
+- `artikelen/supplier-fulfilment.js` (concept per leverancier uit een klantorder, aangeroepen via de nieuwe haak `webOrders.onPlaced`, ook na een offerte-bestelling), `artikelen/delivery-address.js` (afleveradres klant, magazijn of anders).
+- Routes `GET /api/purchase-orders/customer-orders`, `POST …/customer-orders/generate`, `POST /api/purchase-orders/:id/approve-send` (bestellen en mailen in één stap, kopie via bcc) en `POST …/:id/tracking` (mail naar de klant via `sendSupplierTracking`); `PUT /api/purchase-orders/:id` neemt `delivery` aan; `PUT /api/stock/items/:id/supplier-delivers`.
+- De PDF toont het afleveradres en ons klantnummer bij de leverancier; zonder leveranciersnummer staat de interne artikelcode in de kolom. Bestellingen die niet naar ons magazijn gaan tellen niet mee als voorraad onderweg.
+
+## 1.57.4
+
+- Webshopbestellingen: `ship` accepteert `reasons` (`voorraad_klopte_niet` met `actualStock` = voorraadcorrectie vóór de zending in dezelfde transactie, of `onvoldoende_voorraad`); `data.backorderLog` en `backorderLog` in de bestelling; orderdetail met kolom Te leveren nu en redenkeuze.
+- Pakbon per zending via `POST /api/admin/web-orders/:id/packing-slip` met `shipmentId`; tweede en volgende zending heet Nalevering en toont alleen de regels van de zending.
+- Bestelvoorstel: `webOrders.backorderDemand` (alleen lezen) en `reorderProposal({ backorders })`; kolom Backorder in tabel en Excel, per regel bij de automatische voorstellen. Geen migratie.
+
 ## 1.57.3
 
 - Webshopbestellingen: `ship` accepteert `reasons` (`voorraad_klopte_niet` met `actualStock` = voorraadcorrectie vóór de zending in dezelfde transactie, of `onvoldoende_voorraad`); `data.backorderLog` en `backorderLog` in de bestelling; orderdetail met kolom Te leveren nu en redenkeuze.
