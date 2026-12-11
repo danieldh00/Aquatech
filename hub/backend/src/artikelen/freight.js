@@ -422,7 +422,23 @@ function createFreightStore(db, { stock, settingsOf }) {
     return { view: ruleView(tenantId, kind, id) };
   }
 
-  return { settingsFor, ruleLevels, plan, preview, book, invoices, invoice, candidates, ruleView, setRule };
+  /**
+   * Zet een vrachtbedrag dat op een bon staat (zonder factuur) op de ontvangen lagen: verdeeld volgens de regels, bron `handmatig`.
+   * Draait in de transactie van de aanroeper.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string[]} layerIds De lagen van de ontvangst.
+   * @param {number} amount Het vrachtbedrag excl. btw.
+   * @returns {{ basis?: string, warnings?: string[], error?: string, status?: number }} De verdeling, of een fout.
+   */
+  function applyManual(tenantId, layerIds, amount) {
+    if (!layerIds.length) return { error: 'Er is niets ontvangen om vracht over te verdelen.', status: 409 };
+    const planned = plan(tenantId, layerIds, amount);
+    if (planned.error || !planned.lines) return planned;
+    for (const line of planned.lines) stock.setLayerFreight(tenantId, line.layerId, { amount: line.amount, source: 'handmatig' });
+    return { basis: planned.basis, warnings: planned.warnings };
+  }
+
+  return { settingsFor, ruleLevels, plan, preview, book, applyManual, invoices, invoice, candidates, ruleView, setRule };
 }
 
 /**

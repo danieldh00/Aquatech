@@ -2302,7 +2302,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
     }
   };
   const stockCounts = createStockCounts(database, { stock: stockStore });
-  const purchaseOrderStore = createPurchaseOrderStore(database, { stock: stockStore, suppliers: supplierStore });
+  const purchaseOrderStore = createPurchaseOrderStore(database, { stock: stockStore, suppliers: supplierStore, freight: () => freightStore });
   // Prijs en voorraad in twee richtingen met de webshop (shop-sync.js); na een
   // wijziging gaan de gewijzigde artikelen enkele seconden later mee.
   const shopSync = createShopSync({ db: database, shop: shopStore, stock: stockStore, settingsFor: (id) => settingsFor(id), fetchImpl: shopFetch });

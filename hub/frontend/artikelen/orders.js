@@ -27,10 +27,27 @@
    * @returns {Promise<void>}
    */
   async function load() {
-    const status = $('#po-status').value;
-    const result = await context.api(`purchase-orders${status ? `?status=${encodeURIComponent(status)}` : ''}`);
+    const query = new URLSearchParams();
+    if ($('#po-status').value) query.set('status', $('#po-status').value);
+    if ($('#po-supplier').value) query.set('supplierId', $('#po-supplier').value);
+    if ($('#po-bons').checked) query.set('origin', 'ontvangst');
+    if ($('#po-from').value) query.set('from', $('#po-from').value);
+    if ($('#po-to').value) query.set('to', $('#po-to').value);
+    const result = await context.api(`purchase-orders${query.size ? `?${query}` : ''}`);
+    await fillSupplierFilter();
     state.orders = result.items;
     renderList();
+  }
+
+  /**
+   * Vult de keuzelijst met leveranciers boven de lijst (één keer).
+   * @returns {Promise<void>}
+   */
+  async function fillSupplierFilter() {
+    const select = $('#po-supplier');
+    if (select.options.length > 1) return;
+    const result = await context.api('suppliers');
+    for (const supplier of result.items) select.add(new Option(supplier.name, supplier.id));
   }
 
   /** Tekent de tabel met orders. */
@@ -38,7 +55,7 @@
     const { esc, nl, eur } = context;
     $('#po-table').innerHTML = state.orders.length ? `<thead><tr><th>Nummer</th><th>Leverancier</th><th>Status</th><th>Verwacht</th><th class="num">Regels</th><th class="num">Nog open</th><th class="num">Totaal</th><th></th></tr></thead>
       <tbody>${state.orders.map((order) => `<tr class="${order.status === 'geannuleerd' ? 'arch' : ''}">
-        <td>${esc(order.number)}</td><td class="wrap">${esc(order.supplierName)}</td><td><span class="pill">${esc(STATUS_LABELS[order.status] || order.status)}</span>${isProposal(order) ? ' <span class="pill voorstel" title="Automatisch bestelvoorstel: bewerken en bewaren maakt er een gewone order van">Voorstel</span>' : ''}</td>
+        <td>${esc(order.number)}</td><td class="wrap">${esc(order.supplierName)}</td><td><span class="pill">${esc(STATUS_LABELS[order.status] || order.status)}</span>${isProposal(order) ? ' <span class="pill voorstel" title="Automatisch bestelvoorstel: bewerken en bewaren maakt er een gewone order van">Voorstel</span>' : ''}${order.origin === 'ontvangst' ? ' <span class="pill" title="Ontvangst zonder inkooporder">Bon</span>' : ''}</td>
         <td>${esc(order.expectedDate)}</td><td class="num">${order.lineCount}</td><td class="num">${nl(order.openQty)}</td><td class="num">${order.total == null ? '' : eur(order.total)}</td>
         <td class="num"><button class="btn small" type="button" data-open="${esc(order.id)}">Openen</button></td></tr>`).join('')}</tbody>`
       : '<tbody><tr><td class="muted">Geen inkooporders.</td></tr></tbody>';
@@ -77,9 +94,44 @@
     form.expectedDate.value = order ? order.expectedDate : '';
     form.notes.value = order ? order.notes : '';
     $('.err', form).textContent = '';
+    renderFreight(order);
     renderLines();
     form.hidden = false;
     form.scrollIntoView({ block: 'nearest' });
+  }
+
+  /**
+   * Toont de vracht van een ontvangen order (met het veld om een vrachtfactuur te boeken), of het veld voor de vracht van een nieuwe ontvangst.
+   * @param {object|null} order De geopende order, of null voor een nieuwe.
+   */
+  function renderFreight(order) {
+    const form = $('#order-form');
+    $('#po-freight-new').hidden = Boolean(order);
+    form.freightAmount.value = '';
+    form.freightNote.value = '';
+    const freight = order && order.freight;
+    $('#po-freight').hidden = !freight;
+    if (!freight) return;
+    const { eur } = context;
+    const source = freight.invoices.length ? `vrachtfactuur ${freight.invoices.join(', ')}` : freight.source === 'handmatig' ? 'bedrag van de bon' : freight.source === 'geschat' ? 'schatting' : 'nog geen vracht';
+    $('#po-freight-summary').textContent = `Nu in de kostprijs: ${eur(freight.amount)} (${source}).${freight.declared != null ? ` Op de bon stond ${eur(freight.declared)}${freight.note ? `, ${freight.note}` : ''}.` : ''} Een vrachtfactuur vervangt dit bedrag; meerdere facturen tellen op.${freight.layers ? '' : ` Er is nog niets ontvangen.`}`;
+    for (const name of ['invoiceAmount', 'invoiceCarrier', 'invoiceNumber', 'invoiceDate']) form[name].value = '';
+  }
+
+  /**
+   * Boekt een vrachtfactuur op de geopende, ontvangen order.
+   * @returns {Promise<void>}
+   */
+  async function bookFreight() {
+    const form = $('#order-form');
+    const amount = Number(String(form.invoiceAmount.value).replace(',', '.'));
+    const result = await context.api(`purchase-orders/${encodeURIComponent(state.order.id)}/freight-invoices`, {
+      method: 'POST', body: { amount, carrier: form.invoiceCarrier.value, invoiceNumber: form.invoiceNumber.value, invoiceDate: form.invoiceDate.value },
+    });
+    state.order = result.order;
+    renderFreight(result.order);
+    context.toast('Vrachtfactuur geboekt: de kostprijs is bijgewerkt');
+    await load();
   }
 
   /**
@@ -372,7 +424,8 @@
    * @returns {Promise<void>}
    */
   async function receiveNow() {
-    const body = { ...bodyOf(), receiveNow: true };
+    const form = $('#order-form');
+    const body = { ...bodyOf(), receiveNow: true, freight: { amount: String(form.freightAmount.value).replace(',', '.'), note: form.freightNote.value } };
     if (!body.lines.length) { $('#order-form .err').textContent = 'Er staan geen regels op de order.'; return; }
     // Een prijs die niet op het document stond raden we niet: de ontvangst zou er een kostprijs aan overhouden.
     if (body.lines.some((line) => line.unitCost === '' || line.unitCost == null)) {
@@ -573,6 +626,10 @@
     $('#b-po-excel').onclick = () => { exportList().catch((error) => context.toast(error.message, true)); };
     /** Laadt de lijst opnieuw met het gekozen filter. */
     $('#po-status').onchange = () => { load().catch((error) => context.toast(error.message, true)); };
+    for (const filter of ['#po-supplier', '#po-bons', '#po-from', '#po-to']) {
+      /** Laadt de lijst opnieuw met het gekozen filter. */
+      $(filter).onchange = () => { load().catch((error) => context.toast(error.message, true)); };
+    }
     form.onsubmit = submitForm;
     /** Opent de bestandskeuze voor het inlezen. */
     $('#b-po-read').onclick = () => { $('#po-read-file').click(); };
@@ -622,7 +679,7 @@
       $('#po-add-qty').value = '';
       renderLines();
     };
-    const actions = { receivenow: receiveNow, place, receive, mail: openMail, 'mail-send': sendMail, 'mail-cancel': closeMail, excel: exportOrder, close: closeOrder, cancel: cancelOrder, remove: removeOrder, hide: hideForm };
+    const actions = { receivenow: receiveNow, place, receive, mail: openMail, 'mail-send': sendMail, 'mail-cancel': closeMail, excel: exportOrder, close: closeOrder, cancel: cancelOrder, remove: removeOrder, hide: hideForm, 'freight-book': bookFreight };
     /**
      * Voert de actie van de aangeklikte knop uit.
      * @param {MouseEvent} event de klik

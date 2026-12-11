@@ -343,6 +343,10 @@
               <option value="geannuleerd">Geannuleerd</option>
             </select>
           </label>
+          <label>Leverancier<select id="po-supplier"><option value="">Alle</option></select></label>
+          <label>Van<input type="date" id="po-from"></label>
+          <label>Tot en met<input type="date" id="po-to"></label>
+          <label class="chk" title="Een ontvangstbon is een ontvangst zonder inkooporder (Bewaren en inboeken)"><input type="checkbox" id="po-bons"> Alleen ontvangstbonnen</label>
           <span class="spacer"></span>
           <button class="btn" id="b-po-excel" type="button" title="Excel met de getoonde orders en een overzicht per leverancier">Excel</button>
           <button class="btn" id="b-po-read" type="button" data-feature="inkoop-inlezen" title="Leest een PDF of foto van een offerte, orderbevestiging, pakbon of factuur van een leverancier met AI">Inlezen uit document</button>
@@ -357,6 +361,21 @@
             <label class="field">Referentie leverancier<input name="supplierReference" maxlength="60" placeholder="Bijv. ordernummer"></label>
             <label class="field full">Notitie<textarea name="notes" rows="2" maxlength="2000"></textarea></label>
           </div>
+          <div class="form-grid" id="po-freight-new">
+            <label class="field">Vracht van deze zending (€ excl. btw)<input name="freightAmount" type="text" inputmode="decimal" placeholder="optioneel"><span class="hint">Alleen bij Bewaren en inboeken. Wordt over de ontvangen artikelen verdeeld; een vrachtfactuur vervangt het later.</span></label>
+            <label class="field span-2">Opmerking bij de vracht<input name="freightNote" maxlength="200"></label>
+          </div>
+          <section id="po-freight" class="subcard" hidden aria-label="Vracht van deze ontvangst">
+            <h4>Vracht in de kostprijs</h4>
+            <p class="muted small" id="po-freight-summary"></p>
+            <div class="form-grid">
+              <label class="field">Vrachtfactuur excl. btw (€)<input name="invoiceAmount" type="text" inputmode="decimal"></label>
+              <label class="field">Vervoerder<input name="invoiceCarrier" maxlength="80"></label>
+              <label class="field">Factuurnummer<input name="invoiceNumber" maxlength="60"></label>
+              <label class="field">Factuurdatum<input name="invoiceDate" type="date"></label>
+            </div>
+            <div class="row actions"><button class="btn" type="button" data-act="freight-book">Vrachtfactuur boeken</button></div>
+          </section>
           <div class="tablewrap"><table class="grid" id="po-lines"></table></div>
           <div id="po-unmatched" hidden>
             <p class="muted" id="po-unmatched-note"></p>

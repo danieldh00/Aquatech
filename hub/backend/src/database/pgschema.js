@@ -2255,6 +2255,12 @@ const PG_MIGRATIONS = [
   ALTER TABLE item_categories ADD COLUMN freight_per_qty NUMERIC(14,4);
   ALTER TABLE item_categories ADD COLUMN freight_unit ${TEXT_TYPE} NOT NULL DEFAULT '';
   `,
+  // 119: ontvangstbon met vracht (TAK-0020). Een ontvangst zonder inkooporder is een purchase_orders-rij met origin 'ontvangst'; de vracht die op de bon staat
+  // (nog geen factuur) bewaart de bon als freight_amount met een opmerking. De verdeling zelf staat per voorraadlaag (migratie 118). Alleen toevoegen.
+  `
+  ALTER TABLE purchase_orders ADD COLUMN freight_amount NUMERIC(14,2);
+  ALTER TABLE purchase_orders ADD COLUMN freight_note ${TEXT_TYPE} NOT NULL DEFAULT '';
+  `,
 ];
 
 module.exports = { PG_BASE, PG_BASE_VERSION, PG_MIGRATIONS, UUID_COLUMNS, RENAMED_COLUMNS, RENAMED_COLUMNS_VERSION, legacyUuid };

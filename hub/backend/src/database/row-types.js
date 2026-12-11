@@ -582,6 +582,8 @@
  *   mail_sent_to: string,
  *   mail_sent_by: string,
  *   mail_error: string,
+ *   freight_amount: number|null,
+ *   freight_note: string,
  * }} PurchaseOrdersRow
  */
 

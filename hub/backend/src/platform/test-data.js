@@ -916,7 +916,7 @@ function seedFeatures(stores, testSet, seeded, { shareBase = null } = {}) {
         itemCategories.create(tenantId, { name: 'Sproeiers', parentId: main.id });
         itemCategories.create(tenantId, { name: 'Druppelslangen', parentId: main.id });
       }
-      // Drie inkooporders: een concept, een bestelde en een deels ontvangen (de voorraad gaat daarbij omhoog).
+      // Vier inkooporders: een concept, een bestelde, een deels ontvangen (de voorraad gaat daarbij omhoog) en een ontvangstbon met vracht.
       if (purchaseOrders && items.length >= 4) {
         /**
          * Twee orderregels van 20 stuks voor de artikelen vanaf een plek in de lijst.
@@ -930,6 +930,8 @@ function seedFeatures(stores, testSet, seeded, { shareBase = null } = {}) {
         const partial = purchaseOrders.create(tenantId, admin, { supplierId: wholesaler.id, lines: orderLines(2) }).order;
         purchaseOrders.place(tenantId, partial.id);
         purchaseOrders.receive(tenantId, partial.id, admin, [{ lineId: partial.lines[0].id, qty: 12, seen: 0 }]);
+        // Ontvangstbon: een ontvangst zonder inkooporder, met het vrachtbedrag van de pakbon verdeeld over de ontvangen artikelen.
+        purchaseOrders.createReceived(tenantId, admin, { supplierId: importer.id, supplierReference: 'PB-TEST-1', notes: 'Pakbon zonder inkooporder', lines: items.slice(0, 2).map((item) => ({ itemId: item.id, qty: 10, unitCost: 5 })), freight: { amount: 60, note: 'Vracht op de pakbon' } });
         // Automatisch bestelvoorstel: siergrind zit onder het minimum en heeft een voorkeursleverancier (bestellen per 2 zakken),
         // dus de taak zet het in een voorstel-concept bij de groothandel (nog niet besteld: dat doet de beheerder).
         const gravel = stock.create(tenantId, admin, { code: 'EIGEN-GRIND', name: 'Siergrind (big bag)', unit: 'zak', location: 'Buitenterrein', minQty: 4, reorderQty: 9, costPrice: 55, onHand: 1 }, { resync: false });
