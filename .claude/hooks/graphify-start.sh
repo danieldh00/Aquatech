@@ -2,9 +2,11 @@
 # SessionStart: bouwt de code-graph (Graphify) zodat threads `graphify def|callers|query` kunnen gebruiken.
 # Alleen code (tree-sitter, geen model, geen sleutel). Vaste versie; nooit een fout die de sessie blokkeert.
 GRAPHIFY_VERSION="0.9.129"
+# Nooit in CI (review-jobs hebben geheimen; geen externe installatie naast PR-inhoud).
+[ -n "$GITHUB_ACTIONS" ] && exit 0
 cd "${CLAUDE_PROJECT_DIR:-.}" || exit 0
 if ! command -v graphify >/dev/null 2>&1; then
-  command -v uv >/dev/null 2>&1 || pip install -q uv >/dev/null 2>&1 || exit 0
+  command -v uv >/dev/null 2>&1 || pip install -q "uv==0.11.32" >/dev/null 2>&1 || exit 0
   uv tool install -q "graphifyy==${GRAPHIFY_VERSION}" >/dev/null 2>&1 || exit 0
   export PATH="$(uv tool dir --bin 2>/dev/null):$PATH"
 fi
