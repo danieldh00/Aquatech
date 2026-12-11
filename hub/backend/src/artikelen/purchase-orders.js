@@ -30,6 +30,8 @@ const MAX_LIST = 500;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const ORIGIN_MANUAL = 'handmatig';
 const ORIGIN_PROPOSAL = 'voorstel';
+const ORIGIN_RECEIPT = 'ontvangst';
+const MAX_FREIGHT = 1000000;
 const PROPOSAL_NOTE = 'Automatisch voorstel';
 const MAX_APPROVE = 100;
 const WITHOUT_SUPPLIER_TTL_MS = 30 * 1000;
@@ -163,6 +165,20 @@ function totalOf(lines) {
   return total;
 }
 
+/**
+ * Controleert de vracht die op een ontvangstbon staat.
+ * @param {*} input { amount, note } of niets.
+ * @returns {{ amount: number, note: string, error?: string, field?: string }} Het bedrag excl. btw (0 = geen vracht) en de opmerking, of een fout.
+ */
+function sanitizeFreight(input) {
+  const source = input && typeof input === 'object' ? input : {};
+  const raw = source.amount;
+  if (raw === undefined || raw === null || raw === '') return { amount: 0, note: '' };
+  const amount = Number(raw);
+  if (!Number.isFinite(amount) || amount < 0 || amount > MAX_FREIGHT) return { amount: 0, note: '', error: 'De vracht is niet geldig (bedrag excl. btw, 0 of meer).', field: 'freight' };
+  return { amount: round2(amount), note: cleanText(source.note, 200) };
+}
+
 /** Een fout uit het direct inboeken van een order, gegooid om de transactie terug te draaien. */
 class ReceiveFailed extends Error {
   /**
@@ -178,18 +194,18 @@ class ReceiveFailed extends Error {
 /**
  * Maakt de opslag voor inkooporders.
  * @param {object} db De database.
- * @param {{ stock: object, suppliers: object }} parts De voorraadopslag (book, reorderProposal) en de leveranciersopslag (preferredByItem).
+ * @param {{ stock: object, suppliers: object, freight?: () => (object|null) }} parts De voorraadopslag (book, reorderProposal), de leveranciersopslag (preferredByItem) en een functie die de vrachtopslag geeft (die wordt later gemaakt).
  * @returns {object} list, get, create, createReceived, update, place, receive, close, markMail, cancel, remove, incomingByItem, fromProposal,
  *   autoPropose, proposals, approve, dismiss, restore.
  */
-function createPurchaseOrderStore(db, { stock, suppliers }) {
+function createPurchaseOrderStore(db, { stock, suppliers, freight = () => null }) {
   /**
    * Maakt een query klaar.
    * @param {string} sql De query.
    * @returns {object} De voorbereide query.
    */
   const prepare = (sql) => db.prepare(sql);
-  const ORDER_COLS = 'o.id, o.number, o.supplier_id, o.status, o.expected_date, o.notes, o.supplier_reference, o.origin, o.created_by, o.created_at, o.updated_at, o.ordered_at, o.closed_at, o.mail_sent_at, o.mail_sent_to, o.mail_sent_by, o.mail_error, s.name AS supplier_name';
+  const ORDER_COLS = 'o.id, o.number, o.supplier_id, o.status, o.expected_date, o.notes, o.supplier_reference, o.origin, o.created_by, o.created_at, o.updated_at, o.ordered_at, o.closed_at, o.mail_sent_at, o.mail_sent_to, o.mail_sent_by, o.mail_error, o.freight_amount, o.freight_note, s.name AS supplier_name';
   const LINE_COLS = 'id, item_id, code, name, unit, supplier_sku, qty, unit_cost, received_qty';
 
   /**
@@ -275,6 +291,39 @@ function createPurchaseOrderStore(db, { stock, suppliers }) {
   }
 
   /**
+   * De ontvangen voorraadlagen van een order (de ontvangst boekt met bron `inkoop:<nummer>`).
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} number Ordernummer.
+   * @returns {string[]} De id's van de lagen.
+   */
+  function layerIdsOf(tenantId, number) {
+    return prepare(`SELECT l.id FROM stock_layers l JOIN stock_movements m ON m.tenant_id = l.tenant_id AND m.id = l.movement_id
+      WHERE l.tenant_id = ? AND l.source = 'ontvangst' AND m.source = ?`).all(tenantId, `inkoop:${number}`).map((layer) => String(layer.id));
+  }
+
+  /**
+   * Samenvatting van de vracht van een ontvangen order: het bedrag dat nu in de kostprijs zit, de bron en de vrachtfacturen.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {object} row De orderrij.
+   * @returns {{ amount: number, source: string, invoices: string[], declared: number|null, note: string, layers: number }} De vracht.
+   */
+  function freightSummary(tenantId, row) {
+    const summary = prepare(`SELECT COUNT(*) AS layers, COALESCE(SUM(l.freight_amount), 0) AS amount,
+        COALESCE(string_agg(DISTINCT NULLIF(l.freight_source, ''), ',' ORDER BY NULLIF(l.freight_source, '')), '') AS sources
+      FROM stock_layers l JOIN stock_movements m ON m.tenant_id = l.tenant_id AND m.id = l.movement_id
+      WHERE l.tenant_id = ? AND l.source = 'ontvangst' AND m.source = ?`).get(tenantId, `inkoop:${row.number}`);
+    const invoices = prepare(`SELECT DISTINCT f.invoice_number FROM freight_invoice_layers fl
+      JOIN freight_invoices f ON f.tenant_id = fl.tenant_id AND f.id = fl.invoice_id
+      JOIN stock_layers l ON l.tenant_id = fl.tenant_id AND l.id = fl.layer_id
+      JOIN stock_movements m ON m.tenant_id = l.tenant_id AND m.id = l.movement_id
+      WHERE fl.tenant_id = ? AND m.source = ? ORDER BY f.invoice_number`).all(tenantId, `inkoop:${row.number}`).map((invoice) => invoice.invoice_number);
+    return {
+      amount: round2(Number(summary.amount)), source: String(summary.sources || '').split(',').filter(Boolean).join(', '), invoices,
+      declared: row.freight_amount == null ? null : Number(row.freight_amount), note: row.freight_note || '', layers: Number(summary.layers),
+    };
+  }
+
+  /**
    * De volledige order met regels en totaal.
    * @param {object} row De orderrij.
    * @param {string} tenantId Id van de omgeving.
@@ -291,7 +340,8 @@ function createPurchaseOrderStore(db, { stock, suppliers }) {
       const extraPerUnit = line.unitCost == null || preferredCost == null ? null : Math.round((line.unitCost - preferredCost) * 10000) / 10000;
       line.backup = { preferredSupplierName: lineRow.pref_supplier_name, extraPerUnit, extraAmount: extraPerUnit == null ? null : round2(extraPerUnit * line.qty) };
     });
-    return { ...orderOf(row), lines, total: totalOf(lines), openQty: round3(lines.reduce((sum, line) => sum + line.openQty, 0)) };
+    const received = row.status === 'ontvangen' || row.status === 'deels_ontvangen';
+    return { ...orderOf(row), lines, total: totalOf(lines), openQty: round3(lines.reduce((sum, line) => sum + line.openQty, 0)), freight: received ? freightSummary(tenantId, row) : null };
   };
 
   /**
@@ -360,15 +410,18 @@ function createPurchaseOrderStore(db, { stock, suppliers }) {
   /**
    * De orders van een omgeving, nieuwste eerst, met aantal regels, totaal en wat nog openstaat.
    * @param {string} tenantId Id van de omgeving.
-   * @param {{ status?: string, supplierId?: string }} [filter] Alleen deze status of leverancier ('open' = concept, besteld en deels ontvangen).
+   * @param {{ status?: string, supplierId?: string, origin?: string, from?: string, to?: string }} [filter] Alleen deze status, leverancier of herkomst ('open' = concept, besteld en deels ontvangen; herkomst 'ontvangst' = ontvangstbonnen) en aangemaakt tussen twee datums (JJJJ-MM-DD, Amsterdamse dag).
    * @returns {object[]} De orders zonder regels.
    */
-  function list(tenantId, { status = '', supplierId = '' } = {}) {
+  function list(tenantId, { status = '', supplierId = '', origin = '', from = '', to = '' } = {}) {
     const where = [];
     const params = [tenantId];
     if (status === 'open') { where.push(`o.status IN (${placeholders(OPEN_STATUSES.length)})`); params.push(...OPEN_STATUSES); }
     else if (STATUSES.includes(status)) { where.push('o.status = ?'); params.push(status); }
     if (supplierId) { where.push('o.supplier_id = ?'); params.push(String(supplierId)); }
+    if (origin === ORIGIN_RECEIPT) { where.push('o.origin = ?'); params.push(ORIGIN_RECEIPT); }
+    if (DATE_PATTERN.test(from)) { where.push("(o.created_at AT TIME ZONE 'Europe/Amsterdam')::date >= ?::date"); params.push(from); }
+    if (DATE_PATTERN.test(to)) { where.push("(o.created_at AT TIME ZONE 'Europe/Amsterdam')::date <= ?::date"); params.push(to); }
     const rows = prepare(`SELECT ${ORDER_COLS} FROM purchase_orders o JOIN suppliers s ON s.tenant_id = o.tenant_id AND s.id = o.supplier_id
       WHERE o.tenant_id = ?${where.map((condition) => ` AND ${condition}`).join('')} ORDER BY o.created_at DESC, o.number DESC LIMIT ${MAX_LIST}`).all(...params);
     if (!rows.length) return [];
@@ -415,7 +468,7 @@ function createPurchaseOrderStore(db, { stock, suppliers }) {
    * @param {string} tenantId Id van de omgeving.
    * @param {object} user Wie hem maakt.
    * @param {object} value De schone invoer (sanitizeOrder).
-   * @param {{ origin?: string, prepared?: object }} [options] origin = 'handmatig' (standaard) of 'voorstel'; prepared = al gecontroleerde regels (prepareLines).
+   * @param {{ origin?: string, prepared?: object }} [options] origin = 'handmatig' (standaard), 'voorstel' of 'ontvangst' (ontvangstbon); prepared = al gecontroleerde regels (prepareLines).
    * @returns {{ order?: object, error?: string, field?: string, status?: number }} De order, of een fout.
    */
   function insertOrder(tenantId, user, value, { origin = ORIGIN_MANUAL, prepared: ready = null } = {}) {
@@ -425,7 +478,7 @@ function createPurchaseOrderStore(db, { stock, suppliers }) {
     const now = currentTimestamp();
     prepare(`INSERT INTO purchase_orders (id, tenant_id, number, supplier_id, status, expected_date, notes, supplier_reference, origin, created_by, created_at, updated_at)
       VALUES (?, ?, ?, ?, 'concept', ?, ?, ?, ?, ?, ?, ?)`)
-      .run(id, tenantId, nextNumber(tenantId), prepared.supplier.id, value.expectedDate, value.notes, value.supplierReference, origin === ORIGIN_PROPOSAL ? ORIGIN_PROPOSAL : ORIGIN_MANUAL,
+      .run(id, tenantId, nextNumber(tenantId), prepared.supplier.id, value.expectedDate, value.notes, value.supplierReference, origin === ORIGIN_PROPOSAL || origin === ORIGIN_RECEIPT ? origin : ORIGIN_MANUAL,
         cleanText(user && (user.display_name || user.displayName || user.name), 120), now, now);
     writeLines(tenantId, id, prepared.rows);
     if (value.rememberSkus) rememberSkus(tenantId, prepared.supplier.id, prepared.rows);
@@ -585,22 +638,52 @@ function createPurchaseOrderStore(db, { stock, suppliers }) {
         .get(tenantId, checked.value.supplierId, checked.value.supplierReference);
       if (same) return { error: `Dit documentnummer (${checked.value.supplierReference}) van deze leverancier staat al op order ${same.number}.`, code: 'duplicate_document', status: 409 };
     }
+    const freightInput = sanitizeFreight(raw && raw.freight);
+    if (freightInput.error) return freightInput;
     // Een teruggegeven fout rolt de transactie niet terug: daarom wordt hij binnen gegooid (alles terug) en buiten weer teruggegeven.
     try {
       return transaction(db, () => {
-        const made = insertOrder(tenantId, user, checked.value);
+        const made = insertOrder(tenantId, user, checked.value, { origin: ORIGIN_RECEIPT });
         if (made.error) throw new ReceiveFailed(made);
         if (!made.order.lines.length) throw new ReceiveFailed({ error: 'Een order zonder regels is niet in te boeken.', field: 'lines', status: 409 });
         const now = currentTimestamp();
         prepare("UPDATE purchase_orders SET status = 'besteld', ordered_at = ?, updated_at = ? WHERE tenant_id = ? AND id = ?").run(now, now, tenantId, made.order.id);
         const received = receiveRows(tenantId, findRow(tenantId, made.order.id), user, made.order.lines.map((line) => ({ lineId: line.id, qty: line.qty })));
         if (received.error) throw new ReceiveFailed(received);
-        return received;
+        if (freightInput.amount > 0) {
+          // De vracht die op de bon staat (nog geen factuur): verdeeld over de ontvangen lagen, later vervangen door een vrachtfactuur.
+          const store = freight();
+          const applied = store ? store.applyManual(tenantId, layerIdsOf(tenantId, received.number), freightInput.amount) : { error: 'Vracht is niet beschikbaar.', status: 409 };
+          if (applied.error) throw new ReceiveFailed({ error: applied.error, field: 'freight', status: applied.status || 400 });
+          prepare('UPDATE purchase_orders SET freight_amount = ?, freight_note = ? WHERE tenant_id = ? AND id = ?').run(freightInput.amount, freightInput.note, tenantId, made.order.id);
+        }
+        return { ...received, order: fullOrder(findRow(tenantId, made.order.id), tenantId) };
       });
     } catch (error) {
       if (error instanceof ReceiveFailed) return error.outcome;
       throw error;
     }
+  }
+
+  /**
+   * Boekt een vrachtfactuur op de ontvangen regels van deze order: vervangt de vracht van de bon (of de schatting) door het factuurbedrag en werkt
+   * de kostprijs van wat nog op voorraad is bij. Meerdere facturen tellen op.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} id Id van de order.
+   * @param {*} input { amount, carrier, invoiceNumber, invoiceDate, note }.
+   * @param {object} user Wie boekt.
+   * @returns {{ invoice?: object, order?: object, error?: string, code?: string, field?: string, status?: number }} De factuur en de order, of een fout.
+   */
+  function bookFreightInvoice(tenantId, id, input, user) {
+    const row = findRow(tenantId, id);
+    if (!row) return { error: 'not_found', status: 404 };
+    const store = freight();
+    if (!store) return { error: 'Vracht is niet beschikbaar.', status: 409 };
+    const layerIds = layerIdsOf(tenantId, row.number);
+    if (!layerIds.length) return { error: 'Deze order heeft nog niets ontvangen, dus er is geen vracht om te verdelen.', status: 409 };
+    const booked = store.book(tenantId, { ...(input && typeof input === 'object' ? input : {}), layerIds }, user);
+    if (booked.error || !booked.invoice) return booked;
+    return { invoice: booked.invoice, order: fullOrder(findRow(tenantId, id), tenantId) };
   }
 
   /**
@@ -965,7 +1048,7 @@ function createPurchaseOrderStore(db, { stock, suppliers }) {
     return { restored: Number(out.changes) || 0 };
   }
 
-  return { list, get, create, createReceived, update, place, receive, close, markMail, cancel, remove, incomingByItem, fromProposal, autoPropose, proposals, approve, dismiss, restore };
+  return { list, get, create, createReceived, bookFreightInvoice, update, place, receive, close, markMail, cancel, remove, incomingByItem, fromProposal, autoPropose, proposals, approve, dismiss, restore };
 }
 
 /**
@@ -998,7 +1081,7 @@ function registerPurchaseOrderRoutes(app, ctx) {
 
   app.get('/api/purchase-orders', requireStock, (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ items: purchaseOrders.list(tenantOf(req), { status: String(req.query.status || ''), supplierId: String(req.query.supplierId || '') }) });
+    res.json({ items: purchaseOrders.list(tenantOf(req), { status: String(req.query.status || ''), supplierId: String(req.query.supplierId || ''), origin: String(req.query.origin || ''), from: String(req.query.from || ''), to: String(req.query.to || '') }) });
   });
 
   app.get('/api/purchase-orders/incoming', requireStock, (req, res) => {
@@ -1108,6 +1191,14 @@ function registerPurchaseOrderRoutes(app, ctx) {
     const order = purchaseOrders.get(tenantOf(req), req.params.id);
     if (!order) return res.status(404).json({ error: 'not_found', message: 'Inkooporder niet gevonden.' });
     res.json(order);
+  });
+
+  app.post('/api/purchase-orders/:id/freight-invoices', requireJson, requireStock, (req, res) => {
+    const out = purchaseOrders.bookFreightInvoice(tenantOf(req), req.params.id, req.body, req.user);
+    respond(res, out, () => {
+      audit(req, 'vrachtfactuur_geboekt', { nummer: out.invoice.invoiceNumber, bedrag: out.invoice.amount, order: out.order.number, verdeling: out.invoice.basis });
+      res.status(201).json({ invoice: out.invoice, order: out.order });
+    });
   });
 
   app.post('/api/purchase-orders', requireJson, requireStock, (req, res) => {
