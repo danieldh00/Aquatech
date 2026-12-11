@@ -97,6 +97,7 @@ const { createQuoteFollowUpRunner } = require('./verkoop/quote-follow-up');
 const { createStockStore, registerStockRoutes } = require('./artikelen/stock');
 const { createItemImageStore, registerItemImageRoutes } = require('./artikelen/item-images');
 const { createItemDocumentStore, registerItemDocumentRoutes } = require('./artikelen/item-documents');
+const { createOrderDocumentStore, registerOrderDocumentRoutes } = require('./artikelen/order-documents');
 const { registerLabelRoutes } = require('./artikelen/labels');
 const { sanitizeCategoryDiscounts, registerCategoryDiscountRoutes, flatten: flattenCategories } = require('./webshop/category-discounts');
 const { registerDeliveryPreviewRoutes } = require('./webshop/delivery-preview');
@@ -875,6 +876,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   app.use('/api/customers/import', express.json({ limit: '256kb' }));
   // Leveranciersdocument inlezen (order-read-route.js): PDF of foto als base64, vóór de 256 kB hieronder.
   app.use('/api/purchase-orders/read', gatedJson('12mb'));
+  app.use('/api/purchase-orders/:id/read-invoice', gatedJson('12mb'));
   app.use('/api/purchase-orders', express.json({ limit: '256kb' }));
   app.use('/api/invoices', gatedJson('1mb'));
   app.use('/api/debtors', express.json({ limit: '16kb' }));
@@ -2282,6 +2284,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   });
   const itemImageStore = createItemImageStore(database, { vault, fetchImpl: imageFetch });
   const itemDocumentStore = createItemDocumentStore(database, { vault });
+  const orderDocumentStore = createOrderDocumentStore(database, { vault });
   const supplierStore = createSupplierStore(database);
   const codeGroupStore = createCodeGroupStore(database);
   const itemCategoryStore = createItemCategoryStore(database);
@@ -2845,7 +2848,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   const itemTextDrafts = createItemTextDraftStore(database);
   registerItemTextBulkRoutes(app, { drafts: itemTextDrafts, related: relatedStore, stock: stockStore, requireRight, requireJson, audit, settingsFor, aiTenantOf, currentItemTextWriter, currentSpecResearcher, aiUsage });
   registerItemTextRoutes(app, { drafts: itemTextDrafts, stock: stockStore, requireRight, requireJson, audit, settingsFor, aiTenantOf, currentItemTextWriter, dailyFor, limiter: itemTextLimiter, aiUsage });
-  registerOrderReadRoute(app, { stock: stockStore, suppliers: supplierStore, requireRight, audit, settingsFor, aiTenantOf, currentOrderReader, dailyFor, limiter: analyzeLimiter, aiUsage });
+  registerOrderReadRoute(app, { stock: stockStore, suppliers: supplierStore, purchaseOrders: purchaseOrderStore, requireRight, audit, settingsFor, aiTenantOf, currentOrderReader, dailyFor, limiter: analyzeLimiter, aiUsage });
   // Verpakkingseenheden per artikel (zie packagings.js).
   registerPackagingRoutes(app, { packagings: packagingStore, requireRight, requireJson, audit });
   registerPurchaseOrderRoutes(app, {
@@ -2861,6 +2864,9 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   // PDF's bij artikelen (productinformatie van de leverancier, zie item-documents.js).
   registerItemDocumentRoutes(app, { documents: itemDocumentStore, requireRight, requireJson, audit,
     uploadLimiter: createRateLimiter({ windowMs: 60 * 60 * 1000, max: 60, keyFn: (req) => req.tenantId || tenant.id }) });
+  // Documenten bij een ontvangstbon of inkooporder (de ingelezen orderbevestiging, proforma of factuur, zie order-documents.js).
+  registerOrderDocumentRoutes(app, { documents: orderDocumentStore, requireRight, audit,
+    uploadLimiter: createRateLimiter({ windowMs: 60 * 60 * 1000, max: 120, keyFn: (req) => req.tenantId || tenant.id }) });
   registerItemPdfSpecsRoutes(app, { documents: itemDocumentStore, drafts: itemTextDrafts, related: relatedStore, stock: stockStore, requireRight, audit, settingsFor, aiTenantOf, currentSpecResearcher, aiUsage });
 
   // ---------- Facturen en export naar de boekhouding (zie invoices.js) ----------
@@ -3267,7 +3273,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
 
   registerPlatformRoutes(app, {
     store, tenant, settings, settingsFor, settingsCache, dailyCounts, requirePlatformAdmin, requireJson, wrap, audit,
-    inScope, inScopeOnly, multitenancyOn, itemImageStore, itemDocumentStore, shopContentStore, database, quoteStore, quoteOrders,
+    inScope, inScopeOnly, multitenancyOn, itemImageStore, itemDocumentStore, orderDocumentStore, shopContentStore, database, quoteStore, quoteOrders,
     workOrderStore, shopStore, photoStore, workLogStore, outsourcingStore, newsStore, aiUsage, recognitions,
     stockStore, stockCounts, freightStore, supplierStore, codeGroupStore, itemCategoryStore, packagingStore, purchaseOrderStore, serviceRequestStore, invoiceStore, sprinklerStore,
     seasonReminderStore, paymentReminderStore, relatedStore, impersonation, withMustChange, auditUserChange, deleteUser,

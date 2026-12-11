@@ -687,6 +687,81 @@ function createPurchaseOrderStore(db, { stock, suppliers, freight = () => null }
   }
 
   /**
+   * Vergelijkt een ingelezen factuur (of ander document) met wat bij een ontvangen order is geboekt. Schrijft niets.
+   * @param {object} order De order met regels (get).
+   * @param {{ documentNumber: string, documentDate: string, documentType: string, freightAmount: number|null, notes: string, lines: object[] }} document Het gelezen document met de koppeling per regel.
+   * @returns {object} rows (per orderregel de afwijking in aantal en prijs), extra (document-regels met een artikel dat niet op de order staat), unmatched, missing (orderregels zonder document-regel) en de vracht.
+   */
+  function compareInvoice(order, document) {
+    const lineByItem = new Map(order.lines.map((line) => [line.itemId, line]));
+    const rows = [];
+    const extra = [];
+    const unmatched = [];
+    const seen = new Set();
+    for (const line of document.lines) {
+      const itemId = line.match && line.match.itemId;
+      const booked = itemId ? lineByItem.get(itemId) : null;
+      if (!itemId) { unmatched.push({ supplierSku: line.supplierSku, ean: line.ean, description: line.description, qty: line.qty, unitPrice: line.unitPrice, suggestions: line.match ? line.match.suggestions : [] }); continue; }
+      if (!booked || seen.has(booked.id)) { extra.push({ itemId, code: line.match.itemCode, name: line.match.itemName, qty: line.qty, unitPrice: line.unitPrice }); continue; }
+      seen.add(booked.id);
+      rows.push({
+        lineId: booked.id, itemId, code: booked.code, name: booked.name, unit: booked.unit, matchedBy: line.match.matchedBy, sure: Boolean(line.match.sure),
+        bookedQty: booked.receivedQty || booked.qty, bookedPrice: booked.unitCost, documentQty: line.qty, documentPrice: line.unitPrice,
+        qtyDiff: round3(line.qty - (booked.receivedQty || booked.qty)), priceDiff: booked.unitCost == null || line.unitPrice == null ? null : Math.round((line.unitPrice - booked.unitCost) * 10000) / 10000,
+      });
+    }
+    return {
+      documentNumber: document.documentNumber, documentDate: document.documentDate, documentType: document.documentType, notes: document.notes,
+      freightAmount: document.freightAmount, bookedFreight: order.freight ? order.freight.amount : null,
+      rows, extra, unmatched, missing: order.lines.filter((line) => !seen.has(line.id)).map((line) => ({ lineId: line.id, code: line.code, name: line.name })),
+    };
+  }
+
+  /**
+   * Zet bevestigde prijzen van een factuur door op een ontvangen order: de prijs op de orderregel, de inkoopprijs van de ontvangen lagen
+   * (wat al verkocht is houdt zijn kostprijs) en, als dit de nieuwste ontvangst van het artikel is, de inkoopprijs van het artikel. Aantallen
+   * veranderen hier niet (een verschil in aantal corrigeer je met een telling of mutatie). Alles of niets.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} id Id van de order.
+   * @param {{ lines?: Array<{ lineId: string, unitCost: number }>, documentNumber?: string }} input De bevestigde regels en het factuurnummer.
+   * @param {object} user Wie bevestigt.
+   * @returns {{ order?: object, changed?: number, error?: string, field?: string, status?: number }} De order en het aantal gewijzigde regels, of een fout.
+   */
+  function applyInvoicePrices(tenantId, id, input, user) {
+    const entries = input && Array.isArray(input.lines) ? input.lines : null;
+    if (!entries || !entries.length) return { error: 'Kies de regels waarvan de prijs moet worden bijgewerkt.', field: 'lines' };
+    if (entries.length > MAX_LINES) return { error: 'Te veel regels.', field: 'lines' };
+    return transaction(db, () => {
+      const row = findRow(tenantId, id);
+      if (!row) return { error: 'not_found', status: 404 };
+      if (row.status !== 'ontvangen' && row.status !== 'deels_ontvangen') return { error: 'Alleen een ontvangen order is bij te werken met een factuur.', status: 409 };
+      const lineById = new Map(linesOf(tenantId, row.id).map((line) => [line.id, line]));
+      const checked = [];
+      for (const entry of entries) {
+        const line = lineById.get(cleanText(entry && entry.lineId, 60));
+        if (!line) return { error: 'Een regel hoort niet bij deze order.', field: 'lineId', status: 404 };
+        const unitCost = Number(entry.unitCost);
+        if (entry.unitCost === '' || entry.unitCost === null || !Number.isFinite(unitCost) || unitCost < 0 || unitCost > MAX_COST_PRICE) return { error: 'De inkoopprijs is niet geldig.', field: 'unitCost' };
+        checked.push({ line, unitCost });
+      }
+      const backupItems = backupItemIds(tenantId, row.supplier_id, checked.map(({ line }) => line.itemId));
+      const layers = prepare(`SELECT l.id, l.item_id FROM stock_layers l JOIN stock_movements m ON m.tenant_id = l.tenant_id AND m.id = l.movement_id
+        WHERE l.tenant_id = ? AND l.source = 'ontvangst' AND m.source = ?`).all(tenantId, `inkoop:${row.number}`);
+      const number = cleanText(input.documentNumber, 60);
+      for (const { line, unitCost } of checked) {
+        prepare('UPDATE purchase_order_lines SET unit_cost = ? WHERE tenant_id = ? AND id = ?').run(unitCost, tenantId, line.id);
+        let newest = false;
+        for (const layer of layers.filter((entry) => entry.item_id === line.itemId)) newest = stock.reviseLayerCost(tenantId, layer.id, unitCost).newest || newest;
+        if (newest && !backupItems.has(line.itemId)) stock.receiptCost(tenantId, line.itemId, unitCost, { user, note: `Factuur ${number || row.number}` });
+      }
+      const now = currentTimestamp();
+      if (number && !row.supplier_reference) prepare('UPDATE purchase_orders SET supplier_reference = ?, updated_at = ? WHERE tenant_id = ? AND id = ?').run(number, now, tenantId, row.id);
+      else prepare('UPDATE purchase_orders SET updated_at = ? WHERE tenant_id = ? AND id = ?').run(now, tenantId, row.id);
+      return { order: fullOrder(findRow(tenantId, row.id), tenantId), changed: checked.length };
+    });
+  }
+
+  /**
    * Sluit een deels ontvangen order af: wat nog niet is geleverd vervalt.
    * @param {string} tenantId Id van de omgeving.
    * @param {string} id Id van de order.
@@ -747,6 +822,7 @@ function createPurchaseOrderStore(db, { stock, suppliers, freight = () => null }
       const row = findRow(tenantId, id);
       if (!row) return { error: 'not_found', status: 404 };
       if (row.status !== 'concept') return { error: 'Alleen een concept is weg te gooien; annuleer een bestelde order.', status: 409 };
+      prepare('DELETE FROM purchase_order_documents WHERE tenant_id = ? AND order_id = ?').run(tenantId, row.id);
       prepare('DELETE FROM purchase_order_lines WHERE tenant_id = ? AND order_id = ?').run(tenantId, row.id);
       prepare('DELETE FROM purchase_orders WHERE tenant_id = ? AND id = ?').run(tenantId, row.id);
       return { number: row.number };
@@ -1048,7 +1124,7 @@ function createPurchaseOrderStore(db, { stock, suppliers, freight = () => null }
     return { restored: Number(out.changes) || 0 };
   }
 
-  return { list, get, create, createReceived, bookFreightInvoice, update, place, receive, close, markMail, cancel, remove, incomingByItem, fromProposal, autoPropose, proposals, approve, dismiss, restore };
+  return { list, get, create, createReceived, bookFreightInvoice, compareInvoice, applyInvoicePrices, update, place, receive, close, markMail, cancel, remove, incomingByItem, fromProposal, autoPropose, proposals, approve, dismiss, restore };
 }
 
 /**
@@ -1198,6 +1274,14 @@ function registerPurchaseOrderRoutes(app, ctx) {
     respond(res, out, () => {
       audit(req, 'vrachtfactuur_geboekt', { nummer: out.invoice.invoiceNumber, bedrag: out.invoice.amount, order: out.order.number, verdeling: out.invoice.basis });
       res.status(201).json({ invoice: out.invoice, order: out.order });
+    });
+  });
+
+  app.post('/api/purchase-orders/:id/apply-invoice', requireJson, requireStock, (req, res) => {
+    const out = purchaseOrders.applyInvoicePrices(tenantOf(req), req.params.id, req.body, req.user);
+    respond(res, out, () => {
+      audit(req, 'inkooporder_factuurprijzen', { number: out.order.number, regels: out.changed });
+      res.json({ order: out.order, changed: out.changed });
     });
   });
 

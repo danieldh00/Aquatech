@@ -606,7 +606,7 @@ function sitePhotoPng(kind = 'oplevering', seed = 1, imageWidth = 480, imageHeig
  * @returns {object} Aantallen per soort aangemaakte gegevens.
  */
 function seedFeatures(stores, testSet, seeded, { shareBase = null } = {}) {
-  const { db, quotes, quoteOrders, workorders, shop, settings, photos, worklog, outsourcing, news, aiUsage, recognitions, stock, stockCounts, freight, suppliers, codeGroups, itemCategories, packagings, purchaseOrders, itemImages, itemDocuments, requests, invoices, sprinklers, seasonReminders, paymentReminders, related } = stores;
+  const { db, quotes, quoteOrders, workorders, shop, settings, photos, worklog, outsourcing, news, aiUsage, recognitions, stock, stockCounts, freight, suppliers, codeGroups, itemCategories, packagings, purchaseOrders, itemImages, itemDocuments, orderDocuments, requests, invoices, sprinklers, seasonReminders, paymentReminders, related } = stores;
   /**
    * Bereidt een SQL-opdracht voor.
    * @param {string} sql De SQL.
@@ -931,7 +931,14 @@ function seedFeatures(stores, testSet, seeded, { shareBase = null } = {}) {
         purchaseOrders.place(tenantId, partial.id);
         purchaseOrders.receive(tenantId, partial.id, admin, [{ lineId: partial.lines[0].id, qty: 12, seen: 0 }]);
         // Ontvangstbon: een ontvangst zonder inkooporder, met het vrachtbedrag van de pakbon verdeeld over de ontvangen artikelen.
-        purchaseOrders.createReceived(tenantId, admin, { supplierId: importer.id, supplierReference: 'PB-TEST-1', notes: 'Pakbon zonder inkooporder', lines: items.slice(0, 2).map((item) => ({ itemId: item.id, qty: 10, unitCost: 5 })), freight: { amount: 60, note: 'Vracht op de pakbon' } });
+        const receipt = purchaseOrders.createReceived(tenantId, admin, { supplierId: importer.id, supplierReference: 'PB-TEST-1', notes: 'Pakbon zonder inkooporder', lines: items.slice(0, 2).map((item) => ({ itemId: item.id, qty: 10, unitCost: 5 })), freight: { amount: 60, note: 'Vracht op de pakbon' } });
+        // Het ingelezen document hoort bij de bon.
+        if (orderDocuments && receipt.order) {
+          const confirmation = createPdf({ title: 'Orderbevestiging PB-TEST-1' });
+          confirmation.addPage();
+          confirmation.text('Orderbevestiging PB-TEST-1', 50, 60);
+          orderDocuments.seed(tenantId, receipt.order.id, confirmation.toBuffer(), { name: 'Orderbevestiging PB-TEST-1.pdf', kind: 'orderbevestiging', pages: 1 });
+        }
         // Automatisch bestelvoorstel: siergrind zit onder het minimum en heeft een voorkeursleverancier (bestellen per 2 zakken),
         // dus de taak zet het in een voorstel-concept bij de groothandel (nog niet besteld: dat doet de beheerder).
         const gravel = stock.create(tenantId, admin, { code: 'EIGEN-GRIND', name: 'Siergrind (big bag)', unit: 'zak', location: 'Buitenterrein', minQty: 4, reorderQty: 9, costPrice: 55, onHand: 1 }, { resync: false });

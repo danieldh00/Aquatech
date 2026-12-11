@@ -544,6 +544,23 @@
  */
 
 /**
+ * Een rij uit de tabel purchase_order_documents.
+ * @typedef {{
+ *   id: string,
+ *   tenant_id: string,
+ *   order_id: string,
+ *   name: string,
+ *   kind: string,
+ *   pages: number,
+ *   size: number,
+ *   content_hash: string,
+ *   data: string,
+ *   created_by: string,
+ *   created_at: string,
+ * }} PurchaseOrderDocumentsRow
+ */
+
+/**
  * Een rij uit de tabel purchase_order_lines.
  * @typedef {{
  *   id: string,
