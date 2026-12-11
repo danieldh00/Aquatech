@@ -131,7 +131,7 @@
     const etaText = !eta ? '' : (eta.min == null ? 'op aanvraag' : (eta.max === 0 ? 'direct' : `ca. ${eta.text}`));
     const deliveryLine = shipping ? `<p class="muted small" id="wo-delivery">Levermethode: ${esc(shipping.label)}${shipping.method !== 'ophalen' && etaText ? ` · levertijd bij bestellen: ${esc(etaText)} <span title="Een momentopname bij het plaatsen van de bestelling; indicatief, niet beloofd aan de klant.">(indicatie)</span>` : ''}</p>` : '';
     const canTrack = shipping && shipping.method === 'dpd' && ['verzonden', 'afgerond'].includes(order.status);
-    const trackingForm = shipping && shipping.method === 'dpd' ? `<p>${shipping.tracking ? `Volgcode: <a href="${esc(shipping.tracking.url)}" target="_blank" rel="noopener">${esc(shipping.tracking.code)}</a> ` : 'Nog geen volgcode. '}${order.status === 'nieuw' ? '<input id="wo-tracking" placeholder="Volgcode DPD (optioneel)" maxlength="40"> <span class="muted small">wordt bij Verzonden vastgelegd</span>' : canTrack ? `<input id="wo-tracking" placeholder="Volgcode DPD" maxlength="40" value="${esc(shipping.tracking ? shipping.tracking.code : '')}"> <button class="btn" id="wo-tracking-save">Volgcode opslaan</button>` : ''}</p>` : '';
+    const trackingForm = shipping && shipping.method === 'dpd' ? `<p>${shipping.tracking ? `Volgcode: <a href="${esc(shipping.tracking.url)}" target="_blank" rel="noopener">${esc(shipping.tracking.code)}</a> ` : 'Nog geen volgcode. '}${order.status === 'nieuw' ? '<input id="wo-tracking" placeholder="Volgcode (optioneel)" maxlength="40"> <span class="muted small">wordt bij Verzonden vastgelegd</span>' : canTrack ? `<input id="wo-tracking" placeholder="Volgcode" maxlength="40" value="${esc(shipping.tracking ? shipping.tracking.code : '')}"> <button class="btn" id="wo-tracking-save">Volgcode opslaan</button>` : ''}</p>` : '';
     const shipMail = order.shipMail ? (order.shipMail.sent ? `Verzendmail verstuurd${order.shipMail.tracking ? ` met volgcode ${esc(order.shipMail.tracking)}` : ''} (${when(order.shipMail.at)})` : `Verzendmail niet verstuurd: ${esc(order.shipMail.error)}`) : '';
     const mail = order.mail ? (order.mail.sent ? `Bevestiging verstuurd (${when(order.mail.at)})` : `Bevestiging niet verstuurd: ${esc(order.mail.error)}`) : 'Bevestiging nog niet verstuurd';
     const billing = order.deliverySame === false ? order.billingAddress : null;
@@ -151,10 +151,12 @@
         <tr><th colspan="${3 + extraCols}">${order.vat && order.vat.shifted ? 'Totaal (btw verlegd)' : 'Totaal incl. btw'}</th><td class="num"><b>${euro(order.totals.total)}</b></td></tr></tbody></table></div>
       ${partialBox}${shipmentsText}${backorderLog}
       ${deliveryLine}${trackingForm}
+      <div id="wo-supply"></div>
       ${invoiceLine}
       <p class="muted small">Betaling: ${paymentText(order)} · ${mail}${shipMail ? ` · ${shipMail}` : ''}<br>Verloop: ${order.history.map((step) => `${esc(state.statuses[step.status] || step.status)} (${when(step.at)})${step.note ? `: ${esc(step.note)}` : ''}`).join(' → ')}${reservationText(order)}</p>
       <p>${buttons}${canRefund ? ' <button class="btn primary" id="wo-refund">Terugbetalen via Mollie</button>' : ''} ${order.status !== 'geannuleerd' && !(order.status === 'nieuw' && unpaid) ? '<button class="btn" id="wo-slip">Pakbon</button> ' : ''}<button class="btn" id="wo-close">Sluiten</button></p>`;
     box.hidden = false;
+    if (window.BeheerSupplierOrders) window.BeheerSupplierOrders.mount($('#wo-supply'), order.id);
     /** Sluit het detail. */
     $('#wo-close').onclick = () => { box.hidden = true; state.openId = null; };
     const partialToggle = $('#wo-partial');

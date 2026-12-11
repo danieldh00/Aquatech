@@ -167,6 +167,8 @@
     state.lines = [];
     state.loaded = false;
     $('#d-sup-table').innerHTML = '';
+    $('#d-sup-delivers').checked = Boolean(item.supplierDelivers);
+    $('#d-sup-delivers').disabled = Boolean(item.archived);
     setBusy(true);
     section.hidden = Boolean(item.isGroup);
     $('.err', section).textContent = '';
@@ -304,6 +306,17 @@
     };
     /** Bewaart de leveranciers van het artikel. */
     $('#d-suppliers button[data-save]').onclick = () => { saveLines(); };
+    /**
+     * Zet "Laten leveren door leverancier" meteen aan of uit.
+     * @returns {Promise<void>}
+     */
+    $('#d-sup-delivers').onchange = async () => {
+      const box = $('#d-sup-delivers');
+      try {
+        state.item = await context.api(`stock/items/${encodeURIComponent(state.item.id)}/supplier-delivers`, { method: 'PUT', body: { on: box.checked } });
+        context.toast(box.checked ? 'Klantorders met dit artikel zetten een bestelling voor de leverancier klaar' : 'Laten leveren door leverancier uitgezet');
+      } catch (error) { box.checked = !box.checked; context.toast(error.message, true); }
+    };
     /**
      * Ververst de melding als de voorraadstatus van een leverancier wijzigt.
      * @param {Event} event de wijziging

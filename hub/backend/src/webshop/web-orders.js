@@ -242,6 +242,8 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
   // Haken die na het annuleren van een bestelling draaien.
   const cancelledHooks = [];
   const trackingHooks = [];
+  // Haken die na het plaatsen van een bestelling draaien (buiten de transactie).
+  const placedHooks = [];
   /**
    * Bereidt een SQL-opdracht voor.
    * @param {string} sql De SQL.
@@ -1444,6 +1446,36 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
   const onTracking = (hook) => { trackingHooks.push(hook); };
 
   /**
+   * Registreert een haak die na elke nieuwe bestelling draait (webshop of offerte), nadat die is vastgelegd.
+   * @param {Function} hook Functie (tenantId, order); fouten worden alleen gelogd en maken de bestelling niet ongedaan.
+   * @returns {void}
+   */
+  const onPlaced = (hook) => { placedHooks.push(hook); };
+
+  /**
+   * Roept de haken van een nieuwe bestelling aan. Aanroepen na de transactie waarin de bestelling is gemaakt.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {object} order De nieuwe bestelling.
+   * @returns {void}
+   */
+  function notifyPlaced(tenantId, order) {
+    for (const hook of placedHooks) {
+      try { hook(tenantId, order); } catch (error) { console.warn(`Na plaatsen bestelling: ${error.message}`); }
+    }
+  }
+
+  /**
+   * Plaatst een bestelling (zie place) en meldt hem daarna aan de haken.
+   * @param {Parameters<typeof place>} args De argumenten van place.
+   * @returns {object} Het resultaat van place.
+   */
+  function placeAndNotify(...args) {
+    const out = place(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7]);
+    if (out && out.order) notifyPlaced(args[0], out.order);
+    return out;
+  }
+
+  /**
    * Legt de nieuwe status vast in één transactie (zie setStatus).
    * @param {string} tenantId Id van de omgeving.
    * @param {string} id Id van de bestelling.
@@ -1789,7 +1821,7 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
     return { released };
   }
 
-  return { deliveryRulesOf, priceCart, shippingQuote, orderTotals, place, createFromQuote, countSince, countGuestSince, countOpenUnpaidGuest, unpaidAmong, guestAccessOf, attachToUser, get, getForUser, listForUser, list, listAsync, getWordPress, setStatus, setTracking, updateData, changePay, holdForPayment, releaseUnpaidHolds, paidWithOpenHooks, withPendingRefunds, lateRefundsNeeded, unpaidOnline, reminderAllowed, releaseExpired, listToPick, listToPickAsync, listUnprocessed, getMany, pickable, markPackingSlipsPrinted, setDropshippingSlip, onShipped, onCancelled, onTracking, withFulfilment, getDetailed, ship, recordShipmentLabel, setAllowPartial, listBackorders, listBackordersAsync, backorderDemand, backorderDemandAsync, markBackorderReady, onPartialShipped };
+  return { deliveryRulesOf, priceCart, shippingQuote, orderTotals, place: placeAndNotify, notifyPlaced, onPlaced, createFromQuote, countSince, countGuestSince, countOpenUnpaidGuest, unpaidAmong, guestAccessOf, attachToUser, get, getForUser, listForUser, list, listAsync, getWordPress, setStatus, setTracking, updateData, changePay, holdForPayment, releaseUnpaidHolds, paidWithOpenHooks, withPendingRefunds, lateRefundsNeeded, unpaidOnline, reminderAllowed, releaseExpired, listToPick, listToPickAsync, listUnprocessed, getMany, pickable, markPackingSlipsPrinted, setDropshippingSlip, onShipped, onCancelled, onTracking, withFulfilment, getDetailed, ship, recordShipmentLabel, setAllowPartial, listBackorders, listBackordersAsync, backorderDemand, backorderDemandAsync, markBackorderReady, onPartialShipped };
 }
 
 /**

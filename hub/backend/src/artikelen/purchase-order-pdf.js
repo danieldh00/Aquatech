@@ -3,6 +3,7 @@
 // leveranciers krijgen dit document, geen klanten (die hebben een documenttaal).
 // @ts-check
 const { createPdf } = require('../verkoop/pdf');
+const { deliveryLines } = require('./delivery-address');
 const { sanitizeDocumentLayout, paletteOf, drawHeader, drawFooter } = require('../verkoop/document-layout');
 
 const EUR = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' });
@@ -78,6 +79,7 @@ function purchaseOrderPdf(order, { profile = {}, supplier = {}, colors = {}, lay
     ['Datum', day(order.orderedAt || order.createdAt)],
     ...(order.expectedDate ? [['Gewenste levering', day(order.expectedDate)]] : []),
     ...(order.supplierReference ? [['Uw referentie', order.supplierReference]] : []),
+    ...(supplier.customerNo ? [['Ons klantnummer', supplier.customerNo]] : []),
   ];
   let infoY = top;
   const infoX = 330;
@@ -90,6 +92,14 @@ function purchaseOrderPdf(order, { profile = {}, supplier = {}, colors = {}, lay
   top = Math.max(recipientY, infoY) + 18;
   pdf.text(`Inkooporder ${order.number}`, leftEdge, top, { size: 18, bold: true, color: palette.navy });
   top += 30;
+
+  // Bij een bestelling voor een klantorder: waar de leverancier moet afleveren (het adres van de klant, ons magazijn of een ander adres).
+  const deliveryText = deliveryLines(order.delivery);
+  if (deliveryText.length) {
+    pdf.text('Afleveradres', leftEdge, top, { size: 8, color: palette.muted });
+    deliveryText.slice(0, 6).forEach((deliveryLine, index) => pdf.text(deliveryLine, leftEdge, top + 12 + index * 12.5, { size: 9.5, bold: index === 0 }));
+    top += 12 + Math.min(deliveryText.length, 6) * 12.5 + 14;
+  }
 
   const col = { sku: leftEdge + 4, desc: leftEdge + 96, qty: 425, price: 490, total: rightEdge - 4 };
   const descWidth = 360 - col.desc;
@@ -114,7 +124,7 @@ function purchaseOrderPdf(order, { profile = {}, supplier = {}, colors = {}, lay
     const priced = orderLine.unitCost !== null && orderLine.unitCost !== undefined;
     const amount = priced ? orderLine.qty * orderLine.unitCost : 0;
     if (priced) total += amount; else unpriced = true;
-    pdf.text(orderLine.supplierSku || '', col.sku, top, { size: 9 });
+    pdf.text(orderLine.supplierSku || (order.webOrderId ? orderLine.code : ''), col.sku, top, { size: 9 });
     description.forEach((entry, index) => pdf.text(entry, col.desc, top + index * 11.5, { size: 9 }));
     pdf.text(`${qtyText(orderLine.qty)} ${orderLine.unit || ''}`.trim(), col.qty, top, { size: 9, align: 'right' });
     pdf.text(priced ? money(orderLine.unitCost) : '', col.price, top, { size: 9, align: 'right' });

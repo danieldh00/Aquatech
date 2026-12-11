@@ -119,7 +119,7 @@ function createQuoteOrders(db, { orders, followUpsOf = () => ({ workOrder: false
    * @returns {{ order?: object, shortages?: object[], error?: string, status?: number, message?: string }} De bestelling en eventuele voorraadtekorten, of een fout.
    */
   function convert(user, id, customerOf) {
-    return transaction(db, () => {
+    const result = transaction(db, () => {
       const quoteRow = db.prepare(`SELECT id, number, status, customer_id, data, order_id, deleted_at FROM quotes WHERE tenant_id = ? AND id = ? FOR UPDATE`).get(user.tenant_id, String(id));
       if (!quoteRow || quoteRow.deleted_at) return { error: 'not_found', status: 404, message: 'Offerte niet gevonden.' };
       if (quoteRow.order_id) return { error: 'already_converted', status: 409, message: 'Deze offerte is al omgezet naar een bestelling.' };
@@ -137,6 +137,9 @@ function createQuoteOrders(db, { orders, followUpsOf = () => ({ workOrder: false
       if (!linked.changes) throw new Error('Offerte is intussen omgezet.');
       return { order: out.order, shortages: out.shortages, quote: { id: quoteRow.id, number: quoteRow.number } };
     });
+    // Haken (zoals de leveranciersbestelling) pas na de transactie.
+    if (result.order && orders.notifyPlaced) orders.notifyPlaced(user.tenant_id, result.order);
+    return result;
   }
 
   return { convert };
