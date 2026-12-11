@@ -13,7 +13,7 @@ const { UUID_COLUMNS, RENAMED_COLUMNS, RENAMED_COLUMNS_VERSION, legacyUuid } = r
 
 const BATCH = 200;
 // Tabellen met grote rijen (foto's) in kleinere porties, zodat het geheugen klein blijft.
-const BATCH_OF = { work_order_photos: 10, item_documents: 2, web_order_slips: 10, service_request_photos: 10, item_images: 25, shop_images: 25 };
+const BATCH_OF = { work_order_photos: 10, item_documents: 2, purchase_order_documents: 2, web_order_slips: 10, service_request_photos: 10, item_images: 25, shop_images: 25 };
 
 /**
  * Beschrijft alle tabellen van een database: de kolommen en de volgorde (primaire sleutel, anders alle kolommen).
