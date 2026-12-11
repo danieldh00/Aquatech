@@ -267,12 +267,12 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
    * @returns {boolean} true als de instelling shopPlanner aan staat en de shop accounts heeft.
    */
   const plannerOn = () => Boolean(accounts) && settingsFor(tenantId).get('shopPlanner') !== false;
+  /** Prijsberekeningen van verpakkingen voor lijstpagina's, kort bewaard (zie packagingsForMany). */
+  const packagingPriceCache = new Map();
   /**
    * Of bestellen aan staat: de instelling shopOrdering, met accounts en een bestelopslag.
    * @returns {boolean} true als klanten mogen bestellen.
    */
-  /** Prijsberekeningen van verpakkingen voor lijstpagina's, kort bewaard (zie packagingsForMany). */
-  const packagingPriceCache = new Map();
   const orderingOn = () => Boolean(orders) && Boolean(accounts) && settingsFor(tenantId).get('shopOrdering') === true;
 
   /**
