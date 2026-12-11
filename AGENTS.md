@@ -68,6 +68,8 @@ Moet Daniël na een PR iets op de server doen (een serverscript opnieuw draaien,
 - Een instelling die een extern systeem aanstuurt krijgt `liveOnly: true`. Een nieuw openbaar formulier krijgt een captcha-actie en limiet.
 - Nooit tokens of geheimen in logs, audit of frontend.
 
+- **Graphify**: voor zoeken in de code (`graphify def|callers|importers|outline|query`) bouwt de SessionStart-hook `graphify-out/` (niet committen); zie `CLAUDE.md`, sectie Graphify.
+
 ## Deploy in het kort
 `release.yml` bouwt na een merge met fragment het image `ghcr.io/danieldh00/aquatech:<versie>` (+ `:latest`); op de server rolt een timer (`deploy/apps01/update.sh`, ~15 min, met rollback) het uit. Database: eigen PostgreSQL-container naast de app (`deploy/apps01/pve/db-local.sh`), Supabase alleen als terugval. PostgreSQL is de enige database. Scripts voor de beheerder draaien **vanaf de Proxmox-host** (via `pct exec`/`qm guest exec`/ssh naar de gast). Tijdzone Europe/Amsterdam.
 

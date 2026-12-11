@@ -7,3 +7,6 @@ data/
 # Screenshots en exports horen in de projectbestanden, niet in de repo.
 /*.png
 /*.xlsx
+
+# Graphify (code-graph, lokaal gebouwd door .claude/hooks/graphify-start.sh)
+graphify-out/
