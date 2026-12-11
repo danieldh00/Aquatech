@@ -271,6 +271,8 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
    * Of bestellen aan staat: de instelling shopOrdering, met accounts en een bestelopslag.
    * @returns {boolean} true als klanten mogen bestellen.
    */
+  /** Prijsberekeningen van verpakkingen voor lijstpagina's, kort bewaard (zie packagingsForMany). */
+  const packagingPriceCache = new Map();
   const orderingOn = () => Boolean(orders) && Boolean(accounts) && settingsFor(tenantId).get('shopOrdering') === true;
 
   /**
@@ -296,7 +298,15 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     if (!visibleOf.size) return result;
     const wanted = [];
     for (const [itemCode, visible] of visibleOf) wanted.push({ code: itemCode, qty: 1 }, ...visible.map((packaging) => ({ code: `${itemCode}@${packaging.code}`, qty: 1 })));
-    const priced = orders.priceCart(tenantId, wanted, { group, wholesale });
+    // Korte cache per klantgroep en codelijst: een categorie- of zoekpagina rekent dan niet bij elk bezoek opnieuw (zelfde bewaartijd als de catalogus).
+    const cacheKey = `${group}|${wholesale ? wholesale.discountPct : ''}|${wanted.map((entry) => entry.code).join(',')}`;
+    let cached = packagingPriceCache.get(cacheKey);
+    if (!cached || cached.until < Date.now()) {
+      if (packagingPriceCache.size >= 200) packagingPriceCache.delete(packagingPriceCache.keys().next().value);
+      cached = { priced: orders.priceCart(tenantId, wanted, { group, wholesale }), until: Date.now() + 30 * 1000 };
+      packagingPriceCache.set(cacheKey, cached);
+    }
+    const priced = cached.priced;
     const lineOf = new Map(priced.lines.map((line) => [line.code.toUpperCase(), line]));
     /**
      * De getoonde stuksprijs van een regel (excl. btw voor zakelijke klanten, anders incl.).
