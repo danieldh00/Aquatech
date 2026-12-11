@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.57.2',
+      date: '2026-12-11',
+      title: 'Document inlezen bij een ontvangst',
+      items: [
+        { text: 'Bij Inkoop > Inkooporders kun je een PDF van de leverancier (orderbevestiging, proforma of factuur) inlezen, ook door hem op het scherm neer te zetten. Leverancier, nummer, regels met aantal en prijs na korting en de vrachtkosten worden ingevuld; jij controleert en boekt zelf. Artikelen worden alleen automatisch gekoppeld op artikelnummer, code, EAN of oud nummer; een omschrijving is altijd een voorstel dat je bevestigt.', for: ['voorraad'] },
+        { text: 'Het document wordt bij de ontvangstbon bewaard en is daar te openen. Komt de factuur later, dan lees je hem in op de bon: je ziet de afwijkingen in prijs en aantal en na bevestigen worden inkoopprijs en kostprijs bijgewerkt. Ook een vrachtfactuur (PDF) kun je inlezen voor het bedrag.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.57.1',
       date: '2026-12-11',
       title: 'Ontvangstbon met vracht',

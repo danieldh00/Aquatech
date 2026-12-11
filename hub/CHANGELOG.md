@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.57.2
+
+Document inlezen bij ontvangst (TAK-0021, migratie 120 `purchase_order_documents`): de lezer (`order-reader.js`) geeft nu ook `ean` per regel, `freightAmount` en documentsoort proforma, met de netto prijs na korting, en leest met `kind: 'freight'` een vrachtfactuur (vervoerder, nummer, datum, bedrag). `order-matching.js` koppelt zeker op leveranciersnummer, code, EAN en oud nummer/fabrikantcode (`stock.aliasMap`), een exacte omschrijving is voortaan alleen een voorstel (`sure` false). Nieuw `artikelen/order-documents.js`: PDF's bij een order (gecontroleerd met `inspectSlip`, versleuteld, `/api/purchase-orders/:id/documents`). `POST /api/purchase-orders/:id/read-invoice` vergelijkt een factuur met de bon (schrijft niets), `POST /api/purchase-orders/:id/apply-invoice` zet bevestigde prijzen door op de orderregel, de ontvangen lagen (`stock.reviseLayerCost`: verkocht houdt zijn kostprijs) en de inkoopprijs van het artikel (alleen bij de nieuwste ontvangst). Testdata met een document bij de ontvangstbon.
+
 ## 1.57.1
 
 Ontvangstbon (TAK-0020, migratie 119): `purchase_orders.freight_amount` en `freight_note`; een ontvangst via `createReceived` (POST `/api/purchase-orders` met `receiveNow`) krijgt `origin` `ontvangst` en neemt `freight {amount, note}` aan, dat binnen dezelfde transactie via `freight.applyManual` over de ontvangen lagen wordt verdeeld (bron handmatig). `GET /api/purchase-orders` filtert op `origin`, `from` en `to`; de order geeft `freight` (bedrag in de kostprijs, bron, vrachtfacturen). Nieuw `POST /api/purchase-orders/:id/freight-invoices` (recht voorraad) boekt een vrachtfactuur op de ontvangen lagen van de order. Testdata met een ontvangstbon.
