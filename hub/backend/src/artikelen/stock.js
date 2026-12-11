@@ -103,7 +103,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
    * @returns {void}
    */
   const dirty = (tenantId) => { if (dirtyHook) dirtyHook(tenantId); };
-  const SALE_COLS = 'stock_managed, sale_price, business_price, vat_rate, revenue_group, weight_grams, shop_sync, shop_product_id, shop_dirty, shop_synced_at, shop_error, order_pack_size, order_min_qty, price_tiers, unit_content, ean, price_mode, price_factor, transport_cost';
+  const SALE_COLS = 'stock_managed, sale_price, business_price, vat_rate, revenue_group, weight_grams, shop_sync, shop_product_id, shop_dirty, shop_synced_at, shop_error, order_pack_size, order_min_qty, price_tiers, unit_content, ean, price_mode, price_factor, transport_cost, supplier_delivers';
   const GROUP_COLS = 'group_id, is_group, attributes, sub_values, image_id, main_group_id, sub_group_id, shop_categories, category_id';
   const ITEM_COLS = `id, code, name, unit, location, min_qty, reorder_qty, on_hand, cost_price, notes, archived, created_at, updated_at, ${SALE_COLS}, ${GROUP_COLS}`;
   const MOVE_COLS = 'm.id, m.item_id, m.kind, m.qty, m.balance, m.work_order_id, m.work_order_number, m.source, m.note, m.user_name, m.created_at';
@@ -132,6 +132,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
       weightGrams: itemRow.weight_grams == null ? null : Number(itemRow.weight_grams),
       packSize: Number(itemRow.order_pack_size) || 1, orderMinQty: Number(itemRow.order_min_qty) || 1, priceTiers: Wholesale.tiersOf(itemRow.price_tiers),
       unitContent: itemRow.unit_content == null ? null : Number(itemRow.unit_content), ean: itemRow.ean || null,
+      supplierDelivers: Boolean(Number(itemRow.supplier_delivers)),
       stockManaged: itemRow.stock_managed === undefined ? true : Boolean(Number(itemRow.stock_managed)),
       shopSync: itemRow.shop_sync === undefined ? true : Boolean(Number(itemRow.shop_sync)),
       shopCategory: parseJson(itemRow.shop_categories, [])[0] || '', categoryId: itemRow.category_id || null,
@@ -2315,8 +2316,33 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
     return map;
   }
 
+  /**
+   * Zet "Laten leveren door leverancier" aan of uit voor een artikel (bij een artikelgroep ook voor zijn subartikelen).
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} id Id van het artikel.
+   * @param {boolean} on Aan of uit.
+   * @returns {object|null} Het bijgewerkte artikel, of null als het niet bestaat.
+   */
+  function setSupplierDelivers(tenantId, id, on) {
+    if (!prepare('SELECT id FROM stock_items WHERE tenant_id = ? AND id = ?').get(tenantId, id)) return null;
+    prepare('UPDATE stock_items SET supplier_delivers = ?, updated_at = ? WHERE tenant_id = ? AND (id = ? OR group_id = ?)').run(on ? 1 : 0, new Date().toISOString(), tenantId, id, id);
+    return get(tenantId, id);
+  }
+
+  /**
+   * Welke van deze artikelen "Laten leveren door leverancier" aan hebben.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string[]} itemIds De artikel-id's.
+   * @returns {Set<string>} De id's met de markering.
+   */
+  function supplierDeliversAmong(tenantId, itemIds) {
+    const ids = [...new Set(itemIds.filter(Boolean))];
+    if (!ids.length) return new Set();
+    return new Set(prepare('SELECT id FROM stock_items WHERE tenant_id = ? AND supplier_delivers = 1 AND id = ANY(?::uuid[])').all(tenantId, ids).map((row) => row.id));
+  }
+
   return {
-    aliasMap, units, addUnit, removeUnit, setSubItems, articleChoices, mergeSuggestions, mergeIntoGroup, unmergePreview, unmergeSubItems,
+    aliasMap, setSupplierDelivers, supplierDeliversAmong, units, addUnit, removeUnit, setSubItems, articleChoices, mergeSuggestions, mergeIntoGroup, unmergePreview, unmergeSubItems,
     list, get, create, update, remove, move, importCatalog, importShop, mirrorShop, addMissingShop, movements, reservations: reservationsOf,
     syncWorkOrder, resyncOpen, complete, onWorkOrderChange, forWorkOrder, issue, syncUsage, book, saleInfo, findCode,
     reorderProposal, reorderProposalAsync, listAsync, articleChoicesAsync, movementsAsync, movementsCountAsync, reserveOrder, releaseOrder, issueOrder, issueOrderPart, shortageFor, onDirty: setDirtyHook, setPricer, setPriceLogger, setSalePrices, repriceItem, applyAutoPrices, receiptCost,

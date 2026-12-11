@@ -20,6 +20,7 @@ const crypto = require('crypto');
 const { transaction } = require('../database/db');
 const { createRateLimiter } = require('../beveiliging/rate-limit');
 const { withCause } = require('../platform/error-report');
+const { sanitizeDelivery, parseDelivery } = require('./delivery-address');
 
 const STATUSES = ['concept', 'besteld', 'deels_ontvangen', 'ontvangen', 'geannuleerd'];
 const OPEN_STATUSES = ['concept', 'besteld', 'deels_ontvangen'];
@@ -31,6 +32,8 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const ORIGIN_MANUAL = 'handmatig';
 const ORIGIN_PROPOSAL = 'voorstel';
 const ORIGIN_RECEIPT = 'ontvangst';
+/** Een order voor leveranciersbestelling uit een klantorder (TAK-0022). */
+const ORIGIN_CUSTOMER = 'klantorder';
 const MAX_FREIGHT = 1000000;
 const PROPOSAL_NOTE = 'Automatisch voorstel';
 const MAX_APPROVE = 100;
@@ -205,7 +208,7 @@ function createPurchaseOrderStore(db, { stock, suppliers, freight = () => null, 
    * @returns {object} De voorbereide query.
    */
   const prepare = (sql) => db.prepare(sql);
-  const ORDER_COLS = 'o.id, o.number, o.supplier_id, o.status, o.expected_date, o.notes, o.supplier_reference, o.origin, o.created_by, o.created_at, o.updated_at, o.ordered_at, o.closed_at, o.mail_sent_at, o.mail_sent_to, o.mail_sent_by, o.mail_error, o.freight_amount, o.freight_note, s.name AS supplier_name';
+  const ORDER_COLS = 'o.id, o.number, o.supplier_id, o.status, o.expected_date, o.notes, o.supplier_reference, o.origin, o.created_by, o.created_at, o.updated_at, o.ordered_at, o.closed_at, o.mail_sent_at, o.mail_sent_to, o.mail_sent_by, o.mail_error, o.freight_amount, o.freight_note, o.web_order_id, o.delivery_kind, o.delivery_to, o.tracking_code, o.tracking_at, o.tracking_mailed_at, s.name AS supplier_name';
   const LINE_COLS = 'id, item_id, code, name, unit, supplier_sku, qty, unit_cost, received_qty';
 
   /**
@@ -218,6 +221,7 @@ function createPurchaseOrderStore(db, { stock, suppliers, freight = () => null, 
     expectedDate: row.expected_date, notes: row.notes, supplierReference: row.supplier_reference, origin: row.origin, createdBy: row.created_by, createdAt: row.created_at, updatedAt: row.updated_at,
     orderedAt: row.ordered_at || null, closedAt: row.closed_at || null,
     mail: { sentAt: row.mail_sent_at || null, sentTo: row.mail_sent_to || '', sentBy: row.mail_sent_by || '', error: row.mail_error || '' },
+    webOrderId: row.web_order_id || null, delivery: parseDelivery(row.delivery_to), trackingCode: row.tracking_code || '', trackingAt: row.tracking_at || null, trackingMailedAt: row.tracking_mailed_at || null,
   });
 
   /**
@@ -471,18 +475,94 @@ function createPurchaseOrderStore(db, { stock, suppliers, freight = () => null, 
    * @param {{ origin?: string, prepared?: object }} [options] origin = 'handmatig' (standaard), 'voorstel' of 'ontvangst' (ontvangstbon); prepared = al gecontroleerde regels (prepareLines).
    * @returns {{ order?: object, error?: string, field?: string, status?: number }} De order, of een fout.
    */
-  function insertOrder(tenantId, user, value, { origin = ORIGIN_MANUAL, prepared: ready = null } = {}) {
+  function insertOrder(tenantId, user, value, { origin = ORIGIN_MANUAL, prepared: ready = null, customerOrder = null } = {}) {
     const prepared = ready || prepareLines(tenantId, value);
     if (prepared.error) return prepared;
     const id = crypto.randomUUID();
     const now = currentTimestamp();
     prepare(`INSERT INTO purchase_orders (id, tenant_id, number, supplier_id, status, expected_date, notes, supplier_reference, origin, created_by, created_at, updated_at)
       VALUES (?, ?, ?, ?, 'concept', ?, ?, ?, ?, ?, ?, ?)`)
-      .run(id, tenantId, nextNumber(tenantId), prepared.supplier.id, value.expectedDate, value.notes, value.supplierReference, origin === ORIGIN_PROPOSAL || origin === ORIGIN_RECEIPT ? origin : ORIGIN_MANUAL,
+      .run(id, tenantId, nextNumber(tenantId), prepared.supplier.id, value.expectedDate, value.notes, value.supplierReference, [ORIGIN_PROPOSAL, ORIGIN_RECEIPT, ORIGIN_CUSTOMER].includes(origin) ? origin : ORIGIN_MANUAL,
         cleanText(user && (user.display_name || user.displayName || user.name), 120), now, now);
+    if (customerOrder) {
+      prepare('UPDATE purchase_orders SET web_order_id = ?, delivery_kind = ?, delivery_to = ? WHERE tenant_id = ? AND id = ?')
+        .run(customerOrder.webOrderId, customerOrder.delivery.kind, JSON.stringify(customerOrder.delivery), tenantId, id);
+    }
     writeLines(tenantId, id, prepared.rows);
     if (value.rememberSkus) rememberSkus(tenantId, prepared.supplier.id, prepared.rows);
     return { order: fullOrder(findRow(tenantId, id), tenantId) };
+  }
+
+  /**
+   * Maakt een concept-inkooporder voor een klantorder: de leverancier levert (een deel van) die order, op het gekozen afleveradres.
+   * Per klantorder en leverancier bestaat hoogstens één niet-geannuleerde order (unieke index); een tweede poging geeft de bestaande terug.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {object|null} user Wie het doet (leeg bij automatisch).
+   * @param {{ webOrderId: string, supplierId: string, delivery: object, notes?: string, lines: { itemId: string, qty: number, unitCost?: number|null, supplierSku?: string }[] }} spec De klantorder, de leverancier, het afleveradres (sanitizeDelivery), een opmerking en de regels.
+   * @returns {{ order?: object, existing?: boolean, error?: string, field?: string, status?: number }} De nieuwe (of bestaande) order, of een fout.
+   */
+  function createForCustomerOrder(tenantId, user, spec) {
+    const checked = sanitizeOrder({ supplierId: spec.supplierId, notes: spec.notes || '', lines: spec.lines });
+    if (checked.error) return checked;
+    const delivery = sanitizeDelivery(spec.delivery);
+    if (delivery.error) return delivery;
+    return transaction(db, () => {
+      const earlier = prepare("SELECT id FROM purchase_orders WHERE tenant_id = ? AND web_order_id = ? AND supplier_id = ? AND status <> 'geannuleerd'").get(tenantId, spec.webOrderId, checked.value.supplierId);
+      if (earlier) return { order: fullOrder(findRow(tenantId, earlier.id), tenantId), existing: true };
+      return insertOrder(tenantId, user, checked.value, { origin: ORIGIN_CUSTOMER, customerOrder: { webOrderId: spec.webOrderId, delivery: delivery.value } });
+    });
+  }
+
+  /**
+   * De leveranciersbestellingen van klantorders (tabblad Backorders en het orderdetail), nieuwste eerst.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {{ webOrderId?: string }} [filter] Alleen de bestellingen van één klantorder.
+   * @returns {object[]} De orders met regels (fullOrder) plus webOrderNumber en customerName; geannuleerde staan er niet bij.
+   */
+  function forCustomerOrders(tenantId, { webOrderId = '' } = {}) {
+    const rows = prepare(`SELECT ${ORDER_COLS}, w.number AS web_order_number, w.customer_name AS web_customer_name
+      FROM purchase_orders o JOIN suppliers s ON s.tenant_id = o.tenant_id AND s.id = o.supplier_id
+      JOIN web_orders w ON w.tenant_id = o.tenant_id AND w.id = o.web_order_id
+      WHERE o.tenant_id = ? AND o.status <> 'geannuleerd'${webOrderId ? ' AND o.web_order_id = ?' : ''}
+      ORDER BY o.created_at DESC, o.number DESC LIMIT ${MAX_LIST}`).all(...(webOrderId ? [tenantId, webOrderId] : [tenantId]));
+    if (!rows.length) return [];
+    const counts = new Map(prepare(`SELECT order_id, COUNT(*) AS line_count FROM purchase_order_lines WHERE tenant_id = ? AND order_id IN (${placeholders(rows.length)}) GROUP BY order_id`)
+      .all(tenantId, ...rows.map((row) => row.id)).map((count) => [count.order_id, Number(count.line_count)]));
+    return rows.map((row) => ({
+      // Eén klantorder heeft een handvol bestellingen: met regels. Het overzicht van alle orders blijft zonder regels (geen vraag per order).
+      ...(webOrderId ? fullOrder(row, tenantId) : orderOf(row)), lineCount: counts.get(row.id) || 0, webOrderNumber: row.web_order_number, customerName: row.web_customer_name,
+    }));
+  }
+
+  /**
+   * Legt de volgcode van de leverancier vast bij een bestelde klantorder-bestelling (leeg wist hem).
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} id Id van de inkooporder.
+   * @param {string} trackingCode De volgcode (6 tot 60 tekens zonder spaties).
+   * @returns {{ order?: object, changed?: boolean, error?: string, status?: number }} De order en of de code veranderde, of een fout.
+   */
+  function setTracking(tenantId, id, trackingCode) {
+    const code = cleanText(trackingCode, 80).replace(/\s+/g, '');
+    if (code && !/^[A-Za-z0-9._\/-]{6,60}$/.test(code)) return { error: 'Ongeldige volgcode (6 tot 60 letters, cijfers of streepjes).', status: 400 };
+    return transaction(db, () => {
+      const row = findRow(tenantId, id);
+      if (!row || !row.web_order_id) return { error: 'not_found', status: 404 };
+      if (row.status !== 'besteld') return { error: 'Een volgcode kan pas als de bestelling naar de leverancier is verstuurd.', status: 409 };
+      if ((row.tracking_code || '') === code) return { order: fullOrder(row, tenantId), changed: false };
+      const now = currentTimestamp();
+      prepare('UPDATE purchase_orders SET tracking_code = ?, tracking_at = ?, tracking_mailed_at = NULL, updated_at = ? WHERE tenant_id = ? AND id = ?').run(code, code ? now : null, now, tenantId, row.id);
+      return { order: fullOrder(findRow(tenantId, row.id), tenantId), changed: true };
+    });
+  }
+
+  /**
+   * Legt vast dat de klant de volgcode per mail heeft gekregen.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} id Id van de inkooporder.
+   * @returns {void}
+   */
+  function markTrackingMailed(tenantId, id) {
+    prepare('UPDATE purchase_orders SET tracking_mailed_at = ? WHERE tenant_id = ? AND id = ? AND web_order_id IS NOT NULL').run(currentTimestamp(), tenantId, id);
   }
 
   /**
@@ -515,8 +595,15 @@ function createPurchaseOrderStore(db, { stock, suppliers, freight = () => null, 
       if (row.status !== 'concept') return { error: 'Alleen een concept is te wijzigen.', status: 409 };
       const prepared = prepareLines(tenantId, checked.value, { allowArchivedSupplierId: row.supplier_id });
       if (prepared.error) return prepared;
+      // Een order bij een klantorder blijft dat (met zijn afleveradres); de leverancier mag wel wisselen (een artikel kan meer leveranciers hebben).
+      let delivery = null;
+      if (row.web_order_id && raw && raw.delivery !== undefined) {
+        delivery = sanitizeDelivery(raw.delivery);
+        if (delivery.error) return delivery;
+      }
       prepare('UPDATE purchase_orders SET supplier_id = ?, expected_date = ?, notes = ?, supplier_reference = ?, origin = ?, updated_at = ? WHERE tenant_id = ? AND id = ?')
-        .run(prepared.supplier.id, checked.value.expectedDate, checked.value.notes, checked.value.supplierReference, ORIGIN_MANUAL, currentTimestamp(), tenantId, row.id);
+        .run(prepared.supplier.id, checked.value.expectedDate, checked.value.notes, checked.value.supplierReference, row.web_order_id ? ORIGIN_CUSTOMER : ORIGIN_MANUAL, currentTimestamp(), tenantId, row.id);
+      if (delivery) prepare('UPDATE purchase_orders SET delivery_kind = ?, delivery_to = ? WHERE tenant_id = ? AND id = ?').run(delivery.value.kind, JSON.stringify(delivery.value), tenantId, row.id);
       writeLines(tenantId, row.id, prepared.rows);
       if (checked.value.rememberSkus) rememberSkus(tenantId, prepared.supplier.id, prepared.rows);
       return { order: fullOrder(findRow(tenantId, row.id), tenantId) };
@@ -836,7 +923,8 @@ function createPurchaseOrderStore(db, { stock, suppliers, freight = () => null, 
    * @returns {Map<string, number>} Artikel-id naar het nog niet ontvangen aantal.
    */
   function incomingByItem(tenantId, { excludeProposals = false } = {}) {
-    const withoutProposals = excludeProposals ? " AND NOT (o.status = 'concept' AND o.origin = ?)" : '';
+    // Een bestelling bij een klantorder die niet naar ons magazijn gaat, vult de voorraad niet aan.
+    const withoutProposals = (excludeProposals ? " AND NOT (o.status = 'concept' AND o.origin = ?)" : '') + " AND (o.web_order_id IS NULL OR o.delivery_kind = 'magazijn')";
     const params = excludeProposals ? [tenantId, ...OPEN_STATUSES, ORIGIN_PROPOSAL] : [tenantId, ...OPEN_STATUSES];
     const rows = prepare(`SELECT l.item_id, SUM(GREATEST(l.qty - l.received_qty, 0)) AS open_qty
       FROM purchase_order_lines l JOIN purchase_orders o ON o.tenant_id = l.tenant_id AND o.id = l.order_id
@@ -1126,17 +1214,17 @@ function createPurchaseOrderStore(db, { stock, suppliers, freight = () => null, 
     return { restored: Number(out.changes) || 0 };
   }
 
-  return { list, get, create, createReceived, bookFreightInvoice, compareInvoice, applyInvoicePrices, update, place, receive, close, markMail, cancel, remove, incomingByItem, fromProposal, autoPropose, proposals, approve, dismiss, restore };
+  return { list, get, create, createReceived, bookFreightInvoice, compareInvoice, applyInvoicePrices, update, place, receive, close, markMail, cancel, remove, incomingByItem, createForCustomerOrder, forCustomerOrders, setTracking, markTrackingMailed, fromProposal, autoPropose, proposals, approve, dismiss, restore };
 }
 
 /**
  * Hangt de routes voor inkooporders aan de app (recht voorraad).
  * @param {object} app De Express-app.
- * @param {{ purchaseOrders: object, requireRight: Function, requireJson: Function, audit: Function, afterReceive?: Function, proposalsEnabled?: Function, mail?: object }} ctx De opslag en hulpfuncties van de server; `mail` = createPurchaseOrderMailer (zonder die geen PDF- en mailroutes); afterReceive(tenantId, itemIds) draait na een ontvangst (backorders die nu leverbaar zijn); proposalsEnabled(tenantId) zegt of de automatische voorstellen aan staan (instelling purchaseProposals).
+ * @param {{ purchaseOrders: object, requireRight: Function, requireJson: Function, audit: Function, afterReceive?: Function, proposalsEnabled?: Function, mail?: object, supplierFulfilment?: object, webOrderOf?: Function, onSupplierTracking?: Function }} ctx De opslag en hulpfuncties van de server; `mail` = createPurchaseOrderMailer (zonder die geen PDF- en mailroutes); afterReceive(tenantId, itemIds) draait na een ontvangst (backorders die nu leverbaar zijn); proposalsEnabled(tenantId) zegt of de automatische voorstellen aan staan (instelling purchaseProposals).
  * @returns {void}
  */
 function registerPurchaseOrderRoutes(app, ctx) {
-  const { purchaseOrders, requireRight, requireJson, audit, afterReceive = () => {}, proposalsEnabled = () => true, mail = null } = ctx;
+  const { purchaseOrders, requireRight, requireJson, audit, afterReceive = () => {}, proposalsEnabled = () => true, mail = null, supplierFulfilment = null, webOrderOf = () => null, onSupplierTracking = null } = ctx;
   const requireStock = requireRight('voorraad');
   /**
    * De actieve omgeving van het verzoek.
@@ -1165,6 +1253,22 @@ function registerPurchaseOrderRoutes(app, ctx) {
   app.get('/api/purchase-orders/incoming', requireStock, (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json({ items: [...purchaseOrders.incomingByItem(tenantOf(req))].map(([itemId, qty]) => ({ itemId, qty })) });
+  });
+
+  // Leveranciersbestellingen bij klantorders (TAK-0022): het overzicht (tabblad Backorders en het orderdetail), het klaarzetten van concepten,
+  // goedkeuren + versturen in één stap en de volgcode van de leverancier. Niets gaat zonder klik naar de leverancier.
+  app.get('/api/purchase-orders/customer-orders', requireStock, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ items: purchaseOrders.forCustomerOrders(tenantOf(req), { webOrderId: String(req.query.webOrderId || '') }) });
+  });
+
+  const generateLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 60, keyFn: (req) => `po-generate:${tenantOf(req)}:${req.user && req.user.id}` });
+  app.post('/api/purchase-orders/customer-orders/generate', requireJson, requireStock, generateLimiter, (req, res) => {
+    const webOrder = supplierFulfilment ? webOrderOf(tenantOf(req), String((req.body || {}).webOrderId || '')) : null;
+    if (!webOrder) return res.status(404).json({ error: 'not_found', message: 'Bestelling niet gevonden.' });
+    const out = supplierFulfilment.generate(tenantOf(req), webOrder, req.user);
+    audit(req, 'leveranciersbestelling_klaargezet', { order: webOrder.number, created: out.created.length });
+    res.status(out.created.length ? 201 : 200).json(out);
   });
 
   app.post('/api/purchase-orders/from-proposal', requireStock, (req, res) => {
@@ -1263,6 +1367,45 @@ function registerPurchaseOrderRoutes(app, ctx) {
       }
     });
   }
+
+  // Goedkeuren en versturen: het concept wordt besteld en gaat met de PDF naar de leverancier. Zonder mailserver blijft het concept staan.
+  if (mail) {
+    const approveLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 30, keyFn: (req) => `po-approve:${tenantOf(req)}:${req.user && req.user.id}` });
+    app.post('/api/purchase-orders/:id/approve-send', requireJson, requireStock, approveLimiter, async (req, res) => {
+      const body = req.body || {};
+      const current = purchaseOrders.get(tenantOf(req), req.params.id);
+      if (!current || !current.webOrderId) return res.status(404).json({ error: 'not_found', message: 'Bestelling bij een klantorder niet gevonden.' });
+      if (current.status !== 'concept') return res.status(409).json({ error: 'conflict', message: 'Alleen een concept is goed te keuren.' });
+      if (!mail.ready(tenantOf(req))) return res.status(409).json({ error: 'not_configured', message: 'Er is geen mailserver ingesteld (Beheer → Integraties → E-mail); het concept blijft staan.' });
+      const placed = purchaseOrders.place(tenantOf(req), current.id);
+      if (placed.error) return respond(res, placed, () => {});
+      try {
+        const order = await mail.send(tenantOf(req), current.id, {
+          to: typeof body.to === 'string' ? body.to : undefined, subject: typeof body.subject === 'string' ? body.subject : undefined, message: typeof body.message === 'string' ? body.message : undefined,
+        }, req.user);
+        audit(req, 'leveranciersbestelling_goedgekeurd', { number: order.number, webOrderId: current.webOrderId });
+        res.json(order);
+      } catch (error) {
+        // Het bestellen is gelukt maar de mail niet: de order staat op besteld met de mailfout; opnieuw versturen kan via /send.
+        const status = { invalid_to: 400, not_configured: 409, send_failed: 502 }[error.code];
+        if (!status) throw error;
+        withCause(res, error.cause || error).status(status).json({ error: error.code, message: `${error.message} De bestelling staat nu op besteld; verstuur de mail opnieuw.`, order: purchaseOrders.get(tenantOf(req), current.id) });
+      }
+    });
+  }
+
+  // De volgcode van de leverancier: legt hem vast en mailt hem naar de klant als de leverancier naar de klant levert.
+  app.post('/api/purchase-orders/:id/tracking', requireJson, requireStock, async (req, res) => {
+    const out = purchaseOrders.setTracking(tenantOf(req), req.params.id, String((req.body || {}).trackingCode || ''));
+    if (out.error) return respond(res, out, () => {});
+    audit(req, 'leveranciersbestelling_volgcode', { number: out.order.number, changed: out.changed });
+    let trackingMail = null;
+    if (out.changed && out.order.trackingCode && out.order.delivery && out.order.delivery.kind === 'klant' && onSupplierTracking) {
+      trackingMail = await onSupplierTracking(tenantOf(req), out.order);
+      if (trackingMail && trackingMail.sent) purchaseOrders.markTrackingMailed(tenantOf(req), out.order.id);
+    }
+    res.json({ order: purchaseOrders.get(tenantOf(req), out.order.id), trackingMail });
+  });
 
   app.get('/api/purchase-orders/:id', requireStock, (req, res) => {
     res.setHeader('Cache-Control', 'no-store');

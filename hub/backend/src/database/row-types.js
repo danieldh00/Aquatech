@@ -601,6 +601,12 @@
  *   mail_error: string,
  *   freight_amount: number|null,
  *   freight_note: string,
+ *   web_order_id: string|null,
+ *   delivery_kind: string,
+ *   delivery_to: string,
+ *   tracking_code: string,
+ *   tracking_at: string|null,
+ *   tracking_mailed_at: string|null,
  * }} PurchaseOrdersRow
  */
 
@@ -1017,6 +1023,7 @@
  *   freight_pct: number|null,
  *   freight_per_qty: number|null,
  *   freight_unit: string,
+ *   supplier_delivers: number,
  * }} StockItemsRow
  */
 

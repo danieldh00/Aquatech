@@ -128,6 +128,7 @@ const { registerHostTaskRoutes } = require('./platform/host-tasks-routes');
 const { registerKpiRoutes } = require('./platform/kpis');
 const { describeCatalog: describeKpiCatalog } = require('./platform/kpi-catalog');
 const { createPurchaseOrderMailer } = require('./artikelen/purchase-order-mail');
+const { createSupplierFulfilment } = require('./artikelen/supplier-fulfilment');
 const { createNewsStore, registerNewsRoutes, unreadCount } = require('./platform/news');
 const { createSprinklerStore, registerSprinklerRoutes } = require('./beregening/sprinklers');
 const { runPlanTask } = require('./beregening/plan-runner');
@@ -2852,11 +2853,15 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   registerOrderReadRoute(app, { stock: stockStore, suppliers: supplierStore, purchaseOrders: purchaseOrderStore, requireRight, audit, settingsFor, aiTenantOf, currentOrderReader, dailyFor, limiter: analyzeLimiter, aiUsage });
   // Verpakkingseenheden per artikel (zie packagings.js).
   registerPackagingRoutes(app, { packagings: packagingStore, requireRight, requireJson, audit });
+  const supplierFulfilment = createSupplierFulfilment({ stock: stockStore, suppliers: supplierStore, purchaseOrders: purchaseOrderStore, profileOf: (tenantId) => settingsFor(tenantId).get('quoteProfile') });
   registerPurchaseOrderRoutes(app, {
     purchaseOrders: purchaseOrderStore, requireRight, requireJson, audit, proposalsEnabled,
     mail: createPurchaseOrderMailer({ purchaseOrders: purchaseOrderStore, suppliers: supplierStore, settingsFor: (id) => settingsFor(id), mailerFor, mailBody, colorsOf: documentColorsOf }),
     // Een ontvangst kan een backorder leverbaar maken: zulke bestellingen krijgen een markering en staan weer in Te picken.
     afterReceive: (tenantId, itemIds) => { try { webOrders.markBackorderReady(tenantId, itemIds); } catch (error) { console.warn(`Backorders na ontvangst: ${error.message}`); } },
+    // Leveranciersbestellingen bij klantorders (TAK-0022): concepten klaarzetten, en de volgcode van de leverancier naar de klant mailen.
+    supplierFulfilment, webOrderOf: (tenantId, id) => webOrders.get(tenantId, id),
+    onSupplierTracking: (tenantId, supplierOrder) => webOrderMail.sendSupplierTracking(tenantId, webOrders.get(tenantId, supplierOrder.webOrderId), supplierOrder),
   });
 
   // Afbeeldingen bij artikelen: uploaden, verwijderen en overnemen uit de oude webshop (zie item-images.js).
@@ -3164,6 +3169,8 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   webOrders.onShipped((tenantId, order) => webOrderMail.sendShipment(tenantId, order));
   webOrders.onPartialShipped((tenantId, order, shipment) => webOrderMail.sendShipment(tenantId, order, { shipment }));
   webOrders.onCancelled((tenantId, order, user) => webOrderInvoices.creditCancelled(tenantId, order, user));
+  // Een nieuwe klantorder met artikelen die de leverancier levert, krijgt per leverancier een concept-bestelling (nooit automatisch versturen).
+  webOrders.onPlaced((tenantId, order) => { supplierFulfilment.generate(tenantId, order, null); });
   webOrders.onTracking((tenantId, order) => webOrderMail.sendShipment(tenantId, order, { onlyNewTracking: true }));
   // Pakbonnen en de lijst Te picken (webshop/packing-slips.js); vóór de routes met /:id.
   const orderSlips = createOrderSlips(database, { vault, orders: webOrders });

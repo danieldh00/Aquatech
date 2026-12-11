@@ -330,6 +330,15 @@ function registerStockRoutes(app, ctx) {
     res.json({ ...out.item, created: out.created, restored: out.restored });
   });
 
+  // "Laten leveren door leverancier": klantorders met dit artikel geven een concept-bestelling bij de leverancier.
+  app.put('/api/stock/items/:id/supplier-delivers', requireJson, requireStock, (req, res) => {
+    if (typeof req.body?.on !== 'boolean') return res.status(400).json({ error: 'invalid', message: 'Geef on: true of false.' });
+    const item = stock.setSupplierDelivers(tenantOf(req), req.params.id, req.body.on);
+    if (!item) return notFound(res);
+    audit(req, 'voorraad_leverancier_levert', { itemId: item.id, code: item.code, on: req.body.on });
+    res.json(item);
+  });
+
   // Artikel (met subartikelen) als nieuw product in de webshop zetten; Aquatech is de bron.
   app.post('/api/stock/items/:id/publish', requireJson, requireStock, ctx.importLimiter || ((req, res, next) => next()), async (req, res, next) => {
     // Eerst het artikel in deze omgeving: een id van een andere organisatie is 404, ook zonder webshop.

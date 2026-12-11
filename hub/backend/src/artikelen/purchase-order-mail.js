@@ -96,17 +96,20 @@ function createPurchaseOrderMailer({ purchaseOrders, suppliers, settingsFor, mai
       contact: contact || 'heer/mevrouw', nummer: order.number, bedrijf: profile.companyName || 'AquaTech',
       referentie: order.supplierReference ? ` (uw referentie ${singleLine(order.supplierReference, 60)})` : '',
     });
+    // Een concept bij een klantorder wordt in één keer goedgekeurd en verstuurd (approveAndSend), dus het mag hier al de mail laten zien.
+    const approvable = Boolean(order.webOrderId) && order.status === 'concept';
     let problem = '';
-    if (!SENDABLE_STATUSES.includes(order.status)) problem = order.status === 'concept' ? 'Zet de order eerst op besteld (knop Bestellen); daarna kun je hem naar de leverancier sturen.' : 'Alleen een bestelde order is naar de leverancier te sturen.';
-    else if (!mailerFor(settings).configured()) problem = 'Er is geen mailserver ingesteld (Beheer → Integraties → E-mail).';
-    else if (!validEmail((supplier.orderEmail || supplier.email))) problem = `Bij leverancier ${supplier.name} staat geen geldig e-mailadres; vul het hieronder in of bij Leveranciers.`;
+    if (approvable) problem = '';
+    else if (!SENDABLE_STATUSES.includes(order.status)) problem = order.status === 'concept' ? 'Zet de order eerst op besteld (knop Bestellen); daarna kun je hem naar de leverancier sturen.' : 'Alleen een bestelde order is naar de leverancier te sturen.';
+    if (!problem && !mailerFor(settings).configured()) problem = 'Er is geen mailserver ingesteld (Beheer → Integraties → E-mail).';
+    if (!problem && !validEmail((supplier.orderEmail || supplier.email))) problem = `Bij leverancier ${supplier.name} staat geen geldig e-mailadres; vul het hieronder in of bij Leveranciers.`;
     return {
       to: validEmail((supplier.orderEmail || supplier.email)) ? (supplier.orderEmail || supplier.email) : '',
       subject: singleLine(composed.subject, MAX_SUBJECT),
       message: composed.paragraphs.join('\n\n'),
       fileName: purchaseOrderFileName(order),
       // Een ontbrekend leveranciersadres is geen blokkade: het scherm laat de medewerker een adres invullen.
-      canSend: SENDABLE_STATUSES.includes(order.status) && mailerFor(settings).configured(),
+      canSend: (approvable || SENDABLE_STATUSES.includes(order.status)) && mailerFor(settings).configured(),
       problem,
       mail: order.mail,
     };
@@ -142,6 +145,8 @@ function createPurchaseOrderMailer({ purchaseOrders, suppliers, settingsFor, mai
         await mailer.send({
           to: addresses,
           replyTo: validEmail(profile.email) ? profile.email : undefined,
+          // Een bestelling bij een klantorder krijgt een kopie in de eigen mailbox (bcc), zodat de bestelling terug te vinden is.
+          bcc: order.webOrderId && validEmail(profile.email) ? profile.email : undefined,
           subject: singleLine(subject, MAX_SUBJECT) || defaults.subject,
           ...mailBody(profile, text.split(/\n{2,}/), undefined, mailStyleOf(settings)),
           attachments: [{ filename: purchaseOrderFileName(order), content: pdfOf(tenantId, order, supplier), contentType: 'application/pdf' }],
@@ -171,7 +176,14 @@ function createPurchaseOrderMailer({ purchaseOrders, suppliers, settingsFor, mai
     }
   }
 
-  return { draft, send, pdfOf: (tenantId, id) => { const { order, supplier } = load(tenantId, id); return pdfOf(tenantId, order, supplier); }, fileName: (tenantId, id) => purchaseOrderFileName(load(tenantId, id).order) };
+  /**
+   * Of er een mailserver is ingesteld (de goedkeuring van een klantorder-bestelling controleert dat vóór het bestellen).
+   * @param {string} tenantId Id van de omgeving.
+   * @returns {boolean} true als er een mailserver is.
+   */
+  const ready = (tenantId) => mailerFor(settingsFor(tenantId)).configured();
+
+  return { draft, send, ready, pdfOf: (tenantId, id) => { const { order, supplier } = load(tenantId, id); return pdfOf(tenantId, order, supplier); }, fileName: (tenantId, id) => purchaseOrderFileName(load(tenantId, id).order) };
 }
 
 module.exports = { createPurchaseOrderMailer, parseRecipients, SENDABLE_STATUSES };

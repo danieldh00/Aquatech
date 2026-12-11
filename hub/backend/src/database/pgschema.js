@@ -2279,6 +2279,22 @@ const PG_MIGRATIONS = [
   );
   CREATE INDEX purchase_order_documents_order ON purchase_order_documents (tenant_id, order_id);
   `,
+  // 121: leveranciersbestelling vanuit een klantorder (TAK-0022). Een artikel kan "Laten leveren door leverancier" zijn (stock_items.supplier_delivers):
+  // een klantorder met zulke artikelen krijgt per leverancier een concept-inkooporder (purchase_orders.web_order_id, origin 'klantorder') met een
+  // afleveradres (delivery_kind klant|magazijn|anders, delivery_to = JSON van het adres) en later de volgcode van de leverancier (tracking_code).
+  // Een order met web_order_id en afleveradres buiten het magazijn telt niet als voorraad onderweg. Alleen toevoegen.
+  `
+  ALTER TABLE stock_items ADD COLUMN supplier_delivers BIGINT NOT NULL DEFAULT 0;
+  ALTER TABLE stock_items ADD CONSTRAINT stock_items_supplier_delivers_flag CHECK (supplier_delivers IN (0, 1));
+  ALTER TABLE purchase_orders ADD COLUMN web_order_id UUID ${references('web_orders(id)')};
+  ALTER TABLE purchase_orders ADD COLUMN delivery_kind ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE purchase_orders ADD COLUMN delivery_to ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE purchase_orders ADD COLUMN tracking_code ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE purchase_orders ADD COLUMN tracking_at TIMESTAMPTZ;
+  ALTER TABLE purchase_orders ADD COLUMN tracking_mailed_at TIMESTAMPTZ;
+  CREATE INDEX purchase_orders_web_order ON purchase_orders (tenant_id, web_order_id) WHERE web_order_id IS NOT NULL;
+  CREATE UNIQUE INDEX purchase_orders_web_order_supplier ON purchase_orders (tenant_id, web_order_id, supplier_id) WHERE web_order_id IS NOT NULL AND status <> 'geannuleerd';
+  `,
 ];
 
 module.exports = { PG_BASE, PG_BASE_VERSION, PG_MIGRATIONS, UUID_COLUMNS, RENAMED_COLUMNS, RENAMED_COLUMNS_VERSION, legacyUuid };

@@ -261,6 +261,36 @@ function createOrderMailer({ orders, settingsFor, mailerFor, mailBody, guestLink
   }
 
   /**
+   * Mailt de klant de volgcode die de leverancier gaf voor een bestelling die rechtstreeks naar de klant gaat (TAK-0022).
+   * @param {string} tenantId Id van de omgeving.
+   * @param {object} order De klantorder (webOrders.get).
+   * @param {{ number: string, supplierName: string, trackingCode: string, lines: { name: string, code: string, qty: number }[] }} supplierOrder De leveranciersbestelling met de volgcode.
+   * @returns {Promise<{ sent: boolean, error: string }>} Of de mail is verstuurd en anders waarom niet (nooit een fout: zonder mailserver is het een melding).
+   */
+  async function sendSupplierTracking(tenantId, order, supplierOrder) {
+    if (!order || !validEmail(order.email)) return { sent: false, error: 'De klant heeft geen geldig e-mailadres.' };
+    try {
+      const settings = settingsFor(tenantId);
+      const mailer = mailerFor(settings);
+      if (!mailer.configured()) return { sent: false, error: 'Geen mailserver ingesteld.' };
+      const profile = settings.get('quoteProfile') || {};
+      const items = supplierOrder.lines.map((line) => `${line.qty} × ${line.name}${line.code ? ` (${line.code})` : ''}`).join('\n');
+      const paragraphs = [
+        `Beste ${safeName(order.customer.name)},`,
+        `Een deel van je bestelling ${order.number} wordt rechtstreeks door onze leverancier bij je afgeleverd en is onderweg.`,
+        items,
+        `Volgcode (track & trace): ${supplierOrder.trackingCode}`,
+        'Heb je vragen? Antwoord dan gerust op deze mail.',
+      ];
+      const message = mailBody(profile, paragraphs, undefined, mailStyleOf(settings));
+      await mailer.send({ to: order.email, subject: `Je bestelling ${order.number} is onderweg (volgcode ${supplierOrder.trackingCode})`, text: message.text, html: message.html, replyTo: validEmail(profile.email) ? profile.email : undefined }, { retry: true });
+      return { sent: true, error: '' };
+    } catch (failure) {
+      return { sent: false, error: mailFailure(failure).slice(0, 300) };
+    }
+  }
+
+  /**
    * Of de omgeving mail kan versturen (een mailserver is ingesteld).
    * @param {string} tenantId Id van de omgeving.
    * @returns {boolean} true als er een mailserver is.
@@ -356,7 +386,7 @@ function createOrderMailer({ orders, settingsFor, mailerFor, mailBody, guestLink
     return true;
   }
 
-  return { sendPlaced, sendShipment, sendBusinessRequest, businessRequestReady, mailReady, sendStockAlert, sendPaymentReminder, sendLatePayment };
+  return { sendPlaced, sendSupplierTracking, sendShipment, sendBusinessRequest, businessRequestReady, mailReady, sendStockAlert, sendPaymentReminder, sendLatePayment };
 }
 
 module.exports = { createOrderMailer };
