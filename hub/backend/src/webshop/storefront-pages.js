@@ -14,6 +14,7 @@ const { FOOTER_METHODS } = require('./mollie');
 const { blocksOf, faqEntriesOfBlocks } = require('./page-blocks');
 const Analytics = require('./shop-analytics');
 const StockDisplay = require('./stock-display');
+const PackPrice = require('./pack-price');
 const { FRONTEND_DIR } = require('../paths');
 const DescriptionFormat = require(path.join(FRONTEND_DIR, 'shared', 'description-format.js'));
 
@@ -496,6 +497,17 @@ function orderForm(root, code, inStock, className, item = null) {
 }
 
 /**
+ * De verpakkingen van de getoonde producten in een lijst, in één keer opgehaald (alleen artikelen zonder subartikelen).
+ * @param {?Function} packagingsForMany Haalt de verpakkingen per artikelcode op (storefront.js); leeg = geen verpakkingen.
+ * @param {object[]} shown De producten op deze pagina.
+ * @returns {Map<string, object[]>} Per artikelcode de keuzes; een artikel zonder keuze ontbreekt.
+ */
+function packagingsOfShown(packagingsForMany, shown) {
+  if (!packagingsForMany) return new Map();
+  return packagingsForMany(shown.filter((product) => !(product.subItems || []).length).map((product) => product.code));
+}
+
+/**
  * De kaart van een product in een overzicht: foto met voorraadlabel, naam, (bij een artikelgroep) de keuzelijst met
  * uitvoeringen, prijs, voorraad en een aantal-veld met de knop "In winkelwagen". Elk artikel
  * heeft dezelfde kaart; alleen de keuzelijst is er alleen voor een artikelgroep met subartikelen.
@@ -503,9 +515,10 @@ function orderForm(root, code, inStock, className, item = null) {
  * met het script wisselen artikelnummer, prijs, voorraad en winkelwagenknop direct.
  * @param {object} product Een product uit de catalogus (bij een artikelgroep met subartikelen en attributeName).
  * @param {string} root Relatief pad naar de shop-startpagina.
+ * @param {object[]} [packagings] De verpakkingen die de bezoeker bij dit artikel mag kiezen (zie packagingsForMany in storefront.js); alleen voor een artikel zonder subartikelen. Met verpakkingen krijgt de kaart een keuzelijst Verpakking: de hoofdprijs volgt de keuze en eronder staat de prijs per stuk met het voordeel.
  * @returns {string} HTML van de kaart.
  */
-function productCard(product, root) {
+function productCard(product, root, packagings = []) {
   const subItems = product.subItems || [];
   const selected = subItems.length ? (subItems.find((subItem) => subItem.inStock) || subItems[0]) : product;
   const href = productHref(root, product, subItems.length ? selected : null);
@@ -517,13 +530,23 @@ function productCard(product, root) {
     <button class="button secondary sub-item-go" type="submit">Kies</button>
   </form>
   <p class="sub-item-meta">Artikelnr.: <span data-sub-item-code>${escapeHtml(selected.code)}</span><span data-sub-item-meta>${selected.meta ? ` | ${escapeHtml(selected.meta)}` : ''}</span></p>` : '';
-  return `<article class="product-card"${subItems.length ? ' data-sub-item-row' : ''}>
+  // Verpakkingskeuze (zelfde uiterlijk als de Maat-keuzelijst): per optie de totaalprijs en de regel met prijs per stuk en voordeel.
+  const packagingOptions = !subItems.length && packagings.length ? packagings.map((packaging) => {
+    const note = PackPrice.noteOf({ unitPrice: packaging.unitPrice, packPrice: packaging.price, factor: packaging.factor }, product.unit, formatPrice);
+    return `<option value="${escapeHtml(packaging.packCode)}" data-code="${escapeHtml(packaging.cartCode)}" data-price="${escapeHtml(formatPrice(packaging.price))}" data-per="${escapeHtml(note.per)}" data-benefit="${escapeHtml(note.benefit)}" data-stock="${packaging.inStock ? 'in' : 'out'}">${escapeHtml(packaging.name)} (${packaging.factor} ${escapeHtml(product.unit)}) \u2013 ${escapeHtml(formatPrice(packaging.price))}</option>`;
+  }).join('') : '';
+  const packagingPicker = packagingOptions ? `<form class="sub-item-pick" method="get" action="${root}product/${escapeHtml(product.slug)}/">
+    <label>Verpakking<select name="p" data-pack-select><option value="" data-code="${escapeHtml(product.code)}" data-price="${escapeHtml(formatPrice(shownPrice(product)))}" data-stock="${product.inStock ? 'in' : 'out'}" selected>Per ${escapeHtml(product.unit)} \u2013 ${escapeHtml(formatPrice(shownPrice(product)))}</option>${packagingOptions}</select></label>
+    <button class="button secondary sub-item-go" type="submit">Kies</button>
+  </form>` : '';
+  return `<article class="product-card"${subItems.length ? ' data-sub-item-row' : ''}${packagingPicker ? ' data-pack-row' : ''}>
   <a class="product-image" href="${href}" data-sub-item-link tabindex="-1" aria-hidden="true">${image}</a>
   <p class="stock ${selected.inStock ? 'in' : 'out'}" data-sub-item-stock>${selected.inStock ? 'Op voorraad' : 'Niet op voorraad'}</p>
   <a class="product-name" href="${href}" data-sub-item-link title="${escapeHtml(product.name)}">${escapeHtml(product.name)}</a>
-  ${picker || `<p class="card-sku">Artikelnr. ${escapeHtml(product.code)}</p>`}
+  ${picker || packagingPicker || `<p class="card-sku">Artikelnr. ${escapeHtml(product.code)}</p>`}
   <div class="product-foot">
-    <p class="product-price"><strong data-sub-item-price>${escapeHtml(formatPrice(shownPrice(selected)))}</strong> <small>${vatLabel(selected)}</small></p>
+    <p class="product-price"><strong data-sub-item-price data-pack-price>${escapeHtml(formatPrice(shownPrice(selected)))}</strong> <small>${vatLabel(selected)}</small></p>
+    ${packagingPicker ? '<p class="pack-note" data-pack-note hidden><span data-pack-per></span> <span class="pack-benefit" data-pack-benefit></span></p>' : ''}
     ${orderForm(root, selected.code, selected.inStock, 'card-order', Analytics.itemOfProduct({ code: selected.code, name: product.name, categoryName: product.categoryName }, shownPrice(selected), { subItem: subItems.length ? selected.label : '' }))}
   </div>
 </article>`;
@@ -782,6 +805,7 @@ function browsePage({ group, category = null, products = [], groups, options = {
   const pageCount = Math.max(1, Math.ceil(ordered.length / PAGE_SIZE));
   const page = Math.min(Math.max(1, Number(options.page) || 1), pageCount);
   const shown = ordered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const packagingsOf = packagingsOfShown(options.packagingsForMany, shown);
 
   const crumbs = [`<a href="${root}">Shop</a>`, category ? `<a href="${root}groep/${escapeHtml(group.slug)}/">${escapeHtml(group.name)}</a>` : `<span>${escapeHtml(group.name)}</span>`,
     ...chain.map((item, position) => (position === chain.length - 1 ? `<span>${escapeHtml(item.name)}</span>` : `<a href="${root}categorie/${escapeHtml(item.slug)}/">${escapeHtml(item.name)}</a>`))].join(' › ');
@@ -800,7 +824,7 @@ function browsePage({ group, category = null, products = [], groups, options = {
 <p class="stock-filter">Sorteren: ${sorting}</p></div>
 ${ordered.length ? '' : '<p class="muted">Geen producten gevonden met deze filters.</p>'}
 <div class="product-grid">
-${shown.map((product) => productCard(product, root)).join('\n')}
+${shown.map((product) => productCard(product, root, packagingsOf.get(product.code))).join('\n')}
 </div>
 ${pages}` : '';
   const body = `<div class="crumbs-band"><nav class="crumbs wrap" aria-label="Kruimelpad">${crumbs}</nav></div>
@@ -816,7 +840,7 @@ ${list}
 </div>`;
   const browsePath = `${category ? `categorie/${category.slug}` : `groep/${group.slug}`}/${page > 1 ? `?pagina=${page}` : ''}`;
   const breadcrumbSteps = [{ name: 'Shop', path: '' }, { name: group.name, path: `groep/${group.slug}/` }, ...chain.map((item) => ({ name: item.name, path: `categorie/${item.slug}/` }))];
-  return layout({ root, wide: true, canonicalPath: browsePath, jsonLd: [Seo.breadcrumbJsonLd(breadcrumbSteps, activeShop.baseUrl)], events: listEventsOf(subject.name, shown), subItemScript: shown.some((product) => product.subItems), title: Seo.pageTitleOf(subject.seoTitle, `${subject.name} – ${SHOP_NAME}`), description: subject.seoDescription || `${subject.name} van AquaTech Service: ${productCount(subject.count)}.`, body, groups });
+  return layout({ root, wide: true, canonicalPath: browsePath, jsonLd: [Seo.breadcrumbJsonLd(breadcrumbSteps, activeShop.baseUrl)], events: listEventsOf(subject.name, shown), subItemScript: shown.some((product) => product.subItems) || packagingsOf.size > 0, title: Seo.pageTitleOf(subject.seoTitle, `${subject.name} – ${SHOP_NAME}`), description: subject.seoDescription || `${subject.name} van AquaTech Service: ${productCount(subject.count)}.`, body, groups });
 }
 
 /**
@@ -862,20 +886,22 @@ function noResults(root, groups) {
  * @param {boolean} [onlyInStock] Of alleen producten op voorraad getoond worden.
  * @param {boolean} [preview] Of het conceptvoorbeeld in de filterlinks behouden blijft.
  * @param {boolean} [widened] Of er ruimer is gezocht (verwante woorden, tikfouten) omdat er geen exacte treffers waren.
+ * @param {?Function} [packagingsForMany] Haalt de verpakkingen op die de bezoeker bij de getoonde artikelen mag kiezen (storefront.js); zonder krijgen de kaarten geen keuzelijst Verpakking.
  * @returns {string} De HTML-pagina.
  */
-function searchPage(query, products, groups, onlyInStock = false, preview = false, widened = false) {
+function searchPage(query, products, groups, onlyInStock = false, preview = false, widened = false, packagingsForMany = null) {
   const root = '../';
   const shown = products.slice(0, MAX_SEARCH_RESULTS);
+  const packagingsOf = packagingsOfShown(packagingsForMany, shown);
   const body = `<h1>Zoeken</h1>
 ${query ? `<p class="muted">${productCount(products.length)} voor “${escapeHtml(query)}”${products.length > shown.length ? ` (de eerste ${shown.length} getoond)` : ''}.</p>` : '<p class="muted">Typ een productnaam of artikelnummer.</p>'}
 ${query && widened && products.length ? '<p class="muted search-widened">Geen exacte treffers: we zochten ook op verwante woorden en andere schrijfwijzen.</p>' : ''}
 ${query ? stockFilter(onlyInStock, `q=${encodeURIComponent(query)}`, `q=${encodeURIComponent(query)}&amp;voorraad=1`, preview) : ''}
 ${query && !products.length ? noResults(root, groups) : ''}
 <div class="product-grid">
-${shown.map((product) => productCard(product, root)).join('\n')}
+${shown.map((product) => productCard(product, root, packagingsOf.get(product.code))).join('\n')}
 </div>`;
-  return layout({ root, events: query ? listEventsOf('Zoekresultaten', shown, { searchTerm: query, resultCount: products.length }) : [], subItemScript: shown.some((product) => product.subItems), title: `Zoeken – ${SHOP_NAME}`, description: 'Zoek een product in de webshop van AquaTech Service.', body, groups, query });
+  return layout({ root, events: query ? listEventsOf('Zoekresultaten', shown, { searchTerm: query, resultCount: products.length }) : [], subItemScript: shown.some((product) => product.subItems) || packagingsOf.size > 0, title: `Zoeken – ${SHOP_NAME}`, description: 'Zoek een product in de webshop van AquaTech Service.', body, groups, query });
 }
 
 /**
@@ -936,6 +962,9 @@ function productPage(product, groups, chosenCode = '', details = new Map(), { pa
       <label>Verpakking<select name="p" data-autosubmit><option value="">Per ${escapeHtml(product.unit)} – ${escapeHtml(formatPrice(shownPrice(shown)))}</option>${packagings.map((packaging) => `<option value="${escapeHtml(packaging.packCode)}"${packaging === pack ? ' selected' : ''}>${escapeHtml(packaging.name)} (${packaging.factor} ${escapeHtml(product.unit)}) – ${escapeHtml(formatPrice(packaging.price))}</option>`).join('')}</select></label>
       <button class="button secondary sub-item-go" type="submit">Kies</button>
     </form>` : '';
+  // Onder de hoofdprijs van een gekozen verpakking: de prijs per stuk en, bij voordeel, het percentage en het voordeel in euro's.
+  const packSummary = pack ? PackPrice.noteOf({ unitPrice: pack.unitPrice, packPrice: pack.price, factor: pack.factor }, product.unit, formatPrice) : null;
+  const packNote = packSummary ? `<p class="pack-note">${escapeHtml(packSummary.per)}${packSummary.benefit ? ` <span class="pack-benefit">${escapeHtml(packSummary.benefit)}</span>` : ''}</p>` : '';
   const shownDetails = details.get(shown.code) || details.get(product.code) || { description: '', specifications: [], seoTitle: '', seoDescription: '', brand: '', ean: '' };
   const parentLink = product.articleGroupSlug ? `<p class="note"><a href="${root}product/${escapeHtml(product.articleGroupSlug)}/?v=${encodeURIComponent(shown.code)}">Alle uitvoeringen van ${escapeHtml(product.parentName)}</a></p>` : '';
   // De gekozen voorraadweergave van het artikel (beheer); bij automatisch volgt de tekst de voorraad. Een verpakking houdt de eigen voorraad.
@@ -951,6 +980,7 @@ function productPage(product, groups, chosenCode = '', details = new Map(), { pa
     ${activeShop.canStock && shown.itemId ? `<p class="product-edit"><a class="button secondary" href="${root}app/artikelen/?id=${encodeURIComponent(shown.itemId)}" title="Dit artikel bewerken in het beheer">Bewerken in beheer</a></p>` : ''}
     ${packagingPicker}
     <p class="price">${escapeHtml(formatPrice(pack ? pack.price : shownPrice(shown)))} <small>${activeShop.business ? `excl. ${shown.vatRate}% btw · per ${escapeHtml(pack ? `${pack.name} (${pack.factor} ${product.unit})` : product.unit)}<br><span class="price-incl">incl. btw ${escapeHtml(formatPrice(pack ? pack.priceIncl : shown.priceBusinessIncl))}</span>` : `incl. ${shown.vatRate}% btw · per ${escapeHtml(pack ? `${pack.name} (${pack.factor} ${product.unit})` : product.unit)}`}</small></p>
+    ${packNote}
     <p class="stock ${(ownStock ? ownStock.available : (pack ? pack.inStock : shown.inStock)) ? 'in' : 'out'}">${ownStock ? escapeHtml(ownStock.text) : stockText(pack ? pack.inStock : shown.inStock, pack ? null : (shown.stockQty === undefined ? null : shown.stockQty))}</p>
     ${!(ownStock && ownStock.ownLead) && leadTextFor(shown.code, pack ? pack.inStock : shown.inStock) ? `<p class="lead-time">${escapeHtml(leadTextFor(shown.code, pack ? pack.inStock : shown.inStock))}</p>` : ''}
     ${deliveryNoteFor(shown.code) ? `<p class="delivery-note note">Bezorging: ${escapeHtml(deliveryNoteFor(shown.code))}</p>` : ''}

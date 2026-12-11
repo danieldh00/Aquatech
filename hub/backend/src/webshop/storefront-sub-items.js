@@ -27,9 +27,34 @@ function showChosenSubItem(row) {
   }
 }
 
+/**
+ * Past een productkaart aan op de gekozen verpakking: hoofdprijs, regel met prijs per stuk en voordeel, voorraadlabel en winkelwagencode.
+ * @param {HTMLElement} row De kaart (data-pack-row).
+ * @returns {void}
+ */
+function showChosenPackaging(row) {
+  const select = row.querySelector('[data-pack-select]');
+  const option = select.options[select.selectedIndex];
+  row.querySelector('[data-pack-price]').textContent = option.dataset.price;
+  const note = row.querySelector('[data-pack-note]');
+  note.hidden = !option.dataset.per;
+  row.querySelector('[data-pack-per]').textContent = option.dataset.per || '';
+  row.querySelector('[data-pack-benefit]').textContent = option.dataset.benefit || '';
+  const stock = row.querySelector('[data-sub-item-stock]');
+  stock.className = `stock ${option.dataset.stock}`;
+  stock.textContent = option.dataset.stock === 'in' ? 'Op voorraad' : 'Niet op voorraad';
+  const orderCode = row.querySelector('[data-order-code]');
+  orderCode.value = option.dataset.code;
+  const inStock = option.dataset.stock === 'in';
+  for (const control of row.querySelectorAll('.card-order input[name="qty"], .card-order button:not(.qty-step)')) control.disabled = !inStock;
+}
+
 document.documentElement.classList.add('js-on');
 // Keuzelijsten op de productpagina (subartikel, verpakking): direct naar de gekozen uitvoering, zonder op Kies te drukken.
 for (const select of document.querySelectorAll('select[data-autosubmit]')) select.addEventListener('change', () => select.form.submit());
 for (const row of document.querySelectorAll('[data-sub-item-row]')) {
   row.querySelector('[data-sub-item-select]').addEventListener('change', () => showChosenSubItem(row));
+}
+for (const row of document.querySelectorAll('[data-pack-row]')) {
+  row.querySelector('[data-pack-select]').addEventListener('change', () => showChosenPackaging(row));
 }

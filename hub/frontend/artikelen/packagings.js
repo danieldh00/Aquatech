@@ -56,7 +56,7 @@
     const item = state.item;
     $('#d-pk-table').innerHTML = state.lines.length ? `<thead><tr><th>Code</th><th>Naam</th><th class="num">Aantal (${esc(item.unit)})</th><th class="num">Prijs (€ excl.)</th><th class="num">Zakelijk (€ excl.)</th><th>EAN</th><th>Zichtbaar voor</th><th>Actief</th><th></th></tr></thead>
       <tbody>${state.lines.map((line, index) => `<tr data-line="${index}">
-        <td><input data-field="code" value="${esc(line.code)}" maxlength="12" aria-label="Code"></td>
+        <td><input data-field="code" value="${esc(line.code)}" maxlength="40" aria-label="Code"></td>
         <td><input data-field="name" value="${esc(line.name)}" maxlength="40" aria-label="Naam"></td>
         <td class="num"><input data-field="factor" type="number" min="2" step="1" inputmode="numeric" value="${esc(line.factor)}" aria-label="Aantal per verpakking"></td>
         <td class="num"><input data-field="salePrice" type="number" min="0" step="0.01" inputmode="decimal" value="${line.salePrice == null ? '' : line.salePrice}" placeholder="aantal × stukprijs" aria-label="Prijs"></td>
