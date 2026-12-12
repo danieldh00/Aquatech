@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.58.1
+
+Melding: TAK-0017. `item_categories` kent hoogstens drie niveaus (geen migratie: `parent_id` volgt het niveau erboven). Een artikel bewaart in `stock_items.category_id` de diepste categorie; subartikelen erven die van de artikelgroep. Beheer: een categorie verhuist alleen binnen zijn niveau, tellingen lopen omhoog door de boom. Artikelformulier en bulk indelen krijgen een optionele derde keuzelijst, het artikelfilter, de Excel-export (kolom Derde categorie) en de import kennen het derde niveau. Webshop en prijsfactor nemen de namen van alle drie de niveaus mee (de diepste in de menuboom wint; staat de derde categorie niet in het menu, dan blijft het artikel onder de tweede staan en wordt de menu-indeling niet aangeraakt); vrachtregels erven van tweede en hoofdcategorie.
+
+## 1.58.0
+
+TAK-0015, bouwt voort op de prijslijstimport (V-30). Migratie 122: `suppliers.default_discount_pct`, `discount_note`, `price_list_mapping`; `item_suppliers.gross_price`, `discount_pct`, `price_list_at`; tabellen `supplier_discount_rules` (uitzondering per categorie of artikel), `supplier_price_lists` (historie) en `supplier_price_changes` (klaargezette prijzen).
+- `supplier-price-list.js`: brutoprijs of nettoprijs, korting artikel > categorie > leverancier, ingangsdatum (vandaag of eerder = meteen, later = klaargezet en uurlijks doorgevoerd via `app.locals.supplierPricesDueAll`), handmatig aangepast, onbekende regels met voorstel op omschrijving (`links`, `creates`), vervallen artikelen (`archive`), uitgevinkte regels (`exclude`) en kolomkeuze (`mapping`, `mode: 'columns'`).
+- Routes `GET|PUT /api/suppliers/:id/discount-rules` en `GET /api/suppliers/:id/price-lists`.
+- Frontend `artikelen/price-list.js` en het blok *Inkoopkorting en prijslijst* in het leveranciersformulier.
+
 ## 1.57.6
 
 Melding: TAK-0025. Verpakkingspagina `product/<slug>/<verpakking>/` (`router.get(['/product/:slug', '/product/:slug/:pack'])`): dezelfde productpagina met de verpakking gekozen, eigen titel, omschrijving, canonical, breadcrumb en JSON-LD (prijs en voorraad van de verpakking). Onbekende of voor de bezoeker verborgen verpakking = 404. `?p=<verpakking>` blijft werken en krijgt de canonical van het eigen adres. De keuzelijst op de productpagina gaat naar het eigen adres (`data-href`, zonder script blijft Kies met `?p=` werken). Sitemap: verpakkingen voor iedereen (`data.publicPackagingsOf`, alleen met bestellen aan). Webadres: `Seo.packSegmentOf`.
