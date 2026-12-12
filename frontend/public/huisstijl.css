@@ -12,6 +12,7 @@
   --at-green: #137a41;
   --at-teal: #2cb0c0;
   --at-danger: #b91c1c;
+  --at-warn: #b45309;
 
   --font-sans: Montserrat, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
@@ -24,6 +25,12 @@
   --color-text-muted: #55616e;
   --color-inverse-bg: var(--at-navy);
   --color-inverse-text: #ffffff;
+  --color-inverse-muted: #c5d0e3;
+  --color-inverse-border: rgba(255, 255, 255, 0.22);
+  --color-inverse-hover: rgba(255, 255, 255, 0.1);
+  --color-inverse-active: rgba(255, 255, 255, 0.2);
+  --color-backdrop: rgba(15, 23, 42, 0.45);
+  --color-warning: var(--at-warn);
   --color-accent: var(--at-navy);
   --color-accent-text: #ffffff;
   --color-danger: var(--at-danger);
@@ -34,4 +41,6 @@
   --space-page: 24px;
   --content-max: 1360px;
   --target-min: 44px;
+  --topbar-height: 56px;
+  --sidebar-width: 232px;
 }

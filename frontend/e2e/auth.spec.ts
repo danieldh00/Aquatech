@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { mockApi } from './support/api-mock'
+import { openMenu } from './support/menu'
 
 test('sends a guest to the login screen and back to the requested page afterwards', async ({ page }) => {
   const state = await mockApi(page, 'guest')
@@ -83,6 +84,7 @@ test('sets up 2FA and shows the recovery codes once', async ({ page }) => {
   await expect(page.getByText('code-8-abcdef')).toBeVisible()
   await page.getByRole('button', { name: 'Ik heb ze bewaard' }).click()
   await expect(page.getByText('Tweestapsverificatie staat aan.')).toBeVisible()
+  await openMenu(page)
   await expect(page.getByRole('navigation')).toBeVisible()
 })
 
@@ -94,6 +96,7 @@ test('sends the owner to the login screen when the session expired elsewhere', a
   // The session ends server-side; the next API call answers 401.
   state.visitor = 'guest'
   await page.route('**/api/status', (route) => route.fulfill({ status: 401, json: { message: 'Unauthenticated.' } }))
+  await openMenu(page)
   await page.getByRole('link', { name: 'Overzicht' }).click()
 
   await expect(page).toHaveURL(/\/inloggen\?terug=(%2F|\/)$/)

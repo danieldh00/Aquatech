@@ -72,3 +72,10 @@ lading hoogstens 1,2 keer oud) alleen op een mijlpaal of bij een scherm met nieu
 - Een bewust zijwaarts scrollende container krijgt `data-layout-scroll-x`; zonder dat attribuut
   meldt de controle horizontaal scrollen, ook in een verticale scrollzone.
 - Lokaal met een voorgeïnstalleerde Chromium: `PW_CHROMIUM_PATH=/pad/naar/chrome npm run test:e2e`.
+
+## Basiscomponenten en schil
+- Schermen bouw je met de onderdelen in `src/components/ui/` (`UiButton`, `UiField`, `UiInput`, `UiSelect`, `UiFormGrid`, `UiCard`, `UiPageHeader`, `UiAlert`, `UiPill`, `UiTable`, `UiPager`, `UiDialog`, `UiEmpty`). Stijl wijzig je daar of in `public/huisstijl.css`, nooit per scherm.
+- Importeer elk onderdeel rechtstreeks uit zijn bestand: geen verzamelbestand en geen globale registratie (ADR 0014).
+- Geen `style`-attribuut of `:style`: de CSP staat alleen stijlbestanden toe. Gebruik een klasse of een vaste keuze als prop.
+- De schil (`AppHeader.vue`): navy kopbalk en zijbalk; onder 900 px is de zijbalk een lade achter de knop *Menu*. Een nieuw scherm krijgt een regel in `src/navigation.ts`.
+- E2E op 375 px: open de lade eerst met `openMenu(page)` uit `e2e/support/menu.ts`.

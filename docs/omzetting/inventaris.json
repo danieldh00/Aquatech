@@ -1,0 +1,4658 @@
+{
+  "routes": [
+    {
+      "methode": "GET",
+      "pad": "/",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/.well-known/oauth-authorization-server",
+      "bestand": "hub/backend/src/mcp/oauth-server.js",
+      "domein": "mcp",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/.well-known/oauth-authorization-server/app",
+      "bestand": "hub/backend/src/mcp/oauth-server.js",
+      "domein": "mcp",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/.well-known/oauth-protected-resource",
+      "bestand": "hub/backend/src/mcp/oauth-server.js",
+      "domein": "mcp",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/account",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/account/bevestigen",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/account/zakelijk",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/afrekenen",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/afrekenen",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/account/connections",
+      "bestand": "hub/backend/src/mcp/oauth-server.js",
+      "domein": "mcp",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/account/connections/:id",
+      "bestand": "hub/backend/src/mcp/oauth-server.js",
+      "domein": "mcp",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/account/password",
+      "bestand": "hub/backend/src/platform/account-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/account/profile",
+      "bestand": "hub/backend/src/platform/account-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/account/profile",
+      "bestand": "hub/backend/src/platform/account-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/account/totp",
+      "bestand": "hub/backend/src/beveiliging/two-factor.js",
+      "domein": "beveiliging",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/account/totp/confirm",
+      "bestand": "hub/backend/src/beveiliging/two-factor.js",
+      "domein": "beveiliging",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/account/totp/disable",
+      "bestand": "hub/backend/src/beveiliging/two-factor.js",
+      "domein": "beveiliging",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/account/totp/setup",
+      "bestand": "hub/backend/src/beveiliging/two-factor.js",
+      "domein": "beveiliging",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/admin",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/ai-connector/tools",
+      "bestand": "hub/backend/src/mcp/mcp-server.js",
+      "domein": "mcp",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/ai-usage",
+      "bestand": "hub/backend/src/platform/ai-usage-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/ai-usage/requests",
+      "bestand": "hub/backend/src/platform/ai-usage-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/archive",
+      "bestand": "hub/backend/src/platform/archive-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/admin/archive",
+      "bestand": "hub/backend/src/platform/archive-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/archive/archive",
+      "bestand": "hub/backend/src/platform/archive-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/archive/list",
+      "bestand": "hub/backend/src/platform/archive-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/archive/preview",
+      "bestand": "hub/backend/src/platform/archive-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/archive/purge",
+      "bestand": "hub/backend/src/platform/archive-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/archive/restore",
+      "bestand": "hub/backend/src/platform/archive-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/audit",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/backups",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/backups",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/admin/backups",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/admin/backups/:name",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/backups/:name",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/backups/drive",
+      "bestand": "hub/backend/src/platform/drive-backup-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/admin/backups/drive",
+      "bestand": "hub/backend/src/platform/drive-backup-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/admin/backups/drive",
+      "bestand": "hub/backend/src/platform/drive-backup-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/backups/drive/callback",
+      "bestand": "hub/backend/src/platform/drive-backup-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/backups/drive/connect",
+      "bestand": "hub/backend/src/platform/drive-backup-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/backups/drive/disconnect",
+      "bestand": "hub/backend/src/platform/drive-backup-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/backups/drive/sync",
+      "bestand": "hub/backend/src/platform/drive-backup-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/backups/drive/test",
+      "bestand": "hub/backend/src/platform/drive-backup-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/captcha/check",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/category-discounts",
+      "bestand": "hub/backend/src/webshop/category-discounts.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/admin/category-discounts",
+      "bestand": "hub/backend/src/webshop/category-discounts.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/admin/category-discounts",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/delivery-rules",
+      "bestand": "hub/backend/src/webshop/delivery-rules.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/admin/delivery-rules",
+      "bestand": "hub/backend/src/webshop/delivery-rules.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/admin/delivery-rules",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/document-layout",
+      "bestand": "hub/backend/src/verkoop/document-layout.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/admin/document-layout",
+      "bestand": "hub/backend/src/verkoop/document-layout.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/admin/document-layout",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/document-layout/preview",
+      "bestand": "hub/backend/src/verkoop/document-layout.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/dpd",
+      "bestand": "hub/backend/src/webshop/dpd-routes.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/admin/dpd",
+      "bestand": "hub/backend/src/webshop/dpd-routes.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/admin/dpd",
+      "bestand": "hub/backend/src/webshop/dpd-routes.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/dpd/test",
+      "bestand": "hub/backend/src/webshop/dpd-routes.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/history",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/history/:id",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/host-tasks",
+      "bestand": "hub/backend/src/platform/host-tasks-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/admin/host-tasks",
+      "bestand": "hub/backend/src/platform/host-tasks-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/admin/host-tasks/:id",
+      "bestand": "hub/backend/src/platform/host-tasks-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/kpi-catalog",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/mail",
+      "bestand": "hub/backend/src/verkoop/quotes.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/admin/mail",
+      "bestand": "hub/backend/src/verkoop/quotes.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/mail-layout",
+      "bestand": "hub/backend/src/platform/mail-layout.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/admin/mail-layout",
+      "bestand": "hub/backend/src/platform/mail-layout.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/admin/mail-layout",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/mail-layout/preview",
+      "bestand": "hub/backend/src/platform/mail-layout.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/mail-layout/test",
+      "bestand": "hub/backend/src/platform/mail-layout.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/mail/test",
+      "bestand": "hub/backend/src/verkoop/quotes.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/modules",
+      "bestand": "hub/backend/src/platform/module-switches.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/admin/modules",
+      "bestand": "hub/backend/src/platform/module-switches.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/plans",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/admin/plans/:id",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/plans/:id",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/plans/:id/history",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/admin/quotes/:id",
+      "bestand": "hub/backend/src/verkoop/quotes.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/restore-test",
+      "bestand": "hub/backend/src/platform/restore-test-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/admin/restore-test",
+      "bestand": "hub/backend/src/platform/restore-test-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/admin/restore-test",
+      "bestand": "hub/backend/src/platform/restore-test-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/restore-test-drive",
+      "bestand": "hub/backend/src/platform/drive-restore-test-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/admin/restore-test-drive",
+      "bestand": "hub/backend/src/platform/drive-restore-test-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/admin/restore-test-drive",
+      "bestand": "hub/backend/src/platform/drive-restore-test-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/restore-test-drive/run",
+      "bestand": "hub/backend/src/platform/drive-restore-test-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/restore-test/run",
+      "bestand": "hub/backend/src/platform/restore-test-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/roles",
+      "bestand": "hub/backend/src/platform/roles-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/roles",
+      "bestand": "hub/backend/src/platform/roles-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/admin/roles/:key",
+      "bestand": "hub/backend/src/platform/roles-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "PATCH",
+      "pad": "/api/admin/roles/:key",
+      "bestand": "hub/backend/src/platform/roles-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/settings",
+      "bestand": "hub/backend/src/platform/settings-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/admin/settings",
+      "bestand": "hub/backend/src/platform/settings-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/settings/test-ai",
+      "bestand": "hub/backend/src/platform/settings-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/shop",
+      "bestand": "hub/backend/src/webshop/shop.js",
+      "domein": "webshop",
+      "status": "vervalt"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/admin/shop",
+      "bestand": "hub/backend/src/webshop/shop.js",
+      "domein": "webshop",
+      "status": "vervalt"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/admin/shop-content",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/admin/shop-content/images",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/shop-funnel",
+      "bestand": "hub/backend/src/webshop/funnel.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/shop-search-misses",
+      "bestand": "hub/backend/src/webshop/search-misses.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/shop/sync",
+      "bestand": "hub/backend/src/webshop/shop.js",
+      "domein": "webshop",
+      "status": "vervalt"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/system-update",
+      "bestand": "hub/backend/src/platform/system-update-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/system-update",
+      "bestand": "hub/backend/src/platform/system-update-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/admin/system-update",
+      "bestand": "hub/backend/src/platform/system-update-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/admin/system-update/auto",
+      "bestand": "hub/backend/src/platform/system-update-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/system-update/check",
+      "bestand": "hub/backend/src/platform/system-update-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/admin/system-update/request",
+      "bestand": "hub/backend/src/platform/system-update-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/admin/system-update/window",
+      "bestand": "hub/backend/src/platform/system-update-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/theme",
+      "bestand": "hub/backend/src/platform/theme-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/admin/theme",
+      "bestand": "hub/backend/src/platform/theme-routes.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/users",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/users",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/admin/users/:id",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "PATCH",
+      "pad": "/api/admin/users/:id",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/users/:id/logout",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/admin/users/:id/totp",
+      "bestand": "hub/backend/src/beveiliging/two-factor.js",
+      "domein": "beveiliging",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/view-as-customer",
+      "bestand": "hub/backend/src/beveiliging/impersonation.js",
+      "domein": "beveiliging",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/view-as-customer",
+      "bestand": "hub/backend/src/beveiliging/impersonation.js",
+      "domein": "beveiliging",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/wan-ip",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/web-orders",
+      "bestand": "hub/backend/src/webshop/web-orders.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/admin/web-orders",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/web-orders/:id",
+      "bestand": "hub/backend/src/webshop/web-orders.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/web-orders/:id/allow-partial",
+      "bestand": "hub/backend/src/webshop/web-orders.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/web-orders/:id/invoice",
+      "bestand": "hub/backend/src/webshop/web-orders.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/web-orders/:id/packing-slip",
+      "bestand": "hub/backend/src/webshop/packing-slips.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/web-orders/:id/refund",
+      "bestand": "hub/backend/src/webshop/web-orders.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/web-orders/:id/ship",
+      "bestand": "hub/backend/src/webshop/web-orders.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/web-orders/:id/status",
+      "bestand": "hub/backend/src/webshop/web-orders.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/web-orders/:id/tracking",
+      "bestand": "hub/backend/src/webshop/web-orders.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/web-orders/:id/vat-check",
+      "bestand": "hub/backend/src/webshop/web-orders.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/web-orders/backorders",
+      "bestand": "hub/backend/src/webshop/web-orders.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/web-orders/packing-slips",
+      "bestand": "hub/backend/src/webshop/packing-slips.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/admin/web-orders/packing-slips",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/web-orders/to-pick",
+      "bestand": "hub/backend/src/webshop/packing-slips.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/web-orders/wordpress/:id",
+      "bestand": "hub/backend/src/webshop/web-orders.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/web-returns",
+      "bestand": "hub/backend/src/webshop/web-returns.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/web-returns/:id",
+      "bestand": "hub/backend/src/webshop/web-returns.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/web-returns/:id/complete",
+      "bestand": "hub/backend/src/webshop/web-returns.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/web-returns/:id/completion-mail",
+      "bestand": "hub/backend/src/webshop/web-returns.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/web-returns/:id/credit",
+      "bestand": "hub/backend/src/webshop/web-returns.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/web-returns/:id/decision",
+      "bestand": "hub/backend/src/webshop/web-returns.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/admin/webshop-report",
+      "bestand": "hub/backend/src/webshop/web-sales.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/admin/workorders/:id",
+      "bestand": "hub/backend/src/uitvoering/workorders.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/auth/login",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/auth/logout",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/auth/status",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/catalog",
+      "bestand": "hub/backend/src/webshop/shop.js",
+      "domein": "webshop",
+      "status": "vervalt"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/config",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/customers",
+      "bestand": "hub/backend/src/verkoop/customers.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/customers",
+      "bestand": "hub/backend/src/verkoop/customers.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/customers/:id",
+      "bestand": "hub/backend/src/verkoop/customers.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "PATCH",
+      "pad": "/api/customers/:id",
+      "bestand": "hub/backend/src/verkoop/customers.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/customers/:id/anonymize",
+      "bestand": "hub/backend/src/verkoop/person-data.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/customers/:id/anonymize-preview",
+      "bestand": "hub/backend/src/verkoop/person-data.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/customers/:id/invite",
+      "bestand": "hub/backend/src/verkoop/customers.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/customers/:id/privacy-export",
+      "bestand": "hub/backend/src/verkoop/person-data.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/customers/:id/vat-check",
+      "bestand": "hub/backend/src/verkoop/customers.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/customers/bulk",
+      "bestand": "hub/backend/src/verkoop/customers.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/customers/import",
+      "bestand": "hub/backend/src/verkoop/customer-import.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/customers/import",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/customers/import/fields",
+      "bestand": "hub/backend/src/verkoop/customer-import.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/customers/vat-lookup",
+      "bestand": "hub/backend/src/verkoop/customers.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/debtors",
+      "bestand": "hub/backend/src/verkoop/debtors.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/debtors",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/debtors/:id",
+      "bestand": "hub/backend/src/verkoop/debtors.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/debtors/:id",
+      "bestand": "hub/backend/src/verkoop/debtors.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/dossiers",
+      "bestand": "hub/backend/src/uitvoering/photos.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/dossiers/:key",
+      "bestand": "hub/backend/src/uitvoering/photos.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/environment",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/environments",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/health",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/impersonation/stop",
+      "bestand": "hub/backend/src/beveiliging/impersonation.js",
+      "domein": "beveiliging",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/invoices",
+      "bestand": "hub/backend/src/verkoop/invoices.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/invoices",
+      "bestand": "hub/backend/src/verkoop/invoices.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/invoices",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/invoices/:id",
+      "bestand": "hub/backend/src/verkoop/invoices.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/invoices/:id",
+      "bestand": "hub/backend/src/verkoop/invoices.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/invoices/:id",
+      "bestand": "hub/backend/src/verkoop/invoices.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/invoices/:id/credit",
+      "bestand": "hub/backend/src/verkoop/invoices.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/invoices/:id/finalize",
+      "bestand": "hub/backend/src/verkoop/invoices.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/invoices/:id/mail",
+      "bestand": "hub/backend/src/verkoop/invoices.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/invoices/:id/paid",
+      "bestand": "hub/backend/src/verkoop/invoices.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/invoices/:id/pdf",
+      "bestand": "hub/backend/src/verkoop/invoices.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/invoices/:id/send",
+      "bestand": "hub/backend/src/verkoop/invoices.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/invoices/articles",
+      "bestand": "hub/backend/src/verkoop/invoices.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/invoices/export",
+      "bestand": "hub/backend/src/verkoop/invoices.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/invoices/export/mark",
+      "bestand": "hub/backend/src/verkoop/invoices.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/invoices/settings",
+      "bestand": "hub/backend/src/verkoop/invoices.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/invoices/settings",
+      "bestand": "hub/backend/src/verkoop/invoices.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/invoices/shop-orders/sync",
+      "bestand": "hub/backend/src/verkoop/invoices.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/kpis",
+      "bestand": "hub/backend/src/platform/kpis.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/locations",
+      "bestand": "hub/backend/src/uitvoering/locations.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/locations/:key",
+      "bestand": "hub/backend/src/uitvoering/locations.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/mcp-download/:token",
+      "bestand": "hub/backend/src/mcp/mcp-downloads.js",
+      "domein": "mcp",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/me",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/my-day",
+      "bestand": "hub/backend/src/uitvoering/workorders.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/news",
+      "bestand": "hub/backend/src/platform/news.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/news",
+      "bestand": "hub/backend/src/platform/news.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/news",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/news/:id",
+      "bestand": "hub/backend/src/platform/news.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/news/:id",
+      "bestand": "hub/backend/src/platform/news.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/news/seen",
+      "bestand": "hub/backend/src/platform/news.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/orderpick",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/orderpick",
+      "bestand": "hub/backend/src/webshop/orderpick.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/orderpick/counts/:id/lines",
+      "bestand": "hub/backend/src/artikelen/stock-counts.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/orderpick/counts/:id/lines/:lineId/count",
+      "bestand": "hub/backend/src/artikelen/stock-counts.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/orderpick/counts/open",
+      "bestand": "hub/backend/src/artikelen/stock-counts.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/orderpick/orders",
+      "bestand": "hub/backend/src/webshop/orderpick.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/orderpick/orders/:id",
+      "bestand": "hub/backend/src/webshop/orderpick.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/orderpick/orders/:id/pick",
+      "bestand": "hub/backend/src/webshop/orderpick.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/orderpick/orders/:id/shipments/:shipmentId/label",
+      "bestand": "hub/backend/src/webshop/orderpick.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/orderpick/orders/:id/shipments/:shipmentId/packing-slip",
+      "bestand": "hub/backend/src/webshop/orderpick.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/orderpick/receipts",
+      "bestand": "hub/backend/src/artikelen/goods-receipt.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/orderpick/receipts/:id",
+      "bestand": "hub/backend/src/artikelen/goods-receipt.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/orderpick/receipts/:id/receive",
+      "bestand": "hub/backend/src/artikelen/goods-receipt.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/orderpick/receipts/lookup",
+      "bestand": "hub/backend/src/artikelen/goods-receipt.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/outsourcing",
+      "bestand": "hub/backend/src/uitvoering/outsourcing.js",
+      "domein": "uitvoering",
+      "status": "vervalt"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/outsourcing",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/outsourcing",
+      "bestand": "hub/backend/src/uitvoering/outsourcing.js",
+      "domein": "uitvoering",
+      "status": "vervalt"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/outsourcing/offers",
+      "bestand": "hub/backend/src/uitvoering/outsourcing.js",
+      "domein": "uitvoering",
+      "status": "vervalt"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/outsourcing/offers/:id",
+      "bestand": "hub/backend/src/uitvoering/outsourcing.js",
+      "domein": "uitvoering",
+      "status": "vervalt"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/outsourcing/offers/:id/accept",
+      "bestand": "hub/backend/src/uitvoering/outsourcing.js",
+      "domein": "uitvoering",
+      "status": "vervalt"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/outsourcing/offers/:id/approve",
+      "bestand": "hub/backend/src/uitvoering/outsourcing.js",
+      "domein": "uitvoering",
+      "status": "vervalt"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/outsourcing/offers/:id/decline",
+      "bestand": "hub/backend/src/uitvoering/outsourcing.js",
+      "domein": "uitvoering",
+      "status": "vervalt"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/outsourcing/offers/:id/reject",
+      "bestand": "hub/backend/src/uitvoering/outsourcing.js",
+      "domein": "uitvoering",
+      "status": "vervalt"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/plan/analyze",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/plan/analyze",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/plan/corpus",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/plan/corpus",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/plan/learn",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/plan/learn",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/plan/learned",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/plan/status",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/plans",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/plans",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/plans",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/plans/:id",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/plans/:id",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/plans/:id",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/plans/:id/review",
+      "bestand": "hub/backend/src/beregening/drawings.js",
+      "domein": "beregening",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/plans/:id/review-request",
+      "bestand": "hub/backend/src/beregening/drawings.js",
+      "domein": "beregening",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/platform",
+      "bestand": "hub/backend/src/platform/platform-routes.js",
+      "domein": "platform",
+      "status": "vervalt"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/platform/impersonate",
+      "bestand": "hub/backend/src/beveiliging/impersonation.js",
+      "domein": "beveiliging",
+      "status": "vervalt"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/platform/multitenancy",
+      "bestand": "hub/backend/src/platform/platform-routes.js",
+      "domein": "platform",
+      "status": "vervalt"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/platform/multitenancy",
+      "bestand": "hub/backend/src/platform/platform-routes.js",
+      "domein": "platform",
+      "status": "vervalt"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/platform/tenants",
+      "bestand": "hub/backend/src/platform/platform-routes.js",
+      "domein": "platform",
+      "status": "vervalt"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/platform/tenants",
+      "bestand": "hub/backend/src/platform/platform-routes.js",
+      "domein": "platform",
+      "status": "vervalt"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/platform/tenants/:id",
+      "bestand": "hub/backend/src/platform/platform-routes.js",
+      "domein": "platform",
+      "status": "vervalt"
+    },
+    {
+      "methode": "PATCH",
+      "pad": "/api/platform/tenants/:id",
+      "bestand": "hub/backend/src/platform/platform-routes.js",
+      "domein": "platform",
+      "status": "vervalt"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/platform/tenants/:id",
+      "bestand": "hub/backend/src/platform/platform-routes.js",
+      "domein": "platform",
+      "status": "vervalt"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/platform/tenants/:id/environments",
+      "bestand": "hub/backend/src/platform/platform-routes.js",
+      "domein": "platform",
+      "status": "vervalt"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/platform/tenants/:id/reset",
+      "bestand": "hub/backend/src/platform/platform-routes.js",
+      "domein": "platform",
+      "status": "vervalt"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/platform/tenants/:id/testdata",
+      "bestand": "hub/backend/src/platform/platform-routes.js",
+      "domein": "platform",
+      "status": "vervalt"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/platform/tenants/:id/users",
+      "bestand": "hub/backend/src/platform/platform-routes.js",
+      "domein": "platform",
+      "status": "vervalt"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/platform/tenants/:id/users",
+      "bestand": "hub/backend/src/platform/platform-routes.js",
+      "domein": "platform",
+      "status": "vervalt"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/platform/tenants/:id/users/:uid",
+      "bestand": "hub/backend/src/platform/platform-routes.js",
+      "domein": "platform",
+      "status": "vervalt"
+    },
+    {
+      "methode": "PATCH",
+      "pad": "/api/platform/tenants/:id/users/:uid",
+      "bestand": "hub/backend/src/platform/platform-routes.js",
+      "domein": "platform",
+      "status": "vervalt"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/portal",
+      "bestand": "hub/backend/src/uitvoering/portal.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/portal/invoices/:id/check",
+      "bestand": "hub/backend/src/uitvoering/portal.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/portal/invoices/:id/pay",
+      "bestand": "hub/backend/src/uitvoering/portal.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/portal/invoices/:id/pdf",
+      "bestand": "hub/backend/src/uitvoering/portal.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/portal/locations/:key",
+      "bestand": "hub/backend/src/uitvoering/locations.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/portal/photos/:pid",
+      "bestand": "hub/backend/src/uitvoering/photos.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/portal/requests",
+      "bestand": "hub/backend/src/uitvoering/service-requests.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/portal/requests",
+      "bestand": "hub/backend/src/uitvoering/service-requests.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/portal/requests",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/portal/requests/:id",
+      "bestand": "hub/backend/src/uitvoering/service-requests.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/portal/requests/:id/photos",
+      "bestand": "hub/backend/src/uitvoering/service-requests.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/portal/requests/:id/photos/:pid",
+      "bestand": "hub/backend/src/uitvoering/service-requests.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/portal/requests/:id/photos/:pid",
+      "bestand": "hub/backend/src/uitvoering/service-requests.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/portal/requests/:id/withdraw",
+      "bestand": "hub/backend/src/uitvoering/service-requests.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/portal/workorders/:id",
+      "bestand": "hub/backend/src/uitvoering/portal.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/portal/workorders/:id/appointment",
+      "bestand": "hub/backend/src/uitvoering/portal.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/public",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/public/appointment",
+      "bestand": "hub/backend/src/uitvoering/workorders.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/public/appointment/respond",
+      "bestand": "hub/backend/src/uitvoering/workorders.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/public/drawing",
+      "bestand": "hub/backend/src/beregening/drawings.js",
+      "domein": "beregening",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/public/drawing",
+      "bestand": "hub/backend/src/beregening/drawings.js",
+      "domein": "beregening",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/public/drawing",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/public/invoice-pay/:invoiceId/:signature",
+      "bestand": "hub/backend/src/verkoop/invoice-pay-routes.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/public/invoice-payment/:invoiceId/webhook",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/public/planner-catalog",
+      "bestand": "hub/backend/src/beregening/drawings.js",
+      "domein": "beregening",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/public/quote",
+      "bestand": "hub/backend/src/verkoop/quotes.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/public/quote/respond",
+      "bestand": "hub/backend/src/verkoop/quotes.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/purchase-orders",
+      "bestand": "hub/backend/src/artikelen/purchase-orders.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/purchase-orders",
+      "bestand": "hub/backend/src/artikelen/purchase-orders.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/purchase-orders",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/purchase-orders/:id",
+      "bestand": "hub/backend/src/artikelen/purchase-orders.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/purchase-orders/:id",
+      "bestand": "hub/backend/src/artikelen/purchase-orders.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/purchase-orders/:id",
+      "bestand": "hub/backend/src/artikelen/purchase-orders.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/purchase-orders/:id/apply-invoice",
+      "bestand": "hub/backend/src/artikelen/purchase-orders.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/purchase-orders/:id/approve-send",
+      "bestand": "hub/backend/src/artikelen/purchase-orders.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/purchase-orders/:id/cancel",
+      "bestand": "hub/backend/src/artikelen/purchase-orders.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/purchase-orders/:id/close",
+      "bestand": "hub/backend/src/artikelen/purchase-orders.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/purchase-orders/:id/documents",
+      "bestand": "hub/backend/src/artikelen/order-documents.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/purchase-orders/:id/documents",
+      "bestand": "hub/backend/src/artikelen/order-documents.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/purchase-orders/:id/documents/:documentId",
+      "bestand": "hub/backend/src/artikelen/order-documents.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/purchase-orders/:id/freight-invoices",
+      "bestand": "hub/backend/src/artikelen/purchase-orders.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/purchase-orders/:id/mail-draft",
+      "bestand": "hub/backend/src/artikelen/purchase-orders.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/purchase-orders/:id/pdf",
+      "bestand": "hub/backend/src/artikelen/purchase-orders.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/purchase-orders/:id/place",
+      "bestand": "hub/backend/src/artikelen/purchase-orders.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/purchase-orders/:id/read-invoice",
+      "bestand": "hub/backend/src/artikelen/order-read-route.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/purchase-orders/:id/read-invoice",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/purchase-orders/:id/receive",
+      "bestand": "hub/backend/src/artikelen/purchase-orders.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/purchase-orders/:id/send",
+      "bestand": "hub/backend/src/artikelen/purchase-orders.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/purchase-orders/:id/tracking",
+      "bestand": "hub/backend/src/artikelen/purchase-orders.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/purchase-orders/customer-orders",
+      "bestand": "hub/backend/src/artikelen/purchase-orders.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/purchase-orders/customer-orders/generate",
+      "bestand": "hub/backend/src/artikelen/purchase-orders.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/purchase-orders/from-proposal",
+      "bestand": "hub/backend/src/artikelen/purchase-orders.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/purchase-orders/incoming",
+      "bestand": "hub/backend/src/artikelen/purchase-orders.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/purchase-orders/proposals",
+      "bestand": "hub/backend/src/artikelen/purchase-orders.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/purchase-orders/proposals/approve",
+      "bestand": "hub/backend/src/artikelen/purchase-orders.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/purchase-orders/proposals/dismiss",
+      "bestand": "hub/backend/src/artikelen/purchase-orders.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/purchase-orders/proposals/refresh",
+      "bestand": "hub/backend/src/artikelen/purchase-orders.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/purchase-orders/proposals/restore",
+      "bestand": "hub/backend/src/artikelen/purchase-orders.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/purchase-orders/read",
+      "bestand": "hub/backend/src/artikelen/order-read-route.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/purchase-orders/read",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/quote-costs",
+      "bestand": "hub/backend/src/uitvoering/costing.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/quote-customers",
+      "bestand": "hub/backend/src/verkoop/quotes.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/quote-mail",
+      "bestand": "hub/backend/src/verkoop/quotes.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/quote-mail",
+      "bestand": "hub/backend/src/verkoop/quotes.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/quote-mail/test",
+      "bestand": "hub/backend/src/verkoop/quotes.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/quote-profile",
+      "bestand": "hub/backend/src/verkoop/quotes.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/quote-profile",
+      "bestand": "hub/backend/src/verkoop/quotes.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/quote-profile",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/quote-templates",
+      "bestand": "hub/backend/src/verkoop/quotes.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/quote-templates",
+      "bestand": "hub/backend/src/verkoop/quotes.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/quote-templates",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/quote-templates/:id",
+      "bestand": "hub/backend/src/verkoop/quotes.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/quotes",
+      "bestand": "hub/backend/src/verkoop/quotes.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/quotes",
+      "bestand": "hub/backend/src/verkoop/quotes.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/quotes",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/quotes-bulk/send",
+      "bestand": "hub/backend/src/verkoop/quotes.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/quotes/:id",
+      "bestand": "hub/backend/src/verkoop/quotes.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/quotes/:id",
+      "bestand": "hub/backend/src/verkoop/quotes.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/quotes/:id",
+      "bestand": "hub/backend/src/verkoop/quotes.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/quotes/:id/convert",
+      "bestand": "hub/backend/src/verkoop/quote-orders.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/quotes/:id/deposit-invoice",
+      "bestand": "hub/backend/src/verkoop/deposit-invoices.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/quotes/:id/deposit-invoice",
+      "bestand": "hub/backend/src/verkoop/deposit-invoices.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/quotes/:id/respond",
+      "bestand": "hub/backend/src/verkoop/quotes.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/quotes/:id/send",
+      "bestand": "hub/backend/src/verkoop/quotes.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/quotes/:id/share",
+      "bestand": "hub/backend/src/verkoop/quotes.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/quotes/:id/share",
+      "bestand": "hub/backend/src/verkoop/quotes.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/search",
+      "bestand": "hub/backend/src/platform/global-search.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/service-requests",
+      "bestand": "hub/backend/src/uitvoering/service-requests.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/service-requests",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/service-requests/:id",
+      "bestand": "hub/backend/src/uitvoering/service-requests.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/service-requests/:id",
+      "bestand": "hub/backend/src/uitvoering/service-requests.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/service-requests/:id/photos/:pid",
+      "bestand": "hub/backend/src/uitvoering/service-requests.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/service-requests/:id/workorder",
+      "bestand": "hub/backend/src/uitvoering/service-requests.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/setup",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/setup",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/sprinkler-library",
+      "bestand": "hub/backend/src/beregening/sprinklers.js",
+      "domein": "beregening",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/sprinkler-library",
+      "bestand": "hub/backend/src/beregening/sprinklers.js",
+      "domein": "beregening",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/sprinkler-library",
+      "bestand": "hub/backend/src/beregening/sprinklers.js",
+      "domein": "beregening",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/sprinkler-library",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/stock",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock-counts",
+      "bestand": "hub/backend/src/artikelen/stock-counts.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock-counts",
+      "bestand": "hub/backend/src/artikelen/stock-counts.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/stock-counts",
+      "bestand": "hub/backend/src/artikelen/stock-counts.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock-counts/:id",
+      "bestand": "hub/backend/src/artikelen/stock-counts.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock-counts/:id/cancel",
+      "bestand": "hub/backend/src/artikelen/stock-counts.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock-counts/:id/close",
+      "bestand": "hub/backend/src/artikelen/stock-counts.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock-counts/:id/lines",
+      "bestand": "hub/backend/src/artikelen/stock-counts.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock-counts/:id/recount",
+      "bestand": "hub/backend/src/artikelen/stock-counts.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock-counts/:id/report",
+      "bestand": "hub/backend/src/artikelen/stock-counts.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock-counts/:id/telformulier.pdf",
+      "bestand": "hub/backend/src/artikelen/stock-counts.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock-counts/:id/telstaat.pdf",
+      "bestand": "hub/backend/src/artikelen/stock-counts.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/articles",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/bulk-edit/apply",
+      "bestand": "hub/backend/src/artikelen/bulk-edit.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/bulk-edit/preview",
+      "bestand": "hub/backend/src/artikelen/bulk-edit.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/categories",
+      "bestand": "hub/backend/src/artikelen/item-categories.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/categories",
+      "bestand": "hub/backend/src/artikelen/item-categories.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/stock/categories/:id",
+      "bestand": "hub/backend/src/artikelen/item-categories.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "PATCH",
+      "pad": "/api/stock/categories/:id",
+      "bestand": "hub/backend/src/artikelen/item-categories.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/categories/assign",
+      "bestand": "hub/backend/src/artikelen/item-categories.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/categories/seed",
+      "bestand": "hub/backend/src/artikelen/item-categories.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/code-conversion",
+      "bestand": "hub/backend/src/artikelen/code-conversion.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/code-conversion/apply",
+      "bestand": "hub/backend/src/artikelen/code-conversion.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/code-groups",
+      "bestand": "hub/backend/src/artikelen/code-groups.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/code-proposal",
+      "bestand": "hub/backend/src/artikelen/code-groups.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/stock/documents/:id",
+      "bestand": "hub/backend/src/artikelen/item-documents.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/documents/:id",
+      "bestand": "hub/backend/src/artikelen/item-documents.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "PATCH",
+      "pad": "/api/stock/documents/:id",
+      "bestand": "hub/backend/src/artikelen/item-documents.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/freight/invoices",
+      "bestand": "hub/backend/src/artikelen/freight.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/freight/invoices",
+      "bestand": "hub/backend/src/artikelen/freight.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/freight/invoices/:id",
+      "bestand": "hub/backend/src/artikelen/freight.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/freight/layers",
+      "bestand": "hub/backend/src/artikelen/freight.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/freight/preview",
+      "bestand": "hub/backend/src/artikelen/freight.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/freight/settings",
+      "bestand": "hub/backend/src/artikelen/freight.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/stock/freight/settings",
+      "bestand": "hub/backend/src/artikelen/freight.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/images",
+      "bestand": "hub/backend/src/artikelen/item-images.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/images-import",
+      "bestand": "hub/backend/src/artikelen/item-images.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/images-import",
+      "bestand": "hub/backend/src/artikelen/item-images.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/images-thumbs",
+      "bestand": "hub/backend/src/artikelen/item-images.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/images/:id",
+      "bestand": "hub/backend/src/artikelen/item-images.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/stock/images/:id/thumb",
+      "bestand": "hub/backend/src/artikelen/item-images.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/import",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/import-count",
+      "bestand": "hub/backend/src/artikelen/stock-count-excel.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/stock/import-count",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/import-count/fields",
+      "bestand": "hub/backend/src/artikelen/stock-count-excel.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/import-excel",
+      "bestand": "hub/backend/src/artikelen/item-import.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/stock/import-excel",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/import-excel/fields",
+      "bestand": "hub/backend/src/artikelen/item-import.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/import-new",
+      "bestand": "hub/backend/src/artikelen/item-import-new.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/import-new/fields",
+      "bestand": "hub/backend/src/artikelen/item-import-new.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/import-shop",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/import-shop-missing",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/import-shop-missing",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/item-texts",
+      "bestand": "hub/backend/src/artikelen/item-text-drafts.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/stock/item-texts/:itemId",
+      "bestand": "hub/backend/src/artikelen/item-text-drafts.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/item-texts/:itemId",
+      "bestand": "hub/backend/src/artikelen/item-text-drafts.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/stock/item-texts/:itemId",
+      "bestand": "hub/backend/src/artikelen/item-text-drafts.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/item-texts/:itemId/restore",
+      "bestand": "hub/backend/src/artikelen/item-text-bulk.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/item-texts/approve",
+      "bestand": "hub/backend/src/artikelen/item-text-drafts.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/item-texts/bulk/job",
+      "bestand": "hub/backend/src/artikelen/item-text-bulk.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/item-texts/bulk/job",
+      "bestand": "hub/backend/src/artikelen/item-text-bulk.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/item-texts/bulk/job/stop",
+      "bestand": "hub/backend/src/artikelen/item-text-bulk.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/stock/item-texts/bulk/model",
+      "bestand": "hub/backend/src/artikelen/item-text-bulk.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/item-texts/bulk/run",
+      "bestand": "hub/backend/src/artikelen/item-text-bulk.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/item-texts/bulk/todo",
+      "bestand": "hub/backend/src/artikelen/item-text-bulk.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/item-texts/generate",
+      "bestand": "hub/backend/src/artikelen/item-text-drafts.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/item-texts/reject",
+      "bestand": "hub/backend/src/artikelen/item-text-drafts.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/items",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/stock/items/:id",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/items/:id",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/stock/items/:id",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/items/:id/aliases",
+      "bestand": "hub/backend/src/artikelen/code-groups.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/stock/items/:id/aliases",
+      "bestand": "hub/backend/src/artikelen/code-groups.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/items/:id/cost-prices",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/items/:id/delivery-preview",
+      "bestand": "hub/backend/src/webshop/delivery-preview.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/items/:id/documents",
+      "bestand": "hub/backend/src/artikelen/item-documents.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/items/:id/documents",
+      "bestand": "hub/backend/src/artikelen/item-documents.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/items/:id/documents/specs",
+      "bestand": "hub/backend/src/artikelen/item-pdf-specs.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/stock/items/:id/image",
+      "bestand": "hub/backend/src/artikelen/item-images.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/stock/items/:id/image",
+      "bestand": "hub/backend/src/artikelen/item-images.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/stock/items/:id/layers/:layerId",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/items/:id/movements",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/items/:id/packagings",
+      "bestand": "hub/backend/src/artikelen/packagings.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/stock/items/:id/packagings",
+      "bestand": "hub/backend/src/artikelen/packagings.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/items/:id/publish",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/items/:id/shop-image",
+      "bestand": "hub/backend/src/artikelen/item-images.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/stock/items/:id/sub-items",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/stock/items/:id/supplier-delivers",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/items/:id/suppliers",
+      "bestand": "hub/backend/src/artikelen/suppliers.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/stock/items/:id/suppliers",
+      "bestand": "hub/backend/src/artikelen/suppliers.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/items/:id/unmerge",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/items/:id/unmerge",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/label-templates",
+      "bestand": "hub/backend/src/artikelen/labels.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/labels",
+      "bestand": "hub/backend/src/artikelen/labels.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/merge",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/merge-suggestions",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/movements",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/price-factors",
+      "bestand": "hub/backend/src/artikelen/price-factor.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/stock/price-factors",
+      "bestand": "hub/backend/src/artikelen/price-factor.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/stock/price-lists",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/price-lists/:supplierId",
+      "bestand": "hub/backend/src/artikelen/supplier-price-list.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/price-lists/fields",
+      "bestand": "hub/backend/src/artikelen/supplier-price-list.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/related",
+      "bestand": "hub/backend/src/artikelen/related-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/related-ai/clear",
+      "bestand": "hub/backend/src/artikelen/related-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/related-ai/job",
+      "bestand": "hub/backend/src/artikelen/related-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/related-ai/job",
+      "bestand": "hub/backend/src/artikelen/related-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/related-ai/job/stop",
+      "bestand": "hub/backend/src/artikelen/related-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/related-ai/link",
+      "bestand": "hub/backend/src/artikelen/related-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/stock/related-ai/model",
+      "bestand": "hub/backend/src/artikelen/related-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/related-ai/research",
+      "bestand": "hub/backend/src/artikelen/related-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/related/:itemId",
+      "bestand": "hub/backend/src/artikelen/related-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/stock/related/:itemId",
+      "bestand": "hub/backend/src/artikelen/related-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/stock/related/:itemId/:relatedId",
+      "bestand": "hub/backend/src/artikelen/related-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/related/ai/todo",
+      "bestand": "hub/backend/src/artikelen/related-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/related/together/refresh",
+      "bestand": "hub/backend/src/artikelen/related-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/reorder",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/reservations",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/resync",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/shop-categories",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/shop-products",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/supplier-links",
+      "bestand": "hub/backend/src/artikelen/bulk-edit.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/units",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/units",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/stock/units/:id",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/stock/workorders/:id",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/workorders/:id/issue",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/stock/workorders/:id/reserve",
+      "bestand": "hub/backend/src/artikelen/stock-routes.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/suppliers",
+      "bestand": "hub/backend/src/artikelen/suppliers.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/suppliers",
+      "bestand": "hub/backend/src/artikelen/suppliers.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/suppliers",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/suppliers/:id",
+      "bestand": "hub/backend/src/artikelen/suppliers.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "PATCH",
+      "pad": "/api/suppliers/:id",
+      "bestand": "hub/backend/src/artikelen/suppliers.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/suppliers/:id/discount-rules",
+      "bestand": "hub/backend/src/artikelen/suppliers.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/suppliers/:id/discount-rules",
+      "bestand": "hub/backend/src/artikelen/suppliers.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/suppliers/:id/price-lists",
+      "bestand": "hub/backend/src/artikelen/suppliers.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/suppliers/:id/vat-check",
+      "bestand": "hub/backend/src/artikelen/suppliers.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/suppliers/vat-lookup",
+      "bestand": "hub/backend/src/artikelen/suppliers.js",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/support",
+      "bestand": "hub/backend/src/beveiliging/impersonation.js",
+      "domein": "beveiliging",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/support",
+      "bestand": "hub/backend/src/beveiliging/impersonation.js",
+      "domein": "beveiliging",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/support",
+      "bestand": "hub/backend/src/beveiliging/impersonation.js",
+      "domein": "beveiliging",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/tasks",
+      "bestand": "hub/backend/src/platform/open-tasks.js",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/visma",
+      "bestand": "hub/backend/src/verkoop/visma.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/visma",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/visma/app",
+      "bestand": "hub/backend/src/verkoop/visma.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/visma/app",
+      "bestand": "hub/backend/src/verkoop/visma.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/visma/callback",
+      "bestand": "hub/backend/src/verkoop/visma.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/visma/connect",
+      "bestand": "hub/backend/src/verkoop/visma.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/visma/controls",
+      "bestand": "hub/backend/src/verkoop/visma.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/visma/disconnect",
+      "bestand": "hub/backend/src/verkoop/visma.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/visma/invoices/:id",
+      "bestand": "hub/backend/src/verkoop/visma.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/visma/log",
+      "bestand": "hub/backend/src/verkoop/visma.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/visma/options",
+      "bestand": "hub/backend/src/verkoop/visma.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/visma/settings",
+      "bestand": "hub/backend/src/verkoop/visma.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/visma/sync",
+      "bestand": "hub/backend/src/verkoop/visma.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/worklog",
+      "bestand": "hub/backend/src/uitvoering/worklog.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/workorder-customers",
+      "bestand": "hub/backend/src/uitvoering/workorders.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/workorder-staff",
+      "bestand": "hub/backend/src/uitvoering/workorders.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/workorders",
+      "bestand": "hub/backend/src/uitvoering/workorders.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/workorders",
+      "bestand": "hub/backend/src/uitvoering/workorders.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/workorders",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/workorders-deleted",
+      "bestand": "hub/backend/src/uitvoering/workorders.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/workorders/:id",
+      "bestand": "hub/backend/src/uitvoering/workorders.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/workorders/:id",
+      "bestand": "hub/backend/src/uitvoering/workorders.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/workorders/:id",
+      "bestand": "hub/backend/src/uitvoering/workorders.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/workorders/:id/costing",
+      "bestand": "hub/backend/src/uitvoering/costing.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/workorders/:id/hours",
+      "bestand": "hub/backend/src/uitvoering/worklog.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/workorders/:id/hours/:eid",
+      "bestand": "hub/backend/src/uitvoering/worklog.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/workorders/:id/hours/:eid",
+      "bestand": "hub/backend/src/uitvoering/worklog.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/workorders/:id/materials",
+      "bestand": "hub/backend/src/uitvoering/worklog.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/workorders/:id/materials/:eid",
+      "bestand": "hub/backend/src/uitvoering/worklog.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "PUT",
+      "pad": "/api/workorders/:id/materials/:eid",
+      "bestand": "hub/backend/src/uitvoering/worklog.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/workorders/:id/photos",
+      "bestand": "hub/backend/src/uitvoering/photos.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/workorders/:id/photos",
+      "bestand": "hub/backend/src/uitvoering/photos.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/workorders/:id/photos/:pid",
+      "bestand": "hub/backend/src/uitvoering/photos.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/workorders/:id/photos/:pid",
+      "bestand": "hub/backend/src/uitvoering/photos.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "PATCH",
+      "pad": "/api/workorders/:id/photos/:pid",
+      "bestand": "hub/backend/src/uitvoering/photos.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/workorders/:id/restore",
+      "bestand": "hub/backend/src/uitvoering/workorders.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/workorders/:id/schedule",
+      "bestand": "hub/backend/src/uitvoering/workorders.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/workorders/:id/send",
+      "bestand": "hub/backend/src/uitvoering/workorders.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "DELETE",
+      "pad": "/api/workorders/:id/share",
+      "bestand": "hub/backend/src/uitvoering/workorders.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/workorders/:id/share",
+      "bestand": "hub/backend/src/uitvoering/workorders.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/api/workorders/:id/worklog",
+      "bestand": "hub/backend/src/uitvoering/worklog.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/workorders/link-customers",
+      "bestand": "hub/backend/src/uitvoering/workorders.js",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "methode": "ALL",
+      "pad": "/articles",
+      "bestand": "hub/backend/src/verkoop/visma.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/artikel-pdf/:id/:name",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/artikelfoto/:id",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/artikelfoto/:id/klein",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/assets/:name",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/assets/fonts/:name",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/bestelling/:id",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/bestelling/:id/account",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/bestelling/:id/betalen",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/bestelling/:id/factuur.pdf",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/bestelling/:id/opnieuw",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/bestelling/:id/pakbon",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/bestelling/:id/pakbon.pdf",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/bestelling/:id/retour",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/bestelling/:id/retour/:returnId/intrekken",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/bestellingen",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/btw/",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/btw/:keuze/",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/categorie/:slug",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/e-mail-bevestigen",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/e-mail-bevestigen",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/groep/:slug",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/groothandel",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/groothandel",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/inloggen",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/inloggen",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/llms.txt",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/login",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "USE",
+      "pad": "/mcp",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/media/:id",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/mollie/webhook/:orderId",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/oauth/authorize",
+      "bestand": "hub/backend/src/mcp/oauth-server.js",
+      "domein": "mcp",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/oauth/authorize",
+      "bestand": "hub/backend/src/mcp/oauth-server.js",
+      "domein": "mcp",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/oauth/register",
+      "bestand": "hub/backend/src/mcp/oauth-server.js",
+      "domein": "mcp",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/oauth/revoke",
+      "bestand": "hub/backend/src/mcp/oauth-server.js",
+      "domein": "mcp",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/oauth/token",
+      "bestand": "hub/backend/src/mcp/oauth-server.js",
+      "domein": "mcp",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/over-ons",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/pagina/:slug",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/planner",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/planner",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/product/:slug",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/product/:slug/:pack",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/productfeed.xml",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/registreren",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/registreren",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/robots.txt",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/shared/theme.css",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/sitemap.xml",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "ALL",
+      "pad": "/termsofpayments",
+      "bestand": "hub/backend/src/verkoop/visma.js",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/uitloggen",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/voorraadmelding",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/wachtwoord",
+      "bestand": "hub/backend/src/server.js",
+      "domein": "kern",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/wachtwoord-herstellen",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/wachtwoord-herstellen",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/wachtwoord-vergeten",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/wachtwoord-vergeten",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/winkelwagen",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/winkelwagen",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/winkelwagen/offerte",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/winkelwagen/planner",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/winkelwagen/samen",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/zakelijk-aanvraag",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/zoeken",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
+      "pad": "/zoeken/suggesties",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    }
+  ],
+  "tabellen": [
+    {
+      "naam": "account_tokens",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "naam": "ai_usage",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "naam": "app_logs",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "naam": "audit",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "naam": "debtors",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "naam": "freight_invoice_layers",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "freight_invoices",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "history",
+      "domein": "beregening",
+      "status": "open"
+    },
+    {
+      "naam": "impersonations",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "naam": "invoice_payments",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "naam": "invoice_reminders",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "naam": "invoices",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "naam": "item_aliases",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "item_categories",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "item_documents",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "item_images",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "item_packagings",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "item_related",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "item_specs",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "item_suppliers",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "item_text_drafts",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "item_together",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "mail_outbox",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "naam": "main_groups",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "monitor_incidents",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "naam": "news",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "naam": "number_floors",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "naam": "oauth_grants",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "naam": "plan_recognitions",
+      "domein": "beregening",
+      "status": "open"
+    },
+    {
+      "naam": "plans",
+      "domein": "beregening",
+      "status": "open"
+    },
+    {
+      "naam": "purchase_order_documents",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "purchase_order_lines",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "purchase_orders",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "purchase_proposal_dismissals",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "quotes",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "naam": "roles",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "naam": "season_reminders_sent",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "naam": "service_request_photos",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "naam": "service_requests",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "naam": "sessions",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "naam": "settings",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "naam": "shop_content",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "naam": "shop_funnel_days",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "naam": "shop_images",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "naam": "shop_products",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "naam": "shop_search_misses",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "naam": "shop_sync",
+      "domein": "webshop",
+      "status": "vervalt"
+    },
+    {
+      "naam": "sprinkler_library",
+      "domein": "beregening",
+      "status": "open"
+    },
+    {
+      "naam": "stock_alerts",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "stock_cost_entries",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "stock_cost_prices",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "stock_count_entries",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "naam": "stock_count_lines",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "naam": "stock_counts",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "naam": "stock_items",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "stock_layers",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "stock_merges",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "stock_movements",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "stock_reservations",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "stock_units",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "sub_groups",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "supplier_contacts",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "supplier_discount_rules",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "supplier_price_changes",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "supplier_price_lists",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "suppliers",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
+      "naam": "support_grants",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "naam": "tenants",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "naam": "users",
+      "domein": "platform",
+      "status": "open"
+    },
+    {
+      "naam": "visma_log",
+      "domein": "verkoop",
+      "status": "open"
+    },
+    {
+      "naam": "web_order_slips",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "naam": "web_orders",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "naam": "web_returns",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "naam": "web_sale_lines",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "naam": "work_order_hours",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "naam": "work_order_materials",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "naam": "work_order_offers",
+      "domein": "uitvoering",
+      "status": "vervalt"
+    },
+    {
+      "naam": "work_order_photos",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "naam": "work_orders",
+      "domein": "uitvoering",
+      "status": "open"
+    },
+    {
+      "naam": "wp_order_import",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "naam": "wp_order_lines",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "naam": "wp_orders",
+      "domein": "webshop",
+      "status": "open"
+    }
+  ]
+}
