@@ -6,8 +6,8 @@ use App\Domains\Adres\AddressVerifier;
 use App\Domains\Adres\VerifiedAddress;
 use App\Domains\Klanten\Customer;
 use App\Domains\Klanten\CustomerRules;
-use App\Domains\Klanten\VatCheckResult;
 use App\Domains\Klanten\VatChecker;
+use App\Domains\Klanten\VatCheckResult;
 use App\Domains\Klanten\VatNumber;
 use Illuminate\Foundation\Http\FormRequest;
 

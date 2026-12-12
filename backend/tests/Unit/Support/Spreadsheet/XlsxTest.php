@@ -5,6 +5,7 @@ namespace Tests\Unit\Support\Spreadsheet;
 use App\Support\Spreadsheet\SpreadsheetException;
 use App\Support\Spreadsheet\XlsxReader;
 use App\Support\Spreadsheet\XlsxWriter;
+use App\Support\Spreadsheet\ZipReader;
 use App\Support\Spreadsheet\ZipWriter;
 use PHPUnit\Framework\TestCase;
 
@@ -100,6 +101,6 @@ final class XlsxTest extends TestCase
 
     private function inflated(string $zipBytes, string $name): ?string
     {
-        return (new \App\Support\Spreadsheet\ZipReader($zipBytes))->read($name);
+        return (new ZipReader($zipBytes))->read($name);
     }
 }

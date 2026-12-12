@@ -21,7 +21,7 @@ final class XlsxReader
 
     /**
      * @return array{headers: list<string>, rows: list<array{line: int, cells: list<string>}>} the header row and the
-     *                                                                                          following non-empty rows; `line` is the Excel row number
+     *                                                                                         following non-empty rows; `line` is the Excel row number
      */
     public function read(string $bytes): array
     {

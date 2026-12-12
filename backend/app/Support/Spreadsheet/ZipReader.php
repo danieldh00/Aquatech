@@ -73,7 +73,7 @@ final class ZipReader
         }
         /** @var array{count: int, size: int, offset: int} $end */
         $end = unpack('x10/vcount/Vsize/Voffset', substr($tail, $position, 22));
-        if ($end['count'] > self::MAX_ENTRIES || $end['offset'] + $end['size'] > $length) {
+        if ($end['count'] > self::MAX_ENTRIES || $length < $end['offset'] + $end['size']) {
             throw new SpreadsheetException('Het bestand is beschadigd of te groot.');
         }
 

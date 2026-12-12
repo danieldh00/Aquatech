@@ -144,5 +144,4 @@ final class CustomerRecordSource implements PersonDataSource
 
         return $counts;
     }
-
 }

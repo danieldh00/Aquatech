@@ -362,6 +362,7 @@ final class CustomerImport
                 array_push($problems, ...$messages);
             }
         }
+
         return array_values(array_unique($problems));
     }
 
