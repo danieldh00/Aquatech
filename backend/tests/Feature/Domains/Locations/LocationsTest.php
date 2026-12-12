@@ -51,6 +51,7 @@ final class LocationsTest extends TestCase
         $second = $this->workOrder($customer, 'dorpsstraat 1, 8071AA Nunspeet', 'gepland');
         $this->workOrder($customer, 'Kerkstraat 9, 8071 AB Nunspeet', 'gepland');
         $this->photo($first, false);
+        DB::table('work_orders')->where('id', $first)->update(['data' => json_encode(['report' => ['completed_on' => '2026-11-20']])]);
         $key = Locations::keyOf(self::ADDRESS);
         $this->assertIsString($key);
 
@@ -61,6 +62,7 @@ final class LocationsTest extends TestCase
         $this->assertSame(2, $location['installations']);
         $this->assertSame(1, $location['completed']);
         $this->assertSame(1, $location['photos']);
+        $this->assertSame('2026-11-20', $location['last_completed_on']);
 
         $dossier = $this->getJson('/api/locations/'.$key)->assertOk()->assertJsonPath('customers.0.name', 'Jan Tuin');
         $this->assertEqualsCanonicalizing([$first, $second], array_column($this->rows($dossier, 'installations'), 'id'));
