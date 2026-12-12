@@ -32,6 +32,7 @@ Eén korte notitie per besluit, zodat een besluit niet opnieuw ter sprake komt. 
 | 0030 | Voorraad en voorraadtelling in de nieuwe stack | 2026-12-12 |
 | 0031 | PDF-documenten met een eigen kleine schrijver | 2026-12-12 |
 | 0032 | Reserveren voor de webshop | 2026-12-12 |
+| 0035 | Inkoop in de nieuwe stack | 2026-12-12 |
 | 0041 | Afbeelding en PDF's bij artikelen | 2026-12-12 |
 | 0042 | Artikelen in en uit Excel, en uit de oude database | 2026-12-12 |
 | 0045 | Webshop-API: catalogus en prijsregels in de nieuwe stack | 2026-12-12 |
