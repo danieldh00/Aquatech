@@ -447,7 +447,7 @@ const soldSince = () => new Date(Date.now() - 180 * 24 * 3600 * 1000).toISOStrin
  * (de pagina's zijn openbaar: niet bij elk bezoek een databasequery).
  * @param {object} db De database.
  * @param {{ treeOf?: Function, discountsOf?: Function, relatedOf?: ?Function, relatedWarmOf?: ?Function }} [options] treeOf(tenantId, preview) = de categorieboom van een omgeving (uit Beheer; zonder de standaardboom); discountsOf(tenantId) = de instelling categoryDiscounts (korting per categorie voor zakelijke klanten).
- * @returns {{ catalogOf: Function, warm: Function, leadInfoOf: Function, detailsOf: Function, packagingsOf: Function, clearCache: Function }} catalogOf(tenantId, { preview }), warm(tenantId), detailsOf, packagingsOf en clearCache().
+ * @returns {{ catalogOf: Function, warm: Function, leadInfoOf: Function, detailsOf: Function, packagingsOf: Function, publicPackagingsOf: Function, clearCache: Function }} catalogOf(tenantId, { preview }), warm(tenantId), detailsOf, packagingsOf en clearCache().
  */
 function createStorefrontData(db, { treeOf = () => DEFAULT_TREE, discountsOf = () => ({}), relatedOf = null, relatedWarmOf = null } = {}) {
   const cache = new Map();
@@ -539,6 +539,19 @@ function createStorefrontData(db, { treeOf = () => DEFAULT_TREE, discountsOf = (
       if (detailsCache.size >= DETAILS_CACHE_MAX) detailsCache.delete(detailsCache.keys().next().value);
       detailsCache.set(cacheKey, { details, until: Date.now() + CACHE_MS });
       return details;
+    },
+    /**
+     * De verpakkingen die voor iedereen zijn, per artikelcode (voor de sitemap: elke verpakking heeft een eigen pagina).
+     * @param {string} tenantId De omgeving.
+     * @returns {Map<string, { code: string }[]>} Per artikelcode de verpakkingen met doelgroep iedereen (artikelen zonder verpakking ontbreken).
+     */
+    publicPackagingsOf(tenantId) {
+      const rows = db.prepare(`SELECT i.code AS item_code, p.code FROM item_packagings p
+        JOIN stock_items i ON i.tenant_id = p.tenant_id AND i.id = p.item_id
+        WHERE p.tenant_id = ? AND p.active = 1 AND p.audience = 'iedereen' AND i.archived = 0 ORDER BY i.code, p.factor, p.code`).all(tenantId);
+      const packagings = new Map();
+      for (const row of rows) packagings.set(row.item_code, [...(packagings.get(row.item_code) || []), { code: row.code }]);
+      return packagings;
     },
     /**
      * De actieve verpakkingen (doos, pallet) van artikelen, voor de keuze op de productpagina. Eén query per

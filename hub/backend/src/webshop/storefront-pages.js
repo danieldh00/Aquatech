@@ -939,11 +939,12 @@ function detailsSection(details, root) {
  * @param {object[]} groups Alle hoofdcategorieën.
  * @param {string} [chosenCode] Artikelnummer van de gekozen subartikel (alleen bij een artikelgroep; anders de eerste op voorraad).
  * @param {Map<string, { description: string, specifications: object[] }>} [details] Omschrijving en specificaties per artikelcode (storefront-data.detailsOf).
- * @param {{ packagingsFor?: Function, packCode?: string, leadTextFor?: Function, deliveryNoteFor?: Function, trust?: { freeFrom?: number, online?: boolean }, stockAlert?: ?{ status: string } }} [packaging] `stockAlert` zet het formulier voor de voorraadmelding bij een artikel dat niet op voorraad is (met de uitkomst van een eerdere aanmelding in `status`) packagingsFor(artikelcode) = de verpakkingen die de bezoeker mag kiezen (zie storefront.js) en packCode = de gekozen verpakking (leeg = per stuk).
+ * @param {{ packagingsFor?: Function, packCode?: string, packPage?: boolean, leadTextFor?: Function, deliveryNoteFor?: Function, trust?: { freeFrom?: number, online?: boolean }, stockAlert?: ?{ status: string } }} [packaging] `stockAlert` zet het formulier voor de voorraadmelding bij een artikel dat niet op voorraad is (met de uitkomst van een eerdere aanmelding in `status`) packagingsFor(artikelcode) = de verpakkingen die de bezoeker mag kiezen (zie storefront.js), packCode = de gekozen verpakking (leeg = per stuk) en packPage = de pagina staat op het eigen adres van de verpakking (een map dieper).
  * @returns {string} De HTML-pagina.
  */
-function productPage(product, groups, chosenCode = '', details = new Map(), { packagingsFor = () => [], packCode = '', leadTextFor = () => '', deliveryNoteFor = () => '', trust = {}, stockAlert = null, related = null } = {}) {
-  const root = '../../';
+function productPage(product, groups, chosenCode = '', details = new Map(), { packagingsFor = () => [], packCode = '', packPage = false, leadTextFor = () => '', deliveryNoteFor = () => '', trust = {}, stockAlert = null, related = null } = {}) {
+  // Een verpakkingspagina (product/<naam>/<verpakking>/) ligt een map dieper.
+  const root = packPage ? '../../../' : '../../';
   const subItems = product.subItems || [];
   const chosen = subItems.length ? (subItems.find((subItem) => subItem.code === chosenCode) || subItems.find((subItem) => subItem.inStock) || subItems[0]) : null;
   const shown = chosen || product;
@@ -956,10 +957,16 @@ function productPage(product, groups, chosenCode = '', details = new Map(), { pa
       <label>${escapeHtml(product.attributeName)} <span class="sub-item-count">(${subItems.length} subartikelen)</span><select name="v" data-autosubmit>${subItems.map((subItem) => `<option value="${escapeHtml(subItem.code)}"${subItem === chosen ? ' selected' : ''}>${escapeHtml(subItem.label)}</option>`).join('')}</select></label>
       <button class="button secondary sub-item-go" type="submit">Kies</button>
     </form>` : '';
+  /**
+   * Het adres van een verpakking (of van het artikel zelf bij null); een subartikelkeuze van een artikelgroep blijft behouden.
+   * @param {?{ packCode: string }} packaging De verpakking, of null voor het artikel per stuk.
+   * @returns {string} Het adres, relatief aan deze pagina.
+   */
+  const packHref = (packaging) => `${root}product/${product.slug}/${packaging ? `${Seo.packSegmentOf(packaging.packCode)}/` : ''}${chosen && !product.articleGroupSlug ? `?v=${encodeURIComponent(chosen.code)}` : ''}`;
   // Verpakkingskeuze (per stuk, doos, pallet): de prijs en winkelwagencode volgen de keuze; het subartikel blijft behouden.
   const packagingPicker = packagings.length ? `<form class="sub-item-pick" method="get" action="">
       ${chosen ? `<input type="hidden" name="v" value="${escapeHtml(chosen.code)}">` : ''}
-      <label>Verpakking<select name="p" data-autosubmit><option value="">Per ${escapeHtml(product.unit)} – ${escapeHtml(formatPrice(shownPrice(shown)))}</option>${packagings.map((packaging) => `<option value="${escapeHtml(packaging.packCode)}"${packaging === pack ? ' selected' : ''}>${escapeHtml(packaging.name)} (${packaging.factor} ${escapeHtml(product.unit)}) – ${escapeHtml(formatPrice(packaging.price))}</option>`).join('')}</select></label>
+      <label>Verpakking<select name="p" data-autosubmit><option value="" data-href="${escapeHtml(packHref(null))}">Per ${escapeHtml(product.unit)} – ${escapeHtml(formatPrice(shownPrice(shown)))}</option>${packagings.map((packaging) => `<option value="${escapeHtml(packaging.packCode)}" data-href="${escapeHtml(packHref(packaging))}"${packaging === pack ? ' selected' : ''}>${escapeHtml(packaging.name)} (${packaging.factor} ${escapeHtml(product.unit)}) – ${escapeHtml(formatPrice(packaging.price))}</option>`).join('')}</select></label>
       <button class="button secondary sub-item-go" type="submit">Kies</button>
     </form>` : '';
   // Onder de hoofdprijs van een gekozen verpakking: de prijs per stuk en, bij voordeel, het percentage en het voordeel in euro's.
@@ -992,12 +999,14 @@ function productPage(product, groups, chosenCode = '', details = new Map(), { pa
 </article>
 ${detailsSection(shownDetails, root)}
 ${related ? relatedSections(related, root, shown, product) : ''}`;
-  const productPath = `product/${product.slug}/`;
+  const productPath = pack ? `product/${product.slug}/${Seo.packSegmentOf(pack.packCode)}/` : `product/${product.slug}/`;
+  const packLabel = pack ? `${pack.name} (${pack.factor} ${product.unit})` : '';
   // Een subartikelpagina heeft één aanbieding (de eigen prijs en voorraad); een artikelgroep een prijsbereik over de subartikelen.
-  const jsonProduct = product.articleGroupSlug ? { ...product, subItems: [] } : product;
+  const subItemProduct = product.articleGroupSlug ? { ...product, subItems: [] } : product;
+  const jsonProduct = pack ? { ...subItemProduct, name: `${product.name} – ${packLabel}`, code: pack.cartCode, priceIncl: pack.priceIncl, inStock: pack.inStock, subItems: [] } : subItemProduct;
   const productDescription = shownDetails.description ? shortText(DescriptionFormat.toPlain(shownDetails.description), 500) : `${product.name}, artikelnummer ${product.code}${product.categoryName ? `, uit de categorie ${product.categoryName}` : ''} bij ${SHOP_NAME}.`;
-  const breadcrumbSteps = [{ name: 'Shop', path: '' }, ...(group ? [{ name: group.name, path: `groep/${group.slug}/` }] : []), { name: product.categoryName, path: `categorie/${product.categorySlug}/` }, { name: product.name, path: productPath }];
-  return layout({ root, events: viewedItem ? Analytics.viewItemEvents(viewedItem, { inStock: pack ? pack.inStock : shown.inStock }) : [], canonicalPath: productPath, ogType: 'product', ogImage: Seo.imageUrlOf(activeShop.baseUrl, imageUrl), subItemScript: Boolean(chosen || packagings.length), jsonLd: [Seo.productJsonLd({ product: jsonProduct, baseUrl: activeShop.baseUrl, canonicalPath: productPath, shopName: SHOP_NAME, description: productDescription, brand: shownDetails.brand, ean: shownDetails.ean, specifications: shownDetails.specifications }), Seo.breadcrumbJsonLd(breadcrumbSteps, activeShop.baseUrl)], title: Seo.pageTitleOf(shownDetails.seoTitle, `${product.name} – ${SHOP_NAME}`), description: shownDetails.seoDescription || (shownDetails.description ? shortText(DescriptionFormat.toPlain(shownDetails.description), 155) : `${product.name} (${formatPrice(shownPrice(shown))} ${activeShop.business ? 'excl.' : 'incl.'} btw) bij AquaTech Service.`), body, groups });
+  const breadcrumbSteps = [{ name: 'Shop', path: '' }, ...(group ? [{ name: group.name, path: `groep/${group.slug}/` }] : []), { name: product.categoryName, path: `categorie/${product.categorySlug}/` }, { name: product.name, path: `product/${product.slug}/` }, ...(pack ? [{ name: pack.name, path: productPath }] : [])];
+  return layout({ root, events: viewedItem ? Analytics.viewItemEvents(viewedItem, { inStock: pack ? pack.inStock : shown.inStock }) : [], canonicalPath: productPath, ogType: 'product', ogImage: Seo.imageUrlOf(activeShop.baseUrl, imageUrl), subItemScript: Boolean(chosen || packagings.length), jsonLd: [Seo.productJsonLd({ product: jsonProduct, baseUrl: activeShop.baseUrl, canonicalPath: productPath, shopName: SHOP_NAME, description: productDescription, brand: shownDetails.brand, ean: shownDetails.ean, specifications: shownDetails.specifications }), Seo.breadcrumbJsonLd(breadcrumbSteps, activeShop.baseUrl)], title: pack ? `${product.name} – ${packLabel} – ${SHOP_NAME}` : Seo.pageTitleOf(shownDetails.seoTitle, `${product.name} – ${SHOP_NAME}`), description: pack ? `${product.name} per ${packLabel}: ${formatPrice(pack.price)} ${activeShop.business ? 'excl.' : 'incl.'} btw bij ${SHOP_NAME}.` : shownDetails.seoDescription || (shownDetails.description ? shortText(DescriptionFormat.toPlain(shownDetails.description), 155) : `${product.name} (${formatPrice(shownPrice(shown))} ${activeShop.business ? 'excl.' : 'incl.'} btw) bij AquaTech Service.`), body, groups });
 }
 
 /** Hoeveel gerelateerde artikelen direct zichtbaar zijn; de rest staat achter *Bekijk meer*. */

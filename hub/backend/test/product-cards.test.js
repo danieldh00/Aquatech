@@ -117,12 +117,12 @@ test('productpagina: verpakkingskeuze met prijs, winkelwagencode en zichtbaarhei
   const slug = (await anonymous.get(`/categorie/${category}/`)).text.match(/href="\.\.\/\.\.\/product\/(klinker[^/"]*)\//)[1];
 
   const plain = (await anonymous.get(`/product/${slug}/`)).text;
-  assert.match(plain, /<select name="p" data-autosubmit><option value="">Per st – € ?12,10<\/option><option value="DOOS">Doos \(10 st\) – € ?114,95<\/option><\/select>/, 'doos voor iedereen, pallet niet');
+  assert.match(plain, /<select name="p" data-autosubmit><option value="" data-href="[^"]*">Per st – € ?12,10<\/option><option value="DOOS" data-href="[^"]*">Doos \(10 st\) – € ?114,95<\/option><\/select>/, 'doos voor iedereen, pallet niet');
   assert.ok(!plain.includes('Pallet'), 'pallet is alleen voor zakelijke klanten');
   assert.match(plain, /name="code" value="KLINK" data-order-code/, 'standaard per stuk');
 
   const doos = (await anonymous.get(`/product/${slug}/?p=DOOS`)).text;
-  assert.match(doos, /<option value="DOOS" selected>/);
+  assert.match(doos, /<option value="DOOS" data-href="[^"]*" selected>/);
   assert.match(doos, /name="code" value="KLINK@DOOS" data-order-code/, 'winkelwagencode volgt de verpakking');
   assert.match(doos, /per Doos \(10 st\)/);
   assert.match(doos, /class="price">€ ?114,95/);
@@ -136,9 +136,40 @@ test('productpagina: verpakkingskeuze met prijs, winkelwagencode en zichtbaarhei
   const user = (await admin.get('/app/api/admin/users')).body.items.find((candidate) => candidate.email === 'zakelijk@voorbeeld.nl');
   await admin.patch(`/app/api/admin/users/${user.id}`, { customerGroup: 'zakelijk', companyName: 'Bouwbedrijf Vos BV', kvkNumber: '12345678', vatNumber: 'NL123456789B01' });
   const pallet = (await business.get(`/product/${slug}/?p=PAL`)).text;
-  assert.match(pallet, /<option value="PAL" selected>Pallet \(144 st\)/);
+  assert.match(pallet, /<option value="PAL" data-href="[^"]*" selected>Pallet \(144 st\)/);
   assert.match(pallet, /name="code" value="KLINK@PAL" data-order-code/);
   assert.match(pallet, /1\.200,00/, 'zakelijke prijs van de pallet');
+});
+
+test('verpakking heeft een eigen adres met eigen titel, canonical en sitemapregel; verborgen of onbekend = 404 (TAK-0025)', async () => {
+  const { anonymous, admin, base } = await setup(true);
+  const item = (await admin.post('/app/api/stock/items', { code: 'TEGEL', name: 'Tegel', unit: 'st', onHand: 300, salePrice: 10, businessPrice: 9, vatRate: 21 })).body;
+  await admin.put(`/app/api/stock/items/${item.id}/packagings`, { packagings: [
+    { code: 'DOOS', name: 'Doos', factor: 10, salePrice: 95, audience: 'iedereen' },
+    { code: 'PAL', name: 'Pallet', factor: 144, salePrice: '', businessPrice: 1200, audience: 'zakelijk' },
+  ] });
+  const home = await anonymous.get('/');
+  const category = home.text.match(/href="categorie\/(overig-[0-9a-f]{6})\//)[1];
+  const slug = (await anonymous.get(`/categorie/${category}/`)).text.match(/href="\.\.\/\.\.\/product\/(tegel[^/"]*)\//)[1];
+
+  assert.strictEqual((await admin.put('/app/api/admin/settings', { shopPayment: { online: false, publicUrl: `${base}/` }, shopSeo: { indexing: true } })).status, 200);
+  const page = await anonymous.get(`/product/${slug}/doos/`);
+  assert.strictEqual(page.status, 200);
+  assert.match(page.text, /<title>Tegel – Doos \(10 st\) – /);
+  assert.match(page.text, /<link rel="canonical" href="[^"]*product\/[^/"]+\/doos\/"/);
+  assert.match(page.text, /<option value="DOOS" data-href="\.\.\/\.\.\/\.\.\/product\/[^/"]+\/doos\/" selected>/, 'keuzelijst wijst naar het eigen adres');
+  assert.match(page.text, /name="code" value="TEGEL@DOOS" data-order-code/);
+  assert.match(page.text, /href="\.\.\/\.\.\/\.\.\/categorie\//, 'links gaan een map dieper');
+  assert.strictEqual((await anonymous.get(`/product/${slug}/DOOS/`)).status, 200, 'hoofdletters tellen niet');
+  assert.strictEqual((await anonymous.get(`/product/${slug}/pal/`)).status, 404, 'pallet is voor een particulier verborgen');
+  assert.strictEqual((await anonymous.get(`/product/${slug}/onbekend/`)).status, 404);
+  const queried = (await anonymous.get(`/product/${slug}/?p=DOOS`)).text;
+  assert.match(queried, /<link rel="canonical" href="[^"]*product\/[^/"]+\/doos\/"/, 'het oude ?p=-adres wijst naar het eigen adres');
+
+  const sitemap = await anonymous.get('/sitemap.xml');
+  assert.strictEqual(sitemap.status, 200);
+  assert.match(sitemap.text, /product\/[^<]+\/doos\//);
+  assert.ok(!/\/pal\//.test(sitemap.text), 'alleen verpakkingen voor iedereen');
 });
 
 test('productpagina zonder verpakkingen en zonder bestellen: geen verpakkingskeuze', async () => {

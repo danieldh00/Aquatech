@@ -51,7 +51,14 @@ function showChosenPackaging(row) {
 
 document.documentElement.classList.add('js-on');
 // Keuzelijsten op de productpagina (subartikel, verpakking): direct naar de gekozen uitvoering, zonder op Kies te drukken.
-for (const select of document.querySelectorAll('select[data-autosubmit]')) select.addEventListener('change', () => select.form.submit());
+// Een verpakking heeft een eigen adres: de keuzelijst gaat daar naartoe (zonder script werkt de knop Kies met ?p=).
+for (const select of document.querySelectorAll('select[data-autosubmit]')) {
+  select.addEventListener('change', () => {
+    const href = select.options[select.selectedIndex].dataset.href;
+    if (href) window.location.assign(href);
+    else select.form.submit();
+  });
+}
 for (const row of document.querySelectorAll('[data-sub-item-row]')) {
   row.querySelector('[data-sub-item-select]').addEventListener('change', () => showChosenSubItem(row));
 }

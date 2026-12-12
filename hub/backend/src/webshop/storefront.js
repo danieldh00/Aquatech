@@ -387,7 +387,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
   });
   router.get('/sitemap.xml', (req, res) => {
     const baseUrl = indexingOpen(req) ? publicBaseUrl(req) : '';
-    sendSeoFile(res, 'application/xml; charset=utf-8', baseUrl ? Seo.sitemapXml(Seo.sitemapEntriesOf({ catalog: data.catalogOf(tenantId), pages: infoPagesOf(req) }), baseUrl) : null);
+    sendSeoFile(res, 'application/xml; charset=utf-8', baseUrl ? Seo.sitemapXml(Seo.sitemapEntriesOf({ catalog: data.catalogOf(tenantId), pages: infoPagesOf(req), packagings: orderingOn() && data.publicPackagingsOf ? data.publicPackagingsOf(tenantId) : new Map() }), baseUrl) : null);
   });
   router.get('/llms.txt', (req, res) => {
     const baseUrl = indexingOpen(req) ? publicBaseUrl(req) : '';
@@ -1622,7 +1622,8 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     sendPage(req, res, 200, () => categoryPage(category, inCategory, catalog.groups, { ...options, packagingsForMany: (codes) => packagingsForMany(req, codes, catalog) }));
   });
 
-  router.get('/product/:slug', (req, res) => {
+  // Een verpakking heeft een eigen adres (product/<naam>/<verpakking>/); ?p=<verpakking> op het artikeladres blijft werken.
+  router.get(['/product/:slug', '/product/:slug/:pack'], (req, res) => {
     const pathname = req.originalUrl.split('?')[0];
     if (!pathname.endsWith('/')) return res.redirect(302, `${path.posix.basename(pathname)}/${req.originalUrl.slice(pathname.length)}`);
     const catalog = catalogOf(req);
@@ -1631,7 +1632,8 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     // Een subartikel krijgt de keuzelijst van zijn artikelgroep en staat zelf geselecteerd.
     const product = catalog.products.find((candidate) => candidate.slug === req.params.slug)
       || (articleGroup ? { ...subItem, subItems: articleGroup.subItems, attributeName: articleGroup.attributeName } : subItem);
-    if (!product) return sendPage(req, res, 404, () => notFoundPage('../../', catalog.groups));
+    const packPage = typeof req.params.pack === 'string';
+    if (!product) return sendPage(req, res, 404, () => notFoundPage(packPage ? '../../../' : '../../', catalog.groups));
     track(req, 'product');
     const chosenCode = typeof req.query.v === 'string' ? req.query.v.slice(0, 80) : (subItem ? subItem.code : '');
     const details = !data.detailsOf ? new Map() : data.detailsOf(tenantId, [product.code, ...(product.subItems || []).map((entry) => entry.code)]);
@@ -1641,7 +1643,13 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
      * @returns {object[]} De keuzes, kleinste eerst.
      */
     const packagingsFor = (itemCode) => packagingsForMany(req, [itemCode]).get(itemCode) || [];
-    const packCode = typeof req.query.p === 'string' ? req.query.p.slice(0, 40) : '';
+    const packCode = packPage ? req.params.pack.slice(0, 40) : (typeof req.query.p === 'string' ? req.query.p.slice(0, 40) : '');
+    if (packPage) {
+      // Een onbekende of voor deze bezoeker verborgen verpakking heeft geen pagina.
+      const subItems = product.subItems || [];
+      const shownCode = subItems.length ? (subItems.find((entry) => entry.code === chosenCode) || subItems.find((entry) => entry.inStock) || subItems[0]).code : product.code;
+      if (!packagingsFor(shownCode).some((packaging) => packaging.packCode.toUpperCase() === packCode.toUpperCase())) return sendPage(req, res, 404, () => notFoundPage('../../../', catalog.groups));
+    }
     // De indicatieve levertijd bij een artikel: met de eerste bezorgmethode die aan staat (anders afhalen), zie delivery-times.js.
     const leadInfo = data.leadInfoOf ? data.leadInfoOf(tenantId, [product.code, ...(product.subItems || []).map((entry) => entry.code)]) : new Map();
     const shipping = Shipping.sanitizeShipping(settingsFor(tenantId).get('shopShipping'));
@@ -1675,7 +1683,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     const mainCode = articleGroup ? articleGroup.code : product.code;
     const relatedEntry = featureOn('gerelateerde-artikelen') && data.relatedFor ? data.relatedFor(tenantId).get(mainCode) : null;
     const related = relatedEntry && (relatedEntry.fits.length || relatedEntry.together.length) ? { catalog, fits: relatedEntry.fits, together: relatedEntry.together, mainCode } : null;
-    sendPage(req, res, 200, () => productPage(product, catalog.groups, chosenCode || (subItem ? subItem.code : ''), details, { related, packagingsFor, packCode, leadTextFor, deliveryNoteFor, trust, stockAlert: alertsOn() ? { status: ['ja', 'fout'].includes(req.query.melding) ? req.query.melding : '' } : null }));
+    sendPage(req, res, 200, () => productPage(product, catalog.groups, chosenCode || (subItem ? subItem.code : ''), details, { related, packagingsFor, packCode, packPage, leadTextFor, deliveryNoteFor, trust, stockAlert: alertsOn() ? { status: ['ja', 'fout'].includes(req.query.melding) ? req.query.melding : '' } : null }));
   });
 
   router.use((req, res) => {
