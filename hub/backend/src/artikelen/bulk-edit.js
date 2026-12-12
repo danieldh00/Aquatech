@@ -328,24 +328,29 @@ function createBulkEdit(db, { stock, suppliers, priceFactors }) {
       handled += 1;
       const { item } = entry;
       try {
-        if (entry.cost) {
-          const link = entry.cost.link;
-          const ratio = entry.cost.from > 0 ? entry.cost.to / entry.cost.from : 1;
-          if (link && entry.cost.effectiveOn) {
-            if (!listBySupplier.has(link.supplierId)) listBySupplier.set(link.supplierId, suppliers.recordList(tenantId, { supplierId: link.supplierId, effectiveOn: entry.cost.effectiveOn, fileName: 'Bulk bewerken', changed: 0, added: 0, archived: 0, skipped: 0, createdBy: user ? user.display_name || user.displayName || '' : '' }));
-            suppliers.planChange(tenantId, { supplierId: link.supplierId, itemId: item.id, listId: listBySupplier.get(link.supplierId), effectiveOn: entry.cost.effectiveOn, supplierSku: link.supplierSku || '', grossPrice: link.grossPrice == null ? null : roundTo(link.grossPrice * ratio, 4), discountPct: link.discountPct ?? null, costPrice: entry.cost.to });
-            scheduled += 1;
-          } else if (link) {
-            const supplier = suppliers.get(tenantId, link.supplierId);
-            commitLine({ stock, suppliers, tenantId, supplier, user, item, entries: suppliers.forItem(tenantId, item.id) || [], line: { sku: link.supplierSku, price: entry.cost.to, grossPrice: link.grossPrice == null ? null : roundTo(link.grossPrice * ratio, 4), discountPct: link.discountPct ?? null, orderQty: null, leadDays: null } });
-          } else {
-            const out = stock.addCostPrice(tenantId, user, item.id, { price: entry.cost.to, note: 'Bulk bewerken' });
-            if (out.error) throw new Error(out.error);
-          }
-        }
         if (Object.keys(entry.patch).length) {
           const out = stock.update(tenantId, item.id, entry.patch, user);
           if (out.error) throw new Error(out.error);
+        }
+        // De inkoopprijs als laatste: een mislukte wijziging hierboven laat de prijs ongemoeid, zodat een nieuwe poging nooit twee keer verhoogt.
+        try {
+          if (entry.cost) {
+            const link = entry.cost.link;
+            const ratio = entry.cost.from > 0 ? entry.cost.to / entry.cost.from : 1;
+            if (link && entry.cost.effectiveOn) {
+              if (!listBySupplier.has(link.supplierId)) listBySupplier.set(link.supplierId, suppliers.recordList(tenantId, { supplierId: link.supplierId, effectiveOn: entry.cost.effectiveOn, fileName: 'Bulk bewerken', changed: 0, added: 0, archived: 0, skipped: 0, createdBy: user ? user.display_name || user.displayName || '' : '' }));
+              suppliers.planChange(tenantId, { supplierId: link.supplierId, itemId: item.id, listId: listBySupplier.get(link.supplierId), effectiveOn: entry.cost.effectiveOn, supplierSku: link.supplierSku || '', grossPrice: link.grossPrice == null ? null : roundTo(link.grossPrice * ratio, 4), discountPct: link.discountPct ?? null, costPrice: entry.cost.to });
+              scheduled += 1;
+            } else if (link) {
+              const supplier = suppliers.get(tenantId, link.supplierId);
+              commitLine({ stock, suppliers, tenantId, supplier, user, item, entries: suppliers.forItem(tenantId, item.id) || [], line: { sku: link.supplierSku, price: entry.cost.to, grossPrice: link.grossPrice == null ? null : roundTo(link.grossPrice * ratio, 4), discountPct: link.discountPct ?? null, orderQty: null, leadDays: null } });
+            } else {
+              const out = stock.addCostPrice(tenantId, user, item.id, { price: entry.cost.to, note: 'Bulk bewerken' });
+              if (out.error) throw new Error(out.error);
+            }
+          }
+        } catch (error) {
+          throw new Error(`De overige wijzigingen zijn doorgevoerd, maar de inkoopprijs niet: ${error instanceof Error ? error.message : String(error)}`);
         }
         if (entry.archive) {
           const out = stock.update(tenantId, item.id, { archived: true }, user);
