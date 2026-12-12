@@ -9,6 +9,7 @@ use App\Domains\Articles\ArticleSupplier;
 use App\Domains\Articles\Category;
 use App\Domains\Articles\LegacyArticleImporter;
 use App\Domains\Articles\Unit;
+use App\Domains\Settings\Settings;
 use App\Domains\Suppliers\Supplier;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
@@ -167,6 +168,20 @@ final class LegacyArticleImportTest extends TestCase
 
         $this->assertSame(1, Artisan::call('artikelen:import-oud', ['--url' => 'postgres://nobody:none@127.0.0.1:1/none']));
         $this->assertStringContainsString('Overnemen mislukt', Artisan::output());
+    }
+
+    public function test_auto_takes_the_old_schema_over_once_and_remembers_it(): void
+    {
+        config(['database.legacy_schema' => 'legacy_hub']);
+
+        $this->assertSame(0, Artisan::call('artikelen:import-oud', ['--auto' => true]));
+        $this->assertTrue((new Settings)->isStored('articlesImport'));
+        $this->assertSame(3, Article::query()->count());
+        $this->assertIsInt((new Settings)->array('articlesImport')['articles'] ?? null);
+
+        Article::query()->where('code', 'LOS.1')->delete();
+        $this->assertSame(0, Artisan::call('artikelen:import-oud', ['--auto' => true]));
+        $this->assertSame(2, Article::query()->count(), 'second start does nothing');
     }
 
     public function test_a_bad_schema_name_is_refused(): void
