@@ -1,0 +1,34 @@
+<?php
+
+namespace App\Domains\Orderpick;
+
+use App\Domains\Stock\StockShipmentStock;
+use App\Models\User;
+use Illuminate\Container\Attributes\Bind;
+
+/**
+ * Stock for shipping (ADR 0055). The domain Voorraad implements this interface (StockShipmentStock): it books the
+ * picked quantities off the stock and shrinks the reservation of the order to what is still to be shipped.
+ */
+#[Bind(StockShipmentStock::class)]
+interface ShipmentStock
+{
+    /**
+     * On hand in whole base units and the warehouse location per article; unknown articles are left out.
+     *
+     * @param  list<string>  $articleIds
+     * @return array<string, array{on_hand: int, location: string}>
+     */
+    public function snapshot(array $articleIds): array;
+
+    /**
+     * Books a shipment off the stock, inside the caller's transaction. Refuses (ShipmentRefused, 409
+     * `not_enough_stock`) when an article has less on hand than picked.
+     *
+     * @param  array<string, int>  $picked  article id => whole base units leaving now
+     * @param  array<string, int>  $remaining  article id => whole base units the order still has to ship (the new reservation)
+     *
+     * @throws ShipmentRefused
+     */
+    public function issue(string $orderId, string $orderNumber, array $picked, array $remaining, ?User $actor): void;
+}

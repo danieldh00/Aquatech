@@ -1,0 +1,42 @@
+<?php
+
+namespace App\Domains\Webshop\Http\Accounts;
+
+use App\Domains\Audit\AuditLog;
+use App\Domains\Klanten\ShopCustomers;
+use App\Domains\Webshop\Accounts\AccountData;
+use App\Domains\Webshop\Accounts\AccountLimit;
+use App\Domains\Webshop\Accounts\AccountLinks;
+use App\Domains\Webshop\Accounts\ShopSessions;
+use App\Domains\Webshop\Http\ThrottleShopVisitors;
+use Illuminate\Http\JsonResponse;
+
+/**
+ * Registers a shop account: a user with the role klant and a linked customer (ADR 0048). When the shop can mail, the
+ * address has to be confirmed first (no session yet, `pending_verification`); otherwise the account is signed in at
+ * once, as in the old shop before go-live. An address that already has an account gets 409, as in the old shop.
+ */
+final class RegisterController
+{
+    public function __invoke(RegisterRequest $request, ShopCustomers $customers, ShopSessions $sessions, AccountLinks $links, AuditLog $audit): JsonResponse
+    {
+        if (AccountLimit::exceeded('shop-register:'.ThrottleShopVisitors::visitorOf($request), 5, 3600)) {
+            return AccountLimit::refused();
+        }
+        $input = $request->account();
+        $pending = $links->verificationRequired();
+        $user = $customers->register($input, ! $pending);
+        if ($user === null) {
+            return new JsonResponse(['message' => __('webshop.email_taken'), 'code' => 'email_taken'], 409);
+        }
+        $audit->record('webshop.registered', $user->id, ['business_requested' => $input['company_name'] !== null]);
+
+        if ($pending) {
+            $links->sendVerification($user);
+
+            return new JsonResponse(['pending_verification' => true, 'session' => null, 'account' => AccountData::of($user, $customers)], 201);
+        }
+
+        return new JsonResponse(['pending_verification' => false, 'session' => $sessions->start($user), 'account' => AccountData::of($user, $customers)], 201);
+    }
+}

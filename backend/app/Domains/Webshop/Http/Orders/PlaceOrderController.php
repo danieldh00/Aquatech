@@ -2,6 +2,8 @@
 
 namespace App\Domains\Webshop\Http\Orders;
 
+use App\Domains\Klanten\ShopCustomers;
+use App\Domains\Webshop\Accounts\ShopSessions;
 use App\Domains\Webshop\Orders\OrderData;
 use App\Domains\Webshop\Orders\OrderPlacer;
 use Illuminate\Http\JsonResponse;
@@ -12,9 +14,19 @@ use Illuminate\Http\JsonResponse;
  */
 final class PlaceOrderController
 {
-    public function __invoke(PlaceOrderRequest $request, OrderPlacer $placer): JsonResponse
+    public function __invoke(PlaceOrderRequest $request, OrderPlacer $placer, ShopSessions $sessions, ShopCustomers $customers): JsonResponse
     {
-        $placed = $placer->place($request->order());
+        $input = $request->order();
+        // With a shop session the customer comes from the session, never from the body (ADR 0048). A header that does
+        // not open a session is refused rather than turned into a guest order.
+        if ($request->hasHeader(ShopSessions::HEADER)) {
+            $user = $sessions->userOf($request);
+            if ($user === null) {
+                return new JsonResponse(['message' => __('webshop.session_required'), 'code' => 'shop_session_required'], 401);
+            }
+            $input['customer_id'] = $customers->ofUser($user->id)['id'] ?? null;
+        }
+        $placed = $placer->place($input);
         $order = OrderData::find($placed['order']->id);
         abort_if($order === null, 500);
 

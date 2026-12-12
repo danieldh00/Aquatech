@@ -50,15 +50,17 @@ final class ArticleDirectory
     }
 
     /**
-     * Active articles that can be sold: no group, not archived, with a sale price. Optionally only these ids or codes.
+     * Active articles that can be sold: no group, not archived, with a sale price. Optionally only these ids or codes,
+     * or only the sub-items of these article groups.
      *
      * @param  list<string>|null  $ids
      * @param  list<string>|null  $codes
+     * @param  list<string>|null  $groupIds
      * @return list<OrderableArticle>
      */
-    public function orderable(?array $ids = null, ?array $codes = null): array
+    public function orderable(?array $ids = null, ?array $codes = null, ?array $groupIds = null): array
     {
-        if ($ids === [] || $codes === []) {
+        if ($ids === [] || $codes === [] || $groupIds === []) {
             return [];
         }
         $query = Article::query()->select(self::ARTICLE_COLUMNS)
@@ -70,6 +72,9 @@ final class ArticleDirectory
         }
         if ($codes !== null) {
             $query->whereIn('code', $codes);
+        }
+        if ($groupIds !== null) {
+            $query->whereIn('group_id', $groupIds);
         }
         $rows = [];
         foreach ($query->orderBy('name')->orderBy('code')->get() as $article) {

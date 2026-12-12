@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Webshop;
 use App\Domains\Articles\Article;
 use App\Domains\Klanten\Customer;
 use App\Domains\Settings\Settings;
+use App\Domains\Status\Takeover;
 use App\Domains\Webshop\Orders\LegacyOrderImporter;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderLine;
@@ -275,6 +276,27 @@ final class LegacyOrderImportTest extends TestCase
         WebOrder::query()->whereKey(self::GUEST)->delete();
         $this->import(['--auto' => true])->assertSuccessful();
         $this->assertSame(2, WebOrder::query()->count());
+    }
+
+    public function test_a_failing_auto_run_is_shown_in_the_takeover_and_tried_again(): void
+    {
+        $this->article();
+        $this->knownCustomer();
+        DB::statement('alter table oude_app_test.web_orders drop column number');
+
+        $this->import(['--auto' => true])->assertSuccessful();
+
+        $settings = new Settings;
+        $this->assertFalse($settings->isStored('webshopImport'));
+        $this->assertArrayHasKey('webshop', $settings->array('takeoverFailures'));
+        $this->assertSame('webshop', collect((new Takeover)->steps())->firstWhere('state', 'failed')['key'] ?? null);
+
+        DB::statement('alter table oude_app_test.web_orders add column number text');
+        DB::statement("update oude_app_test.web_orders set number = 'WEB-' || substr(id::text, 30)");
+        $this->import(['--auto' => true])->assertSuccessful();
+        $after = new Settings;
+        $this->assertTrue($after->isStored('webshopImport'));
+        $this->assertArrayNotHasKey('webshop', $after->array('takeoverFailures'));
     }
 
     public function test_the_command_reports_and_never_fails_without_an_old_database(): void

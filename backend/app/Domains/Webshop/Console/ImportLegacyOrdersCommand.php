@@ -5,6 +5,7 @@ namespace App\Domains\Webshop\Console;
 use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Settings\Settings;
+use App\Domains\Status\Takeover;
 use App\Domains\Webshop\Orders\LegacyOrderImporter;
 use App\Support\Legacy\LegacySchema;
 use Illuminate\Console\Command;
@@ -30,14 +31,14 @@ final class ImportLegacyOrdersCommand extends Command
         $auto = (bool) $this->option('auto');
         if ($auto) {
             // Runs at every start of the migrate container: once, and only when customers and articles are here, so
-            // the orders can be linked to them. Never stops the start.
+            // the orders can be linked to them. Never stops the start; a failure is shown in Beheer and tried again.
             if ((new Settings)->isStored('webshopImport') || ! $customers->any() || ! $articles->any()) {
                 return self::SUCCESS;
             }
             try {
                 return $this->takeOver($importer, true);
             } catch (Throwable $exception) {
-                $this->warn('Webshopbestellingen overnemen uit de oude app overgeslagen: '.$exception->getMessage());
+                $this->warn('Webshopbestellingen overnemen uit de oude app overgeslagen: '.Takeover::failed('webshop', $exception));
 
                 return self::SUCCESS;
             }
@@ -60,13 +61,17 @@ final class ImportLegacyOrdersCommand extends Command
         try {
             $counts = $importer->run($legacy, $legacy->mainTenantId(is_string($slug) && $slug !== '' ? $slug : null), $dryRun);
         } catch (Throwable $exception) {
+            if ($auto) {
+                throw $exception;
+            }
             $this->error('Overnemen mislukt: '.$exception->getMessage());
 
-            return $auto ? self::SUCCESS : self::FAILURE;
+            return self::FAILURE;
         }
 
         $this->table(['Onderdeel', 'Aantal'], array_map(static fn (string $key, int $count): array => [$key, $count], array_keys($counts), $counts));
         if ($auto) {
+            Takeover::succeeded('webshop');
             (new Settings)->set('webshopImport', ['at' => now()->toIso8601String(), ...$counts]);
         }
         if ($dryRun) {

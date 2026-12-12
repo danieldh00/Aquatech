@@ -55,6 +55,13 @@ final class SettingsRegistry
             'mailImport' => SettingDefinition::internal(),
             // Outcome of the automatic take-over of the old webshop orders (`webshop:import-oud --auto`): moment and counts.
             'webshopImport' => SettingDefinition::internal(),
+            // Outcome of the automatic take-over of stock and purchasing (`voorraad:import-oud --auto`, `inkoop:import-oud --auto`).
+            'stockImport' => SettingDefinition::internal(),
+            'customersImport' => SettingDefinition::internal(),
+            'articlesImport' => SettingDefinition::internal(),
+            'purchasingImport' => SettingDefinition::internal(),
+            // Steps of that take-over that failed at the last start: step key => moment (never the error itself).
+            'takeoverFailures' => SettingDefinition::internal(),
 
             // Own screens and APIs (Beheer > Modules, Kleuren, Documentopmaak).
             'modules' => SettingDefinition::internal(),
@@ -62,6 +69,8 @@ final class SettingsRegistry
             'documentLayout' => SettingDefinition::internal(),
             // Company details on documents (name, address, KvK, VAT number); edited with Offertes and Facturen.
             'quoteProfile' => SettingDefinition::internal(),
+            // DPD connection for labels (Beheer > Koppelingen, ADR 0056); the password is stored encrypted inside it.
+            'dpd' => SettingDefinition::internal(),
         ];
     }
 

@@ -1,5 +1,14 @@
 <?php
 
+use App\Domains\Webshop\Http\Accounts\ForgotPasswordController;
+use App\Domains\Webshop\Http\Accounts\ListMyOrdersController;
+use App\Domains\Webshop\Http\Accounts\LoginController;
+use App\Domains\Webshop\Http\Accounts\LogoutController;
+use App\Domains\Webshop\Http\Accounts\RegisterController;
+use App\Domains\Webshop\Http\Accounts\RequireShopSession;
+use App\Domains\Webshop\Http\Accounts\ResetPasswordController;
+use App\Domains\Webshop\Http\Accounts\ShowAccountController;
+use App\Domains\Webshop\Http\Accounts\VerifyEmailController;
 use App\Domains\Webshop\Http\AuthenticateShopClient;
 use App\Domains\Webshop\Http\CatalogueController;
 use App\Domains\Webshop\Http\ListShopClientsController;
@@ -14,6 +23,8 @@ use App\Domains\Webshop\Http\Orders\StartPaymentController;
 use App\Domains\Webshop\Http\Orders\SyncPaymentController;
 use App\Domains\Webshop\Http\PriceCartController;
 use App\Domains\Webshop\Http\RevokeShopClientController;
+use App\Domains\Webshop\Http\ShopArticleDocumentController;
+use App\Domains\Webshop\Http\ShopArticleImageController;
 use App\Domains\Webshop\Http\ShowArticleTermsController;
 use App\Domains\Webshop\Http\ShowCategoryDiscountsController;
 use App\Domains\Webshop\Http\StoreShopClientController;
@@ -33,6 +44,9 @@ use Illuminate\Support\Facades\Route;
 Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':prices,300,20000'])->prefix('shop')->group(function (): void {
     Route::get('/catalogue', CatalogueController::class)->name('shop.catalogue');
     Route::post('/prices', PriceCartController::class)->name('shop.prices');
+    // Picture and public PDFs of a catalogue article (ADR 0060); the shop keeps the picture per hash.
+    Route::get('/articles/{article}/image', ShopArticleImageController::class)->whereUuid('article')->name('shop.articles.image');
+    Route::get('/articles/{article}/documents/{document}', ShopArticleDocumentController::class)->whereUuid(['article', 'document'])->name('shop.articles.document');
 });
 
 Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':orders,60,6000'])->prefix('shop')->group(function (): void {
@@ -41,6 +55,22 @@ Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':
     Route::post('/orders/{order}/payment', StartPaymentController::class)->whereUuid('order')->name('shop.orders.payment');
     Route::post('/orders/{order}/payment/sync', SyncPaymentController::class)->whereUuid('order')->name('shop.orders.payment-sync');
     Route::get('/customers/{customer}/orders', ListCustomerOrdersController::class)->whereUuid('customer')->name('shop.customer-orders');
+});
+
+// Shop accounts (ADR 0048): sign-in, registering, recovery and confirming; the routes add own limits per visitor and
+// per address (AccountLimit). The signed-in account comes from the header X-Shop-Session (RequireShopSession).
+Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':accounts,30,3000'])->prefix('shop/account')->group(function (): void {
+    Route::post('/login', LoginController::class)->name('shop.account.login');
+    Route::post('/register', RegisterController::class)->name('shop.account.register');
+    Route::post('/password/forgot', ForgotPasswordController::class)->name('shop.account.password-forgot');
+    Route::post('/password/reset', ResetPasswordController::class)->name('shop.account.password-reset');
+    Route::post('/email/verify', VerifyEmailController::class)->name('shop.account.email-verify');
+});
+
+Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':account,120,12000', RequireShopSession::class])->prefix('shop/account')->group(function (): void {
+    Route::get('/', ShowAccountController::class)->name('shop.account.show');
+    Route::post('/logout', LogoutController::class)->name('shop.account.logout');
+    Route::get('/orders', ListMyOrdersController::class)->name('shop.account.orders');
 });
 
 Route::middleware(['throttle:60,1'])->prefix('public/webshop')->group(function (): void {

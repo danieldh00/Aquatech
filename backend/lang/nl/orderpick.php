@@ -1,0 +1,26 @@
+<?php
+
+return [
+    'not_found' => 'Bestelling niet gevonden.',
+    'shipment_not_found' => 'Zending niet gevonden.',
+    'not_pickable' => 'Deze bestelling staat niet klaar om te picken (al verzonden, geannuleerd of nog niet betaald).',
+    'changed' => 'Deze bestelling is intussen gewijzigd of al (deels) verzonden. Laad haar opnieuw.',
+    'unknown_line' => 'Een regel hoort niet bij deze bestelling.',
+    'line_twice' => 'Een regel staat twee keer in de pick.',
+    'too_many' => 'Van :code staan nog :remaining stuks open; meer kan niet in deze zending.',
+    'nothing_picked' => 'Er is niets gepickt. Vul bij minstens één regel een aantal in.',
+    'not_enough_stock' => 'Volgens de voorraad is er niet genoeg van een artikel. Tel het na of laat het op backorder.',
+    'article_refused' => 'Een artikel kan niet worden afgeboekt.',
+    'label_not_needed' => 'Deze bestelling gaat niet met DPD: er is geen label nodig.',
+    'label_not_configured' => 'De DPD-koppeling is nog niet ingesteld (Beheer > Koppelingen > DPD verzendlabels).',
+    'label_busy' => 'Het label voor deze zending wordt al gemaakt. Wacht even.',
+    'label_failed' => 'Het label kon niet worden gemaakt.',
+    'dpd_fill_first' => 'Vul eerst het Delis ID en het wachtwoord in.',
+    'dpd_login_refused' => 'DPD weigert het inloggen. Controleer het Delis ID en het wachtwoord (de testomgeving heeft eigen inloggegevens).',
+    'dpd_unexpected' => 'DPD gaf geen bruikbaar antwoord. Probeer het later opnieuw.',
+    'dpd_unreachable' => 'DPD is niet bereikbaar. Probeer het zo opnieuw.',
+    'dpd_refused' => 'DPD heeft de zending niet geaccepteerd',
+    'dpd_address' => 'Het afleveradres van deze bestelling is niet volledig: er kan geen label worden gemaakt.',
+    'dpd_email' => 'Er is geen e-mailadres van de klant: DPD vraagt er een voor het label.',
+    'dpd_too_heavy' => 'Deze zending is zwaarder dan 31,5 kg en past niet in één DPD-pakket. Splits de zending.',
+];

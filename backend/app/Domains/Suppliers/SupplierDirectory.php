@@ -95,4 +95,20 @@ final class SupplierDirectory
             Supplier::query()->whereKey($id)->update(['price_factor' => $factor]);
         }
     }
+
+    /**
+     * Name, archive state and default purchase discount of one supplier, or null when it does not exist (domain
+     * Purchasing: price lists).
+     *
+     * @return array{id: string, name: string, archived: bool, default_discount_pct: string|null}|null
+     */
+    public function find(string $id): ?array
+    {
+        $supplier = Supplier::query()->select(['id', 'name', 'archived_at', 'default_discount_pct'])->find($id);
+        if ($supplier === null) {
+            return null;
+        }
+
+        return ['id' => $supplier->id, 'name' => $supplier->name, 'archived' => $supplier->archived_at !== null, 'default_discount_pct' => $supplier->default_discount_pct];
+    }
 }

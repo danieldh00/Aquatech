@@ -12,11 +12,11 @@ De oude app bewaart webshopbestellingen in één tabel `web_orders` met alles in
 - **Vormen.** `afgerond` wordt `verzonden`; `op rekening` wordt `rekening`; een bestelling zonder verzending (uit een offerte) krijgt methode `eigen`; een adres krijgt de naam van de klant en het huisnummer wordt van de straat gesplitst. Een gastbestelling houdt haar hash; staat dezelfde hash al elders of heeft de bestelling een klant, dan vervalt de hash (geteld).
 - **Betalingen.** Elk Mollie-id in `data.pay` wordt een betaalpoging; de laatste draagt de uitkomst, eerdere zijn `expired`. Een open betaling wordt `expired` zonder betaallink: er loopt niets, de klant start zo nodig opnieuw.
 - **Niet overgenomen.** Historie, zendingen en volgcodes, retour- en terugbetaalgegevens, dropshippingpakbon, `wholesale` en de bedrijfsnaam naast de contactnaam (die staat wel in het adres). Die horen bij latere hoofdstukken (verzenden, retouren, facturen).
-- **Automatisch bij de eerste start.** `webshop:import-oud --auto` staat in de entrypoint van de migrate-container na `mail:import-oud --auto`. Hij wacht tot er klanten en artikelen zijn (anders niets, geen markering), draait één keer (instelling `webshopImport` met de aantallen) en geeft nooit een fout.
+- **Automatisch bij de eerste start.** `webshop:import-oud --auto` staat in de entrypoint van de migrate-container na `mail:import-oud --auto`. Hij is de laatste stap van `Takeover::STEPS` (zichtbaar in Beheer > Systeem > Overname oude app). Hij wacht tot er klanten en artikelen zijn (anders niets, geen markering), draait één keer (instelling `webshopImport` met de aantallen), meldt een fout via `Takeover::failed` en stopt de start nooit.
 
 ## Reden
 Zonder bestellingen mist de klant zijn historie en kunnen retouren en facturen geen bestelling vinden. Idempotent koppelen maakt de volgorde van de overnames niet fataal. Het totaal leidend houden voorkomt dat afronding van regels het bedrag van een oude bestelling verandert.
 
 ## Gevolg
 - Volgorde bij de overstap: klanten en artikelen, dan bestellingen (`docs/omzetting/cutover.md`).
-- Zolang `klanten:import-oud` en `artikelen:import-oud` niet zelf automatisch lopen, loopt ook deze stap niet automatisch: hij wacht op hun gegevens. Als ze aan `--auto` worden gehangen, hoort `webshop:import-oud --auto` er na.
+- Klanten, artikelen, voorraad en inkoop lopen al automatisch (zelfde keten); deze stap komt als laatste.

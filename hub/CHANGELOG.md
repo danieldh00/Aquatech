@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.60.5
+
+Nieuwe stack (ADR 0057-0059): retouren (`web_returns`, `web_return_lines`, migratie 0480; shop-API en beheer-API, terugboeken via de poort `ReturnStock`, event `WebReturnCompleted`), terugbetalen via Mollie (`web_order_refunds`, migratie 0481; queue-job, idempotent, afstemmen elke 15 minuten, event `WebOrderRefunded`), scheduler-rondes in `routes/console.php`: onbetaalde online bestellingen vervallen na 24 uur, verzendmail per zending (`mail_sent_at`, migratie 0521), geparkeerde DPD-labels opslaan of opruimen. Annuleren gedeeld in `OrderCancellation`. Geen nieuwe dependencies.
+
+## 1.60.4
+
+Nieuwe stack: `klanten:import-oud --auto` en `artikelen:import-oud --auto` (uit het oude schema in dezelfde database, één keer, nooit een fout die de start stopt; instellingen `customersImport` en `articlesImport`); volgorde in `ops/docker/app/entrypoint.sh`: mail, klanten, artikelen, voorraad, inkoop. `GET /api/admin/overname` (recht `beheer`) toont per stap `done`/`waiting`, moment en aantallen (`Status\Takeover`). Geen migratie, geen nieuwe dependencies.
+
+## 1.60.3
+
+- Nieuwe stack, webshop-API (ADR 0060): de catalogus geeft per artikel en artikelgroep de hash van de foto en de openbare PDF's; `GET /api/shop/articles/{id}/image` en `GET /api/shop/articles/{id}/documents/{document}` leveren de bytes met de shopsleutel, alleen voor artikelen in de catalogus.
+- De catalogus geeft per verpakking de prijs voor een gast en voor een zakelijke klant (`price`, `business`).
+- Verlopen en lang ongebruikte shopsessies worden elke nacht opgeruimd (scheduler, taak `webshop:sessies-opruimen`).
+- Test dat een mislukte bevestigingsmail de bestelling laat staan.
+
+## 1.60.2
+
+Nieuwe stack (ADR 0036, 0037): `php artisan inkoop:import-oud` (inkooporders met regels, afgewezen voorstellen, prijslijstgeschiedenis, lijstprijzen) en `voorraad:import-oud` (standen, minimum, locatie, open lagen, mutaties, reserveringen), beide met `--dry-run`, idempotent en in hele centen. `--auto` staat in de eerste-start-stap (`ops/docker/app/entrypoint.sh`) en wacht tot de artikelen er zijn. Geen migratie, geen nieuwe dependencies.
+
+## 1.60.1
+
+Nieuwe stack (ADR 0048): `/api/shop/account/*` (inloggen, registreren, wachtwoord vergeten/herstellen, e-mail bevestigen, account, uitloggen, eigen bestellingen) met shopsessie `X-Shop-Session` (tabel `shop_sessions`, migratie 0474). Bestellen en bestelling openen met een sessie gebruiken de klant van de sessie. Gastlimieten (3 per adres per uur, 2 open onbetaald). Bevestigingsmail via de queue: op rekening meteen, online na betaling; gastlink met versleuteld token (`web_orders.guest_token_sealed`, migratie 0475). Geen nieuwe dependencies.
+
+## 1.60.0
+
+Nieuwe stack (ADR 0047): instellingen `mailGraphTenantId`, `mailGraphClientId`, `mailSender` en geheim `mailGraphSecret` (nieuw instellingstype `text`); de Graph-mailer gebruikt ze vóór de omgeving (`MailAccount`). `GET /api/admin/mail` en `POST /api/admin/mail/test` (recht `beheer`, alleen naar het eigen adres). Artisan `mail:import-oud` (neemt de Graph-gegevens en het versleutelde geheim over uit de oude database, met `--dry-run`) en `gebruikers:wachtwoordlink` (link "wachtwoord instellen" zonder mail). Cutover-checklist in `docs/omzetting/cutover.md`. Geen migratie, geen nieuwe dependencies.
+
+## 1.59.9
+
+Nieuwe stack: domein Purchasing (ADR 0035, migraties 0270-0272) met inkooporders, ontvangen (alles of niets, `seen`-controle tegen dubbel boeken), ontvangstbon, bestelvoorstel, automatische voorstellen per voorkeursleverancier en prijslijsten van leveranciers (Excel via `XlsxReader` of JSON, controleren en toepassen). Voorraad via de interface `StockGateway`, gekoppeld aan `Stock\StockLedger` (`LedgerStockGateway`). Prijslijst inlezen ook als blok op de pagina Import en export. Inkoopprijs volgt de voorkeursleverancier en de verkoopprijs de prijsfactor via `Articles\PurchasePrices`; een backup-leverancier verandert geen artikelprijzen. SPA-schermen Inkooporders, Inkooporder en Bestelvoorstel (lazy). Oude inkoopbestanden in `hub/` bevroren.
+
+## 1.59.8
+
+Nieuwe stack, domein Orderpick (ADR 0055, 0056): zendingen in `web_order_shipments` en `web_order_shipment_lines` (migratie 0520), API `/api/orderpick/orders` (lijst, detail, picken met controle op `shipment_count`, pakbon-PDF en DPD-label per zending; recht en module `orderpick`, zonder prijzen of adres), afboeken van voorraad en reservering via de poort `ShipmentStock`, event `OrderShipped` bij volledig geleverd. DPD Shipper Webservice (`/api/admin/dpd`, test en live, wachtwoord versleuteld, label één keer gemaakt en bewaard). SPA-schermen Orderpick, Orderpick-bestelling (scan en camera via `BarcodeDetector`) en DPD verzendlabels. Geen nieuwe dependencies.
+
 ## 1.59.7
 
 Nieuwe stack (ADR 0047): instellingen `mailGraphTenantId`, `mailGraphClientId`, `mailSender` en geheim `mailGraphSecret` (nieuw instellingstype `text`); de Graph-mailer gebruikt ze vóór de omgeving (`MailAccount`). `GET /api/admin/mail` en `POST /api/admin/mail/test` (recht `beheer`, alleen naar het eigen adres). Artisan `mail:import-oud` (neemt de Graph-gegevens en het versleutelde geheim over uit de oude database, met `--dry-run`) en `gebruikers:wachtwoordlink` (link "wachtwoord instellen" zonder mail). Cutover-checklist in `docs/omzetting/cutover.md`. Geen migratie, geen nieuwe dependencies.

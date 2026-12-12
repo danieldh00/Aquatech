@@ -116,6 +116,56 @@ final class ArticleMedia
     }
 
     /**
+     * For the webshop catalogue (ADR 0060): per article the hash of its picture and its public PDFs, without bytes.
+     * Two queries, whatever the number of articles.
+     *
+     * @param  list<string>  $articleIds
+     * @return array<string, array{image: string|null, documents: list<array{id: string, name: string, size_bytes: int}>}>
+     */
+    public function shopMedia(array $articleIds): array
+    {
+        if ($articleIds === []) {
+            return [];
+        }
+        $media = [];
+        foreach (ArticleImage::query()->select(['article_id', 'content_hash'])->whereIn('article_id', $articleIds)->get() as $image) {
+            $media[$image->article_id] = ['image' => $image->content_hash, 'documents' => []];
+        }
+        $documents = ArticleDocument::query()->select(['id', 'article_id', 'name', 'size_bytes'])
+            ->whereIn('article_id', $articleIds)->where('public', true)->orderBy('created_at')->get();
+        foreach ($documents as $document) {
+            $media[$document->article_id] ??= ['image' => null, 'documents' => []];
+            $media[$document->article_id]['documents'][] = ['id' => $document->id, 'name' => $document->name, 'size_bytes' => (int) $document->size_bytes];
+        }
+
+        return $media;
+    }
+
+    /**
+     * The decrypted picture of an article by id, for the webshop; null when it has none.
+     *
+     * @return array{bytes: string, mime: string, hash: string}|null
+     */
+    public function imageOfArticle(string $articleId): ?array
+    {
+        $image = ArticleImage::query()->where('article_id', $articleId)->first(['id', 'mime', 'content_hash', 'data']);
+
+        return $image === null ? null : ['bytes' => Crypt::decryptString($image->data), 'mime' => $image->mime, 'hash' => $image->content_hash];
+    }
+
+    /**
+     * A public PDF of an article with its bytes, for the product page of the webshop; null when unknown or not public.
+     *
+     * @return array{name: string, bytes: string}|null
+     */
+    public function publicDocument(string $articleId, string $documentId): ?array
+    {
+        $document = ArticleDocument::query()->where('article_id', $articleId)->where('public', true)->whereKey($documentId)->first(['id', 'name']);
+
+        return $document === null ? null : ['name' => $document->name, 'bytes' => $this->documentBytes($document)];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function imageData(ArticleImage $image): array

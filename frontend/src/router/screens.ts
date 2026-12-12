@@ -32,6 +32,10 @@ export const screens = {
   debtors: { load: () => import('../views/klanten/DebiteurenView.vue'), warm: () => void import('@/api/klanten').then((klanten) => { klanten.debtorsPreload.warm() }) },
   orders: { load: () => import('../views/webshop/BestellingenView.vue'), warm: () => void import('@/api/webshop').then((webshop) => { webshop.ordersPreload.warm() }) },
   order: { load: () => import('../views/webshop/BestellingView.vue') },
+  orderpick: { load: () => import('../views/orderpick/OrderpickView.vue'), warm: () => void import('@/api/orderpick').then((orderpick) => { orderpick.pickListPreload.warm() }) },
+  'orderpick-order': { load: () => import('../views/orderpick/OrderpickOrderView.vue') },
+  dpd: { load: () => import('../views/koppelingen/DpdView.vue'), warm: () => void import('@/api/dpd').then((dpd) => { dpd.dpdPreload.warm() }) },
+  takeover: { load: () => import('../views/OvernameView.vue'), data: ['/api/admin/overname'], warm: () => void import('@/api/takeover').then((takeover) => { takeover.takeoverPreload.warm() }) },
   setPassword: { load: () => import('../views/WachtwoordInstellenView.vue') },
   news: { load: () => import('../views/NieuwsView.vue'), data: ['/api/news'], warm: () => void import('@/api/news').then((news) => { news.newsPreload.warm() }) },
   settings: { load: () => import('../views/InstellingenView.vue'), data: ['/api/admin/settings'], warm: () => void import('@/api/settings').then((settings) => { settings.settingsPreload.warm() }) },
@@ -57,6 +61,9 @@ export const screens = {
   'stock-counts': { load: () => import('../views/voorraad/TellingenView.vue'), warm: () => void import('@/api/stock-counts').then((counts) => { counts.countsPreload.warm() }) },
   'stock-count': { load: () => import('../views/voorraad/TellingView.vue') },
   suppliers: { load: () => import('../views/LeveranciersView.vue'), warm: () => void import('@/api/suppliers').then((suppliers) => { suppliers.suppliersPreload.warm() }) },
+  'purchase-orders': { load: () => import('../views/inkoop/InkoopordersView.vue') },
+  'purchase-order': { load: () => import('../views/inkoop/InkooporderView.vue') },
+  'purchase-proposal': { load: () => import('../views/inkoop/BestelvoorstelView.vue') },
 } satisfies Record<string, Screen>
 
 export type ScreenName = keyof typeof screens

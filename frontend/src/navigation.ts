@@ -52,12 +52,23 @@ export const navigation: readonly NavGroup[] = [
     ],
   },
   {
+    title: 'Inkoop',
+    items: [
+      { label: 'Inkooporders', to: { name: 'purchase-orders' }, right: 'voorraad' },
+      { label: 'Bestelvoorstel', to: { name: 'purchase-proposal' }, right: 'voorraad' },
+    ],
+  },
+  {
     title: 'Verkoop',
     items: [
       { label: 'Klanten', to: { name: 'customers' }, right: 'klanten' },
       { label: 'Debiteuren', to: { name: 'debtors' }, right: 'facturen' },
       { label: 'Bestellingen', to: { name: 'orders' }, right: 'beheer' },
     ],
+  },
+  {
+    title: 'Magazijn',
+    items: [{ label: 'Orderpick', to: { name: 'orderpick' }, right: 'orderpick', module: 'orderpick' }],
   },
   {
     title: 'Account',
@@ -75,6 +86,8 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Modules', to: { name: 'modules' }, right: 'beheer', section: 'Instellingen' },
       { label: 'Kleuren', to: { name: 'theme' }, right: 'beheer', section: 'Instellingen' },
       { label: 'Documentopmaak', to: { name: 'document-layout' }, right: 'beheer', section: 'Instellingen' },
+      { label: 'DPD verzendlabels', to: { name: 'dpd' }, right: 'beheer', section: 'Koppelingen' },
+      { label: 'Overname oude app', to: { name: 'takeover' }, right: 'beheer', section: 'Systeem' },
     ],
   },
 ]
