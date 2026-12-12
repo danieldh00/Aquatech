@@ -58,7 +58,7 @@ final class CustomerPrivacyTest extends TestCase
         $response = $this->get("/api/customers/{$customer->id}/privacy-export")->assertOk();
 
         $this->assertStringContainsString('spreadsheetml', (string) $response->headers->get('content-type'));
-        $this->assertStringStartsWith('PK', $response->getContent());
+        $this->assertStringStartsWith('PK', (string) $response->getContent());
     }
 
     public function test_erase_needs_the_exact_name_and_the_password(): void

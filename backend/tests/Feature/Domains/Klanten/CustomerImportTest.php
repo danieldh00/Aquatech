@@ -42,7 +42,7 @@ final class CustomerImportTest extends TestCase
         $response = $this->get('/api/customers/import/template')->assertOk();
 
         $this->assertStringContainsString('spreadsheetml', (string) $response->headers->get('content-type'));
-        $this->assertStringStartsWith('PK', $response->getContent());
+        $this->assertStringStartsWith('PK', (string) $response->getContent());
     }
 
     public function test_missing_or_wrong_file_gives_422(): void
