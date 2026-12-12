@@ -27,4 +27,4 @@ Eén korte notitie per besluit, zodat een besluit niet opnieuw ter sprake komt. 
 | 0021 | Live na golf 3, offertes en werk als nawerk | 2026-12-12 |
 | 0022 | Klanten en debiteuren in de nieuwe stack | 2026-12-12 |
 | 0023 | Leveranciers en artikelen in de nieuwe stack | 2026-12-12 |
-| 0024 | AI-koppeling: eigen OAuth 2.1-server, geen Passport | 2026-12-12 |
+| 0025 | AI-koppeling: eigen OAuth 2.1-server, geen Passport | 2026-12-12 |

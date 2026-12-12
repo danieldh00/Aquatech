@@ -1,4 +1,4 @@
-# ADR 0024: AI-koppeling: eigen OAuth 2.1-server, geen Passport
+# ADR 0025: AI-koppeling: eigen OAuth 2.1-server, geen Passport
 
 **Status:** geldig · **Besluit van:** de bouwer (adviesoptie, ADR 0018), 2026-12-12 · **Vult aan:** ADR 0017
 

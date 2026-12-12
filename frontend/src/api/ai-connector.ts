@@ -5,7 +5,7 @@ import { preloaded } from '@/preload'
 import { api, type ApiClient } from './http'
 
 /**
- * Client for the AI connection (/api/ai-connector, ADR 0024): the consent screen for an AI app that asks for access,
+ * Client for the AI connection (/api/ai-connector, ADR 0025): the consent screen for an AI app that asks for access,
  * and the list of connected apps with revoking. The OAuth endpoints themselves are called by the AI apps, not here.
  */
 

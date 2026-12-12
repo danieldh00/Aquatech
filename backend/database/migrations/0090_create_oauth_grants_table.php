@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Consents of the AI connection (OAuth 2.1, ADR 0024): one row each time a user gives an AI app access. First with a
+ * Consents of the AI connection (OAuth 2.1, ADR 0025): one row each time a user gives an AI app access. First with a
  * one-time authorization code, then with an access token and a refresh token that rotates on every use. Only the
  * SHA-256 of a code or token is stored; the old refresh hash is kept to recognise reuse.
  */

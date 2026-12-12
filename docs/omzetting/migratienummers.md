@@ -36,3 +36,23 @@ Migraties van de nieuwe stack zijn positioneel genummerd (`0001_...`). Omdat er 
 | 0600-0619 | 4 | Beheer: bewaking, back-ups, servertaken | |
 | 0620-0639 | laat | Offline, AI-rondes artikelen | |
 | 0900-0999 | per golf | Import uit de oude database (hulptabellen) | |
+
+## ADR-nummers
+
+ADR's krijgen tijdens de omzetting ook een vast blok per thread, zodat parallelle threads niet hetzelfde nummer pakken.
+Zelfde regels als bij migraties: alleen nummers uit het eigen blok, gaten mogen, nooit "het volgende vrije" nemen.
+Bij een conflict in `docs/adr/README.md` beide regels houden; nooit je eigen nummer aanpassen om een conflict op te lossen.
+
+| Blok | Thread | Gebruikt |
+|---|---|---|
+| 0010-0021 | Fundament en golf 1 (al uitgegeven) | 0010-0021 |
+| 0022 | Klanten en debiteuren | 0022 |
+| 0023 | Leveranciers en artikelen | 0023 |
+| 0024 | Klanten-rest | |
+| 0025-0029 | Golf 1 (instellingen, zijbalk, AI-koppeling) | 0025 |
+| 0030-0034 | Voorraad en telling | |
+| 0035-0039 | Inkoop | |
+| 0040-0044 | Artikelen-rest (import/export) | |
+| 0045 en hoger | Nieuwe threads: blok van 5 reserveren in dezelfde PR als de eerste ADR | |
+
+`laatste-migratie.txt` bij een conflict: altijd de hoogste waarde van beide kanten.
