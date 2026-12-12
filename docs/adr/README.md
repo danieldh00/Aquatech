@@ -37,3 +37,5 @@ Eén korte notitie per besluit, zodat een besluit niet opnieuw ter sprake komt. 
 | 0045 | Webshop-API: catalogus en prijsregels in de nieuwe stack | 2026-12-12 |
 | 0046 | Webshop-API: bestellingen en online betalen in de nieuwe stack | 2026-12-12 |
 | 0047 | Mailinstellingen in de app en overname uit de oude app | 2026-12-12 |
+| 0055 | Orderpick, zendingen en afboeken in de nieuwe stack | 2026-12-12 |
+| 0056 | DPD-verzendlabels in de nieuwe stack | 2026-12-12 |

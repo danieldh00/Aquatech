@@ -7,7 +7,7 @@ export const owner = {
   two_factor_enabled: true,
   role: { key: 'beheerder', name: 'Beheerder', kind: 'medewerker' },
   // The fixed role beheerder has every right, including `beheer` (ADR 0020).
-  rights: ['plannen', 'plannen.alle', 'offertes', 'klanten', 'werkorders', 'planning', 'nieuws', 'facturen', 'voorraad', 'beheer'],
+  rights: ['plannen', 'plannen.alle', 'offertes', 'klanten', 'werkorders', 'planning', 'nieuws', 'facturen', 'voorraad', 'orderpick', 'beheer'],
 }
 
 /** Who the mocked API thinks is visiting. */
@@ -43,6 +43,7 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   await mockNews(page)
   await mockCustomers(page)
   await mockStock(page)
+  await mockOrderpick(page)
   await mockSettings(page)
   await mockAiConnector(page)
   return state
@@ -420,4 +421,27 @@ async function mockStock(page: Page): Promise<void> {
     route.fulfill({ json: { ...count, totals: { lines: 1, counted: 1, open: 0, recount: 0, with_difference: 1, recount_needed: 0, value_before_cents: 1440, value_counted_cents: 1320, difference_cents: -120, no_cost_lines: 0 }, summary: [], location_list: [{ location: 'A-01', lines: 1, open: 0 }] } }),
   )
   await page.route((url) => url.pathname.endsWith(`/api/stock-counts/${countId}/lines`), (route) => route.fulfill({ json: { data: [countLine], total: 1, page: 1, per_page: 100 } }))
+}
+
+const pickOrderId = '0193a1c2-7d4e-7f00-8a00-000000100001'
+
+const pickOrder = {
+  id: pickOrderId, number: 'W2026-0007', created_at: '2026-12-12T08:30:00+01:00', shipping_method: 'dpd', pickup: false, pickable: true, shipment_count: 0,
+  lines: [{
+    id: '0193a1c2-7d4e-7f00-8a00-000000100002', code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', location: 'A-01',
+    ordered: 3, shipped: 0, remaining: 3, ready: 3, packaging: null, scan_codes: ['8712345678906', 'UD.KBI.20.12'],
+  }],
+  shipments: [],
+  label: { needed: true, available: true },
+}
+
+/** Orderpick (list and one order) and the DPD connection in Beheer > Koppelingen. */
+async function mockOrderpick(page: Page): Promise<void> {
+  await page.route((url) => url.pathname.endsWith('/api/orderpick/orders'), (route) =>
+    route.fulfill({ json: { data: [{ id: pickOrderId, number: 'W2026-0007', created_at: '2026-12-12T08:30:00+01:00', shipping_method: 'dpd', pickup: false, line_count: 1, pieces: 3, ready_pieces: 3, waiting_for_stock: false, had_shipments: false }], truncated: false } }),
+  )
+  await page.route((url) => url.pathname.endsWith(`/api/orderpick/orders/${pickOrderId}`), (route) => route.fulfill({ json: { order: pickOrder } }))
+  await page.route((url) => url.pathname.endsWith('/api/admin/dpd'), (route) =>
+    route.fulfill({ json: { dpd: { enabled: true, test: true, delis_id: 'DELIS01', depot: '0522', sender: { name: 'AquaTech Service', street: 'Industrieweg 1', postcode: '8071AA', city: 'Nunspeet', phone: '0341 000000', email: 'info@example.com' }, password_set: true, missing: [], ready: true } } }),
+  )
 }

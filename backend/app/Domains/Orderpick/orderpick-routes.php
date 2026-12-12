@@ -1,0 +1,35 @@
+<?php
+
+use App\Domains\Orderpick\Http\ListPickOrdersController;
+use App\Domains\Orderpick\Http\PackingSlipController;
+use App\Domains\Orderpick\Http\PickOrderController;
+use App\Domains\Orderpick\Http\ShipmentLabelController;
+use App\Domains\Orderpick\Http\ShowDpdController;
+use App\Domains\Orderpick\Http\ShowPickOrderController;
+use App\Domains\Orderpick\Http\TestDpdController;
+use App\Domains\Orderpick\Http\UpdateDpdController;
+use Illuminate\Support\Facades\Route;
+
+/*
+ * Orderpick (ADR 0055): the orders to pick, one order, the pick itself (one shipment), the packing slip and the label
+ * of a shipment. Right `orderpick` (role Picker; beheerders have it too), module `orderpick`. The picker never gets
+ * prices or the address in JSON; the address is only on the packing slip and the label.
+ * DPD (ADR 0056): the connection in Beheer > Koppelingen, right `beheer`.
+ */
+Route::middleware(['auth:sanctum', 'throttle:120,1,orderpick', 'right:orderpick', 'module:orderpick'])->prefix('orderpick')->group(function (): void {
+    Route::get('/orders', ListPickOrdersController::class)->name('orderpick.orders.index');
+    Route::get('/orders/{order}', ShowPickOrderController::class)->whereUuid('order')->name('orderpick.orders.show');
+    Route::post('/orders/{order}/pick', PickOrderController::class)->whereUuid('order')->name('orderpick.orders.pick');
+});
+
+// PDFs and labels: a tighter limit (a label is a paid parcel at DPD; the lock and the stored label stop doubles).
+Route::middleware(['auth:sanctum', 'throttle:30,1,orderpick-documents', 'right:orderpick', 'module:orderpick'])->prefix('orderpick')->group(function (): void {
+    Route::get('/orders/{order}/shipments/{shipment}/packing-slip.pdf', PackingSlipController::class)->whereUuid(['order', 'shipment'])->name('orderpick.packing-slip');
+    Route::post('/orders/{order}/shipments/{shipment}/label', ShipmentLabelController::class)->whereUuid(['order', 'shipment'])->name('orderpick.label');
+});
+
+Route::middleware(['auth:sanctum', 'throttle:30,1,dpd', 'right:beheer'])->prefix('admin/dpd')->group(function (): void {
+    Route::get('/', ShowDpdController::class)->name('admin.dpd.show');
+    Route::put('/', UpdateDpdController::class)->name('admin.dpd.update');
+    Route::post('/test', TestDpdController::class)->name('admin.dpd.test');
+});
