@@ -22,7 +22,7 @@ Migraties van de nieuwe stack zijn positioneel genummerd (`0001_...`). Omdat er 
 | 0140-0159 | 2 | Leveranciers | 0140 |
 | 0160-0229 | 2 | Artikelen (groepen, codes, verpakkingen, afbeeldingen, documenten, prijsfactor) | 0160-0162 |
 | 0230-0269 | 2 | Voorraad (mutaties, reserveringen, lagen, kostprijs, vracht) | |
-| 0270-0299 | 2 | Inkoop (inkooporders, voorstellen, prijslijsten) | |
+| 0270-0299 | 2 | Inkoop (inkooporders, voorstellen, prijslijsten) | 0270-0272 |
 | 0300-0319 | 2 | Voorraadtelling | |
 | 0320-0349 | 3 | Offertes | |
 | 0350-0389 | 3 | Werkorders, planning, uren en materiaal, foto's | |

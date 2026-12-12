@@ -1,0 +1,357 @@
+import * as z from 'zod/mini'
+
+import { preloaded } from '@/preload'
+
+import { api, type ApiClient } from './http'
+
+/**
+ * Client for purchasing (domain Purchasing, ADR 0035), under /api/purchasing: purchase orders with receipts, the
+ * purchase proposal, the automatic proposals and supplier price lists. Every route needs the right `voorraad`.
+ * Quantities travel as decimal strings ("2.5") and amounts as whole cents; the server does every calculation.
+ */
+
+export const ORDER_STATUSES = ['concept', 'besteld', 'deels_ontvangen', 'ontvangen', 'geannuleerd'] as const
+export type OrderStatus = (typeof ORDER_STATUSES)[number]
+
+export const ORDER_ORIGINS = ['handmatig', 'voorstel', 'ontvangst'] as const
+export type OrderOrigin = (typeof ORDER_ORIGINS)[number]
+
+/** Dutch labels for the statuses and origins, as the old screen showed them. */
+export const STATUS_LABELS: Record<OrderStatus, string> = {
+  concept: 'Concept',
+  besteld: 'Besteld',
+  deels_ontvangen: 'Deels ontvangen',
+  ontvangen: 'Ontvangen',
+  geannuleerd: 'Geannuleerd',
+}
+export const ORIGIN_LABELS: Record<OrderOrigin, string> = {
+  handmatig: 'Handmatig',
+  voorstel: 'Voorstel',
+  ontvangst: 'Ontvangst',
+}
+
+const quantitySchema = z.string()
+const centsSchema = z.nullable(z.int())
+const supplierRefSchema = z.object({ id: z.uuid(), name: z.string() })
+
+export const orderSummarySchema = z.object({
+  id: z.uuid(),
+  number: z.string(),
+  status: z.enum(ORDER_STATUSES),
+  origin: z.enum(ORDER_ORIGINS),
+  supplier: supplierRefSchema,
+  expected_on: z.nullable(z.string()),
+  supplier_reference: z.nullable(z.string()),
+  created_at: z.nullable(z.string()),
+  ordered_at: z.nullable(z.string()),
+  closed_at: z.nullable(z.string()),
+  line_count: z.int().check(z.nonnegative()),
+  total_cents: centsSchema,
+  open_quantity: quantitySchema,
+})
+export type OrderSummary = z.infer<typeof orderSummarySchema>
+
+const backupSchema = z.object({
+  preferred_supplier_name: z.string(),
+  extra_per_unit_cents: centsSchema,
+  extra_cents: centsSchema,
+})
+
+export const orderLineSchema = z.object({
+  id: z.uuid(),
+  article_id: z.uuid(),
+  code: z.string(),
+  name: z.string(),
+  unit: z.string(),
+  supplier_sku: z.nullable(z.string()),
+  quantity: quantitySchema,
+  received_quantity: quantitySchema,
+  open_quantity: quantitySchema,
+  unit_cost_cents: centsSchema,
+  amount_cents: centsSchema,
+  backup: z.nullable(backupSchema),
+})
+export type OrderLine = z.infer<typeof orderLineSchema>
+
+export const orderSchema = z.extend(orderSummarySchema, {
+  notes: z.nullable(z.string()),
+  lines: z.array(orderLineSchema),
+})
+export type Order = z.infer<typeof orderSchema>
+
+const orderPageSchema = z.object({
+  data: z.array(orderSummarySchema),
+  total: z.int().check(z.nonnegative()),
+  page: z.int().check(z.positive()),
+  per_page: z.int().check(z.positive()),
+})
+export type OrderPage = z.infer<typeof orderPageSchema>
+
+export const proposalItemSchema = z.object({
+  article_id: z.uuid(),
+  code: z.string(),
+  name: z.string(),
+  unit: z.string(),
+  available: quantitySchema,
+  min_qty: quantitySchema,
+  target: quantitySchema,
+  incoming: quantitySchema,
+  order_quantity: quantitySchema,
+  unit_cost_cents: centsSchema,
+  amount_cents: centsSchema,
+  supplier: z.nullable(supplierRefSchema),
+  supplier_sku: z.nullable(z.string()),
+})
+export type ProposalItem = z.infer<typeof proposalItemSchema>
+
+export const proposalSchema = z.object({ items: z.array(proposalItemSchema), total_cents: centsSchema })
+export type Proposal = z.infer<typeof proposalSchema>
+
+const dismissedSchema = z.object({ article_id: z.uuid(), code: z.string(), name: z.string(), dismissed_at: z.string() })
+export type DismissedArticle = z.infer<typeof dismissedSchema>
+
+export const proposalsSchema = z.object({ orders: z.array(orderSchema), dismissed: z.array(dismissedSchema) })
+export type Proposals = z.infer<typeof proposalsSchema>
+
+const countSchema = z.int().check(z.nonnegative())
+
+export const refreshResultSchema = z.object({
+  created: countSchema,
+  updated: countSchema,
+  removed: countSchema,
+  skipped: countSchema,
+  dismissed_skipped: countSchema,
+})
+export type RefreshResult = z.infer<typeof refreshResultSchema>
+
+export const approveResultSchema = z.object({
+  placed: z.array(z.object({ id: z.uuid(), number: z.string() })),
+  failed: z.array(z.object({ id: z.uuid(), message: z.string() })),
+})
+export type ApproveResult = z.infer<typeof approveResultSchema>
+
+export const dismissResultSchema = z.object({ order: z.nullable(orderSchema), removed: z.boolean() })
+export type DismissResult = z.infer<typeof dismissResultSchema>
+
+const restoreResultSchema = z.object({ restored: countSchema })
+
+export const priceListFieldsSchema = z.object({
+  fields: z.array(z.object({ key: z.string(), label: z.string() })),
+  max_rows: z.int().check(z.positive()),
+})
+export type PriceListFields = z.infer<typeof priceListFieldsSchema>
+
+const PRICE_LIST_STATUSES = ['nieuw', 'wijzigt', 'ongewijzigd', 'onbekend', 'fout'] as const
+
+export const priceListPreviewSchema = z.object({
+  mapping: z.record(z.string(), z.nullable(z.string())),
+  discount_pct: z.string(),
+  results: z.array(
+    z.object({
+      line: z.int(),
+      code: z.nullable(z.string()),
+      name: z.nullable(z.string()),
+      status: z.enum(PRICE_LIST_STATUSES),
+      manual: z.boolean(),
+      problems: z.array(z.string()),
+      warnings: z.array(z.string()),
+      changes: z.array(z.object({ label: z.string(), from: z.nullable(z.string()), to: z.nullable(z.string()) })),
+      article_id: z.nullable(z.uuid()),
+      article_code: z.nullable(z.string()),
+      old_cost_price_cents: centsSchema,
+      new_cost_price_cents: centsSchema,
+      old_sale_price_cents: centsSchema,
+      new_sale_price_cents: centsSchema,
+    }),
+  ),
+  counts: z.object({ nieuw: countSchema, wijzigt: countSchema, ongewijzigd: countSchema, onbekend: countSchema, fout: countSchema }),
+})
+export type PriceListPreview = z.infer<typeof priceListPreviewSchema>
+
+export const priceListApplySchema = z.object({
+  changed: countSchema,
+  added: countSchema,
+  unchanged: countSchema,
+  skipped: countSchema,
+  failed: z.array(z.object({ line: z.int(), message: z.string() })),
+})
+export type PriceListApplyResult = z.infer<typeof priceListApplySchema>
+
+/** "Open" is every order that still waits for something: concept, besteld and deels ontvangen. */
+export type OrderFilter = 'open' | OrderStatus | 'alle'
+
+export interface OrderQuery {
+  status?: OrderFilter
+  supplierId?: string
+  origin?: OrderOrigin
+  search?: string
+  page?: number
+  perPage?: number
+}
+
+export const ORDERS_PER_PAGE = 25
+
+export function ordersPath(query: OrderQuery = {}): string {
+  const params = new URLSearchParams()
+  const status = query.status ?? 'open'
+  if (status !== 'alle') params.set('status', status)
+  if (query.supplierId !== undefined && query.supplierId !== '') params.set('supplier_id', query.supplierId)
+  if (query.origin !== undefined) params.set('origin', query.origin)
+  const search = query.search?.trim() ?? ''
+  if (search !== '') params.set('q', search)
+  params.set('page', String(query.page ?? 1))
+  params.set('per_page', String(query.perPage ?? ORDERS_PER_PAGE))
+  return `/api/purchasing/orders?${params.toString()}`
+}
+
+export interface OrderLineInput {
+  article_id: string
+  /** Decimal with a dot, at most 4 decimals, more than 0. */
+  quantity: string
+  unit_cost_cents: number | null
+  supplier_sku: string
+}
+
+export interface OrderInput {
+  supplier_id: string
+  expected_on: string | null
+  notes: string
+  supplier_reference: string
+  lines: OrderLineInput[]
+}
+
+export interface ReceiveLineInput {
+  line_id: string
+  quantity: string
+  /** The received quantity as the screen loaded it; the server refuses with `changed` if it moved meanwhile. */
+  seen: string
+}
+
+const orderPath = (id: string): string => `/api/purchasing/orders/${encodeURIComponent(id)}`
+
+export function fetchOrders(query: OrderQuery = {}, client: ApiClient = api): Promise<OrderPage> {
+  return client.request(ordersPath(query), { schema: orderPageSchema })
+}
+
+export function fetchOrder(id: string, client: ApiClient = api): Promise<Order> {
+  return client.request(orderPath(id), { schema: orderSchema })
+}
+
+export function createOrder(input: OrderInput, client: ApiClient = api): Promise<Order> {
+  return client.request('/api/purchasing/orders', { method: 'POST', body: input, schema: orderSchema })
+}
+
+/** A receipt without an order: created and booked at once. */
+export function createReceivedOrder(input: OrderInput, client: ApiClient = api): Promise<Order> {
+  return client.request('/api/purchasing/orders/received', { method: 'POST', body: input, schema: orderSchema })
+}
+
+export function updateOrder(id: string, input: OrderInput, client: ApiClient = api): Promise<Order> {
+  return client.request(orderPath(id), { method: 'PUT', body: input, schema: orderSchema })
+}
+
+/** Only a concept can be thrown away. */
+export function deleteOrder(id: string, client: ApiClient = api): Promise<void> {
+  return client.request(orderPath(id), { method: 'DELETE' })
+}
+
+export function placeOrder(id: string, client: ApiClient = api): Promise<Order> {
+  return client.request(`${orderPath(id)}/place`, { method: 'POST', schema: orderSchema })
+}
+
+export function closeOrder(id: string, client: ApiClient = api): Promise<Order> {
+  return client.request(`${orderPath(id)}/close`, { method: 'POST', schema: orderSchema })
+}
+
+export function cancelOrder(id: string, client: ApiClient = api): Promise<Order> {
+  return client.request(`${orderPath(id)}/cancel`, { method: 'POST', schema: orderSchema })
+}
+
+/** Books received quantities. 409 `over_received` asks for `allowOver`; 409 `changed` means: reload first. */
+export function receiveOrder(id: string, lines: ReceiveLineInput[], allowOver = false, client: ApiClient = api): Promise<Order> {
+  const body = allowOver ? { lines, allow_over: true } : { lines }
+  return client.request(`${orderPath(id)}/receive`, { method: 'POST', body, schema: orderSchema })
+}
+
+export function fetchProposal(client: ApiClient = api): Promise<Proposal> {
+  return client.request('/api/purchasing/proposal', { schema: proposalSchema })
+}
+
+export function fetchProposals(client: ApiClient = api): Promise<Proposals> {
+  return client.request('/api/purchasing/proposals', { schema: proposalsSchema })
+}
+
+export function refreshProposals(client: ApiClient = api): Promise<RefreshResult> {
+  return client.request('/api/purchasing/proposals/refresh', { method: 'POST', schema: refreshResultSchema })
+}
+
+export function approveProposals(ids: string[], client: ApiClient = api): Promise<ApproveResult> {
+  return client.request('/api/purchasing/proposals/approve', { method: 'POST', body: { ids }, schema: approveResultSchema })
+}
+
+/** Dismisses the given articles of a proposal, or the whole proposal without `articleIds`. */
+export function dismissProposal(orderId: string, articleIds?: string[], client: ApiClient = api): Promise<DismissResult> {
+  const body = articleIds === undefined ? {} : { article_ids: articleIds }
+  return client.request(`/api/purchasing/proposals/${encodeURIComponent(orderId)}/dismiss`, { method: 'POST', body, schema: dismissResultSchema })
+}
+
+export function restoreDismissed(articleIds: string[], client: ApiClient = api): Promise<number> {
+  return client
+    .request('/api/purchasing/proposals/restore', { method: 'POST', body: { article_ids: articleIds }, schema: restoreResultSchema })
+    .then((result) => result.restored)
+}
+
+export interface PriceListInput {
+  headers: string[]
+  rows: (string | number | null)[][]
+  mapping?: Record<string, string>
+  discount_pct?: number
+}
+
+export interface PriceListApplyInput extends PriceListInput {
+  exclude?: number[]
+  overwrite?: number[]
+  file_name?: string
+}
+
+export function fetchPriceListFields(client: ApiClient = api): Promise<PriceListFields> {
+  return client.request('/api/purchasing/price-lists/fields', { schema: priceListFieldsSchema })
+}
+
+export function previewPriceList(supplierId: string, input: PriceListInput, client: ApiClient = api): Promise<PriceListPreview> {
+  return client.request(`/api/purchasing/price-lists/${encodeURIComponent(supplierId)}/preview`, { method: 'POST', body: input, schema: priceListPreviewSchema })
+}
+
+export function applyPriceList(supplierId: string, input: PriceListApplyInput, client: ApiClient = api): Promise<PriceListApplyResult> {
+  return client.request(`/api/purchasing/price-lists/${encodeURIComponent(supplierId)}/apply`, { method: 'POST', body: input, schema: priceListApplySchema })
+}
+
+/** "2.5" from the API as "2,5" for the screen. */
+export function formatQuantity(quantity: string): string {
+  return quantity.replace('.', ',')
+}
+
+/**
+ * A typed quantity ("2,5") as the API expects it ("2.5"). Gives undefined for anything that is not a number above 0
+ * with at most 4 decimals, so the form can say so. Only reading input, no arithmetic.
+ */
+export function inputToQuantity(text: string): string | undefined {
+  const value = text.trim().replace(',', '.')
+  if (!/^\d{1,9}(\.\d{1,4})?$/.test(value)) return undefined
+  return /^0+(\.0+)?$/.test(value) ? undefined : value
+}
+
+const dateFormat = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', dateStyle: 'medium' })
+
+/** A moment (ISO) or a day ("2026-12-12") as a Dutch date; empty shows a dash. */
+export function formatDate(value: string | null): string {
+  if (value === null || value === '') return '–'
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T12:00:00Z`) : new Date(value)
+  return Number.isNaN(date.getTime()) ? value : dateFormat.format(date)
+}
+
+/** First data of the Inkooporders screen: the first page of open orders. */
+export const ordersPreload = preloaded(() => fetchOrders())
+
+/** First data of the Bestelvoorstel screen: the live proposal (the screen refreshes the automatic proposals itself). */
+export const proposalPreload = preloaded(() => fetchProposal())

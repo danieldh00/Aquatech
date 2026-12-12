@@ -1,0 +1,141 @@
+<?php
+
+namespace Tests\Feature\Domains\Purchasing;
+
+use App\Domains\Articles\Article;
+use App\Domains\Purchasing\SupplierPrice;
+use App\Domains\Purchasing\SupplierPriceList;
+use App\Support\Spreadsheet\XlsxWriter;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Tests\TestCase;
+
+/**
+ * Reading a supplier price list: check first, then apply; the preferred supplier moves the article price, the sale
+ * price follows the factor, a backup supplier never changes article prices.
+ */
+final class PriceListTest extends TestCase
+{
+    use PurchasingTestHelpers, RefreshDatabase;
+
+    public function test_fields_are_listed(): void
+    {
+        $this->stockUser();
+
+        $this->getJson('/api/purchasing/price-lists/fields')->assertOk()->assertJsonFragment(['key' => 'gross_price']);
+    }
+
+    public function test_wrong_input_is_refused_with_422(): void
+    {
+        $this->stockUser();
+        $supplier = $this->supplier();
+        $base = "/api/purchasing/price-lists/{$supplier->id}";
+
+        $this->postJson("{$base}/preview", [])->assertUnprocessable()->assertJsonValidationErrors('file');
+        $this->postJson("{$base}/preview", ['headers' => ['Omschrijving'], 'rows' => [['Iets']]])->assertUnprocessable()->assertJsonValidationErrors('mapping');
+        $this->postJson("{$base}/preview", ['headers' => ['Artikelcode'], 'rows' => [['A-1']]])->assertUnprocessable()->assertJsonValidationErrors('mapping');
+        $this->postJson("{$base}/preview", ['headers' => ['Artikelcode', 'Inkoopprijs'], 'rows' => [['', '']]])->assertUnprocessable()->assertJsonValidationErrors('rows');
+        $this->postJson("{$base}/preview", ['headers' => ['Artikelcode', 'Inkoopprijs'], 'rows' => [['A-1', '1']], 'discount_pct' => 120])
+            ->assertUnprocessable()->assertJsonValidationErrors('discount_pct');
+        $this->post("{$base}/preview", ['file' => UploadedFile::fake()->createWithContent('lijst.xlsx', 'code;prijs')], ['Accept' => 'application/json'])
+            ->assertUnprocessable()->assertJsonValidationErrors('file');
+    }
+
+    public function test_preview_then_apply_moves_prices_of_the_preferred_supplier_only(): void
+    {
+        $this->stockUser();
+        $bosta = $this->supplier('Bosta');
+        $rain = $this->supplier('Rain');
+        $preferred = $this->article('A-1', ['price_mode' => 'factor', 'price_factor' => 2, 'cost_price_cents' => 1000, 'ean' => '8712345678906']);
+        $backup = $this->article('B-2', ['price_mode' => 'factor', 'price_factor' => 2, 'cost_price_cents' => 500]);
+        $fixed = $this->article('C-3', ['cost_price_cents' => 300, 'sale_price_cents' => 999]);
+        $this->link($preferred, [[$bosta, 1000]]);
+        $this->link($backup, [[$rain, 500], [$bosta, 600]]);
+        $this->putJson("/api/articles/{$preferred}/suppliers", ['suppliers' => [
+            ['supplier_id' => $bosta->id, 'supplier_sku' => 'BO-1', 'cost_price_cents' => 1000, 'order_qty' => 1, 'preferred' => true],
+        ]])->assertOk();
+
+        $table = [
+            'headers' => ['Artikelnummer', 'EAN', 'Artikelcode', 'Brutoprijs', 'Omschrijving'],
+            'rows' => [
+                ['BO-1', '', '', '15,00', 'Sproeier'],
+                ['', '', 'B-2', '10,00', 'Koppeling'],
+                ['', '', 'C-3', '4,00', 'Vaste prijs'],
+                ['ONBEKEND', '', '', '1,00', 'Nieuw bij leverancier'],
+                ['', '', 'A-1', 'gratis', 'Kapotte prijs'],
+            ],
+            'discount_pct' => 20,
+        ];
+
+        $preview = $this->postJson("/api/purchasing/price-lists/{$bosta->id}/preview", $table)->assertOk()
+            ->assertJsonPath('mapping.supplier_sku', 'Artikelnummer')
+            ->assertJsonPath('mapping.gross_price', 'Brutoprijs')
+            ->assertJsonPath('discount_pct', '20.00')
+            ->assertJsonPath('counts.wijzigt', 2)
+            ->assertJsonPath('counts.nieuw', 1)
+            ->assertJsonPath('counts.onbekend', 1)
+            ->assertJsonPath('counts.fout', 1)
+            // 15,00 - 20% = 12,00; factor 2.
+            ->assertJsonPath('results.0.line', 2)
+            ->assertJsonPath('results.0.new_cost_price_cents', 1200)
+            ->assertJsonPath('results.0.new_sale_price_cents', 2400)
+            // Bosta is a backup for B-2: the article keeps its prices.
+            ->assertJsonPath('results.1.new_cost_price_cents', 500)
+            ->assertJsonPath('results.1.new_sale_price_cents', null);
+        $this->assertNotEmpty($preview->json('results.1.warnings'));
+        $this->assertSame(1000, Article::query()->findOrFail($preferred)->cost_price_cents);
+
+        // Leave the fixed-price article out.
+        $this->postJson("/api/purchasing/price-lists/{$bosta->id}/apply", [...$table, 'exclude' => [4], 'file_name' => 'bosta-2027.xlsx'])->assertOk()
+            ->assertJsonPath('changed', 2)
+            ->assertJsonPath('added', 0);
+
+        $article = Article::query()->findOrFail($preferred);
+        $this->assertSame(1200, $article->cost_price_cents);
+        $this->assertSame(2400, $article->sale_price_cents);
+        $this->assertSame(500, Article::query()->findOrFail($backup)->cost_price_cents);
+        $this->assertSame(300, Article::query()->findOrFail($fixed)->cost_price_cents);
+        $this->assertSame(2, SupplierPrice::query()->count());
+        $this->assertSame('bosta-2027.xlsx', SupplierPriceList::query()->value('file_name'));
+
+        // The columns are remembered for the next list of this supplier.
+        $this->postJson("/api/purchasing/price-lists/{$bosta->id}/preview", [
+            'headers' => ['Brutoprijs', 'Artikelnummer'], 'rows' => [['15,00', 'BO-1']], 'discount_pct' => 20,
+        ])->assertOk()->assertJsonPath('mapping.supplier_sku', 'Artikelnummer')->assertJsonPath('counts.ongewijzigd', 1);
+    }
+
+    public function test_a_price_changed_by_hand_is_only_overwritten_on_request(): void
+    {
+        $this->stockUser();
+        $bosta = $this->supplier('Bosta');
+        $article = $this->article('A-1', ['cost_price_cents' => 1000]);
+        $this->link($article, [[$bosta, 1000]]);
+        $list = fn (string $price): array => ['headers' => ['Artikelcode', 'Inkoopprijs'], 'rows' => [['A-1', $price]]];
+
+        $this->postJson("/api/purchasing/price-lists/{$bosta->id}/apply", $list('11,00'))->assertOk()->assertJsonPath('changed', 1);
+        $this->putJson("/api/articles/{$article}", $this->articleInput(['code' => 'A-1', 'name' => 'Artikel A-1', 'cost_price_cents' => 1150]))->assertOk();
+
+        $this->postJson("/api/purchasing/price-lists/{$bosta->id}/preview", $list('12,00'))->assertOk()->assertJsonPath('results.0.manual', true);
+        $this->postJson("/api/purchasing/price-lists/{$bosta->id}/apply", $list('12,00'))->assertOk()->assertJsonPath('changed', 0);
+        $this->assertSame(1150, Article::query()->findOrFail($article)->cost_price_cents);
+        $this->postJson("/api/purchasing/price-lists/{$bosta->id}/apply", [...$list('12,00'), 'overwrite' => [2]])->assertOk()->assertJsonPath('changed', 1);
+        $this->assertSame(1200, Article::query()->findOrFail($article)->cost_price_cents);
+    }
+
+    public function test_an_excel_file_is_read_with_its_own_line_numbers(): void
+    {
+        $this->stockUser();
+        $bosta = $this->supplier('Bosta');
+        $article = $this->article('A-1', ['cost_price_cents' => 1000]);
+        $this->link($article, [[$bosta, 1000]]);
+        $bytes = (new XlsxWriter)->build([['name' => 'Prijzen', 'header' => ['Artikelcode', 'Nettoprijs'], 'rows' => [['A-1', '9,50']]]]);
+        $file = UploadedFile::fake()->createWithContent('bosta.xlsx', $bytes);
+
+        $this->post("/api/purchasing/price-lists/{$bosta->id}/preview", ['file' => $file], ['Accept' => 'application/json'])->assertOk()
+            ->assertJsonPath('results.0.line', 2)
+            ->assertJsonPath('results.0.new_cost_price_cents', 950);
+        $this->post("/api/purchasing/price-lists/{$bosta->id}/apply", ['file' => $file], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('changed', 1);
+        $this->assertSame('bosta.xlsx', SupplierPriceList::query()->value('file_name'));
+        $this->assertSame(950, Article::query()->findOrFail($article)->cost_price_cents);
+    }
+}

@@ -1,0 +1,141 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+import { fakeApi, owner, routeFetcher, type Routes } from '@/__tests__/fake-api'
+import { articleId, lineId, orderDetail, orderId, supplierId } from '@/__tests__/purchasing-fixtures'
+import { refreshSession, resetSessionForTests } from '@/session'
+
+import InkooporderView from '../InkooporderView.vue'
+
+const show = `GET /api/purchasing/orders/${orderId}`
+const receive = `POST /api/purchasing/orders/${orderId}/receive`
+const suppliers = { data: [{ id: supplierId, name: 'Groothandel Noord', code: null, contact_name: null, email: null, phone: null, city: null, archived: false }], total: 1, page: 1, per_page: 200 }
+
+/** Like stubFetch, but also keeps the request bodies; the route table can be changed between requests. */
+function stubWithBodies(routes: Routes) {
+  const calls: string[] = []
+  const bodies: unknown[] = []
+  const answer = routeFetcher(routes, calls)
+  document.cookie = 'XSRF-TOKEN=test'
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    if (typeof init?.body === 'string') bodies.push(JSON.parse(init.body))
+    return answer(input, init)
+  })
+  return { calls, bodies }
+}
+
+async function mountAt(id: string, routes: Routes, query: Record<string, string> = {}) {
+  const table: Routes = { 'GET /api/suppliers?page=1&per_page=200': [200, suppliers], ...routes }
+  const stub = stubWithBodies(table)
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/inkooporders', name: 'purchase-orders', component: { template: '<div />' } },
+      { path: '/inkooporders/:id', name: 'purchase-order', component: InkooporderView },
+    ],
+  })
+  await router.push({ name: 'purchase-order', params: { id }, query })
+  await router.isReady()
+  const wrapper = mount(InkooporderView, { attachTo: document.body, global: { plugins: [router] } })
+  await flushPromises()
+  return { wrapper, table, router, ...stub }
+}
+
+function button(wrapper: ReturnType<typeof mount>, text: string) {
+  const found = wrapper.findAll('button').find((candidate) => candidate.text() === text)
+  if (found === undefined) throw new Error(`button "${text}" not found`)
+  return found
+}
+
+describe('InkooporderView', () => {
+  beforeEach(async () => {
+    resetSessionForTests()
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'voorraad'] }] }))
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    document.body.innerHTML = ''
+  })
+
+  it('books a receipt with the open quantity and what it had seen', async () => {
+    const { wrapper, calls, bodies } = await mountAt(orderId, {
+      [show]: [200, orderDetail()],
+      [receive]: [200, orderDetail({ status: 'ontvangen', open_quantity: '0' }, { received_quantity: '10', open_quantity: '0' })],
+    })
+    const input = wrapper.get('input[aria-label="Nu ontvangen UD.KBI.20.12"]')
+    expect((input.element as HTMLInputElement).value).toBe('10')
+    await input.setValue('4,5')
+    await button(wrapper, 'Ontvangst boeken').trigger('click')
+    await flushPromises()
+    expect(calls).toContain(receive)
+    expect(bodies[bodies.length - 1]).toEqual({ lines: [{ line_id: lineId, quantity: '4.5', seen: '0' }] })
+    expect(wrapper.text()).toContain('volledig ontvangen')
+  })
+
+  it('asks before receiving more than is open and then sends allow_over', async () => {
+    const { wrapper, table, bodies } = await mountAt(orderId, {
+      [show]: [200, orderDetail()],
+      [receive]: [409, { message: 'Van Koppeling staat nog 10 open; meer ontvangen vraagt om een bevestiging.', code: 'over_received' }],
+    })
+    await wrapper.get('input[aria-label="Nu ontvangen UD.KBI.20.12"]').setValue('12')
+    await button(wrapper, 'Ontvangst boeken').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('meer ontvangen vraagt om een bevestiging')
+
+    table[receive] = [200, orderDetail({ status: 'ontvangen' }, { received_quantity: '12', open_quantity: '0' })]
+    await button(wrapper, 'Ja, toch ontvangen').trigger('click')
+    await flushPromises()
+    expect(bodies[bodies.length - 1]).toEqual({ lines: [{ line_id: lineId, quantity: '12', seen: '0' }], allow_over: true })
+    expect(wrapper.text()).not.toContain('Ja, toch ontvangen')
+  })
+
+  it('reloads the order when it changed meanwhile', async () => {
+    const { wrapper, calls } = await mountAt(orderId, {
+      [show]: [200, orderDetail()],
+      [receive]: [409, { message: 'De inkooporder is intussen gewijzigd of ontvangen. Open hem opnieuw.', code: 'changed' }],
+    })
+    await button(wrapper, 'Ontvangst boeken').trigger('click')
+    await flushPromises()
+    expect(calls.filter((call) => call === show)).toHaveLength(2)
+    expect(wrapper.text()).toContain('intussen gewijzigd')
+  })
+
+  it('shows the backup supplier of a line', async () => {
+    const { wrapper } = await mountAt(orderId, {
+      [show]: [200, orderDetail({ status: 'concept' }, { backup: { preferred_supplier_name: 'Hunter', extra_per_unit_cents: 15, extra_cents: 150 } })],
+    })
+    expect(wrapper.text()).toContain('Backup-leverancier: voorkeur Hunter')
+    expect(wrapper.text()).toMatch(/€\s0,15/)
+  })
+
+  it('creates a receipt without an order from a searched article', async () => {
+    const article = {
+      id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling', unit: 'st', ean: null, category_id: null, sub_group_id: null, is_group: false, group_id: null,
+      sub_items_count: 0, cost_price_cents: 120, sale_price_cents: 228, price_mode: 'factor', archived: false,
+    }
+    const created = orderDetail({ id: orderId, status: 'ontvangen', origin: 'ontvangst' })
+    const { wrapper, bodies, router } = await mountAt('nieuw', {
+      'GET /api/articles?q=kop&page=1&per_page=20': [200, { data: [article, { ...article, id: supplierId, code: 'GROEP', is_group: true }], total: 2, page: 1, per_page: 20 }],
+      'POST /api/purchasing/orders/received': [201, created],
+      [show]: [200, created],
+    }, { direct: '1' })
+    expect(wrapper.find('h1').text()).toBe('Ontvangst zonder order')
+    await wrapper.get('select').setValue(supplierId)
+    await wrapper.get('input[type="search"]').setValue('kop')
+    // Real time: the search waits for typing to stop (fake timers would confuse Vue's event timestamps).
+    await new Promise((resolve) => setTimeout(resolve, 350))
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('GROEP')
+    await button(wrapper, 'Toevoegen').trigger('click')
+    await wrapper.get('input[aria-label="Aantal UD.KBI.20.12"]').setValue('3')
+    await button(wrapper, 'Ontvangst boeken').trigger('click')
+    await flushPromises()
+    expect(bodies[bodies.length - 1]).toEqual({
+      supplier_id: supplierId, expected_on: null, notes: '', supplier_reference: '',
+      lines: [{ article_id: articleId, quantity: '3', unit_cost_cents: 120, supplier_sku: '' }],
+    })
+    expect(router.currentRoute.value.params.id).toBe(orderId)
+  })
+})

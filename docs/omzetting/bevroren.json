@@ -28,6 +28,19 @@
       ],
       "sinds": "2026-12-12",
       "reden": "in omzetting naar de nieuwe stack (ADR 0023)"
+    },
+    {
+      "naam": "inkoop",
+      "paden": [
+        "hub/backend/src/artikelen/purchase-orders.js",
+        "hub/backend/src/artikelen/supplier-price-list.js",
+        "hub/frontend/artikelen/orders.js",
+        "hub/frontend/artikelen/proposals.js",
+        "hub/frontend/artikelen/proposals-core.js",
+        "hub/frontend/artikelen/price-list.js"
+      ],
+      "sinds": "2026-12-12",
+      "reden": "in omzetting naar de nieuwe stack (ADR 0035)"
     }
   ]
 }

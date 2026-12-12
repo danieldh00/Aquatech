@@ -30,6 +30,10 @@ export const screens: Screen[] = [
   { name: 'classification', path: './artikelen/indeling', view: 'src/views/IndelingView.vue' },
   { name: 'price-factor', path: './artikelen/prijsfactor', view: 'src/views/PrijsfactorView.vue' },
   { name: 'suppliers', path: './leveranciers', view: 'src/views/LeveranciersView.vue' },
+  { name: 'purchase-orders', path: './inkooporders', view: 'src/views/inkoop/InkoopordersView.vue' },
+  { name: 'purchase-order', path: './inkooporders/0193a1c2-7d4e-7f00-8a00-0000000f0001', view: 'src/views/inkoop/InkooporderView.vue' },
+  { name: 'purchase-order-new', path: './inkooporders/nieuw?direct=1', view: 'src/views/inkoop/InkooporderView.vue' },
+  { name: 'purchase-proposal', path: './bestelvoorstel', view: 'src/views/inkoop/BestelvoorstelView.vue' },
   {
     name: 'set-password',
     path: './wachtwoord-instellen?token=e2e-token&email=nieuw%40example.com',

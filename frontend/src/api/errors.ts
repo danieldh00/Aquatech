@@ -13,12 +13,16 @@ const validationBodySchema = z.object({
 
 export type FieldErrors = Record<string, string[]>
 
-/** `status` is the HTTP status, or 0 only for a network failure (no response at all). */
+/**
+ * `status` is the HTTP status, or 0 only for a network failure (no response at all). `code` is the machine-readable
+ * reason a 409 carries (`{ message, code }`), so a screen can react to it (for example ask for a confirmation).
+ */
 export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
     readonly userMessage: string,
+    readonly code: string | null = null,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -65,6 +69,13 @@ export function errorFromResponse(path: string, status: number, body: unknown): 
       return new ApiValidationError(parsed.data.errors, 'Controleer de invoer.')
     }
   }
+  const technical = `Request to ${path} failed with HTTP ${String(status)}`
+  // A 409 is a business rule: the server explains it in Dutch and names it with a code. Read by hand, not with Zod:
+  // this file is in the main bundle (ADR 0014).
+  const conflict = status === 409 ? (body as { message?: unknown; code?: unknown } | null | undefined) : null
+  if (typeof conflict?.message === 'string' && conflict.message !== '') {
+    return new ApiError(technical, status, conflict.message, typeof conflict.code === 'string' ? conflict.code : null)
+  }
   const userMessage = userMessages[status] ?? 'Er ging iets mis. Probeer het later opnieuw.'
-  return new ApiError(`Request to ${path} failed with HTTP ${String(status)}`, status, userMessage)
+  return new ApiError(technical, status, userMessage)
 }

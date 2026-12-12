@@ -24,6 +24,9 @@ const router = createRouter({
     { path: '/artikelen/indeling', name: 'classification', component: screens.classification.load, meta: { right: 'voorraad' } },
     { path: '/artikelen/prijsfactor', name: 'price-factor', component: screens['price-factor'].load, meta: { right: 'voorraad' } },
     { path: '/leveranciers', name: 'suppliers', component: screens.suppliers.load, meta: { right: 'voorraad' } },
+    { path: '/inkooporders', name: 'purchase-orders', component: screens['purchase-orders'].load, meta: { right: 'voorraad' } },
+    { path: '/inkooporders/:id', name: 'purchase-order', component: screens['purchase-order'].load, meta: { right: 'voorraad' } },
+    { path: '/bestelvoorstel', name: 'purchase-proposal', component: screens['purchase-proposal'].load, meta: { right: 'voorraad' } },
     { path: '/wachtwoord-instellen', name: 'set-password', component: screens.setPassword.load, meta: { public: true, anyone: true } },
   ],
 })

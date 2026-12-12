@@ -1,0 +1,90 @@
+<?php
+
+namespace App\Domains\Purchasing\Http;
+
+use App\Domains\Purchasing\PurchaseOrder;
+use App\Domains\Purchasing\PurchaseOrderLine;
+use App\Domains\Purchasing\PurchaseOrders;
+use App\Domains\Purchasing\Quantity;
+use App\Domains\Suppliers\SupplierDirectory;
+use Illuminate\Support\Collection;
+
+/**
+ * The fields of a purchase order the API gives out: a summary for lists and the detail with lines. Amounts are
+ * calculated here (ADR 0016); the screen only shows them.
+ */
+final class OrderData
+{
+    public function __construct(private readonly SupplierDirectory $suppliers, private readonly PurchaseOrders $orders) {}
+
+    /**
+     * @param  Collection<int, PurchaseOrderLine>  $lines
+     * @param  array<string, string>  $supplierNames
+     * @return array<string, mixed>
+     */
+    public function summary(PurchaseOrder $order, Collection $lines, array $supplierNames): array
+    {
+        $total = null;
+        $open = 0;
+        foreach ($lines as $line) {
+            if ($line->unit_cost_cents !== null) {
+                $total = ($total ?? 0) + Quantity::amountCents($line->quantityUnits(), $line->unit_cost_cents);
+            }
+            $open += $line->openUnits();
+        }
+
+        return [
+            'id' => $order->id,
+            'number' => $order->number,
+            'status' => $order->status,
+            'origin' => $order->origin,
+            'supplier' => ['id' => $order->supplier_id, 'name' => $supplierNames[$order->supplier_id] ?? ''],
+            'expected_on' => $order->expected_on?->format('Y-m-d'),
+            'supplier_reference' => $order->supplier_reference,
+            'created_at' => $order->created_at?->toIso8601String(),
+            'ordered_at' => $order->ordered_at?->toIso8601String(),
+            'closed_at' => $order->closed_at?->toIso8601String(),
+            'line_count' => $lines->count(),
+            'total_cents' => $total,
+            'open_quantity' => Quantity::format($open),
+        ];
+    }
+
+    /**
+     * The order with its lines; a line at a backup supplier tells the preferred supplier and the extra cost.
+     *
+     * @return array<string, mixed>
+     */
+    public function detail(PurchaseOrder $order): array
+    {
+        $lines = PurchaseOrderLine::query()->where('order_id', $order->id)->orderBy('position')->orderBy('id')->get();
+        $backups = $this->orders->backups($order->supplier_id, $lines->pluck('article_id')->map(fn (mixed $id): string => (string) $id)->unique()->values()->all());
+        $names = $this->suppliers->names(array_values(array_unique([$order->supplier_id, ...array_column($backups, 'supplier_id')])));
+
+        $rows = [];
+        foreach ($lines as $line) {
+            $backup = $backups[$line->article_id] ?? null;
+            $extra = $backup === null || $backup['cost_price_cents'] === null || $line->unit_cost_cents === null ? null : $line->unit_cost_cents - $backup['cost_price_cents'];
+            $rows[] = [
+                'id' => $line->id,
+                'article_id' => $line->article_id,
+                'code' => $line->code,
+                'name' => $line->name,
+                'unit' => $line->unit,
+                'supplier_sku' => $line->supplier_sku,
+                'quantity' => Quantity::format($line->quantityUnits()),
+                'received_quantity' => Quantity::format($line->receivedUnits()),
+                'open_quantity' => Quantity::format($line->openUnits()),
+                'unit_cost_cents' => $line->unit_cost_cents,
+                'amount_cents' => $line->unit_cost_cents === null ? null : Quantity::amountCents($line->quantityUnits(), $line->unit_cost_cents),
+                'backup' => $backup === null ? null : [
+                    'preferred_supplier_name' => $names[$backup['supplier_id']] ?? '',
+                    'extra_per_unit_cents' => $extra,
+                    'extra_cents' => $extra === null ? null : Quantity::amountCents($line->quantityUnits(), $extra),
+                ],
+            ];
+        }
+
+        return [...$this->summary($order, $lines, $names), 'notes' => $order->notes, 'lines' => $rows];
+    }
+}

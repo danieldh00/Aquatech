@@ -1,0 +1,77 @@
+<?php
+
+namespace Tests\Feature\Domains\Purchasing;
+
+use App\Domains\Purchasing\StockGateway;
+use App\Domains\Suppliers\Supplier;
+use App\Models\User;
+use Tests\Feature\Domains\Articles\ArticleTestHelpers;
+
+/**
+ * Builders for the purchasing tests: a stock user, articles through the API and a fake stock.
+ */
+trait PurchasingTestHelpers
+{
+    use ArticleTestHelpers;
+
+    private FakeStockGateway $stock;
+
+    private function stockUser(): User
+    {
+        $user = User::factory()->withRole('installateur')->create();
+        $this->actingAs($user);
+
+        return $user;
+    }
+
+    /**
+     * Binds a fake stock with these levels per article id.
+     *
+     * @param  array<string, array{on_hand: string, reserved: string, min_qty: string, reorder_qty: string|null}>  $levels
+     */
+    private function fakeStock(array $levels = []): FakeStockGateway
+    {
+        $this->stock = new FakeStockGateway($levels);
+        $this->app->instance(StockGateway::class, $this->stock);
+
+        return $this->stock;
+    }
+
+    /**
+     * An article through the API; returns its id.
+     *
+     * @param  array<string, mixed>  $extra
+     */
+    private function article(string $code, array $extra = []): string
+    {
+        return $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => $code, 'name' => 'Artikel '.$code, ...$extra]))->assertCreated());
+    }
+
+    /**
+     * Links suppliers to an article; the first is preferred.
+     *
+     * @param  list<array{0: Supplier, 1: int|null, 2?: int}>  $links  supplier, cost price, order quantity
+     */
+    private function link(string $articleId, array $links): void
+    {
+        $rows = [];
+        foreach ($links as $index => $link) {
+            $rows[] = ['supplier_id' => $link[0]->id, 'cost_price_cents' => $link[1], 'order_qty' => $link[2] ?? 1, 'preferred' => $index === 0];
+        }
+        $this->putJson("/api/articles/{$articleId}/suppliers", ['suppliers' => $rows])->assertOk();
+    }
+
+    /**
+     * A new concept order; returns the JSON answer.
+     *
+     * @param  list<array<string, mixed>>  $lines
+     * @return array<string, mixed>
+     */
+    private function order(Supplier $supplier, array $lines): array
+    {
+        $json = $this->postJson('/api/purchasing/orders', ['supplier_id' => $supplier->id, 'lines' => $lines])->assertCreated()->json();
+        $this->assertIsArray($json);
+
+        return $json;
+    }
+}
