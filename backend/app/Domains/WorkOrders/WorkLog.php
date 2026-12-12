@@ -43,7 +43,8 @@ final class WorkLog
             if (is_string($clientId) && $clientId !== '') {
                 $duplicate = WorkOrderHour::query()->select(WorkOrderHour::COLUMNS)->where('client_id', $clientId)->first();
                 if ($duplicate !== null) {
-                    if ($duplicate->work_order_id !== $locked->id) {
+                    // Only the creator gets an existing row back: a key from someone else never reveals that row.
+                    if ($duplicate->work_order_id !== $locked->id || $duplicate->created_by !== $actor->id) {
                         throw WorkOrderRefused::because('client_conflict');
                     }
 
@@ -114,7 +115,8 @@ final class WorkLog
             if (is_string($clientId) && $clientId !== '') {
                 $duplicate = WorkOrderMaterial::query()->select(WorkOrderMaterial::COLUMNS)->where('client_id', $clientId)->first();
                 if ($duplicate !== null) {
-                    if ($duplicate->work_order_id !== $locked->id) {
+                    // Only the creator gets an existing row back: a key from someone else never reveals that row.
+                    if ($duplicate->work_order_id !== $locked->id || $duplicate->created_by !== $actor->id) {
                         throw WorkOrderRefused::because('client_conflict');
                     }
 

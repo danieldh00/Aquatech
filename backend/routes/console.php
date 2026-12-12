@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Orderpick\ShippingLabels;
+use App\Domains\Planner\Drawing\DrawingSubmissions;
 use App\Domains\Webshop\Accounts\ShopSessions;
 use App\Domains\Webshop\Orders\ShipmentMails;
 use App\Domains\Webshop\Orders\UnpaidOrders;
@@ -39,3 +40,7 @@ Schedule::call(fn () => app(ShippingLabels::class)->sweepParked())
 
 // Visma eAccounting (ADR 0051): send waiting invoices when automatic sending is on.
 Schedule::command('visma:sync')->everyTenMinutes()->withoutOverlapping();
+
+// Drawings submitted without an account that nobody handled within 60 days (ADR 0078, AVG).
+Schedule::call(fn () => app(DrawingSubmissions::class)->pruneStale())
+    ->dailyAt('03:50')->timezone('Europe/Amsterdam')->name('planner-tekeningen-opruimen')->withoutOverlapping(30);
