@@ -1,0 +1,682 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+
+import { ApiError } from '@/api/errors'
+import {
+  archiveSupplier,
+  createSupplier,
+  deleteSupplier,
+  fetchSupplier,
+  fetchSuppliers,
+  restoreSupplier,
+  SUPPLIER_CONTACT_ROLES,
+  SUPPLIERS_PER_PAGE,
+  suppliersPreload,
+  updateSupplier,
+  type Supplier,
+  type SupplierInput,
+  type SupplierStatus,
+  type SupplierSummary,
+} from '@/api/suppliers'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiDialog from '@/components/ui/UiDialog.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+import UiPager from '@/components/ui/UiPager.vue'
+import UiPill from '@/components/ui/UiPill.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
+import UiTable from '@/components/ui/UiTable.vue'
+import { useSubmit } from '@/composables/useSubmit'
+import { centsToInput, inputToCents } from '@/utils/money'
+
+/**
+ * Artikelen > Leveranciers: the suppliers with their contact persons, searched and paged on the server.
+ * A supplier that articles use is archived instead of deleted; its price factor stays on the Prijsfactor screen.
+ */
+
+const SEARCH_DELAY_MS = 300
+
+const suppliers = ref<SupplierSummary[]>([])
+const total = ref(0)
+const loading = ref(true)
+const loadError = ref<string | null>(null)
+const notice = ref<string | null>(null)
+
+const search = ref('')
+const status = ref<SupplierStatus>('actief')
+const page = ref(1)
+const pageSize = ref(SUPPLIERS_PER_PAGE)
+
+const columns = [
+  { key: 'name', label: 'Naam' },
+  { key: 'contact', label: 'Contactpersoon' },
+  { key: 'email', label: 'E-mailadres' },
+  { key: 'phone', label: 'Telefoon' },
+  { key: 'city', label: 'Plaats' },
+  { key: 'actions', label: 'Acties', align: 'right' as const },
+]
+const statusOptions = [
+  { value: 'actief', label: 'Actieve leveranciers' },
+  { value: 'archief', label: 'Gearchiveerd' },
+]
+const roleOptions = SUPPLIER_CONTACT_ROLES.map((role) => ({ value: role.value, label: role.label }))
+
+function errorText(error: unknown): string {
+  return error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+}
+
+let requestNumber = 0
+
+async function load(): Promise<void> {
+  const current = ++requestNumber
+  loading.value = true
+  try {
+    const result = await fetchSuppliers({ search: search.value, status: status.value, page: page.value, perPage: pageSize.value })
+    if (current !== requestNumber) return
+    suppliers.value = result.data
+    total.value = result.total
+    loadError.value = null
+  } catch (error) {
+    if (current !== requestNumber) return
+    loadError.value = errorText(error)
+  } finally {
+    if (current === requestNumber) loading.value = false
+  }
+}
+
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+
+watch(search, () => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    page.value = 1
+    void load()
+  }, SEARCH_DELAY_MS)
+})
+watch(status, () => {
+  if (page.value !== 1) {
+    page.value = 1
+    return
+  }
+  void load()
+})
+watch([page, pageSize], () => {
+  void load()
+})
+
+onMounted(async () => {
+  const current = ++requestNumber
+  try {
+    const firstPage = await suppliersPreload.take()
+    if (current !== requestNumber) return
+    suppliers.value = firstPage.data
+    total.value = firstPage.total
+  } catch (error) {
+    loadError.value = errorText(error)
+  } finally {
+    if (current === requestNumber) loading.value = false
+  }
+})
+onBeforeUnmount(() => {
+  clearTimeout(searchTimer)
+})
+
+/** The text fields of the form, in the order the dialog shows them. */
+const TEXT_FIELDS = [
+  { key: 'name', label: 'Naam', type: 'text', full: true },
+  { key: 'code', label: 'Code', type: 'text', full: false },
+  { key: 'customer_no', label: 'Ons klantnummer', type: 'text', full: false },
+  { key: 'contact_name', label: 'Contactpersoon', type: 'text', full: false },
+  { key: 'phone', label: 'Telefoon', type: 'tel', full: false },
+  { key: 'email', label: 'E-mailadres', type: 'email', full: false },
+  { key: 'order_email', label: 'E-mailadres voor bestellingen', type: 'email', full: false },
+  { key: 'website', label: 'Website', type: 'url', full: true },
+  { key: 'address', label: 'Adres', type: 'text', full: true },
+  { key: 'postal_code', label: 'Postcode', type: 'text', full: false },
+  { key: 'city', label: 'Plaats', type: 'text', full: false },
+  { key: 'country', label: 'Land', type: 'text', full: false },
+  { key: 'vat_no', label: 'Btw-nummer', type: 'text', full: false },
+  { key: 'chamber_no', label: 'KvK-nummer', type: 'text', full: false },
+  { key: 'iban', label: 'IBAN', type: 'text', full: false },
+] as const
+
+type TextKey = (typeof TEXT_FIELDS)[number]['key']
+
+interface ContactRow {
+  name: string
+  role: string
+  email: string
+  phone: string
+}
+
+interface SupplierForm {
+  text: Record<TextKey, string>
+  paymentDays: string
+  minOrder: string
+  franco: string
+  discount: string
+  notes: string
+  contacts: ContactRow[]
+}
+
+function emptyForm(): SupplierForm {
+  const text = Object.fromEntries(TEXT_FIELDS.map((field) => [field.key, ''])) as Record<TextKey, string>
+  text.country = 'Nederland'
+  return { text, paymentDays: '', minOrder: '', franco: '', discount: '', notes: '', contacts: [] }
+}
+
+function formOf(supplier: Supplier): SupplierForm {
+  const text = Object.fromEntries(TEXT_FIELDS.map((field) => [field.key, supplier[field.key] ?? ''])) as Record<TextKey, string>
+  return {
+    text,
+    paymentDays: supplier.payment_days === null ? '' : String(supplier.payment_days),
+    minOrder: centsToInput(supplier.min_order_amount_cents),
+    franco: centsToInput(supplier.franco_amount_cents),
+    discount: supplier.default_discount_pct ?? '',
+    notes: supplier.notes ?? '',
+    contacts: supplier.contacts.map((contact) => ({ name: contact.name, role: contact.role, email: contact.email ?? '', phone: contact.phone ?? '' })),
+  }
+}
+
+const dialogOpen = ref(false)
+const editing = ref<Supplier | null>(null)
+const form = ref<SupplierForm>(emptyForm())
+const saving = useSubmit()
+const localErrors = ref<Record<string, string>>({})
+const confirmDelete = ref(false)
+
+/** A field error from the server or from reading an amount in the browser. */
+function errorOf(field: string): string | undefined {
+  return localErrors.value[field] ?? saving.fieldError(field)
+}
+
+const fieldKeys = [...TEXT_FIELDS.map((field) => field.key), 'payment_days', 'min_order_amount_cents', 'franco_amount_cents', 'default_discount_pct', 'notes']
+const generalError = computed(() => {
+  const supplierError = saving.fieldError('supplier')
+  if (supplierError !== undefined) return supplierError
+  return fieldKeys.some((field) => errorOf(field) !== undefined) ? null : saving.error.value
+})
+
+function openNew(): void {
+  editing.value = null
+  form.value = emptyForm()
+  resetErrors()
+  dialogOpen.value = true
+}
+
+async function openEdit(summary: SupplierSummary): Promise<void> {
+  resetErrors()
+  const result: { supplier: Supplier | null } = { supplier: null }
+  const ok = await saving.run(async () => {
+    result.supplier = await fetchSupplier(summary.id)
+  })
+  if (!ok || result.supplier === null) {
+    loadError.value = saving.error.value
+    return
+  }
+  editing.value = result.supplier
+  form.value = formOf(result.supplier)
+  dialogOpen.value = true
+}
+
+function resetErrors(): void {
+  saving.error.value = null
+  saving.fieldErrors.value = {}
+  localErrors.value = {}
+  confirmDelete.value = false
+}
+
+function emptyToNull(value: string): string | null {
+  const trimmed = value.trim()
+  return trimmed === '' ? null : trimmed
+}
+
+/** Builds the request body; amounts that cannot be read stop it with a field error. */
+function inputOf(current: SupplierForm): SupplierInput | null {
+  const errors: Record<string, string> = {}
+  const amount = (text: string, field: string): number | null => {
+    const cents = inputToCents(text)
+    if (cents === undefined) {
+      errors[field] = 'Geen geldig bedrag.'
+      return null
+    }
+    return cents
+  }
+  const minOrder = amount(current.minOrder, 'min_order_amount_cents')
+  const franco = amount(current.franco, 'franco_amount_cents')
+  const days = current.paymentDays.trim()
+  if (days !== '' && !/^\d+$/.test(days)) errors.payment_days = 'Geef een aantal dagen.'
+  localErrors.value = errors
+  if (Object.keys(errors).length > 0) return null
+
+  const text = Object.fromEntries(TEXT_FIELDS.map((field) => [field.key, emptyToNull(current.text[field.key])])) as Record<TextKey, string | null>
+  return {
+    ...text,
+    name: current.text.name.trim(),
+    payment_days: days === '' ? null : Number(days),
+    min_order_amount_cents: minOrder,
+    franco_amount_cents: franco,
+    default_discount_pct: emptyToNull(current.discount.replace(',', '.')),
+    notes: emptyToNull(current.notes),
+    contacts: current.contacts
+      .filter((contact) => contact.name.trim() !== '')
+      .map((contact) => ({ name: contact.name.trim(), role: contact.role, email: emptyToNull(contact.email), phone: emptyToNull(contact.phone) })),
+  }
+}
+
+async function submit(): Promise<void> {
+  saving.error.value = null
+  saving.fieldErrors.value = {}
+  const input = inputOf(form.value)
+  if (input === null) return
+  const current = editing.value
+  const result: { saved: Supplier | null } = { saved: null }
+  const ok = await saving.run(async () => {
+    result.saved = current === null ? await createSupplier(input) : await updateSupplier(current.id, input)
+  })
+  if (!ok || result.saved === null) return
+  dialogOpen.value = false
+  notice.value = current === null ? `Leverancier ${result.saved.name} is toegevoegd.` : `De gegevens van ${result.saved.name} zijn opgeslagen.`
+  await load()
+}
+
+function addContact(): void {
+  form.value.contacts.push({ name: '', role: 'inkoop', email: '', phone: '' })
+}
+
+function removeContact(index: number): void {
+  form.value.contacts.splice(index, 1)
+}
+
+async function toggleArchive(): Promise<void> {
+  const current = editing.value
+  if (current === null) return
+  const result: { saved: Supplier | null } = { saved: null }
+  const ok = await saving.run(async () => {
+    result.saved = current.archived ? await restoreSupplier(current.id) : await archiveSupplier(current.id)
+  })
+  if (!ok || result.saved === null) return
+  dialogOpen.value = false
+  notice.value = result.saved.archived ? `${result.saved.name} is gearchiveerd.` : `${result.saved.name} is teruggezet.`
+  await load()
+}
+
+async function onDelete(): Promise<void> {
+  const current = editing.value
+  if (current === null) return
+  if (!confirmDelete.value) {
+    confirmDelete.value = true
+    return
+  }
+  const ok = await saving.run(() => deleteSupplier(current.id))
+  confirmDelete.value = false
+  if (!ok) return
+  dialogOpen.value = false
+  notice.value = `${current.name} is verwijderd.`
+  await load()
+}
+</script>
+
+<template>
+  <UiPageHeader
+    title="Leveranciers"
+    subtitle="Leveranciers met hun contactpersonen en bestelgegevens."
+  >
+    <template #actions>
+      <UiButton
+        variant="primary"
+        @click="openNew"
+      >
+        + Leverancier
+      </UiButton>
+    </template>
+  </UiPageHeader>
+
+  <div class="stack">
+    <UiAlert
+      v-if="notice"
+      tone="success"
+    >
+      {{ notice }}
+    </UiAlert>
+    <UiAlert
+      v-if="loadError"
+      tone="error"
+    >
+      De leveranciers konden niet worden geladen: {{ loadError }}
+    </UiAlert>
+
+    <UiCard>
+      <UiFormGrid :columns="2">
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Zoeken"
+        >
+          <UiInput
+            :id="id"
+            v-model="search"
+            type="search"
+            :described-by="describedBy"
+            placeholder="Naam, code, contactpersoon of plaats"
+            autocomplete="off"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Toon"
+        >
+          <UiSelect
+            :id="id"
+            :model-value="status"
+            :described-by="describedBy"
+            :options="statusOptions"
+            @update:model-value="status = $event as SupplierStatus"
+          />
+        </UiField>
+      </UiFormGrid>
+
+      <div
+        class="list"
+        :aria-busy="loading ? 'true' : 'false'"
+      >
+        <UiTable
+          :columns="columns"
+          :rows="suppliers"
+          :row-key="(supplier) => supplier.id"
+          caption="Leveranciers"
+          :empty="loading ? 'Leveranciers laden…' : 'Geen leveranciers gevonden.'"
+        >
+          <template #cell-name="{ row }">
+            {{ row.name }}
+            <UiPill
+              v-if="row.archived"
+              tone="danger"
+            >
+              Gearchiveerd
+            </UiPill>
+          </template>
+          <template #cell-contact="{ row }">
+            {{ row.contact_name ?? '–' }}
+          </template>
+          <template #cell-email="{ row }">
+            {{ row.email ?? '–' }}
+          </template>
+          <template #cell-phone="{ row }">
+            {{ row.phone ?? '–' }}
+          </template>
+          <template #cell-city="{ row }">
+            {{ row.city ?? '–' }}
+          </template>
+          <template #cell-actions="{ row }">
+            <UiButton
+              variant="ghost"
+              :aria-label="`${row.name} bewerken`"
+              @click="openEdit(row)"
+            >
+              Bewerken
+            </UiButton>
+          </template>
+        </UiTable>
+        <UiPager
+          v-model:page="page"
+          v-model:page-size="pageSize"
+          :total="total"
+        />
+      </div>
+    </UiCard>
+  </div>
+
+  <UiDialog
+    v-model:open="dialogOpen"
+    :title="editing ? `${editing.name} bewerken` : 'Nieuwe leverancier'"
+  >
+    <form
+      id="supplier-form"
+      novalidate
+      @submit.prevent="submit"
+    >
+      <UiFormGrid>
+        <UiField
+          v-for="field in TEXT_FIELDS"
+          :key="field.key"
+          v-slot="{ id, describedBy, invalid }"
+          :class="{ full: field.full }"
+          :label="field.label"
+          :required="field.key === 'name'"
+          :error="errorOf(field.key)"
+        >
+          <UiInput
+            :id="id"
+            v-model="form.text[field.key]"
+            :type="field.type"
+            :described-by="describedBy"
+            :invalid="invalid"
+            autocomplete="off"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Betaaltermijn (dagen)"
+          :error="errorOf('payment_days')"
+        >
+          <UiInput
+            :id="id"
+            v-model="form.paymentDays"
+            inputmode="numeric"
+            :described-by="describedBy"
+            :invalid="invalid"
+            autocomplete="off"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Standaardkorting (%)"
+          hint="Korting op de brutoprijslijst van deze leverancier."
+          :error="errorOf('default_discount_pct')"
+        >
+          <UiInput
+            :id="id"
+            v-model="form.discount"
+            inputmode="decimal"
+            :described-by="describedBy"
+            :invalid="invalid"
+            autocomplete="off"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Minimale orderwaarde (€)"
+          :error="errorOf('min_order_amount_cents')"
+        >
+          <UiInput
+            :id="id"
+            v-model="form.minOrder"
+            inputmode="decimal"
+            :described-by="describedBy"
+            :invalid="invalid"
+            autocomplete="off"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Franco vanaf (€)"
+          :error="errorOf('franco_amount_cents')"
+        >
+          <UiInput
+            :id="id"
+            v-model="form.franco"
+            inputmode="decimal"
+            :described-by="describedBy"
+            :invalid="invalid"
+            autocomplete="off"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          class="full"
+          label="Notities"
+          :error="errorOf('notes')"
+        >
+          <UiInput
+            :id="id"
+            v-model="form.notes"
+            :described-by="describedBy"
+            :invalid="invalid"
+            autocomplete="off"
+          />
+        </UiField>
+
+        <fieldset class="full contacts">
+          <legend>Contactpersonen</legend>
+          <div
+            v-for="(contact, index) in form.contacts"
+            :key="index"
+            class="contact"
+          >
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Naam"
+            >
+              <UiInput
+                :id="id"
+                v-model="contact.name"
+                :described-by="describedBy"
+                autocomplete="off"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Functie"
+            >
+              <UiSelect
+                :id="id"
+                v-model="contact.role"
+                :described-by="describedBy"
+                :options="roleOptions"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="E-mailadres"
+            >
+              <UiInput
+                :id="id"
+                v-model="contact.email"
+                type="email"
+                :described-by="describedBy"
+                autocomplete="off"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Telefoon"
+            >
+              <UiInput
+                :id="id"
+                v-model="contact.phone"
+                type="tel"
+                :described-by="describedBy"
+                autocomplete="off"
+              />
+            </UiField>
+            <UiButton
+              variant="ghost"
+              :aria-label="`Contactpersoon ${index + 1} verwijderen`"
+              @click="removeContact(index)"
+            >
+              Weghalen
+            </UiButton>
+          </div>
+          <UiButton @click="addContact">
+            + Contactpersoon
+          </UiButton>
+        </fieldset>
+
+        <UiAlert
+          v-if="confirmDelete"
+          class="full"
+          tone="warning"
+        >
+          De leverancier wordt definitief verwijderd. Klik nogmaals om te bevestigen.
+        </UiAlert>
+        <UiAlert
+          v-if="generalError"
+          class="full"
+          tone="error"
+        >
+          {{ generalError }}
+        </UiAlert>
+        <div
+          v-if="editing"
+          class="full buttons"
+        >
+          <UiButton
+            :busy="saving.busy.value"
+            @click="toggleArchive"
+          >
+            {{ editing.archived ? 'Terugzetten' : 'Archiveren' }}
+          </UiButton>
+          <UiButton
+            :variant="confirmDelete ? 'danger' : 'secondary'"
+            :busy="saving.busy.value"
+            @click="onDelete"
+          >
+            {{ confirmDelete ? 'Ja, verwijderen' : 'Verwijderen' }}
+          </UiButton>
+        </div>
+      </UiFormGrid>
+    </form>
+    <template #actions>
+      <UiButton @click="dialogOpen = false">
+        Annuleren
+      </UiButton>
+      <UiButton
+        variant="primary"
+        type="submit"
+        form="supplier-form"
+        :busy="saving.busy.value"
+      >
+        Opslaan
+      </UiButton>
+    </template>
+  </UiDialog>
+</template>
+
+<style scoped>
+.stack {
+  display: grid;
+  gap: 16px;
+}
+
+.list {
+  margin-top: 16px;
+}
+
+.contacts {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.contact {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px;
+  align-items: end;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+</style>

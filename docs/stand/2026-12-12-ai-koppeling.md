@@ -1,7 +1,7 @@
 # Stand 2026-12-12: AI-koppeling, inloggen voor de koppeling (golf 1)
 
 ## Wat er staat
-- **Domein `AiConnector`** (`backend/app/Domains/AiConnector/`), een eigen OAuth 2.1-server (ADR 0023):
+- **Domein `AiConnector`** (`backend/app/Domains/AiConnector/`), een eigen OAuth 2.1-server (ADR 0024):
   - Tabel `oauth_grants` (migratie 0090): per toestemming gebruiker, app, terugkeeradres, scopes, vingerafdruk van het wachtwoord en alleen de SHA-256 van code, toegangs- en vernieuwingstoken, met `last_used_at`.
   - `GET /api/oauth/authorization-server` en `GET /api/oauth/protected-resource`: metadata (RFC 8414 en 9728), met de openbare adressen van de oude app.
   - `POST /api/oauth/register`: dynamische registratie met ondertekend `client_id` (30 per uur per bezoeker).
@@ -30,12 +30,12 @@ Tot dan bedient de oude app deze paden; de nieuwe routes zijn er alleen onder `/
 - Het MCP-eindpunt en de tools: die komen per domein (ADR 0017).
 - De moduleschakelaar zelf (`App\Domains\Settings\Modules`) bouwt het domein Instellingen; deze PR gebruikt hem alleen. Het menu filtert nog niet op `module`.
 - Opruimen van verlopen toestemmingen inplannen (`model:prune`, het model is `MassPrunable`): hoort in de kernthread.
-- Import van bestaande koppelingen: bewust niet, gebruikers koppelen na de cutover opnieuw (ADR 0023).
+- Import van bestaande koppelingen: bewust niet, gebruikers koppelen na de cutover opnieuw (ADR 0024).
 - De meldingen van de server bij 403 (koppeling uit, geen rechten) komen niet in de SPA, omdat de API-client alleen de status bewaart; het scherm geeft per status een eigen uitleg.
 - Een mockup met drie opties is niet gemaakt; de schermen volgen de opbouw van Nieuws en Gebruikers.
 
 ## Keuzes van de bouwer
-- Geen Passport, eigen implementatie (ADR 0023).
+- Geen Passport, eigen implementatie (ADR 0024).
 - Het toestemmingsscherm is een SPA-scherm in plaats van een server-gerenderde pagina: `authorize` zet de aanvraag 10 minuten in de cache en stuurt door. De eerste ingelogde gebruiker die hem opent is de eigenaar ervan.
 - Koppelen kan als de rol minstens één scope mag (in de oude app: recht Offertes verplicht).
 - Uitzetten van de module trekt geen toestemmingen in: tokens werken pas weer als hij weer aan staat. Een uitgeschakeld account, nieuw wachtwoord of klantrol trekt de toestemming wel in bij de volgende vernieuwing.

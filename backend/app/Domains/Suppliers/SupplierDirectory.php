@@ -1,0 +1,98 @@
+<?php
+
+namespace App\Domains\Suppliers;
+
+/**
+ * What other domains may know about suppliers (ADR 0023): the domain Articles links articles to suppliers and reads
+ * their price factor through this service, never through the models.
+ */
+final class SupplierDirectory
+{
+    /**
+     * Id, name and whether the supplier is archived, ordered by name: for choice lists.
+     *
+     * @return list<array{id: string, name: string, archived: bool, price_factor: string|null}>
+     */
+    public function choices(): array
+    {
+        $choices = [];
+        foreach (Supplier::query()->select(['id', 'name', 'archived_at', 'price_factor'])->orderBy('name')->get() as $supplier) {
+            $choices[] = [
+                'id' => $supplier->id,
+                'name' => $supplier->name,
+                'archived' => $supplier->archived_at !== null,
+                'price_factor' => $supplier->price_factor,
+            ];
+        }
+
+        return $choices;
+    }
+
+    /**
+     * The ids of the given list that exist in this organisation.
+     *
+     * @param  list<string>  $ids
+     * @return list<string>
+     */
+    public function existing(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            Supplier::query()->whereIn('id', $ids)->pluck('id')->all(),
+            is_string(...),
+        ));
+    }
+
+    /**
+     * Supplier id to name, for the given ids.
+     *
+     * @param  list<string>  $ids
+     * @return array<string, string>
+     */
+    public function names(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $names = [];
+        foreach (Supplier::query()->select(['id', 'name'])->whereIn('id', $ids)->get() as $supplier) {
+            $names[$supplier->id] = $supplier->name;
+        }
+
+        return $names;
+    }
+
+    /**
+     * Supplier id to its price factor, only suppliers that have one. An archived supplier keeps counting while it is
+     * still the preferred supplier of an article.
+     *
+     * @return array<string, string>
+     */
+    public function factors(): array
+    {
+        $factors = [];
+        foreach (Supplier::query()->select(['id', 'price_factor'])->whereNotNull('price_factor')->get() as $supplier) {
+            if ($supplier->price_factor !== null) {
+                $factors[$supplier->id] = $supplier->price_factor;
+            }
+        }
+
+        return $factors;
+    }
+
+    /**
+     * Replaces the price factors of all suppliers: the given ones get their factor, every other supplier none.
+     *
+     * @param  array<string, string>  $factors  supplier id to factor
+     */
+    public function setFactors(array $factors): void
+    {
+        Supplier::query()->whereNotNull('price_factor')->whereNotIn('id', array_keys($factors))->update(['price_factor' => null]);
+        foreach ($factors as $id => $factor) {
+            Supplier::query()->whereKey($id)->update(['price_factor' => $factor]);
+        }
+    }
+}

@@ -13,7 +13,7 @@ use App\Domains\AiConnector\Http\TokenController;
 use Illuminate\Support\Facades\Route;
 
 /*
- * AI connection (ADR 0023). The OAuth endpoints are public: AI apps call them. Outside Laravel they keep the
+ * AI connection (ADR 0024). The OAuth endpoints are public: AI apps call them. Outside Laravel they keep the
  * addresses of the old application (/.well-known/..., /app/oauth/...); nginx maps those here (Endpoints).
  */
 Route::prefix('oauth')->group(function (): void {

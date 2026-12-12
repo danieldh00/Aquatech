@@ -30,6 +30,11 @@ export const screens: Screen[] = [
   { name: 'document-layout', path: './beheer/documentopmaak', view: 'src/views/DocumentopmaakView.vue' },
   { name: 'connect', path: './koppelen?aanvraag=e2e-aanvraag-000000000000000000', view: 'src/views/KoppelenView.vue' },
   { name: 'ai-connector', path: './ai-koppeling', view: 'src/views/AiKoppelingView.vue' },
+  { name: 'articles', path: './artikelen/overzicht', view: 'src/views/ArtikelenView.vue' },
+  { name: 'article', path: './artikelen/artikel/0193a1c2-7d4e-7f00-8a00-0000000e0006', view: 'src/views/ArtikelView.vue' },
+  { name: 'classification', path: './artikelen/indeling', view: 'src/views/IndelingView.vue' },
+  { name: 'price-factor', path: './artikelen/prijsfactor', view: 'src/views/PrijsfactorView.vue' },
+  { name: 'suppliers', path: './leveranciers', view: 'src/views/LeveranciersView.vue' },
   {
     name: 'set-password',
     path: './wachtwoord-instellen?token=e2e-token&email=nieuw%40example.com',

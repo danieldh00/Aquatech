@@ -1,0 +1,433 @@
+import * as z from 'zod/mini'
+
+import { preloaded } from '@/preload'
+
+import { api, type ApiClient } from './http'
+
+/**
+ * Client for articles, article groups with sub-articles, the classification (categories, brands, kinds, units) and the
+ * price factor (domain Articles), under /api/articles. Every route needs the right `voorraad`; saving the price
+ * settings needs `beheer`.
+ */
+
+const factorSchema = z.nullable(z.string())
+
+export const articleSummarySchema = z.object({
+  id: z.uuid(),
+  code: z.string(),
+  name: z.string(),
+  unit: z.string(),
+  ean: z.nullable(z.string()),
+  category_id: z.nullable(z.uuid()),
+  sub_group_id: z.nullable(z.uuid()),
+  is_group: z.boolean(),
+  group_id: z.nullable(z.uuid()),
+  sub_items_count: z.int().check(z.nonnegative()),
+  cost_price_cents: z.nullable(z.int()),
+  sale_price_cents: z.nullable(z.int()),
+  price_mode: z.string(),
+  archived: z.boolean(),
+})
+export type ArticleSummary = z.infer<typeof articleSummarySchema>
+
+const optionSchema = z.object({ name: z.string(), values: z.array(z.string()) })
+export type ArticleOption = z.infer<typeof optionSchema>
+
+const specificationSchema = z.object({ name: z.string(), value: z.string() })
+
+export const articleSchema = z.extend(articleSummarySchema, {
+  description: z.nullable(z.string()),
+  notes: z.nullable(z.string()),
+  main_group_id: z.nullable(z.uuid()),
+  options: z.nullable(z.array(optionSchema)),
+  sub_values: z.record(z.string(), z.string()),
+  vat_rate: z.int(),
+  revenue_group: z.nullable(z.string()),
+  business_price_cents: z.nullable(z.int()),
+  price_factor: factorSchema,
+  weight_grams: z.nullable(z.int()),
+  unit_content: z.nullable(z.string()),
+  stock_managed: z.boolean(),
+  specifications: z.nullable(z.array(specificationSchema)),
+  price: z.object({
+    factor: factorSchema,
+    /** Where the factor comes from: artikel, leverancier, categorie or standaard. */
+    source: z.nullable(z.string()),
+    factor_price_cents: z.nullable(z.int()),
+    margin_pct: z.nullable(z.number()),
+  }),
+  group: z.nullable(z.object({ id: z.uuid(), code: z.string(), name: z.string() })),
+  aliases: z.array(z.object({ alias: z.string(), kind: z.string() })),
+  suppliers: z.array(z.object({
+    supplier_id: z.uuid(),
+    supplier_name: z.string(),
+    supplier_sku: z.nullable(z.string()),
+    cost_price_cents: z.nullable(z.int()),
+    order_qty: z.nullable(z.int()),
+    lead_days: z.nullable(z.int()),
+    preferred: z.boolean(),
+  })),
+  packagings: z.array(z.object({
+    id: z.uuid(),
+    code: z.string(),
+    name: z.string(),
+    parent_code: z.nullable(z.string()),
+    parent_qty: z.nullable(z.int()),
+    factor: z.int(),
+    sale_price_cents: z.nullable(z.int()),
+    business_price_cents: z.nullable(z.int()),
+    ean: z.nullable(z.string()),
+    audience: z.string(),
+    active: z.boolean(),
+  })),
+  sub_items: z.array(z.object({
+    id: z.uuid(),
+    code: z.string(),
+    name: z.string(),
+    sub_values: z.record(z.string(), z.string()),
+    sale_price_cents: z.nullable(z.int()),
+    archived: z.boolean(),
+  })),
+})
+export type Article = z.infer<typeof articleSchema>
+
+const articlePageSchema = z.object({
+  data: z.array(articleSummarySchema),
+  total: z.int().check(z.nonnegative()),
+  page: z.int().check(z.positive()),
+  per_page: z.int().check(z.positive()),
+})
+export type ArticlePage = z.infer<typeof articlePageSchema>
+
+const categorySchema = z.object({
+  id: z.uuid(),
+  parent_id: z.nullable(z.uuid()),
+  level: z.int(),
+  name: z.string(),
+  sort: z.int(),
+  price_factor: factorSchema,
+  archived: z.boolean(),
+  article_count: z.int().check(z.nonnegative()),
+})
+export type Category = z.infer<typeof categorySchema>
+
+const brandSchema = z.object({ id: z.uuid(), code: z.string(), name: z.string(), sort: z.int(), archived: z.boolean(), in_use: z.boolean() })
+export type Brand = z.infer<typeof brandSchema>
+
+const kindSchema = z.object({ id: z.uuid(), brand_id: z.nullable(z.uuid()), code: z.string(), name: z.string(), sort: z.int(), archived: z.boolean(), in_use: z.boolean() })
+export type Kind = z.infer<typeof kindSchema>
+
+export const catalogueSchema = z.object({
+  categories: z.array(categorySchema),
+  brands: z.array(brandSchema),
+  kinds: z.array(kindSchema),
+  units: z.array(z.object({ id: z.uuid(), name: z.string() })),
+  suppliers: z.array(z.object({ id: z.uuid(), name: z.string(), archived: z.boolean() })),
+  vat_rates: z.array(z.int()),
+  kpis: z.object({
+    articles: z.int(),
+    article_groups: z.int(),
+    without_category: z.int(),
+    following_factor: z.int(),
+    archived: z.int(),
+  }),
+  price_settings: z.object({ default_factor: factorSchema, rounding_mode: z.string(), rounding_direction: z.string() }),
+})
+export type Catalogue = z.infer<typeof catalogueSchema>
+
+const choiceSchema = z.object({ value: z.string(), label: z.string() })
+
+export const priceSettingsSchema = z.object({
+  default_factor: factorSchema,
+  rounding_mode: z.string(),
+  rounding_direction: z.string(),
+  rounding_modes: z.array(choiceSchema),
+  rounding_directions: z.array(choiceSchema),
+  categories: z.array(z.object({ id: z.uuid(), factor: z.string() })),
+  suppliers: z.array(z.object({ id: z.uuid(), factor: z.string() })),
+  factor_articles: z.int().check(z.nonnegative()),
+  /** After saving: how many sale prices changed. */
+  repriced: z.nullable(z.int()),
+})
+export type PriceSettings = z.infer<typeof priceSettingsSchema>
+
+const idSchema = z.object({ id: z.uuid() })
+const codeProposalSchema = z.object({ code: z.nullable(z.string()), taken: z.boolean(), error: z.nullable(z.string()) })
+export type CodeProposal = z.infer<typeof codeProposalSchema>
+
+/**
+ * The "Toon" choice of the list: which articles show. `alle` includes the archive; `zonder-categorie` only the active
+ * articles and groups without a category. Stock-based choices follow with the Voorraad domain.
+ */
+export type ArticleShow = 'actief' | 'alle' | 'archief' | 'zonder-categorie'
+
+export interface ArticleQuery {
+  search?: string
+  category?: string
+  supplier?: string
+  show?: ArticleShow
+  page?: number
+  perPage?: number
+}
+
+export const ARTICLES_PER_PAGE = 50
+
+export function articlesPath(query: ArticleQuery = {}): string {
+  const params = new URLSearchParams()
+  const search = query.search?.trim() ?? ''
+  if (search !== '') params.set('q', search)
+  if (query.category !== undefined && query.category !== '') params.set('category', query.category)
+  if (query.supplier !== undefined && query.supplier !== '') params.set('supplier', query.supplier)
+  if (query.show === 'alle' || query.show === 'archief') params.set('status', query.show)
+  if (query.show === 'zonder-categorie') params.set('without_category', '1')
+  params.set('page', String(query.page ?? 1))
+  params.set('per_page', String(query.perPage ?? ARTICLES_PER_PAGE))
+  return `/api/articles?${params.toString()}`
+}
+
+/** The editable fields of an article (also of a group); code and kind are fixed after creating. */
+export interface ArticleInput {
+  name: string
+  unit: string
+  ean: string | null
+  description: string | null
+  notes: string | null
+  category_id: string | null
+  options: ArticleOption[] | null
+  vat_rate: number
+  revenue_group: string | null
+  cost_price_cents: number | null
+  sale_price_cents: number | null
+  business_price_cents: number | null
+  price_mode: string
+  price_factor: string | null
+  weight_grams: number | null
+  unit_content: string | null
+  stock_managed: boolean
+  specifications: { name: string; value: string }[] | null
+}
+
+/** A new article: with a kind the server builds the code from brand, kind, diameter and thread; otherwise a free code. */
+export interface NewArticleInput extends ArticleInput {
+  is_group: boolean
+  sub_group_id: string | null
+  diameter: string | null
+  thread: string | null
+  code: string | null
+}
+
+export interface SupplierLinkInput {
+  supplier_id: string
+  supplier_sku: string | null
+  cost_price_cents: number | null
+  order_qty: number | null
+  lead_days: number | null
+  preferred: boolean
+}
+
+export interface PackagingInput {
+  code: string
+  name: string
+  parent_code: string | null
+  parent_qty: number | null
+  factor: number | null
+  sale_price_cents: number | null
+  business_price_cents: number | null
+  ean: string | null
+  audience: string
+  active: boolean
+}
+
+export interface SubItemInput {
+  values: Record<string, string>
+  name: string | null
+  code: string | null
+  diameter: string | null
+  thread: string | null
+  cost_price_cents: number | null
+  sale_price_cents: number | null
+}
+
+export interface PriceSettingsInput {
+  default_factor: string | null
+  rounding_mode: string
+  rounding_direction: string
+  categories: { id: string; factor: string }[]
+  suppliers: { id: string; factor: string }[]
+}
+
+const articlePath = (id: string): string => `/api/articles/${encodeURIComponent(id)}`
+
+export function fetchArticles(query: ArticleQuery = {}, client: ApiClient = api): Promise<ArticlePage> {
+  return client.request(articlesPath(query), { schema: articlePageSchema })
+}
+
+export function fetchCatalogue(client: ApiClient = api): Promise<Catalogue> {
+  return client.request('/api/articles/catalogue', { schema: catalogueSchema })
+}
+
+export function fetchArticle(id: string, client: ApiClient = api): Promise<Article> {
+  return client.request(articlePath(id), { schema: articleSchema })
+}
+
+export function createArticle(input: NewArticleInput, client: ApiClient = api): Promise<Article> {
+  return client.request('/api/articles', { method: 'POST', body: input, schema: articleSchema })
+}
+
+export function updateArticle(id: string, input: ArticleInput, client: ApiClient = api): Promise<Article> {
+  return client.request(articlePath(id), { method: 'PUT', body: input, schema: articleSchema })
+}
+
+export function archiveArticle(id: string, client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(id)}/archive`, { method: 'POST', schema: articleSchema })
+}
+
+export function restoreArticle(id: string, client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(id)}/restore`, { method: 'POST', schema: articleSchema })
+}
+
+/** Only for an article nothing uses yet; otherwise the server answers 422 and archiving is the way. */
+export function deleteArticle(id: string, client: ApiClient = api): Promise<void> {
+  return client.request(articlePath(id), { method: 'DELETE' })
+}
+
+/** Adds a sub-article to a group; returns the group with its sub-articles. */
+export function createSubItem(groupId: string, input: SubItemInput, client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(groupId)}/sub-items`, { method: 'POST', body: input, schema: articleSchema })
+}
+
+/** Replaces the old numbers (search names) of an article. */
+export function updateAliases(id: string, aliases: string[], client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(id)}/aliases`, { method: 'PUT', body: { aliases }, schema: articleSchema })
+}
+
+export function updateArticleSuppliers(id: string, suppliers: SupplierLinkInput[], client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(id)}/suppliers`, { method: 'PUT', body: { suppliers }, schema: articleSchema })
+}
+
+export function updatePackagings(id: string, packagings: PackagingInput[], client: ApiClient = api): Promise<Article> {
+  return client.request(`${articlePath(id)}/packagings`, { method: 'PUT', body: { packagings }, schema: articleSchema })
+}
+
+export interface CodeProposalQuery {
+  kindId: string
+  diameter: string
+  thread: string
+  isGroup: boolean
+}
+
+/** The code the server would build for this kind, diameter and thread, and whether it is taken. Writes nothing. */
+export function proposeCode(query: CodeProposalQuery, client: ApiClient = api): Promise<CodeProposal> {
+  const params = new URLSearchParams({ sub_group_id: query.kindId, diameter: query.diameter, thread: query.thread, is_group: query.isGroup ? '1' : '0' })
+  return client.request(`/api/articles/code-proposal?${params.toString()}`, { schema: codeProposalSchema })
+}
+
+export interface CategoryInput {
+  name: string
+  parent_id: string | null
+  sort: number | null
+  archived: boolean
+}
+
+export function createCategory(input: CategoryInput, client: ApiClient = api): Promise<{ id: string }> {
+  return client.request('/api/articles/categories', { method: 'POST', body: input, schema: idSchema })
+}
+
+export function updateCategory(id: string, input: CategoryInput, client: ApiClient = api): Promise<{ id: string }> {
+  return client.request(`/api/articles/categories/${encodeURIComponent(id)}`, { method: 'PUT', body: input, schema: idSchema })
+}
+
+export function deleteCategory(id: string, client: ApiClient = api): Promise<void> {
+  return client.request(`/api/articles/categories/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export interface BrandInput {
+  /** Only when creating: the code never changes. */
+  code?: string
+  name: string
+  sort: number | null
+  archived: boolean
+}
+
+export function createBrand(input: BrandInput, client: ApiClient = api): Promise<{ id: string }> {
+  return client.request('/api/articles/brands', { method: 'POST', body: input, schema: idSchema })
+}
+
+export function updateBrand(id: string, input: BrandInput, client: ApiClient = api): Promise<{ id: string }> {
+  return client.request(`/api/articles/brands/${encodeURIComponent(id)}`, { method: 'PUT', body: input, schema: idSchema })
+}
+
+export function deleteBrand(id: string, client: ApiClient = api): Promise<void> {
+  return client.request(`/api/articles/brands/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export interface KindInput {
+  /** Only when creating, like the brand: code and brand never change. */
+  code?: string
+  brand_id?: string | null
+  name: string
+  sort: number | null
+  archived: boolean
+}
+
+export function createKind(input: KindInput, client: ApiClient = api): Promise<{ id: string }> {
+  return client.request('/api/articles/kinds', { method: 'POST', body: input, schema: idSchema })
+}
+
+export function updateKind(id: string, input: KindInput, client: ApiClient = api): Promise<{ id: string }> {
+  return client.request(`/api/articles/kinds/${encodeURIComponent(id)}`, { method: 'PUT', body: input, schema: idSchema })
+}
+
+export function deleteKind(id: string, client: ApiClient = api): Promise<void> {
+  return client.request(`/api/articles/kinds/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export function createUnit(name: string, client: ApiClient = api): Promise<{ id: string; name: string }> {
+  return client.request('/api/articles/units', { method: 'POST', body: { name }, schema: z.object({ id: z.uuid(), name: z.string() }) })
+}
+
+export function deleteUnit(id: string, client: ApiClient = api): Promise<void> {
+  return client.request(`/api/articles/units/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+export function fetchPriceSettings(client: ApiClient = api): Promise<PriceSettings> {
+  return client.request('/api/articles/price-settings', { schema: priceSettingsSchema })
+}
+
+/** Saves default, rounding and the factor lists (replaced); the server reprices at once and says how many changed. */
+export function updatePriceSettings(input: PriceSettingsInput, client: ApiClient = api): Promise<PriceSettings> {
+  return client.request('/api/articles/price-settings', { method: 'PUT', body: input, schema: priceSettingsSchema })
+}
+
+/** Where a factor comes from, in Dutch for the screen. */
+export const FACTOR_SOURCES: Record<string, string> = {
+  artikel: 'eigen factor van het artikel',
+  leverancier: 'voorkeursleverancier',
+  categorie: 'categorie',
+  standaard: 'standaardfactor',
+}
+
+/** The categories as a tree path, "Beregening › Sproeiers › Rotors", for lists and dropdowns. */
+export function categoryLabels(categories: readonly Category[]): Map<string, string> {
+  const byId = new Map(categories.map((category) => [category.id, category]))
+  const labels = new Map<string, string>()
+  for (const category of categories) {
+    const parts = [category.name]
+    let parent = category.parent_id === null ? undefined : byId.get(category.parent_id)
+    while (parent !== undefined) {
+      parts.unshift(parent.name)
+      parent = parent.parent_id === null ? undefined : byId.get(parent.parent_id)
+    }
+    labels.set(category.id, parts.join(' › '))
+  }
+  return labels
+}
+
+/** First data of the Artikelen screen: the first page and the catalogue (filters, KPI's) together. */
+export const articlesPreload = preloaded(() => Promise.all([fetchArticles(), fetchCatalogue()]))
+
+/** First data of the Indeling and Artikel screens: the catalogue. */
+export const cataloguePreload = preloaded(() => fetchCatalogue())
+
+/** First data of the Prijsfactor screen: the settings and the catalogue (names of categories and suppliers). */
+export const priceSettingsPreload = preloaded(() => Promise.all([fetchPriceSettings(), fetchCatalogue()]))

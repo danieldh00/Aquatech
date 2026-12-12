@@ -7,7 +7,7 @@ export const owner = {
   two_factor_enabled: true,
   role: { key: 'beheerder', name: 'Beheerder', kind: 'medewerker' },
   // The fixed role beheerder has every right, including `beheer` (ADR 0020).
-  rights: ['plannen', 'plannen.alle', 'offertes', 'klanten', 'werkorders', 'planning', 'nieuws', 'facturen', 'beheer'],
+  rights: ['plannen', 'plannen.alle', 'offertes', 'klanten', 'werkorders', 'planning', 'nieuws', 'facturen', 'voorraad', 'beheer'],
 }
 
 /** Who the mocked API thinks is visiting. */
@@ -39,6 +39,7 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   })
   await page.route('**/api/auth/user/confirmed-password-status', (route) => route.fulfill({ json: { confirmed: true } }))
   await mockTeam(page)
+  await mockArticles(page)
   await mockNews(page)
   await mockCustomers(page)
   await mockSettings(page)
@@ -315,4 +316,65 @@ async function mockAiConnector(page: Page): Promise<void> {
         },
       }),
   )
+}
+
+const categoryId = '0193a1c2-7d4e-7f00-8a00-0000000e0001'
+const subCategoryId = '0193a1c2-7d4e-7f00-8a00-0000000e0002'
+const brandId = '0193a1c2-7d4e-7f00-8a00-0000000e0003'
+const kindId = '0193a1c2-7d4e-7f00-8a00-0000000e0004'
+const supplierId = '0193a1c2-7d4e-7f00-8a00-0000000e0005'
+export const articleId = '0193a1c2-7d4e-7f00-8a00-0000000e0006'
+
+const catalogue = {
+  categories: [
+    { id: categoryId, parent_id: null, level: 1, name: 'Beregening', sort: 1, price_factor: null, archived: false, article_count: 1 },
+    { id: subCategoryId, parent_id: categoryId, level: 2, name: 'Koppelingen', sort: 1, price_factor: '1.9000', archived: false, article_count: 1 },
+  ],
+  brands: [{ id: brandId, code: 'UD', name: 'Merk UD', sort: 0, archived: false, in_use: true }],
+  kinds: [{ id: kindId, brand_id: brandId, code: 'KBI', name: 'Koppeling binnendraad', sort: 0, archived: false, in_use: true }],
+  units: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0007', name: 'st' }, { id: '0193a1c2-7d4e-7f00-8a00-0000000e0008', name: 'm' }],
+  suppliers: [{ id: supplierId, name: 'Groothandel Noord', archived: false }],
+  vat_rates: [21, 9, 0],
+  kpis: { articles: 1, article_groups: 0, without_category: 0, following_factor: 1, archived: 0 },
+  price_settings: { default_factor: '1.8000', rounding_mode: 'cent', rounding_direction: 'dichtstbij' },
+}
+
+const articleSummary = {
+  id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', ean: '8712345678906', category_id: subCategoryId,
+  sub_group_id: kindId, is_group: false, group_id: null, sub_items_count: 0, cost_price_cents: 120, sale_price_cents: 228, price_mode: 'factor', archived: false,
+}
+
+const article = {
+  ...articleSummary,
+  description: 'Messing koppeling.', notes: null, main_group_id: brandId, options: null, sub_values: {}, vat_rate: 21, revenue_group: 'producten',
+  business_price_cents: null, price_factor: null, weight_grams: 80, unit_content: null, stock_managed: true, specifications: null,
+  price: { factor: '1.9000', source: 'categorie', factor_price_cents: 228, margin_pct: 47.4 },
+  group: null,
+  aliases: [{ alias: 'OUD-123', kind: 'oud' }],
+  suppliers: [{ supplier_id: supplierId, supplier_name: 'Groothandel Noord', supplier_sku: 'GN-4711', cost_price_cents: 120, order_qty: 10, lead_days: 3, preferred: true }],
+  packagings: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0009', code: 'DS', name: 'Doos', parent_code: null, parent_qty: null, factor: 25, sale_price_cents: null, business_price_cents: null, ean: null, audience: 'iedereen', active: true }],
+  sub_items: [],
+}
+
+const supplier = { id: supplierId, name: 'Groothandel Noord', code: 'GN', contact_name: 'Piet Bakker', email: 'inkoop@example.com', phone: '0381234567', city: 'Zwolle', archived: false }
+
+/** Artikelen, Leveranciers, Indeling and Prijsfactor. */
+async function mockArticles(page: Page): Promise<void> {
+  await page.route('**/api/articles/catalogue', (route) => route.fulfill({ json: catalogue }))
+  await page.route('**/api/articles/price-settings', (route) =>
+    route.fulfill({
+      json: {
+        ...catalogue.price_settings,
+        rounding_modes: [{ value: 'cent', label: 'Op de cent' }, { value: 'x.95', label: 'Op ,95' }],
+        rounding_directions: [{ value: 'dichtstbij', label: 'Dichtstbij' }, { value: 'omhoog', label: 'Omhoog' }],
+        categories: [{ id: subCategoryId, factor: '1.9000' }],
+        suppliers: [],
+        factor_articles: 1,
+        repriced: null,
+      },
+    }),
+  )
+  await page.route((url) => url.pathname.endsWith(`/api/articles/${articleId}`), (route) => route.fulfill({ json: article }))
+  await page.route((url) => url.pathname.endsWith('/api/articles'), (route) => route.fulfill({ json: { data: [articleSummary], total: 1, page: 1, per_page: 50 } }))
+  await page.route((url) => url.pathname.endsWith('/api/suppliers'), (route) => route.fulfill({ json: { data: [supplier], total: 1, page: 1, per_page: 25 } }))
 }

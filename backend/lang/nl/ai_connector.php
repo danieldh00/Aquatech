@@ -1,7 +1,7 @@
 <?php
 
 /*
- * Dutch texts of the AI connection (ADR 0023).
+ * Dutch texts of the AI connection (ADR 0024).
  */
 return [
     'off' => 'De AI-koppeling staat uit. Een beheerder zet hem aan bij Modules.',
