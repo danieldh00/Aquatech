@@ -33,6 +33,7 @@ const Vat = require('./vat');
 const { validPaymentId, cleanPublicUrl, sanitizePayment } = require('./mollie');
 const Analytics = require('./shop-analytics');
 const Seo = require('./seo');
+const VatDisplay = require('./vat-display');
 const { rememberList, lastListPath, readCart, writeCart, applyCartAction, cartActionRejected, addCartLines, setCartLines, plannedLinesFrom, convertPlannedQty, MAX_QTY } = require('./storefront-cart');
 const { deliverySameOf } = require('./web-orders');
 const { visibleFor: packagingVisibleFor } = require('../artikelen/packagings');
@@ -180,7 +181,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     // Een medewerker of beheerder krijgt de knop naar het beheer; die pagina's zijn persoonlijk en worden niet gedeeld.
     const staff = Boolean(viewer) && viewer.isStaff;
     if (business || (staff && !preview)) res.setHeader('Cache-Control', 'private, no-store');
-    const html = renderWith(contentOf(req), render, { indexing, baseUrl: preview ? '' : publicBaseUrl(req), analytics: preview ? '' : analyticsIdOf(), clarity: preview ? '' : clarityIdOf(), captcha: preview ? '' : captchaKeyOf(), footerMethods: sanitizePayment(settingsFor(tenantId).get('shopPayment')).footerMethods, ordering, cartCount: ordering ? (req.pendingCart || readCart(req)).reduce((total, line) => total + line.qty, 0) : 0, business, staff, canStock: staff && viewer.canStock, wholesale: ordering && business && viewer.wholesale, businessForm: Boolean(orderMail && orderMail.businessRequestReady && orderMail.businessRequestReady(tenantId)), businessSent: ['ja', 'fout'].includes(req.query.aanvraag) ? req.query.aanvraag : '' });
+    const html = renderWith(contentOf(req), render, { indexing, baseUrl: preview ? '' : publicBaseUrl(req), analytics: preview ? '' : analyticsIdOf(), clarity: preview ? '' : clarityIdOf(), captcha: preview ? '' : captchaKeyOf(), footerMethods: sanitizePayment(settingsFor(tenantId).get('shopPayment')).footerMethods, ordering, cartCount: ordering ? (req.pendingCart || readCart(req)).reduce((total, line) => total + line.qty, 0) : 0, business, exclVat: VatDisplay.showsExcl(req, business), staff, canStock: staff && viewer.canStock, wholesale: ordering && business && viewer.wholesale, businessForm: Boolean(orderMail && orderMail.businessRequestReady && orderMail.businessRequestReady(tenantId)), businessSent: ['ja', 'fout'].includes(req.query.aanvraag) ? req.query.aanvraag : '' });
     const plannerWith = html.replace(/<!--planner:([^>]*)-->/g, (_, root) => (plannerOn() ? `<li class="nav-planner"><a href="${root}planner/">Planner</a></li>` : ''));
     // De plannerpromotie (startpagina en beregeningscategorieën) verschijnt alleen als de planner aan staat.
     const withPlanner = plannerWith.replace(/<!--planner-promo:([^>]*)-->/g, (_, root) => (plannerOn() ? `<section class="planner-promo"><div class="wrap"><div class="planner-promo-card"><div class="planner-promo-top"><div><h2>Ontwerp je beregening gratis</h2><p>Teken je tuin in onze planner en bestel de complete materiaallijst in één keer.</p></div><a class="button" href="${root}planner/">Naar de planner <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a></div><ol class="planner-promo-steps"><li><span class="planner-promo-num">1</span><div><b>Teken je tuin</b><span>Upload een foto of plattegrond, of teken zelf.</span></div></li><li><span class="planner-promo-num">2</span><div><b>Sproeiers plaatsen</b><span>De planner rekent druk, debiet en zones uit.</span></div></li><li><span class="planner-promo-num">3</span><div><b>Bestel alles in één keer</b><span>Complete materiaallijst direct in je winkelwagen.</span></div></li></ol></div></div></section>` : ''));
@@ -310,11 +311,11 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     }
     const lineOf = new Map(priced.lines.map((line) => [line.code.toUpperCase(), line]));
     /**
-     * De getoonde stuksprijs van een regel (excl. btw voor zakelijke klanten, anders incl.).
+     * De getoonde stuksprijs van een regel: excl. of incl. btw naar de keuze van de bezoeker (zakelijk: standaard excl.).
      * @param {object} line Een regel uit priceCart.
      * @returns {number} De prijs.
      */
-    const priceOf = (line) => (priced.pricesExcl ? line.unitExcl : line.unitIncl);
+    const priceOf = (line) => (VatDisplay.showsExcl(req, Boolean(priced.pricesExcl)) ? line.unitExcl : line.unitIncl);
     for (const [itemCode, visible] of visibleOf) {
       const baseLine = lineOf.get(itemCode.toUpperCase());
       const choices = visible.filter((packaging) => lineOf.has(`${itemCode}@${packaging.code}`.toUpperCase())).map((packaging) => {
@@ -417,6 +418,13 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     const baseUrl = indexingOpen(req) ? publicBaseUrl(req) : '';
     const catalog = baseUrl ? data.catalogOf(tenantId) : null;
     sendSeoFile(res, 'application/xml; charset=utf-8', baseUrl ? Seo.merchantFeedXml({ shopName: 'Aquatechshop.nl', baseUrl, products: catalog.products, groups: catalog.groups, details: data.detailsOf ? data.detailsOf(tenantId) : new Map() }) : null);
+  });
+
+  // Wisselen tussen prijzen incl. en excl. btw (TAK-0028): onthoudt de keuze en keert terug naar de pagina waar de bezoeker vandaan kwam.
+  router.get('/btw/:keuze/', (req, res) => {
+    VatDisplay.rememberChoice(req, res, String(req.params.keuze));
+    res.setHeader('Cache-Control', 'no-store');
+    res.redirect(303, VatDisplay.returnPathOf(req.get('referer')));
   });
 
   router.get('/', (req, res) => {

@@ -2,7 +2,7 @@
 // afrekenen en de bevestiging van een bestelling. Server-side opgebouwd, zonder
 // scripts; alle adressen zijn relatief aan de pagina (/<pagina>/).
 
-const { layout, escapeHtml, formatPrice, captchaFields, trustStrip } = require('./storefront-pages');
+const { layout, escapeHtml, formatPrice, captchaFields, trustStrip, showsExclVat } = require('./storefront-pages');
 const { deliverySameOf } = require('./web-orders');
 const Analytics = require('./shop-analytics');
 const Shipping = require('./shipping');
@@ -41,6 +41,17 @@ ${totals.byRate.filter((row) => row.rate > 0).map((row) => `<tr class="sub"><td 
  */
 function analyticsItems(lines, excl) {
   return lines.map((line) => Analytics.itemOf({ id: line.code, name: line.name, price: excl ? line.unitExcl : line.unitIncl, quantity: line.qty }));
+}
+
+/**
+ * Het label achter de kolomkop van de winkelwagenregels: excl. btw, of incl. btw voor een zakelijke klant die incl. koos; een particulier ziet standaard niets.
+ * @param {boolean} showExcl Of de regels excl. btw staan.
+ * @param {boolean} [business] Of dit een zakelijke klant is.
+ * @returns {string} Bijvoorbeeld " excl. btw", of leeg.
+ */
+function vatSuffix(showExcl, business = false) {
+  if (showExcl) return ' excl. btw';
+  return business ? ' incl. btw' : '';
 }
 
 /** Hoe een korting op een winkelwagenregel heet, per bron. */
@@ -122,21 +133,23 @@ function cartPage(cart, groups = [], notice = '', fromPlan = null, { shipping = 
     return layout({ root: ROOT, title: 'Winkelwagen – Aquatechshop.nl', description: 'Je winkelwagen bij Aquatechshop.nl.', groups, events: Analytics.cartEvents({ items: [], value: 0, fromPlanner: fromPlan ? fromPlan.added : 0 }),
       body: `<section class="cart"><h1>Winkelwagen</h1>${planInfo}<p>Je winkelwagen is leeg.</p><p><a class="button" href="${escapeHtml(continueHref)}">Verder winkelen</a></p></section>` });
   }
+  // Alleen de weergave van de regels volgt de keuze van de bezoeker; de totalen onderaan en het te betalen bedrag blijven zoals ze zijn.
+  const showExcl = showsExclVat();
   const rows = cart.lines.map((line) => `<tr${line.enough && !line.packProblem ? '' : ' class="problem"'}>
     <td><strong>${escapeHtml(line.name)}</strong><br><small>Artikelnr.: ${escapeHtml(line.code)}</small>${line.enough ? '' : `<br><small class="stock out">${line.available > 0 ? `Nog maar ${escapeHtml(String(line.available))} beschikbaar` : 'Niet meer op voorraad'}</small>`}${line.packProblem ? `<br><small class="stock out">${escapeHtml(line.packProblem)}</small>` : ''}</td>
-    <td class="num" data-label="Prijs">${escapeHtml(formatPrice(cart.pricesExcl ? line.unitExcl : line.unitIncl))}${line.discountPct > 0 ? `<br><small class="muted">${escapeHtml(String(line.discountPct))}% ${DISCOUNT_LABELS[line.discountSource] || 'groothandelskorting'}</small>` : ''}</td>
+    <td class="num" data-label="Prijs">${escapeHtml(formatPrice(showExcl ? line.unitExcl : line.unitIncl))}${line.discountPct > 0 ? `<br><small class="muted">${escapeHtml(String(line.discountPct))}% ${DISCOUNT_LABELS[line.discountSource] || 'groothandelskorting'}</small>` : ''}</td>
     <td data-label="Aantal"><form class="cart-qty" data-cart-qty method="post" action="./"><input type="hidden" name="action" value="set"><input type="hidden" name="code" value="${escapeHtml(line.code)}"><input type="number" name="qty" value="${line.qty}" min="0" max="9999" aria-label="Aantal ${escapeHtml(line.name)}"><button class="button secondary cart-qty-save" type="submit">Wijzig</button></form></td>
-    <td class="num" data-label="Totaal">${escapeHtml(formatPrice(cart.pricesExcl ? line.lineExcl : line.lineTotal))}</td>
+    <td class="num" data-label="Totaal">${escapeHtml(formatPrice(showExcl ? (line.lineExcl ?? Math.round(line.unitExcl * line.qty * 100) / 100) : line.lineTotal))}</td>
     <td><form method="post" action="./"><input type="hidden" name="action" value="remove"><input type="hidden" name="code" value="${escapeHtml(line.code)}"><button class="button secondary" type="submit" aria-label="Verwijder ${escapeHtml(line.name)}">Verwijder</button></form></td>
   </tr>`).join('');
   const missing = cart.missing.length ? `<div class="form-error" role="alert"><p>Niet meer te koop: ${cart.missing.map(escapeHtml).join(', ')}.</p>${cart.missing.map((code) => `<form class="inline" method="post" action="./"><input type="hidden" name="action" value="remove"><input type="hidden" name="code" value="${escapeHtml(code)}"><button class="button secondary" type="submit">Verwijder ${escapeHtml(code)}</button></form>`).join('')}</div>` : '';
   const full = notice ? `<div class="form-error" role="alert"><p>${escapeHtml(notice)}</p></div>` : '';
   const body = `<section class="cart cart-page"><h1>Winkelwagen</h1>
 ${planInfo}${reordered ? `<div class="form-info" role="status"><p>${reordered.added > 0 ? `De artikelen van je eerdere bestelling staan in je winkelwagen (${reordered.added}). Controleer de aantallen en prijzen.` : 'Er kon niets uit je eerdere bestelling in de winkelwagen.'}${reordered.notOrderable.length ? ` Niet meer te bestellen: ${reordered.notOrderable.map(escapeHtml).join(', ')}.` : ''}</p></div>` : ''}${quoteSent ? '<div class="form-info" role="status"><p>Je offerteaanvraag is ontvangen. We controleren de prijzen en sturen je de offerte. Je winkelwagen blijft bewaard.</p></div>' : ''}${full}${missing}
-<div class="tablewrap"><table class="cart-table"><thead><tr><th>Artikel</th><th class="num">Prijs${cart.pricesExcl ? ' excl. btw' : ''}</th><th>Aantal</th><th class="num">Totaal${cart.pricesExcl ? ' excl. btw' : ''}</th><th></th></tr></thead>
+<div class="tablewrap"><table class="cart-table"><thead><tr><th>Artikel</th><th class="num">Prijs${vatSuffix(showExcl, cart.pricesExcl)}</th><th>Aantal</th><th class="num">Totaal${vatSuffix(showExcl, cart.pricesExcl)}</th><th></th></tr></thead>
 <tbody>${rows}</tbody><tfoot>${totalRows(cart.totals, cart.pricesExcl)}</tfoot></table></div>
 ${shippingBlock(shipping, Boolean(cart.pricesExcl))}
-<p class="note">${cart.pricesExcl ? 'Je ziet zakelijke prijzen excl. btw. ' : ''}${paymentNote(paymentOptions)}</p>
+<p class="note">${cart.pricesExcl ? 'Je ziet zakelijke prijzen. ' : ''}${showExcl ? 'De regels staan excl. btw; het totaal hieronder is het te betalen bedrag. ' : ''}${paymentNote(paymentOptions)}</p>
 <div class="cart-actions"><a class="button secondary" href="${escapeHtml(continueHref)}">Verder winkelen</a>
 ${quoteRequest ? `<form class="inline" method="post" action="offerte/"><button class="button secondary" type="submit">Offerte aanvragen</button></form>` : ''}
 ${cart.ok ? `<a class="button" href="${ROOT}afrekenen/">Naar afrekenen</a>` : '<span class="note">Pas eerst je winkelwagen aan om af te rekenen.</span>'}</div>

@@ -68,6 +68,12 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .shop-phone small { font-size: 0.75rem; }
 .shop-phone strong { font-size: 1.15rem; }
 .shop-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+/* Schakelaar incl./excl. btw in de kop (TAK-0028): twee knoppen in een afgerond vak, de gekozen is gevuld. */
+.vat-switch { display: inline-flex; border: 1px solid var(--at-shop-navy); border-radius: 999px; overflow: hidden; margin-right: 4px; flex: none; }
+.vat-switch a { padding: 5px 10px; font-size: 0.78rem; font-weight: 600; line-height: 1.2; color: var(--at-shop-navy); text-decoration: none; white-space: nowrap; }
+.vat-switch a:hover { background: var(--at-page); }
+.vat-switch a[aria-current="true"] { background: var(--at-shop-navy); color: var(--at-white); }
+.vat-switch a:focus-visible { outline: 2px solid var(--at-shop-teal); outline-offset: -2px; }
 .shop-action { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; color: var(--at-shop-navy); text-decoration: none; font-weight: 600; font-size: 0.9rem; }
 a.shop-action:hover { background: var(--at-page); }
 a.shop-action.shop-admin { background: var(--at-shop-green-dark); color: var(--at-white); }
@@ -135,6 +141,9 @@ a.shop-action.shop-admin:hover { background: var(--at-shop-navy); }
   .shop-brand img { height: 30px; max-width: 100%; object-fit: contain; }
   .shop-phone svg { width: 28px; height: 28px; }
   .shop-actions { gap: 2px; flex: none; }
+  .vat-switch { margin-right: 2px; }
+  .vat-switch a { padding: 4px 6px; font-size: 0.68rem; }
+  .vat-word { display: none; }
   .shop-action { padding: 6px; }
   .shop-action.cart { position: relative; }
   .shop-action.cart b { position: absolute; top: -2px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; font-size: 0.7rem; }
