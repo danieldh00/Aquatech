@@ -338,6 +338,27 @@ final class ShopOrdersTest extends TestCase
         $this->assertSame(2, $stock->reserved[1][0]['qty'] ?? null);
     }
 
+    public function test_no_stock_after_an_expired_payment_creates_no_payment_at_mollie(): void
+    {
+        $stock = $this->stockSpy();
+        $this->shopArticle('SPR-1', 1000);
+        $headers = $this->shopHeaders();
+        $placed = $this->postJson('/api/shop/orders', $this->order(), $headers)->assertCreated();
+        $id = $placed->json('order.id');
+        $token = $placed->json('guest_token');
+        $this->assertIsString($id);
+        $this->assertIsString($token);
+        $guest = $headers + ['X-Guest-Token' => $token];
+        $this->postJson('/api/shop/orders/'.$id.'/payment', [], $guest)->assertOk();
+        $this->mollieStatus = 'expired';
+        $this->postJson('/api/shop/orders/'.$id.'/payment/sync', [], $guest)->assertOk()->assertJsonPath('pay_status', 'verlopen');
+
+        $stock->failReserve = true;
+        $this->postJson('/api/shop/orders/'.$id.'/payment', [], $guest)->assertServerError();
+        $this->assertSame(1, $this->molliePayments);
+        $this->assertSame('verlopen', WebOrder::query()->whereKey($id)->value('pay_status'));
+    }
+
     /**
      * Binds an OrderStock that remembers what was reserved and how often stock was freed.
      */
