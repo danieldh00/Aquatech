@@ -178,6 +178,10 @@ final class ShopOrdersTest extends TestCase
         $this->assertSame(0, WebOrder::query()->count());
 
         app(Settings::class)->set('mollieApiKey', 'test_'.str_repeat('a', 30));
+        // A key without the web address of the shop is not enough: there would be no return page or webhook.
+        app(Settings::class)->forget('shopPublicUrl');
+        $this->postJson('/api/shop/orders', $this->order(), $headers)->assertConflict()->assertJsonPath('code', 'payment_unavailable');
+        app(Settings::class)->set('shopPublicUrl', 'https://shop.test/');
         $placed = $this->postJson('/api/shop/orders', $this->order(), $headers)->assertCreated();
         $id = $placed->json('order.id');
         $token = $placed->json('guest_token');

@@ -6,18 +6,18 @@ use App\Domains\Settings\Settings;
 
 /**
  * Online payment with the Mollie key from the settings of the organisation (Beheer > Instellingen > Webshop betalen,
- * stored encrypted). Without a key online payment is not offered. The key is read per call, so a changed key counts
- * at once.
+ * stored encrypted). Online payment is offered only with a key and the web address of the shop (return page and
+ * webhook come from it, ShopAddress). Read per call, so a changed setting counts at once.
  */
 final class SettingsPayments implements PaymentGateway
 {
     public const string KEY_SETTING = 'mollieApiKey';
 
-    public function __construct(private readonly Settings $settings) {}
+    public function __construct(private readonly Settings $settings, private readonly ShopAddress $address) {}
 
     public function available(): bool
     {
-        return $this->mollie() !== null;
+        return $this->mollie() !== null && $this->address->base() !== null;
     }
 
     public function create(WebOrder $order, string $redirectUrl, string $webhookUrl): ProviderPayment
