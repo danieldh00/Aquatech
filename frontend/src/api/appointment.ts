@@ -8,7 +8,7 @@ import { api, type ApiClient } from './http'
  * `X-Afspraak-Token`, never in the address.
  */
 
-const appointmentSchema = z.object({
+export const publicAppointmentSchema = z.object({
   number: z.string(),
   status: z.string(),
   title: z.string(),
@@ -26,13 +26,13 @@ const appointmentSchema = z.object({
   }),
   today: z.string(),
 })
-export type PublicAppointment = z.infer<typeof appointmentSchema>
+export type PublicAppointment = z.infer<typeof publicAppointmentSchema>
 
 const profileSchema = z.object({ company_name: z.string(), phone: z.string(), email: z.string(), website: z.string() })
 export type CompanyContact = z.infer<typeof profileSchema>
 
-const showSchema = z.object({ appointment: appointmentSchema, profile: profileSchema })
-const answerSchema = z.object({ appointment: appointmentSchema })
+const showSchema = z.object({ appointment: publicAppointmentSchema, profile: profileSchema })
+const answerSchema = z.object({ appointment: publicAppointmentSchema })
 
 const PATH = '/api/public/appointment'
 

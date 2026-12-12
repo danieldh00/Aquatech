@@ -2,9 +2,10 @@
 # Servertaak 0001 — stack aanmaken.
 # Doel:      mapstructuur, repo-checkout op een vaste commit, geheimen en .env voor één stack van de
 #            nieuwe opzet (Laravel + Vue achter nginx). Start niets en raakt de oude app niet aan.
-# Gebruik:   sudo APP_URL=https://<host> APP_DOMAIN=<host> DB_MODE=<eigen|bestaand> \
+# Gebruik:   sudo APP_URL=https://<host> APP_DOMAIN=<host> DB_MODE=<eigen|bestaand|proef> \
 #              [DB_HOST=<service> DB_NETWORK=<netwerk> OLD_APP_NETWORK=<netwerk>] [OLD_APP_UPSTREAM=<service>:<poort>] \
-#              ops/servertaken/0001-stack-aanmaken.sh <hub-test|hub-prod> <commit-sha>
+#              ops/servertaken/0001-stack-aanmaken.sh <hub-test|hub-prod|hub-proef> <commit-sha>
+#            (hub-proef: niet zelf draaien, servertaak 0003 roept deze taak aan)
 # Vereist:   docker + compose-plugin, git, openssl; draaien als root. Vraagt niets: alles komt uit de
 #            omgevingsvariabelen hierboven; ontbreekt er een verplichte, dan stopt de taak vóór de eerste wijziging.
 # Idempotent: bestaande geheimen en .env worden nooit overschreven. Opnieuw draaien met een nieuwe SHA
@@ -61,6 +62,8 @@ optional_secret graph_client_secret
 
 if [ ! -f "$STACK_DIR/.env" ]; then
   channel=master; [ "$STACK" = hub-prod ] && channel=stable
+  # Overstap vóór de eerste release: de overstap-servertaak geeft IMAGE_CHANNEL=master mee.
+  case "${IMAGE_CHANNEL:-}" in master | stable) channel="$IMAGE_CHANNEL" ;; '') ;; *) die "IMAGE_CHANNEL moet master of stable zijn" ;; esac
   ( umask 077
     sed -e "s#^STACK_NAME=.*#STACK_NAME=$STACK#" \
         -e "s#^IMAGE_CHANNEL=.*#IMAGE_CHANNEL=$channel#" \
@@ -81,7 +84,8 @@ else
 fi
 
 # Only an own PostgreSQL needs a superuser password; on an existing server that role is not ours.
-if [ "$(env_get DB_MODE "$STACK_DIR/.env")" = eigen ]; then
+# The test stack (proef) has its own PostgreSQL too.
+if [[ "$(env_get DB_MODE "$STACK_DIR/.env")" =~ ^(eigen|proef)$ ]]; then
   secret db_superuser_password 'openssl rand -hex 24'
 fi
 touch "$STACK_DIR/images.env"

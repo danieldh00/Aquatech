@@ -1,6 +1,7 @@
 # Nieuwe stack: bouwt het app-image (Laravel) en het web-image (SPA) met buildx, draait de rooktest van de hele
-# stack (ops/smoke-test.sh met ops/compose.yaml) en scant beide images met Trivy. In deze fase wordt er NIETS naar
-# het register gepusht en is er geen release: dat komt bij de overstap. Trivy volgt de regel van security.yml:
+# stack (ops/smoke-test.sh met ops/compose.yaml) en scant beide images met Trivy. Na een merge op master pusht de job
+# `publiceren` beide images naar GHCR (tags `master` en de commit-SHA) voor hub-test, hub-proef en hub-prod
+# (ops/servertaken/0002, kanaal `master`); op een PR wordt nooit gepusht. Een release (`stable`) komt later. Trivy volgt de regel van security.yml:
 # op een PR en op master alleen rapporteren, de wekelijkse run faalt op hoog/kritiek met een beschikbare oplossing.
 # De samenvattende job `nieuw-images` komt als verplichte controle in de ruleset. Acties staan vast op commit-SHA.
 name: "Nieuwe stack: images"
@@ -103,11 +104,56 @@ jobs:
           done
           exit "$status"
 
+  # Alleen na een merge op master: bouwt beide images opnieuw (uit de cache van `bouwen`) en pusht ze naar GHCR met
+  # de tags `master` (kanaal van hub-test en hub-proef, ops/servertaken/0002) en de commit-SHA. Draait geen PR-code,
+  # dus hier mag `packages: write`. Een release (`stable`) komt pas bij de overstap.
+  publiceren:
+    needs: bouwen
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: App-image pushen
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: ops/docker/app/Dockerfile
+          build-args: APP_VERSION=0.0.0-${{ github.sha }}
+          platforms: linux/amd64
+          tags: |
+            ghcr.io/danieldh00/aquatech-app:master
+            ghcr.io/danieldh00/aquatech-app:${{ github.sha }}
+          push: true
+          cache-from: type=gha,scope=nieuw-app
+      - name: Web-image pushen
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: ops/docker/web/Dockerfile
+          platforms: linux/amd64
+          tags: |
+            ghcr.io/danieldh00/aquatech-web:master
+            ghcr.io/danieldh00/aquatech-web:${{ github.sha }}
+          push: true
+          cache-from: type=gha,scope=nieuw-web
+
   # Vaste naam voor de ruleset: geslaagd of overgeslagen is goed, gefaald of geannuleerd is fout.
   nieuw-images:
     name: nieuw-images
     if: always()
-    needs: [wijzigingen, bouwen]
+    needs: [wijzigingen, bouwen, publiceren]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

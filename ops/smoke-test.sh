@@ -51,6 +51,14 @@ for host in $(grep -rhoE 'https://[a-zA-Z0-9.-]+\.[a-z]{2,}' "$ROOT/backend/app"
 done
 ok "allowlist: egress.conf and the aliases of uitgang match, and cover every host the backend calls"
 
+# Test stack (compose.proef.yaml): its allowlist is a subset of production's and never holds DPD live or Visma.
+proef_hosts="$(sed -n '/map \$ssl_preread_server_name/,/}/p' "$OPS/docker/web/egress.proef.conf" | awk '$2 ~ /:443;$/ {print $1}' | sort -u)"
+[ -n "$proef_hosts" ] || fail "no hosts found in egress.proef.conf"
+extra="$(comm -23 <(echo "$proef_hosts") <(echo "$map_hosts"))"
+[ -z "$extra" ] || fail "egress.proef.conf allows hosts production does not: $extra"
+if grep -Eq '^(wsshipper\.dpd\.nl|.*vismaonline\.com)$' <<<"$proef_hosts"; then fail "egress.proef.conf must not allow DPD live or Visma"; fi
+ok "allowlist proefomgeving: subset of production, no DPD live and no Visma"
+
 compose up -d --wait --wait-timeout 180
 ok "stack is up and healthy (migrate done, app, queue, scheduler, web)"
 

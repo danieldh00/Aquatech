@@ -75,9 +75,13 @@ function clearOfflineCopies(): void {
   }
 }
 
-/** The API reported the session as gone (expired elsewhere): forget the user without a request. */
+/**
+ * The API reported the session as gone (expired elsewhere): forget the user without a request. The offline copies go
+ * too, as on sign-out: on a shared device the next person must not see them (review PR 707).
+ */
 export function forgetUser(): void {
   user.value = null
+  clearOfflineCopies()
 }
 
 /** The API says 2FA is missing although the local session thinks otherwise: align it, so /beveiliging offers the setup. */

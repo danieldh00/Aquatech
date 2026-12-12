@@ -1022,6 +1022,16 @@
             <div id="up-notes"><p class="muted small">Geen nieuwe versie.</p></div>
           </section>
         </div>
+        <section class="card" id="pf-card" aria-labelledby="pf-title" hidden>
+          <h3 id="pf-title">Proefomgeving nieuwe app</h3>
+          <p class="muted small">De nieuwe app draait naast deze als proef, op een kopie van de gegevens van het moment van verversen. Wat je daar doet raakt deze app niet. Verversen zet een nieuwe kopie neer en installeert de nieuwste versie; alles wat in de proef was ingevoerd is daarna weg. Duurt een paar minuten.</p>
+          <dl class="up-facts">
+            <dt>Stand</dt><dd id="pf-state">–</dd>
+            <dt>Laatst ververst</dt><dd id="pf-at">–</dd>
+          </dl>
+          <div class="form-actions"><button class="btn" type="button" id="pf-refresh">Proefomgeving verversen</button></div>
+          <div id="pf-err" class="err" role="alert"></div>
+        </section>
       </section>
       <section id="tab-hersteltest" class="tabpane" hidden>
         <p class="muted small">Een back-up is pas veilig als terugzetten werkt. Elke week zet de server de nieuwste back-up terug in een wegwerpcontainer (met een geheugenlimiet en zonder netwerk), controleert tabellen, schemaversie, rijtellingen en een paar sanity-queries, en ruimt alles weer op. Gaat het mis, dan meldt de bewaking dat.</p>

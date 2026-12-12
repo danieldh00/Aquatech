@@ -165,6 +165,8 @@ const { registerSystemUpdateRoutes, maintenanceGuard } = require('./platform/sys
 const { createRestoreTest } = require('./platform/restore-test');
 const { createWalArchive } = require('./platform/wal-archive');
 const { registerRestoreTestRoutes } = require('./platform/restore-test-routes');
+const { createProefomgeving } = require('./platform/proefomgeving');
+const { registerProefomgevingRoutes } = require('./platform/proefomgeving-routes');
 const { createDriveRestoreTest } = require('./platform/drive-restore-test');
 const { registerDriveRestoreTestRoutes } = require('./platform/drive-restore-test-routes');
 const { createArchive } = require('./platform/archive');
@@ -1928,6 +1930,9 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   const restoreTest = createRestoreTest({ statusDir: env.UPDATE_STATUS_DIR || '', requestDir: env.UPDATE_REQUEST_DIR || '' });
   registerRestoreTestRoutes(app, { restoreTest, audit, mainTenantId: tenant.id, canUpdate });
   app.locals.restoreTest = restoreTest;
+  // Proefomgeving van de nieuwe stack verversen (platform/proefomgeving.js; servertaak 025 en ops/servertaken/0003 doen het werk).
+  const proefomgeving = createProefomgeving({ statusDir: env.UPDATE_STATUS_DIR || '', requestDir: env.UPDATE_REQUEST_DIR || '' });
+  registerProefomgevingRoutes(app, { proefomgeving, audit, mainTenantId: tenant.id, canUpdate });
   const walArchive = createWalArchive({ statusDir: env.UPDATE_STATUS_DIR || '' });
   app.locals.systemUpdate = systemUpdate;
   app.locals.recordSystemUpdate = registerSystemUpdateRoutes(app, { systemUpdate, store, audit, mainTenantId: tenant.id, canUpdate }).recordFinished;

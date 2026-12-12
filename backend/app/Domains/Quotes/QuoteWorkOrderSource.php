@@ -49,4 +49,26 @@ final class QuoteWorkOrderSource implements QuoteSource
     {
         return $this->invoicer->finalInvoiceDraft($quoteId);
     }
+
+    public function forCosting(string $quoteId): ?array
+    {
+        if (preg_match('/^[0-9a-fA-F-]{36}$/', $quoteId) !== 1 || ! Quote::query()->whereKey($quoteId)->whereNull('deleted_at')->exists()) {
+            return null;
+        }
+        $quote = $this->book->fresh($quoteId);
+        $lines = [];
+        foreach ($quote->lines as $line) {
+            if ($line->counts()) {
+                $lines[] = [
+                    'section' => $line->section, 'code' => $line->code, 'description' => $line->description, 'unit' => $line->unit,
+                    'quantity_hundredths' => $line->quantity_hundredths, 'unit_price_cents' => $line->unit_price_cents, 'amount_cents' => $line->amount_cents,
+                ];
+            }
+        }
+
+        return [
+            'id' => $quote->id, 'number' => $quote->number, 'discount_type' => $quote->discount_type, 'discount_bp' => $quote->discount_bp,
+            'discount_cents' => $quote->discount_cents, 'discount_note' => $quote->discount_note ?? '', 'lines' => $lines,
+        ];
+    }
 }

@@ -1,0 +1,96 @@
+# Proefomgeving (DB_MODE=proef, stack hub-proef): the new stack on a COPY of production, next to the live old app.
+# Use together with compose.yaml and compose.db.yaml (ops/servertaken/lib.sh picks them from DB_MODE).
+# Servertaak 0003 fills the own database with a fresh copy of the old app's schema `aquatech` (production is only
+# read, with pg_dump) and deletes the copied keys of external services first. The takeover chain of the migrate
+# service (entrypoint.sh) then runs on that copy exactly as it will at the real switch-over.
+#
+# Nothing goes out to real people or services:
+#   - mail: only to MAIL_ALWAYS_TO (config/mail.php `to`), set by 0003; without an address the log mailer
+#   - uitgang: the shorter allowlist of docker/web/egress.proef.conf (no DPD live, no Visma)
+#   - oudeapp (the old Node app for the webshop and the screens that are not converted yet): only internal
+#     networks, so it cannot reach the internet at all (no mail, Mollie, Visma, Drive or WooCommerce)
+# Only `web` joins the tunnel's network (OLD_APP_NETWORK), as hub-proef-web. Never the names aquatech or postgres.
+services:
+  db:
+    # Small: one tester. Production's PostgreSQL keeps its own settings.
+    command: ['postgres', '-c', 'shared_buffers=96MB', '-c', 'max_connections=40', '-c', 'work_mem=4MB']
+    mem_limit: 512m
+
+  migrate:
+    environment:
+      LEGACY_DB_SCHEMA: aquatech
+      LEGACY_MASTER_KEY_FILE: /run/secrets/legacy_master_key
+    secrets: [legacy_master_key]
+
+  app:
+    mem_limit: 384m
+  queue:
+    mem_limit: 192m
+  scheduler:
+    mem_limit: 192m
+
+  uitgang:
+    volumes:
+      - ./docker/web/egress.proef.conf:/etc/nginx/egress.conf:ro
+
+  web:
+    environment:
+      # The old app of THIS stack, never production's (`aquatech` would resolve to it on the tunnel network).
+      OLD_APP_UPSTREAM: oudeapp:3300
+    networks:
+      tunnel:
+        aliases: [hub-proef-web]
+
+  oudeapp:
+    restart: unless-stopped
+    security_opt: ['no-new-privileges:true']
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: '3' }
+    image: ${OLD_APP_IMAGE:-ghcr.io/danieldh00/aquatech:latest}
+    environment:
+      PORT: '3300'
+      DATA_DIR: /data
+      TZ: Europe/Amsterdam
+      AQUATECH_MASTER_KEY_FILE: /run/secrets/legacy_master_key
+      DATABASE_URL_FILE: /run/secrets/old_database_url
+      # The webshop talks to the new API of this stack (ADR 0061).
+      SHOP_API_URL: http://web:8080/api/
+      SHOP_API_KEY_FILE: /run/secrets/shop_api_key
+      # Google is unreachable from here anyway; without this every shop form would wait for it.
+      CAPTCHA_DISABLED: '1'
+    secrets: [legacy_master_key, old_database_url, shop_api_key]
+    volumes:
+      - oud-data:/data
+    read_only: true
+    tmpfs: [/tmp]
+    # The old app starts as root to drop to uid 1000 (same as production's compose).
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER, DAC_OVERRIDE, SETUID, SETGID]
+    # Internal networks only: no way to the internet.
+    networks: [oud, data]
+    mem_limit: 384m
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3300/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  oud-data:
+
+secrets:
+  # Copies made by servertaak 0003 in this stack's secrets/ (0444 in a 0700 directory).
+  legacy_master_key: { file: '${SECRETS_DIR}/legacy_master_key' }
+  old_database_url: { file: '${SECRETS_DIR}/old_database_url' }
+  shop_api_key: { file: '${SECRETS_DIR}/shop_api_key' }
+
+networks:
+  # The tunnel's Docker network (the old app's default network); only `web` joins it.
+  tunnel:
+    external: true
+    name: ${OLD_APP_NETWORK:?OLD_APP_NETWORK ontbreekt (netwerk van de tunnel)}

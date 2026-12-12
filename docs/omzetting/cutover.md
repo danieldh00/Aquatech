@@ -16,11 +16,15 @@ De migrate-container (`ops/docker/app/entrypoint.sh`, case `migrate`) draait na 
 - `werkorders:import-oud --auto` (ADR 0080): werkorders (zelfde id en nummer), geboekte uren en materiaalverbruik; wacht tot klanten en voorraad er zijn (`workOrdersImport`). Materiaal dat de oude app al afboekte telt als afgeboekt, zodat niets dubbel van de voorraad gaat.
   Sinds ADR 0081 neemt dezelfde stap ook de afspraaklinks (token opnieuw versleuteld, oude links blijven werken) en de foto's van werkorders over. Daarvoor is de hoofdsleutel van de oude app nodig (`LEGACY_MASTER_KEY_FILE`, dezelfde als bij mail); zonder sleutel wacht de stap (`photos_waiting`) en probeert hij het bij de volgende start opnieuw.
 - SPA-paden bij de overstap (ADR 0081): `/app/werkorders`, `/app/planning`, `/app/afspraak` en `/app/openbaar/afspraak.html` (stuurt door naar `/app/afspraak` met het token in het fragment) in `ops/docker/web/spa-routes.conf` zetten, zodat links in eerder verstuurde mails blijven werken.
+- SPA-pad klantportaal (ADR 0083): `/app/portaal` in `spa-routes.conf` zetten.
 - Elke volgende `*:import-oud` (bestellingen, ...) komt hier ook bij met `--auto`, in de volgorde van de afhankelijkheden. Een import zonder `--auto` blijft alleen de terugval met de hand.
 - Voortgang per stap: `GET /api/admin/overname` (recht `beheer`; alleen aantallen). Scherm: Beheer > Systeem > *Overname oude app* (`/beheer/systeem/overname`, alleen lezen).
 
 **Voorwaarden in de opstelling (onderdeel van de VPS-verhuizing, servertaak):**
 - `LEGACY_DB_SCHEMA` wijst naar het oude schema en de rol `app_migrate` mag daarin `SELECT`.
+  Let op RLS: het oude schema heeft policies alleen voor `aquatech_app`/`aquatech_runtime`, dus `app_migrate` ziet met alleen `SELECT` nul rijen. De proefomgeving (ADR 0095) geeft `app_migrate` daarom `BYPASSRLS`; de overstap-servertaak doet hetzelfde of voegt een leespolicy toe.
+- `MAIL_ALWAYS_TO` (vangadres van de proefomgeving) staat nooit in `hub-prod`.
+- Generale repetitie: de proefomgeving (ADR 0095) draait precies deze keten op een verse kopie; *Proefomgeving verversen* in de oude app doet het opnieuw.
 - Het sleutelbestand van de oude app (`AQUATECH_MASTER_KEY_FILE`) is **alleen-lezen gemount in de migrate-container** en `LEGACY_MASTER_KEY_FILE` wijst ernaar. Zonder sleutel komen tenant, client en afzender wel mee, maar het clientgeheim niet (Beheer toont dan "niet gelezen"), en de volgende start probeert het opnieuw.
 
 Volgorde: mail, instellingen, klanten, artikelen en leveranciers, voorraad, inkoop, bestellingen, facturen, Visma, AI-koppelingen, planner, werkorders (`Status\Takeover::STEPS` en `entrypoint.sh` houden dezelfde lijst). Voorraad en inkoop slaan stil over zolang de artikelen ontbreken en proberen het bij de volgende start opnieuw; daarna nooit meer. Terugval met de hand: `php artisan voorraad:import-oud --dry-run` en `php artisan inkoop:import-oud --dry-run`, daarna zonder `--dry-run`.
@@ -28,6 +32,14 @@ Volgorde: mail, instellingen, klanten, artikelen en leveranciers, voorraad, inko
 ## Inloggen zoals voorheen (ADR 0085)
 - Bij de overstap één regel in `ops/docker/web/spa-routes.conf`: `~^/app/login(/|$) 1;`. Dan stuurt het oude inlogadres (bladwijzers) naar `/app/inloggen`. Niet eerder: tot de overstap is `/app/login` nog de inlog van de oude app.
 - Controle na de overstap: als beheerder inloggen met de oude gebruikersnaam, het oude wachtwoord en de code uit de bestaande authenticator-app. Er volgt geen wachtwoordwijziging.
+
+## Overstap op apps01 (ADR 0095, besluit Daniël 2026-12-12)
+Productie is nog niet in gebruik. Na een korte test op de proefomgeving gaat productie op apps01 meteen om; de VPS-verhuizing volgt later los.
+- **Eén servertaak**: `ops/servertaken/0004-overstap.sh hub-prod`, aangeroepen door servertaak 026 van de oude app (komt in de lijst op het moment dat Daniël "overstappen" zegt, zodat het vaste commando hem niet eerder uitvoert). 026 draait eerst `0001 hub-prod <sha>` met `DB_MODE=bestaand`, `DB_HOST=postgres`, de netwerken van `aquatech-postgres` en `aquatech-cloudflared` (zelf gedetecteerd) en `IMAGE_CHANNEL=master` (er is nog geen release `stable`).
+- **0004 doet**: versleutelde back-up (`pg-backup.sh`, voortaan ook schema `hub` als eigen bestand) → proefomgeving stoppen (geheugen) → rollen `app_migrate`/`app` en schema `hub` op de bestaande server (`10-roles.sh`) → `app_migrate` leesrecht op schema `aquatech` + `BYPASSRLS` (anders leest de overname nul rijen) → `0002 hub-prod --force` (migraties + overname) → shopsleutel → oude webshop op de nieuwe API (`deploy/apps01/compose.shop-api.yml` in `COMPOSE_FILE`).
+- **Daarna, zonder servercommando**: public hostname van productie in Cloudflare naar `http://hub-web:8080`.
+- **De oude app blijft draaien** als achterkant voor nog niet omgezette paden, voor de webshop en als terugval. Zijn achtergrondtaken lopen door op de oude database; zet koppelingen die dubbel kunnen werken (Visma automatisch, seizoensherinneringen) in de oude app uit vóór de overstap.
+- **Terugval**: `0004-overstap.sh hub-prod --terugval` (oude webshop terug op de eigen database, nieuwe stack gestopt) en de hostname terug naar `http://aquatech:3300`. Wat in de nieuwe app is ingevoerd, staat niet in de oude database.
 
 ## Mail en inloggen (ADR 0013, 0019, 0047)
 1. Controleer in Beheer > Instellingen > *E-mail* dat de overname "compleet" meldt en het geheim is overgenomen.

@@ -105,6 +105,8 @@ Servertaken testen (geen Docker nodig, nagebootste `docker` en `git`):
 ```sh
 bash ops/servertaken/tests/0001.test.sh
 bash ops/servertaken/tests/0002.test.sh
+bash ops/servertaken/tests/0003.test.sh
+bash ops/servertaken/tests/0004.test.sh
 ```
 
 ## Servertaken
@@ -115,9 +117,12 @@ dat de beheerder draait vanaf een vaste commit-SHA.
 | Taak | Doel |
 |---|---|
 | `0001-stack-aanmaken.sh <stack> <sha>` | mappen, repo op de commit, geheimen en `.env`. Vraagt niets; weigert zonder de vereiste omgevingsvariabelen. Opnieuw draaien met een nieuwe SHA zet alleen de repo (compose, servertaken) op die commit. |
-| `0002-stack-bijwerken.sh <stack> [--force]` | nieuwste images van het kanaal ophalen, migreren, herstarten, gezondheid controleren; bij falen terug naar de vorige images. |
+| `0002-stack-bijwerken.sh <stack> [--force]` | nieuwste images van het kanaal ophalen, migreren, herstarten, gezondheid controleren; bij falen terug naar de vorige images. Een gestopte `hub-proef` blijft uit. |
+| `0003-proef-verversen.sh hub-proef [--installeren\|--aanvraag]` | alleen de proefomgeving (ADR 0095): verse kopie van de productiedatabase (alleen lezen), koppelingsgeheimen en sessies eruit, geheugen controleren, stack opnieuw starten zodat de overname opnieuw draait, inlogkoppelingen afdrukken. `--installeren` zet de systemd-units (knop in de oude app + bijwerk-timer) en ververst één keer. |
 
-`<stack>` is `hub-test` (volgt `master`) of `hub-prod` (volgt releases, tag `stable`).
+| `0004-overstap.sh hub-prod [--terugval]` | overstap op dezelfde server (ADR 0095, `docs/omzetting/cutover.md`): back-up, proef stoppen, rollen + schema `hub` op de bestaande server, leesrecht op het oude schema voor de overname, images + overname, oude webshop op de nieuwe API. `--terugval` draait de oude-app-kant terug. |
+
+`<stack>` is `hub-test` (volgt `master`), `hub-prod` (volgt releases, tag `stable`) of `hub-proef` (volgt `master`, eigen database met een kopie van productie, `DB_MODE=proef`, `compose.proef.yaml`).
 
 Mappen op de server:
 
@@ -148,6 +153,13 @@ Naast de oude app (bij de overstap; eerst de rollen en het schema op de bestaand
 - [ ] `sudo APP_URL=https://<host> APP_DOMAIN=<host> DB_MODE=bestaand DB_HOST=<postgres-service> DB_NETWORK=<netwerk> OLD_APP_NETWORK=<netwerk> /tmp/hub/ops/servertaken/0001-stack-aanmaken.sh hub-prod <sha>`
 - [ ] `sudo /opt/aquatech-hub/hub-prod/repo/ops/servertaken/0002-stack-bijwerken.sh hub-prod`
 - [ ] Tunnel omzetten naar `http://hub-web:8080` (zie *Straks*).
+
+Proefomgeving naast de oude app (ADR 0095; draait via oude servertaak `025`, dus het vaste servertaken-commando):
+
+- [ ] Workflow-PR met GHCR-push van `aquatech-app` en `aquatech-web` gemerged; packages leesbaar voor de server.
+- [ ] Cloudflare: public hostname `aquatech-proef.<domein>` naar `http://hub-proef-web:8080`, met een Access-regel.
+- [ ] Vaste servertaken-commando draaien; taak `025` maakt `hub-proef` en ververst één keer.
+- [ ] Inloggen met de afgedrukte wachtwoordlink. Verversen daarna met de knop in Beheer > Systeem > Updates.
 
 Een wijziging in `ops/` doorvoeren: `0001` opnieuw met de nieuwe SHA, daarna `0002 <stack> --force`.
 

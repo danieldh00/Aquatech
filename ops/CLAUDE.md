@@ -13,6 +13,10 @@ niet bij dit werk.
   beheerder draait vanaf een vaste commit-SHA, plus een regel in de afvinklijst van `README.md` en een test
   in `servertaken/tests/` (nagebootste `docker`).
 - Fase 0: niets wordt in productie geïnstalleerd. Back-ups, timers en de tunnel staan onder *Nog niet*.
+- **Uitzonderingen bij de overstap** (besluit Daniël 2026-12-12, ADR 0095): `0003-proef-verversen.sh` leest productie
+  (alleen `pg_dump`) en `0004-overstap.sh` doet de overstap op dezelfde server: alleen die taak geeft `app_migrate`
+  leesrecht op schema `aquatech` (+ `BYPASSRLS`, voor de overname), installeert `pg-backup.sh` en
+  `compose.shop-api.yml` in de map van de oude app en herstart de container `aquatech`. Verder niets aan de oude app.
 - De oude app nooit aanraken: geen wijziging in `deploy/`, geen container, netwerk of volume van project
   `aquatech` starten, stoppen of opruimen (ook geen `docker image prune`). Stacknamen zijn `hub-test` en
   `hub-prod`; een service of alias heet nooit `aquatech` of `postgres`.
