@@ -47,6 +47,7 @@ const sections: { title: string; fields: Field[] }[] = [
     fields: [
       { key: 'auditRetentionDays', label: 'Auditlog (dagen)' },
       { key: 'logRetentionDays', label: 'Applicatielogboek (dagen)' },
+      { key: 'logErrorRetentionDays', label: 'Foutregels (dagen)', hint: 'Mislukte achtergrondtaken en opgeloste meldingen van de bewaking.' },
       { key: 'ipRetentionDays', label: 'IP-adressen (dagen)' },
     ],
   },

@@ -27,6 +27,8 @@ final class SettingsRegistry
             // Retention (AVG): audit rows, application log and IP addresses are removed after so many days.
             'auditRetentionDays' => SettingDefinition::int(365, 30, 3650),
             'logRetentionDays' => SettingDefinition::int(14, 1, 90),
+            // Error lines (failed background jobs, resolved incidents of the monitoring) are kept longer (ADR 0117).
+            'logErrorRetentionDays' => SettingDefinition::int(30, 1, 180),
             'ipRetentionDays' => SettingDefinition::int(90, 1, 3650),
 
             // AI: the organisation's own key (ADR 0005), limits and models.
@@ -111,6 +113,16 @@ final class SettingsRegistry
             'visma' => SettingDefinition::internal(),
             'vismaApp' => SettingDefinition::internal(),
             'vismaSecrets' => SettingDefinition::internal(),
+
+            // Back-ups (ADR 0114, 0115): the copy on Google Drive (choices, encrypted client secret and refresh token,
+            // folder and log) and the scheduled check of that copy. Only via /api/admin/backups, never in an answer.
+            // Bewaking (ADR 0116): settings and state, only through /api/admin/monitoring.
+            'monitoring' => SettingDefinition::internal(),
+            'monitoringState' => SettingDefinition::internal(),
+            'backupDrive' => SettingDefinition::internal(),
+            'backupDriveSecrets' => SettingDefinition::internal(),
+            'backupDriveState' => SettingDefinition::internal(),
+            'backupDriveCheck' => SettingDefinition::internal(),
         ];
     }
 

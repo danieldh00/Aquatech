@@ -1,6 +1,10 @@
 <?php
 
+use App\Domains\Backups\DriveBackup;
+use App\Domains\Backups\DriveCheck;
 use App\Domains\Invoices\Reminders\PaymentReminders;
+use App\Domains\Monitoring\ErrorRetention;
+use App\Domains\Monitoring\Monitor;
 use App\Domains\Orderpick\ShippingLabels;
 use App\Domains\Planner\Drawing\DrawingSubmissions;
 use App\Domains\ServiceRequests\Season\SeasonReminders;
@@ -54,3 +58,19 @@ Schedule::call(fn () => app(PaymentReminders::class)->run())
 // Seizoensherinneringen (ADR 0102): every hour, the round decides itself which reminder is due and for whom.
 Schedule::call(fn () => app(SeasonReminders::class)->run())
     ->hourly()->name('portaal-seizoensherinneringen')->withoutOverlapping(60);
+// Back-ups (ADR 0115): copy new server dumps to Google Drive (only when connected and switched on) and, on the chosen
+// day and time, check the newest copy on Drive against the dump on the server.
+Schedule::call(fn () => app(DriveBackup::class)->sync())
+    ->hourly()->name('backups-drive-kopie')->withoutOverlapping(60);
+
+Schedule::call(fn () => app(DriveCheck::class)->tick())
+    ->everyFifteenMinutes()->name('backups-drive-controle')->withoutOverlapping(60);
+
+// Bewaking (ADR 0116): every 5 minutes the checks that are due, then the heartbeat. The first two minutes after the
+// start of the scheduler container only the heartbeat goes out.
+Schedule::call(fn () => app(Monitor::class)->runRound())
+    ->everyFiveMinutes()->name('bewaking')->withoutOverlapping(10);
+
+// Retention of error lines (ADR 0117): failed background jobs and resolved incidents after logErrorRetentionDays.
+Schedule::call(fn () => app(ErrorRetention::class)->prune())
+    ->dailyAt('03:55')->timezone('Europe/Amsterdam')->name('foutregels-opruimen')->withoutOverlapping(30);

@@ -16,6 +16,12 @@ return [
     'default' => env('FILESYSTEM_DISK', 'local'),
 
     /*
+     * Directory with the encrypted server dumps (pg-backup.sh on the host), mounted read-only (ADR 0114).
+     * Empty = no back-ups to show (local, CI, test stack).
+     */
+    'server_backups' => (string) env('BACKUP_DIR', ''),
+
+    /*
     |--------------------------------------------------------------------------
     | Filesystem Disks
     |--------------------------------------------------------------------------

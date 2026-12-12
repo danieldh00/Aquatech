@@ -229,91 +229,91 @@
       "pad": "/api/admin/backups",
       "bestand": "hub/backend/src/server.js",
       "domein": "kern",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/admin/backups",
       "bestand": "hub/backend/src/server.js",
       "domein": "kern",
-      "status": "open"
+      "status": "vervalt"
     },
     {
       "methode": "USE",
       "pad": "/api/admin/backups",
       "bestand": "hub/backend/src/server.js",
       "domein": "kern",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "DELETE",
       "pad": "/api/admin/backups/:name",
       "bestand": "hub/backend/src/server.js",
       "domein": "kern",
-      "status": "open"
+      "status": "vervalt"
     },
     {
       "methode": "GET",
       "pad": "/api/admin/backups/:name",
       "bestand": "hub/backend/src/server.js",
       "domein": "kern",
-      "status": "open"
+      "status": "vervalt"
     },
     {
       "methode": "GET",
       "pad": "/api/admin/backups/drive",
       "bestand": "hub/backend/src/platform/drive-backup-routes.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/admin/backups/drive",
       "bestand": "hub/backend/src/platform/drive-backup-routes.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "USE",
       "pad": "/api/admin/backups/drive",
       "bestand": "hub/backend/src/platform/drive-backup-routes.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/admin/backups/drive/callback",
       "bestand": "hub/backend/src/platform/drive-backup-routes.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/admin/backups/drive/connect",
       "bestand": "hub/backend/src/platform/drive-backup-routes.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/admin/backups/drive/disconnect",
       "bestand": "hub/backend/src/platform/drive-backup-routes.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/admin/backups/drive/sync",
       "bestand": "hub/backend/src/platform/drive-backup-routes.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/admin/backups/drive/test",
       "bestand": "hub/backend/src/platform/drive-backup-routes.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -614,28 +614,28 @@
       "pad": "/api/admin/restore-test-drive",
       "bestand": "hub/backend/src/platform/drive-restore-test-routes.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/admin/restore-test-drive",
       "bestand": "hub/backend/src/platform/drive-restore-test-routes.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "USE",
       "pad": "/api/admin/restore-test-drive",
       "bestand": "hub/backend/src/platform/drive-restore-test-routes.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/admin/restore-test-drive/run",
       "bestand": "hub/backend/src/platform/drive-restore-test-routes.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -4388,7 +4388,7 @@
     {
       "naam": "monitor_incidents",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "news",

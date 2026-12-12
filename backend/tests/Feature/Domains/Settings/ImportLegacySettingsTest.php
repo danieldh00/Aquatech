@@ -4,9 +4,11 @@ namespace Tests\Feature\Domains\Settings;
 
 use App\Domains\Articles\Category;
 use App\Domains\Auth\LegacyPassword;
+use App\Domains\Backups\DriveSettings;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Mail\LegacyMailImport;
 use App\Domains\Mail\MailLayout;
+use App\Domains\Monitoring\MonitoringSettings;
 use App\Domains\Orderpick\Dpd\DpdSettings;
 use App\Domains\Quotes\QuoteTemplates;
 use App\Domains\Settings\DocumentLayout;
@@ -395,5 +397,61 @@ final class ImportLegacySettingsTest extends TestCase
     private function old(string $key, mixed $value): void
     {
         DB::table('oude_app_test.settings')->insert(['tenant_id' => self::OLD_TENANT, 'key' => $key, 'value' => json_encode($value)]);
+    }
+
+    public function test_the_drive_backup_comes_along_and_asks_to_connect_again_for_the_new_address(): void
+    {
+        $this->oldDriveBackup();
+        config(['database.legacy_master_key_file' => '']);
+        $this->import(['--auto' => true])->assertSuccessful();
+        $this->assertFalse((new Settings)->isStored(DriveSettings::CONFIG), 'without the key the Drive set waits, so the token is not lost');
+
+        config(['database.legacy_master_key_file' => $this->keyFile]);
+        $this->import(['--auto' => true])->assertSuccessful();
+
+        $drive = new DriveSettings(new Settings);
+        $this->assertSame(['enabled' => true, 'client_id' => '123-abc.apps.googleusercontent.com', 'redirect_uri' => '', 'folder_name' => 'Back-ups AquaTech', 'keep_days' => 30], $drive->config());
+        $this->assertSame('GOCSPX-oud-geheim', $drive->clientSecret());
+        $this->assertSame('oud-refresh-token', $drive->refreshToken());
+        $state = $drive->state();
+        $this->assertSame(['map-oud', 'kantoor@example.nl', true], [$state['folder_id'], $state['account'], $state['redirect_changed']]);
+        $check = $drive->check();
+        $this->assertSame([true, 3, '05:00', []], [$check['enabled'], $check['day'], $check['time'], $check['runs']]);
+    }
+
+    public function test_the_monitoring_and_the_retention_of_error_lines_come_along(): void
+    {
+        $this->old('logErrorRetentionDays', 60);
+        $this->old('monitoring', [
+            'enabled' => true, 'recipients' => ['beheer@example.nl', 'geen-adres'], 'notifyRecovery' => false, 'reminderHours' => 12,
+            'webhookUrl' => 'https://intern.example.nl/hook?token=abc', 'heartbeatUrl' => 'https://hc-ping.com/1234-abcd',
+            'muted' => ['mollie'], 'thresholds' => ['backupMaxHours' => 30, 'diskMinFreePct' => 15, 'dbSlowMs' => 1],
+        ]);
+        $this->import(['--auto' => true])->assertSuccessful();
+
+        $settings = new Settings;
+        $this->assertSame(60, $settings->int('logErrorRetentionDays'));
+        $config = (new MonitoringSettings($settings))->config();
+        $this->assertSame(['beheer@example.nl'], $config['recipients']);
+        $this->assertSame('', $config['webhook_url'], 'a host outside the way-out list stays empty');
+        $this->assertSame('https://hc-ping.com/1234-abcd', $config['heartbeat_url']);
+        $this->assertSame([false, 12, ['mollie']], [$config['notify_recovery'], $config['reminder_hours'], $config['muted']]);
+        $this->assertSame([30, 15, 50], [$config['thresholds']['backup_max_hours'], $config['thresholds']['disk_min_free_pct'], $config['thresholds']['db_slow_ms']]);
+
+        // A change here survives another run.
+        (new MonitoringSettings($settings))->save(['recipients' => ['nieuw@example.nl']]);
+        $this->import(['--auto' => true])->assertSuccessful();
+        $this->assertSame(['nieuw@example.nl'], (new MonitoringSettings(new Settings))->config()['recipients']);
+    }
+
+    private function oldDriveBackup(): void
+    {
+        $master = (string) hex2bin(self::MASTER_HEX);
+        $this->old('backupKeepDays', 30);
+        $this->old('backupDrive', ['enabled' => true, 'clientId' => '123-abc.apps.googleusercontent.com', 'redirectUri' => 'https://hub.example.nl/app/api/admin/backups/drive/callback', 'folderName' => 'Back-ups AquaTech', 'keepCount' => 7]);
+        $this->old('backupDriveClientSecret', ['enc' => LegacyMailImport::seal('GOCSPX-oud-geheim', $master, self::OLD_TENANT.':backupDriveClientSecret')]);
+        $this->old('backupDriveRefreshToken', ['enc' => LegacyMailImport::seal('oud-refresh-token', $master, self::OLD_TENANT.':backupDriveRefreshToken')]);
+        $this->old('backupDriveState', ['folderId' => 'map-oud', 'folderName' => 'Back-ups AquaTech', 'account' => 'kantoor@example.nl', 'events' => [['ok' => true]]]);
+        $this->old('driveRestoreTest', ['enabled' => true, 'day' => 3, 'time' => '05:00', 'runs' => [['state' => 'geslaagd']]]);
     }
 }

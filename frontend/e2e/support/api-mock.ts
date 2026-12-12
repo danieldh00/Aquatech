@@ -63,6 +63,8 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   await mockQuotes(page)
   await mockVisma(page)
   await mockReturns(page)
+  await mockBackups(page)
+  await mockMonitoring(page)
   await mockPlanner(page)
   await mockWorkOrders(page)
   return state
@@ -263,6 +265,7 @@ async function mockSettings(page: Page): Promise<void> {
     debugMode: setting('bool', false),
     auditRetentionDays: setting('int', 365, { min: 30, max: 3650 }),
     logRetentionDays: setting('int', 14, { min: 1, max: 90 }),
+    logErrorRetentionDays: setting('int', 30, { min: 1, max: 180 }),
     ipRetentionDays: setting('int', 90, { min: 1, max: 3650 }),
     anthropicApiKey: setting('secret', null, { default: null, set: true, hint: '…abcd' }),
     aiEnabled: setting('bool', true),
@@ -528,6 +531,71 @@ async function mockOrderpick(page: Page): Promise<void> {
   await page.route((url) => url.pathname.endsWith(`/api/orderpick/orders/${pickOrderId}`), (route) => route.fulfill({ json: { order: pickOrder } }))
   await page.route((url) => url.pathname.endsWith('/api/admin/dpd'), (route) =>
     route.fulfill({ json: { dpd: { enabled: true, test: true, delis_id: 'DELIS01', depot: '0522', sender: { name: 'AquaTech Service', street: 'Industrieweg 1', postcode: '8071AA', city: 'Nunspeet', phone: '0341 000000', email: 'info@example.com' }, password_set: true, missing: [], ready: true } } }),
+  )
+}
+
+/** Beheer > Systeem > Back-ups and Beheer > Koppelingen > Google Drive (ADR 0114, 0115). */
+async function mockBackups(page: Page): Promise<void> {
+  const dump = { name: 'aquatech-20261212-030000.dump.enc', schema: 'aquatech', made_at: '2026-12-12T02:00:00Z', size: 2_500_000, hmac: true }
+  const run = {
+    state: 'geslaagd', trigger: 'schema', started_at: '2026-12-06T03:30:00Z', finished_at: '2026-12-06T03:31:00Z',
+    files: [{ name: dump.name, size: dump.size, drive_size: dump.size, local: true, match: true, message: 'Gelijk.' }],
+    message: 'De kopie op Drive is gelijk aan de server.',
+  }
+  const check = { enabled: true, day: 0, time: '04:30', next_at: '2026-12-13T03:30:00Z', runs: [run] }
+  await page.route((url) => url.pathname.endsWith('/api/admin/backups'), (route) =>
+    route.fulfill({
+      json: {
+        server: { configured: true, readable: true, latest_name: dump.name, latest_at: dump.made_at, age_hours: 3, stale: false, stale_hours: 36, last_success_at: dump.made_at, items: [dump] },
+        drive: { connected: true, enabled: true, needs_reconnect: false, last_ok_at: '2026-12-12T03:00:00Z', last_fail_at: '', failing: false },
+        check,
+      },
+    }),
+  )
+  await page.route((url) => url.pathname.endsWith('/api/admin/backups/drive'), (route) =>
+    route.fulfill({
+      json: {
+        drive: {
+          configured: true, connected: true, enabled: true, client_id: 'app.apps.googleusercontent.com', secret_set: true, redirect_uri: '',
+          default_redirect: 'https://example.com/app/beheer/koppelingen/google-drive/terug',
+          effective_redirect: 'https://example.com/app/beheer/koppelingen/google-drive/terug',
+          folder_name: 'Back-ups AquaTech', keep_days: 30, scope: 'https://www.googleapis.com/auth/drive.file',
+          state: {
+            account: 'beheer@example.com', folder_name: 'Back-ups AquaTech', connected_at: '2026-12-01T10:00:00Z', connected_by: 'Beheerder',
+            last_ok_at: '2026-12-12T03:00:00Z', last_fail_at: '', needs_reconnect: false, redirect_changed: false,
+            uploaded: [{ name: dump.name, size: dump.size, at: '2026-12-12T03:00:00Z' }],
+            events: [{ at: '2026-12-12T03:00:00Z', ok: true, kind: 'upload', message: '1 back-up geüpload.', source: 'automatisch' }],
+          },
+        },
+      },
+    }),
+  )
+}
+
+/** Beheer > Systeem > Bewaking (ADR 0116): one open error, a few checks and a resolved incident in the history. */
+async function mockMonitoring(page: Page): Promise<void> {
+  const open = {
+    id: '0193a1c2-7d4e-7f00-8a00-00000000b001', key: 'wachtrij', severity: 'fout', state: 'open', title: 'Wachtrij (achtergrondtaken)',
+    message: 'Er wacht al 30 minuten een taak in de wachtrij (drempel 15 minuten): de verwerker van de wachtrij draait mogelijk niet.',
+    first_at: '2026-12-12T09:30:00Z', last_at: '2026-12-12T10:00:00Z', resolved_at: '', occurrences: 7, notified_at: '2026-12-12T09:30:00Z', notify_error: '',
+  }
+  const resolved = { ...open, id: '0193a1c2-7d4e-7f00-8a00-00000000b002', key: 'mail', severity: 'waarschuwing', state: 'opgelost', title: 'Mail (Microsoft Graph)', message: 'Er is geen mail ingesteld.', resolved_at: '2026-12-11T08:00:00Z', occurrences: 2 }
+  const check = (key: string, title: string, status: string, severity = '', message = '') => ({ key, title, status, severity, message, last_run_at: '2026-12-12T10:00:00Z', muted: false, interval_minutes: 5 })
+  await page.route((url) => url.pathname.endsWith('/api/admin/monitoring'), (route) =>
+    route.fulfill({
+      json: {
+        config: {
+          enabled: true, recipients: ['beheer@example.com'], webhook_url: '', heartbeat_url: 'https://hc-ping.com/1234-abcd', notify_recovery: true, reminder_hours: 24, muted: [],
+          thresholds: { backup_max_hours: 36, disk_min_free_pct: 10, disk_min_free_mb: 1024, errors_per_hour: 20, db_slow_ms: 2000, queue_max_minutes: 15 },
+        },
+        mail_configured: true, webhook_hosts: ['hooks.slack.com'], heartbeat_hosts: ['hc-ping.com'], last_round_at: '2026-12-12T10:00:00Z', round_stale: false,
+        heartbeat: { ok: true, failed: true, message: 'Verstuurd.', at: '2026-12-12T10:00:00Z' },
+        open: { fout: 1, waarschuwing: 0 },
+        checks: [check('database', 'Database bereikbaar', 'ok'), check('wachtrij', 'Wachtrij (achtergrondtaken)', 'open', 'fout', open.message), check('mollie', 'Online betalen (Mollie)', 'overgeslagen')],
+        open_incidents: [open],
+        history: { incidents: [open, resolved], next: null },
+      },
+    }),
   )
 }
 
