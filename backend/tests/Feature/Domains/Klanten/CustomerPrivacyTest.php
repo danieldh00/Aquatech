@@ -78,7 +78,7 @@ final class CustomerPrivacyTest extends TestCase
         $this->actingAs(User::factory()->admin()->create());
 
         $this->postJson("/api/customers/{$customer->id}/anonymize", ['confirm' => 'Jan Jansen', 'password' => 'password'])
-            ->assertOk()->assertJsonPath('anonymized', true)->assertJsonPath('archived', true);
+            ->assertOk()->assertJsonPath('customer.anonymized', true)->assertJsonPath('customer.archived', true);
 
         $fresh = Customer::query()->findOrFail($customer->id);
         $this->assertSame('Verwijderde persoon', $fresh->name);
