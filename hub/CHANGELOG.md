@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.64.3
+
+Nieuwe stack: `POST /api/articles/bulk` (archiveren, terugzetten, categorie/eenheid/voorraadbeheer; subartikelen volgen hun groep) en `GET /api/stock/count-sheet` (Excel-tellijst). Melding: TAK-0009, TAK-0014, TAK-0029.
+
 ## 1.64.2
 
 - Webshop: pagina `GET /contact/` (`contactPage` in storefront-pages.js, stijl `.contact-*` in storefront.css) en `POST /contact/` in storefront.js: andere site 403, limiet 5 per bezoeker per uur, lokveld `website` (nep-bevestiging), invultijd uit het verborgen veld `opened` (minder dan 2,5 s = 422), captcha-actie `contact` (ACTIONS in beveiliging/captcha.js), dan `contact.send`. Eigen stand: `webshop/contact.js` mailt naar `quoteProfile.email` met de bezoeker als antwoordadres, audit `webshop_contactbericht` (alleen het onderwerp). API-stand: `webshop/api-contact.js` stuurt het bericht met `form_ms` naar `POST /api/shop/contact` van de nieuwe stack (SpamGuard, Graph). De voetlink Contact en de sitemap wijzen naar `contact/`. Test: `shop-contact.test.js`. Melding: TAK-0032.

@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.64.3',
+      date: '2026-12-12',
+      title: 'Artikelen in bulk bewerken en tellijst downloaden',
+      items: [
+        { text: 'In de artikellijst kies je meerdere artikelen en archiveer je ze, haalt ze uit het archief of wijzigt categorie, eenheid en voorraadbeheer in één keer.', for: ['voorraad'] },
+        { text: 'Bij Telling importeren download je een Excel-tellijst per categorie met de kolommen om in te vullen.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.64.2',
       date: '2026-12-12',
       title: 'Contactpagina in de webshop',
