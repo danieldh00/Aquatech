@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.62.8',
+      date: '2026-12-12',
+      title: 'Proefomgeving van de nieuwe app verversen',
+      items: [
+        { text: 'In Beheer > Systeem > Updates staat de knop *Proefomgeving verversen* zodra de proefomgeving van de nieuwe app is ingericht. Hij zet een verse kopie van de gegevens in de proefomgeving en toont de voortgang.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.62.7',
       date: '2026-12-12',
       title: 'Nacalculatie per werkorder',
