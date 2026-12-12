@@ -29,6 +29,18 @@ final class WorkOrderRefused extends RuntimeException
         'has_registrations' => [409, 'Deze werkorder heeft geboekte uren, materiaal, een factuur of is gereed: alleen de planner of beheerder kan hem verwijderen.'],
         'already_invoiced' => [409, 'Deze werkorder heeft al een factuur.'],
         'stock_refused' => [409, 'De voorraad kon niet worden bijgewerkt.'],
+        'public_url_missing' => [409, 'Vul eerst het openbare adres van de app in (Beheer > Instellingen).'],
+        'not_planned' => [409, 'Plan eerst een datum in.'],
+        'mail_not_configured' => [409, 'Er is geen mailserver ingesteld (Beheer > Instellingen > E-mail).'],
+        'invalid_answer' => [422, 'Ongeldige invoer.'],
+        'closed' => [409, 'Deze afspraak kan niet meer worden gewijzigd.'],
+        'past' => [409, 'Deze afspraak ligt in het verleden.'],
+        'answered' => [409, 'U heeft al gereageerd op deze afspraak.'],
+        'link_unavailable' => [404, 'Deze afspraak is niet (meer) beschikbaar. Neem contact op met de afzender.'],
+        'photo_not_found' => [404, 'Foto niet gevonden.'],
+        'too_many_photos' => [409, 'Maximaal 100 foto\'s per werkorder.'],
+        'invalid_photo' => [422, 'Alleen een JPEG-, PNG- of WebP-afbeelding tot 3 MB.'],
+        'invalid_thumb' => [422, 'Ongeldige miniatuur.'],
     ];
 
     /**

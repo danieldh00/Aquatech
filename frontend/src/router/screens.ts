@@ -41,6 +41,8 @@ export const screens = {
   workOrders: { load: () => import('../views/werkorders/WerkordersView.vue'), warm: () => void import('@/api/workorders').then((workorders) => { workorders.workOrdersPreload.warm() }) },
   workOrder: { load: () => import('../views/werkorders/WerkorderView.vue') },
   timesheet: { load: () => import('../views/werkorders/UrenstaatView.vue') },
+  planning: { load: () => import('../views/werkorders/PlanningView.vue') },
+  appointment: { load: () => import('../views/werkorders/AfspraakView.vue') },
   invoiceSettings: { load: () => import('../views/facturen/FactuurInstellingenView.vue') },
   orderpick: { load: () => import('../views/orderpick/OrderpickView.vue'), warm: () => void import('@/api/orderpick').then((orderpick) => { orderpick.pickListPreload.warm() }) },
   'orderpick-order': { load: () => import('../views/orderpick/OrderpickOrderView.vue') },

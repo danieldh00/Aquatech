@@ -14,4 +14,4 @@
 - **Overname** met `werkorders:import-oud --auto` (stap `werkorders` in de eerste-start-keten, na klanten en voorraad): id's blijven gelijk (voorraadmutaties, reserveringen en facturen wijzen ernaar); materiaal dat de oude app al afboekte telt als afgeboekt.
 
 ## Niet in deze stap
-Afspraaklink voor de klant (delen, versturen, openbare pagina), foto's, nacalculatie, *Mijn dag*, offline wachtrij, uitbesteden, zones en sproeiers uit het plan opnieuw afleiden, het agendascherm Planning. Die komen in golf 4 (nawerk).
+Nacalculatie, offline wachtrij, uitbesteden, zones en sproeiers uit het plan opnieuw afleiden. Afspraaklink, foto's, Vandaag en het agendascherm Planning: ADR 0081.

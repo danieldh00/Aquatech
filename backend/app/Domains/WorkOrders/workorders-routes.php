@@ -1,11 +1,15 @@
 <?php
 
+use App\Domains\WorkOrders\Http\AppointmentController;
 use App\Domains\WorkOrders\Http\DeleteWorkOrderController;
 use App\Domains\WorkOrders\Http\HoursController;
 use App\Domains\WorkOrders\Http\InvoiceWorkOrderController;
 use App\Domains\WorkOrders\Http\ListDeletedWorkOrdersController;
 use App\Domains\WorkOrders\Http\ListWorkOrdersController;
 use App\Domains\WorkOrders\Http\MaterialsController;
+use App\Domains\WorkOrders\Http\MyDayController;
+use App\Domains\WorkOrders\Http\PhotosController;
+use App\Domains\WorkOrders\Http\PublicAppointmentController;
 use App\Domains\WorkOrders\Http\RestoreWorkOrderController;
 use App\Domains\WorkOrders\Http\ScheduleWorkOrderController;
 use App\Domains\WorkOrders\Http\ShowWorkOrderController;
@@ -17,7 +21,7 @@ use Illuminate\Support\Facades\Route;
 
 /*
  * Work orders, booked hours and material, the timesheet (ADR 0080). Right `werkorders` and the module Werkorders;
- * planning, the deleted list and restoring need `planning` too, the invoice `facturen` and the module Facturen.
+ * planning, the appointment link, the deleted list and restoring need `planning` too, the invoice `facturen` and the module Facturen.
  */
 Route::middleware(['auth:sanctum', 'throttle:120,1,werkorders', 'right:werkorders', 'module:werkorders'])->group(function (): void {
     Route::get('/workorders', ListWorkOrdersController::class)->name('workorders.index');
@@ -34,6 +38,13 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,werkorders', 'right:werkorder
     Route::put('/workorders/{workOrder}/materials/{entry}', [MaterialsController::class, 'update'])->whereUuid(['workOrder', 'entry'])->name('workorders.materials.update');
     Route::delete('/workorders/{workOrder}/materials/{entry}', [MaterialsController::class, 'destroy'])->whereUuid(['workOrder', 'entry'])->name('workorders.materials.destroy');
 
+    Route::get('/my-day', MyDayController::class)->name('workorders.my-day');
+
+    Route::get('/workorders/{workOrder}/photos', [PhotosController::class, 'index'])->whereUuid('workOrder')->name('workorders.photos.index');
+    Route::get('/workorders/{workOrder}/photos/{photo}', [PhotosController::class, 'show'])->whereUuid(['workOrder', 'photo'])->name('workorders.photos.show');
+    Route::patch('/workorders/{workOrder}/photos/{photo}', [PhotosController::class, 'update'])->whereUuid(['workOrder', 'photo'])->name('workorders.photos.update');
+    Route::delete('/workorders/{workOrder}/photos/{photo}', [PhotosController::class, 'destroy'])->whereUuid(['workOrder', 'photo'])->name('workorders.photos.destroy');
+
     Route::get('/worklog', [TimesheetController::class, 'show'])->name('worklog.show');
     Route::get('/worklog.xlsx', [TimesheetController::class, 'export'])->name('worklog.export');
 });
@@ -42,6 +53,28 @@ Route::middleware(['auth:sanctum', 'throttle:60,1,werkorders-planning', 'right:p
     Route::post('/workorders/{workOrder}/schedule', ScheduleWorkOrderController::class)->whereUuid('workOrder')->name('workorders.schedule');
     Route::get('/workorders-deleted', ListDeletedWorkOrdersController::class)->name('workorders.deleted');
     Route::post('/workorders/{workOrderId}/restore', RestoreWorkOrderController::class)->whereUuid('workOrderId')->name('workorders.restore');
+    Route::post('/workorders/{workOrder}/share', [AppointmentController::class, 'share'])->whereUuid('workOrder')->name('workorders.share');
+    Route::delete('/workorders/{workOrder}/share', [AppointmentController::class, 'unshare'])->whereUuid('workOrder')->name('workorders.unshare');
+    Route::get('/workorders/{workOrder}/appointment-mail', [AppointmentController::class, 'draft'])->whereUuid('workOrder')->name('workorders.appointment-mail');
+});
+
+// Uploading photos: a phone sends at most 30 a minute per user.
+Route::middleware(['auth:sanctum', 'throttle:30,1,werkorders-fotos', 'right:werkorders', 'module:werkorders'])->group(function (): void {
+    Route::post('/workorders/{workOrder}/photos', [PhotosController::class, 'store'])->whereUuid('workOrder')->name('workorders.photos.store');
+});
+
+// Mailing the appointment: 30 an hour per user.
+Route::middleware(['auth:sanctum', 'throttle:30,60,werkorders-afspraakmail', 'right:planning', 'module:werkorders'])->group(function (): void {
+    Route::post('/workorders/{workOrder}/send', [AppointmentController::class, 'send'])->whereUuid('workOrder')->name('workorders.send');
+});
+
+/*
+ * The appointment page without an account (ADR 0081): the token in the header X-Afspraak-Token. Per visitor 30 views and
+ * 10 answers a minute; the module Werkorders off closes it too.
+ */
+Route::prefix('public/appointment')->middleware('module:werkorders')->group(function (): void {
+    Route::get('/', [PublicAppointmentController::class, 'show'])->middleware('throttle:30,1,afspraak-lezen')->name('public.appointment.show');
+    Route::post('/respond', [PublicAppointmentController::class, 'respond'])->middleware('throttle:10,1,afspraak-reageren')->name('public.appointment.respond');
 });
 
 // The invoice: rights werkorders and facturen, both modules on.

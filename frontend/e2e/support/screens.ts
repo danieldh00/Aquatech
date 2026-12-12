@@ -36,6 +36,8 @@ export const screens: Screen[] = [
   { name: 'workorder', path: './werkorders/0193a1c2-7d4e-7f00-8a00-0000000b0001', view: 'src/views/werkorders/WerkorderView.vue' },
   { name: 'workorder-new', path: './werkorders/nieuw', view: 'src/views/werkorders/WerkorderView.vue' },
   { name: 'timesheet', path: './werkorders/urenstaat', view: 'src/views/werkorders/UrenstaatView.vue' },
+  { name: 'planning', path: './planning', view: 'src/views/werkorders/PlanningView.vue' },
+  { name: 'appointment', path: './afspraak#t=e2e-afspraak-token-123456', view: 'src/views/werkorders/AfspraakView.vue', visitor: 'guest' },
   { name: 'users', path: './beheer/gebruikers', view: 'src/views/GebruikersView.vue' },
   { name: 'roles', path: './beheer/rollen', view: 'src/views/RollenView.vue' },
   { name: 'settings', path: './beheer/instellingen', view: 'src/views/InstellingenView.vue' },

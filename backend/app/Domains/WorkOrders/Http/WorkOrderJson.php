@@ -2,6 +2,7 @@
 
 namespace App\Domains\WorkOrders\Http;
 
+use App\Domains\WorkOrders\Appointments;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Domains\WorkOrders\WorkOrderData;
 use App\Domains\WorkOrders\WorkOrderHour;
@@ -39,6 +40,8 @@ final class WorkOrderJson
             'days' => $workOrder->days,
             'summary' => WorkOrderData::summary($workOrder->instructions, $workOrder->data),
             'progress' => WorkOrderData::progress(WorkOrderData::clean($workOrder->data)),
+            // State of the appointment with the customer (geen, niet_gedeeld, wacht, bevestigd, ander_moment).
+            'appointment_state' => Appointments::stateOf($workOrder)['state'],
             'logged' => $logged ?? ['minutes' => 0, 'materials' => 0],
             'revision' => $workOrder->revision,
             'updated_at' => $workOrder->updated_at?->toIso8601String(),
@@ -51,9 +54,10 @@ final class WorkOrderJson
      *
      * @param  array{hours: list<WorkOrderHour>, materials: list<WorkOrderMaterial>}  $log
      * @param  list<array<string, mixed>>|null  $invoices  null without the right `facturen`
+     * @param  array<string, mixed>  $share  the appointment link (Appointments::shareOf)
      * @return array<string, mixed>
      */
-    public static function detail(WorkOrder $workOrder, array $log, ?array $invoices, ?string $assigneeName, string $viewerId, bool $canPlan): array
+    public static function detail(WorkOrder $workOrder, array $log, ?array $invoices, ?string $assigneeName, string $viewerId, bool $canPlan, array $share = [], int $photos = 0): array
     {
         $minutes = 0;
         foreach ($log['hours'] as $hour) {
@@ -76,6 +80,9 @@ final class WorkOrderJson
             'hours' => array_map(static fn (WorkOrderHour $hour): array => self::hour($hour, $viewerId, $canPlan, $workOrder->isLocked()), $log['hours']),
             'materials' => array_map(static fn (WorkOrderMaterial $material): array => self::material($material, $viewerId, $canPlan, $workOrder->isLocked()), $log['materials']),
             'invoices' => $invoices,
+            'appointment' => Appointments::stateOf($workOrder),
+            'share' => $share,
+            'photo_count' => $photos,
             'created_at' => $workOrder->created_at?->toIso8601String(),
         ];
     }
