@@ -81,7 +81,8 @@ final class WorkOrderTarget
         }
         $window = intdiv(CarbonImmutable::now()->getTimestamp(), self::DUPLICATE_MINUTES * 60);
 
-        return 'mcp-'.substr(hash('sha256', implode('|', [...$parts, $window])), 0, 40);
+        // Keyed with the app key, so a colleague cannot compute someone else's key from visible booking details.
+        return 'mcp-'.substr(hash_hmac('sha256', 'mcp-client-id|'.implode('|', [...$parts, $window]), config()->string('app.key')), 0, 40);
     }
 
     /**
