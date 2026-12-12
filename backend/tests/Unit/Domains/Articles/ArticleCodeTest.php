@@ -30,9 +30,10 @@ final class ArticleCodeTest extends TestCase
 
     public function test_sub_articles_sort_small_to_large(): void
     {
-        $codes = ['KBI.32.1', 'KBI.20.34', 'VRIJ', 'KBI.20.12', 'KBI.25.114'];
+        // A free code (VRIJ) and a bare kind without diameter (UD.KBI) sort after every code with a size.
+        $codes = ['KBI.32.1', 'UD.KBI', 'KBI.20.34', 'VRIJ', 'KBI.20.12', 'KBI.25.114'];
         usort($codes, ArticleCode::compare(...));
 
-        $this->assertSame(['KBI.20.12', 'KBI.20.34', 'KBI.25.114', 'KBI.32.1', 'VRIJ'], $codes);
+        $this->assertSame(['KBI.20.12', 'KBI.20.34', 'KBI.25.114', 'KBI.32.1', 'UD.KBI', 'VRIJ'], $codes);
     }
 }
