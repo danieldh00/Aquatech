@@ -541,9 +541,9 @@ function productCard(product, root, packagings = []) {
   </form>` : '';
   return `<article class="product-card"${subItems.length ? ' data-sub-item-row' : ''}${packagingPicker ? ' data-pack-row' : ''}>
   <a class="product-image" href="${href}" data-sub-item-link tabindex="-1" aria-hidden="true">${image}</a>
-  <p class="stock ${selected.inStock ? 'in' : 'out'}" data-sub-item-stock>${selected.inStock ? 'Op voorraad' : 'Niet op voorraad'}</p>
   <a class="product-name" href="${href}" data-sub-item-link title="${escapeHtml(product.name)}">${escapeHtml(product.name)}</a>
   ${picker || packagingPicker || `<p class="card-sku">Artikelnr. ${escapeHtml(product.code)}</p>`}
+  <p class="stock ${selected.inStock ? 'in' : 'out'}" data-sub-item-stock>${selected.inStock ? 'Op voorraad' : 'Niet op voorraad'}</p>
   <div class="product-foot">
     <p class="product-price"><strong data-sub-item-price data-pack-price>${escapeHtml(formatPrice(shownPrice(selected)))}</strong> <small>${vatLabel(selected)}</small></p>
     ${packagingPicker ? '<p class="pack-note" data-pack-note hidden><span data-pack-per></span> <span class="pack-benefit" data-pack-benefit></span></p>' : ''}
@@ -948,11 +948,13 @@ function productPage(product, groups, chosenCode = '', details = new Map(), { pa
   const subItems = product.subItems || [];
   const chosen = subItems.length ? (subItems.find((subItem) => subItem.code === chosenCode) || subItems.find((subItem) => subItem.inStock) || subItems[0]) : null;
   const shown = chosen || product;
+  // De volledige naam van de gekozen uitvoering (en verpakking): titel, kruimelpad en tabblad volgen de keuze.
   const imageUrl = (chosen && chosen.image) || product.image;
   const image = imageUrl ? `<img src="${productImageSrc(root, imageUrl)}" alt="${escapeHtml(product.name)}">` : '<span class="no-image" aria-hidden="true"></span>';
   const group = groups.find((candidate) => candidate.slug === product.groupSlug);
   const packagings = packagingsFor(shown.code);
   const pack = packagings.find((packaging) => packaging.packCode.toUpperCase() === packCode.toUpperCase()) || null;
+  const shownName = `${chosen ? (chosen.name || `${product.name} ${chosen.label}`) : product.name}${pack ? ` \u2013 ${pack.name}` : ''}`;
   const picker = chosen ? `<form class="sub-item-pick" method="get" action="">
       <label>${escapeHtml(product.attributeName)} <span class="sub-item-count">(${subItems.length} subartikelen)</span><select name="v" data-autosubmit>${subItems.map((subItem) => `<option value="${escapeHtml(subItem.code)}"${subItem === chosen ? ' selected' : ''}>${escapeHtml(subItem.label)}</option>`).join('')}</select></label>
       <button class="button secondary sub-item-go" type="submit">Kies</button>
@@ -977,18 +979,18 @@ function productPage(product, groups, chosenCode = '', details = new Map(), { pa
   // De gekozen voorraadweergave van het artikel (beheer); bij automatisch volgt de tekst de voorraad. Een verpakking houdt de eigen voorraad.
   const ownStock = pack ? null : StockDisplay.displayOf(shown.stockDisplay, shown.stockDisplayDays, shown.stockQty === undefined ? null : shown.stockQty);
   const viewedItem = activeShop.analytics ? Analytics.itemOfProduct({ code: pack ? pack.cartCode : shown.code, name: product.name, categoryName: product.categoryName }, pack ? pack.price : shownPrice(shown), { subItem: chosen ? chosen.label : '' }) : null;
-  const body = `<nav class="crumbs" aria-label="Kruimelpad"><a href="${root}">Shop</a>${group ? ` › <a href="${root}groep/${escapeHtml(group.slug)}/">${escapeHtml(group.name)}</a>` : ''} › <a href="${root}categorie/${escapeHtml(product.categorySlug)}/">${escapeHtml(product.categoryName)}</a> › <span>${escapeHtml(product.name)}</span></nav>
+  const body = `<nav class="crumbs" aria-label="Kruimelpad"><a href="${root}">Shop</a>${group ? ` › <a href="${root}groep/${escapeHtml(group.slug)}/">${escapeHtml(group.name)}</a>` : ''} › <a href="${root}categorie/${escapeHtml(product.categorySlug)}/">${escapeHtml(product.categoryName)}</a> › <span>${escapeHtml(shownName)}</span></nav>
 <article class="product-detail">
   <div class="product-image large">${image}</div>
   <div class="product-info">
-    <h1>${escapeHtml(product.name)}</h1>
+    <h1>${escapeHtml(shownName)}</h1>
     ${picker}
     <p class="sku">Artikelnummer: ${escapeHtml(shown.code)}${chosen && chosen.meta ? ` | ${escapeHtml(chosen.meta)}` : ''}</p>
     ${activeShop.canStock && shown.itemId ? `<p class="product-edit"><a class="button secondary" href="${root}app/artikelen/?id=${encodeURIComponent(shown.itemId)}" title="Dit artikel bewerken in het beheer">Bewerken in beheer</a></p>` : ''}
     ${packagingPicker}
+    <p class="stock ${(ownStock ? ownStock.available : (pack ? pack.inStock : shown.inStock)) ? 'in' : 'out'}">${ownStock ? escapeHtml(ownStock.text) : stockText(pack ? pack.inStock : shown.inStock, pack ? null : (shown.stockQty === undefined ? null : shown.stockQty))}</p>
     <p class="price">${escapeHtml(formatPrice(pack ? pack.price : shownPrice(shown)))} <small>${activeShop.business ? `excl. ${shown.vatRate}% btw · per ${escapeHtml(pack ? `${pack.name} (${pack.factor} ${product.unit})` : product.unit)}<br><span class="price-incl">incl. btw ${escapeHtml(formatPrice(pack ? pack.priceIncl : shown.priceBusinessIncl))}</span>` : `incl. ${shown.vatRate}% btw · per ${escapeHtml(pack ? `${pack.name} (${pack.factor} ${product.unit})` : product.unit)}`}</small></p>
     ${packNote}
-    <p class="stock ${(ownStock ? ownStock.available : (pack ? pack.inStock : shown.inStock)) ? 'in' : 'out'}">${ownStock ? escapeHtml(ownStock.text) : stockText(pack ? pack.inStock : shown.inStock, pack ? null : (shown.stockQty === undefined ? null : shown.stockQty))}</p>
     ${!(ownStock && ownStock.ownLead) && leadTextFor(shown.code, pack ? pack.inStock : shown.inStock) ? `<p class="lead-time">${escapeHtml(leadTextFor(shown.code, pack ? pack.inStock : shown.inStock))}</p>` : ''}
     ${deliveryNoteFor(shown.code) ? `<p class="delivery-note note">Bezorging: ${escapeHtml(deliveryNoteFor(shown.code))}</p>` : ''}
     ${activeShop.ordering ? orderForm(root, pack ? pack.cartCode : shown.code, pack ? pack.inStock : shown.inStock, 'product-order', viewedItem) : '<button class="button" type="button" disabled>In winkelwagen</button>\n    <p class="note">Online bestellen volgt binnenkort.</p>'}
@@ -1006,7 +1008,7 @@ ${related ? relatedSections(related, root, shown, product) : ''}`;
   const jsonProduct = pack ? { ...subItemProduct, name: `${product.name} – ${packLabel}`, code: pack.cartCode, priceIncl: pack.priceIncl, inStock: pack.inStock, subItems: [] } : subItemProduct;
   const productDescription = shownDetails.description ? shortText(DescriptionFormat.toPlain(shownDetails.description), 500) : `${product.name}, artikelnummer ${product.code}${product.categoryName ? `, uit de categorie ${product.categoryName}` : ''} bij ${SHOP_NAME}.`;
   const breadcrumbSteps = [{ name: 'Shop', path: '' }, ...(group ? [{ name: group.name, path: `groep/${group.slug}/` }] : []), { name: product.categoryName, path: `categorie/${product.categorySlug}/` }, { name: product.name, path: `product/${product.slug}/` }, ...(pack ? [{ name: pack.name, path: productPath }] : [])];
-  return layout({ root, events: viewedItem ? Analytics.viewItemEvents(viewedItem, { inStock: pack ? pack.inStock : shown.inStock }) : [], canonicalPath: productPath, ogType: 'product', ogImage: Seo.imageUrlOf(activeShop.baseUrl, imageUrl), subItemScript: Boolean(chosen || packagings.length), jsonLd: [Seo.productJsonLd({ product: jsonProduct, baseUrl: activeShop.baseUrl, canonicalPath: productPath, shopName: SHOP_NAME, description: productDescription, brand: shownDetails.brand, ean: shownDetails.ean, specifications: shownDetails.specifications }), Seo.breadcrumbJsonLd(breadcrumbSteps, activeShop.baseUrl)], title: pack ? `${product.name} – ${packLabel} – ${SHOP_NAME}` : Seo.pageTitleOf(shownDetails.seoTitle, `${product.name} – ${SHOP_NAME}`), description: pack ? `${product.name} per ${packLabel}: ${formatPrice(pack.price)} ${activeShop.business ? 'excl.' : 'incl.'} btw bij ${SHOP_NAME}.` : shownDetails.seoDescription || (shownDetails.description ? shortText(DescriptionFormat.toPlain(shownDetails.description), 155) : `${product.name} (${formatPrice(shownPrice(shown))} ${activeShop.business ? 'excl.' : 'incl.'} btw) bij AquaTech Service.`), body, groups });
+  return layout({ root, events: viewedItem ? Analytics.viewItemEvents(viewedItem, { inStock: pack ? pack.inStock : shown.inStock }) : [], canonicalPath: productPath, ogType: 'product', ogImage: Seo.imageUrlOf(activeShop.baseUrl, imageUrl), subItemScript: Boolean(chosen || packagings.length), jsonLd: [Seo.productJsonLd({ product: jsonProduct, baseUrl: activeShop.baseUrl, canonicalPath: productPath, shopName: SHOP_NAME, description: productDescription, brand: shownDetails.brand, ean: shownDetails.ean, specifications: shownDetails.specifications }), Seo.breadcrumbJsonLd(breadcrumbSteps, activeShop.baseUrl)], title: pack ? `${product.name} – ${packLabel} – ${SHOP_NAME}` : Seo.pageTitleOf(shownDetails.seoTitle, `${shownName} – ${SHOP_NAME}`), description: pack ? `${product.name} per ${packLabel}: ${formatPrice(pack.price)} ${activeShop.business ? 'excl.' : 'incl.'} btw bij ${SHOP_NAME}.` : shownDetails.seoDescription || (shownDetails.description ? shortText(DescriptionFormat.toPlain(shownDetails.description), 155) : `${product.name} (${formatPrice(shownPrice(shown))} ${activeShop.business ? 'excl.' : 'incl.'} btw) bij AquaTech Service.`), body, groups });
 }
 
 /** Hoeveel gerelateerde artikelen direct zichtbaar zijn; de rest staat achter *Bekijk meer*. */
