@@ -13,6 +13,23 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.61.9',
+      date: '2026-12-12',
+      title: 'Planner terug naar de webshop in de nieuwe versie',
+      items: [
+        { text: 'In de nieuwe versie staat in de planner weer de link terug naar de webshop en de knop *Alles in winkelwagen* onder de stuklijst, als de webshop aan staat.', for: ['plannen'] },
+      ],
+    },
+    {
+      version: '1.61.8',
+      date: '2026-12-12',
+      title: 'Plan herkennen en tekening indienen in de nieuwe versie',
+      items: [
+        { text: 'In de nieuwe versie leest de planner een tuintekening ook weer met AI, met de eigen AI-sleutel van de organisatie. Dezelfde tekening een tweede keer kost niets.', for: ['plannen'] },
+        { text: 'Klanten kunnen in de nieuwe versie een tekening indienen zonder account, als je dat aanzet onder Beheer > Modules. Je krijgt een mail en het plan staat klaar ter controle.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.61.7',
       date: '2026-12-12',
       title: 'AI-koppeling boekt geen dubbele uren meer bij een herhaalde vraag',
