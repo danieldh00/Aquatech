@@ -29,6 +29,8 @@ function makeRouter() {
       { path: '/beheer/documentopmaak', name: 'document-layout', component: { template: '<div />' } },
       { path: '/beheer/koppelingen/dpd', name: 'dpd', component: { template: '<div />' } },
       { path: '/beheer/systeem/overname', name: 'takeover', component: { template: '<div />' } },
+      { path: '/werkorders', name: 'workorders', component: { template: '<div />' } },
+      { path: '/werkorders/urenstaat', name: 'timesheet', component: { template: '<div />' } },
       { path: '/orderpick', name: 'orderpick', component: { template: '<div />' } },
       { path: '/plannen', name: 'plans', component: { template: '<div />' } },
       { path: '/beheer/sproeiers', name: 'sprinklers', component: { template: '<div />' } },
@@ -137,7 +139,7 @@ describe('AppHeader rights', () => {
     const router = makeRouter()
     await router.push('/')
     const wrapper = mount(AppHeader, { global: { plugins: [router] } })
-    expect(wrapper.findAll('h2').map((title) => title.text())).toEqual(['Verkoop', 'Planner', 'Account', 'Beheer'])
+    expect(wrapper.findAll('h2').map((title) => title.text())).toEqual(['Verkoop', 'Planner', 'Werk', 'Account', 'Beheer'])
     expect(wrapper.text()).toContain('Gebruikers')
     expect(wrapper.text()).toContain('Rollen')
 
