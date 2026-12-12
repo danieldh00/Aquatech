@@ -8,20 +8,34 @@ De migrate-container (`ops/docker/app/entrypoint.sh`, case `migrate`) draait na 
 - `voorraad:import-oud --auto` (ADR 0037): voorraadstanden, minimum, locatie, open lagen, mutaties en open reserveringen. Wacht tot de artikelen er zijn.
 - `inkoop:import-oud --auto` (ADR 0036): inkooporders met regels, afgewezen voorstellen, prijslijstgeschiedenis en lijstprijzen. Wacht tot artikelen en leveranciers er zijn.
 - `klanten:import-oud --auto` (ADR 0023) en `artikelen:import-oud --auto` (ADR 0042): lezen uit het oude schema in dezelfde database (`LEGACY_DB_SCHEMA`), één keer (instellingen `customersImport` en `articlesImport`). Een mislukte stap wordt niet onthouden en de volgende start probeert opnieuw; alles is idempotent.
-- Elke volgende `*:import-oud` (bestellingen, facturen, ...) komt hier ook bij met `--auto`, in de volgorde van de afhankelijkheden. Een import zonder `--auto` blijft alleen de terugval met de hand.
+- `facturen:import-oud --auto` (ADR 0050): facturen met regels, nummers en opgeslagen totalen; wacht tot de klanten er zijn (`invoicesImport`).
+- `visma:import-oud --auto` (ADR 0051): welke facturen en klanten al in Visma staan, keuzes, app-gegevens, clientgeheim en verbinding; wacht tot de facturen er zijn (`vismaImport`), zonder sleutel probeert de volgende start het opnieuw.
+- `ai-koppeling:import-oud --auto` (ADR 0065): gekoppelde AI-apps (alleen de SHA-256 van codes en tokens). Een koppeling waarvan de gebruiker hier nog niet bestaat, wacht tot de volgende start (`aiConnectorImport`).
+- Elke volgende `*:import-oud` (bestellingen, ...) komt hier ook bij met `--auto`, in de volgorde van de afhankelijkheden. Een import zonder `--auto` blijft alleen de terugval met de hand.
 - Voortgang per stap: `GET /api/admin/overname` (recht `beheer`; alleen aantallen). Scherm: Beheer > Systeem > *Overname oude app* (`/beheer/systeem/overname`, alleen lezen).
 
 **Voorwaarden in de opstelling (onderdeel van de VPS-verhuizing, servertaak):**
 - `LEGACY_DB_SCHEMA` wijst naar het oude schema en de rol `app_migrate` mag daarin `SELECT`.
 - Het sleutelbestand van de oude app (`AQUATECH_MASTER_KEY_FILE`) is **alleen-lezen gemount in de migrate-container** en `LEGACY_MASTER_KEY_FILE` wijst ernaar. Zonder sleutel komen tenant, client en afzender wel mee, maar het clientgeheim niet (Beheer toont dan "niet gelezen"), en de volgende start probeert het opnieuw.
 
-Volgorde: mail, klanten, artikelen en leveranciers, voorraad, inkoop, bestellingen, facturen (`Status\Takeover::STEPS` en `entrypoint.sh` houden dezelfde lijst). Voorraad en inkoop slaan stil over zolang de artikelen ontbreken en proberen het bij de volgende start opnieuw; daarna nooit meer. Terugval met de hand: `php artisan voorraad:import-oud --dry-run` en `php artisan inkoop:import-oud --dry-run`, daarna zonder `--dry-run`.
+Volgorde: mail, klanten, artikelen en leveranciers, voorraad, inkoop, bestellingen, facturen, Visma, AI-koppelingen (`Status\Takeover::STEPS` en `entrypoint.sh` houden dezelfde lijst). Voorraad en inkoop slaan stil over zolang de artikelen ontbreken en proberen het bij de volgende start opnieuw; daarna nooit meer. Terugval met de hand: `php artisan voorraad:import-oud --dry-run` en `php artisan inkoop:import-oud --dry-run`, daarna zonder `--dry-run`.
 
 ## Mail en inloggen (ADR 0013, 0019, 0047)
 1. Controleer in Beheer > Instellingen > *E-mail* dat de overname "compleet" meldt en het geheim is overgenomen.
 2. *Testmail sturen*. Pas verder als de testmail binnen is.
 3. Daarna pas de mails "wachtwoord instellen" versturen (uitnodigen in Gebruikers en op de klantkaart).
 4. Terugval met de hand (alleen als servertaak): `php artisan mail:import-oud --dry-run --sleutelbestand=<pad>`, daarna zonder `--dry-run`; `php artisan gebruikers:wachtwoordlink <e-mail>` toont een link zonder mail.
+
+## Visma (ADR 0051)
+- `visma:import-oud --auto` draait vanzelf ná `facturen:import-oud` (anders gaan al geboekte facturen opnieuw naar Visma). Met de hoofdsleutel komen clientgeheim en verbinding mee; anders opnieuw verbinden in Beheer > Koppelingen > Visma.
+- Bij opnieuw verbinden: zet de redirect URI `https://<webadres>/app/beheer/koppelingen/visma/terug` bij de app in het ontwikkelaarsportaal van Visma.
+- Automatisch doorsturen vraagt de containers `queue` en `scheduler`.
+
+## AI-koppeling en MCP-server (ADR 0025, 0065)
+- nginx zet bij de overstap de adressen die AI-apps kennen om naar Laravel: `POST /app/mcp` → `/api/mcp`, `/app/oauth/*` → `/api/oauth/*`, `/.well-known/oauth-*` → Laravel (zie `docs/stand/2026-12-12-ai-koppeling.md`). Het pad `/app/ai-rapport/` (downloadpagina Excel-rapporten) staat al in `spa-routes.conf`.
+- Bestaande koppelingen komen mee met `ai-koppeling:import-oud --auto` (hierboven). Een koppeling wacht tot de gebruiker hier bestaat; de eerste aanroep na de overstap bindt hem aan het wachtwoord van dat moment. Zolang iemands uitnodiging open staat werkt zijn koppeling niet; na het instellen van het wachtwoord weer wel, zonder opnieuw koppelen.
+- Na de overstap: in Claude één vraag die `zoek_klant` gebruikt. Werkt die niet, dan de koppeling in Claude verwijderen en opnieuw toevoegen.
+- Tools die pas met golf 4 terugkomen geven tot dan een leesbare melding (ADR 0065).
 
 ## Webshop (ADR 0048)
 - De Node-shop krijgt een shopsleutel (`shp_`) en stuurt `X-Shop-Visitor` en, na inloggen, `X-Shop-Session` mee.
@@ -30,11 +44,11 @@ Volgorde: mail, klanten, artikelen en leveranciers, voorraad, inkoop, bestelling
 ## Opslag en achtergrondrondes (ADR 0056, 0059)
 - Het volume `storage` (`ops/compose.yaml`, gekoppeld op `/var/www/html/storage` in `app`, `queue` en `scheduler`) moet bij de overstap en elke image-wissel blijven bestaan. Daarin staan onder `storage/app/private/orderpick-labels/` versleutelde kopieën van DPD-labels die nog niet in de database staan: zonder dit volume kan een herdruk een tweede (betaald) DPD-pakket bestellen. De scheduler ruimt ze zelf op (elk uur, na 7 dagen weg).
 - Het volume hoort in de back-up van de server mee te gaan (klein: alleen geparkeerde labels en logs; geen andere bestanden).
-- Uitgaand verkeer: alleen `queue` en `scheduler` zitten in het netwerk `egress`. Terugbetalen (queue) en de rondes (scheduler) gaan naar Mollie; **online betalen starten, de betaalstatus opvragen en DPD-labels maken draaien nu nog in `app`, dat geen uitgaand netwerk heeft**. Vóór de overstap: die aanroepen naar de queue verplaatsen, of `app` een begrensde uitgang naar Mollie en DPD geven (besluit in een ADR, wijziging in `ops/compose.yaml`).
+- Uitgaand verkeer (ADR 0059): geen Laravel-container heeft zelf een uitgang. `app`, `queue` en `scheduler` zitten op het interne netwerk `uitgang`; alleen de service `uitgang` (zelfde nginx-image als `web`) zit in `egress` en laat TLS door naar de hosts op de lijst (Mollie, DPD live en test, Microsoft-inlog en Graph, PDOK, VIES, Visma API en inlog, live en sandbox). Komt met servertaak 0002 vanzelf mee (`docker compose up`), geen eigen servertaak. Na de overstap: één testbetaling, één DPD-label in testmodus, een adres opzoeken, een testmail en in Beheer > Koppelingen > Visma de verbinding testen; lukt er één niet, kijk dan in het log van `uitgang` (`sni=<host>`). De DNS van `uitgang` gaat naar publieke resolvers (staat in `egress.conf`): uitgaand UDP/TCP 53 moet op de server open staan.
 - Rondes die vanzelf draaien zodra `scheduler` loopt (geen servertaak nodig): onbetaalde bestellingen laten vervallen (elk uur), terugbetalingen afstemmen (15 min), verzendmails (5 min), geparkeerde labels opruimen (elk uur).
 
 ## Webshopbestellingen (ADR 0049)
-Laatste stap van de automatische eerste-start-keten (mail, klanten, artikelen, voorraad, inkoop, webshop; `php artisan webshop:import-oud --auto` in de entrypoint van de migrate-container). De uitslag staat in Beheer > Systeem > Overname oude app.
+Stap van de automatische eerste-start-keten, na inkoop en vóór facturen (mail, klanten, artikelen, voorraad, inkoop, webshop, facturen, …; `php artisan webshop:import-oud --auto` in de entrypoint van de migrate-container). De uitslag staat in Beheer > Systeem > Overname oude app.
 1. De stap wacht zelf tot er klanten en artikelen zijn en draait één keer; de aantallen staan in de instelling `webshopImport`.
 2. Handmatig als terugval: `php artisan webshop:import-oud --dry-run` en daarna zonder `--dry-run`. Opnieuw draaien is veilig en koppelt klanten en artikelen die eerder ontbraken.
 3. Controle: het aantal bestellingen in Beheer > Webshop-bestellingen is gelijk aan dat in de oude app, min `orders_unreadable` en `number_clashes` uit het rapport.

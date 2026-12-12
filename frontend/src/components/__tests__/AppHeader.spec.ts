@@ -18,6 +18,7 @@ function makeRouter() {
       { path: '/klanten', name: 'customers', component: { template: '<div />' } },
       { path: '/debiteuren', name: 'debtors', component: { template: '<div />' } },
       { path: '/bestellingen', name: 'orders', component: { template: '<div />' } },
+      { path: '/facturen', name: 'invoices', component: { template: '<div />' } },
       { path: '/ai-koppeling', name: 'ai-connector', component: { template: '<div />' } },
       { path: '/inloggen', name: 'login', component: { template: '<div />' } },
       { path: '/beheer/gebruikers', name: 'users', component: { template: '<div />' } },
@@ -29,6 +30,7 @@ function makeRouter() {
       { path: '/beheer/koppelingen/dpd', name: 'dpd', component: { template: '<div />' } },
       { path: '/beheer/systeem/overname', name: 'takeover', component: { template: '<div />' } },
       { path: '/orderpick', name: 'orderpick', component: { template: '<div />' } },
+      { path: '/beheer/koppelingen/visma', name: 'visma', component: { template: '<div />' } },
     ],
   })
 }

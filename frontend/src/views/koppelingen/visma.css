@@ -1,0 +1,56 @@
+/* Styles of Beheer > Visma and its return page, one file for their lazy chunks. */
+.vm-stack {
+  display: grid;
+  gap: 16px;
+}
+
+.vm-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+
+.vm-muted {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.vm-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  margin: 8px 0;
+}
+
+.vm-check input {
+  flex-shrink: 0;
+}
+
+.vm-check--inline {
+  margin: 0;
+}
+
+.vm-list {
+  margin: 0 0 8px;
+  padding-left: 20px;
+  overflow-wrap: anywhere;
+}
+
+.vm-subtitle {
+  margin: 16px 0 8px;
+  font-size: 1rem;
+}
+
+.vm-more {
+  margin: 12px 0 0;
+}
+
+/* A long address in a hint (the redirect URI) wraps instead of widening the page on a phone. */
+.vm-wrap .ui-field__hint {
+  overflow-wrap: anywhere;
+}

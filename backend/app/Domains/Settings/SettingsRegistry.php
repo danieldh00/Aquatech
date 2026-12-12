@@ -60,6 +60,10 @@ final class SettingsRegistry
             'customersImport' => SettingDefinition::internal(),
             'articlesImport' => SettingDefinition::internal(),
             'purchasingImport' => SettingDefinition::internal(),
+            'invoicesImport' => SettingDefinition::internal(),
+            'vismaImport' => SettingDefinition::internal(),
+            'aiConnectorImport' => SettingDefinition::internal(),
+            'plannerImport' => SettingDefinition::internal(),
             // Steps of that take-over that failed at the last start: step key => moment (never the error itself).
             'takeoverFailures' => SettingDefinition::internal(),
 
@@ -67,10 +71,19 @@ final class SettingsRegistry
             'modules' => SettingDefinition::internal(),
             'theme' => SettingDefinition::internal(),
             'documentLayout' => SettingDefinition::internal(),
-            // Company details on documents (name, address, KvK, VAT number); edited with Offertes and Facturen.
+            // Company details on documents (name, address, KvK, VAT number, IBAN); edited with Offertes and Facturen.
             'quoteProfile' => SettingDefinition::internal(),
             // DPD connection for labels (Beheer > Koppelingen, ADR 0056); the password is stored encrypted inside it.
             'dpd' => SettingDefinition::internal(),
+
+            // Invoices (ADR 0050): numbering, payment term, texts and revenue categories.
+            'invoicing' => SettingDefinition::internal(),
+
+            // Visma eAccounting (ADR 0051): choices and controls, the own app registration, and the client secret and
+            // refresh token (encrypted by VismaSettings, never in an answer).
+            'visma' => SettingDefinition::internal(),
+            'vismaApp' => SettingDefinition::internal(),
+            'vismaSecrets' => SettingDefinition::internal(),
         ];
     }
 

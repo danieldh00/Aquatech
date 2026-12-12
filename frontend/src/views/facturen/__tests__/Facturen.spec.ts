@@ -1,0 +1,197 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter, type Router } from 'vue-router'
+
+import { stubDialogMethods } from '@/__tests__/dialog-stub'
+import { fakeApi, owner, stubFetch } from '@/__tests__/fake-api'
+import { draftOf, invoicesPath, invoiceDate, statusTone, today } from '@/api/invoices'
+import { refreshSession, resetSessionForTests } from '@/session'
+
+import FactuurInstellingenView from '../FactuurInstellingenView.vue'
+import FacturenView from '../FacturenView.vue'
+import FactuurView from '../FactuurView.vue'
+
+const ID = '0193a1c2-7d4e-7f00-8a00-0000000a0001'
+
+const final = {
+  id: ID,
+  number: 'F2026-0001',
+  status: 'definitief',
+  status_label: 'Openstaand',
+  kind: 'factuur',
+  kind_label: 'Factuur',
+  credit_of_id: null,
+  customer_id: null,
+  debtor_id: null,
+  source: 'handmatig',
+  invoice_date: '2026-12-01',
+  due_date: '2026-12-15',
+  customer_name: 'Jan Tuin',
+  reference: null,
+  excl_cents: 10000,
+  vat_cents: 2100,
+  total_cents: 12100,
+  overdue: false,
+  paid_at: null,
+  credited_at: null,
+  sent_at: null,
+  exported_at: null,
+  created_at: '2026-12-01T09:00:00Z',
+  payment_days: 14,
+  language: 'nl',
+  customer: { name: 'Jan Tuin', contact: null, address: 'Dorpsstraat 1', email: 'jan@example.nl', phone: null, vat_number: null },
+  intro: null,
+  notes: null,
+  prices_incl: false,
+  vat_reverse_charge: false,
+  discount_type: 'pct',
+  discount_bp: 0,
+  discount_cents: 0,
+  discount_note: null,
+  subtotal_cents: 10000,
+  discount_total_cents: 0,
+  vat: [{ rate: 21, excl_cents: 10000, vat_cents: 2100 }],
+  paid_via: null,
+  sent_to: null,
+  send_error: null,
+  credit_of_number: null,
+  credits: [],
+  lines: [
+    {
+      id: '0193a1c2-7d4e-7f00-8a00-0000000a0101', article_id: null, code: null, description: 'Sproeier', quantity: '1.5', unit: 'st',
+      unit_price_cents: 6667, amount_cents: 10000, vat_rate: 21, revenue_group: 'producten', revenue_group_label: 'Producten', is_deposit: false,
+    },
+  ],
+}
+const draft = { ...final, number: null, status: 'concept', status_label: 'Concept' }
+const preview = { subtotal_cents: 10000, discount_total_cents: 0, excl_cents: 10000, vat_cents: 2100, total_cents: 12100, vat: final.vat }
+
+async function router(path: string): Promise<Router> {
+  const empty = { render: () => null }
+  const instance = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', name: 'home', component: empty },
+      { path: '/facturen', name: 'invoices', component: empty },
+      { path: '/facturen/instellingen', name: 'invoice-settings', component: empty },
+      { path: '/facturen/:id', name: 'invoice', component: empty },
+    ],
+  })
+  await instance.push(path)
+  await instance.isReady()
+  return instance
+}
+
+describe('Facturen', () => {
+  let restoreDialog: () => void
+
+  beforeEach(async () => {
+    resetSessionForTests()
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
+    restoreDialog = stubDialogMethods()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+    restoreDialog()
+    document.body.innerHTML = ''
+  })
+
+  it('lists invoices with a link, status, total and the open amount', async () => {
+    stubFetch({ [`GET ${invoicesPath()}`]: [200, { data: [final], total: 1, page: 1, per_page: 50, open_cents: 12100 }] })
+    const wrapper = mount(FacturenView, { attachTo: document.body, global: { plugins: [await router('/facturen')] } })
+    await flushPromises()
+    const row = wrapper.get('tbody tr')
+    expect(row.get('a').attributes('href')).toBe(`/facturen/${ID}`)
+    expect(row.text()).toContain('Openstaand')
+    expect(row.text()).toContain('121,00')
+    expect(wrapper.text()).toContain('Openstaand in deze selectie')
+  })
+
+  it('filters on status', async () => {
+    const calls = stubFetch({
+      [`GET ${invoicesPath()}`]: [200, { data: [final], total: 1, page: 1, per_page: 50, open_cents: 12100 }],
+      [`GET ${invoicesPath({ status: 'te_laat' })}`]: [200, { data: [], total: 0, page: 1, per_page: 50, open_cents: 0 }],
+    })
+    const wrapper = mount(FacturenView, { attachTo: document.body, global: { plugins: [await router('/facturen')] } })
+    await flushPromises()
+    await wrapper.get('select').setValue('te_laat')
+    await flushPromises()
+    expect(calls).toContain(`GET ${invoicesPath({ status: 'te_laat' })}`)
+    expect(wrapper.text()).toContain('Geen facturen gevonden.')
+  })
+
+  it('shows a final invoice read-only and marks it paid', async () => {
+    const calls = stubFetch({
+      [`GET /api/invoices/${ID}`]: [200, final],
+      [`POST /api/invoices/${ID}/paid`]: [200, { ...final, status: 'betaald', status_label: 'Betaald', paid_at: '2026-12-02T11:00:00Z' }],
+    })
+    const wrapper = mount(FactuurView, { attachTo: document.body, global: { plugins: [await router(`/facturen/${ID}`)] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Factuur F2026-0001')
+    expect(wrapper.get('tbody tr').text()).toContain('1,5 st')
+    expect(wrapper.text()).toContain('121,00')
+    await wrapper.findAll('button').find((button) => button.text() === 'Betaald')?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`POST /api/invoices/${ID}/paid`)
+    expect(wrapper.text()).toContain('Gemarkeerd als betaald.')
+  })
+
+  it('edits a draft with totals from the server and makes it final', async () => {
+    vi.useFakeTimers()
+    const calls = stubFetch({
+      [`GET /api/invoices/${ID}`]: [200, draft],
+      'POST /api/invoices/preview': [200, preview],
+      [`PUT /api/invoices/${ID}`]: [200, draft],
+      [`POST /api/invoices/${ID}/finalize`]: [200, final],
+    })
+    const wrapper = mount(FactuurView, { attachTo: document.body, global: { plugins: [await router(`/facturen/${ID}`)] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Factuur (concept)')
+    const description = wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === 'Sproeier')
+    await description?.setValue('Sproeier groot')
+    await vi.advanceTimersByTimeAsync(500)
+    await flushPromises()
+    expect(calls).toContain('POST /api/invoices/preview')
+    expect(wrapper.text()).toContain('121,00')
+
+    await wrapper.findAll('button').find((button) => button.text() === 'Definitief maken')?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`PUT /api/invoices/${ID}`)
+    expect(calls).toContain(`POST /api/invoices/${ID}/finalize`)
+    expect(wrapper.text()).toContain('Factuur F2026-0001 is definitief.')
+  })
+
+  it('loads and saves the settings', async () => {
+    const settings = {
+      settings: {
+        prefix: 'F', payment_days: 14, payment_text: '', footer: '', auto_send: false, mail_subject: 'Factuur', mail_text: 'Beste',
+        web_orders: true, web_orders_finalize: true, categories: { 'producten:21': { name: 'Omzet', account: '8000' } },
+      },
+      profile: { company_name: 'AquaTech Service' },
+      groups: { producten: 'Producten', arbeid: 'Arbeid', overig: 'Overig' },
+      vat_rates: [21, 9, 0],
+    }
+    const calls = stubFetch({ 'GET /api/invoices/settings': [200, settings], 'PUT /api/invoices/settings': [200, settings] })
+    const wrapper = mount(FactuurInstellingenView, { attachTo: document.body, global: { plugins: [await router('/facturen/instellingen')] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Producten 21%')
+    await wrapper.findAll('button').find((button) => button.text() === 'Opslaan')?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain('PUT /api/invoices/settings')
+    expect(wrapper.text()).toContain('Opgeslagen.')
+  })
+})
+
+describe('invoice helpers', () => {
+  it('formats dates, tones and drafts', () => {
+    expect(invoiceDate('2026-03-01')).toBe('1 mrt 2026')
+    expect(statusTone({ status: 'definitief', overdue: true })).toBe('danger')
+    expect(statusTone({ status: 'betaald', overdue: false })).toBe('success')
+    expect(today(new Date('2026-12-31T23:30:00Z'))).toBe('2027-01-01')
+    // @ts-expect-error the fixture has string literals where the schema has enums; enough for this helper
+    expect(draftOf(final).lines[0]?.quantity).toBe('1.5')
+  })
+})

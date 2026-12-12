@@ -37,6 +37,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable|null $last_used_at
  * @property CarbonImmutable $expires_at
  * @property CarbonImmutable|null $revoked_at
+ * @property CarbonImmutable|null $imported_at
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property-read User|null $user
@@ -51,7 +52,7 @@ final class OAuthGrant extends Model
     public const array COLUMNS = [
         'id', 'tenant_id', 'user_id', 'client_id_hash', 'client_name', 'redirect_uri', 'scopes', 'resource', 'fingerprint',
         'code_challenge', 'code_expires_at', 'code_used_at', 'access_expires_at', 'refresh_expires_at', 'rotated_at',
-        'last_used_at', 'expires_at', 'revoked_at',
+        'last_used_at', 'expires_at', 'revoked_at', 'imported_at',
     ];
 
     /** How long an ended (revoked or expired) consent stays visible before pruning removes it. */
@@ -72,6 +73,7 @@ final class OAuthGrant extends Model
             'last_used_at' => 'immutable_datetime',
             'expires_at' => 'immutable_datetime',
             'revoked_at' => 'immutable_datetime',
+            'imported_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',
         ];
@@ -89,6 +91,12 @@ final class OAuthGrant extends Model
     public function isAlive(): bool
     {
         return $this->revoked_at === null && $this->expires_at->isFuture();
+    }
+
+    /** Taken over from the old application and not yet bound to the password the user set after the switch-over. */
+    public function awaitsPassword(): bool
+    {
+        return $this->imported_at !== null && $this->fingerprint === '';
     }
 
     /** The moment the connection ends without further use: the earlier of the refresh token and the consent. */

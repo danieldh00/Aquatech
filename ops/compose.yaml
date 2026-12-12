@@ -80,8 +80,8 @@ services:
   app:
     <<: *laravel
     command: ['app']
-    # No egress: outgoing mail and HTTP calls run in queue jobs.
-    networks: [data, web]
+    # No direct egress: outgoing HTTPS (Mollie, DPD, PDOK, VIES) only through `uitgang` and its allowlist (ADR 0059).
+    networks: [data, web, uitgang]
     mem_limit: 512m
     healthcheck:
       test: ['CMD', 'php', '-r', 'exit(@fsockopen("127.0.0.1", 9000) ? 0 : 1);']
@@ -103,7 +103,7 @@ services:
       DB_USERNAME: app
       DB_PASSWORD_FILE: /run/secrets/db_app_password
       GRAPH_CLIENT_SECRET_FILE: /run/secrets/graph_client_secret
-    networks: [data, egress]
+    networks: [data, uitgang]
     mem_limit: 256m
     healthcheck:
       # A worker that crash-loops never stays up long enough to pass: `up --wait` fails and 0002 rolls back.
@@ -118,7 +118,7 @@ services:
   scheduler:
     <<: *laravel
     command: ['scheduler']
-    networks: [data, egress]
+    networks: [data, uitgang]
     mem_limit: 256m
     healthcheck:
       test: ['CMD-SHELL', 'pgrep -f "artisan schedule:work" >/dev/null']
@@ -128,6 +128,39 @@ services:
       retries: 3
     depends_on:
       migrate: { condition: service_completed_successfully }
+
+  # The only container with a way out (ADR 0059): TLS pass-through to the allowlisted hosts in
+  # ops/docker/web/egress.conf. Laravel reaches them because they are aliases of this service on `uitgang`.
+  # A new host = a line in egress.conf AND an alias here (ops/smoke-test.sh checks both).
+  uitgang:
+    <<: *defaults
+    image: ${WEB_IMAGE:?WEB_IMAGE ontbreekt}
+    entrypoint: ['nginx', '-c', '/etc/nginx/egress.conf', '-g', 'daemon off;']
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs: [/tmp]
+    networks:
+      uitgang:
+        aliases:
+          - api.mollie.com
+          - wsshipper.dpd.nl
+          - wsshippertest.dpd.nl
+          - login.microsoftonline.com
+          - graph.microsoft.com
+          - api.pdok.nl
+          - ec.europa.eu
+          - identity.vismaonline.com
+          - eaccountingapi.vismaonline.com
+          - identity-sandbox.test.vismaonline.com
+          - eaccountingapi-sandbox.test.vismaonline.com
+      egress:
+    mem_limit: 64m
+    healthcheck:
+      test: ['CMD', 'wget', '-qO', '/dev/null', 'http://127.0.0.1:8081/']
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
 
   web:
     <<: *defaults
@@ -177,5 +210,7 @@ networks:
   web: { internal: true }
   # nginx <-> old app (and the tunnel). compose.naast-oud.yaml replaces it with the old stack's network.
   oud: { internal: true }
-  # Outgoing calls of queue and scheduler (mail).
+  # Laravel services <-> `uitgang`; no way out of its own.
+  uitgang: { internal: true }
+  # Only `uitgang` is here: the one way out to the internet.
   egress: {}

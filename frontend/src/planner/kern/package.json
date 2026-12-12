@@ -1,0 +1,4 @@
+{
+  "//": "De plannerkern bestaat uit ES-modules; Node leest ze zo ook buiten de frontend (backend-image, ADR 0075).",
+  "type": "module"
+}

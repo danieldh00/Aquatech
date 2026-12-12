@@ -1,0 +1,360 @@
+import * as z from 'zod/mini'
+
+import { preloaded } from '@/preload'
+
+import { api, type ApiClient } from './http'
+
+/**
+ * Invoices (ADR 0050): list, draft, final, credit, paid, PDF, mail, export and settings. Every amount and total comes
+ * from the API in cents (ADR 0016); the screen never calculates money itself, it asks `/api/invoices/preview`.
+ */
+
+export const INVOICE_STATUSES = ['concept', 'definitief', 'betaald'] as const
+export type InvoiceStatus = (typeof INVOICE_STATUSES)[number]
+export type StatusFilter = InvoiceStatus | 'open' | 'te_laat' | ''
+
+export const VAT_RATES = [21, 9, 0] as const
+export const REVENUE_GROUPS = ['producten', 'arbeid', 'overig'] as const
+export type RevenueGroup = (typeof REVENUE_GROUPS)[number]
+
+export const PER_PAGE = 50
+
+const summarySchema = z.object({
+  id: z.uuid(),
+  number: z.nullable(z.string()),
+  status: z.enum(INVOICE_STATUSES),
+  status_label: z.string(),
+  kind: z.enum(['factuur', 'credit']),
+  kind_label: z.string(),
+  credit_of_id: z.nullable(z.uuid()),
+  customer_id: z.nullable(z.uuid()),
+  debtor_id: z.nullable(z.uuid()),
+  source: z.string(),
+  invoice_date: z.string(),
+  due_date: z.string(),
+  customer_name: z.string(),
+  reference: z.nullable(z.string()),
+  excl_cents: z.int(),
+  vat_cents: z.int(),
+  total_cents: z.int(),
+  overdue: z.boolean(),
+  paid_at: z.nullable(z.string()),
+  credited_at: z.nullable(z.string()),
+  sent_at: z.nullable(z.string()),
+  exported_at: z.nullable(z.string()),
+  created_at: z.nullable(z.string()),
+})
+export type InvoiceSummary = z.infer<typeof summarySchema>
+
+const customerSchema = z.object({
+  name: z.optional(z.nullable(z.string())),
+  contact: z.optional(z.nullable(z.string())),
+  address: z.optional(z.nullable(z.string())),
+  email: z.optional(z.nullable(z.string())),
+  phone: z.optional(z.nullable(z.string())),
+  vat_number: z.optional(z.nullable(z.string())),
+})
+export type InvoiceCustomer = z.infer<typeof customerSchema>
+
+const lineSchema = z.object({
+  id: z.uuid(),
+  article_id: z.nullable(z.uuid()),
+  code: z.nullable(z.string()),
+  description: z.string(),
+  quantity: z.string(),
+  unit: z.nullable(z.string()),
+  unit_price_cents: z.int(),
+  amount_cents: z.int(),
+  vat_rate: z.int(),
+  revenue_group: z.string(),
+  revenue_group_label: z.string(),
+  is_deposit: z.boolean(),
+})
+export type InvoiceLine = z.infer<typeof lineSchema>
+
+const vatRowSchema = z.object({ rate: z.int(), excl_cents: z.int(), vat_cents: z.int() })
+
+export const invoiceSchema = z.extend(summarySchema, {
+  payment_days: z.nullable(z.int()),
+  language: z.string(),
+  customer: customerSchema,
+  intro: z.nullable(z.string()),
+  notes: z.nullable(z.string()),
+  prices_incl: z.boolean(),
+  vat_reverse_charge: z.boolean(),
+  discount_type: z.nullable(z.string()),
+  discount_bp: z.int(),
+  discount_cents: z.int(),
+  discount_note: z.nullable(z.string()),
+  subtotal_cents: z.int(),
+  discount_total_cents: z.int(),
+  vat: z.array(vatRowSchema),
+  paid_via: z.nullable(z.string()),
+  sent_to: z.nullable(z.string()),
+  send_error: z.nullable(z.string()),
+  credit_of_number: z.nullable(z.string()),
+  credits: z.array(z.object({ id: z.uuid(), number: z.nullable(z.string()), status: z.string() })),
+  lines: z.array(lineSchema),
+})
+export type Invoice = z.infer<typeof invoiceSchema>
+
+const pageSchema = z.object({
+  data: z.array(summarySchema),
+  total: z.int().check(z.nonnegative()),
+  page: z.int().check(z.positive()),
+  per_page: z.int().check(z.positive()),
+  open_cents: z.int(),
+})
+export type InvoicePage = z.infer<typeof pageSchema>
+
+const previewSchema = z.object({
+  subtotal_cents: z.int(),
+  discount_total_cents: z.int(),
+  excl_cents: z.int(),
+  vat_cents: z.int(),
+  total_cents: z.int(),
+  vat: z.array(vatRowSchema),
+})
+export type InvoicePreview = z.infer<typeof previewSchema>
+
+const profileSchema = z.object({
+  id: z.uuid(),
+  customer: customerSchema,
+  payment_days: z.nullable(z.int()),
+  language: z.nullable(z.string()),
+  reverse_charge_allowed: z.boolean(),
+})
+export type CustomerProfile = z.infer<typeof profileSchema>
+
+const mailDraftSchema = z.object({ to: z.nullable(z.string()), subject: z.string(), text: z.string() })
+export type MailDraft = z.infer<typeof mailDraftSchema>
+
+const categorySchema = z.object({ name: z.string(), account: z.string() })
+
+export const settingsSchema = z.object({
+  settings: z.object({
+    prefix: z.string(),
+    payment_days: z.int(),
+    payment_text: z.string(),
+    footer: z.string(),
+    auto_send: z.boolean(),
+    mail_subject: z.string(),
+    mail_text: z.string(),
+    web_orders: z.boolean(),
+    web_orders_finalize: z.boolean(),
+    categories: z.record(z.string(), categorySchema),
+  }),
+  profile: z.record(z.string(), z.nullable(z.string())),
+  groups: z.record(z.string(), z.string()),
+  vat_rates: z.array(z.int()),
+})
+export type InvoiceSettings = z.infer<typeof settingsSchema>
+
+export interface DraftLine {
+  article_id?: string | null
+  code?: string | null
+  description: string
+  quantity: string
+  unit?: string | null
+  unit_price_cents: number
+  vat_rate: number
+  revenue_group?: RevenueGroup
+}
+
+export interface Draft {
+  customer_id?: string | null
+  invoice_date?: string | null
+  due_date?: string | null
+  payment_days?: number | null
+  language?: 'nl' | 'en'
+  reference?: string | null
+  customer: InvoiceCustomer
+  intro?: string | null
+  notes?: string | null
+  prices_incl?: boolean
+  vat_reverse_charge?: boolean
+  discount_type?: 'pct' | 'amount'
+  discount_bp?: number
+  discount_cents?: number
+  discount_note?: string | null
+  lines: DraftLine[]
+}
+
+export interface InvoiceQuery {
+  search?: string
+  status?: StatusFilter
+  kind?: 'factuur' | 'credit' | ''
+  from?: string
+  to?: string
+  page?: number
+  perPage?: number
+}
+
+const base = '/api/invoices'
+const one = (id: string): string => `${base}/${encodeURIComponent(id)}`
+
+export function invoicesPath(query: InvoiceQuery = {}): string {
+  const params = new URLSearchParams()
+  const search = query.search?.trim() ?? ''
+  if (search !== '') params.set('q', search)
+  if (query.status) params.set('status', query.status)
+  if (query.kind) params.set('kind', query.kind)
+  if (query.from) params.set('from', query.from)
+  if (query.to) params.set('to', query.to)
+  params.set('page', String(query.page ?? 1))
+  params.set('per_page', String(query.perPage ?? PER_PAGE))
+  return `${base}?${params.toString()}`
+}
+
+export function fetchInvoices(query: InvoiceQuery = {}, client: ApiClient = api): Promise<InvoicePage> {
+  return client.request(invoicesPath(query), { schema: pageSchema })
+}
+
+export function fetchInvoice(id: string, client: ApiClient = api): Promise<Invoice> {
+  return client.request(one(id), { schema: invoiceSchema })
+}
+
+export function createInvoice(draft: Draft, client: ApiClient = api): Promise<Invoice> {
+  return client.request(base, { method: 'POST', body: draft, schema: invoiceSchema })
+}
+
+export function updateInvoice(id: string, draft: Draft, client: ApiClient = api): Promise<Invoice> {
+  return client.request(one(id), { method: 'PUT', body: draft, schema: invoiceSchema })
+}
+
+export function deleteInvoice(id: string, client: ApiClient = api): Promise<void> {
+  return client.request(one(id), { method: 'DELETE' })
+}
+
+export function previewInvoice(draft: Draft, client: ApiClient = api): Promise<InvoicePreview> {
+  return client.request(`${base}/preview`, { method: 'POST', body: draft, schema: previewSchema })
+}
+
+export function finalizeInvoice(id: string, client: ApiClient = api): Promise<Invoice> {
+  return client.request(`${one(id)}/finalize`, { method: 'POST', schema: invoiceSchema })
+}
+
+export function creditInvoice(id: string, client: ApiClient = api): Promise<Invoice> {
+  return client.request(`${one(id)}/credit`, { method: 'POST', schema: invoiceSchema })
+}
+
+export function setInvoicePaid(id: string, paid: boolean, date: string | null, confirmOnline = false, client: ApiClient = api): Promise<Invoice> {
+  return client.request(`${one(id)}/paid`, { method: 'POST', body: { paid, date, confirm_online: confirmOnline }, schema: invoiceSchema })
+}
+
+export function fetchMailDraft(id: string, client: ApiClient = api): Promise<MailDraft> {
+  return client.request(`${one(id)}/mail`, { schema: mailDraftSchema })
+}
+
+export function sendInvoice(id: string, mail: { to: string; subject?: string; text?: string }, client: ApiClient = api): Promise<Invoice> {
+  return client.request(`${one(id)}/send`, { method: 'POST', body: mail, schema: invoiceSchema })
+}
+
+export function downloadInvoicePdf(id: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download(`${one(id)}/pdf`)
+}
+
+export function fetchCustomerProfile(customerId: string, client: ApiClient = api): Promise<CustomerProfile> {
+  return client.request(`${base}/customer-profile/${encodeURIComponent(customerId)}`, { schema: profileSchema })
+}
+
+function periodQuery(period: { from?: string; to?: string; onlyNew?: boolean }): string {
+  const params = new URLSearchParams()
+  if (period.from) params.set('from', period.from)
+  if (period.to) params.set('to', period.to)
+  if (period.onlyNew) params.set('only_new', '1')
+  return params.toString()
+}
+
+export function downloadInvoiceExport(period: { from?: string; to?: string; onlyNew?: boolean }, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download(`${base}/export?${periodQuery(period)}`)
+}
+
+export function markInvoicesExported(period: { from?: string; to?: string; onlyNew?: boolean }, client: ApiClient = api): Promise<void> {
+  return client.request(`${base}/export/mark`, { method: 'POST', body: { from: period.from || null, to: period.to || null, only_new: period.onlyNew ?? false } })
+}
+
+export function fetchInvoiceSettings(client: ApiClient = api): Promise<InvoiceSettings> {
+  return client.request(`${base}/settings`, { schema: settingsSchema })
+}
+
+export function saveInvoiceSettings(input: Pick<InvoiceSettings, 'settings' | 'profile'>, client: ApiClient = api): Promise<InvoiceSettings> {
+  return client.request(`${base}/settings`, { method: 'PUT', body: input, schema: settingsSchema })
+}
+
+/** First data of the Facturen screen: the first page without filters. */
+export const invoicesPreload = preloaded(() => fetchInvoices())
+
+export const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
+  { value: '', label: 'Alle statussen' },
+  { value: 'concept', label: 'Concept' },
+  { value: 'open', label: 'Openstaand' },
+  { value: 'te_laat', label: 'Te laat' },
+  { value: 'betaald', label: 'Betaald' },
+]
+
+export const GROUP_LABELS: Record<RevenueGroup, string> = { producten: 'Producten', arbeid: 'Arbeid', overig: 'Overig' }
+
+/** Tone of the status pill: concept neutral, overdue red, paid green, open blue. */
+export function statusTone(invoice: Pick<InvoiceSummary, 'status' | 'overdue'>): 'neutral' | 'success' | 'danger' | 'info' {
+  if (invoice.status === 'concept') return 'neutral'
+  if (invoice.status === 'betaald') return 'success'
+  return invoice.overdue ? 'danger' : 'info'
+}
+
+const dateFormat = new Intl.DateTimeFormat('nl-NL', { timeZone: 'UTC', dateStyle: 'medium' })
+
+/** A date of the API ("2026-03-01") as Dutch text ("1 mrt 2026"). */
+export function invoiceDate(value: string | null): string {
+  if (value === null || value === '') return ''
+  const date = new Date(`${value.slice(0, 10)}T00:00:00Z`)
+  return Number.isNaN(date.getTime()) ? '' : dateFormat.format(date)
+}
+
+/** Today in Europe/Amsterdam as YYYY-MM-DD. */
+export function today(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Amsterdam' }).format(now)
+}
+
+/** The draft to send for an existing invoice, so an edit starts from what the server has. */
+export function draftOf(invoice: Invoice): Draft {
+  return {
+    customer_id: invoice.customer_id,
+    invoice_date: invoice.invoice_date,
+    due_date: invoice.due_date,
+    payment_days: invoice.payment_days,
+    language: invoice.language === 'en' ? 'en' : 'nl',
+    reference: invoice.reference,
+    customer: { ...invoice.customer },
+    intro: invoice.intro,
+    notes: invoice.notes,
+    prices_incl: invoice.prices_incl,
+    vat_reverse_charge: invoice.vat_reverse_charge,
+    discount_type: invoice.discount_type === 'amount' ? 'amount' : 'pct',
+    discount_bp: invoice.discount_bp,
+    discount_cents: invoice.discount_cents,
+    discount_note: invoice.discount_note,
+    lines: invoice.lines.map((line) => ({
+      article_id: line.article_id,
+      code: line.code,
+      description: line.description,
+      quantity: line.quantity,
+      unit: line.unit,
+      unit_price_cents: line.unit_price_cents,
+      vat_rate: line.vat_rate,
+      revenue_group: (REVENUE_GROUPS as readonly string[]).includes(line.revenue_group) ? (line.revenue_group as RevenueGroup) : 'producten',
+    })),
+  }
+}
+
+/** Saves a downloaded file under its server name (PDF or Excel). */
+export function saveFile(file: { blob: Blob; filename: string }): void {
+  const url = URL.createObjectURL(file.blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = file.filename
+  link.click()
+  setTimeout(() => {
+    URL.revokeObjectURL(url)
+  }, 1000)
+}

@@ -65,4 +65,36 @@ final class CustomerDirectory
 
         return $known;
     }
+
+    /**
+     * What an invoice needs of a customer (domain Invoices, ADR 0050): the details for the address block, the payment
+     * term and document language, and the VAT number with the outcome of the last VIES check. Null for an unknown or
+     * anonymised customer.
+     *
+     * @return array{id: string, name: string, company_name: string|null, email: string|null, phone: string|null, address: string|null, vat_number: string|null, vat_status: string|null, payment_days: int|null, language: string}|null
+     */
+    public function invoiceProfile(string $customerId): ?array
+    {
+        $customer = Customer::query()
+            ->select(['id', 'name', 'company_name', 'email', 'phone', 'address', 'vat_number', 'vat_status', 'payment_days', 'document_language'])
+            ->whereKey($customerId)
+            ->whereNull('anonymized_at')
+            ->first();
+        if ($customer === null) {
+            return null;
+        }
+
+        return [
+            'id' => $customer->id,
+            'name' => $customer->name,
+            'company_name' => $customer->company_name,
+            'email' => $customer->email,
+            'phone' => $customer->phone,
+            'address' => $customer->address,
+            'vat_number' => $customer->vat_number,
+            'vat_status' => $customer->vat_status,
+            'payment_days' => $customer->payment_days,
+            'language' => $customer->document_language,
+        ];
+    }
 }

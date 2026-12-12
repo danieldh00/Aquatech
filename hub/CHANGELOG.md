@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.61.2
+
+Nieuwe stack: domein `Planner` (ADR 0075) met `plans` (migratie 0570, achtergrond apart van de tekening) en `sprinkler_library` (0571). De rekenkern van de planner staat ongewijzigd als ES-modules in `frontend/src/planner/kern` (typen in `plan-builder.d.ts`); de backend rekent ermee via `node resources/planner/plan-cli.mjs` (`PlanKernel`: 20 s, 2 tegelijk, 256 MB). MCP-tools `plan_maken` en `plan_details` terug met hetzelfde contract; `plan_omzetten` volgt met de offertes. Overname met `planner:import-oud --auto` (stap `planner` in de eerste-start-keten). App-image krijgt `nodejs` uit Alpine; geen nieuwe npm- of composer-dependencies.
+
+## 1.61.1
+
+Nieuwe stack: domein `Mcp` met `POST /api/mcp` (zelfde JSON-RPC-contract en toolnamen als de oude app, ADR 0065), tools `zoek_klant`, `maak_klant`, `klant_details`, `zoek_artikelen`, `prijs_voor_klant`, `status_opvragen`, `openstaande_debiteuren`, `maak_rapport_excel`; tools van golf 4 geven een leesbare melding. Excel-download via SPA-pagina `/app/ai-rapport/<token>` en `GET /api/mcp-download/{token}`. Overzicht `GET /api/admin/ai-connector/tools`. Overname van bestaande koppelingen met `ai-koppeling:import-oud --auto` (alleen hashes), migratie 0091 `oauth_grants.imported_at`. Geen nieuwe dependencies.
+
+## 1.61.0
+
+Nieuwe stack (ADR 0052): listener `CreditCompletedWebReturn` op `WebReturnCompleted` maakt via `WebReturnCreditor` één creditnota per retour (kolom `invoices.web_return_id`, migratie 0411, unieke index) met de goedgekeurde stuks per code en, voor niet-zakelijke klanten die alles terugsturen, de verzendregel; definitief zoals de webshopfacturen. Kern `InvoiceLifecycle::creditPart` (zelfde slot en grenzen als crediteren). Geen nieuwe dependencies.
+
+## 1.60.9
+
+Nieuwe stack, Visma eAccounting (ADR 0051): tabellen `visma_invoices`, `visma_customers` en `visma_log` (migratie 0420), OAuth met een eigen app-registratie per installatie (geheimen versleuteld in `vismaSecrets`, terugkeer via de SPA-pagina `/app/beheer/koppelingen/visma/terug`), versturen van facturen, creditfacturen en klanten met pauze en onderdelen, automatisch via event `InvoiceFinalized` en `visma:sync` (elke 10 minuten), logboek met teller voor herhaalde fouten, scherm Beheer > Koppelingen > Visma, overname uit de oude app met `visma:import-oud` (vanzelf bij de eerste start, na de facturen). Geen nieuwe dependencies.
+
+## 1.60.8
+
+- Nieuwe stack (`ops/`): service `uitgang` is de enige weg naar internet. `app`, `queue` en `scheduler` bereiken alleen Mollie, DPD, Microsoft Graph, PDOK en VIES, via TLS-doorgifte op SNI-naam met een vaste lijst (ADR 0059). Smoketest controleert de lijst en de uitgang.
+
+## 1.60.7
+
+Nieuwe stack, domein Facturen (ADR 0050): tabellen `invoices` en `invoice_lines` (migratie 0410), nummering zonder gaten per voorvoegsel en jaar (advisory lock), rekenkern `InvoiceMath` (centen, korting verdeeld over omzetcategorieën, btw per tarief, prijzen incl. btw voor webshopfacturen, btw verlegd alleen met een door VIES goedgekeurd buitenlands nummer), crediteren met grens per bedrag en aantal, voorraadboeking bij losse verkoop, PDF via de gedeelde schrijver (`App\Support\Pdf`) met kop en voet uit `DocumentFrames`, mail via de queue, Excel-export voor de boekhouding, instelling `invoicing`, bedrijfsgegevens in `quoteProfile`. Listener op `WebOrderPaid` maakt de factuur van een betaalde webshopbestelling. Import `facturen:import-oud --dry-run`, en vanzelf bij de eerste start (`--auto`, na de klanten). Schermen Facturen, Factuur en Factuurinstellingen in de SPA. Geen nieuwe dependencies.
+
+## 1.60.6
+
+Nieuwe stack: scherm `OvernameView` (Beheer > Systeem, alleen lezen) op `GET /api/admin/overname`; een mislukte stap krijgt staat `failed` (instelling `takeoverFailures`, alleen moment). De logmelding van een mislukte `--auto`-stap bevat bij een databasefout alleen de SQLSTATE, nooit de SQL met waarden. Geen migratie, geen nieuwe dependencies.
+
 ## 1.60.5
 
 Nieuwe stack (ADR 0057-0059): retouren (`web_returns`, `web_return_lines`, migratie 0480; shop-API en beheer-API, terugboeken via de poort `ReturnStock`, event `WebReturnCompleted`), terugbetalen via Mollie (`web_order_refunds`, migratie 0481; queue-job, idempotent, afstemmen elke 15 minuten, event `WebOrderRefunded`), scheduler-rondes in `routes/console.php`: onbetaalde online bestellingen vervallen na 24 uur, verzendmail per zending (`mail_sent_at`, migratie 0521), geparkeerde DPD-labels opslaan of opruimen. Annuleren gedeeld in `OrderCancellation`. Geen nieuwe dependencies.

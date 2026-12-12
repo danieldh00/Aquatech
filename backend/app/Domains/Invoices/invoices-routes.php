@@ -1,0 +1,47 @@
+<?php
+
+use App\Domains\Invoices\Http\CreditInvoiceController;
+use App\Domains\Invoices\Http\CustomerProfileController;
+use App\Domains\Invoices\Http\DeleteInvoiceController;
+use App\Domains\Invoices\Http\ExportInvoicesController;
+use App\Domains\Invoices\Http\FinalizeInvoiceController;
+use App\Domains\Invoices\Http\InvoiceMailDraftController;
+use App\Domains\Invoices\Http\InvoicePdfController;
+use App\Domains\Invoices\Http\ListInvoicesController;
+use App\Domains\Invoices\Http\MarkExportedController;
+use App\Domains\Invoices\Http\PaidInvoiceController;
+use App\Domains\Invoices\Http\PreviewInvoiceController;
+use App\Domains\Invoices\Http\SendInvoiceController;
+use App\Domains\Invoices\Http\ShowInvoiceController;
+use App\Domains\Invoices\Http\ShowInvoiceSettingsController;
+use App\Domains\Invoices\Http\StoreInvoiceController;
+use App\Domains\Invoices\Http\UpdateInvoiceController;
+use App\Domains\Invoices\Http\UpdateInvoiceSettingsController;
+use Illuminate\Support\Facades\Route;
+
+/*
+ * Invoices (ADR 0050). Everything needs the right `facturen`; writing is refused while the module Facturen is off.
+ */
+Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:facturen', 'module:facturen'])->prefix('invoices')->group(function (): void {
+    Route::get('/', ListInvoicesController::class)->name('invoices.index');
+    Route::post('/', StoreInvoiceController::class)->name('invoices.store');
+    Route::post('/preview', PreviewInvoiceController::class)->name('invoices.preview');
+    Route::get('/settings', ShowInvoiceSettingsController::class)->name('invoices.settings');
+    Route::put('/settings', UpdateInvoiceSettingsController::class)->name('invoices.settings.update');
+    Route::get('/export', ExportInvoicesController::class)->name('invoices.export');
+    Route::post('/export/mark', MarkExportedController::class)->name('invoices.export.mark');
+    Route::get('/customer-profile/{customer}', CustomerProfileController::class)->whereUuid('customer')->name('invoices.customer-profile');
+    Route::get('/{invoice}', ShowInvoiceController::class)->whereUuid('invoice')->name('invoices.show');
+    Route::put('/{invoice}', UpdateInvoiceController::class)->whereUuid('invoice')->name('invoices.update');
+    Route::delete('/{invoice}', DeleteInvoiceController::class)->whereUuid('invoice')->name('invoices.destroy');
+    Route::post('/{invoice}/finalize', FinalizeInvoiceController::class)->whereUuid('invoice')->name('invoices.finalize');
+    Route::post('/{invoice}/credit', CreditInvoiceController::class)->whereUuid('invoice')->name('invoices.credit');
+    Route::post('/{invoice}/paid', PaidInvoiceController::class)->whereUuid('invoice')->name('invoices.paid');
+    Route::get('/{invoice}/pdf', InvoicePdfController::class)->whereUuid('invoice')->name('invoices.pdf');
+    Route::get('/{invoice}/mail', InvoiceMailDraftController::class)->whereUuid('invoice')->name('invoices.mail');
+});
+
+// Mail to a customer: a tight limit of its own, so the company address cannot be used to flood a mailbox.
+Route::middleware(['auth:sanctum', 'throttle:10,1,facturen-mail', 'right:facturen', 'module:facturen'])->prefix('invoices')->group(function (): void {
+    Route::post('/{invoice}/send', SendInvoiceController::class)->whereUuid('invoice')->name('invoices.send');
+});
