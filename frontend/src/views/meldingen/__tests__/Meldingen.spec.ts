@@ -177,7 +177,7 @@ describe('Meldingen', () => {
   })
 
   it('shows the installatiedossier of an address with photos, meldingen and placed material', async () => {
-    const KEY = 'l-0123456789abcdef'
+    const KEY = 'l-aaaaaaaaaaaaaaaa'
     stubFetch({
       [`GET /api/portal/locations/${KEY}`]: [200, {
         key: KEY, address: 'Dorpsstraat 1, 8071 AA Nunspeet',

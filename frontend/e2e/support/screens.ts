@@ -40,7 +40,7 @@ export const screens: Screen[] = [
   { name: 'portal', path: './portaal', view: 'src/views/portaal/PortaalView.vue', visitor: 'customer' },
   { name: 'portal-workorder', path: './portaal/werkorders/0193a1c2-7d4e-7f00-8a00-0000000c0001', view: 'src/views/portaal/PortaalWerkorderView.vue', visitor: 'customer' },
   { name: 'portal-quote', path: './portaal/offertes/0193a1c2-7d4e-7f00-8a00-0000000d0001', view: 'src/views/portaal/PortaalOfferteView.vue', visitor: 'customer' },
-  { name: 'portal-location', path: './portaal/locaties/l-0123456789abcdef', view: 'src/views/portaal/PortaalLocatieView.vue', visitor: 'customer' },
+  { name: 'portal-location', path: './portaal/locaties/l-aaaaaaaaaaaaaaaa', view: 'src/views/portaal/PortaalLocatieView.vue', visitor: 'customer' },
   { name: 'portal-melding-new', path: './portaal/meldingen/nieuw', view: 'src/views/portaal/PortaalNieuweMeldingView.vue', visitor: 'customer' },
   { name: 'portal-melding', path: './portaal/meldingen/0193a1c2-7d4e-7f00-8a00-000000100001', view: 'src/views/portaal/PortaalMeldingView.vue', visitor: 'customer' },
   { name: 'meldingen', path: './meldingen', view: 'src/views/meldingen/MeldingenView.vue' },

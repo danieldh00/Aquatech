@@ -846,7 +846,7 @@ async function mockPortal(page: Page): Promise<void> {
   const workOrder = {
     id: '0193a1c2-7d4e-7f00-8a00-0000000c0001', number: 'WO-2026-0007', title: 'Aanleg beregening achtertuin met druppelleiding langs de borders', status: 'gepland',
     status_label: 'Gepland', planned_date: '2026-12-14', start_time: '08:00', end_time: '16:00', days: 2, appointment_state: 'wacht',
-    location: 'l-0123456789abcdef',
+    location: 'l-aaaaaaaaaaaaaaaa',
   }
   await page.route((url) => url.pathname.endsWith('/api/portal'), (route) =>
     route.fulfill({
@@ -889,7 +889,7 @@ async function mockPortal(page: Page): Promise<void> {
   await page.route((url) => /\/api\/portal\/locations\/l-[0-9a-f]{16}$/.test(url.pathname), (route) =>
     route.fulfill({
       json: {
-        key: 'l-0123456789abcdef', address: 'Dorpsstraat 1, 8071 AA Nunspeet',
+        key: 'l-aaaaaaaaaaaaaaaa', address: 'Dorpsstraat 1, 8071 AA Nunspeet',
         installations: [{
           ...workOrder, status: 'gereed', status_label: 'Gereed', address: 'Dorpsstraat 1, 8071 AA Nunspeet', completed_on: '2026-12-15', quote_id: null, quote_number: 'O2026-0001',
           plan_title: 'Achtertuin', report: { notes: 'Alles getest, alle zones werken.', completed_on: '2026-12-15', signed_by: 'Jan Tuin' },
