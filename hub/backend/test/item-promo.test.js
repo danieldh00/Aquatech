@@ -55,7 +55,7 @@ test('catalogus: verlaging toont aanbieding, verhoging niet; zakelijk over bruto
   const byCode = new Map(catalog.products.map((product) => [product.code, product]));
   const actie = byCode.get('A');
   assert.strictEqual(actie.priceIncl, 39.96);
-  assert.deepStrictEqual(actie.promo, { percent: 20, regularIncl: 49.95, saveIncl: 9.99 });
+  assert.deepStrictEqual(actie.promo, { percent: 20, regularIncl: 49.95, saveIncl: 9.99, regularExcl: 41.28, saveExcl: 8.26 });
   assert.strictEqual(actie.priceBusiness, 30.96, '25% over de brutoprijs 41,28 is lager dan de actieprijs 33,02');
   assert.strictEqual(byCode.get('B').priceIncl, 13.31);
   assert.strictEqual(byCode.get('B').promo, null);
