@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.58.8
+
+Melding: TAK-0028. Alleen weergave; geen migratie.
+- `webshop/vat-display.js`: keuze in cookie `aquatech_shop_btw` (`incl`|`excl`, een jaar), zonder keuze volgt de weergave de klantgroep (zakelijk excl.). Route `GET /btw/:keuze/` zet de cookie en keert terug naar het pad van de Referer (nooit een ander domein).
+- `storefront-pages.js`: `activeShop.exclVat`; `shownPrice`, `priceText`, `vatLabel`, `promoNote` (oude prijs en besparing excl.) en het prijsblok van de productpagina volgen de keuze; schakelaar in de kop (`vatSwitch`, gewone links, geen script). Prijzen voor de meting (GA4) en JSON-LD blijven ongewijzigd.
+- Winkelwagenregels volgen de keuze; totalen en afrekenen blijven zoals ze waren. Verpakkingsprijzen (`packagingsForMany`) volgen de keuze. Catalogus krijgt `priceExcl` op subartikelen en `regularExcl`/`saveExcl` bij een aanbieding.
+- Test: `test/btw-weergave.test.js`.
+
 ## 1.58.7
 
 Melding: TAK-0014. Nieuw `artikelen/bulk-edit.js` (routes `GET /api/stock/supplier-links`, `POST /api/stock/bulk-edit/preview|apply`, recht `voorraad`, 60 verzoeken per 15 minuten) en frontend `artikelen/bulk-edit.js` met de knop in de bulkbalk, een leveranciersfilter en *Alles binnen filter*.

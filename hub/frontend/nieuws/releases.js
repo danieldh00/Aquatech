@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.58.8',
+      date: '2026-12-12',
+      title: 'Prijzen in de webshop incl. of excl. btw',
+      items: [
+        { text: 'Bovenin de webshop staat een schakelaar *Incl. btw | Excl. btw*. Alle prijzen (productkaarten, productpagina met keuzelijsten, aanbiedingen, winkelwagenregels) wisselen mee en de keuze wordt onthouden. Standaard ziet iedereen prijzen incl. btw; een zakelijke klant ziet standaard excl. btw. Het te betalen bedrag verandert nooit.' },
+      ],
+    },
+    {
       version: '1.58.7',
       date: '2026-12-12',
       title: 'Artikelen in bulk bewerken',
