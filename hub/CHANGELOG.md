@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.60.5
+
+Nieuwe stack (ADR 0057-0059): retouren (`web_returns`, `web_return_lines`, migratie 0480; shop-API en beheer-API, terugboeken via de poort `ReturnStock`, event `WebReturnCompleted`), terugbetalen via Mollie (`web_order_refunds`, migratie 0481; queue-job, idempotent, afstemmen elke 15 minuten, event `WebOrderRefunded`), scheduler-rondes in `routes/console.php`: onbetaalde online bestellingen vervallen na 24 uur, verzendmail per zending (`mail_sent_at`, migratie 0521), geparkeerde DPD-labels opslaan of opruimen. Annuleren gedeeld in `OrderCancellation`. Geen nieuwe dependencies.
+
+## 1.60.4
+
+Nieuwe stack: `klanten:import-oud --auto` en `artikelen:import-oud --auto` (uit het oude schema in dezelfde database, één keer, nooit een fout die de start stopt; instellingen `customersImport` en `articlesImport`); volgorde in `ops/docker/app/entrypoint.sh`: mail, klanten, artikelen, voorraad, inkoop. `GET /api/admin/overname` (recht `beheer`) toont per stap `done`/`waiting`, moment en aantallen (`Status\Takeover`). Geen migratie, geen nieuwe dependencies.
+
 ## 1.60.3
 
 - Nieuwe stack, webshop-API (ADR 0060): de catalogus geeft per artikel en artikelgroep de hash van de foto en de openbare PDF's; `GET /api/shop/articles/{id}/image` en `GET /api/shop/articles/{id}/documents/{document}` leveren de bytes met de shopsleutel, alleen voor artikelen in de catalogus.
