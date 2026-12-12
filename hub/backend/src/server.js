@@ -107,7 +107,7 @@ const { createOrderDocumentStore, registerOrderDocumentRoutes } = require('./art
 const { registerLabelRoutes } = require('./artikelen/labels');
 const { sanitizeCategoryDiscounts, registerCategoryDiscountRoutes, flatten: flattenCategories } = require('./webshop/category-discounts');
 const { registerDeliveryPreviewRoutes } = require('./webshop/delivery-preview');
-const { sanitizeCategoryRules, registerDeliveryRuleRoutes, resolverFor: resolveDeliveryRules } = require('./webshop/delivery-rules');
+const { sanitizeCategoryRules, registerDeliveryRuleRoutes, resolverFor: resolveDeliveryRules, effectiveRules: effectiveDeliveryRules } = require('./webshop/delivery-rules');
 const { createSupplierStore, registerSupplierRoutes } = require('./artikelen/suppliers');
 const { applyDueChanges: applyDueSupplierPrices } = require('./artikelen/supplier-price-list');
 const { createCodeGroupStore, registerCodeGroupRoutes } = require('./artikelen/code-groups');
@@ -3339,7 +3339,19 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
    * @returns {Promise<void>}
    */
   app.locals.shopApiWarm = () => (shopApiData && settingsFor(tenant.id).get('storefront') ? shopApiData.warm(tenant.id) : Promise.resolve());
-  const shopApiOrders = shopApi ? createApiOrders({ api: shopApi, local: webOrders }) : null;
+  /**
+   * Levermethoderegels per artikelcode uit de eigen database (artikel > artikelgroep > categorie), zolang de API ze niet levert (ADR 0061).
+   * @param {string} tenantId De omgeving.
+   * @param {string[]} codes Artikelcodes.
+   * @returns {Map<string, object[]>} Per code de geldende regels.
+   */
+  const shopDeliveryRulesFor = (tenantId, codes) => {
+    const categoryRules = webOrders.deliveryRulesOf(tenantId);
+    const rows = database.prepare(`SELECT i.code, i.delivery_rules, p.delivery_rules AS parent_delivery_rules FROM stock_items i
+      LEFT JOIN stock_items p ON p.tenant_id = i.tenant_id AND p.id = i.group_id WHERE i.tenant_id = ? AND i.code = ANY(?::text[])`).all(tenantId, codes);
+    return new Map(rows.map((row) => [row.code, effectiveDeliveryRules(row.delivery_rules, row.parent_delivery_rules, categoryRules.get(row.code))]));
+  };
+  const shopApiOrders = shopApi ? createApiOrders({ api: shopApi, local: webOrders, deliveryRulesFor: shopDeliveryRulesFor }) : null;
   const shopApiMedia = shopApi ? createApiMedia({ api: shopApi }) : null;
   storefrontRouter = createStorefront({
     addressLookup, addressGuard, db: database, tenantId: tenant.id, settingsFor: (id) => settingsFor(id), content: shopContentStore,

@@ -555,7 +555,9 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
       res.setHeader('Cache-Control', 'no-store');
       sendWithGroups(req, res, 200, (groups) => forgotPage({}, groups));
     });
-    router.post('/wachtwoord-vergeten', form, async (req, res, next) => {
+    // Eigen limiet voor de links uit de mail (wachtwoord vergeten, herstellen, e-mail bevestigen): elke poging is een aanroep naar de server.
+    const accountLinkLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 20, keyFn: (req) => `accountlink:${clientKey(req)}` });
+    router.post('/wachtwoord-vergeten', form, accountLinkLimiter, async (req, res, next) => {
       if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
       try {
         req.shopBaseUrl = publicBaseUrl(req);
@@ -587,8 +589,6 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
       res.setHeader('Referrer-Policy', 'no-referrer');
       sendWithGroups(req, res, 200, (groups) => resetPage({ link: linkOf(req.query, ['token', 'email']) }, groups));
     });
-    // Eigen limiet voor de links uit de mail (wachtwoord herstellen, e-mail bevestigen): elke poging is een aanroep naar de server.
-    const accountLinkLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 20, keyFn: (req) => `accountlink:${clientKey(req)}` });
     router.post('/wachtwoord-herstellen', form, accountLinkLimiter, async (req, res, next) => {
       if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
       try {

@@ -19,7 +19,7 @@ after(() => { for (const server of servers) server.close(); });
 /**
  * Start de app met de shop op de nagebootste API (bestellen aan, DPD en afhalen, op rekening voor iedereen).
  * @param {{ online?: boolean }} [options] online = online betalen werkt in de API.
- * @returns {Promise<{ base: string, api: object }>} Het adres van de app en de nagebootste API.
+ * @returns {Promise<{ base: string, api: object, admin: object }>} Het adres van de app, de nagebootste API en de ingelogde beheerder.
  */
 async function setup({ online = true } = {}) {
   const db = openDb();
@@ -35,7 +35,7 @@ async function setup({ online = true } = {}) {
     pickup: { enabled: true }, dpd: { enabled: true, defaultWeightGrams: 1000, zones: [{ country: 'NL', tiers: [{ upToGrams: 2000, price: 6.95 }] }] },
   } });
   assert.strictEqual(saved.status, 200, JSON.stringify(saved.body));
-  return { base, api };
+  return { base, api, admin };
 }
 
 /**
@@ -118,6 +118,17 @@ test('shop-API: registreren, inloggen met eigen sessiecookie, bestellen op reken
   await postForm(base, shopper, '/uitloggen/', {});
   assert.ok(api.calls.some((call) => call.path === 'shop/account/logout' && /^sps_/.test(call.headers.get('x-shop-session') || '')), 'sessiekop naar de API');
   assert.ok(!(await shopper.get('/account/')).text.includes('Els Bakker'), 'uitgelogd');
+});
+
+test('shop-API: levermethoderegels uit de eigen database blokkeren DPD voor een pallet-artikel', async () => {
+  const { base, api, admin } = await setup();
+  const made = await admin.post('/app/api/stock/items', { code: 'SPR.1', name: 'Sproeier Pro', onHand: 5, salePrice: 10, deliveryRules: [{ method: 'pallet', minQty: 1 }] });
+  assert.strictEqual(made.status, 201, JSON.stringify(made.body));
+  const shopper = createClient(base);
+  await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '1' });
+  const placed = await postCheckout(base, shopper, { ...PERSON, guest: 'ja', paymentMethod: 'online', shippingMethod: 'dpd' });
+  assert.notStrictEqual(placed.status, 303, 'DPD mag niet voor een pallet-artikel');
+  assert.strictEqual(api.orders.size, 0, 'geen bestelling bij de API');
 });
 
 test('shop-API: een onbevestigd adres krijgt nooit een sessiecookie, ook niet als de API er een meestuurt', async () => {

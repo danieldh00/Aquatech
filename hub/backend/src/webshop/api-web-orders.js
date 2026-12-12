@@ -8,7 +8,8 @@
 const { parseCookies } = require('../beveiliging/auth');
 const { readGrants } = require('./guest-orders');
 const Shipping = require('./shipping');
-const { sanitizeCheckout, deliverySameOf, totalsOf, STATUSES } = require('./web-orders');
+const { sanitizeCheckout, deliverySameOf, totalsOf, STATUSES, stockQtyOf } = require('./web-orders');
+const DeliveryRules = require('./delivery-rules');
 
 /** Naam van de cookie met de gasttokens van bestellingen in de API (eigen naam: de tokens hebben een andere vorm dan de oude). */
 const GUEST_COOKIE = 'aquatech_shopgast';
@@ -193,13 +194,13 @@ function rememberApiGrant(req, res, orderId, token) {
 
 /**
  * Maakt de bestelfuncties van de shop op de API.
- * @param {{ api: { request: Function }, local: object }} deps De verbinding met de API (shop-api.js) en de oude bestelopslag (alleen voor shippingQuote en orderTotals: verzendkosten rekent de shop zelf).
+ * @param {{ api: { request: Function }, local: object, deliveryRulesFor?: Function }} deps De verbinding met de API (shop-api.js), de oude bestelopslag (alleen voor shippingQuote en orderTotals: verzendkosten rekent de shop zelf) en deliveryRulesFor(tenantId, codes) = per artikelcode de levermethoderegels uit de eigen database (zonder: geen beperking).
  * @returns {object} Dezelfde functies als web-orders.js die de shop gebruikt (async waar de API wordt gevraagd).
  */
-function createApiOrders({ api, local }) {
+function createApiOrders({ api, local, deliveryRulesFor = () => new Map() }) {
   /**
    * Prijst een winkelwagen via de API, in de vorm van priceCart in web-orders.js. Levermethoderegels per artikel kent de API nog
-   * niet: niets is geblokkeerd en een eigen levertijd per artikel ontbreekt.
+   * niet: die komen uit de eigen database van de shop (deliveryRulesFor, op artikelcode); een eigen levertijd per artikel ontbreekt.
    * @param {string} tenantId Id van de omgeving (niet gebruikt: de shopsleutel bepaalt de organisatie).
    * @param {{ code: string, qty: number }[]} wanted De winkelwagen.
    * @param {{ customerId?: ?string }} [options] De ingelogde klant (zijn klantgroep en kortingen bepaalt de API).
@@ -213,8 +214,11 @@ function createApiOrders({ api, local }) {
     const business = Boolean(data.totals && data.totals.prices_excl);
     const priced = (data.lines || []).map((line) => lineFromApi(line, business));
     const byRate = ((data.totals && data.totals.by_rate) || []).map((row) => ({ rate: Number(row.rate), excl: euros(row.excl_cents), vat: euros(row.vat_cents), incl: euros(row.incl_cents) }));
+    // Levermethoderegels (artikel > artikelgroep > categorie) uit de eigen database, zoals web-orders.js: zonder blijft een pallet-artikel met DPD bestelbaar.
+    const rulesByCode = priced.length ? deliveryRulesFor(tenantId, [...new Set(priced.map((line) => line.baseCode))]) : new Map();
+    const blocked = DeliveryRules.blockedMethods(priced.map((line) => ({ name: line.itemName || line.name, qty: stockQtyOf(line), rules: rulesByCode.get(line.baseCode) || [] })));
     return {
-      lines: priced, missing: data.missing || [], delivery: { blocked: {}, overrides: priced.map(() => null) },
+      lines: priced, missing: data.missing || [], delivery: { blocked, overrides: priced.map(() => null) },
       totals: { total: euros(data.totals && data.totals.incl_cents), byRate }, ok: Boolean(data.ok), pricesExcl: business,
     };
   }
@@ -271,7 +275,7 @@ function createApiOrders({ api, local }) {
     const paymentMethod = paymentOptions.length === 1 && !asked ? paymentOptions[0] : asked;
     if (!paymentOptions.includes(paymentMethod)) return { error: 'Kies hoe je wilt betalen.', field: 'paymentMethod', status: 400 };
     if (guest && paymentMethod !== 'online') return { error: 'Een bestelling als gast betaal je direct online.', field: 'paymentMethod', status: 400 };
-    const customerId = guest ? null : user.id;
+    const customerId = !guest && UUID.test(String(user.id)) ? user.id : null;
     const cart = await priceCart(tenantId, wanted, { customerId });
     if (!cart.lines.length) return { error: 'Je winkelwagen is leeg.', status: 409, cart };
     if (cart.lines.some((line) => line.packProblem)) return { error: 'Een artikel in je winkelwagen voldoet niet aan de verpakkingseenheid of minimale afname. Controleer je winkelwagen.', status: 409, cart };
