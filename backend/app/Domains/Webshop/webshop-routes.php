@@ -23,6 +23,8 @@ use App\Domains\Webshop\Http\Orders\StartPaymentController;
 use App\Domains\Webshop\Http\Orders\SyncPaymentController;
 use App\Domains\Webshop\Http\PriceCartController;
 use App\Domains\Webshop\Http\RevokeShopClientController;
+use App\Domains\Webshop\Http\ShopArticleDocumentController;
+use App\Domains\Webshop\Http\ShopArticleImageController;
 use App\Domains\Webshop\Http\ShowArticleTermsController;
 use App\Domains\Webshop\Http\ShowCategoryDiscountsController;
 use App\Domains\Webshop\Http\StoreShopClientController;
@@ -42,6 +44,9 @@ use Illuminate\Support\Facades\Route;
 Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':prices,300,20000'])->prefix('shop')->group(function (): void {
     Route::get('/catalogue', CatalogueController::class)->name('shop.catalogue');
     Route::post('/prices', PriceCartController::class)->name('shop.prices');
+    // Picture and public PDFs of a catalogue article (ADR 0060); the shop keeps the picture per hash.
+    Route::get('/articles/{article}/image', ShopArticleImageController::class)->whereUuid('article')->name('shop.articles.image');
+    Route::get('/articles/{article}/documents/{document}', ShopArticleDocumentController::class)->whereUuid(['article', 'document'])->name('shop.articles.document');
 });
 
 Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':orders,60,6000'])->prefix('shop')->group(function (): void {
