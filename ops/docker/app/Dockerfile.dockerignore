@@ -2,6 +2,8 @@
 *
 !backend
 !ops/docker/app
+# The planner core (ADR 0075): same JavaScript as the planner screen, run by Node for the AI-koppeling.
+!frontend/src/planner/kern
 backend/vendor
 backend/node_modules
 backend/.env

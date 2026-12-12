@@ -13,6 +13,30 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.61.2',
+      date: '2026-12-12',
+      title: 'Beregeningsplannen via de AI-koppeling in de nieuwe stack',
+      items: [
+        { text: 'In de nieuwe versie maakt de AI-koppeling (bijvoorbeeld Claude) weer een beregeningsplan uit een tekening en vat hij een bestaand plan samen. Bestaande plannen en de eigen sproeiers gaan bij de overstap vanzelf mee.', for: ['plannen'] },
+      ],
+    },
+    {
+      version: '1.61.1',
+      date: '2026-12-12',
+      title: 'AI-koppeling (MCP-server) in de nieuwe stack',
+      items: [
+        { text: 'De AI-koppeling (bijvoorbeeld Claude) werkt na de overstap gewoon door: bestaande koppelingen gaan vanzelf mee. Klanten zoeken en aanmaken, artikelen en prijzen opzoeken, openstaande facturen en Excel-rapporten werken meteen; offertes, werkorders, uren en de planner via de AI volgen later.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.61.0',
+      date: '2026-12-12',
+      title: 'Creditfactuur bij een afgeronde retour',
+      items: [
+        { text: 'Rondt u in de nieuwe app een webshopretour af, dan komt er vanzelf een creditfactuur voor de teruggestuurde artikelen. Stuurt een particuliere klant alles terug, dan staan de verzendkosten er ook op.', for: ['facturen'] },
+      ],
+    },
+    {
       version: '1.60.9',
       date: '2026-12-12',
       title: 'Visma-koppeling in de nieuwe app',

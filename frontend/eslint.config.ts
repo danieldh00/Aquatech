@@ -10,7 +10,8 @@ export default defineConfigWithVueTs(
     files: ['**/*.{vue,ts,mts,tsx}'],
   },
 
-  globalIgnores(['**/dist/**', '**/dist-ssr/**', '**/coverage/**']),
+  // The planner core is the unchanged JavaScript of the old planner (ADR 0075); its typed front is plan-builder.d.ts.
+  globalIgnores(['**/dist/**', '**/dist-ssr/**', '**/coverage/**', 'src/planner/kern/*.js']),
 
   ...pluginVue.configs['flat/recommended'],
   vueTsConfigs.strictTypeChecked,

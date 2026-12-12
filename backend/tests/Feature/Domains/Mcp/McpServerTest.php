@@ -193,7 +193,8 @@ final class McpServerTest extends TestCase
         $this->assertIsArray($tools);
         $available = array_column($tools, 'available', 'name');
         $this->assertTrue($available['zoek_klant']);
-        $this->assertFalse($available['plan_maken']);
+        $this->assertTrue($available['plan_maken']);
+        $this->assertFalse($available['plan_omzetten']);
     }
 
     private function article(string $code, string $name, int $priceCents): Article

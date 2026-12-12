@@ -31,8 +31,8 @@ final class TakeoverTest extends TestCase
         $steps = $response->json('steps');
 
         $this->assertIsArray($steps);
-        $this->assertSame(['mail', 'klanten', 'artikelen', 'voorraad', 'inkoop', 'facturen', 'visma', 'ai-koppeling', 'offertes'], array_column($steps, 'key'));
-        $this->assertSame(['waiting', 'waiting', 'waiting', 'done', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting'], array_column($steps, 'state'));
+        $this->assertSame(['mail', 'klanten', 'artikelen', 'voorraad', 'inkoop', 'facturen', 'visma', 'ai-koppeling', 'offertes', 'planner'], array_column($steps, 'key'));
+        $this->assertSame(['waiting', 'waiting', 'waiting', 'done', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting'], array_column($steps, 'state'));
         $response->assertJsonPath('steps.3.counts', ['levels' => 42])->assertJsonPath('steps.3.at', '2026-12-12T10:00:00+00:00');
     }
 

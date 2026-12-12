@@ -24,6 +24,7 @@ final class Takeover
         ['key' => 'visma', 'label' => 'Visma-koppeling', 'setting' => 'vismaImport'],
         ['key' => 'ai-koppeling', 'label' => 'AI-koppelingen', 'setting' => 'aiConnectorImport'],
         ['key' => 'offertes', 'label' => 'Offertes', 'setting' => 'quotesImport'],
+        ['key' => 'planner', 'label' => 'Beregeningsplannen', 'setting' => 'plannerImport'],
     ];
 
     /**
