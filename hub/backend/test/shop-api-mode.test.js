@@ -127,7 +127,8 @@ test('shop-API: levermethoderegels uit de eigen database blokkeren DPD voor een 
   const shopper = createClient(base);
   await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '1' });
   const placed = await postCheckout(base, shopper, { ...PERSON, guest: 'ja', paymentMethod: 'online', shippingMethod: 'dpd' });
-  assert.notStrictEqual(placed.status, 303, 'DPD mag niet voor een pallet-artikel');
+  assert.strictEqual(placed.status, 400, 'DPD mag niet voor een pallet-artikel');
+  assert.match(placed.text, /niet met deze methode worden bezorgd/, 'de melding komt van de levermethoderegel');
   assert.strictEqual(api.orders.size, 0, 'geen bestelling bij de API');
 });
 
