@@ -45,3 +45,8 @@ Architectuur: `docs/ARCHITECTUUR-NIEUW.md`. Hoe een domein verhuist: `docs/OMZET
 composer install && php artisan test
 vendor/bin/phpstan analyse && vendor/bin/pint --test
 ```
+
+In een cloudsessie (Ubuntu 24.04 heeft PHP 8.3) zet `bash scripts/php85-installeren.sh` PHP 8.5 en `vendor/` klaar:
+uit archieven in de projectbestanden (`/mnt/project-files/tools/`, ongeveer 20 seconden), anders gebouwd en daarna
+bewaard (eerste keer ongeveer 15 minuten). De SessionStart-hook `session-start-nieuw.sh` doet dit vanzelf als de archieven
+er zijn. Daarna draaien `php artisan test` en PHPStan lokaal; reken niet meer op een extra CI-ronde.
