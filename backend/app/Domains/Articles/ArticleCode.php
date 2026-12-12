@@ -149,8 +149,11 @@ final class ArticleCode
     /** Sort order of sub-articles: speaking codes small to large (diameter, then thread), free codes after them. */
     public static function compare(string $left, string $right): int
     {
+        // Only a code with a diameter has a size; any other code (a free code or a bare kind) sorts after the sizes.
         $first = self::parse($left);
         $second = self::parse($right);
+        $first = $first !== null && $first['diameter'] !== '' ? $first : null;
+        $second = $second !== null && $second['diameter'] !== '' ? $second : null;
         if ($first !== null && $second !== null) {
             $byDiameter = (int) $first['diameter'] <=> (int) $second['diameter'];
             if ($byDiameter !== 0) {

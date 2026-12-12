@@ -2,6 +2,7 @@
 
 namespace App\Domains\Articles\Http;
 
+use App\Domains\Articles\Article;
 use App\Domains\Audit\AuditLog;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -12,11 +13,10 @@ use Illuminate\Support\Facades\DB;
  */
 final class UpdateAliasesController
 {
-    public function __invoke(UpdateAliasesRequest $request, AuditLog $audit, ArticleResponse $response): JsonResponse
+    public function __invoke(UpdateAliasesRequest $request, Article $article, AuditLog $audit, ArticleResponse $response): JsonResponse
     {
         /** @var User $actor */
         $actor = $request->user();
-        $article = $request->article();
 
         DB::transaction(function () use ($request, $article): void {
             $article->aliases()->delete();

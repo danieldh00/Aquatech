@@ -18,7 +18,8 @@ final class ArticleData
      */
     public static function summary(Article $article): array
     {
-        $count = $article->getAttribute('sub_items_count');
+        // Only list queries load the count (withCount); reading the raw attributes avoids the strict-mode error elsewhere.
+        $count = $article->getAttributes()['sub_items_count'] ?? null;
 
         return [
             'id' => $article->id,

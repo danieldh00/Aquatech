@@ -2,6 +2,7 @@
 
 namespace App\Domains\Articles\Http;
 
+use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticlePackaging;
 use App\Domains\Audit\AuditLog;
 use App\Models\User;
@@ -13,11 +14,10 @@ use Illuminate\Support\Facades\DB;
  */
 final class UpdatePackagingsController
 {
-    public function __invoke(UpdatePackagingsRequest $request, AuditLog $audit, ArticleResponse $response): JsonResponse
+    public function __invoke(UpdatePackagingsRequest $request, Article $article, AuditLog $audit, ArticleResponse $response): JsonResponse
     {
         /** @var User $actor */
         $actor = $request->user();
-        $article = $request->article();
         $packagings = $request->packagings();
 
         DB::transaction(function () use ($article, $packagings): void {

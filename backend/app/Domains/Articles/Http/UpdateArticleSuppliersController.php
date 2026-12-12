@@ -2,6 +2,7 @@
 
 namespace App\Domains\Articles\Http;
 
+use App\Domains\Articles\Article;
 use App\Domains\Articles\PriceFactors;
 use App\Domains\Audit\AuditLog;
 use App\Models\User;
@@ -14,11 +15,10 @@ use Illuminate\Support\Facades\DB;
  */
 final class UpdateArticleSuppliersController
 {
-    public function __invoke(UpdateArticleSuppliersRequest $request, PriceFactors $prices, AuditLog $audit, ArticleResponse $response): JsonResponse
+    public function __invoke(UpdateArticleSuppliersRequest $request, Article $article, PriceFactors $prices, AuditLog $audit, ArticleResponse $response): JsonResponse
     {
         /** @var User $actor */
         $actor = $request->user();
-        $article = $request->article();
 
         // Links and the sale price that follows the preferred supplier change together, or not at all.
         DB::transaction(function () use ($request, $article, $prices, $actor): void {

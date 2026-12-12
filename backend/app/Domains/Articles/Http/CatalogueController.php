@@ -28,8 +28,8 @@ final class CatalogueController
                 $direct[$id] = (int) $total;
             }
         }
-        $kindsInUse = Article::query()->whereNotNull('sub_group_id')->distinct()->pluck('sub_group_id')->filter(is_string(...))->flip();
-        $brandsInUse = Kind::query()->whereNotNull('main_group_id')->distinct()->pluck('main_group_id')->filter(is_string(...))->flip();
+        $kindsInUse = Article::query()->whereNotNull('sub_group_id')->distinct()->pluck('sub_group_id')->filter(fn (mixed $id): bool => is_string($id))->flip();
+        $brandsInUse = Kind::query()->whereNotNull('main_group_id')->distinct()->pluck('main_group_id')->filter(fn (mixed $id): bool => is_string($id))->flip();
 
         $categories = Category::query()->select(['id', 'parent_id', 'level', 'name', 'sort', 'price_factor', 'archived_at'])->orderBy('level')->orderBy('sort')->orderBy('name')->get();
         $totals = $direct;

@@ -15,11 +15,11 @@ use Illuminate\Support\Facades\DB;
  */
 final class StoreSubItemController
 {
-    public function __invoke(StoreSubItemRequest $request, PriceFactors $prices, AuditLog $audit, ArticleResponse $response): JsonResponse
+    public function __invoke(StoreSubItemRequest $request, Article $article, PriceFactors $prices, AuditLog $audit, ArticleResponse $response): JsonResponse
     {
         /** @var User $actor */
         $actor = $request->user();
-        $group = $request->group();
+        $group = $article;
 
         $sub = new Article;
         $sub->forceFill([
