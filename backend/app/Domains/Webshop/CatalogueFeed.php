@@ -85,6 +85,7 @@ final class CatalogueFeed
                     'excl_cents' => $applied['price'],
                     'incl_cents' => Money::incl($applied['price'], $article['vat_rate']),
                     'regular_incl_cents' => $applied['lowered'] ? Money::incl($article['sale_price_cents'], $article['vat_rate']) : null,
+                    'regular_excl_cents' => $applied['lowered'] ? $article['sale_price_cents'] : null,
                     'promo_percent' => $applied['lowered'] ? $applied['percent'] : null,
                     'promo_until' => $applied['lowered'] ? $promo?->until : null,
                 ],
