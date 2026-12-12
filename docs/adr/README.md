@@ -57,6 +57,8 @@ Eén korte notitie per besluit, zodat een besluit niet opnieuw ter sprake komt. 
 | 0075 | Beregeningsplanner: plannen, rekenkern via Node, AI-koppeling eerst | 2026-12-12 |
 | 0080 | Werkorders, uren en materiaal in de nieuwe stack | 2026-12-12 |
 | 0081 | Planning, afspraaklink, foto's en Vandaag bij werkorders | 2026-12-12 |
+| 0082 | Offline werken bij werkorders | 2026-12-12 |
+| 0085 | Alle instellingen, rollen en accounts uit de oude app overnemen (inloggen zoals voorheen) | 2026-12-12 |
 | 0090 | Webshop: restpunten vóór de overstap | 2026-12-12 |
 | 0091 | Webshop: bestelpagina in de API-stand (retouren, factuur, account na gastbestelling) | 2026-12-12 |
 | 0092 | Webshop: zakelijk bestellen in de API-stand | 2026-12-12 |

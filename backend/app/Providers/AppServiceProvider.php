@@ -2,11 +2,14 @@
 
 namespace App\Providers;
 
+use App\Domains\Auth\LegacyAwareHashManager;
 use App\Domains\Mail\GraphTokenProvider;
 use App\Domains\Mail\GraphTransport;
 use App\Domains\Mail\MailAccount;
 use App\Support\Tenancy\Tenancy;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Hashing\HashManager;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\ServiceProvider;
@@ -21,6 +24,10 @@ class AppServiceProvider extends ServiceProvider
 
         // One token per worker process, kept in memory (see GraphTokenProvider).
         $this->app->singleton(GraphTokenProvider::class);
+
+        // Accounts taken over from the old app keep their password (ADR 0085): its scrypt hash is checked until the
+        // first sign-in, which replaces it with a hash of this app.
+        $this->app->extend('hash', static fn (HashManager $manager, Application $app): HashManager => new LegacyAwareHashManager($app));
     }
 
     public function boot(): void

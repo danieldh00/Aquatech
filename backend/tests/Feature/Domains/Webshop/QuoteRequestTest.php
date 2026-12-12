@@ -29,6 +29,7 @@ final class QuoteRequestTest extends TestCase
         $this->app->instance(StockAvailability::class, new NoStockInformation);
         Mail::fake();
         $settings = app(Settings::class);
+        $settings->set('modules', ['webshop' => true]);
         $settings->set('quoteProfile', ['companyName' => 'AquaTech Service', 'email' => 'info@aquatech.example']);
         $settings->set('mailGraphTenantId', 'tuin.example');
         $settings->set('mailGraphClientId', '0193a1c2-7d4e-7f00-8a00-00000000c009');
@@ -98,10 +99,10 @@ final class QuoteRequestTest extends TestCase
             ->assertConflict()->assertJsonPath('code', 'quote_request_not_possible');
         $this->postJson('/api/shop/account/quote-requests', ['lines' => [['code' => 'SPR-1', 'qty' => 2], ['code' => 'NOPE', 'qty' => 1]]], $headers)
             ->assertConflict()->assertJsonPath('code', 'quote_request_not_possible');
-        // The setting off: never.
-        app(Settings::class)->set('shopQuoteRequest', false);
+        // The module switch off: never.
+        app(Settings::class)->set('modules', ['webshop' => true, 'webshop-offerte' => false]);
         $this->postJson('/api/shop/account/quote-requests', ['lines' => [['code' => 'SPR-1', 'qty' => 2]]], $headers)->assertConflict();
-        app(Settings::class)->set('shopQuoteRequest', true);
+        app(Settings::class)->set('modules', ['webshop' => true, 'webshop-offerte' => true]);
         // A private customer: never (and no quote for a guest cart without an account).
         $customer->forceFill(['customer_group' => 'particulier'])->save();
         $this->postJson('/api/shop/prices', ['customer_id' => $customer->id, 'lines' => [['code' => 'SPR-1', 'qty' => 2]]], $this->shopHeaders())->assertJsonPath('quote_request', false);

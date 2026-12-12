@@ -7,7 +7,7 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { refreshSession, safeRedirect } from '@/session'
 
-/** Sign-in in two steps: email + password, then the authenticator code (or a recovery code). */
+/** Sign-in in two steps: email (or the user name of the old app) + password, then the authenticator code (or a recovery code). */
 const route = useRoute()
 const router = useRouter()
 const { busy, error, fieldError, run } = useSubmit()
@@ -86,12 +86,14 @@ function toggleRecovery(): void {
       >
         Je wachtwoord is ingesteld. Log nu in met je e-mailadres en het nieuwe wachtwoord.
       </UiAlert>
-      <label for="email">E-mailadres</label>
+      <label for="email">E-mailadres of gebruikersnaam</label>
       <input
         id="email"
         v-model="email"
         class="input"
-        type="email"
+        type="text"
+        autocapitalize="none"
+        spellcheck="false"
         autocomplete="username"
         required
         :aria-invalid="fieldError('email') ? 'true' : undefined"

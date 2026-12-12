@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.62.5
+
+Nieuwe stack (ADR 0085): `instellingen:import-oud --auto` als stap `instellingen` in de eerste-start-keten (na mail). `LegacySettingsMap` geeft elke oude sleutel een status (overgenomen, elders, geparkeerd, niet); `LegacySettingsMapTest` en `scripts/omzetting/instellingen.mjs` laten CI falen bij een ongemapte sleutel. Alle oude waarden staan in het archief `legacySettings` (geheimen opnieuw versleuteld), te lezen met `ParkedSettings`. `LegacyTeamImport` neemt eigen en aangepaste rollen en alle accounts met wachtwoord over (medewerkers en klantaccounts) met id, gebruikersnaam, oude scrypt-hash en bevestigde 2FA (Fortify-kolommen, nieuwe herstelcodes). `LegacyAwareHashManager` controleert de oude hash met dezelfde Node-crypto en `PasswordRehash` vervangt hem bij de eerste inlog (app en shop). Inloggen kan ook met de gebruikersnaam; `/login` in de SPA stuurt door naar `/inloggen`. Bestaande instellingen worden nooit overschreven. Migratie 0022: `users.username` en `users.preferences` (jsonb).
+
+## 1.62.4
+
+- SPA: offline wachtrij voor `POST …/hours` en `…/materials` in `localStorage` (zelfde `client_id`), offline kopie van werkorders en Vandaag, gewist bij uitloggen. ADR 0082.
+- Reviewpunten PR 705: afspraaklink en -mail alleen bij open/gepland (409 `closed`), `share.url` alleen met recht `planning`, `AppointmentMail` `ShouldBeEncrypted`, `customer_visible` standaard uit, `thumb` verplicht, fotolimiet onder `lockForUpdate`, eigen limiet voor foto lezen (600/min).
+
+## 1.62.3
+
+- Laravel `WorkOrders`: migraties 0351 (afspraaklink-kolommen) en 0352 (`work_order_photos`, versleuteld), routes `share|unshare|appointment-mail|send`, `GET|POST /api/public/appointment[/respond]`, foto-routes, `GET /api/workorders/my-day`, `?unplanned=1` op de lijst.
+- `werkorders:import-oud` neemt afspraaklinks en foto's over (`LEGACY_MASTER_KEY_FILE`); `--auto` wacht zonder sleutel.
+- SPA: `/app/planning`, `/app/afspraak`, blokken Afspraak en Foto's, Vandaag (lazy); statuslijst werkorders gelijk aan de backend. ADR 0081.
+
+## 1.62.2
+
+Nieuwe stack: `POST /api/quotes/from-plan` (recht `offertes` + `plannen`, alleen een goedgekeurd plan dat de gebruiker mag zien) en MCP-tool `plan_omzetten` (offerte of werkorder, zelfde invoer en antwoord als de oude app). Regels via `Quotes\QuoteFromPlan`: de plannerkern (`quoteLinesFromPlan`, omzetting van `QuoteCore.fromPlan` in `frontend/src/planner/kern/quote-from-plan.js`) geeft aantallen en omschrijvingen, de bedragen komen in centen uit PHP (artikelprijs, uurtarief, voorrijkosten). `ToolRegistry::WAITING` vervalt: alle tools van de oude app zijn er. Geen migratie, geen nieuwe dependencies.
+
 ## 1.62.1
 
 Nieuwe stack: luisteraar `WorkOrderOnAcceptance` op `QuoteAccepted` maakt één werkorder per geaccepteerde offerte (open, niet ingepland, eigenaar van de offerte), nooit een tweede; module `werkorder-automatisch` (ADR 0080).

@@ -13,6 +13,42 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.62.5',
+      date: '2026-12-12',
+      title: 'Alle instellingen uit de oude app gaan mee naar de nieuwe versie',
+      items: [
+        { text: 'Bij de overstap neemt de nieuwe versie vanzelf alle instellingen uit de oude app over: AI-sleutel, Mollie, DPD, bedrijfsgegevens, facturatie, documentopmaak, kleuren, webadressen en welke modules aan staan. Ook eigen rollen en alle accounts komen mee, van medewerkers en van webshopklanten. Iedereen logt in zoals voorheen: met dezelfde gebruikersnaam of hetzelfde e-mailadres, hetzelfde wachtwoord en dezelfde authenticator-app. Alleen de herstelcodes zijn nieuw. Persoonlijke voorkeuren, zoals de startpagina, gaan ook mee.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.62.4',
+      date: '2026-12-12',
+      title: 'Uren en materiaal boeken zonder verbinding',
+      items: [
+        { text: 'Geen bereik op de klus? Geboekte uren en materiaal wachten op de telefoon en gaan vanzelf mee zodra er weer verbinding is. Een werkorder die je eerder opende blijft leesbaar.', for: ['werkorders'] },
+        { text: 'Nieuwe foto\'s zijn standaard alleen intern; vink *Klant ziet* aan om een foto met de klant te delen.', for: ['werkorders'] },
+      ],
+    },
+    {
+      version: '1.62.3',
+      date: '2026-12-12',
+      title: 'Planning, afspraaklink en foto\'s in de nieuwe app',
+      items: [
+        { text: 'Nieuw scherm Planning: werkorders per week, dag of maand, inplannen door te slepen.', for: ['planning'] },
+        { text: 'Afspraaklink: stuur de klant een link om de afspraak te bevestigen of een ander moment te vragen.', for: ['planning'] },
+        { text: 'Foto\'s bij een werkorder (voor, tijdens, na) en een blok Vandaag op de startpagina.', for: ['werkorders'] },
+      ],
+    },
+    {
+      version: '1.62.2',
+      date: '2026-12-12',
+      title: 'Offerte maken uit een beregeningsplan',
+      items: [
+        { text: 'In de Beregeningsplanner maakt de knop *Offerte maken van dit plan* weer meteen een concept-offerte: materiaal uit de stuklijst met jullie prijzen, arbeid en voorrijkosten. De offerte opent direct.', for: ['offertes'] },
+        { text: 'Via de AI-koppeling kun je een plan weer laten omzetten naar een concept-offerte of een werkorder.', for: ['offertes'] },
+      ],
+    },
+    {
       version: '1.62.1',
       date: '2026-12-12',
       title: 'Werkorder vanzelf klaar bij akkoord',

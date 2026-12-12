@@ -11,6 +11,8 @@ const router = createRouter({
   routes: [
     { path: '/', name: 'home', component: screens.home.load },
     { path: '/inloggen', name: 'login', component: screens.login.load, meta: { public: true } },
+    // Address of the old app's sign-in page (bookmarks), so signing in works as before (ADR 0085).
+    { path: '/login', redirect: (to) => ({ name: 'login', query: to.query }) },
     { path: '/beveiliging', name: 'security', component: screens.security.load },
     { path: '/nieuws', name: 'news', component: screens.news.load },
     { path: '/klanten', name: 'customers', component: screens.customers.load, meta: { right: 'klanten' } },

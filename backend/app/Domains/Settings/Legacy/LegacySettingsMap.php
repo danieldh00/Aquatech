@@ -1,0 +1,136 @@
+<?php
+
+namespace App\Domains\Settings\Legacy;
+
+/**
+ * What happens with every setting of the old app (hub/backend/src/platform/settings.js, FIELDS) at the take-over
+ * (ADR 0085). Every old key is in this list; a test fails when the old app has a key that is missing here, so nothing
+ * is left behind silently. Whatever the status, the old value is always kept in the archive `legacySettings`
+ * (secrets encrypted with the key of this app), so a domain that is built later reads it from there (ParkedSettings).
+ *
+ * - `overgenomen`: written to a setting of this app by LegacySettingsImport (only when it is not set here yet).
+ * - `elders`: taken over by another step of the take-over (named in the note).
+ * - `geparkeerd`: the function is not in this app yet; the value waits in the archive for the domain that builds it.
+ * - `niet`: deliberately not used in this app (reason in the note); the value is still in the archive.
+ */
+final class LegacySettingsMap
+{
+    public const string TAKEN_OVER = 'overgenomen';
+
+    public const string ELSEWHERE = 'elders';
+
+    public const string PARKED = 'geparkeerd';
+
+    public const string NOT_USED = 'niet';
+
+    /** @var array<string, array{status: string, note: string}> old key => what happens with it */
+    public const array MAP = [
+        'accessCode' => ['status' => self::NOT_USED, 'note' => 'Geen toegangscode meer: alleen persoonlijke accounts (ADR 0013).'],
+        'guestAccess' => ['status' => self::NOT_USED, 'note' => 'Geen gast per browser in de app (ADR 0013).'],
+        'drawingRequests' => ['status' => self::TAKEN_OVER, 'note' => 'Module "Tekening indienen zonder account" (Beheer > Modules).'],
+        'storefront' => ['status' => self::TAKEN_OVER, 'note' => 'Module "Webshop" (Beheer > Modules).'],
+        'shopPlanner' => ['status' => self::TAKEN_OVER, 'note' => 'Module "Planner in de webshop".'],
+        'shopOrdering' => ['status' => self::TAKEN_OVER, 'note' => 'Module "Bestellen en afrekenen".'],
+        'shopShipping' => ['status' => self::PARKED, 'note' => 'Verzendmethodes, zones en levertijden: wacht op het verzendscherm van de webshop.'],
+        'shopPayment' => ['status' => self::TAKEN_OVER, 'note' => 'Webadres naar shopPublicUrl, gast bestellen en offerte aanvragen naar Modules, drempel offerte aanvragen naar shopQuoteRequestMinEuro; rest (op rekening, reservering, betaalherinnering) in het archief.'],
+        'shopAnalytics' => ['status' => self::TAKEN_OVER, 'note' => 'Aan/uit naar module "Google Analytics"; meet-ID in het archief tot het analytics-scherm er is.'],
+        'shopClarity' => ['status' => self::TAKEN_OVER, 'note' => 'Aan/uit naar module "Microsoft Clarity"; project-ID in het archief tot het scherm er is.'],
+        'shopSeo' => ['status' => self::PARKED, 'note' => 'Vindbaarheid webshop: wacht op de SEO-instellingen van de webshop.'],
+        'captcha' => ['status' => self::PARKED, 'note' => 'Onzichtbare captcha: wacht op de captcha in de nieuwe app.'],
+        'captchaSecret' => ['status' => self::PARKED, 'note' => 'Geheim van de captcha (versleuteld in het archief).'],
+        'dpd' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Koppelingen > DPD verzendlabels.'],
+        'dpdPassword' => ['status' => self::TAKEN_OVER, 'note' => 'Wachtwoord DPD, versleuteld in de instelling dpd.'],
+        'mollieApiKey' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > Webshop (Mollie).'],
+        'anthropicApiKey' => ['status' => self::TAKEN_OVER, 'note' => 'Eigen AI-sleutel van de organisatie (ADR 0005).'],
+        'aiEnabled' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > AI.'],
+        'aiDailyLimit' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > AI.'],
+        'aiHourlyPerIp' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > AI.'],
+        'planCorpus' => ['status' => self::PARKED, 'note' => 'Tekeningen bewaren om de herkenning te verbeteren: wacht op planherkenning in de nieuwe app.'],
+        'aiModel' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > AI.'],
+        'aiEurCentsPerUsd' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > AI.'],
+        'relatedAiModel' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > AI.'],
+        'descriptionAiModel' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > AI.'],
+        'descriptionBulkDailyItems' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > AI.'],
+        'relatedAiDailyItems' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > AI.'],
+        'backgroundJobs' => ['status' => self::NOT_USED, 'note' => 'Stand van lopende AI-taken op de oude server; na de overstap zonder betekenis.'],
+        'modules' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Modules (alleen modules die hier bestaan).'],
+        'debugMode' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > Foutopsporing.'],
+        'aiConnector' => ['status' => self::TAKEN_OVER, 'note' => 'Module "AI-koppeling".'],
+        'sessionIdleDays' => ['status' => self::NOT_USED, 'note' => 'Sessies werken anders: ingelogd blijven 30 dagen via de serverinstelling (ADR 0013).'],
+        'sessionMaxDays' => ['status' => self::NOT_USED, 'note' => 'Sessies werken anders: ingelogd blijven 30 dagen via de serverinstelling (ADR 0013).'],
+        'ipRetentionDays' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > Bewaartermijnen.'],
+        'auditRetentionDays' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > Bewaartermijnen.'],
+        'logRetentionDays' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > Bewaartermijnen.'],
+        'logErrorRetentionDays' => ['status' => self::PARKED, 'note' => 'Bewaartermijn foutregels: wacht op het centrale logboek in de nieuwe app.'],
+        'backupKeepDays' => ['status' => self::PARKED, 'note' => 'Back-ups: wacht op Beheer > Back-ups in de nieuwe app.'],
+        'backupDrive' => ['status' => self::PARKED, 'note' => 'Google Drive-back-up: wacht op Beheer > Back-ups.'],
+        'backupDriveClientSecret' => ['status' => self::PARKED, 'note' => 'Google Drive-back-up (geheim versleuteld in het archief).'],
+        'backupDriveRefreshToken' => ['status' => self::PARKED, 'note' => 'Google Drive-back-up (geheim versleuteld in het archief).'],
+        'backupDriveState' => ['status' => self::PARKED, 'note' => 'Google Drive-back-up: map en laatste upload.'],
+        'driveRestoreTest' => ['status' => self::PARKED, 'note' => 'Hersteltest Google Drive: wacht op Beheer > Back-ups.'],
+        'monitoring' => ['status' => self::PARKED, 'note' => 'Bewaking en meldingen: wacht op Beheer > Bewaking.'],
+        'hostTasks' => ['status' => self::NOT_USED, 'note' => 'Servertaken van de oude server; de nieuwe stack heeft eigen servertaken (ops/servertaken).'],
+        'quoteProfile' => ['status' => self::TAKEN_OVER, 'note' => 'Bedrijfsgegevens op documenten (Offertes en Facturen).'],
+        'quoteTemplates' => ['status' => self::PARKED, 'note' => 'Offertesjablonen: wacht op de sjablonen van de offertemodule.'],
+        'mailServer' => ['status' => self::ELSEWHERE, 'note' => 'Stap E-mailinstellingen (mail:import-oud).'],
+        'mailPassword' => ['status' => self::NOT_USED, 'note' => 'SMTP-wachtwoord: mail gaat alleen via Microsoft Graph (ADR 0019).'],
+        'mailGraphSecret' => ['status' => self::ELSEWHERE, 'note' => 'Stap E-mailinstellingen (mail:import-oud).'],
+        'appPublicUrl' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > Openbaar adres.'],
+        'shopSource' => ['status' => self::NOT_USED, 'note' => 'WooCommerce-koppeling wordt niet omgezet (besluit Daniël 2026-12-12).'],
+        'shopConsumerKey' => ['status' => self::NOT_USED, 'note' => 'WooCommerce-koppeling wordt niet omgezet (besluit Daniël 2026-12-12).'],
+        'shopConsumerSecret' => ['status' => self::NOT_USED, 'note' => 'WooCommerce-koppeling wordt niet omgezet (besluit Daniël 2026-12-12).'],
+        'outsourcing' => ['status' => self::NOT_USED, 'note' => 'Uitbesteden wordt niet omgezet (tussenvorm, ADR 0011).'],
+        'invoicing' => ['status' => self::TAKEN_OVER, 'note' => 'Facturen > Instellingen; debiteurstart, concept bij Gereed en WooCommerce-bestellingen in het archief.'],
+        'seasonReminders' => ['status' => self::TAKEN_OVER, 'note' => 'Aan/uit naar module "Seizoensherinneringen"; teksten en data in het archief tot die module er is.'],
+        'paymentReminders' => ['status' => self::TAKEN_OVER, 'note' => 'Aan/uit naar module "Betalingsherinneringen"; termijnen en teksten in het archief.'],
+        'quoteFollowUp' => ['status' => self::TAKEN_OVER, 'note' => 'Aan/uit naar module "Automatische opvolging"; termijnen en teksten in het archief.'],
+        'labelTemplates' => ['status' => self::PARKED, 'note' => 'Etiketsjablonen: wacht op etiketten in de nieuwe app.'],
+        'mailLayout' => ['status' => self::PARKED, 'note' => 'Opmaak van mails: wacht op de mailopmaak in de nieuwe app.'],
+        'documentLayout' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Documentopmaak (logo, kleuren, voet).'],
+        'categoryDiscounts' => ['status' => self::PARKED, 'note' => 'Zakelijke kortingen per webshopcategorie (slug): de nieuwe app koppelt aan artikelcategorieën; overzetten met het kortingenscherm.'],
+        'deliveryRules' => ['status' => self::TAKEN_OVER, 'note' => 'Levermethodes per categorie (ADR 0093): webshopcategorie op slug naar eigen artikelcategorie; onbekende of dubbele namen vallen weg.'],
+        'dashboardKpis' => ['status' => self::PARKED, 'note' => 'Keuze van de KPI\'s op het dashboard: wacht op het nieuwe dashboard.'],
+        'purchaseProposals' => ['status' => self::TAKEN_OVER, 'note' => 'Module "Automatische bestelvoorstellen".'],
+        'autoWorkOrder' => ['status' => self::TAKEN_OVER, 'note' => 'Module "Werkorder automatisch klaarzetten bij akkoord".'],
+        'depositInvoice' => ['status' => self::TAKEN_OVER, 'note' => 'Module "Aanbetalingsfactuur automatisch versturen bij akkoord".'],
+        'priceFactors' => ['status' => self::PARKED, 'note' => 'Prijsfactoren en afronding: wacht op het prijsfactorscherm in de nieuwe app.'],
+        'freightSettings' => ['status' => self::PARKED, 'note' => 'Vracht in de kostprijs: wacht op vracht in de nieuwe app.'],
+        'theme' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Kleuren (een kleur met te weinig contrast blijft de standaard).'],
+        'multitenancy' => ['status' => self::NOT_USED, 'note' => 'Eén vaste organisatie (tussenvorm, ADR 0011).'],
+        'vismaApp' => ['status' => self::ELSEWHERE, 'note' => 'Stap Visma-koppeling (visma:import-oud).'],
+        'vismaClientSecret' => ['status' => self::ELSEWHERE, 'note' => 'Stap Visma-koppeling (visma:import-oud).'],
+        'visma' => ['status' => self::ELSEWHERE, 'note' => 'Stap Visma-koppeling (visma:import-oud).'],
+        'vismaRefreshToken' => ['status' => self::ELSEWHERE, 'note' => 'Stap Visma-koppeling (visma:import-oud).'],
+    ];
+
+    /**
+     * Module switches of this app that the old app kept in another setting (hub/frontend/dashboard/modules.js,
+     * FEATURES with `setting`): module key => [old setting, field in it or null for a yes/no setting].
+     *
+     * @var array<string, array{0: string, 1: string|null}>
+     */
+    public const array MODULE_SETTINGS = [
+        'offerte-opvolging' => ['quoteFollowUp', 'enabled'],
+        'betalingsherinneringen' => ['paymentReminders', 'enabled'],
+        'tekening-indienen' => ['drawingRequests', null],
+        'werkorder-automatisch' => ['autoWorkOrder', 'enabled'],
+        'aanbetaling-automatisch' => ['depositInvoice', 'enabled'],
+        'bestelvoorstellen-automatisch' => ['purchaseProposals', 'enabled'],
+        'webshop' => ['storefront', null],
+        'webshop-bestellen' => ['shopOrdering', null],
+        'webshop-gast' => ['shopPayment', 'guestCheckout'],
+        'webshop-offerte' => ['shopPayment', 'quoteRequest'],
+        'webshop-planner' => ['shopPlanner', null],
+        'webshop-analytics' => ['shopAnalytics', 'enabled'],
+        'webshop-clarity' => ['shopClarity', 'enabled'],
+        'seizoensherinneringen' => ['seasonReminders', 'enabled'],
+        'ai-koppeling' => ['aiConnector', null],
+    ];
+
+    /** Old keys that keep their name and simple type in this app (bool, number, choice or secret). */
+    public const array SAME_KEY = [
+        'mollieApiKey', 'anthropicApiKey', 'aiEnabled', 'aiDailyLimit', 'aiHourlyPerIp', 'aiModel', 'aiEurCentsPerUsd',
+        'relatedAiModel', 'descriptionAiModel', 'descriptionBulkDailyItems', 'relatedAiDailyItems', 'debugMode',
+        'ipRetentionDays', 'auditRetentionDays', 'logRetentionDays',
+    ];
+}

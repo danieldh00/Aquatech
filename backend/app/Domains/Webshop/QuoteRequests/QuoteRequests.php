@@ -7,6 +7,7 @@ use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteBook;
 use App\Domains\Quotes\QuoteRefused;
 use App\Domains\Settings\CompanyProfile;
+use App\Domains\Settings\Modules;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Buyer;
 use App\Domains\Webshop\Orders\OrderRefused;
@@ -36,17 +37,18 @@ final class QuoteRequests
         private readonly Settings $settings,
         private readonly MailAccount $mail,
         private readonly CompanyProfile $company,
+        private readonly Modules $modules,
     ) {}
 
     /**
-     * Whether this cart may become a quote request: the setting is on, the buyer is business, everything is orderable
+     * Whether this cart may become a quote request: the module webshop-offerte is on, the buyer is business, everything is orderable
      * and the amount excl. VAT reaches the minimum.
      *
      * @param  PricedCart  $cart
      */
     public function offered(array $cart, Buyer $buyer): bool
     {
-        return $this->settings->bool('shopQuoteRequest')
+        return $this->modules->isOn('webshop-offerte')
             && $buyer->isBusiness()
             && $cart['ok'] && $cart['missing'] === [] && $cart['lines'] !== []
             && $cart['totals']['excl_cents'] >= $this->settings->int('shopQuoteRequestMinEuro') * 100;

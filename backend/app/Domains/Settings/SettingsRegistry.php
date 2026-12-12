@@ -46,8 +46,8 @@ final class SettingsRegistry
             'mollieApiKey' => SettingDefinition::secret(30, 60, hint: true),
             // Delivery rules per article category (ADR 0093): {categories: [{category_id, rules}]}; only via /api/webshop/delivery-rules.
             'deliveryRules' => SettingDefinition::internal(),
-            // Quote request from the cart of a business customer (ADR 0094): on/off and from which amount excl. VAT (whole euros).
-            'shopQuoteRequest' => SettingDefinition::bool(true),
+            // Quote request from the cart of a business customer (ADR 0094): from which amount excl. VAT (whole euros); on/off is
+            // the module webshop-offerte.
             'shopQuoteRequestMinEuro' => SettingDefinition::int(500, 1, 1000000),
 
             // Mail via Microsoft Graph (ADR 0019, 0047): the app registration of the organisation, taken over from the old
@@ -71,6 +71,10 @@ final class SettingsRegistry
             'aiConnectorImport' => SettingDefinition::internal(),
             'plannerImport' => SettingDefinition::internal(),
             'workOrdersImport' => SettingDefinition::internal(),
+            // Outcome of `instellingen:import-oud --auto` (ADR 0085) and the archive of every old setting as it was
+            // (read by ParkedSettings; secrets encrypted with the key of this app).
+            'settingsImport' => SettingDefinition::internal(),
+            'legacySettings' => SettingDefinition::internal(),
             // Steps of that take-over that failed at the last start: step key => moment (never the error itself).
             'takeoverFailures' => SettingDefinition::internal(),
 

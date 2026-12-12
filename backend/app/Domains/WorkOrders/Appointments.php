@@ -119,6 +119,12 @@ final class Appointments
         ];
     }
 
+    /** Whether the customer can still answer: open or planned (not done, cancelled or busy). */
+    public static function open(WorkOrder $workOrder): bool
+    {
+        return in_array($workOrder->status, [WorkOrder::OPEN, WorkOrder::PLANNED], true);
+    }
+
     /** The address of the app (Beheer > Instellingen, appPublicUrl) without a trailing slash; null when not set. */
     public function base(): ?string
     {
@@ -142,6 +148,9 @@ final class Appointments
             $locked = WorkOrder::query()->select(WorkOrder::COLUMNS)->whereKey($workOrder->id)->whereNull('deleted_at')->lockForUpdate()->first();
             if ($locked === null) {
                 throw WorkOrderRefused::because('not_found');
+            }
+            if ($locked->share_hash === null && ! self::open($locked)) {
+                throw WorkOrderRefused::because('closed');
             }
             if ($locked->share_hash === null) {
                 $token = rtrim(strtr(base64_encode(random_bytes(24)), '+/', '-_'), '=');
@@ -264,7 +273,7 @@ final class Appointments
                 throw WorkOrderRefused::because('not_found');
             }
             $moment = self::moment($latest);
-            if ($moment['date'] === '' || ! in_array($latest->status, [WorkOrder::OPEN, WorkOrder::PLANNED], true)) {
+            if ($moment['date'] === '' || ! self::open($latest)) {
                 throw WorkOrderRefused::because('closed', $latest->status === WorkOrder::CANCELLED ? 'Deze afspraak is geannuleerd.' : null);
             }
             if ($moment['date'] < self::today()) {

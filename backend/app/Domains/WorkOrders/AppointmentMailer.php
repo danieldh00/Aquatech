@@ -69,6 +69,9 @@ final class AppointmentMailer
         if ($workOrder->planned_date === null) {
             throw WorkOrderRefused::because('not_planned');
         }
+        if (! Appointments::open($workOrder)) {
+            throw WorkOrderRefused::because('closed');
+        }
         if (! $this->mail->credentials()->complete()) {
             throw WorkOrderRefused::because('mail_not_configured');
         }
