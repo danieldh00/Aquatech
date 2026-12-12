@@ -27,7 +27,7 @@ final class WorkOrderPhotosTest extends TestCase
 
         $this->actingAs(User::factory()->withRole('picker')->create());
         $this->getJson('/api/workorders/'.$id.'/photos')->assertForbidden();
-        $this->post('/api/workorders/'.$id.'/photos', ['photo' => $this->png()], ['Accept' => 'application/json'])->assertForbidden();
+        $this->post('/api/workorders/'.$id.'/photos', ['photo' => $this->png(), 'thumb' => $this->png()], ['Accept' => 'application/json'])->assertForbidden();
     }
 
     public function test_upload_list_change_show_and_delete(): void
@@ -35,13 +35,16 @@ final class WorkOrderPhotosTest extends TestCase
         $this->actingAs(User::factory()->admin()->create());
         $id = $this->workOrder();
 
-        $created = $this->post('/api/workorders/'.$id.'/photos', ['photo' => $this->png(), 'kind' => 'voor', 'caption' => 'Achtertuin', 'customer_visible' => '0'], ['Accept' => 'application/json'])
+        $created = $this->post('/api/workorders/'.$id.'/photos', ['photo' => $this->png(), 'thumb' => $this->png(), 'kind' => 'voor', 'caption' => 'Achtertuin', 'customer_visible' => '0'], ['Accept' => 'application/json'])
             ->assertCreated()->assertJsonPath('kind', 'voor')->assertJsonPath('caption', 'Achtertuin')->assertJsonPath('customer_visible', false);
         $photo = $created->json('id');
         $this->assertIsString($photo);
 
-        $this->getJson('/api/workorders/'.$id.'/photos')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $photo)->assertJsonMissingPath('data.0.image');
-        $this->getJson('/api/workorders/'.$id)->assertOk()->assertJsonPath('photo_count', 1);
+        // A photo is internal unless someone ticks "Klant ziet".
+        $this->post('/api/workorders/'.$id.'/photos', ['photo' => $this->png(), 'thumb' => $this->png()], ['Accept' => 'application/json'])
+            ->assertCreated()->assertJsonPath('customer_visible', false);
+        $this->getJson('/api/workorders/'.$id.'/photos')->assertOk()->assertJsonCount(2, 'data')->assertJsonMissingPath('data.0.image');
+        $this->getJson('/api/workorders/'.$id)->assertOk()->assertJsonPath('photo_count', 2);
         $picture = $this->get('/api/workorders/'.$id.'/photos/'.$photo)->assertOk()->assertHeader('Content-Type', 'image/png');
         $this->assertStringStartsWith("\x89PNG", (string) $picture->getContent());
         $this->get('/api/workorders/'.$id.'/photos/'.$photo.'?thumb=1')->assertOk();
@@ -49,7 +52,7 @@ final class WorkOrderPhotosTest extends TestCase
         $this->patchJson('/api/workorders/'.$id.'/photos/'.$photo, ['customer_visible' => true, 'kind' => 'oplevering'])->assertOk()
             ->assertJsonPath('customer_visible', true)->assertJsonPath('kind', 'oplevering');
         $this->deleteJson('/api/workorders/'.$id.'/photos/'.$photo)->assertOk();
-        $this->getJson('/api/workorders/'.$id.'/photos')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/workorders/'.$id.'/photos')->assertOk()->assertJsonCount(1, 'data');
         $this->get('/api/workorders/'.$id.'/photos/'.$photo)->assertNotFound();
     }
 
@@ -59,11 +62,13 @@ final class WorkOrderPhotosTest extends TestCase
         $id = $this->workOrder();
 
         $this->post('/api/workorders/'.$id.'/photos', [], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('photo');
-        $this->post('/api/workorders/'.$id.'/photos', ['photo' => UploadedFile::fake()->createWithContent('foto.jpg', 'geen beeld')], ['Accept' => 'application/json'])
+        // Without a thumbnail the whole photo would be stored twice.
+        $this->post('/api/workorders/'.$id.'/photos', ['photo' => $this->png()], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('thumb');
+        $this->post('/api/workorders/'.$id.'/photos', ['photo' => UploadedFile::fake()->createWithContent('foto.jpg', 'geen beeld'), 'thumb' => $this->png()], ['Accept' => 'application/json'])
             ->assertUnprocessable()->assertJsonPath('code', 'invalid_photo');
         $this->post('/api/workorders/'.$id.'/photos', ['photo' => $this->png(), 'thumb' => UploadedFile::fake()->createWithContent('mini.jpg', 'x')], ['Accept' => 'application/json'])
             ->assertUnprocessable()->assertJsonPath('code', 'invalid_thumb');
-        $this->post('/api/workorders/'.$id.'/photos', ['photo' => $this->png(), 'kind' => 'later'], ['Accept' => 'application/json'])
+        $this->post('/api/workorders/'.$id.'/photos', ['photo' => $this->png(), 'thumb' => $this->png(), 'kind' => 'later'], ['Accept' => 'application/json'])
             ->assertUnprocessable()->assertJsonValidationErrors('kind');
     }
 
@@ -72,7 +77,7 @@ final class WorkOrderPhotosTest extends TestCase
         $this->actingAs(User::factory()->admin()->create());
         $id = $this->workOrder();
         $other = $this->workOrder();
-        $photo = $this->post('/api/workorders/'.$id.'/photos', ['photo' => $this->png()], ['Accept' => 'application/json'])->assertCreated()->json('id');
+        $photo = $this->post('/api/workorders/'.$id.'/photos', ['photo' => $this->png(), 'thumb' => $this->png()], ['Accept' => 'application/json'])->assertCreated()->json('id');
         $this->assertIsString($photo);
 
         $this->get('/api/workorders/'.$other.'/photos/'.$photo)->assertNotFound();
@@ -81,7 +86,7 @@ final class WorkOrderPhotosTest extends TestCase
 
         DB::table('work_orders')->where('id', $id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
         $this->getJson('/api/workorders/'.$id.'/photos')->assertNotFound();
-        $this->post('/api/workorders/'.$id.'/photos', ['photo' => $this->png()], ['Accept' => 'application/json'])->assertNotFound();
+        $this->post('/api/workorders/'.$id.'/photos', ['photo' => $this->png(), 'thumb' => $this->png()], ['Accept' => 'application/json'])->assertNotFound();
     }
 
     public function test_an_executor_can_add_photos(): void
@@ -92,7 +97,7 @@ final class WorkOrderPhotosTest extends TestCase
         $role->forceFill(['key' => 'uitvoerder-'.Str::lower(Str::random(6)), 'name' => 'Uitvoerder', 'kind' => 'medewerker', 'locked' => false, 'description' => '', 'rights' => ['werkorders', 'uitvoerder']])->save();
         $this->actingAs(User::factory()->create(['role_id' => $role->id]));
 
-        $this->post('/api/workorders/'.$id.'/photos', ['photo' => $this->png()], ['Accept' => 'application/json'])->assertCreated();
+        $this->post('/api/workorders/'.$id.'/photos', ['photo' => $this->png(), 'thumb' => $this->png()], ['Accept' => 'application/json'])->assertCreated();
     }
 
     private function workOrder(): string

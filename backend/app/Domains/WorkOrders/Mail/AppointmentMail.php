@@ -3,6 +3,7 @@
 namespace App\Domains\WorkOrders\Mail;
 
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
@@ -11,9 +12,9 @@ use Illuminate\Mail\Mailables\Envelope;
 
 /**
  * The appointment to the customer (ADR 0081): the text of the planner and a button to the appointment link. Queued
- * (ADR 0019); a reply goes to the company address.
+ * (ADR 0019); a reply goes to the company address. The queued job is encrypted, because the link carries the token.
  */
-final class AppointmentMail extends Mailable implements ShouldQueue
+final class AppointmentMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 

@@ -23,6 +23,11 @@ use Illuminate\Support\Facades\Route;
  * Work orders, booked hours and material, the timesheet (ADR 0080). Right `werkorders` and the module Werkorders;
  * planning, the appointment link, the deleted list and restoring need `planning` too, the invoice `facturen` and the module Facturen.
  */
+// A photo list loads many thumbnails at once: reading a picture has its own, wider limit.
+Route::middleware(['auth:sanctum', 'throttle:600,1,werkorders-foto-lezen', 'right:werkorders', 'module:werkorders'])->group(function (): void {
+    Route::get('/workorders/{workOrder}/photos/{photo}', [PhotosController::class, 'show'])->whereUuid(['workOrder', 'photo'])->name('workorders.photos.show');
+});
+
 Route::middleware(['auth:sanctum', 'throttle:120,1,werkorders', 'right:werkorders', 'module:werkorders'])->group(function (): void {
     Route::get('/workorders', ListWorkOrdersController::class)->name('workorders.index');
     Route::post('/workorders', StoreWorkOrderController::class)->name('workorders.store');
@@ -41,7 +46,6 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,werkorders', 'right:werkorder
     Route::get('/my-day', MyDayController::class)->name('workorders.my-day');
 
     Route::get('/workorders/{workOrder}/photos', [PhotosController::class, 'index'])->whereUuid('workOrder')->name('workorders.photos.index');
-    Route::get('/workorders/{workOrder}/photos/{photo}', [PhotosController::class, 'show'])->whereUuid(['workOrder', 'photo'])->name('workorders.photos.show');
     Route::patch('/workorders/{workOrder}/photos/{photo}', [PhotosController::class, 'update'])->whereUuid(['workOrder', 'photo'])->name('workorders.photos.update');
     Route::delete('/workorders/{workOrder}/photos/{photo}', [PhotosController::class, 'destroy'])->whereUuid(['workOrder', 'photo'])->name('workorders.photos.destroy');
 
