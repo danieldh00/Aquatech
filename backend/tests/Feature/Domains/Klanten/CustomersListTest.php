@@ -57,6 +57,7 @@ final class CustomersListTest extends TestCase
                     'reminders_off' => false,
                     'login' => 'geen',
                     'archived' => false,
+                    'anonymized' => false,
                     'archived_at' => null,
                     'created_at' => $customer->created_at?->toIso8601ZuluString(),
                 ]],

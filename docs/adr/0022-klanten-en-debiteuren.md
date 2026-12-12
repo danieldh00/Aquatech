@@ -14,6 +14,7 @@
 Een klant zonder inlog als account was in de oude app een bron van uitzonderingen (geen wachtwoord, geen 2FA, rol van het soort klant). Een eigen tabel houdt klantgegevens en toegang gescheiden en past bij de eenmanszaak: het belangrijkste is een nette klantenlijst voor offertes, facturen en de webshop.
 
 ## Gevolg
+- Bulkacties, Excel-import, privacy-export, anonimiseren, de PDOK-controle van het adres en de overname uit de oude database zijn afgerond in ADR 0023; wat hieronder daarover staat is daarmee achterhaald.
 - Nog niet omgezet en dus `open` in de omzetlijst: bulkacties, import uit Excel, privacy-export en anonimiseren, de klantkeuze in offertes en werkorders (`/api/quote-customers`, `/api/workorder-customers`) en "bekijken als klant".
 - Het adres is voorlopig vrije tekst. De PDOK-controle volgt met een gedeeld adresonderdeel.
 - Het debiteurnummer begint vast bij 1000 tot het domein Instellingen een eigen startnummer geeft. Openstaande bedragen per debiteur volgen met het domein Facturen.

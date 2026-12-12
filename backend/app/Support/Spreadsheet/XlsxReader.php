@@ -1,0 +1,203 @@
+<?php
+
+namespace App\Support\Spreadsheet;
+
+use SimpleXMLElement;
+
+/**
+ * Reads the first sheet of an .xlsx file into a table of plain text, with PHP's own XML and zlib support (no
+ * library). The file comes from an upload, so it is read strictly: no DOCTYPE or entities, limits on size, rows and
+ * columns, formulas are never evaluated (the cached value is read), and everything comes out as text.
+ */
+final class XlsxReader
+{
+    public const int MAX_ROWS = 1000;
+
+    public const int MAX_COLUMNS = 40;
+
+    private const int MAX_CELL_LENGTH = 1000;
+
+    private const string NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+
+    /**
+     * @return array{headers: list<string>, rows: list<array{line: int, cells: list<string>}>} the header row and the
+     *                                                                                          following non-empty rows; `line` is the Excel row number
+     */
+    public function read(string $bytes): array
+    {
+        if (! str_starts_with($bytes, "PK\x03\x04")) {
+            throw new SpreadsheetException('Dit is geen Excel-bestand (.xlsx). Sla het bestand op als Excel-werkmap.');
+        }
+        $zip = new ZipReader($bytes);
+
+        $sheetXml = $zip->read($this->firstSheetPath($zip));
+        if ($sheetXml === null) {
+            throw new SpreadsheetException('Het werkblad kon niet worden gevonden in het bestand.');
+        }
+        $sharedXml = $zip->read('xl/sharedStrings.xml');
+        $shared = $sharedXml === null ? [] : $this->sharedStrings($sharedXml);
+
+        $table = [];
+        $sheet = $this->xml($sheetXml);
+        $sheet->registerXPathNamespace('m', self::NS);
+        $rows = $sheet->xpath('//m:sheetData/m:row') ?: [];
+        $line = 0;
+        foreach ($rows as $row) {
+            $line = (int) ($row['r'] ?? $line + 1);
+            if (count($table) > self::MAX_ROWS) {
+                throw new SpreadsheetException('Hoogstens '.self::MAX_ROWS.' regels per keer; splits het bestand.');
+            }
+            $table[] = ['line' => $line, 'cells' => $this->cells($row, $shared)];
+        }
+
+        $header = array_shift($table);
+        if ($header === null || array_filter($header['cells'], static fn (string $cell): bool => trim($cell) !== '') === []) {
+            throw new SpreadsheetException('De eerste regel van het bestand moet de kolomkoppen bevatten.');
+        }
+        $columns = count($header['cells']);
+
+        $rowsOut = [];
+        foreach ($table as $row) {
+            $cells = array_slice(array_pad($row['cells'], $columns, ''), 0, $columns);
+            if (array_filter($cells, static fn (string $cell): bool => trim($cell) !== '') !== []) {
+                $rowsOut[] = ['line' => $row['line'], 'cells' => $cells];
+            }
+        }
+
+        return ['headers' => $header['cells'], 'rows' => $rowsOut];
+    }
+
+    /** The path of the first sheet in the workbook (not always sheet1.xml). */
+    private function firstSheetPath(ZipReader $zip): string
+    {
+        $workbook = $zip->read('xl/workbook.xml');
+        $relations = $zip->read('xl/_rels/workbook.xml.rels');
+        if ($workbook === null || $relations === null) {
+            throw new SpreadsheetException('Dit is geen Excel-bestand (.xlsx).');
+        }
+
+        $book = $this->xml($workbook);
+        $book->registerXPathNamespace('m', self::NS);
+        $first = ($book->xpath('//m:sheets/m:sheet') ?: [])[0] ?? null;
+        $relationId = $first === null ? '' : (string) $first->attributes('http://schemas.openxmlformats.org/officeDocument/2006/relationships')?->id;
+
+        foreach ($this->xml($relations)->children() as $relation) {
+            if ((string) $relation['Id'] === $relationId && $relationId !== '') {
+                $target = (string) $relation['Target'];
+
+                return str_starts_with($target, '/') ? ltrim($target, '/') : 'xl/'.$target;
+            }
+        }
+
+        return 'xl/worksheets/sheet1.xml';
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function sharedStrings(string $xml): array
+    {
+        $strings = [];
+        $document = $this->xml($xml);
+        $document->registerXPathNamespace('m', self::NS);
+        foreach ($document->xpath('//m:si') ?: [] as $item) {
+            $item->registerXPathNamespace('m', self::NS);
+            // A string is one <t> or several rich-text runs <r><t>; phonetic hints (<rPh>) are not part of the text.
+            $text = '';
+            foreach ($item->xpath('m:t | m:r/m:t') ?: [] as $part) {
+                $text .= (string) $part;
+            }
+            $strings[] = $text;
+        }
+
+        return $strings;
+    }
+
+    /**
+     * @param  list<string>  $shared
+     * @return list<string>
+     */
+    private function cells(SimpleXMLElement $row, array $shared): array
+    {
+        $cells = [];
+        $position = 0;
+        $row->registerXPathNamespace('m', self::NS);
+        foreach ($row->xpath('m:c') ?: [] as $cell) {
+            $reference = (string) ($cell['r'] ?? '');
+            $index = $reference !== '' ? $this->columnIndex($reference) : $position;
+            if ($index >= self::MAX_COLUMNS) {
+                continue;
+            }
+            $cells = array_pad($cells, $index, '');
+            $cells[$index] = $this->cellText($cell, $shared);
+            $position = $index + 1;
+        }
+
+        return array_values($cells);
+    }
+
+    /**
+     * @param  list<string>  $shared
+     */
+    private function cellText(SimpleXMLElement $cell, array $shared): string
+    {
+        $type = (string) ($cell['t'] ?? '');
+        $text = match ($type) {
+            's' => $shared[(int) $this->valueOf($cell)] ?? '',
+            'inlineStr' => $this->inlineText($cell),
+            'b' => $this->valueOf($cell) === '1' ? 'ja' : 'nee',
+            'e' => '',
+            default => $this->valueOf($cell),
+        };
+        $text = str_replace("\r", '', $text);
+
+        return trim(mb_substr($text, 0, self::MAX_CELL_LENGTH));
+    }
+
+    /** The stored value of a cell (its <v> element). */
+    private function valueOf(SimpleXMLElement $cell): string
+    {
+        $cell->registerXPathNamespace('m', self::NS);
+
+        return (string) (($cell->xpath('m:v') ?: [])[0] ?? '');
+    }
+
+    private function inlineText(SimpleXMLElement $cell): string
+    {
+        $text = '';
+        $cell->registerXPathNamespace('m', self::NS);
+        foreach ($cell->xpath('m:is/m:t | m:is/m:r/m:t') ?: [] as $part) {
+            $text .= (string) $part;
+        }
+
+        return $text;
+    }
+
+    /** Zero-based column of a reference such as "C7" (0 = A). */
+    private function columnIndex(string $reference): int
+    {
+        preg_match('/^[A-Za-z]+/', $reference, $letters);
+        $index = 0;
+        foreach (str_split(strtoupper($letters[0] ?? 'A')) as $letter) {
+            $index = $index * 26 + (ord($letter) - 64);
+        }
+
+        return max(0, $index - 1);
+    }
+
+    private function xml(string $content): SimpleXMLElement
+    {
+        if (stripos($content, '<!DOCTYPE') !== false || stripos($content, '<!ENTITY') !== false) {
+            throw new SpreadsheetException('Dit bestand bevat onveilige onderdelen en wordt niet gelezen.');
+        }
+        $previous = libxml_use_internal_errors(true);
+        $document = simplexml_load_string($content, SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOCDATA);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+        if ($document === false) {
+            throw new SpreadsheetException('Het bestand is beschadigd en kon niet worden gelezen.');
+        }
+
+        return $document;
+    }
+}

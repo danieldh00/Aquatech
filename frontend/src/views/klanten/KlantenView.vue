@@ -4,12 +4,15 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import {
+  bulkCustomers,
   createCustomer,
   customersPreload,
   fetchCustomers,
   loginLabel,
   PER_PAGE,
   type ArchiveFilter,
+  type BulkAction,
+  type BulkResult,
   type Customer,
   type CustomerGroupFilter,
 } from '@/api/klanten'
@@ -56,6 +59,7 @@ const pageSize = ref(PER_PAGE)
 const mayManage = computed(() => can('beheer'))
 
 const columns = [
+  { key: 'select', label: 'Kies', width: 'small' as const },
   { key: 'name', label: 'Naam' },
   { key: 'contact', label: 'Contact' },
   { key: 'group', label: 'Klantgroep' },
@@ -80,6 +84,34 @@ function groupLabel(customer: Customer): string {
   return customer.customer_group === 'zakelijk' ? 'Zakelijk' : 'Particulier'
 }
 
+// Bulk actions on the ticked customers of the current page.
+const selected = ref<string[]>([])
+const bulkResult = ref<BulkResult | null>(null)
+const bulkError = ref<string | null>(null)
+const bulkBusy = ref(false)
+const allSelected = computed(() => customers.value.length > 0 && selected.value.length === customers.value.length)
+
+function toggle(id: string, on: boolean): void {
+  selected.value = on ? [...selected.value, id] : selected.value.filter((other) => other !== id)
+}
+
+function toggleAll(on: boolean): void {
+  selected.value = on ? customers.value.map((customer) => customer.id) : []
+}
+
+async function runBulk(action: BulkAction): Promise<void> {
+  bulkBusy.value = true
+  bulkError.value = null
+  try {
+    bulkResult.value = await bulkCustomers(action, selected.value)
+    await load()
+  } catch (error) {
+    bulkError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+  } finally {
+    bulkBusy.value = false
+  }
+}
+
 // Only the answer of the newest request counts: an older, slower answer never overwrites a newer filter.
 let requestNumber = 0
 
@@ -91,6 +123,7 @@ async function load(): Promise<void> {
     if (current !== requestNumber) return
     customers.value = result.data
     total.value = result.total
+    selected.value = []
     loadError.value = null
   } catch (error) {
     if (current !== requestNumber) return
@@ -170,6 +203,12 @@ async function submitNew(): Promise<void> {
     subtitle="Klanten voor offertes, werkorders en facturen. Een klant kan zonder inlog bestaan."
   >
     <template #actions>
+      <RouterLink
+        class="import-link"
+        :to="{ name: 'customer-import' }"
+      >
+        Importeren uit Excel
+      </RouterLink>
       <UiButton
         variant="primary"
         @click="openNew"
@@ -229,6 +268,55 @@ async function submitNew(): Promise<void> {
       </UiFormGrid>
 
       <div
+        v-if="customers.length > 0"
+        class="bulk"
+      >
+        <label class="check">
+          <input
+            type="checkbox"
+            :checked="allSelected"
+            @change="toggleAll(($event.target as HTMLInputElement).checked)"
+          >
+          Alles op deze pagina kiezen
+        </label>
+        <template v-if="selected.length > 0">
+          <span>{{ selected.length }} gekozen</span>
+          <UiButton
+            :busy="bulkBusy"
+            @click="runBulk('archive')"
+          >
+            Archiveren
+          </UiButton>
+          <UiButton
+            :busy="bulkBusy"
+            @click="runBulk('restore')"
+          >
+            Uit archief halen
+          </UiButton>
+        </template>
+      </div>
+      <UiAlert
+        v-if="bulkError"
+        tone="error"
+      >
+        {{ bulkError }}
+      </UiAlert>
+      <UiAlert
+        v-else-if="bulkResult"
+        :tone="bulkResult.blocked.length > 0 ? 'warning' : 'success'"
+      >
+        {{ bulkResult.done }} {{ bulkResult.action === 'archive' ? 'klanten gearchiveerd' : 'klanten uit het archief gehaald' }}.
+        <ul v-if="bulkResult.blocked.length > 0">
+          <li
+            v-for="item in bulkResult.blocked"
+            :key="item.id"
+          >
+            {{ item.name }}: {{ item.reason }}
+          </li>
+        </ul>
+      </UiAlert>
+
+      <div
         class="list"
         :aria-busy="loading ? 'true' : 'false'"
       >
@@ -239,6 +327,14 @@ async function submitNew(): Promise<void> {
           caption="Klanten"
           :empty="loading ? 'Klanten laden…' : 'Geen klanten gevonden.'"
         >
+          <template #cell-select="{ row }">
+            <input
+              type="checkbox"
+              :aria-label="`${row.name} kiezen`"
+              :checked="selected.includes(row.id)"
+              @change="toggle(row.id, ($event.target as HTMLInputElement).checked)"
+            >
+          </template>
           <template #cell-name="{ row }">
             <RouterLink
               class="name"
@@ -254,7 +350,7 @@ async function submitNew(): Promise<void> {
               v-if="row.archived"
               tone="neutral"
             >
-              Gearchiveerd
+              {{ row.anonymized ? 'Gewist' : 'Gearchiveerd' }}
             </UiPill>
           </template>
           <template #cell-contact="{ row }">
@@ -334,6 +430,36 @@ async function submitNew(): Promise<void> {
 
 .list {
   margin-top: 16px;
+}
+
+.bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.bulk input,
+.list input[type='checkbox'] {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.import-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 8px;
 }
 
 .name {

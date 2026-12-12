@@ -1083,14 +1083,14 @@
       "pad": "/api/customers/:id/anonymize",
       "bestand": "hub/backend/src/verkoop/person-data.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/customers/:id/anonymize-preview",
       "bestand": "hub/backend/src/verkoop/person-data.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -1104,7 +1104,7 @@
       "pad": "/api/customers/:id/privacy-export",
       "bestand": "hub/backend/src/verkoop/person-data.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -1118,28 +1118,28 @@
       "pad": "/api/customers/bulk",
       "bestand": "hub/backend/src/verkoop/customers.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/customers/import",
       "bestand": "hub/backend/src/verkoop/customer-import.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "USE",
       "pad": "/api/customers/import",
       "bestand": "hub/backend/src/server.js",
       "domein": "kern",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/customers/import/fields",
       "bestand": "hub/backend/src/verkoop/customer-import.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
