@@ -1,0 +1,165 @@
+# Ops: de nieuwe stack (Laravel + Vue achter nginx)
+
+AquaTech Hub wordt stap voor stap omgezet van de Node-app in `hub/` naar een Laravel-API (`backend/`) en een
+Vue-SPA (`frontend/`). Deze map bevat de Docker-inrichting en het serverwerk voor die nieuwe stack.
+
+**Stand: fase 0.** Alles hier staat klaar en is getest, maar er is nog **niets op een server geïnstalleerd**.
+De oude app draait ongewijzigd vanuit `deploy/apps01/`; die map wordt hier niet aangeraakt. De overstap valt
+later samen met de VPS-verhuizing.
+
+## Opbouw
+
+```
+tunnel ── web (nginx :8080) ─┬─ app (PHP-FPM :9000) ── PostgreSQL, schema `hub`
+                             │   queue, scheduler ────┘
+                             └─ oude app (Node :3300) ─ PostgreSQL, schema `aquatech`
+```
+
+| Service | Image | Taak |
+|---|---|---|
+| `web` | `ghcr.io/danieldh00/aquatech-web` | nginx: serveert de SPA en verdeelt de verzoeken (de brug) |
+| `app` | `ghcr.io/danieldh00/aquatech-app` | Laravel via PHP-FPM 8.5 |
+| `queue` | zelfde image | `php artisan queue:work` (database-queue); de enige die mail verstuurt |
+| `scheduler` | zelfde image | `php artisan schedule:work` |
+| `migrate` | zelfde image | draait bij elke start één keer de migraties en stopt |
+| `db` | `postgres:17` | alleen bij `DB_MODE=eigen` (lokaal, CI, losse teststack) |
+
+Het bestaande image `ghcr.io/danieldh00/aquatech` is en blijft de oude app.
+
+### De brug (nginx)
+
+Eén adres voor alles. nginx beslist per pad (`docker/web/nginx.conf`):
+
+| Pad | Gaat naar |
+|---|---|
+| `/api/…`, `/sanctum/csrf-cookie`, `/up` | Laravel |
+| `/api/health` (exact) | oude app (haar updatescript en bewaking gebruiken het) |
+| `/app/spa-assets/…`, `/app/fonts/…`, `/app/huisstijl.css`, `/app/app-shell.css` | bestanden uit de SPA-build |
+| schermpaden uit `docker/web/spa-routes.conf` (nu `/app/inloggen`, `/app/beveiliging`) | `index.html` van de SPA |
+| al het andere (oude app onder `/app/…`, webshop op `/`) | oude Node-container, ongewijzigd |
+
+- **Een scherm overzetten** = één regel in `docker/web/spa-routes.conf` (uitleg staat in dat bestand).
+  Terugdraaien = de regel weghalen.
+- Antwoorden van de oude app krijgen geen extra koppen en worden niet gewijzigd; `Host` en `X-Forwarded-*`
+  gaan mee zoals ze binnenkomen.
+- SPA-antwoorden krijgen de beveiligingskoppen (CSP, nosniff, `Referrer-Policy: no-referrer`) en
+  `X-Robots-Tag: noindex` (niet live). Bestanden met een hash in de naam worden een jaar gecachet
+  (`immutable`), lettertypes 30 dagen, de twee vaste css-bestanden 5 minuten, `index.html` nooit.
+- De SPA moet gebouwd zijn met base `/app/` en assets in `spa-assets/`; de bouw van het web-image stopt anders.
+
+### Database
+
+Dezelfde PostgreSQL-server en database als de oude app, maar een **eigen schema** voor Laravel (`hub`,
+instelbaar met `DB_SCHEMA`) naast het bestaande schema `aquatech`. Twee rollen (`docker/db/10-roles.sh`):
+
+| Rol | Mag | Gebruikt door |
+|---|---|---|
+| `app_migrate` | eigenaar van schema `hub`, migraties (DDL) | alleen `migrate` |
+| `app` | alleen rijen lezen en schrijven in `hub` (geen DDL) | `app`, `queue`, `scheduler` |
+
+Geen van beide kan bij het schema `aquatech`. De service `migrate` weigert te draaien als Laravel niet op
+het schema uit `DB_SCHEMA` staat, zodat er nooit iets in `public` of in het schema van de oude app belandt.
+
+Twee standen, gekozen met `DB_MODE` in de `.env` van de stack:
+
+| `DB_MODE` | Compose-bestanden | Wanneer |
+|---|---|---|
+| `eigen` | `compose.yaml` + `compose.db.yaml` | lokaal, CI-rooktest, losse teststack: eigen `postgres:17`, rollen en schema bij de eerste start |
+| `bestaand` | `compose.yaml` + `compose.naast-oud.yaml` | naast de oude app: bestaande PostgreSQL (`DB_HOST`, `DB_NETWORK`) en het netwerk van de oude app (`OLD_APP_NETWORK`) |
+
+Er worden nergens poorten op de host opengezet.
+
+### Straks: `web` vóór de oude app
+
+Nu wijst de tunnel naar de oude container. Bij de overstap (nog niet, zie *Nog niet*):
+
+1. De stack draait met `DB_MODE=bestaand`; `web` hangt dan in het Docker-netwerk van de oude app en is daar
+   bereikbaar als `hub-web:8080`. Het stuurt alles wat niet is omgezet door naar `OLD_APP_UPSTREAM`
+   (standaard `aquatech:3300`).
+2. De tunnel krijgt als doel `http://hub-web:8080` in plaats van de oude container. Meer verandert er niet:
+   de oude app, haar compose en haar updatescript blijven zoals ze zijn.
+3. Terug = de tunnel weer naar de oude container laten wijzen.
+
+Let op bij gedeelde Docker-netwerken: elke servicenaam is daar ook een alias. De nieuwe stack heet daarom
+`hub-test`/`hub-prod` en gebruikt nooit de namen `aquatech` of `postgres`.
+
+## Lokaal bouwen en rooktesten
+
+Vanuit de root van de repo (Docker nodig):
+
+```sh
+docker build -f ops/docker/app/Dockerfile -t aquatech-app:lokaal .
+docker build -f ops/docker/web/Dockerfile -t aquatech-web:lokaal .
+ops/smoke-test.sh aquatech-app:lokaal aquatech-web:lokaal
+```
+
+De rooktest start de hele stack met wegwerpgeheimen, een eigen database en een nep-oude-app, en controleert:
+`/up` en `/api/status` via nginx en PHP-FPM; dat de SPA-paden de SPA geven; dat onbekende paden, `/` en
+`/api/health` ongewijzigd bij de oude-app-upstream aankomen; de beveiligings- en cachekoppen; de databaserollen
+en dat alle tabellen in schema `hub` staan. Daarna ruimt hij alles op.
+
+Servertaken testen (geen Docker nodig, nagebootste `docker` en `git`):
+
+```sh
+bash ops/servertaken/tests/0001.test.sh
+bash ops/servertaken/tests/0002.test.sh
+```
+
+## Servertaken
+
+Serverwerk is nooit een los commando. Elke handeling is een genummerd, idempotent script in `servertaken/`,
+dat de beheerder draait vanaf een vaste commit-SHA.
+
+| Taak | Doel |
+|---|---|
+| `0001-stack-aanmaken.sh <stack> <sha>` | mappen, repo op de commit, geheimen en `.env`. Vraagt niets; weigert zonder de vereiste omgevingsvariabelen. Opnieuw draaien met een nieuwe SHA zet alleen de repo (compose, servertaken) op die commit. |
+| `0002-stack-bijwerken.sh <stack> [--force]` | nieuwste images van het kanaal ophalen, migreren, herstarten, gezondheid controleren; bij falen terug naar de vorige images. |
+
+`<stack>` is `hub-test` (volgt `master`) of `hub-prod` (volgt releases, tag `stable`).
+
+Mappen op de server:
+
+```
+/opt/aquatech-hub/<stack>/
+├─ repo/            checkout van deze repo op een vaste commit
+├─ .env             stack-instellingen (0600), geschreven door 0001 uit ops/stack.env.example
+├─ images.env       vastgezette image-digests (schrijft 0002)
+├─ images.prev.env  vorige digests, voor terugrollen
+└─ secrets/         0700; bestanden 0444: app_key, db_migrate_password, db_app_password,
+                    graph_client_secret (mag leeg), db_superuser_password (alleen DB_MODE=eigen)
+```
+
+### Afvinklijst (pas uitvoeren als de overstap is afgesproken)
+
+`<sha>` is de volledige commit op `master` die je wilt draaien; `<host>` de hostnaam van de stack.
+
+Losse teststack met eigen database (raakt de oude app niet):
+
+- [ ] De images `aquatech-app` en `aquatech-web` staan in GHCR en de server mag ze ophalen.
+- [ ] `sudo git clone https://github.com/danieldh00/Aquatech.git /tmp/hub && sudo git -C /tmp/hub checkout <sha>`
+- [ ] `sudo APP_URL=https://<host> APP_DOMAIN=<host> DB_MODE=eigen /tmp/hub/ops/servertaken/0001-stack-aanmaken.sh hub-test <sha>`
+- [ ] `sudo /opt/aquatech-hub/hub-test/repo/ops/servertaken/0002-stack-bijwerken.sh hub-test`
+- [ ] Controle: `sudo docker compose -p hub-test ps` toont `app`, `queue`, `scheduler` en `web` als *healthy*.
+
+Naast de oude app (bij de overstap; eerst de rollen en het schema op de bestaande server, zie *Nog niet*):
+
+- [ ] `sudo APP_URL=https://<host> APP_DOMAIN=<host> DB_MODE=bestaand DB_HOST=<postgres-service> DB_NETWORK=<netwerk> OLD_APP_NETWORK=<netwerk> /tmp/hub/ops/servertaken/0001-stack-aanmaken.sh hub-prod <sha>`
+- [ ] `sudo /opt/aquatech-hub/hub-prod/repo/ops/servertaken/0002-stack-bijwerken.sh hub-prod`
+- [ ] Tunnel omzetten naar `http://hub-web:8080` (zie *Straks*).
+
+Een wijziging in `ops/` doorvoeren: `0001` opnieuw met de nieuwe SHA, daarna `0002 <stack> --force`.
+
+## Nog niet
+
+Bewust buiten fase 0 gehouden; komt terug bij de overstap / VPS-verhuizing, elk als eigen servertaak:
+
+- **Back-ups, hersteltest en gezondheidscontrole** van de nieuwe stack. De bestaande productie regelt nu de
+  back-ups van de hele database (dus ook van schema `hub` zodra dat op dezelfde server staat).
+- **Rollen en schema op de bestaande PostgreSQL-server** aanmaken: `docker/db/10-roles.sh` is daarvoor al
+  herhaalbaar en laat de bestaande database en haar rechten met rust, maar de servertaak die het daar draait
+  (met de wachtwoorden uit `secrets/`) is er nog niet.
+- **Automatisch bijwerken** (timer) en het omzetten van de tunnel naar `web`.
+- **Images bouwen en de rooktest in CI** (workflow buiten deze map).
+- **Mail aanzetten** (`MAIL_MAILER=graph` met een app-registratie); tot dan gaat mail naar de containerlog.
+- Controleren of de oude app het echte klantadres nog goed ziet als nginx ervoor staat (`TRUSTED_PROXIES`
+  van de oude app; nginx geeft `CF-Connecting-IP` en `X-Forwarded-For` door).

@@ -1,0 +1,141 @@
+# Nieuwe stack (Laravel-API in backend/, Vue-SPA in frontend/): stijl, typecontrole, tests met dekking en de build.
+# De bestaande ci.yml blijft hub/ bewaken. De samenvattende job `nieuw-ci` komt als verplichte controle in de ruleset.
+# Geen `paths:`-filter (een verplichte controle die niet start blijft hangen): de job `wijzigingen` laat de zware jobs
+# overslaan als hun deel niet geraakt is. Acties staan vast op commit-SHA.
+name: "Nieuwe stack: CI"
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nieuw-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  PHP_VERSION: '8.5'
+  NODE_VERSION: '24'
+
+jobs:
+  # Bepaalt welke delen de PR raakt (git diff op de merge-commit, geen actie van derden). Alleen .md = niets.
+  # Op master, volgens rooster, met de hand of bij een mislukte vergelijking draait alles wat in de repo bestaat.
+  wijzigingen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.delen.outputs.backend }}
+      frontend: ${{ steps.delen.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 2 # de merge-commit van de PR en zijn ouders
+          persist-credentials: false
+      - name: Welke delen zijn geraakt?
+        id: delen
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = pull_request ] && files=$(git diff --name-only HEAD^1 HEAD); then
+            files=$(grep -Ev '\.md$' <<<"$files" || true)
+            echo "Gewijzigd (zonder .md):"; echo "$files"
+          else
+            files=ALLES
+          fi
+          # deel <naam> <pad dat moet bestaan> <patroon>: true als het pad bestaat en het deel of deze workflow geraakt is.
+          deel() {
+            local waarde=false
+            if [ -e "$2" ]; then
+              if [ "$files" = ALLES ] || grep -Eq "$3|^\.github/workflows/nieuw-ci\.yml$" <<<"$files"; then waarde=true; fi
+            fi
+            echo "$1=$waarde" | tee -a "$GITHUB_OUTPUT"
+          }
+          deel backend backend '^backend/'
+          deel frontend frontend '^frontend/'
+
+  # Pint, PHPStan/Larastan en de tests tegen PostgreSQL met dekking (minimaal 80%).
+  backend:
+    needs: wijzigingen
+    if: needs.wijzigingen.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: app_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U app" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: pdo_pgsql, intl, mbstring
+          coverage: pcov
+      - name: Afhankelijkheden
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Pint (codestijl)
+        run: vendor/bin/pint --test
+      - name: PHPStan / Larastan
+        run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+      - name: Tests met dekking (PostgreSQL, minimaal 80%)
+        run: php artisan test --coverage --min=80
+
+  # ESLint, vue-tsc, Vitest met dekking (drempels van 80% in vitest.config.ts), de build en de bundelgrens.
+  frontend:
+    needs: wijzigingen
+    if: needs.wijzigingen.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Afhankelijkheden
+        run: npm ci
+      - name: ESLint
+        run: npm run lint
+      - name: vue-tsc (strict)
+        run: npm run type-check
+      - name: Unittests met dekking
+        run: npm run coverage
+      - name: Build
+        run: npm run build-only
+      - name: Bundelgrens (hoofdbundel)
+        run: node scripts/bundle-budget.mjs
+
+  # Vaste naam voor de ruleset: geslaagd of overgeslagen is goed, gefaald of geannuleerd is fout.
+  nieuw-ci:
+    name: nieuw-ci
+    if: always()
+    needs: [wijzigingen, backend, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Uitkomst van alle jobs
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' >/dev/null

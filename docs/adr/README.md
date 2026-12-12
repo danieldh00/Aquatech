@@ -4,7 +4,7 @@ Eén korte notitie per besluit, zodat een besluit niet opnieuw ter sprake komt. 
 
 | Nr | Besluit | Datum |
 |---|---|---|
-| 0001 | Geen Vue (gestopt en teruggedraaid) | 2026-11-25 |
+| 0001 | Geen Vue (gestopt en teruggedraaid); vervangen door 0010 | 2026-11-25 |
 | 0002 | Alleen PostgreSQL, SQLite eruit | 2026-11-19 |
 | 0003 | Geen stagingomgeving | 2026-11-25 |
 | 0004 | Geen eigen boekhouding, CRM of HR | start project |
@@ -13,3 +13,13 @@ Eén korte notitie per besluit, zodat een besluit niet opnieuw ter sprake komt. 
 | 0007 | Repository privé pas bij de VPS | 2026-11-30 |
 | 0008 | Geen menselijke review (CODEOWNERS) en geen onwisbare back-up, voor nu | 2026-11-30 |
 | 0009 | Geldrekenen op hele centen met één afrondingsregel | 2026-12-01 |
+| 0010 | Omzetting naar Laravel-API en Vue-SPA, stap voor stap | 2026-12-12 |
+| 0011 | Tenancy als tussenvorm: `tenant_id` en één organisatie | 2026-12-12 |
+| 0012 | Brug tussen oud en nieuw: routering per pad, eigen schema, bevriezen per domein | 2026-12-12 |
+| 0013 | Inloggen en tweestapsverificatie in de nieuwe stack | 2026-12-12 |
+| 0014 | Vaste bouwregels voor de snelheid van de SPA | 2026-12-12 |
+| 0015 | De webshop blijft voorlopig server-gerenderd | 2026-12-12 |
+| 0016 | Rekenkernen: geld in PHP, planner in TypeScript | 2026-12-12 |
+| 0017 | Wat wel en niet meegaat in de omzetting | 2026-12-12 |
+| 0018 | Werkwijze tijdens de omzetting | 2026-12-12 |
+| 0019 | Mail via Microsoft Graph | 2026-12-12 |

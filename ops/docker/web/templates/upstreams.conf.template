@@ -1,0 +1,3 @@
+# Rendered at container start (envsubst) into /etc/nginx/conf.d/upstreams.conf.
+map $host $old_app_upstream { default "${OLD_APP_UPSTREAM}"; }
+map $host $php_upstream     { default "${APP_UPSTREAM}"; }

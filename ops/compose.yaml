@@ -1,0 +1,181 @@
+# New stack for AquaTech Hub (Laravel API + Vue SPA behind nginx), next to the old Node app.
+# This file has no database and no old app of its own; combine it with exactly one of:
+#   compose.db.yaml         own PostgreSQL (local, CI smoke test, a stand-alone test stack)   DB_MODE=eigen
+#   compose.naast-oud.yaml  existing PostgreSQL server and the old app's Docker network        DB_MODE=bestaand
+# The server tasks pick the right one from DB_MODE in <stack>/.env (ops/servertaken/lib.sh).
+# Each stack lives in its own directory on the host with its own .env, images.env and secrets/.
+# Run via the server tasks in ops/servertaken/, never by hand from a chat. No host ports are published:
+# the only way in is the existing tunnel, which reaches `web` on port 8080 (alias hub-web).
+name: ${STACK_NAME:?STACK_NAME ontbreekt (bijv. hub-test)}
+
+x-defaults: &defaults
+  restart: unless-stopped
+  security_opt: ['no-new-privileges:true']
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: '5' }
+
+x-laravel-env: &laravel-env
+  APP_NAME: AquaTech Hub
+  APP_ENV: production
+  APP_DEBUG: 'false'
+  APP_URL: ${APP_URL:?APP_URL ontbreekt}
+  APP_KEY_FILE: /run/secrets/app_key
+  APP_LOCALE: nl
+  LOG_CHANNEL: stderr
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  DB_CONNECTION: pgsql
+  DB_HOST: ${DB_HOST:-db}
+  DB_PORT: ${DB_PORT:-5432}
+  DB_DATABASE: ${DB_DATABASE:-aquatech}
+  # Laravel's own schema, next to the old app's schema `aquatech` in the same database. The backend
+  # reads it as its search_path; the `migrate` service refuses to run when it does not match.
+  DB_SCHEMA: ${DB_SCHEMA:-hub}
+  DB_SSLMODE: ${DB_SSLMODE:-prefer}
+  SESSION_DRIVER: database
+  SESSION_ENCRYPT: 'true'
+  SESSION_SECURE_COOKIE: 'true'
+  SESSION_SAME_SITE: strict
+  SANCTUM_STATEFUL_DOMAINS: ${APP_DOMAIN:?APP_DOMAIN ontbreekt}
+  # PHP-FPM is reachable from web and from our own containers only; never from the tunnel or the
+  # internet. nginx sets X-Forwarded-For to the real client IP.
+  TRUSTED_PROXIES: '*'
+  CACHE_STORE: database
+  QUEUE_CONNECTION: database
+  MAIL_MAILER: ${MAIL_MAILER:-log}
+  MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-}
+  GRAPH_TENANT_ID: ${GRAPH_TENANT_ID:-}
+  GRAPH_CLIENT_ID: ${GRAPH_CLIENT_ID:-}
+
+x-laravel: &laravel
+  <<: *defaults
+  image: ${APP_IMAGE:?APP_IMAGE ontbreekt}
+  read_only: true
+  cap_drop: [ALL]
+  tmpfs:
+    - /tmp
+    - /var/www/html/bootstrap/cache:uid=82,gid=82
+  volumes:
+    - storage:/var/www/html/storage
+  secrets: [app_key, db_app_password]
+  environment:
+    <<: *laravel-env
+    DB_USERNAME: app
+    DB_PASSWORD_FILE: /run/secrets/db_app_password
+
+services:
+  migrate:
+    <<: *laravel
+    command: ['migrate']
+    restart: 'no'
+    secrets: [app_key, db_migrate_password]
+    # Own DB role (DDL); the shared variables come from x-laravel-env. Replaces x-laravel's environment: keep in sync.
+    environment:
+      <<: *laravel-env
+      DB_MIGRATE_USERNAME: app_migrate
+      DB_MIGRATE_PASSWORD_FILE: /run/secrets/db_migrate_password
+    networks: [data]
+    mem_limit: 256m
+
+  app:
+    <<: *laravel
+    command: ['app']
+    # No egress: outgoing mail and HTTP calls run in queue jobs.
+    networks: [data, web]
+    mem_limit: 512m
+    healthcheck:
+      test: ['CMD', 'php', '-r', 'exit(@fsockopen("127.0.0.1", 9000) ? 0 : 1);']
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  queue:
+    <<: *laravel
+    command: ['queue']
+    # Only the queue worker sends mail, so only it gets the Graph secret.
+    secrets: [app_key, db_app_password, graph_client_secret]
+    # Replaces x-laravel's environment: keep in sync with it.
+    environment:
+      <<: *laravel-env
+      DB_USERNAME: app
+      DB_PASSWORD_FILE: /run/secrets/db_app_password
+      GRAPH_CLIENT_SECRET_FILE: /run/secrets/graph_client_secret
+    networks: [data, egress]
+    mem_limit: 256m
+    healthcheck:
+      # A worker that crash-loops never stays up long enough to pass: `up --wait` fails and 0002 rolls back.
+      test: ['CMD-SHELL', 'pgrep -f "artisan queue:work" >/dev/null']
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  scheduler:
+    <<: *laravel
+    command: ['scheduler']
+    networks: [data, egress]
+    mem_limit: 256m
+    healthcheck:
+      test: ['CMD-SHELL', 'pgrep -f "artisan schedule:work" >/dev/null']
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  web:
+    <<: *defaults
+    image: ${WEB_IMAGE:?WEB_IMAGE ontbreekt}
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs:
+      - /tmp
+      # The entrypoint renders the upstream names (templates/upstreams.conf.template) here.
+      - /etc/nginx/conf.d:uid=101,gid=101
+    environment:
+      # Everything that is not converted yet goes to the old Node container (host:port on network `oud`).
+      OLD_APP_UPSTREAM: ${OLD_APP_UPSTREAM:-aquatech:3300}
+      APP_UPSTREAM: app:9000
+    networks:
+      web:
+      oud:
+        # The tunnel points at this name. Never `aquatech` or `postgres`: in a shared Docker network
+        # every service name is an alias too, and those belong to the old stack.
+        aliases: [hub-web]
+    mem_limit: 128m
+    healthcheck:
+      # /up goes through nginx and PHP-FPM into Laravel: healthy means the whole chain works.
+      test: ['CMD', 'wget', '-qO', '/dev/null', 'http://127.0.0.1:8080/up']
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    depends_on:
+      app: { condition: service_started }
+
+volumes:
+  storage:
+
+# SECRETS_DIR is the stack's secrets/ directory on the host (dir 0700, files 0444; see ops/README.md).
+secrets:
+  app_key: { file: '${SECRETS_DIR:?SECRETS_DIR ontbreekt}/app_key' }
+  db_migrate_password: { file: '${SECRETS_DIR}/db_migrate_password' }
+  db_app_password: { file: '${SECRETS_DIR}/db_app_password' }
+  # May be empty while mail stays on the log mailer (0001/0002 create an empty placeholder).
+  graph_client_secret: { file: '${SECRETS_DIR}/graph_client_secret' }
+
+networks:
+  # Laravel services <-> PostgreSQL.
+  data: { internal: true }
+  # nginx <-> PHP-FPM.
+  web: { internal: true }
+  # nginx <-> old app (and the tunnel). compose.naast-oud.yaml replaces it with the old stack's network.
+  oud: { internal: true }
+  # Outgoing calls of queue and scheduler (mail).
+  egress: {}

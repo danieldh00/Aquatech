@@ -1,0 +1,110 @@
+# Nieuwe stack: statische beveiligingsanalyse van de PHP-code in backend/. CodeQL (codeql.yml) dekt JavaScript en
+# TypeScript maar kent geen PHP; de open PHP- en Laravel-regels van Semgrep vullen dat gat. De regels komen uit
+# semgrep/semgrep-rules op een vaste commit (geen account, geen registeraanroep, herhaalbaar): RULES_REF en het
+# image samen bijwerken in een eigen PR. Een vondst laat de job falen en staat onder Security > Code scanning.
+# De samenvattende job `nieuw-semgrep` komt als verplichte controle in de ruleset. Acties staan vast op commit-SHA.
+name: "Nieuwe stack: Semgrep"
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  schedule:
+    - cron: '17 5 * * 1' # wekelijks
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nieuw-semgrep-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Bepaalt welke delen de PR raakt (git diff op de merge-commit, geen actie van derden). Alleen .md = niets.
+  # Op master, volgens rooster, met de hand of bij een mislukte vergelijking draait alles wat in de repo bestaat.
+  wijzigingen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.delen.outputs.backend }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 2 # de merge-commit van de PR en zijn ouders
+          persist-credentials: false
+      - name: Welke delen zijn geraakt?
+        id: delen
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = pull_request ] && files=$(git diff --name-only HEAD^1 HEAD); then
+            files=$(grep -Ev '\.md$' <<<"$files" || true)
+            echo "Gewijzigd (zonder .md):"; echo "$files"
+          else
+            files=ALLES
+          fi
+          # deel <naam> <pad dat moet bestaan> <patroon>: true als het pad bestaat en het deel of deze workflow geraakt is.
+          deel() {
+            local waarde=false
+            if [ -e "$2" ]; then
+              if [ "$files" = ALLES ] || grep -Eq "$3|^\.github/workflows/nieuw-semgrep\.yml$" <<<"$files"; then waarde=true; fi
+            fi
+            echo "$1=$waarde" | tee -a "$GITHUB_OUTPUT"
+          }
+          deel backend backend/app '^backend/'
+
+  scan:
+    needs: wijzigingen
+    if: needs.wijzigingen.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    container:
+      image: semgrep/semgrep:1.187.0@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062
+    env:
+      SEMGREP_SEND_METRICS: 'off'
+      RULES_REF: 8eb1ac1eaf0926a8b0434a68552f74edcda40db4
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: semgrep/semgrep-rules
+          ref: ${{ env.RULES_REF }}
+          path: .semgrep-rules
+          persist-credentials: false
+          sparse-checkout: |
+            php/lang
+            php/laravel
+      - name: Backend scannen
+        run: >-
+          semgrep scan --metrics=off --disable-version-check --error
+          --config .semgrep-rules/php/lang --config .semgrep-rules/php/laravel
+          --exclude vendor --exclude storage
+          --sarif --output semgrep.sarif
+          backend
+      - name: Resultaat naar GitHub-beveiliging
+        if: always() && hashFiles('semgrep.sarif') != ''
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep-php
+
+  # Vaste naam voor de ruleset: geslaagd of overgeslagen is goed, gefaald of geannuleerd is fout.
+  nieuw-semgrep:
+    name: nieuw-semgrep
+    if: always()
+    needs: [wijzigingen, scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Uitkomst van alle jobs
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' >/dev/null

@@ -15,8 +15,8 @@ export const FILE_RULES = [
   },
   {
     id: 'vue',
-    melding: 'Geen Vue (besluit Daniël 2026-11-25): gewone script-tags in de frontend.',
-    paden: /^hub\/(frontend|backend\/package\.json)|\.vue$/,
+    melding: 'Geen Vue in de oude app (hub/): gewone script-tags. De nieuwe stack in frontend/ is wel Vue (ADR 0010).',
+    paden: /^hub\/(frontend|backend\/package\.json|.*\.vue$)/,
     patroon: /["'`]vue["'`]|vue@|\bfrom ['"]vue|createApp\(\{[^}]*template/,
     nietIn: /\.md$/,
   },

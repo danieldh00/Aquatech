@@ -1,0 +1,110 @@
+# Nieuwe stack: Playwright tegen de productiebuild van de SPA: e2e, uitlijning op 1440 en 375 px (DOM/CSS) en axe.
+# De API wordt in de tests nagebootst, dus geen backend of database nodig. Op een PR krijgen alleen de geraakte
+# schermen de layout- en axe-controle; op master, 's nachts en met de hand draait alles. Geen meting van laadsnelheid.
+# De samenvattende job `nieuw-e2e` komt als verplichte controle in de ruleset. Acties staan vast op commit-SHA.
+name: "Nieuwe stack: E2E"
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  schedule:
+    - cron: '0 2 * * *' # 03:00 Europe/Amsterdam (wintertijd)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nieuw-e2e-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: '24'
+
+jobs:
+  # Bepaalt welke delen de PR raakt (git diff op de merge-commit, geen actie van derden). Alleen .md = niets.
+  # Op master, volgens rooster, met de hand of bij een mislukte vergelijking draait alles wat in de repo bestaat.
+  wijzigingen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      frontend: ${{ steps.delen.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 2 # de merge-commit van de PR en zijn ouders
+          persist-credentials: false
+      - name: Welke delen zijn geraakt?
+        id: delen
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = pull_request ] && files=$(git diff --name-only HEAD^1 HEAD); then
+            files=$(grep -Ev '\.md$' <<<"$files" || true)
+            echo "Gewijzigd (zonder .md):"; echo "$files"
+          else
+            files=ALLES
+          fi
+          # deel <naam> <pad dat moet bestaan> <patroon>: true als het pad bestaat en het deel of deze workflow geraakt is.
+          deel() {
+            local waarde=false
+            if [ -e "$2" ]; then
+              if [ "$files" = ALLES ] || grep -Eq "$3|^\.github/workflows/nieuw-e2e\.yml$" <<<"$files"; then waarde=true; fi
+            fi
+            echo "$1=$waarde" | tee -a "$GITHUB_OUTPUT"
+          }
+          deel frontend frontend '^frontend/'
+
+  playwright:
+    needs: wijzigingen
+    if: needs.wijzigingen.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 2 # de merge-commit van de PR en zijn ouders
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Afhankelijkheden
+        run: npm ci
+      - name: Playwright-browser (versie uit package-lock)
+        run: npx playwright install --with-deps chromium
+      # Paden relatief aan frontend/; een wijziging in deze workflow laat alle schermen draaien
+      # (gedeelde testopzet in frontend/e2e/support/screens.ts).
+      - name: Gewijzigde bestanden (alleen PR)
+        if: github.event_name == 'pull_request'
+        working-directory: .
+        run: |
+          {
+            echo 'E2E_CHANGED_FILES<<__E2E_EOF__'
+            git diff --name-only HEAD^1 HEAD -- frontend .github/workflows/nieuw-e2e.yml \
+              | sed -e 's#^frontend/##'
+            echo '__E2E_EOF__'
+          } >> "$GITHUB_ENV"
+      - name: Playwright-tests (bouwt zelf de productiebuild)
+        run: npx playwright test --trace off
+
+  # Vaste naam voor de ruleset: geslaagd of overgeslagen is goed, gefaald of geannuleerd is fout.
+  nieuw-e2e:
+    name: nieuw-e2e
+    if: always()
+    needs: [wijzigingen, playwright]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Uitkomst van alle jobs
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' >/dev/null

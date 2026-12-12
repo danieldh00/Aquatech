@@ -1,0 +1,34 @@
+import type { Component } from 'vue'
+
+import { statusPreload } from '@/api/status'
+
+/**
+ * Every screen of the app: its code (always lazy, ADR 0014) and optionally the data it needs first.
+ * The router starts both at the same time as the session check, so a first visit costs at most three
+ * network rounds: the page, the main bundle, then session + screen code + screen data together.
+ */
+export interface Screen {
+  load: () => Promise<{ default: Component }>
+  /** Starts loading the screen's first data. Only called for a signed-in route (never on public screens). */
+  warm?: () => void
+}
+
+export const screens = {
+  home: { load: () => import('../views/HomeView.vue'), warm: statusPreload.warm },
+  login: { load: () => import('../views/LoginView.vue') },
+  security: { load: () => import('../views/SecurityView.vue') },
+} satisfies Record<string, Screen>
+
+export type ScreenName = keyof typeof screens
+
+export function isScreenName(name: unknown): name is ScreenName {
+  return typeof name === 'string' && name in screens && Object.prototype.hasOwnProperty.call(screens, name)
+}
+
+/** Starts loading a screen's code and, for a private screen, its data. Errors surface when the router loads it itself. */
+export function warmScreen(name: unknown, isPublic: boolean): void {
+  if (!isScreenName(name)) return
+  const screen: Screen = screens[name]
+  screen.load().catch(() => undefined)
+  if (!isPublic) screen.warm?.()
+}

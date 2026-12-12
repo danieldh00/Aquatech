@@ -1,0 +1,109 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+import { owner, stubFetch, type Routes } from '@/__tests__/fake-api'
+import { resetSessionForTests } from '@/session'
+
+import LoginView from '../LoginView.vue'
+
+const stub = { template: '<div />' }
+
+async function mountAt(path: string, routes: Routes) {
+  stubFetch(routes)
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', name: 'home', component: stub },
+      { path: '/beveiliging', name: 'security', component: stub },
+      { path: '/projecten', name: 'projects', component: stub },
+      { path: '/inloggen', name: 'login', component: LoginView },
+    ],
+  })
+  await router.push(path)
+  const wrapper = mount(LoginView, { global: { plugins: [router] }, attachTo: document.body })
+  return { router, wrapper }
+}
+
+async function signIn(wrapper: ReturnType<typeof mount>) {
+  await wrapper.get('#email').setValue('eigenaar@example.com')
+  await wrapper.get('#password').setValue('een lang wachtwoord')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+}
+
+describe('LoginView', () => {
+  beforeEach(() => {
+    resetSessionForTests()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    document.body.innerHTML = ''
+  })
+
+  it('asks for the code, then returns to the requested page', async () => {
+    const { router, wrapper } = await mountAt('/inloggen?terug=/projecten', {
+      'POST /api/auth/login': [200, { two_factor: true }],
+      'POST /api/auth/two-factor-challenge': [204],
+      'GET /api/me': [200, owner],
+    })
+    await signIn(wrapper)
+    expect(document.activeElement?.id).toBe('code')
+
+    await wrapper.get('#code').setValue('123 456')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/projecten')
+  })
+
+  it('sends the choice "Ingelogd blijven" along with the password', async () => {
+    const { wrapper } = await mountAt('/inloggen', {
+      'POST /api/auth/login': [200, { two_factor: true }],
+    })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    await wrapper.get('.remember input').setValue(true)
+    await signIn(wrapper)
+
+    const loginCall = fetchSpy.mock.calls.find(([url]) => typeof url === 'string' && url.endsWith('/api/auth/login'))
+    const body = loginCall?.[1]?.body
+    expect(typeof body === 'string' ? JSON.parse(body) : null).toMatchObject({ email: 'eigenaar@example.com', remember: true })
+  })
+
+  it('sends an owner without 2FA straight to the security page', async () => {
+    const { router, wrapper } = await mountAt('/inloggen?terug=/projecten', {
+      'POST /api/auth/login': [200, { two_factor: false }],
+      'GET /api/me': [200, { ...owner, two_factor_enabled: false }],
+    })
+    await signIn(wrapper)
+    expect(router.currentRoute.value.name).toBe('security')
+  })
+
+  it('shows a message when loading the session after sign-in fails', async () => {
+    const { router, wrapper } = await mountAt('/inloggen', {
+      'POST /api/auth/login': [200, { two_factor: false }],
+      'GET /api/me': [500, {}],
+    })
+    await signIn(wrapper)
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(wrapper.get('[role="alert"]').text()).not.toBe('')
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('switches to a recovery code', async () => {
+    const { wrapper } = await mountAt('/inloggen', { 'POST /api/auth/login': [200, { two_factor: true }] })
+    await signIn(wrapper)
+    await wrapper.findAll('button').find((b) => b.text() === 'Een herstelcode gebruiken')?.trigger('click')
+    expect(wrapper.get('label[for="code"]').text()).toBe('Herstelcode')
+  })
+
+  it('shows a password field error under the password field', async () => {
+    const { wrapper } = await mountAt('/inloggen', {
+      'POST /api/auth/login': [422, { message: 'Invalid.', errors: { password: ['Vul je wachtwoord in.'] } }],
+    })
+    await signIn(wrapper)
+    expect(wrapper.get('#password-error').text()).toBe('Vul je wachtwoord in.')
+    expect(wrapper.get('#password').attributes('aria-describedby')).toBe('password-error')
+    expect(wrapper.get('#email').attributes('aria-describedby')).toBeUndefined()
+  })
+})

@@ -1,0 +1,11 @@
+# Build context for the web image (repo root): only the frontend and this image's own files.
+*
+!frontend
+!ops/docker/web
+frontend/node_modules
+frontend/dist
+frontend/coverage
+frontend/test-results
+frontend/playwright-report
+frontend/.env
+frontend/.env.*
