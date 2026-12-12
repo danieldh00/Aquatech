@@ -129,6 +129,10 @@ final class WorkOrdersTest extends TestCase
         $entry = $this->id($this->postJson('/api/workorders/'.$id.'/hours', $booking)->assertCreated()->assertJsonPath('minutes', 240)->assertJsonPath('editable', true));
         // Same client id: the same line, nothing new.
         $this->postJson('/api/workorders/'.$id.'/hours', $booking)->assertOk()->assertJsonPath('id', $entry);
+        // Someone else's key never returns that row.
+        $this->actingAs($admin);
+        $this->postJson('/api/workorders/'.$id.'/hours', $booking)->assertConflict()->assertJsonPath('code', 'client_conflict')->assertJsonMissingPath('id');
+        $this->actingAs($worker);
         $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-05', 'minutes' => 60, 'user_id' => $admin->id])->assertForbidden()->assertJsonPath('code', 'for_other');
 
         $this->actingAs($admin);

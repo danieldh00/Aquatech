@@ -8,6 +8,7 @@ use App\Domains\Stock\StockLevel;
 use App\Domains\Team\Role;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -69,6 +70,10 @@ final class WorkOrderToolsTest extends TestCase
         $token = $this->tokensFor($worker)['access'];
         $this->callTool($token, 'boek_uren', ['werkorderNummer' => 'WO-1999-9999', 'uren' => 1])->assertOk()->assertJsonPath('result.isError', true);
         $this->callTool($token, 'boek_uren', ['werkorderNummer' => $number, 'begintijd' => '08:00'])->assertOk()->assertJsonPath('result.isError', true);
+        $this->callTool($token, 'boek_uren', ['werkorderNummer' => $number, 'uren' => 1, 'datum' => '2026-13-45'])->assertOk()->assertJsonPath('result.isError', true);
+        $this->callTool($token, 'boek_uren', ['werkorderNummer' => $number, 'begintijd' => '8 uur', 'eindtijd' => '12:00'])->assertOk()->assertJsonPath('result.isError', true);
+        $this->callTool($token, 'boek_materiaal', ['werkorderNummer' => $number, 'artikelcode' => 'KBI.20.12', 'aantal' => 1, 'datum' => 'morgen'])->assertOk()->assertJsonPath('result.isError', true);
+        $this->callTool($token, 'boek_uren', ['werkorderNummer' => $number, 'uren' => 1, 'datum' => 'morgen'])->assertOk()->assertJsonPath('result.isError', true)->assertJsonPath('result.content.0.text', '{"fout":"Geef de datum als JJJJ-MM-DD."}');
         $this->callTool($token, 'boek_uren', ['werkorderNummer' => $number, 'uren' => 2.5, 'datum' => '2026-01-05'])->assertOk()
             ->assertJsonPath('result.structuredContent.geboekt', true)->assertJsonPath('result.structuredContent.uren', 2.5);
         $this->callTool($token, 'boek_uren', ['werkorderNummer' => $number, 'uren' => 2.5, 'datum' => '2026-01-05'])->assertOk()
@@ -86,6 +91,30 @@ final class WorkOrderToolsTest extends TestCase
         // Closed: only with the right planning.
         WorkOrder::query()->where('number', $number)->update(['status' => 'gereed']);
         $this->callTool($token, 'boek_uren', ['werkorderNummer' => $number, 'uren' => 1])->assertOk()->assertJsonPath('result.isError', true);
+    }
+
+    public function test_same_client_id_returns_existing_booking_without_second_audit_line(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+        $number = $this->postJson('/api/workorders', ['title' => 'Reparatie'])->assertCreated()->json('number');
+        $this->assertIsString($number);
+        $this->app['auth']->forgetGuards();
+        $worker = $this->worker();
+        $token = $this->tokensFor($worker)['access'];
+        $arguments = ['werkorderNummer' => $number, 'uren' => 1, 'datum' => '2026-01-05'];
+
+        CarbonImmutable::setTestNow('2026-01-05 10:00:00');
+        $this->callTool($token, 'boek_uren', $arguments)->assertOk()->assertJsonPath('result.structuredContent.alBestaand', false);
+        // Same 10-minute window for the client_id, but outside the duplicate question: the retry lands on the same booking.
+        DB::table('work_order_hours')->where('user_id', $worker->id)->update(['created_at' => '2026-01-05 09:58:00']);
+        CarbonImmutable::setTestNow('2026-01-05 10:09:59');
+        $this->callTool($token, 'boek_uren', $arguments)->assertOk()
+            ->assertJsonPath('result.structuredContent.geboekt', true)->assertJsonPath('result.structuredContent.alBestaand', true);
+        CarbonImmutable::setTestNow();
+
+        $this->assertSame(1, DB::table('work_order_hours')->where('user_id', $worker->id)->count());
+        $this->assertSame(1, DB::table('audit_log')->where('event', 'uren_geboekt')->count());
     }
 
     public function test_customer_card_lists_recent_work_orders(): void
