@@ -90,11 +90,11 @@ final class CustomerLoginTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('customer');
 
         $this->postJson('/api/customers/'.$customer->id.'/login/disable')->assertOk()->assertJsonPath('customer.login', 'uitgeschakeld');
-        $this->assertNotNull($account->fresh()?->disabled_at);
+        $this->assertNotNull($account->refresh()->disabled_at);
         $this->postJson('/api/customers/'.$customer->id.'/invite')->assertUnprocessable()->assertJsonValidationErrors('customer');
 
         $this->postJson('/api/customers/'.$customer->id.'/login/enable')->assertOk()->assertJsonPath('customer.login', 'actief');
-        $this->assertNull($account->fresh()?->disabled_at);
+        $this->assertNull($account->refresh()->disabled_at);
     }
 
     /**
