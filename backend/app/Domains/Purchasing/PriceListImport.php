@@ -388,6 +388,10 @@ final class PriceListImport
         if ($gross === null && $net === null) {
             $problems[] = PurchasingText::get('price_list.no_price');
         }
+        // A price of zero would set the sale price to zero as well (price factor), so it is refused, never applied.
+        if ((is_int($gross) && $gross <= 0) || (is_int($net) && $net <= 0)) {
+            $problems[] = PurchasingText::get('price_list.zero_price');
+        }
         $orderQty = $orderText === '' ? null : (ctype_digit($orderText) && (int) $orderText > 0 && (int) $orderText <= 1_000_000 ? (int) $orderText : false);
         if ($orderQty === false) {
             $problems[] = PurchasingText::get('price_list.bad_order_qty');

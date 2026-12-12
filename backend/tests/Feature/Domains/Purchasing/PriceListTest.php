@@ -63,6 +63,7 @@ final class PriceListTest extends TestCase
                 ['', '', 'C-3', '4,00', 'Vaste prijs'],
                 ['ONBEKEND', '', '', '1,00', 'Nieuw bij leverancier'],
                 ['', '', 'A-1', 'gratis', 'Kapotte prijs'],
+                ['', '', 'A-1', '0,00', 'Nulprijs'],
             ],
             'discount_pct' => 20,
         ];
@@ -74,7 +75,8 @@ final class PriceListTest extends TestCase
             ->assertJsonPath('counts.wijzigt', 2)
             ->assertJsonPath('counts.nieuw', 1)
             ->assertJsonPath('counts.onbekend', 1)
-            ->assertJsonPath('counts.fout', 1)
+            ->assertJsonPath('counts.fout', 2)
+            ->assertJsonPath('results.5.problems.0', 'Een prijs van 0 of lager wordt niet overgenomen.')
             // 15,00 - 20% = 12,00; factor 2.
             ->assertJsonPath('results.0.line', 2)
             ->assertJsonPath('results.0.new_cost_price_cents', 1200)

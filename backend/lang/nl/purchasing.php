@@ -31,6 +31,7 @@ return [
         'conflicting_keys' => 'Het artikelnummer, de EAN en de artikelcode wijzen naar verschillende artikelen.',
         'bad_gross' => 'Brutoprijs is geen geldig bedrag.',
         'bad_net' => 'Inkoopprijs is geen geldig bedrag.',
+        'zero_price' => 'Een prijs van 0 of lager wordt niet overgenomen.',
         'no_price' => 'Prijs ontbreekt: vul de brutoprijs of de inkoopprijs in.',
         'bad_order_qty' => 'Bestelhoeveelheid is een heel getal groter dan 0.',
         'bad_lead_days' => 'Levertijd is een heel aantal dagen van 0 tot en met 365.',
