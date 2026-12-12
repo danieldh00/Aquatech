@@ -3,7 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { stubFetch } from '@/__tests__/fake-api'
 
+import { saveFile } from '@/utils/save-file'
+
 import CountImportCard from '../CountImportCard.vue'
+
+vi.mock('@/utils/save-file', () => ({ saveFile: vi.fn() }))
 
 function button(wrapper: VueWrapper, label: string) {
   const found = wrapper.findAll('button').find((candidate) => candidate.text() === label)
@@ -60,5 +64,20 @@ describe('CountImportCard', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('ontbreken de kolommen: Geteld aantal')
+  })
+
+  it('downloads the count sheet and shows an error when that fails', async () => {
+    const calls = stubFetch({ 'GET /api/stock/count-sheet': [200, 'x'] })
+    const wrapper = mount(CountImportCard, { attachTo: document.body })
+    await flushPromises()
+    await button(wrapper, 'Tellijst downloaden').trigger('click')
+    await flushPromises()
+    expect(calls).toContain('GET /api/stock/count-sheet')
+    expect(saveFile).toHaveBeenCalledTimes(1)
+
+    stubFetch({ 'GET /api/stock/count-sheet': [422, { message: 'Categorie niet gevonden.' }] })
+    await button(wrapper, 'Tellijst downloaden').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Er ging iets mis')
   })
 })

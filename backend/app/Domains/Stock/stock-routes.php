@@ -10,6 +10,7 @@ use App\Domains\Stock\Freight\Http\StoreFreightInvoiceController;
 use App\Domains\Stock\Freight\Http\UpdateFreightRuleController;
 use App\Domains\Stock\Freight\Http\UpdateFreightSettingsController;
 use App\Domains\Stock\Http\CountImportController;
+use App\Domains\Stock\Http\ExportCountSheetController;
 use App\Domains\Stock\Http\ListMovementsController;
 use App\Domains\Stock\Http\ListReservationsController;
 use App\Domains\Stock\Http\ListStockController;
@@ -25,6 +26,7 @@ use Illuminate\Support\Facades\Route;
 Route::middleware(['auth:sanctum', 'throttle:120,1,stock', 'right:voorraad'])->prefix('stock')->group(function (): void {
     Route::get('/', ListStockController::class)->name('stock.index');
     Route::get('/movements', ListMovementsController::class)->name('stock.movements.index');
+    Route::get('/count-sheet', ExportCountSheetController::class)->name('stock.count-sheet');
     Route::get('/reservations', ListReservationsController::class)->name('stock.reservations.index');
     Route::get('/articles/{article}', ShowStockArticleController::class)->whereUuid('article')->name('stock.articles.show');
     Route::put('/articles/{article}/settings', UpdateStockSettingsController::class)->whereUuid('article')->name('stock.articles.settings');
