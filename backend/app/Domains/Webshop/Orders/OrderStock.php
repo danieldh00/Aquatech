@@ -2,13 +2,14 @@
 
 namespace App\Domains\Webshop\Orders;
 
+use App\Domains\Stock\StockOrderStock;
 use Illuminate\Container\Attributes\Bind;
 
 /**
- * Stock reservations of webshop orders (ADR 0046). Reservations belong to the domain Voorraad; that domain binds its
- * own implementation by pointing the Bind attribute at its class. Until then an order reserves nothing.
+ * Stock reservations of webshop orders (ADR 0046). Reservations belong to the domain Voorraad; that domain
+ * implements this interface (StockOrderStock, ADR 0032). NoOrderStock reserves nothing, for tests about other things.
  */
-#[Bind(NoOrderStock::class)]
+#[Bind(StockOrderStock::class)]
 interface OrderStock
 {
     /**
