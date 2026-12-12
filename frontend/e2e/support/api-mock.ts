@@ -47,6 +47,7 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   await mockOrderpick(page)
   await mockSettings(page)
   await mockAiConnector(page)
+  await mockInvoices(page)
   return state
 }
 
@@ -493,4 +494,96 @@ async function mockOrderpick(page: Page): Promise<void> {
   await page.route((url) => url.pathname.endsWith('/api/admin/dpd'), (route) =>
     route.fulfill({ json: { dpd: { enabled: true, test: true, delis_id: 'DELIS01', depot: '0522', sender: { name: 'AquaTech Service', street: 'Industrieweg 1', postcode: '8071AA', city: 'Nunspeet', phone: '0341 000000', email: 'info@example.com' }, password_set: true, missing: [], ready: true } } }),
   )
+}
+
+const invoiceId = '0193a1c2-7d4e-7f00-8a00-0000000a0001'
+
+/** An invoice as /api/invoices/{id} returns it: final, open, with two lines. */
+function invoice(status: 'concept' | 'definitief') {
+  return {
+    id: invoiceId,
+    number: status === 'concept' ? null : 'F2026-0001',
+    status,
+    status_label: status === 'concept' ? 'Concept' : 'Openstaand',
+    kind: 'factuur',
+    kind_label: 'Factuur',
+    credit_of_id: null,
+    customer_id: null,
+    debtor_id: null,
+    source: 'handmatig',
+    invoice_date: '2026-12-01',
+    due_date: '2026-12-15',
+    customer_name: 'Tuinen van Dijk B.V.',
+    reference: 'Aanleg beregening achtertuin',
+    excl_cents: 54000,
+    vat_cents: 11340,
+    total_cents: 65340,
+    overdue: false,
+    paid_at: null,
+    credited_at: null,
+    sent_at: null,
+    exported_at: null,
+    created_at: '2026-12-01T09:00:00Z',
+    payment_days: 14,
+    language: 'nl',
+    customer: { name: 'Tuinen van Dijk B.V.', contact: 'Petra van Dijk', address: 'Dorpsstraat 1\n8071 AA Nunspeet', email: 'info@example.com', phone: null, vat_number: null },
+    intro: null,
+    notes: null,
+    prices_incl: false,
+    vat_reverse_charge: false,
+    discount_type: 'pct',
+    discount_bp: 0,
+    discount_cents: 0,
+    discount_note: null,
+    subtotal_cents: 54000,
+    discount_total_cents: 0,
+    vat: [{ rate: 21, excl_cents: 54000, vat_cents: 11340 }],
+    paid_via: null,
+    sent_to: null,
+    send_error: null,
+    credit_of_number: null,
+    credits: [],
+    lines: [
+      { id: '0193a1c2-7d4e-7f00-8a00-0000000a0101', article_id: null, code: 'UD.KBI.20.12', description: 'Pop-up sproeier met een lange omschrijving van het artikel', quantity: '12', unit: 'st', unit_price_cents: 1500, amount_cents: 18000, vat_rate: 21, revenue_group: 'producten', revenue_group_label: 'Producten', is_deposit: false },
+      { id: '0193a1c2-7d4e-7f00-8a00-0000000a0102', article_id: null, code: null, description: 'Aanleg', quantity: '8', unit: 'uur', unit_price_cents: 4500, amount_cents: 36000, vat_rate: 21, revenue_group: 'arbeid', revenue_group_label: 'Arbeid', is_deposit: false },
+    ],
+  }
+}
+
+/** Facturen: list, one final invoice, a draft and the settings. */
+async function mockInvoices(page: Page): Promise<void> {
+  const final = invoice('definitief')
+  await page.route(
+    (url) => url.pathname.endsWith('/api/invoices'),
+    (route) => route.fulfill({ json: { data: [final, { ...invoice('concept'), id: '0193a1c2-7d4e-7f00-8a00-0000000a0002' }], total: 2, page: 1, per_page: 50, open_cents: 65340 } }),
+  )
+  await page.route(
+    (url) => /\/api\/invoices\/[0-9a-f-]{36}$/.test(url.pathname),
+    (route) => route.fulfill({ json: url(route).endsWith('0002') ? { ...invoice('concept'), id: '0193a1c2-7d4e-7f00-8a00-0000000a0002' } : final }),
+  )
+  await page.route('**/api/invoices/preview', (route) =>
+    route.fulfill({ json: { subtotal_cents: 54000, discount_total_cents: 0, excl_cents: 54000, vat_cents: 11340, total_cents: 65340, vat: [{ rate: 21, excl_cents: 54000, vat_cents: 11340 }] } }),
+  )
+  const category = (name: string, account: string) => ({ name, account })
+  await page.route('**/api/invoices/settings', (route) =>
+    route.fulfill({
+      json: {
+        settings: {
+          prefix: 'F', payment_days: 14, payment_text: 'Wij verzoeken u het totaalbedrag binnen {dagen} dagen over te maken.', footer: '', auto_send: false,
+          mail_subject: '{soort} {nummer} van {bedrijf}', mail_text: 'Beste {klant},', web_orders: true, web_orders_finalize: true,
+          categories: {
+            'producten:21': category('Omzet producten hoog tarief', '8000'), 'producten:9': category('Omzet producten laag tarief', '8010'),
+            'arbeid:21': category('Omzet diensten hoog tarief', '8140'), 'overig:21': category('Overige omzet', '8900'),
+          },
+        },
+        profile: { company_name: 'AquaTech Service', address: 'Industrieweg 1, Nunspeet', email: 'info@example.com', phone: null, website: null, kvk: '12345678', vat_number: 'NL000000000B01', iban: 'NL00BANK0123456789', bic: null },
+        groups: { producten: 'Producten', arbeid: 'Arbeid', overig: 'Overig' },
+        vat_rates: [21, 9, 0],
+      },
+    }),
+  )
+}
+
+function url(route: { request: () => { url: () => string } }): string {
+  return new URL(route.request().url()).pathname
 }

@@ -8,7 +8,8 @@ De migrate-container (`ops/docker/app/entrypoint.sh`, case `migrate`) draait na 
 - `voorraad:import-oud --auto` (ADR 0037): voorraadstanden, minimum, locatie, open lagen, mutaties en open reserveringen. Wacht tot de artikelen er zijn.
 - `inkoop:import-oud --auto` (ADR 0036): inkooporders met regels, afgewezen voorstellen, prijslijstgeschiedenis en lijstprijzen. Wacht tot artikelen en leveranciers er zijn.
 - `klanten:import-oud --auto` (ADR 0023) en `artikelen:import-oud --auto` (ADR 0042): lezen uit het oude schema in dezelfde database (`LEGACY_DB_SCHEMA`), één keer (instellingen `customersImport` en `articlesImport`). Een mislukte stap wordt niet onthouden en de volgende start probeert opnieuw; alles is idempotent.
-- Elke volgende `*:import-oud` (bestellingen, facturen, ...) komt hier ook bij met `--auto`, in de volgorde van de afhankelijkheden. Een import zonder `--auto` blijft alleen de terugval met de hand.
+- `facturen:import-oud --auto` (ADR 0050): facturen met regels, nummers en opgeslagen totalen; wacht tot de klanten er zijn (`invoicesImport`).
+- Elke volgende `*:import-oud` (bestellingen, ...) komt hier ook bij met `--auto`, in de volgorde van de afhankelijkheden. Een import zonder `--auto` blijft alleen de terugval met de hand.
 - Voortgang per stap: `GET /api/admin/overname` (recht `beheer`; alleen aantallen). Scherm: Beheer > Systeem > *Overname oude app* (`/beheer/systeem/overname`, alleen lezen).
 
 **Voorwaarden in de opstelling (onderdeel van de VPS-verhuizing, servertaak):**

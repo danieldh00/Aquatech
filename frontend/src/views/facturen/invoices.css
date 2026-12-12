@@ -1,0 +1,109 @@
+/* Styles of the invoice screens (list, invoice, settings), one file for their lazy chunks. */
+.iv-stack {
+  display: grid;
+  gap: 16px;
+}
+
+.iv-list {
+  margin-top: 16px;
+}
+
+.iv-name {
+  display: block;
+  min-height: 24px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.iv-sub {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.iv-back {
+  margin: 0 0 16px;
+}
+
+.iv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.iv-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.iv-check input {
+  flex-shrink: 0;
+}
+
+.iv-lines {
+  display: grid;
+  gap: 12px;
+}
+
+.iv-line {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+@media (max-width: 900px) {
+  .iv-line {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .iv-line > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.iv-totals {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 16px;
+  margin: 16px 0 0 auto;
+  max-width: 360px;
+}
+
+.iv-totals dt {
+  overflow-wrap: anywhere;
+}
+
+.iv-totals dd {
+  margin: 0;
+  text-align: right;
+}
+
+.iv-strong {
+  font-weight: 600;
+}
+
+.iv-results {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.iv-pre {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.iv-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}

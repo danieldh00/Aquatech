@@ -54,6 +54,8 @@ case "${1:-app}" in
     # (ADR 0036, 0037).
     php artisan voorraad:import-oud --auto --no-interaction || true
     php artisan inkoop:import-oud --auto --no-interaction || true
+    # Invoices wait until the customers are here (ADR 0050); the orders of the webshop come before them when they land.
+    php artisan facturen:import-oud --auto --no-interaction || true
     exit 0 ;;
   *) exec "$@" ;;
 esac

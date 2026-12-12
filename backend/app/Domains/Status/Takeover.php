@@ -20,6 +20,7 @@ final class Takeover
         ['key' => 'artikelen', 'label' => 'Leveranciers en artikelen', 'setting' => 'articlesImport'],
         ['key' => 'voorraad', 'label' => 'Voorraad', 'setting' => 'stockImport'],
         ['key' => 'inkoop', 'label' => 'Inkoop', 'setting' => 'purchasingImport'],
+        ['key' => 'facturen', 'label' => 'Facturen', 'setting' => 'invoicesImport'],
     ];
 
     /**

@@ -1,0 +1,157 @@
+<?php
+
+namespace App\Domains\Invoices;
+
+use App\Domains\Settings\Settings;
+
+/**
+ * The invoice settings of the organisation (setting `invoicing`, Facturen > Instellingen) and the company details on
+ * the documents (setting `quoteProfile`, shared with Offertes as in the old app; keys in camelCase there). Stored values are completed with the defaults; unknown fields fall away.
+ * Defaults follow the old app (hub/frontend/facturen/invoice-core.js).
+ *
+ * @phpstan-type Category array{name: string, account: string}
+ * @phpstan-type InvoicingSettings array{prefix: string, payment_days: int, payment_text: string, footer: string, auto_send: bool, mail_subject: string, mail_text: string, web_orders: bool, web_orders_finalize: bool, categories: array<string, Category>}
+ * @phpstan-type CompanyProfile array{company_name: string, address: string, email: string, phone: string, website: string, kvk: string, vat_number: string, iban: string, bic: string}
+ */
+final class InvoiceSettings
+{
+    public const string DEFAULT_PAYMENT_TEXT = 'Wij verzoeken u het totaalbedrag binnen {dagen} dagen over te maken op {iban} onder vermelding van factuurnummer {nummer}.';
+
+    public const string ENGLISH_PAYMENT_TEXT = 'Please transfer the total amount within {dagen} days to {iban}, quoting invoice number {nummer}.';
+
+    public const string DEFAULT_SUBJECT = '{soort} {nummer} van {bedrijf}';
+
+    public const string DEFAULT_MAIL = "Beste {klant},\n\nIn de bijlage vindt u {soort_klein} {nummer} van {datum} voor {bedrag} incl. btw.\n\n{betaling}\n\nMet vriendelijke groet,\n{bedrijf}";
+
+    /** Known names and ledger accounts of the chart of accounts of Visma eAccounting; the rest is filled in by the owner. */
+    private const array KNOWN = ['arbeid:21' => ['name' => 'Omzet diensten hoog tarief', 'account' => '8140']];
+
+    private const array RATE_NAMES = [21 => 'hoog (21%)', 9 => 'laag (9%)', 0 => '0%'];
+
+    public const array PROFILE_FIELDS = [
+        'company_name' => 200, 'address' => 400, 'email' => 200, 'phone' => 40, 'website' => 200, 'kvk' => 20, 'vat_number' => 30,
+        'iban' => 40, 'bic' => 20,
+    ];
+
+    /** Field names in the stored setting `quoteProfile` where they differ from the API. */
+    private const array STORED_KEYS = ['company_name' => 'companyName', 'vat_number' => 'vatNumber'];
+
+    public function __construct(private readonly Settings $settings) {}
+
+    /**
+     * @return InvoicingSettings
+     */
+    public function get(): array
+    {
+        return self::clean($this->settings->array('invoicing'));
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $input
+     */
+    public function save(array $input): void
+    {
+        $this->settings->set('invoicing', self::clean($input));
+    }
+
+    /**
+     * @return CompanyProfile
+     */
+    public function profile(): array
+    {
+        $stored = $this->settings->array('quoteProfile');
+        $profile = [];
+        foreach (array_keys(self::PROFILE_FIELDS) as $field) {
+            $profile[$field] = $stored[self::STORED_KEYS[$field] ?? $field] ?? null;
+        }
+
+        return self::cleanProfile($profile);
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $input
+     */
+    public function saveProfile(array $input): void
+    {
+        // Merge: the old app keeps more in this setting (hourly cost, minimum margin) that must stay.
+        $stored = $this->settings->array('quoteProfile');
+        foreach (self::cleanProfile($input) as $field => $value) {
+            $stored[self::STORED_KEYS[$field] ?? $field] = $value;
+        }
+        $this->settings->set('quoteProfile', $stored);
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $raw
+     * @return InvoicingSettings
+     */
+    public static function clean(array $raw): array
+    {
+        $rawCategories = is_array($raw['categories'] ?? null) ? $raw['categories'] : [];
+        $categories = [];
+        foreach (array_keys(InvoiceMath::GROUPS) as $group) {
+            foreach (InvoiceMath::VAT_RATES as $rate) {
+                $key = InvoiceMath::key($group, $rate);
+                $category = is_array($rawCategories[$key] ?? null) ? $rawCategories[$key] : [];
+                $name = trim(self::text($category['name'] ?? null, 80));
+                $account = array_key_exists('account', $category)
+                    ? (string) preg_replace('/[^0-9A-Za-z.-]/', '', self::text($category['account'], 20))
+                    : (self::KNOWN[$key]['account'] ?? '');
+                $categories[$key] = ['name' => $name !== '' ? $name : self::defaultName($group, $rate), 'account' => $account];
+            }
+        }
+        $prefix = array_key_exists('prefix', $raw) ? (string) preg_replace('/[^0-9A-Za-z._\/-]/', '', self::text($raw['prefix'], 12)) : 'F';
+        $days = $raw['payment_days'] ?? 14;
+        $subject = trim(str_replace(["\r", "\n"], ' ', self::text($raw['mail_subject'] ?? null, 200)));
+        $mail = trim(self::text($raw['mail_text'] ?? null, 4000));
+        $paymentText = $raw['payment_text'] ?? null;
+
+        return [
+            'prefix' => $prefix,
+            'payment_days' => is_int($days) ? max(0, min(365, $days)) : 14,
+            'payment_text' => is_string($paymentText) ? self::text($paymentText, 1000) : self::DEFAULT_PAYMENT_TEXT,
+            'footer' => self::text($raw['footer'] ?? null, 1000),
+            'auto_send' => ($raw['auto_send'] ?? false) === true,
+            'mail_subject' => $subject !== '' ? $subject : self::DEFAULT_SUBJECT,
+            'mail_text' => $mail !== '' ? $mail : self::DEFAULT_MAIL,
+            'web_orders' => ($raw['web_orders'] ?? true) !== false,
+            'web_orders_finalize' => ($raw['web_orders_finalize'] ?? true) !== false,
+            'categories' => $categories,
+        ];
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $raw
+     * @return CompanyProfile
+     */
+    public static function cleanProfile(array $raw): array
+    {
+        $profile = [];
+        foreach (self::PROFILE_FIELDS as $field => $length) {
+            $profile[$field] = trim(self::text($raw[$field] ?? null, $length));
+        }
+
+        /** @var CompanyProfile $profile */
+        return $profile;
+    }
+
+    /**
+     * Fills {placeholders}; an unknown placeholder stays as it is.
+     *
+     * @param  array<string, string>  $values
+     */
+    public static function fill(string $template, array $values): string
+    {
+        return (string) preg_replace_callback('/\{([a-z_]+)\}/', static fn (array $match): string => $values[$match[1]] ?? $match[0], $template);
+    }
+
+    private static function defaultName(string $group, int $rate): string
+    {
+        return self::KNOWN[InvoiceMath::key($group, $rate)]['name'] ?? 'Omzet '.mb_strtolower(InvoiceMath::GROUPS[$group]).' '.self::RATE_NAMES[$rate];
+    }
+
+    private static function text(mixed $value, int $length): string
+    {
+        return is_string($value) ? mb_substr($value, 0, $length) : '';
+    }
+}
