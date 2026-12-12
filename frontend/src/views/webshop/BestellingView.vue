@@ -99,8 +99,8 @@ async function confirmCancel(): Promise<void> {
     :subtitle="order ? orderMoment(order.created_at) : undefined"
   />
 
-  <p class="back">
-    <RouterLink :to="{ name: 'webshop-orders' }">
+  <p class="wo-back">
+    <RouterLink :to="{ name: 'orders' }">
       Terug naar bestellingen
     </RouterLink>
   </p>
@@ -120,18 +120,18 @@ async function confirmCancel(): Promise<void> {
 
   <div
     v-if="order"
-    class="stack"
+    class="wo-stack"
   >
-    <div class="cards">
+    <div class="wo-cards">
       <UiCard title="Klant">
-        <p class="strong">
+        <p class="wo-strong">
           {{ order.name }}
         </p>
         <p>{{ order.email }}</p>
         <p v-if="order.phone">
           {{ order.phone }}
         </p>
-        <p class="muted">
+        <p class="wo-muted">
           {{ order.guest ? 'Gast (zonder account)' : order.customer_group === 'zakelijk' ? 'Zakelijke klant' : 'Particuliere klant' }}
           <template v-if="order.wholesale">
             · groothandel
@@ -150,7 +150,7 @@ async function confirmCancel(): Promise<void> {
         >
           {{ line }}
         </p>
-        <p class="muted">
+        <p class="wo-muted">
           {{ shippingLabel(order.shipping_method) }}
         </p>
       </UiCard>
@@ -165,25 +165,25 @@ async function confirmCancel(): Promise<void> {
         </template>
         <p
           v-else
-          class="muted"
+          class="wo-muted"
         >
           Zelfde als afleveradres
         </p>
       </UiCard>
       <UiCard title="Status">
-        <p class="strong">
+        <p class="wo-strong">
           {{ STATUS_LABELS[order.status] }}
         </p>
         <p>{{ paymentLabel(order) }}</p>
         <p
           v-if="order.paid_at"
-          class="muted"
+          class="wo-muted"
         >
           Betaald op {{ orderMoment(order.paid_at) }}
         </p>
         <p
           v-if="order.cancelled_at"
-          class="muted"
+          class="wo-muted"
         >
           Geannuleerd op {{ orderMoment(order.cancelled_at) }}
         </p>
@@ -214,23 +214,23 @@ async function confirmCancel(): Promise<void> {
           {{ formatCents(order.prices_excl ? row.line_excl_cents : row.line_incl_cents) }}
         </template>
       </UiTable>
-      <dl class="totals">
+      <dl class="wo-totals">
         <dt>Verzendkosten (excl. btw)</dt>
         <dd>{{ formatCents(order.shipping_excl_cents) }}</dd>
         <dt>Totaal excl. btw</dt>
         <dd>{{ formatCents(order.excl_cents) }}</dd>
         <dt>Btw</dt>
         <dd>{{ formatCents(order.vat_cents) }}</dd>
-        <dt class="strong">
+        <dt class="wo-strong">
           Totaal incl. btw
         </dt>
-        <dd class="strong">
+        <dd class="wo-strong">
           {{ formatCents(order.total_incl_cents) }}
         </dd>
       </dl>
       <p
         v-if="order.note"
-        class="note"
+        class="wo-note"
       >
         Opmerking van de klant: {{ order.note }}
       </p>
@@ -240,7 +240,7 @@ async function confirmCancel(): Promise<void> {
       v-if="detail && detail.payments.length > 0"
       title="Betaalpogingen"
     >
-      <ul class="payments">
+      <ul class="wo-payments">
         <li
           v-for="payment in detail.payments"
           :key="payment.provider_id"
@@ -276,56 +276,3 @@ async function confirmCancel(): Promise<void> {
     </template>
   </UiDialog>
 </template>
-
-<style scoped>
-.stack {
-  display: grid;
-  gap: 16px;
-}
-
-.back {
-  margin: 0 0 16px;
-}
-
-.cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 16px;
-}
-
-.cards p {
-  margin: 0 0 4px;
-  overflow-wrap: anywhere;
-}
-
-.strong {
-  font-weight: 600;
-}
-
-.muted {
-  color: var(--color-text-muted);
-  font-size: 0.875rem;
-}
-
-.totals {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 4px 16px;
-  margin: 16px 0 0 auto;
-  max-width: 360px;
-}
-
-.totals dd {
-  margin: 0;
-  text-align: right;
-}
-
-.note {
-  margin-top: 16px;
-}
-
-.payments {
-  margin: 0;
-  padding-left: 20px;
-}
-</style>

@@ -57,8 +57,7 @@ async function router(path: string): Promise<Router> {
     routes: [
       { path: '/', name: 'home', component: empty },
       { path: '/klanten/:id', name: 'customer', component: empty },
-      { path: '/webshop/bestellingen', name: 'webshop-orders', component: empty },
-      { path: '/webshop/bestellingen/:id', name: 'webshop-order', component: empty },
+      { path: '/bestellingen/:id?', name: 'orders', component: empty },
     ],
   })
   await instance.push(path)
@@ -85,10 +84,10 @@ describe('Bestellingen', () => {
   it('lists the orders with a link, payment and total', async () => {
     const routes: Routes = { [`GET ${ordersPath()}`]: [200, { data: [summary], total: 1, page: 1, per_page: 50 }] }
     stubFetch(routes)
-    const wrapper = mount(BestellingenView, { attachTo: document.body, global: { plugins: [await router('/webshop/bestellingen')] } })
+    const wrapper = mount(BestellingenView, { attachTo: document.body, global: { plugins: [await router('/bestellingen')] } })
     await flushPromises()
     const row = wrapper.get('tbody tr')
-    expect(row.get('a').attributes('href')).toBe(`/webshop/bestellingen/${ORDER_ID}`)
+    expect(row.get('a').attributes('href')).toBe(`/bestellingen/${ORDER_ID}`)
     expect(row.text()).toContain('Online: Open')
     expect(row.text()).toContain('31,40')
   })
@@ -98,7 +97,7 @@ describe('Bestellingen', () => {
       [`GET ${ordersPath()}`]: [200, { data: [summary], total: 1, page: 1, per_page: 50 }],
       [`GET ${ordersPath({ status: 'geannuleerd' })}`]: [200, { data: [], total: 0, page: 1, per_page: 50 }],
     })
-    const wrapper = mount(BestellingenView, { attachTo: document.body, global: { plugins: [await router('/webshop/bestellingen')] } })
+    const wrapper = mount(BestellingenView, { attachTo: document.body, global: { plugins: [await router('/bestellingen')] } })
     await flushPromises()
     await wrapper.get('select').setValue('geannuleerd')
     await flushPromises()
@@ -111,7 +110,7 @@ describe('Bestellingen', () => {
       [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order, payments: [] }],
       [`POST /api/webshop/orders/${ORDER_ID}/cancel`]: [200, { order: { ...order, status: 'geannuleerd', cancelled_at: '2026-12-12T11:00:00+00:00' } }],
     })
-    const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/webshop/bestellingen/${ORDER_ID}`)] } })
+    const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
     await flushPromises()
     expect(wrapper.text()).toContain('Bestelling WEB-2026-0001')
     expect(wrapper.text()).toContain('Gast (zonder account)')

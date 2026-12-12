@@ -852,7 +852,7 @@
       "pad": "/api/admin/web-orders",
       "bestand": "hub/backend/src/webshop/web-orders.js",
       "domein": "webshop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "USE",
@@ -866,7 +866,7 @@
       "pad": "/api/admin/web-orders/:id",
       "bestand": "hub/backend/src/webshop/web-orders.js",
       "domein": "webshop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",

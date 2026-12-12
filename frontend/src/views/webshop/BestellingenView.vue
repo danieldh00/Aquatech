@@ -121,7 +121,7 @@ function statusTone(order: OrderSummary): 'neutral' | 'success' | 'warning' | 'd
     subtitle="Bestellingen uit de webshop. Verzenden, retouren en terugbetalen doe je voorlopig nog in de huidige app."
   />
 
-  <div class="stack">
+  <div class="wo-stack">
     <UiAlert
       v-if="loadError"
       tone="error"
@@ -158,7 +158,7 @@ function statusTone(order: OrderSummary): 'neutral' | 'success' | 'warning' | 'd
       </UiFormGrid>
 
       <div
-        class="list"
+        class="wo-list"
         :aria-busy="loading ? 'true' : 'false'"
       >
         <UiTable
@@ -170,22 +170,22 @@ function statusTone(order: OrderSummary): 'neutral' | 'success' | 'warning' | 'd
         >
           <template #cell-number="{ row }">
             <RouterLink
-              class="name"
-              :to="{ name: 'webshop-order', params: { id: row.id } }"
+              class="wo-name"
+              :to="{ name: 'orders', params: { id: row.id } }"
             >
               {{ row.number }}
             </RouterLink>
-            <span class="sub">{{ orderMoment(row.created_at) }}</span>
+            <span class="wo-sub">{{ orderMoment(row.created_at) }}</span>
           </template>
           <template #cell-customer="{ row }">
-            <span class="name">{{ row.name }}</span>
-            <span class="sub">{{ row.email }}</span>
+            <span class="wo-name">{{ row.name }}</span>
+            <span class="wo-sub">{{ row.email }}</span>
           </template>
           <template #cell-status="{ row }">
             <UiPill :tone="statusTone(row)">
               {{ STATUS_LABELS[row.status] }}
             </UiPill>
-            <span class="sub">{{ shippingLabel(row.shipping_method) }}</span>
+            <span class="wo-sub">{{ shippingLabel(row.shipping_method) }}</span>
           </template>
           <template #cell-payment="{ row }">
             {{ paymentLabel(row) }}
@@ -203,28 +203,3 @@ function statusTone(order: OrderSummary): 'neutral' | 'success' | 'warning' | 'd
     </UiCard>
   </div>
 </template>
-
-<style scoped>
-.stack {
-  display: grid;
-  gap: 16px;
-}
-
-.list {
-  margin-top: 16px;
-}
-
-.name {
-  display: block;
-  min-height: 24px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.sub {
-  display: block;
-  color: var(--color-text-muted);
-  font-size: 0.875rem;
-  overflow-wrap: anywhere;
-}
-</style>
