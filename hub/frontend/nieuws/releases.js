@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.59.2',
+      date: '2026-12-12',
+      title: 'Artikelen in en uit Excel, afbeelding en PDF\'s per artikel',
+      items: [
+        { text: 'Nieuwe pagina Import en export onder Artikelen: alle artikelen naar Excel, een importsjabloon en artikelen inlezen met eerst een controle.', for: ['voorraad'] },
+        { text: 'Op een artikel kun je een afbeelding en PDF\'s zetten; een PDF kun je tonen op de productpagina.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.59.1',
       date: '2026-12-12',
       title: 'Voorraad en telling in de nieuwe app',

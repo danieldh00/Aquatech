@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.59.2
+
+Nieuwe stack: `Articles/Transfer` (export, sjabloon en import via `App\Support\Spreadsheet`), `Articles/Media` (afbeelding en PDF's, migratie 0163, ADR 0041), pagina `/app/artikelen/import-export`, tenant-testen per routegroep en het Artisan-commando `artikelen:import-oud` (ADR 0042).
+
 ## 1.59.1
 
 Voorraad en voorraadtelling naar de nieuwe stack (ADR 0030): domeinen `Stock` (migraties 0230-0231: stand, mutaties, reserveringen, FIFO-lagen) en `StockCounts` (migratie 0300), telling-import `POST /api/stock/count-import`, schermen Voorraad, Mutaties, Gereserveerd en Telling, Toon-filter op voorraad bij Artikelen. Geen nieuwe dependencies.
