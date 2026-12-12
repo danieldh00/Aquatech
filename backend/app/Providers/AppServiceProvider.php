@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Domains\Mail\GraphTokenProvider;
 use App\Domains\Mail\GraphTransport;
+use App\Domains\Mail\MailAccount;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Middleware\TrustProxies;
@@ -19,11 +20,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(Tenancy::class);
 
         // One token per worker process, kept in memory (see GraphTokenProvider).
-        $this->app->singleton(GraphTokenProvider::class, static fn (): GraphTokenProvider => new GraphTokenProvider(
-            config()->string('services.microsoft_graph.tenant_id'),
-            config()->string('services.microsoft_graph.client_id'),
-            config()->string('services.microsoft_graph.client_secret'),
-        ));
+        $this->app->singleton(GraphTokenProvider::class);
     }
 
     public function boot(): void
@@ -38,7 +35,7 @@ class AppServiceProvider extends ServiceProvider
         // Mailer `graph` (ADR 0019): Microsoft Graph sendMail as the configured sender mailbox.
         Mail::extend('graph', fn (): GraphTransport => new GraphTransport(
             $this->app->make(GraphTokenProvider::class),
-            config()->string('mail.from.address'),
+            new MailAccount,
         ));
 
         // The SPA signs in with the session cookie only (ADR 0013); there are no Sanctum API tokens (no table

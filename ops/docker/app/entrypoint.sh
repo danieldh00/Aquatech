@@ -3,7 +3,7 @@
 #   app        PHP-FPM (default)
 #   queue      queue worker (database queue)
 #   scheduler  Laravel scheduler
-#   migrate    run migrations once and exit (uses the migration role, see ops/docker/db/)
+#   migrate    run migrations once, take the old app's settings over (first start) and exit (migration role, see ops/docker/db/)
 #   <other>    executed as-is (e.g. `php artisan about`)
 # Secrets can be passed as files: <NAME>_FILE=/run/secrets/... sets <NAME> from that file.
 set -eu
@@ -41,6 +41,10 @@ case "${1:-app}" in
     want="${DB_SCHEMA:-hub}"
     have="$(php -r '$c = require "bootstrap/cache/config.php"; $p = $c["database"]["connections"]["pgsql"]["search_path"] ?? ""; echo is_array($p) ? implode(",", $p) : $p;')"
     [ "$have" = "$want" ] || { echo "entrypoint: search_path is '$have', expected '$want' (config/database.php must read DB_SCHEMA)" >&2; exit 1; }
-    exec php artisan migrate --force --no-interaction ;;
+    php artisan migrate --force --no-interaction
+    # First start after the switch-over: take what the old app had over by itself, without commands on the server
+    # (ADR 0047). Runs once, only while nothing is set here, and never stops the start.
+    php artisan mail:import-oud --auto --no-interaction || true
+    exit 0 ;;
   *) exec "$@" ;;
 esac
