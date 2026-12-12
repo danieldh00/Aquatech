@@ -30,3 +30,8 @@ Daniël wil de nieuwe app testen terwijl de oude app op apps01 live blijft. De o
   opgenomen in `docs/omzetting/cutover.md`.
 - Nieuwe images moeten in GHCR staan (`aquatech-app`, `aquatech-web`): aparte workflow-PR, die merget Daniël.
 - `MAIL_ALWAYS_TO` staat nooit in `hub-prod`.
+- **Overstap op apps01** (Daniël 2026-12-12: productie nog niet in gebruik, niet wachten op de VPS): `ops/servertaken/0004-overstap.sh`
+  zet `hub-prod` naast de oude app op de bestaande PostgreSQL (schema `hub`), met back-up vooraf (`pg-backup.sh`
+  dumpt nu ook `hub`), leesrecht + `BYPASSRLS` voor `app_migrate` op het oude schema en de oude webshop op de nieuwe
+  API. De oude app blijft als terugval staan (`--terugval`). Servertaak 026 komt pas in de lijst als Daniël
+  "overstappen" zegt.

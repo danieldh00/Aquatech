@@ -27,6 +27,14 @@ De migrate-container (`ops/docker/app/entrypoint.sh`, case `migrate`) draait na 
 
 Volgorde: mail, klanten, artikelen en leveranciers, voorraad, inkoop, bestellingen, facturen, Visma, AI-koppelingen, planner, werkorders (`Status\Takeover::STEPS` en `entrypoint.sh` houden dezelfde lijst). Voorraad en inkoop slaan stil over zolang de artikelen ontbreken en proberen het bij de volgende start opnieuw; daarna nooit meer. Terugval met de hand: `php artisan voorraad:import-oud --dry-run` en `php artisan inkoop:import-oud --dry-run`, daarna zonder `--dry-run`.
 
+## Overstap op apps01 (ADR 0095, besluit Daniël 2026-12-12)
+Productie is nog niet in gebruik. Na een korte test op de proefomgeving gaat productie op apps01 meteen om; de VPS-verhuizing volgt later los.
+- **Eén servertaak**: `ops/servertaken/0004-overstap.sh hub-prod`, aangeroepen door servertaak 026 van de oude app (komt in de lijst op het moment dat Daniël "overstappen" zegt, zodat het vaste commando hem niet eerder uitvoert). 026 draait eerst `0001 hub-prod <sha>` met `DB_MODE=bestaand`, `DB_HOST=postgres`, de netwerken van `aquatech-postgres` en `aquatech-cloudflared` (zelf gedetecteerd) en `IMAGE_CHANNEL=master` (er is nog geen release `stable`).
+- **0004 doet**: versleutelde back-up (`pg-backup.sh`, voortaan ook schema `hub` als eigen bestand) → proefomgeving stoppen (geheugen) → rollen `app_migrate`/`app` en schema `hub` op de bestaande server (`10-roles.sh`) → `app_migrate` leesrecht op schema `aquatech` + `BYPASSRLS` (anders leest de overname nul rijen) → `0002 hub-prod --force` (migraties + overname) → shopsleutel → oude webshop op de nieuwe API (`deploy/apps01/compose.shop-api.yml` in `COMPOSE_FILE`).
+- **Daarna, zonder servercommando**: public hostname van productie in Cloudflare naar `http://hub-web:8080`.
+- **De oude app blijft draaien** als achterkant voor nog niet omgezette paden, voor de webshop en als terugval. Zijn achtergrondtaken lopen door op de oude database; zet koppelingen die dubbel kunnen werken (Visma automatisch, seizoensherinneringen) in de oude app uit vóór de overstap.
+- **Terugval**: `0004-overstap.sh hub-prod --terugval` (oude webshop terug op de eigen database, nieuwe stack gestopt) en de hostname terug naar `http://aquatech:3300`. Wat in de nieuwe app is ingevoerd, staat niet in de oude database.
+
 ## Mail en inloggen (ADR 0013, 0019, 0047)
 1. Controleer in Beheer > Instellingen > *E-mail* dat de overname "compleet" meldt en het geheim is overgenomen.
 2. *Testmail sturen*. Pas verder als de testmail binnen is.
