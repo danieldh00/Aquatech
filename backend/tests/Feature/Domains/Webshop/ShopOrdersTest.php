@@ -204,6 +204,13 @@ final class ShopOrdersTest extends TestCase
         $this->postJson('/api/shop/orders/'.$id.'/payment', [], $headers + ['X-Guest-Token' => $token])
             ->assertConflict()->assertJsonPath('code', 'not_payable');
         $this->assertSame(0, DB::table('web_order_payments')->where('web_order_id', $id)->count());
+
+        // A parallel start gave the stock back meanwhile (expired again): the payment is not stored either.
+        DB::table('web_orders')->where('id', $id)->update(['status' => 'nieuw', 'cancelled_at' => null]);
+        $this->duringCreate = fn () => DB::table('web_orders')->where('id', $id)->update(['pay_status' => 'verlopen']);
+        $this->postJson('/api/shop/orders/'.$id.'/payment', [], $headers + ['X-Guest-Token' => $token])
+            ->assertConflict()->assertJsonPath('code', 'not_payable');
+        $this->assertSame(0, DB::table('web_order_payments')->where('web_order_id', $id)->count());
     }
 
     public function test_business_customer_orders_on_account_and_sees_only_own_orders(): void

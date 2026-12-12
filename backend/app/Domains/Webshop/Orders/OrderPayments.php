@@ -23,12 +23,6 @@ final class OrderPayments
         private readonly ShopAddress $address,
     ) {}
 
-    /** Online payment can be offered: a provider key and the web address of the shop are both set. */
-    public function available(): bool
-    {
-        return $this->gateway->available() && $this->address->base() !== null;
-    }
-
     /**
      * Starts (or reuses) a payment and gives the address of the payment page.
      *
@@ -93,8 +87,10 @@ final class OrderPayments
         DB::transaction(function () use ($order, $payment): void {
             // Cancelled while the provider was asked: do not store the payment. The visitor never got its page, so
             // nobody pays it and it expires unused at the provider.
-            $status = WebOrder::query()->whereKey($order->id)->lockForUpdate()->value('status');
-            if ($status !== WebOrder::NEW) {
+            // Also when a parallel start gave the stock back after a provider error (undoReopen): then this order
+            // holds no stock and must not become payable.
+            $current = WebOrder::query()->whereKey($order->id)->lockForUpdate()->first(['status', 'pay_status']);
+            if ($current === null || $current->status !== WebOrder::NEW || $current->pay_status === WebOrder::PAY_EXPIRED) {
                 throw new OrderRefused(409, 'not_payable');
             }
             $row = new WebOrderPayment;
