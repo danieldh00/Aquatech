@@ -14,7 +14,10 @@ final class PasswordRehash
     public static function ifNeeded(User $user, #[\SensitiveParameter] string $password): void
     {
         if (Hash::needsRehash($user->password)) {
+            // Not a change by a person: updated_at stays, so the import still sees the account as untouched.
+            $user->timestamps = false;
             $user->forceFill(['password' => $password])->save();
+            $user->timestamps = true;
         }
     }
 }

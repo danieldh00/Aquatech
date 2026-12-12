@@ -260,6 +260,18 @@ final class ImportLegacySettingsTest extends TestCase
         $this->assertNull($piet->two_factor_secret);
     }
 
+    public function test_signing_in_before_the_run_with_the_key_still_brings_2fa_along(): void
+    {
+        $this->import([])->assertSuccessful();
+        $this->travel(1)->minutes();
+        $this->postJson('/api/auth/login', ['email' => 'piet', 'password' => LegacyPasswordTest::PASSWORD])->assertOk();
+        $this->assertFalse(LegacyPassword::isLegacy(User::query()->where('email', 'piet@example.nl')->firstOrFail()->password));
+
+        $this->import(['--sleutelbestand' => $this->keyFile])->assertSuccessful();
+
+        $this->assertNotNull(User::query()->where('email', 'piet@example.nl')->value('two_factor_secret'), 'the rehash at sign-in is no change by a person');
+    }
+
     public function test_an_administrator_with_2fa_signs_in_as_if_nothing_changed(): void
     {
         DB::table('oude_app_test.users')->insert([
