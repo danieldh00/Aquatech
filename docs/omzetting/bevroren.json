@@ -1,3 +1,16 @@
 {
-  "domeinen": []
+  "domeinen": [
+    {
+      "naam": "klanten",
+      "paden": [
+        "hub/backend/src/verkoop/customers.js",
+        "hub/backend/src/verkoop/debtors.js",
+        "hub/backend/src/verkoop/customer-import.js",
+        "hub/backend/src/verkoop/person-data.js",
+        "hub/frontend/klanten/"
+      ],
+      "sinds": "2026-12-12",
+      "reden": "in omzetting naar de nieuwe stack (ADR 0022)"
+    }
+  ]
 }

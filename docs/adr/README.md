@@ -25,3 +25,4 @@ Eén korte notitie per besluit, zodat een besluit niet opnieuw ter sprake komt. 
 | 0019 | Mail via Microsoft Graph | 2026-12-12 |
 | 0020 | Rollen, rechten en gebruikersbeheer in de nieuwe stack | 2026-12-12 |
 | 0021 | Live na golf 3, offertes en werk als nawerk | 2026-12-12 |
+| 0022 | Klanten en debiteuren in de nieuwe stack | 2026-12-12 |
