@@ -16,6 +16,10 @@ export const meSchema = z.object({
   role: z.nullable(z.object({ key: z.string(), name: z.string(), kind: z.string() })),
   /** Rights of the role, for showing and hiding only: the API checks them itself (`right:<key>`). */
   rights: z.array(z.string()),
+  /** Per module whether it works (Beheer > Modules); a missing key counts as on. For showing and hiding only. */
+  modules: z.optional(z.record(z.string(), z.boolean())),
+  /** Unread news since the previous visit of Nieuws, for the badge in the sidebar; 0 while the module is off. */
+  news_unread: z.optional(z.int().check(z.nonnegative())),
 })
 export type Me = z.infer<typeof meSchema>
 

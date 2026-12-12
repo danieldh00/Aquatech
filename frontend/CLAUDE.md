@@ -77,5 +77,5 @@ lading hoogstens 1,2 keer oud) alleen op een mijlpaal of bij een scherm met nieu
 - Schermen bouw je met de onderdelen in `src/components/ui/` (`UiButton`, `UiField`, `UiInput`, `UiSelect`, `UiFormGrid`, `UiCard`, `UiPageHeader`, `UiAlert`, `UiPill`, `UiTable`, `UiPager`, `UiDialog`, `UiEmpty`). Stijl wijzig je daar of in `public/huisstijl.css`, nooit per scherm.
 - Importeer elk onderdeel rechtstreeks uit zijn bestand: geen verzamelbestand en geen globale registratie (ADR 0014).
 - Geen `style`-attribuut of `:style`: de CSP staat alleen stijlbestanden toe. Gebruik een klasse of een vaste keuze als prop.
-- De schil (`AppHeader.vue`): navy kopbalk en zijbalk; onder 900 px is de zijbalk een lade achter de knop *Menu*. Een nieuw scherm krijgt een regel in `src/navigation.ts`.
+- De schil (`AppHeader.vue`): navy kopbalk en zijbalk; onder 900 px is de zijbalk een lade achter de knop *Menu*. Een nieuw scherm krijgt een regel in `src/navigation.ts`: met `right` (recht), `module` (Beheer > Modules), `section` (inklapbaar subkopje binnen de groep, regels met hetzelfde subkopje na elkaar) en `count` (badge uit `/api/me`).
 - E2E op 375 px: open de lade eerst met `openMenu(page)` uit `e2e/support/menu.ts`.

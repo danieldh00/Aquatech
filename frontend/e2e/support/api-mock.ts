@@ -43,6 +43,8 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   await mockNews(page)
   await mockCustomers(page)
   await mockStock(page)
+  await mockSettings(page)
+  await mockAiConnector(page)
   return state
 }
 
@@ -220,6 +222,100 @@ async function mockCustomers(page: Page): Promise<void> {
   await page.route(
     (url) => url.pathname.endsWith('/api/debtors'),
     (route) => route.fulfill({ json: { data: debtors, total: debtors.length, page: 1, per_page: 25 } }),
+  )
+}
+
+/** A general setting as /api/admin/settings returns it. */
+function setting(type: string, value: string | number | boolean | null, extra: Record<string, unknown> = {}) {
+  return { type, value, default: value, set: false, hint: null, min: null, max: null, options: [], ...extra }
+}
+
+const aiModels = [
+  { value: 'claude-opus-5-5', label: 'Opus' },
+  { value: 'claude-sonnet-5-5', label: 'Sonnet' },
+]
+
+/** Beheer > Instellingen, Modules, Kleuren and Documentopmaak, plus the theme stylesheet every page loads. */
+async function mockSettings(page: Page): Promise<void> {
+  await page.route('**/api/theme.css', (route) => route.fulfill({ contentType: 'text/css', body: '' }))
+  const settings = {
+    appPublicUrl: setting('url', ''),
+    debugMode: setting('bool', false),
+    auditRetentionDays: setting('int', 365, { min: 30, max: 3650 }),
+    logRetentionDays: setting('int', 14, { min: 1, max: 90 }),
+    ipRetentionDays: setting('int', 90, { min: 1, max: 3650 }),
+    anthropicApiKey: setting('secret', null, { default: null, set: true, hint: '…abcd' }),
+    aiEnabled: setting('bool', true),
+    aiModel: setting('choice', 'claude-opus-5-5', { options: aiModels }),
+    aiDailyLimit: setting('int', 30, { min: 0, max: 500 }),
+  }
+  await page.route('**/api/admin/settings', (route) => route.fulfill({ json: { data: settings } }))
+  const modules = {
+    data: [
+      { key: 'offertes', label: 'Offertes', summary: 'Offertes maken en versturen.', category: 'verkoop', part_of: null, needs: null, default: true, enabled: true, on: true },
+      { key: 'offerte-opvolging', label: 'Automatische opvolging', summary: '', category: null, part_of: 'offertes', needs: null, default: false, enabled: false, on: false },
+      { key: 'facturen', label: 'Facturen', summary: 'Facturen en debiteuren.', category: 'verkoop', part_of: null, needs: null, default: true, enabled: false, on: false },
+      { key: 'nieuws', label: 'Nieuws', summary: 'Berichten voor collega\'s.', category: 'klantcontact', part_of: null, needs: null, default: true, enabled: true, on: true },
+      { key: 'visma', label: 'Visma eAccounting', summary: 'Facturen naar de boekhouding.', category: 'koppelingen', part_of: null, needs: 'facturen', default: true, enabled: true, on: false },
+    ],
+    categories: [
+      { key: 'verkoop', label: 'Verkoop' },
+      { key: 'klantcontact', label: 'Klantcontact' },
+      { key: 'koppelingen', label: 'Koppelingen' },
+    ],
+  }
+  await page.route('**/api/admin/modules', (route) => route.fulfill({ json: modules }))
+  const colors = { navy: '#172f5e', green: '#137a41', teal: '#2cb0c0' }
+  await page.route('**/api/admin/theme', (route) =>
+    route.fulfill({ json: { data: colors, defaults: colors, minimum_contrast: { navy: 4.5, green: 4.5, teal: 0 } } }),
+  )
+  const layout = {
+    logoMode: 'default',
+    logo: '',
+    logoPosition: 'left',
+    logoHeight: 40,
+    headerStyle: 'band',
+    headerColor: '',
+    accentColor: '',
+    font: 'sans',
+    showCompanyInHeader: true,
+    footerCompanyInfo: true,
+    footerText: '',
+    pageNumbers: true,
+  }
+  await page.route('**/api/admin/document-layout', (route) => route.fulfill({ json: { data: layout, defaults: layout } }))
+}
+
+/** AI-koppeling: a pending consent request and one connected app. */
+async function mockAiConnector(page: Page): Promise<void> {
+  const scopes = [
+    { key: 'klanten.lezen', label: 'Klanten zoeken (naam, adres, e-mail, telefoon)' },
+    { key: 'offertes.concept', label: 'Concept-offertes aanmaken (nooit versturen, wijzigen of verwijderen)' },
+  ]
+  await page.route('**/api/ai-connector/requests/*', (route) =>
+    route.fulfill({ json: { data: { app: 'Claude', host: 'claude.ai', account: owner.name, scopes } } }),
+  )
+  await page.route(
+    (url) => url.pathname.endsWith('/api/ai-connector/connections'),
+    (route) =>
+      route.fulfill({
+        json: {
+          data: [
+            {
+              id: '0193a1c2-7d4e-7f00-8a00-00000000c001',
+              app: 'Claude',
+              host: 'claude.ai',
+              scopes,
+              created_at: '2026-12-01T09:00:00Z',
+              last_used_at: '2026-12-11T15:30:00Z',
+              valid_until: '2027-06-09T15:30:00Z',
+            },
+          ],
+          available: true,
+          url: 'https://aquatech.example/app/mcp',
+          can_manage_all: true,
+        },
+      }),
   )
 }
 

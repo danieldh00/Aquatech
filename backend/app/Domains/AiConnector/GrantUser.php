@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Domains\AiConnector;
+
+use App\Domains\Auth\RequireConfirmedTwoFactor;
+use App\Domains\Team\Rights;
+use App\Models\User;
+
+/**
+ * The user behind a consent, checked again on every use: the account still exists and is active, its invitation is
+ * done, mandatory 2FA is set up, the password is the one from the moment of consent, the connection is switched on
+ * and the role is a staff role (the AI connection is internal only).
+ */
+final class GrantUser
+{
+    /** The user columns the checks and the tools after them need (no SELECT *). */
+    private const array USER_COLUMNS = ['id', 'tenant_id', 'name', 'email', 'phone', 'role_id', 'password', 'disabled_at', 'must_change_password', 'two_factor_confirmed_at'];
+
+    public function __construct(private readonly ConnectorSwitch $switch) {}
+
+    public function resolve(OAuthGrant $grant): ?User
+    {
+        $user = User::query()->select(self::USER_COLUMNS)->with('role')->find($grant->user_id);
+        if (! $user instanceof User || ! self::mayConnect($user)) {
+            return null;
+        }
+        if (! hash_equals($grant->fingerprint, self::fingerprint($user)) || ! $this->switch->isOn()) {
+            return null;
+        }
+
+        return $user;
+    }
+
+    /** An own, active staff account that has finished its invitation and, when mandatory, set up 2FA. */
+    public static function mayConnect(User $user): bool
+    {
+        return ! $user->isDisabled() && ! $user->must_change_password && $user->role !== null
+            && $user->role->kind === Rights::KIND_STAFF && ! RequireConfirmedTwoFactor::isMissingFor($user);
+    }
+
+    /** Fingerprint of the password hash: changes with every new password, reveals nothing about it. */
+    public static function fingerprint(User $user): string
+    {
+        $password = $user->getAuthPassword();
+
+        return hash_hmac('sha256', 'oauth-fingerprint:'.$password, config()->string('app.key'));
+    }
+}

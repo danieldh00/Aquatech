@@ -8,6 +8,7 @@ use App\Domains\Stock\StockLayer;
 use App\Domains\Stock\StockLevel;
 use App\Domains\Stock\StockMovement;
 use App\Domains\Stock\StockReservation;
+use App\Domains\Webshop\StockAvailability;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -171,6 +172,7 @@ final class StockTest extends TestCase
 
         $this->assertSame([$article->id => 5, $other->id => 0, $unknown => 0], $free);
         $this->assertSame([], app(StockDirectory::class)->available([]));
+        $this->assertSame([$article->id => 5], app(StockAvailability::class)->available([$article->id]));
     }
 
     public function test_movement_log_filters_on_kind_and_article(): void

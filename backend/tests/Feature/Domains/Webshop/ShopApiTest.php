@@ -1,0 +1,166 @@
+<?php
+
+namespace Tests\Feature\Domains\Webshop;
+
+use App\Domains\Webshop\NoStockInformation;
+use App\Domains\Webshop\ShopClient;
+use App\Domains\Webshop\StockAvailability;
+use App\Support\Tenancy\Tenant;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+/**
+ * The API the server-rendered shop calls: catalogue and prices, with the price rules per kind of customer.
+ */
+final class ShopApiTest extends TestCase
+{
+    use RefreshDatabase, WebshopTestHelpers;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // These tests price without stock; the test on stock sets its own stock (the real one comes from Voorraad).
+        $this->app->instance(StockAvailability::class, new NoStockInformation);
+    }
+
+    public function test_only_a_valid_shop_token_gets_in(): void
+    {
+        $this->getJson('/api/shop/catalogue')->assertUnauthorized()->assertJsonPath('code', 'shop_client_unauthenticated');
+        $this->getJson('/api/shop/catalogue', ['Authorization' => 'Bearer shp_wrong'])->assertUnauthorized();
+        $token = $this->shopToken();
+        $this->getJson('/api/shop/catalogue', ['Authorization' => 'Bearer '.$token])->assertOk();
+        ShopClient::query()->update(['revoked_at' => now()]);
+        $this->getJson('/api/shop/catalogue', ['Authorization' => 'Bearer '.$token])->assertUnauthorized();
+    }
+
+    public function test_catalogue_has_only_published_articles_with_their_prices(): void
+    {
+        $root = $this->category('Beregening');
+        $sprinklers = $this->category('Sproeiers', $root);
+        $this->shopArticle('SPR-1', 1000, ['category_id' => $sprinklers->id], ['promo_kind' => 'pct', 'promo_value' => -2000]);
+        $this->shopArticle('SPR-2', 2000, ['category_id' => $sprinklers->id, 'business_price_cents' => 1500]);
+        $this->shopArticle('HIDDEN', 500, published: false);
+        $this->shopArticle('ARCH', 500, ['archived_at' => now()]);
+        $this->shopArticle('NOPRICE', 0, ['sale_price_cents' => null]);
+        $this->categoryDiscount($root, 1000);
+
+        $response = $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk()->assertJsonCount(2, 'articles');
+        $this->assertSame(['SPR-1', 'SPR-2'], array_column((array) $response->json('articles'), 'code'));
+        // Private: the promo price, with the regular price struck through.
+        $response->assertJsonPath('articles.0.price.excl_cents', 800)
+            ->assertJsonPath('articles.0.price.incl_cents', 968)
+            ->assertJsonPath('articles.0.price.regular_incl_cents', 1210)
+            ->assertJsonPath('articles.0.price.promo_percent', 20)
+            // Business: 10% category discount from the parent, but never above the private promo price.
+            ->assertJsonPath('articles.0.business.category_discount_bp', 1000)
+            ->assertJsonPath('articles.0.business.excl_cents', 800)
+            // An own business price gets no category discount.
+            ->assertJsonPath('articles.1.business.excl_cents', 1500)
+            ->assertJsonPath('articles.1.business.category_discount_bp', 0)
+            ->assertJsonPath('articles.1.price.regular_incl_cents', null)
+            ->assertJsonPath('articles.1.stock.available', null);
+        $this->assertCount(2, (array) $response->json('categories'));
+    }
+
+    public function test_private_customer_pays_the_sale_price_without_category_discount(): void
+    {
+        $category = $this->category('Sproeiers', $this->category('Beregening'));
+        $this->shopArticle('A', 1000, ['category_id' => $category->id]);
+        $this->categoryDiscount($category, 1000);
+
+        $this->postJson('/api/shop/prices', ['lines' => [['code' => 'a', 'qty' => 2], ['code' => 'A', 'qty' => 1], ['code' => 'NOPE', 'qty' => 1]]], $this->shopHeaders())
+            ->assertOk()
+            ->assertJsonPath('customer_group', 'particulier')
+            ->assertJsonPath('lines.0.qty', 3)
+            ->assertJsonPath('lines.0.unit_incl_cents', 1210)
+            ->assertJsonPath('lines.0.discount_bp', 0)
+            ->assertJsonPath('lines.0.line_incl_cents', 3630)
+            ->assertJsonPath('missing', ['NOPE'])
+            ->assertJsonPath('ok', false)
+            ->assertJsonPath('totals.incl_cents', 3630)
+            ->assertJsonPath('totals.vat_cents', 630);
+
+        $business = $this->customer('zakelijk');
+        $this->postJson('/api/shop/prices', ['customer_id' => $business->id, 'lines' => [['code' => 'A', 'qty' => 3]]], $this->shopHeaders())
+            ->assertOk()
+            ->assertJsonPath('customer_group', 'zakelijk')
+            ->assertJsonPath('lines.0.unit_excl_cents', 900)
+            ->assertJsonPath('lines.0.discount_source', 'categorie')
+            ->assertJsonPath('totals.prices_excl', true)
+            ->assertJsonPath('totals.excl_cents', 2700)
+            ->assertJsonPath('totals.incl_cents', 3267)
+            ->assertJsonPath('ok', true);
+    }
+
+    public function test_wholesale_takes_the_highest_discount_and_checks_the_terms(): void
+    {
+        $category = $this->category('Sproeiers', $this->category('Beregening'));
+        $this->shopArticle('W', 1000, ['category_id' => $category->id], ['pack_size' => 5, 'min_qty' => 10, 'price_tiers' => [['min_qty' => 20, 'discount_bp' => 1500]]]);
+        $this->categoryDiscount($category, 1000);
+        $wholesale = $this->customer('zakelijk', ['wholesale' => true, 'wholesale_discount_bp' => 1200]);
+        $prices = fn (int $qty) => $this->postJson('/api/shop/prices', ['customer_id' => $wholesale->id, 'lines' => [['code' => 'W', 'qty' => $qty]]], $this->shopHeaders());
+
+        $prices(10)->assertOk()->assertJsonPath('wholesale', true)
+            ->assertJsonPath('lines.0.discount_bp', 1200)->assertJsonPath('lines.0.discount_source', 'klant')
+            ->assertJsonPath('lines.0.unit_excl_cents', 880)->assertJsonPath('ok', true);
+        $prices(20)->assertJsonPath('lines.0.discount_bp', 1500)->assertJsonPath('lines.0.discount_source', 'staffel');
+        $prices(7)->assertJsonPath('ok', false)->assertJsonPath('lines.0.wholesale.minimum', 10)
+            ->assertJsonPath('lines.0.wholesale.problem', 'Minimaal 10 stuks, en alleen per 5');
+
+        // A private customer in the wholesale list is never a wholesale customer.
+        $private = $this->customer('particulier', ['wholesale' => true, 'wholesale_discount_bp' => 1200, 'email' => 'p@example.com']);
+        $this->postJson('/api/shop/prices', ['customer_id' => $private->id, 'lines' => [['code' => 'W', 'qty' => 7]]], $this->shopHeaders())
+            ->assertJsonPath('wholesale', false)->assertJsonPath('lines.0.unit_incl_cents', 1210)->assertJsonPath('ok', true);
+    }
+
+    public function test_packagings_with_and_without_their_own_price(): void
+    {
+        $article = $this->shopArticle('P', 100);
+        $this->packaging($article, 'DOOS', 10);
+        $this->packaging($article, 'PAL', 100, ['sale_price_cents' => 9000]);
+        $this->packaging($article, 'ZAK', 5, ['audience' => 'groothandel']);
+
+        $this->postJson('/api/shop/prices', ['lines' => [['code' => 'P@DOOS', 'qty' => 2], ['code' => 'P@PAL', 'qty' => 1], ['code' => 'P@ZAK', 'qty' => 1], ['code' => 'P@XX', 'qty' => 1]]], $this->shopHeaders())
+            ->assertOk()
+            ->assertJsonPath('lines.0.unit_excl_cents', 1000)
+            ->assertJsonPath('lines.0.packaging.factor', 10)
+            ->assertJsonPath('lines.1.unit_excl_cents', 9000)
+            ->assertJsonPath('missing', ['P@ZAK', 'P@XX']);
+    }
+
+    public function test_stock_from_the_stock_domain_limits_the_cart(): void
+    {
+        $article = $this->shopArticle('S', 100);
+        $this->packaging($article, 'DOOS', 10);
+        $this->app->instance(StockAvailability::class, new class($article->id) implements StockAvailability
+        {
+            public function __construct(private string $id) {}
+
+            public function available(array $articleIds): array
+            {
+                return [$this->id => 15];
+            }
+        });
+
+        $this->postJson('/api/shop/prices', ['lines' => [['code' => 'S', 'qty' => 15]]], $this->shopHeaders())->assertJsonPath('ok', true)->assertJsonPath('lines.0.available', 15);
+        $this->postJson('/api/shop/prices', ['lines' => [['code' => 'S', 'qty' => 16]]], $this->shopHeaders())->assertJsonPath('ok', false);
+        // One box (10) and 6 pieces: each fits, together they do not.
+        $this->postJson('/api/shop/prices', ['lines' => [['code' => 'S@DOOS', 'qty' => 1], ['code' => 'S', 'qty' => 6]]], $this->shopHeaders())
+            ->assertJsonPath('lines.0.available', 1)->assertJsonPath('lines.0.enough', false)->assertJsonPath('ok', false);
+    }
+
+    public function test_prices_refuse_bad_input_and_unknown_customers(): void
+    {
+        $headers = $this->shopHeaders();
+        $this->postJson('/api/shop/prices', ['lines' => [['code' => 'A', 'qty' => 0]]], $headers)->assertUnprocessable()->assertJsonValidationErrors('lines.0.qty');
+        $this->postJson('/api/shop/prices', ['customer_id' => 'x', 'lines' => []], $headers)->assertUnprocessable()->assertJsonValidationErrors('customer_id');
+        $this->postJson('/api/shop/prices', [], $headers)->assertUnprocessable()->assertJsonValidationErrors('lines');
+        $this->postJson('/api/shop/prices', ['customer_id' => '019b0000-0000-7000-8000-000000000000', 'lines' => []], $headers)->assertNotFound();
+
+        // A customer of another organisation is unknown here.
+        $foreign = $this->customer('zakelijk');
+        DB::table('customers')->where('id', $foreign->id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
+        $this->postJson('/api/shop/prices', ['customer_id' => $foreign->id, 'lines' => []], $headers)->assertNotFound()->assertJsonPath('code', 'customer_not_found');
+    }
+}

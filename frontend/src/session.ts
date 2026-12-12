@@ -76,6 +76,18 @@ export function can(right: string): boolean {
   return session.user?.rights.includes(right) === true
 }
 
+/** Whether a module is on (Beheer > Modules). Only for showing and hiding: the API refuses writing itself. */
+export function moduleOn(key: string): boolean {
+  return session.user?.modules?.[key] !== false
+}
+
+/** Nieuws was read: the badge in the sidebar goes away without asking /api/me again. */
+export function clearNewsUnread(): void {
+  if (user.value !== null && user.value.news_unread !== 0) {
+    user.value = { ...user.value, news_unread: 0 }
+  }
+}
+
 function isUnauthenticated(error: unknown): boolean {
   return error instanceof ApiError && error.status === 401
 }

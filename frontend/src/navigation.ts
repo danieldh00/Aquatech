@@ -1,11 +1,28 @@
 import type { RouteLocationRaw } from 'vue-router'
 
+import { moduleOn } from './session'
+
 /** One entry in the sidebar. */
 export interface NavItem {
   readonly label: string
   readonly to: RouteLocationRaw
   /** Only shown to a user whose role has this right (the route checks it too). */
   readonly right?: string
+  /** Only shown while this module is switched on (Beheer > Modules); the server checks it too. */
+  readonly module?: string
+  /**
+   * Collapsible sub-heading inside the group (for example Artikelen > Voorraad, Inhoud, Beheer). Items with the same
+   * section follow each other in the list; the block is open while it holds the current page.
+   */
+  readonly section?: string
+  /** Field of /api/me with a number shown as a badge next to the label (for example unread news); 0 shows nothing. */
+  readonly count?: 'news_unread'
+}
+
+/** A run of items in a group: without `section` they stand loose, with one they sit under a collapsible sub-heading. */
+export interface NavBlock {
+  readonly section: string | null
+  readonly items: readonly NavItem[]
 }
 
 /** A titled block of entries in the sidebar; a group without a title sits at the top. */
@@ -19,7 +36,7 @@ export interface NavGroup {
  * An item with `right` is only shown with that right; a group without visible items is hidden.
  */
 export const navigation: readonly NavGroup[] = [
-  { title: null, items: [{ label: 'Overzicht', to: { name: 'home' } }, { label: 'Nieuws', to: { name: 'news' } }] },
+  { title: null, items: [{ label: 'Overzicht', to: { name: 'home' } }, { label: 'Nieuws', to: { name: 'news' }, module: 'nieuws', count: 'news_unread' }] },
   {
     title: 'Artikelen',
     items: [
@@ -40,19 +57,51 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Debiteuren', to: { name: 'debtors' }, right: 'facturen' },
     ],
   },
-  { title: 'Account', items: [{ label: 'Beveiliging', to: { name: 'security' } }] },
+  {
+    title: 'Account',
+    items: [
+      { label: 'Beveiliging', to: { name: 'security' } },
+      { label: 'AI-koppeling', to: { name: 'ai-connector' }, module: 'ai-koppeling' },
+    ],
+  },
   {
     title: 'Beheer',
     items: [
-      { label: 'Gebruikers', to: { name: 'users' }, right: 'beheer' },
-      { label: 'Rollen', to: { name: 'roles' }, right: 'beheer' },
+      { label: 'Gebruikers', to: { name: 'users' }, right: 'beheer', section: 'Organisatie & gebruikers' },
+      { label: 'Rollen', to: { name: 'roles' }, right: 'beheer', section: 'Organisatie & gebruikers' },
+      { label: 'Instellingen', to: { name: 'settings' }, right: 'beheer', section: 'Instellingen' },
+      { label: 'Modules', to: { name: 'modules' }, right: 'beheer', section: 'Instellingen' },
+      { label: 'Kleuren', to: { name: 'theme' }, right: 'beheer', section: 'Instellingen' },
+      { label: 'Documentopmaak', to: { name: 'document-layout' }, right: 'beheer', section: 'Instellingen' },
     ],
   },
 ]
 
-/** The sidebar as this user may see it: items without the needed right and then empty groups are left out. */
-export function visibleNavigation(groups: readonly NavGroup[], can: (right: string) => boolean): NavGroup[] {
+/**
+ * The sidebar as this user may see it: items without the needed right or of a module that is off, and then empty
+ * groups, are left out.
+ */
+export function visibleNavigation(
+  groups: readonly NavGroup[],
+  can: (right: string) => boolean,
+  isOn: (module: string) => boolean = moduleOn,
+): NavGroup[] {
   return groups
-    .map((group) => ({ ...group, items: group.items.filter((item) => item.right === undefined || can(item.right)) }))
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => (item.right === undefined || can(item.right)) && (item.module === undefined || isOn(item.module))),
+    }))
     .filter((group) => group.items.length > 0)
+}
+
+/** Splits the items of a group into runs: loose items and blocks under one sub-heading, in the order of the list. */
+export function blocksOf(items: readonly NavItem[]): NavBlock[] {
+  const blocks: { section: string | null; items: NavItem[] }[] = []
+  for (const item of items) {
+    const section = item.section ?? null
+    const last = blocks[blocks.length - 1]
+    if (last !== undefined && last.section === section) last.items.push(item)
+    else blocks.push({ section, items: [item] })
+  }
+  return blocks
 }

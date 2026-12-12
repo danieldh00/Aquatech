@@ -30,6 +30,16 @@
       "reden": "in omzetting naar de nieuwe stack (ADR 0023)"
     },
     {
+      "naam": "webshop-prijsregels",
+      "paden": [
+        "hub/backend/src/webshop/category-discounts.js",
+        "hub/backend/src/webshop/wholesale.js",
+        "hub/backend/src/artikelen/item-promo.js"
+      ],
+      "sinds": "2026-12-12",
+      "reden": "in omzetting naar de nieuwe stack (ADR 0045)"
+    },
+    {
       "naam": "voorraad-telling",
       "paden": [
         "hub/backend/src/artikelen/stock-counts.js",
