@@ -13,6 +13,16 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.64.0',
+      date: '2026-12-12',
+      title: 'Leveranciersblok met productnaam, notitie en inkoopverpakkingen',
+      items: [
+        { text: 'Het blok Leveranciers bij een artikel past nu op het scherm zonder schuifbalk. Per leverancier staat er een tweede regel met de productnaam bij de fabrikant, Bestellen per en een notitie voor de fabrikant.', for: ['voorraad'] },
+        { text: 'Levert een fabrikant hetzelfde product in meer verpakkingen (zak, doos), voeg ze toe met + Inkoopverpakking. Het bestelvoorstel kiest dan de goedkoopste combinatie, bijvoorbeeld 60 stuks = 1 doos van 40 + 2 zakken van 10, als aparte regels op de inkooporder.', for: ['voorraad'] },
+        { text: 'De inkooporder (PDF en mail) toont de productnaam en notitie voor de fabrikant en komt in het Engels (of Duits) bij een leverancier die dat als taal heeft of buiten Nederland zit, met vertaalde eenheden zoals st. = pcs en doos = box.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.63.8',
       date: '2026-12-12',
       title: 'Duidelijke melding bij een mislukte offerteaanvraag',

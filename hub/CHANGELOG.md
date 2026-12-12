@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.64.0
+
+Melding: TAK-0030. Migratie 125: `item_suppliers.supplier_product_name|supplier_note`, tabel `item_supplier_packs` (per artikel en leverancier: naam, stuks, artikelnummer, prijs per verpakking) en op `purchase_order_lines` `supplier_product_name`, `supplier_note`, `pack_name`, `pack_qty` (qty blijft in stuks, prijs per stuk). `artikelen/pack-plan.js` (`planPacks`: goedkoopste combinatie die het aantal dekt) wordt gebruikt door `fromProposal` en `autoPropose` (`expandPacks`). `sanitizeOrder` laat een artikel meer dan eens toe met verschillende `packName`. `artikelen/purchase-order-text.js`: teksten en eenheden per taal (nl, en, de); `orderLanguage` geeft Engels bij taal Engels of bij Nederlands met een land buiten Nederland (taal Nederlands is de standaard, dus een buitenlandse leverancier die expliciet Nederlands wil krijgt ook Engels). PDF en mailtekst volgen de taal; een eigen mailtekst uit Mail-opmaak geldt alleen voor Nederlands. `setForItem` laat de nieuwe velden staan als de aanroeper ze niet meestuurt (prijslijst, bulk). Verpakkingen worden mee verwijderd en teruggezet met het artikel.
+
 ## 1.63.8
 
 - Webshop (API-stand): `POST /winkelwagen/offerte` stuurt bij een fout door naar `?offerte=niet|limiet|fout` met een vaste melding op de winkelwagen (`QUOTE_ERRORS` in storefront-order-pages.js); `api-quote-requests.js` geeft 409 en 429 van de API door (daglimiet, ADR 0121). Test in `shop-api-mode.test.js`.
