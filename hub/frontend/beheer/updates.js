@@ -315,6 +315,49 @@
     try { await navigator.clipboard.writeText(byId('ht-command').textContent); button.textContent = 'Gekopieerd'; } catch (error) { button.textContent = 'Selecteer en kopieer de tekst hierboven'; }
   }
 
+  const PROEF_STATE = { bezig: 'Wordt ververst…', klaar: 'Klaar', mislukt: 'Verversen mislukt' };
+  let proefTimer = null;
+
+  /**
+   * Haalt de stand van de proefomgeving op en tekent het blok (verborgen zolang hij niet is ingericht).
+   * @returns {Promise<void>}
+   */
+  async function loadProef() {
+    clearTimeout(proefTimer);
+    const errorBox = byId('pf-err');
+    try {
+      const response = await fetch('api/admin/proefomgeving', { cache: 'no-store' });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.message || window.AquatechCommon.statusMessage(response.status));
+      byId('pf-card').hidden = !body.installed;
+      const running = body.requested || body.state === 'bezig';
+      byId('pf-state').textContent = body.requested && body.state !== 'bezig' ? 'Aangevraagd…' : (PROEF_STATE[body.state] || '–');
+      byId('pf-at').textContent = body.state === 'klaar' ? when(body.at) : '–';
+      byId('pf-refresh').disabled = running;
+      errorBox.textContent = '';
+      if (running && started) proefTimer = setTimeout(loadProef, 10000);
+    } catch (error) {
+      errorBox.textContent = error.message;
+    }
+  }
+
+  /**
+   * Vraagt een verse kopie aan (na bevestiging: de gegevens in de proef gaan verloren).
+   * @returns {Promise<void>}
+   */
+  async function refreshProef() {
+    if (!window.confirm('Proefomgeving verversen? Alles wat in de proef is ingevoerd gaat verloren.')) return;
+    const button = byId('pf-refresh');
+    button.disabled = true;
+    try {
+      const response = await fetch('api/admin/proefomgeving/verversen', { method: 'POST' });
+      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message || window.AquatechCommon.statusMessage(response.status));
+    } catch (error) {
+      byId('pf-err').textContent = error.message;
+    }
+    loadProef();
+  }
+
   let bound = false;
   /**
    * Opent de sectie: knoppen koppelen (één keer) en de stand laden.
@@ -331,9 +374,11 @@
       byId('ht-list').addEventListener('change', toggleHostTask);
       byId('ht-done-list').addEventListener('change', toggleHostTask);
       byId('ht-copy').addEventListener('click', copyHostCommand);
+      byId('pf-refresh').addEventListener('click', refreshProef);
     }
     loadHostTasks();
     started = true;
+    loadProef();
     refresh();
   }
 
@@ -344,6 +389,7 @@
   function stop() {
     started = false;
     clearTimeout(pollTimer);
+    clearTimeout(proefTimer);
   }
 
   window.BeheerUpdates = { load, stop };
