@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.60.9
+
+Nieuwe stack, Visma eAccounting (ADR 0051): tabellen `visma_invoices`, `visma_customers` en `visma_log` (migratie 0420), OAuth met een eigen app-registratie per installatie (geheimen versleuteld in `vismaSecrets`, terugkeer via de SPA-pagina `/app/beheer/koppelingen/visma/terug`), versturen van facturen, creditfacturen en klanten met pauze en onderdelen, automatisch via event `InvoiceFinalized` en `visma:sync` (elke 10 minuten), logboek met teller voor herhaalde fouten, scherm Beheer > Koppelingen > Visma, overname uit de oude app met `visma:import-oud` (vanzelf bij de eerste start, na de facturen). Geen nieuwe dependencies.
+
 ## 1.60.8
 
 - Nieuwe stack (`ops/`): service `uitgang` is de enige weg naar internet. `app`, `queue` en `scheduler` bereiken alleen Mollie, DPD, Microsoft Graph, PDOK en VIES, via TLS-doorgifte op SNI-naam met een vaste lijst (ADR 0059). Smoketest controleert de lijst en de uitgang.

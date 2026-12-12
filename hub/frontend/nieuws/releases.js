@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.60.9',
+      date: '2026-12-12',
+      title: 'Visma-koppeling in de nieuwe app',
+      items: [
+        { text: 'De koppeling met Visma eAccounting staat in de nieuwe app onder Beheer > Koppelingen > Visma: verbinden, artikel per omzetcategorie kiezen, facturen doorsturen en het logboek bekijken.', for: ['facturen'] },
+      ],
+    },
+    {
       version: '1.60.8',
       date: '2026-12-12',
       title: 'Nieuwe stack: begrensde uitgang naar internet',
