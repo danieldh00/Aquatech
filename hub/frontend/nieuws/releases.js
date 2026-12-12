@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.58.6',
+      date: '2026-12-12',
+      title: 'Voorraadtelling via Excel',
+      items: [
+        { text: 'Voorraadtelling via Excel: de voorraad-export bevat nu de kolommen Geteld aantal, Inkoopdatum en Opmerking telling. Vul ze in (samen met de Inkoopprijs), importeer het bestand met de knop Telling importeren (Excel) en controleer eerst de voorvertoning. Staat een artikel op meer regels, dan wordt elke regel een eigen voorraadlaag met eigen inkoopprijs. Op Alle artikelen kun je ook filteren op Alleen met voorraad.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.58.5',
       date: '2026-12-12',
       title: 'Tijdelijke prijsaanpassing per artikel',

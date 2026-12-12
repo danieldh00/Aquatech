@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.58.6
+
+Melding: TAK-0029. Nieuw `artikelen/stock-count-excel.js` (`GET /api/stock/import-count/fields`, `POST /api/stock/import-count`, recht voorraad, 30 per uur, body-limiet 1 MB): leest de kolommen Artikelcode, Geteld aantal, Inkoopprijs, Inkoopdatum en Opmerking telling op kopnaam uit het blad Voorraad (hoogstens 5000 regels); groepeert per artikelcode, controleert zonder te schrijven (onbekende code, geen getal, negatief, ongeldige datum = het hele artikel niet boeken) en boekt per artikel via `stock.applyCountLines` een mutatie van soort telling (bron `telling-excel`, opmerking "Telling via Excel <datum>"). Eén regel: stand wordt het getelde aantal (erbij = nieuwe laag, eraf = FIFO); meerdere regels: de lagen worden vervangen (`stockCosts.replaceLayers`, oude lagen blijven met rest 0 als historie), volgorde op inkoopdatum, anders bestandsvolgorde. Inkoopprijs van het artikel wordt die van de laatste regel; een lege prijs wist niets; prijs zonder aantal boekt geen mutatie. De voorraad-export is gesorteerd op categorie en omschrijving, heeft de gele invulkolommen, kopregel herhaald bij afdrukken (liggend A4) en een blad Filters; nieuw filter Alleen met voorraad. Het gedeelde importvenster kent `sheetName`, `reduceTable` en een samenvatting (`summary`).
+
 ## 1.58.5
 
 - Melding: TAK-0013. Migratie: `stock_items.promo_kind|promo_value|promo_from|promo_until` (aanpassing met teken, bedrag excl. btw, datums Europe/Amsterdam inclusief).
