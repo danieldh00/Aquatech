@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.59.0',
+      date: '2026-12-12',
+      title: 'Webshopprijzen in de nieuwe app',
+      items: [
+        { text: 'De nieuwe app rekent de webshopprijzen voor particulieren, zakelijke klanten en groothandel op één plek.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.58.9',
       date: '2026-12-12',
       title: 'Klanten in de nieuwe app compleet',
