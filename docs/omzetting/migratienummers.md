@@ -59,7 +59,7 @@ Bij een conflict in `docs/adr/README.md` beide regels houden; nooit je eigen num
 | 0065-0069 | MCP-server (AI-koppeling, tools) | 0065 |
 | 0070-0074 | Offertes | 0070 |
 | 0075-0079 | Beregeningsplanner | 0075-0078 |
-| 0080-0084 | Werkorders en uren | 0080-0082 |
+| 0080-0084 | Werkorders en uren | 0080-0084 |
 | 0085-0089 | Alle instellingen uit de oude app overnemen | 0085 |
 | 0060 en hoger | Nieuwe threads: blok van 5 reserveren in dezelfde PR als de eerste ADR | |
 

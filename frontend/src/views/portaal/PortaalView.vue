@@ -1,0 +1,214 @@
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
+
+import { ApiError } from '@/api/errors'
+import {
+  downloadPortalInvoice,
+  fetchPortal,
+  INVOICE_STATUS_LABELS,
+  PLAN_STATUS_LABELS,
+  PORTAL_APPOINTMENT_LABELS,
+  QUOTE_STATUS_LABELS,
+  type PortalOverview,
+} from '@/api/portal'
+import { appointmentTone, workOrderDate } from '@/api/workorders'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+import UiPill from '@/components/ui/UiPill.vue'
+import { formatCents } from '@/utils/money'
+import { saveFile } from '@/utils/save-file'
+
+import './portaal.css'
+
+/**
+ * Mijn portaal (ADR 0083): the start of a customer with an account. Appointments and work orders first (that is what
+ * the customer acts on), then quotes that wait for an answer, invoices as PDF, plans and how to reach the company.
+ */
+const overview = ref<PortalOverview | null>(null)
+const loadError = ref<string | null>(null)
+const downloadError = ref<string | null>(null)
+
+onMounted(async () => {
+  try {
+    overview.value = await fetchPortal()
+  } catch (error) {
+    loadError.value = error instanceof ApiError && error.status === 404
+      ? 'Uw account is nog niet aan een klantkaart gekoppeld. Neem contact met ons op.'
+      : error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+  }
+})
+
+/** Downloads the PDF of an invoice. */
+async function invoicePdf(id: string): Promise<void> {
+  downloadError.value = null
+  try {
+    const file = await downloadPortalInvoice(id)
+    saveFile(file.blob, file.filename)
+  } catch (error) {
+    downloadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+  }
+}
+
+/** The moment of a work order in words: date and time, or "nog niet ingepland". */
+function momentOf(item: { planned_date: string | null; start_time: string | null; end_time: string | null }): string {
+  if (item.planned_date === null) return 'Nog niet ingepland'
+  const time = item.start_time ? ` · ${item.start_time}${item.end_time ? `-${item.end_time}` : ''}` : ''
+  return `${workOrderDate(item.planned_date)}${time}`
+}
+</script>
+
+<template>
+  <UiPageHeader
+    title="Mijn portaal"
+    :subtitle="overview ? `Welkom, ${overview.customer.name}.` : undefined"
+  />
+
+  <div class="pt-stack">
+    <UiAlert
+      v-if="loadError"
+      tone="error"
+    >
+      {{ loadError }}
+    </UiAlert>
+    <p v-else-if="overview === null">
+      Laden…
+    </p>
+    <template v-else>
+      <UiAlert
+        v-if="downloadError"
+        tone="error"
+      >
+        {{ downloadError }}
+      </UiAlert>
+      <div class="pt-grid">
+        <UiCard title="Afspraken en werk">
+          <ul
+            v-if="overview.work_orders.length > 0"
+            class="pt-list"
+          >
+            <li
+              v-for="item in overview.work_orders"
+              :key="item.id"
+              class="pt-row"
+            >
+              <RouterLink
+                :to="{ name: 'portal-workorder', params: { id: item.id } }"
+                class="pt-name"
+              >
+                {{ item.number }} · {{ item.title || 'Werkzaamheden' }}
+              </RouterLink>
+              <UiPill :tone="item.status === 'gereed' ? 'success' : (item.appointment_state === 'wacht' ? 'warning' : appointmentTone(item.appointment_state))">
+                {{ item.status === 'gereed' || item.status === 'geannuleerd' ? item.status_label : (PORTAL_APPOINTMENT_LABELS[item.appointment_state] ?? item.status_label) }}
+              </UiPill>
+              <span class="pt-sub">{{ momentOf(item) }}</span>
+            </li>
+          </ul>
+          <p
+            v-else
+            class="pt-empty"
+          >
+            Er staan geen werkzaamheden voor u gepland.
+          </p>
+        </UiCard>
+
+        <UiCard title="Offertes">
+          <ul
+            v-if="overview.quotes.length > 0"
+            class="pt-list"
+          >
+            <li
+              v-for="quote in overview.quotes"
+              :key="quote.id"
+              class="pt-row"
+            >
+              <RouterLink
+                :to="{ name: 'portal-quote', params: { id: quote.id } }"
+                class="pt-name"
+              >
+                {{ quote.number }} · {{ quote.title || 'Offerte' }}
+              </RouterLink>
+              <UiPill :tone="quote.open ? 'warning' : quote.status === 'akkoord' ? 'success' : 'neutral'">
+                {{ quote.open ? 'Wacht op uw reactie' : (QUOTE_STATUS_LABELS[quote.status] ?? quote.status) }}
+              </UiPill>
+              <span class="pt-sub">{{ workOrderDate(quote.quote_date) }} · {{ formatCents(quote.total_cents) }}</span>
+            </li>
+          </ul>
+          <p
+            v-else
+            class="pt-empty"
+          >
+            Nog geen offertes.
+          </p>
+        </UiCard>
+
+        <UiCard title="Facturen">
+          <ul
+            v-if="overview.invoices.length > 0"
+            class="pt-list"
+          >
+            <li
+              v-for="invoice in overview.invoices"
+              :key="invoice.id"
+              class="pt-row"
+            >
+              <span class="pt-name">{{ invoice.kind === 'credit' ? 'Creditfactuur' : 'Factuur' }} {{ invoice.number }}</span>
+              <UiPill :tone="invoice.status === 'betaald' ? 'success' : 'warning'">
+                {{ INVOICE_STATUS_LABELS[invoice.status] ?? invoice.status }}
+              </UiPill>
+              <span class="pt-sub">{{ workOrderDate(invoice.invoice_date) }} · {{ formatCents(invoice.total_cents) }}<template v-if="invoice.status !== 'betaald'"> · te betalen vóór {{ workOrderDate(invoice.due_date) }}</template></span>
+              <UiButton
+                variant="secondary"
+                @click="invoicePdf(invoice.id)"
+              >
+                PDF {{ invoice.number }}
+              </UiButton>
+            </li>
+          </ul>
+          <p
+            v-else
+            class="pt-empty"
+          >
+            Nog geen facturen.
+          </p>
+        </UiCard>
+
+        <UiCard
+          v-if="overview.plans.length > 0"
+          title="Plannen"
+        >
+          <ul class="pt-list">
+            <li
+              v-for="plan in overview.plans"
+              :key="plan.id"
+              class="pt-row"
+            >
+              <span class="pt-name">{{ plan.title || 'Plan' }}</span>
+              <UiPill>{{ PLAN_STATUS_LABELS[plan.review_status] ?? plan.review_status }}</UiPill>
+            </li>
+          </ul>
+        </UiCard>
+
+        <UiCard title="Contact">
+          <p class="pt-name">
+            {{ overview.contact.company_name }}
+          </p>
+          <span
+            v-if="overview.contact.address"
+            class="pt-sub"
+          >{{ overview.contact.address }}</span>
+          <span
+            v-if="overview.contact.phone"
+            class="pt-sub"
+          ><a :href="`tel:${overview.contact.phone}`">{{ overview.contact.phone }}</a></span>
+          <span
+            v-if="overview.contact.email"
+            class="pt-sub"
+          ><a :href="`mailto:${overview.contact.email}`">{{ overview.contact.email }}</a></span>
+        </UiCard>
+      </div>
+    </template>
+  </div>
+</template>

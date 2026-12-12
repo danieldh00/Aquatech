@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { can, markTwoFactorMissing, moduleOn, primeSession, refreshSession, resetSessionForTests, safeRedirect, session, signOut } from '../session'
+import { can, forgetUser, markTwoFactorMissing, moduleOn, primeSession, refreshSession, resetSessionForTests, safeRedirect, session, signOut } from '../session'
 import { fakeApi, owner, stubFetch } from './fake-api'
 
 describe('session', () => {
@@ -38,6 +38,14 @@ describe('session', () => {
     await signOut(fakeApi({ 'POST /api/auth/logout': [204] }))
     expect(localStorage.getItem('aquatech_offline_werkorders:u')).toBeNull()
     expect(localStorage.getItem('aquatech_wachtrij_werkorders:u')).toBe('[]')
+  })
+
+  it('removes the offline copies when the session expired elsewhere', async () => {
+    localStorage.setItem('aquatech_offline_vandaag:u', '{}')
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
+    forgetUser()
+    expect(session.user).toBeNull()
+    expect(localStorage.getItem('aquatech_offline_vandaag:u')).toBeNull()
   })
 
   it('treats a 401 on sign-out as already signed out', async () => {
