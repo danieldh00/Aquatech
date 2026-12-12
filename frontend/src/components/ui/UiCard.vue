@@ -1,6 +1,22 @@
 <script setup lang="ts">
-/** Card with an optional title (h2) and an actions slot next to it. */
-defineProps<{ title?: string }>()
+import { inject, ref, watch } from 'vue'
+
+import { COLLAPSIBLE_CARDS } from './collapsible-cards'
+
+/**
+ * Card with an optional title (h2) and an actions slot next to it. Below a screen that provides COLLAPSIBLE_CARDS a
+ * titled card starts closed and the title opens and closes it; the content stays mounted, so a form keeps its state.
+ */
+const props = defineProps<{ title?: string }>()
+
+const collapsing = inject(COLLAPSIBLE_CARDS, null)
+const collapsible = collapsing !== null && collapsing.enabled && props.title !== undefined && props.title !== ''
+const open = ref(!collapsible)
+const bodyId = `ui-card-${Math.random().toString(36).slice(2, 10)}`
+
+watch(() => collapsing?.openAllToken, () => {
+  open.value = true
+})
 
 defineSlots<{
   default(): unknown
@@ -13,12 +29,29 @@ defineSlots<{
     <header
       v-if="title || $slots.actions"
       class="ui-card__head"
+      :class="{ 'ui-card__head--closed': !open }"
     >
       <h2
         v-if="title"
         class="ui-card__title"
       >
-        {{ title }}
+        <button
+          v-if="collapsible"
+          type="button"
+          class="ui-card__toggle"
+          :aria-expanded="open"
+          :aria-controls="bodyId"
+          @click="open = !open"
+        >
+          <span
+            class="ui-card__chevron"
+            aria-hidden="true"
+          >{{ open ? '▾' : '▸' }}</span>
+          {{ title }}
+        </button>
+        <template v-else>
+          {{ title }}
+        </template>
       </h2>
       <div
         v-if="$slots.actions"
@@ -27,7 +60,12 @@ defineSlots<{
         <slot name="actions" />
       </div>
     </header>
-    <slot />
+    <div
+      v-show="open"
+      :id="bodyId"
+    >
+      <slot />
+    </div>
   </section>
 </template>
 
@@ -49,9 +87,31 @@ defineSlots<{
   margin-bottom: 12px;
 }
 
+.ui-card__head--closed {
+  margin-bottom: 0;
+}
+
 .ui-card__title {
   margin: 0;
   font-size: 1.125rem;
+}
+
+.ui-card__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ui-card__chevron {
+  width: 1em;
 }
 
 .ui-card__actions {

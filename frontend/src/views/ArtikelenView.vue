@@ -18,6 +18,7 @@ import {
 import { ApiError } from '@/api/errors'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import CategoryQuickAdd from '@/components/articles/CategoryQuickAdd.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
 import UiField from '@/components/ui/UiField.vue'
@@ -209,6 +210,12 @@ watch(() => [newForm.value.kind, newForm.value.diameter, newForm.value.thread, n
       })
   }, SEARCH_DELAY_MS)
 })
+
+/** A category made in the new-article dialog: reload the list and pick it. */
+async function onCategoryCreated(id: string): Promise<void> {
+  catalogue.value = await fetchCatalogue()
+  newForm.value.category = id
+}
 
 async function submitNew(): Promise<void> {
   const form = newForm.value
@@ -555,6 +562,11 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
             :options="articleCategoryOptions"
           />
         </UiField>
+        <CategoryQuickAdd
+          v-if="catalogue"
+          :categories="catalogue.categories"
+          @created="onCategoryCreated"
+        />
         <UiAlert
           v-if="newGeneralError"
           class="full"

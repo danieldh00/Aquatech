@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, watch, type Component } from 'vue'
+import { computed, onMounted, provide, reactive, ref, shallowRef, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
@@ -24,9 +24,11 @@ import ArticleSubItems from '@/components/articles/ArticleSubItems.vue'
 import ArticleSuppliers from '@/components/articles/ArticleSuppliers.vue'
 import FreightRuleCard from '@/components/articles/FreightRuleCard.vue'
 import ArticleTextarea from '@/components/articles/ArticleTextarea.vue'
+import CategoryQuickAdd from '@/components/articles/CategoryQuickAdd.vue'
 import { inputToInt } from '@/components/articles/submit-errors'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import { COLLAPSIBLE_CARDS } from '@/components/ui/collapsible-cards'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
@@ -47,6 +49,10 @@ void import('@/components/articles/ArticleMedia.vue').then((module) => { mediaCa
  * Artikel: one article, article group or sub-article. Gegevens and Prijs save together; oude nummers, leveranciers,
  * verpakkingen and subartikelen each have their own card and their own save. Every save returns the whole article.
  */
+
+// Every block of this screen opens and closes on its own and starts closed (TAK-0031).
+const cardState = reactive({ enabled: true, openAllToken: 0 })
+provide(COLLAPSIBLE_CARDS, cardState)
 
 const route = useRoute()
 const router = useRouter()
@@ -182,7 +188,10 @@ async function saveForm(): Promise<void> {
   if (sale === undefined) priceErrors.value.sale = 'Geen geldig bedrag'
   if (business === undefined) priceErrors.value.business = 'Geen geldig bedrag'
   if (weight === undefined) priceErrors.value.weight = 'Geen geldig aantal gram'
-  if (cost === undefined || sale === undefined || business === undefined || weight === undefined) return
+  if (cost === undefined || sale === undefined || business === undefined || weight === undefined) {
+    cardState.openAllToken += 1
+    return
+  }
   const optional = (text: string): string | null => (text.trim() === '' ? null : text.trim())
   const input: ArticleInput = {
     name: values.name.trim(),
@@ -208,7 +217,14 @@ async function saveForm(): Promise<void> {
   const ok = await saving.run(async () => {
     result.article = await updateArticle(current.id, input)
   })
+  if (!ok) cardState.openAllToken += 1
   if (ok && result.article !== null) replaceArticle(result.article, 'De gegevens zijn opgeslagen.')
+}
+
+/** A category made on this screen: reload the list and pick it for the article. */
+async function onCategoryCreated(id: string): Promise<void> {
+  catalogue.value = await fetchCatalogue()
+  form.value.categoryId = id
 }
 
 async function toggleArchive(): Promise<void> {
@@ -307,6 +323,12 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         {{ actionError }}
       </UiAlert>
 
+      <component
+        :is="mediaCard"
+        v-if="mediaCard"
+        :article-id="article.id"
+      />
+
       <form
         novalidate
         class="stack"
@@ -386,6 +408,10 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
                 :options="categoryOptions"
               />
             </UiField>
+            <CategoryQuickAdd
+              :categories="catalogue.categories"
+              @created="onCategoryCreated"
+            />
             <UiField
               v-slot="{ id, describedBy, invalid }"
               label="Btw"
@@ -597,11 +623,6 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
       <ArticleAliases
         :article="article"
         @saved="replaceArticle($event, 'De oude nummers zijn opgeslagen.')"
-      />
-      <component
-        :is="mediaCard"
-        v-if="mediaCard"
-        :article-id="article.id"
       />
       <ArticleLabels
         v-if="!isGroup && moduleOn('etiketten')"
