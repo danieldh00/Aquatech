@@ -14,7 +14,8 @@ final class Tokens
 
     public const string REFRESH = 'rt';
 
-    private const string FORMAT = '/^aqt_(ac|at|rt)_([A-Za-z0-9-]{1,64})\.([A-Za-z0-9_-]{43})$/';
+    // The tenant part is a uuid: anything else never reaches the uuid column (PostgreSQL would answer 22P02, a 500).
+    private const string FORMAT = '/^aqt_(ac|at|rt)_([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\.([A-Za-z0-9_-]{43})$/';
 
     public static function new(string $kind, string $tenantId): string
     {

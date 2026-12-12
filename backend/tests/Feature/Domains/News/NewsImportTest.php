@@ -86,9 +86,7 @@ final class NewsImportTest extends TestCase
 
         $this->assertSame(2, NewsItem::query()->count());
         $this->assertSame('Welkom bij AquaTech', NewsItem::query()->findOrFail(self::MESSAGE)->title);
-        $seenAt = NewsRead::query()->where('user_id', $reader->id)->value('seen_at');
-        $this->assertIsString($seenAt);
-        $this->assertStringStartsWith('2026-12-10', $seenAt);
+        $this->assertSame('2026-12-10', NewsRead::query()->where('user_id', $reader->id)->firstOrFail()->seen_at->toDateString());
     }
 
     public function test_without_an_old_database_it_does_nothing(): void

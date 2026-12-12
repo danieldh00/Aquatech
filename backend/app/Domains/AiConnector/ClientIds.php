@@ -11,11 +11,14 @@ final class ClientIds
     private const string PREFIX = 'aqtc_';
 
     /**
+     * Every registration gets its own id (random part), also for the same name and addresses in the same second:
+     * a code or token of one registration never works for another.
+     *
      * @param  list<string>  $redirectUris
      */
     public static function sign(string $name, array $redirectUris): string
     {
-        $payload = Tokens::base64url((string) json_encode(['n' => $name, 'r' => $redirectUris, 't' => time()], JSON_UNESCAPED_SLASHES));
+        $payload = Tokens::base64url((string) json_encode(['n' => $name, 'r' => $redirectUris, 't' => time(), 'i' => Tokens::base64url(random_bytes(12))], JSON_UNESCAPED_SLASHES));
 
         return self::PREFIX.$payload.'.'.self::signature($payload);
     }
