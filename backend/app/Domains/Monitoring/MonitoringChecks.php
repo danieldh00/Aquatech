@@ -1,0 +1,418 @@
+<?php
+
+namespace App\Domains\Monitoring;
+
+use App\Domains\Backups\BackupStatus;
+use App\Domains\Backups\ServerBackups;
+use App\Domains\Invoices\Visma\VismaSettings;
+use App\Domains\Mail\GraphTokenProvider;
+use App\Domains\Mail\MailAccount;
+use App\Domains\Orderpick\Dpd\DpdSettings;
+use App\Domains\Settings\Settings;
+use App\Support\Tenancy\Tenancy;
+use Carbon\CarbonImmutable;
+use Closure;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Throwable;
+
+/**
+ * The checks of the monitoring (ADR 0116), after hub/backend/src/platform/monitoring-checks.js and limited to what
+ * exists in the nieuwe stack: database, disk space, server back-up, Drive copy and its check, queue, failed jobs,
+ * mail, Mollie, Visma and DPD. A check returns `ok`, `skip` (nothing to check) or a problem with `severity` and
+ * `message`. Costly external checks (mail token, Mollie key) run at most once an hour per configuration.
+ *
+ * @phpstan-import-type MonitoringConfig from MonitoringSettings
+ *
+ * @phpstan-type Result array{ok: bool, skip?: bool, severity?: string, message?: string}
+ * @phpstan-type Check array{key: string, title: string, interval: int, run: Closure(MonitoringConfig): Result}
+ */
+final class MonitoringChecks
+{
+    private const int EXTERNAL_CACHE_MINUTES = 60;
+
+    private const int VISMA_WINDOW_HOURS = 24;
+
+    private const int VISMA_REPEATED = 3;
+
+    /** The check of the Drive copy runs weekly; older than this it is overdue. */
+    private const int DRIVE_CHECK_MAX_DAYS = 9;
+
+    public function __construct(
+        private readonly MonitoringSettings $settings,
+        private readonly BackupStatus $backups,
+        private readonly ServerBackups $serverBackups,
+        private readonly MailAccount $mail,
+        private readonly GraphTokenProvider $graph,
+        private readonly Tenancy $tenancy,
+    ) {}
+
+    /**
+     * Every check, in the order of the screen.
+     *
+     * @return list<Check>
+     */
+    public function all(): array
+    {
+        return [
+            ['key' => 'database', 'title' => 'Database bereikbaar', 'interval' => 5, 'run' => $this->database(...)],
+            ['key' => 'schijf', 'title' => 'Vrije schijfruimte', 'interval' => 15, 'run' => $this->disk(...)],
+            ['key' => 'backup', 'title' => 'Back-up op de server', 'interval' => 60, 'run' => $this->backup(...)],
+            ['key' => 'drive', 'title' => 'Kopie naar Google Drive', 'interval' => 60, 'run' => $this->drive(...)],
+            ['key' => 'drive-controle', 'title' => 'Controle van de Drive-kopie', 'interval' => 60, 'run' => $this->driveCheck(...)],
+            ['key' => 'wachtrij', 'title' => 'Wachtrij (achtergrondtaken)', 'interval' => 5, 'run' => $this->queue(...)],
+            ['key' => 'serverfouten', 'title' => 'Mislukte achtergrondtaken', 'interval' => 5, 'run' => $this->failedJobs(...)],
+            ['key' => 'mail', 'title' => 'Mail (Microsoft Graph)', 'interval' => 15, 'run' => $this->mailCheck(...)],
+            ['key' => 'mollie', 'title' => 'Online betalen (Mollie)', 'interval' => 15, 'run' => $this->mollie(...)],
+            ['key' => 'visma', 'title' => 'Visma eAccounting', 'interval' => 15, 'run' => $this->visma(...)],
+            ['key' => 'dpd', 'title' => 'DPD verzendlabels', 'interval' => 60, 'run' => $this->dpd(...)],
+        ];
+    }
+
+    /**
+     * @param  MonitoringConfig  $config
+     * @return Result
+     */
+    private function database(array $config): array
+    {
+        $started = hrtime(true);
+        try {
+            DB::select('SELECT 1 AS ok');
+        } catch (Throwable $error) {
+            return self::problem('fout', 'De database antwoordt niet: '.$error->getMessage());
+        }
+        $elapsed = (int) round((hrtime(true) - $started) / 1_000_000);
+        $limit = $config['thresholds']['db_slow_ms'];
+        if ($elapsed > $limit) {
+            return self::problem('waarschuwing', "De database reageert traag: {$elapsed} ms (drempel {$limit} ms).");
+        }
+
+        return self::ok();
+    }
+
+    /**
+     * Free space on the storage directory and the back-up directory. Below a threshold is a warning, below half of it
+     * an error.
+     *
+     * @param  MonitoringConfig  $config
+     * @return Result
+     */
+    private function disk(array $config): array
+    {
+        $directories = ['opslag' => storage_path()];
+        $backupDirectory = $this->serverBackups->directory();
+        if ($backupDirectory !== '') {
+            $directories['back-upmap'] = $backupDirectory;
+        }
+        $minPct = $config['thresholds']['disk_min_free_pct'];
+        $minMb = $config['thresholds']['disk_min_free_mb'];
+        $worst = null;
+        $measured = 0;
+        foreach ($directories as $label => $directory) {
+            $free = @disk_free_space($directory);
+            $total = @disk_total_space($directory);
+            if ($free === false || $total === false || $total <= 0) {
+                continue;
+            }
+            $measured++;
+            $freeMb = (int) floor($free / 1048576);
+            $freePct = $free / $total * 100;
+            $severity = match (true) {
+                $freePct < $minPct / 2 || $freeMb < $minMb / 2 => 'fout',
+                $freePct < $minPct || $freeMb < $minMb => 'waarschuwing',
+                default => null,
+            };
+            if ($severity !== null && ($worst === null || ($severity === 'fout' && $worst[0] !== 'fout'))) {
+                $percent = number_format($freePct, 1, ',', '');
+                $worst = [$severity, "Weinig schijfruimte bij de {$label}: {$freeMb} MB vrij ({$percent}%). Drempel: {$minMb} MB of {$minPct}%."];
+            }
+        }
+        if ($measured === 0) {
+            return self::skip();
+        }
+
+        return $worst === null ? self::ok() : self::problem($worst[0], $worst[1]);
+    }
+
+    /**
+     * @param  MonitoringConfig  $config
+     * @return Result
+     */
+    private function backup(array $config): array
+    {
+        $server = $this->backups->summary()['server'];
+        if (! $server['configured']) {
+            return self::skip();
+        }
+        if (! $server['readable']) {
+            return self::problem('fout', 'De back-upmap kan niet worden gelezen (servertaak 0005).');
+        }
+        if ($server['latest_at'] === '') {
+            return self::problem('fout', 'Er is nog geen back-up op de server gevonden.');
+        }
+        $limit = $config['thresholds']['backup_max_hours'];
+        if ($server['age_hours'] !== null && $server['age_hours'] > $limit) {
+            return self::problem('fout', "De nieuwste back-up is {$server['age_hours']} uur oud (drempel {$limit} uur). Controleer de nachtelijke back-up op de server.");
+        }
+
+        return self::ok();
+    }
+
+    /**
+     * @return Result
+     */
+    private function drive(): array
+    {
+        $drive = $this->backups->summary()['drive'];
+        if ($drive['needs_reconnect'] && ($drive['enabled'] || $drive['connected'])) {
+            return self::problem('fout', 'Google Drive weigert de koppeling: verbind opnieuw in Beheer > Koppelingen > Google Drive.');
+        }
+        if (! $drive['enabled'] || ! $drive['connected']) {
+            return self::skip();
+        }
+        if ($drive['failing']) {
+            return self::problem('waarschuwing', 'De laatste upload naar Google Drive is mislukt; hij wordt automatisch opnieuw geprobeerd.');
+        }
+
+        return self::ok();
+    }
+
+    /**
+     * @return Result
+     */
+    private function driveCheck(): array
+    {
+        $summary = $this->backups->summary();
+        if (! $summary['drive']['connected'] || ! $summary['check']['enabled']) {
+            return self::skip();
+        }
+        $state = $summary['check']['state'];
+        if ($state === 'mislukt') {
+            return self::problem('fout', 'De laatste controle van de Drive-kopie is mislukt. Zie Beheer > Systeem > Back-ups.');
+        }
+        if ($state === 'waarschuwing') {
+            return self::problem('waarschuwing', 'De laatste controle van de Drive-kopie gaf een waarschuwing. Zie Beheer > Systeem > Back-ups.');
+        }
+        $at = $summary['check']['at'];
+        if ($at !== '' && CarbonImmutable::parse($at)->diffInDays(CarbonImmutable::now(), true) > self::DRIVE_CHECK_MAX_DAYS) {
+            return self::problem('waarschuwing', 'De Drive-kopie is al meer dan '.self::DRIVE_CHECK_MAX_DAYS.' dagen niet gecontroleerd.');
+        }
+
+        return self::ok();
+    }
+
+    /**
+     * The queue worker runs when no job waits longer than the threshold (framework table `jobs`, no tenant column).
+     *
+     * @param  MonitoringConfig  $config
+     * @return Result
+     */
+    private function queue(array $config): array
+    {
+        $limit = $config['thresholds']['queue_max_minutes'];
+        $oldest = DB::table('jobs')->whereNull('reserved_at')->min('available_at');
+        if (! is_numeric($oldest)) {
+            return self::ok();
+        }
+        $minutes = (int) floor((CarbonImmutable::now()->getTimestamp() - (int) $oldest) / 60);
+        if ($minutes > $limit) {
+            return self::problem('fout', "Er wacht al {$minutes} minuten een taak in de wachtrij (drempel {$limit} minuten): de verwerker van de wachtrij draait mogelijk niet. Mails en andere achtergrondtaken blijven liggen.");
+        }
+
+        return self::ok();
+    }
+
+    /**
+     * Failed background jobs of the last hour: above the threshold a warning, above three times it an error.
+     *
+     * @param  MonitoringConfig  $config
+     * @return Result
+     */
+    private function failedJobs(array $config): array
+    {
+        $limit = $config['thresholds']['errors_per_hour'];
+        $count = DB::table('failed_jobs')->where('failed_at', '>=', CarbonImmutable::now()->subHour())->count();
+        if ($count <= $limit) {
+            return self::ok();
+        }
+
+        return self::problem($count > $limit * 3 ? 'fout' : 'waarschuwing', "{$count} mislukte achtergrondtaken in het laatste uur (drempel {$limit}). De details staan in het serverlog.");
+    }
+
+    /**
+     * Mail is set up, and (at most once an hour) Microsoft Graph gives a token for it.
+     *
+     * @return Result
+     */
+    private function mailCheck(): array
+    {
+        $credentials = $this->mail->credentials();
+        if (! $credentials->complete()) {
+            return self::problem('waarschuwing', 'Er is geen mail ingesteld (Beheer > Instellingen > E-mail): mails en meldingen per mail komen niet aan.');
+        }
+
+        return $this->cached('mail', $credentials->fingerprint(), function () use ($credentials): array {
+            try {
+                $this->graph->forget();
+                $this->graph->token($credentials);
+            } catch (Throwable $error) {
+                return self::problem('fout', 'Microsoft Graph weigert de mailkoppeling: '.$error->getMessage().' Controleer Beheer > Instellingen > E-mail.');
+            }
+
+            return self::ok();
+        });
+    }
+
+    /**
+     * When a Mollie key is set: the web address of the shop must be there too, and (at most once an hour) Mollie must
+     * still accept the key.
+     *
+     * @return Result
+     */
+    private function mollie(): array
+    {
+        $settings = new Settings;
+        $key = $settings->string('mollieApiKey');
+        if ($key === '') {
+            return self::skip();
+        }
+        if ($settings->string('shopPublicUrl') === '') {
+            return self::problem('fout', 'Er staat een Mollie-sleutel, maar het webadres van de webshop ontbreekt (Beheer > Instellingen): klanten kunnen niet online betalen.');
+        }
+
+        return $this->cached('mollie', hash('sha256', $key), static function () use ($key): array {
+            try {
+                $response = Http::timeout(10)->withToken($key)->acceptJson()->get('https://api.mollie.com/v2/methods');
+            } catch (ConnectionException) {
+                return self::problem('waarschuwing', 'Mollie is niet bereikbaar; online betalen werkt mogelijk niet.');
+            }
+            if (in_array($response->status(), [401, 403], true)) {
+                return self::problem('fout', 'Mollie weigert de API-sleutel. Klanten kunnen niet online betalen; vul een geldige sleutel in bij Beheer > Instellingen.');
+            }
+            if (! $response->successful()) {
+                return self::problem('waarschuwing', 'Mollie gaf een fout bij de controle (status '.$response->status().').');
+            }
+
+            return self::ok();
+        });
+    }
+
+    /**
+     * The Visma log of the last 24 hours (one query): an unrecovered failed sign-in is an error, repeated failures that
+     * did not succeed later a warning. As in the old check.
+     *
+     * @return Result
+     */
+    private function visma(): array
+    {
+        if (! (new VismaSettings(new Settings))->connected()) {
+            return self::skip();
+        }
+        $rows = DB::table('visma_log')
+            ->where('tenant_id', $this->tenancy->id())
+            ->where('last_at', '>=', CarbonImmutable::now()->subHours(self::VISMA_WINDOW_HOURS))
+            ->orderByDesc('last_at')
+            ->limit(50)
+            ->get(['kind', 'reference', 'ok', 'message', 'repeat_count']);
+        $anyOkAfter = false;
+        $okAfter = [];
+        $loginFailure = null;
+        $failures = 0;
+        $firstMessage = '';
+        foreach ($rows as $row) {
+            $kind = is_string($row->kind) ? $row->kind : '';
+            $subject = $kind.'|'.(is_string($row->reference) ? $row->reference : '');
+            if ((bool) $row->ok) {
+                $anyOkAfter = true;
+                $okAfter[$subject] = true;
+
+                continue;
+            }
+            if ($kind === 'aanmelding') {
+                if (! $anyOkAfter && $loginFailure === null) {
+                    $loginFailure = is_string($row->message) && $row->message !== '' ? $row->message : 'verbind opnieuw';
+                }
+
+                continue;
+            }
+            if (isset($okAfter[$subject])) {
+                continue;
+            }
+            $failures += is_numeric($row->repeat_count) ? max(1, (int) $row->repeat_count) : 1;
+            if ($firstMessage === '' && is_string($row->message)) {
+                $firstMessage = $row->message;
+            }
+        }
+        if ($loginFailure !== null) {
+            return self::problem('fout', "Visma weigert de aanmelding: {$loginFailure}. Verbind opnieuw bij Facturen > Visma.");
+        }
+        if ($failures >= self::VISMA_REPEATED) {
+            return self::problem('waarschuwing', "{$failures} mislukte acties naar Visma in de laatste 24 uur. Laatste fout: ".($firstMessage !== '' ? $firstMessage : 'zie het logboek bij Facturen > Visma').'.');
+        }
+
+        return self::ok();
+    }
+
+    /**
+     * DPD switched on but not complete: labels cannot be made.
+     *
+     * @return Result
+     */
+    private function dpd(): array
+    {
+        $dpd = new DpdSettings(new Settings);
+        if (! $dpd->config()['enabled']) {
+            return self::skip();
+        }
+        $missing = $dpd->missing();
+        if ($missing !== []) {
+            return self::problem('waarschuwing', 'DPD staat aan, maar mist: '.implode(', ', $missing).' (Beheer > Koppelingen > DPD).');
+        }
+
+        return self::ok();
+    }
+
+    /**
+     * The outcome of a costly external check, reused for an hour as long as the configuration (fingerprint, a hash,
+     * never the secret itself) stays the same.
+     *
+     * @param  Closure(): Result  $run
+     * @return Result
+     */
+    private function cached(string $key, string $fingerprint, Closure $run): array
+    {
+        $cached = $this->settings->state()['external'][$key] ?? null;
+        if ($cached !== null && $cached['fingerprint'] === $fingerprint && $cached['at'] !== ''
+            && CarbonImmutable::parse($cached['at'])->addMinutes(self::EXTERNAL_CACHE_MINUTES)->isFuture()) {
+            return $cached['ok'] ? self::ok() : self::problem($cached['severity'], $cached['message']);
+        }
+        $result = $run();
+        $external = $this->settings->state()['external'];
+        $external[$key] = [
+            'fingerprint' => $fingerprint, 'at' => CarbonImmutable::now()->toIso8601String(), 'ok' => $result['ok'],
+            'severity' => $result['severity'] ?? '', 'message' => MonitoringText::redact($result['message'] ?? '', 500),
+        ];
+        $this->settings->saveState(['external' => $external]);
+
+        return $result;
+    }
+
+    /** @return Result */
+    private static function ok(): array
+    {
+        return ['ok' => true];
+    }
+
+    /** @return Result */
+    private static function skip(): array
+    {
+        return ['ok' => true, 'skip' => true];
+    }
+
+    /** @return Result */
+    private static function problem(string $severity, string $message): array
+    {
+        return ['ok' => false, 'severity' => $severity, 'message' => $message];
+    }
+}

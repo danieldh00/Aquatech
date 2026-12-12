@@ -8,6 +8,7 @@ use App\Domains\Backups\DriveSettings;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Mail\LegacyMailImport;
 use App\Domains\Mail\MailLayout;
+use App\Domains\Monitoring\MonitoringSettings;
 use App\Domains\Orderpick\Dpd\DpdSettings;
 use App\Domains\Quotes\QuoteTemplates;
 use App\Domains\Settings\DocumentLayout;
@@ -416,6 +417,31 @@ final class ImportLegacySettingsTest extends TestCase
         $this->assertSame(['map-oud', 'kantoor@example.nl', true], [$state['folder_id'], $state['account'], $state['redirect_changed']]);
         $check = $drive->check();
         $this->assertSame([true, 3, '05:00', []], [$check['enabled'], $check['day'], $check['time'], $check['runs']]);
+    }
+
+    public function test_the_monitoring_and_the_retention_of_error_lines_come_along(): void
+    {
+        $this->old('logErrorRetentionDays', 60);
+        $this->old('monitoring', [
+            'enabled' => true, 'recipients' => ['beheer@example.nl', 'geen-adres'], 'notifyRecovery' => false, 'reminderHours' => 12,
+            'webhookUrl' => 'https://intern.example.nl/hook?token=abc', 'heartbeatUrl' => 'https://hc-ping.com/1234-abcd',
+            'muted' => ['mollie'], 'thresholds' => ['backupMaxHours' => 30, 'diskMinFreePct' => 15, 'dbSlowMs' => 1],
+        ]);
+        $this->import(['--auto' => true])->assertSuccessful();
+
+        $settings = new Settings;
+        $this->assertSame(60, $settings->int('logErrorRetentionDays'));
+        $config = (new MonitoringSettings($settings))->config();
+        $this->assertSame(['beheer@example.nl'], $config['recipients']);
+        $this->assertSame('', $config['webhook_url'], 'a host outside the way-out list stays empty');
+        $this->assertSame('https://hc-ping.com/1234-abcd', $config['heartbeat_url']);
+        $this->assertSame([false, 12, ['mollie']], [$config['notify_recovery'], $config['reminder_hours'], $config['muted']]);
+        $this->assertSame([30, 15, 50], [$config['thresholds']['backup_max_hours'], $config['thresholds']['disk_min_free_pct'], $config['thresholds']['db_slow_ms']]);
+
+        // A change here survives another run.
+        (new MonitoringSettings($settings))->save(['recipients' => ['nieuw@example.nl']]);
+        $this->import(['--auto' => true])->assertSuccessful();
+        $this->assertSame(['nieuw@example.nl'], (new MonitoringSettings(new Settings))->config()['recipients']);
     }
 
     private function oldDriveBackup(): void

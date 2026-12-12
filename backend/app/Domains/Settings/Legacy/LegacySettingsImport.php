@@ -9,6 +9,7 @@ use App\Domains\Backups\DriveSettings;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Mail\LegacyMailImport;
 use App\Domains\Mail\MailLayout;
+use App\Domains\Monitoring\MonitoringSettings;
 use App\Domains\Orderpick\Dpd\DpdSettings;
 use App\Domains\Quotes\QuoteTemplates;
 use App\Domains\Settings\DocumentLayout;
@@ -123,6 +124,9 @@ final class LegacySettingsImport
         $this->deliveryRules();
         $this->labelTemplates();
         $this->backups();
+        foreach ((new MonitoringSettings($this->settings))->takeOver($this->old, $this->dryRun) as $key => $outcome) {
+            $this->outcomes[$key] = $outcome;
+        }
 
         foreach (LegacySettingsMap::MAP as $key => $entry) {
             if (isset($this->outcomes[$key])) {

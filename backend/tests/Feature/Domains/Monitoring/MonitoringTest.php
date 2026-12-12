@@ -1,0 +1,304 @@
+<?php
+
+namespace Tests\Feature\Domains\Monitoring;
+
+use App\Domains\Monitoring\ErrorRetention;
+use App\Domains\Monitoring\Monitor;
+use App\Domains\Monitoring\MonitorIncident;
+use App\Domains\Monitoring\MonitoringMail;
+use App\Domains\Monitoring\MonitoringSettings;
+use App\Domains\Settings\Settings;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Tests\TestCase;
+
+/**
+ * Bewaking (ADR 0116) and the retention of error lines (ADR 0117): incidents (one open per check), notices on open,
+ * reminder, escalation and recovery, a failed notice in notify_error, the heartbeat, the start grace, the screen
+ * (right `beheer` only) and the daily clean-up. Outside services are faked; nothing leaves the test.
+ */
+final class MonitoringTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const string WEBHOOK = 'https://hooks.slack.com/services/T000/B000/geheim';
+
+    private const string HEARTBEAT = 'https://hc-ping.com/1234-abcd';
+
+    /** @var list<string> */
+    private array $calls = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        CarbonImmutable::setTestNow('2026-12-12 10:00:00');
+        config(['filesystems.server_backups' => null]);
+        Mail::fake();
+        Http::preventStrayRequests();
+        Http::fake(function (Request $request) {
+            $this->calls[] = $request->method().' '.$request->url();
+            if (str_contains($request->url(), 'login.microsoftonline.com')) {
+                return Http::response(['access_token' => 'token', 'expires_in' => 3600]);
+            }
+
+            return Http::response('OK');
+        });
+        $settings = new Settings;
+        $settings->set('mailGraphTenantId', 'aquatech.onmicrosoft.com');
+        $settings->set('mailGraphClientId', '11111111-2222-3333-4444-555555555555');
+        $settings->set('mailSender', 'info@aquatech.nl');
+        $settings->set('mailGraphSecret', 'graph-geheim-123');
+        $settings->set('appPublicUrl', 'https://hub.example.nl/app/');
+        (new MonitoringSettings($settings))->save(['recipients' => ['beheer@aquatech.nl'], 'webhook_url' => self::WEBHOOK, 'heartbeat_url' => self::HEARTBEAT]);
+    }
+
+    protected function tearDown(): void
+    {
+        CarbonImmutable::setTestNow();
+        parent::tearDown();
+    }
+
+    public function test_everything_needs_beheer(): void
+    {
+        $this->getJson('/api/admin/monitoring')->assertUnauthorized();
+        $this->postJson('/api/admin/monitoring/run')->assertUnauthorized();
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->getJson('/api/admin/monitoring')->assertForbidden();
+        $this->putJson('/api/admin/monitoring/config', [])->assertForbidden();
+        $this->postJson('/api/admin/monitoring/run')->assertForbidden();
+        $this->postJson('/api/admin/monitoring/test')->assertForbidden();
+        $this->getJson('/api/admin/monitoring/incidents')->assertForbidden();
+        $this->get('/api/admin/monitoring/incidents.xlsx')->assertForbidden();
+    }
+
+    public function test_a_failing_check_opens_one_incident_and_notifies_once(): void
+    {
+        $this->stuckJob();
+        $monitor = $this->monitor();
+        $monitor->runRound(force: true);
+
+        $incident = MonitorIncident::query()->where('check_key', 'wachtrij')->sole();
+        $this->assertSame(['open', 'fout', 1], [$incident->state, $incident->severity, $incident->occurrences]);
+        $this->assertNotNull($incident->notified_at);
+        $this->assertSame('', $incident->notify_error);
+        Mail::assertSent(MonitoringMail::class, fn (MonitoringMail $mail): bool => $mail->hasTo('beheer@aquatech.nl')
+            && str_contains($mail->mailSubject, 'Storing: Wachtrij')
+            && str_contains($mail->body, 'https://hub.example.nl/app/beheer/systeem/bewaking'));
+        $this->assertContains('POST '.self::WEBHOOK, $this->calls);
+        $this->assertContains('GET '.self::HEARTBEAT.'/fail', $this->calls, 'an open error makes the heartbeat report a failure');
+
+        CarbonImmutable::setTestNow('2026-12-12 10:05:00');
+        $monitor->runRound(force: true);
+        $this->assertSame(1, MonitorIncident::query()->count(), 'still one open incident');
+        $this->assertSame(2, MonitorIncident::query()->sole()->occurrences);
+        Mail::assertSentCount(1);
+
+        CarbonImmutable::setTestNow('2026-12-13 10:10:00');
+        $monitor->runRound(force: true);
+        Mail::assertSent(MonitoringMail::class, fn (MonitoringMail $mail): bool => str_contains($mail->mailSubject, 'Herinnering'));
+
+        DB::table('jobs')->delete();
+        $monitor->runRound(force: true);
+        $incident->refresh();
+        $this->assertSame('opgelost', $incident->state);
+        $this->assertNotNull($incident->resolved_notified_at);
+        Mail::assertSent(MonitoringMail::class, fn (MonitoringMail $mail): bool => str_contains($mail->mailSubject, 'Opgelost'));
+        $this->assertSame('GET '.self::HEARTBEAT, end($this->calls));
+    }
+
+    public function test_a_warning_that_becomes_an_error_is_notified_again(): void
+    {
+        $monitor = $this->monitor();
+        $monitor->report('eigen', false, 'Eigen controle', 'waarschuwing', 'Iets schuurt.');
+        $monitor->report('eigen', false, 'Eigen controle', 'waarschuwing', 'Iets schuurt.');
+        Mail::assertSentCount(1);
+        $monitor->report('eigen', false, 'Eigen controle', 'fout', 'Nu echt stuk.');
+        Mail::assertSentCount(2);
+        $this->assertSame('fout', MonitorIncident::query()->sole()->severity);
+    }
+
+    public function test_a_failed_notice_is_kept_on_the_incident_and_never_becomes_an_incident(): void
+    {
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+        Http::fake(['hooks.slack.com/*' => Http::response('nee', 500), '*' => Http::response('OK')]);
+        $incident = $this->monitor()->report('eigen', false, 'Eigen controle', 'fout', 'Stuk, token=supergeheim');
+
+        $this->assertNotNull($incident);
+        $this->assertSame('Webhook: Het adres gaf status 500.', $incident->notify_error);
+        $this->assertSame('Stuk, token=***', $incident->message, 'secrets never in the incident');
+        $this->assertSame(1, MonitorIncident::query()->count());
+    }
+
+    public function test_muted_or_switched_off_checks_keep_the_incident_but_stay_silent(): void
+    {
+        (new MonitoringSettings(new Settings))->save(['muted' => ['eigen']]);
+        $this->monitor()->report('eigen', false, 'Eigen controle', 'fout', 'Stuk.');
+        Mail::assertNothingSent();
+        $this->assertSame(1, MonitorIncident::query()->count());
+    }
+
+    public function test_the_first_two_minutes_only_the_heartbeat_goes_out(): void
+    {
+        $this->stuckJob();
+        $summary = $this->monitor()->withUptime(fn (): float => 30.0)->runRound();
+        $this->assertTrue($summary['grace'] ?? false);
+        $this->assertSame(0, MonitorIncident::query()->count());
+        $this->assertSame(['GET '.self::HEARTBEAT], $this->calls);
+
+        $this->monitor()->withUptime(fn (): float => 600.0)->runRound();
+        $this->assertSame(1, MonitorIncident::query()->where('check_key', 'wachtrij')->count());
+    }
+
+    public function test_a_round_only_runs_the_checks_that_are_due(): void
+    {
+        $monitor = $this->monitor()->withUptime(fn (): float => 600.0);
+        $first = $monitor->runRound();
+        CarbonImmutable::setTestNow('2026-12-12 10:05:00');
+        $second = $monitor->runRound();
+        $this->assertSame(11, $first['ran']);
+        $this->assertSame(3, $second['ran'], 'database, queue and failed jobs every 5 minutes');
+    }
+
+    public function test_the_screen_shows_checks_incidents_and_settings(): void
+    {
+        $this->stuckJob();
+        $this->monitor()->runRound(force: true);
+        $this->actingAs(User::factory()->admin()->create());
+
+        $this->getJson('/api/admin/monitoring')->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('config.webhook_url', self::WEBHOOK)
+            ->assertJsonPath('open.fout', 1)
+            ->assertJsonPath('round_stale', false)
+            ->assertJsonPath('mail_configured', true)
+            ->assertJsonPath('webhook_hosts', ['hooks.slack.com'])
+            ->assertJsonPath('open_incidents.0.key', 'wachtrij')
+            ->assertJsonPath('checks.0.key', 'database')
+            ->assertJsonPath('checks.0.status', 'ok')
+            ->assertJsonPath('checks.5.key', 'wachtrij')
+            ->assertJsonPath('checks.5.status', 'open')
+            ->assertJsonMissingPath('open_incidents.0.tenant_id');
+
+        $this->getJson('/api/admin/monitoring/incidents?state=open')->assertOk()->assertJsonCount(1, 'incidents')->assertJsonPath('next', null);
+        $this->getJson('/api/admin/monitoring/incidents?state=kapot')->assertUnprocessable();
+        $this->getJson('/api/admin/monitoring/incidents?limit=0')->assertUnprocessable();
+
+        $export = $this->get('/api/admin/monitoring/incidents.xlsx')->assertOk();
+        $this->assertSame('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', $export->headers->get('Content-Type'));
+        $this->assertStringStartsWith('PK', (string) $export->getContent());
+    }
+
+    public function test_settings_are_validated_and_audited_without_addresses(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+        $valid = [
+            'enabled' => true, 'recipients' => ['a@example.nl', 'b@example.nl'], 'webhook_url' => '', 'heartbeat_url' => self::HEARTBEAT,
+            'notify_recovery' => false, 'reminder_hours' => 0, 'muted' => ['mollie'],
+            'thresholds' => ['backup_max_hours' => 30, 'disk_min_free_pct' => 5, 'disk_min_free_mb' => 500, 'errors_per_hour' => 10, 'db_slow_ms' => 1000, 'queue_max_minutes' => 20],
+        ];
+
+        $this->putJson('/api/admin/monitoring/config', [...$valid, 'recipients' => ['geen-adres']])->assertUnprocessable()->assertJsonValidationErrors('recipients.0');
+        $this->putJson('/api/admin/monitoring/config', [...$valid, 'webhook_url' => 'https://evil.example.com/hook'])->assertUnprocessable()->assertJsonValidationErrors('webhook_url');
+        $this->putJson('/api/admin/monitoring/config', [...$valid, 'heartbeat_url' => 'http://hc-ping.com/1'])->assertUnprocessable()->assertJsonValidationErrors('heartbeat_url');
+        $this->putJson('/api/admin/monitoring/config', [...$valid, 'thresholds' => ['db_slow_ms' => 1]])->assertUnprocessable();
+        $this->putJson('/api/admin/monitoring/config', [...$valid, 'recipients' => array_fill(0, 6, 'a@example.nl')])->assertUnprocessable();
+
+        $this->putJson('/api/admin/monitoring/config', $valid)->assertOk()
+            ->assertJsonPath('config.recipients', ['a@example.nl', 'b@example.nl'])
+            ->assertJsonPath('config.webhook_url', '')
+            ->assertJsonPath('config.thresholds.queue_max_minutes', 20);
+        $context = DB::table('audit_log')->where('event', 'bewaking_instellingen')->value('context');
+        $this->assertIsString($context);
+        $this->assertStringNotContainsString('hc-ping.com', $context);
+        $this->assertStringContainsString('"heartbeat": true', $context);
+    }
+
+    public function test_run_now_and_the_test_notice(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/admin/monitoring/run')->assertOk()->assertJsonPath('ran', 11);
+
+        $this->postJson('/api/admin/monitoring/test')->assertOk()
+            ->assertJsonPath('mail.ok', true)
+            ->assertJsonPath('webhook.ok', true)
+            ->assertJsonPath('heartbeat.ok', true);
+        Mail::assertSent(MonitoringMail::class, fn (MonitoringMail $mail): bool => str_contains($mail->mailSubject, 'Testmelding'));
+        $this->assertSame(0, MonitorIncident::query()->count(), 'a test notice stores nothing');
+        $this->assertTrue(DB::table('audit_log')->where('event', 'bewaking_testmelding')->exists());
+    }
+
+    public function test_without_mail_the_check_warns_and_mail_is_skipped(): void
+    {
+        $settings = new Settings;
+        $settings->forget('mailGraphSecret');
+        config(['services.microsoft_graph.client_secret' => '']);
+        $this->monitor()->runRound(force: true);
+
+        $incident = MonitorIncident::query()->where('check_key', 'mail')->sole();
+        $this->assertSame('waarschuwing', $incident->severity);
+        $this->assertSame('', $incident->notify_error, 'no mail set up is not a failed notice');
+        Mail::assertNothingSent();
+    }
+
+    public function test_the_mollie_key_is_checked_at_most_once_an_hour(): void
+    {
+        $settings = new Settings;
+        $settings->set('mollieApiKey', 'test_abcdefghijklmnopqrstuvwxyz0123');
+        $settings->set('shopPublicUrl', 'https://shop.example.nl/');
+        $monitor = $this->monitor();
+        $monitor->runRound(force: true);
+        $monitor->runRound(force: true);
+        $mollie = array_filter($this->calls, fn (string $call): bool => str_contains($call, 'api.mollie.com'));
+        $this->assertCount(1, $mollie);
+
+        $settings->forget('shopPublicUrl');
+        $monitor->runRound(force: true);
+        $this->assertSame('fout', MonitorIncident::query()->where('check_key', 'mollie')->sole()->severity);
+    }
+
+    public function test_error_lines_are_removed_after_the_retention(): void
+    {
+        (new Settings)->set('logErrorRetentionDays', 10);
+        DB::table('failed_jobs')->insert([
+            ['uuid' => 'oud', 'connection' => 'database', 'queue' => 'default', 'payload' => '{}', 'exception' => 'x', 'failed_at' => CarbonImmutable::now()->subDays(11)],
+            ['uuid' => 'nieuw', 'connection' => 'database', 'queue' => 'default', 'payload' => '{}', 'exception' => 'x', 'failed_at' => CarbonImmutable::now()->subDays(9)],
+        ]);
+        $base = ['severity' => 'fout', 'title' => 'T', 'first_at' => CarbonImmutable::now()->subDays(20), 'last_at' => CarbonImmutable::now()->subDays(20)];
+        MonitorIncident::query()->create([...$base, 'check_key' => 'oud', 'state' => 'opgelost', 'resolved_at' => CarbonImmutable::now()->subDays(11)]);
+        MonitorIncident::query()->create([...$base, 'check_key' => 'recent', 'state' => 'opgelost', 'resolved_at' => CarbonImmutable::now()->subDays(2)]);
+        MonitorIncident::query()->create([...$base, 'check_key' => 'open', 'state' => 'open']);
+
+        $this->assertSame(['failed_jobs' => 1, 'incidents' => 1], app(ErrorRetention::class)->prune());
+        $this->assertSame(['nieuw'], DB::table('failed_jobs')->pluck('uuid')->all());
+        $this->assertEqualsCanonicalizing(['recent', 'open'], MonitorIncident::query()->pluck('check_key')->all());
+    }
+
+    public function test_the_database_allows_only_one_open_incident_per_check(): void
+    {
+        $base = ['severity' => 'fout', 'title' => 'T', 'state' => 'open', 'first_at' => CarbonImmutable::now(), 'last_at' => CarbonImmutable::now()];
+        MonitorIncident::query()->create([...$base, 'check_key' => 'dubbel']);
+        $this->expectException(UniqueConstraintViolationException::class);
+        MonitorIncident::query()->create([...$base, 'check_key' => 'dubbel']);
+    }
+
+    private function monitor(): Monitor
+    {
+        return app(Monitor::class)->withUptime(fn (): ?float => null);
+    }
+
+    /** A job that has waited 30 minutes: the queue worker is not running. */
+    private function stuckJob(): void
+    {
+        $at = CarbonImmutable::now()->subMinutes(30)->getTimestamp();
+        DB::table('jobs')->insert(['queue' => 'default', 'payload' => '{}', 'attempts' => 0, 'reserved_at' => null, 'available_at' => $at, 'created_at' => $at]);
+    }
+}

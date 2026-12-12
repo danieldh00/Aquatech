@@ -34,6 +34,7 @@ function makeRouter() {
       { path: '/beheer/etiketten', name: 'label-templates', component: { template: '<div />' } },
       { path: '/beheer/koppelingen/google-drive', name: 'google-drive', component: { template: '<div />' } },
       { path: '/beheer/systeem/back-ups', name: 'backups', component: { template: '<div />' } },
+      { path: '/beheer/systeem/bewaking', name: 'monitoring', component: { template: '<div />' } },
       { path: '/beheer/systeem/overname', name: 'takeover', component: { template: '<div />' } },
       { path: '/werkorders', name: 'workorders', component: { template: '<div />' } },
       { path: '/planning', name: 'planning', component: { template: '<div />' } },

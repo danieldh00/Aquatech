@@ -75,6 +75,11 @@ Productie is nog niet in gebruik. Na een korte test op de proefomgeving gaat pro
 - De Drive-koppeling komt met de instellingen mee (refresh token inbegrepen). Zet in de Google Cloud Console bij de Google-app het nieuwe terugkeeradres (`<webadres>/app/beheer/koppelingen/google-drive/terug`, het scherm toont het), test de verbinding in Beheer > Koppelingen > Google Drive en zet daarna de Drive-kopie in de oude app uit. Verbreken in één van beide apps trekt de toestemming voor allebei in.
 - `uitgang` laat `accounts.google.com`, `oauth2.googleapis.com` en `www.googleapis.com` door (komt met servertaak 0002 mee).
 
+## Bewaking (ADR 0116, 0117)
+- De instelling `monitoring` komt mee (ontvangers, drempels, gedempte controles). Een webhook- of heartbeat-adres mag alleen naar `hooks.slack.com` of `hc-ping.com` (uitgang-lijst); een ander oud adres blijft leeg: stel het opnieuw in bij Beheer > Systeem > Bewaking en verstuur een testmelding.
+- Na de overstap de heartbeat in de oude app uitzetten (anders pingen beide apps hetzelfde adres). De controles draaien vanzelf zodra `scheduler` loopt (geen servertaak).
+- `logErrorRetentionDays` komt mee en ruimt hier mislukte achtergrondtaken en opgeloste incidenten op (dagelijks 03:55).
+
 ## Webshopbestellingen (ADR 0049)
 Stap van de automatische eerste-start-keten, na inkoop en vóór facturen (mail, klanten, artikelen, voorraad, inkoop, webshop, facturen, …; `php artisan webshop:import-oud --auto` in de entrypoint van de migrate-container). De uitslag staat in Beheer > Systeem > Overname oude app.
 1. De stap wacht zelf tot er klanten en artikelen zijn en draait één keer; de aantallen staan in de instelling `webshopImport`.

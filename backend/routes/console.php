@@ -3,6 +3,8 @@
 use App\Domains\Invoices\Reminders\PaymentReminders;
 use App\Domains\Backups\DriveBackup;
 use App\Domains\Backups\DriveCheck;
+use App\Domains\Monitoring\ErrorRetention;
+use App\Domains\Monitoring\Monitor;
 use App\Domains\Orderpick\ShippingLabels;
 use App\Domains\Planner\Drawing\DrawingSubmissions;
 use App\Domains\ServiceRequests\Season\SeasonReminders;
@@ -63,3 +65,12 @@ Schedule::call(fn () => app(DriveBackup::class)->sync())
 
 Schedule::call(fn () => app(DriveCheck::class)->tick())
     ->everyFifteenMinutes()->name('backups-drive-controle')->withoutOverlapping(60);
+
+// Bewaking (ADR 0116): every 5 minutes the checks that are due, then the heartbeat. The first two minutes after the
+// start of the scheduler container only the heartbeat goes out.
+Schedule::call(fn () => app(Monitor::class)->runRound())
+    ->everyFiveMinutes()->name('bewaking')->withoutOverlapping(10);
+
+// Retention of error lines (ADR 0117): failed background jobs and resolved incidents after logErrorRetentionDays.
+Schedule::call(fn () => app(ErrorRetention::class)->prune())
+    ->dailyAt('03:55')->timezone('Europe/Amsterdam')->name('foutregels-opruimen')->withoutOverlapping(30);
