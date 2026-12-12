@@ -70,6 +70,8 @@ export const screens = {
   'purchase-orders': { load: () => import('../views/inkoop/InkoopordersView.vue') },
   'purchase-order': { load: () => import('../views/inkoop/InkooporderView.vue') },
   'purchase-proposal': { load: () => import('../views/inkoop/BestelvoorstelView.vue') },
+  plans: { load: () => import('../views/planner/PlannenView.vue'), data: ['/api/plans?all=1'], warm: () => void import('@/api/plans').then((plans) => { plans.plansPreload.warm() }) },
+  sprinklers: { load: () => import('../views/planner/SproeiersView.vue') },
 } satisfies Record<string, Screen>
 
 export type ScreenName = keyof typeof screens

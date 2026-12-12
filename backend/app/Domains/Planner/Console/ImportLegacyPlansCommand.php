@@ -7,6 +7,7 @@ use App\Domains\Settings\Settings;
 use App\Domains\Status\Takeover;
 use App\Support\Legacy\LegacySchema;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 /**
@@ -31,6 +32,14 @@ final class ImportLegacyPlansCommand extends Command
             return self::SUCCESS;
         }
 
+        // Two starts at the same moment (two containers, or by hand during a start) must not take a plan over twice.
+        $lock = Cache::lock('planner:import-oud', 1800);
+        if (! $lock->get()) {
+            $this->warn('Plannen worden al overgenomen door een andere opdracht: deze slaat over.');
+
+            return self::SUCCESS;
+        }
+
         try {
             $legacy = LegacySchema::fromConfig();
             if (! $legacy->has('plans')) {
@@ -45,6 +54,8 @@ final class ImportLegacyPlansCommand extends Command
             $this->warn('Plannen overnemen uit de oude app mislukt: '.Takeover::failed('planner', $exception, $auto));
 
             return $auto ? self::SUCCESS : self::FAILURE;
+        } finally {
+            $lock->release();
         }
 
         $this->table(['Onderdeel', 'Aantal'], array_map(static fn (string $key, int $count): array => [$key, $count], array_keys($counts), $counts));

@@ -41,6 +41,17 @@ final class PlanKernel
     }
 
     /**
+     * Checks an uploaded sprinkler library with the rules of the planner core and keeps only what differs from the
+     * standard. `['problems' => [...]]` when the core could not run.
+     *
+     * @return array<string, mixed>
+     */
+    public function sanitizeLibrary(mixed $raw): array
+    {
+        return $this->run('sanitizeLibrary', [$raw]);
+    }
+
+    /**
      * @param  list<mixed>  $args
      * @return array<string, mixed>
      */
