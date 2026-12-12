@@ -36,8 +36,8 @@ final class UpdateArticleController
             $ids = [$article->id];
             if ($article->is_group) {
                 $ids = [];
-                foreach (Article::query()->where('group_id', $article->id)->pluck('id') as $id) {
-                    $ids[] = (string) $id;
+                foreach (Article::query()->where('group_id', $article->id)->get(['id']) as $subItem) {
+                    $ids[] = $subItem->id;
                 }
             }
             $prices->reprice($actor->id, 'artikel', $ids);
