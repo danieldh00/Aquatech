@@ -432,3 +432,26 @@ export const cataloguePreload = preloaded(() => fetchCatalogue())
 
 /** First data of the Prijsfactor screen: the settings and the catalogue (names of categories and suppliers). */
 export const priceSettingsPreload = preloaded(() => Promise.all([fetchPriceSettings(), fetchCatalogue()]))
+
+export const BULK_ARTICLE_ACTIONS = ['archive', 'restore', 'set'] as const
+export type BulkArticleAction = (typeof BULK_ARTICLE_ACTIONS)[number]
+
+const bulkArticlesResultSchema = z.object({
+  action: z.enum(BULK_ARTICLE_ACTIONS),
+  done: z.int().check(z.nonnegative()),
+  /** Articles that were left alone, with the reason. */
+  blocked: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), reason: z.string() })),
+})
+export type BulkArticlesResult = z.infer<typeof bulkArticlesResultSchema>
+
+/** What a bulk `set` changes: a field that is absent stays as it is; an empty category clears it. */
+export interface BulkArticleChanges {
+  category_id?: string | null
+  unit?: string
+  stock_managed?: boolean
+}
+
+/** Archives, restores or changes up to 500 articles at once; the server says which ones it left alone. */
+export function bulkArticles(action: BulkArticleAction, ids: readonly string[], changes: BulkArticleChanges = {}, client: ApiClient = api): Promise<BulkArticlesResult> {
+  return client.request('/api/articles/bulk', { method: 'POST', body: { action, ids, ...changes }, schema: bulkArticlesResultSchema })
+}

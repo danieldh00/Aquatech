@@ -102,9 +102,22 @@ describe('ArtikelenView', () => {
     const { wrapper } = await mountWith()
     const texts = wrapper.findAll('button').map((candidate) => candidate.text().toLowerCase())
     expect(texts.some((text) => text.includes('import') || text.includes('export'))).toBe(false)
-    expect(wrapper.findAll('.ui-card input[type="checkbox"]')).toHaveLength(0)
+    // Only the selection checkboxes (one per row and "alles kiezen"), no filter checkboxes.
+    expect(wrapper.findAll('.ui-card input[type="checkbox"]')).toHaveLength(3)
     const show = wrapper.findAll('select')[2]
     expect(show?.findAll('option').map((option) => option.text())).toEqual(['Alle actieve', 'Zonder categorie', 'Met voorraad', 'Onder minimum', 'Inclusief gearchiveerd', 'Alleen gearchiveerd'])
+  })
+
+  it('counts a group apart in the bulk bar and posts the action with the chosen ids', async () => {
+    const { wrapper, calls } = await mountWith({ 'POST /api/articles/bulk': [200, { action: 'archive', done: 1, blocked: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000000a2', code: 'UD.KBI', name: 'Koppeling', reason: 'Deze artikelgroep heeft nog actieve subartikelen.' }] }] })
+    for (const box of wrapper.findAll('tbody input[type="checkbox"]')) await box.setValue(true)
+    await flushPromises()
+    expect(wrapper.text()).toContain('1 artikel gekozen (+ 1 artikelgroep)')
+    await button(wrapper, 'Archiveren').trigger('click')
+    await flushPromises()
+    expect(calls).toContain('POST /api/articles/bulk')
+    expect(wrapper.text()).toContain('1 artikel aangepast.')
+    expect(wrapper.text()).toContain('nog actieve subartikelen')
   })
 
   it('asks the server for archived articles too with "Inclusief gearchiveerd"', async () => {

@@ -18,6 +18,7 @@ import {
 import { ApiError } from '@/api/errors'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import ArticleBulkBar from '@/components/articles/ArticleBulkBar.vue'
 import CategoryQuickAdd from '@/components/articles/CategoryQuickAdd.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
@@ -56,6 +57,7 @@ const page = ref(1)
 const pageSize = ref(ARTICLES_PER_PAGE)
 
 const columns = [
+  { key: 'select', label: 'Kies', width: 'small' as const },
   { key: 'code', label: 'Code' },
   { key: 'name', label: 'Naam' },
   { key: 'category', label: 'Categorie' },
@@ -64,6 +66,25 @@ const columns = [
   { key: 'sale', label: 'Verkoopprijs', align: 'right' as const },
   { key: 'status', label: 'Status' },
 ]
+
+// Ticked rows of the current page, for the bulk bar.
+const selectedIds = ref<string[]>([])
+const selectedRows = computed(() => articles.value.filter((row) => selectedIds.value.includes(row.id)))
+const allSelected = computed(() => articles.value.length > 0 && selectedIds.value.length === articles.value.length)
+
+function toggleRow(id: string, on: boolean): void {
+  selectedIds.value = on ? [...selectedIds.value, id] : selectedIds.value.filter((other) => other !== id)
+}
+
+function toggleAll(on: boolean): void {
+  selectedIds.value = on ? articles.value.map((row) => row.id) : []
+}
+
+/** After a bulk action: clear the selection and show the list again. */
+async function onBulkDone(): Promise<void> {
+  selectedIds.value = []
+  await load()
+}
 
 const labels = computed(() => categoryLabels(catalogue.value?.categories ?? []))
 const categoryOptions = computed(() => [
@@ -109,6 +130,7 @@ async function load(): Promise<void> {
     if (current !== requestNumber) return
     articles.value = result.data
     total.value = result.total
+    selectedIds.value = []
     loadError.value = null
   } catch (error) {
     if (current !== requestNumber) return
@@ -351,6 +373,17 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
         class="list"
         :aria-busy="loading ? 'true' : 'false'"
       >
+        <label
+          v-if="articles.length > 0"
+          class="check"
+        >
+          <input
+            type="checkbox"
+            :checked="allSelected"
+            @change="toggleAll(($event.target as HTMLInputElement).checked)"
+          >
+          Alles op deze pagina kiezen
+        </label>
         <UiTable
           :columns="columns"
           :rows="articles"
@@ -358,6 +391,14 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
           caption="Artikelen"
           :empty="loading ? 'Artikelen laden…' : 'Geen artikelen gevonden.'"
         >
+          <template #cell-select="{ row }">
+            <input
+              type="checkbox"
+              :aria-label="`${row.code} kiezen`"
+              :checked="selectedIds.includes(row.id)"
+              @change="toggleRow(row.id, ($event.target as HTMLInputElement).checked)"
+            >
+          </template>
           <template #cell-code="{ row }">
             <RouterLink :to="{ name: 'article', params: { id: row.id } }">
               {{ row.code }}
@@ -406,6 +447,11 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
             </UiPill>
           </template>
         </UiTable>
+        <ArticleBulkBar
+          :selected="selectedRows"
+          :catalogue="catalogue"
+          @done="onBulkDone"
+        />
         <UiPager
           v-model:page="page"
           v-model:page-size="pageSize"
@@ -629,6 +675,13 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
 .kpi__label,
 .muted {
   color: var(--color-text-muted);
+}
+
+.list input[type='checkbox'] {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--color-accent);
 }
 
 .check {

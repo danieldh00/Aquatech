@@ -1,0 +1,98 @@
+<?php
+
+namespace App\Domains\Articles\Http;
+
+use App\Domains\Articles\Article;
+use App\Domains\Articles\ArticleText;
+use App\Domains\Audit\AuditLog;
+use App\Models\User;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Archives, restores or changes a selection of articles in one go. Every article is judged on its own: one that cannot
+ * be done stays as it is and comes back in `blocked` with the reason. An article group counts as one selected row but
+ * is archived only when none of its sub-articles stays active, so the group is never archived with active sub-articles
+ * (TAK-0009). A sub-article follows its group for category and unit, so those are set on the group.
+ */
+final class BulkArticlesController
+{
+    /** Columns a sub-article takes over from its group (UpdateArticleController). */
+    private const array FOLLOWS_GROUP = ['category_id', 'unit'];
+
+    public function __invoke(BulkArticlesRequest $request, AuditLog $audit): JsonResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $action = $request->action();
+        $ids = $request->ids();
+
+        $found = [];
+        foreach (Article::query()->select(['id', 'code', 'name', 'is_group', 'group_id', 'archived_at'])->whereIn('id', $ids)->get() as $article) {
+            $found[$article->id] = $article;
+        }
+        $selected = array_flip($ids);
+
+        /** @var array<string, int> $activeSubs Active sub-articles per selected group, not in the selection. */
+        $activeSubs = [];
+        $groupIds = array_keys(array_filter($found, static fn (Article $article): bool => $article->is_group));
+        if ($groupIds !== []) {
+            foreach (Article::query()->select(['id', 'group_id'])->whereIn('group_id', $groupIds)->whereNull('archived_at')->get() as $sub) {
+                if (! isset($selected[$sub->id])) {
+                    $activeSubs[(string) $sub->group_id] = ($activeSubs[(string) $sub->group_id] ?? 0) + 1;
+                }
+            }
+        }
+
+        $blocked = [];
+        $change = [];
+        $changes = $request->changes();
+        foreach ($ids as $id) {
+            $article = $found[$id] ?? null;
+            $reason = match (true) {
+                $article === null => ArticleText::get('bulk_not_found'),
+                $action === BulkArticlesRequest::ARCHIVE && $article->is_group && ($activeSubs[$article->id] ?? 0) > 0 => ArticleText::get('bulk_group_has_active_subs'),
+                $action === BulkArticlesRequest::SET && $article->group_id !== null && array_intersect(array_keys($changes), self::FOLLOWS_GROUP) !== [] => ArticleText::get('bulk_follows_group'),
+                $action === BulkArticlesRequest::SET && $article->is_group && array_key_exists('stock_managed', $changes) => ArticleText::get('bulk_group_no_stock'),
+                default => null,
+            };
+            if ($reason !== null) {
+                $blocked[] = ['id' => $id, 'code' => $article->code ?? '', 'name' => $article->name ?? '', 'reason' => $reason];
+            } elseif ($action !== BulkArticlesRequest::RESTORE || $article->archived_at !== null) {
+                $change[] = $id;
+            }
+        }
+
+        DB::transaction(function () use ($action, $change, $changes, $found): void {
+            if ($change === []) {
+                return;
+            }
+            if ($action === BulkArticlesRequest::SET) {
+                Article::query()->whereIn('id', $change)->update($changes);
+                $inherited = array_intersect_key($changes, array_flip(self::FOLLOWS_GROUP));
+                $groups = array_values(array_filter($change, static fn (string $id): bool => $found[$id]->is_group));
+                if ($inherited !== [] && $groups !== []) {
+                    Article::query()->whereIn('group_id', $groups)->update($inherited);
+                }
+
+                return;
+            }
+            $archive = $action === BulkArticlesRequest::ARCHIVE;
+            $now = now();
+            Article::query()->whereIn('id', $change)->update(['archived_at' => $archive ? $now : null]);
+            $groups = array_values(array_filter($change, static fn (string $id): bool => $found[$id]->is_group));
+            if ($groups !== [] && ! $archive) {
+                // Sub-articles that were archived together with their group come back with it.
+                foreach ($groups as $groupId) {
+                    $archivedAt = $found[$groupId]->archived_at;
+                    if ($archivedAt !== null) {
+                        Article::query()->where('group_id', $groupId)->where('archived_at', $archivedAt)->update(['archived_at' => null]);
+                    }
+                }
+            }
+        });
+        $audit->record('articles.bulk', $actor->id, ['action' => $action, 'done' => count($change), 'blocked' => count($blocked)]);
+
+        return new JsonResponse(['action' => $action, 'done' => count($change), 'blocked' => $blocked]);
+    }
+}
