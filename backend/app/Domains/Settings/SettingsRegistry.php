@@ -64,6 +64,10 @@ final class SettingsRegistry
             'stockImport' => SettingDefinition::internal(),
             'customersImport' => SettingDefinition::internal(),
             'articlesImport' => SettingDefinition::internal(),
+            // Outcome of taking over the old price factors (part of `artikelen:import-oud --auto`, ADR 0110).
+            'priceFactorsImport' => SettingDefinition::internal(),
+            // Label templates for article labels (Beheer > Etiketten, ADR 0111).
+            'labelTemplates' => SettingDefinition::internal(),
             'purchasingImport' => SettingDefinition::internal(),
             'invoicesImport' => SettingDefinition::internal(),
             'vismaImport' => SettingDefinition::internal(),

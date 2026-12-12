@@ -4,6 +4,7 @@ namespace App\Domains\Settings\Legacy;
 
 use App\Domains\Articles\Category;
 use App\Domains\Articles\DeliveryRules;
+use App\Domains\Articles\Labels\LabelTemplates;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Mail\LegacyMailImport;
 use App\Domains\Orderpick\Dpd\DpdSettings;
@@ -115,6 +116,7 @@ final class LegacySettingsImport
         $this->theme();
         $this->dpd();
         $this->deliveryRules();
+        $this->labelTemplates();
 
         foreach (LegacySettingsMap::MAP as $key => $entry) {
             if (isset($this->outcomes[$key])) {
@@ -317,6 +319,24 @@ final class LegacySettingsImport
             (new Theme($this->settings))->save($colors);
         }
         $this->outcomes['theme'] = $rejected ? self::TAKEN.' (kleur met te weinig contrast blijft standaard)' : self::TAKEN;
+    }
+
+    /** Beheer > Etiketten: the old templates (camelCase fields), cleaned by the rules of this app (ADR 0111). */
+    private function labelTemplates(): void
+    {
+        $old = $this->old['labelTemplates'] ?? null;
+        if (! is_array($old)) {
+            return;
+        }
+        if ($this->settings->isStored(LabelTemplates::KEY)) {
+            $this->outcomes['labelTemplates'] = self::ALREADY_SET;
+
+            return;
+        }
+        if (! $this->dryRun) {
+            $this->settings->set(LabelTemplates::KEY, LabelTemplates::clean($old));
+        }
+        $this->outcomes['labelTemplates'] = self::TAKEN;
     }
 
     /** Beheer > Koppelingen > DPD verzendlabels: the old field names, the password from the old secret. */

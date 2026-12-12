@@ -3,6 +3,8 @@
 namespace App\Domains\Articles\Console;
 
 use App\Domains\Articles\LegacyArticleImporter;
+use App\Domains\Articles\LegacyPriceFactorImport;
+use App\Domains\Settings\Legacy\ParkedSettings;
 use App\Domains\Settings\Settings;
 use App\Domains\Status\Takeover;
 use App\Support\Legacy\LegacySchema;
@@ -26,10 +28,10 @@ final class ImportLegacyArticlesCommand extends Command
 
     protected $description = 'Neem leveranciers, indeling en artikelen over uit de oude database (veilig opnieuw te draaien)';
 
-    public function handle(LegacyArticleImporter $importer, ConnectionResolverInterface $connections): int
+    public function handle(LegacyArticleImporter $importer, ConnectionResolverInterface $connections, LegacyPriceFactorImport $priceFactors): int
     {
         if ((bool) $this->option('auto')) {
-            return $this->takeOver($importer);
+            return $this->takeOver($importer, $priceFactors);
         }
         $url = $this->option('url');
         $name = 'legacy';
@@ -70,10 +72,12 @@ final class ImportLegacyArticlesCommand extends Command
      * start. The outcome is remembered in the internal setting `articlesImport` (also when nothing was there to take over);
      * a failed run is not remembered, so the next start tries again (the import is safe to repeat).
      */
-    private function takeOver(LegacyArticleImporter $importer): int
+    private function takeOver(LegacyArticleImporter $importer, LegacyPriceFactorImport $priceFactors): int
     {
         $settings = new Settings;
         if ($settings->isStored('articlesImport')) {
+            $this->takeOverPriceFactors($priceFactors, $settings);
+
             return self::SUCCESS;
         }
         try {
@@ -92,7 +96,65 @@ final class ImportLegacyArticlesCommand extends Command
         Takeover::succeeded('artikelen');
         $settings->set('articlesImport', ['at' => now()->toIso8601String(), ...$counts]);
         $this->table(['Onderdeel', 'Aantal'], array_map(static fn (string $key, int $count): array => [$key, $count], array_keys($counts), $counts));
+        $this->takeOverPriceFactors($priceFactors, $settings);
 
         return self::SUCCESS;
+    }
+
+    /**
+     * The old price factors (setting `priceFactors`, from the archive of `instellingen:import-oud`) go into the price
+     * settings once, after the suppliers and categories are here. Without the archive (that step has not run yet) it
+     * waits for the next start; a failure never stops the start. The outcome is kept in `priceFactorsImport`.
+     */
+    private function takeOverPriceFactors(LegacyPriceFactorImport $priceFactors, Settings $settings): void
+    {
+        if ($settings->isStored('priceFactorsImport') || ! $settings->isStored(ParkedSettings::KEY)) {
+            return;
+        }
+        try {
+            $parked = new ParkedSettings($settings);
+            $counts = $parked->has('priceFactors') ? $priceFactors->run($parked->value('priceFactors'), $this->menuSlugNames()) : [];
+        } catch (Throwable $exception) {
+            $this->warn('Prijsfactoren overnemen uit de oude app mislukt: '.Takeover::failed('artikelen', $exception));
+
+            return;
+        }
+        $settings->set('priceFactorsImport', ['at' => now()->toIso8601String(), ...$counts]);
+        if (($counts['categories_skipped'] ?? 0) > 0) {
+            // Not retried automatically: without a published old menu the default tree applied, so a retry gives the same.
+            $this->warn('Prijsfactoren: '.$counts['categories_skipped'].' categorie(ën) niet gevonden; zet ze met het prijsfactorscherm.');
+        }
+        $this->info('Prijsfactoren overgenomen: '.json_encode($counts));
+    }
+
+    /**
+     * Slug => name of the nodes of the old webshop menu (published, else draft), to find the article category that an
+     * old price factor per category belongs to. Empty without the old menu.
+     *
+     * @return array<string, string>
+     */
+    private function menuSlugNames(): array
+    {
+        $legacy = LegacySchema::fromConfig();
+        if (! $legacy->has('shop_content')) {
+            return [];
+        }
+        $row = $legacy->table('shop_content')->where('tenant_id', $legacy->mainTenantId())->where('key', 'menu')->first(['draft', 'published']);
+        $tree = json_decode(is_string($row?->published) ? $row->published : (is_string($row?->draft) ? $row->draft : '[]'), true);
+        $names = [];
+        $walk = static function (mixed $nodes) use (&$walk, &$names): void {
+            foreach (is_array($nodes) ? $nodes : [] as $node) {
+                if (! is_array($node)) {
+                    continue;
+                }
+                if (is_string($node['slug'] ?? null) && is_string($node['name'] ?? null)) {
+                    $names[$node['slug']] = $node['name'];
+                }
+                $walk($node['children'] ?? null);
+            }
+        };
+        $walk($tree);
+
+        return $names;
     }
 }

@@ -221,15 +221,16 @@ export function createApiClient(deps: ApiClientDeps = {}) {
 
   /**
    * A file from the API (an Excel download, a PDF): the content and the name the server gave it. `POST` is for a file
-   * the server makes on request (a shipping label); it carries the CSRF header like any other write.
+   * the server makes on request (a shipping label); it carries the CSRF header like any other write, and may carry a
+   * JSON `body` (the labels to print).
    */
-  async function download(path: string, signal?: AbortSignal, method: 'GET' | 'POST' = 'GET', headers?: Record<string, string>): Promise<{ blob: Blob; filename: string }> {
+  async function download(path: string, signal?: AbortSignal, method: 'GET' | 'POST' = 'GET', headers?: Record<string, string>, body?: unknown): Promise<{ blob: Blob; filename: string }> {
     if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) {
       throw new Error(`API path must be a same-origin absolute path, got "${path}"`)
     }
-    let response = await send(path, method, undefined, signal, false, headers)
+    let response = await send(path, method, body, signal, false, headers)
     if (response.status === 419 && method !== 'GET') {
-      response = await send(path, method, undefined, signal, true, headers)
+      response = await send(path, method, body, signal, true, headers)
     }
     if (!response.ok) {
       const payload: unknown = await response.json().catch(() => undefined)
