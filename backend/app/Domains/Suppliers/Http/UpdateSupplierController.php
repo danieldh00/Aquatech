@@ -19,7 +19,12 @@ final class UpdateSupplierController
         $actor = $request->user();
 
         DB::transaction(function () use ($request, $supplier): void {
-            $supplier->fill($request->values())->save();
+            $supplier->fill($request->values());
+            // A changed VAT number was not checked yet: the earlier VIES result no longer applies.
+            if ($supplier->isDirty('vat_no')) {
+                $supplier->forceFill(['vat_status' => null, 'vat_checked_at' => null, 'vat_name' => null]);
+            }
+            $supplier->save();
             $supplier->contacts()->delete();
             $supplier->contacts()->createMany($request->contacts());
         });

@@ -50,6 +50,7 @@ final class SuppliersTest extends TestCase
         $this->postJson('/api/suppliers', self::SUPPLIER)->assertForbidden();
         $this->getJson("/api/suppliers/{$id}")->assertForbidden();
         $this->postJson("/api/suppliers/{$id}/archive")->assertForbidden();
+        $this->postJson("/api/suppliers/{$id}/vat-check")->assertForbidden();
         $this->deleteJson("/api/suppliers/{$id}")->assertForbidden();
     }
 
@@ -155,6 +156,14 @@ final class SuppliersTest extends TestCase
             ->assertJsonPath('vat_status', 'geldig')
             ->assertJsonPath('vat_name', 'BOSTA BV');
         $this->getJson("/api/suppliers/{$with}")->assertJsonPath('vat_status', 'geldig')->assertJsonPath('vat_checked_at', fn ($value) => is_string($value));
+
+        // A changed number was not checked yet: the old result goes.
+        $this->putJson("/api/suppliers/{$with}", ['name' => 'Met btw', 'vat_no' => 'BE0987654321'])->assertOk()
+            ->assertJsonPath('vat_status', null)->assertJsonPath('vat_name', null);
+
+        // VIES down is a result, not an error.
+        Http::fake(['ec.europa.eu/*' => Http::response('storing', 503)]);
+        $this->postJson("/api/suppliers/{$with}/vat-check")->assertOk()->assertJsonPath('vat_status', 'onbereikbaar');
     }
 
     /**
