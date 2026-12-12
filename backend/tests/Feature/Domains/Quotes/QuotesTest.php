@@ -1,0 +1,299 @@
+<?php
+
+namespace Tests\Feature\Domains\Quotes;
+
+use App\Domains\Invoices\Invoice;
+use App\Domains\Invoices\InvoiceMail;
+use App\Domains\Klanten\Customer;
+use App\Domains\Quotes\Quote;
+use App\Domains\Quotes\QuoteAccepted;
+use App\Domains\Quotes\QuoteMail;
+use App\Domains\Settings\Settings;
+use App\Domains\Team\Role;
+use App\Models\User;
+use App\Support\Tenancy\Tenant;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\TestCase;
+
+/**
+ * The quotes API (ADR 0070): numbering, totals, own quotes only, lock after acceptance, link and the answer of the
+ * customer, PDF, mail, invoice and deposit invoice.
+ */
+final class QuotesTest extends TestCase
+{
+    use RefreshDatabase;
+    use StockTestHelpers;
+
+    public function test_routes_need_sign_in_and_the_right_offertes(): void
+    {
+        $this->getJson('/api/quotes')->assertUnauthorized();
+        $this->postJson('/api/quotes', $this->draft())->assertUnauthorized();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->getJson('/api/quotes')->assertForbidden();
+        $this->getJson('/api/quotes/'.$id)->assertForbidden();
+        $this->getJson('/api/quotes/'.$id.'/pdf')->assertForbidden();
+        $this->postJson('/api/quotes/'.$id.'/send', ['to' => 'a@example.com'])->assertForbidden();
+
+        // An installateur has offertes but not beheer: settings can be read, not saved; no invoice without facturen.
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $settings = $this->getJson('/api/quotes/settings')->assertOk()->json();
+        $this->assertIsArray($settings);
+        $this->putJson('/api/quotes/settings', $settings)->assertForbidden();
+        $this->postJson('/api/quotes/'.$id.'/invoice')->assertForbidden();
+    }
+
+    public function test_without_offertes_alle_only_own_quotes(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $other = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+
+        $role = new Role;
+        $role->forceFill(['key' => 'verkoper', 'name' => 'Verkoper', 'kind' => 'medewerker', 'rights' => ['offertes'], 'locked' => false, 'is_default' => false])->save();
+        $this->actingAs(User::factory()->withRole('verkoper')->create());
+        $own = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+
+        $this->getJson('/api/quotes')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $own);
+        $this->getJson('/api/quotes/'.$other)->assertNotFound();
+        $this->putJson('/api/quotes/'.$other, $this->draft())->assertNotFound();
+        $this->getJson('/api/quotes/'.$own)->assertOk();
+    }
+
+    public function test_unknown_or_foreign_quote_gives_404(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $foreign = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+        DB::table('quotes')->where('id', $foreign)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
+
+        foreach ([(string) Str::uuid(), $foreign] as $id) {
+            $this->getJson('/api/quotes/'.$id)->assertNotFound();
+            $this->putJson('/api/quotes/'.$id, $this->draft())->assertNotFound();
+            $this->deleteJson('/api/quotes/'.$id)->assertNotFound();
+            $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertNotFound();
+            $this->postJson('/api/quotes/'.$id.'/copy')->assertNotFound();
+            $this->postJson('/api/quotes/'.$id.'/share')->assertNotFound();
+            $this->getJson('/api/quotes/'.$id.'/pdf')->assertNotFound();
+            $this->getJson('/api/quotes/'.$id.'/mail')->assertNotFound();
+            $this->postJson('/api/quotes/'.$id.'/send', ['to' => 'a@example.com'])->assertNotFound();
+            $this->postJson('/api/quotes/'.$id.'/invoice')->assertNotFound();
+        }
+        $this->getJson('/api/quotes')->assertOk()->assertJsonPath('total', 0);
+    }
+
+    public function test_wrong_input_gives_422(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $line = ['description' => 'X', 'quantity' => '1', 'unit_price_cents' => 100, 'vat_rate' => 21, 'section' => 'materiaal'];
+
+        $this->postJson('/api/quotes', [...$this->draft(), 'lines' => [[...$line, 'quantity' => '1,234']]])->assertUnprocessable()->assertJsonValidationErrors('lines.0.quantity');
+        $this->postJson('/api/quotes', [...$this->draft(), 'lines' => [[...$line, 'section' => 'iets']]])->assertUnprocessable()->assertJsonValidationErrors('lines.0.section');
+        $this->postJson('/api/quotes', [...$this->draft(), 'lines' => [[...$line, 'article_id' => (string) Str::uuid()]]])->assertUnprocessable()->assertJsonValidationErrors('lines.0.article_id');
+        $this->postJson('/api/quotes', [...$this->draft(), 'customer_id' => (string) Str::uuid()])->assertUnprocessable()->assertJsonValidationErrors('customer_id');
+        $this->postJson('/api/quotes', [...$this->draft(), 'vat_reverse_charge' => true])->assertUnprocessable()->assertJsonValidationErrors('vat_reverse_charge');
+        $this->postJson('/api/quotes', [...$this->draft(), 'deposit' => ['on' => true, 'type' => 'iets']])->assertUnprocessable()->assertJsonValidationErrors('deposit.type');
+    }
+
+    public function test_numbers_totals_options_and_preview(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $first = $this->postJson('/api/quotes', $this->draft())->assertCreated();
+        $year = now('Europe/Amsterdam')->format('Y');
+        $first->assertJsonPath('number', 'OF-'.$year.'-0001')
+            ->assertJsonPath('status', 'concept')
+            // 2 x 12,50 (21%) + 1,5 hour x 55,00 (21%) = 107,50 excl; the unselected option does not count.
+            ->assertJsonPath('subtotal_cents', 10750)
+            ->assertJsonPath('vat_cents', 2258)
+            ->assertJsonPath('total_cents', 13008)
+            ->assertJsonPath('intro', fn (?string $intro): bool => $intro !== null && $intro !== '')
+            ->assertJsonPath('lines.2.optional', true)
+            ->assertJsonPath('sections.0.section', 'materiaal');
+        $this->postJson('/api/quotes', $this->draft())->assertJsonPath('number', 'OF-'.$year.'-0002');
+
+        $this->postJson('/api/quotes/preview', [...$this->draft(), 'discount_type' => 'pct', 'discount_bp' => 1000, 'deposit' => ['on' => true, 'type' => 'pct', 'bp' => 3000, 'cents' => 0]])
+            ->assertOk()->assertJsonPath('discount_total_cents', 1075)->assertJsonPath('excl_cents', 9675)
+            ->assertJsonPath('lines.0.amount_cents', 2500)->assertJsonPath('deposit_amount_cents', (int) round(11707 * 0.3));
+
+        // A deleted quote keeps its number.
+        $id = $this->id($first);
+        $this->deleteJson('/api/quotes/'.$id)->assertNoContent();
+        $this->getJson('/api/quotes/'.$id)->assertNotFound();
+        $this->postJson('/api/quotes', $this->draft())->assertJsonPath('number', 'OF-'.$year.'-0003');
+    }
+
+    public function test_accepted_quote_is_locked_and_needs_confirmation_to_delete(): void
+    {
+        Event::fake([QuoteAccepted::class]);
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+
+        $quote = $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk()
+            ->assertJsonPath('locked', true)->assertJsonPath('acceptance.via', 'medewerker');
+        Event::assertDispatched(QuoteAccepted::class);
+        $this->putJson('/api/quotes/'.$id, $this->draft())->assertConflict()->assertJsonPath('code', 'locked');
+        $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'concept'])->assertConflict();
+
+        $number = $quote->json('number');
+        $this->assertIsString($number);
+        $this->deleteJson('/api/quotes/'.$id)->assertConflict()->assertJsonPath('code', 'confirm_required');
+        $copy = $this->postJson('/api/quotes/'.$id.'/copy')->assertCreated()->assertJsonPath('status', 'concept')->assertJsonPath('locked', false);
+        $this->assertNotSame($number, $copy->json('number'));
+        $this->deleteJson('/api/quotes/'.$id.'?confirm='.urlencode($number))->assertNoContent();
+    }
+
+    public function test_link_and_answer_of_the_customer(): void
+    {
+        Event::fake([QuoteAccepted::class]);
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+        $shared = $this->postJson('/api/quotes/'.$id.'/share')->assertOk()->assertJsonPath('status', 'verzonden')->assertJsonPath('share.active', true);
+        $url = $shared->json('share.url');
+        $this->assertIsString($url);
+        $token = substr($url, (int) strpos($url, '#t=') + 3);
+        // Sharing again keeps the same link.
+        $this->postJson('/api/quotes/'.$id.'/share')->assertJsonPath('share.url', $url);
+
+        $this->app['auth']->forgetGuards();
+        $this->getJson('/api/public/quote')->assertNotFound();
+        $this->getJson('/api/public/quote', ['X-Offerte-Token' => 'onbekend-maar-lang-genoeg-123'])->assertNotFound();
+        $public = $this->getJson('/api/public/quote', ['X-Offerte-Token' => $token])->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertJsonPath('can_respond', true)
+            ->assertJsonMissingPath('lines.0.note')
+            ->assertJsonMissingPath('internal_note');
+        $version = $public->json('version');
+        $optionKey = $public->json('lines.2.key');
+        $this->assertIsString($optionKey);
+
+        $this->postJson('/api/public/quote/preview', ['options' => [$optionKey]], ['X-Offerte-Token' => $token])->assertOk()->assertJsonPath('subtotal_cents', 12750);
+        $this->get('/api/public/quote/pdf', ['X-Offerte-Token' => $token])->assertOk()->assertHeader('Content-Type', 'application/pdf');
+
+        $answer = ['answer' => 'akkoord', 'name' => 'Jan Tuin', 'terms' => true, 'signature' => self::signature(), 'options' => [$optionKey], 'version' => $version];
+        $this->postJson('/api/public/quote/respond', [...$answer, 'signature' => null], ['X-Offerte-Token' => $token])->assertUnprocessable()->assertJsonValidationErrors('signature');
+        $this->postJson('/api/public/quote/respond', [...$answer, 'terms' => false], ['X-Offerte-Token' => $token])->assertUnprocessable()->assertJsonValidationErrors('terms');
+        $this->postJson('/api/public/quote/respond', [...$answer, 'version' => 'oud'], ['X-Offerte-Token' => $token])->assertConflict()->assertJsonPath('code', 'changed');
+        $this->postJson('/api/public/quote/respond', $answer, ['X-Offerte-Token' => $token])->assertOk()
+            ->assertJsonPath('status', 'akkoord')->assertJsonPath('acceptance.name', 'Jan Tuin')->assertJsonPath('total_cents', 15428);
+        $this->postJson('/api/public/quote/respond', $answer, ['X-Offerte-Token' => $token])->assertConflict()->assertJsonPath('code', 'answered');
+        Event::assertDispatched(QuoteAccepted::class);
+
+        $this->assertNotNull(Quote::query()->whereKey($id)->value('viewed_at'));
+        // A withdrawn link no longer works.
+        $this->actingAs(User::factory()->admin()->create());
+        $this->deleteJson('/api/quotes/'.$id.'/share')->assertOk()->assertJsonPath('share.active', false);
+        $this->app['auth']->forgetGuards();
+        $this->getJson('/api/public/quote', ['X-Offerte-Token' => $token])->assertNotFound();
+    }
+
+    public function test_pdf_and_mail_with_link(): void
+    {
+        Mail::fake();
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+
+        $pdf = $this->get('/api/quotes/'.$id.'/pdf')->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', (string) $pdf->getContent());
+        $this->getJson('/api/quotes/'.$id.'/mail')->assertOk()->assertJsonPath('to', 'klant@example.com')
+            ->assertJsonPath('subject', fn (string $subject): bool => str_contains($subject, 'OF-'));
+
+        $this->postJson('/api/quotes/'.$id.'/send', ['to' => 'geen-adres'])->assertUnprocessable()->assertJsonValidationErrors('to');
+        $this->postJson('/api/quotes/'.$id.'/send', ['to' => 'klant@example.com'])->assertOk()
+            ->assertJsonPath('status', 'verzonden')->assertJsonPath('sent_to', 'klant@example.com')->assertJsonPath('share.active', true);
+        Mail::assertQueued(QuoteMail::class, fn (QuoteMail $mail): bool => $mail->hasTo('klant@example.com') && str_contains($mail->text, '/app/offerte#t='));
+    }
+
+    public function test_invoice_and_deposit_invoice_from_an_accepted_quote(): void
+    {
+        Mail::fake();
+        $this->actingAs(User::factory()->admin()->create());
+        $draft = [...$this->draft(), 'deposit' => ['on' => true, 'type' => 'amount', 'bp' => 3000, 'cents' => 5000]];
+        $id = $this->id($this->postJson('/api/quotes', $draft)->assertCreated());
+        $this->postJson('/api/quotes/'.$id.'/invoice')->assertConflict()->assertJsonPath('code', 'not_accepted');
+
+        // Acceptance makes the deposit invoice right away (final and mailed), through the queued listener.
+        $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk();
+        $deposit = Invoice::query()->where('quote_id', $id)->firstOrFail();
+        $this->assertSame(Invoice::FINAL, $deposit->status);
+        $this->assertSame(5000, $deposit->total_cents);
+        Mail::assertQueued(InvoiceMail::class);
+        $this->getJson('/api/quotes/'.$id)->assertJsonPath('can_deposit_invoice', false)->assertJsonPath('invoices.0.deposit', true);
+        $this->postJson('/api/quotes/'.$id.'/deposit-invoice')->assertConflict()->assertJsonPath('code', 'deposit_exists');
+
+        // The final invoice deducts the deposit.
+        $made = $this->postJson('/api/quotes/'.$id.'/invoice')->assertCreated();
+        $invoiceId = $made->json('invoice_id');
+        $this->assertIsString($invoiceId);
+        $this->getJson('/api/invoices/'.$invoiceId)->assertOk()->assertJsonPath('total_cents', 13008 - 5000);
+        $this->postJson('/api/quotes/'.$id.'/invoice')->assertConflict()->assertJsonPath('code', 'already_invoiced');
+        $this->deleteJson('/api/quotes/'.$id.'?confirm=x')->assertConflict()->assertJsonPath('code', 'has_invoice');
+    }
+
+    public function test_settings_and_lookups(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $settings = $this->getJson('/api/quotes/settings')->assertOk()->assertJsonPath('number_prefix', 'OF-')->json();
+        $this->assertIsArray($settings);
+        $this->putJson('/api/quotes/settings', [...$settings, 'valid_days' => 0])->assertUnprocessable()->assertJsonValidationErrors('valid_days');
+        $this->putJson('/api/quotes/settings', [...$settings, 'number_prefix' => 'Q', 'valid_days' => 14])->assertOk()->assertJsonPath('valid_days', 14);
+        $this->postJson('/api/quotes', $this->draft())->assertJsonPath('number', 'Q'.now('Europe/Amsterdam')->format('Y').'-0001');
+
+        $customer = new Customer;
+        $customer->forceFill(['name' => 'Piet Gras', 'company_name' => 'Gras BV', 'email' => 'piet@example.com', 'customer_group' => 'zakelijk'])->save();
+        $this->getJson('/api/quotes/customers?q=gras')->assertOk()->assertJsonPath('data.0.id', $customer->id)
+            ->assertJsonPath('data.0.name', 'Gras BV')->assertJsonPath('data.0.contact', 'Piet Gras');
+        $this->article('UD.KBI.20.12');
+        $this->getJson('/api/quotes/articles?q=KBI')->assertOk()->assertJsonPath('data.0.code', 'UD.KBI.20.12')->assertJsonPath('data.0.unit_price_cents', 250);
+        $this->getJson('/api/quotes/articles?q='.str_repeat('x', 101))->assertUnprocessable();
+
+        // A quote with a known customer takes its payment term and language.
+        $this->postJson('/api/quotes', [...$this->draft(), 'customer_id' => $customer->id])->assertCreated()->assertJsonPath('customer_id', $customer->id);
+        $this->assertSame('', app(Settings::class)->string('appPublicUrl'));
+    }
+
+    /** A drawn signature: a real 1x1 PNG with a text chunk, so it is as large as a small drawing. */
+    private static function signature(): string
+    {
+        $chunk = static fn (string $type, string $data): string => pack('N', strlen($data)).$type.$data.pack('N', crc32($type.$data));
+        $png = "\x89PNG\r\n\x1a\n".$chunk('IHDR', pack('NNCCCCC', 1, 1, 8, 6, 0, 0, 0))
+            .$chunk('tEXt', 'Comment'."\0".str_repeat('handtekening ', 10))
+            .$chunk('IDAT', (string) gzcompress("\0\0\0\0\0")).$chunk('IEND', '');
+
+        return 'data:image/png;base64,'.base64_encode($png);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function draft(): array
+    {
+        return [
+            'title' => 'Beregening achtertuin',
+            'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com', 'address' => "Dorpsstraat 1\n8071 AA Nunspeet"],
+            'lines' => [
+                ['description' => 'Sproeier', 'quantity' => '2', 'unit' => 'st', 'unit_price_cents' => 1250, 'vat_rate' => 21, 'section' => 'materiaal', 'note' => 'intern'],
+                ['description' => 'Aanleg', 'quantity' => '1,5', 'unit' => 'uur', 'unit_price_cents' => 5500, 'vat_rate' => 21, 'section' => 'arbeid'],
+                ['description' => 'Regensensor', 'quantity' => '1', 'unit' => 'st', 'unit_price_cents' => 2000, 'vat_rate' => 21, 'section' => 'materiaal', 'optional' => true, 'selected' => false],
+            ],
+        ];
+    }
+
+    /**
+     * @param  TestResponse<Response>  $response
+     */
+    private function id(TestResponse $response): string
+    {
+        $id = $response->json('id');
+        $this->assertIsString($id);
+
+        return $id;
+    }
+}

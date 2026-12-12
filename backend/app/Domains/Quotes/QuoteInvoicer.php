@@ -147,7 +147,7 @@ final class QuoteInvoicer
     /**
      * The invoice fields every invoice from this quote shares.
      *
-     * @return array<string, mixed>
+     * @return array{customer_id: string|null, payment_days: int|null, language: string, reference: string, customer: array{name: string|null, contact: string|null, address: string|null, email: string|null, phone: string|null, vat_number: string|null}, vat_reverse_charge: bool}
      */
     private function head(Quote $quote): array
     {

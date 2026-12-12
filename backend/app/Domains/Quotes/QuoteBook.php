@@ -151,6 +151,37 @@ final class QuoteBook
         ];
     }
 
+    /**
+     * The totals of a sent quote with the options the customer ticks on the public page (nothing is saved).
+     *
+     * @param  list<string>  $options
+     * @return array<string, mixed>
+     */
+    public function previewOptions(Quote $quote, array $options): array
+    {
+        $chosen = array_flip($options);
+        $lines = [];
+        foreach ($quote->lines as $line) {
+            $lines[] = [
+                'section' => $line->section, 'quantity_hundredths' => $line->quantity_hundredths, 'unit_price_cents' => $line->unit_price_cents,
+                'vat_rate' => $line->vat_rate, 'optional' => $line->optional, 'selected' => $line->optional ? isset($chosen[$line->line_key]) : true,
+            ];
+        }
+        $totals = QuoteMath::totals($lines, $quote->discount_type, $quote->discount_bp, $quote->discount_cents, $quote->vat_reverse_charge);
+
+        return [
+            'subtotal_cents' => $totals['subtotal_cents'],
+            'discount_total_cents' => $totals['discount_total_cents'],
+            'excl_cents' => $totals['excl_cents'],
+            'vat_cents' => $totals['vat_cents'],
+            'total_cents' => $totals['total_cents'],
+            'vat' => $totals['vat'],
+            'sections' => QuoteData::sections($totals['sections']),
+            'deposit_amount_cents' => QuoteMath::deposit($quote->deposit_on, $quote->deposit_type, $quote->deposit_bp, $quote->deposit_cents, $totals['total_cents']),
+            'lines' => array_map(static fn (QuoteLine $line): array => ['amount_cents' => $line->amount_cents], array_values($quote->lines->all())),
+        ];
+    }
+
     public static function depositAmount(Quote $quote): int
     {
         return QuoteMath::deposit($quote->deposit_on, $quote->deposit_type, $quote->deposit_bp, $quote->deposit_cents, $quote->total_cents);
@@ -385,7 +416,7 @@ final class QuoteBook
         $max = 0;
         $numbers = Quote::query()->where('number', 'like', str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $head).'%')->pluck('number');
         foreach ($numbers as $number) {
-            $rest = substr((string) $number, strlen($head));
+            $rest = is_string($number) ? substr($number, strlen($head)) : '';
             if (preg_match('/^\d+$/', $rest) === 1) {
                 $max = max($max, (int) $rest);
             }
