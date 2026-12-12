@@ -5,10 +5,10 @@ namespace App\Domains\Webshop\Orders;
 use Illuminate\Container\Attributes\Bind;
 
 /**
- * Online payment of webshop orders (ADR 0046). The default has no provider: online payment is off until the Mollie
- * key is set in the settings of the organisation; that binding comes with the Settings domain (ADR 0046).
+ * Online payment of webshop orders (ADR 0046). Mollie with the key from the settings of the organisation; without a
+ * key online payment is off (SettingsPayments). Tests bind their own gateway.
  */
-#[Bind(UnconfiguredPayments::class)]
+#[Bind(SettingsPayments::class)]
 interface PaymentGateway
 {
     public function available(): bool;

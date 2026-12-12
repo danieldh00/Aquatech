@@ -40,6 +40,10 @@ final class SettingsRegistry
             'descriptionBulkDailyItems' => SettingDefinition::int(2000, 10, 20000),
             'relatedAiDailyItems' => SettingDefinition::int(1000, 10, 20000),
 
+            // Webshop (ADR 0046): web address of the shop (return after paying, webhook) and the Mollie key.
+            'shopPublicUrl' => SettingDefinition::url(),
+            'mollieApiKey' => SettingDefinition::secret(30, 60, hint: true),
+
             // Own screens and APIs (Beheer > Modules, Kleuren, Documentopmaak).
             'modules' => SettingDefinition::internal(),
             'theme' => SettingDefinition::internal(),
