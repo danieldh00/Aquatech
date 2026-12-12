@@ -393,7 +393,18 @@ ${body}
  */
 function priceText(product) {
   const business = activeShop.business ? ` <small class="price-vat">excl. btw</small> <small class="price-incl">(incl. btw ${escapeHtml(formatPrice(product.priceBusinessIncl))})</small>` : '';
-  return `${product.subItems && product.subItems.length > 1 ? 'Vanaf ' : ''}${escapeHtml(formatPrice(shownPrice(product)))}${business}`;
+  return `${product.subItems && product.subItems.length > 1 ? 'Vanaf ' : ''}${escapeHtml(formatPrice(shownPrice(product)))}${business}${promoNote(product)}`;
+}
+
+/**
+ * De aanbieding bij een verlaagde prijs (TAK-0013): de oude prijs doorgestreept en een badge met het percentage en het bedrag incl. btw.
+ * Alleen voor een particulier; een zakelijke klant en een verhoging krijgen niets.
+ * @param {{ promo?: ?{ percent: number, regularIncl: number, saveIncl: number } }} item Een product of subartikel uit de catalogus.
+ * @returns {string} HTML, leeg zonder aanbieding.
+ */
+function promoNote(item) {
+  if (activeShop.business || !item.promo) return '';
+  return ` <s class="price-old">${escapeHtml(formatPrice(item.promo.regularIncl))}</s> <span class="badge-promo">Aanbieding -${item.promo.percent}% (${escapeHtml(formatPrice(item.promo.saveIncl))})</span>`;
 }
 
 /**
@@ -986,7 +997,7 @@ function productPage(product, groups, chosenCode = '', details = new Map(), { pa
     <p class="sku">Artikelnummer: ${escapeHtml(shown.code)}${chosen && chosen.meta ? ` | ${escapeHtml(chosen.meta)}` : ''}</p>
     ${activeShop.canStock && shown.itemId ? `<p class="product-edit"><a class="button secondary" href="${root}app/artikelen/?id=${encodeURIComponent(shown.itemId)}" title="Dit artikel bewerken in het beheer">Bewerken in beheer</a></p>` : ''}
     ${packagingPicker}
-    <p class="price">${escapeHtml(formatPrice(pack ? pack.price : shownPrice(shown)))} <small>${activeShop.business ? `excl. ${shown.vatRate}% btw · per ${escapeHtml(pack ? `${pack.name} (${pack.factor} ${product.unit})` : product.unit)}<br><span class="price-incl">incl. btw ${escapeHtml(formatPrice(pack ? pack.priceIncl : shown.priceBusinessIncl))}</span>` : `incl. ${shown.vatRate}% btw · per ${escapeHtml(pack ? `${pack.name} (${pack.factor} ${product.unit})` : product.unit)}`}</small></p>
+    <p class="price">${escapeHtml(formatPrice(pack ? pack.price : shownPrice(shown)))}${pack ? '' : promoNote(shown)} <small>${activeShop.business ? `excl. ${shown.vatRate}% btw · per ${escapeHtml(pack ? `${pack.name} (${pack.factor} ${product.unit})` : product.unit)}<br><span class="price-incl">incl. btw ${escapeHtml(formatPrice(pack ? pack.priceIncl : shown.priceBusinessIncl))}</span>` : `incl. ${shown.vatRate}% btw · per ${escapeHtml(pack ? `${pack.name} (${pack.factor} ${product.unit})` : product.unit)}`}</small></p>
     ${packNote}
     <p class="stock ${(ownStock ? ownStock.available : (pack ? pack.inStock : shown.inStock)) ? 'in' : 'out'}">${ownStock ? escapeHtml(ownStock.text) : stockText(pack ? pack.inStock : shown.inStock, pack ? null : (shown.stockQty === undefined ? null : shown.stockQty))}</p>
     ${!(ownStock && ownStock.ownLead) && leadTextFor(shown.code, pack ? pack.inStock : shown.inStock) ? `<p class="lead-time">${escapeHtml(leadTextFor(shown.code, pack ? pack.inStock : shown.inStock))}</p>` : ''}

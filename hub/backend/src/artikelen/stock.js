@@ -53,6 +53,7 @@ const Wholesale = require('../webshop/wholesale');
 const ItemDetails = require('./item-details');
 const { createStockCosts, parsePrice } = require('./stock-costs');
 const PriceFactor = require('./price-factor');
+const ItemPromo = require('./item-promo');
 const DeliveryRules = require('../webshop/delivery-rules');
 const ArticleCode = require(path.join(FRONTEND_DIR, 'shared', 'article-code.js'));
 const { MANUAL, OPEN, MAX_QTY, LIST_LIMIT, EXPORT_LIMIT, BATCH, currentTimestamp, round3, normalizeCode, shopCodeOf, cleanText, isDate, sumQty, DEFAULT_UNITS, parseJson, sanitizeAttributes, combinations, shopAttributesOf, mergeAttributes, valuesKey, codePart, subItemName, placeholders, sanitizeItem, needsOf } = require('./stock-helpers');
@@ -103,10 +104,21 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
    * @returns {void}
    */
   const dirty = (tenantId) => { if (dirtyHook) dirtyHook(tenantId); };
-  const SALE_COLS = 'stock_managed, sale_price, business_price, vat_rate, revenue_group, weight_grams, shop_sync, shop_product_id, shop_dirty, shop_synced_at, shop_error, order_pack_size, order_min_qty, price_tiers, unit_content, ean, price_mode, price_factor, transport_cost, supplier_delivers';
+  const SALE_COLS = 'stock_managed, sale_price, business_price, vat_rate, revenue_group, weight_grams, shop_sync, shop_product_id, shop_dirty, shop_synced_at, shop_error, order_pack_size, order_min_qty, price_tiers, unit_content, ean, price_mode, price_factor, transport_cost, supplier_delivers, promo_kind, promo_value, promo_from, promo_until';
   const GROUP_COLS = 'group_id, is_group, attributes, sub_values, image_id, main_group_id, sub_group_id, shop_categories, category_id';
   const ITEM_COLS = `id, code, name, unit, location, min_qty, reorder_qty, on_hand, cost_price, notes, archived, created_at, updated_at, ${SALE_COLS}, ${GROUP_COLS}`;
   const MOVE_COLS = 'm.id, m.item_id, m.kind, m.qty, m.balance, m.work_order_id, m.work_order_number, m.source, m.note, m.user_name, m.created_at';
+
+  /**
+   * De tijdelijke prijsaanpassing van een artikel voor de API (item-promo.js): de instelling en haar stand vandaag.
+   * @param {Partial<import("../database/row-types").StockItemsRow>} itemRow Rij met de promo-kolommen.
+   * @returns {{ promo: ?{ direction: string, kind: string, value: number, from: ?string, until: ?string }, promoStatus: ?string }} De aanpassing en haar stand (actief, gepland, verlopen).
+   */
+  const promoView = (itemRow) => {
+    const promo = ItemPromo.fromRow(itemRow);
+    if (!promo) return { promo: null, promoStatus: null };
+    return { promo: { direction: promo.value < 0 ? 'omlaag' : 'omhoog', kind: promo.kind, value: Math.abs(promo.value), from: promo.from, until: promo.until }, promoStatus: ItemPromo.statusOf(promo) };
+  };
 
   /**
    * Zet een artikelrij om naar het formaat van de API.
@@ -133,6 +145,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
       packSize: Number(itemRow.order_pack_size) || 1, orderMinQty: Number(itemRow.order_min_qty) || 1, priceTiers: Wholesale.tiersOf(itemRow.price_tiers),
       unitContent: itemRow.unit_content == null ? null : Number(itemRow.unit_content), ean: itemRow.ean || null,
       supplierDelivers: Boolean(Number(itemRow.supplier_delivers)),
+      ...promoView(itemRow),
       stockManaged: itemRow.stock_managed === undefined ? true : Boolean(Number(itemRow.stock_managed)),
       shopSync: itemRow.shop_sync === undefined ? true : Boolean(Number(itemRow.shop_sync)),
       shopCategory: parseJson(itemRow.shop_categories, [])[0] || '', categoryId: itemRow.category_id || null,
@@ -260,7 +273,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
     if (family) { where += ' AND i.group_id = ?'; args.push(family); }
     const sql = `SELECT i.id, i.code, i.name, i.unit, i.location, i.min_qty, i.reorder_qty, i.on_hand, i.cost_price, i.notes, i.archived, i.created_at, i.updated_at,
         i.sale_price, i.business_price, i.vat_rate, i.revenue_group, i.weight_grams, i.shop_sync, i.shop_product_id, i.shop_dirty, i.shop_synced_at, i.shop_error,
-        i.order_pack_size, i.order_min_qty, i.price_tiers, i.unit_content, i.ean, i.price_mode, i.price_factor, i.transport_cost, i.group_id, i.is_group, i.attributes, i.sub_values, i.image_id, i.main_group_id, i.sub_group_id, i.category_id,
+        i.order_pack_size, i.order_min_qty, i.price_tiers, i.unit_content, i.ean, i.price_mode, i.price_factor, i.transport_cost, i.promo_kind, i.promo_value, i.promo_from, i.promo_until, i.group_id, i.is_group, i.attributes, i.sub_values, i.image_id, i.main_group_id, i.sub_group_id, i.category_id,
         COALESCE(r.qty, 0) AS reserved, COALESCE(r.orders, 0) AS orders, COALESCE(f.orders, 0) AS family_orders
       FROM stock_items i
       LEFT JOIN (SELECT item_id, SUM(qty) AS qty, COUNT(*) AS orders FROM stock_reservations WHERE tenant_id = ?${reservedFilter} GROUP BY item_id) r ON r.item_id = i.id
@@ -566,9 +579,10 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
       const factorPrice = fields.priceMode === 'factor' && pricer ? pricer(tenantId, { costPrice: fields.costPrice, priceFactor: fields.priceFactor ?? null }) : null;
       if (factorPrice !== null) fields.salePrice = factorPrice;
       prepare(`INSERT INTO stock_items (id, tenant_id, code, name, unit, location, min_qty, reorder_qty, on_hand, cost_price, notes, archived, created_at, updated_at,
-           sale_price, business_price, vat_rate, revenue_group, shop_sync, weight_grams, order_pack_size, order_min_qty, price_tiers, unit_content, ean, price_mode, price_factor, transport_cost)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .run(id, tenantId, fields.code, fields.name, fields.unit, fields.location, fields.minQty, fields.reorderQty, fields.costPrice, fields.notes, timestamp, timestamp, fields.salePrice, fields.businessPrice ?? null, fields.vatRate, fields.revenueGroup, fields.shopSync ? 1 : 0, fields.weightGrams ?? null, fields.packSize ?? 1, fields.orderMinQty ?? 1, JSON.stringify(fields.priceTiers || []), fields.unitContent ?? null, fields.ean || null, fields.priceMode || 'vast', fields.priceFactor ?? null, fields.transportCost ?? null);
+           sale_price, business_price, vat_rate, revenue_group, shop_sync, weight_grams, order_pack_size, order_min_qty, price_tiers, unit_content, ean, price_mode, price_factor, transport_cost, promo_kind, promo_value, promo_from, promo_until)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(id, tenantId, fields.code, fields.name, fields.unit, fields.location, fields.minQty, fields.reorderQty, fields.costPrice, fields.notes, timestamp, timestamp, fields.salePrice, fields.businessPrice ?? null, fields.vatRate, fields.revenueGroup, fields.shopSync ? 1 : 0, fields.weightGrams ?? null, fields.packSize ?? 1, fields.orderMinQty ?? 1, JSON.stringify(fields.priceTiers || []), fields.unitContent ?? null, fields.ean || null, fields.priceMode || 'vast', fields.priceFactor ?? null, fields.transportCost ?? null,
+          fields.promo ? fields.promo.kind : '', fields.promo ? fields.promo.value : null, fields.promo ? fields.promo.from : null, fields.promo ? fields.promo.until : null);
       if (groups.subGroupId) prepare('UPDATE stock_items SET main_group_id = ?, sub_group_id = ? WHERE tenant_id = ? AND id = ?').run(groups.mainGroupId, groups.subGroupId, tenantId, id);
       if (fields.shopCategory) prepare('UPDATE stock_items SET shop_categories = ? WHERE tenant_id = ? AND id = ?').run(JSON.stringify([fields.shopCategory]), tenantId, id);
       if (fields.categoryId) prepare('UPDATE stock_items SET category_id = ? WHERE tenant_id = ? AND id = ?').run(fields.categoryId, tenantId, id);
@@ -630,7 +644,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
         code: existing.code, name: existing.name, unit: existing.unit, location: existing.location, minQty: existing.min_qty, reorderQty: existing.reorder_qty, costPrice: existing.cost_price, notes: existing.notes,
         salePrice: existing.sale_price, businessPrice: existing.business_price ?? null, vatRate: Number(existing.vat_rate), revenueGroup: existing.revenue_group, shopSync: Boolean(Number(existing.shop_sync)), weightGrams: existing.weight_grams ?? null,
         packSize: Number(existing.order_pack_size) || 1, orderMinQty: Number(existing.order_min_qty) || 1, priceTiers: Wholesale.tiersOf(existing.price_tiers), unitContent: existing.unit_content ?? null,
-        priceMode: existing.price_mode === 'factor' ? 'factor' : 'vast', priceFactor: existing.price_factor ?? null, transportCost: existing.transport_cost ?? null, ...fields,
+        priceMode: existing.price_mode === 'factor' ? 'factor' : 'vast', priceFactor: existing.price_factor ?? null, transportCost: existing.transport_cost ?? null, promo: ItemPromo.fromRow(existing), ...fields,
       };
       // Modus factor: verandert de modus, de eigen factor of de inkoopprijs, dan volgt de verkoopprijs meteen (geen goedkeuring) en
       // komt de wijziging met oud, nieuw en bron in het auditlog.
@@ -675,11 +689,12 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
       const toShop = !isGroup && ((merged.salePrice ?? null) !== (existing.sale_price ?? null) || merged.vatRate !== Number(existing.vat_rate) || (merged.shopSync && !Number(existing.shop_sync)));
       prepare(`UPDATE stock_items SET code = ?, name = ?, unit = ?, location = ?, min_qty = ?, reorder_qty = ?, cost_price = ?, notes = ?, archived = ?, archived_by_parent = 0, updated_at = ?,
            sale_price = ?, business_price = ?, vat_rate = ?, revenue_group = ?, shop_sync = ?, weight_grams = ?,
-           order_pack_size = ?, order_min_qty = ?, price_tiers = ?, unit_content = ?, ean = ?, price_mode = ?, price_factor = ?, transport_cost = ?,
+           order_pack_size = ?, order_min_qty = ?, price_tiers = ?, unit_content = ?, ean = ?, price_mode = ?, price_factor = ?, transport_cost = ?, promo_kind = ?, promo_value = ?, promo_from = ?, promo_until = ?,
            shop_dirty = CASE WHEN ? = 1 AND shop_product_id IS NOT NULL THEN 1 ELSE shop_dirty END
          WHERE tenant_id = ? AND id = ?`)
         .run(merged.code, merged.name, merged.unit, merged.location, merged.minQty, merged.reorderQty ?? null, merged.costPrice, merged.notes, archived, currentTimestamp(), merged.salePrice, merged.businessPrice, merged.vatRate, merged.revenueGroup, merged.shopSync ? 1 : 0, merged.weightGrams,
           merged.packSize, mergedTerms.orderMinQty, JSON.stringify(merged.priceTiers), merged.unitContent ?? null, ean, merged.priceMode, merged.priceFactor ?? null, merged.transportCost ?? null,
+          merged.promo ? merged.promo.kind : '', merged.promo ? merged.promo.value : null, merged.promo ? merged.promo.from : null, merged.promo ? merged.promo.until : null,
           toShop && merged.shopSync ? 1 : 0, tenantId, existing.id);
       if (groups && groups.subGroupId) prepare('UPDATE stock_items SET main_group_id = ?, sub_group_id = ? WHERE tenant_id = ? AND id = ?').run(groups.mainGroupId, groups.subGroupId, tenantId, existing.id);
       if (fields.shopCategory !== undefined) prepare('UPDATE stock_items SET shop_categories = ? WHERE tenant_id = ? AND id = ?').run(fields.shopCategory ? JSON.stringify([fields.shopCategory]) : null, tenantId, existing.id);

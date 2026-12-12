@@ -2295,6 +2295,17 @@ const PG_MIGRATIONS = [
   CREATE INDEX purchase_orders_web_order ON purchase_orders (tenant_id, web_order_id) WHERE web_order_id IS NOT NULL;
   CREATE UNIQUE INDEX purchase_orders_web_order_supplier ON purchase_orders (tenant_id, web_order_id, supplier_id) WHERE web_order_id IS NOT NULL AND status <> 'geannuleerd';
   `,
+  // 122: tijdelijke prijsaanpassing per artikel (TAK-0013). De brutoprijs (sale_price) verandert nooit door een actie; de aanpassing
+  // geldt voor de particuliere prijs tussen promo_from en promo_until (datum YYYY-MM-DD, Europe/Amsterdam, beide inclusief en optioneel).
+  // promo_kind '' = geen aanpassing, 'pct' of 'amount' (excl. btw); promo_value met teken: negatief = verlagen (actie), positief = verhogen.
+  // Alleen toevoegen.
+  `
+  ALTER TABLE stock_items ADD COLUMN promo_kind ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE stock_items ADD COLUMN promo_value DOUBLE PRECISION;
+  ALTER TABLE stock_items ADD COLUMN promo_from ${TEXT_TYPE};
+  ALTER TABLE stock_items ADD COLUMN promo_until ${TEXT_TYPE};
+  ALTER TABLE stock_items ADD CONSTRAINT stock_items_promo_kind CHECK (promo_kind IN ('', 'pct', 'amount'));
+  `,
 ];
 
 module.exports = { PG_BASE, PG_BASE_VERSION, PG_MIGRATIONS, UUID_COLUMNS, RENAMED_COLUMNS, RENAMED_COLUMNS_VERSION, legacyUuid };

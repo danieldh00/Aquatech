@@ -1024,6 +1024,10 @@
  *   freight_per_qty: number|null,
  *   freight_unit: string,
  *   supplier_delivers: number,
+ *   promo_kind: string,
+ *   promo_value: number|null,
+ *   promo_from: string|null,
+ *   promo_until: string|null,
  * }} StockItemsRow
  */
 

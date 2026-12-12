@@ -253,6 +253,8 @@ a.shop-action.shop-admin:hover { background: var(--at-shop-navy); }
 .dropship-info p { margin: 0 0 8px; }
 .slip-upload { display: grid; gap: 8px; justify-items: start; margin-top: 8px; }
 .slip-upload .form-field { margin: 0; }
+.price-old { font-size: 0.85rem; font-weight: 400; color: var(--at-muted); }
+.badge-promo { display: inline-block; font-size: 0.75rem; font-weight: 600; color: #fff; background: var(--at-green, #19924f); border-radius: 4px; padding: 0.1rem 0.4rem; vertical-align: middle; }
 .price-vat, .price-incl { font-size: 0.8rem; font-weight: 400; color: var(--at-muted); }
 .business-fields { display: grid; gap: 12px; padding: 12px 14px; border: 1px solid var(--at-line); border-radius: 8px; }
 .business-fields legend { padding: 0 6px; font-weight: 600; }

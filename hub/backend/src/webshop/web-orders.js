@@ -13,6 +13,7 @@
 const { floorOf } = require('../platform/number-floors');
 const { archiveModeOf, archiveClause } = require('../platform/archive-filter');
 const crypto = require('crypto');
+const ItemPromo = require('../artikelen/item-promo');
 const { transaction } = require('../database/db');
 const { validEmail } = require('../platform/mailer');
 const { withCause } = require('../platform/error-report');
@@ -272,9 +273,10 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
       if (code && qty >= 1) unique.set(code, Math.min(MAX_QTY, (unique.get(code) || 0) + qty));
     }
     const codes = [...unique.keys()].slice(0, MAX_LINES);
+    const today = ItemPromo.todayOf();
     // Een artikelcode die zelf een @ bevat blijft werken: de volledige code gaat voor, anders wordt gesplitst in artikel en verpakking.
     const baseCodes = [...new Set(codes.flatMap((code) => [code, splitCartCode(code).baseCode]))];
-    const rows = baseCodes.length ? prepare(`SELECT i.id, i.code, i.name, i.unit, i.on_hand, i.stock_managed, i.sale_price, i.business_price, i.vat_rate, i.weight_grams, i.sub_values, i.order_pack_size, i.order_min_qty, i.price_tiers, i.unit_content, i.delivery_rules, i.lead_days_min, i.lead_days_max, p.delivery_rules AS parent_delivery_rules, p.name AS group_name,
+    const rows = baseCodes.length ? prepare(`SELECT i.id, i.code, i.name, i.unit, i.on_hand, i.stock_managed, i.sale_price, i.business_price, i.promo_kind, i.promo_value, i.promo_from, i.promo_until, i.vat_rate, i.weight_grams, i.sub_values, i.order_pack_size, i.order_min_qty, i.price_tiers, i.unit_content, i.delivery_rules, i.lead_days_min, i.lead_days_max, p.delivery_rules AS parent_delivery_rules, p.name AS group_name,
         (SELECT sp.in_stock FROM shop_products sp WHERE sp.tenant_id = i.tenant_id AND sp.id = i.shop_product_id) AS shop_in_stock,
         COALESCE((SELECT SUM(r.qty) FROM stock_reservations r WHERE r.tenant_id = i.tenant_id AND r.item_id = i.id), 0) AS reserved
       FROM stock_items i
@@ -310,7 +312,9 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
       const qty = unique.get(cartCode);
       const vatRate = Number(row.vat_rate ?? 21);
       const hasOwnBusinessPrice = business && row.business_price != null;
-      const itemExcl = hasOwnBusinessPrice ? Number(row.business_price) : Number(row.sale_price);
+      // Tijdelijke prijsaanpassing (TAK-0013): een particulier betaalt de actieprijs; een zakelijke klant rekent over de brutoprijs en betaalt nooit meer dan de actieprijs.
+      const promoApplied = ItemPromo.applyTo(Number(row.sale_price), ItemPromo.fromRow(row), today);
+      const itemExcl = hasOwnBusinessPrice ? Number(row.business_price) : (business ? Number(row.sale_price) : promoApplied.priceExcl);
       const categoryPct = hasOwnBusinessPrice ? 0 : categoryDiscounts.get(row.code) || 0;
       // Een verpakking heeft een eigen prijs; zonder prijs geldt factor × de stukprijs (met de categoriekorting). Groothandelsvoorwaarden gelden alleen voor de basiseenheid.
       const factor = packaging ? Number(packaging.factor) : 1;
@@ -323,7 +327,10 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
       // Een afgeleide verpakking (zonder eigen prijs) van een groothandelsklant krijgt de hoogste van klant- en categoriekorting (geen staffel: die geldt per stuk).
       const packagingPct = packagingDerived ? Math.max(categoryPct, wholesaleTerms ? Math.max(0, Number(wholesaleTerms.discountPct) || 0) : 0) : 0;
       const appliedCategoryPct = priced ? (priced.source === 'categorie' ? priced.discountPct : 0) : (packaging ? packagingPct : categoryPct);
-      const unitExcl = priced ? priced.unitExcl : round2(listExcl * (1 - appliedCategoryPct / 100));
+      const discountedExcl = priced ? priced.unitExcl : round2(listExcl * (1 - appliedCategoryPct / 100));
+      // Het vangnet geldt niet voor een verpakking met een eigen prijs (die staat los van de stukprijs).
+      const promoCapExcl = business && promoApplied.lowered && !(packaging && packagingPrice != null) ? round2(promoApplied.priceExcl * factor) : null;
+      const unitExcl = promoCapExcl === null ? discountedExcl : Math.min(discountedExcl, promoCapExcl);
       const unitIncl = round2(unitExcl * (1 + vatRate / 100));
       const lineExcl = round2(unitExcl * qty);
       // Zonder voorraadbeheer (stock_managed = 0) telt alleen of het artikel in de oude webshop op voorraad staat: wel = genoeg, niet = 0.
@@ -338,6 +345,7 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
         itemId: row.id, code: cartCode, baseCode: row.code, name: packaging ? `${itemName} – ${packaging.name} (${factor} ${row.unit || 'st'})` : itemName, unit: packaging ? packaging.name : row.unit || 'st', qty, available, availableBase, managed: !unmanaged,
         unitExcl, vatRate, unitIncl, lineTotal: business ? round2(lineExcl * (1 + vatRate / 100)) : round2(unitIncl * qty), enough: available >= qty,
         weightGrams: row.weight_grams == null ? null : Number(row.weight_grams) * factor, unitContent: packaging || row.unit_content == null ? null : Number(row.unit_content), ...(business ? { lineExcl } : {}),
+        ...(!business && promoApplied.lowered && !(packaging && packagingPrice != null) ? { promo: { percent: promoApplied.percent, regularUnitIncl: round2(round2(Number(row.sale_price) * factor) * (1 + vatRate / 100)) } } : {}),
         ...(packaging ? { stockPer: factor, itemName, packaging: { code: packaging.code, name: packaging.name, factor } } : {}),
         ...(!wholesaleTerms && appliedCategoryPct > 0 ? { listExcl, discountPct: appliedCategoryPct, discountSource: 'categorie' } : {}),
         ...(wholesaleTerms ? { listExcl, discountPct: priced ? priced.discountPct : appliedCategoryPct, discountSource: priced ? priced.source : (appliedCategoryPct > 0 ? (appliedCategoryPct > categoryPct ? 'klant' : 'categorie') : 'verpakking'), packSize: packaging ? 1 : terms.packSize, minimum: packaging ? 1 : Wholesale.minimumOf(terms), packProblem: packaging ? null : Wholesale.quantityProblem(qty, terms) } : {}),

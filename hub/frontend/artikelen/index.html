@@ -856,6 +856,17 @@
               <output class="margin-hint muted small span-2" data-margin></output>
             </div>
           </fieldset>
+          <fieldset class="item-group" id="d-promo">
+            <legend>Tijdelijke prijsaanpassing</legend>
+            <div class="form-grid">
+              <label>Richting<select name="promoDirection"><option value="omlaag">Verlagen (actie)</option><option value="omhoog">Verhogen</option></select></label>
+              <label>Soort<select name="promoKind"><option value="pct">Percentage (%)</option><option value="amount">Vast bedrag (€, excl. btw)</option></select></label>
+              <label title="Leeg = geen tijdelijke aanpassing">Waarde<input name="promoValue" type="number" min="0" step="0.01" inputmode="decimal" placeholder="geen aanpassing"></label>
+              <label title="Leeg = direct">Startdatum<input name="promoFrom" type="date"></label>
+              <label title="Leeg = tot je de aanpassing zelf weghaalt; de einddatum telt nog mee">Einddatum<input name="promoUntil" type="date"></label>
+              <output class="margin-hint muted small span-2" id="f-promo-hint">De verkoopprijs hierboven blijft de basis; de aanpassing geldt alleen voor particulieren en gaat vanzelf in en uit.</output>
+            </div>
+          </fieldset>
           <fieldset class="item-group" id="d-image">
             <legend>Afbeelding</legend>
             <div class="row image-row">

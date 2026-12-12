@@ -413,7 +413,7 @@
         <td class="num">${item.reserved ? `${esc(nl(item.reserved))}<span class="sub">${item.orders} werkorder${item.orders === 1 ? '' : 's'}</span>` : ''}</td>
         <td class="num avail">${esc(nl(item.available))}${item.low ? ' <span class="pill low">Bijbestellen</span>' : ''}</td>
         <td class="num">${item.minQty && !item.isGroup ? esc(nl(item.minQty)) : ''}</td>
-        <td class="num">${item.isGroup ? '' : `${esc(eur(item.salePrice))}${item.salePrice != null && item.vatRate !== 21 ? `<span class="sub">${item.vatRate}% btw</span>` : ''}${item.priceMode === 'factor' ? '<span class="sub">× factor</span>' : ''}`}</td>
+        <td class="num">${item.isGroup ? '' : `${esc(eur(item.salePrice))}${item.salePrice != null && item.vatRate !== 21 ? `<span class="sub">${item.vatRate}% btw</span>` : ''}${item.priceMode === 'factor' ? '<span class="sub">× factor</span>' : ''}${item.promo && item.promoStatus !== 'verlopen' ? `<span class="sub">${item.promo.direction === 'omlaag' ? 'Actie' : 'Aanpassing'} ${item.promoStatus === 'gepland' ? 'gepland' : 'actief'}</span>` : ''}`}</td>
         <td class="num${item.margin != null && item.margin < 0 ? ' neg' : ''}">${item.isGroup || item.margin == null ? '' : `${esc(nl(item.margin))}%`}</td>
         <td>${shopPill(item)}</td>
         <td class="num">${esc(eur(item.value))}</td>
@@ -772,9 +772,31 @@
     formElement.priceMode.value = item.priceMode;
     formElement.priceFactor.value = item.priceFactor == null ? '' : item.priceFactor;
     syncPricing(formElement);
+    fillPromo(formElement, item);
     formElement.orderMinQty.value = item.orderMinQty > 1 ? item.orderMinQty : '';
     formElement.priceTiers.value = tiersText(item.priceTiers);
     renderDetails(formElement, item);
+  }
+
+  /** De tekst bij de stand van een tijdelijke prijsaanpassing. */
+  const PROMO_STATUS = { actief: 'Actief nu', gepland: 'Gepland', verlopen: 'Verlopen' };
+
+  /**
+   * Vult het blok Tijdelijke prijsaanpassing van het formulier.
+   * @param {HTMLFormElement} formElement Het formulier.
+   * @param {object} item Het artikel (met promo en promoStatus).
+   * @returns {void}
+   */
+  function fillPromo(formElement, item) {
+    const promo = item.promo;
+    formElement.promoDirection.value = promo ? promo.direction : 'omlaag';
+    formElement.promoKind.value = promo ? promo.kind : 'pct';
+    formElement.promoValue.value = promo ? promo.value : '';
+    formElement.promoFrom.value = promo && promo.from ? promo.from : '';
+    formElement.promoUntil.value = promo && promo.until ? promo.until : '';
+    $('#f-promo-hint').textContent = promo && item.promoStatus
+      ? `${PROMO_STATUS[item.promoStatus]}. De verkoopprijs hierboven blijft de basis; zakelijke klanten rekenen over die prijs en betalen nooit meer dan de actieprijs.`
+      : 'De verkoopprijs hierboven blijft de basis; de aanpassing geldt alleen voor particulieren en gaat vanzelf in en uit.';
   }
 
   /**
@@ -791,6 +813,7 @@
       salePrice: num(formElement.salePrice.value), vatRate: Number(formElement.vatRate.value), weightGrams: num(formElement.weightGrams.value), businessPrice: num(formElement.businessPrice.value), revenueGroup: formElement.revenueGroup.value, shopSync: !formElement.concept.checked, shopCategory: groupId || !formElement.shopCategory.dataset.loaded ? undefined : formElement.shopCategory.value,
       packSize: num(formElement.packSize.value), orderMinQty: num(formElement.orderMinQty.value), priceTiers: parseTiers(formElement.priceTiers.value), unitContent: num(formElement.unitContent.value), ean: formElement.ean.value,
       priceMode: formElement.priceMode.value, priceFactor: num(formElement.priceFactor.value),
+      promo: { direction: formElement.promoDirection.value, kind: formElement.promoKind.value, value: formElement.promoValue.value, from: formElement.promoFrom.value, until: formElement.promoUntil.value },
       description: formElement.description.value, specifications: formElement.specifications.value,
       brand: formElement.brand.value, seoTitle: formElement.seoTitle.value, seoDescription: formElement.seoDescription.value,
       deliveryRules: parseRules(formElement.deliveryRules.value), leadDays: { min: formElement.leadMin.value, max: formElement.leadMax.value },

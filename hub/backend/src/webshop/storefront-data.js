@@ -9,6 +9,7 @@ const Wholesale = require('./wholesale');
 const { DEFAULT_TREE, placeIn } = require('./category-tree');
 const { resolverFor } = require('./category-discounts');
 const ItemDetails = require('../artikelen/item-details');
+const ItemPromo = require('../artikelen/item-promo');
 
 /** Hoe lang (ms) een opgebouwde catalogus per omgeving wordt hergebruikt. */
 const CACHE_MS = 30 * 1000;
@@ -265,6 +266,7 @@ function attributeNamesOf(attributesJson) {
  */
 function buildCatalog(rows, soldByCode = new Map(), tree = DEFAULT_TREE, discountConfig = {}) {
   const categoryDiscountOf = resolverFor(tree, discountConfig);
+  const today = ItemPromo.todayOf();
   /**
    * Sorteert op naam, bij gelijke namen op artikelcode.
    * @param {object} left Het eerste product of de eerste rij.
@@ -332,14 +334,22 @@ function buildCatalog(rows, soldByCode = new Map(), tree = DEFAULT_TREE, discoun
    * @returns {object} Het product.
    */
   const toProduct = (row) => {
-    const priceExcl = Number(row.sale_price);
+    const regularExcl = Number(row.sale_price);
     const vatRate = Number(row.vat_rate ?? 21);
-    // De prijs voor een zakelijke klant (excl. btw): de zakelijke prijs van het artikel, anders de gewone verkoopprijs.
-    const priceBusiness = Math.round((row.business_price != null ? Number(row.business_price) : priceExcl) * 100) / 100;
+    // Tijdelijke prijsaanpassing (TAK-0013): de particuliere prijs volgt de aanpassing, de brutoprijs blijft de basis voor de zakelijke prijs.
+    const applied = ItemPromo.applyTo(regularExcl, ItemPromo.fromRow(row), today);
+    const priceExcl = applied.priceExcl;
+    // De prijs voor een zakelijke klant (excl. btw): de zakelijke prijs van het artikel, anders de brutoprijs (nooit de actieprijs).
+    const priceBusiness = Math.round((row.business_price != null ? Number(row.business_price) : regularExcl) * 100) / 100;
+    const regularIncl = Math.round(regularExcl * (1 + vatRate / 100) * 100) / 100;
+    const priceIncl = Math.round(priceExcl * (1 + vatRate / 100) * 100) / 100;
     return {
+      // Alleen een verlaging toont de bezoeker als aanbieding (doorgestreepte prijs, percentage en bedrag incl. btw); een verhoging is onzichtbaar.
+      promo: applied.lowered ? { percent: applied.percent, regularIncl, saveIncl: Math.round((regularIncl - priceIncl) * 100) / 100 } : null,
+      promoCapExcl: applied.lowered ? applied.priceExcl : null,
       slug: uniqueSlug(row.name, row.code), itemId: String(row.id), code: String(row.code), aliases: String(row.aliases || ''), name: decodeHtmlEntities(row.name), unit: String(row.unit || 'st'),
       ...placementOf(row.categories), priceExcl, vatRate,
-      priceIncl: Math.round(priceExcl * (1 + vatRate / 100) * 100) / 100,
+      priceIncl,
       priceBusiness, priceBusinessIncl: Math.round(priceBusiness * (1 + vatRate / 100) * 100) / 100,
       explicitBusinessPrice: row.business_price != null,
       // Alleen "Niet leverbaar" haalt de beschikbaarheid naar beneden (pagina, feed, knop); de andere weergaves veranderen alleen de tekst, de echte voorraad blijft bestellen bepalen.
@@ -359,8 +369,10 @@ function buildCatalog(rows, soldByCode = new Map(), tree = DEFAULT_TREE, discoun
     const pct = product.explicitBusinessPrice ? 0 : categoryDiscountOf(product.treeSlug);
     product.priceBusinessList = product.priceBusiness;
     product.categoryDiscountPct = pct;
-    if (pct <= 0) return;
-    product.priceBusiness = Math.round(product.priceBusiness * (1 - pct / 100) * 100) / 100;
+    if (pct > 0) product.priceBusiness = Math.round(product.priceBusiness * (1 - pct / 100) * 100) / 100;
+    // Vangnet bij een actie: een zakelijke klant betaalt nooit meer dan de particuliere actieprijs.
+    if (product.promoCapExcl != null) product.priceBusiness = Math.min(product.priceBusiness, Math.round(product.promoCapExcl * 100) / 100);
+    if (pct <= 0 && product.promoCapExcl == null) return;
     product.priceBusinessIncl = Math.round(product.priceBusiness * (1 + product.vatRate / 100) * 100) / 100;
   };
   const standalone = [];
@@ -388,7 +400,7 @@ function buildCatalog(rows, soldByCode = new Map(), tree = DEFAULT_TREE, discoun
     const group = {
       slug: uniqueSlug(articleGroup.name, articleGroup.code), itemId: String(articleGroup.id), code: String(articleGroup.code), aliases: String(articleGroup.aliases || ''), name: decodeHtmlEntities(articleGroup.name), unit: String(articleGroup.unit || subItems[0].unit),
       ...placement,
-      priceExcl: cheapest.priceExcl, vatRate: cheapest.vatRate, priceIncl: cheapest.priceIncl,
+      priceExcl: cheapest.priceExcl, vatRate: cheapest.vatRate, priceIncl: cheapest.priceIncl, promo: cheapest.promo,
       priceBusiness: cheapestBusiness.priceBusiness, priceBusinessIncl: cheapestBusiness.priceBusinessIncl,
       updatedAt: [String(articleGroup.updated_at || '').slice(0, 10), ...subItems.map((subItem) => subItem.updatedAt)].sort().pop(),
       inStock: subItems.some((subItem) => subItem.inStock), image: imageOf(articleGroup) || (subItems.find((subItem) => subItem.image) || {}).image || '',
@@ -396,7 +408,7 @@ function buildCatalog(rows, soldByCode = new Map(), tree = DEFAULT_TREE, discoun
       subItems: subItems.map((subItem) => ({
         slug: subItem.slug, itemId: subItem.itemId, code: subItem.code, aliases: subItem.aliases, label: Object.values(subItem.values).join(' / ') || subItem.code,
         meta: Object.entries(subItem.values).map(([name, value]) => `${name}: ${value}`).join(' | '),
-        priceIncl: subItem.priceIncl, priceBusiness: subItem.priceBusiness, priceBusinessIncl: subItem.priceBusinessIncl, vatRate: subItem.vatRate, inStock: subItem.inStock, stockQty: subItem.stockQty, stockDisplay: subItem.stockDisplay, stockDisplayDays: subItem.stockDisplayDays, image: subItem.image || imageOf(articleGroup),
+        priceIncl: subItem.priceIncl, promo: subItem.promo, priceBusiness: subItem.priceBusiness, priceBusinessIncl: subItem.priceBusinessIncl, vatRate: subItem.vatRate, inStock: subItem.inStock, stockQty: subItem.stockQty, stockDisplay: subItem.stockDisplay, stockDisplayDays: subItem.stockDisplayDays, image: subItem.image || imageOf(articleGroup),
       })),
     };
     for (const subItem of subItems) {
@@ -423,7 +435,7 @@ function buildCatalog(rows, soldByCode = new Map(), tree = DEFAULT_TREE, discoun
 // De catalogus van een omgeving (parameters: tenant, tenant): niet-gearchiveerde artikelen met verkoopprijs die naar de
 // webshop mogen, met reservering, categorie en afbeelding van het gekoppelde webshopproduct.
 // Staat een artikel in een eigen categorie (hoofd en tweede, TAK-0005), dan bepaalt die de plek in de webshop en niet de categorie uit het webshopproduct.
-const CATALOG_SQL = `SELECT i.id, i.code, i.name, i.unit, i.on_hand, i.stock_managed, p.in_stock AS shop_in_stock, i.group_id, i.is_group, i.attributes, i.sub_values, COALESCE(r.qty, 0) AS reserved, i.sale_price, i.business_price, i.vat_rate, i.image_id, i.order_pack_size, i.order_min_qty, i.price_tiers, i.stock_display, i.stock_display_days, i.updated_at, CASE WHEN ic.id IS NOT NULL THEN to_jsonb(array_remove(ARRAY[ic.name, icm.name], NULL))::text WHEN p.categories IS NULL OR p.categories IN ('', '[]') THEN i.shop_categories ELSE p.categories END AS categories, p.image,
+const CATALOG_SQL = `SELECT i.id, i.code, i.name, i.unit, i.on_hand, i.stock_managed, p.in_stock AS shop_in_stock, i.group_id, i.is_group, i.attributes, i.sub_values, COALESCE(r.qty, 0) AS reserved, i.sale_price, i.business_price, i.promo_kind, i.promo_value, i.promo_from, i.promo_until, i.vat_rate, i.image_id, i.order_pack_size, i.order_min_qty, i.price_tiers, i.stock_display, i.stock_display_days, i.updated_at, CASE WHEN ic.id IS NOT NULL THEN to_jsonb(array_remove(ARRAY[ic.name, icm.name], NULL))::text WHEN p.categories IS NULL OR p.categories IN ('', '[]') THEN i.shop_categories ELSE p.categories END AS categories, p.image,
         (SELECT string_agg(a.alias, ' ') FROM item_aliases a WHERE a.tenant_id = i.tenant_id AND a.item_id = i.id) AS aliases
         FROM stock_items i
         LEFT JOIN (SELECT item_id, SUM(qty) AS qty FROM stock_reservations WHERE tenant_id = ? GROUP BY item_id) r ON r.item_id = i.id
