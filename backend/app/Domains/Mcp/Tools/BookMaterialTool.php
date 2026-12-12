@@ -103,20 +103,26 @@ final class BookMaterialTool implements McpTool
             return ToolResult::error('Te veel boekingen dit uur via de AI-koppeling. Probeer het later opnieuw of boek in AquaTech.');
         }
         try {
-            $entry = $this->log->addMaterial($workOrder, [
+            $booked = $this->log->addMaterial($workOrder, [
                 'used_on' => $date, 'code' => $article['code'], 'quantity_hundredths' => $hundredths, 'note' => ToolInput::text($arguments['notitie'] ?? null, 500),
                 'client_id' => WorkOrderTarget::clientId($arguments, ['materiaal', $call->user->id, $workOrder->id, $date, $article['code'], $hundredths]),
-            ], $call->user, $call->can('planning'))['entry'];
+            ], $call->user, $call->can('planning'));
         } catch (WorkOrderRefused $refused) {
             return ToolResult::error($refused->getMessage());
         }
-        $this->audit->record('materiaal_geboekt', $call->user->id, ['werkorder' => $workOrder->number, 'artikel' => $entry->code, 'aantal' => $hundredths / 100, 'via' => 'ai-koppeling']);
+        $entry = $booked['entry'];
+        // Same client_id as an earlier call: nothing new was booked, so no second audit line.
+        if (! $booked['existing']) {
+            $this->audit->record('materiaal_geboekt', $call->user->id, ['werkorder' => $workOrder->number, 'artikel' => $entry->code, 'aantal' => $hundredths / 100, 'via' => 'ai-koppeling']);
+        }
 
         return ToolResult::ok([
-            'geboekt' => true, 'werkorder' => $workOrder->number, 'artikelcode' => $entry->code, 'omschrijving' => $entry->description,
+            'geboekt' => true, 'alBestaand' => $booked['existing'], 'werkorder' => $workOrder->number, 'artikelcode' => $entry->code, 'omschrijving' => $entry->description,
             'aantal' => $entry->quantity_hundredths / 100, 'eenheid' => $entry->unit, 'datum' => $entry->used_on->toDateString(), 'boekingId' => $entry->id,
             'link' => Endpoints::url('/app/werkorders/'.rawurlencode($workOrder->id)),
-            'melding' => 'Het materiaal staat op jouw naam bij de werkorder en is van de voorraad afgeboekt. Je kunt de regel in AquaTech wijzigen of verwijderen.',
+            'melding' => $booked['existing']
+                ? 'Deze boeking bestond al; er is niets dubbel geboekt.'
+                : 'Het materiaal staat op jouw naam bij de werkorder en is van de voorraad afgeboekt. Je kunt de regel in AquaTech wijzigen of verwijderen.',
         ]);
     }
 }

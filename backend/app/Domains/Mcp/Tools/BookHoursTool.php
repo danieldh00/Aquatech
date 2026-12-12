@@ -115,18 +115,24 @@ final class BookHoursTool implements McpTool
             return ToolResult::error('Te veel boekingen dit uur via de AI-koppeling. Probeer het later opnieuw of boek in AquaTech.');
         }
         try {
-            $entry = $this->log->addHours($workOrder, $input, $call->user, $call->can('planning'))['entry'];
+            $booked = $this->log->addHours($workOrder, $input, $call->user, $call->can('planning'));
         } catch (WorkOrderRefused $refused) {
             return ToolResult::error($refused->getMessage());
         }
-        $this->audit->record('uren_geboekt', $call->user->id, ['werkorder' => $workOrder->number, 'minuten' => $entry->minutes, 'via' => 'ai-koppeling']);
+        $entry = $booked['entry'];
+        // Same client_id as an earlier call: nothing new was booked, so no second audit line.
+        if (! $booked['existing']) {
+            $this->audit->record('uren_geboekt', $call->user->id, ['werkorder' => $workOrder->number, 'minuten' => $entry->minutes, 'via' => 'ai-koppeling']);
+        }
         $total = (int) WorkOrderHour::query()->where('work_order_id', $workOrder->id)->sum('minutes');
 
         return ToolResult::ok([
-            'geboekt' => true, 'werkorder' => $workOrder->number, 'datum' => $entry->work_date->toDateString(), 'uren' => round($entry->minutes / 60, 2),
+            'geboekt' => true, 'alBestaand' => $booked['existing'], 'werkorder' => $workOrder->number, 'datum' => $entry->work_date->toDateString(), 'uren' => round($entry->minutes / 60, 2),
             'soort' => $entry->kind, 'boekingId' => $entry->id, 'totaalUrenOpWerkorder' => round($total / 60, 2),
             'link' => Endpoints::url('/app/werkorders/'.rawurlencode($workOrder->id)),
-            'melding' => 'De uren staan op jouw naam bij de werkorder. Je kunt ze daar in AquaTech zelf wijzigen of verwijderen.',
+            'melding' => $booked['existing']
+                ? 'Deze boeking bestond al; er is niets dubbel geboekt.'
+                : 'De uren staan op jouw naam bij de werkorder. Je kunt ze daar in AquaTech zelf wijzigen of verwijderen.',
         ]);
     }
 }
