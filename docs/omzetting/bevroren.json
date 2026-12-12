@@ -156,10 +156,7 @@
         "hub/frontend/beregening/js/app-controle.js"
       ],
       "sinds": "2026-12-12",
-<<<<<<< HEAD
       "reden": "in omzetting naar de nieuwe stack (ADR 0075-0078); rekenkern en schermcode staan nu in frontend/src/planner, herkennen en tekening indienen in backend/app/Domains/Planner"
-=======
-      "reden": "in omzetting naar de nieuwe stack (ADR 0075, ADR 0076); de rekenkern staat nu in frontend/src/planner/kern"
     },
     {
       "naam": "werkorders",
@@ -172,7 +169,6 @@
       ],
       "sinds": "2026-12-12",
       "reden": "in omzetting naar de nieuwe stack (ADR 0080)"
->>>>>>> origin/master
     }
   ]
 }
