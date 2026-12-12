@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.59.6
+
+Nieuwe stack, domein Webshop (ADR 0046): `PaymentGateway` gebonden aan Mollie met het geheim `mollieApiKey` uit de instellingen; terugkeerpagina en webhook uit de nieuwe instelling `shopPublicUrl` in plaats van uit de aanvraag; starten van een betaling en annuleren vergrendelen de bestelling. Geen migratie, geen nieuwe dependencies.
+
 ## 1.59.5
 
 Nieuwe stack: `StockOrderStock` (ADR 0032) reserveert in de transactie van de bestelling met een lock per organisatie en weigert bij te weinig vrije voorraad (409 `cart_not_orderable`).
