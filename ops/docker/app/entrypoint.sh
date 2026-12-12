@@ -58,6 +58,8 @@ case "${1:-app}" in
     php artisan facturen:import-oud --auto --no-interaction || true
     # Visma after the invoices: which invoices already are in Visma (ADR 0051), so none goes there twice.
     php artisan visma:import-oud --auto --no-interaction || true
+    # Connected AI apps (ADR 0065): matched to their user on e-mail; one whose user is not here yet comes at a later start.
+    php artisan ai-koppeling:import-oud --auto --no-interaction || true
     exit 0 ;;
   *) exec "$@" ;;
 esac

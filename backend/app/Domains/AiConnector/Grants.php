@@ -64,7 +64,7 @@ final class Grants
     {
         $invalid = IssuedTokens::error('invalid_grant', 'De autorisatiecode is ongeldig of verlopen.');
         $parsed = Tokens::parse($code, Tokens::CODE);
-        $grant = $parsed === null ? null : $this->find($parsed['tenant'], 'code_hash', $parsed['hash']);
+        $grant = $parsed === null ? null : $this->find('code_hash', $parsed['hash']);
         if ($parsed === null || $grant === null || ! $grant->isAlive()) {
             return $invalid;
         }
@@ -88,18 +88,20 @@ final class Grants
     }
 
     /**
-     * New tokens for a refresh token; the old one ends (rotation).
+     * New tokens for a refresh token; the old one ends (rotation). `$signedClient` is false for a client_id that this
+     * installation did not sign: that only works for a consent taken over from the old application (ADR 0065), whose
+     * AI app keeps the client_id the old application gave it.
      */
-    public function refresh(string $refreshToken, Client $client, string $resource): IssuedTokens
+    public function refresh(string $refreshToken, Client $client, string $resource, bool $signedClient = true): IssuedTokens
     {
         $invalid = IssuedTokens::error('invalid_grant', 'Het vernieuwingstoken is ongeldig of verlopen. Koppel de app opnieuw.');
         $parsed = Tokens::parse($refreshToken, Tokens::REFRESH);
         if ($parsed === null) {
             return $invalid;
         }
-        $grant = $this->find($parsed['tenant'], 'refresh_hash', $parsed['hash']);
+        $grant = $this->find('refresh_hash', $parsed['hash']);
         if ($grant === null) {
-            $reused = $this->find($parsed['tenant'], 'previous_refresh_hash', $parsed['hash']);
+            $reused = $this->find('previous_refresh_hash', $parsed['hash']);
             if ($reused !== null && $reused->revoked_at === null
                 && ($reused->rotated_at === null || $reused->rotated_at->diffInSeconds(now()) > self::REFRESH_GRACE_SECONDS)) {
                 $this->revoke($reused);
@@ -108,7 +110,7 @@ final class Grants
             return $invalid;
         }
         if (! $grant->isAlive() || $grant->refresh_expires_at === null || $grant->refresh_expires_at->isPast()
-            || ! hash_equals($grant->client_id_hash, $client->hash)) {
+            || ! hash_equals($grant->client_id_hash, $client->hash) || (! $signedClient && $grant->imported_at === null)) {
             return $invalid;
         }
         if ($resource !== '' && $resource !== $grant->resource) {
@@ -122,7 +124,7 @@ final class Grants
     public function findAccess(string $accessToken): ?OAuthGrant
     {
         $parsed = Tokens::parse($accessToken, Tokens::ACCESS);
-        $grant = $parsed === null ? null : $this->find($parsed['tenant'], 'access_hash', $parsed['hash']);
+        $grant = $parsed === null ? null : $this->find('access_hash', $parsed['hash']);
         if ($grant === null || ! $grant->isAlive() || $grant->access_expires_at === null || $grant->access_expires_at->isPast()) {
             return null;
         }
@@ -147,12 +149,12 @@ final class Grants
     }
 
     /** Revokes the consent of an access or refresh token of this app (RFC 7009); unknown tokens do nothing. */
-    public function revokeByToken(string $token, Client $client): void
+    public function revokeByToken(string $token, Client $client, bool $signedClient = true): void
     {
         foreach ([Tokens::ACCESS => 'access_hash', Tokens::REFRESH => 'refresh_hash'] as $kind => $column) {
             $parsed = Tokens::parse($token, $kind);
-            $grant = $parsed === null ? null : $this->find($parsed['tenant'], $column, $parsed['hash']);
-            if ($grant !== null && hash_equals($grant->client_id_hash, $client->hash)) {
+            $grant = $parsed === null ? null : $this->find($column, $parsed['hash']);
+            if ($grant !== null && hash_equals($grant->client_id_hash, $client->hash) && ($signedClient || $grant->imported_at !== null)) {
                 $this->revoke($grant);
 
                 return;
@@ -160,10 +162,15 @@ final class Grants
         }
     }
 
-    private function find(string $tenantId, string $column, string $hash): ?OAuthGrant
+    /**
+     * The consent with this code or token hash. Always within the organisation of this installation: a consent taken
+     * over from the old application has tokens that carry the old organisation id (ADR 0065), so the tenant in the
+     * token only has to have the right form.
+     */
+    private function find(string $column, string $hash): ?OAuthGrant
     {
         return OAuthGrant::query()->select(OAuthGrant::COLUMNS)
-            ->where('tenant_id', $tenantId)->where($column, $hash)->first();
+            ->where('tenant_id', app(Tenancy::class)->id())->where($column, $hash)->first();
     }
 
     /**

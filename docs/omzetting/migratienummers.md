@@ -17,7 +17,7 @@ Migraties van de nieuwe stack zijn positioneel genummerd (`0001_...`). Omdat er 
 | 0020-0049 | 1 | Rollen, rechten, gebruikersbeheer, uitnodigingen | 0020-0021 |
 | 0050-0069 | 1 | Instellingen, modules, kleurthema, documentopmaak | 0050 |
 | 0070-0089 | 1 | Nieuws | 0070-0071 |
-| 0090-0109 | 1 | AI-koppeling: inloggen voor de koppeling | 0090 |
+| 0090-0109 | 1 | AI-koppeling: inloggen voor de koppeling, MCP-server | 0090-0091 |
 | 0110-0139 | 1-2 | Klanten en debiteuren | 0110-0111 |
 | 0140-0159 | 2 | Leveranciers | 0140 |
 | 0160-0229 | 2 | Artikelen (groepen, codes, verpakkingen, afbeeldingen, documenten, prijsfactor) | 0160-0163 |
@@ -56,6 +56,7 @@ Bij een conflict in `docs/adr/README.md` beide regels houden; nooit je eigen num
 | 0045-0049 | Webshop-API | 0045, 0047, 0048 |
 | 0050-0054 | Facturen en Visma | 0050-0052 |
 | 0055-0059 | Orderpick en verzenden; retour en terugbetalen | 0055-0059 |
+| 0065-0069 | MCP-server (AI-koppeling, tools) | 0065 |
 | 0060 en hoger | Nieuwe threads: blok van 5 reserveren in dezelfde PR als de eerste ADR | |
 
 `laatste-migratie.txt` bij een conflict: altijd de hoogste waarde van beide kanten.

@@ -22,6 +22,7 @@ final class Takeover
         ['key' => 'inkoop', 'label' => 'Inkoop', 'setting' => 'purchasingImport'],
         ['key' => 'facturen', 'label' => 'Facturen', 'setting' => 'invoicesImport'],
         ['key' => 'visma', 'label' => 'Visma-koppeling', 'setting' => 'vismaImport'],
+        ['key' => 'ai-koppeling', 'label' => 'AI-koppelingen', 'setting' => 'aiConnectorImport'],
     ];
 
     /**
