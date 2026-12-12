@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.61.3',
+      date: '2026-12-12',
+      title: 'Webshop kan op de nieuwe API draaien',
+      items: [],
+    },
+    {
       version: '1.61.2',
       date: '2026-12-12',
       title: 'Beregeningsplannen via de AI-koppeling in de nieuwe stack',
