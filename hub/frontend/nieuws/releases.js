@@ -13,6 +13,24 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.64.2',
+      date: '2026-12-12',
+      title: 'Contactpagina in de webshop',
+      items: [
+        { text: 'De webshop heeft een contactpagina (`/contact/`) met een navy balk om direct te bellen of te mailen en een formulier eronder. Het bericht komt als mail binnen op het bedrijfsadres; met Beantwoorden reageer je direct aan de klant. De link Contact in de voet gaat nu naar deze pagina.' },
+        { text: 'Het formulier is beschermd tegen spam: een onzichtbaar lokveld, een minimale invultijd, een limiet per bezoeker en (als hij aan staat) de onzichtbare captcha. Er wordt niets bewaard.' },
+      ],
+    },
+    {
+      version: '1.64.1',
+      date: '2026-12-12',
+      title: 'Artikelscherm: blokken inklapbaar en categorie aanmaken',
+      items: [
+        { text: 'Op het artikelscherm klapt elk blok los open en dicht en staat standaard dicht; het blok Afbeelding en PDF\'s staat bovenaan.', for: ['voorraad'] },
+        { text: 'Vanaf het artikelscherm en het venster Nieuw artikel maak je direct een nieuwe hoofd-, tweede of derde categorie aan.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.64.0',
       date: '2026-12-12',
       title: 'Leveranciersblok met productnaam, notitie en inkoopverpakkingen',

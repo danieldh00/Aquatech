@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.64.2
+
+- Webshop: pagina `GET /contact/` (`contactPage` in storefront-pages.js, stijl `.contact-*` in storefront.css) en `POST /contact/` in storefront.js: andere site 403, limiet 5 per bezoeker per uur, lokveld `website` (nep-bevestiging), invultijd uit het verborgen veld `opened` (minder dan 2,5 s = 422), captcha-actie `contact` (ACTIONS in beveiliging/captcha.js), dan `contact.send`. Eigen stand: `webshop/contact.js` mailt naar `quoteProfile.email` met de bezoeker als antwoordadres, audit `webshop_contactbericht` (alleen het onderwerp). API-stand: `webshop/api-contact.js` stuurt het bericht met `form_ms` naar `POST /api/shop/contact` van de nieuwe stack (SpamGuard, Graph). De voetlink Contact en de sitemap wijzen naar `contact/`. Test: `shop-contact.test.js`. Melding: TAK-0032.
+
+## 1.64.1
+
+Nieuwe stack: `UiCard` is inklapbaar onder een scherm dat `COLLAPSIBLE_CARDS` levert (Melding: TAK-0031, TAK-0006); `CategoryQuickAdd` maakt de ontbrekende categorieniveaus aan en kiest het diepste (Melding: TAK-0016).
+
 ## 1.64.0
 
 Melding: TAK-0030. Migratie 125: `item_suppliers.supplier_product_name|supplier_note`, tabel `item_supplier_packs` (per artikel en leverancier: naam, stuks, artikelnummer, prijs per verpakking) en op `purchase_order_lines` `supplier_product_name`, `supplier_note`, `pack_name`, `pack_qty` (qty blijft in stuks, prijs per stuk). `artikelen/pack-plan.js` (`planPacks`: goedkoopste combinatie die het aantal dekt) wordt gebruikt door `fromProposal` en `autoPropose` (`expandPacks`). `sanitizeOrder` laat een artikel meer dan eens toe met verschillende `packName`. `artikelen/purchase-order-text.js`: teksten en eenheden per taal (nl, en, de); `orderLanguage` geeft Engels bij taal Engels of bij Nederlands met een land buiten Nederland (taal Nederlands is de standaard, dus een buitenlandse leverancier die expliciet Nederlands wil krijgt ook Engels). PDF en mailtekst volgen de taal; een eigen mailtekst uit Mail-opmaak geldt alleen voor Nederlands. `setForItem` laat de nieuwe velden staan als de aanroeper ze niet meestuurt (prijslijst, bulk). Verpakkingen worden mee verwijderd en teruggezet met het artikel.
