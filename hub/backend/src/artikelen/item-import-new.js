@@ -4,7 +4,7 @@
 // leverancier en voorraadstatus moeten al bestaan: de import maakt niets nieuws aan. Opslaan loopt via stock.create/update en
 // suppliers.setForItem, dus EAN-regels, prijshistorie en prijsfactor werken zoals in het artikelformulier.
 // @ts-check
-const { normalizeCode } = require('./stock-helpers');
+const { normalizeCode, sanitizeItem } = require('./stock-helpers');
 const { cellText, parseNumber, readTable, countStatuses, BATCH_SIZE, yieldToEventLoop } = require('../platform/excel-import');
 const { categoryByNames } = require('./item-import');
 const StockDisplay = require('../webshop/stock-display');
@@ -97,7 +97,7 @@ function planNewItemImport({ stock, tenantId, body, categories = { categories: [
     if (existing) {
       if (existing.archived) problems.push('Dit artikel is gearchiveerd; zet het eerst terug uit het archief.');
       else if (existing.isGroup) problems.push('Een artikelgroep wijzig je niet via de import; importeer de subartikelen zelf.');
-      else if (!problems.length && Number(existing.costPrice) !== costPrice) changes = [{ field: 'costPrice', label: 'Inkoopprijs', from: String(existing.costPrice ?? ''), to: String(costPrice) }];
+      else if (!problems.length && (existing.costPrice == null || Number(existing.costPrice) !== costPrice)) changes = [{ field: 'costPrice', label: 'Inkoopprijs', from: existing.costPrice == null ? '' : String(existing.costPrice), to: String(costPrice) }];
       if (!problems.length) plan.raw = { costPrice };
     } else if (code) {
       const raw = { code, name: cellText(values.name), costPrice, shopSync: false };
@@ -142,6 +142,11 @@ function planNewItemImport({ stock, tenantId, body, categories = { categories: [
         if (!supplier) problems.push(`Leverancier "${supplierText}" bestaat niet.`);
         else plan.supplier = { supplierId: supplier.id, supplierSku, costPrice: costPrice === undefined ? null : costPrice, preferred: true };
       } else if (supplierSku) problems.push('Artikelcode leverancier heeft een leverancier nodig.');
+      // Zelfde controle als bij opslaan, zodat een regel niet pas bij Verwerken faalt.
+      if (!problems.length) {
+        const checked = sanitizeItem(raw);
+        if (checked.error) problems.push(checked.error);
+      }
       plan.raw = raw;
     }
     const status = problems.length ? 'fout' : (!existing ? 'nieuw' : (changes.length ? 'wijzigt' : 'ongewijzigd'));
