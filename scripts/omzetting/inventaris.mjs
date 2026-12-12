@@ -5,6 +5,20 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync, mkdirSy
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+/**
+ * Reads a text file; a missing file gives an empty text (no separate existence check, so no race).
+ * @param {string} path
+ * @returns {string}
+ */
+function readTextOrEmpty(path) {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return '';
+    throw error;
+  }
+}
+
 const ROUTE_DIR = 'hub/backend/src';
 const SCHEMA_FILE = 'hub/backend/src/database/pgschema.js';
 const INVENTORY_FILE = 'docs/omzetting/inventaris.json';
@@ -185,7 +199,7 @@ export function scan(root) {
     ? listJsFiles(routeRoot).flatMap((full) => extractRoutes(readFileSync(full, 'utf8'), relative(root, full).split(sep).join('/')))
     : [];
   const schemaPath = join(root, SCHEMA_FILE);
-  const tabellen = existsSync(schemaPath) ? extractTables(readFileSync(schemaPath, 'utf8')) : [];
+  const tabellen = extractTables(readTextOrEmpty(schemaPath));
   return { routes, tabellen };
 }
 
@@ -203,7 +217,8 @@ export const serialize = (inventory) => `${JSON.stringify(inventory, null, 2)}\n
  */
 function readInventory(root) {
   const path = join(root, INVENTORY_FILE);
-  return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : { routes: [], tabellen: [] };
+  const text = readTextOrEmpty(path);
+  return text === '' ? { routes: [], tabellen: [] } : JSON.parse(text);
 }
 
 /**
@@ -245,14 +260,13 @@ export function run(args, root) {
   const { inventaris, bijgekomen, verdwenen } = merge(existing, scan(root));
   const text = serialize(inventaris);
   const path = join(root, INVENTORY_FILE);
-  const current = existsSync(path) ? readFileSync(path, 'utf8') : '';
   if (mode === 'update') {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, text);
     console.log(`Omzetlijst bijgewerkt: ${inventaris.routes.length} routes, ${inventaris.tabellen.length} tabellen (${bijgekomen.length} bijgekomen, ${verdwenen.length} verdwenen).`);
     return 0;
   }
-  if (current === text) {
+  if (readTextOrEmpty(path) === text) {
     console.log(`Omzetlijst klopt: ${inventaris.routes.length} routes, ${inventaris.tabellen.length} tabellen.`);
     return 0;
   }
