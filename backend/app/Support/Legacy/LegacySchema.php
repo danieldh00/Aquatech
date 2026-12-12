@@ -40,6 +40,13 @@ final class LegacySchema
         return DB::scalar('select to_regclass(?)::text', [$this->schema.'.'.$name]) !== null;
     }
 
+    /** Whether this table of the old schema has this column (older installs lack the newest columns). */
+    public function hasColumn(string $table, string $column): bool
+    {
+        return DB::table('information_schema.columns')
+            ->where('table_schema', $this->schema)->where('table_name', $table)->where('column_name', $column)->exists();
+    }
+
     /**
      * The organisation the old app worked in: the oldest live organisation without a parent, or the one with this slug.
      */
