@@ -109,13 +109,15 @@ final class WebOrderInvoicer
                 'vat_number' => $profile['vat_number'] ?? null,
             ],
             'prices_incl' => $pricesIncl,
+            // VAT shifted to the buyer on the order (ADR 0082): 0% and the note on the invoice; the book checks the number.
+            'vat_reverse_charge' => $order->vat_shifted,
             'lines' => $lines,
         ];
 
         $totals = InvoiceMath::totals(array_map(static fn (array $line): array => [
             'quantity_hundredths' => $line['quantity_hundredths'], 'unit_price_cents' => $line['unit_price_cents'],
             'vat_rate' => $line['vat_rate'], 'revenue_group' => $line['revenue_group'],
-        ], $lines), $pricesIncl);
+        ], $lines), $pricesIncl, reverseCharge: $order->vat_shifted);
         if ($totals['total_cents'] !== $order->total_incl_cents) {
             Log::warning('Factuur van webshopbestelling wijkt af van het besteltotaal', ['order' => $order->number, 'invoice' => $totals['total_cents'], 'order_total' => $order->total_incl_cents]);
         }

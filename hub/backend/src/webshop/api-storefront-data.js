@@ -53,6 +53,16 @@ function categoryNamesJson(categories, categoryId) {
 }
 
 /**
+ * De staffels van een artikel uit de API in de vorm van de oude opslag (voor het groothandelsvenster, ADR 0082).
+ * @param {?{ tiers?: { min_qty: number, discount_bp: number }[] }} wholesale De groothandelsvoorwaarden uit de API.
+ * @returns {?string} De staffels als JSON-tekst, of null zonder staffels.
+ */
+function tiersJson(wholesale) {
+  const tiers = wholesale && Array.isArray(wholesale.tiers) ? wholesale.tiers : [];
+  return tiers.length ? JSON.stringify(tiers.map((tier) => ({ minQty: Number(tier.min_qty), discountPct: (Number(tier.discount_bp) || 0) / 100 }))) : null;
+}
+
+/**
  * Zet de catalogus uit de API om in de rijen waar buildCatalog mee werkt (zonder prijsregels: die komen er daarna overheen).
  * @param {{ categories: object[], groups: object[], articles: object[] }} feed De catalogus uit de API.
  * @returns {object[]} De rijen (artikelen en artikelgroepen).
@@ -67,7 +77,7 @@ function rowsOf(feed) {
     id: article.id, code: article.code, name: article.name, unit: article.unit || 'st', is_group: 0, group_id: article.group_id || null,
     sub_values: JSON.stringify(article.sub_values || {}), stock_managed: article.stock && article.stock.managed ? 1 : 0, on_hand: article.stock ? Number(article.stock.available) || 0 : 0, reserved: 0, shop_in_stock: null,
     sale_price: euros(article.price.excl_cents), business_price: null, promo_kind: null, promo_value: null, promo_from: null, promo_until: null, vat_rate: article.vat_rate,
-    image: '', image_id: null, order_pack_size: article.wholesale ? article.wholesale.pack_size : 1, order_min_qty: article.wholesale ? article.wholesale.minimum : 1, price_tiers: null,
+    image: '', image_id: null, order_pack_size: article.wholesale ? article.wholesale.pack_size : 1, order_min_qty: article.wholesale ? article.wholesale.minimum : 1, price_tiers: tiersJson(article.wholesale),
     stock_display: 'auto', stock_display_days: null, updated_at: '', categories: categoryNamesJson(categories, article.category_id), aliases: (article.aliases || []).join(' '),
   }));
   return [...groups, ...articles];

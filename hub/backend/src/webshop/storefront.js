@@ -639,7 +639,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
             }
           }
         }
-        const out = accounts.requestBusiness(req, viewer, values);
+        const out = await accounts.requestBusiness(req, viewer, values);
         if (out.error) {
           res.setHeader('Cache-Control', 'no-store');
           return sendWithGroups(req, res, out.status, (groups) => accountPage(viewer, groups, { ordering: orderingOn(), profile: accounts.businessProfile(viewer), error: out.error, values }));
@@ -1025,9 +1025,9 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
        * De gevraagde artikelen uit een formulier van het groothandelsvenster: de ingevulde lijst, een geplakte lijst of een eerdere bestelling.
        * @param {object} body De velden van het formulier (action, q:<code>, lijst of orderId).
        * @param {object} viewer De ingelogde klant.
-       * @returns {{ wanted: { code: string, qty: number }[], problems: object[], pasted: string }|null} De gevraagde regels, de regels die niet te lezen waren en de geplakte tekst; null bij een onbekende actie.
+       * @returns {Promise<{ wanted: { code: string, qty: number }[], problems: object[], pasted: string }|null>} De gevraagde regels, de regels die niet te lezen waren en de geplakte tekst; null bij een onbekende actie.
        */
-      const wantedFrom = (body, viewer) => {
+      const wantedFrom = async (body, viewer) => {
         if (body.action === 'bestellen') {
           const wanted = [];
           for (const [key, value] of Object.entries(body)) {
@@ -1045,7 +1045,8 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           return { wanted: parsed.entries, problems, pasted: text, problemLines: parsed.problems.map((problem) => problem.line), rows: parsed.rows, stoppedAt: parsed.stoppedAt };
         }
         if (body.action === 'opnieuw') {
-          const order = orders.getForUser(tenantId, viewer.id, String(body.orderId ?? ''));
+          // Met de webshop-API is ophalen async (ADR 0082); de eigen opslag geeft de bestelling meteen.
+          const order = await orders.getForUser(tenantId, viewer.id, String(body.orderId ?? ''));
           if (!order) return { wanted: [], problems: [{ text: 'Bestelling', message: 'Deze bestelling is niet gevonden.' }], pasted: '' };
           return { wanted: order.lines.map((line) => ({ code: String(line.code).toUpperCase(), qty: line.qty })), problems: [], pasted: '' };
         }
@@ -1069,24 +1070,24 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
        * @param {object} res Het antwoord.
        * @param {object} viewer De groothandelsklant.
        * @param {{ notice?: ?object, pasted?: string }} [state] De melding na een actie en de geplakte tekst.
-       * @returns {void}
+       * @returns {Promise<void>}
        */
-      const showWholesale = (req, res, viewer, { notice = null, pasted = '' } = {}) => {
+      const showWholesale = async (req, res, viewer, { notice = null, pasted = '' } = {}) => {
         res.setHeader('Cache-Control', 'no-store');
-        const recent = orders.listForUser(tenantId, viewer.id, { limit: 5 }).items.filter((order) => order.status !== 'geannuleerd');
+        const recent = (await orders.listForUser(tenantId, viewer.id, { limit: 5 })).items.filter((order) => order.status !== 'geannuleerd');
         sendWithGroups(req, res, 200, (groups) => wholesalePage({ catalog: catalogOf(req), viewer, recent, notice, pasted }, groups));
       };
-      router.get('/groothandel', (req, res) => {
+      router.get('/groothandel', async (req, res) => {
         if (withSlash(req, res)) return;
         const viewer = wholesaleViewer(req, res);
-        if (viewer) showWholesale(req, res, viewer);
+        if (viewer) await showWholesale(req, res, viewer);
       });
       // Eén adres voor alle acties van het venster (veld action), zodat de pagina na een actie op dezelfde plek blijft.
-      router.post('/groothandel', express.urlencoded({ extended: false, limit: '256kb', parameterLimit: 3000 }), (req, res) => {
+      router.post('/groothandel', express.urlencoded({ extended: false, limit: '256kb', parameterLimit: 3000 }), async (req, res) => {
         if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
         const viewer = wholesaleViewer(req, res);
         if (!viewer) return;
-        const request = wantedFrom(req.body || {}, viewer);
+        const request = await wantedFrom(req.body || {}, viewer);
         if (!request) return res.redirect(303, './');
         const resolved = resolveWanted(catalogOf(req), request.wanted);
         const merged = addCartLines(readCart(req), resolved.entries);
@@ -1097,7 +1098,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         if (notice.added > 0 && !problems.length && !notice.adjusted.length && !notice.skipped.length) return res.redirect(303, '../winkelwagen/');
         if (resolved.entries.length) req.pendingCart = merged.lines;
         const failedCodes = new Set([...resolved.problems.map((problem) => problem.text), ...merged.skipped]);
-        showWholesale(req, res, viewer, { notice, pasted: problems.length || notice.skipped.length ? unprocessedLines(request, failedCodes) : '' });
+        await showWholesale(req, res, viewer, { notice, pasted: problems.length || notice.skipped.length ? unprocessedLines(request, failedCodes) : '' });
       });
       router.post('/winkelwagen', form, async (req, res) => {
         if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
@@ -1278,7 +1279,8 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           {
             const cart = await orders.priceCart(tenantId, readCart(req), priceOptionsOf(req));
             const choice = cart.lines.length ? checkoutChoice(cart, body, viewer) : null;
-            if (choice && choice.summary && choice.summary.shifted && vies) {
+            // Met de webshop-API controleert de API zelf bij VIES (ADR 0082) en weigert met een melding; dan niet nog eens hier.
+            if (choice && choice.summary && choice.summary.shifted && vies && !orders.checksVies) {
               const requester = Vat.normalizeVatNumber((settingsFor(tenantId).get('quoteProfile') || {}).vatNumber);
               viesResult = await vies.check(approvedVatNumber, Vat.validVatNumber(requester) ? requester : '');
               if (viesResult.status === 'ongeldig') {

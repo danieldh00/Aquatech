@@ -34,7 +34,7 @@ function createShopApiFake({ online = true } = {}) {
   const sessions = new Map();
   const verifications = [];
   const resets = [];
-  const state = { online, priceCents: 1000, pendingWithSession: false, timeoutAfterPlace: false };
+  const state = { online, priceCents: 1000, pendingWithSession: false, timeoutAfterPlace: false, vies: 'geldig' };
   let orderCounter = 0;
 
   /**
@@ -46,6 +46,7 @@ function createShopApiFake({ online = true } = {}) {
     stock: { managed: true, available: 50 }, image: IMAGE_HASH, description: 'Een sproeier.', specifications: [], ean: '',
     price: { excl_cents: state.priceCents, incl_cents: withVat(state.priceCents), regular_incl_cents: null },
     business: { excl_cents: state.priceCents, incl_cents: withVat(state.priceCents), list_excl_cents: state.priceCents, category_discount_bp: 0 },
+    wholesale: { pack_size: 5, minimum: 5, tiers: [{ min_qty: 20, discount_bp: 1500 }] },
     packagings: [], documents: [{ id: DOCUMENT_ID, name: 'Handleiding.pdf', size_bytes: 9 }],
   });
 
@@ -59,22 +60,35 @@ function createShopApiFake({ online = true } = {}) {
   const json = (status, body, headers = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
 
   /**
-   * Prijst regels zoals POST shop/prices.
+   * Het opgeslagen account bij een klant-id, of null.
+   * @param {?string} customerId Het klant-id.
+   * @returns {?object} Het account.
+   */
+  const accountOfCustomer = (customerId) => [...accounts.values()].find((account) => account.customerId === customerId) || null;
+
+  /**
+   * Prijst regels zoals POST shop/prices: een zakelijke klant krijgt prijzen excl. btw, een groothandelsklant zijn vaste korting.
    * @param {{ code: string, qty: number }[]} lines De regels.
+   * @param {?string} [customerId] De klant.
    * @returns {object} Het antwoord.
    */
-  const priceLines = (lines) => {
+  const priceLines = (lines, customerId = null) => {
+    const buyer = accountOfCustomer(customerId);
+    const business = Boolean(buyer && buyer.group === 'zakelijk');
+    const discountBp = business && buyer.wholesale ? Number(buyer.wholesaleDiscountBp) || 0 : 0;
+    const unitExcl = Math.round(state.priceCents * (1 - discountBp / 10000));
     const priced = [];
     const missing = [];
     for (const line of lines) {
       if (String(line.code).toUpperCase() !== 'SPR.1') { missing.push(line.code); continue; }
       const qty = Number(line.qty);
-      priced.push({ article_id: ARTICLE_ID, code: 'SPR.1', name: 'Sproeier Pro', unit: 'st', qty, available: 50, vat_rate: 21, unit_excl_cents: state.priceCents, unit_incl_cents: withVat(state.priceCents),
-        line_excl_cents: state.priceCents * qty, line_incl_cents: withVat(state.priceCents) * qty, enough: qty <= 50, weight_grams: 400 });
+      priced.push({ article_id: ARTICLE_ID, code: 'SPR.1', name: 'Sproeier Pro', unit: 'st', qty, available: 50, vat_rate: 21, unit_excl_cents: unitExcl, unit_incl_cents: withVat(unitExcl),
+        line_excl_cents: unitExcl * qty, line_incl_cents: withVat(unitExcl) * qty, enough: qty <= 50, weight_grams: 400,
+        ...(discountBp ? { list_excl_cents: state.priceCents, discount_bp: discountBp, discount_source: 'klant', wholesale: { pack_size: 5, minimum: 5, problem: qty % 5 ? 'Alleen per 5' : null } } : {}) });
     }
     const excl = priced.reduce((sum, line) => sum + line.line_excl_cents, 0);
     const incl = priced.reduce((sum, line) => sum + line.line_incl_cents, 0);
-    return { lines: priced, missing, ok: priced.length > 0 && priced.every((line) => line.enough), totals: { incl_cents: incl, prices_excl: false, by_rate: [{ rate: 21, excl_cents: excl, vat_cents: incl - excl, incl_cents: incl }] } };
+    return { lines: priced, missing, ok: priced.length > 0 && priced.every((line) => line.enough && !(line.wholesale && line.wholesale.problem)), wholesale: discountBp > 0, totals: { incl_cents: incl, excl_cents: excl, prices_excl: business, by_rate: [{ rate: 21, excl_cents: excl, vat_cents: incl - excl, incl_cents: incl }] } };
   };
 
   /**
@@ -92,7 +106,13 @@ function createShopApiFake({ online = true } = {}) {
    * @param {object} account Het opgeslagen account.
    * @returns {object} Het account.
    */
-  const accountData = (account) => ({ id: account.id, name: account.name, email: account.email, email_verified: true, staff: false, customer: { id: account.customerId, group: '', company_name: '' } });
+  const accountData = (account) => ({
+    id: account.id, name: account.name, email: account.email, email_verified: true, staff: false,
+    customer: {
+      id: account.customerId, group: account.group || 'particulier', company_name: account.companyName || '', business_requested: Boolean(account.businessRequested),
+      wholesale: Boolean(account.wholesale), wholesale_discount_bp: Number(account.wholesaleDiscountBp) || 0, vat_number: account.group === 'zakelijk' ? account.vatNumber || null : null,
+    },
+  });
 
   /**
    * Een nieuwe sessie voor een account.
@@ -134,7 +154,7 @@ function createShopApiFake({ online = true } = {}) {
     if (headers.get('authorization') !== `Bearer ${SHOP_KEY}`) return json(401, { code: 'shop_key_invalid' });
 
     if (method === 'GET' && path === 'shop/catalogue') return json(200, { categories: [], groups: [], articles: [article()], payments: { online: state.online } });
-    if (method === 'POST' && path === 'shop/prices') return json(200, priceLines(body.lines || []));
+    if (method === 'POST' && path === 'shop/prices') return json(200, priceLines(body.lines || [], body.customer_id));
     if (method === 'GET' && path === `shop/articles/${ARTICLE_ID}/image`) return new Response(Buffer.from('png-bytes'), { status: 200, headers: { 'content-type': 'image/png', etag: `"${IMAGE_HASH}"` } });
     if (method === 'GET' && path === `shop/articles/${ARTICLE_ID}/documents/${DOCUMENT_ID}`) return new Response(Buffer.from('%PDF-1.4 x'), { status: 200, headers: { 'content-type': 'application/pdf', 'content-disposition': 'attachment; filename="Handleiding.pdf"' } });
 
@@ -153,6 +173,14 @@ function createShopApiFake({ online = true } = {}) {
       const account = accountOf(headers);
       return account ? json(200, { account: accountData(account) }) : json(401, { code: 'session_invalid' });
     }
+    if (method === 'POST' && path === 'shop/account/business-request') {
+      const account = accountOf(headers);
+      if (!account) return json(401, { code: 'shop_session_required' });
+      if (account.group === 'zakelijk') return json(409, { code: 'business_not_possible', message: 'Dit account is al zakelijk.' });
+      if (!/^\d{8}$/.test(String(body.kvk_number || ''))) return json(422, { message: 'Een zakelijk account heeft een KvK-nummer van 8 cijfers nodig.', errors: { kvk_number: ['Een zakelijk account heeft een KvK-nummer van 8 cijfers nodig.'] } });
+      Object.assign(account, { companyName: body.company_name, kvkNumber: body.kvk_number, vatNumber: body.vat_number, businessRequested: true });
+      return json(200, { account: accountData(account) });
+    }
     if (method === 'POST' && path === 'shop/account/logout') { sessions.delete(headers.get('x-shop-session') || ''); return json(200, {}); }
     if (method === 'POST' && path === 'shop/account/email/verify') {
       verifications.push(body);
@@ -168,15 +196,22 @@ function createShopApiFake({ online = true } = {}) {
       const key = headers.get('idempotency-key') || '';
       const earlier = key && byKey.get(key);
       if (earlier) return json(200, { order: earlier, replayed: true, ...(earlier.guestToken ? { guest_token: earlier.guestToken } : {}) });
+      const buyer = accountOfCustomer(body.customer_id);
+      // Btw verleggen (ADR 0082): alleen een zakelijke klant met een btw-nummer, en VIES mag het niet ongeldig noemen.
+      const shifted = Boolean(body.vat_shift);
+      if (shifted && !(buyer && buyer.group === 'zakelijk' && buyer.vatNumber)) return json(422, { code: 'vat_shift_not_allowed', message: 'Niet verlegd.' });
+      if (shifted && state.vies === 'ongeldig') return json(409, { code: 'vat_invalid', message: 'Ongeldig.' });
       orderCounter += 1;
-      const priced = priceLines(body.lines || []);
-      const shippingVat = Math.round(body.shipping_excl_cents * 0.21);
+      const priced = priceLines(body.lines || [], body.customer_id);
+      if (shifted) for (const line of priced.lines) Object.assign(line, { vat_rate: 0, unit_incl_cents: line.unit_excl_cents, line_incl_cents: line.line_excl_cents });
+      const shippingVat = shifted ? 0 : Math.round(body.shipping_excl_cents * 0.21);
+      const linesIncl = shifted ? priced.lines.reduce((sum, line) => sum + line.line_excl_cents, 0) : priced.totals.incl_cents;
       const guestToken = body.customer_id ? null : `gst_${'b'.repeat(39)}${orderCounter}`;
       const order = {
-        id: crypto.randomUUID(), number: `W2026-${String(orderCounter).padStart(4, '0')}`, customer_id: body.customer_id, customer_group: '', status: 'nieuw',
+        id: crypto.randomUUID(), number: `W2026-${String(orderCounter).padStart(4, '0')}`, customer_id: body.customer_id, customer_group: buyer && buyer.group === 'zakelijk' ? 'zakelijk' : 'particulier', status: 'nieuw',
         payment_method: body.payment_method, pay_status: body.payment_method === 'online' ? 'open' : null, name: body.name, email: body.email, phone: body.phone,
         shipping_method: body.shipping_method, address: body.address, billing_address: body.billing_address, shipping_excl_cents: body.shipping_excl_cents, shipping_vat_cents: shippingVat,
-        total_incl_cents: priced.totals.incl_cents + body.shipping_excl_cents + shippingVat, paid_at: null, created_at: new Date().toISOString(), guest: !body.customer_id, note: body.note,
+        total_incl_cents: linesIncl + body.shipping_excl_cents + shippingVat, vat_shifted: shifted, vat_number: shifted ? buyer.vatNumber : null, paid_at: null, created_at: new Date().toISOString(), guest: !body.customer_id, note: body.note,
         lines: priced.lines.map((line) => ({ ...line, id: crypto.randomUUID() })), guestToken, shipped: false, returns: [], invoice: null,
       };
       orders.set(order.id, order);

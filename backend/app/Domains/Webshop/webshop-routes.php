@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Webshop\Http\Accounts\BusinessRequestController;
 use App\Domains\Webshop\Http\Accounts\CreateGuestAccountController;
 use App\Domains\Webshop\Http\Accounts\ForgotPasswordController;
 use App\Domains\Webshop\Http\Accounts\ListMyOrdersController;
@@ -82,6 +83,7 @@ Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':
     Route::get('/', ShowAccountController::class)->name('shop.account.show');
     Route::post('/logout', LogoutController::class)->name('shop.account.logout');
     Route::get('/orders', ListMyOrdersController::class)->name('shop.account.orders');
+    Route::post('/business-request', BusinessRequestController::class)->name('shop.account.business-request');
 });
 
 Route::middleware(['throttle:60,1'])->prefix('public/webshop')->group(function (): void {

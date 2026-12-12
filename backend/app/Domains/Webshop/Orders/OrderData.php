@@ -67,6 +67,10 @@ final class OrderData
             'excl_cents' => $order->excl_cents,
             'vat_cents' => $order->vat_cents,
             'note' => $order->note,
+            // VAT shifted to the buyer (ADR 0082): the approved number and the VIES evidence of the moment of ordering.
+            'vat_shifted' => $order->vat_shifted,
+            'vat_number' => $order->vat_number,
+            'vat_check' => $order->vat_check,
             'cancelled_at' => $order->cancelled_at?->toIso8601String(),
             'lines' => $rows,
         ];
