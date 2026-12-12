@@ -1,0 +1,743 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+
+import { ApiError } from '@/api/errors'
+import {
+  COPY_STORAGE_KEY,
+  fetchPlan,
+  fetchPlanHistory,
+  fetchPlans,
+  fetchPlanSnapshot,
+  HISTORY_ACTIONS,
+  plannerUrl,
+  plansPreload,
+  purgePlan,
+  REVIEW_STATUSES,
+  reviewPlan,
+  type ArchiveMode,
+  type HistoryEntry,
+  type PlanRow,
+  type ReviewStatus,
+} from '@/api/plans'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiDialog from '@/components/ui/UiDialog.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+import UiPill from '@/components/ui/UiPill.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
+import UiTable from '@/components/ui/UiTable.vue'
+import { loadExcel, XLSX_TYPE } from '@/planner/excel'
+import { can, session } from '@/session'
+import { saveFile } from '@/utils/save-file'
+
+/**
+ * Plannenoverzicht: the own plans, or with plannen.alle every plan of the organisation. Details per plan with opening in
+ * the planner, approving (plannen.goedkeuren), the timeline and purging for good (beheer). Excel export of what is
+ * shown. Same screen as plannen/ of the old app.
+ */
+
+const AREA_LABELS: Readonly<Record<string, string>> = {
+  lawn: 'Gazon', bed: 'Beplanting', hedge: 'Haag', planter: 'Plantenbak', wet: 'Mag nat worden', dry: 'Moet droog blijven',
+}
+
+const team = can('plannen.alle')
+const approver = can('plannen.goedkeuren')
+const admin = can('beheer')
+const quotes = can('offertes')
+
+const plans = ref<PlanRow[]>([])
+const loading = ref(true)
+const loadError = ref<string | null>(null)
+const truncated = ref(false)
+const notice = ref<string | null>(null)
+
+const search = ref('')
+const owner = ref('')
+const review = ref<ReviewStatus | ''>('')
+const archive = ref<ArchiveMode>('verberg')
+const withDeleted = ref(false)
+
+const selected = ref<PlanRow | null>(null)
+const detailOpen = ref(false)
+const history = ref<HistoryEntry[] | null>(null)
+const historyError = ref<string | null>(null)
+const busy = ref(false)
+const actionError = ref<string | null>(null)
+const confirmPurge = ref(false)
+
+const reviewOptions = [{ value: '', label: 'Alle statussen' }, ...REVIEW_STATUSES.map((status) => ({ value: status.value, label: status.label }))]
+const archiveOptions = [
+  { value: 'verberg', label: 'Zonder archief' },
+  { value: 'alleen', label: 'Alleen archief' },
+  { value: 'alles', label: 'Alles' },
+]
+const deletedOptions = [
+  { value: 'nee', label: 'Zonder verwijderde plannen' },
+  { value: 'ja', label: 'Ook verwijderde plannen' },
+]
+
+const columns = computed(() => [
+  { key: 'title', label: 'Plan' },
+  { key: 'customer', label: 'Klant' },
+  ...(team ? [{ key: 'owner', label: 'Gebruiker' }] : []),
+  { key: 'status', label: 'Status' },
+  { key: 'm2', label: 'm²', align: 'right' as const },
+  { key: 'sprinklers', label: 'Sproeiers', align: 'right' as const },
+  { key: 'updated', label: 'Gewijzigd' },
+  { key: 'actions', label: 'Acties', align: 'right' as const },
+])
+
+const ownerOptions = computed(() => {
+  const owners = new Map<string, string>()
+  for (const plan of plans.value) if (plan.owner) owners.set(plan.owner.id, plan.owner.displayName)
+  return [{ value: '', label: 'Alle gebruikers' }, ...[...owners].sort((left, right) => left[1].localeCompare(right[1], 'nl')).map(([value, label]) => ({ value, label }))]
+})
+
+const visible = computed(() => {
+  const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  return plans.value.filter((plan) => {
+    if (owner.value !== '' && plan.owner?.id !== owner.value) return false
+    const text = `${plan.title} ${plan.customer} ${plan.address} ${plan.owner?.displayName ?? ''}`.toLowerCase()
+    return words.every((word) => text.includes(word))
+  })
+})
+
+const stats = computed(() => ({
+  count: visible.value.length,
+  inReview: visible.value.filter((plan) => plan.review.status === 'ter_controle').length,
+  approved: visible.value.filter((plan) => plan.review.status === 'goedgekeurd').length,
+  m2: visible.value.reduce((sum, plan) => sum + plan.summary.totalM2, 0),
+}))
+
+function errorText(error: unknown): string {
+  return error instanceof ApiError ? error.userMessage : error instanceof Error ? error.message : 'Onbekende fout'
+}
+
+function when(iso: string | null): string {
+  return iso === null ? '–' : new Date(iso).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' })
+}
+
+function number(value: number): string {
+  return value.toLocaleString('nl-NL', { maximumFractionDigits: 1 })
+}
+
+function statusLabel(status: string): string {
+  return REVIEW_STATUSES.find((item) => item.value === status)?.label ?? status
+}
+
+function statusTone(status: string): 'neutral' | 'warning' | 'success' {
+  return status === 'goedgekeurd' ? 'success' : status === 'ter_controle' ? 'warning' : 'neutral'
+}
+
+function isOwn(plan: PlanRow): boolean {
+  return plan.owner === null || plan.owner.id === session.user?.id
+}
+
+let requestNumber = 0
+
+async function load(first = false): Promise<void> {
+  const current = ++requestNumber
+  loading.value = true
+  loadError.value = null
+  try {
+    const query = { all: team, review: review.value, archive: archive.value, deleted: admin && withDeleted.value }
+    const result = first && team && review.value === '' && archive.value === 'verberg' ? await plansPreload.take() : await fetchPlans(query)
+    if (current !== requestNumber) return
+    plans.value = result.items
+    truncated.value = result.truncated
+  } catch (error) {
+    if (current === requestNumber) loadError.value = errorText(error)
+  } finally {
+    if (current === requestNumber) loading.value = false
+  }
+}
+
+onMounted(() => void load(true))
+watch([review, archive, withDeleted], () => void load())
+
+async function showDetail(plan: PlanRow): Promise<void> {
+  selected.value = plan
+  actionError.value = null
+  confirmPurge.value = false
+  history.value = null
+  historyError.value = null
+  detailOpen.value = true
+  if (!admin) return
+  try {
+    history.value = await fetchPlanHistory(plan.id)
+  } catch (error) {
+    historyError.value = errorText(error)
+  }
+}
+
+/** Opens the plan in the planner: an own plan, or as approver; otherwise (or on request) a copy. */
+async function openPlan(plan: PlanRow, copy = false): Promise<void> {
+  if (!copy && (isOwn(plan) || approver)) {
+    window.location.assign(plannerUrl(plan.id))
+    return
+  }
+  busy.value = true
+  try {
+    const full = await fetchPlan(plan.id)
+    sessionStorage.setItem(COPY_STORAGE_KEY, JSON.stringify(full.data))
+    window.location.assign(plannerUrl(null))
+  } catch (error) {
+    actionError.value = `Kan het plan niet openen: ${errorText(error)}`
+  } finally {
+    busy.value = false
+  }
+}
+
+async function toggleApproval(plan: PlanRow): Promise<void> {
+  const approve = plan.review.status !== 'goedgekeurd'
+  busy.value = true
+  actionError.value = null
+  try {
+    plan.review = await reviewPlan(plan.id, approve)
+    notice.value = approve ? `"${plan.title}" is goedgekeurd.` : `De goedkeuring van "${plan.title}" is ingetrokken.`
+    if (admin) history.value = await fetchPlanHistory(plan.id)
+  } catch (error) {
+    actionError.value = errorText(error)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function purge(plan: PlanRow): Promise<void> {
+  if (!confirmPurge.value) {
+    confirmPurge.value = true
+    return
+  }
+  busy.value = true
+  try {
+    await purgePlan(plan.id)
+    detailOpen.value = false
+    notice.value = `"${plan.title}" is definitief gewist.`
+    await load()
+  } catch (error) {
+    actionError.value = errorText(error)
+  } finally {
+    busy.value = false
+    confirmPurge.value = false
+  }
+}
+
+/** Opens the planner with an empty plan. */
+function openNewPlan(): void {
+  window.location.assign('/app/beregening/')
+}
+
+/** Starts a quote from an approved plan (the quote screen reads ?plan=). */
+function openQuote(plan: PlanRow): void {
+  window.location.assign(`/app/offertes/?plan=${encodeURIComponent(plan.id)}`)
+}
+
+/** Opens one step of the timeline as a copy (a new plan; the original stays as it is). */
+async function openSnapshot(plan: PlanRow, entry: HistoryEntry): Promise<void> {
+  busy.value = true
+  try {
+    sessionStorage.setItem(COPY_STORAGE_KEY, JSON.stringify(await fetchPlanSnapshot(plan.id, entry.id)))
+    window.location.assign(plannerUrl(null))
+  } catch (error) {
+    actionError.value = `Kan deze versie niet openen: ${errorText(error)}`
+  } finally {
+    busy.value = false
+  }
+}
+
+const exporting = ref(false)
+
+/** The plans that are shown, as an Excel workbook. */
+async function exportExcel(): Promise<void> {
+  exporting.value = true
+  try {
+    const ExcelJS = await loadExcel()
+    const workbook = new ExcelJS.Workbook()
+    const sheet = workbook.addWorksheet('Plannen')
+    sheet.columns = [
+      { header: 'Plan', width: 32 }, { header: 'Klant', width: 24 }, { header: 'Adres', width: 32 },
+      ...(team ? [{ header: 'Gebruiker', width: 22 }] : []),
+      { header: 'Status', width: 14 }, { header: 'Vlakken', width: 9 }, { header: 'm²', width: 9 }, { header: 'Sproeiers', width: 10 },
+      { header: 'Zones', width: 8 }, { header: 'Aangemaakt', width: 18 }, { header: 'Gewijzigd', width: 18 },
+    ]
+    sheet.getRow(1).font = { bold: true }
+    sheet.views = [{ state: 'frozen', ySplit: 1 }]
+    for (const plan of visible.value) {
+      sheet.addRow([
+        plan.title, plan.customer, plan.address, ...(team ? [plan.owner?.displayName ?? ''] : []),
+        statusLabel(plan.review.status), plan.summary.areas, plan.summary.totalM2, plan.summary.sprinklers, plan.summary.zones,
+        plan.createdAt === null ? '' : new Date(plan.createdAt), plan.updatedAt === null ? '' : new Date(plan.updatedAt),
+      ])
+    }
+    const buffer = await workbook.xlsx.writeBuffer()
+    saveFile(new Blob([buffer], { type: XLSX_TYPE }), `plannen-${new Date().toISOString().slice(0, 10)}.xlsx`)
+  } catch (error) {
+    loadError.value = errorText(error)
+  } finally {
+    exporting.value = false
+  }
+}
+</script>
+
+<template>
+  <UiPageHeader
+    title="Plannen"
+    :subtitle="team ? 'Alle beregeningsplannen van de organisatie.' : 'Je eigen beregeningsplannen.'"
+  >
+    <template #actions>
+      <UiButton
+        :busy="exporting"
+        @click="exportExcel"
+      >
+        Exporteer naar Excel
+      </UiButton>
+      <UiButton
+        variant="primary"
+        @click="openNewPlan"
+      >
+        + Nieuw plan
+      </UiButton>
+    </template>
+  </UiPageHeader>
+
+  <div class="stack">
+    <UiAlert
+      v-if="notice"
+      tone="success"
+    >
+      {{ notice }}
+    </UiAlert>
+    <UiAlert
+      v-if="loadError"
+      tone="error"
+    >
+      De plannen konden niet worden geladen: {{ loadError }}
+    </UiAlert>
+    <UiAlert
+      v-if="truncated"
+      tone="warning"
+    >
+      Alleen de 2000 laatst gewijzigde plannen staan in de lijst. Filter op status of archief om oudere plannen te vinden.
+    </UiAlert>
+
+    <dl
+      v-if="plans.length > 0"
+      class="kpis"
+    >
+      <div class="kpi">
+        <dt>Plannen</dt>
+        <dd>{{ stats.count }}</dd>
+      </div>
+      <div class="kpi">
+        <dt>Ter controle</dt>
+        <dd>{{ stats.inReview }}</dd>
+      </div>
+      <div class="kpi">
+        <dt>Goedgekeurd</dt>
+        <dd>{{ stats.approved }}</dd>
+      </div>
+      <div class="kpi">
+        <dt>Oppervlakte</dt>
+        <dd>{{ number(stats.m2) }} m²</dd>
+      </div>
+    </dl>
+
+    <UiCard>
+      <UiFormGrid :columns="team ? 4 : 3">
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Zoeken"
+        >
+          <UiInput
+            :id="id"
+            v-model="search"
+            type="search"
+            :described-by="describedBy"
+            placeholder="Plan, klant of adres"
+            autocomplete="off"
+          />
+        </UiField>
+        <UiField
+          v-if="team"
+          v-slot="{ id, describedBy }"
+          label="Gebruiker"
+        >
+          <UiSelect
+            :id="id"
+            v-model="owner"
+            :described-by="describedBy"
+            :options="ownerOptions"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Status"
+        >
+          <UiSelect
+            :id="id"
+            :model-value="review"
+            :described-by="describedBy"
+            :options="reviewOptions"
+            @update:model-value="review = $event as ReviewStatus | ''"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Archief"
+        >
+          <UiSelect
+            :id="id"
+            :model-value="archive"
+            :described-by="describedBy"
+            :options="archiveOptions"
+            @update:model-value="archive = $event as ArchiveMode"
+          />
+        </UiField>
+        <UiField
+          v-if="admin"
+          v-slot="{ id, describedBy }"
+          label="Verwijderd"
+        >
+          <UiSelect
+            :id="id"
+            :model-value="withDeleted ? 'ja' : 'nee'"
+            :described-by="describedBy"
+            :options="deletedOptions"
+            @update:model-value="withDeleted = $event === 'ja'"
+          />
+        </UiField>
+      </UiFormGrid>
+
+      <div :aria-busy="loading ? 'true' : 'false'">
+        <UiTable
+          :columns="columns"
+          :rows="visible"
+          :row-key="(plan) => plan.id"
+          caption="Plannen"
+          :empty="loading ? 'Plannen laden…' : plans.length === 0 ? 'Nog geen plannen. Een plan verschijnt hier zodra je in de beregeningsplanner een vlak tekent.' : 'Geen plannen gevonden.'"
+        >
+          <template #cell-title="{ row }">
+            <button
+              type="button"
+              class="link"
+              @click="showDetail(row)"
+            >
+              {{ row.title }}
+            </button>
+            <UiPill
+              v-if="row.deletedAt"
+              tone="danger"
+            >
+              Verwijderd
+            </UiPill>
+            <span
+              v-if="row.address"
+              class="muted"
+            >{{ row.address }}</span>
+          </template>
+          <template #cell-customer="{ row }">
+            {{ row.customer || '–' }}
+          </template>
+          <template #cell-owner="{ row }">
+            {{ row.owner?.displayName ?? 'Zonder account' }}
+          </template>
+          <template #cell-status="{ row }">
+            <UiPill :tone="statusTone(row.review.status)">
+              {{ statusLabel(row.review.status) }}
+            </UiPill>
+          </template>
+          <template #cell-m2="{ row }">
+            {{ number(row.summary.totalM2) }}
+          </template>
+          <template #cell-sprinklers="{ row }">
+            {{ row.summary.sprinklers }}
+          </template>
+          <template #cell-updated="{ row }">
+            {{ when(row.updatedAt) }}
+          </template>
+          <template #cell-actions="{ row }">
+            <UiButton
+              v-if="!row.deletedAt"
+              variant="ghost"
+              :aria-label="`${row.title} openen in de planner`"
+              @click="openPlan(row)"
+            >
+              Openen
+            </UiButton>
+          </template>
+        </UiTable>
+        <p class="muted count">
+          {{ visible.length }} van {{ plans.length }} plannen
+        </p>
+      </div>
+    </UiCard>
+  </div>
+
+  <UiDialog
+    v-model:open="detailOpen"
+    :title="selected?.title ?? 'Plan'"
+  >
+    <div
+      v-if="selected"
+      class="stack"
+    >
+      <UiAlert
+        v-if="actionError"
+        tone="error"
+      >
+        {{ actionError }}
+      </UiAlert>
+      <dl class="details">
+        <dt>Klant</dt>
+        <dd>{{ selected.customer || '–' }}</dd>
+        <dt>Adres</dt>
+        <dd>{{ selected.address || '–' }}</dd>
+        <template v-if="selected.owner">
+          <dt>Gebruiker</dt>
+          <dd>{{ selected.owner.displayName }}</dd>
+        </template>
+        <dt>Status</dt>
+        <dd>
+          <UiPill :tone="statusTone(selected.review.status)">
+            {{ statusLabel(selected.review.status) }}
+          </UiPill>
+          <span v-if="selected.review.via === 'tekening' || selected.review.via === 'openbaar'"> ingediend zonder account</span>
+          <span v-if="selected.review.status === 'goedgekeurd' && selected.review.reviewedBy"> door {{ selected.review.reviewedBy }} op {{ when(selected.review.reviewedAt) }}</span>
+          <span v-if="selected.review.status === 'ter_controle' && selected.review.requestedAt"> sinds {{ when(selected.review.requestedAt) }}</span>
+        </dd>
+        <template v-if="selected.review.question">
+          <dt>Vraag</dt>
+          <dd class="wrap">
+            {{ selected.review.question }}
+          </dd>
+        </template>
+        <dt>Vlakken</dt>
+        <dd>{{ selected.summary.areas }} ({{ number(selected.summary.totalM2) }} m²)</dd>
+        <template v-if="Object.keys(selected.summary.m2ByType).length > 0">
+          <dt>Per soort</dt>
+          <dd>
+            <span
+              v-for="(value, type) in selected.summary.m2ByType"
+              :key="type"
+              class="line"
+            >{{ AREA_LABELS[type] ?? type }}: {{ number(value) }} m²</span>
+          </dd>
+        </template>
+        <dt>Sproeiers</dt>
+        <dd>{{ selected.summary.sprinklers }}</dd>
+        <dt>Zones</dt>
+        <dd>{{ selected.summary.zones }}</dd>
+        <dt>Aangemaakt</dt>
+        <dd>{{ when(selected.createdAt) }}</dd>
+        <dt>Laatst gewijzigd</dt>
+        <dd>{{ when(selected.updatedAt) }}</dd>
+        <template v-if="selected.deletedAt">
+          <dt>Verwijderd</dt>
+          <dd>{{ when(selected.deletedAt) }}</dd>
+        </template>
+      </dl>
+
+      <section
+        v-if="admin"
+        class="history"
+        aria-label="Historie"
+      >
+        <h3>Historie</h3>
+        <p
+          v-if="historyError"
+          class="muted"
+        >
+          De historie kon niet worden geladen: {{ historyError }}
+        </p>
+        <p
+          v-else-if="history === null"
+          class="muted"
+        >
+          Laden…
+        </p>
+        <p
+          v-else-if="history.length === 0"
+          class="muted"
+        >
+          Geen historie.
+        </p>
+        <ul
+          v-else
+          class="timeline"
+        >
+          <li
+            v-for="entry in history"
+            :key="entry.id"
+          >
+            <UiPill>{{ HISTORY_ACTIONS[entry.action] ?? entry.action }}</UiPill>
+            {{ entry.user?.displayName ?? '' }} · {{ entry.title }}
+            <span class="muted line">{{ when(entry.createdAt) }}<template v-if="entry.updatedAt !== entry.createdAt"> – {{ when(entry.updatedAt) }}</template>
+              · {{ entry.summary.areas ?? 0 }} vlakken, {{ entry.summary.sprinklers ?? 0 }} sproeiers</span>
+            <UiButton
+              v-if="entry.hasSnapshot"
+              variant="ghost"
+              :disabled="busy"
+              @click="openSnapshot(selected, entry)"
+            >
+              Als kopie openen
+            </UiButton>
+          </li>
+        </ul>
+      </section>
+    </div>
+    <template #actions>
+      <template v-if="selected && !selected.deletedAt">
+        <UiButton
+          variant="primary"
+          :disabled="busy"
+          @click="openPlan(selected)"
+        >
+          {{ isOwn(selected) || approver ? (selected.review.status === 'ter_controle' && approver ? 'Controleren in de planner' : 'Openen in de planner') : 'Kopie openen in de planner' }}
+        </UiButton>
+        <UiButton
+          v-if="!isOwn(selected) && approver"
+          :disabled="busy"
+          @click="openPlan(selected, true)"
+        >
+          Kopie openen
+        </UiButton>
+        <UiButton
+          v-if="approver"
+          :busy="busy"
+          @click="toggleApproval(selected)"
+        >
+          {{ selected.review.status === 'goedgekeurd' ? 'Goedkeuring intrekken' : 'Goedkeuren' }}
+        </UiButton>
+        <UiButton
+          v-if="quotes && selected.review.status === 'goedgekeurd'"
+          @click="openQuote(selected)"
+        >
+          Offerte maken
+        </UiButton>
+      </template>
+      <UiButton
+        v-if="selected && admin"
+        :variant="confirmPurge ? 'danger' : 'secondary'"
+        :busy="busy"
+        @click="purge(selected)"
+      >
+        {{ confirmPurge ? 'Ja, definitief wissen' : 'Definitief wissen' }}
+      </UiButton>
+    </template>
+    <p
+      v-if="confirmPurge"
+      class="muted"
+    >
+      Het plan en de kopieën en klantgegevens in de historie worden gewist. Dit kan niet ongedaan worden gemaakt; oude back-ups bevatten het plan nog tot ze verlopen.
+    </p>
+  </UiDialog>
+</template>
+
+<style scoped>
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.kpi {
+  padding: 12px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.kpi dt {
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+}
+
+.kpi dd {
+  margin: 4px 0 0;
+  font-size: 1.4rem;
+  font-weight: 600;
+}
+
+.link {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.muted {
+  color: var(--color-text-muted);
+}
+
+.line {
+  display: block;
+}
+
+.count {
+  margin: 8px 0 0;
+  font-size: 0.85rem;
+}
+
+.details {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  margin: 0;
+}
+
+.details dt {
+  color: var(--color-text-muted);
+}
+
+.details dd {
+  margin: 0;
+}
+
+.wrap {
+  white-space: pre-wrap;
+}
+
+.history h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+
+.timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (max-width: 700px) {
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .details {
+    grid-template-columns: 1fr;
+  }
+
+  .details dd {
+    margin-bottom: 6px;
+  }
+}
+</style>

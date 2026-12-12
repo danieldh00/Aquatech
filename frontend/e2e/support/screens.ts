@@ -57,6 +57,8 @@ export const screens: Screen[] = [
   { name: 'purchase-orders', path: './inkooporders', view: 'src/views/inkoop/InkoopordersView.vue' },
   { name: 'purchase-order', path: './inkooporders/0193a1c2-7d4e-7f00-8a00-0000000f0001', view: 'src/views/inkoop/InkooporderView.vue' },
   { name: 'purchase-order-new', path: './inkooporders/nieuw?direct=1', view: 'src/views/inkoop/InkooporderView.vue' },
+  { name: 'plans', path: './plannen', view: 'src/views/planner/PlannenView.vue' },
+  { name: 'sprinklers', path: './beheer/sproeiers', view: 'src/views/planner/SproeiersView.vue' },
   { name: 'purchase-proposal', path: './bestelvoorstel', view: 'src/views/inkoop/BestelvoorstelView.vue' },
   {
     name: 'set-password',

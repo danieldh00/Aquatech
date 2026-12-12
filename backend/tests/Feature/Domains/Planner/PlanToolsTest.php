@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Planner;
 
 use App\Domains\Articles\Article;
+use App\Domains\Mcp\Tools\ToolLimits;
 use App\Domains\Planner\Plan;
 use App\Domains\Team\Role;
 use App\Models\User;
@@ -46,6 +47,17 @@ final class PlanToolsTest extends TestCase
             ->assertJsonPath('result.structuredContent.status', 'terugvragen')
             ->assertJsonPath('result.structuredContent.aangemaakt', false);
         $this->assertSame(0, Plan::query()->count());
+    }
+
+    public function test_asking_back_does_not_count_for_the_hourly_plan_limit(): void
+    {
+        $token = $this->tokensFor(User::factory()->withRole('installateur')->create())['access'];
+        for ($i = 0; $i < ToolLimits::PLANS_PER_HOUR + 2; $i++) {
+            $this->callTool($token, 'plan_maken', self::GARDEN)->assertOk()->assertJsonPath('result.structuredContent.status', 'terugvragen');
+        }
+
+        $this->callTool($token, 'plan_maken', [...self::GARDEN, 'druk' => 3.2, 'debiet' => 1.8])->assertOk()
+            ->assertJsonPath('result.isError', false)->assertJsonPath('result.structuredContent.status', 'concept');
     }
 
     public function test_builds_saves_updates_and_summarizes_a_plan(): void

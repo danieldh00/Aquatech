@@ -49,6 +49,7 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   await mockAiConnector(page)
   await mockInvoices(page)
   await mockVisma(page)
+  await mockPlanner(page)
   await mockWorkOrders(page)
   return state
 }
@@ -624,6 +625,25 @@ async function mockVisma(page: Page): Promise<void> {
       },
     }),
   )
+}
+
+async function mockPlanner(page: Page): Promise<void> {
+  const review = { status: 'ter_controle', question: 'Kan de haag mee in zone 2?', requestedAt: '2026-12-11T09:00:00Z', reviewedAt: null, reviewedBy: null, via: 'account' }
+  const plan = (index: number, title: string, extra: Record<string, unknown> = {}) => ({
+    id: `0193a1c2-7d4e-7f00-8a00-0000001100${String(index).padStart(2, '0')}`,
+    title, customer: 'Familie Jansen', address: 'Dorpsstraat 12, 8071 AB Nunspeet',
+    createdAt: '2026-12-10T09:00:00Z', updatedAt: '2026-12-11T09:00:00Z',
+    owner: { id: '0193a1c2-7d4e-7f00-8a00-000000000001', displayName: 'Eigenaar' }, review,
+    summary: { areas: 3, totalM2: 182.4, m2ByType: { lawn: 150, bed: 32.4 }, sprinklers: 14, zones: 3, elements: 2 },
+    deletedAt: null, archivedAt: null, historyCount: 4, ...extra,
+  })
+  const plans = [
+    plan(1, 'Achtertuin Jansen met een heel lange naam die netjes moet afbreken'),
+    plan(2, 'Voortuin Pietersen', { customer: '', owner: null, review: { ...review, status: 'concept', question: '' } }),
+  ]
+  await page.route((url) => url.pathname.endsWith('/api/plans'), (route) => route.fulfill({ json: { items: plans, truncated: false } }))
+  await page.route('**/api/plans/*/history', (route) => route.fulfill({ json: { items: [] } }))
+  await page.route('**/api/sprinkler-library', (route) => route.fulfill({ json: { own: null, updatedAt: null } }))
 }
 
 function url(route: { request: () => { url: () => string } }): string {

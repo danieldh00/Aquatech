@@ -126,10 +126,14 @@
         "hub/frontend/beregening/js/concept.js",
         "hub/backend/src/beregening/plan-builder.js",
         "hub/backend/src/beregening/sprinklers.js",
-        "hub/backend/src/mcp/mcp-tools-plan.js"
+        "hub/backend/src/mcp/mcp-tools-plan.js",
+        "hub/frontend/plannen/",
+        "hub/frontend/beheer/sproeiers.js",
+        "hub/backend/src/platform/plan-store.js",
+        "hub/backend/src/platform/plan-summary.js"
       ],
       "sinds": "2026-12-12",
-      "reden": "in omzetting naar de nieuwe stack (ADR 0075); de rekenkern staat nu in frontend/src/planner/kern"
+      "reden": "in omzetting naar de nieuwe stack (ADR 0075, ADR 0076); de rekenkern staat nu in frontend/src/planner/kern"
     },
     {
       "naam": "werkorders",

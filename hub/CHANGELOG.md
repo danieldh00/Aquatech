@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.61.5
+
+Nieuwe stack (ADR 0077): `/app/beregening/` als tweede pagina van de Vite-build. Schermcode van de oude planner ongewijzigd als ES-modules in `frontend/src/planner/ui`, brug `src/planner/page.ts` (helpers van de oude app, `fetch` naar de Laravel-API met CSRF, inloggen/terug). Eigen CSP voor de planner (`planner-headers.conf`: wasm, workers, blob), pdf.js en tesseract als vendorbestanden. `GET /api/catalog` (assortiment, prijzen, btw, voorraad). Uit review PR 695: plan verwijderen alleen eigenaar of beheer, lock en controle bij inlezen sproeierbibliotheek, plannenlijst meldt afkappen op 2000. Geen nieuwe dependencies.
+
+## 1.61.4
+
+Nieuwe stack, domein `Planner` (ADR 0076): plan-API met het contract van de oude app (`/api/plans`: lijst, openen, opslaan, verwijderen, goedkeuring vragen, goedkeuren, historie met kopieën, definitief wissen) en `/api/sprinkler-library` (controle met de rekenkern via `PlanKernel::sanitizeLibrary`). Migratie 0572 `plan_history`. SPA-schermen `/app/plannen` en `/app/beheer/sproeiers`; ExcelJS als vendorbestand onder `/app/vendor/` (alleen geladen bij gebruik). `planner:import-oud` met een lock tegen een tweede gelijktijdige run. Geen nieuwe dependencies.
+
+## 1.61.3
+
+- Webshop: met `SHOP_API_URL` en een shopsleutel (`SHOP_API_KEY_FILE`/`SHOP_API_KEY`) haalt de bestaande shop catalogus, prijzen, foto's, PDF's, bestellingen, betalingen en accounts uit de nieuwe webshop-API (ADR 0061). Zonder die variabelen verandert er niets.
+- Nieuwe adapters in `src/webshop/` (`shop-api.js`, `api-storefront-data.js`, `api-web-orders.js`, `api-shop-accounts.js`, `api-media.js`); bestelroutes in `storefront.js` werken nu async.
+- Pagina's *E-mail bevestigen* en *Wachtwoord herstellen* nemen ook de link uit de mail van de API aan.
+
 ## 1.61.2
 
 Nieuwe stack: domein `Planner` (ADR 0075) met `plans` (migratie 0570, achtergrond apart van de tekening) en `sprinkler_library` (0571). De rekenkern van de planner staat ongewijzigd als ES-modules in `frontend/src/planner/kern` (typen in `plan-builder.d.ts`); de backend rekent ermee via `node resources/planner/plan-cli.mjs` (`PlanKernel`: 20 s, 2 tegelijk, 256 MB). MCP-tools `plan_maken` en `plan_details` terug met hetzelfde contract; `plan_omzetten` volgt met de offertes. Overname met `planner:import-oud --auto` (stap `planner` in de eerste-start-keten). App-image krijgt `nodejs` uit Alpine; geen nieuwe npm- of composer-dependencies.
