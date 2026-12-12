@@ -1314,6 +1314,28 @@
       fieldsPath: 'stock/import-excel/fields', importPath: 'stock/import-excel', onDone: () => load().catch((error) => toast(error.message, true)),
     });
     /**
+     * Ververst de lijst na een import.
+     * @returns {Promise<void>}
+     */
+    function reloadAfterImport() { return load().catch((error) => toast(error.message, true)); }
+    const newImport = {
+      title: 'Nieuwe artikelen importeren', subject: 'De artikelen', keyLabel: 'Artikelcode', templateName: 'artikelen-importsjabloon.xlsx', errorsName: 'artikelen-import-fouten.xlsx', api,
+      intro: 'Nieuwe artikelcodes worden aangemaakt (direct bruikbaar, verborgen in de webshop). Bestaat de code al, dan blijft het artikel staan en wordt alleen de inkoopprijs bijgewerkt. Eerst volgt een controle; er wordt pas iets opgeslagen als je op Verwerken drukt.',
+      fieldsPath: 'stock/import-new/fields', importPath: 'stock/import-new', onDone: reloadAfterImport,
+    };
+    /**
+     * Opent het importvenster voor nieuwe artikelen (sjabloon met 12 kolommen).
+     * @returns {void}
+     */
+    $('#b-import-new').onclick = () => window.AquatechExcelImport.open(newImport);
+    /**
+     * Downloadt het lege importsjabloon met uitleg en toegestane waarden.
+     * @returns {Promise<void>}
+     */
+    $('#b-import-template').onclick = () => api('stock/import-new/fields')
+      .then((spec) => window.AquatechExcelImport.downloadTemplate({ ...spec, fields: spec.fields.map((field) => ({ ...field, example: '' })) }, newImport.templateName))
+      .catch((error) => toast(error.message, true));
+    /**
      * Exporteert de voorraad.
      * @returns {Promise<void>}
      */
