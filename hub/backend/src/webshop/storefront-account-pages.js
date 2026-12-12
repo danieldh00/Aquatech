@@ -146,42 +146,53 @@ ${captchaFields('forgot_password')}
 }
 
 /**
- * Nieuw wachtwoord kiezen met de link uit de mail (het token zet storefront-account-link.js in het formulier).
- * @param {{ error?: string, done?: boolean, expired?: boolean }} state Foutmelding, of het gelukt is en of de link niet meer werkt.
+ * Verborgen velden met de gegevens uit een link in de mail (webshop-API: token en adres, of id, vervaltijd en handtekening).
+ * @param {Record<string, string>} link Veldnaam en waarde.
+ * @returns {string} De HTML van de velden.
+ */
+function linkFields(link) {
+  return Object.entries(link).map(([name, value]) => `<input type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(value)}">`).join('\n');
+}
+
+/**
+ * Nieuw wachtwoord kiezen met de link uit de mail (het token zet storefront-account-link.js in het formulier; een link van de
+ * webshop-API geeft token en adres in het adres mee, die staan dan als verborgen velden in het formulier).
+ * @param {{ error?: string, done?: boolean, expired?: boolean, link?: ?Record<string, string> }} state Foutmelding, of het gelukt is, of de link niet meer werkt en de gegevens uit de link.
  * @param {object[]} groups Alle hoofdcategorieën.
  * @returns {string} De HTML-pagina.
  */
-function resetPage({ error = '', done = false, expired = false } = {}, groups = []) {
+function resetPage({ error = '', done = false, expired = false, link = null } = {}, groups = []) {
   const form = done
     ? `<p role="status">Je wachtwoord is gewijzigd. Je bent op al je apparaten uitgelogd; log in met je nieuwe wachtwoord.</p><p><a class="button" href="${ROOT}inloggen/">Inloggen</a></p>`
     : expired
       ? `<p class="form-error" role="alert">${escapeHtml(error)}</p><p><a class="button" href="${ROOT}wachtwoord-vergeten/">Nieuwe link aanvragen</a></p>`
       : `${error ? `<p class="form-error" role="alert">${escapeHtml(error)}</p>` : ''}
-<form method="post" action="./" class="account-form" data-token-form>
-<input type="hidden" name="token" value="">
+<form method="post" action="./" class="account-form"${link ? '' : ' data-token-form'}>
+${link ? linkFields(link) : '<input type="hidden" name="token" value="">'}
 ${field({ name: 'password', label: 'Nieuw wachtwoord', type: 'password', autocomplete: 'new-password', hint: 'Minimaal 12 tekens.' })}
 ${field({ name: 'password2', label: 'Nieuw wachtwoord herhalen', type: 'password', autocomplete: 'new-password' })}
 <button class="button" type="submit">Wachtwoord opslaan</button>
 </form>`;
-  return formPage({ title: 'Nieuw wachtwoord', heading: 'Nieuw wachtwoord kiezen', form, groups, aside: `Werkt de link niet meer? <a href="${ROOT}wachtwoord-vergeten/">Vraag een nieuwe aan</a>.`, script: 'account-link.js' });
+  return formPage({ title: 'Nieuw wachtwoord', heading: 'Nieuw wachtwoord kiezen', form, groups, aside: `Werkt de link niet meer? <a href="${ROOT}wachtwoord-vergeten/">Vraag een nieuwe aan</a>.`, script: link ? '' : 'account-link.js' });
 }
 
 /**
- * E-mailadres bevestigen met de link uit de mail: het script verstuurt het formulier meteen.
- * @param {{ error?: string, done?: boolean }} state Foutmelding en of het gelukt is.
+ * E-mailadres bevestigen met de link uit de mail: het script verstuurt het formulier meteen. Een link met de gegevens in het
+ * adres (webshop-API) zet ze als verborgen velden; de bezoeker bevestigt dan met de knop.
+ * @param {{ error?: string, done?: boolean, link?: ?Record<string, string> }} state Foutmelding, of het gelukt is en de gegevens uit de link.
  * @param {object[]} groups Alle hoofdcategorieën.
  * @returns {string} De HTML-pagina.
  */
-function verifyPage({ error = '', done = false } = {}, groups = []) {
+function verifyPage({ error = '', done = false, link = null } = {}, groups = []) {
   const form = done
     ? `<p role="status">Bedankt, je e-mailadres is bevestigd. Je kunt nu inloggen.</p><p><a class="button" href="${ROOT}inloggen/">Inloggen</a></p>`
     : `${error ? `<p class="form-error" role="alert">${escapeHtml(error)}</p>` : ''}
-<form method="post" action="./" class="account-form" data-token-form data-auto-submit>
-<input type="hidden" name="token" value="">
-<p>Een moment, we bevestigen je e-mailadres.</p>
+<form method="post" action="./" class="account-form"${link ? '' : ' data-token-form data-auto-submit'}>
+${link ? linkFields(link) : '<input type="hidden" name="token" value="">'}
+<p>${link ? 'Bevestig je e-mailadres met de knop hieronder.' : 'Een moment, we bevestigen je e-mailadres.'}</p>
 <button class="button" type="submit">E-mailadres bevestigen</button>
 </form>`;
-  return formPage({ title: 'E-mailadres bevestigen', heading: 'E-mailadres bevestigen', form, groups, aside: `<a href="${ROOT}account/">Naar mijn account</a>`, script: error ? '' : 'account-link.js' });
+  return formPage({ title: 'E-mailadres bevestigen', heading: 'E-mailadres bevestigen', form, groups, aside: `<a href="${ROOT}account/">Naar mijn account</a>`, script: error || link ? '' : 'account-link.js' });
 }
 
 /**
