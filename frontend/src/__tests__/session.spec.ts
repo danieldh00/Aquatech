@@ -31,6 +31,15 @@ describe('session', () => {
     expect(session.user).toBeNull()
   })
 
+  it('removes the offline copies of work orders on sign-out but keeps unsent bookings', async () => {
+    localStorage.setItem('aquatech_offline_werkorders:u', '{}')
+    localStorage.setItem('aquatech_wachtrij_werkorders:u', '[]')
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
+    await signOut(fakeApi({ 'POST /api/auth/logout': [204] }))
+    expect(localStorage.getItem('aquatech_offline_werkorders:u')).toBeNull()
+    expect(localStorage.getItem('aquatech_wachtrij_werkorders:u')).toBe('[]')
+  })
+
   it('treats a 401 on sign-out as already signed out', async () => {
     await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
     await signOut(fakeApi({ 'POST /api/auth/logout': [401, {}] }))

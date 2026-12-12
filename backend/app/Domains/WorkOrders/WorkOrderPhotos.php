@@ -6,6 +6,7 @@ use App\Domains\Articles\Media\ImageCleaner;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Photos of a work order (ADR 0081): before, during and at delivery, made on the phone. The browser shrinks the picture
@@ -105,39 +106,42 @@ final class WorkOrderPhotos
      */
     public function add(WorkOrder $workOrder, string $bytes, ?string $thumbBytes, array $input, ?User $actor): WorkOrderPhoto
     {
-        if ($this->count($workOrder->id) >= self::MAX_PER_WORK_ORDER) {
-            throw WorkOrderRefused::because('too_many_photos');
-        }
         $image = ImageCleaner::clean($bytes);
         if ($image === null) {
             throw WorkOrderRefused::because('invalid_photo');
         }
-        $thumb = $image;
-        if ($thumbBytes !== null) {
-            $thumb = strlen($thumbBytes) <= self::MAX_THUMB_BYTES ? ImageCleaner::clean($thumbBytes) : null;
-            if ($thumb === null || $thumb['width'] > self::MAX_THUMB_SIDE || $thumb['height'] > self::MAX_THUMB_SIDE) {
-                throw WorkOrderRefused::because('invalid_thumb');
-            }
+        // The browser makes the thumbnail; without one the whole photo would be stored twice.
+        $thumb = $thumbBytes !== null && strlen($thumbBytes) <= self::MAX_THUMB_BYTES ? ImageCleaner::clean($thumbBytes) : null;
+        if ($thumb === null || $thumb['width'] > self::MAX_THUMB_SIDE || $thumb['height'] > self::MAX_THUMB_SIDE) {
+            throw WorkOrderRefused::because('invalid_thumb');
         }
         $kind = $input['kind'] ?? null;
         $taken = $input['taken_at'] ?? null;
-        $photo = new WorkOrderPhoto;
-        $photo->forceFill([
-            'work_order_id' => $workOrder->id,
-            'uploaded_by' => $actor?->id,
-            'kind' => is_string($kind) && isset(self::KINDS[$kind]) ? $kind : 'oplevering',
-            'caption' => mb_substr(trim((string) ($input['caption'] ?? '')), 0, 300),
-            'customer_visible' => ($input['customer_visible'] ?? true) !== false,
-            'mime' => $image['mime'],
-            'width' => $image['width'],
-            'height' => $image['height'],
-            'size_bytes' => strlen($image['bytes']),
-            'taken_at' => is_string($taken) && $taken !== '' ? CarbonImmutable::parse($taken) : null,
-            'image' => Crypt::encryptString($image['bytes']),
-            'thumb' => Crypt::encryptString($thumb['bytes']),
-        ])->save();
 
-        return $photo;
+        return DB::transaction(function () use ($workOrder, $image, $thumb, $kind, $taken, $input, $actor): WorkOrderPhoto {
+            // The lock on the work order makes the limit hold for two uploads at the same time.
+            WorkOrder::query()->select(['id'])->whereKey($workOrder->id)->lockForUpdate()->first();
+            if ($this->count($workOrder->id) >= self::MAX_PER_WORK_ORDER) {
+                throw WorkOrderRefused::because('too_many_photos');
+            }
+            $photo = new WorkOrderPhoto;
+            $photo->forceFill([
+                'work_order_id' => $workOrder->id,
+                'uploaded_by' => $actor?->id,
+                'kind' => is_string($kind) && isset(self::KINDS[$kind]) ? $kind : 'oplevering',
+                'caption' => mb_substr(trim((string) ($input['caption'] ?? '')), 0, 300),
+                'customer_visible' => ($input['customer_visible'] ?? false) === true,
+                'mime' => $image['mime'],
+                'width' => $image['width'],
+                'height' => $image['height'],
+                'size_bytes' => strlen($image['bytes']),
+                'taken_at' => is_string($taken) && $taken !== '' ? CarbonImmutable::parse($taken) : null,
+                'image' => Crypt::encryptString($image['bytes']),
+                'thumb' => Crypt::encryptString($thumb['bytes']),
+            ])->save();
+
+            return $photo;
+        });
     }
 
     /**

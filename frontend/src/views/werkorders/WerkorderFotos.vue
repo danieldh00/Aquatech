@@ -37,7 +37,7 @@ const max = ref(100)
 const loadError = ref<string | null>(null)
 const kind = ref<PhotoKind>('oplevering')
 const caption = ref('')
-const customerVisible = ref(true)
+const customerVisible = ref(false)
 const opened = ref<WorkOrderPhoto | null>(null)
 const fileField = ref<HTMLInputElement | null>(null)
 const progress = ref<string | null>(null)
@@ -71,7 +71,7 @@ async function add(event: Event): Promise<void> {
       const [image, thumb] = await Promise.all([resizedImage(file, PHOTO_SIDE), resizedImage(file, THUMB_SIDE)])
       const taken = file.lastModified > 0 ? new Date(file.lastModified).toISOString() : null
       const saved = await uploadPhoto(props.workOrderId, {
-        image, thumb: thumb === file ? null : thumb, kind: kind.value, caption: caption.value.trim(), customerVisible: customerVisible.value, takenAt: taken,
+        image, thumb, kind: kind.value, caption: caption.value.trim(), customerVisible: customerVisible.value, takenAt: taken,
       })
       photos.value = [...photos.value, saved]
     }

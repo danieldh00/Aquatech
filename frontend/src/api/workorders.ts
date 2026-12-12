@@ -363,12 +363,12 @@ export function fetchPhotos(id: string, client: ApiClient = api): Promise<PhotoL
 /** Uploads a photo the browser already made smaller, with its thumbnail. */
 export function uploadPhoto(
   id: string,
-  photo: { image: Blob; thumb: Blob | null; kind: PhotoKind; caption: string; customerVisible: boolean; takenAt: string | null },
+  photo: { image: Blob; thumb: Blob; kind: PhotoKind; caption: string; customerVisible: boolean; takenAt: string | null },
   client: ApiClient = api,
 ): Promise<WorkOrderPhoto> {
   const form = new FormData()
   form.append('photo', photo.image, 'foto.jpg')
-  if (photo.thumb !== null) form.append('thumb', photo.thumb, 'mini.jpg')
+  form.append('thumb', photo.thumb, 'mini.jpg')
   form.append('kind', photo.kind)
   if (photo.caption !== '') form.append('caption', photo.caption)
   form.append('customer_visible', photo.customerVisible ? '1' : '0')
