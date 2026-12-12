@@ -36,4 +36,4 @@ zijn de back-ups serverdumps (ADR 0114); de kopie en de controle moeten mee, ins
 - Oude en nieuwe app gebruiken na de overname dezelfde Google-app en hetzelfde token: verbreken in één van beide trekt de
   toestemming voor allebei in. Na de overstap de Drive-kopie in de oude app uitzetten.
 - De beheerder zet het nieuwe terugkeeradres bij de Google-app; zonder dat werkt alleen opnieuw verbinden niet.
-- Geen migratie: alles staat in `settings` (blok 0600-0609 blijft ongebruikt).
+- Geen migratie: alles staat in `settings` (de Drive-kopie gebruikt geen nummer uit blok 0600-0619; de bewaking wel, ADR 0116).
