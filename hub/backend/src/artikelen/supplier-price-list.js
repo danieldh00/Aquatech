@@ -558,4 +558,4 @@ function registerPriceListRoutes(app, ctx) {
   });
 }
 
-module.exports = { FIELDS, MAX_LINES, planPriceList, applyPriceList, applyDueChanges, registerPriceListRoutes };
+module.exports = { FIELDS, MAX_LINES, planPriceList, applyPriceList, applyDueChanges, commitLine, registerPriceListRoutes };

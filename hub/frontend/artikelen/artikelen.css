@@ -253,3 +253,16 @@ body.has-nav .tabs[role="tablist"] { display: none; }
 #d-pk-table .pk-parent select { min-width: 0; flex: 1 1 auto; }
 #d-pk-table .pk-parent input { width: 7ch; flex: 0 0 auto; }
 #d-pk-table td[data-derived] { white-space: nowrap; color: var(--at-muted, #5b6b7d); }
+
+/* Bulk bewerken (bulk-edit.js): twee stappen in een dialoog. */
+.be-dialog { width: min(1100px, 96vw); max-height: 92vh; overflow: auto; }
+.be-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 12px 16px; align-items: stretch; }
+.be-grid fieldset { margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; gap: 10px; }
+.be-field { display: flex; flex-direction: column; gap: 4px; }
+.be-field > label { font-size: 13px; font-weight: 600; }
+.be-adjust { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.be-adjust select, .be-adjust input[type="number"], .be-adjust input[type="date"] { max-width: 100%; }
+.be-field select, .be-field input[type="text"] { width: 100%; }
+.be-warning { padding: 8px 12px; border: 1px solid var(--at-warn, #b26a00); border-radius: 8px; background: color-mix(in srgb, var(--at-warn, #b26a00) 10%, var(--at-surface)); margin: 8px 0; }
+.be-warning ul { margin: 6px 0 0; padding-left: 18px; max-height: 160px; overflow: auto; }
+#be-step2 .table-scroll { max-height: 50vh; overflow: auto; }
