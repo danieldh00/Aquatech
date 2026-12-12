@@ -19,7 +19,7 @@ function createViesFake({ valid = [], down = false } = {}) {
     calls.push(body);
     if (state.down) return { ok: false, status: 503, json: async () => ({ actionSucceed: false }) };
     const isValid = valid.includes(`${body.countryCode}${body.vatNumber}`);
-    return { ok: true, status: 200, json: async () => ({ valid: isValid, requestIdentifier: body.requesterNumber ? 'WAPIAAAAW1234567' : '', name: isValid ? 'BAKKER TUINEN BV' : '---' }) };
+    return { ok: true, status: 200, json: async () => ({ valid: isValid, requestIdentifier: body.requesterNumber ? 'WAPIAAAAW1234567' : '', name: isValid ? 'BAKKER TUINEN BV' : '---', address: isValid ? 'KERKSTRAAT 1\n8071 AB NUNSPEET' : '---' }) };
   };
   return { fetchImpl, calls, state };
 }

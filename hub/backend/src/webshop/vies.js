@@ -26,6 +26,16 @@ function splitVatNumber(vatNumber) {
 }
 
 /**
+ * Maakt het adres uit het antwoord van VIES schoon: regels gescheiden door een nieuwe regel, zonder stuurtekens. "---" (VIES geeft het niet vrij) wordt leeg.
+ * @param {*} raw Het veld `address` uit het antwoord.
+ * @returns {string} Het adres in hoogstens vijf regels, of leeg.
+ */
+function cleanAddress(raw) {
+  const lines = String(raw || '').replace(/\r/g, '').split('\n').map((line) => line.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  return lines[0] === '---' ? '' : lines.slice(0, 5).join('\n').slice(0, 250);
+}
+
+/**
  * Maakt de VIES-controle.
  * @param {{ fetchImpl?: Function, now?: Function }} [options] fetch (tests vervangen hiermee VIES) en de klok.
  * @returns {{ check: Function }} De controle.
@@ -37,7 +47,7 @@ function createVies({ fetchImpl = (...args) => fetch(...args), now = Date.now } 
    * Controleert een btw-nummer bij VIES.
    * @param {string} vatNumber Het genormaliseerde btw-nummer van de klant.
    * @param {string} [requesterVatNumber] Het eigen btw-nummer (bedrijfsprofiel); dan geeft VIES een consultatienummer.
-   * @returns {Promise<{ status: 'geldig'|'ongeldig'|'onbereikbaar', checkedAt: string, requestId: string, name: string }>} De uitkomst.
+   * @returns {Promise<{ status: 'geldig'|'ongeldig'|'onbereikbaar', checkedAt: string, requestId: string, name: string, address: string }>} De uitkomst.
    */
   async function check(vatNumber, requesterVatNumber = '') {
     const key = `${vatNumber}|${requesterVatNumber}`;
@@ -55,15 +65,15 @@ function createVies({ fetchImpl = (...args) => fetch(...args), now = Date.now } 
       });
       const answer = await response.json().catch(() => null);
       if (!response.ok || !answer || typeof answer.valid !== 'boolean') {
-        result = { status: 'onbereikbaar', checkedAt, requestId: '', name: '' };
+        result = { status: 'onbereikbaar', checkedAt, requestId: '', name: '', address: '' };
       } else {
         result = {
           status: answer.valid ? 'geldig' : 'ongeldig', checkedAt,
-          requestId: String(answer.requestIdentifier || '').slice(0, 60), name: String(answer.name || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 120),
+          requestId: String(answer.requestIdentifier || '').slice(0, 60), name: String(answer.name || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 120), address: cleanAddress(answer.address),
         };
       }
     } catch (error) {
-      result = { status: 'onbereikbaar', checkedAt, requestId: '', name: '' };
+      result = { status: 'onbereikbaar', checkedAt, requestId: '', name: '', address: '' };
     }
     // Een storing niet onthouden: de volgende poging vraagt het opnieuw.
     if (result.status !== 'onbereikbaar') {
@@ -76,4 +86,4 @@ function createVies({ fetchImpl = (...args) => fetch(...args), now = Date.now } 
   return { check };
 }
 
-module.exports = { createVies, splitVatNumber, VIES_URL };
+module.exports = { createVies, splitVatNumber, cleanAddress, VIES_URL };

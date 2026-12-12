@@ -5,7 +5,7 @@
 (function () {
   const context = { api: null, toast: null, esc: null, nl: null, eur: null };
   const STOCK_STATUSES = [['', 'Onbekend'], ['in_stock', 'Leverbaar'], ['out', 'Niet leverbaar']];
-  const state = { suppliers: [], choices: [], editing: null, item: null, lines: [], loaded: false, contacts: [], rules: [], categories: [] };
+  const state = { suppliers: [], choices: [], editing: null, item: null, lines: [], loaded: false, contacts: [], rules: [], categories: [], vat: null };
   const TEXT_FIELDS = ['code', 'name', 'website', 'street', 'postalCode', 'city', 'country', 'pickupAddress', 'email', 'orderEmail', 'phone', 'language', 'chamberNo', 'vatNo', 'creditorNo', 'bank', 'iban', 'bic', 'currency', 'incoterm', 'customerNo', 'notes', 'discountNote'];
   const NUMBER_FIELDS = ['paymentDays', 'depositPct', 'minOrderAmount', 'productionDays', 'transportDays', 'francoAmount', 'defaultDiscountPct'];
   const CONTACT_ROLES = [['verkoop', 'Verkoop'], ['administratie', 'Administratie'], ['logistiek', 'Logistiek'], ['overig', 'Overig']];
@@ -112,6 +112,25 @@
   }
 
   /**
+   * Koppelt het btw-nummer aan de controle bij VIES (shared/vat-check.js): knop Controleren, lege velden (naam, straat, postcode, plaats) vooraf invullen en tonen wat VIES anders noemt.
+   * @param {HTMLFormElement} form Het leveranciersformulier.
+   * @param {object|null} supplier De leverancier om te wijzigen (met de bewaarde uitslag), of null voor een nieuwe.
+   * @returns {void}
+   */
+  function wireVatCheck(form, supplier) {
+    if (!window.AquatechVatCheck) return;
+    const saved = supplier && supplier.vatNo ? { status: supplier.vatStatus, checkedAt: supplier.vatCheckedAt } : null;
+    if (state.vat) { state.vat.show(saved); return; }
+    state.vat = window.AquatechVatCheck.attach({
+      input: form.vatNo,
+      lookup: (number) => context.api(`suppliers/vat-lookup?vatNumber=${encodeURIComponent(number)}`),
+      fields: [{ key: 'name', label: 'Naam', input: form.name }, { key: 'street', label: 'Straat', input: form.street },
+        { key: 'postalCode', label: 'Postcode', input: form.postalCode }, { key: 'city', label: 'Plaats', input: form.city }],
+      status: saved,
+    });
+  }
+
+  /**
    * Opent het formulier voor een nieuwe of bestaande leverancier.
    * @param {object|null} supplier De leverancier om te wijzigen, of null voor een nieuwe.
    */
@@ -131,6 +150,7 @@
     loadRules(supplier).catch((error) => context.toast(error.message, true));
     $('#sup-remove').hidden = !supplier || supplier.archived;
     $('#sup-restore').hidden = !supplier || !supplier.archived;
+    wireVatCheck(form, supplier);
     $('.err', form).textContent = '';
     form.hidden = false;
     form.name.focus();
