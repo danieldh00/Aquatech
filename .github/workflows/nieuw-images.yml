@@ -153,7 +153,7 @@ jobs:
   nieuw-images:
     name: nieuw-images
     if: always()
-    needs: [wijzigingen, bouwen]
+    needs: [wijzigingen, bouwen, publiceren]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
