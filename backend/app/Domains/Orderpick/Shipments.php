@@ -3,6 +3,9 @@
 namespace App\Domains\Orderpick;
 
 use App\Models\User;
+use App\Support\Tenancy\Tenancy;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Reading and writing shipments (ADR 0055): what each order line has shipped so far, the shipments of an order and a
@@ -51,6 +54,51 @@ final class Shipments
         }
 
         return $counts;
+    }
+
+    /**
+     * When the last shipment of an order left; null when nothing was shipped (start of the return period, ADR 0057).
+     */
+    public static function lastShippedAt(string $orderId): ?CarbonImmutable
+    {
+        $last = Shipment::query()->where('web_order_id', $orderId)->orderByDesc('created_at')->first(['created_at']);
+
+        return $last?->created_at;
+    }
+
+    /**
+     * Shipments whose shipping mail is due (ADR 0059): not mailed, shipped in the last days, and with their track &
+     * trace code, or without one after a while (no DPD label made, or a carrier without codes).
+     *
+     * @return list<array{id: string, web_order_id: string, number: int, carrier: string, tracking_code: ?string, lines: array<string, int>}>
+     */
+    public static function awaitingMail(int $limit): array
+    {
+        $shipments = Shipment::query()->select(['id', 'web_order_id', 'number', 'carrier', 'tracking_code'])
+            ->whereNull('mail_sent_at')
+            ->where('created_at', '>', now()->subDays(3))
+            ->where(fn ($query) => $query->where('carrier', '!=', 'dpd')->orWhereNotNull('tracking_code')->orWhere('created_at', '<', now()->subHours(2)))
+            ->with(['lines' => fn ($query) => $query->select(['id', 'shipment_id', 'web_order_line_id', 'qty'])])
+            ->orderBy('created_at')->limit($limit)->get();
+        $due = [];
+        foreach ($shipments as $shipment) {
+            $lines = [];
+            foreach ($shipment->lines as $line) {
+                $lines[$line->web_order_line_id] = $line->qty;
+            }
+            $due[] = ['id' => $shipment->id, 'web_order_id' => $shipment->web_order_id, 'number' => $shipment->number, 'carrier' => $shipment->carrier, 'tracking_code' => $shipment->tracking_code, 'lines' => $lines];
+        }
+
+        return $due;
+    }
+
+    /**
+     * Claims the shipping mail of a shipment; false when another round claimed it first.
+     */
+    public static function claimMail(string $shipmentId): bool
+    {
+        return DB::table('web_order_shipments')->where('id', $shipmentId)->where('tenant_id', app(Tenancy::class)->id())
+            ->whereNull('mail_sent_at')->update(['mail_sent_at' => now()]) === 1;
     }
 
     /**

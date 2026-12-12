@@ -1,0 +1,147 @@
+<?php
+
+namespace Tests\Feature\Domains\Webshop;
+
+use App\Domains\Stock\StockReservation;
+use App\Domains\Webshop\Orders\PaymentGateway;
+use App\Domains\Webshop\Orders\ProviderPayment;
+use App\Domains\Webshop\Orders\ShipmentMail;
+use App\Domains\Webshop\Orders\ShipmentMails;
+use App\Domains\Webshop\Orders\UnpaidOrders;
+use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\Webshop\Orders\WebOrderPayment;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Tests\Feature\Domains\Orderpick\OrderpickTestHelpers;
+use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\TestCase;
+
+/**
+ * The scheduler rounds of the webshop: unpaid online orders lapse after a day and free their stock (ADR 0046), and
+ * each shipment gets one shipping mail, with track & trace when DPD gave a code (ADR 0059).
+ */
+final class BackgroundRoundsTest extends TestCase
+{
+    use OrderpickTestHelpers, RefreshDatabase, StockTestHelpers, WebshopTestHelpers;
+
+    /** Provider status of every payment in these tests. */
+    private string $providerStatus = 'open';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $test = $this;
+        $this->app->instance(PaymentGateway::class, new class($test) implements PaymentGateway
+        {
+            public function __construct(private readonly BackgroundRoundsTest $test) {}
+
+            public function available(): bool
+            {
+                return true;
+            }
+
+            public function create(WebOrder $order, string $redirectUrl, string $webhookUrl): ProviderPayment
+            {
+                throw new \LogicException('Not used.');
+            }
+
+            public function fetch(string $providerId): ProviderPayment
+            {
+                $payment = WebOrderPayment::query()->where('provider_id', $providerId)->sole();
+
+                return new ProviderPayment($providerId, $this->test->providerStatus(), $payment->amount_cents, null, $payment->web_order_id);
+            }
+        });
+    }
+
+    public function providerStatus(): string
+    {
+        return $this->providerStatus;
+    }
+
+    private function stocked(string $code, string $quantity): void
+    {
+        $article = $this->shopArticle($code, 1000);
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->receive($article, $quantity);
+    }
+
+    private function onlineOrder(): string
+    {
+        return $this->placeOrder([['code' => 'SPR-1', 'qty' => 2]], ['payment_method' => 'online', 'customer_id' => null]);
+    }
+
+    public function test_unpaid_online_orders_lapse_after_a_day_and_free_their_stock(): void
+    {
+        $this->stocked('SPR-1', '10');
+        $old = $this->onlineOrder();
+        $running = $this->onlineOrder();
+        $paid = $this->onlineOrder();
+        $payment = new WebOrderPayment;
+        $payment->forceFill(['web_order_id' => $running, 'provider_id' => 'tr_open1234', 'status' => 'open', 'amount_cents' => 100])->save();
+        WebOrder::query()->whereKey($paid)->update(['pay_status' => WebOrder::PAY_PAID]);
+        $this->travel(2)->hours();
+        $young = $this->onlineOrder();
+
+        $this->travel(21)->hours();
+        $this->assertSame(0, app(UnpaidOrders::class)->expire());
+        $this->travel(2)->hours();
+        // Mollie still has the payment open: it stays; the others older than a day lapse.
+        $this->assertSame(1, app(UnpaidOrders::class)->expire());
+        $this->assertSame(WebOrder::CANCELLED, WebOrder::query()->whereKey($old)->value('status'));
+        $this->assertFalse(StockReservation::query()->where('web_order_id', $old)->exists());
+        $this->assertSame(WebOrder::NEW, WebOrder::query()->whereKey($running)->value('status'));
+        $this->assertSame(WebOrder::NEW, WebOrder::query()->whereKey($paid)->value('status'));
+        $this->assertSame(WebOrder::NEW, WebOrder::query()->whereKey($young)->value('status'));
+        $this->assertTrue(DB::table('audit_log')->where('event', 'webshop.order_lapsed')->exists());
+
+        $this->providerStatus = 'expired';
+        $this->assertSame(1, app(UnpaidOrders::class)->expire());
+        $this->assertSame(WebOrder::CANCELLED, WebOrder::query()->whereKey($running)->value('status'));
+        $this->assertFalse(StockReservation::query()->where('web_order_id', $running)->exists());
+    }
+
+    public function test_each_shipment_gets_one_mail_with_track_and_trace(): void
+    {
+        Mail::fake();
+        config(['services.microsoft_graph.tenant_id' => 'tenant', 'services.microsoft_graph.client_id' => 'client', 'services.microsoft_graph.client_secret' => 'secret', 'mail.from.address' => 'shop@example.nl']);
+        $this->stocked('SPR-1', '10');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 3]]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 2]], 'shipment_count' => 0])->assertCreated();
+
+        // DPD without its code yet: wait for the label.
+        $this->assertSame(0, app(ShipmentMails::class)->send());
+        DB::table('web_order_shipments')->where('web_order_id', $order)->update(['tracking_code' => '05222000000001']);
+        $this->assertSame(1, app(ShipmentMails::class)->send());
+        $this->assertSame(0, app(ShipmentMails::class)->send());
+        Mail::assertQueued(ShipmentMail::class, fn (ShipmentMail $mail): bool => $mail->hasTo('jan@example.nl')
+            && $mail->trackingUrl === 'https://tracking.dpd.de/status/nl_NL/parcel/05222000000001'
+            && ! $mail->complete && $mail->lines[0]['qty'] === 2);
+
+        // The rest without a code: after two hours it goes anyway, now as complete.
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 1]], 'shipment_count' => 1])->assertCreated();
+        $this->assertSame(0, app(ShipmentMails::class)->send());
+        $this->travel(3)->hours();
+        $this->assertSame(1, app(ShipmentMails::class)->send());
+        Mail::assertQueued(ShipmentMail::class, fn (ShipmentMail $mail): bool => $mail->complete && $mail->trackingCode === null);
+        Mail::assertQueuedCount(2);
+    }
+
+    public function test_pickup_is_mailed_at_once_and_nothing_goes_without_mail_settings(): void
+    {
+        Mail::fake();
+        $this->stocked('SPR-1', '10');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]], ['shipping_method' => 'ophalen']);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 1]], 'shipment_count' => 0])->assertCreated();
+
+        $this->assertSame(0, app(ShipmentMails::class)->send());
+        Mail::assertNothingQueued();
+        config(['services.microsoft_graph.tenant_id' => 'tenant', 'services.microsoft_graph.client_id' => 'client', 'services.microsoft_graph.client_secret' => 'secret', 'mail.from.address' => 'shop@example.nl']);
+        $this->assertSame(1, app(ShipmentMails::class)->send());
+        Mail::assertQueued(ShipmentMail::class, fn (ShipmentMail $mail): bool => $mail->pickup && $mail->complete && $mail->envelope()->subject === 'Bestelling '.WebOrder::query()->findOrFail($order)->number.' ligt klaar om af te halen');
+    }
+}

@@ -74,6 +74,15 @@
       ],
       "sinds": "2026-12-12",
       "reden": "in omzetting naar de nieuwe stack (ADR 0055, 0056)"
+    },
+    {
+      "naam": "webshop-retouren",
+      "paden": [
+        "hub/backend/src/webshop/web-returns.js",
+        "hub/backend/src/webshop/web-returns-mail.js"
+      ],
+      "sinds": "2026-12-12",
+      "reden": "in omzetting naar de nieuwe stack (ADR 0057, 0058)"
     }
   ]
 }

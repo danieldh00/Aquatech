@@ -964,21 +964,21 @@
       "pad": "/api/admin/web-returns",
       "bestand": "hub/backend/src/webshop/web-returns.js",
       "domein": "webshop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/admin/web-returns/:id",
       "bestand": "hub/backend/src/webshop/web-returns.js",
       "domein": "webshop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/admin/web-returns/:id/complete",
       "bestand": "hub/backend/src/webshop/web-returns.js",
       "domein": "webshop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -999,7 +999,7 @@
       "pad": "/api/admin/web-returns/:id/decision",
       "bestand": "hub/backend/src/webshop/web-returns.js",
       "domein": "webshop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -4607,7 +4607,7 @@
     {
       "naam": "web_returns",
       "domein": "webshop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "web_sale_lines",
