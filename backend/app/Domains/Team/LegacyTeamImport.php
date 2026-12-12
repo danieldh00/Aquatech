@@ -140,8 +140,10 @@ final class LegacyTeamImport
             }
             if (isset($emails[$email])) {
                 $counts['staff_existing']++;
-                // A later start with the master key still brings the 2FA of an account taken over without it.
-                $existing = $dryRun ? null : User::query()->where('email', $email)->whereNull('two_factor_secret')->first();
+                // A later start with the master key still brings the 2FA of an account this import created without it:
+                // only that account (same id as in the old app), never another account that has the same address.
+                $existing = $dryRun ? null : User::query()->whereKey(LegacyValue::id($row->id))->where('email', $email)
+                    ->whereNull('two_factor_secret')->first();
                 if ($existing !== null) {
                     $this->twoFactor($existing, $row, $tenantId, $masterKey, $counts);
                 }

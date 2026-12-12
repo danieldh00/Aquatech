@@ -220,6 +220,16 @@ final class ImportLegacySettingsTest extends TestCase
         $this->assertNull($kees->two_factor_secret, 'a setup that was never confirmed does not count');
     }
 
+    public function test_two_factor_never_goes_to_another_account_with_the_same_address(): void
+    {
+        // Someone registered with the address of the old employee before the import ran with the key.
+        $other = User::factory()->create(['email' => 'piet@example.nl']);
+
+        $this->import(['--sleutelbestand' => $this->keyFile])->assertSuccessful();
+
+        $this->assertNull($other->fresh()?->two_factor_secret);
+    }
+
     public function test_dry_run_stores_nothing(): void
     {
         $this->import(['--dry-run' => true, '--sleutelbestand' => $this->keyFile])->assertSuccessful()->expectsOutputToContain('Proefrun');
