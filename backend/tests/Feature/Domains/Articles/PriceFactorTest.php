@@ -17,6 +17,7 @@ final class PriceFactorTest extends TestCase
     use ArticleTestHelpers, RefreshDatabase;
 
     /**
+     * @param  array<string, mixed>  $extra
      * @return array<string, mixed>
      */
     private function settings(array $extra = []): array

@@ -62,7 +62,7 @@ final class PriceRounding
 
             return max($step, $steps * $step);
         }
-        $ending = $rule['ending'] ?? 99;
+        $ending = $rule['ending'];
         $low = intdiv($cents - $ending, 100) * 100 + $ending;
         if ($cents - $ending < 0) {
             $low = $ending - 100;

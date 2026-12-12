@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -29,7 +30,8 @@ final class DeleteArticleController
             throw ValidationException::withMessages(['article' => [ArticleText::get('has_sub_items')]]);
         }
         try {
-            $article->delete();
+            // Inside a transaction so a foreign key violation rolls back cleanly and surfaces as QueryException.
+            DB::transaction(fn () => $article->delete());
         } catch (QueryException $error) {
             if ($error->getCode() === self::FOREIGN_KEY_VIOLATION) {
                 throw ValidationException::withMessages(['article' => [ArticleText::get('in_use')]]);

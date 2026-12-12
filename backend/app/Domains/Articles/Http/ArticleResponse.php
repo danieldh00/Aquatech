@@ -23,7 +23,11 @@ final class ArticleResponse
             'subItems:id,group_id,code,name,sub_values,sale_price_cents,archived_at',
             'articleGroup:id,code,name',
         ]);
-        $names = $this->suppliers->names(array_values(array_unique($article->supplierLinks->pluck('supplier_id')->filter(is_string(...))->all())));
+        $supplierIds = [];
+        foreach ($article->supplierLinks as $link) {
+            $supplierIds[(string) $link->supplier_id] = true;
+        }
+        $names = $this->suppliers->names(array_map(strval(...), array_keys($supplierIds)));
 
         return new JsonResponse(ArticleData::detail($article, $this->prices->forArticle($article), $names), $status);
     }

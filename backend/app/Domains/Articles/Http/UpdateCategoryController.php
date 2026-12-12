@@ -20,7 +20,7 @@ final class UpdateCategoryController
 
         $category->forceFill([
             'name' => $request->name(),
-            'parent_id' => $request->parent()?->id ?? $category->parent_id,
+            'parent_id' => $request->parent()->id ?? $category->parent_id,
             'sort' => $request->has('sort') ? $request->integer('sort') : $category->sort,
             'archived_at' => $request->has('archived') ? ($request->boolean('archived') ? ($category->archived_at ?? now()) : null) : $category->archived_at,
         ])->save();

@@ -178,8 +178,12 @@ final class ArticlesTest extends TestCase
             ->assertJsonPath('kpis.articles', 2)
             ->assertJsonPath('kpis.without_category', 1)
             ->assertJsonPath('price_settings.rounding_mode', 'cent');
-        $this->assertContains('st', array_column($response->json('units'), 'name'));
-        $counts = array_column($response->json('categories'), 'article_count', 'name');
+        /** @var list<array<string, mixed>> $units */
+        $units = $response->json('units');
+        /** @var list<array<string, mixed>> $categories */
+        $categories = $response->json('categories');
+        $this->assertContains('st', array_column($units, 'name'));
+        $counts = array_column($categories, 'article_count', 'name');
         $this->assertSame(1, $counts['Beregening']);
         $this->assertSame(1, $counts['Sproeiers']);
     }

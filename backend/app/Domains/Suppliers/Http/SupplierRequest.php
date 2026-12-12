@@ -101,10 +101,10 @@ final class SupplierRequest extends FormRequest
             }
         }
         $values['name'] = $this->name();
-        if ($values['country'] === '') {
+        if (($values['country'] ?? '') === '') {
             $values['country'] = 'Nederland';
         }
-        $values['iban'] = Str::upper(str_replace(' ', '', (string) $values['iban']));
+        $values['iban'] = Str::upper(str_replace(' ', '', (string) ($values['iban'] ?? '')));
 
         return $values;
     }

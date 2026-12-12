@@ -33,7 +33,13 @@ final class UpdateArticleController
                 }
                 Article::query()->where('group_id', $article->id)->update($inherited);
             }
-            $ids = $article->is_group ? Article::query()->where('group_id', $article->id)->pluck('id')->filter(is_string(...))->values()->all() : [$article->id];
+            $ids = [$article->id];
+            if ($article->is_group) {
+                $ids = [];
+                foreach (Article::query()->where('group_id', $article->id)->pluck('id') as $id) {
+                    $ids[] = (string) $id;
+                }
+            }
             $prices->reprice($actor->id, 'artikel', $ids);
         });
 
