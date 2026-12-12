@@ -2581,21 +2581,21 @@
       "pad": "/api/stock-counts/:id/report",
       "bestand": "hub/backend/src/artikelen/stock-counts.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/stock-counts/:id/telformulier.pdf",
       "bestand": "hub/backend/src/artikelen/stock-counts.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/stock-counts/:id/telstaat.pdf",
       "bestand": "hub/backend/src/artikelen/stock-counts.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",

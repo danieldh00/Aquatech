@@ -70,6 +70,13 @@ describe('TellingView', () => {
     expect(wrapper.findAll('tbody tr')[0]?.text()).toContain('KBI.20.12')
   })
 
+  it('offers the statement, the blank form and the report as downloads', async () => {
+    const { wrapper } = await mountWith()
+    expect(wrapper.get('[data-test="statement"]').attributes('href')).toBe(`/api/stock-counts/${countId}/statement.pdf`)
+    expect(wrapper.get('[data-test="form"]').attributes('href')).toBe(`/api/stock-counts/${countId}/form.pdf`)
+    expect(wrapper.get('[data-test="report"]').attributes('href')).toBe(`/api/stock-counts/${countId}/report.xlsx`)
+  })
+
   it('records a count with a client key', async () => {
     const post = `POST /api/stock-counts/${countId}/lines/${lineId}/count`
     const { wrapper, calls } = await mountWith({ [post]: [200, { ...line, counted_qty: '11', status: 'geteld', difference: '-1' }] })

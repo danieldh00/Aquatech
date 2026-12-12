@@ -1,0 +1,14 @@
+# Stand 2026-12-12: voorraad afronden (telstaat, telformulier en telrapport)
+
+## Wat er staat
+- **PDF-schrijver** `App\Support\Pdf` (`PdfDocument`, `PdfFont`, `PngImage`) en `Settings\DocumentFrames` voor kop en voet uit de documentopmaak (ADR 0031). Instelling `quoteProfile` (bedrijfsgegevens) staat in het register; een scherm erbij volgt met Offertes.
+- **Telling:** `GET /api/stock-counts/{telling}/statement.pdf[?only=differences]`, `form.pdf[?location=]` (blind), `report` (JSON) en `report.xlsx`. Knoppen op het scherm Telling.
+- **Telling uit Excel:** `POST /api/stock/count-import` neemt het xlsx-bestand (multipart `file`).
+- **Omzetlijst:** `report`, `telstaat.pdf` en `telformulier.pdf` staan op `omgezet`.
+
+## Wat nog niet
+- Reserveren voor de webshop (`OrderStock`) volgt na de webshop-PR.
+- Tellen in de orderpick-app en reserveren op werkorders (golf 4).
+
+## Handwerk voor de eigenaar
+- Geen.
