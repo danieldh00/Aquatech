@@ -101,8 +101,11 @@ final class LegacyMailImport
         }
         $key = hash_hkdf('sha256', $masterKey, 32, self::FIELD_KEY_INFO);
         $plain = openssl_decrypt($ciphertext, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag, $context);
+        if ($plain === false) {
+            return null;
+        }
 
-        return $plain === false ? null : $plain;
+        return $plain;
     }
 
     /**

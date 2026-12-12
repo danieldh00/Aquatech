@@ -124,6 +124,7 @@ final class ImportLegacyMailTest extends TestCase
 
     public function test_auto_never_fails_the_start_and_runs_only_once(): void
     {
+        config(['database.legacy_master_key_file' => $this->keyFile]);
         DB::table('oude_app_test.settings')->where('key', 'mailServer')->update(['value' => json_encode(['mode' => 'smtp'])]);
 
         $this->import(['--auto' => true])->assertSuccessful();
