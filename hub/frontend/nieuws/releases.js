@@ -13,6 +13,23 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.59.9',
+      date: '2026-12-12',
+      title: 'Inkoop in de nieuwe app',
+      items: [
+        { text: 'In de nieuwe app staan nu Inkooporders en het Bestelvoorstel. Ontvangen en het bestelvoorstel werken zodra de voorraad ook is overgezet.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.59.8',
+      date: '2026-12-12',
+      title: 'Orderpick en DPD-labels in de nieuwe app',
+      items: [
+        { text: 'Nieuw scherm Orderpick in de nieuwe app: bestellingen picken met scanner of camera, ook op de telefoon, met pakbon en DPD-label per zending.', for: ['orderpick'] },
+        { text: 'De DPD-koppeling voor verzendlabels staat in de nieuwe app onder Beheer > Koppelingen.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.59.7',
       date: '2026-12-12',
       title: 'Mailinstellingen in de nieuwe app en overnemen uit de oude',
