@@ -146,6 +146,8 @@ final class DriveBackup
     {
         $files = $this->client->list($folderId);
         $byName = array_column($files, null, 'name');
+        // Newest first per schema, whatever order Drive returned: the newest dumps are never removed.
+        usort($files, static fn (array $left, array $right): int => (ServerBackups::madeAt($right['name'])?->getTimestamp() ?? 0) <=> (ServerBackups::madeAt($left['name'])?->getTimestamp() ?? 0));
         $seen = [];
         $removed = [];
         foreach ($files as $file) {

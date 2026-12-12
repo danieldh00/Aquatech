@@ -38,6 +38,9 @@ final class DriveClient
 
     private const int TRANSFER_SECONDS = 1800;
 
+    /** Pages of 1000 files read at most when listing the folder. */
+    private const int MAX_LIST_PAGES = 20;
+
     /** Largest file the app fetches back from Drive (the check). */
     public const int MAX_DOWNLOAD_BYTES = 4 * 1024 * 1024 * 1024;
 
@@ -179,7 +182,7 @@ final class DriveClient
     }
 
     /**
-     * The back-ups in the folder (dumps and their .hmac), newest first by name.
+     * The back-ups in the folder (dumps and their .hmac), newest first by name; follows Drive's pages.
      *
      * @return list<DriveFile>
      *
@@ -187,12 +190,24 @@ final class DriveClient
      */
     public function list(string $folderId): array
     {
-        $response = $this->api('GET', self::API.'/files', [
-            'q' => "'".self::escape($folderId)."' in parents and trashed=false", 'pageSize' => '1000', 'fields' => 'files(id,name,size,md5Checksum)',
-        ]);
-        $this->ensureOk($response, 'ophalen van de lijst');
+        $listed = [];
+        $pageToken = null;
+        for ($page = 0; $page < self::MAX_LIST_PAGES; $page++) {
+            $query = ['q' => "'".self::escape($folderId)."' in parents and trashed=false", 'pageSize' => '1000', 'fields' => 'nextPageToken,files(id,name,size,md5Checksum)'];
+            if ($pageToken !== null) {
+                $query['pageToken'] = $pageToken;
+            }
+            $response = $this->api('GET', self::API.'/files', $query);
+            $this->ensureOk($response, 'ophalen van de lijst');
+            array_push($listed, ...array_values((array) $response->json('files', [])));
+            $next = $response->json('nextPageToken');
+            if (! is_string($next) || $next === '') {
+                break;
+            }
+            $pageToken = $next;
+        }
         $files = [];
-        foreach ((array) $response->json('files', []) as $file) {
+        foreach ($listed as $file) {
             if (! is_array($file) || ! is_string($file['name'] ?? null) || ! is_string($file['id'] ?? null)) {
                 continue;
             }

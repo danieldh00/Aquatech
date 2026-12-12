@@ -360,7 +360,16 @@ final class BackupsTest extends TestCase
                     return Http::response(['files' => [['id' => 'map-1']]]);
                 }
 
-                return Http::response(['files' => array_values(array_map(static fn (array $file): array => ['id' => $file['id'], 'name' => $file['name'], 'size' => (string) $file['size'], 'md5Checksum' => $file['md5']], $this->drive))]);
+                // Pages of three, in the order the files were put there (oldest first): the client must page and sort itself.
+                $files = array_values(array_map(static fn (array $file): array => ['id' => $file['id'], 'name' => $file['name'], 'size' => (string) $file['size'], 'md5Checksum' => $file['md5']], $this->drive));
+                $token = $request->data()['pageToken'] ?? '0';
+                $start = is_string($token) ? (int) $token : 0;
+                $page = ['files' => array_slice($files, $start, 3)];
+                if ($start + 3 < count($files)) {
+                    $page['nextPageToken'] = (string) ($start + 3);
+                }
+
+                return Http::response($page);
             }
             if (str_starts_with($url, DriveClient::API.'/files/')) {
                 $id = rawurldecode((string) strtok(substr($url, strlen(DriveClient::API.'/files/')), '?'));
