@@ -846,6 +846,7 @@ async function mockPortal(page: Page): Promise<void> {
   const workOrder = {
     id: '0193a1c2-7d4e-7f00-8a00-0000000c0001', number: 'WO-2026-0007', title: 'Aanleg beregening achtertuin met druppelleiding langs de borders', status: 'gepland',
     status_label: 'Gepland', planned_date: '2026-12-14', start_time: '08:00', end_time: '16:00', days: 2, appointment_state: 'wacht',
+    location: 'l-0123456789abcdef',
   }
   await page.route((url) => url.pathname.endsWith('/api/portal'), (route) =>
     route.fulfill({
@@ -882,6 +883,24 @@ async function mockPortal(page: Page): Promise<void> {
           id: '0193a1c2-7d4e-7f00-8a00-0000000e0001', number: 'F2026-0003', invoice_date: '2026-12-02', due_date: '2026-12-16', total_cents: 12100,
           outstanding_cents: 12100, status: 'definitief', overdue: false, paid_at: null, credited: false, payable: true,
         }],
+      },
+    }),
+  )
+  await page.route((url) => /\/api\/portal\/locations\/l-[0-9a-f]{16}$/.test(url.pathname), (route) =>
+    route.fulfill({
+      json: {
+        key: 'l-0123456789abcdef', address: 'Dorpsstraat 1, 8071 AA Nunspeet',
+        installations: [{
+          ...workOrder, status: 'gereed', status_label: 'Gereed', address: 'Dorpsstraat 1, 8071 AA Nunspeet', completed_on: '2026-12-15', quote_id: null, quote_number: 'O2026-0001',
+          plan_title: 'Achtertuin', report: { notes: 'Alles getest, alle zones werken.', completed_on: '2026-12-15', signed_by: 'Jan Tuin' },
+          design: { lawn_m2: 120, sprinklers: 14, zones: 3, pressure_bar: 3.5, flow_m3h: 1.8, main_pipe: '32 mm PE', level: '' },
+          zones: [{ name: 'Zone 1 gazon voor', kind: 'gazon', parts: '6 sproeiers' }, { name: 'Zone 2 borders', kind: 'druppel', parts: '40 m druppelleiding' }],
+          photos: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000c0101', kind: 'na', caption: 'Na de aanleg', taken_at: null, created_at: '2026-12-15T15:00:00+01:00' }],
+        }],
+        plans: [{ title: 'Achtertuin', work_order_number: 'WO-2026-0007' }],
+        quotes: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000d0001', number: 'O2026-0001', status: 'akkoord', title: 'Beregening achtertuin', quote_date: '2026-12-01' }],
+        requests: [],
+        materials: [{ code: 'KBI.20.12', description: 'Koppelstuk binnendraad 20 mm x 1/2 inch', unit: 'st', placed_hundredths: 1200 }, { code: '', description: 'Druppelleiding 16 mm', unit: 'm', placed_hundredths: 4000 }],
       },
     }),
   )

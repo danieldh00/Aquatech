@@ -101,3 +101,26 @@
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
+
+.pt-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+
+.pt-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.pt-facts dt {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.pt-facts dd {
+  margin: 0;
+  font-weight: 600;
+}

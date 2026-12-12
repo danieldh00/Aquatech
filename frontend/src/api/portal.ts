@@ -17,6 +17,7 @@ const workOrderSchema = z.object({
   id: z.string(), number: z.string(), title: z.string(), status: z.string(), status_label: z.string(),
   planned_date: z.nullable(z.string()), start_time: z.nullable(z.string()), end_time: z.nullable(z.string()), days: z.int(),
   appointment_state: z.string(),
+  location: z.optional(z.nullable(z.string())),
 })
 const invoiceSchema = z.object({
   id: z.string(), number: z.nullable(z.string()), status: z.string(), kind: z.string(), invoice_date: z.string(), due_date: z.string(),
@@ -109,4 +110,32 @@ export function payPortalInvoice(id: string, client: ApiClient = api): Promise<{
 /** After the return from Mollie: asks the server to look the payment up. */
 export function checkPortalInvoice(id: string, client: ApiClient = api): Promise<{ status: string }> {
   return client.request(`${base}/invoices/${encodeURIComponent(id)}/check`, { method: 'POST', body: {}, schema: z.object({ status: z.string() }) })
+}
+
+const locationSchema = z.object({
+  key: z.string(),
+  address: z.string(),
+  installations: z.array(z.object({
+    id: z.string(), number: z.string(), status: z.string(), status_label: z.string(), title: z.string(), address: z.string(),
+    planned_date: z.nullable(z.string()), completed_on: z.string(), quote_id: z.nullable(z.string()), quote_number: z.string(), plan_title: z.string(),
+    report: z.object({ notes: z.string(), completed_on: z.string(), signed_by: z.string() }),
+    design: z.nullable(z.object({
+      lawn_m2: z.number(), sprinklers: z.number(), zones: z.number(), pressure_bar: z.number(), flow_m3h: z.number(), main_pipe: z.string(), level: z.string(),
+    })),
+    zones: z.array(z.object({ name: z.string(), kind: z.string(), parts: z.string() })),
+    photos: z.array(z.object({ id: z.string(), kind: z.string(), caption: z.string(), taken_at: z.nullable(z.string()), created_at: z.nullable(z.string()) })),
+  })),
+  plans: z.array(z.object({ title: z.string(), work_order_number: z.string() })),
+  quotes: z.array(z.object({ id: z.string(), number: z.string(), status: z.string(), title: z.string(), quote_date: z.string() })),
+  requests: z.array(z.object({
+    id: z.string(), number: z.string(), kind_label: z.string(), urgent: z.boolean(), subject: z.string(), status: z.string(), status_label: z.string(),
+    work_order_id: z.nullable(z.string()), created_at: z.nullable(z.string()),
+  })),
+  materials: z.array(z.object({ code: z.string(), description: z.string(), unit: z.string(), placed_hundredths: z.int() })),
+})
+export type PortalLocation = z.infer<typeof locationSchema>
+
+/** Installatiedossier of one address (ADR 0091): only the own installations and meldingen of the customer. */
+export function fetchPortalLocation(key: string, client: ApiClient = api): Promise<PortalLocation> {
+  return client.request(`${base}/locations/${encodeURIComponent(key)}`, { schema: locationSchema })
 }

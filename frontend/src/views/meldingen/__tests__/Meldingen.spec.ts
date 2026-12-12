@@ -5,6 +5,7 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import { fakeApi, owner, stubFetch } from '@/__tests__/fake-api'
 import { refreshSession, resetSessionForTests } from '@/session'
 
+import PortaalLocatieView from '../../portaal/PortaalLocatieView.vue'
 import PortaalMeldingView from '../../portaal/PortaalMeldingView.vue'
 import PortaalNieuweMeldingView from '../../portaal/PortaalNieuweMeldingView.vue'
 import PortaalView from '../../portaal/PortaalView.vue'
@@ -44,6 +45,7 @@ async function router(path: string): Promise<Router> {
       { path: '/portaal', name: 'portal', component: empty },
       { path: '/portaal/werkorders/:id', name: 'portal-workorder', component: empty },
       { path: '/portaal/offertes/:id', name: 'portal-quote', component: empty },
+      { path: '/portaal/locaties/:key', name: 'portal-location', component: empty },
       { path: '/portaal/meldingen/nieuw', name: 'portal-melding-new', component: empty },
       { path: '/portaal/meldingen/:id', name: 'portal-melding', component: empty },
       { path: '/meldingen', name: 'meldingen', component: empty },
@@ -170,5 +172,30 @@ describe('Meldingen', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Ingetrokken door klant')
     expect(wrapper.text()).not.toContain('Foto\'s toevoegen')
+  })
+
+  it('shows the installatiedossier of an address with photos, meldingen and placed material', async () => {
+    const KEY = 'l-0123456789abcdef'
+    stubFetch({
+      [`GET /api/portal/locations/${KEY}`]: [200, {
+        key: KEY, address: 'Dorpsstraat 1, 8071 AA Nunspeet',
+        installations: [{
+          id: WORK_ORDER, number: 'WO-2026-0001', status: 'gereed', status_label: 'Gereed', title: 'Aanleg', address: 'Dorpsstraat 1', planned_date: '2026-12-01',
+          completed_on: '2026-12-02', quote_id: null, quote_number: '', plan_title: '', report: { notes: 'Alles werkt.', completed_on: '2026-12-02', signed_by: 'Jan' },
+          design: { lawn_m2: 120, sprinklers: 8, zones: 2, pressure_bar: 3.5, flow_m3h: 1.8, main_pipe: '32 mm', level: '' },
+          zones: [{ name: 'Zone 1', kind: 'gazon', parts: '4 sproeiers' }],
+          photos: [{ id: PHOTO, kind: 'na', caption: '', taken_at: null, created_at: null }],
+        }],
+        plans: [], quotes: [], requests: [summary],
+        materials: [{ code: 'KBI.20.12', description: 'Koppeling', unit: 'st', placed_hundredths: 400 }],
+      }],
+    })
+    const wrapper = mount(PortaalLocatieView, { attachTo: document.body, global: { plugins: [await router(`/portaal/locaties/${KEY}`)] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Opgeleverd op')
+    expect(wrapper.text()).toContain('120 m²')
+    expect(wrapper.text()).toContain('M-2026-0001 · Sproeier lekt')
+    expect(wrapper.text()).toContain('4 st')
+    expect(wrapper.find(`img[src="/api/portal/workorders/${WORK_ORDER}/photos/${PHOTO}?thumb=1"]`).exists()).toBe(true)
   })
 })
