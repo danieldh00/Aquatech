@@ -80,6 +80,9 @@ final class BookHoursTool implements McpTool
         $end = ToolInput::text($arguments['eindtijd'] ?? null, 5);
         $hasTimes = $start !== '' && $end !== '';
         $hours = is_numeric($arguments['uren'] ?? null) ? (float) $arguments['uren'] : 0.0;
+        if (($start !== '' && ! WorkOrderTarget::validTime($start)) || ($end !== '' && ! WorkOrderTarget::validTime($end))) {
+            return ToolResult::error('Geef begintijd en eindtijd als UU:MM.');
+        }
         if (($start !== '' || $end !== '') && ! $hasTimes) {
             return ToolResult::error('Geef zowel een begintijd als een eindtijd.');
         }
@@ -89,10 +92,14 @@ final class BookHoursTool implements McpTool
         $kindArgument = $arguments['soort'] ?? null;
         $kind = is_string($kindArgument) && isset(WorkOrderHour::KINDS[$kindArgument]) ? $kindArgument : 'werk';
         $date = WorkOrderTarget::date($arguments);
+        if ($date === null) {
+            return ToolResult::error('Geef de datum als JJJJ-MM-DD.');
+        }
         $input = [
             'work_date' => $date, 'start_time' => $hasTimes ? $start : null, 'end_time' => $hasTimes ? $end : null,
             'break_minutes' => $hasTimes ? ToolInput::int($arguments['pauzeMinuten'] ?? null, 0, 600, 0) : 0,
             'minutes' => $hasTimes ? null : (int) round($hours * 60), 'kind' => $kind, 'note' => ToolInput::text($arguments['notitie'] ?? null, 500),
+            'client_id' => WorkOrderTarget::clientId($arguments, ['uren', $call->user->id, $workOrder->id, $date, $kind, $start, $end, (int) round($hours * 60)]),
         ];
 
         $similar = WorkOrderHour::query()->select(WorkOrderHour::COLUMNS)->where('work_order_id', $workOrder->id)->where('user_id', $call->user->id)
@@ -108,18 +115,24 @@ final class BookHoursTool implements McpTool
             return ToolResult::error('Te veel boekingen dit uur via de AI-koppeling. Probeer het later opnieuw of boek in AquaTech.');
         }
         try {
-            $entry = $this->log->addHours($workOrder, $input, $call->user, $call->can('planning'))['entry'];
+            $booked = $this->log->addHours($workOrder, $input, $call->user, $call->can('planning'));
         } catch (WorkOrderRefused $refused) {
             return ToolResult::error($refused->getMessage());
         }
-        $this->audit->record('uren_geboekt', $call->user->id, ['werkorder' => $workOrder->number, 'minuten' => $entry->minutes, 'via' => 'ai-koppeling']);
+        $entry = $booked['entry'];
+        // Same client_id as an earlier call: nothing new was booked, so no second audit line.
+        if (! $booked['existing']) {
+            $this->audit->record('uren_geboekt', $call->user->id, ['werkorder' => $workOrder->number, 'minuten' => $entry->minutes, 'via' => 'ai-koppeling']);
+        }
         $total = (int) WorkOrderHour::query()->where('work_order_id', $workOrder->id)->sum('minutes');
 
         return ToolResult::ok([
-            'geboekt' => true, 'werkorder' => $workOrder->number, 'datum' => $entry->work_date->toDateString(), 'uren' => round($entry->minutes / 60, 2),
+            'geboekt' => true, 'alBestaand' => $booked['existing'], 'werkorder' => $workOrder->number, 'datum' => $entry->work_date->toDateString(), 'uren' => round($entry->minutes / 60, 2),
             'soort' => $entry->kind, 'boekingId' => $entry->id, 'totaalUrenOpWerkorder' => round($total / 60, 2),
             'link' => Endpoints::url('/app/werkorders/'.rawurlencode($workOrder->id)),
-            'melding' => 'De uren staan op jouw naam bij de werkorder. Je kunt ze daar in AquaTech zelf wijzigen of verwijderen.',
+            'melding' => $booked['existing']
+                ? 'Deze boeking bestond al; er is niets dubbel geboekt.'
+                : 'De uren staan op jouw naam bij de werkorder. Je kunt ze daar in AquaTech zelf wijzigen of verwijderen.',
         ]);
     }
 }

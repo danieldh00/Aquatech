@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.61.6
+
+Nieuwe stack: domein `WorkOrders` (ADR 0080, migratie 0350: `work_orders` met `revision`, `work_order_hours`, `work_order_materials`). Materiaal via `Stock` (afboeken en reserveren), factuur uit een werkorder via `InvoiceBook` (`WorkOrderInvoicer`, concept vanzelf bij Gereed), urenstaat (`Timesheet`, xlsx). Offertekoppeling via poort `QuoteSource` (adapter volgt met de offertes). MCP-tools `maak_concept_werkorder`, `boek_uren`, `boek_materiaal`, status werkorder, recente werkorders en rapport urenstaat terug met hetzelfde contract. Overname `werkorders:import-oud --auto`. SPA-schermen Werkorders, Werkorder en Urenstaat. Geen nieuwe dependencies.
+
 ## 1.61.5
 
 Nieuwe stack (ADR 0077): `/app/beregening/` als tweede pagina van de Vite-build. Schermcode van de oude planner ongewijzigd als ES-modules in `frontend/src/planner/ui`, brug `src/planner/page.ts` (helpers van de oude app, `fetch` naar de Laravel-API met CSRF, inloggen/terug). Eigen CSP voor de planner (`planner-headers.conf`: wasm, workers, blob), pdf.js en tesseract als vendorbestanden. `GET /api/catalog` (assortiment, prijzen, btw, voorraad). Uit review PR 695: plan verwijderen alleen eigenaar of beheer, lock en controle bij inlezen sproeierbibliotheek, plannenlijst meldt afkappen op 2000. Geen nieuwe dependencies.
