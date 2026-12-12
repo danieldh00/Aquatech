@@ -33,15 +33,16 @@
   /**
    * Leest het eerste blad met gegevens uit een Excel-bestand: de eerste regel is de kopregel.
    * @param {File} file Het gekozen bestand.
+   * @param {string} [sheetName] Het blad dat bij voorkeur gelezen wordt (bijv. 'Voorraad'); ontbreekt het, dan het eerste blad met gegevens.
    * @returns {Promise<{ headers: string[], rows: any[][] }>} De kopregel en de regels.
    */
-  async function readFile(file) {
+  async function readFile(file, sheetName) {
     const ExcelJS = root.ExcelJS || (root.AquatechCommon && await root.AquatechCommon.excel());
     if (!ExcelJS) throw new Error('Excel kan nu niet worden geladen.');
     if (file.size > 5 * 1024 * 1024) throw new Error('Het bestand is te groot (hoogstens 5 MB).');
     const workbook = new ExcelJS.Workbook();
     try { await workbook.xlsx.load(await file.arrayBuffer()); } catch (error) { throw new Error('Dit is geen Excel-bestand (.xlsx).'); }
-    const sheet = workbook.worksheets.find((candidate) => candidate.actualRowCount > 0);
+    const sheet = (sheetName && workbook.worksheets.find((candidate) => candidate.name === sheetName && candidate.actualRowCount > 0)) || workbook.worksheets.find((candidate) => candidate.actualRowCount > 0);
     if (!sheet) throw new Error('Het bestand is leeg.');
     const lines = [];
     sheet.eachRow({ includeEmpty: false }, (row, number) => {
@@ -141,7 +142,7 @@
 
   /**
    * Opent het importvenster.
-   * @param {{ title: string, intro?: string, subject: string, keyLabel?: string, cards?: string[][], templateName: string, api: Function, fieldsPath: string, importPath: string, extraBody?: object, onDone?: Function }} options Titel, uitleg, wat er geïmporteerd wordt (meervoud, bijv. "klanten"), bestandsnaam van het voorbeeld, de api-functie van de pagina (path, { method, body }) en de paden van de velden en de import; keyLabel is de kop van de eerste kolom, errorsName (optioneel) de bestandsnaam van het foutenoverzicht als Excel (de knop verschijnt dan bij fouten), cards de tellers bovenaan ([status, label]), extraBody gaat mee in elk verzoek; onDone wordt na het verwerken aangeroepen.
+   * @param {{ title: string, intro?: string, subject: string, keyLabel?: string, cards?: string[][], templateName: string, api: Function, fieldsPath: string, importPath: string, extraBody?: object, onDone?: Function }} options Titel, uitleg, wat er geïmporteerd wordt (meervoud, bijv. "klanten"), bestandsnaam van het voorbeeld, de api-functie van de pagina (path, { method, body }) en de paden van de velden en de import; keyLabel is de kop van de eerste kolom, sheetName (optioneel) het blad dat gelezen wordt, reduceTable (optioneel) een functie die de gelezen tabel inkort voor het versturen, errorsName (optioneel) de bestandsnaam van het foutenoverzicht als Excel (de knop verschijnt dan bij fouten), cards de tellers bovenaan ([status, label]), extraBody gaat mee in elk verzoek; onDone wordt na het verwerken aangeroepen.
    * @returns {void}
    */
   function open(options) {
@@ -232,7 +233,8 @@
       const cards = (options.cards || [['nieuw', 'Nieuw'], ['wijzigt', 'Wijzigt'], ['ongewijzigd', 'Ongewijzigd'], ['fout', 'Met fouten']])
         .map(([key, label]) => `<div class="xi-count ${key}"><b>${counts[key] || 0}</b>${label}</div>`).join('');
       const unknown = preview.unknown && preview.unknown.length ? `<p class="xi-note warn">Niet herkende kolommen worden genegeerd: ${esc(preview.unknown.join(', '))}.</p>` : '';
-      box.innerHTML = `<div class="xi-counts">${cards}</div>${unknown}
+      const summary = (preview.summary || []).map((line) => `<p class="xi-note">${esc(line)}</p>`).join('');
+      box.innerHTML = `<div class="xi-counts">${cards}</div>${summary}${unknown}
         <label class="xi-note">Tonen: <select data-xi="filter"><option value="">Alle regels</option><option value="fout">Alleen fouten</option><option value="nieuw">Alleen nieuw</option><option value="onbekend">Alleen niet gevonden</option><option value="wijzigt">Alleen wijzigingen</option></select></label>
         <div class="xi-table-wrap"><table class="xi-table"><thead><tr><th>Regel</th><th>Status</th><th>${esc(options.keyLabel || 'Naam')}</th><th>Wat er gebeurt</th></tr></thead><tbody data-xi="rows"></tbody></table></div>
         <p class="xi-note" data-xi="more" hidden></p>`;
@@ -286,7 +288,8 @@
       updateApply();
       say('Bestand wordt gelezen en gecontroleerd…');
       try {
-        table = await readFile(file);
+        table = await readFile(file, options.sheetName);
+        if (options.reduceTable) table = options.reduceTable(table);
         preview = await options.api(options.importPath, { method: 'POST', body: { ...(options.extraBody || {}), headers: table.headers, rows: table.rows } });
         say(`${file.name}: ${table.rows.length} regels gelezen. Er is nog niets opgeslagen.`);
         renderReview();

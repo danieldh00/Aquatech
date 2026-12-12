@@ -290,7 +290,8 @@
     const term = $('#f-search').value.trim().toLowerCase();
     const low = $('#f-low').checked;
     const conceptOnly = $('#f-concept').checked;
-    return state.items.filter((item) => inCategory(item) && (!low || item.low) && (!conceptOnly || !item.shopSync) && (!term || `${item.code} ${item.name} ${item.location} ${(item.aliases || []).join(' ')}`.toLowerCase().includes(term)));
+    const inStock = $('#f-instock').checked;
+    return state.items.filter((item) => inCategory(item) && (!low || item.low) && (!inStock || item.onHand > 0) && (!conceptOnly || !item.shopSync) && (!term || `${item.code} ${item.name} ${item.location} ${(item.aliases || []).join(' ')}`.toLowerCase().includes(term)));
   }
 
   /** De sorteerbare kolommen van de artikellijst: kopnaam en de waarde per artikel (tekst of getal). */
@@ -329,12 +330,13 @@
     const term = $('#f-search').value.trim().toLowerCase();
     const low = $('#f-low').checked;
     const conceptOnly = $('#f-concept').checked;
+    const inStock = $('#f-instock').checked;
     /**
      * Past een artikel bij de zoekterm en het filter?
      * @param {object} item het artikel
      * @returns {boolean} true als het in beeld moet
      */
-    const matches = (item) => inCategory(item) && (!low || item.low) && (!conceptOnly || !item.shopSync) && (!term || `${item.code} ${item.name} ${item.location} ${(item.aliases || []).join(' ')}`.toLowerCase().includes(term));
+    const matches = (item) => inCategory(item) && (!low || item.low) && (!inStock || item.onHand > 0) && (!conceptOnly || !item.shopSync) && (!term || `${item.code} ${item.name} ${item.location} ${(item.aliases || []).join(' ')}`.toLowerCase().includes(term));
     const groupIds = new Set(state.items.filter((item) => item.isGroup).map((item) => item.id));
     const subItemsOf = new Map();
     for (const item of state.items) {
@@ -353,7 +355,7 @@
       }
       const subItems = subItemsOf.get(item.id) || [];
       const found = sortItems(subItems.filter(matches));
-      const filtered = Boolean(term || low || conceptOnly || $('#f-category').value);
+      const filtered = Boolean(term || low || conceptOnly || inStock || $('#f-category').value);
       if (!matches(item) && !found.length) continue;
       const open = state.open.has(item.id) || (filtered && found.length > 0);
       rows.push({ item, open, count: subItems.filter((subItem) => !subItem.archived).length });
@@ -1305,6 +1307,7 @@
     $('#f-search').oninput = restartList;
     $('#f-low').onchange = restartList;
     $('#f-concept').onchange = restartList;
+    $('#f-instock').onchange = restartList;
     $('#f-category').onchange = restartList;
     /**
      * Laadt het overzicht opnieuw (met of zonder gearchiveerde artikelen).
@@ -1364,6 +1367,17 @@
      * @returns {Promise<void>}
      */
     $('#b-export').onclick = () => window.ArtikelenExports.exportStock().catch((error) => toast(`Export mislukt: ${error.message}`, true));
+    /**
+     * Opent het importvenster voor een voorraadtelling: dezelfde voorraad-export, ingevuld, wordt teruggelezen (alleen het blad Voorraad).
+     * @returns {void}
+     */
+    $('#b-import-count').onclick = () => window.AquatechExcelImport.open({
+      title: 'Voorraadtelling importeren (Excel)', subject: 'De artikelen', keyLabel: 'Artikelcode', templateName: 'voorraadtelling-uitleg.xlsx', errorsName: 'voorraadtelling-fouten.xlsx', api,
+      intro: 'Upload de voorraad-export met ingevulde kolommen Geteld aantal en Inkoopprijs (en eventueel Inkoopdatum). Dezelfde artikelcode op meer regels = meer voorraadlagen. Lege Geteld aantal wordt overgeslagen. Eerst volgt een controle; er wordt pas iets geboekt als je op Verwerken drukt.',
+      cards: [['wijzigt', 'Wordt geboekt'], ['ongewijzigd', 'Ongewijzigd'], ['overgeslagen', 'Overgeslagen'], ['fout', 'Met fouten']],
+      sheetName: 'Voorraad', reduceTable: window.ArtikelenExports.reduceCountTable,
+      fieldsPath: 'stock/import-count/fields', importPath: 'stock/import-count', onDone: reloadAfterImport,
+    });
     /**
      * Maakt het bestelvoorstel als Excel.
      * @returns {Promise<void>}

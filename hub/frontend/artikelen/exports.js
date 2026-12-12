@@ -118,6 +118,9 @@
         { header: 'Webshop', key: 'shop', width: 16 },
         { header: 'Gearchiveerd', key: 'archived', width: 13 },
         { header: 'Notities', key: 'notes', width: 30 },
+        { header: 'Geteld aantal', key: 'counted', width: 14, style: quantityStyle },
+        { header: 'Inkoopdatum', key: 'purchaseDate', width: 14, style: { numFmt: 'dd-mm-yyyy' } },
+        { header: 'Opmerking telling', key: 'countNote', width: 28 },
       ];
       const GROUPS = { producten: 'Producten', arbeid: 'Arbeid', overig: 'Overig' };
       // Artikelgroepen hebben geen eigen voorraad: alleen de subartikelen (met hun artikelgroep) komen erin.
@@ -129,6 +132,14 @@
       // Met "Alleen onder minimum" telt per subartikel het eigen minimum (zoals in het overzicht).
       const lowOnly = $('#f-low').checked;
       const items = state.items.filter((item) => !item.isGroup && (matchedIds.has(item.id) || (item.groupId && matchedGroup.has(item.groupId) && (!lowOnly || item.low))));
+      // Gesorteerd op categorie en omschrijving: handig om een telling per stelling of categorie af te lopen.
+      /**
+       * Naam van de categorie van een artikel (voor het sorteren).
+       * @param {object} item het artikel
+       * @returns {string} de naam, leeg zonder categorie
+       */
+      const categoryNameOf = (item) => { const found = state.categories.find((candidate) => candidate.id === item.categoryId); return found ? found.name : ''; };
+      items.sort((left, right) => categoryNameOf(left).localeCompare(categoryNameOf(right), 'nl') || String(left.name).localeCompare(String(right.name), 'nl'));
       for (const item of items) {
         const category = state.categories.find((candidate) => candidate.id === item.categoryId);
         // De categorie van het artikel is de diepste: een derde categorie heeft een tweede en een hoofdcategorie erboven, een tweede alleen een hoofdcategorie.
@@ -140,7 +151,12 @@
           shop: !item.shopSync ? 'concept' : item.shop.error ? 'fout' : item.shop.productId ? `product ${item.shop.productId}` : 'niet gekoppeld' });
       }
       worksheet.getRow(1).font = { bold: true };
-      worksheet.autoFilter = `A1:X${items.length + 1}`;
+      worksheet.autoFilter = `A1:AA${items.length + 1}`;
+      // De invulkolommen van de telling zijn geel; de rest is alleen ter informatie (wordt bij het importeren niet gelezen).
+      for (let rowNumber = 1; rowNumber <= items.length + 1; rowNumber++) {
+        for (const column of ['Y', 'Z', 'AA']) worksheet.getCell(`${column}${rowNumber}`).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowNumber === 1 ? 'FFFFD966' : 'FFFFF2CC' } };
+      }
+      worksheet.pageSetup = { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '1:1' };
       const reservedSheet = excelWorkbook.addWorksheet('Gereserveerd', { views: [{ state: 'frozen', ySplit: 1 }] });
       reservedSheet.columns = [
         { header: 'Werkorder', key: 'wo', width: 14 }, { header: 'Titel', key: 'title', width: 30 }, { header: 'Klant', key: 'customer', width: 24 },
@@ -154,10 +170,36 @@
       }
       reservedSheet.getColumn('date').numFmt = 'dd-mm-yyyy';
       reservedSheet.getRow(1).font = { bold: true };
+      const filtersSheet = excelWorkbook.addWorksheet('Filters');
+      filtersSheet.columns = [{ header: 'Onderdeel', key: 'name', width: 26 }, { header: 'Waarde', key: 'value', width: 50 }];
+      const categorySelect = $('#f-category');
+      const chosenCategory = categorySelect.selectedOptions && categorySelect.selectedOptions[0] ? categorySelect.selectedOptions[0].textContent.trim() : '';
+      /**
+       * Zet een vinkje om naar ja of nee.
+       * @param {boolean} checked of het vinkje aan staat
+       * @returns {string} 'ja' of 'nee'
+       */
+      const yesNo = (checked) => (checked ? 'ja' : 'nee');
+      for (const [name, value] of [['Exportdatum', new Date().toLocaleString('nl-NL', { timeZone: 'Europe/Amsterdam' })], ['Aantal regels', items.length], ['Zoekterm', $('#f-search').value.trim()], ['Categorie', categorySelect.value ? chosenCategory : 'alle'],
+        ['Alleen onder minimum', yesNo(lowOnly)], ['Alleen concepten', yesNo($('#f-concept').checked)], ['Alleen met voorraad', yesNo($('#f-instock').checked)], ['Ook gearchiveerd', yesNo($('#f-archived').checked)],
+        ['Telling invullen', 'Vul Geteld aantal, Inkoopprijs (excl. btw per eenheid) en eventueel Inkoopdatum in. Meerdere voorraadlagen: kopieer de regel. Importeren via Telling importeren (Excel).']]) filtersSheet.addRow({ name, value });
+      filtersSheet.getRow(1).font = { bold: true };
       await save(excelWorkbook, `voorraad-${stamp()}.xlsx`);
     } finally {
       exportButton.disabled = false;
     }
+  }
+
+  /**
+   * Houdt van een gelezen telling alleen de kolommen over die de server gebruikt (artikelcode, geteld aantal, inkoopprijs, inkoopdatum, opmerking), zodat een groot bestand klein blijft.
+   * @param {{ headers: string[], rows: any[][] }} table De gelezen tabel.
+   * @returns {{ headers: string[], rows: any[][] }} De ingekorte tabel.
+   */
+  function reduceCountTable(table) {
+    const wanted = /^(artikelcode|code|artikelcodeintern|geteld|getelaantal|aantalgeteld|telling|inkoopprijs[a-z]*|inkoopdatum|datuminkoop|opmerkingtelling|opmerking)$/;
+    const keep = [];
+    table.headers.forEach((header, index) => { if (wanted.test(String(header).toLowerCase().replace(/[^a-z0-9]/g, ''))) keep.push(index); });
+    return { headers: keep.map((index) => table.headers[index]), rows: table.rows.map((row) => keep.map((index) => (row[index] === undefined ? '' : row[index]))) };
   }
 
   /**
@@ -237,5 +279,5 @@
     }
   }
 
-  window.ArtikelenExports = { setup, workbook, save, stamp, exportStock, exportMoves, exportReorder };
+  window.ArtikelenExports = { setup, workbook, save, stamp, reduceCountTable, exportStock, exportMoves, exportReorder };
 })();
