@@ -1,0 +1,81 @@
+<?php
+
+namespace App\Domains\Webshop\Console;
+
+use App\Domains\Articles\ArticleDirectory;
+use App\Domains\Klanten\CustomerDirectory;
+use App\Domains\Settings\Settings;
+use App\Domains\Webshop\Orders\LegacyOrderImporter;
+use App\Support\Legacy\LegacySchema;
+use Illuminate\Console\Command;
+use Throwable;
+
+/**
+ * Takes the webshop orders of the old app over (ADR 0049). It needs the customers and articles first
+ * (`klanten:import-oud`, `artikelen:import-oud`), so the orders can be linked to them. With --auto it runs by itself
+ * at the first start (container migrate), once the customers and articles are here; by hand it is a fallback (with
+ * --dry-run first). Safe to run more than once: an order that is here is never overwritten.
+ */
+final class ImportLegacyOrdersCommand extends Command
+{
+    protected $signature = 'webshop:import-oud
+        {--auto : Eerste start (container migrate): wacht op klanten en artikelen, draait één keer, nooit een fout}
+        {--dry-run : Alles uitvoeren en daarna terugdraaien, niets opslaan}
+        {--organisatie= : Organisatiecode (slug) in de oude app; standaard de hoofdorganisatie}';
+
+    protected $description = 'Neem de webshopbestellingen over uit de oude app (veilig opnieuw te draaien)';
+
+    public function handle(LegacyOrderImporter $importer, CustomerDirectory $customers, ArticleDirectory $articles): int
+    {
+        $auto = (bool) $this->option('auto');
+        if ($auto) {
+            // Runs at every start of the migrate container: once, and only when customers and articles are here, so
+            // the orders can be linked to them. Never stops the start.
+            if ((new Settings)->isStored('webshopImport') || ! $customers->any() || ! $articles->any()) {
+                return self::SUCCESS;
+            }
+            try {
+                return $this->takeOver($importer, true);
+            } catch (Throwable $exception) {
+                $this->warn('Webshopbestellingen overnemen uit de oude app overgeslagen: '.$exception->getMessage());
+
+                return self::SUCCESS;
+            }
+        }
+
+        return $this->takeOver($importer, false);
+    }
+
+    private function takeOver(LegacyOrderImporter $importer, bool $auto): int
+    {
+        $legacy = LegacySchema::fromConfig();
+        if (! $legacy->has('web_orders')) {
+            $this->warn('Geen oude database gevonden (LEGACY_DB_SCHEMA): niets te doen.');
+
+            return self::SUCCESS;
+        }
+
+        $slug = $this->option('organisatie');
+        $dryRun = ! $auto && (bool) $this->option('dry-run');
+        try {
+            $counts = $importer->run($legacy, $legacy->mainTenantId(is_string($slug) && $slug !== '' ? $slug : null), $dryRun);
+        } catch (Throwable $exception) {
+            $this->error('Overnemen mislukt: '.$exception->getMessage());
+
+            return $auto ? self::SUCCESS : self::FAILURE;
+        }
+
+        $this->table(['Onderdeel', 'Aantal'], array_map(static fn (string $key, int $count): array => [$key, $count], array_keys($counts), $counts));
+        if ($auto) {
+            (new Settings)->set('webshopImport', ['at' => now()->toIso8601String(), ...$counts]);
+        }
+        if ($dryRun) {
+            $this->warn('Proefrun: er is niets opgeslagen.');
+        }
+        if ($counts['lines_unlinked'] > 0) {
+            $this->line('Regels zonder artikel behouden hun code en naam; draai dit commando opnieuw na het overnemen van de artikelen om ze te koppelen.');
+        }
+
+        return self::SUCCESS;
+    }
+}

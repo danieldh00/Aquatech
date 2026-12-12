@@ -37,4 +37,29 @@ final class CustomerDirectory
             'wholesale_discount_bp' => $business && $customer->wholesale ? $customer->wholesale_discount_bp : 0,
         ];
     }
+
+    /** Whether this organisation has any customer yet (the take-over of old orders waits for them). */
+    public function any(): bool
+    {
+        return Customer::query()->exists();
+    }
+
+    /**
+     * Which of these customer ids exist (archived and anonymised ones too: an old order keeps its customer).
+     *
+     * @param  list<string>  $ids
+     * @return array<string, true> the ids that exist, as keys
+     */
+    public function known(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $known = [];
+        foreach (Customer::query()->select(['id'])->whereIn('id', array_values(array_unique($ids)))->get() as $customer) {
+            $known[$customer->id] = true;
+        }
+
+        return $known;
+    }
 }

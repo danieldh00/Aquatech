@@ -53,6 +53,8 @@ final class SettingsRegistry
             'mailGraphSecret' => SettingDefinition::secret(8, 300),
             // Outcome of the automatic take-over at the first start (`mail:import-oud --auto`): moment and what was found.
             'mailImport' => SettingDefinition::internal(),
+            // Outcome of the automatic take-over of the old webshop orders (`webshop:import-oud --auto`): moment and counts.
+            'webshopImport' => SettingDefinition::internal(),
 
             // Own screens and APIs (Beheer > Modules, Kleuren, Documentopmaak).
             'modules' => SettingDefinition::internal(),

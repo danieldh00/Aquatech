@@ -53,7 +53,7 @@ Bij een conflict in `docs/adr/README.md` beide regels houden; nooit je eigen num
 | 0030-0034 | Voorraad en telling | |
 | 0035-0039 | Inkoop | |
 | 0040-0044 | Artikelen-rest (import/export) | |
-| 0045-0049 | Webshop-API | 0047 |
+| 0045-0049 | Webshop-API | 0047, 0049 |
 | 0050 en hoger | Nieuwe threads: blok van 5 reserveren in dezelfde PR als de eerste ADR | |
 
 `laatste-migratie.txt` bij een conflict: altijd de hoogste waarde van beide kanten.
