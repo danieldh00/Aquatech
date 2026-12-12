@@ -41,7 +41,7 @@ final class OAuthServerTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('client_name', 'Claude b')
             ->assertJsonPath('token_endpoint_auth_method', 'none');
-        $client = ClientIds::verify((string) $response->json('client_id'));
+        $client = ClientIds::verify($this->jsonString($response, 'client_id'));
         $this->assertNotNull($client);
         $this->assertSame([self::REDIRECT, 'http://127.0.0.1:33418/callback'], $client->redirectUris);
 
@@ -141,7 +141,7 @@ final class OAuthServerTest extends TestCase
         $this->postJson("/api/ai-connector/requests/{$id}", [])->assertUnprocessable()->assertJsonValidationErrors('decision');
         $this->postJson("/api/ai-connector/requests/{$id}", ['decision' => 'misschien'])->assertUnprocessable();
 
-        $redirect = (string) $this->postJson("/api/ai-connector/requests/{$id}", ['decision' => 'deny'])->assertOk()->json('redirect');
+        $redirect = $this->jsonString($this->postJson("/api/ai-connector/requests/{$id}", ['decision' => 'deny'])->assertOk(), 'redirect');
         $this->assertSame('access_denied', $this->paramsOf($redirect)['error']);
         $this->assertSame('staat-123', $this->paramsOf($redirect)['state']);
         $this->assertSame(0, OAuthGrant::query()->count());
@@ -173,8 +173,8 @@ final class OAuthServerTest extends TestCase
         $response = $this->exchange($consent['client'], $consent['code'])->assertOk()
             ->assertJsonPath('token_type', 'Bearer')
             ->assertJsonPath('expires_in', 3600);
-        $this->assertStringStartsWith('aqt_at_', (string) $response->json('access_token'));
-        $this->assertStringStartsWith('aqt_rt_', (string) $response->json('refresh_token'));
+        $this->assertStringStartsWith('aqt_at_', $this->jsonString($response, 'access_token'));
+        $this->assertStringStartsWith('aqt_rt_', $this->jsonString($response, 'refresh_token'));
         $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
 
         // The same code again: someone else has it too, so the whole consent ends.
@@ -206,11 +206,11 @@ final class OAuthServerTest extends TestCase
         $tokens = $this->tokensFor(User::factory()->withRole('installateur')->create());
         $refresh = fn (string $token) => $this->post('/api/oauth/token', ['grant_type' => 'refresh_token', 'client_id' => $tokens['client'], 'refresh_token' => $token]);
 
-        $second = (string) $refresh($tokens['refresh'])->assertOk()->json('refresh_token');
+        $second = $this->jsonString($refresh($tokens['refresh'])->assertOk(), 'refresh_token');
         $this->assertNotSame($tokens['refresh'], $second);
         // Within the grace period (parallel request, retry) the old token only gets invalid_grant.
         $this->assertOAuthError($refresh($tokens['refresh']), 'invalid_grant');
-        $third = (string) $refresh($second)->assertOk()->json('refresh_token');
+        $third = $this->jsonString($refresh($second)->assertOk(), 'refresh_token');
         $this->assertNull(OAuthGrant::query()->sole()->revoked_at);
 
         $this->travel(2)->minutes();

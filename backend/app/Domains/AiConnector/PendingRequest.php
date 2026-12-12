@@ -37,7 +37,16 @@ final readonly class PendingRequest
      */
     public function toArray(): array
     {
-        return get_object_vars($this);
+        return [
+            'clientHash' => $this->clientHash,
+            'clientName' => $this->clientName,
+            'redirectUri' => $this->redirectUri,
+            'state' => $this->state,
+            'codeChallenge' => $this->codeChallenge,
+            'scopes' => $this->scopes,
+            'resource' => $this->resource,
+            'userId' => $this->userId,
+        ];
     }
 
     /**

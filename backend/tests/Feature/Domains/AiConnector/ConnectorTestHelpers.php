@@ -45,6 +45,7 @@ trait ConnectorTestHelpers
 
     /**
      * @param  array<string, string>  $overrides
+     * @return TestResponse<Response>
      */
     protected function authorize(string $clientId, array $overrides = []): TestResponse
     {
@@ -59,7 +60,11 @@ trait ConnectorTestHelpers
         ]));
     }
 
-    /** The id of the pending request from the redirect to the consent screen. */
+    /**
+     * The id of the pending request from the redirect to the consent screen.
+     *
+     * @param  TestResponse<Response>  $response
+     */
     protected function pendingId(TestResponse $response): string
     {
         $response->assertRedirect();
@@ -76,7 +81,14 @@ trait ConnectorTestHelpers
     {
         parse_str((string) parse_url($url, PHP_URL_QUERY), $params);
 
-        return array_filter($params, is_string(...));
+        $strings = [];
+        foreach ($params as $key => $value) {
+            if (is_string($key) && is_string($value)) {
+                $strings[$key] = $value;
+            }
+        }
+
+        return $strings;
     }
 
     /**
@@ -99,6 +111,7 @@ trait ConnectorTestHelpers
 
     /**
      * @param  array<string, string>  $overrides
+     * @return TestResponse<Response>
      */
     protected function exchange(string $client, string $code, array $overrides = []): TestResponse
     {
@@ -118,9 +131,25 @@ trait ConnectorTestHelpers
         $consent = $this->consent($user);
         $response = $this->exchange($consent['client'], $consent['code'])->assertOk();
 
-        return ['client' => $consent['client'], 'access' => (string) $response->json('access_token'), 'refresh' => (string) $response->json('refresh_token')];
+        return ['client' => $consent['client'], 'access' => $this->jsonString($response, 'access_token'), 'refresh' => $this->jsonString($response, 'refresh_token')];
     }
 
+    /**
+     * A string field of a JSON response; fails the test when it is missing or no string.
+     *
+     * @param  TestResponse<Response>  $response
+     */
+    protected function jsonString(TestResponse $response, string $key): string
+    {
+        $value = $response->json($key);
+        $this->assertIsString($value, "JSON field {$key} is no string");
+
+        return $value;
+    }
+
+    /**
+     * @param  TestResponse<Response>  $response
+     */
     protected function assertOAuthError(TestResponse $response, string $error, int $status = Response::HTTP_BAD_REQUEST): void
     {
         $response->assertStatus($status)->assertJsonPath('error', $error);

@@ -7,6 +7,7 @@ use App\Domains\News\NewsRead;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\PendingCommand;
 use Tests\TestCase;
 
 /** import:nieuws reads a fake old schema in the same transaction as the test, so nothing is left behind. */
@@ -47,7 +48,7 @@ final class NewsImportTest extends TestCase
 
     public function test_dry_run_counts_without_writing(): void
     {
-        $this->artisan('import:nieuws', ['--droog' => true])->assertSuccessful()->expectsOutputToContain('Droogloop');
+        $this->import(['--droog' => true])->assertSuccessful()->expectsOutputToContain('Droogloop');
 
         $this->assertSame(0, NewsItem::query()->count());
     }
@@ -57,7 +58,7 @@ final class NewsImportTest extends TestCase
         $author = User::factory()->create(['email' => 'daniel@example.com']);
         $reader = User::factory()->create(['email' => 'lezer@example.com']);
 
-        $this->artisan('import:nieuws')->assertSuccessful();
+        $this->import()->assertSuccessful();
 
         $this->assertSame(2, NewsItem::query()->count());
         $welcome = NewsItem::query()->findOrFail(self::MESSAGE);
@@ -77,22 +78,24 @@ final class NewsImportTest extends TestCase
     public function test_a_second_run_updates_instead_of_duplicating_and_keeps_a_newer_visit(): void
     {
         $reader = User::factory()->create(['email' => 'lezer@example.com']);
-        $this->artisan('import:nieuws')->assertSuccessful();
+        $this->import()->assertSuccessful();
         NewsRead::query()->where('user_id', $reader->id)->update(['seen_at' => '2026-12-10T10:00:00Z']);
         DB::table('oude_app_test.news')->where('id', self::MESSAGE)->update(['title' => 'Welkom bij AquaTech']);
 
-        $this->artisan('import:nieuws')->assertSuccessful();
+        $this->import()->assertSuccessful();
 
         $this->assertSame(2, NewsItem::query()->count());
         $this->assertSame('Welkom bij AquaTech', NewsItem::query()->findOrFail(self::MESSAGE)->title);
-        $this->assertStringStartsWith('2026-12-10', (string) NewsRead::query()->where('user_id', $reader->id)->value('seen_at'));
+        $seenAt = NewsRead::query()->where('user_id', $reader->id)->value('seen_at');
+        $this->assertIsString($seenAt);
+        $this->assertStringStartsWith('2026-12-10', $seenAt);
     }
 
     public function test_without_an_old_database_it_does_nothing(): void
     {
         config(['database.legacy_schema' => 'bestaat_niet']);
 
-        $this->artisan('import:nieuws')->assertSuccessful()->expectsOutputToContain('Geen oude database');
+        $this->import()->assertSuccessful()->expectsOutputToContain('Geen oude database');
     }
 
     /**
@@ -106,5 +109,18 @@ final class NewsImportTest extends TestCase
             'pinned' => 0, 'author_id' => null, 'author_name' => 'Oude schrijver',
             'created_at' => '2026-11-01T09:00:00Z', 'updated_at' => '2026-11-02T09:00:00Z', ...$fields,
         ];
+    }
+
+    /**
+     * Runs the import command; the PendingCommand runs when it goes out of scope.
+     *
+     * @param  array<string, bool|string>  $options
+     */
+    private function import(array $options = []): PendingCommand
+    {
+        $command = $this->artisan('import:nieuws', $options);
+        $this->assertInstanceOf(PendingCommand::class, $command);
+
+        return $command;
     }
 }
