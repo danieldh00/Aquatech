@@ -1,0 +1,94 @@
+<?php
+
+namespace App\Domains\Klanten\PersonData;
+
+use App\Domains\Klanten\Customer;
+use App\Support\Spreadsheet\XlsxWriter;
+use Illuminate\Contracts\Container\Container;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The rights of a person under the AVG on a customer: the access export (one Excel file with a sheet per kind of
+ * data) and erasure. The customer record itself comes from CustomerRecordSource; every other domain that holds
+ * personal data joins with a PersonDataSource tagged in the container.
+ */
+final class PersonDataService
+{
+    public function __construct(
+        private readonly Container $container,
+        private readonly CustomerRecordSource $record,
+        private readonly XlsxWriter $writer,
+    ) {}
+
+    /**
+     * The access export as the bytes of an .xlsx file.
+     */
+    public function export(Customer $customer): string
+    {
+        $sheets = [];
+        foreach ($this->sources() as $source) {
+            foreach ($source->sheets($customer) as $sheet) {
+                $sheets[] = ['name' => $sheet->name, 'header' => $sheet->header, 'rows' => $sheet->rows];
+            }
+        }
+
+        return $this->writer->build($sheets);
+    }
+
+    /**
+     * Why the person cannot be erased now, from every source.
+     *
+     * @return list<string>
+     */
+    public function blockers(Customer $customer): array
+    {
+        $reasons = [];
+        foreach ($this->sources() as $source) {
+            array_push($reasons, ...$source->blockers($customer));
+        }
+
+        return $reasons;
+    }
+
+    /**
+     * Erases the person in one transaction: everything or nothing.
+     *
+     * @return array<string, int> counts per kind (`kept_...` = kept because of the retention duty)
+     */
+    public function anonymize(Customer $customer): array
+    {
+        return DB::transaction(function () use ($customer): array {
+            $retained = [];
+            foreach ($this->sources() as $source) {
+                array_push($retained, ...$source->retainedDebtorIds($customer));
+            }
+
+            $counts = [];
+            foreach ($this->sources() as $source) {
+                foreach ($source->anonymize($customer) as $kind => $count) {
+                    $counts[$kind] = ($counts[$kind] ?? 0) + $count;
+                }
+            }
+            foreach ($this->record->anonymizeDebtors($customer, array_values(array_unique($retained))) as $kind => $count) {
+                $counts[$kind] = ($counts[$kind] ?? 0) + $count;
+            }
+
+            return $counts;
+        });
+    }
+
+    /**
+     * @return list<PersonDataSource>
+     */
+    private function sources(): array
+    {
+        $sources = [$this->record];
+        foreach ($this->container->tagged(PersonDataSource::TAG) as $source) {
+            if ($source instanceof PersonDataSource) {
+                $sources[] = $source;
+            }
+        }
+
+        return $sources;
+    }
+}

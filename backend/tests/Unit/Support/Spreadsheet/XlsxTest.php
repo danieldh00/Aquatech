@@ -1,0 +1,106 @@
+<?php
+
+namespace Tests\Unit\Support\Spreadsheet;
+
+use App\Support\Spreadsheet\SpreadsheetException;
+use App\Support\Spreadsheet\XlsxReader;
+use App\Support\Spreadsheet\XlsxWriter;
+use App\Support\Spreadsheet\ZipReader;
+use App\Support\Spreadsheet\ZipWriter;
+use PHPUnit\Framework\TestCase;
+
+final class XlsxTest extends TestCase
+{
+    public function test_a_written_file_is_read_back_as_text(): void
+    {
+        $bytes = (new XlsxWriter)->build([[
+            'name' => 'Klanten',
+            'header' => ['Naam', 'E-mail', 'Aantal'],
+            'rows' => [['Jan & <Piet>', 'jan@example.com', 5], ['=SUM(A1)', null, '7'], [], ['Zoë', "a\x01b", 2.5]],
+        ]]);
+
+        $table = (new XlsxReader)->read($bytes);
+
+        $this->assertSame(['Naam', 'E-mail', 'Aantal'], $table['headers']);
+        $this->assertSame([
+            ['line' => 2, 'cells' => ['Jan & <Piet>', 'jan@example.com', '5']],
+            ['line' => 3, 'cells' => ['=SUM(A1)', '', '7']],
+            ['line' => 5, 'cells' => ['Zoë', 'ab', '2.5']],
+        ], $table['rows']);
+    }
+
+    public function test_the_file_is_a_zip_with_the_expected_parts(): void
+    {
+        $bytes = (new XlsxWriter)->build([['name' => 'A:B/C', 'header' => ['x'], 'rows' => []]]);
+
+        $this->assertStringStartsWith("PK\x03\x04", $bytes);
+        $this->assertStringContainsString('xl/worksheets/sheet1.xml', $bytes);
+        $this->assertStringContainsString('name="A B C"', (string) $this->inflated($bytes, 'xl/workbook.xml'));
+    }
+
+    public function test_shared_strings_and_a_sheet_that_is_not_sheet1_are_read(): void
+    {
+        $zip = new ZipWriter;
+        $zip->add('xl/workbook.xml', '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="A" sheetId="1" r:id="rId7"/></sheets></workbook>');
+        $zip->add('xl/_rels/workbook.xml.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId7" Type="x" Target="worksheets/data.xml"/></Relationships>');
+        $zip->add('xl/sharedStrings.xml', '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>Naam</t></si><si><r><t>Jan </t></r><r><t>de Vries</t></r></si></sst>');
+        $zip->add('xl/worksheets/data.xml', '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1" t="inlineStr"><is><t>Tel</t></is></c></row><row r="3"><c r="A3" t="s"><v>1</v></c><c r="C3"><v>612345678</v></c></row></sheetData></worksheet>');
+
+        $table = (new XlsxReader)->read($zip->build());
+
+        $this->assertSame(['Naam', '', 'Tel'], $table['headers']);
+        $this->assertSame([['line' => 3, 'cells' => ['Jan de Vries', '', '612345678']]], $table['rows']);
+    }
+
+    public function test_something_that_is_not_an_xlsx_is_refused(): void
+    {
+        $this->expectException(SpreadsheetException::class);
+
+        (new XlsxReader)->read('naam;email');
+    }
+
+    public function test_a_zip_without_a_workbook_is_refused(): void
+    {
+        $zip = new ZipWriter;
+        $zip->add('readme.txt', 'hallo');
+
+        $this->expectException(SpreadsheetException::class);
+
+        (new XlsxReader)->read($zip->build());
+    }
+
+    public function test_xml_with_a_doctype_is_refused(): void
+    {
+        $zip = new ZipWriter;
+        $zip->add('xl/workbook.xml', '<!DOCTYPE x [<!ENTITY a "b">]><workbook/>');
+        $zip->add('xl/_rels/workbook.xml.rels', '<Relationships/>');
+
+        $this->expectException(SpreadsheetException::class);
+
+        (new XlsxReader)->read($zip->build());
+    }
+
+    public function test_a_file_that_inflates_far_too_big_is_refused(): void
+    {
+        $zip = new ZipWriter;
+        $zip->add('xl/workbook.xml', '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"/>');
+        $zip->add('xl/_rels/workbook.xml.rels', '<Relationships/>');
+        $zip->add('xl/worksheets/sheet1.xml', str_repeat('0', 17_000_000));
+
+        $this->expectException(SpreadsheetException::class);
+
+        (new XlsxReader)->read($zip->build());
+    }
+
+    public function test_a_header_only_file_has_no_rows(): void
+    {
+        $table = (new XlsxReader)->read((new XlsxWriter)->build([['name' => 'A', 'header' => ['Naam'], 'rows' => []]]));
+
+        $this->assertSame([], $table['rows']);
+    }
+
+    private function inflated(string $zipBytes, string $name): ?string
+    {
+        return (new ZipReader($zipBytes))->read($name);
+    }
+}

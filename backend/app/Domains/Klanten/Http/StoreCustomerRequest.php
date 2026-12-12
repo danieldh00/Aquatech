@@ -12,6 +12,6 @@ final class StoreCustomerRequest extends CustomerRequest
      */
     public function rules(): array
     {
-        return $this->customerRules(null);
+        return $this->customerRules(null, null);
     }
 }

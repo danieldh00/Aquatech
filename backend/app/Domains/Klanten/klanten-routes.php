@@ -1,13 +1,19 @@
 <?php
 
+use App\Domains\Klanten\Http\AnonymizeCustomerController;
+use App\Domains\Klanten\Http\AnonymizePreviewController;
 use App\Domains\Klanten\Http\ArchiveCustomerController;
+use App\Domains\Klanten\Http\BulkCustomersController;
 use App\Domains\Klanten\Http\CheckCustomerVatController;
 use App\Domains\Klanten\Http\DisableCustomerLoginController;
 use App\Domains\Klanten\Http\EnableCustomerLoginController;
+use App\Domains\Klanten\Http\ImportCustomersController;
+use App\Domains\Klanten\Http\ImportTemplateController;
 use App\Domains\Klanten\Http\InviteCustomerController;
 use App\Domains\Klanten\Http\ListCustomersController;
 use App\Domains\Klanten\Http\ListDebtorsController;
 use App\Domains\Klanten\Http\LookupVatController;
+use App\Domains\Klanten\Http\PrivacyExportController;
 use App\Domains\Klanten\Http\RestoreCustomerController;
 use App\Domains\Klanten\Http\ShowCustomerController;
 use App\Domains\Klanten\Http\ShowDebtorController;
@@ -29,6 +35,21 @@ Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:klanten'])->prefix('c
     Route::post('/{customer}/restore', RestoreCustomerController::class)->whereUuid('customer')->name('customers.restore');
     Route::post('/{customer}/login/disable', DisableCustomerLoginController::class)->whereUuid('customer')->name('customers.login.disable');
     Route::post('/{customer}/login/enable', EnableCustomerLoginController::class)->whereUuid('customer')->name('customers.login.enable');
+    Route::post('/bulk', BulkCustomersController::class)->name('customers.bulk');
+    // The rights of the person (AVG): administrators only, checked in the controllers (AdminOnly).
+    Route::get('/{customer}/privacy-export', PrivacyExportController::class)->whereUuid('customer')->name('customers.privacy-export');
+    Route::get('/{customer}/anonymize-preview', AnonymizePreviewController::class)->whereUuid('customer')->name('customers.anonymize-preview');
+});
+
+// Erasing cannot be undone: a tight limit of its own (also against guessing the password).
+Route::middleware(['auth:sanctum', 'throttle:5,15,klanten-wissen', 'right:klanten'])->prefix('customers')->group(function (): void {
+    Route::post('/{customer}/anonymize', AnonymizeCustomerController::class)->whereUuid('customer')->name('customers.anonymize');
+});
+
+// The Excel import checks every address with the BAG: a limit of its own.
+Route::middleware(['auth:sanctum', 'throttle:30,60,klanten-import', 'right:klanten'])->prefix('customers/import')->group(function (): void {
+    Route::get('/template', ImportTemplateController::class)->name('customers.import.template');
+    Route::post('/', ImportCustomersController::class)->name('customers.import');
 });
 
 // VIES: an outside service, so a limit of its own per user.
