@@ -17,6 +17,7 @@ return [
     'import_quantity' => 'Regel :line: Geteld aantal ":value" is geen geldig aantal.',
     'import_negative' => 'Regel :line: Geteld aantal mag niet negatief zijn.',
     'import_cost' => 'Regel :line: Inkoopprijs ":value" is geen geldig bedrag.',
+    'import_cost_point' => 'Regel :line: Inkoopprijs ":value" is gelezen met een punt als decimaalteken; bedoel je een duizendtal, gebruik dan een komma voor de centen.',
     'import_date' => 'Regel :line: Inkoopdatum ":value" is geen geldige datum.',
     'import_has_errors' => 'Het bestand bevat artikelen met fouten. Herstel ze, of verwerk alleen de goede artikelen.',
     'import_not_counted' => 'Niet geteld: Geteld aantal is leeg.',

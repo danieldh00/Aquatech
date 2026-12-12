@@ -25,7 +25,7 @@ final class Quantity
         }
         $units = (int) $match[2] * self::SCALE + (int) str_pad($match[3] ?? '', 4, '0');
 
-        return ($match[1] ?? '') === '-' ? -$units : $units;
+        return $match[1] === '-' ? -$units : $units;
     }
 
     /** Ten-thousandths to decimal text without trailing zeros ("12", "-3.5"). */

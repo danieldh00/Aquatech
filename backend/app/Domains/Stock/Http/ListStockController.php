@@ -25,14 +25,15 @@ final class ListStockController
         };
         $page = $articles->stockPage($request->search(), $onlyIds, $request->show() === ListStockRequest::ALL, $request->pageNumber(), $request->perPage());
 
-        $ids = array_values(array_map(static fn (array $article): string => $article['id'], $page['data']));
+        $ids = array_map(static fn (array $article): string => $article['id'], $page['data']);
         $levels = $ids === [] ? collect() : StockLevel::query()->select(['article_id', 'on_hand', 'min_qty', 'reorder_qty', 'location'])->whereIn('article_id', $ids)->get()->keyBy('article_id');
         $reserved = $ledger->reserved($ids);
         $values = $layers->valueByArticle($ids);
 
         $data = [];
         foreach ($page['data'] as $article) {
-            $data[] = StockData::line($article, $levels->get($article['id']), $reserved[$article['id']] ?? 0, $values[$article['id']] ?? null);
+            $level = $levels->get($article['id']);
+            $data[] = StockData::line($article, $level instanceof StockLevel ? $level : null, $reserved[$article['id']] ?? 0, $values[$article['id']] ?? null);
         }
         $total = $layers->totalValue();
 

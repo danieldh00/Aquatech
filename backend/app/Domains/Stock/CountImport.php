@@ -74,6 +74,9 @@ final class CountImport
                 $cost = self::cents($costText);
                 if ($cost === null) {
                     $group['problems'][] = StockText::get('import_cost', ['line' => $line, 'value' => $costText]);
+                } elseif (preg_match('/^[€\s]*\d{1,3}\.\d{3}\s*$/u', $costText) === 1) {
+                    // "1.234" is read as 1,234 (decimal point); in Dutch it may mean 1234.
+                    $group['warnings'][] = StockText::get('import_cost_point', ['line' => $line, 'value' => $costText]);
                 }
             }
             $dateText = trim($row['date']);

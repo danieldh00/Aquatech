@@ -62,7 +62,7 @@ final class StockCounts
                 }
             }
             $articles = $this->articles->countable($this->stock->notZero());
-            $snapshot = $this->ledger->snapshot(array_values(array_map(static fn (array $article): string => $article['id'], $articles)));
+            $snapshot = $this->ledger->snapshot(array_map(static fn (array $article): string => $article['id'], $articles));
             if ($locations !== []) {
                 $articles = array_values(array_filter($articles, static fn (array $article): bool => in_array($snapshot[$article['id']]['location'] ?? '', $locations, true)));
             }
@@ -88,7 +88,7 @@ final class StockCounts
                 'created_by' => $actor->id,
                 'created_by_name' => mb_substr($actor->name, 0, 120),
             ]);
-            $averages = $this->layers->averages(array_values(array_map(static fn (array $article): string => $article['id'], $articles)));
+            $averages = $this->layers->averages(array_map(static fn (array $article): string => $article['id'], $articles));
             $tenantId = $count->tenant_id;
             foreach (array_chunk($articles, 500) as $chunk) {
                 $rows = [];
@@ -130,8 +130,8 @@ final class StockCounts
         /** @var array<string, list<array{quantity: int, created_at: CarbonImmutable}>> $moved */
         $moved = [];
         if ($running) {
-            $countedIds = $rows->filter(static fn (StockCountLine $line): bool => $line->counted_at !== null)->map(static fn (StockCountLine $line): string => $line->article_id)->values()->all();
-            foreach ($this->ledger->movementsSince($countedIds, $count->frozen_at) as $movement) {
+            $countedIds = $rows->filter(static fn (StockCountLine $line): bool => $line->counted_at !== null)->map(static fn (StockCountLine $line): string => $line->article_id)->all();
+            foreach ($this->ledger->movementsSince(array_values($countedIds), $count->frozen_at) as $movement) {
                 $moved[$movement['article_id']][] = ['quantity' => $movement['quantity'], 'created_at' => $movement['created_at']];
             }
         }
@@ -312,7 +312,7 @@ final class StockCounts
                 }
                 $rows = $current->lines()->orderBy('location')->orderBy('code')->get();
                 // Lock the stock rows before reading anything: a booking that commits now is visible in the movements.
-                $this->ledger->lockArticles($rows->map(static fn (StockCountLine $line): string => $line->article_id)->values()->all());
+                $this->ledger->lockArticles(array_values($rows->map(static fn (StockCountLine $line): string => $line->article_id)->all()));
                 $computed = $this->compute($current, $rows);
                 $untouched = array_values(array_filter($computed, static fn (array $line): bool => $line['counted_qty'] === null));
                 $pending = array_values(array_filter($computed, static fn (array $line): bool => $line['status'] === StockCountLine::RECOUNT));
@@ -323,10 +323,10 @@ final class StockCounts
                     throw new CountConflict(CountText::get('recount_open', ['recount' => count($pending)]), 'recount_open');
                 }
                 $sinceFreeze = [];
-                foreach ($this->ledger->movementsSince(array_values(array_map(static fn (array $line): string => $line['article_id'], $untouched)), $current->frozen_at) as $movement) {
+                foreach ($this->ledger->movementsSince(array_map(static fn (array $line): string => $line['article_id'], $untouched), $current->frozen_at) as $movement) {
                     $sinceFreeze[$movement['article_id']] = ($sinceFreeze[$movement['article_id']] ?? 0) + $movement['quantity'];
                 }
-                $articles = $this->articles->byIds(array_values(array_map(static fn (array $line): string => $line['article_id'], $computed)));
+                $articles = $this->articles->byIds(array_map(static fn (array $line): string => $line['article_id'], $computed));
                 $note = CountText::get('note', ['number' => $current->number, 'date' => $current->reference_date->format('d-m-Y')]);
                 $booked = 0;
                 $bookedCents = 0;

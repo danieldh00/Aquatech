@@ -94,4 +94,14 @@ final class CountImportTest extends TestCase
         $this->assertSame(1, StockMovement::query()->where('article_id', $article->id)->count());
         $this->getJson("/api/stock/articles/{$article->id}")->assertOk()->assertJsonPath('on_hand', '5');
     }
+
+    public function test_a_price_with_a_point_and_three_digits_gets_a_warning(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->article('A.1');
+
+        $this->postJson('/api/stock/count-import', ['rows' => [
+            ['code' => 'A.1', 'counted' => '1', 'cost_price' => '1.234'],
+        ]])->assertOk()->assertJsonPath('rows.0.status', 'wijzigt')->assertJsonCount(1, 'rows.0.warnings');
+    }
 }

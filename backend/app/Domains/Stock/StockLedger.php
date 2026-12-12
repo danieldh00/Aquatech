@@ -53,7 +53,7 @@ final class StockLedger
     public function receive(array $lines, string $source, ?string $actorId): void
     {
         $actor = $actorId === null ? null : User::query()->find($actorId);
-        $articles = $this->articles->byIds(array_values(array_map(static fn (array $line): string => $line['article_id'], $lines)));
+        $articles = $this->articles->byIds(array_map(static fn (array $line): string => $line['article_id'], $lines));
         DB::transaction(function () use ($lines, $source, $actor, $articles): void {
             foreach ($lines as $line) {
                 $article = $articles[$line['article_id']] ?? null;

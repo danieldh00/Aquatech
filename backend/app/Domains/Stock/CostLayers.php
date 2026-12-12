@@ -166,7 +166,7 @@ final class CostLayers
     private function align(string $articleId, ?int $currentCostCents, int $onHandBefore, CarbonImmutable $at): void
     {
         $sum = StockLayer::query()->where('article_id', $articleId)->where('remaining', '>', 0)->toBase()->sum('remaining');
-        $inLayers = is_numeric($sum) ? Quantity::parse((string) $sum) : 0;
+        $inLayers = Quantity::parse((string) $sum);
         $difference = max(0, $onHandBefore) - $inLayers;
         if ($difference > 0) {
             StockLayer::query()->create([

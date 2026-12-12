@@ -19,7 +19,7 @@ final class CloseCountController
         $actor = $request->user();
         $closed = $counts->close(CountLookup::count($count), $request->open(), $request->acceptRecounts(), $actor);
         $totals = $closed->summary['totals'] ?? [];
-        $audit->record('stock_count.closed', $actor->id, ['count' => $closed->number, 'booked' => is_array($totals) ? ($totals['booked'] ?? 0) : 0]);
+        $audit->record('stock_count.closed', $actor->id, ['count' => $closed->number, 'booked' => is_array($totals) && is_int($totals['booked'] ?? null) ? $totals['booked'] : 0]);
 
         return new JsonResponse([...CountData::count($closed), 'summary' => $closed->summary]);
     }

@@ -66,7 +66,11 @@ final class StockDirectory
         return DB::table('stock_levels as levels')->select('levels.article_id')->where('levels.tenant_id', app(Tenancy::class)->id());
     }
 
-    /** SQL for the reserved quantity of the article of `levels` (correlated subquery over the index). */
+    /**
+     * SQL for the reserved quantity of the article of `levels` (correlated subquery over the index).
+     *
+     * @return literal-string
+     */
     private function reservedSql(): string
     {
         return '(select coalesce(sum(r.quantity), 0) from stock_reservations r where r.tenant_id = levels.tenant_id and r.article_id = levels.article_id)';

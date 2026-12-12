@@ -175,8 +175,10 @@ final class StockCountsTest extends TestCase
         $this->assertBlind($lines);
         $answer = $this->postJson("/api/stock-counts/{$count}/blind-lines/{$line}/count", ['quantity' => '9', 'client_id' => 'scanner-0001'])
             ->assertOk()->assertJsonPath('counted_qty', '9')->assertJsonPath('status', 'geteld');
-        $this->assertArrayNotHasKey('difference', $answer->json());
-        $this->assertArrayNotHasKey('expected_qty', $answer->json());
+        $body = $answer->json();
+        $this->assertIsArray($body);
+        $this->assertArrayNotHasKey('difference', $body);
+        $this->assertArrayNotHasKey('expected_qty', $body);
         $this->postJson("/api/stock-counts/{$count}/blind-lines/{$line}/count", ['quantity' => '-1', 'client_id' => 'scanner-0002'])
             ->assertUnprocessable()->assertJsonValidationErrors('quantity');
     }
