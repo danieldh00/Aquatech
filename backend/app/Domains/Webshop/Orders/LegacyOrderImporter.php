@@ -23,7 +23,7 @@ use Throwable;
  * name on its lines, and a later run links them (`orders_relinked`).
  *
  * Safe to run again: an order that is here (same id) is never overwritten, only linked to a customer or article that
- * was missing before. Not copied: the history, shipments and tracking, return and refund data, the dropshipping slip,
+ * was missing before. Online orders without a usable payment id are copied without a payment (`payments_missing`). Not copied: the history, shipments and tracking, return and refund data, the dropshipping slip,
  * and the company name next to the contact name (those belong to the later chapters of the webshop and to the invoices).
  */
 final class LegacyOrderImporter
@@ -47,7 +47,7 @@ final class LegacyOrderImporter
         $counts = [
             'orders_found' => 0, 'orders_created' => 0, 'orders_existing' => 0, 'orders_relinked' => 0, 'orders_unreadable' => 0, 'number_clashes' => 0,
             'customers_unlinked' => 0, 'guest_links_dropped' => 0, 'lines' => 0, 'lines_dropped' => 0, 'lines_fractional' => 0, 'lines_unlinked' => 0,
-            'payments' => 0, 'payments_dropped' => 0,
+            'payments' => 0, 'payments_dropped' => 0, 'payments_missing' => 0,
         ];
 
         DB::beginTransaction();
@@ -264,6 +264,11 @@ final class LegacyOrderImporter
                 $counts['payments_dropped']++;
             }
         }
+        if ($ids === []) {
+            // An online order without a usable provider id (also when the id was dropped above): it keeps its pay status
+            // but has no payment to refund or sync; reported so the owner can check these by hand.
+            $counts['payments_missing']++;
+        }
         $taken = [];
         foreach (WebOrderPayment::query()->whereIn('provider_id', $ids)->pluck('provider_id') as $providerId) {
             $taken[$this->str($providerId)] = true;
@@ -376,10 +381,14 @@ final class LegacyOrderImporter
         }
         $found = [];
         foreach ($this->articles->byIds($ids) as $id => $article) {
-            $found['id:'.$id] = $article;
+            if (! $article['is_group']) {
+                $found['id:'.$id] = $article;
+            }
         }
         foreach ($this->articles->byCodes($codes) as $code => $article) {
-            $found['code:'.$code] = $article;
+            if (! $article['is_group']) {
+                $found['code:'.$code] = $article;
+            }
         }
 
         return $found;

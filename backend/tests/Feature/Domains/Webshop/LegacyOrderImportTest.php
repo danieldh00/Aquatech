@@ -248,6 +248,20 @@ final class LegacyOrderImportTest extends TestCase
         $this->assertSame(3, WebOrder::query()->count());
     }
 
+    public function test_a_group_is_never_linked_and_a_paid_order_without_payment_id_is_reported(): void
+    {
+        $group = $this->article('0193a1c2-7d4e-7f00-8a00-00000000a003');
+        $group->forceFill(['is_group' => true])->save();
+        DB::table('oude_app_test.web_orders')->where('id', self::PAID)->update(['data' => DB::raw("jsonb_set(jsonb_set(data, '{lines,0,itemId}', '\"0193a1c2-7d4e-7f00-8a00-00000000a003\"'), '{pay}', '{\"status\":\"betaald\"}')")]);
+
+        $counts = $this->importOrders();
+
+        $this->assertNull(WebOrderLine::query()->where('web_order_id', self::PAID)->where('stock_per', 10)->value('article_id'));
+        $this->assertSame(1, $counts['payments_missing']);
+        $this->assertSame('betaald', WebOrder::query()->findOrFail(self::PAID)->pay_status);
+        $this->assertSame(0, WebOrderPayment::query()->where('web_order_id', self::PAID)->count());
+    }
+
     public function test_the_same_guest_token_is_stored_once(): void
     {
         $this->importOrders();
