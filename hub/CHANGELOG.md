@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.64.6
+
+Nieuwe stack: `AiKoppelingView.vue` toont `GET /api/admin/ai-connector/tools` (Melding: TAK-0002). Migratie 0166 (`suppliers.vat_status|vat_checked_at|vat_name`) en `POST /api/suppliers/{id}/vat-check` met dezelfde VIES-controle als bij klanten (Melding: TAK-0024). Het optionele btw-veld in de webshopkassa blijft in de oude webshop (`hub/`) en volgt bij de omzetting daarvan.
+
 ## 1.64.5
 
 Nieuwe stack: dialoog Nieuw artikel in `ArtikelenView.vue` stuurt extra velden mee naar `POST /api/articles`; ongeldige bedragen worden bij het veld gemeld. Melding: TAK-0004.

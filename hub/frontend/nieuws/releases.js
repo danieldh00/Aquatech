@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.64.6',
+      date: '2026-12-13',
+      title: 'Toolsoverzicht AI-koppeling en btw-controle bij leveranciers',
+      items: [
+        { text: 'Op het scherm AI-koppeling staat voor beheerders nu een overzicht van wat een AI-app kan: per tool de soort, het vereiste recht en of hij beschikbaar is.', for: ['beheer'] },
+        { text: 'Bij een leverancier kun je het btw-nummer controleren met VIES. Het resultaat, de datum en de naam die VIES kent blijven bij de leverancier staan.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.64.5',
       date: '2026-12-12',
       title: 'Nieuw artikel met alle velden',
