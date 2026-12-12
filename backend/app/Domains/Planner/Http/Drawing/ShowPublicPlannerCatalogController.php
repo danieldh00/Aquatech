@@ -8,7 +8,8 @@ use Illuminate\Http\JsonResponse;
 
 /**
  * Assortment and sale prices for the planner without an account (price indication), only while drawings can be
- * submitted. Same data as /api/catalog: articles the organisation sells, with their consumer prices.
+ * submitted. Same data as /api/catalog: articles the organisation sells, with their consumer prices. `ordering`: the
+ * webshop takes orders, so the planner offers "Materiaal bestellen" (a form to the cart of the shop).
  */
 final class ShowPublicPlannerCatalogController
 {
@@ -26,6 +27,7 @@ final class ShowPublicPlannerCatalogController
             'articles' => (object) $catalog['articles'],
             'assortment' => $catalog['assortment'],
             'unknownCodes' => 0,
+            'ordering' => $modules->isOn('webshop') && $modules->isOn('webshop-bestellen'),
         ], 200, ['Cache-Control' => 'no-store']);
     }
 }
