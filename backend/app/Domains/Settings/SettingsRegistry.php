@@ -55,6 +55,8 @@ final class SettingsRegistry
             'mailImport' => SettingDefinition::internal(),
             // Outcome of the automatic take-over of stock and purchasing (`voorraad:import-oud --auto`, `inkoop:import-oud --auto`).
             'stockImport' => SettingDefinition::internal(),
+            'customersImport' => SettingDefinition::internal(),
+            'articlesImport' => SettingDefinition::internal(),
             'purchasingImport' => SettingDefinition::internal(),
 
             // Own screens and APIs (Beheer > Modules, Kleuren, Documentopmaak).
