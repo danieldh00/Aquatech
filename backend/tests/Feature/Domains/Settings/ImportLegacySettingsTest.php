@@ -15,6 +15,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\PendingCommand;
+use Laravel\Fortify\Fortify;
 use Tests\TestCase;
 
 /** instellingen:import-oud reads a fake old schema in the same transaction as the test, so nothing is left behind. */
@@ -30,6 +31,8 @@ final class ImportLegacySettingsTest extends TestCase
 
     private const string AI_KEY = 'sk-ant-api03-voorbeeldsleutel-0123456789';
 
+    private const string TOTP_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+
     private string $keyFile;
 
     protected function setUp(): void
@@ -40,7 +43,7 @@ final class ImportLegacySettingsTest extends TestCase
         DB::statement('create table oude_app_test.tenants (id uuid primary key, slug text, environment text, parent_id uuid, created_at timestamptz)');
         DB::statement('create table oude_app_test.settings (tenant_id uuid, key text, value text)');
         DB::statement('create table oude_app_test.roles (tenant_id uuid, role_key text, label text, description text, kind text, rights text, created_at timestamptz)');
-        DB::statement('create table oude_app_test.users (id uuid, tenant_id uuid, username text, display_name text, email text, phone text, role text, kind text, disabled bigint, created_at timestamptz)');
+        DB::statement('create table oude_app_test.users (id uuid, tenant_id uuid, username text, display_name text, email text, phone text, role text, kind text, disabled bigint, totp_secret text, totp_enabled_at text, created_at timestamptz)');
         DB::table('oude_app_test.tenants')->insert(['id' => self::OLD_TENANT, 'slug' => 'aquatech', 'environment' => 'live', 'parent_id' => null, 'created_at' => '2026-01-01T00:00:00Z']);
 
         $master = (string) hex2bin(self::MASTER_HEX);
@@ -74,7 +77,7 @@ final class ImportLegacySettingsTest extends TestCase
         ]);
         $user = static fn (string $id, string $email, string $role, int $disabled = 0, string $kind = 'account'): array => [
             'id' => $id, 'tenant_id' => self::OLD_TENANT, 'username' => explode('@', $email)[0], 'display_name' => ucfirst(explode('@', $email)[0]),
-            'email' => $email, 'phone' => '0612345678', 'role' => $role, 'kind' => $kind, 'disabled' => $disabled, 'created_at' => '2026-01-05T00:00:00Z',
+            'email' => $email, 'phone' => '0612345678', 'role' => $role, 'kind' => $kind, 'disabled' => $disabled, 'totp_secret' => null, 'totp_enabled_at' => null, 'created_at' => '2026-01-05T00:00:00Z',
         ];
         DB::table('oude_app_test.users')->insert([
             $user('0193a1c2-7d4e-7f00-8a00-0000000000a1', 'piet@example.nl', 'installateur'),
@@ -84,6 +87,12 @@ final class ImportLegacySettingsTest extends TestCase
             $user('0193a1c2-7d4e-7f00-8a00-0000000000a5', '', 'installateur'),
             $user('0193a1c2-7d4e-7f00-8a00-0000000000a6', 'gast@example.nl', 'installateur', 0, 'gast'),
         ]);
+        // Piet has confirmed 2FA; Kees only started setting it up (no enabled_at), which does not count.
+        $seal = static fn (string $id): string => LegacyMailImport::seal(self::TOTP_SECRET, $master, self::OLD_TENANT.':totp:'.$id);
+        DB::table('oude_app_test.users')->where('id', '0193a1c2-7d4e-7f00-8a00-0000000000a1')
+            ->update(['totp_secret' => $seal('0193a1c2-7d4e-7f00-8a00-0000000000a1'), 'totp_enabled_at' => '2026-02-01T00:00:00Z']);
+        DB::table('oude_app_test.users')->where('id', '0193a1c2-7d4e-7f00-8a00-0000000000a2')
+            ->update(['totp_secret' => $seal('0193a1c2-7d4e-7f00-8a00-0000000000a2')]);
 
         $this->keyFile = (string) tempnam(sys_get_temp_dir(), 'sleutel');
         file_put_contents($this->keyFile, self::MASTER_HEX."\n");
@@ -192,6 +201,18 @@ final class ImportLegacySettingsTest extends TestCase
         $this->assertSame(1, Role::query()->where('key', 'magazijn')->count());
     }
 
+    public function test_confirmed_two_factor_comes_along_with_new_recovery_codes(): void
+    {
+        $this->import(['--sleutelbestand' => $this->keyFile])->assertSuccessful();
+
+        $piet = User::query()->where('email', 'piet@example.nl')->firstOrFail();
+        $this->assertNotNull($piet->two_factor_confirmed_at);
+        $this->assertSame(self::TOTP_SECRET, Fortify::currentEncrypter()->decrypt((string) $piet->two_factor_secret));
+        $this->assertCount(8, $piet->recoveryCodes());
+        $kees = User::query()->where('email', 'kees@example.nl')->firstOrFail();
+        $this->assertNull($kees->two_factor_secret, 'a setup that was never confirmed does not count');
+    }
+
     public function test_dry_run_stores_nothing(): void
     {
         $this->import(['--dry-run' => true, '--sleutelbestand' => $this->keyFile])->assertSuccessful()->expectsOutputToContain('Proefrun');
@@ -211,6 +232,7 @@ final class ImportLegacySettingsTest extends TestCase
         $this->assertSame(75, $settings->int('aiDailyLimit'));
         $this->assertFalse($settings->isStored('mollieApiKey'));
         $this->assertFalse($settings->isStored('settingsImport'), 'not remembered: the next start tries again with the key');
+        $this->assertNull(User::query()->where('email', 'piet@example.nl')->value('two_factor_secret'));
 
         config(['database.legacy_master_key_file' => $this->keyFile]);
         $this->import(['--auto' => true])->assertSuccessful();
@@ -220,6 +242,8 @@ final class ImportLegacySettingsTest extends TestCase
         $this->assertSame('captcha-geheim-van-twintig-tekens', (new ParkedSettings($settings))->secret('captchaSecret'));
         $this->assertTrue($settings->isStored('settingsImport'));
         $this->assertSame(3, $settings->array('settingsImport')['staff_existing'] ?? null);
+        $this->assertSame(1, $settings->array('settingsImport')['two_factor_taken'] ?? null);
+        $this->assertNotNull(User::query()->where('email', 'piet@example.nl')->value('two_factor_confirmed_at'));
     }
 
     /**

@@ -48,7 +48,7 @@ final class ImportLegacySettingsCommand extends Command
             $dryRun = ! $auto && (bool) $this->option('dry-run');
             $tenantId = $legacy->mainTenantId(is_string($slug) && $slug !== '' ? $slug : null);
             $result = $import->run($legacy, $tenantId, $masterKey, $dryRun);
-            $counts = $team->run($legacy, $tenantId, $dryRun);
+            $counts = $team->run($legacy, $tenantId, $dryRun, $masterKey);
         } catch (Throwable $exception) {
             $this->warn('Instellingen overnemen uit de oude app mislukt: '.Takeover::failed('instellingen', $exception, $auto));
 

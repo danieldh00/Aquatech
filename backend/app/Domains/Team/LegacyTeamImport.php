@@ -2,18 +2,23 @@
 
 namespace App\Domains\Team;
 
+use App\Domains\Mail\LegacyMailImport;
 use App\Models\User;
 use App\Support\Legacy\LegacySchema;
 use App\Support\Legacy\LegacyValue;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Laravel\Fortify\Fortify;
+use Laravel\Fortify\RecoveryCode;
 
 /**
  * Takes the roles and the staff accounts of the old app over (ADR 0085). Roles: the old app stored only own roles and
  * changes to the default roles; a default role that was not changed here gets the old name and rights, an own role
  * is created. The role beheerder is fixed and never changed. Staff: every active or disabled account with a staff
- * role becomes a user with "uitnodiging open": no password (ADR 0013, the old hashes do not come along), no 2FA
- * (set up again at the first login) and no mail. The owner sends the "wachtwoord instellen" mails after the test mail
+ * role becomes a user with "uitnodiging open": no password (ADR 0013, the old hashes do not come along) and no
+ * mail. A confirmed 2FA secret of the old app comes along (decrypted with the old master key), so the authenticator app
+ * keeps working; the old recovery codes were stored only as hashes, so the user gets new ones (shown in Mijn profiel). The owner sends the "wachtwoord instellen" mails after the test mail
  * (docs/omzetting/cutover.md). An account whose e-mail address is already here is left alone.
  */
 final class LegacyTeamImport
@@ -21,24 +26,26 @@ final class LegacyTeamImport
     private const string KEY_PATTERN = '/^[a-z][a-z0-9-]{1,29}$/';
 
     /**
-     * @return array{roles_updated: int, roles_created: int, roles_kept: int, roles_skipped: int, staff_created: int, staff_existing: int, staff_without_email: int, staff_unknown_role: int}
+     * @return array{roles_updated: int, roles_created: int, roles_kept: int, roles_skipped: int, staff_created: int, staff_existing: int, staff_without_email: int, staff_unknown_role: int, two_factor_taken: int, two_factor_unreadable: int}
      */
-    public function run(LegacySchema $legacy, string $tenantId, bool $dryRun): array
+    public function run(LegacySchema $legacy, string $tenantId, bool $dryRun, ?string $masterKey = null): array
     {
         $counts = ['roles_updated' => 0, 'roles_created' => 0, 'roles_kept' => 0, 'roles_skipped' => 0,
-            'staff_created' => 0, 'staff_existing' => 0, 'staff_without_email' => 0, 'staff_unknown_role' => 0];
+            'staff_created' => 0, 'staff_existing' => 0, 'staff_without_email' => 0, 'staff_unknown_role' => 0,
+            'two_factor_taken' => 0, 'two_factor_unreadable' => 0];
 
-        DB::transaction(function () use ($legacy, $tenantId, $dryRun, &$counts): void {
+        DB::transaction(function () use ($legacy, $tenantId, $dryRun, $masterKey, &$counts): void {
             if ($legacy->has('roles')) {
                 $this->roles($legacy, $tenantId, $dryRun, $counts);
             }
-            $this->staff($legacy, $tenantId, $dryRun, $counts);
+            $this->staff($legacy, $tenantId, $dryRun, $masterKey, $counts);
         });
 
         return [
             'roles_updated' => $counts['roles_updated'], 'roles_created' => $counts['roles_created'], 'roles_kept' => $counts['roles_kept'],
             'roles_skipped' => $counts['roles_skipped'], 'staff_created' => $counts['staff_created'], 'staff_existing' => $counts['staff_existing'],
             'staff_without_email' => $counts['staff_without_email'], 'staff_unknown_role' => $counts['staff_unknown_role'],
+            'two_factor_taken' => $counts['two_factor_taken'], 'two_factor_unreadable' => $counts['two_factor_unreadable'],
         ];
     }
 
@@ -97,7 +104,7 @@ final class LegacyTeamImport
     /**
      * @param  array<string, int>  $counts
      */
-    private function staff(LegacySchema $legacy, string $tenantId, bool $dryRun, array &$counts): void
+    private function staff(LegacySchema $legacy, string $tenantId, bool $dryRun, ?string $masterKey, array &$counts): void
     {
         // Staff roles as they are here now (after the roles above), plus the old ones in a dry run.
         $roleIds = [];
@@ -115,7 +122,8 @@ final class LegacyTeamImport
 
         $emails = array_flip(array_map(static fn (mixed $email): string => Str::lower(is_string($email) ? $email : ''), User::query()->pluck('email')->all()));
         $hasDisabled = $legacy->hasColumn('users', 'disabled');
-        $columns = ['id', 'username', 'display_name', 'email', 'phone', 'role', ...($hasDisabled ? ['disabled'] : [])];
+        $hasTotp = $legacy->hasColumn('users', 'totp_secret') && $legacy->hasColumn('users', 'totp_enabled_at');
+        $columns = ['id', 'username', 'display_name', 'email', 'phone', 'role', ...($hasDisabled ? ['disabled'] : []), ...($hasTotp ? ['totp_secret', 'totp_enabled_at'] : [])];
         $rows = $legacy->table('users')->where('tenant_id', $tenantId)->where('kind', 'account')->whereIn('role', $staffKeys)
             ->orderBy('created_at')->get($columns);
 
@@ -128,6 +136,11 @@ final class LegacyTeamImport
             }
             if (isset($emails[$email])) {
                 $counts['staff_existing']++;
+                // A later start with the master key still brings the 2FA of an account taken over without it.
+                $existing = $dryRun ? null : User::query()->where('email', $email)->whereNull('two_factor_secret')->first();
+                if ($existing !== null) {
+                    $this->twoFactor($existing, $row, $tenantId, $masterKey, $counts);
+                }
 
                 continue;
             }
@@ -157,6 +170,35 @@ final class LegacyTeamImport
                 'password' => Str::random(64),
                 'must_change_password' => true,
             ])->save();
+            $this->twoFactor($user, $row, $tenantId, $masterKey, $counts);
         }
+    }
+
+    /**
+     * Copies a confirmed 2FA secret of the old account (vault context `<tenant>:totp:<old user>`) to the Fortify columns,
+     * with new recovery codes. Same algorithm on both sides: HMAC-SHA1, 30 seconds, 6 digits, base32 secret.
+     *
+     * @param  array<string, int>  $counts
+     */
+    private function twoFactor(User $user, \stdClass $row, string $tenantId, ?string $masterKey, array &$counts): void
+    {
+        $sealed = property_exists($row, 'totp_secret') && is_string($row->totp_secret) ? $row->totp_secret : '';
+        $enabledAt = property_exists($row, 'totp_enabled_at') ? $row->totp_enabled_at : null;
+        if ($sealed === '' || $enabledAt === null || $enabledAt === '') {
+            return;
+        }
+        $secret = $masterKey === null ? null : LegacyMailImport::open($sealed, $masterKey, $tenantId.':totp:'.LegacyValue::id($row->id));
+        if ($secret === null || preg_match('/^[A-Z2-7]{16,128}$/', $secret) !== 1) {
+            $counts['two_factor_unreadable']++;
+
+            return;
+        }
+        $codes = Collection::times(8, static fn (): string => RecoveryCode::generate())->all();
+        $user->forceFill([
+            'two_factor_secret' => Fortify::currentEncrypter()->encrypt($secret),
+            'two_factor_recovery_codes' => Fortify::currentEncrypter()->encrypt(json_encode($codes, JSON_THROW_ON_ERROR)),
+            'two_factor_confirmed_at' => now(),
+        ])->save();
+        $counts['two_factor_taken']++;
     }
 }

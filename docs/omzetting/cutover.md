@@ -25,7 +25,7 @@ Volgorde: mail, instellingen, klanten, artikelen en leveranciers, voorraad, inko
 ## Mail en inloggen (ADR 0013, 0019, 0047)
 1. Controleer in Beheer > Instellingen > *E-mail* dat de overname "compleet" meldt en het geheim is overgenomen.
 2. *Testmail sturen*. Pas verder als de testmail binnen is.
-3. Daarna pas de mails "wachtwoord instellen" versturen (uitnodigen in Gebruikers en op de klantkaart). Medewerkers staan er al (ADR 0085), maar hebben nog geen mail gekregen; 2FA zetten ze opnieuw aan.
+3. Daarna pas de mails "wachtwoord instellen" versturen (uitnodigen in Gebruikers en op de klantkaart). Medewerkers staan er al (ADR 0085), maar hebben nog geen mail gekregen; hun 2FA-app blijft werken, herstelcodes zijn nieuw.
 4. Terugval met de hand (alleen als servertaak): `php artisan mail:import-oud --dry-run --sleutelbestand=<pad>`, daarna zonder `--dry-run`; `php artisan gebruikers:wachtwoordlink <e-mail>` toont een link zonder mail.
 
 ## Visma (ADR 0051)

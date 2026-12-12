@@ -8,4 +8,4 @@
 
 ## Volgt
 - Geparkeerde sleutels (verzending, SEO, captcha, back-up naar Drive, bewaking, offerte- en mailsjablonen, etiketten, zakelijke kortingen, levermethodes, KPI's, prijsfactoren, vracht): het domein dat ze omzet leest ze met `ParkedSettings` en zet de status in de kaart op `overgenomen` (de test dwingt dat af zodra de sleutel in `SettingsRegistry` staat).
-- Gebruikersvoorkeuren (startpagina, kopie van mails, nieuws gezien): nog geen kolom in de nieuwe app.
+- Gebruikersvoorkeuren (startpagina, kopie van mails, nieuws gezien): aparte vervolg-PR.
