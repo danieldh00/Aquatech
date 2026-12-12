@@ -260,18 +260,30 @@ function sitemapXml(entries, baseUrl) {
 }
 
 /**
+ * Het deel van het adres dat een verpakking aanwijst (product/<naam>/<verpakking>/): de code in kleine letters, veilig voor een adres.
+ * @param {string} packCode De code van de verpakking (hoofdletters, cijfers en - . / +).
+ * @returns {string} Het adresdeel; de route vergelijkt zonder op hoofdletters te letten.
+ */
+function packSegmentOf(packCode) {
+  return encodeURIComponent(String(packCode).toLowerCase());
+}
+
+/**
  * Alle pagina's voor de sitemap: startpagina, hoofdcategorieën, categorieën met producten, vaste pagina's, producten en subartikelen.
- * @param {{ catalog: object, pages: { slug: string }[] }} input catalog = de gepubliceerde catalogus (zie buildCatalog), pages = de vaste pagina's (zie infoPagesOf in storefront.js).
+ * @param {{ catalog: object, pages: { slug: string }[], packagings?: Map<string, { code: string }[]> }} input catalog = de gepubliceerde catalogus (zie buildCatalog), pages = de vaste pagina's (zie infoPagesOf in storefront.js), packagings = per artikelcode de verpakkingen die voor iedereen zijn (zie packagingsOf in storefront-data.js).
  * @returns {{ path: string, lastModified?: string }[]} De pagina's met pad vanaf de startpagina en (bij producten) de laatste wijziging.
  */
-function sitemapEntriesOf({ catalog, pages }) {
+function sitemapEntriesOf({ catalog, pages, packagings = new Map() }) {
   const entries = [{ path: '' }];
   for (const group of catalog.groups) entries.push({ path: `groep/${group.slug}/` });
   for (const category of catalog.categories) {
     if (!category.hidden && category.count > 0) entries.push({ path: `categorie/${category.slug}/` });
   }
   for (const page of pages) entries.push({ path: page.slug === 'over-ons' ? 'over-ons/' : `pagina/${page.slug}/` });
-  for (const product of [...catalog.products, ...(catalog.subItemProducts || [])]) entries.push({ path: `product/${product.slug}/`, lastModified: product.updatedAt || '' });
+  for (const product of [...catalog.products, ...(catalog.subItemProducts || [])]) {
+    entries.push({ path: `product/${product.slug}/`, lastModified: product.updatedAt || '' });
+    for (const packaging of packagings.get(product.code) || []) entries.push({ path: `product/${product.slug}/${packSegmentOf(packaging.code)}/`, lastModified: product.updatedAt || '' });
+  }
   return entries;
 }
 
@@ -346,5 +358,5 @@ function merchantFeedXml({ shopName, baseUrl, products, groups, details = new Ma
 
 module.exports = {
   sanitizeSeoSettings, indexingOn, robotsBlockedTxt, pageTitleOf, ALLOWED_CRAWLERS, PRIVATE_PATHS, escapeXml, absoluteUrl, imageUrlOf, jsonLdBlock, splitAddress, internationalPhone,
-  organizationJsonLd, breadcrumbJsonLd, productJsonLd, faqEntriesOf, faqJsonLd, robotsTxt, sitemapEntriesOf, sitemapXml, llmsTxt, merchantFeedXml,
+  organizationJsonLd, breadcrumbJsonLd, productJsonLd, faqEntriesOf, faqJsonLd, robotsTxt, packSegmentOf, sitemapEntriesOf, sitemapXml, llmsTxt, merchantFeedXml,
 };
