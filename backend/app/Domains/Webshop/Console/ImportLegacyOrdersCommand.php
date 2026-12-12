@@ -6,6 +6,7 @@ use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Settings\Settings;
 use App\Domains\Status\Takeover;
+use App\Domains\Webshop\LegacyShopTermsImport;
 use App\Domains\Webshop\Orders\LegacyOrderImporter;
 use App\Support\Legacy\LegacySchema;
 use Illuminate\Console\Command;
@@ -26,10 +27,13 @@ final class ImportLegacyOrdersCommand extends Command
 
     protected $description = 'Neem de webshopbestellingen over uit de oude app (veilig opnieuw te draaien)';
 
-    public function handle(LegacyOrderImporter $importer, CustomerDirectory $customers, ArticleDirectory $articles): int
+    public function handle(LegacyOrderImporter $importer, CustomerDirectory $customers, ArticleDirectory $articles, LegacyShopTermsImport $terms): int
     {
         $auto = (bool) $this->option('auto');
         if ($auto) {
+            if ($articles->any()) {
+                $this->takeOverShopTerms($terms);
+            }
             // Runs at every start of the migrate container: once, and only when customers and articles are here, so
             // the orders can be linked to them. Never stops the start; a failure is shown in Beheer and tried again.
             if ((new Settings)->isStored('webshopImport') || ! $customers->any() || ! $articles->any()) {
@@ -45,6 +49,32 @@ final class ImportLegacyOrdersCommand extends Command
         }
 
         return $this->takeOver($importer, false);
+    }
+
+    /**
+     * Once the articles are here: which old articles were in the shop, with their price change and wholesale terms
+     * (`shop_article_terms`). Without it the shop stays empty. Remembered in `shopTermsImport`; a failure is shown in
+     * Beheer (step webshop) and tried again at the next start, never stops the start.
+     */
+    private function takeOverShopTerms(LegacyShopTermsImport $terms): void
+    {
+        $settings = new Settings;
+        if ($settings->isStored('shopTermsImport')) {
+            return;
+        }
+        try {
+            $legacy = LegacySchema::fromConfig();
+            if (! $legacy->has('stock_items')) {
+                return;
+            }
+            $counts = $terms->run($legacy, $legacy->mainTenantId());
+        } catch (Throwable $exception) {
+            $this->warn('Webshopvoorwaarden van artikelen overnemen mislukt: '.Takeover::failed('webshop', $exception));
+
+            return;
+        }
+        $settings->set('shopTermsImport', ['at' => now()->toIso8601String(), ...$counts]);
+        $this->info('Artikelen in de webshop overgenomen: '.json_encode($counts));
     }
 
     private function takeOver(LegacyOrderImporter $importer, bool $auto): int

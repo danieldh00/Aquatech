@@ -89,7 +89,7 @@ ok "SPA screen paths (spa-routes.conf) give the SPA's index.html, also below the
 out="$(get /app/inloggen)"
 has "$out" "$CSP" || fail "CSP missing or different on the SPA"
 has "$out" 'x-content-type-options: nosniff' || fail "nosniff missing"
-has "$out" 'referrer-policy: no-referrer' || fail "Referrer-Policy missing"
+has "$out" 'referrer-policy: same-origin' || fail "Referrer-Policy missing or not same-origin (Sanctum needs the Referer)"
 has "$out" 'x-robots-tag: noindex' || fail "X-Robots-Tag missing"
 has "$out" 'cache-control: no-cache' || fail "index.html must be no-cache"
 ok "security headers, noindex and no-cache on index.html"

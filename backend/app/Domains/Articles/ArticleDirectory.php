@@ -34,6 +34,16 @@ final class ArticleDirectory
         return Article::query()->exists();
     }
 
+    /**
+     * Ids of all articles of this organisation (archived ones too), for a take-over that links old rows by id.
+     *
+     * @return list<string>
+     */
+    public function ids(): array
+    {
+        return array_values(array_filter(Article::query()->pluck('id')->all(), is_string(...)));
+    }
+
     public function exists(string $articleId): bool
     {
         return Article::query()->whereKey($articleId)->exists();
