@@ -103,6 +103,7 @@ const { sanitizeCategoryDiscounts, registerCategoryDiscountRoutes, flatten: flat
 const { registerDeliveryPreviewRoutes } = require('./webshop/delivery-preview');
 const { sanitizeCategoryRules, registerDeliveryRuleRoutes, resolverFor: resolveDeliveryRules } = require('./webshop/delivery-rules');
 const { createSupplierStore, registerSupplierRoutes } = require('./artikelen/suppliers');
+const { applyDueChanges: applyDueSupplierPrices } = require('./artikelen/supplier-price-list');
 const { createCodeGroupStore, registerCodeGroupRoutes } = require('./artikelen/code-groups');
 const { createItemCategoryStore, registerItemCategoryRoutes } = require('./artikelen/item-categories');
 const { createCodeConversion, registerCodeConversionRoutes } = require('./artikelen/code-conversion');
@@ -870,7 +871,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   app.use(/^\/api\/stock\/items\/[^/]+\/image$/, gatedJson('8mb'));
   // Artikelen importeren uit Excel (artikelen/item-import.js): hoogstens 1000 regels; vóór de 256 kB van /api/stock.
   app.use('/api/stock/import-excel', gatedJson('1mb'));
-  app.use('/api/stock/price-lists', gatedJson('1mb'));
+  app.use('/api/stock/price-lists', gatedJson('3mb'));
   app.use('/api/stock', express.json({ limit: '256kb' }));
   app.use('/api/suppliers', express.json({ limit: '32kb' }));
   // Klanten importeren uit Excel (verkoop/customer-import.js): hoogstens 500 regels.
@@ -2587,7 +2588,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   // ---------- Voorraadbeheer: reserveren en afboeken op werkorders (zie stock.js) ----------
   // Een artikel heeft een categorie (TAK-0005): nieuw en bij elke wijziging verplicht. Noodschakelaar: omgeving ITEM_CATEGORY_REQUIRED=0.
   const itemCategoryRequired = env.ITEM_CATEGORY_REQUIRED !== '0' && process.env.ITEM_CATEGORY_REQUIRED !== '0';
-  registerStockRoutes(app, { stock: stockStore, itemCategories: itemCategoryStore, categoryRequired: itemCategoryRequired, codeGroups: codeGroupStore, suppliers: supplierStore, purchaseOrders: purchaseOrderStore, pruneImages: (tid) => itemImageStore.prune(tid), treeOf: (tid) => shopContentStore.publicContent(tid).tree, requireRight, requireAnyRight, requireJson, audit, shopProductsOf: (tid) => shopStore.products(tid),
+  registerStockRoutes(app, { stock: stockStore, priceFor: (tenantId, item) => priceFactorStore.priceFor(tenantId, item), itemCategories: itemCategoryStore, categoryRequired: itemCategoryRequired, codeGroups: codeGroupStore, suppliers: supplierStore, purchaseOrders: purchaseOrderStore, pruneImages: (tid) => itemImageStore.prune(tid), treeOf: (tid) => shopContentStore.publicContent(tid).tree, requireRight, requireAnyRight, requireJson, audit, shopProductsOf: (tid) => shopStore.products(tid),
     syncShop: (tid, user, options = {}) => shopSync.run(tid, { full: true, user, ...options }),
     backorders: (tenantId) => webOrders.backorderDemandAsync(tenantId),
     rematchWpOrders: (tenantId) => wpOrderHistory.rematch(tenantId),
@@ -3589,6 +3590,25 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
     return resumed;
   });
   /**
+   * Voert de klaargezette prijzen van prijslijsten door die vandaag of eerder ingaan (TAK-0015), in elke actieve omgeving.
+   * @returns {Promise<object>} Per omgeving het aantal doorgevoerde prijzen.
+   */
+  app.locals.supplierPricesDueAll = () => asSystem(async () => {
+    const activeIds = inScopeOnly(store.listTenants()).filter((live) => !live.disabled)
+      .flatMap((live) => [live, ...live.environments.filter((environment) => !environment.disabled)])
+      .map((environment) => environment.id);
+    const summary = {};
+    for (const tenantId of activeIds) {
+      try {
+        const applied = applyDueSupplierPrices({ stock: stockStore, suppliers: supplierStore, tenantId });
+        if (applied) summary[tenantId] = applied;
+      } catch (error) {
+        console.error(`Klaargezette leveranciersprijzen voor omgeving ${tenantId} mislukt:`, error.message);
+      }
+    }
+    return summary;
+  });
+  /**
    * Zet de verkoopprijs van artikelen met prijs volgens factor goed in elke actieve omgeving (vangt wijzigingen van leverancier,
    * categorie of webshopmenu en oude open prijsvoorstellen op); elke wijziging staat in het auditlog.
    * @returns {Promise<object>} Per omgeving het aantal bijgewerkte prijzen.
@@ -3751,6 +3771,9 @@ if (require.main === module) {
     slowLog.trackTask('offerte-opvolging', () => app.locals.quoteFollowUpAll())
       .then((sent) => { if (Object.keys(sent).length) console.log(`Offerte-opvolging: ${JSON.stringify(sent)}`); })
       .catch((error) => console.error('Offerte-opvolging mislukt:', error.message));
+    slowLog.trackTask('klaargezette leveranciersprijzen', () => app.locals.supplierPricesDueAll())
+      .then((applied) => { if (applied && Object.keys(applied).length) console.log(`Leveranciersprijzen doorgevoerd: ${JSON.stringify(applied)}`); })
+      .catch((error) => console.error('Klaargezette leveranciersprijzen doorvoeren mislukt:', error.message));
     slowLog.trackTask('verkoopprijzen volgens factor', () => app.locals.pricesRefreshAll())
       .then((changed) => { if (changed && Object.keys(changed).length) console.log(`Verkoopprijzen automatisch bijgewerkt: ${JSON.stringify(changed)}`); })
       .catch((error) => console.error('Verkoopprijzen bijwerken mislukt:', error.message));

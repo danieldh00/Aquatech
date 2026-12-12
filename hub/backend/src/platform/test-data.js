@@ -902,6 +902,13 @@ function seedFeatures(stores, testSet, seeded, { shareBase = null } = {}) {
         if (itemIndex % 3 === 0) lines.push({ supplierId: itemIndex % 2 ? wholesaler.id : importer.id, supplierSku: `ALT-${item.code}`, stockStatus: 'in_stock' });
         suppliers.setForItem(tenantId, item.id, lines);
       });
+      // Prijslijst met inkoopkorting (TAK-0015): standaardkorting met een uitzondering per artikel, een eerder ingelezen lijst en een prijs die later ingaat.
+      suppliers.update(tenantId, wholesaler.id, { defaultDiscountPct: 40, discountNote: '40% op alles, 25% op het eerste artikel' });
+      if (items.length >= 2) {
+        suppliers.setDiscountRules(tenantId, wholesaler.id, [{ itemId: items[0].id, discountPct: 25 }]);
+        const listId = suppliers.recordList(tenantId, { supplierId: wholesaler.id, effectiveOn: '2026-12-01', fileName: 'prijslijst-voorbeeld.xlsx', changed: 1, added: 0, archived: 0, skipped: 0, createdBy: 'Testdata' });
+        suppliers.planChange(tenantId, { supplierId: wholesaler.id, itemId: items[1].id, listId, effectiveOn: '2027-03-01', supplierSku: `LEV-${items[1].code}`, grossPrice: 10, discountPct: 40, costPrice: 6 });
+      }
       counts.suppliers = suppliers.list(tenantId).length;
       // Sprekende artikelcodes: een merk met een soort, een soort zonder merk en een oud nummer als zoeknaam.
       if (codeGroups) {

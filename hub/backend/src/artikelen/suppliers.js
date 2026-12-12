@@ -19,6 +19,8 @@ const { transaction } = require('../database/db');
 const MAX_SUPPLIERS_PER_ITEM = 20;
 const MAX_COST_PRICE = 1000000;
 const MAX_ORDER_QTY = 1000000;
+const MAX_DISCOUNT_RULES = 500;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STOCK_STATUSES = ['', 'in_stock', 'out'];
 const EMAIL_PATTERN = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
 const MAX_CONTACTS = 25;
@@ -32,7 +34,7 @@ const MAX_AMOUNT = 1000000000;
 const TEXT_FIELDS = [
   ['code', 'code', 30], ['website', 'website', 200], ['street', 'address', 300], ['postalCode', 'postal_code', 20], ['city', 'city', 100],
   ['pickupAddress', 'pickup_address', 300], ['phone', 'phone', 40], ['chamberNo', 'chamber_no', 30], ['vatNo', 'vat_no', 30], ['bank', 'bank', 100],
-  ['iban', 'iban', 40], ['bic', 'bic', 20], ['creditorNo', 'creditor_no', 40], ['customerNo', 'customer_no', 60], ['notes', 'notes', 2000], ['contactName', 'contact_name', 120],
+  ['iban', 'iban', 40], ['bic', 'bic', 20], ['creditorNo', 'creditor_no', 40], ['customerNo', 'customer_no', 60], ['notes', 'notes', 2000], ['contactName', 'contact_name', 120], ['discountNote', 'discount_note', 500],
 ];
 // Getalvelden: API-naam, kolom, bovengrens, heel getal of bedrag.
 /** @type {Array<[string, string, number, boolean, string]>} */
@@ -43,6 +45,7 @@ const NUMBER_FIELDS = [
   ['depositPct', 'deposit_pct', 100, false, 'De aanbetaling is een percentage van 0 tot en met 100.'],
   ['minOrderAmount', 'min_order_amount', MAX_AMOUNT, false, 'Het minimale bestelbedrag is niet geldig.'],
   ['francoAmount', 'franco_amount', MAX_AMOUNT, false, 'De franco-grens is niet geldig.'],
+  ['defaultDiscountPct', 'default_discount_pct', 99.99, false, 'De standaard inkoopkorting is een percentage van 0 tot en met 99,99.'],
 ];
 
 /**
@@ -211,7 +214,12 @@ function sanitizeItemSuppliers(entries) {
     }
     const stockStatus = entry.stockStatus === undefined || entry.stockStatus === null ? '' : String(entry.stockStatus);
     if (!STOCK_STATUSES.includes(stockStatus)) return { error: 'De voorraadstatus van de leverancier is onbekend, leverbaar of niet leverbaar.', field: 'stockStatus' };
-    value.push({ supplierId, supplierSku: cleanText(entry.supplierSku, 80), costPrice, orderQty, leadDays, stockStatus, preferred: Boolean(entry.preferred) });
+    const pricing = {};
+    // De gegevens van de prijslijst (brutoprijs, korting, moment) komen alleen van de import; het scherm van het artikel stuurt ze niet mee en ze blijven dan staan.
+    if (entry.grossPrice !== undefined) pricing.grossPrice = entry.grossPrice === null ? null : round4(Number(entry.grossPrice));
+    if (entry.discountPct !== undefined) pricing.discountPct = entry.discountPct === null ? null : round4(Number(entry.discountPct));
+    if (entry.priceListAt !== undefined) pricing.priceListAt = entry.priceListAt;
+    value.push({ supplierId, supplierSku: cleanText(entry.supplierSku, 80), costPrice, orderQty, leadDays, stockStatus, preferred: Boolean(entry.preferred), ...pricing });
   }
   // Hoogstens één voorkeur: de eerste die is aangevinkt; zonder voorkeur is de eerste leverancier het.
   const firstPreferred = value.findIndex((entry) => entry.preferred);
@@ -240,7 +248,7 @@ function valueForColumn(fields, key) {
 
 // Kolommen van suppliers die de API teruggeeft.
 const SUPPLIER_COLUMNS = `id, code, name, contact_name, email, order_email, phone, website, address, postal_code, city, country, pickup_address, language, chamber_no, vat_no, bank, iban, bic,
-  creditor_no, currency, payment_days, prepayment, deposit_pct, min_order_amount, production_days, transport_days, incoterm, franco_amount, customer_no, notes, archived`;
+  creditor_no, currency, payment_days, prepayment, deposit_pct, min_order_amount, production_days, transport_days, incoterm, franco_amount, customer_no, notes, archived, default_discount_pct, discount_note`;
 
 /**
  * Zet een getal uit de database om naar een getal, of null als het leeg is.
@@ -264,6 +272,7 @@ function supplierOf(row, itemCount, contacts) {
     paymentDays: numberOrNull(row.payment_days), prepayment: Boolean(Number(row.prepayment)), depositPct: numberOrNull(row.deposit_pct), minOrderAmount: numberOrNull(row.min_order_amount),
     productionDays: numberOrNull(row.production_days), transportDays: numberOrNull(row.transport_days), incoterm: row.incoterm, francoAmount: numberOrNull(row.franco_amount),
     customerNo: row.customer_no, notes: row.notes, archived: Boolean(Number(row.archived)),
+    defaultDiscountPct: numberOrNull(row.default_discount_pct), discountNote: row.discount_note || '',
   };
   // Het oude veld address blijft onder dezelfde naam beschikbaar voor schermen die het nog lezen.
   out.address = out.street;
@@ -456,6 +465,9 @@ function createSupplierStore(db) {
         return { archived: true, name: row.name };
       }
       prepare('DELETE FROM supplier_contacts WHERE tenant_id = ? AND supplier_id = ?').run(tenantId, row.id);
+      prepare('DELETE FROM supplier_discount_rules WHERE tenant_id = ? AND supplier_id = ?').run(tenantId, row.id);
+      prepare('DELETE FROM supplier_price_changes WHERE tenant_id = ? AND supplier_id = ?').run(tenantId, row.id);
+      prepare('DELETE FROM supplier_price_lists WHERE tenant_id = ? AND supplier_id = ?').run(tenantId, row.id);
       prepare('DELETE FROM suppliers WHERE tenant_id = ? AND id = ?').run(tenantId, row.id);
       return { deleted: true, name: row.name };
     });
@@ -470,14 +482,14 @@ function createSupplierStore(db) {
   function forItem(tenantId, itemId) {
     const item = prepare('SELECT id FROM stock_items WHERE tenant_id = ? AND id = ?').get(tenantId, String(itemId || ''));
     if (!item) return null;
-    const rows = prepare(`SELECT l.supplier_id, l.supplier_sku, l.cost_price, l.order_qty, l.lead_days, l.preferred, l.rank, l.stock_status, s.name AS supplier_name, s.archived AS supplier_archived
+    const rows = prepare(`SELECT l.supplier_id, l.supplier_sku, l.cost_price, l.gross_price, l.discount_pct, l.price_list_at, l.order_qty, l.lead_days, l.preferred, l.rank, l.stock_status, s.name AS supplier_name, s.archived AS supplier_archived
       FROM item_suppliers l JOIN suppliers s ON s.tenant_id = l.tenant_id AND s.id = l.supplier_id
       WHERE l.tenant_id = ? AND l.item_id = ?
       ORDER BY l.rank, l.created_at, l.id`).all(tenantId, item.id);
     return rows.map((row) => ({
       supplierId: row.supplier_id, supplierName: row.supplier_name, supplierArchived: Boolean(Number(row.supplier_archived)), supplierSku: row.supplier_sku,
       costPrice: row.cost_price == null ? null : Number(row.cost_price), orderQty: Number(row.order_qty), leadDays: row.lead_days == null ? null : Number(row.lead_days), preferred: Boolean(Number(row.preferred)),
-      rank: Number(row.rank), stockStatus: row.stock_status,
+      rank: Number(row.rank), stockStatus: row.stock_status, grossPrice: numberOrNull(row.gross_price), discountPct: numberOrNull(row.discount_pct), priceListAt: row.price_list_at || null,
     }));
   }
 
@@ -511,13 +523,18 @@ function createSupplierStore(db) {
         const already = new Set(prepare('SELECT supplier_id FROM item_suppliers WHERE tenant_id = ? AND item_id = ?').all(tenantId, item.id).map((row) => row.supplier_id));
         if (known.some((row) => Number(row.archived) && !already.has(row.id))) return { error: 'Deze leverancier is gearchiveerd; zet hem eerst terug uit het archief.', field: 'supplierId', status: 409 };
       }
+      const oldPricing = new Map(prepare('SELECT supplier_id, gross_price, discount_pct, price_list_at FROM item_suppliers WHERE tenant_id = ? AND item_id = ?').all(tenantId, item.id).map((row) => [row.supplier_id, row]));
       prepare('DELETE FROM item_suppliers WHERE tenant_id = ? AND item_id = ?').run(tenantId, item.id);
       const timestamp = currentTimestamp();
       // De aangevinkte voorkeur gaat vooraan; de rest houdt de volgorde van de lijst (backup 1, backup 2, ...).
       const ordered = [...checked.value.filter((entry) => entry.preferred), ...checked.value.filter((entry) => !entry.preferred)];
       ordered.forEach((entry, rank) => {
-        prepare('INSERT INTO item_suppliers (id, tenant_id, item_id, supplier_id, supplier_sku, cost_price, order_qty, lead_days, stock_status, rank, preferred, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-          .run(crypto.randomUUID(), tenantId, item.id, entry.supplierId, entry.supplierSku, entry.costPrice, entry.orderQty, entry.leadDays, entry.stockStatus, rank, rank === 0 ? 1 : 0, timestamp);
+        const before = oldPricing.get(entry.supplierId);
+        const grossPrice = entry.grossPrice !== undefined ? entry.grossPrice : (before ? before.gross_price : null);
+        const discountPct = entry.discountPct !== undefined ? entry.discountPct : (before ? before.discount_pct : null);
+        const priceListAt = entry.priceListAt !== undefined ? entry.priceListAt : (before ? before.price_list_at : null);
+        prepare('INSERT INTO item_suppliers (id, tenant_id, item_id, supplier_id, supplier_sku, cost_price, gross_price, discount_pct, price_list_at, order_qty, lead_days, stock_status, rank, preferred, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(crypto.randomUUID(), tenantId, item.id, entry.supplierId, entry.supplierSku, entry.costPrice, grossPrice, discountPct, priceListAt, entry.orderQty, entry.leadDays, entry.stockStatus, rank, rank === 0 ? 1 : 0, timestamp);
       });
       return { suppliers: forItem(tenantId, item.id) };
     });
@@ -620,11 +637,11 @@ function createSupplierStore(db) {
    */
   function priceListContext(tenantId, supplierId) {
     const wanted = String(supplierId);
-    const rows = prepare('SELECT item_id, supplier_id, supplier_sku, cost_price, order_qty, lead_days, stock_status, preferred FROM item_suppliers WHERE tenant_id = ? ORDER BY item_id, rank, created_at, id').all(tenantId);
+    const rows = prepare('SELECT item_id, supplier_id, supplier_sku, cost_price, gross_price, discount_pct, price_list_at, order_qty, lead_days, stock_status, preferred FROM item_suppliers WHERE tenant_id = ? ORDER BY item_id, rank, created_at, id').all(tenantId);
     const links = new Map();
     const entriesByItem = new Map();
     for (const row of rows) {
-      const entry = { supplierId: row.supplier_id, supplierSku: row.supplier_sku, costPrice: row.cost_price == null ? null : Number(row.cost_price), orderQty: Number(row.order_qty), leadDays: row.lead_days == null ? null : Number(row.lead_days), stockStatus: row.stock_status, preferred: Boolean(Number(row.preferred)) };
+      const entry = { supplierId: row.supplier_id, supplierSku: row.supplier_sku, costPrice: row.cost_price == null ? null : Number(row.cost_price), grossPrice: numberOrNull(row.gross_price), discountPct: numberOrNull(row.discount_pct), priceListAt: row.price_list_at || null, orderQty: Number(row.order_qty), leadDays: row.lead_days == null ? null : Number(row.lead_days), stockStatus: row.stock_status, preferred: Boolean(Number(row.preferred)) };
       if (!entriesByItem.has(row.item_id)) entriesByItem.set(row.item_id, []);
       entriesByItem.get(row.item_id).push(entry);
       if (row.supplier_id === wanted) links.set(row.item_id, entry);
@@ -641,7 +658,163 @@ function createSupplierStore(db) {
     return transaction(db, work);
   }
 
-  return { list, get, create, update, remove, forItem, setForItem, preferredByItem, rememberSkus, skusOf, priceListContext, atomically };
+  /**
+   * De kortingsuitzonderingen van een leverancier (per categorie of per artikel) met de namen om te tonen.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} supplierId Id van de leverancier.
+   * @returns {Array<{ categoryId: ?string, categoryName: string, itemId: ?string, itemCode: string, itemName: string, discountPct: number }>} De uitzonderingen.
+   */
+  function discountRulesOf(tenantId, supplierId) {
+    return prepare(`SELECT r.category_id, r.item_id, r.discount_pct, c.name AS category_name, i.code AS item_code, i.name AS item_name
+      FROM supplier_discount_rules r
+      LEFT JOIN item_categories c ON c.tenant_id = r.tenant_id AND c.id = r.category_id
+      LEFT JOIN stock_items i ON i.tenant_id = r.tenant_id AND i.id = r.item_id
+      WHERE r.tenant_id = ? AND r.supplier_id = ? ORDER BY r.item_id IS NULL DESC, i.code, c.name`).all(tenantId, supplierId)
+      .map((row) => ({ categoryId: row.category_id || null, categoryName: row.category_name || '', itemId: row.item_id || null, itemCode: row.item_code || '', itemName: row.item_name || '', discountPct: Number(row.discount_pct) }));
+  }
+
+  /**
+   * Vervangt de kortingsuitzonderingen van een leverancier (alles of niets).
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} supplierId Id van de leverancier.
+   * @param {*} rules De uitzonderingen: [{ categoryId | itemId, discountPct }].
+   * @returns {{ rules?: object[], error?: string, status?: number }} De nieuwe lijst, of een fout.
+   */
+  function setDiscountRules(tenantId, supplierId, rules) {
+    if (!Array.isArray(rules)) return { error: 'Geef de uitzonderingen als lijst.', status: 400 };
+    if (rules.length > MAX_DISCOUNT_RULES) return { error: `Hoogstens ${MAX_DISCOUNT_RULES} uitzonderingen per leverancier.`, status: 400 };
+    const clean = [];
+    const seen = new Set();
+    for (const rule of rules) {
+      const categoryId = rule && rule.categoryId ? String(rule.categoryId) : null;
+      const itemId = rule && rule.itemId ? String(rule.itemId) : null;
+      if (Boolean(categoryId) === Boolean(itemId)) return { error: 'Kies per uitzondering een categorie of een artikel.', status: 400 };
+      if (!UUID_PATTERN.test(categoryId || itemId || '')) return { error: 'Een categorie of artikel is onbekend.', status: 400 };
+      const pct = Number(rule.discountPct);
+      if (rule.discountPct === '' || rule.discountPct === null || !Number.isFinite(pct) || pct < 0 || pct >= 100) return { error: 'De korting van een uitzondering is een percentage van 0 tot 100.', status: 400 };
+      const key = categoryId ? `c:${categoryId}` : `i:${itemId}`;
+      if (seen.has(key)) return { error: 'Een categorie of artikel staat er twee keer in.', status: 400 };
+      seen.add(key);
+      clean.push({ categoryId, itemId, discountPct: Math.round(pct * 100) / 100 });
+    }
+    return transaction(db, () => {
+      if (!findRow(tenantId, supplierId)) return { error: 'not_found', status: 404 };
+      for (const rule of clean) {
+        const table = rule.categoryId ? 'item_categories' : 'stock_items';
+        if (!prepare(`SELECT id FROM ${table} WHERE tenant_id = ? AND id = ?`).get(tenantId, rule.categoryId || rule.itemId)) return { error: 'Een categorie of artikel is onbekend.', status: 400 };
+      }
+      prepare('DELETE FROM supplier_discount_rules WHERE tenant_id = ? AND supplier_id = ?').run(tenantId, supplierId);
+      for (const rule of clean) {
+        prepare('INSERT INTO supplier_discount_rules (id, tenant_id, supplier_id, category_id, item_id, discount_pct, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+          .run(crypto.randomUUID(), tenantId, supplierId, rule.categoryId, rule.itemId, rule.discountPct, currentTimestamp());
+      }
+      return { rules: discountRulesOf(tenantId, supplierId) };
+    });
+  }
+
+  /**
+   * De onthouden kolomkeuze van de prijslijst van een leverancier.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} supplierId Id van de leverancier.
+   * @returns {Object<string, string>} Veld naar kolomkop (leeg als er niets is onthouden).
+   */
+  function priceListMapping(tenantId, supplierId) {
+    const row = prepare('SELECT price_list_mapping FROM suppliers WHERE tenant_id = ? AND id = ?').get(tenantId, supplierId);
+    try {
+      const parsed = JSON.parse((row && row.price_list_mapping) || '{}');
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  /**
+   * Onthoudt de kolomkeuze van de prijslijst van een leverancier.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} supplierId Id van de leverancier.
+   * @param {Object<string, string>} mapping Veld naar kolomkop.
+   * @returns {void}
+   */
+  function savePriceListMapping(tenantId, supplierId, mapping) {
+    prepare('UPDATE suppliers SET price_list_mapping = ? WHERE tenant_id = ? AND id = ?').run(JSON.stringify(mapping), tenantId, supplierId);
+  }
+
+  /**
+   * Zet een prijs klaar die op een latere dag ingaat (vervangt een eerder klaargezette prijs van dezelfde koppeling).
+   * @param {string} tenantId Id van de omgeving.
+   * @param {{ supplierId: string, itemId: string, listId: string, effectiveOn: string, supplierSku: string, grossPrice: ?number, discountPct: ?number, costPrice: number }} change De prijs.
+   * @returns {void}
+   */
+  function planChange(tenantId, change) {
+    prepare('DELETE FROM supplier_price_changes WHERE tenant_id = ? AND supplier_id = ? AND item_id = ?').run(tenantId, change.supplierId, change.itemId);
+    prepare(`INSERT INTO supplier_price_changes (id, tenant_id, supplier_id, item_id, list_id, effective_on, supplier_sku, gross_price, discount_pct, cost_price, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(crypto.randomUUID(), tenantId, change.supplierId, change.itemId, change.listId, change.effectiveOn, change.supplierSku, change.grossPrice, change.discountPct, change.costPrice, currentTimestamp());
+  }
+
+  /**
+   * De klaargezette prijzen van een leverancier, of alle die vandaag of eerder ingaan.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {{ supplierId?: string, dueOn?: string }} [filter] Alleen deze leverancier, en/of alleen wat op of voor deze dag ingaat.
+   * @returns {object[]} De prijzen: id, supplierId, itemId, effectiveOn, supplierSku, grossPrice, discountPct, costPrice.
+   */
+  function plannedChanges(tenantId, { supplierId = '', dueOn = '' } = {}) {
+    const params = [tenantId, ...(supplierId ? [supplierId] : []), ...(dueOn ? [dueOn] : [])];
+    return prepare(`SELECT c.id, c.supplier_id, c.item_id, c.effective_on, c.supplier_sku, c.gross_price, c.discount_pct, c.cost_price, i.code AS item_code, i.name AS item_name
+      FROM supplier_price_changes c JOIN stock_items i ON i.tenant_id = c.tenant_id AND i.id = c.item_id
+      WHERE c.tenant_id = ?${supplierId ? ' AND c.supplier_id = ?' : ''}${dueOn ? ' AND c.effective_on <= ?' : ''} ORDER BY c.effective_on, i.code`).all(...params).map((row) => ({
+      id: row.id, supplierId: row.supplier_id, itemId: row.item_id, effectiveOn: row.effective_on, supplierSku: row.supplier_sku, grossPrice: numberOrNull(row.gross_price),
+      discountPct: numberOrNull(row.discount_pct), costPrice: Number(row.cost_price), itemCode: row.item_code, itemName: row.item_name,
+    }));
+  }
+
+  /**
+   * Haalt een klaargezette prijs weg (na het doorvoeren, of omdat de koppeling weg is).
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} id Id van de klaargezette prijs.
+   * @returns {void}
+   */
+  function dropChange(tenantId, id) {
+    prepare('DELETE FROM supplier_price_changes WHERE tenant_id = ? AND id = ?').run(tenantId, id);
+  }
+
+  /**
+   * Legt een ingelezen prijslijst vast in de historie.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {{ supplierId: string, effectiveOn: string, fileName: string, changed: number, added: number, archived: number, skipped: number, createdBy: string }} entry De samenvatting.
+   * @returns {string} Id van de nieuwe regel.
+   */
+  function recordList(tenantId, entry) {
+    const id = crypto.randomUUID();
+    prepare(`INSERT INTO supplier_price_lists (id, tenant_id, supplier_id, effective_on, file_name, changed, added, archived, skipped, created_by, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, tenantId, entry.supplierId, entry.effectiveOn, cleanText(entry.fileName, 200), entry.changed, entry.added, entry.archived, entry.skipped, cleanText(entry.createdBy, 120), currentTimestamp());
+    return id;
+  }
+
+  /**
+   * Vult de aantallen van een prijslijst in nadat hij is doorgevoerd.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} listId Id van de prijslijst.
+   * @param {{ changed: number, added: number, archived: number, skipped: number }} counts De aantallen.
+   * @returns {void}
+   */
+  function finishList(tenantId, listId, counts) {
+    prepare('UPDATE supplier_price_lists SET changed = ?, added = ?, archived = ?, skipped = ? WHERE tenant_id = ? AND id = ?').run(counts.changed, counts.added, counts.archived, counts.skipped, tenantId, listId);
+  }
+
+  /**
+   * De laatst ingelezen prijslijsten van een leverancier (nieuwste eerst).
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} supplierId Id van de leverancier.
+   * @returns {object[]} De lijsten: id, effectiveOn, fileName, changed, added, archived, skipped, createdBy, createdAt.
+   */
+  function listHistory(tenantId, supplierId) {
+    return prepare(`SELECT id, effective_on, file_name, changed, added, archived, skipped, created_by, created_at FROM supplier_price_lists
+      WHERE tenant_id = ? AND supplier_id = ? ORDER BY created_at DESC LIMIT 20`).all(tenantId, supplierId).map((row) => ({
+      id: row.id, effectiveOn: row.effective_on, fileName: row.file_name, changed: Number(row.changed), added: Number(row.added), archived: Number(row.archived), skipped: Number(row.skipped), createdBy: row.created_by, createdAt: row.created_at,
+    }));
+  }
+
+  return { list, get, create, update, remove, forItem, setForItem, preferredByItem, rememberSkus, skusOf, priceListContext, atomically, discountRulesOf, setDiscountRules, priceListMapping, savePriceListMapping, planChange, plannedChanges, dropChange, recordList, finishList, listHistory };
 }
 
 /**
@@ -700,6 +873,25 @@ function registerSupplierRoutes(app, ctx) {
     if (!out) return notFound(res, 'Leverancier');
     audit(req, out.archived ? 'leverancier_gearchiveerd' : 'leverancier_verwijderd', { name: out.name });
     res.json(out.archived ? { archived: true } : { deleted: true });
+  });
+
+  app.get('/api/suppliers/:id/discount-rules', requireStock, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!suppliers.get(tenantOf(req), req.params.id)) return notFound(res, 'Leverancier');
+    res.json({ items: suppliers.discountRulesOf(tenantOf(req), req.params.id) });
+  });
+
+  app.put('/api/suppliers/:id/discount-rules', requireJson, requireStock, (req, res) => {
+    const out = suppliers.setDiscountRules(tenantOf(req), req.params.id, req.body && req.body.rules);
+    if (out.error) return out.status === 404 ? notFound(res, 'Leverancier') : res.status(out.status || 400).json({ error: 'invalid', message: out.error });
+    audit(req, 'leverancier_kortingen_gewijzigd', { supplierId: req.params.id, count: out.rules.length });
+    return res.json({ items: out.rules });
+  });
+
+  app.get('/api/suppliers/:id/price-lists', requireStock, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!suppliers.get(tenantOf(req), req.params.id)) return notFound(res, 'Leverancier');
+    res.json({ history: suppliers.listHistory(tenantOf(req), req.params.id), planned: suppliers.plannedChanges(tenantOf(req), { supplierId: req.params.id }) });
   });
 
   app.get('/api/stock/items/:id/suppliers', requireStock, (req, res) => {
