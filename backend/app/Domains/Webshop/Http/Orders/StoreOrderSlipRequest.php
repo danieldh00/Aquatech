@@ -32,6 +32,10 @@ final class StoreOrderSlipRequest extends FormRequest
             if (! str_starts_with(strtolower((string) $this->header('Content-Type')), 'application/pdf')) {
                 $validator->errors()->add('file', __('webshop.slip_invalid'));
             }
+            // Refuse an oversized body on its declared length, before anything reads it.
+            if ((int) $this->header('Content-Length', '0') > OrderSlips::MAX_BYTES) {
+                $validator->errors()->add('file', __('webshop.slip_size'));
+            }
         }];
     }
 
@@ -43,9 +47,11 @@ final class StoreOrderSlipRequest extends FormRequest
         return ['pages' => "pagina's"];
     }
 
-    /** The PDF as sent. */
+    /** The PDF as sent, read up to one byte past the limit (enough for OrderSlips::problem to refuse it). */
     public function pdf(): string
     {
-        return (string) $this->getContent();
+        $stream = $this->getContent(true);
+
+        return (string) stream_get_contents($stream, OrderSlips::MAX_BYTES + 1);
     }
 }

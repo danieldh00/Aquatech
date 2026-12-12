@@ -108,6 +108,8 @@ final class DropshippingTest extends TestCase
         $this->upload($order, self::pdf(1, '/AA << /O 5 0 R >>'))->assertUnprocessable()->assertJsonPath('code', 'slip_active');
         $this->upload($order, self::pdf(11), pages: 10)->assertUnprocessable()->assertJsonPath('code', 'slip_pages');
         $this->upload($order, str_repeat('x', OrderSlips::MAX_BYTES + 1))->assertUnprocessable()->assertJsonPath('code', 'slip_size');
+        // A declared length over the limit is refused before the body is read.
+        $this->upload($order, self::pdf(), headers: ['Content-Length' => (string) (OrderSlips::MAX_BYTES + 1)])->assertUnprocessable()->assertJsonValidationErrors('file');
         $plain = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]], ['customer_id' => $this->customerId]);
         $this->upload($plain, self::pdf())->assertConflict()->assertJsonPath('code', 'not_dropshipping');
 
