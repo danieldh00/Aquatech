@@ -83,7 +83,7 @@ test('klant: opzoeken geeft naam en adres, opslaan bewaart geldig + datum, opnie
 });
 
 test('leverancier: opzoeken, uitslag bewaren bij opslaan en opnieuw controleren; zonder recht 403', async () => {
-  const { admin, as } = await setup();
+  const { admin, as, vies } = await setup();
   const lookup = await admin.get('/app/api/suppliers/vat-lookup?vatNumber=BE0123456789');
   assert.strictEqual(lookup.status, 200, JSON.stringify(lookup.body));
   assert.strictEqual(lookup.body.status, 'geldig');
@@ -95,6 +95,11 @@ test('leverancier: opzoeken, uitslag bewaren bij opslaan en opnieuw controleren;
   assert.strictEqual(changed.body.vatStatus, 'ongeldig');
   const untouched = await admin.patch(`/app/api/suppliers/${created.body.id}`, { notes: 'x' });
   assert.strictEqual(untouched.body.vatStatus, 'ongeldig', 'zonder wijziging van het nummer blijft de uitslag staan');
+  // Volledig formulier met ongewijzigd nummer tijdens een storing: uitslag blijft staan.
+  vies.state.down = true;
+  const fullForm = await admin.patch(`/app/api/suppliers/${created.body.id}`, { name: 'Leverancier BE', vatNo: 'BE0999999999', notes: 'y' });
+  assert.strictEqual(fullForm.body.vatStatus, 'ongeldig', 'ongewijzigd nummer in volledig formulier wordt niet opnieuw gecontroleerd');
+  vies.state.down = false;
   const fixed = await admin.patch(`/app/api/suppliers/${created.body.id}`, { vatNo: 'BE0123456789' });
   assert.strictEqual(fixed.body.vatStatus, 'geldig');
   assert.strictEqual((await admin.post(`/app/api/suppliers/${created.body.id}/vat-check`, {})).body.vatStatus, 'geldig');

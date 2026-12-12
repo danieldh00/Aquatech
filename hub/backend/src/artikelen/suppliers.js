@@ -921,10 +921,12 @@ function registerSupplierRoutes(app, ctx) {
   });
 
   app.patch('/api/suppliers/:id', requireJson, requireStock, async (req, res) => {
+    const before = suppliers.get(tenantOf(req), req.params.id);
     const out = suppliers.update(tenantOf(req), req.params.id, req.body);
     if (out.error) return fail(res, out, 'Leverancier');
     audit(req, 'leverancier_gewijzigd', { name: out.supplier.name });
-    res.json(await withVatCheck(tenantOf(req), out.supplier, req.body && req.body.vatNo !== undefined));
+    const vatChanged = !before || String(before.vatNo || '') !== String(out.supplier.vatNo || '');
+    res.json(await withVatCheck(tenantOf(req), out.supplier, vatChanged));
   });
 
   app.delete('/api/suppliers/:id', requireStock, (req, res) => {
