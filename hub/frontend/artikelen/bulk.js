@@ -265,7 +265,7 @@
   /** Hoeveel artikelen in één keer een categorie krijgen (gelijk aan de server). */
   const MAX_ASSIGN = 500;
 
-  /** Vult de twee keuzelijsten voor een categorie (alleen niet-uitgezette categorieën); de gekozen hoofdcategorie bepaalt de tweede lijst. */
+  /** Vult de keuzelijsten voor een categorie (alleen niet-uitgezette categorieën); de gekozen hoofdcategorie bepaalt de tweede lijst. */
   function fillCategorySelects() {
     const all = context.categories();
     const mainSelect = byId('s-bulk-main');
@@ -273,7 +273,14 @@
     const chosen = mainSelect.value;
     mainSelect.innerHTML = `<option value="">Hoofdcategorie…</option>${all.filter((category) => !category.parentId && !category.archived).map((root) => `<option value="${escapeHtml(root.id)}">${escapeHtml(root.name)}</option>`).join('')}`;
     mainSelect.value = [...mainSelect.options].some((option) => option.value === chosen) ? chosen : '';
+    const chosenSub = subSelect.value;
     subSelect.innerHTML = `<option value="">${mainSelect.value ? 'Tweede categorie…' : 'Kies eerst een hoofdcategorie'}</option>${all.filter((category) => category.parentId === mainSelect.value && category.selectable).map((child) => `<option value="${escapeHtml(child.id)}">${escapeHtml(child.name)}</option>`).join('')}`;
+    subSelect.value = [...subSelect.options].some((option) => option.value === chosenSub) ? chosenSub : '';
+    // De derde categorie is optioneel en alleen te kiezen onder de gekozen tweede categorie.
+    const thirdSelect = byId('s-bulk-third');
+    const thirds = all.filter((category) => category.parentId === subSelect.value && category.selectable);
+    thirdSelect.innerHTML = `<option value="">Derde categorie (optioneel)…</option>${thirds.map((third) => `<option value="${escapeHtml(third.id)}">${escapeHtml(third.name)}</option>`).join('')}`;
+    thirdSelect.hidden = !subSelect.value || !thirds.length;
   }
 
   /**
@@ -282,7 +289,7 @@
    */
   async function assignSelected() {
     const items = chosenItems();
-    const categoryId = byId('s-bulk-sub').value;
+    const categoryId = byId('s-bulk-third').value || byId('s-bulk-sub').value;
     if (!items.length || !categoryId) { context.toast('Kies een hoofdcategorie en een tweede categorie.', true); return; }
     if (items.length > MAX_ASSIGN) { context.toast(`Hoogstens ${MAX_ASSIGN} artikelen per keer; je hebt er ${items.length} gekozen.`, true); return; }
     const button = byId('s-bulk-assign');
@@ -350,7 +357,8 @@
     byId('s-bulk-assign').onclick = assignSelected;
     /** Een andere hoofdcategorie: de tweede lijst wordt opnieuw gevuld. */
     byId('s-bulk-main').onchange = () => { fillCategorySelects(); renderBar(); };
-    byId('s-bulk-sub').onchange = renderBar;
+    /** Een andere tweede categorie: de lijst met derde categorieën wordt opnieuw gevuld. */
+    byId('s-bulk-sub').onchange = () => { fillCategorySelects(); renderBar(); };
     byId('s-bulk-clear').onclick = clear;
     loadTemplates();
   }

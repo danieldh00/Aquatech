@@ -920,7 +920,8 @@ function seedFeatures(stores, testSet, seeded, { shareBase = null } = {}) {
       }
       if (itemCategories) {
         const main = itemCategories.create(tenantId, { name: 'Beregening' }).category;
-        itemCategories.create(tenantId, { name: 'Sproeiers', parentId: main.id });
+        const sprinklers = itemCategories.create(tenantId, { name: 'Sproeiers', parentId: main.id }).category;
+        itemCategories.create(tenantId, { name: 'Pop-up sproeiers', parentId: sprinklers.id });
         itemCategories.create(tenantId, { name: 'Druppelslangen', parentId: main.id });
       }
       // Vier inkooporders: een concept, een bestelde, een deels ontvangen (de voorraad gaat daarbij omhoog) en een ontvangstbon met vracht.

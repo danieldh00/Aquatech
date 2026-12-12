@@ -1,8 +1,9 @@
 // @ts-check
-// Artikelcategorieën (tabel item_categories, migratie 114, melding TAK-0005): de eigen indeling van het voorraadbeheer in twee niveaus,
-// een hoofdcategorie en daaronder een tweede categorie. Een artikel kiest de tweede categorie (stock_items.category_id); de hoofdcategorie volgt daaruit.
+// Artikelcategorieën (tabel item_categories, migratie 114, melding TAK-0005): de eigen indeling van het voorraadbeheer in hoogstens drie niveaus:
+// een hoofdcategorie, daaronder een tweede categorie en daaronder (optioneel, melding TAK-0017) een derde categorie.
+// Een artikel kiest de diepste categorie die het kent (stock_items.category_id): de tweede, of een derde; de bovenliggende niveaus volgen daaruit.
 //
-// - Beheerbaar: toevoegen, hernoemen, verplaatsen (een tweede categorie naar een andere hoofdcategorie), volgorde en uitzetten.
+// - Beheerbaar: toevoegen, hernoemen, verplaatsen (binnen hetzelfde niveau: een tweede categorie naar een andere hoofdcategorie, een derde naar een andere tweede), volgorde en uitzetten.
 // - Een categorie met artikelen of onderliggende categorieën wordt nooit verwijderd (409); uitzetten kan wel en laat de artikelen staan.
 // - De startinrichting komt eenmalig uit de bovenste twee niveaus van het webshopmenu (`seedFromTree`).
 const crypto = require('crypto');
@@ -70,13 +71,14 @@ function createItemCategoryStore(db) {
    * Zet een rij om naar het formaat van de API.
    * @param {object} row De rij.
    * @param {number} itemCount Aantal artikelen direct in deze categorie.
-   * @param {number} childCount Aantal tweede categorieën eronder.
-   * @param {boolean} parentArchived De hoofdcategorie is uitgezet.
+   * @param {number} childCount Aantal categorieën direct eronder.
+   * @param {boolean} parentArchived Een bovenliggende categorie is uitgezet.
+   * @param {number} level Het niveau: 1 = hoofdcategorie, 2 = tweede, 3 = derde.
    * @returns {object} De categorie.
    */
-  const categoryOf = (row, itemCount, childCount, parentArchived) => ({
-    id: row.id, parentId: row.parent_id || null, name: row.name, sort: Number(row.sort), archived: Boolean(Number(row.archived)),
-    itemCount, childCount, selectable: !Number(row.archived) && !parentArchived && Boolean(row.parent_id),
+  const categoryOf = (row, itemCount, childCount, parentArchived, level) => ({
+    id: row.id, parentId: row.parent_id || null, level, name: row.name, sort: Number(row.sort), archived: Boolean(Number(row.archived)),
+    itemCount, childCount, selectable: !Number(row.archived) && !parentArchived && level >= 2,
     freight: { mode: row.freight_mode || '', pct: row.freight_pct == null ? null : Number(row.freight_pct), perQty: row.freight_per_qty == null ? null : Number(row.freight_per_qty), unit: row.freight_unit || '' },
   });
 
@@ -88,38 +90,59 @@ function createItemCategoryStore(db) {
   const countWithout = (tenantId) => Number(prepare('SELECT COUNT(*) AS n FROM stock_items WHERE tenant_id = ? AND archived = 0 AND group_id IS NULL AND category_id IS NULL').get(tenantId).n);
 
   /**
-   * Alle categorieën van de omgeving, hoofdcategorieën eerst met hun tweede categorieën, en het aantal artikelen zonder categorie.
+   * Alle categorieën van de omgeving, per hoofdcategorie met haar tweede en derde categorieën eronder, en het aantal artikelen zonder categorie.
    * @param {string} tenantId Id van de omgeving.
-   * @returns {{ categories: object[], withoutCategory: number }} De categorieën (itemCount van een hoofdcategorie = som van haar kinderen).
+   * @returns {{ categories: object[], withoutCategory: number }} De categorieën (itemCount van een hoofd- of tweede categorie = som van alles eronder).
    */
   function list(tenantId) {
     const rows = prepare('SELECT id, parent_id, name, sort, archived, freight_mode, freight_pct, freight_per_qty, freight_unit FROM item_categories WHERE tenant_id = ?').all(tenantId);
     const counts = new Map(prepare('SELECT category_id, COUNT(*) AS n FROM stock_items WHERE tenant_id = ? AND category_id IS NOT NULL GROUP BY category_id').all(tenantId).map((row) => [row.category_id, Number(row.n)]));
-    const archivedRoots = new Set(rows.filter((row) => !row.parent_id && Number(row.archived)).map((row) => row.id));
-    /** @type {Map<string, number>} */
-    const childCounts = new Map();
-    /** @type {Map<string, number>} */
-    const rootItems = new Map();
+    /** @type {Map<string, object[]>} */
+    const childrenOf = new Map();
     for (const row of rows) {
       if (!row.parent_id) continue;
-      childCounts.set(row.parent_id, (childCounts.get(row.parent_id) || 0) + 1);
-      rootItems.set(row.parent_id, (rootItems.get(row.parent_id) || 0) + (counts.get(row.id) || 0));
+      childrenOf.set(row.parent_id, [...(childrenOf.get(row.parent_id) || []), row]);
     }
     /**
      * Sorteert op volgorde en dan op naam.
-     * @param {object} left De eerste categorie.
-     * @param {object} right De tweede categorie.
+     * @param {object} left De eerste rij.
+     * @param {object} right De tweede rij.
      * @returns {number} Negatief, nul of positief.
      */
-    const bySort = (left, right) => left.sort - right.sort || left.name.localeCompare(right.name, 'nl');
-    const roots = rows.filter((row) => !row.parent_id).map((row) => categoryOf(row, rootItems.get(row.id) || 0, childCounts.get(row.id) || 0, false)).sort(bySort);
+    const bySort = (left, right) => Number(left.sort) - Number(right.sort) || left.name.localeCompare(right.name, 'nl');
+    /**
+     * Het aantal artikelen in een categorie en alles eronder.
+     * @param {object} row De categorie.
+     * @returns {number} Het aantal.
+     */
+    const subtreeCount = (row) => (counts.get(row.id) || 0) + (childrenOf.get(row.id) || []).reduce((total, child) => total + subtreeCount(child), 0);
     const categories = [];
-    for (const root of roots) {
-      categories.push(root);
-      const children = rows.filter((row) => row.parent_id === root.id).map((row) => categoryOf(row, counts.get(row.id) || 0, 0, archivedRoots.has(row.parent_id))).sort(bySort);
-      categories.push(...children);
-    }
+    /**
+     * Zet een categorie en daarna haar onderdelen (op volgorde) in de lijst.
+     * @param {object} row De categorie.
+     * @param {number} level Het niveau (1 tot 3).
+     * @param {boolean} ancestorArchived Een bovenliggende categorie is uitgezet.
+     * @returns {void}
+     */
+    const walk = (row, level, ancestorArchived) => {
+      const children = (childrenOf.get(row.id) || []).sort(bySort);
+      categories.push(categoryOf(row, subtreeCount(row), children.length, ancestorArchived, level));
+      children.forEach((child) => walk(child, level + 1, ancestorArchived || Boolean(Number(row.archived))));
+    };
+    rows.filter((row) => !row.parent_id).sort(bySort).forEach((root) => walk(root, 1, false));
     return { categories, withoutCategory: countWithout(tenantId) };
+  }
+
+  /**
+   * Het niveau van een categorie: 1 = hoofdcategorie, 2 = tweede, 3 = derde.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {object} row De categorie (met parent_id).
+   * @returns {number} Het niveau.
+   */
+  function levelOf(tenantId, row) {
+    if (!row.parent_id) return 1;
+    const parent = find(tenantId, row.parent_id);
+    return parent && parent.parent_id ? 3 : 2;
   }
 
   /**
@@ -146,9 +169,9 @@ function createItemCategoryStore(db) {
   }
 
   /**
-   * Maakt een hoofdcategorie of een tweede categorie aan.
+   * Maakt een hoofdcategorie, een tweede categorie of een derde categorie aan.
    * @param {string} tenantId Id van de omgeving.
-   * @param {{ name?: string, sort?: number, parentId?: string|null }} input De gegevens; met parentId is het een tweede categorie.
+   * @param {{ name?: string, sort?: number, parentId?: string|null }} input De gegevens; met parentId is het een tweede categorie (onder een hoofdcategorie) of een derde (onder een tweede).
    * @returns {{ category?: object, error?: string, field?: string, status?: number }} De categorie, of een fout.
    */
   function create(tenantId, input) {
@@ -157,8 +180,8 @@ function createItemCategoryStore(db) {
     const parentId = input && input.parentId ? String(input.parentId) : null;
     if (parentId) {
       const parent = find(tenantId, parentId);
-      if (!parent) return { error: 'Deze hoofdcategorie bestaat niet.', field: 'parentId', status: 400 };
-      if (parent.parent_id) return { error: 'Er zijn maar twee niveaus: een tweede categorie kan geen eigen onderdelen krijgen.', field: 'parentId', status: 400 };
+      if (!parent) return { error: 'Deze bovenliggende categorie bestaat niet.', field: 'parentId', status: 400 };
+      if (levelOf(tenantId, parent) >= 3) return { error: 'Er zijn maar drie niveaus: een derde categorie kan geen eigen onderdelen krijgen.', field: 'parentId', status: 400 };
     }
     const name = /** @type {string} */ (clean.value && clean.value.name);
     if (nameTaken(tenantId, parentId, name)) return { error: `De naam ${name} bestaat hier al.`, field: 'name', status: 409 };
@@ -170,11 +193,11 @@ function createItemCategoryStore(db) {
       if (isDuplicate(error)) return { error: `De naam ${name} bestaat hier al.`, field: 'name', status: 409 };
       throw error;
     }
-    return { category: categoryOf(find(tenantId, id), 0, 0, false) };
+    return { category: list(tenantId).categories.find((category) => category.id === id) };
   }
 
   /**
-   * Wijzigt een categorie: naam, volgorde, uitzetten en bij een tweede categorie ook de hoofdcategorie (verplaatsen).
+   * Wijzigt een categorie: naam, volgorde, uitzetten en verplaatsen binnen hetzelfde niveau (een tweede categorie naar een andere hoofdcategorie, een derde naar een andere tweede).
    * @param {string} tenantId Id van de omgeving.
    * @param {string} id Id van de categorie.
    * @param {{ name?: string, sort?: number, archived?: boolean, parentId?: string|null }} input De gewijzigde velden.
@@ -190,7 +213,8 @@ function createItemCategoryStore(db) {
     if (input && input.parentId !== undefined && String(input.parentId || '') !== String(parentId || '')) {
       if (!parentId) return { error: 'Een hoofdcategorie verplaats je niet.', field: 'parentId', status: 400 };
       const target = input.parentId ? find(tenantId, input.parentId) : null;
-      if (!target || target.parent_id) return { error: 'Kies een hoofdcategorie om naartoe te verplaatsen.', field: 'parentId', status: 400 };
+      const rowLevel = levelOf(tenantId, row);
+      if (!target || levelOf(tenantId, target) !== rowLevel - 1) return { error: rowLevel === 2 ? 'Kies een hoofdcategorie om naartoe te verplaatsen.' : 'Kies een tweede categorie om naartoe te verplaatsen.', field: 'parentId', status: 400 };
       parentId = target.id;
     }
     const name = value.name ?? row.name;
@@ -257,20 +281,21 @@ function createItemCategoryStore(db) {
   }
 
   /**
-   * Deelt artikelen in één keer in een tweede categorie in (alles of niets). Een subartikel volgt zijn artikelgroep: de groep wordt ingedeeld en zijn subartikelen krijgen dezelfde categorie.
+   * Deelt artikelen in één keer in een tweede of derde categorie in (alles of niets). Een subartikel volgt zijn artikelgroep: de groep wordt ingedeeld en zijn subartikelen krijgen dezelfde categorie.
    * @param {string} tenantId Id van de omgeving.
    * @param {string[]} ids Id's van de artikelen (hoogstens MAX_ASSIGN).
-   * @param {string} categoryId Id van de tweede categorie.
+   * @param {string} categoryId Id van de tweede of derde categorie.
    * @returns {{ updated?: number, error?: string, field?: string, status?: number }} Het aantal ingedeelde artikelen (zonder de subartikelen), of een fout.
    */
   function assign(tenantId, ids, categoryId) {
     if (!Array.isArray(ids) || !ids.length) return { error: 'Kies eerst artikelen.', field: 'ids', status: 400 };
     if (ids.length > MAX_ASSIGN) return { error: `Je kunt hoogstens ${MAX_ASSIGN} artikelen in één keer indelen.`, field: 'ids', status: 400 };
     if (!ids.every((id) => UUID.test(String(id)))) return { error: 'Een artikel is onbekend.', field: 'ids', status: 400 };
-    const category = UUID.test(String(categoryId)) ? prepare(`SELECT c.archived AS archived, p.archived AS parent_archived FROM item_categories c
-      JOIN item_categories p ON p.tenant_id = c.tenant_id AND p.id = c.parent_id WHERE c.tenant_id = ? AND c.id = ?`).get(tenantId, categoryId) : null;
+    const category = UUID.test(String(categoryId)) ? prepare(`SELECT c.archived AS archived, p.archived AS parent_archived, g.archived AS grand_archived FROM item_categories c
+      JOIN item_categories p ON p.tenant_id = c.tenant_id AND p.id = c.parent_id
+      LEFT JOIN item_categories g ON g.tenant_id = p.tenant_id AND g.id = p.parent_id WHERE c.tenant_id = ? AND c.id = ?`).get(tenantId, categoryId) : null;
     if (!category) return { error: 'Kies een hoofdcategorie en een tweede categorie uit de lijst.', field: 'categoryId', status: 400 };
-    if (Number(category.archived) || Number(category.parent_archived)) return { error: 'Deze categorie is uitgezet. Kies een andere.', field: 'categoryId', status: 400 };
+    if (Number(category.archived) || Number(category.parent_archived) || Number(category.grand_archived || 0)) return { error: 'Deze categorie is uitgezet. Kies een andere.', field: 'categoryId', status: 400 };
     return transaction(db, () => {
       const found = prepare('SELECT id, group_id FROM stock_items WHERE tenant_id = ? AND id = ANY(?::uuid[])').all(tenantId, ids);
       if (found.length !== new Set(ids).size) return { error: 'Een artikel is onbekend.', field: 'ids', status: 404 };
