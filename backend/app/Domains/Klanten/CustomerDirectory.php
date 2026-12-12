@@ -2,6 +2,8 @@
 
 namespace App\Domains\Klanten;
 
+use Illuminate\Support\Str;
+
 /**
  * Read-only view on customers for other domains (webshop). Plain arrays, so no other domain holds a customer model
  * (ADR 0022, modulegrenzen).
@@ -52,6 +54,7 @@ final class CustomerDirectory
      */
     public function known(array $ids): array
     {
+        $ids = array_values(array_filter($ids, static fn (string $id): bool => Str::isUuid($id)));
         if ($ids === []) {
             return [];
         }
