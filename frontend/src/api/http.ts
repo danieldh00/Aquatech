@@ -16,7 +16,7 @@ export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 interface BaseRequestOptions {
   method?: HttpMethod
-  /** JSON-serialisable request body. */
+  /** JSON-serialisable request body, or `FormData` for a file upload (the browser sets the multipart header). */
   body?: unknown
   signal?: AbortSignal
 }
@@ -131,14 +131,15 @@ export function createApiClient(deps: ApiClientDeps = {}) {
     if (method !== 'GET') {
       headers['X-XSRF-TOKEN'] = await ensureCsrfToken(refreshCsrf)
     }
-    if (body !== undefined) {
+    const upload = body instanceof FormData
+    if (body !== undefined && !upload) {
       headers['Content-Type'] = 'application/json'
     }
     return fetcher(path, {
       method,
       headers,
       credentials: 'same-origin',
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : upload ? body : JSON.stringify(body),
       signal,
     })
   }
@@ -172,7 +173,23 @@ export function createApiClient(deps: ApiClientDeps = {}) {
     return parsed.data
   }
 
-  return { request, setAuthFailureHandler }
+  /** A file from the API (an Excel download): the content and the name the server gave it. */
+  async function download(path: string, signal?: AbortSignal): Promise<{ blob: Blob; filename: string }> {
+    if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) {
+      throw new Error(`API path must be a same-origin absolute path, got "${path}"`)
+    }
+    const response = await send(path, 'GET', undefined, signal, false)
+    if (!response.ok) {
+      const payload: unknown = await response.json().catch(() => undefined)
+      const failure = authFailureOf(path, response.status, payload)
+      if (failure !== null) onAuthFailure?.(failure)
+      throw errorFromResponse(path, response.status, payload)
+    }
+    const named = /filename="?([^";]+)"?/.exec(response.headers.get('Content-Disposition') ?? '')
+    return { blob: await response.blob(), filename: named?.[1] ?? 'download.xlsx' }
+  }
+
+  return { request, download, setAuthFailureHandler }
 }
 
 export type ApiClient = ReturnType<typeof createApiClient>

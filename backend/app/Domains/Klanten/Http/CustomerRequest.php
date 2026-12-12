@@ -2,13 +2,14 @@
 
 namespace App\Domains\Klanten\Http;
 
+use App\Domains\Adres\AddressVerifier;
+use App\Domains\Adres\VerifiedAddress;
 use App\Domains\Klanten\Customer;
-use App\Domains\Klanten\KlantenText;
+use App\Domains\Klanten\CustomerRules;
+use App\Domains\Klanten\VatChecker;
+use App\Domains\Klanten\VatCheckResult;
 use App\Domains\Klanten\VatNumber;
-use App\Support\Tenancy\Tenancy;
-use Closure;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 /**
  * The customer fields shared by creating and changing a customer. Input is normalised first (e-mail lower case,
@@ -16,51 +17,28 @@ use Illuminate\Validation\Rule;
  */
 abstract class CustomerRequest extends FormRequest
 {
-    private const string PHONE = '/^\+?[0-9 ().\/-]{6,25}$/';
-
     protected function prepareForValidation(): void
     {
         $merge = [];
-        foreach (['email' => 'lower', 'kvk_number' => 'digits', 'vat_number' => 'vat'] as $field => $how) {
+        foreach (['email', 'kvk_number', 'vat_number'] as $field) {
             $value = $this->input($field);
-            if (! is_string($value)) {
-                continue;
+            if (is_string($value)) {
+                $merge[$field] = CustomerRules::normalized($field, $value);
             }
-            $merge[$field] = match ($how) {
-                'lower' => mb_strtolower(trim($value)),
-                'digits' => (string) preg_replace('/[\s.\-]/u', '', $value),
-                default => VatNumber::normalize($value),
-            };
         }
         $this->merge($merge);
     }
 
     /**
+     * @param  string|null  $storedAddress  the address as it is stored now, null for a new customer
      * @return array<string, list<mixed>>
      */
-    protected function customerRules(?string $ignoreId): array
+    protected function customerRules(?string $ignoreId, ?string $storedAddress): array
     {
-        $unique = Rule::unique('customers', 'email')->where('tenant_id', app(Tenancy::class)->id());
-        if ($ignoreId !== null) {
-            $unique = $unique->ignore($ignoreId);
-        }
+        $rules = app(CustomerRules::class)->for($ignoreId);
+        $rules['address'][] = new VerifiedAddress(app(AddressVerifier::class), $storedAddress, fn (): bool => $this->foreignVatAllowsAddress());
 
-        return [
-            'name' => ['required', 'string', 'max:120'],
-            'email' => ['nullable', 'string', 'email:rfc', 'max:200', $unique],
-            'phone' => ['nullable', 'string', 'regex:'.self::PHONE],
-            'address' => ['nullable', 'string', 'max:400'],
-            'customer_group' => ['required', 'string', Rule::in(Customer::GROUPS)],
-            'company_name' => ['nullable', 'string', 'max:120', 'required_if:customer_group,'.Customer::BUSINESS],
-            'kvk_number' => ['nullable', 'string', 'regex:/^\d{8}$/'],
-            'vat_number' => ['nullable', 'string', static function (string $attribute, mixed $value, Closure $fail): void {
-                if (is_string($value) && $value !== '' && ! VatNumber::isValid($value)) {
-                    $fail(KlantenText::get('vat_invalid'));
-                }
-            }],
-            'payment_days' => ['nullable', 'integer', 'min:0', 'max:365'],
-            'document_language' => ['required', 'string', Rule::in(Customer::LANGUAGES)],
-        ];
+        return $rules;
     }
 
     /**
@@ -68,12 +46,20 @@ abstract class CustomerRequest extends FormRequest
      */
     public function messages(): array
     {
-        return [
-            'email.unique' => KlantenText::get('email_taken'),
-            'phone.regex' => KlantenText::get('phone_invalid'),
-            'kvk_number.regex' => KlantenText::get('kvk_invalid'),
-            'company_name.required_if' => KlantenText::get('company_required'),
-        ];
+        return app(CustomerRules::class)->messages();
+    }
+
+    /**
+     * A business customer with a valid foreign VAT number (checked with VIES now) may have a foreign address.
+     */
+    private function foreignVatAllowsAddress(): bool
+    {
+        $number = $this->input('vat_number');
+        if ($this->input('customer_group') !== Customer::BUSINESS || ! is_string($number) || $number === '' || str_starts_with($number, 'NL') || ! VatNumber::isValid($number)) {
+            return false;
+        }
+
+        return app(VatChecker::class)->check($number)->status === VatCheckResult::VALID;
     }
 
     /**

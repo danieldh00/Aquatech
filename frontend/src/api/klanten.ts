@@ -41,6 +41,8 @@ export const customerSchema = z.object({
   reminders_off: z.boolean(),
   login: z.enum(LOGIN_STATES),
   archived: z.boolean(),
+  /** Personal data erased (AVG); the card stays for the invoices and cannot be restored. */
+  anonymized: z.boolean(),
   archived_at: z.nullable(z.string()),
   created_at: z.nullable(z.string()),
 })
@@ -220,6 +222,113 @@ export function fetchDebtors(query: { search?: string; page?: number; perPage?: 
 
 export function updateDebtor(id: string, input: DebtorInput, client: ApiClient = api): Promise<Debtor> {
   return client.request(`/api/debtors/${encodeURIComponent(id)}`, { method: 'PUT', body: input, schema: debtorSchema })
+}
+
+export const BULK_ACTIONS = ['archive', 'restore'] as const
+export type BulkAction = (typeof BULK_ACTIONS)[number]
+
+const bulkResultSchema = z.object({
+  action: z.enum(BULK_ACTIONS),
+  done: z.int().check(z.nonnegative()),
+  /** Customers that were left alone, with the reason. */
+  blocked: z.array(z.object({ id: z.string(), name: z.string(), reason: z.string() })),
+})
+export type BulkResult = z.infer<typeof bulkResultSchema>
+
+/** Archives or restores up to 100 customers at once; the server says which ones it left alone. */
+export function bulkCustomers(action: BulkAction, ids: readonly string[], client: ApiClient = api): Promise<BulkResult> {
+  return client.request('/api/customers/bulk', { method: 'POST', body: { action, ids }, schema: bulkResultSchema })
+}
+
+const addressLookupSchema = z.object({
+  found: z.boolean(),
+  message: z.optional(z.string()),
+  street: z.optional(z.string()),
+  house_number: z.optional(z.string()),
+  suffix: z.optional(z.string()),
+  postcode: z.optional(z.string()),
+  city: z.optional(z.string()),
+  /** The address as the BAG writes it ("Straat 12A\n8071 AB Plaats"); this is what the customer form stores. */
+  text: z.optional(z.string()),
+})
+export type AddressLookup = z.infer<typeof addressLookupSchema>
+
+/** Looks up an address in the BAG by postcode and house number; writes nothing. */
+export function lookupAddress(postcode: string, houseNumber: string, suffix: string, client: ApiClient = api): Promise<AddressLookup> {
+  const params = new URLSearchParams({ postcode, house_number: houseNumber })
+  if (suffix.trim() !== '') params.set('suffix', suffix)
+  return client.request(`/api/address-lookup?${params.toString()}`, { schema: addressLookupSchema })
+}
+
+const IMPORT_STATUSES = ['nieuw', 'wijzigt', 'ongewijzigd', 'fout'] as const
+export type ImportStatus = (typeof IMPORT_STATUSES)[number]
+
+export const importPreviewSchema = z.object({
+  /** Columns in the file that are not used. */
+  unknown: z.array(z.string()),
+  counts: z.object({ nieuw: z.int(), wijzigt: z.int(), ongewijzigd: z.int(), fout: z.int() }),
+  rows: z.array(
+    z.object({
+      line: z.int(),
+      status: z.enum(IMPORT_STATUSES),
+      name: z.string(),
+      email: z.string(),
+      matched_by: z.nullable(z.string()),
+      problems: z.array(z.string()),
+      changes: z.array(z.object({ field: z.string(), label: z.string(), from: z.string(), to: z.string() })),
+    }),
+  ),
+})
+export type ImportPreview = z.infer<typeof importPreviewSchema>
+
+const importDoneSchema = z.object({
+  created: z.int(),
+  updated: z.int(),
+  skipped: z.int(),
+  unchanged: z.int(),
+  failed: z.array(z.object({ line: z.int(), message: z.string() })),
+})
+export type ImportDone = z.infer<typeof importDoneSchema>
+
+/** The Excel file goes up as it is; the server reads it (no spreadsheet library in the browser). */
+function importBody(file: File, apply: boolean, skipErrors: boolean): FormData {
+  const body = new FormData()
+  body.set('file', file)
+  if (apply) body.set('apply', '1')
+  if (skipErrors) body.set('skip_errors', '1')
+  return body
+}
+
+/** Checks an Excel file with customers; writes nothing. */
+export function previewCustomerImport(file: File, client: ApiClient = api): Promise<ImportPreview> {
+  return client.request('/api/customers/import', { method: 'POST', body: importBody(file, false, false), schema: importPreviewSchema })
+}
+
+/** Writes the new and changed rows of the same file; `skipErrors` leaves the wrong rows out. */
+export function applyCustomerImport(file: File, skipErrors: boolean, client: ApiClient = api): Promise<ImportDone> {
+  return client.request('/api/customers/import', { method: 'POST', body: importBody(file, true, skipErrors), schema: importDoneSchema })
+}
+
+/** The example Excel file for the import. */
+export function downloadImportTemplate(client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download('/api/customers/import/template')
+}
+
+/** All personal data of one customer as an Excel file (AVG: inzage en overdraagbaarheid). */
+export function downloadPrivacyExport(id: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download(`${customerPath(id)}/privacy-export`)
+}
+
+const anonymizePreviewSchema = z.object({ anonymized: z.boolean(), blockers: z.array(z.string()) })
+
+/** Whether the customer can be erased now, and what blocks it. */
+export function fetchAnonymizePreview(id: string, client: ApiClient = api): Promise<z.infer<typeof anonymizePreviewSchema>> {
+  return client.request(`${customerPath(id)}/anonymize-preview`, { schema: anonymizePreviewSchema })
+}
+
+/** Erases the personal data of a customer for good; needs the exact name and the password of the administrator. */
+export function anonymizeCustomer(id: string, confirm: string, password: string, client: ApiClient = api): Promise<CustomerCard> {
+  return client.request(`${customerPath(id)}/anonymize`, { method: 'POST', body: { confirm, password }, schema: customerCardSchema })
 }
 
 /** Dutch label of the sign-in state, with the tone of its pill (never colour alone). */

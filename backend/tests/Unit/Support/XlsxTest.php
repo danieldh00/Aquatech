@@ -127,4 +127,15 @@ final class XlsxTest extends TestCase
         $this->expectException(XlsxException::class);
         XlsxWriter::write($this->tempFile(), []);
     }
+
+    public function test_a_truncated_file_gives_a_readable_error(): void
+    {
+        $path = $this->tempFile();
+        XlsxWriter::write($path, [['name' => 'Blad', 'rows' => [['Code'], ['A1']]]]);
+        $bytes = (string) file_get_contents($path);
+        file_put_contents($path, substr($bytes, 0, (int) (strlen($bytes) * 0.6)));
+
+        $this->expectException(XlsxException::class);
+        XlsxReader::rows($path);
+    }
 }

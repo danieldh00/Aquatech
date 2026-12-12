@@ -21,6 +21,7 @@ export function customer(index: number, name: string, extra: Partial<Customer> =
     reminders_off: false,
     login: 'geen',
     archived: false,
+    anonymized: false,
     archived_at: null,
     created_at: '2026-12-01T09:00:00Z',
     ...extra,

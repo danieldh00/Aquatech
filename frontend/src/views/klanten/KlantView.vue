@@ -4,8 +4,11 @@ import { RouterLink, useRoute } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import {
+  anonymizeCustomer,
   archiveCustomer,
   checkCustomerVat,
+  downloadPrivacyExport,
+  fetchAnonymizePreview,
   disableCustomerLogin,
   enableCustomerLogin,
   fetchCustomer,
@@ -27,6 +30,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { saveFile } from '@/utils/save-file'
 import { can } from '@/session'
 
 import CustomerFormFields from './CustomerFormFields.vue'
@@ -156,6 +160,63 @@ function onDisable(): void {
   }
   void act(disableCustomerLogin, 'De inlog is uitgeschakeld. Openstaande sessies zijn beëindigd.')
 }
+
+// Privacy (AVG): export all personal data, or erase it for good. Erasing is for administrators and asks for the exact
+// name and the password of the administrator; the server says what blocks it (for example an open invoice).
+const privacyOpen = ref(false)
+const blockers = ref<string[]>([])
+const eraseName = ref('')
+const erasePassword = ref('')
+const privacyError = ref<string | null>(null)
+const privacyBusy = ref(false)
+const erasing = useSubmit()
+
+async function exportData(): Promise<void> {
+  const current = customer.value
+  if (current === null) return
+  privacyBusy.value = true
+  privacyError.value = null
+  try {
+    const file = await downloadPrivacyExport(current.id)
+    saveFile(file.blob, file.filename)
+  } catch (error) {
+    privacyError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+  } finally {
+    privacyBusy.value = false
+  }
+}
+
+async function openErase(): Promise<void> {
+  const current = customer.value
+  if (current === null) return
+  privacyBusy.value = true
+  privacyError.value = null
+  try {
+    blockers.value = (await fetchAnonymizePreview(current.id)).blockers
+    eraseName.value = ''
+    erasePassword.value = ''
+    erasing.error.value = null
+    erasing.fieldErrors.value = {}
+    privacyOpen.value = true
+  } catch (error) {
+    privacyError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+  } finally {
+    privacyBusy.value = false
+  }
+}
+
+async function erase(): Promise<void> {
+  const current = customer.value
+  if (current === null) return
+  const result: { next: CustomerCard | null } = { next: null }
+  const ok = await erasing.run(async () => {
+    result.next = await anonymizeCustomer(current.id, eraseName.value, erasePassword.value)
+  })
+  if (!ok || result.next === null) return
+  privacyOpen.value = false
+  show(result.next)
+  notice.value = 'De persoonsgegevens zijn gewist.'
+}
 </script>
 
 <template>
@@ -192,7 +253,13 @@ function onDisable(): void {
         {{ notice }}
       </UiAlert>
       <UiAlert
-        v-if="customer.archived"
+        v-if="customer.anonymized"
+        tone="warning"
+      >
+        De persoonsgegevens van deze klant zijn gewist. De kaart blijft bestaan voor facturen en kan niet worden teruggehaald.
+      </UiAlert>
+      <UiAlert
+        v-else-if="customer.archived"
         tone="warning"
       >
         Deze klant staat in het archief. Haal hem terug om hem te wijzigen.
@@ -393,6 +460,7 @@ function onDisable(): void {
         <UiButton
           v-if="customer.archived"
           :busy="acting.busy.value"
+          :disabled="customer.anonymized"
           @click="act(restoreCustomer, 'De klant is teruggehaald uit het archief.')"
         >
           Terughalen uit archief
@@ -405,6 +473,106 @@ function onDisable(): void {
         >
           {{ confirming === 'archive' ? 'Ja, archiveren' : 'Archiveren' }}
         </UiButton>
+      </UiCard>
+
+      <UiCard title="Privacy">
+        <p class="hint">
+          Alle persoonsgegevens van deze klant als Excel-bestand, voor een inzageverzoek. Wissen kan alleen een beheerder.
+        </p>
+        <UiAlert
+          v-if="privacyError"
+          tone="error"
+        >
+          {{ privacyError }}
+        </UiAlert>
+        <div class="buttons">
+          <UiButton
+            :busy="privacyBusy"
+            @click="exportData"
+          >
+            Gegevens exporteren
+          </UiButton>
+          <UiButton
+            v-if="mayManage && !customer.anonymized"
+            variant="danger"
+            :busy="privacyBusy"
+            @click="openErase"
+          >
+            Persoonsgegevens wissen
+          </UiButton>
+        </div>
+        <form
+          v-if="privacyOpen"
+          class="erase"
+          novalidate
+          @submit.prevent="erase"
+        >
+          <UiAlert
+            v-if="blockers.length > 0"
+            tone="warning"
+          >
+            Wissen kan nu niet:
+            <ul>
+              <li
+                v-for="blocker in blockers"
+                :key="blocker"
+              >
+                {{ blocker }}
+              </li>
+            </ul>
+          </UiAlert>
+          <template v-else>
+            <UiAlert tone="warning">
+              Dit kan niet ongedaan worden. Naam, contactgegevens, adres en inlog worden gewist; de klant en zijn facturen
+              blijven als &quot;Verwijderde persoon&quot; bestaan. Het beveiligingslogboek blijft bewaard.
+            </UiAlert>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              :label="`Typ de naam: ${customer.name}`"
+              :error="erasing.fieldError('confirm')"
+            >
+              <UiInput
+                :id="id"
+                v-model="eraseName"
+                :described-by="describedBy"
+                :invalid="invalid"
+                autocomplete="off"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Uw wachtwoord"
+              :error="erasing.fieldError('password')"
+            >
+              <UiInput
+                :id="id"
+                v-model="erasePassword"
+                type="password"
+                :described-by="describedBy"
+                :invalid="invalid"
+                autocomplete="current-password"
+              />
+            </UiField>
+            <UiAlert
+              v-if="erasing.fieldError('customer') ?? (Object.keys(erasing.fieldErrors.value).length > 0 ? null : erasing.error.value)"
+              tone="error"
+            >
+              {{ erasing.fieldError('customer') ?? erasing.error.value }}
+            </UiAlert>
+            <div class="buttons">
+              <UiButton @click="privacyOpen = false">
+                Annuleren
+              </UiButton>
+              <UiButton
+                variant="danger"
+                type="submit"
+                :busy="erasing.busy.value"
+              >
+                Definitief wissen
+              </UiButton>
+            </div>
+          </template>
+        </form>
       </UiCard>
     </div>
   </div>
@@ -487,6 +655,12 @@ function onDisable(): void {
   margin: 0 0 8px;
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+.erase {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
 }
 
 .back {

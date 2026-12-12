@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 
 import { ApiError } from '@/api/errors'
-import { lookupVat } from '@/api/klanten'
+import { lookupAddress, lookupVat } from '@/api/klanten'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
@@ -62,6 +62,32 @@ async function lookup(): Promise<void> {
   }
 }
 
+// BAG lookup: postcode + house number fill the address as the BAG writes it (the server only accepts that text).
+const postcode = ref('')
+const houseNumber = ref('')
+const suffix = ref('')
+const addressNote = ref<string | null>(null)
+const addressBusy = ref(false)
+
+async function findAddress(): Promise<void> {
+  addressBusy.value = true
+  addressNote.value = null
+  try {
+    const result = await lookupAddress(postcode.value, houseNumber.value, suffix.value)
+    if (result.found && result.text !== undefined) {
+      form.value.address = result.text
+      addressNote.value = 'Adres ingevuld uit het BAG.'
+    } else {
+      addressNote.value = result.message ?? 'Dit adres staat niet in het BAG.'
+    }
+  } catch (error) {
+    addressNote.value = error instanceof ApiError ? error.userMessage : 'Opzoeken mislukt.'
+  } finally {
+    addressBusy.value = false
+  }
+}
+
+const addressNoteId = computed(() => `${props.idPrefix}-address-note`)
 const vatId = computed(() => `${props.idPrefix}-vat-note`)
 </script>
 
@@ -125,11 +151,64 @@ const vatId = computed(() => `${props.idPrefix}-vat-note`)
       autocomplete="off"
     />
   </UiField>
+  <div class="full address-row">
+    <UiField
+      v-slot="{ id, describedBy }"
+      label="Postcode"
+    >
+      <UiInput
+        :id="id"
+        v-model="postcode"
+        :described-by="describedBy"
+        autocomplete="off"
+        placeholder="8071 AB"
+      />
+    </UiField>
+    <UiField
+      v-slot="{ id, describedBy }"
+      label="Huisnummer"
+    >
+      <UiInput
+        :id="id"
+        v-model="houseNumber"
+        inputmode="numeric"
+        :described-by="describedBy"
+        autocomplete="off"
+      />
+    </UiField>
+    <UiField
+      v-slot="{ id, describedBy }"
+      label="Toevoeging"
+    >
+      <UiInput
+        :id="id"
+        v-model="suffix"
+        :described-by="describedBy"
+        autocomplete="off"
+      />
+    </UiField>
+    <UiButton
+      :busy="addressBusy"
+      :disabled="postcode.trim() === '' || houseNumber.trim() === ''"
+      :aria-describedby="addressNoteId"
+      @click="findAddress"
+    >
+      Adres zoeken
+    </UiButton>
+  </div>
+  <p
+    :id="addressNoteId"
+    class="full address-note"
+    role="status"
+  >
+    {{ addressNote ?? '' }}
+  </p>
   <UiField
     v-slot="{ id, describedBy, invalid }"
     class="full"
     label="Adres"
-    hint="Straat en huisnummer, postcode en plaats op aparte regels."
+    hint="Wordt gecontroleerd bij het BAG en zo bewaard als het BAG het schrijft. Alleen een zakelijke klant met een geldig buitenlands btw-nummer mag een buitenlands adres typen."
+
     :error="fieldError('address')"
   >
     <UiTextarea
@@ -246,6 +325,26 @@ const vatId = computed(() => `${props.idPrefix}-vat-note`)
 
 .vat-row > :first-child {
   flex: 1 1 200px;
+}
+
+.address-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.address-note {
+  margin: 0;
+  min-height: 1.25rem;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+@media (max-width: 600px) {
+  .address-row {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
 .vat-note {

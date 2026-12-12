@@ -20,7 +20,7 @@ final class UpdateCustomerRequest extends CustomerRequest
         $customer = $this->route('customer');
 
         return [
-            ...$this->customerRules($customer instanceof Customer ? $customer->id : null),
+            ...$this->customerRules($customer instanceof Customer ? $customer->id : null, $customer instanceof Customer ? $customer->address : null),
             'wholesale' => ['required', 'boolean', function (string $attribute, mixed $value, Closure $fail): void {
                 if ($this->boolean('wholesale') && $this->input('customer_group') !== Customer::BUSINESS) {
                     $fail(KlantenText::get('wholesale_business_only'));

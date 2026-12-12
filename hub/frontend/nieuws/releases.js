@@ -13,6 +13,17 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.58.9',
+      date: '2026-12-12',
+      title: 'Klanten in de nieuwe app compleet',
+      items: [
+        { text: 'Klanten kies je nu per stuk of per pagina en archiveer je in één keer.', for: ['klanten'] },
+        { text: 'Klanten importeer je uit een Excel-bestand: eerst een controle, dan pas opslaan.', for: ['klanten'] },
+        { text: 'Een adres zoek je op met postcode en huisnummer; het wordt bewaard zoals het BAG het schrijft.', for: ['klanten'] },
+        { text: 'Op de klantkaart exporteer je alle gegevens van een klant, en wist een beheerder ze op verzoek.', for: ['klanten'] },
+      ],
+    },
+    {
       version: '1.58.8',
       date: '2026-12-12',
       title: 'Prijzen in de webshop incl. of excl. btw',

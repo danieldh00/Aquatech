@@ -95,7 +95,7 @@ final class XlsxReader
         $data = substr($contents, $entry['offset'] + 30 + $local['nameLength'] + $local['extraLength'], $entry['compressed']);
         $content = match ($entry['method']) {
             0 => $data,
-            8 => gzinflate($data, self::MAX_PART_BYTES),
+            8 => @gzinflate($data, self::MAX_PART_BYTES),
             default => throw new XlsxException('Dit Excel-bestand gebruikt een compressie die niet wordt ondersteund. Sla het opnieuw op als .xlsx.'),
         };
         if ($content === false || strlen($content) > self::MAX_PART_BYTES) {
@@ -232,12 +232,12 @@ final class XlsxReader
             }
             $reference = $reader->getAttribute('r');
             $column = $reference !== null && preg_match('/^([A-Z]{1,3})\d+$/', $reference, $match) === 1 ? self::columnIndex($match[1]) : $column + 1;
-            if ($column >= self::MAX_COLUMNS) {
-                throw new XlsxException('Het bestand heeft te veel kolommen (hoogstens '.self::MAX_COLUMNS.').');
-            }
             $type = $reader->getAttribute('t');
             if ($reader->isEmptyElement) {
                 continue;
+            }
+            if ($column >= self::MAX_COLUMNS) {
+                throw new XlsxException('Het bestand heeft te veel kolommen (hoogstens '.self::MAX_COLUMNS.').');
             }
             $cells[$column] = self::cellValue($reader, $type, $strings);
         }
