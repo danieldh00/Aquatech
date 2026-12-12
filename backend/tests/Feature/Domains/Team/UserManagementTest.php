@@ -242,6 +242,15 @@ final class UserManagementTest extends TestCase
         $this->postJson('/api/auth/login', ['email' => 'bram@example.com', 'password' => 'password'])->assertOk();
     }
 
+    public function test_enabling_an_active_user_writes_no_audit_entry(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $user = User::factory()->withRole('installateur')->create();
+
+        $this->actingAs($admin)->postJson("/api/team/users/{$user->id}/enable")->assertOk()->assertJsonPath('disabled', false);
+        $this->assertFalse(AuditEntry::query()->where('event', 'team.user_enabled')->exists());
+    }
+
     public function test_disabling_twice_keeps_the_first_moment(): void
     {
         $admin = User::factory()->admin()->create();

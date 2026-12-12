@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 
 /**
  * Enables a disabled staff account again. The user signs in with the password they had.
+ * Enabling an active account changes nothing and writes no audit entry.
  */
 final class EnableUserController
 {
@@ -18,8 +19,10 @@ final class EnableUserController
         /** @var User $actor */
         $actor = $request->user();
 
-        $user->forceFill(['disabled_at' => null])->save();
-        $audit->record('team.user_enabled', $actor->id, ['target' => $user->id]);
+        if ($user->isDisabled()) {
+            $user->forceFill(['disabled_at' => null])->save();
+            $audit->record('team.user_enabled', $actor->id, ['target' => $user->id]);
+        }
 
         return new JsonResponse(TeamUserData::from($user));
     }

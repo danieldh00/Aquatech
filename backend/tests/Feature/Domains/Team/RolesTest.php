@@ -189,6 +189,23 @@ final class RolesTest extends TestCase
         $this->assertContains('beheer', $this->role('beheerder')->rights);
     }
 
+    public function test_update_keeps_an_active_admin_when_a_role_would_lose_beheer(): void
+    {
+        $own = Role::query()->select(['id', 'key', 'rights'])->where('key', 'planner')->sole();
+        DB::table('roles')->where('id', $own->id)->update(['rights' => json_encode(['werkorders', 'planning', 'beheer'])]);
+        $onlyAdmin = User::factory()->withRole('planner')->withTwoFactor()->create();
+
+        $this->actingAs($onlyAdmin)->putJson("/api/team/roles/{$own->id}", ['name' => 'Planner', 'rights' => ['planning']])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.rights.0', 'Dit is de laatste actieve beheerder. Geef eerst iemand anders de rol Beheerder.');
+        $this->assertContains('beheer', $this->role('planner')->rights);
+
+        User::factory()->admin()->create();
+        $this->actingAs($onlyAdmin)->putJson("/api/team/roles/{$own->id}", ['name' => 'Planner', 'rights' => ['planning']])
+            ->assertOk();
+        $this->assertNotContains('beheer', $this->role('planner')->rights);
+    }
+
     public function test_update_rejects_wrong_input_with_422(): void
     {
         $this->actingAs(User::factory()->admin()->create());
