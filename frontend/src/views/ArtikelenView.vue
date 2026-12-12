@@ -1,0 +1,630 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
+
+import {
+  ARTICLES_PER_PAGE,
+  articlesPreload,
+  categoryLabels,
+  createArticle,
+  fetchArticles,
+  fetchCatalogue,
+  proposeCode,
+  type ArticleShow,
+  type ArticleSummary,
+  type Catalogue,
+  type CodeProposal,
+} from '@/api/articles'
+import { ApiError } from '@/api/errors'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiDialog from '@/components/ui/UiDialog.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+import UiPager from '@/components/ui/UiPager.vue'
+import UiPill from '@/components/ui/UiPill.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
+import UiTable from '@/components/ui/UiTable.vue'
+import { useSubmit } from '@/composables/useSubmit'
+import { formatCents } from '@/utils/money'
+
+/**
+ * Artikelen > Artikelen: the article list with KPI's, searched and filtered on the server. Filters are deliberately few
+ * (zoeken, categorie, leverancier and one "Toon" choice); import and export live on their own page.
+ * A new article opens on its own page after saving.
+ */
+
+const SEARCH_DELAY_MS = 300
+
+const router = useRouter()
+
+const articles = ref<ArticleSummary[]>([])
+const total = ref(0)
+const catalogue = ref<Catalogue | null>(null)
+const loading = ref(true)
+const loadError = ref<string | null>(null)
+
+const search = ref('')
+const categoryFilter = ref('')
+const supplierFilter = ref('')
+const show = ref<ArticleShow>('actief')
+const page = ref(1)
+const pageSize = ref(ARTICLES_PER_PAGE)
+
+const columns = [
+  { key: 'code', label: 'Code' },
+  { key: 'name', label: 'Naam' },
+  { key: 'category', label: 'Categorie' },
+  { key: 'unit', label: 'Eenheid' },
+  { key: 'cost', label: 'Inkoopprijs', align: 'right' as const },
+  { key: 'sale', label: 'Verkoopprijs', align: 'right' as const },
+  { key: 'status', label: 'Status' },
+]
+
+const labels = computed(() => categoryLabels(catalogue.value?.categories ?? []))
+const categoryOptions = computed(() => [
+  { value: '', label: 'Alle categorieën' },
+  ...(catalogue.value?.categories ?? []).filter((category) => !category.archived).map((category) => ({ value: category.id, label: labels.value.get(category.id) ?? category.name })),
+])
+const supplierOptions = computed(() => [
+  { value: '', label: 'Alle leveranciers' },
+  ...(catalogue.value?.suppliers ?? []).map((supplier) => ({ value: supplier.id, label: supplier.archived ? `${supplier.name} (gearchiveerd)` : supplier.name })),
+])
+const showOptions = [
+  { value: 'actief', label: 'Alle actieve' },
+  { value: 'zonder-categorie', label: 'Zonder categorie' },
+  { value: 'alle', label: 'Inclusief gearchiveerd' },
+  { value: 'archief', label: 'Alleen gearchiveerd' },
+]
+
+const kpis = computed(() => {
+  const values = catalogue.value?.kpis
+  if (values === undefined) return []
+  return [
+    { label: 'Artikelen', value: values.articles },
+    { label: 'Artikelgroepen', value: values.article_groups },
+    { label: 'Zonder categorie', value: values.without_category },
+    { label: 'Volgen de factor', value: values.following_factor },
+  ]
+})
+
+function errorText(error: unknown): string {
+  return error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+}
+
+// Only the newest answer counts: a slower, older answer never overwrites a newer filter.
+let requestNumber = 0
+
+async function load(): Promise<void> {
+  const current = ++requestNumber
+  loading.value = true
+  try {
+    const result = await fetchArticles({ search: search.value, category: categoryFilter.value, supplier: supplierFilter.value, show: show.value, page: page.value, perPage: pageSize.value })
+    if (current !== requestNumber) return
+    articles.value = result.data
+    total.value = result.total
+    loadError.value = null
+  } catch (error) {
+    if (current !== requestNumber) return
+    loadError.value = errorText(error)
+  } finally {
+    if (current === requestNumber) loading.value = false
+  }
+}
+
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+
+watch(search, () => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    page.value = 1
+    void load()
+  }, SEARCH_DELAY_MS)
+})
+// A filter change resets the page; when the page was already 1 the page watcher does not fire, so load here.
+watch([categoryFilter, supplierFilter, show], () => {
+  if (page.value !== 1) {
+    page.value = 1
+    return
+  }
+  void load()
+})
+watch([page, pageSize], () => {
+  void load()
+})
+
+onMounted(async () => {
+  const current = ++requestNumber
+  try {
+    const [firstPage, loadedCatalogue] = await articlesPreload.take()
+    if (current !== requestNumber) return
+    articles.value = firstPage.data
+    total.value = firstPage.total
+    catalogue.value = loadedCatalogue
+  } catch (error) {
+    loadError.value = errorText(error)
+  } finally {
+    if (current === requestNumber) loading.value = false
+  }
+})
+onBeforeUnmount(() => {
+  clearTimeout(searchTimer)
+  clearTimeout(proposalTimer)
+})
+
+// New article.
+const newOpen = ref(false)
+const newForm = ref({ isGroup: false, kind: '', diameter: '', thread: '', code: '', name: '', unit: 'st', vatRate: '21', category: '' })
+const creating = useSubmit()
+const proposal = ref<CodeProposal | null>(null)
+
+const kindOptions = computed(() => {
+  const brands = new Map((catalogue.value?.brands ?? []).map((brand) => [brand.id, brand.code]))
+  return [
+    { value: '', label: 'Geen soort (vrije code)' },
+    ...(catalogue.value?.kinds ?? []).filter((kind) => !kind.archived).map((kind) => {
+      const brand = kind.brand_id === null ? undefined : brands.get(kind.brand_id)
+      return { value: kind.id, label: `${brand === undefined ? '' : `${brand}.`}${kind.code} – ${kind.name}` }
+    }),
+  ]
+})
+const unitOptions = computed(() => (catalogue.value?.units ?? []).map((unit) => ({ value: unit.name, label: unit.name })))
+const vatOptions = computed(() => (catalogue.value?.vat_rates ?? [21, 9, 0]).map((rate) => ({ value: String(rate), label: `${String(rate)}%` })))
+/** Articles hang on the second or third level. */
+const articleCategoryOptions = computed(() => [
+  { value: '', label: 'Geen categorie' },
+  ...(catalogue.value?.categories ?? []).filter((category) => category.level >= 2 && !category.archived).map((category) => ({ value: category.id, label: labels.value.get(category.id) ?? category.name })),
+])
+
+function openNew(): void {
+  newForm.value = { isGroup: false, kind: '', diameter: '', thread: '', code: '', name: '', unit: unitOptions.value[0]?.value ?? 'st', vatRate: '21', category: '' }
+  proposal.value = null
+  creating.error.value = null
+  creating.fieldErrors.value = {}
+  newOpen.value = true
+}
+
+let proposalTimer: ReturnType<typeof setTimeout> | undefined
+
+// Shows the code the server will build while kind, diameter and thread are typed.
+watch(() => [newForm.value.kind, newForm.value.diameter, newForm.value.thread, newForm.value.isGroup], () => {
+  clearTimeout(proposalTimer)
+  const form = newForm.value
+  if (form.kind === '') {
+    proposal.value = null
+    return
+  }
+  proposalTimer = setTimeout(() => {
+    proposeCode({ kindId: form.kind, diameter: form.diameter, thread: form.thread, isGroup: form.isGroup })
+      .then((result) => {
+        proposal.value = result
+      })
+      .catch(() => {
+        proposal.value = null
+      })
+  }, SEARCH_DELAY_MS)
+})
+
+async function submitNew(): Promise<void> {
+  const form = newForm.value
+  const result: { id: string | null } = { id: null }
+  const ok = await creating.run(async () => {
+    const article = await createArticle({
+      is_group: form.isGroup,
+      sub_group_id: form.kind === '' ? null : form.kind,
+      diameter: form.diameter.trim() === '' ? null : form.diameter.trim(),
+      thread: form.thread.trim() === '' ? null : form.thread.trim(),
+      code: form.kind === '' && form.code.trim() !== '' ? form.code.trim() : null,
+      name: form.name,
+      unit: form.unit,
+      ean: null,
+      description: null,
+      notes: null,
+      category_id: form.category === '' ? null : form.category,
+      options: null,
+      vat_rate: Number(form.vatRate),
+      revenue_group: null,
+      cost_price_cents: null,
+      sale_price_cents: null,
+      business_price_cents: null,
+      price_mode: 'vast',
+      price_factor: null,
+      weight_grams: null,
+      unit_content: null,
+      stock_managed: !form.isGroup,
+      specifications: null,
+    })
+    result.id = article.id
+  })
+  if (!ok || result.id === null) return
+  newOpen.value = false
+  catalogue.value = await fetchCatalogue().catch(() => catalogue.value)
+  await router.push({ name: 'article', params: { id: result.id } })
+}
+
+const newFields = ['is_group', 'sub_group_id', 'diameter', 'thread', 'code', 'name', 'unit', 'vat_rate', 'category_id']
+const newGeneralError = computed(() => (newFields.some((name) => creating.fieldError(name) !== undefined) ? null : creating.error.value))
+</script>
+
+<template>
+  <UiPageHeader
+    title="Artikelen"
+    subtitle="Artikelen en artikelgroepen met hun subartikelen."
+  >
+    <template #actions>
+      <UiButton
+        variant="primary"
+        @click="openNew"
+      >
+        + Artikel
+      </UiButton>
+    </template>
+  </UiPageHeader>
+
+  <div class="stack">
+    <UiAlert
+      v-if="loadError"
+      tone="error"
+    >
+      De artikelen konden niet worden geladen: {{ loadError }}
+    </UiAlert>
+
+    <ul
+      v-if="kpis.length > 0"
+      class="kpis"
+      aria-label="KPI's"
+    >
+      <li
+        v-for="kpi in kpis"
+        :key="kpi.label"
+        class="kpi"
+      >
+        <span class="kpi__value">{{ kpi.value }}</span>
+        <span class="kpi__label">{{ kpi.label }}</span>
+      </li>
+    </ul>
+
+    <UiCard>
+      <UiFormGrid :columns="4">
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Zoeken"
+        >
+          <UiInput
+            :id="id"
+            v-model="search"
+            type="search"
+            :described-by="describedBy"
+            placeholder="Code, naam, EAN of oud nummer"
+            autocomplete="off"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Categorie"
+        >
+          <UiSelect
+            :id="id"
+            v-model="categoryFilter"
+            :described-by="describedBy"
+            :options="categoryOptions"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Leverancier"
+        >
+          <UiSelect
+            :id="id"
+            v-model="supplierFilter"
+            :described-by="describedBy"
+            :options="supplierOptions"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Toon"
+        >
+          <UiSelect
+            :id="id"
+            :model-value="show"
+            :described-by="describedBy"
+            :options="showOptions"
+            @update:model-value="show = $event as ArticleShow"
+          />
+        </UiField>
+      </UiFormGrid>
+
+      <div
+        class="list"
+        :aria-busy="loading ? 'true' : 'false'"
+      >
+        <UiTable
+          :columns="columns"
+          :rows="articles"
+          :row-key="(article) => article.id"
+          caption="Artikelen"
+          :empty="loading ? 'Artikelen laden…' : 'Geen artikelen gevonden.'"
+        >
+          <template #cell-code="{ row }">
+            <RouterLink :to="{ name: 'article', params: { id: row.id } }">
+              {{ row.code }}
+            </RouterLink>
+          </template>
+          <template #cell-name="{ row }">
+            {{ row.name }}
+            <span
+              v-if="row.is_group"
+              class="muted"
+            >({{ row.sub_items_count }} subartikelen)</span>
+          </template>
+          <template #cell-category="{ row }">
+            {{ row.category_id === null ? '–' : (labels.get(row.category_id) ?? '–') }}
+          </template>
+          <template #cell-cost="{ row }">
+            {{ row.is_group ? '' : formatCents(row.cost_price_cents) }}
+          </template>
+          <template #cell-sale="{ row }">
+            {{ row.is_group ? '' : formatCents(row.sale_price_cents) }}
+          </template>
+          <template #cell-status="{ row }">
+            <UiPill
+              v-if="row.archived"
+              tone="danger"
+            >
+              Gearchiveerd
+            </UiPill>
+            <UiPill
+              v-else-if="row.is_group"
+              tone="info"
+            >
+              Artikelgroep
+            </UiPill>
+            <UiPill
+              v-else-if="row.group_id !== null"
+              tone="neutral"
+            >
+              Subartikel
+            </UiPill>
+            <UiPill
+              v-else
+              tone="success"
+            >
+              Actief
+            </UiPill>
+          </template>
+        </UiTable>
+        <UiPager
+          v-model:page="page"
+          v-model:page-size="pageSize"
+          :total="total"
+        />
+      </div>
+    </UiCard>
+  </div>
+
+  <UiDialog
+    v-model:open="newOpen"
+    title="Nieuw artikel"
+  >
+    <form
+      id="new-article-form"
+      novalidate
+      @submit.prevent="submitNew"
+    >
+      <UiFormGrid>
+        <label class="check full">
+          <input
+            v-model="newForm.isGroup"
+            type="checkbox"
+          >
+          Artikelgroep (met subartikelen, zonder eigen voorraad)
+        </label>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          class="full"
+          label="Soort"
+          hint="Met een soort bouwt het systeem de code: MERK.SOORT.DIAMETER.DRAADMAAT."
+          :error="creating.fieldError('sub_group_id')"
+        >
+          <UiSelect
+            :id="id"
+            v-model="newForm.kind"
+            :described-by="describedBy"
+            :invalid="invalid"
+            :options="kindOptions"
+          />
+        </UiField>
+        <template v-if="newForm.kind !== ''">
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            label="Diameter"
+            :error="creating.fieldError('diameter')"
+          >
+            <UiInput
+              :id="id"
+              v-model="newForm.diameter"
+              inputmode="numeric"
+              :described-by="describedBy"
+              :invalid="invalid"
+              autocomplete="off"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            label="Draadmaat"
+            hint="Bijvoorbeeld ¾&quot; of 1 1/4&quot;."
+            :error="creating.fieldError('thread')"
+          >
+            <UiInput
+              :id="id"
+              v-model="newForm.thread"
+              :described-by="describedBy"
+              :invalid="invalid"
+              autocomplete="off"
+            />
+          </UiField>
+          <p
+            class="full proposal"
+            aria-live="polite"
+          >
+            <template v-if="proposal?.code">
+              Code: <strong>{{ proposal.code }}</strong>
+              <span v-if="proposal.taken"> (al in gebruik)</span>
+            </template>
+            <template v-else-if="proposal?.error">
+              {{ proposal.error }}
+            </template>
+          </p>
+        </template>
+        <UiField
+          v-else
+          v-slot="{ id, describedBy, invalid }"
+          class="full"
+          label="Code"
+          hint="Een uitgegeven code verandert nooit."
+          :error="creating.fieldError('code')"
+        >
+          <UiInput
+            :id="id"
+            v-model="newForm.code"
+            :described-by="describedBy"
+            :invalid="invalid"
+            autocomplete="off"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          class="full"
+          label="Naam"
+          required
+          :error="creating.fieldError('name')"
+        >
+          <UiInput
+            :id="id"
+            v-model="newForm.name"
+            :described-by="describedBy"
+            :invalid="invalid"
+            autocomplete="off"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Eenheid"
+          required
+          :error="creating.fieldError('unit')"
+        >
+          <UiSelect
+            :id="id"
+            v-model="newForm.unit"
+            :described-by="describedBy"
+            :invalid="invalid"
+            :options="unitOptions"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Btw"
+          required
+          :error="creating.fieldError('vat_rate')"
+        >
+          <UiSelect
+            :id="id"
+            v-model="newForm.vatRate"
+            :described-by="describedBy"
+            :invalid="invalid"
+            :options="vatOptions"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          class="full"
+          label="Categorie"
+          :error="creating.fieldError('category_id')"
+        >
+          <UiSelect
+            :id="id"
+            v-model="newForm.category"
+            :described-by="describedBy"
+            :invalid="invalid"
+            :options="articleCategoryOptions"
+          />
+        </UiField>
+        <UiAlert
+          v-if="newGeneralError"
+          class="full"
+          tone="error"
+        >
+          {{ newGeneralError }}
+        </UiAlert>
+      </UiFormGrid>
+    </form>
+    <template #actions>
+      <UiButton @click="newOpen = false">
+        Annuleren
+      </UiButton>
+      <UiButton
+        variant="primary"
+        type="submit"
+        form="new-article-form"
+        :busy="creating.busy.value"
+      >
+        Aanmaken
+      </UiButton>
+    </template>
+  </UiDialog>
+</template>
+
+<style scoped>
+.stack {
+  display: grid;
+  gap: 16px;
+}
+
+.list {
+  margin-top: 16px;
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kpi {
+  display: grid;
+  gap: 2px;
+  padding: 12px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.kpi__value {
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.kpi__label,
+.muted {
+  color: var(--color-text-muted);
+}
+
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.proposal {
+  margin: 0;
+  min-height: 1.5em;
+}
+</style>

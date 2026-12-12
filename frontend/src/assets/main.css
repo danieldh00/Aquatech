@@ -112,3 +112,12 @@ h1 {
   opacity: 0.6;
   cursor: wait;
 }
+
+/* Checkboxes and radio buttons are click targets too: at least 24 px (WCAG 2.2 target size). */
+input[type='checkbox'],
+input[type='radio'] {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}

@@ -72,7 +72,9 @@ export async function findLayoutProblems(page: Page): Promise<string[]> {
         problems.push(`unintended horizontal scroll: ${describe(el)} (${String(el.scrollWidth)}px in ${String(el.clientWidth)}px)`)
       }
       const clips = ['hidden', 'clip'].includes(style.overflowX)
-      if (clips && el.scrollWidth > el.clientWidth + tolerance && style.textOverflow !== 'ellipsis') {
+      // A form field scrolls its own value by design: a long value in an input is not clipped layout.
+      const isField = el.matches('input, textarea')
+      if (clips && !isField && el.scrollWidth > el.clientWidth + tolerance && style.textOverflow !== 'ellipsis') {
         problems.push(`clipped content: ${describe(el)}`)
       }
       // WCAG 2.5.8 exempts links inside running text (inline exception).

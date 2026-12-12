@@ -1,0 +1,191 @@
+<?php
+
+namespace App\Domains\Articles\Http;
+
+use App\Domains\Articles\Article;
+use App\Domains\Articles\ArticlePackaging;
+use App\Domains\Articles\ArticleText;
+use App\Domains\Articles\Category;
+use App\Domains\Articles\Ean;
+use App\Domains\Articles\PriceRounding;
+use App\Domains\Articles\Unit;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
+
+/**
+ * The editable fields of an article, shared by creating and changing one: rules, the checks against the database
+ * and the clean values.
+ */
+final class ArticleFields
+{
+    private const int MAX_CENTS = 100_000_000_00;
+
+    /**
+     * @return array<string, list<mixed>>
+     */
+    public static function rules(): array
+    {
+        $cents = ['nullable', 'integer', 'min:0', 'max:'.self::MAX_CENTS];
+
+        return [
+            'name' => ['required', 'string', 'max:200'],
+            'unit' => ['required', 'string', 'max:20'],
+            'ean' => ['nullable', 'string', 'max:20'],
+            'description' => ['nullable', 'string', 'max:20000'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+            'category_id' => ['nullable', 'uuid'],
+            'options' => ['nullable', 'array', 'max:5'],
+            'options.*' => ['array:name,values'],
+            'options.*.name' => ['required', 'string', 'max:40'],
+            'options.*.values' => ['required', 'array', 'min:1', 'max:60'],
+            'options.*.values.*' => ['required', 'string', 'max:40'],
+            'vat_rate' => ['required', 'integer', Rule::in(Article::VAT_RATES)],
+            'revenue_group' => ['nullable', 'string', 'max:40'],
+            'cost_price_cents' => $cents,
+            'sale_price_cents' => $cents,
+            'business_price_cents' => $cents,
+            'price_mode' => ['required', 'string', Rule::in([Article::PRICE_FIXED, Article::PRICE_FACTOR])],
+            'price_factor' => ['nullable', 'numeric', 'min:'.PriceRounding::MIN_FACTOR, 'max:'.PriceRounding::MAX_FACTOR, 'decimal:0,4'],
+            'weight_grams' => ['nullable', 'integer', 'min:0', 'max:10000000'],
+            'unit_content' => ['nullable', 'numeric', 'gt:0', 'max:1000000', 'decimal:0,4'],
+            'stock_managed' => ['nullable', 'boolean'],
+            'specifications' => ['nullable', 'array', 'max:50'],
+            'specifications.*' => ['array:name,value'],
+            'specifications.*.name' => ['required', 'string', 'max:60'],
+            'specifications.*.value' => ['required', 'string', 'max:200'],
+        ];
+    }
+
+    /**
+     * Checks that need the database: unit, category, EAN, options and the price mode.
+     */
+    public static function check(FormRequest $request, Validator $validator, bool $isGroup, ?string $articleId): void
+    {
+        $unit = $request->string('unit')->trim()->toString();
+        if (! Unit::query()->whereRaw('lower(name) = ?', [Str::lower($unit)])->exists()) {
+            $validator->errors()->add('unit', ArticleText::get('unit_unknown'));
+        }
+
+        $categoryId = $request->string('category_id')->toString();
+        if ($categoryId !== '') {
+            $category = Category::query()->select(['id', 'level', 'archived_at', 'parent_id'])->find($categoryId);
+            if ($category === null || $category->level < Category::MIN_ARTICLE_LEVEL || $category->archived_at !== null) {
+                $validator->errors()->add('category_id', ArticleText::get('category_invalid'));
+            }
+        }
+
+        $ean = $request->string('ean')->trim()->toString();
+        if ($ean !== '') {
+            $clean = Ean::clean($ean);
+            if ($clean === null) {
+                $validator->errors()->add('ean', ArticleText::get('ean_invalid'));
+            } elseif (self::eanTaken($clean, $articleId)) {
+                $validator->errors()->add('ean', ArticleText::get('ean_taken'));
+            }
+        }
+
+        if (self::options($request) === null) {
+            $validator->errors()->add('options', ArticleText::get('options_invalid'));
+        } elseif (! $isGroup && self::options($request) !== []) {
+            $validator->errors()->add('options', ArticleText::get('group_only'));
+        }
+
+        if ($request->string('price_mode')->toString() === Article::PRICE_FACTOR && ! $isGroup && ! $request->filled('cost_price_cents')) {
+            $validator->errors()->add('cost_price_cents', ArticleText::get('factor_needs_cost'));
+        }
+    }
+
+    /** True when another article or any packaging already has this EAN. */
+    public static function eanTaken(string $ean, ?string $articleId, ?string $ownArticleForPackagings = null): bool
+    {
+        $article = Article::query()->where('ean', $ean);
+        if ($articleId !== null) {
+            $article->whereKeyNot($articleId);
+        }
+        if ($article->exists()) {
+            return true;
+        }
+        $packaging = ArticlePackaging::query()->where('ean', $ean);
+        if ($ownArticleForPackagings !== null) {
+            $packaging->where('article_id', '!=', $ownArticleForPackagings);
+        }
+
+        return $packaging->exists();
+    }
+
+    /**
+     * The options of an article group: trimmed, without duplicates. Null when a name or value is double or empty.
+     *
+     * @return list<array{name: string, values: list<string>}>|null
+     */
+    public static function options(FormRequest $request): ?array
+    {
+        $options = [];
+        $names = [];
+        foreach (array_values($request->array('options')) as $option) {
+            if (! is_array($option) || ! is_string($option['name'] ?? null) || ! is_array($option['values'] ?? null)) {
+                return null;
+            }
+            $name = trim($option['name']);
+            $values = [];
+            foreach ($option['values'] as $value) {
+                $value = is_string($value) ? trim($value) : '';
+                if ($value === '' || in_array(Str::lower($value), array_map(Str::lower(...), $values), true)) {
+                    return null;
+                }
+                $values[] = $value;
+            }
+            if ($name === '' || in_array(Str::lower($name), $names, true)) {
+                return null;
+            }
+            $names[] = Str::lower($name);
+            $options[] = ['name' => $name, 'values' => $values];
+        }
+
+        return $options;
+    }
+
+    /**
+     * The clean values of the editable fields.
+     *
+     * @return array<string, mixed>
+     */
+    public static function values(FormRequest $request, bool $isGroup): array
+    {
+        $optional = static fn (string $field): ?int => $request->filled($field) ? $request->integer($field) : null;
+        $decimal = static fn (string $field): ?string => $request->filled($field) ? number_format((float) $request->string($field)->toString(), 4, '.', '') : null;
+        $specifications = [];
+        foreach (array_values($request->array('specifications')) as $row) {
+            if (is_array($row) && is_string($row['name'] ?? null) && is_string($row['value'] ?? null)) {
+                $specifications[] = ['name' => trim($row['name']), 'value' => trim($row['value'])];
+            }
+        }
+        $ean = $request->string('ean')->trim()->toString();
+        $unitName = $request->string('unit')->trim()->toString();
+        $unit = Unit::query()->whereRaw('lower(name) = ?', [Str::lower($unitName)])->value('name');
+        $revenueGroup = $request->string('revenue_group')->trim()->toString();
+
+        return [
+            'name' => $request->string('name')->trim()->toString(),
+            'unit' => is_string($unit) ? $unit : $unitName,
+            'ean' => $ean === '' ? null : Ean::clean($ean),
+            'description' => $request->string('description')->trim()->toString(),
+            'notes' => $request->string('notes')->trim()->toString(),
+            'category_id' => $request->filled('category_id') ? $request->string('category_id')->toString() : null,
+            'options' => $isGroup ? (self::options($request) ?? []) : [],
+            'vat_rate' => $request->integer('vat_rate'),
+            'revenue_group' => $revenueGroup === '' ? 'producten' : $revenueGroup,
+            'cost_price_cents' => $optional('cost_price_cents'),
+            'sale_price_cents' => $optional('sale_price_cents'),
+            'business_price_cents' => $optional('business_price_cents'),
+            'price_mode' => $request->string('price_mode')->toString(),
+            'price_factor' => $decimal('price_factor'),
+            'weight_grams' => $optional('weight_grams'),
+            'unit_content' => $decimal('unit_content'),
+            'stock_managed' => $request->has('stock_managed') ? $request->boolean('stock_managed') : true,
+            'specifications' => $specifications,
+        ];
+    }
+}

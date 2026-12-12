@@ -11,6 +11,23 @@
       ],
       "sinds": "2026-12-12",
       "reden": "in omzetting naar de nieuwe stack (ADR 0022)"
+    },
+    {
+      "naam": "leveranciers-artikelen",
+      "paden": [
+        "hub/backend/src/artikelen/suppliers.js",
+        "hub/backend/src/artikelen/code-groups.js",
+        "hub/backend/src/artikelen/item-categories.js",
+        "hub/backend/src/artikelen/packagings.js",
+        "hub/backend/src/artikelen/price-factor.js",
+        "hub/frontend/artikelen/suppliers.js",
+        "hub/frontend/artikelen/code-groups.js",
+        "hub/frontend/artikelen/categories.js",
+        "hub/frontend/artikelen/packagings.js",
+        "hub/frontend/artikelen/price-factor.js"
+      ],
+      "sinds": "2026-12-12",
+      "reden": "in omzetting naar de nieuwe stack (ADR 0023)"
     }
   ]
 }
