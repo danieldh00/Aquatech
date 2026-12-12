@@ -30,9 +30,12 @@ export class LazySchema<T> {
 
   constructor(private readonly loader: () => Promise<z.ZodMiniType<T>>) {}
 
-  /** Starts loading once; later calls share the same promise. */
+  /** Starts loading once; later calls share the same promise. A failed load (chunk offline) is tried again next time. */
   load(): Promise<z.ZodMiniType<T>> {
-    this.pending ??= this.loader()
+    this.pending ??= this.loader().catch((error: unknown) => {
+      this.pending = null
+      throw error
+    })
     return this.pending
   }
 }

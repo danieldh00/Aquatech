@@ -134,6 +134,18 @@ describe('api client', () => {
     expect(loads).toBe(1)
   })
 
+  it('tries a lazy schema again after a failed load', async () => {
+    let loads = 0
+    const lazy = new LazySchema(() => {
+      loads += 1
+      return loads === 1 ? Promise.reject(new Error('chunk offline')) : Promise.resolve(itemSchema)
+    })
+    const { client } = fakeBackend([json(200, item), json(200, item)])
+    await expect(client.request('/api/items/1', { schema: lazy })).rejects.toThrow('chunk offline')
+    await expect(client.request('/api/items/1', { schema: lazy })).resolves.toEqual(item)
+    expect(loads).toBe(2)
+  })
+
   it.each([
     [401, 'Je bent niet (meer) ingelogd.'],
     [403, 'Je hebt geen toegang tot deze actie.'],
