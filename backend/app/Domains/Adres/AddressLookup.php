@@ -55,6 +55,7 @@ final class AddressLookup
             if (! isset($docsByKey[$key])) {
                 $cached = Cache::get($key);
                 if (is_array($cached)) {
+                    /** @var list<array<string, string>> $cached */
                     $docsByKey[$key] = $cached;
                 } else {
                     $missing[$key] = $question;
