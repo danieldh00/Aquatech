@@ -22,9 +22,11 @@ use App\Domains\Settings\SettingsRegistry;
 use App\Domains\Settings\SettingType;
 use App\Domains\Settings\Spam\CaptchaSettings;
 use App\Domains\Settings\Theme;
+use App\Domains\Webshop\CategoryDiscount;
 use App\Domains\Webshop\DeliveryTerms;
 use App\Support\Legacy\LegacySchema;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -131,6 +133,7 @@ final class LegacySettingsImport
             $this->outcomes[$key] = $outcome;
         }
         $this->dashboardKpis();
+        $this->categoryDiscounts();
 
         foreach (LegacySettingsMap::MAP as $key => $entry) {
             if (isset($this->outcomes[$key])) {
@@ -491,24 +494,90 @@ final class LegacySettingsImport
         if ($entries === []) {
             return;
         }
-        $bySlug = [];
-        foreach (Category::query()->whereNull('archived_at')->get(['id', 'name']) as $category) {
-            $bySlug[Str::slug($category->name)][] = $category->id;
-        }
+        $bySlug = self::categoriesBySlug();
         $categories = [];
         foreach ($entries as $entry) {
-            $slug = is_array($entry) && is_string($entry['categorySlug'] ?? null) ? Str::slug($entry['categorySlug']) : '';
-            $ids = $bySlug[$slug] ?? [];
+            $categoryId = self::categoryOf($bySlug, is_array($entry) ? ($entry['categorySlug'] ?? null) : null);
             $rules = DeliveryRules::clean(is_array($entry) ? ($entry['rules'] ?? null) : null);
-            if (count($ids) !== 1 || $rules === [] || isset($categories[$ids[0]])) {
+            if ($categoryId === null || $rules === [] || isset($categories[$categoryId])) {
                 continue;
             }
-            $categories[$ids[0]] = ['category_id' => $ids[0], 'rules' => $rules];
+            $categories[$categoryId] = ['category_id' => $categoryId, 'rules' => $rules];
             if (count($categories) >= DeliveryTerms::MAX_CATEGORIES) {
                 break;
             }
         }
         $this->write('deliveryRules', DeliveryTerms::SETTING, $categories === [] ? null : ['categories' => array_values($categories)]);
+    }
+
+    /**
+     * Discounts per category for business customers (ADR 0122). The old app hung them on the slug of a webshop menu
+     * category; here they are rows of `shop_category_discounts` on an own article category, matched on the slug of its
+     * name like the delivery rules. Only when there are no discounts here yet; an unknown or double name is left out.
+     */
+    private function categoryDiscounts(): void
+    {
+        $old = $this->old['categoryDiscounts'] ?? null;
+        $entries = is_array($old) && is_array($old['rules'] ?? null) ? $old['rules'] : [];
+        if ($entries === []) {
+            return;
+        }
+        if (CategoryDiscount::query()->exists()) {
+            $this->outcomes['categoryDiscounts'] = self::ALREADY_SET;
+
+            return;
+        }
+        $bySlug = self::categoriesBySlug();
+        $discounts = [];
+        foreach ($entries as $entry) {
+            $categoryId = self::categoryOf($bySlug, is_array($entry) ? ($entry['categorySlug'] ?? null) : null);
+            $percent = is_array($entry) && is_numeric($entry['discountPct'] ?? null) ? (float) $entry['discountPct'] : 0.0;
+            $basisPoints = (int) round($percent * 100);
+            if ($categoryId === null || $basisPoints < 1 || $basisPoints > CategoryDiscount::MAX_BP || isset($discounts[$categoryId])) {
+                continue;
+            }
+            $discounts[$categoryId] = $basisPoints;
+        }
+        if ($discounts === []) {
+            $this->outcomes['categoryDiscounts'] = self::INVALID;
+
+            return;
+        }
+        if (! $this->dryRun) {
+            DB::transaction(function () use ($discounts): void {
+                foreach ($discounts as $categoryId => $basisPoints) {
+                    (new CategoryDiscount)->forceFill(['category_id' => $categoryId, 'discount_bp' => $basisPoints])->save();
+                }
+            });
+        }
+        $this->outcomes['categoryDiscounts'] = self::TAKEN;
+    }
+
+    /**
+     * The active article categories by the slug of their name (a list: two categories can have the same name).
+     *
+     * @return array<string, list<string>>
+     */
+    private static function categoriesBySlug(): array
+    {
+        $bySlug = [];
+        foreach (Category::query()->whereNull('archived_at')->get(['id', 'name']) as $category) {
+            $bySlug[Str::slug($category->name)][] = $category->id;
+        }
+
+        return $bySlug;
+    }
+
+    /**
+     * The one category for an old webshop slug, or null when none or more than one category fits.
+     *
+     * @param  array<string, list<string>>  $bySlug
+     */
+    private static function categoryOf(array $bySlug, mixed $slug): ?string
+    {
+        $ids = is_string($slug) ? ($bySlug[Str::slug($slug)] ?? []) : [];
+
+        return count($ids) === 1 ? $ids[0] : null;
     }
 
     /**

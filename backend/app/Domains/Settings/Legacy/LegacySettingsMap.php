@@ -87,7 +87,7 @@ final class LegacySettingsMap
         'labelTemplates' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Etiketten (sjablonen); etiketten afdrukken vanuit Artikelen.'],
         'mailLayout' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Mail-opmaak: logo, kop, kleuren en voet van alle mails. De teksten factuur_herinnering/_aanmaning/_laatste_aanmaning gaan mee naar de betalingsherinneringen; de overige teksten per mailtype blijven in het archief.'],
         'documentLayout' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Documentopmaak (logo, kleuren, voet).'],
-        'categoryDiscounts' => ['status' => self::PARKED, 'note' => 'Zakelijke kortingen per webshopcategorie (slug): de nieuwe app koppelt aan artikelcategorieën; overzetten met het kortingenscherm.'],
+        'categoryDiscounts' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Webshop > Zakelijke kortingen (ADR 0122): webshopcategorie op slug naar eigen artikelcategorie, alleen als hier nog geen kortingen staan; onbekende of dubbele namen vallen weg.'],
         'deliveryRules' => ['status' => self::TAKEN_OVER, 'note' => 'Levermethodes per categorie (ADR 0093): webshopcategorie op slug naar eigen artikelcategorie; onbekende of dubbele namen vallen weg.'],
         'dashboardKpis' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Modules > KPI\'s op het dashboard (een KPI die hier niet bestaat valt weg).'],
         'purchaseProposals' => ['status' => self::TAKEN_OVER, 'note' => 'Module "Automatische bestelvoorstellen".'],

@@ -19,6 +19,7 @@ use App\Domains\Settings\Settings;
 use App\Domains\Settings\Spam\CaptchaSettings;
 use App\Domains\Settings\Theme;
 use App\Domains\Team\Role;
+use App\Domains\Webshop\CategoryDiscount;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -373,6 +374,30 @@ final class ImportLegacySettingsTest extends TestCase
         $this->assertSame('dpd-wachtwoord', (new DpdSettings($settings))->password());
         $this->assertSame('captcha-geheim-van-twintig-tekens', (new CaptchaSettings($settings))->secret(), 'the captcha waits for the key too');
         $this->assertNotNull(User::query()->where('email', 'piet@example.nl')->value('two_factor_confirmed_at'));
+    }
+
+    public function test_category_discounts_follow_the_category_with_the_same_name_once(): void
+    {
+        $sprinklers = new Category;
+        $sprinklers->forceFill(['name' => 'Pop-up sproeiers', 'level' => 1])->save();
+        foreach (['Leidingen', 'Tuin'] as $name) {
+            $parent = new Category;
+            $parent->forceFill(['name' => $name, 'level' => 1])->save();
+            (new Category)->forceFill(['name' => 'Buizen', 'level' => 2, 'parent_id' => $parent->id])->save();
+        }
+        $this->old('categoryDiscounts', ['rules' => [
+            ['categorySlug' => 'pop-up-sproeiers', 'discountPct' => 12.5],
+            ['categorySlug' => 'buizen', 'discountPct' => 5],
+            ['categorySlug' => 'bestaat-niet', 'discountPct' => 5],
+        ]]);
+
+        $this->import(['--sleutelbestand' => $this->keyFile])->assertSuccessful();
+        $this->assertSame([$sprinklers->id => 1250], CategoryDiscount::byCategory());
+
+        // A discount changed here is never overwritten by a later run.
+        CategoryDiscount::query()->update(['discount_bp' => 700]);
+        $this->import(['--sleutelbestand' => $this->keyFile])->assertSuccessful();
+        $this->assertSame([$sprinklers->id => 700], CategoryDiscount::byCategory());
     }
 
     public function test_delivery_rules_follow_the_category_with_the_same_name(): void
