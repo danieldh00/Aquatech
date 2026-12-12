@@ -27,6 +27,8 @@ import UiTable from '@/components/ui/UiTable.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { formatCents } from '@/utils/money'
 
+import './web-orders.css'
+
 /**
  * Webshopbestellingen (ADR 0046): the orders from the shop, newest first, with search and a status filter.
  * Shipping, returns and refunds follow; the old app does them until then.
@@ -171,7 +173,7 @@ function statusTone(order: OrderSummary): 'neutral' | 'success' | 'warning' | 'd
           <template #cell-number="{ row }">
             <RouterLink
               class="wo-name"
-              :to="{ name: 'orders', params: { id: row.id } }"
+              :to="{ name: 'order', params: { id: row.id } }"
             >
               {{ row.number }}
             </RouterLink>

@@ -1,0 +1,46 @@
+<?php
+
+namespace App\Domains\Stock;
+
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Reservations of stock (ADR 0030). A work order or web order holds per article what it still needs; available =
+ * on hand − reserved. The owner domains (werkorders, webshop) call these methods; the link to their tables comes with
+ * them. Replacing is idempotent: the given list becomes the reservation, quantities of 0 drop out.
+ */
+final class Reservations
+{
+    public const string WORK_ORDER = 'work_order_id';
+
+    public const string WEB_ORDER = 'web_order_id';
+
+    /**
+     * Replaces what an owner reserves.
+     *
+     * @param  self::WORK_ORDER|self::WEB_ORDER  $ownerColumn
+     * @param  array<string, int>  $quantities  article id => ten-thousandths
+     */
+    public function replace(string $ownerColumn, string $ownerId, array $quantities): void
+    {
+        DB::transaction(function () use ($ownerColumn, $ownerId, $quantities): void {
+            StockReservation::query()->where($ownerColumn, $ownerId)->delete();
+            foreach ($quantities as $articleId => $quantity) {
+                if ($quantity <= 0) {
+                    continue;
+                }
+                StockReservation::query()->create(['article_id' => $articleId, $ownerColumn => $ownerId, 'quantity' => Quantity::forDatabase($quantity)]);
+            }
+        });
+    }
+
+    /**
+     * Releases everything an owner reserves.
+     *
+     * @param  self::WORK_ORDER|self::WEB_ORDER  $ownerColumn
+     */
+    public function release(string $ownerColumn, string $ownerId): void
+    {
+        StockReservation::query()->where($ownerColumn, $ownerId)->delete();
+    }
+}

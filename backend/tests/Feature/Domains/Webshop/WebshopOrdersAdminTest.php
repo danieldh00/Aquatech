@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
+use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\Webshop\StockAvailability;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -15,6 +17,13 @@ use Tests\TestCase;
 final class WebshopOrdersAdminTest extends TestCase
 {
     use RefreshDatabase, WebshopTestHelpers;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Orders are about pricing and status here; stock levels have their own tests (domain Stock).
+        $this->app->instance(StockAvailability::class, new NoStockInformation);
+    }
 
     private function placeOrder(string $name = 'Jan Tuin'): string
     {

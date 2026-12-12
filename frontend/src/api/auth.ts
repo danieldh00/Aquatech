@@ -7,17 +7,8 @@ import { api, type ApiClient } from './http'
  * The backend runs Laravel Fortify headless under /api/auth (ADR 0013); /api/me returns the signed-in user.
  */
 
-export const meSchema = z.object({
-  id: z.uuid(),
-  name: z.string(),
-  email: z.email(),
-  two_factor_enabled: z.boolean(),
-  /** The role of the user (ADR 0020); null for an account without a role. */
-  role: z.nullable(z.object({ key: z.string(), name: z.string(), kind: z.string() })),
-  /** Rights of the role, for showing and hiding only: the API checks them itself (`right:<key>`). */
-  rights: z.array(z.string()),
-})
-export type Me = z.infer<typeof meSchema>
+export { meSchema } from './me-schema'
+export { fetchMe, logout, type Me } from './me'
 
 const loginResultSchema = z.object({ two_factor: z.boolean() })
 export type LoginResult = z.infer<typeof loginResultSchema>
@@ -27,10 +18,6 @@ export type TwoFactorQrCode = z.infer<typeof qrCodeSchema>
 
 const recoveryCodesSchema = z.array(z.string().check(z.minLength(1)))
 const passwordStatusSchema = z.object({ confirmed: z.boolean() })
-
-export function fetchMe(client: ApiClient = api): Promise<Me> {
-  return client.request('/api/me', { schema: meSchema })
-}
 
 /**
  * First sign-in step. `remember` = "Ingelogd blijven" (ADR 0013): after the 2FA step the browser gets a cookie that keeps
@@ -51,10 +38,6 @@ const endedSessionsSchema = z.object({ ended_sessions: z.int().check(z.nonnegati
 export async function endOtherSessions(client: ApiClient = api): Promise<number> {
   const result = await client.request('/api/account/sessions/end-others', { method: 'POST', schema: endedSessionsSchema })
   return result.ended_sessions
-}
-
-export function logout(client: ApiClient = api): Promise<void> {
-  return client.request('/api/auth/logout', { method: 'POST' })
 }
 
 /** Whether the password was confirmed recently; 2FA changes require that (Fortify `confirmPassword`). */

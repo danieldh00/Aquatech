@@ -1,0 +1,109 @@
+<?php
+
+namespace Tests\Feature\Domains\Settings;
+
+use App\Domains\Audit\AuditEntry;
+use App\Domains\Settings\DocumentLayout;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+final class DocumentLayoutTest extends TestCase
+{
+    use RefreshDatabase;
+
+    /** A real 1x1 PNG. */
+    private const string PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+    private const array LAYOUT = [
+        'logoMode' => 'custom',
+        'logo' => self::PNG,
+        'logoPosition' => 'right',
+        'logoHeight' => 56,
+        'headerStyle' => 'plain',
+        'headerColor' => '#0a2240',
+        'accentColor' => '#2CB0C0',
+        'font' => 'serif',
+        'showCompanyInHeader' => false,
+        'footerCompanyInfo' => true,
+        'footerText' => " KvK 12345678\r\n",
+        'pageNumbers' => false,
+    ];
+
+    public function test_guest_gets_401_and_user_without_beheer_403(): void
+    {
+        $this->getJson('/api/admin/document-layout')->assertUnauthorized();
+        $this->putJson('/api/admin/document-layout', self::LAYOUT)->assertUnauthorized();
+
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->getJson('/api/admin/document-layout')->assertForbidden();
+        $this->putJson('/api/admin/document-layout', self::LAYOUT)->assertForbidden();
+        $this->assertSame(0, DB::table('settings')->count());
+    }
+
+    public function test_there_is_no_preview_yet(): void
+    {
+        $this->actingAs(User::factory()->admin()->create())->postJson('/api/admin/document-layout/preview', self::LAYOUT)->assertNotFound();
+    }
+
+    public function test_defaults(): void
+    {
+        $this->actingAs(User::factory()->admin()->create())->getJson('/api/admin/document-layout')
+            ->assertOk()
+            ->assertJsonPath('data', DocumentLayout::DEFAULTS)
+            ->assertJsonPath('defaults', DocumentLayout::DEFAULTS);
+    }
+
+    public function test_update_rejects_wrong_input_with_422(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+
+        $this->putJson('/api/admin/document-layout', [])->assertUnprocessable()
+            ->assertJsonValidationErrors(['logoMode', 'logoPosition', 'logoHeight', 'headerStyle', 'font', 'pageNumbers']);
+        $this->putJson('/api/admin/document-layout', [...self::LAYOUT, 'logo' => null])->assertUnprocessable()->assertJsonValidationErrors('logo');
+        $this->putJson('/api/admin/document-layout', [...self::LAYOUT, 'logo' => 'data:image/jpeg;base64,/9j/4AAQSkZJRg=='])
+            ->assertUnprocessable()->assertJsonValidationErrors('logo');
+        $this->putJson('/api/admin/document-layout', [...self::LAYOUT, 'logo' => 'data:image/png;base64,'.base64_encode('geen png, wel een lange tekst van meer dan 33 tekens')])
+            ->assertUnprocessable()->assertJsonValidationErrors('logo');
+        $this->putJson('/api/admin/document-layout', [...self::LAYOUT, 'logo' => $this->pngHeader(3000, 10)])->assertUnprocessable()->assertJsonValidationErrors('logo');
+        $this->putJson('/api/admin/document-layout', [...self::LAYOUT, 'headerColor' => '#dddddd'])->assertUnprocessable()->assertJsonValidationErrors('headerColor');
+        $this->putJson('/api/admin/document-layout', [...self::LAYOUT, 'accentColor' => 'groen'])->assertUnprocessable()->assertJsonValidationErrors('accentColor');
+        $this->putJson('/api/admin/document-layout', [...self::LAYOUT, 'logoHeight' => 81])->assertUnprocessable()->assertJsonValidationErrors('logoHeight');
+        $this->putJson('/api/admin/document-layout', [...self::LAYOUT, 'font' => 'comic'])->assertUnprocessable()->assertJsonValidationErrors('font');
+        $this->putJson('/api/admin/document-layout', [...self::LAYOUT, 'footerText' => str_repeat('a', 201)])->assertUnprocessable()->assertJsonValidationErrors('footerText');
+
+        $this->assertSame(0, DB::table('settings')->count());
+    }
+
+    public function test_update_stores_the_layout_and_writes_the_audit_log_without_the_logo(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $this->actingAs($admin)->putJson('/api/admin/document-layout', self::LAYOUT)
+            ->assertOk()
+            ->assertJsonPath('data', [...self::LAYOUT, 'accentColor' => '#2cb0c0', 'footerText' => 'KvK 12345678']);
+        $this->getJson('/api/admin/document-layout')->assertJsonPath('data.logo', self::PNG);
+
+        $entry = AuditEntry::query()->where('event', 'document_layout.updated')->where('user_id', $admin->id)->sole();
+        $this->assertSame(['font' => 'serif', 'logo_mode' => 'custom', 'header_style' => 'plain'], $entry->context);
+    }
+
+    public function test_a_logo_only_counts_with_the_choice_own_logo(): void
+    {
+        $this->actingAs(User::factory()->admin()->create())
+            ->putJson('/api/admin/document-layout', [...self::LAYOUT, 'logoMode' => 'none'])
+            ->assertOk()
+            ->assertJsonPath('data.logoMode', 'none')
+            ->assertJsonPath('data.logo', '');
+    }
+
+    /** A data address with only a PNG header of the given size. */
+    private function pngHeader(int $width, int $height): string
+    {
+        $header = pack('NNCCCCC', $width, $height, 8, 6, 0, 0, 0);
+        $chunk = pack('N', strlen($header)).'IHDR'.$header.pack('N', crc32('IHDR'.$header));
+
+        return 'data:image/png;base64,'.base64_encode("\x89PNG\r\n\x1a\n".$chunk.str_repeat("\0", 12));
+    }
+}

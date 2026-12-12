@@ -2,11 +2,13 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
+use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\Orders\MollieGateway;
 use App\Domains\Webshop\Orders\OrderStock;
 use App\Domains\Webshop\Orders\PaymentGateway;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderPaid;
+use App\Domains\Webshop\StockAvailability;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
@@ -33,6 +35,8 @@ final class ShopOrdersTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // Orders are about pricing and payment here; stock levels have their own tests (domain Stock).
+        $this->app->instance(StockAvailability::class, new NoStockInformation);
         $this->app->instance(PaymentGateway::class, new MollieGateway('test_key'));
         Http::fake(function (ClientRequest $request) {
             if ($request->method() === 'POST') {

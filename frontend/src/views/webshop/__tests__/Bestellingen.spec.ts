@@ -57,7 +57,8 @@ async function router(path: string): Promise<Router> {
     routes: [
       { path: '/', name: 'home', component: empty },
       { path: '/klanten/:id', name: 'customer', component: empty },
-      { path: '/bestellingen/:id?', name: 'orders', component: empty },
+      { path: '/bestellingen', name: 'orders', component: empty },
+      { path: '/bestellingen/:id', name: 'order', component: empty },
     ],
   })
   await instance.push(path)

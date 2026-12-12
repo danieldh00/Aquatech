@@ -48,6 +48,18 @@
       ],
       "sinds": "2026-12-12",
       "reden": "in omzetting naar de nieuwe stack (ADR 0046)"
+    },
+    {
+      "naam": "voorraad-telling",
+      "paden": [
+        "hub/backend/src/artikelen/stock-counts.js",
+        "hub/backend/src/artikelen/stock-count-excel.js",
+        "hub/frontend/artikelen/counts.js",
+        "hub/frontend/orderpick/counting-core.js",
+        "hub/frontend/orderpick/counting.js"
+      ],
+      "sinds": "2026-12-12",
+      "reden": "in omzetting naar de nieuwe stack (ADR 0030)"
     }
   ]
 }

@@ -1,0 +1,226 @@
+import * as z from 'zod/mini'
+
+import { preloaded } from '@/preload'
+
+import { api, type ApiClient } from './http'
+
+/**
+ * Client for stock (domain Stock, ADR 0030), under /api/stock: stock per article with location and minimum, the
+ * KPI's, movements booked by hand, the movement log and the reservations. Every route needs the right `voorraad`.
+ * Quantities are decimal text ("12.5"), amounts whole cents.
+ */
+
+const quantitySchema = z.string()
+
+export const stockLineSchema = z.object({
+  article_id: z.uuid(),
+  code: z.string(),
+  name: z.string(),
+  unit: z.string(),
+  archived: z.boolean(),
+  stock_managed: z.boolean(),
+  location: z.string(),
+  on_hand: quantitySchema,
+  reserved: quantitySchema,
+  available: quantitySchema,
+  min_qty: quantitySchema,
+  reorder_qty: z.nullable(quantitySchema),
+  below_minimum: z.boolean(),
+  shortage: z.boolean(),
+  value_cents: z.int(),
+  value_complete: z.boolean(),
+})
+export type StockLine = z.infer<typeof stockLineSchema>
+
+const kpisSchema = z.object({
+  in_stock: z.int().check(z.nonnegative()),
+  below_minimum: z.int().check(z.nonnegative()),
+  shortage: z.int().check(z.nonnegative()),
+  value_cents: z.int(),
+  unknown_quantity: quantitySchema,
+  unknown_articles: z.int().check(z.nonnegative()),
+})
+export type StockKpis = z.infer<typeof kpisSchema>
+
+const stockPageSchema = z.object({
+  data: z.array(stockLineSchema),
+  total: z.int().check(z.nonnegative()),
+  page: z.int().check(z.positive()),
+  per_page: z.int().check(z.positive()),
+  kpis: kpisSchema,
+})
+export type StockPage = z.infer<typeof stockPageSchema>
+
+export const movementSchema = z.object({
+  id: z.uuid(),
+  article_id: z.uuid(),
+  code: z.nullable(z.string()),
+  name: z.nullable(z.string()),
+  unit: z.nullable(z.string()),
+  kind: z.string(),
+  quantity: quantitySchema,
+  balance: quantitySchema,
+  source: z.string(),
+  note: z.nullable(z.string()),
+  user_name: z.nullable(z.string()),
+  created_at: z.string(),
+})
+export type Movement = z.infer<typeof movementSchema>
+
+const movementPageSchema = z.object({
+  data: z.array(movementSchema),
+  total: z.int().check(z.nonnegative()),
+  page: z.int().check(z.positive()),
+  per_page: z.int().check(z.positive()),
+})
+export type MovementPage = z.infer<typeof movementPageSchema>
+
+export const reservationSchema = z.object({
+  id: z.uuid(),
+  article_id: z.uuid(),
+  code: z.nullable(z.string()),
+  name: z.nullable(z.string()),
+  unit: z.nullable(z.string()),
+  owner: z.string(),
+  owner_id: z.nullable(z.uuid()),
+  quantity: quantitySchema,
+  updated_at: z.nullable(z.string()),
+})
+export type Reservation = z.infer<typeof reservationSchema>
+
+const reservationPageSchema = z.object({
+  data: z.array(reservationSchema),
+  total: z.int().check(z.nonnegative()),
+  page: z.int().check(z.positive()),
+  per_page: z.int().check(z.positive()),
+})
+export type ReservationPage = z.infer<typeof reservationPageSchema>
+
+const layerSchema = z.object({
+  id: z.uuid(),
+  received_at: z.string(),
+  quantity: quantitySchema,
+  remaining: quantitySchema,
+  unit_cost_cents: z.nullable(z.int()),
+  source: z.string(),
+})
+
+export const stockArticleSchema = z.extend(stockLineSchema, {
+  layers: z.array(layerSchema),
+  movements: z.array(movementSchema),
+  reservations: z.array(reservationSchema),
+})
+export type StockArticle = z.infer<typeof stockArticleSchema>
+
+const settingsSchema = z.object({
+  article_id: z.uuid(),
+  min_qty: quantitySchema,
+  reorder_qty: z.nullable(quantitySchema),
+  location: z.string(),
+})
+
+/** The "Toon" choice of the stock list. */
+export type StockShow = 'actief' | 'met-voorraad' | 'onder-minimum' | 'tekort' | 'alle'
+
+/** The kinds of movement, with the Dutch label the screens show. */
+export const MOVEMENT_KINDS = [
+  { value: 'ontvangst', label: 'Ontvangst' },
+  { value: 'afboeking', label: 'Afboeking' },
+  { value: 'retour', label: 'Retour' },
+  { value: 'correctie', label: 'Correctie' },
+  { value: 'telling', label: 'Telling' },
+] as const
+
+/** Movements a user may book by hand. */
+export type ManualKind = 'ontvangst' | 'correctie' | 'telling'
+
+export const STOCK_PER_PAGE = 50
+
+export interface StockQuery {
+  search?: string
+  show?: StockShow
+  page?: number
+  perPage?: number
+}
+
+export function stockPath(query: StockQuery = {}): string {
+  const params = new URLSearchParams()
+  if (query.search !== undefined && query.search.trim() !== '') params.set('q', query.search.trim())
+  if (query.show !== undefined && query.show !== 'actief') params.set('show', query.show)
+  if (query.page !== undefined && query.page > 1) params.set('page', String(query.page))
+  params.set('per_page', String(query.perPage ?? STOCK_PER_PAGE))
+  return `/api/stock?${params.toString()}`
+}
+
+export interface MovementQuery {
+  article?: string
+  kind?: string
+  from?: string
+  to?: string
+  page?: number
+  perPage?: number
+}
+
+export function movementsPath(query: MovementQuery = {}): string {
+  const params = new URLSearchParams()
+  if (query.article !== undefined && query.article !== '') params.set('article', query.article)
+  if (query.kind !== undefined && query.kind !== '') params.set('kind', query.kind)
+  if (query.from !== undefined && query.from !== '') params.set('from', query.from)
+  if (query.to !== undefined && query.to !== '') params.set('to', query.to)
+  if (query.page !== undefined && query.page > 1) params.set('page', String(query.page))
+  params.set('per_page', String(query.perPage ?? STOCK_PER_PAGE))
+  return `/api/stock/movements?${params.toString()}`
+}
+
+export function reservationsPath(page = 1, perPage = STOCK_PER_PAGE): string {
+  const params = new URLSearchParams()
+  if (page > 1) params.set('page', String(page))
+  params.set('per_page', String(perPage))
+  return `/api/stock/reservations?${params.toString()}`
+}
+
+export interface MovementInput {
+  kind: ManualKind
+  quantity: string
+  note: string | null
+  unit_cost_cents: number | null
+}
+
+export interface StockSettingsInput {
+  min_qty: string
+  reorder_qty: string | null
+  location: string | null
+}
+
+export function fetchStock(query: StockQuery = {}, client: ApiClient = api): Promise<StockPage> {
+  return client.request(stockPath(query), { schema: stockPageSchema })
+}
+
+export function fetchStockArticle(id: string, client: ApiClient = api): Promise<StockArticle> {
+  return client.request(`/api/stock/articles/${encodeURIComponent(id)}`, { schema: stockArticleSchema })
+}
+
+export function bookMovement(id: string, input: MovementInput, client: ApiClient = api): Promise<Movement> {
+  return client.request(`/api/stock/articles/${encodeURIComponent(id)}/movements`, { method: 'POST', body: input, schema: movementSchema })
+}
+
+export function updateStockSettings(id: string, input: StockSettingsInput, client: ApiClient = api): Promise<z.infer<typeof settingsSchema>> {
+  return client.request(`/api/stock/articles/${encodeURIComponent(id)}/settings`, { method: 'PUT', body: input, schema: settingsSchema })
+}
+
+export function fetchMovements(query: MovementQuery = {}, client: ApiClient = api): Promise<MovementPage> {
+  return client.request(movementsPath(query), { schema: movementPageSchema })
+}
+
+export function fetchReservations(page = 1, client: ApiClient = api): Promise<ReservationPage> {
+  return client.request(reservationsPath(page), { schema: reservationPageSchema })
+}
+
+/** First data of the Voorraad screen: the first page with the KPI's. */
+export const stockPreload = preloaded(() => fetchStock())
+
+/** First data of the Mutaties screen. */
+export const movementsPreload = preloaded(() => fetchMovements())
+
+/** First data of the Gereserveerd screen. */
+export const reservationsPreload = preloaded(() => fetchReservations())

@@ -1,0 +1,227 @@
+<?php
+
+namespace Tests\Feature\Domains\StockCounts;
+
+use App\Domains\Articles\Article;
+use App\Domains\Audit\AuditEntry;
+use App\Domains\StockCounts\StockCount;
+use App\Domains\StockCounts\StockCountLine;
+use App\Models\User;
+use App\Support\Tenancy\Tenant;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\TestCase;
+
+final class StockCountsTest extends TestCase
+{
+    use RefreshDatabase, StockTestHelpers;
+
+    private const string PASSWORD = 'password';
+
+    public function test_guest_gets_401(): void
+    {
+        $id = (string) Str::uuid7();
+
+        $this->getJson('/api/stock-counts')->assertUnauthorized();
+        $this->postJson('/api/stock-counts', [])->assertUnauthorized();
+        $this->getJson("/api/stock-counts/{$id}")->assertUnauthorized();
+        $this->postJson("/api/stock-counts/{$id}/close", [])->assertUnauthorized();
+        $this->getJson('/api/stock-counts/open')->assertUnauthorized();
+        $this->getJson("/api/stock-counts/{$id}/blind-lines?location=")->assertUnauthorized();
+    }
+
+    public function test_rights_are_checked_before_anything_else(): void
+    {
+        $id = (string) Str::uuid7();
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->getJson('/api/stock-counts')->assertForbidden();
+        $this->postJson('/api/stock-counts', [])->assertForbidden();
+        $this->getJson("/api/stock-counts/{$id}/lines")->assertForbidden();
+        $this->postJson("/api/stock-counts/{$id}/close", [])->assertForbidden();
+        $this->postJson("/api/stock-counts/{$id}/cancel")->assertForbidden();
+
+        $this->actingAs(User::factory()->withRole('planner')->create());
+        $this->getJson('/api/stock-counts/open')->assertForbidden();
+        $this->getJson("/api/stock-counts/{$id}/blind-lines?location=")->assertForbidden();
+        $this->postJson("/api/stock-counts/{$id}/blind-lines/{$id}/count", [])->assertForbidden();
+    }
+
+    public function test_unknown_count_and_line_are_404(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $id = (string) Str::uuid7();
+        $this->getJson("/api/stock-counts/{$id}")->assertNotFound();
+        $this->getJson("/api/stock-counts/{$id}/lines")->assertNotFound();
+        $this->postJson("/api/stock-counts/{$id}/cancel")->assertNotFound();
+
+        $count = $this->startCount();
+        $this->postJson("/api/stock-counts/{$count}/lines/{$id}/count", ['quantity' => '1', 'client_id' => 'client-0001'])->assertNotFound();
+    }
+
+    public function test_count_of_another_organisation_is_404(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $count = $this->startCount();
+        $line = $this->lineId($count);
+        $other = Tenant::query()->create(['name' => 'Andere organisatie'])->id;
+        DB::table('stock_count_lines')->where('count_id', $count)->update(['tenant_id' => $other]);
+        DB::table('stock_counts')->where('id', $count)->update(['tenant_id' => $other]);
+
+        $this->getJson("/api/stock-counts/{$count}")->assertNotFound();
+        $this->getJson("/api/stock-counts/{$count}/lines")->assertNotFound();
+        $this->postJson("/api/stock-counts/{$count}/lines/{$line}/count", ['quantity' => '1', 'client_id' => 'client-0001'])->assertNotFound();
+        $this->postJson("/api/stock-counts/{$count}/close", ['password' => self::PASSWORD, 'open' => 'nul'])->assertNotFound();
+        $this->getJson('/api/stock-counts')->assertOk()->assertJsonPath('total', 0);
+    }
+
+    public function test_start_is_validated(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->article();
+
+        $this->postJson('/api/stock-counts', ['kind' => 'week', 'reference_date' => '2026-01-01'])->assertUnprocessable()->assertJsonValidationErrors('kind');
+        $this->postJson('/api/stock-counts', ['kind' => 'tussentijds', 'reference_date' => '2999-01-01'])->assertUnprocessable()->assertJsonValidationErrors('reference_date');
+        $this->postJson('/api/stock-counts', ['kind' => 'jaar', 'reference_date' => '2026-01-01', 'locations' => ['A']])->assertUnprocessable()->assertJsonValidationErrors('locations');
+    }
+
+    public function test_only_one_count_runs_at_a_time(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->startCount();
+
+        $this->postJson('/api/stock-counts', ['kind' => 'tussentijds', 'reference_date' => '2026-01-01'])->assertStatus(409)->assertJsonPath('code', 'count_open');
+    }
+
+    public function test_full_count_from_start_to_close(): void
+    {
+        $user = User::factory()->withRole('installateur')->create();
+        $this->actingAs($user);
+        $counted = $this->article('A.1', 100);
+        $untouched = $this->article('B.1', 200);
+        $this->receive($counted, '10', 100);
+        $this->receive($untouched, '5', 200);
+
+        $count = $this->startCount();
+        $this->getJson("/api/stock-counts/{$count}")->assertOk()->assertJsonPath('status', 'tellen')->assertJsonPath('totals.lines', 2)->assertJsonPath('totals.open', 2);
+        $line = $this->lineId($count, 'A.1');
+
+        // A receipt during counting counts as "moved since", not as a difference (times are stored per second).
+        $this->travel(1)->seconds();
+        $this->receive($counted, '2', 100);
+        $this->travel(1)->seconds();
+        $this->postJson("/api/stock-counts/{$count}/lines/{$line}/count", ['quantity' => '11', 'client_id' => 'client-0001'])
+            ->assertOk()->assertJsonPath('counted_qty', '11')->assertJsonPath('expected_at_count', '12')->assertJsonPath('difference', '-1')
+            ->assertJsonPath('difference_cents', -100);
+        // The same client key twice never counts twice.
+        $this->postJson("/api/stock-counts/{$count}/lines/{$line}/count", ['quantity' => '99', 'client_id' => 'client-0001'])->assertOk()->assertJsonPath('counted_qty', '11');
+        $this->getJson("/api/stock-counts/{$count}/lines?filter=verschillen")->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.code', 'A.1');
+        $this->getJson("/api/stock-counts/{$count}/lines?filter=open")->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.code', 'B.1');
+
+        $this->postJson("/api/stock-counts/{$count}/close", ['password' => 'fout-wachtwoord', 'open' => 'ongewijzigd'])->assertUnprocessable()->assertJsonValidationErrors('password');
+        $this->postJson("/api/stock-counts/{$count}/close", ['password' => self::PASSWORD])->assertStatus(409)->assertJsonPath('code', 'open_lines');
+        $this->postJson("/api/stock-counts/{$count}/close", ['password' => self::PASSWORD, 'open' => 'ongewijzigd'])
+            ->assertOk()->assertJsonPath('status', 'afgesloten')->assertJsonPath('summary.totals.booked', 1);
+
+        $this->getJson("/api/stock/articles/{$counted->id}")->assertOk()->assertJsonPath('on_hand', '11')->assertJsonPath('movements.0.kind', 'telling');
+        $this->getJson("/api/stock/articles/{$untouched->id}")->assertOk()->assertJsonPath('on_hand', '5');
+        $this->assertSame('ongewijzigd', StockCountLine::query()->where('count_id', $count)->where('code', 'B.1')->value('resolution'));
+        $this->postJson("/api/stock-counts/{$count}/lines/{$line}/count", ['quantity' => '1', 'client_id' => 'client-0002'])->assertStatus(409)->assertJsonPath('code', 'closed');
+        $this->assertTrue(AuditEntry::query()->where('event', 'stock_count.closed')->where('user_id', $user->id)->exists());
+    }
+
+    public function test_recount_above_the_threshold_must_be_resolved_before_closing(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->article('A.1', 100);
+        $this->receive($article, '10', 100);
+        $count = $this->startCount();
+        $line = $this->lineId($count);
+        $this->postJson("/api/stock-counts/{$count}/lines/{$line}/count", ['quantity' => '2', 'client_id' => 'client-0001'])->assertOk()->assertJsonPath('recount_needed', true);
+
+        $this->postJson("/api/stock-counts/{$count}/recount", [])->assertUnprocessable()->assertJsonValidationErrors('line_ids');
+        $this->postJson("/api/stock-counts/{$count}/recount", ['over_threshold' => true])->assertOk()->assertJsonPath('marked', 1);
+        $this->postJson("/api/stock-counts/{$count}/close", ['password' => self::PASSWORD])->assertStatus(409)->assertJsonPath('code', 'recount_open');
+        $this->postJson("/api/stock-counts/{$count}/close", ['password' => self::PASSWORD, 'accept_recounts' => true])->assertOk();
+        $this->getJson("/api/stock/articles/{$article->id}")->assertOk()->assertJsonPath('on_hand', '2');
+    }
+
+    public function test_cancel_books_nothing(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->article();
+        $this->receive($article, '3');
+        $count = $this->startCount();
+
+        $this->postJson("/api/stock-counts/{$count}/cancel")->assertOk()->assertJsonPath('status', 'geannuleerd');
+        $this->postJson("/api/stock-counts/{$count}/cancel")->assertStatus(409);
+        $this->assertSame(StockCount::CANCELLED, StockCount::query()->whereKey($count)->value('status'));
+        $this->getJson("/api/stock/articles/{$article->id}")->assertOk()->assertJsonPath('on_hand', '3');
+    }
+
+    public function test_counter_counts_blind(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->article('A.1', 100);
+        $this->receive($article, '10', 100);
+        $this->putJson("/api/stock/articles/{$article->id}/settings", ['min_qty' => '0', 'location' => 'A-01'])->assertOk();
+        $count = $this->startCount();
+        $line = $this->lineId($count);
+
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->getJson('/api/stock-counts/open')->assertOk()->assertJsonPath('data.id', $count)
+            ->assertJsonPath('data.locations.0.location', 'A-01')->assertJsonPath('data.locations.0.open', 1);
+        $lines = $this->getJson("/api/stock-counts/{$count}/blind-lines?location=A-01")->assertOk()->assertJsonCount(1, 'data');
+        $this->assertBlind($lines);
+        $answer = $this->postJson("/api/stock-counts/{$count}/blind-lines/{$line}/count", ['quantity' => '9', 'client_id' => 'scanner-0001'])
+            ->assertOk()->assertJsonPath('counted_qty', '9')->assertJsonPath('status', 'geteld');
+        $body = $answer->json();
+        $this->assertIsArray($body);
+        $this->assertArrayNotHasKey('difference', $body);
+        $this->assertArrayNotHasKey('expected_qty', $body);
+        $this->postJson("/api/stock-counts/{$count}/blind-lines/{$line}/count", ['quantity' => '-1', 'client_id' => 'scanner-0002'])
+            ->assertUnprocessable()->assertJsonValidationErrors('quantity');
+    }
+
+    private function startCount(): string
+    {
+        if (! Article::query()->exists()) {
+            $this->article();
+        }
+        $response = $this->postJson('/api/stock-counts', ['kind' => 'tussentijds', 'reference_date' => now('Europe/Amsterdam')->toDateString()])->assertCreated();
+        $id = $response->json('id');
+        $this->assertIsString($id);
+
+        return $id;
+    }
+
+    private function lineId(string $count, ?string $code = null): string
+    {
+        $query = StockCountLine::query()->withoutGlobalScopes()->where('count_id', $count);
+        if ($code !== null) {
+            $query->where('code', $code);
+        }
+        $id = $query->value('id');
+        $this->assertIsString($id);
+
+        return $id;
+    }
+
+    /**
+     * @param  TestResponse<Response>  $response
+     */
+    private function assertBlind(TestResponse $response): void
+    {
+        $data = $response->json('data');
+        $this->assertIsArray($data);
+        foreach ($data as $line) {
+            $this->assertIsArray($line);
+            foreach (['expected_qty', 'unit_cost_cents', 'difference', 'expected_at_count', 'value_before_cents'] as $hidden) {
+                $this->assertArrayNotHasKey($hidden, $line);
+            }
+        }
+    }
+}

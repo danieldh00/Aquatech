@@ -22,6 +22,8 @@ import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { formatCents } from '@/utils/money'
 
+import './web-orders.css'
+
 /**
  * One webshop order (ADR 0046): customer, addresses, lines, totals and payment attempts. A new, unpaid order can be
  * cancelled here; a paid order needs a refund, which follows with returns.
