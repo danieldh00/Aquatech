@@ -23,7 +23,7 @@ final class ProposalsTest extends TestCase
         return ['on_hand' => $onHand, 'reserved' => $reserved, 'min_qty' => $minimum, 'reorder_qty' => $reorder];
     }
 
-    public function test_without_connected_stock_the_proposal_is_empty(): void
+    public function test_without_articles_the_proposal_is_empty(): void
     {
         $this->stockUser();
 

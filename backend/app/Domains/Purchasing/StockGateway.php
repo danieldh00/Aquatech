@@ -5,11 +5,10 @@ namespace App\Domains\Purchasing;
 use Illuminate\Container\Attributes\Bind;
 
 /**
- * What Purchasing needs from the domain Stock (contract agreed with that domain, ADR 0035). Until the stock domain is
- * connected the unconnected gateway answers; the domain that merges second switches the binding to an adapter around
- * App\Domains\Stock\StockLedger.
+ * What Purchasing needs from the domain Stock (contract agreed with that domain, ADR 0035), answered by an adapter
+ * around App\Domains\Stock\StockLedger. Tests bind a fake.
  */
-#[Bind(UnconnectedStockGateway::class)]
+#[Bind(LedgerStockGateway::class)]
 interface StockGateway
 {
     /**

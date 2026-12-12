@@ -19,6 +19,8 @@ final class ProposalDismissal extends Model
 {
     use BelongsToTenant, HasUuids;
 
+    protected $table = 'purchase_proposal_dismissals';
+
     /** @var list<string> */
     protected $fillable = ['article_id', 'dismissed_at'];
 

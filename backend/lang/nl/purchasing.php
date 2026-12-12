@@ -1,7 +1,6 @@
 <?php
 
 return [
-    'stock_unavailable' => 'Ontvangen kan nog niet: de voorraad is nog niet aangesloten op de nieuwe app.',
     'supplier_missing' => 'Leverancier niet gevonden.',
     'supplier_archived' => 'Deze leverancier is gearchiveerd.',
     'article_missing' => 'Een artikel op deze order bestaat niet.',

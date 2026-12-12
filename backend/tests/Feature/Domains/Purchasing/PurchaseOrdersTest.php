@@ -3,7 +3,8 @@
 namespace Tests\Feature\Domains\Purchasing;
 
 use App\Domains\Articles\Article;
-use App\Domains\Purchasing\PurchaseOrder;
+use App\Domains\Stock\Quantity;
+use App\Domains\Stock\StockMovement;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -157,15 +158,19 @@ final class PurchaseOrdersTest extends TestCase
         $this->assertSame(2000, $fresh->sale_price_cents);
     }
 
-    public function test_receiving_without_connected_stock_writes_nothing(): void
+    public function test_a_receipt_books_into_the_real_stock_ledger(): void
     {
         $this->stockUser();
         $supplier = $this->supplier();
         $article = $this->article('A-1');
 
-        $this->postJson('/api/purchasing/orders/received', ['supplier_id' => $supplier->id, 'lines' => [['article_id' => $article, 'quantity' => '1', 'unit_cost_cents' => 500]]])
-            ->assertConflict()->assertJsonPath('code', 'stock_unavailable');
-        $this->assertSame(0, PurchaseOrder::query()->count());
+        $number = $this->text($this->postJson('/api/purchasing/orders/received', ['supplier_id' => $supplier->id, 'lines' => [['article_id' => $article, 'quantity' => '2.5', 'unit_cost_cents' => 500]]])
+            ->assertCreated()->assertJsonPath('status', 'ontvangen'), 'number');
+
+        $movement = StockMovement::query()->select(['kind', 'quantity', 'source'])->where('article_id', $article)->sole();
+        $this->assertSame(StockMovement::RECEIPT, $movement->kind);
+        $this->assertSame(25000, Quantity::fromDatabase($movement->quantity));
+        $this->assertSame("inkoop:{$number}", $movement->source);
     }
 
     public function test_a_receipt_creates_a_received_order_at_once(): void

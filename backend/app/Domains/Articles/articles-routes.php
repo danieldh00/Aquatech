@@ -8,6 +8,9 @@ use App\Domains\Articles\Http\DeleteBrandController;
 use App\Domains\Articles\Http\DeleteCategoryController;
 use App\Domains\Articles\Http\DeleteKindController;
 use App\Domains\Articles\Http\DeleteUnitController;
+use App\Domains\Articles\Http\ExportArticlesController;
+use App\Domains\Articles\Http\ImportArticlesController;
+use App\Domains\Articles\Http\ImportTemplateController;
 use App\Domains\Articles\Http\ListArticlesController;
 use App\Domains\Articles\Http\RestoreArticleController;
 use App\Domains\Articles\Http\ShowArticleController;
@@ -26,6 +29,14 @@ use App\Domains\Articles\Http\UpdateCategoryController;
 use App\Domains\Articles\Http\UpdateKindController;
 use App\Domains\Articles\Http\UpdatePackagingsController;
 use App\Domains\Articles\Http\UpdatePriceSettingsController;
+use App\Domains\Articles\Media\Http\DeleteDocumentController;
+use App\Domains\Articles\Media\Http\DeleteImageController;
+use App\Domains\Articles\Media\Http\ShowDocumentController;
+use App\Domains\Articles\Media\Http\ShowImageController;
+use App\Domains\Articles\Media\Http\ShowMediaController;
+use App\Domains\Articles\Media\Http\StoreDocumentController;
+use App\Domains\Articles\Media\Http\StoreImageController;
+use App\Domains\Articles\Media\Http\UpdateDocumentController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -49,6 +60,13 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix(
     Route::put('/{article}/suppliers', UpdateArticleSuppliersController::class)->whereUuid('article')->name('articles.suppliers.update');
     Route::put('/{article}/packagings', UpdatePackagingsController::class)->whereUuid('article')->name('articles.packagings.update');
 
+    Route::get('/{article}/media', ShowMediaController::class)->whereUuid('article')->name('articles.media.show');
+    Route::get('/{article}/image', ShowImageController::class)->whereUuid('article')->name('articles.image.show');
+    Route::get('/{article}/documents/{document}', ShowDocumentController::class)->whereUuid(['article', 'document'])->name('articles.documents.show');
+    Route::delete('/{article}/image', DeleteImageController::class)->whereUuid('article')->name('articles.image.destroy');
+    Route::delete('/{article}/documents/{document}', DeleteDocumentController::class)->whereUuid(['article', 'document'])->name('articles.documents.destroy');
+    Route::patch('/{article}/documents/{document}', UpdateDocumentController::class)->whereUuid(['article', 'document'])->name('articles.documents.update');
+
     Route::post('/categories', StoreCategoryController::class)->name('articles.categories.store');
     Route::put('/categories/{category}', UpdateCategoryController::class)->whereUuid('category')->name('articles.categories.update');
     Route::delete('/categories/{category}', DeleteCategoryController::class)->whereUuid('category')->name('articles.categories.destroy');
@@ -67,6 +85,19 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix(
     Route::get('/price-settings', ShowPriceSettingsController::class)->name('articles.price-settings.show');
 });
 
+// Uploads are heavier than other calls and get a lower limit.
+Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:voorraad'])->prefix('articles')->group(function (): void {
+    Route::post('/{article}/image', StoreImageController::class)->whereUuid('article')->name('articles.image.store');
+    Route::post('/{article}/documents', StoreDocumentController::class)->whereUuid('article')->name('articles.documents.store');
+});
+
 Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:beheer'])->prefix('articles')->group(function (): void {
     Route::put('/price-settings', UpdatePriceSettingsController::class)->name('articles.price-settings.update');
+});
+
+// Excel in and out: the whole catalogue is read or written, so these have a limit of their own.
+Route::middleware(['auth:sanctum', 'throttle:20,1,articles-transfer', 'right:voorraad'])->prefix('articles')->group(function (): void {
+    Route::get('/export', ExportArticlesController::class)->name('articles.export');
+    Route::get('/import/template', ImportTemplateController::class)->name('articles.import.template');
+    Route::post('/import', ImportArticlesController::class)->name('articles.import');
 });

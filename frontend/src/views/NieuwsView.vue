@@ -16,6 +16,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { clearNewsUnread } from '@/session'
 
 /**
  * Nieuws: messages of the organisation, pinned first. What came after the previous visit is marked "Nieuw"; opening the
@@ -53,7 +54,8 @@ onMounted(async () => {
     items.value = page.data
     canPost.value = page.can_post
     // The "Nieuw" labels stay for this visit; the next visit starts from now.
-    if (page.unread > 0) void markNewsSeen().catch(() => undefined)
+    if (page.unread > 0) void markNewsSeen().then(clearNewsUnread).catch(() => undefined)
+    else clearNewsUnread()
   } catch (error) {
     loadError.value = errorText(error)
   } finally {

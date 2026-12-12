@@ -1,0 +1,622 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+
+import { ApiError } from '@/api/errors'
+import {
+  bookMovement,
+  fetchStock,
+  fetchStockArticle,
+  MOVEMENT_KINDS,
+  STOCK_PER_PAGE,
+  stockPreload,
+  updateStockSettings,
+  type ManualKind,
+  type StockArticle,
+  type StockKpis,
+  type StockLine,
+  type StockShow,
+} from '@/api/stock'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiDialog from '@/components/ui/UiDialog.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+import UiPager from '@/components/ui/UiPager.vue'
+import UiPill from '@/components/ui/UiPill.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
+import UiTable from '@/components/ui/UiTable.vue'
+import { useSubmit } from '@/composables/useSubmit'
+import { formatCents, inputToCents } from '@/utils/money'
+import { formatQuantity, inputToQuantity, quantityToInput } from '@/utils/quantity'
+
+/**
+ * Artikelen > Voorraad: stock per article with location and minimum, the KPI's (in stock, below minimum, shortage,
+ * value at purchase price) and per article the settings, a booking by hand (receipt, correction, count) and the log.
+ */
+
+const SEARCH_DELAY_MS = 300
+
+const lines = ref<StockLine[]>([])
+const kpiValues = ref<StockKpis | null>(null)
+const total = ref(0)
+const loading = ref(true)
+const loadError = ref<string | null>(null)
+const notice = ref<string | null>(null)
+
+const search = ref('')
+const show = ref<StockShow>('actief')
+const page = ref(1)
+const pageSize = ref(STOCK_PER_PAGE)
+
+const columns = [
+  { key: 'code', label: 'Code' },
+  { key: 'name', label: 'Omschrijving' },
+  { key: 'location', label: 'Locatie' },
+  { key: 'on_hand', label: 'Op voorraad', align: 'right' as const },
+  { key: 'reserved', label: 'Gereserveerd', align: 'right' as const },
+  { key: 'available', label: 'Beschikbaar', align: 'right' as const },
+  { key: 'min_qty', label: 'Minimum', align: 'right' as const },
+  { key: 'value', label: 'Waarde', align: 'right' as const },
+  { key: 'actions', label: 'Acties', align: 'right' as const },
+]
+const showOptions = [
+  { value: 'actief', label: 'Alle actieve' },
+  { value: 'met-voorraad', label: 'Met voorraad' },
+  { value: 'onder-minimum', label: 'Onder minimum' },
+  { value: 'tekort', label: 'Tekort' },
+  { value: 'alle', label: 'Inclusief gearchiveerd' },
+]
+const kindOptions = MOVEMENT_KINDS.filter((kind) => ['ontvangst', 'correctie', 'telling'].includes(kind.value)).map((kind) => ({ value: kind.value, label: kind.label }))
+const kindLabels = new Map<string, string>(MOVEMENT_KINDS.map((kind) => [kind.value, kind.label]))
+
+const kpis = computed(() => {
+  const values = kpiValues.value
+  if (values === null) return []
+  return [
+    { label: 'Op voorraad', value: String(values.in_stock) },
+    { label: 'Onder minimum', value: String(values.below_minimum) },
+    { label: 'Tekort', value: String(values.shortage) },
+    { label: values.unknown_articles > 0 ? `Waarde inkoop (${String(values.unknown_articles)} zonder prijs)` : 'Waarde inkoop', value: formatCents(values.value_cents) },
+  ]
+})
+
+function errorText(error: unknown): string {
+  return error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+}
+
+let requestNumber = 0
+
+async function load(): Promise<void> {
+  const current = ++requestNumber
+  loading.value = true
+  try {
+    const result = await fetchStock({ search: search.value, show: show.value, page: page.value, perPage: pageSize.value })
+    if (current !== requestNumber) return
+    lines.value = result.data
+    total.value = result.total
+    kpiValues.value = result.kpis
+    loadError.value = null
+  } catch (error) {
+    if (current !== requestNumber) return
+    loadError.value = errorText(error)
+  } finally {
+    if (current === requestNumber) loading.value = false
+  }
+}
+
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+
+watch(search, () => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    page.value = 1
+    void load()
+  }, SEARCH_DELAY_MS)
+})
+watch(show, () => {
+  if (page.value !== 1) {
+    page.value = 1
+    return
+  }
+  void load()
+})
+watch([page, pageSize], () => {
+  void load()
+})
+
+onMounted(async () => {
+  const current = ++requestNumber
+  try {
+    const first = await stockPreload.take()
+    if (current !== requestNumber) return
+    lines.value = first.data
+    total.value = first.total
+    kpiValues.value = first.kpis
+  } catch (error) {
+    loadError.value = errorText(error)
+  } finally {
+    if (current === requestNumber) loading.value = false
+  }
+})
+onBeforeUnmount(() => {
+  clearTimeout(searchTimer)
+})
+
+// Detail dialog: settings and a booking by hand.
+const dialogOpen = ref(false)
+const detail = ref<StockArticle | null>(null)
+const settings = ref({ min: '', reorder: '', location: '' })
+const booking = ref<{ kind: ManualKind; quantity: string; note: string; cost: string }>({ kind: 'ontvangst', quantity: '', note: '', cost: '' })
+const saving = useSubmit()
+const localErrors = ref<Record<string, string>>({})
+
+function errorOf(field: string): string | undefined {
+  return localErrors.value[field] ?? saving.fieldError(field)
+}
+
+function resetErrors(): void {
+  saving.error.value = null
+  saving.fieldErrors.value = {}
+  localErrors.value = {}
+}
+
+async function openArticle(line: StockLine): Promise<void> {
+  resetErrors()
+  const result: { article: StockArticle | null } = { article: null }
+  const ok = await saving.run(async () => {
+    result.article = await fetchStockArticle(line.article_id)
+  })
+  if (!ok || result.article === null) {
+    loadError.value = saving.error.value
+    return
+  }
+  showDetail(result.article)
+  booking.value = { kind: 'ontvangst', quantity: '', note: '', cost: '' }
+  dialogOpen.value = true
+}
+
+function showDetail(article: StockArticle): void {
+  detail.value = article
+  settings.value = { min: quantityToInput(article.min_qty), reorder: quantityToInput(article.reorder_qty), location: article.location }
+}
+
+async function saveSettings(): Promise<void> {
+  const article = detail.value
+  if (article === null) return
+  resetErrors()
+  const minimum = inputToQuantity(settings.value.min)
+  const reorder = inputToQuantity(settings.value.reorder)
+  if (minimum === undefined) localErrors.value.min_qty = 'Geen geldig aantal.'
+  if (reorder === undefined) localErrors.value.reorder_qty = 'Geen geldig aantal.'
+  if (minimum === undefined || reorder === undefined) return
+  const ok = await saving.run(() => updateStockSettings(article.article_id, { min_qty: minimum ?? '0', reorder_qty: reorder, location: settings.value.location.trim() === '' ? null : settings.value.location.trim() }))
+  if (!ok) return
+  notice.value = `De voorraadinstellingen van ${article.code} zijn opgeslagen.`
+  await refreshDetail(article.article_id)
+}
+
+async function book(): Promise<void> {
+  const article = detail.value
+  if (article === null) return
+  resetErrors()
+  const quantity = inputToQuantity(booking.value.quantity, booking.value.kind === 'correctie')
+  const cost = booking.value.kind === 'ontvangst' ? inputToCents(booking.value.cost) : null
+  if (quantity === null || quantity === undefined) localErrors.value.quantity = 'Geef een geldig aantal.'
+  if (cost === undefined) localErrors.value.unit_cost_cents = 'Geen geldig bedrag.'
+  if (quantity === null || quantity === undefined || cost === undefined) return
+  const note = booking.value.note.trim()
+  const ok = await saving.run(() => bookMovement(article.article_id, { kind: booking.value.kind, quantity, note: note === '' ? null : note, unit_cost_cents: cost }))
+  if (!ok) return
+  notice.value = `${kindLabels.get(booking.value.kind) ?? 'Boeking'} van ${article.code} is geboekt.`
+  booking.value = { kind: booking.value.kind, quantity: '', note: '', cost: '' }
+  await refreshDetail(article.article_id)
+}
+
+async function refreshDetail(id: string): Promise<void> {
+  try {
+    showDetail(await fetchStockArticle(id))
+  } catch (error) {
+    saving.error.value = errorText(error)
+  }
+  await load()
+}
+
+const quantityLabel = computed(() => {
+  switch (booking.value.kind) {
+    case 'telling':
+      return 'Geteld aantal'
+    case 'correctie':
+      return 'Aantal (+ of −)'
+    default:
+      return 'Aantal ontvangen'
+  }
+})
+
+function dateTime(value: string): string {
+  return new Date(value).toLocaleString('nl-NL', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Amsterdam' })
+}
+</script>
+
+<template>
+  <UiPageHeader
+    title="Voorraad"
+    subtitle="Voorraad per artikel met locatie, minimum en waarde tegen inkoopprijs."
+  />
+
+  <div class="stack">
+    <UiAlert
+      v-if="notice"
+      tone="success"
+    >
+      {{ notice }}
+    </UiAlert>
+    <UiAlert
+      v-if="loadError"
+      tone="error"
+    >
+      De voorraad kon niet worden geladen: {{ loadError }}
+    </UiAlert>
+
+    <ul
+      v-if="kpis.length > 0"
+      class="kpis"
+      aria-label="KPI's"
+    >
+      <li
+        v-for="kpi in kpis"
+        :key="kpi.label"
+        class="kpi"
+      >
+        <span class="kpi__value">{{ kpi.value }}</span>
+        <span class="kpi__label">{{ kpi.label }}</span>
+      </li>
+    </ul>
+
+    <UiCard>
+      <UiFormGrid :columns="2">
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Zoeken"
+        >
+          <UiInput
+            :id="id"
+            v-model="search"
+            type="search"
+            :described-by="describedBy"
+            placeholder="Code, omschrijving, EAN of oud nummer"
+            autocomplete="off"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Toon"
+        >
+          <UiSelect
+            :id="id"
+            :model-value="show"
+            :described-by="describedBy"
+            :options="showOptions"
+            @update:model-value="show = $event as StockShow"
+          />
+        </UiField>
+      </UiFormGrid>
+
+      <div
+        class="list"
+        :aria-busy="loading ? 'true' : 'false'"
+      >
+        <UiTable
+          :columns="columns"
+          :rows="lines"
+          :row-key="(line) => line.article_id"
+          caption="Voorraad"
+          :empty="loading ? 'Voorraad laden…' : 'Geen artikelen gevonden.'"
+        >
+          <template #cell-name="{ row }">
+            {{ row.name }}
+            <UiPill
+              v-if="row.shortage"
+              tone="danger"
+            >
+              Tekort
+            </UiPill>
+            <UiPill
+              v-else-if="row.below_minimum"
+              tone="warning"
+            >
+              Onder minimum
+            </UiPill>
+            <UiPill
+              v-if="row.archived"
+              tone="neutral"
+            >
+              Gearchiveerd
+            </UiPill>
+          </template>
+          <template #cell-location="{ row }">
+            {{ row.location === '' ? '–' : row.location }}
+          </template>
+          <template #cell-on_hand="{ row }">
+            {{ formatQuantity(row.on_hand) }} {{ row.unit }}
+          </template>
+          <template #cell-reserved="{ row }">
+            {{ formatQuantity(row.reserved) }}
+          </template>
+          <template #cell-available="{ row }">
+            {{ formatQuantity(row.available) }}
+          </template>
+          <template #cell-min_qty="{ row }">
+            {{ formatQuantity(row.min_qty) }}
+          </template>
+          <template #cell-value="{ row }">
+            {{ formatCents(row.value_cents) }}<span v-if="!row.value_complete"> *</span>
+          </template>
+          <template #cell-actions="{ row }">
+            <UiButton
+              variant="ghost"
+              :aria-label="`Voorraad van ${row.code} beheren`"
+              @click="openArticle(row)"
+            >
+              Beheren
+            </UiButton>
+          </template>
+        </UiTable>
+        <UiPager
+          v-model:page="page"
+          v-model:page-size="pageSize"
+          :total="total"
+          :page-sizes="[25, 50, 100, 200]"
+        />
+        <p class="muted">
+          * Een deel van de voorraad heeft geen inkoopprijs; die telt niet mee in de waarde.
+        </p>
+      </div>
+    </UiCard>
+  </div>
+
+  <UiDialog
+    v-model:open="dialogOpen"
+    :title="detail ? `Voorraad ${detail.code}` : 'Voorraad'"
+  >
+    <div
+      v-if="detail"
+      class="stack"
+    >
+      <p class="muted">
+        {{ detail.name }}: {{ formatQuantity(detail.on_hand) }} {{ detail.unit }} op voorraad, {{ formatQuantity(detail.reserved) }} gereserveerd,
+        {{ formatQuantity(detail.available) }} beschikbaar. Waarde {{ formatCents(detail.value_cents) }}.
+      </p>
+
+      <form
+        id="stock-settings-form"
+        novalidate
+        @submit.prevent="saveSettings"
+      >
+        <UiFormGrid :columns="3">
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            label="Locatie"
+            :error="errorOf('location')"
+          >
+            <UiInput
+              :id="id"
+              v-model="settings.location"
+              :described-by="describedBy"
+              :invalid="invalid"
+              autocomplete="off"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            label="Minimum"
+            :error="errorOf('min_qty')"
+          >
+            <UiInput
+              :id="id"
+              v-model="settings.min"
+              inputmode="decimal"
+              :described-by="describedBy"
+              :invalid="invalid"
+              autocomplete="off"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            label="Bestellen tot"
+            hint="Leeg = 2× het minimum."
+            :error="errorOf('reorder_qty')"
+          >
+            <UiInput
+              :id="id"
+              v-model="settings.reorder"
+              inputmode="decimal"
+              :described-by="describedBy"
+              :invalid="invalid"
+              autocomplete="off"
+            />
+          </UiField>
+          <div class="full buttons">
+            <UiButton
+              type="submit"
+              :busy="saving.busy.value"
+            >
+              Instellingen opslaan
+            </UiButton>
+          </div>
+        </UiFormGrid>
+      </form>
+
+      <form
+        id="stock-booking-form"
+        novalidate
+        @submit.prevent="book"
+      >
+        <UiFormGrid :columns="2">
+          <UiField
+            v-slot="{ id, describedBy }"
+            label="Soort boeking"
+          >
+            <UiSelect
+              :id="id"
+              :model-value="booking.kind"
+              :described-by="describedBy"
+              :options="kindOptions"
+              @update:model-value="booking.kind = $event as ManualKind"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            :label="quantityLabel"
+            :error="errorOf('quantity')"
+          >
+            <UiInput
+              :id="id"
+              v-model="booking.quantity"
+              inputmode="decimal"
+              :described-by="describedBy"
+              :invalid="invalid"
+              autocomplete="off"
+            />
+          </UiField>
+          <UiField
+            v-if="booking.kind === 'ontvangst'"
+            v-slot="{ id, describedBy, invalid }"
+            label="Inkoopprijs per eenheid (€)"
+            hint="Leeg = huidige inkoopprijs."
+            :error="errorOf('unit_cost_cents')"
+          >
+            <UiInput
+              :id="id"
+              v-model="booking.cost"
+              inputmode="decimal"
+              :described-by="describedBy"
+              :invalid="invalid"
+              autocomplete="off"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            :class="{ full: booking.kind !== 'ontvangst' }"
+            :label="booking.kind === 'correctie' ? 'Reden' : 'Notitie'"
+            :required="booking.kind === 'correctie'"
+            :error="errorOf('note')"
+          >
+            <UiInput
+              :id="id"
+              v-model="booking.note"
+              :described-by="describedBy"
+              :invalid="invalid"
+              autocomplete="off"
+            />
+          </UiField>
+          <UiAlert
+            v-if="saving.error.value"
+            class="full"
+            tone="error"
+          >
+            {{ saving.error.value }}
+          </UiAlert>
+          <div class="full buttons">
+            <UiButton
+              variant="primary"
+              type="submit"
+              :busy="saving.busy.value"
+            >
+              Boeken
+            </UiButton>
+          </div>
+        </UiFormGrid>
+      </form>
+
+      <section aria-label="Laatste mutaties">
+        <h2 class="section-title">
+          Laatste mutaties
+        </h2>
+        <p
+          v-if="detail.movements.length === 0"
+          class="muted"
+        >
+          Nog geen mutaties.
+        </p>
+        <ul
+          v-else
+          class="log"
+        >
+          <li
+            v-for="movement in detail.movements"
+            :key="movement.id"
+          >
+            {{ dateTime(movement.created_at) }} · {{ kindLabels.get(movement.kind) ?? movement.kind }} {{ formatQuantity(movement.quantity) }}
+            → {{ formatQuantity(movement.balance) }}<span v-if="movement.note"> · {{ movement.note }}</span>
+          </li>
+        </ul>
+      </section>
+    </div>
+    <template #actions>
+      <UiButton @click="dialogOpen = false">
+        Sluiten
+      </UiButton>
+    </template>
+  </UiDialog>
+</template>
+
+<style scoped>
+.stack {
+  display: grid;
+  gap: 16px;
+}
+
+.list {
+  margin-top: 16px;
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kpi {
+  display: grid;
+  gap: 2px;
+  padding: 12px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.kpi__value {
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.kpi__label,
+.muted {
+  color: var(--color-text-muted);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.section-title {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+
+.log {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+}
+</style>

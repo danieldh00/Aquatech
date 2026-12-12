@@ -1,6 +1,6 @@
 import type { Component } from 'vue'
 
-import { statusPreload } from '@/api/status'
+import { api } from '@/api/http'
 
 /**
  * Every screen of the app: its code (always lazy, ADR 0014) and optionally the data it needs first.
@@ -11,26 +11,49 @@ export interface Screen {
   load: () => Promise<{ default: Component }>
   /** Starts loading the screen's first data. Only called for a signed-in route (never on public screens). */
   warm?: () => void
+  /**
+   * GET paths of the first data, fetched right away by the main bundle (the screen's own request takes the answer).
+   * Saves the round trip of loading the API client chunk before its request can start. Exact paths, query included.
+   */
+  data?: readonly string[]
 }
 
 // The Beheer screens warm their data through a dynamic import, so the team API client stays out of the main bundle;
 // it travels in parallel with the screen's own chunk.
 export const screens = {
-  home: { load: () => import('../views/HomeView.vue'), warm: statusPreload.warm },
+  home: { load: () => import('../views/HomeView.vue'), data: ['/api/status'], warm: () => void import('@/api/status').then((status) => { status.statusPreload.warm() }) },
   login: { load: () => import('../views/LoginView.vue') },
   security: { load: () => import('../views/SecurityView.vue') },
   users: { load: () => import('../views/GebruikersView.vue'), warm: () => void import('@/api/team').then((team) => { team.usersPreload.warm() }) },
-  roles: { load: () => import('../views/RollenView.vue'), warm: () => void import('@/api/team').then((team) => { team.rolesPreload.warm() }) },
+  roles: { load: () => import('../views/RollenView.vue'), data: ['/api/team/roles', '/api/team/rights'], warm: () => void import('@/api/team').then((team) => { team.rolesPreload.warm() }) },
   customers: { load: () => import('../views/klanten/KlantenView.vue'), warm: () => void import('@/api/klanten').then((klanten) => { klanten.customersPreload.warm() }) },
   customerImport: { load: () => import('../views/klanten/KlantenImportView.vue') },
   customer: { load: () => import('../views/klanten/KlantView.vue') },
   debtors: { load: () => import('../views/klanten/DebiteurenView.vue'), warm: () => void import('@/api/klanten').then((klanten) => { klanten.debtorsPreload.warm() }) },
   setPassword: { load: () => import('../views/WachtwoordInstellenView.vue') },
-  news: { load: () => import('../views/NieuwsView.vue'), warm: () => void import('@/api/news').then((news) => { news.newsPreload.warm() }) },
+  news: { load: () => import('../views/NieuwsView.vue'), data: ['/api/news'], warm: () => void import('@/api/news').then((news) => { news.newsPreload.warm() }) },
+  settings: { load: () => import('../views/InstellingenView.vue'), data: ['/api/admin/settings'], warm: () => void import('@/api/settings').then((settings) => { settings.settingsPreload.warm() }) },
+  modules: { load: () => import('../views/ModulesView.vue'), data: ['/api/admin/modules'], warm: () => void import('@/api/settings').then((settings) => { settings.modulesPreload.warm() }) },
+  theme: { load: () => import('../views/KleurenView.vue'), data: ['/api/admin/theme'], warm: () => void import('@/api/settings').then((settings) => { settings.themePreload.warm() }) },
+  'document-layout': {
+    load: () => import('../views/DocumentopmaakView.vue'), data: ['/api/admin/document-layout'],
+    warm: () => void import('@/api/settings').then((settings) => { settings.documentLayoutPreload.warm() }),
+  },
+  connect: { load: () => import('../views/KoppelenView.vue') },
+  aiConnector: {
+    load: () => import('../views/AiKoppelingView.vue'), data: ['/api/ai-connector/connections'],
+    warm: () => void import('@/api/ai-connector').then((connector) => { connector.connectionsPreload.warm() }),
+  },
   articles: { load: () => import('../views/ArtikelenView.vue'), warm: () => void import('@/api/articles').then((articles) => { articles.articlesPreload.warm() }) },
   article: { load: () => import('../views/ArtikelView.vue'), warm: () => void import('@/api/articles').then((articles) => { articles.cataloguePreload.warm() }) },
   classification: { load: () => import('../views/IndelingView.vue'), warm: () => void import('@/api/articles').then((articles) => { articles.cataloguePreload.warm() }) },
   'price-factor': { load: () => import('../views/PrijsfactorView.vue'), warm: () => void import('@/api/articles').then((articles) => { articles.priceSettingsPreload.warm() }) },
+  importExport: { load: () => import('../views/ImportExportView.vue') },
+  stock: { load: () => import('../views/voorraad/VoorraadView.vue'), warm: () => void import('@/api/stock').then((stock) => { stock.stockPreload.warm() }) },
+  'stock-movements': { load: () => import('../views/voorraad/MutatiesView.vue'), warm: () => void import('@/api/stock').then((stock) => { stock.movementsPreload.warm() }) },
+  'stock-reservations': { load: () => import('../views/voorraad/GereserveerdView.vue'), warm: () => void import('@/api/stock').then((stock) => { stock.reservationsPreload.warm() }) },
+  'stock-counts': { load: () => import('../views/voorraad/TellingenView.vue'), warm: () => void import('@/api/stock-counts').then((counts) => { counts.countsPreload.warm() }) },
+  'stock-count': { load: () => import('../views/voorraad/TellingView.vue') },
   suppliers: { load: () => import('../views/LeveranciersView.vue'), warm: () => void import('@/api/suppliers').then((suppliers) => { suppliers.suppliersPreload.warm() }) },
   'purchase-orders': { load: () => import('../views/inkoop/InkoopordersView.vue') },
   'purchase-order': { load: () => import('../views/inkoop/InkooporderView.vue') },
@@ -48,5 +71,7 @@ export function warmScreen(name: unknown, isPublic: boolean): void {
   if (!isScreenName(name)) return
   const screen: Screen = screens[name]
   screen.load().catch(() => undefined)
-  if (!isPublic) screen.warm?.()
+  if (isPublic) return
+  for (const path of screen.data ?? []) api.prefetch(path)
+  screen.warm?.()
 }

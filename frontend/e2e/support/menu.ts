@@ -7,3 +7,11 @@ export async function openMenu(page: Page): Promise<void> {
     await toggle.click()
   }
 }
+
+/** Opens a folded sub-heading of the sidebar (for example "Organisatie & gebruikers") unless it is open already. */
+export async function openSection(page: Page, title: string): Promise<void> {
+  const section = page.locator('details', { has: page.locator('summary', { hasText: title }) })
+  if ((await section.getAttribute('open')) === null) {
+    await section.locator('summary').click()
+  }
+}

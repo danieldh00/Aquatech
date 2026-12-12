@@ -2,7 +2,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest'
 import * as z from 'zod/mini'
 
 import { ApiContractError, ApiError, ApiValidationError } from '../errors'
-import { createApiClient, readCookie } from '../http'
+import { createApiClient, LazySchema, readCookie } from '../http'
 
 interface Call {
   url: string
@@ -115,6 +115,37 @@ describe('api client', () => {
     expect((error as ApiValidationError).userMessage).toBe('Controleer de invoer.')
   })
 
+  it('maps a malformed HTTP 422 body to a plain ApiError', async () => {
+    const { client } = fakeBackend([json(422, { message: 'x', errors: { name: [1] } })], 'XSRF-TOKEN=t')
+    const error: unknown = await client.request('/api/items', { method: 'POST', body: {} }).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).not.toBeInstanceOf(ApiValidationError)
+  })
+
+  it('validates with a lazy schema that loads together with the request', async () => {
+    let loads = 0
+    const lazy = new LazySchema(() => {
+      loads += 1
+      return Promise.resolve(itemSchema)
+    })
+    const { client } = fakeBackend([json(200, item), json(200, { id: 'not-a-uuid', name: 'Test' })])
+    await expect(client.request('/api/items/1', { schema: lazy })).resolves.toEqual(item)
+    await expect(client.request('/api/items/1', { schema: lazy })).rejects.toBeInstanceOf(ApiContractError)
+    expect(loads).toBe(1)
+  })
+
+  it('tries a lazy schema again after a failed load', async () => {
+    let loads = 0
+    const lazy = new LazySchema(() => {
+      loads += 1
+      return loads === 1 ? Promise.reject(new Error('chunk offline')) : Promise.resolve(itemSchema)
+    })
+    const { client } = fakeBackend([json(200, item), json(200, item)])
+    await expect(client.request('/api/items/1', { schema: lazy })).rejects.toThrow('chunk offline')
+    await expect(client.request('/api/items/1', { schema: lazy })).resolves.toEqual(item)
+    expect(loads).toBe(2)
+  })
+
   it.each([
     [401, 'Je bent niet (meer) ingelogd.'],
     [403, 'Je hebt geen toegang tot deze actie.'],
@@ -182,5 +213,36 @@ describe('api client types', () => {
     expectTypeOf(deleteItem).returns.toEqualTypeOf<Promise<void>>()
     expectTypeOf(getItem).returns.toEqualTypeOf<Promise<{ id: string; name: string }>>()
     expect(typeof unvalidated).toBe('function')
+  })
+})
+
+describe('prefetch', () => {
+  it('lets the first GET for the same path take the early answer, once', async () => {
+    let calls = 0
+    const fetcher: typeof fetch = () => {
+      calls++
+      return Promise.resolve(Response.json({ count: calls }))
+    }
+    const client = createApiClient({ fetcher, readCookies: () => '' })
+    const schema = z.object({ count: z.number() })
+
+    client.prefetch('/api/news')
+    client.prefetch('/api/news')
+    expect(calls).toBe(1)
+    await expect(client.request('/api/news', { schema })).resolves.toEqual({ count: 1 })
+    await expect(client.request('/api/news', { schema })).resolves.toEqual({ count: 2 })
+  })
+
+  it('never hands an early GET answer to a request with another method', async () => {
+    const methods: string[] = []
+    const fetcher: typeof fetch = (_input, init) => {
+      methods.push(init?.method ?? 'GET')
+      return Promise.resolve(new Response(null, { status: 204 }))
+    }
+    const client = createApiClient({ fetcher, readCookies: () => 'XSRF-TOKEN=t' })
+
+    client.prefetch('/api/news/seen')
+    await client.request('/api/news/seen', { method: 'POST' })
+    expect(methods).toEqual(['GET', 'POST'])
   })
 })

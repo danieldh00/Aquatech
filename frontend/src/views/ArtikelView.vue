@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, shallowRef, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
@@ -34,6 +34,11 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { centsToInput, formatCents, formatFactor, inputToCents, inputToFactor } from '@/utils/money'
+
+// The picture and PDF card is only needed once the article is open, so it is its own chunk. It is loaded by hand
+// (not with defineAsyncComponent): that helper would add its code to the main bundle, which has no room left.
+const mediaCard = shallowRef<Component | null>(null)
+void import('@/components/articles/ArticleMedia.vue').then((module) => { mediaCard.value = module.default })
 
 /**
  * Artikel: one article, article group or sub-article. Gegevens and Prijs save together; oude nummers, leveranciers,
@@ -589,6 +594,11 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
       <ArticleAliases
         :article="article"
         @saved="replaceArticle($event, 'De oude nummers zijn opgeslagen.')"
+      />
+      <component
+        :is="mediaCard"
+        v-if="mediaCard"
+        :article-id="article.id"
       />
       <ArticleSuppliers
         v-if="!isGroup"

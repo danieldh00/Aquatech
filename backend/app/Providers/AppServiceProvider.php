@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Sanctum\Sanctum;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -39,6 +40,11 @@ class AppServiceProvider extends ServiceProvider
             $this->app->make(GraphTokenProvider::class),
             config()->string('mail.from.address'),
         ));
+
+        // The SPA signs in with the session cookie only (ADR 0013); there are no Sanctum API tokens (no table
+        // personal_access_tokens). Without this an `Authorization: Bearer` header made auth:sanctum query that table
+        // and answer 500. The AI connection has its own bearer tokens (AuthenticateConnectorToken, ADR 0025).
+        Sanctum::getAccessTokenFromRequestUsing(static fn (): ?string => null);
     }
 
     /**

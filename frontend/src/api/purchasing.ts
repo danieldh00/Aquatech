@@ -326,6 +326,31 @@ export function applyPriceList(supplierId: string, input: PriceListApplyInput, c
   return client.request(`/api/purchasing/price-lists/${encodeURIComponent(supplierId)}/apply`, { method: 'POST', body: input, schema: priceListApplySchema })
 }
 
+/** What goes with an uploaded price list: lines to skip and lines whose hand-changed price may be overwritten. */
+export interface PriceListFileOptions {
+  exclude?: number[]
+  overwrite?: number[]
+}
+
+/** The Excel file goes up as it is (multipart `file`); the server reads it, no spreadsheet library in the browser. */
+function priceListForm(file: File, options: PriceListFileOptions): FormData {
+  const form = new FormData()
+  form.set('file', file)
+  for (const line of options.exclude ?? []) form.append('exclude[]', String(line))
+  for (const line of options.overwrite ?? []) form.append('overwrite[]', String(line))
+  return form
+}
+
+/** Checks an Excel price list of a supplier; writes nothing. */
+export function previewPriceListFile(supplierId: string, file: File, client: ApiClient = api): Promise<PriceListPreview> {
+  return client.request(`/api/purchasing/price-lists/${encodeURIComponent(supplierId)}/preview`, { method: 'POST', body: priceListForm(file, {}), schema: priceListPreviewSchema })
+}
+
+/** Applies the same Excel price list: new and changed rows, hand-changed prices only for the lines in `overwrite`. */
+export function applyPriceListFile(supplierId: string, file: File, options: PriceListFileOptions, client: ApiClient = api): Promise<PriceListApplyResult> {
+  return client.request(`/api/purchasing/price-lists/${encodeURIComponent(supplierId)}/apply`, { method: 'POST', body: priceListForm(file, options), schema: priceListApplySchema })
+}
+
 /** "2.5" from the API as "2,5" for the screen. */
 export function formatQuantity(quantity: string): string {
   return quantity.replace('.', ',')

@@ -29,7 +29,7 @@ Schrijvers van samenhangende domeinen verhuizen samen, per golf.
 1. **Bevriezen.** Het domein gaat op slot in de oude code; een vangrail blokkeert wijzigingen daar.
 2. **Contract.** Leg de API vast: routes, velden, foutcodes. De Zod-schema's in de frontend volgen dit contract.
 3. **Migraties.** Tabellen in het schema van Laravel, met de vooraf uitgedeelde nummers. Uuid, timestamptz, centen, `tenant_id`.
-4. **Import met droogloop.** Een idempotente artisan-opdracht zet de gegevens over. Eerst de droogloop met tellingen, dan echt. De opdracht mag vaker lopen zonder dubbele rijen.
+4. **Import met droogloop.** Een idempotente artisan-opdracht `import:<domein>` zet de gegevens over (voorbeeld: `import:nieuws`, `app/Domains/News/NewsImport.php`). Lees de oude tabellen via `App\Support\Legacy\LegacySchema`, houd oude uuid's aan en koppel accounts op e-mailadres. Eerst de droogloop (`--droog`) met tellingen, dan echt. De opdracht mag vaker lopen zonder dubbele rijen.
 5. **Routes en tests.** Per route 401, 403, 404, 422 en het geslaagde geval.
 6. **Scherm.** Eerst een mockup met 3 opties bij visueel werk. Bouwregels voor snelheid: ADR 0014.
 7. **nginx-pad omzetten.** Eén regel in de nginx-include stuurt het schermpad naar de SPA.

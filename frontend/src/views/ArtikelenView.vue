@@ -76,6 +76,8 @@ const supplierOptions = computed(() => [
 const showOptions = [
   { value: 'actief', label: 'Alle actieve' },
   { value: 'zonder-categorie', label: 'Zonder categorie' },
+  { value: 'met-voorraad', label: 'Met voorraad' },
+  { value: 'onder-minimum', label: 'Onder minimum' },
   { value: 'alle', label: 'Inclusief gearchiveerd' },
   { value: 'archief', label: 'Alleen gearchiveerd' },
 ]

@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\Route;
  * Purchasing (ADR 0035): purchase orders, receipts, the purchase proposal with automatic proposals and supplier price
  * lists. Everything needs the right `voorraad`, as in the old application.
  */
-Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix('purchasing')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:120,1,purchasing', 'right:voorraad'])->prefix('purchasing')->group(function (): void {
     Route::get('/orders', ListOrdersController::class)->name('purchasing.orders.index');
     Route::post('/orders', StoreOrderController::class)->name('purchasing.orders.store');
     Route::post('/orders/received', StoreReceivedOrderController::class)->name('purchasing.orders.store-received');
@@ -47,7 +47,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix(
 });
 
 // Heavier: a whole proposal round or a price list of up to 5000 rows.
-Route::middleware(['auth:sanctum', 'throttle:10,1', 'right:voorraad'])->prefix('purchasing')->group(function (): void {
+Route::middleware(['auth:sanctum', 'throttle:10,1,purchasing-heavy', 'right:voorraad'])->prefix('purchasing')->group(function (): void {
     Route::post('/proposals/refresh', RefreshProposalsController::class)->name('purchasing.proposals.refresh');
     Route::post('/price-lists/{supplier}/preview', PreviewPriceListController::class)->whereUuid('supplier')->name('purchasing.price-lists.preview');
     Route::post('/price-lists/{supplier}/apply', ApplyPriceListController::class)->whereUuid('supplier')->name('purchasing.price-lists.apply');

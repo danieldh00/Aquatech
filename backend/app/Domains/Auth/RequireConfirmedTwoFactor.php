@@ -21,7 +21,7 @@ use Symfony\Component\HttpFoundation\Response;
 final class RequireConfirmedTwoFactor
 {
     /** Route names a user with `beheer` but without confirmed 2FA may still call. */
-    private const array ALLOWED = ['account.me', 'status'];
+    private const array ALLOWED = ['account.me', 'status', 'settings.theme-css'];
 
     /**
      * @param  Closure(Request): Response  $next

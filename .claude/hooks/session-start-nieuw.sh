@@ -41,6 +41,23 @@ else
   note "PostgreSQL niet bereikbaar op $DB_HOST:$DB_PORT; backend-tests falen tot er een database draait."
 fi
 
+# 1b. PHP 8.5 (the backend asks for it; Ubuntu 24.04 has 8.3). From the archives in the project files this takes
+# well under a minute; without them it would take 10+ minutes, so then only a hint (scripts/php85-installeren.sh).
+if [ -f backend/composer.json ] && [ -x scripts/php85-installeren.sh ] && [ "$(id -u)" = 0 ] &&
+  ! php -r 'exit(PHP_VERSION_ID >= 80500 ? 0 : 1);' 2>/dev/null; then
+  if compgen -G "/mnt/project-files/tools/php-8.5.*-linux-$(uname -m).tar.gz" >/dev/null &&
+    compgen -G "/mnt/project-files/tools/vendor-$(sha1sum backend/composer.lock | cut -c1-12).tar.gz.part-*" >/dev/null; then
+    if limited 300 bash scripts/php85-installeren.sh >/dev/null 2>&1; then
+      hash -r
+      note "PHP 8.5 + vendor/ klaar: php artisan test en PHPStan draaien lokaal"
+    else
+      note "PHP 8.5 installeren mislukt; draai bash scripts/php85-installeren.sh"
+    fi
+  else
+    note "PHP 8.5 ontbreekt; bash scripts/php85-installeren.sh installeert het (eerste keer ~15 min, daarna uit archief)"
+  fi
+fi
+
 # 2. dependencies
 if [ -f frontend/package-lock.json ] && [ ! -f frontend/node_modules/.package-lock.json ]; then
   # Older npm versions can fail on a lockfile written by npm 11; fall back to npx npm@11.
