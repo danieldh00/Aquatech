@@ -32,7 +32,7 @@ function createShopApiFake({ online = true } = {}) {
   const sessions = new Map();
   const verifications = [];
   const resets = [];
-  const state = { online, priceCents: 1000 };
+  const state = { online, priceCents: 1000, pendingWithSession: false };
   let orderCounter = 0;
 
   /**
@@ -127,7 +127,7 @@ function createShopApiFake({ online = true } = {}) {
       if (accounts.has(body.email)) return json(409, { code: 'email_taken', message: 'Er is al een account met dit e-mailadres.' });
       const account = { id: crypto.randomUUID(), customerId: crypto.randomUUID(), name: body.name, email: body.email, password: body.password };
       accounts.set(body.email, account);
-      return json(201, { pending_verification: false, session: newSession(account), account: accountData(account) });
+      return json(201, { pending_verification: Boolean(state.pendingWithSession), session: newSession(account), account: accountData(account) });
     }
     if (method === 'POST' && path === 'shop/account/login') {
       const account = accounts.get(body.email);

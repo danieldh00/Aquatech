@@ -120,6 +120,16 @@ test('shop-API: registreren, inloggen met eigen sessiecookie, bestellen op reken
   assert.ok(!(await shopper.get('/account/')).text.includes('Els Bakker'), 'uitgelogd');
 });
 
+test('shop-API: een onbevestigd adres krijgt nooit een sessiecookie, ook niet als de API er een meestuurt', async () => {
+  const { base, api } = await setup();
+  api.state.pendingWithSession = true;
+  const shopper = createClient(base);
+  const registered = await postForm(base, shopper, '/registreren/', { displayName: 'Piet Onbevestigd', email: 'piet@voorbeeld.example', password: PW, password2: PW, website: '' });
+  assert.ok([200, 303].includes(registered.status), registered.text.slice(0, 300));
+  assert.ok(![...shopper.jar.keys()].includes('aquatech_shopsessie'), 'geen sessiecookie');
+  assert.ok(!(await shopper.get('/account/')).text.includes('Piet Onbevestigd'), 'niet ingelogd');
+});
+
 test('shop-API: gast bestelt online, krijgt toegang via eigen cookie en de link uit de mail, betalen gaat via de API', async () => {
   const { base, api } = await setup();
   const guest = createClient(base, { followRedirects: false });

@@ -197,7 +197,8 @@ function createApiShopAccounts({ api }) {
       };
       const { status, data } = await api.request('POST', 'shop/account/register', { req, body });
       if (status !== 201) return refusal(status, data, 'Registreren is niet gelukt.');
-      if (data.session && SESSION_PATTERN.test(String(data.session))) {
+      // Een onbevestigd adres krijgt nooit een sessie (AV-02), ook niet als de API er een zou meesturen.
+      if (!data.pending_verification && data.session && SESSION_PATTERN.test(String(data.session))) {
         setSessionCookie(req, res, data.session);
         remember(data.session, data.account);
       }
