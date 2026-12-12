@@ -107,7 +107,7 @@ final class WorkOrdersTest extends TestCase
         $this->putJson('/api/workorders/'.$id, ['title' => 'Oud', 'revision' => $revision])->assertConflict()->assertJsonPath('code', 'conflict');
 
         // Gereed: a draft invoice (module Facturen is on), labour from the steps at the hourly rate.
-        app(Settings::class)->set('quoteProfile', ['hourlyRate' => 55]);
+        app(Settings::class)->set('quoting', ['hourly_rate_cents' => 5500]);
         $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk()->assertJsonPath('status', 'gereed')->assertJsonPath('locked', true);
         $invoice = Invoice::query()->where('work_order_id', $id)->sole();
         $this->assertSame('werkorder', $invoice->source);
@@ -181,7 +181,7 @@ final class WorkOrdersTest extends TestCase
     public function test_invoice_from_booked_hours_and_material(): void
     {
         $this->actingAs(User::factory()->admin()->create());
-        app(Settings::class)->set('quoteProfile', ['hourlyRate' => 60]);
+        app(Settings::class)->set('quoting', ['hourly_rate_cents' => 6000]);
         $article = $this->article('KBI.20.12');
         $this->receive($article, '10', 100);
         $id = $this->id($this->postJson('/api/workorders', ['title' => 'Reparatie'])->assertCreated());

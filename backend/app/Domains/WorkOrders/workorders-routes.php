@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\WorkOrders\Http\AppointmentController;
+use App\Domains\WorkOrders\Http\CostingController;
 use App\Domains\WorkOrders\Http\DeleteWorkOrderController;
 use App\Domains\WorkOrders\Http\HoursController;
 use App\Domains\WorkOrders\Http\InvoiceWorkOrderController;
@@ -51,6 +52,12 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,werkorders', 'right:werkorder
 
     Route::get('/worklog', [TimesheetController::class, 'show'])->name('worklog.show');
     Route::get('/worklog.xlsx', [TimesheetController::class, 'export'])->name('worklog.export');
+});
+
+// Nacalculatie (ADR 0084): purchase prices and the cost per hour, so its own right on top of `werkorders`.
+Route::middleware(['auth:sanctum', 'throttle:60,1,werkorders-nacalculatie', 'right:werkorders', 'right:nacalculatie', 'module:werkorders'])->group(function (): void {
+    Route::get('/workorders/{workOrder}/costing', [CostingController::class, 'show'])->whereUuid('workOrder')->name('workorders.costing');
+    Route::get('/workorders/{workOrder}/costing.xlsx', [CostingController::class, 'export'])->whereUuid('workOrder')->name('workorders.costing.export');
 });
 
 Route::middleware(['auth:sanctum', 'throttle:60,1,werkorders-planning', 'right:planning', 'module:werkorders'])->group(function (): void {

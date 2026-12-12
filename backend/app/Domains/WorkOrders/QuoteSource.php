@@ -15,6 +15,8 @@ use Illuminate\Container\Attributes\Bind;
  * @phpstan-import-type QuoteForWorkOrder from WorkOrderBook
  * @phpstan-import-type Draft from InvoiceBook
  * @phpstan-import-type Links from InvoiceBook
+ *
+ * @phpstan-type CostingQuote array{id: string, number: string, discount_type: string, discount_bp: int, discount_cents: int, discount_note: string, lines: list<array{section: string, code: string|null, description: string, unit: string|null, quantity_hundredths: int, unit_price_cents: int, amount_cents: int}>}
  */
 #[Bind(QuoteWorkOrderSource::class)]
 interface QuoteSource
@@ -32,4 +34,11 @@ interface QuoteSource
      * @return array{draft: Draft, links: Links}|null
      */
     public function finalInvoiceDraft(string $quoteId): ?array;
+
+    /**
+     * The counting lines of the quote with their prices and the discount, for the costing (ADR 0084), or null.
+     *
+     * @return CostingQuote|null
+     */
+    public function forCosting(string $quoteId): ?array;
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
@@ -58,6 +58,9 @@ import { formatCents } from '@/utils/money'
 
 import WerkorderAfspraak from './WerkorderAfspraak.vue'
 import WerkorderFotos from './WerkorderFotos.vue'
+
+// Costing has its own data and is only for the right `nacalculatie`: its own chunk, loaded when shown.
+const WerkorderNacalculatie = defineAsyncComponent(() => import('./WerkorderNacalculatie.vue'))
 import './workorders.css'
 
 /**
@@ -73,6 +76,7 @@ const id = computed(() => String(route.params.id))
 const isNew = computed(() => id.value === 'nieuw')
 const canPlan = can('planning')
 const canInvoice = can('facturen') && moduleOn('facturen')
+const canCost = can('nacalculatie') && moduleOn('nacalculatie')
 
 const workOrder = ref<WorkOrder | null>(null)
 const staff = ref<StaffMember[]>([])
@@ -992,6 +996,12 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
         </UiCard>
 
         <WerkorderFotos :work-order-id="workOrder.id" />
+
+        <WerkorderNacalculatie
+          v-if="canCost && offlineSince === null && workOrder.id"
+          :key="`${String(workOrder.revision)}-${String(workOrder.hours.length)}-${String(workOrder.materials.length)}`"
+          :work-order-id="workOrder.id"
+        />
 
         <UiCard
           v-if="canInvoice && workOrder.invoices !== null"

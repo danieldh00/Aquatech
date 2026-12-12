@@ -7,8 +7,8 @@ use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceBook;
 use App\Domains\Invoices\InvoiceRefused;
 use App\Domains\Klanten\CustomerDirectory;
+use App\Domains\Quotes\QuoteSettings;
 use App\Domains\Settings\Modules;
-use App\Domains\Settings\Settings;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -29,7 +29,7 @@ final class WorkOrderInvoicer
         private readonly WorkLog $log,
         private readonly ArticleDirectory $articles,
         private readonly CustomerDirectory $customers,
-        private readonly Settings $settings,
+        private readonly QuoteSettings $quoting,
         private readonly Modules $modules,
     ) {}
 
@@ -240,12 +240,11 @@ final class WorkOrderInvoicer
     }
 
     /**
-     * The hourly rate (excl. VAT) from the company profile in cents; the old app stores it in euros as `hourlyRate`.
+     * The hourly rate (excl. VAT) in cents from Offertes > Instellingen (setting `quoting`, ADR 0070); the take-over
+     * fills it from the old company profile.
      */
     private function hourlyRateCents(): int
     {
-        $rate = $this->settings->array('quoteProfile')['hourlyRate'] ?? null;
-
-        return is_numeric($rate) ? max(0, min(1_000_000, (int) round((float) $rate * 100))) : 0;
+        return $this->quoting->get()['hourly_rate_cents'];
     }
 }

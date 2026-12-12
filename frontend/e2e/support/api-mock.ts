@@ -7,7 +7,7 @@ export const owner = {
   two_factor_enabled: true,
   role: { key: 'beheerder', name: 'Beheerder', kind: 'medewerker' },
   // The fixed role beheerder has every right, including `beheer` (ADR 0020).
-  rights: ['plannen', 'plannen.alle', 'offertes', 'klanten', 'werkorders', 'planning', 'nieuws', 'facturen', 'voorraad', 'orderpick', 'beheer'],
+  rights: ['plannen', 'plannen.alle', 'offertes', 'klanten', 'werkorders', 'planning', 'nieuws', 'facturen', 'nacalculatie', 'voorraad', 'orderpick', 'beheer'],
 }
 
 /** Who the mocked API thinks is visiting. */
@@ -725,6 +725,29 @@ function url(route: { request: () => { url: () => string } }): string {
   return new URL(route.request().url()).pathname
 }
 
+/** The costing of the work order (ADR 0084): quote with discount, more hours than planned, one extra part. */
+const costing = {
+  work_order: { id: '0193a1c2-7d4e-7f00-8a00-0000000b0001', number: 'WO-2026-0001', title: 'Aanleg achtertuin' },
+  quote: { id: '0193a1c2-7d4e-7f00-8a00-0000000a0101', number: 'OF-2026-0001' },
+  source: 'offerte',
+  labour: { planned_hundredths: 150, actual_hundredths: 200, diff_hundredths: 50, rate_cents: 5500, cost_rate_cents: 3000, planned_cents: 8250, actual_cents: 11000, cost_cents: 6000 },
+  materials: [
+    { code: 'KBI.20.12', description: 'Knie 20 mm × ½"', unit: 'st', planned_hundredths: 200, used_hundredths: 300, diff_hundredths: 100, price_cents: 1250, cost_price_cents: 100, planned_cents: 2500, used_cents: 3750, used_cost_cents: 300, extra: false },
+    { code: '', description: 'Losse koppeling', unit: 'st', planned_hundredths: 0, used_hundredths: 100, diff_hundredths: 100, price_cents: 0, cost_price_cents: null, planned_cents: 0, used_cents: 0, used_cost_cents: null, extra: true },
+  ],
+  discount_note: 'Voorjaarsactie',
+  has_discount: true,
+  budget: { labour_cents: 8250, materials_cents: 2500, other_cents: 0, subtotal_cents: 10750, discount_cents: 1075, net_cents: 9675 },
+  actual: { labour_cents: 11000, materials_cents: 3750, other_cents: 0, subtotal_cents: 14750, discount_cents: 1475, net_cents: 13275 },
+  cost: { labour_cents: 6000, materials_cents: 300, total_cents: 6300, complete: false },
+  invoiced: { amount_cents: 0, count: 0, concepts: 0, numbers: [] },
+  revenue_cents: 9675,
+  revenue_source: 'offerte',
+  margin_cents: 3375,
+  margin_bp: 3488,
+  warnings: ['Geen inkoopprijs voor Losse koppeling; die kosten tellen niet mee.'],
+}
+
 /** A work order as /api/workorders/{id} returns it: planned, two steps, booked hours and material. */
 function workOrder() {
   const id = '0193a1c2-7d4e-7f00-8a00-0000000b0001'
@@ -764,6 +787,7 @@ async function mockWorkOrders(page: Page): Promise<void> {
   await page.route((url) => url.pathname.endsWith('/api/workorders'), (route) => route.fulfill({ json: { data: [one], total: 1, page: 1, per_page: 50 } }))
   await page.route((url) => /\/api\/workorders\/[0-9a-f-]{36}$/.test(url.pathname), (route) => route.fulfill({ json: one }))
   await page.route('**/api/workorder-staff', (route) => route.fulfill({ json: { data: [{ id: owner.id, name: 'Eigenaar' }] } }))
+  await page.route((url) => /\/api\/workorders\/[0-9a-f-]{36}\/costing$/.test(url.pathname), (route) => route.fulfill({ json: costing }))
   await page.route((url) => /\/api\/workorders\/[0-9a-f-]{36}\/photos$/.test(url.pathname), (route) =>
     route.fulfill({
       json: {
