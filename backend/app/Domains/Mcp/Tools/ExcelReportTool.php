@@ -8,12 +8,13 @@ use App\Domains\Mcp\ArticleCatalogue;
 use App\Domains\Mcp\McpCall;
 use App\Domains\Mcp\McpLookups;
 use App\Domains\Mcp\ReportDownloads;
+use App\Domains\WorkOrders\Timesheet;
 use App\Support\Spreadsheet\XlsxWriter;
 use Carbon\CarbonImmutable;
 
 /**
  * maak_rapport_excel: a report as .xlsx with a download link that only works for this user, signed in, for 15 minutes.
- * The timesheet (urenstaat) comes with the work order domain (golf 4); until then it answers with the waiting message.
+ * The timesheet (urenstaat) is the same workbook as in the app (Timesheet).
  */
 final class ExcelReportTool implements McpTool
 {
@@ -28,6 +29,7 @@ final class ExcelReportTool implements McpTool
         private readonly ReportDownloads $downloads,
         private readonly XlsxWriter $writer,
         private readonly AuditLog $audit,
+        private readonly Timesheet $timesheet,
     ) {}
 
     public function name(): string
@@ -83,13 +85,27 @@ final class ExcelReportTool implements McpTool
         if (! $call->can(self::REPORT_RIGHTS[$kind])) {
             return ToolResult::error('Je mag dit rapport in AquaTech niet bekijken.');
         }
-        if ($kind === 'urenstaat') {
-            return ToolResult::error(ToolRegistry::WAITING_MESSAGE);
-        }
         $day = McpLookups::today();
-        [$sheet, $fileName, $summary, $truncated] = $kind === 'openstaande_facturen' ? $this->openInvoices($day) : $this->stockList($day);
+        if ($kind === 'urenstaat') {
+            $from = ToolInput::text($arguments['van'] ?? null, 10);
+            $to = ToolInput::text($arguments['tot'] ?? null, 10);
+            if ($from === '' && $to === '') {
+                $from = CarbonImmutable::parse($day)->startOfMonth()->toDateString();
+                $to = $day;
+            }
+            if (! Timesheet::validPeriod($from, $to)) {
+                return ToolResult::error('Geef een periode met van en tot (JJJJ-MM-DD) van hoogstens '.Timesheet::MAX_DAYS.' dagen.');
+            }
+            // With the right planning the lines of everyone, otherwise only the own lines (as in the app).
+            $result = $this->timesheet->build($from, $to, $call->can('planning') ? null : $call->user->id);
+            $sheets = $result['sheets'];
+            [$fileName, $summary, $truncated] = ['urenstaat-'.$from.'-'.$to, ['van' => $from, 'tot' => $to, 'uren' => $result['hours'], 'urenregels' => $result['hour_lines'], 'materiaalregels' => $result['material_lines']], $result['truncated']];
+        } else {
+            [$sheet, $fileName, $summary, $truncated] = $kind === 'openstaande_facturen' ? $this->openInvoices($day) : $this->stockList($day);
+            $sheets = [$sheet];
+        }
 
-        $stored = $this->downloads->put($call->user->id, $fileName, $this->writer->build([$sheet]));
+        $stored = $this->downloads->put($call->user->id, $fileName, $this->writer->build($sheets));
         if ($stored === null) {
             return ToolResult::error('Het rapport is te groot om klaar te zetten. Kies een kleiner rapport.');
         }

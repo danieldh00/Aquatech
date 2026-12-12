@@ -1,0 +1,277 @@
+<?php
+
+namespace Tests\Feature\Domains\WorkOrders;
+
+use App\Domains\Invoices\Invoice;
+use App\Domains\Settings\Settings;
+use App\Domains\Stock\StockLevel;
+use App\Domains\Team\Role;
+use App\Models\User;
+use App\Support\Tenancy\Tenant;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\TestCase;
+
+/**
+ * The work order API (ADR 0080): rights, organisation, saving, planning, hours and material with the stock, the
+ * invoice and the timesheet.
+ */
+final class WorkOrdersTest extends TestCase
+{
+    use RefreshDatabase;
+    use StockTestHelpers;
+
+    public function test_routes_need_sign_in_and_the_right_werkorders(): void
+    {
+        $this->getJson('/api/workorders')->assertUnauthorized();
+        $this->postJson('/api/workorders', ['title' => 'X'])->assertUnauthorized();
+        $this->getJson('/api/worklog?from=2026-01-01&to=2026-01-31')->assertUnauthorized();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Reparatie'])->assertCreated());
+
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->getJson('/api/workorders')->assertForbidden();
+        $this->getJson('/api/workorders/'.$id)->assertForbidden();
+        $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-01', 'minutes' => 60])->assertForbidden();
+        $this->getJson('/api/worklog?from=2026-01-01&to=2026-01-31')->assertForbidden();
+
+        // Without planning: no agenda, no deleted list, no restore.
+        $this->actingAs($this->worker());
+        $this->getJson('/api/workorders/'.$id)->assertOk();
+        $this->postJson('/api/workorders/'.$id.'/schedule', ['planned_date' => '2026-03-02'])->assertForbidden();
+        $this->getJson('/api/workorders-deleted')->assertForbidden();
+        // Without facturen: no invoice.
+        $this->postJson('/api/workorders/'.$id.'/invoice')->assertForbidden();
+    }
+
+    public function test_unknown_or_foreign_work_order_gives_404(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $foreign = $this->id($this->postJson('/api/workorders', ['title' => 'Elders'])->assertCreated());
+        DB::table('work_orders')->where('id', $foreign)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
+
+        foreach ([(string) Str::uuid(), $foreign] as $id) {
+            $this->getJson('/api/workorders/'.$id)->assertNotFound();
+            $this->putJson('/api/workorders/'.$id, ['title' => 'X'])->assertNotFound();
+            $this->deleteJson('/api/workorders/'.$id)->assertNotFound();
+            $this->postJson('/api/workorders/'.$id.'/schedule', ['planned_date' => null])->assertNotFound();
+            $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-01', 'minutes' => 60])->assertNotFound();
+            $this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-01', 'description' => 'X', 'quantity_hundredths' => 100])->assertNotFound();
+            $this->postJson('/api/workorders/'.$id.'/invoice')->assertNotFound();
+            $this->postJson('/api/workorders/'.$id.'/restore')->assertNotFound();
+        }
+        $this->getJson('/api/workorders')->assertOk()->assertJsonPath('total', 0);
+    }
+
+    public function test_wrong_input_gives_422(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/workorders', ['title' => 'X', 'status' => 'kapot'])->assertUnprocessable()->assertJsonValidationErrors('status');
+        $this->postJson('/api/workorders', ['title' => 'X', 'planned_date' => '1-3-2026'])->assertUnprocessable()->assertJsonValidationErrors('planned_date');
+        $this->postJson('/api/workorders', ['title' => 'X', 'assignee_id' => (string) Str::uuid()])->assertUnprocessable()->assertJsonPath('code', 'invalid_assignee');
+        $this->postJson('/api/workorders', ['title' => 'X', 'quote_id' => (string) Str::uuid()])->assertNotFound()->assertJsonPath('code', 'quote_not_found');
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'X'])->assertCreated());
+        $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-01'])->assertUnprocessable()->assertJsonPath('code', 'invalid_hours');
+        $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => CarbonImmutable::now('Europe/Amsterdam')->addDays(3)->toDateString(), 'minutes' => 60])
+            ->assertUnprocessable()->assertJsonPath('code', 'future');
+        $this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-01', 'quantity_hundredths' => 0])->assertUnprocessable();
+        $this->getJson('/api/worklog?from=2025-01-01&to=2026-12-31')->assertUnprocessable()->assertJsonValidationErrors('to');
+    }
+
+    public function test_save_plan_and_finish_a_work_order(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+        $created = $this->postJson('/api/workorders', [
+            'title' => 'Onderhoud  sproeiers', 'customer' => ['name' => 'Fam. Jansen', 'address' => 'Dorpsstraat 1, Nunspeet'],
+            'instructions' => 'Sproeiers afstellen', 'data' => ['steps' => [['title' => 'Afstellen', 'hours' => 2]]],
+        ])->assertCreated()->assertJsonPath('status', 'open')->assertJsonPath('title', 'Onderhoud sproeiers');
+        $this->assertMatchesRegularExpression('/^WO-\d{4}-0001$/', $this->textOf($created->json('number')));
+        $id = $this->id($created);
+
+        $this->postJson('/api/workorders/'.$id.'/schedule', ['planned_date' => '2026-03-02', 'start_time' => '08:00', 'days' => 2, 'assignee_id' => $admin->id])
+            ->assertOk()->assertJsonPath('status', 'gepland')->assertJsonPath('assignee_id', $admin->id);
+        $this->getJson('/api/workorders?from=2026-03-03&to=2026-03-03')->assertOk()->assertJsonPath('total', 1);
+        $this->getJson('/api/workorders?mine=1&status=open_all')->assertOk()->assertJsonPath('data.0.assignee_name', $admin->name);
+
+        $detail = $this->getJson('/api/workorders/'.$id)->assertOk()->assertJsonPath('work_days', ['2026-03-02', '2026-03-03']);
+        $revision = $detail->json('revision');
+        $steps = [[...$this->arrayOf($detail->json('data.steps.0')), 'done' => true]];
+        $this->putJson('/api/workorders/'.$id, ['data' => ['steps' => $steps], 'revision' => $revision])->assertOk()->assertJsonPath('status', 'bezig');
+        $this->putJson('/api/workorders/'.$id, ['title' => 'Oud', 'revision' => $revision])->assertConflict()->assertJsonPath('code', 'conflict');
+
+        // Gereed: a draft invoice (module Facturen is on), labour from the steps at the hourly rate.
+        app(Settings::class)->set('quoteProfile', ['hourlyRate' => 55]);
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk()->assertJsonPath('status', 'gereed')->assertJsonPath('locked', true);
+        $invoice = Invoice::query()->where('work_order_id', $id)->sole();
+        $this->assertSame('werkorder', $invoice->source);
+        $this->assertSame('concept', $invoice->status);
+        $this->assertSame(11000, (int) $invoice->excl_cents);
+        $this->postJson('/api/workorders/'.$id.'/invoice')->assertConflict()->assertJsonPath('code', 'already_invoiced');
+        $this->getJson('/api/workorders/'.$id)->assertJsonPath('invoices.0.id', $invoice->id);
+    }
+
+    public function test_hours_own_lines_idempotent_and_closed_after_done(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Aanleg'])->assertCreated());
+
+        $worker = $this->worker();
+        $this->actingAs($worker);
+        $booking = ['work_date' => '2026-01-05', 'start_time' => '08:00', 'end_time' => '12:30', 'break_minutes' => 30, 'client_id' => 'k-1'];
+        $entry = $this->id($this->postJson('/api/workorders/'.$id.'/hours', $booking)->assertCreated()->assertJsonPath('minutes', 240)->assertJsonPath('editable', true));
+        // Same client id: the same line, nothing new.
+        $this->postJson('/api/workorders/'.$id.'/hours', $booking)->assertOk()->assertJsonPath('id', $entry);
+        $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-05', 'minutes' => 60, 'user_id' => $admin->id])->assertForbidden()->assertJsonPath('code', 'for_other');
+
+        $this->actingAs($admin);
+        $other = $this->id($this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-05', 'minutes' => 90])->assertCreated());
+        $this->actingAs($worker);
+        $this->putJson('/api/workorders/'.$id.'/hours/'.$other, ['work_date' => '2026-01-05', 'minutes' => 30])->assertForbidden()->assertJsonPath('code', 'not_own');
+        $this->putJson('/api/workorders/'.$id.'/hours/'.$entry, ['work_date' => '2026-01-05', 'minutes' => 300])->assertOk()->assertJsonPath('minutes', 300);
+
+        $this->actingAs($admin);
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->actingAs($worker);
+        $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-06', 'minutes' => 60])->assertConflict()->assertJsonPath('code', 'locked');
+        $this->deleteJson('/api/workorders/'.$id.'/hours/'.$entry)->assertConflict();
+        $this->actingAs($admin);
+        $this->deleteJson('/api/workorders/'.$id.'/hours/'.$other)->assertNoContent();
+        $this->assertSame(1, DB::table('work_order_hours')->where('work_order_id', $id)->count());
+    }
+
+    public function test_material_books_stock_and_reservation_follows_plan(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $article = $this->article('KBI.20.12');
+        $this->receive($article, '10', 100);
+
+        $id = $this->id($this->postJson('/api/workorders', [
+            'title' => 'Leiding', 'data' => ['materials' => [['article_id' => $article->id, 'code' => 'KBI.20.12', 'description' => 'Knie', 'quantity_hundredths' => 400, 'unit' => 'st']]],
+        ])->assertCreated());
+        $this->assertSame(4.0, (float) DB::table('stock_reservations')->where('work_order_id', $id)->sum('quantity'));
+
+        $line = $this->id($this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-05', 'article_id' => $article->id, 'quantity_hundredths' => 300])
+            ->assertCreated()->assertJsonPath('code', 'KBI.20.12'));
+        $this->assertSame(7.0, $this->onHand($article->id));
+        $this->assertSame(1.0, (float) DB::table('stock_reservations')->where('work_order_id', $id)->sum('quantity'));
+
+        $this->putJson('/api/workorders/'.$id.'/materials/'.$line, ['used_on' => '2026-01-05', 'article_id' => $article->id, 'quantity_hundredths' => 500])->assertOk();
+        $this->assertSame(5.0, $this->onHand($article->id));
+        $this->deleteJson('/api/workorders/'.$id.'/materials/'.$line)->assertNoContent();
+        $this->assertSame(10.0, $this->onHand($article->id));
+
+        // Gereed without usage: the planned material is booked off, the reservation is gone.
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk();
+        $this->assertSame(6.0, $this->onHand($article->id));
+        $this->assertSame(0, DB::table('stock_reservations')->where('work_order_id', $id)->count());
+    }
+
+    public function test_invoice_from_booked_hours_and_material(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        app(Settings::class)->set('quoteProfile', ['hourlyRate' => 60]);
+        $article = $this->article('KBI.20.12');
+        $this->receive($article, '10', 100);
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Reparatie'])->assertCreated());
+        $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-05', 'minutes' => 70])->assertCreated();
+        $this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-05', 'article_id' => $article->id, 'quantity_hundredths' => 200])->assertCreated();
+        $this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-05', 'description' => 'Losse koppeling', 'quantity_hundredths' => 100])->assertCreated();
+
+        $result = $this->postJson('/api/workorders/'.$id.'/invoice')->assertCreated();
+        $this->assertCount(1, $this->arrayOf($result->json('warnings')));
+        $invoice = Invoice::query()->whereKey($result->json('invoice_id'))->sole();
+        // 2 × € 2,50 + 1,25 uur × € 60 (70 minutes rounded up to a quarter) + the loose part at € 0.
+        $this->assertSame(500 + 7500, (int) $invoice->excl_cents);
+        $this->assertSame($id, $invoice->work_order_id);
+    }
+
+    public function test_delete_and_restore(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Weg'])->assertCreated());
+        $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-05', 'minutes' => 60])->assertCreated();
+
+        $this->actingAs($this->worker());
+        $this->deleteJson('/api/workorders/'.$id)->assertConflict()->assertJsonPath('code', 'has_registrations');
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->deleteJson('/api/workorders/'.$id)->assertNoContent();
+        $this->getJson('/api/workorders/'.$id)->assertNotFound();
+        $this->getJson('/api/workorders-deleted')->assertOk()->assertJsonPath('data.0.id', $id);
+        $this->postJson('/api/workorders/'.$id.'/restore')->assertOk()->assertJsonPath('id', $id);
+        $this->getJson('/api/workorders/'.$id)->assertOk();
+    }
+
+    public function test_timesheet_shows_own_lines_or_everyone_with_planning(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Aanleg', 'customer' => ['name' => 'Fam. Pieters']])->assertCreated());
+        $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-05', 'minutes' => 120])->assertCreated();
+        $worker = $this->worker();
+        $this->actingAs($worker);
+        $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-06', 'minutes' => 30])->assertCreated();
+
+        $this->getJson('/api/worklog?from=2026-01-01&to=2026-01-31')->assertOk()->assertJsonPath('hours', 0.5)->assertJsonPath('hour_lines', 1);
+        $this->getJson('/api/worklog?from=2026-01-01&to=2026-01-31&user_id='.$admin->id)->assertOk()->assertJsonPath('hours', 0.5);
+        $this->actingAs($admin);
+        $this->getJson('/api/worklog?from=2026-01-01&to=2026-01-31')->assertOk()->assertJsonPath('hours', 2.5)->assertJsonPath('sheets.0.rows.0.4', 'Fam. Pieters');
+        $file = $this->get('/api/worklog.xlsx?from=2026-01-01&to=2026-01-31')->assertOk();
+        $this->assertStringStartsWith('PK', (string) $file->getContent());
+        $disposition = $file->headers->get('Content-Disposition');
+        $this->assertIsString($disposition);
+        $this->assertStringContainsString('urenstaat-2026-01-01-2026-01-31.xlsx', $disposition);
+    }
+
+    /**
+     * A staff member with work orders but without the right `planning`: own lines only.
+     */
+    private function worker(): User
+    {
+        $role = new Role;
+        $role->forceFill(['key' => 'uitvoerder-'.Str::lower(Str::random(6)), 'name' => 'Uitvoerder', 'kind' => 'medewerker', 'locked' => false, 'description' => '', 'rights' => ['werkorders', 'uitvoerder']])->save();
+
+        return User::factory()->create(['role_id' => $role->id]);
+    }
+
+    private function onHand(string $articleId): float
+    {
+        return (float) StockLevel::query()->where('article_id', $articleId)->sole()->on_hand;
+    }
+
+    /**
+     * @return array<array-key, mixed>
+     */
+    private function arrayOf(mixed $value): array
+    {
+        $this->assertIsArray($value);
+
+        return $value;
+    }
+
+    private function textOf(mixed $value): string
+    {
+        $this->assertIsString($value);
+
+        return $value;
+    }
+
+    /**
+     * @param  TestResponse<JsonResponse>  $response
+     */
+    private function id(TestResponse $response): string
+    {
+        $id = $response->json('id');
+        $this->assertIsString($id);
+
+        return $id;
+    }
+}
