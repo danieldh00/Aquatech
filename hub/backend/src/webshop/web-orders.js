@@ -16,6 +16,7 @@ const crypto = require('crypto');
 const { transaction } = require('../database/db');
 const { validEmail } = require('../platform/mailer');
 const { withCause } = require('../platform/error-report');
+const { createRateLimiter } = require('../beveiliging/rate-limit');
 const Shipping = require('./shipping');
 const Vat = require('./vat');
 const Wholesale = require('./wholesale');
@@ -1891,8 +1892,9 @@ function registerWebOrderRoutes(app, { orders, requireJson, audit, invoices = nu
     res.json({ order: out.order });
   });
 
+  const vatCheckLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 20, keyFn: (req) => `vies-bestelling:${req.user.tenant_id}|${req.user.id}` });
   // Het btw-nummer dat de klant bij het afrekenen invulde opnieuw bij VIES controleren (bijvoorbeeld na een storing); de btw van de bestelling verandert nooit.
-  app.post('/api/admin/web-orders/:id/vat-check', async (req, res) => {
+  app.post('/api/admin/web-orders/:id/vat-check', vatCheckLimiter, async (req, res) => {
     const order = orders.get(req.tenantId, req.params.id);
     if (!order || !vatChecks) return res.status(404).json({ error: 'not_found', message: 'Bestelling niet gevonden.' });
     if (!order.vatCheck || !order.vatCheck.number) return res.status(409).json({ error: 'invalid_state', message: 'De klant vulde geen btw-nummer in.' });

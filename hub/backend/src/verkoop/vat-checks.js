@@ -58,6 +58,10 @@ function createVatChecks({ db, vies, requesterOf }) {
     const found = await lookup(tenantId, rawNumber);
     const status = found.error ? '' : String(found.status);
     const checkedAt = found.error ? null : String(found.checkedAt);
+    // Alleen schrijven als het bewaarde nummer nog dat van de controle is (een trager antwoord mag een nieuwer nummer niet overschrijven).
+    const numberColumn = table === 'users' ? 'vat_number' : 'vat_no';
+    const current = db.prepare(`SELECT ${numberColumn} AS number FROM ${table} WHERE tenant_id = ? AND id = ?`).get(tenantId, String(id));
+    if (!current || Vat.normalizeVatNumber(current.number) !== Vat.normalizeVatNumber(rawNumber)) return { status: '', checkedAt: null };
     db.prepare(`UPDATE ${table} SET vat_status = ?, vat_checked_at = ? WHERE tenant_id = ? AND id = ?`).run(status, checkedAt, tenantId, String(id));
     return { status, checkedAt };
   }

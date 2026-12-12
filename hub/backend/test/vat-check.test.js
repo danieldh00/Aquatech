@@ -104,6 +104,8 @@ test('leverancier: opzoeken, uitslag bewaren bij opslaan en opnieuw controleren;
   assert.strictEqual(fixed.body.vatStatus, 'geldig');
   assert.strictEqual((await admin.post(`/app/api/suppliers/${created.body.id}/vat-check`, {})).body.vatStatus, 'geldig');
   assert.strictEqual((await (await as('klant1')).get('/app/api/suppliers/vat-lookup?vatNumber=BE0123456789')).status, 403);
+  assert.strictEqual((await (await as('klant1')).post(`/app/api/suppliers/${created.body.id}/vat-check`, {})).status, 403);
+  assert.strictEqual((await admin.post('/app/api/suppliers/00000000-0000-4000-8000-000000000000/vat-check', {})).status, 404);
 });
 
 test('webshop: /btw/ vraagt inloggen; afrekenen met btw-nummer legt de uitslag vast en houdt 21% btw', async () => {
@@ -149,4 +151,5 @@ test('webshop: ongeldig nummer of een storing houdt de bestelling niet tegen; be
   const plain = (await admin.get(`/app/api/admin/web-orders/${all.find((order) => ![first.id, orders.find((entry) => entry.id !== first.id).id].includes(order.id)).id}`)).body.order;
   assert.strictEqual(plain.vatCheck, null);
   assert.strictEqual((await admin.post(`/app/api/admin/web-orders/${plain.id}/vat-check`, {})).status, 409);
+  assert.strictEqual((await admin.post('/app/api/admin/web-orders/00000000-0000-4000-8000-000000000000/vat-check', {})).status, 404);
 });
