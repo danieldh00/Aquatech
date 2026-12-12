@@ -1,0 +1,114 @@
+<?php
+
+namespace App\Domains\Quotes;
+
+use App\Domains\Settings\Settings;
+
+/**
+ * The quote settings of the organisation (setting `quoting`, Offertes > Instellingen): numbering, validity, rates for
+ * labour and call-out, markup, default texts and the mail. Money in cents, percentages in basis points. Defaults follow
+ * the old app (hub/backend/src/verkoop/quotes.js, PROFILE_DEFAULTS). The company details live in `quoteProfile`
+ * (InvoiceSettings::profile), shared with the invoices.
+ *
+ * @phpstan-type QuotingSettings array{number_prefix: string, valid_days: int, hourly_rate_cents: int, hourly_cost_cents: int, min_margin_bp: int, markup_bp: int, vat_rate: int, call_out_cents: int, intro: string, terms: string, mail_subject: string, mail_text: string, deposit_invoice: bool}
+ */
+final class QuoteSettings
+{
+    public const string DEFAULT_INTRO = 'Naar aanleiding van ons gesprek bieden wij u vrijblijvend de aanleg aan van een automatisch beregeningssysteem, volgens het ontwerp dat wij voor uw tuin hebben gemaakt.';
+
+    public const string DEFAULT_TERMS = 'Alle bedragen zijn in euro\'s. Deze offerte is geldig tot de genoemde datum. Meerwerk voeren wij alleen in overleg uit, op basis van nacalculatie. Graafwerk gaat uit van een normaal bewerkbare grond zonder obstakels of kabels en leidingen in het tracé. Na akkoord plannen wij de werkzaamheden in overleg in.';
+
+    public const string DEFAULT_SUBJECT = 'Offerte {nummer} van {bedrijf}';
+
+    public const string DEFAULT_MAIL = "Beste {klant},\n\nHierbij ontvangt u onze offerte {nummer}{titel}. U kunt de offerte online bekijken en digitaal accorderen via deze link:\n\n{link}\n\nDe offerte is geldig tot {geldig_tot}. De offerte zit ook als pdf in de bijlage.\n\nMet vriendelijke groet,\n{bedrijf}";
+
+    public function __construct(private readonly Settings $settings) {}
+
+    /**
+     * @return QuotingSettings
+     */
+    public function get(): array
+    {
+        return self::clean($this->settings->array('quoting'));
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $input
+     * @return QuotingSettings
+     */
+    public function save(array $input): array
+    {
+        $clean = self::clean($input);
+        $this->settings->set('quoting', $clean);
+
+        return $clean;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $raw
+     * @return QuotingSettings
+     */
+    public static function clean(array $raw): array
+    {
+        $int = static fn (string $key, int $min, int $max, int $default): int => is_int($raw[$key] ?? null) ? max($min, min($max, $raw[$key])) : $default;
+        $text = static fn (string $key, int $length, string $default): string => is_string($raw[$key] ?? null) ? mb_substr($raw[$key], 0, $length) : $default;
+        $prefix = array_key_exists('number_prefix', $raw) ? (string) preg_replace('/[^0-9A-Za-z._\/-]/', '', $text('number_prefix', 12, '')) : 'OF-';
+        $vat = $int('vat_rate', 0, 21, 21);
+        $subject = trim(str_replace(["\r", "\n"], ' ', $text('mail_subject', 200, '')));
+        $mail = trim($text('mail_text', 4000, ''));
+
+        return [
+            'number_prefix' => $prefix,
+            'valid_days' => $int('valid_days', 1, 365, 30),
+            'hourly_rate_cents' => $int('hourly_rate_cents', 0, 1000000, 5500),
+            'hourly_cost_cents' => $int('hourly_cost_cents', 0, 1000000, 0),
+            'min_margin_bp' => $int('min_margin_bp', 0, 9900, 0),
+            'markup_bp' => $int('markup_bp', -10000, 100000, 0),
+            'vat_rate' => in_array($vat, [0, 9, 21], true) ? $vat : 21,
+            'call_out_cents' => $int('call_out_cents', 0, 10000000, 0),
+            'intro' => $text('intro', 4000, self::DEFAULT_INTRO),
+            'terms' => $text('terms', 6000, self::DEFAULT_TERMS),
+            'mail_subject' => $subject !== '' ? $subject : self::DEFAULT_SUBJECT,
+            'mail_text' => $mail !== '' ? $mail : self::DEFAULT_MAIL,
+            'deposit_invoice' => ($raw['deposit_invoice'] ?? true) !== false,
+        ];
+    }
+
+    /**
+     * The settings from the old company profile (`quoteProfile` with euros and percentages as decimals), for the
+     * take-over at the first start.
+     *
+     * @param  array<array-key, mixed>  $profile
+     * @param  array<array-key, mixed>  $depositSetting  the old setting `depositInvoice`
+     * @return QuotingSettings
+     */
+    public static function fromOldProfile(array $profile, array $depositSetting): array
+    {
+        $cents = static fn (string $key): ?int => is_numeric($profile[$key] ?? null) ? (int) round((float) $profile[$key] * 100) : null;
+        $raw = [
+            'number_prefix' => is_string($profile['numberPrefix'] ?? null) ? $profile['numberPrefix'] : null,
+            'valid_days' => is_numeric($profile['validDays'] ?? null) ? (int) $profile['validDays'] : null,
+            'hourly_rate_cents' => $cents('hourlyRate'),
+            'hourly_cost_cents' => $cents('hourlyCost'),
+            'min_margin_bp' => $cents('minMarginPct'),
+            'markup_bp' => $cents('markupPct'),
+            'vat_rate' => is_numeric($profile['vatRate'] ?? null) ? (int) $profile['vatRate'] : null,
+            'call_out_cents' => $cents('callOutFee'),
+            'intro' => $profile['intro'] ?? null,
+            'terms' => $profile['terms'] ?? null,
+            'deposit_invoice' => ($depositSetting['enabled'] ?? true) !== false,
+        ];
+
+        return self::clean(array_filter($raw, static fn (mixed $value): bool => $value !== null));
+    }
+
+    /**
+     * Fills {placeholders}; an unknown placeholder stays as it is.
+     *
+     * @param  array<string, string>  $values
+     */
+    public static function fill(string $template, array $values): string
+    {
+        return (string) preg_replace_callback('/\{([a-z_]+)\}/', static fn (array $match): string => $values[$match[1]] ?? $match[0], $template);
+    }
+}

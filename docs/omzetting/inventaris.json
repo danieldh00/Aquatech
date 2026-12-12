@@ -565,7 +565,7 @@
       "pad": "/api/admin/quotes/:id",
       "bestand": "hub/backend/src/verkoop/quotes.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -1993,14 +1993,14 @@
       "pad": "/api/public/quote",
       "bestand": "hub/backend/src/verkoop/quotes.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/public/quote/respond",
       "bestand": "hub/backend/src/verkoop/quotes.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -2245,7 +2245,7 @@
       "pad": "/api/quote-customers",
       "bestand": "hub/backend/src/verkoop/quotes.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -2273,21 +2273,21 @@
       "pad": "/api/quote-profile",
       "bestand": "hub/backend/src/verkoop/quotes.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/quote-profile",
       "bestand": "hub/backend/src/verkoop/quotes.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "USE",
       "pad": "/api/quote-profile",
       "bestand": "hub/backend/src/server.js",
       "domein": "kern",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -2322,21 +2322,21 @@
       "pad": "/api/quotes",
       "bestand": "hub/backend/src/verkoop/quotes.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/quotes",
       "bestand": "hub/backend/src/verkoop/quotes.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "USE",
       "pad": "/api/quotes",
       "bestand": "hub/backend/src/server.js",
       "domein": "kern",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -2350,21 +2350,21 @@
       "pad": "/api/quotes/:id",
       "bestand": "hub/backend/src/verkoop/quotes.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/quotes/:id",
       "bestand": "hub/backend/src/verkoop/quotes.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/quotes/:id",
       "bestand": "hub/backend/src/verkoop/quotes.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -2378,42 +2378,42 @@
       "pad": "/api/quotes/:id/deposit-invoice",
       "bestand": "hub/backend/src/verkoop/deposit-invoices.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/quotes/:id/deposit-invoice",
       "bestand": "hub/backend/src/verkoop/deposit-invoices.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/quotes/:id/respond",
       "bestand": "hub/backend/src/verkoop/quotes.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/quotes/:id/send",
       "bestand": "hub/backend/src/verkoop/quotes.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "DELETE",
       "pad": "/api/quotes/:id/share",
       "bestand": "hub/backend/src/verkoop/quotes.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/quotes/:id/share",
       "bestand": "hub/backend/src/verkoop/quotes.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",

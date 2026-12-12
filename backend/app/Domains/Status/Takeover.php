@@ -24,6 +24,7 @@ final class Takeover
         ['key' => 'facturen', 'label' => 'Facturen', 'setting' => 'invoicesImport'],
         ['key' => 'visma', 'label' => 'Visma-koppeling', 'setting' => 'vismaImport'],
         ['key' => 'ai-koppeling', 'label' => 'AI-koppelingen', 'setting' => 'aiConnectorImport'],
+        ['key' => 'offertes', 'label' => 'Offertes', 'setting' => 'quotesImport'],
         ['key' => 'planner', 'label' => 'Beregeningsplannen', 'setting' => 'plannerImport'],
         ['key' => 'werkorders', 'label' => 'Werkorders en uren', 'setting' => 'workOrdersImport'],
     ];

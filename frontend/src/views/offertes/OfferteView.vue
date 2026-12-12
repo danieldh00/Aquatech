@@ -1,0 +1,1503 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+
+import { ApiError } from '@/api/errors'
+import {
+  archiveQuote,
+  copyQuote,
+  createQuote,
+  deleteQuote,
+  downloadQuotePdf,
+  draftOf,
+  fetchMailDraft,
+  fetchQuote,
+  makeDepositInvoice,
+  makeInvoice,
+  previewQuote,
+  quoteDate,
+  quoteMoment,
+  revokeQuoteShare,
+  searchQuoteArticles,
+  searchQuoteCustomers,
+  SECTION_LABELS,
+  SECTIONS,
+  sendQuote,
+  setQuoteStatus,
+  shareQuote,
+  statusTone,
+  updateQuote,
+  VAT_RATES,
+  type ArticleHit,
+  type CustomerHit,
+  type Draft,
+  type Quote,
+  type QuotePreview,
+  type QuoteSection,
+  type QuoteStatus,
+} from '@/api/quotes'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiDialog from '@/components/ui/UiDialog.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+import UiPill from '@/components/ui/UiPill.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
+import UiTextarea from '@/components/ui/UiTextarea.vue'
+import { useSubmit } from '@/composables/useSubmit'
+import { can } from '@/session'
+import { centsToInput, formatCents, inputToCents } from '@/utils/money'
+import { inputToQuantity, quantityToInput } from '@/utils/quantity'
+import { saveFile } from '@/utils/save-file'
+
+import './quotes.css'
+
+/**
+ * One quote (ADR 0070). A form with customer, texts, lines per section, discount and deposit; the totals come from the
+ * server (`/preview`, ADR 0016). After an acceptance (`locked`) everything is read-only.
+ */
+
+/** Wait after the last change before asking the server for the totals. */
+const PREVIEW_DELAY_MS = 400
+
+interface LineForm {
+  id: number
+  key: string
+  article_id: string | null
+  code: string
+  description: string
+  quantity: string
+  price: string
+  unit: string
+  vat_rate: string
+  section: QuoteSection
+  optional: boolean
+  selected: boolean
+  note: string
+  note_checked: boolean
+}
+
+const route = useRoute()
+const router = useRouter()
+
+const quote = ref<Quote | null>(null)
+const loading = ref(true)
+const loadError = ref<string | null>(null)
+const preview = ref<QuotePreview | null>(null)
+const notice = ref<string | null>(null)
+
+const form = reactive({
+  customer_id: null as string | null,
+  name: '',
+  contact: '',
+  address: '',
+  email: '',
+  phone: '',
+  vat_number: '',
+  title: '',
+  quote_date: '',
+  valid_until: '',
+  reference: '',
+  delivery_same: true,
+  delivery_address: '',
+  intro: '',
+  terms: '',
+  internal_note: '',
+  discount_type: 'pct',
+  discount_value: '',
+  discount_note: '',
+  payment_days: '',
+  language: 'nl',
+  vat_reverse_charge: false,
+  layout: 'specificatie',
+  deposit_on: false,
+  deposit_type: 'pct',
+  deposit_value: '',
+})
+const lines = ref<LineForm[]>([])
+let nextId = 1
+const reverseChargeAllowed = ref(false)
+
+const saving = useSubmit()
+const acting = useSubmit()
+
+const isNew = computed(() => route.params.id === 'nieuw')
+const locked = computed(() => quote.value?.locked === true)
+const title = computed(() => (isNew.value ? 'Nieuwe offerte' : `Offerte ${quote.value?.number ?? ''}`))
+
+const vatOptions = VAT_RATES.map((rate) => ({ value: String(rate), label: `${String(rate)}%` }))
+const sectionOptions = SECTIONS.map((section) => ({ value: section, label: SECTION_LABELS[section] }))
+const languageOptions = [{ value: 'nl', label: 'Nederlands' }, { value: 'en', label: 'Engels' }]
+const discountOptions = [{ value: 'pct', label: 'Percentage' }, { value: 'amount', label: 'Bedrag excl. btw' }]
+const depositOptions = [{ value: 'pct', label: 'Percentage' }, { value: 'amount', label: 'Bedrag incl. btw' }]
+const layoutOptions = [{ value: 'specificatie', label: 'Specificatie per regel' }, { value: 'totaal', label: 'Alleen totaal' }]
+
+function blankLine(section: QuoteSection = 'materiaal'): LineForm {
+  return {
+    id: nextId++, key: '', article_id: null, code: '', description: '', quantity: '1', price: '', unit: '', vat_rate: '21',
+    section, optional: false, selected: true, note: '', note_checked: false,
+  }
+}
+
+/** Fills the form from a quote of the server. */
+function fill(source: Quote): void {
+  const draft = draftOf(source)
+  const customer = draft.customer ?? {}
+  form.customer_id = draft.customer_id ?? null
+  form.name = customer.name ?? ''
+  form.contact = customer.contact ?? ''
+  form.address = customer.address ?? ''
+  form.email = customer.email ?? ''
+  form.phone = customer.phone ?? ''
+  form.vat_number = customer.vat_number ?? ''
+  form.title = draft.title ?? ''
+  form.quote_date = draft.quote_date ?? ''
+  form.valid_until = draft.valid_until ?? ''
+  form.reference = draft.reference ?? ''
+  form.delivery_same = draft.delivery_same ?? true
+  form.delivery_address = draft.delivery_address ?? ''
+  form.intro = draft.intro ?? ''
+  form.terms = draft.terms ?? ''
+  form.internal_note = draft.internal_note ?? ''
+  form.discount_type = draft.discount_type ?? 'pct'
+  form.discount_value = form.discount_type === 'amount'
+    ? (draft.discount_cents ? centsToInput(draft.discount_cents) : '')
+    : (draft.discount_bp ? centsToInput(draft.discount_bp) : '')
+  form.discount_note = draft.discount_note ?? ''
+  form.payment_days = draft.payment_days === null || draft.payment_days === undefined ? '' : String(draft.payment_days)
+  form.language = draft.language ?? 'nl'
+  form.vat_reverse_charge = draft.vat_reverse_charge ?? false
+  form.layout = draft.layout ?? 'specificatie'
+  form.deposit_on = draft.deposit?.on ?? false
+  form.deposit_type = draft.deposit?.type ?? 'pct'
+  form.deposit_value = form.deposit_type === 'amount'
+    ? (draft.deposit?.cents ? centsToInput(draft.deposit.cents) : '')
+    : (draft.deposit?.bp ? centsToInput(draft.deposit.bp) : '')
+  reverseChargeAllowed.value = form.vat_reverse_charge
+  lines.value = draft.lines.map((line) => ({
+    id: nextId++,
+    key: line.key ?? '',
+    article_id: line.article_id ?? null,
+    code: line.code ?? '',
+    description: line.description,
+    quantity: quantityToInput(line.quantity),
+    price: centsToInput(line.unit_price_cents),
+    unit: line.unit ?? '',
+    vat_rate: String(line.vat_rate),
+    section: line.section,
+    optional: line.optional ?? false,
+    selected: line.selected ?? true,
+    note: line.note ?? '',
+    note_checked: line.note_checked ?? false,
+  }))
+}
+
+/** Reads a price typed with or without a minus sign. */
+function priceCents(text: string): number {
+  const trimmed = text.trim()
+  const negative = trimmed.startsWith('-')
+  const cents = inputToCents(negative ? trimmed.slice(1) : trimmed)
+  if (typeof cents !== 'number') return 0
+  return negative ? -cents : cents
+}
+
+/** Lines that have a description: only these go to the server. */
+const filledLines = computed(() => lines.value.filter((line) => line.description.trim() !== ''))
+
+/** The form as a draft for the API; prices, discount and deposit as whole cents or basis points. */
+function draft(): Draft {
+  const discount = Math.max(0, priceCents(form.discount_value))
+  const deposit = Math.max(0, priceCents(form.deposit_value))
+  const days = Number.parseInt(form.payment_days, 10)
+  return {
+    customer_id: form.customer_id,
+    title: form.title || null,
+    quote_date: form.quote_date || null,
+    valid_until: form.valid_until || null,
+    reference: form.reference || null,
+    customer: {
+      name: form.name, contact: form.contact || null, address: form.address || null, email: form.email || null,
+      phone: form.phone || null, vat_number: form.vat_number || null,
+    },
+    delivery_same: form.delivery_same,
+    delivery_address: form.delivery_same ? null : form.delivery_address || null,
+    intro: form.intro || null,
+    terms: form.terms || null,
+    internal_note: form.internal_note || null,
+    discount_type: form.discount_type === 'amount' ? 'amount' : 'pct',
+    discount_bp: form.discount_type === 'amount' ? 0 : discount,
+    discount_cents: form.discount_type === 'amount' ? discount : 0,
+    discount_note: form.discount_note || null,
+    payment_days: Number.isInteger(days) ? days : null,
+    language: form.language === 'en' ? 'en' : 'nl',
+    vat_reverse_charge: form.vat_reverse_charge,
+    layout: form.layout === 'totaal' ? 'totaal' : 'specificatie',
+    deposit: {
+      on: form.deposit_on,
+      type: form.deposit_type === 'amount' ? 'amount' : 'pct',
+      bp: form.deposit_type === 'amount' ? 0 : deposit,
+      cents: form.deposit_type === 'amount' ? deposit : 0,
+    },
+    lines: filledLines.value.map((line) => ({
+      ...(line.key === '' ? {} : { key: line.key }),
+      article_id: line.article_id,
+      code: line.code || null,
+      description: line.description,
+      quantity: inputToQuantity(line.quantity) ?? '0',
+      unit: line.unit || null,
+      unit_price_cents: priceCents(line.price),
+      vat_rate: Number(line.vat_rate),
+      section: line.section,
+      optional: line.optional,
+      selected: line.selected,
+      note: line.note || null,
+      note_checked: line.note_checked,
+    })),
+  }
+}
+
+async function load(id: string): Promise<void> {
+  notice.value = null
+  if (id === 'nieuw') {
+    quote.value = null
+    loadError.value = null
+    lines.value = [blankLine()]
+    form.quote_date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Amsterdam' }).format(new Date())
+    loading.value = false
+    schedulePreview()
+    return
+  }
+  loading.value = true
+  try {
+    quote.value = await fetchQuote(id)
+    fill(quote.value)
+    loadError.value = null
+  } catch (error) {
+    quote.value = null
+    loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+  } finally {
+    loading.value = false
+  }
+}
+
+watch(
+  () => route.params.id,
+  (id) => {
+    if (typeof id === 'string') void load(id)
+  },
+  { immediate: true },
+)
+
+// Totals: asked from the server a moment after the last change, newest answer wins.
+let previewTimer: ReturnType<typeof setTimeout> | undefined
+let previewNumber = 0
+
+function schedulePreview(): void {
+  if (locked.value) return
+  clearTimeout(previewTimer)
+  previewTimer = setTimeout(() => {
+    const current = ++previewNumber
+    previewQuote(draft())
+      .then((result) => {
+        if (current === previewNumber) preview.value = result
+      })
+      .catch(() => {
+        if (current === previewNumber) preview.value = null
+      })
+  }, PREVIEW_DELAY_MS)
+}
+
+watch([form, lines], schedulePreview, { deep: true })
+
+let customerTimer: ReturnType<typeof setTimeout> | undefined
+let articleTimer: ReturnType<typeof setTimeout> | undefined
+onBeforeUnmount(() => {
+  clearTimeout(previewTimer)
+  clearTimeout(customerTimer)
+  clearTimeout(articleTimer)
+})
+
+const totals = computed(() => (locked.value ? quote.value : (preview.value ?? quote.value)))
+
+/** The amount of a line as the server calculated it (preview, or the saved quote). */
+function amountOf(line: LineForm): number | null {
+  const index = filledLines.value.indexOf(line)
+  if (index < 0) return null
+  if (!locked.value && preview.value !== null) return preview.value.lines[index]?.amount_cents ?? null
+  return quote.value?.lines.find((saved) => saved.key === line.key)?.amount_cents ?? null
+}
+
+// Customer search
+const customerSearch = ref('')
+const customerResults = ref<CustomerHit[]>([])
+
+watch(customerSearch, (text) => {
+  clearTimeout(customerTimer)
+  if (text.trim().length < 2) {
+    customerResults.value = []
+    return
+  }
+  customerTimer = setTimeout(() => {
+    searchQuoteCustomers(text.trim())
+      .then((hits) => {
+        customerResults.value = hits
+      })
+      .catch(() => {
+        customerResults.value = []
+      })
+  }, 300)
+})
+
+function pickCustomer(hit: CustomerHit): void {
+  customerSearch.value = ''
+  customerResults.value = []
+  form.customer_id = hit.id
+  form.name = hit.company_name ?? hit.name
+  form.contact = hit.contact ?? ''
+  form.address = hit.address ?? ''
+  form.email = hit.email ?? ''
+  form.phone = hit.phone ?? ''
+  form.vat_number = hit.vat_number ?? ''
+  form.payment_days = hit.payment_days === null ? '' : String(hit.payment_days)
+  form.language = hit.language === 'en' ? 'en' : 'nl'
+  reverseChargeAllowed.value = hit.vat_valid
+  if (!hit.vat_valid) form.vat_reverse_charge = false
+}
+
+function clearCustomer(): void {
+  form.customer_id = null
+  reverseChargeAllowed.value = false
+  form.vat_reverse_charge = false
+}
+
+// Article search: a hit becomes a line in the chosen section.
+const articleSearch = ref('')
+const articleSection = ref<QuoteSection>('materiaal')
+const articleResults = ref<ArticleHit[]>([])
+
+watch(articleSearch, (text) => {
+  clearTimeout(articleTimer)
+  if (text.trim().length < 2) {
+    articleResults.value = []
+    return
+  }
+  articleTimer = setTimeout(() => {
+    searchQuoteArticles(text.trim())
+      .then((hits) => {
+        articleResults.value = hits
+      })
+      .catch(() => {
+        articleResults.value = []
+      })
+  }, 300)
+})
+
+function pickArticle(hit: ArticleHit): void {
+  const line = blankLine(articleSection.value)
+  line.article_id = hit.id
+  line.code = hit.code ?? ''
+  line.description = hit.name
+  line.unit = hit.unit ?? ''
+  line.price = centsToInput(hit.unit_price_cents)
+  line.vat_rate = String(hit.vat_rate)
+  const empty = lines.value.length === 1 && lines.value[0]?.description === '' && lines.value[0].price === ''
+  lines.value = empty ? [line] : [...lines.value, line]
+  articleSearch.value = ''
+  articleResults.value = []
+}
+
+function addLine(section: QuoteSection): void {
+  lines.value.push(blankLine(section))
+}
+
+function removeLine(id: number): void {
+  lines.value = lines.value.filter((line) => line.id !== id)
+}
+
+function linesOf(section: QuoteSection): LineForm[] {
+  return lines.value.filter((line) => line.section === section)
+}
+
+function lineError(line: LineForm, field: string): string | undefined {
+  const index = filledLines.value.indexOf(line)
+  return index < 0 ? undefined : saving.fieldError(`lines.${String(index)}.${field}`)
+}
+
+async function save(): Promise<Quote | null> {
+  const holder: { saved: Quote | null } = { saved: null }
+  const ok = await saving.run(async () => {
+    holder.saved = isNew.value ? await createQuote(draft()) : await updateQuote(String(route.params.id), draft())
+  })
+  const result = holder.saved
+  if (!ok || result === null) return null
+  quote.value = result
+  if (isNew.value) await router.replace({ name: 'quote', params: { id: result.id } })
+  else fill(result)
+  notice.value = 'Opgeslagen.'
+  return result
+}
+
+/** Runs a server action that returns the changed quote and shows it. */
+async function change(action: (current: Quote) => Promise<Quote>, message: string): Promise<boolean> {
+  const current = quote.value
+  if (current === null) return false
+  const holder: { next: Quote | null } = { next: null }
+  const ok = await acting.run(async () => {
+    holder.next = await action(current)
+  })
+  if (ok && holder.next !== null) {
+    quote.value = holder.next
+    fill(holder.next)
+    notice.value = message
+  }
+  return ok
+}
+
+async function pdf(): Promise<void> {
+  const current = quote.value
+  if (current === null) return
+  await acting.run(async () => {
+    const file = await downloadQuotePdf(current.id)
+    saveFile(file.blob, file.filename)
+  })
+}
+
+async function makeLink(): Promise<void> {
+  await change((current) => shareQuote(current.id), 'De link is gemaakt.')
+}
+
+async function revokeLink(): Promise<void> {
+  await change((current) => revokeQuoteShare(current.id), 'De link is ingetrokken.')
+}
+
+async function copyLink(): Promise<void> {
+  const url = quote.value?.share.url
+  if (!url) return
+  await navigator.clipboard.writeText(url)
+  notice.value = 'Link gekopieerd.'
+}
+
+async function copy(): Promise<void> {
+  const current = quote.value
+  if (current === null) return
+  const holder: { made: Quote | null } = { made: null }
+  const ok = await acting.run(async () => {
+    holder.made = await copyQuote(current.id)
+  })
+  if (ok && holder.made !== null) await router.push({ name: 'quote', params: { id: holder.made.id } })
+}
+
+async function archive(archived: boolean): Promise<void> {
+  await change((current) => archiveQuote(current.id, archived), archived ? 'De offerte is gearchiveerd.' : 'De offerte staat niet meer in het archief.')
+}
+
+// Status
+const statusTarget = ref<QuoteStatus | null>(null)
+const statusOpen = ref(false)
+const statusReason = ref('')
+
+const STATUS_ACTIONS: Record<QuoteStatus, { label: string; from: QuoteStatus[] }> = {
+  concept: { label: 'Terug naar concept', from: ['verzonden', 'afgewezen'] },
+  verzonden: { label: 'Markeer als verzonden', from: ['concept'] },
+  akkoord: { label: 'Akkoord', from: ['concept', 'verzonden'] },
+  afgewezen: { label: 'Afgewezen', from: ['concept', 'verzonden'] },
+}
+const statusActions = computed(() => {
+  const current = quote.value?.status
+  if (current === undefined) return []
+  return (['akkoord', 'afgewezen', 'verzonden', 'concept'] as const)
+    .filter((target) => STATUS_ACTIONS[target].from.includes(current))
+    .map((target) => ({ target, label: STATUS_ACTIONS[target].label }))
+})
+
+function askStatus(target: QuoteStatus): void {
+  statusTarget.value = target
+  statusReason.value = ''
+  statusOpen.value = true
+}
+
+async function confirmStatus(): Promise<void> {
+  const target = statusTarget.value
+  if (target === null) return
+  const ok = await change((current) => setQuoteStatus(current.id, target, statusReason.value || undefined), 'De status is gewijzigd.')
+  if (ok) statusOpen.value = false
+}
+
+// Delete (an accepted quote asks for its number)
+const deleteOpen = ref(false)
+const deleteConfirm = ref('')
+
+async function remove(): Promise<void> {
+  const current = quote.value
+  if (current === null) return
+  const ok = await acting.run(() => deleteQuote(current.id, current.status === 'akkoord' ? deleteConfirm.value : undefined))
+  if (ok) {
+    deleteOpen.value = false
+    await router.push({ name: 'quotes' })
+  }
+}
+
+// Invoices
+const canInvoice = computed(() => can('facturen'))
+
+async function invoice(deposit: boolean): Promise<void> {
+  const current = quote.value
+  if (current === null) return
+  const holder: { id: string | null } = { id: null }
+  const ok = await acting.run(async () => {
+    holder.id = (deposit ? await makeDepositInvoice(current.id) : await makeInvoice(current.id)).invoice_id
+  })
+  if (ok && holder.id !== null) await router.push({ name: 'invoice', params: { id: holder.id } })
+}
+
+// Mail
+const mailOpen = ref(false)
+const mail = reactive({ to: '', subject: '', text: '' })
+
+async function openMail(): Promise<void> {
+  const current = quote.value
+  if (current === null) return
+  const ok = await acting.run(async () => {
+    const prefill = await fetchMailDraft(current.id)
+    mail.to = prefill.to ?? ''
+    mail.subject = prefill.subject
+    mail.text = prefill.text
+  })
+  if (ok) mailOpen.value = true
+}
+
+async function send(): Promise<void> {
+  const target = mail.to
+  const ok = await change((current) => sendQuote(current.id, { to: mail.to, subject: mail.subject, text: mail.text }), `Offerte wordt verstuurd naar ${target}.`)
+  if (ok) mailOpen.value = false
+}
+</script>
+
+<template>
+  <p class="qt-back">
+    <RouterLink :to="{ name: 'quotes' }">
+      Terug naar offertes
+    </RouterLink>
+  </p>
+
+  <UiPageHeader :title="title">
+    <template #actions>
+      <UiButton
+        v-if="quote"
+        :busy="acting.busy.value"
+        @click="pdf"
+      >
+        PDF
+      </UiButton>
+      <UiButton
+        v-if="isNew || (quote && !locked)"
+        :busy="saving.busy.value"
+        variant="primary"
+        @click="save"
+      >
+        Opslaan
+      </UiButton>
+      <UiButton
+        v-if="quote"
+        :busy="acting.busy.value"
+        @click="openMail"
+      >
+        Versturen
+      </UiButton>
+    </template>
+  </UiPageHeader>
+
+  <div class="qt-stack">
+    <UiAlert
+      v-if="loadError"
+      tone="error"
+    >
+      De offerte kon niet worden geladen: {{ loadError }}
+    </UiAlert>
+    <UiAlert
+      v-if="saving.error.value"
+      tone="error"
+    >
+      {{ saving.error.value }}
+    </UiAlert>
+    <UiAlert
+      v-if="acting.error.value"
+      tone="error"
+    >
+      {{ acting.error.value }}
+    </UiAlert>
+    <UiAlert
+      v-if="notice"
+      tone="success"
+    >
+      {{ notice }}
+    </UiAlert>
+    <UiAlert
+      v-if="locked"
+      tone="info"
+    >
+      Deze offerte is akkoord en ligt vast. Je kunt hem niet meer wijzigen.
+    </UiAlert>
+
+    <p
+      v-if="loading"
+      class="qt-sub"
+    >
+      Offerte laden…
+    </p>
+
+    <template v-else-if="!loadError">
+      <UiCard
+        v-if="quote"
+        title="Status"
+      >
+        <p>
+          <UiPill :tone="statusTone(quote)">
+            {{ quote.status === 'verzonden' && quote.expired ? 'Verlopen' : quote.status_label }}
+          </UiPill>
+          <span
+            v-if="quote.archived_at"
+            class="qt-sub"
+          >Gearchiveerd op {{ quoteDate(quote.archived_at) }}</span>
+        </p>
+        <p
+          v-if="quote.sent_to"
+          class="qt-sub"
+        >
+          Verstuurd naar {{ quote.sent_to }}
+        </p>
+        <UiAlert
+          v-if="quote.send_error"
+          tone="error"
+        >
+          Versturen mislukt: {{ quote.send_error }}
+        </UiAlert>
+        <div class="qt-actions">
+          <UiButton
+            v-for="action in statusActions"
+            :key="action.target"
+            :busy="acting.busy.value"
+            @click="askStatus(action.target)"
+          >
+            {{ action.label }}
+          </UiButton>
+          <UiButton
+            :busy="acting.busy.value"
+            @click="copy"
+          >
+            Kopie maken
+          </UiButton>
+          <UiButton
+            :busy="acting.busy.value"
+            @click="archive(quote.archived_at === null)"
+          >
+            {{ quote.archived_at === null ? 'Archiveren' : 'Uit archief halen' }}
+          </UiButton>
+          <UiButton
+            variant="danger"
+            @click="deleteOpen = true"
+          >
+            Verwijderen
+          </UiButton>
+        </div>
+      </UiCard>
+
+      <UiCard
+        v-if="quote"
+        title="Link voor de klant"
+      >
+        <template v-if="quote.share.active && quote.share.url">
+          <div class="qt-link">
+            <code>{{ quote.share.url }}</code>
+            <UiButton @click="copyLink">
+              Kopiëren
+            </UiButton>
+            <UiButton
+              variant="danger"
+              :busy="acting.busy.value"
+              @click="revokeLink"
+            >
+              Link intrekken
+            </UiButton>
+          </div>
+          <p class="qt-sub">
+            Bekeken: {{ quote.share.view_count }}×
+            <template v-if="quote.share.last_viewed_at">
+              · laatst {{ quoteMoment(quote.share.last_viewed_at) }}
+            </template>
+          </p>
+        </template>
+        <template v-else>
+          <p class="qt-sub">
+            Er is geen link. Met een link kan de klant de offerte bekijken en akkoord geven.
+          </p>
+          <div class="qt-actions">
+            <UiButton
+              :busy="acting.busy.value"
+              @click="makeLink"
+            >
+              Link maken
+            </UiButton>
+          </div>
+        </template>
+      </UiCard>
+
+      <fieldset
+        class="qt-fieldset"
+        :disabled="locked"
+      >
+        <UiCard title="Klant">
+          <div class="qt-stack">
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Klant zoeken"
+              hint="Kies een klant om naam, adres, betaaltermijn en taal over te nemen."
+            >
+              <UiInput
+                :id="id"
+                v-model="customerSearch"
+                type="search"
+                :described-by="describedBy"
+                placeholder="Naam, e-mail of plaats"
+                autocomplete="off"
+              />
+            </UiField>
+            <ul
+              v-if="customerResults.length > 0"
+              class="qt-results"
+            >
+              <li
+                v-for="hit in customerResults"
+                :key="hit.id"
+              >
+                <UiButton
+                  variant="ghost"
+                  @click="pickCustomer(hit)"
+                >
+                  {{ hit.company_name ?? hit.name }}{{ hit.email ? ` · ${hit.email}` : '' }}
+                </UiButton>
+              </li>
+            </ul>
+            <p
+              v-if="form.customer_id"
+              class="qt-sub"
+            >
+              Gekoppeld aan een klant.
+              <UiButton
+                variant="ghost"
+                @click="clearCustomer"
+              >
+                Ontkoppelen
+              </UiButton>
+            </p>
+          </div>
+          <UiFormGrid :columns="2">
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Naam op de offerte"
+              required
+              :error="saving.fieldError('customer.name')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.name"
+                :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Ter attentie van"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.contact"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Adres"
+            >
+              <UiTextarea
+                :id="id"
+                v-model="form.address"
+                :described-by="describedBy"
+                :rows="3"
+              />
+            </UiField>
+            <div class="qt-stack">
+              <UiField
+                v-slot="{ id, describedBy, invalid }"
+                label="E-mail"
+                :error="saving.fieldError('customer.email')"
+              >
+                <UiInput
+                  :id="id"
+                  v-model="form.email"
+                  type="email"
+                  :described-by="describedBy"
+                  :invalid="invalid"
+                />
+              </UiField>
+              <UiField
+                v-slot="{ id, describedBy }"
+                label="Telefoon"
+              >
+                <UiInput
+                  :id="id"
+                  v-model="form.phone"
+                  type="tel"
+                  :described-by="describedBy"
+                />
+              </UiField>
+            </div>
+          </UiFormGrid>
+          <label class="qt-check">
+            <input
+              v-model="form.delivery_same"
+              type="checkbox"
+            >
+            Afleveradres is gelijk aan het adres van de klant
+          </label>
+          <UiField
+            v-if="!form.delivery_same"
+            v-slot="{ id, describedBy, invalid }"
+            label="Afleveradres"
+            :error="saving.fieldError('delivery_address')"
+          >
+            <UiTextarea
+              :id="id"
+              v-model="form.delivery_address"
+              :described-by="describedBy"
+              :invalid="invalid"
+              :rows="3"
+            />
+          </UiField>
+        </UiCard>
+
+        <UiCard title="Gegevens">
+          <UiFormGrid :columns="4">
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Titel"
+              :error="saving.fieldError('title')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.title"
+                :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Datum"
+              :error="saving.fieldError('quote_date')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.quote_date"
+                type="date"
+                :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Geldig tot"
+              :error="saving.fieldError('valid_until')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.valid_until"
+                type="date"
+                :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Referentie"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.reference"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Betaaltermijn (dagen)"
+              hint="Leeg = standaard"
+              :error="saving.fieldError('payment_days')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.payment_days"
+                inputmode="numeric"
+                :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Taal"
+            >
+              <UiSelect
+                :id="id"
+                v-model="form.language"
+                :described-by="describedBy"
+                :options="languageOptions"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Opmaak"
+            >
+              <UiSelect
+                :id="id"
+                v-model="form.layout"
+                :described-by="describedBy"
+                :options="layoutOptions"
+              />
+            </UiField>
+          </UiFormGrid>
+          <label
+            v-if="reverseChargeAllowed"
+            class="qt-check"
+          >
+            <input
+              v-model="form.vat_reverse_charge"
+              type="checkbox"
+            >
+            Btw verlegd (klant met goedgekeurd buitenlands btw-nummer)
+          </label>
+          <UiFormGrid :columns="2">
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Inleiding"
+            >
+              <UiTextarea
+                :id="id"
+                v-model="form.intro"
+                :described-by="describedBy"
+                :rows="3"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Voorwaarden"
+            >
+              <UiTextarea
+                :id="id"
+                v-model="form.terms"
+                :described-by="describedBy"
+                :rows="3"
+              />
+            </UiField>
+          </UiFormGrid>
+        </UiCard>
+
+        <UiCard title="Regels">
+          <UiAlert
+            v-if="saving.fieldError('lines')"
+            tone="error"
+          >
+            {{ saving.fieldError('lines') }}
+          </UiAlert>
+          <div class="qt-stack">
+            <UiFormGrid :columns="2">
+              <UiField
+                v-slot="{ id, describedBy }"
+                label="Artikel zoeken"
+                hint="Een artikel wordt een nieuwe regel."
+              >
+                <UiInput
+                  :id="id"
+                  v-model="articleSearch"
+                  type="search"
+                  :described-by="describedBy"
+                  placeholder="Code of naam"
+                  autocomplete="off"
+                />
+              </UiField>
+              <UiField
+                v-slot="{ id, describedBy }"
+                label="Toevoegen aan"
+              >
+                <UiSelect
+                  :id="id"
+                  v-model="articleSection"
+                  :described-by="describedBy"
+                  :options="sectionOptions"
+                />
+              </UiField>
+            </UiFormGrid>
+            <ul
+              v-if="articleResults.length > 0"
+              class="qt-results"
+            >
+              <li
+                v-for="hit in articleResults"
+                :key="hit.id"
+              >
+                <UiButton
+                  variant="ghost"
+                  @click="pickArticle(hit)"
+                >
+                  {{ hit.code ? `${hit.code} · ` : '' }}{{ hit.name }} · {{ formatCents(hit.unit_price_cents) }}
+                </UiButton>
+              </li>
+            </ul>
+          </div>
+
+          <template
+            v-for="section in SECTIONS"
+            :key="section"
+          >
+            <h3 class="qt-section-title">
+              {{ SECTION_LABELS[section] }}
+            </h3>
+            <div class="qt-lines">
+              <div
+                v-for="line in linesOf(section)"
+                :key="line.id"
+                class="qt-line"
+              >
+                <div class="qt-line-main">
+                  <UiField
+                    v-slot="{ id, describedBy, invalid }"
+                    label="Omschrijving"
+                    :error="lineError(line, 'description')"
+                  >
+                    <UiInput
+                      :id="id"
+                      v-model="line.description"
+                      :described-by="describedBy"
+                      :invalid="invalid"
+                    />
+                  </UiField>
+                  <UiField
+                    v-slot="{ id, describedBy, invalid }"
+                    label="Aantal"
+                    :error="lineError(line, 'quantity')"
+                  >
+                    <UiInput
+                      :id="id"
+                      v-model="line.quantity"
+                      inputmode="decimal"
+                      :described-by="describedBy"
+                      :invalid="invalid"
+                    />
+                  </UiField>
+                  <UiField
+                    v-slot="{ id, describedBy }"
+                    label="Eenheid"
+                  >
+                    <UiInput
+                      :id="id"
+                      v-model="line.unit"
+                      :described-by="describedBy"
+                    />
+                  </UiField>
+                  <UiField
+                    v-slot="{ id, describedBy, invalid }"
+                    label="Prijs excl."
+                    :error="lineError(line, 'unit_price_cents')"
+                  >
+                    <UiInput
+                      :id="id"
+                      v-model="line.price"
+                      inputmode="decimal"
+                      :described-by="describedBy"
+                      :invalid="invalid"
+                    />
+                  </UiField>
+                  <UiField
+                    v-slot="{ id, describedBy }"
+                    label="Btw"
+                  >
+                    <UiSelect
+                      :id="id"
+                      v-model="line.vat_rate"
+                      :described-by="describedBy"
+                      :options="vatOptions"
+                    />
+                  </UiField>
+                  <UiButton
+                    variant="ghost"
+                    @click="removeLine(line.id)"
+                  >
+                    Weg
+                  </UiButton>
+                </div>
+                <div class="qt-line-extra">
+                  <label class="qt-check">
+                    <input
+                      v-model="line.optional"
+                      type="checkbox"
+                    >
+                    Optie
+                  </label>
+                  <label
+                    v-if="line.optional"
+                    class="qt-check"
+                  >
+                    <input
+                      v-model="line.selected"
+                      type="checkbox"
+                    >
+                    Standaard geselecteerd
+                  </label>
+                  <UiField
+                    v-slot="{ id, describedBy }"
+                    label="Interne notitie bij de regel"
+                  >
+                    <UiInput
+                      :id="id"
+                      v-model="line.note"
+                      :described-by="describedBy"
+                    />
+                  </UiField>
+                  <label
+                    v-if="line.note"
+                    class="qt-check"
+                  >
+                    <input
+                      v-model="line.note_checked"
+                      type="checkbox"
+                    >
+                    Nagekeken
+                  </label>
+                </div>
+                <p
+                  v-if="amountOf(line) !== null"
+                  class="qt-sub"
+                >
+                  Bedrag {{ formatCents(amountOf(line)) }}
+                </p>
+              </div>
+            </div>
+            <div class="qt-actions">
+              <UiButton @click="addLine(section)">
+                Regel toevoegen
+              </UiButton>
+            </div>
+          </template>
+
+          <UiFormGrid :columns="3">
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Korting"
+            >
+              <UiSelect
+                :id="id"
+                v-model="form.discount_type"
+                :described-by="describedBy"
+                :options="discountOptions"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              :label="form.discount_type === 'amount' ? 'Kortingsbedrag' : 'Kortingspercentage'"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.discount_value"
+                inputmode="decimal"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Kortingstekst"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.discount_note"
+                :described-by="describedBy"
+              />
+            </UiField>
+          </UiFormGrid>
+        </UiCard>
+
+        <UiCard title="Aanbetaling en interne notitie">
+          <label class="qt-check">
+            <input
+              v-model="form.deposit_on"
+              type="checkbox"
+            >
+            Aanbetaling vragen bij akkoord
+          </label>
+          <UiFormGrid
+            v-if="form.deposit_on"
+            :columns="2"
+          >
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Soort"
+            >
+              <UiSelect
+                :id="id"
+                v-model="form.deposit_type"
+                :described-by="describedBy"
+                :options="depositOptions"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              :label="form.deposit_type === 'amount' ? 'Bedrag incl. btw' : 'Percentage'"
+              :error="saving.fieldError('deposit')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.deposit_value"
+                inputmode="decimal"
+                :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
+          </UiFormGrid>
+          <UiField
+            v-slot="{ id, describedBy }"
+            label="Interne notitie"
+            hint="Nooit zichtbaar voor de klant."
+          >
+            <UiTextarea
+              :id="id"
+              v-model="form.internal_note"
+              :described-by="describedBy"
+              :rows="3"
+            />
+          </UiField>
+        </UiCard>
+      </fieldset>
+
+      <UiCard
+        v-if="totals"
+        title="Totaal"
+      >
+        <dl class="qt-totals">
+          <template
+            v-for="row in totals.sections"
+            :key="row.section"
+          >
+            <dt>{{ row.label }}</dt>
+            <dd>{{ formatCents(row.amount_cents) }}</dd>
+          </template>
+          <template v-if="totals.discount_total_cents !== 0">
+            <dt>Subtotaal</dt>
+            <dd>{{ formatCents(totals.subtotal_cents) }}</dd>
+            <dt>Korting</dt>
+            <dd>− {{ formatCents(totals.discount_total_cents) }}</dd>
+          </template>
+          <dt>Totaal excl. btw</dt>
+          <dd>{{ formatCents(totals.excl_cents) }}</dd>
+          <template
+            v-for="row in totals.vat"
+            :key="row.rate"
+          >
+            <dt>Btw {{ row.rate }}% over {{ formatCents(row.excl_cents) }}</dt>
+            <dd>{{ formatCents(row.vat_cents) }}</dd>
+          </template>
+          <dt class="qt-strong">
+            Totaal
+          </dt>
+          <dd class="qt-strong">
+            {{ formatCents(totals.total_cents) }}
+          </dd>
+          <template v-if="totals.deposit_amount_cents > 0">
+            <dt>Aanbetaling (incl. btw)</dt>
+            <dd>{{ formatCents(totals.deposit_amount_cents) }}</dd>
+          </template>
+        </dl>
+      </UiCard>
+
+      <UiCard
+        v-if="quote?.acceptance"
+        title="Akkoord"
+      >
+        <p class="qt-strong">
+          {{ quote.acceptance.answer === 'akkoord' ? 'Akkoord' : 'Afgewezen' }} door {{ quote.acceptance.name }}
+        </p>
+        <p class="qt-sub">
+          {{ quoteMoment(quote.acceptance.at) }} · via {{ quote.acceptance.via }} · totaal {{ formatCents(quote.acceptance.total_cents) }}
+        </p>
+        <p
+          v-if="quote.acceptance.reason"
+          class="qt-pre"
+        >
+          Reden: {{ quote.acceptance.reason }}
+        </p>
+        <img
+          v-if="quote.acceptance.signature"
+          class="qt-image"
+          :src="quote.acceptance.signature"
+          alt="Handtekening van de klant"
+        >
+      </UiCard>
+
+      <UiCard
+        v-if="quote && (quote.invoices.length > 0 || (canInvoice && (quote.can_invoice || quote.can_deposit_invoice)))"
+        title="Facturen"
+      >
+        <p
+          v-for="made in quote.invoices"
+          :key="made.id"
+        >
+          <RouterLink :to="{ name: 'invoice', params: { id: made.id } }">
+            {{ made.deposit ? 'Aanbetalingsfactuur' : 'Factuur' }} {{ made.number ?? '(concept)' }}
+          </RouterLink>
+          <span class="qt-sub">{{ made.status }} · {{ formatCents(made.total_cents) }}</span>
+        </p>
+        <div
+          v-if="canInvoice"
+          class="qt-actions"
+        >
+          <UiButton
+            v-if="quote.can_invoice"
+            variant="primary"
+            :busy="acting.busy.value"
+            @click="invoice(false)"
+          >
+            Factuur maken
+          </UiButton>
+          <UiButton
+            v-if="quote.can_deposit_invoice"
+            :busy="acting.busy.value"
+            @click="invoice(true)"
+          >
+            Aanbetalingsfactuur maken
+          </UiButton>
+        </div>
+      </UiCard>
+    </template>
+  </div>
+
+  <UiDialog
+    v-model:open="statusOpen"
+    :title="statusTarget ? (STATUS_ACTIONS[statusTarget].label) : 'Status'"
+  >
+    <p v-if="statusTarget === 'akkoord'">
+      Je legt een akkoord vast namens de klant. De offerte ligt daarna vast.
+    </p>
+    <p v-else>
+      De status van de offerte wijzigt.
+    </p>
+    <UiField
+      v-if="statusTarget === 'afgewezen' || statusTarget === 'akkoord'"
+      v-slot="{ id, describedBy }"
+      label="Reden of toelichting (niet verplicht)"
+    >
+      <UiTextarea
+        :id="id"
+        v-model="statusReason"
+        :described-by="describedBy"
+        :rows="3"
+      />
+    </UiField>
+    <template #actions>
+      <UiButton @click="statusOpen = false">
+        Annuleren
+      </UiButton>
+      <UiButton
+        variant="primary"
+        :busy="acting.busy.value"
+        @click="confirmStatus"
+      >
+        Bevestigen
+      </UiButton>
+    </template>
+  </UiDialog>
+
+  <UiDialog
+    v-model:open="deleteOpen"
+    title="Offerte verwijderen?"
+  >
+    <p>De offerte verdwijnt. Dit kan niet ongedaan worden gemaakt.</p>
+    <UiField
+      v-if="quote?.status === 'akkoord'"
+      v-slot="{ id, describedBy }"
+      :label="`Typ het offertenummer (${quote.number}) om te bevestigen`"
+    >
+      <UiInput
+        :id="id"
+        v-model="deleteConfirm"
+        :described-by="describedBy"
+      />
+    </UiField>
+    <template #actions>
+      <UiButton @click="deleteOpen = false">
+        Annuleren
+      </UiButton>
+      <UiButton
+        variant="danger"
+        :busy="acting.busy.value"
+        @click="remove"
+      >
+        Verwijderen
+      </UiButton>
+    </template>
+  </UiDialog>
+
+  <UiDialog
+    v-model:open="mailOpen"
+    title="Offerte versturen"
+  >
+    <UiFormGrid :columns="2">
+      <UiField
+        v-slot="{ id, describedBy, invalid }"
+        label="Aan"
+        :error="acting.fieldError('to')"
+      >
+        <UiInput
+          :id="id"
+          v-model="mail.to"
+          type="email"
+          :described-by="describedBy"
+          :invalid="invalid"
+        />
+      </UiField>
+      <UiField
+        v-slot="{ id, describedBy, invalid }"
+        label="Onderwerp"
+        :error="acting.fieldError('subject')"
+      >
+        <UiInput
+          :id="id"
+          v-model="mail.subject"
+          :described-by="describedBy"
+          :invalid="invalid"
+        />
+      </UiField>
+      <UiField
+        v-slot="{ id, describedBy }"
+        label="Tekst"
+        class="full"
+      >
+        <UiTextarea
+          :id="id"
+          v-model="mail.text"
+          :described-by="describedBy"
+          :rows="8"
+        />
+      </UiField>
+    </UiFormGrid>
+    <template #actions>
+      <UiButton @click="mailOpen = false">
+        Annuleren
+      </UiButton>
+      <UiButton
+        variant="primary"
+        :busy="acting.busy.value"
+        @click="send"
+      >
+        Versturen
+      </UiButton>
+    </template>
+  </UiDialog>
+</template>

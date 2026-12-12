@@ -1,0 +1,450 @@
+<?php
+
+namespace App\Domains\Quotes;
+
+use App\Domains\Articles\ArticleDirectory;
+use App\Domains\Invoices\InvoiceMath;
+use App\Domains\Klanten\CustomerDirectory;
+use App\Domains\Klanten\VatCheckResult;
+use App\Support\Tenancy\Tenancy;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Makes and changes quotes (ADR 0070). Every source (the screen, the AI connection through QuoteDrafts, the copy of a
+ * quote) hands a draft with lines to create(); the totals are always computed here (QuoteMath), never taken from the
+ * caller. Sending, the public link and the answer of the customer live in QuoteFlow.
+ *
+ * @phpstan-import-type QuoteTotals from QuoteMath
+ *
+ * @phpstan-type DraftLine array{key?: string|null, article_id?: string|null, code?: string|null, description: string, quantity_hundredths: int, unit?: string|null, unit_price_cents: int, vat_rate: int, section: string, optional?: bool, selected?: bool, note?: string|null, note_checked?: bool}
+ * @phpstan-type DraftCustomer array{name?: string|null, contact?: string|null, address?: string|null, email?: string|null, phone?: string|null, vat_number?: string|null}
+ * @phpstan-type Draft array{customer_id?: string|null, title?: string|null, quote_date?: string|null, valid_until?: string|null, reference?: string|null, customer?: DraftCustomer, delivery_same?: bool, delivery_address?: string|null, intro?: string|null, terms?: string|null, internal_note?: string|null, discount_type?: string|null, discount_bp?: int|null, discount_cents?: int|null, discount_note?: string|null, payment_days?: int|null, language?: string|null, vat_reverse_charge?: bool, layout?: string|null, deposit_on?: bool, deposit_type?: string|null, deposit_bp?: int|null, deposit_cents?: int|null, plan_id?: string|null, plan_title?: string|null, lines?: list<DraftLine>}
+ */
+final class QuoteBook
+{
+    public const int MAX_LINES = 400;
+
+    public const array CUSTOMER_FIELDS = ['name' => 200, 'contact' => 200, 'address' => 400, 'email' => 200, 'phone' => 40, 'vat_number' => 30];
+
+    public function __construct(
+        private readonly QuoteSettings $settings,
+        private readonly CustomerDirectory $customers,
+        private readonly ArticleDirectory $articles,
+        private readonly Tenancy $tenancy,
+    ) {}
+
+    /**
+     * Makes a quote with a new number. The owner is the user who makes it.
+     *
+     * @param  Draft  $draft
+     *
+     * @throws QuoteRefused
+     */
+    public function create(array $draft, ?string $ownerId): Quote
+    {
+        $settings = $this->settings->get();
+        $draft['intro'] = array_key_exists('intro', $draft) ? $draft['intro'] : $settings['intro'];
+        $draft['terms'] = array_key_exists('terms', $draft) ? $draft['terms'] : $settings['terms'];
+
+        return DB::transaction(function () use ($draft, $ownerId, $settings): Quote {
+            $quote = new Quote;
+            $quote->forceFill(['owner_id' => $ownerId]);
+            $this->fill($quote, $draft);
+            $quote->forceFill(['number' => $this->nextNumber($settings['number_prefix'], (int) $quote->quote_date->format('Y'))]);
+            $quote->save();
+            $this->writeLines($quote, $draft['lines'] ?? []);
+
+            return $this->fresh($quote->id);
+        });
+    }
+
+    /**
+     * Replaces the content of a quote that is not locked.
+     *
+     * @param  Draft  $draft
+     *
+     * @throws QuoteRefused
+     */
+    public function update(Quote $quote, array $draft): Quote
+    {
+        return DB::transaction(function () use ($quote, $draft): Quote {
+            $locked = $this->lock($quote->id);
+            if ($locked->isLocked()) {
+                throw QuoteRefused::text('locked');
+            }
+            $this->fill($locked, $draft);
+            $locked->save();
+            QuoteLine::query()->where('quote_id', $locked->id)->delete();
+            $this->writeLines($locked, $draft['lines'] ?? []);
+
+            return $this->fresh($locked->id);
+        });
+    }
+
+    /**
+     * A new concept with the content of a quote (also of an accepted one: that is how an accepted quote is changed).
+     */
+    public function copy(Quote $quote, ?string $ownerId): Quote
+    {
+        $source = $this->fresh($quote->id);
+        $draft = $this->draftOf($source);
+        unset($draft['quote_date'], $draft['valid_until']);
+        $draft['title'] = $source->title;
+
+        return $this->create($draft, $ownerId);
+    }
+
+    /**
+     * The draft that makes the same quote (for a copy).
+     *
+     * @return Draft
+     */
+    public function draftOf(Quote $quote): array
+    {
+        $lines = [];
+        foreach ($quote->lines as $line) {
+            $lines[] = [
+                'key' => $line->line_key, 'article_id' => $line->article_id, 'code' => $line->code, 'description' => $line->description,
+                'quantity_hundredths' => $line->quantity_hundredths, 'unit' => $line->unit, 'unit_price_cents' => $line->unit_price_cents,
+                'vat_rate' => $line->vat_rate, 'section' => $line->section, 'optional' => $line->optional, 'selected' => $line->selected,
+                'note' => $line->note, 'note_checked' => $line->note_checked,
+            ];
+        }
+
+        return [
+            'customer_id' => $quote->customer_id, 'title' => $quote->title, 'quote_date' => $quote->quote_date->toDateString(),
+            'valid_until' => $quote->valid_until->toDateString(), 'reference' => $quote->reference, 'customer' => $quote->customer,
+            'delivery_same' => $quote->delivery_same, 'delivery_address' => $quote->delivery_address, 'intro' => $quote->intro,
+            'terms' => $quote->terms, 'internal_note' => $quote->internal_note, 'discount_type' => $quote->discount_type,
+            'discount_bp' => $quote->discount_bp, 'discount_cents' => $quote->discount_cents, 'discount_note' => $quote->discount_note,
+            'payment_days' => $quote->payment_days, 'language' => $quote->language, 'vat_reverse_charge' => $quote->vat_reverse_charge,
+            'layout' => $quote->layout, 'deposit_on' => $quote->deposit_on, 'deposit_type' => $quote->deposit_type,
+            'deposit_bp' => $quote->deposit_bp, 'deposit_cents' => $quote->deposit_cents, 'plan_id' => $quote->plan_id,
+            'plan_title' => $quote->plan_title, 'lines' => $lines,
+        ];
+    }
+
+    /**
+     * The totals of a draft without saving it (ADR 0016: the SPA computes nothing).
+     *
+     * @param  Draft  $draft
+     * @return array<string, mixed>
+     *
+     * @throws QuoteRefused
+     */
+    public function preview(array $draft): array
+    {
+        $quote = new Quote;
+        $this->fill($quote, $draft);
+
+        return [
+            'subtotal_cents' => $quote->subtotal_cents,
+            'discount_total_cents' => $quote->discount_total_cents,
+            'excl_cents' => $quote->excl_cents,
+            'vat_cents' => $quote->vat_cents,
+            'total_cents' => $quote->total_cents,
+            'vat' => $quote->vat_breakdown['vat'] ?? [],
+            'sections' => QuoteData::sections($quote->vat_breakdown['sections'] ?? []),
+            'deposit_amount_cents' => self::depositAmount($quote),
+            'lines' => array_map(static fn (array $line): array => ['amount_cents' => InvoiceMath::lineAmount($line['quantity_hundredths'], $line['unit_price_cents'])], $draft['lines'] ?? []),
+        ];
+    }
+
+    /**
+     * The totals of a sent quote with the options the customer ticks on the public page (nothing is saved).
+     *
+     * @param  list<string>  $options
+     * @return array<string, mixed>
+     */
+    public function previewOptions(Quote $quote, array $options): array
+    {
+        $chosen = array_flip($options);
+        $lines = [];
+        foreach ($quote->lines as $line) {
+            $lines[] = [
+                'section' => $line->section, 'quantity_hundredths' => $line->quantity_hundredths, 'unit_price_cents' => $line->unit_price_cents,
+                'vat_rate' => $line->vat_rate, 'optional' => $line->optional, 'selected' => $line->optional ? isset($chosen[$line->line_key]) : true,
+            ];
+        }
+        $totals = QuoteMath::totals($lines, $quote->discount_type, $quote->discount_bp, $quote->discount_cents, $quote->vat_reverse_charge);
+
+        return [
+            'subtotal_cents' => $totals['subtotal_cents'],
+            'discount_total_cents' => $totals['discount_total_cents'],
+            'excl_cents' => $totals['excl_cents'],
+            'vat_cents' => $totals['vat_cents'],
+            'total_cents' => $totals['total_cents'],
+            'vat' => $totals['vat'],
+            'sections' => QuoteData::sections($totals['sections']),
+            'deposit_amount_cents' => QuoteMath::deposit($quote->deposit_on, $quote->deposit_type, $quote->deposit_bp, $quote->deposit_cents, $totals['total_cents']),
+            'lines' => array_map(static fn (QuoteLine $line): array => ['amount_cents' => $line->amount_cents], array_values($quote->lines->all())),
+        ];
+    }
+
+    public static function depositAmount(Quote $quote): int
+    {
+        return QuoteMath::deposit($quote->deposit_on, $quote->deposit_type, $quote->deposit_bp, $quote->deposit_cents, $quote->total_cents);
+    }
+
+    public function fresh(string $id): Quote
+    {
+        return Quote::query()->select(Quote::COLUMNS)->with('lines')->whereKey($id)->firstOrFail();
+    }
+
+    public function lock(string $id): Quote
+    {
+        return Quote::query()->select(Quote::COLUMNS)->whereKey($id)->whereNull('deleted_at')->lockForUpdate()->firstOrFail();
+    }
+
+    /**
+     * Recomputes and stores the totals from the stored lines (after the customer chose options).
+     */
+    public function retotal(Quote $quote): void
+    {
+        $lines = QuoteLine::query()->select(QuoteLine::COLUMNS)->where('quote_id', $quote->id)->orderBy('position')->get();
+        $totals = QuoteMath::totals(array_values(array_map(static fn (QuoteLine $line): array => [
+            'section' => $line->section, 'quantity_hundredths' => $line->quantity_hundredths, 'unit_price_cents' => $line->unit_price_cents,
+            'vat_rate' => $line->vat_rate, 'optional' => $line->optional, 'selected' => $line->selected,
+        ], $lines->all())), $quote->discount_type, $quote->discount_bp, $quote->discount_cents, $quote->vat_reverse_charge);
+        $quote->forceFill(self::totalColumns($totals))->save();
+    }
+
+    /**
+     * The version of the content the customer sees: a hash over number, texts, prices and lines without the internal
+     * notes. The customer sends it back with the acceptance; when the quote changed in between, the answer is refused.
+     */
+    public static function version(Quote $quote): string
+    {
+        $lines = [];
+        foreach ($quote->lines as $line) {
+            $lines[] = [$line->line_key, $line->section, $line->code, $line->description, $line->quantity_hundredths, $line->unit,
+                $line->unit_price_cents, $line->vat_rate, $line->optional, $line->selected];
+        }
+
+        return hash('sha256', (string) json_encode([
+            $quote->number, $quote->title, $quote->quote_date->toDateString(), $quote->valid_until->toDateString(), $quote->customer,
+            $quote->delivery_same, $quote->delivery_address, $quote->intro, $quote->terms, $quote->discount_type, $quote->discount_bp,
+            $quote->discount_cents, $quote->discount_note, $quote->payment_days, $quote->language, $quote->vat_reverse_charge,
+            $quote->layout, $quote->deposit_on, $quote->deposit_type, $quote->deposit_bp, $quote->deposit_cents, $lines,
+        ]));
+    }
+
+    /**
+     * Fills the fields of a quote from a draft and computes its totals.
+     *
+     * @param  Draft  $draft
+     *
+     * @throws QuoteRefused
+     */
+    private function fill(Quote $quote, array $draft): void
+    {
+        $settings = $this->settings->get();
+        $customerId = $draft['customer_id'] ?? null;
+        $profile = null;
+        if ($customerId !== null) {
+            $profile = $this->customers->invoiceProfile($customerId);
+            if ($profile === null) {
+                throw QuoteRefused::text('unknown_customer', status: 422, field: 'customer_id');
+            }
+        }
+        $customer = [];
+        foreach (self::CUSTOMER_FIELDS as $field => $length) {
+            $customer[$field] = self::nullable($draft['customer'][$field] ?? null, $length);
+        }
+        $reverse = (bool) ($draft['vat_reverse_charge'] ?? false);
+        if ($reverse) {
+            $vat = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', (string) ($profile['vat_number'] ?? '')));
+            $allowed = $profile !== null && $profile['vat_status'] === VatCheckResult::VALID && strlen($vat) > 4 && ! str_starts_with($vat, 'NL');
+            if (! $allowed) {
+                throw QuoteRefused::text('reverse_needs_customer', status: 422, field: 'vat_reverse_charge');
+            }
+            // The VAT number on the quote is always the checked one of the customer, never typed.
+            $customer['vat_number'] = $profile['vat_number'];
+        }
+
+        $date = self::date($draft['quote_date'] ?? null) ?? CarbonImmutable::now('Europe/Amsterdam')->startOfDay();
+        $validUntil = self::date($draft['valid_until'] ?? null);
+        if ($validUntil === null || $validUntil->lessThan($date)) {
+            $validUntil = $date->addDays($settings['valid_days']);
+        }
+        $paymentDays = $draft['payment_days'] ?? $profile['payment_days'] ?? null;
+        $discountType = ($draft['discount_type'] ?? 'pct') === 'amount' ? 'amount' : 'pct';
+        $discountBp = $discountType === 'pct' ? max(0, min(10000, $draft['discount_bp'] ?? 0)) : 0;
+        $discountCents = $discountType === 'amount' ? max(0, $draft['discount_cents'] ?? 0) : 0;
+        $depositType = ($draft['deposit_type'] ?? 'pct') === 'amount' ? 'amount' : 'pct';
+        $deliveryAddress = self::nullable($draft['delivery_address'] ?? null, 400);
+        $deliverySame = ($draft['delivery_same'] ?? true) !== false || $deliveryAddress === null;
+
+        $lines = $this->checkedLines($draft['lines'] ?? []);
+        $totals = QuoteMath::totals(array_map(static fn (array $line): array => [...$line, 'vat_rate' => $reverse ? 0 : $line['vat_rate']], $lines),
+            $discountType, $discountBp, $discountCents, $reverse);
+
+        $quote->forceFill([
+            'customer_id' => $customerId,
+            'title' => (string) self::nullable($draft['title'] ?? null, 200),
+            'quote_date' => $date,
+            'valid_until' => $validUntil,
+            'reference' => self::nullable($draft['reference'] ?? null, 120),
+            'customer' => $customer,
+            'customer_name' => $customer['name'] ?? '',
+            'delivery_same' => $deliverySame,
+            'delivery_address' => $deliverySame ? null : $deliveryAddress,
+            'intro' => self::nullable($draft['intro'] ?? null, 4000),
+            'terms' => self::nullable($draft['terms'] ?? null, 6000),
+            'internal_note' => self::nullable($draft['internal_note'] ?? null, 2000),
+            'discount_type' => $discountType,
+            'discount_bp' => $discountBp,
+            'discount_cents' => $discountCents,
+            'discount_note' => self::nullable($draft['discount_note'] ?? null, 120),
+            'payment_days' => $paymentDays === null ? null : max(0, min(365, $paymentDays)),
+            'language' => ($draft['language'] ?? $profile['language'] ?? 'nl') === 'en' ? 'en' : 'nl',
+            'vat_reverse_charge' => $reverse,
+            'layout' => ($draft['layout'] ?? 'specificatie') === 'totaal' ? 'totaal' : 'specificatie',
+            'deposit_on' => (bool) ($draft['deposit_on'] ?? false),
+            'deposit_type' => $depositType,
+            'deposit_bp' => $depositType === 'pct' ? max(100, min(9000, $draft['deposit_bp'] ?? 3000)) : 3000,
+            'deposit_cents' => $depositType === 'amount' ? max(0, $draft['deposit_cents'] ?? 0) : 0,
+            'plan_id' => self::uuid($draft['plan_id'] ?? null),
+            'plan_title' => self::nullable($draft['plan_title'] ?? null, 200),
+            ...self::totalColumns($totals),
+        ]);
+    }
+
+    /**
+     * @param  QuoteTotals  $totals
+     * @return array<string, mixed>
+     */
+    private static function totalColumns(array $totals): array
+    {
+        return [
+            'subtotal_cents' => $totals['subtotal_cents'],
+            'discount_total_cents' => $totals['discount_total_cents'],
+            'excl_cents' => $totals['excl_cents'],
+            'vat_cents' => $totals['vat_cents'],
+            'total_cents' => $totals['total_cents'],
+            'vat_breakdown' => ['vat' => $totals['vat'], 'sections' => $totals['sections']],
+        ];
+    }
+
+    /**
+     * The lines cut to size, with a known article or none, a known section and a unique key.
+     *
+     * @param  list<DraftLine>  $lines
+     * @return list<array{key: string, article_id: string|null, code: string|null, description: string, quantity_hundredths: int, unit: string|null, unit_price_cents: int, vat_rate: int, section: string, optional: bool, selected: bool, note: string|null, note_checked: bool}>
+     *
+     * @throws QuoteRefused
+     */
+    private function checkedLines(array $lines): array
+    {
+        $lines = array_slice($lines, 0, self::MAX_LINES);
+        $articleIds = array_values(array_filter(array_map(static fn (array $line): ?string => $line['article_id'] ?? null, $lines), is_string(...)));
+        $known = $articleIds === [] ? [] : $this->articles->byIds($articleIds);
+        $keys = [];
+        $out = [];
+        foreach ($lines as $index => $line) {
+            $articleId = $line['article_id'] ?? null;
+            if ($articleId !== null && ! isset($known[$articleId])) {
+                throw new QuoteRefused('Het artikel op regel '.($index + 1).' bestaat niet.', 422, 'unknown_article', 'lines.'.$index.'.article_id');
+            }
+            $key = self::nullable($line['key'] ?? null, 40);
+            if ($key === null || isset($keys[$key])) {
+                $key = Str::lower(Str::random(10));
+            }
+            $keys[$key] = true;
+            $optional = (bool) ($line['optional'] ?? false);
+            $note = self::nullable($line['note'] ?? null, 300);
+            $vat = $line['vat_rate'];
+            $out[] = [
+                'key' => $key,
+                'article_id' => $articleId,
+                'code' => self::nullable($line['code'] ?? null, 40),
+                'description' => mb_substr(trim($line['description']), 0, 500),
+                'quantity_hundredths' => max(-100000000, min(100000000, $line['quantity_hundredths'])),
+                'unit' => self::nullable($line['unit'] ?? null, 12),
+                'unit_price_cents' => max(-1000000000, min(1000000000, $line['unit_price_cents'])),
+                'vat_rate' => in_array($vat, [0, 9, 21], true) ? $vat : 21,
+                'section' => array_key_exists($line['section'], Quote::SECTIONS) ? $line['section'] : 'overig',
+                'optional' => $optional,
+                'selected' => $optional && (bool) ($line['selected'] ?? false),
+                'note' => $note,
+                'note_checked' => $note !== null && (bool) ($line['note_checked'] ?? false),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  list<DraftLine>  $lines
+     *
+     * @throws QuoteRefused
+     */
+    private function writeLines(Quote $quote, array $lines): void
+    {
+        foreach ($this->checkedLines($lines) as $position => $line) {
+            $row = new QuoteLine;
+            $row->forceFill([
+                'quote_id' => $quote->id,
+                'position' => $position + 1,
+                'line_key' => $line['key'],
+                'section' => $line['section'],
+                'article_id' => $line['article_id'],
+                'code' => $line['code'],
+                'description' => $line['description'],
+                'quantity_hundredths' => $line['quantity_hundredths'],
+                'unit' => $line['unit'],
+                'unit_price_cents' => $line['unit_price_cents'],
+                'amount_cents' => InvoiceMath::lineAmount($line['quantity_hundredths'], $line['unit_price_cents']),
+                'vat_rate' => $quote->vat_reverse_charge ? 0 : $line['vat_rate'],
+                'optional' => $line['optional'],
+                'selected' => $line['selected'],
+                'note' => $line['note'],
+                'note_checked' => $line['note_checked'],
+            ])->save();
+        }
+    }
+
+    /**
+     * The next number of a prefix and year: `<prefix><year>-0001`. Deleted quotes count too (soft delete), so a number
+     * never comes back. One writer per prefix and year at a time.
+     */
+    private function nextNumber(string $prefix, int $year): string
+    {
+        $head = $prefix.$year.'-';
+        DB::select('select pg_advisory_xact_lock(hashtext(?))', ['quotes:'.$this->tenancy->id().':'.$head]);
+        $max = 0;
+        $numbers = Quote::query()->where('number', 'like', str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $head).'%')->pluck('number');
+        foreach ($numbers as $number) {
+            $rest = is_string($number) ? substr($number, strlen($head)) : '';
+            if (preg_match('/^\d+$/', $rest) === 1) {
+                $max = max($max, (int) $rest);
+            }
+        }
+
+        return $head.str_pad((string) ($max + 1), 4, '0', STR_PAD_LEFT);
+    }
+
+    private static function date(?string $value): ?CarbonImmutable
+    {
+        if ($value === null || preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) !== 1) {
+            return null;
+        }
+        $date = CarbonImmutable::createFromFormat('!Y-m-d', $value, 'Europe/Amsterdam');
+
+        return $date instanceof CarbonImmutable && $date->format('Y-m-d') === $value ? $date : null;
+    }
+
+    private static function uuid(?string $value): ?string
+    {
+        return $value !== null && Str::isUuid($value) ? $value : null;
+    }
+
+    private static function nullable(?string $value, int $length): ?string
+    {
+        $text = trim(mb_substr((string) $value, 0, $length));
+
+        return $text === '' ? null : $text;
+    }
+}

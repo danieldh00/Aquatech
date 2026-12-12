@@ -19,6 +19,7 @@ function makeRouter() {
       { path: '/debiteuren', name: 'debtors', component: { template: '<div />' } },
       { path: '/bestellingen', name: 'orders', component: { template: '<div />' } },
       { path: '/retouren', name: 'returns', component: { template: '<div />' } },
+      { path: '/offertes', name: 'quotes', component: { template: '<div />' } },
       { path: '/facturen', name: 'invoices', component: { template: '<div />' } },
       { path: '/ai-koppeling', name: 'ai-connector', component: { template: '<div />' } },
       { path: '/inloggen', name: 'login', component: { template: '<div />' } },

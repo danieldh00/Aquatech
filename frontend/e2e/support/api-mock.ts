@@ -48,6 +48,7 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   await mockSettings(page)
   await mockAiConnector(page)
   await mockInvoices(page)
+  await mockQuotes(page)
   await mockVisma(page)
   await mockReturns(page)
   await mockPlanner(page)
@@ -583,6 +584,68 @@ async function mockInvoices(page: Page): Promise<void> {
         profile: { company_name: 'AquaTech Service', address: 'Industrieweg 1, Nunspeet', email: 'info@example.com', phone: null, website: null, kvk: '12345678', vat_number: 'NL000000000B01', iban: 'NL00BANK0123456789', bic: null },
         groups: { producten: 'Producten', arbeid: 'Arbeid', overig: 'Overig' },
         vat_rates: [21, 9, 0],
+      },
+    }),
+  )
+}
+
+const quoteId = '0193a1c2-7d4e-7f00-8a00-0000000b0001'
+const quoteVat = [{ rate: 21, excl_cents: 54000, vat_cents: 11340 }]
+const quoteSections = [{ section: 'materiaal', label: 'Materiaal', amount_cents: 18000 }, { section: 'arbeid', label: 'Arbeid', amount_cents: 36000 }]
+
+/** A quote as /api/quotes/{id} returns it: sent, with a material and a labour line. */
+function quote(status: 'concept' | 'verzonden') {
+  return {
+    id: quoteId, number: 'O2026-0001', status, status_label: status === 'concept' ? 'Concept' : 'Verzonden', title: 'Beregening achtertuin met een lange titel',
+    customer_id: null, customer_name: 'Tuinen van Dijk B.V.', quote_date: '2026-12-01', valid_until: '2026-12-31', expired: false, excl_cents: 54000,
+    total_cents: 65340, owner: null, sent_at: null, viewed_at: null, responded_at: null, archived_at: null, invoiced: false, created_at: null, updated_at: null,
+    reference: null,
+    customer: { name: 'Tuinen van Dijk B.V.', contact: 'Petra van Dijk', address: 'Dorpsstraat 1\n8071 AA Nunspeet', email: 'info@example.com', phone: null, vat_number: null },
+    delivery_same: true, delivery_address: null, intro: null, terms: null, internal_note: null, discount_type: 'pct', discount_bp: 0, discount_cents: 0,
+    discount_note: null, payment_days: 14, language: 'nl', vat_reverse_charge: false, layout: 'specificatie', deposit: { on: false, type: 'pct', bp: 0, cents: 0 },
+    deposit_amount_cents: 0, plan_id: null, plan_title: null, subtotal_cents: 54000, discount_total_cents: 0, vat_cents: 11340, vat: quoteVat, sections: quoteSections,
+    lines: [
+      { id: 'l1', key: 'k1', section: 'materiaal', section_label: 'Materiaal', article_id: null, code: 'UD.KBI.20.12', description: 'Pop-up sproeier met een lange omschrijving van het artikel', quantity: '12', unit: 'st', unit_price_cents: 1500, amount_cents: 18000, vat_rate: 21, optional: false, selected: true, note: null, note_checked: false },
+      { id: 'l2', key: 'k2', section: 'arbeid', section_label: 'Arbeid', article_id: null, code: null, description: 'Aanleg', quantity: '8', unit: 'uur', unit_price_cents: 4500, amount_cents: 36000, vat_rate: 21, optional: false, selected: true, note: null, note_checked: false },
+    ],
+    share: { active: true, url: 'https://example.com/app/offerte#t=een-heel-lang-token-zonder-spaties-0123456789abcdef0123456789abcdef', shared_at: null, viewed_at: null, last_viewed_at: null, view_count: 2 },
+    sent_to: null, send_error: null, acceptance: null, locked: false, invoices: [], can_invoice: false, can_deposit_invoice: false,
+  }
+}
+
+/** Offertes: list, one quote, preview, settings and the public page of the customer. */
+async function mockQuotes(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.pathname.endsWith('/api/quotes'),
+    (route) => route.fulfill({ json: { data: [quote('verzonden'), { ...quote('concept'), id: '0193a1c2-7d4e-7f00-8a00-0000000b0002' }], total: 2, page: 1, per_page: 50 } }),
+  )
+  await page.route(
+    (url) => /\/api\/quotes\/[0-9a-f-]{36}$/.test(url.pathname),
+    (route) => route.fulfill({ json: url(route).endsWith('0002') ? { ...quote('concept'), id: '0193a1c2-7d4e-7f00-8a00-0000000b0002' } : quote('verzonden') }),
+  )
+  await page.route('**/api/quotes/preview', (route) =>
+    route.fulfill({ json: { subtotal_cents: 54000, discount_total_cents: 0, excl_cents: 54000, vat_cents: 11340, total_cents: 65340, vat: quoteVat, sections: quoteSections, deposit_amount_cents: 0, lines: [{ amount_cents: 18000 }, { amount_cents: 36000 }] } }),
+  )
+  await page.route('**/api/quotes/settings', (route) =>
+    route.fulfill({
+      json: {
+        number_prefix: 'O', valid_days: 30, hourly_rate_cents: 6500, hourly_cost_cents: 4000, min_margin_bp: 2000, markup_bp: 0, vat_rate: 21, call_out_cents: 0,
+        intro: null, terms: null, mail_subject: null, mail_text: null, deposit_invoice: true,
+      },
+    }),
+  )
+  await page.route('**/api/public/quote', (route) =>
+    route.fulfill({
+      json: {
+        number: 'O2026-0001', title: 'Beregening achtertuin', status: 'verzonden', status_label: 'Verzonden', quote_date: '2026-12-01', valid_until: '2026-12-31', expired: false,
+        language: 'nl', company: { name: 'AquaTech Service', address: 'Industrieweg 1\nNunspeet', email: 'info@example.com', phone: null, website: null, kvk: null, vat_number: null, iban: null },
+        customer: { name: 'Tuinen van Dijk B.V.', address: 'Dorpsstraat 1' }, delivery_address: null, intro: 'Hierbij onze offerte.', terms: 'Betaling binnen 14 dagen.', layout: 'specificatie',
+        lines: [
+          { key: 'k1', section: 'materiaal', section_label: 'Materiaal', code: null, description: 'Pop-up sproeier met een lange omschrijving', quantity: '12', unit: 'st', unit_price_cents: 1500, amount_cents: 18000, vat_rate: 21, optional: false, selected: true },
+          { key: 'k2', section: 'overig', section_label: 'Overig', code: null, description: 'Extra pomp', quantity: '1', unit: 'st', unit_price_cents: 20000, amount_cents: 20000, vat_rate: 21, optional: true, selected: false },
+        ],
+        sections: quoteSections, discount_type: 'pct', discount_bp: 0, discount_note: null, subtotal_cents: 18000, discount_total_cents: 0, excl_cents: 18000, vat_cents: 3780,
+        total_cents: 21780, vat: [{ rate: 21, excl_cents: 18000, vat_cents: 3780 }], vat_reverse_charge: false, deposit_amount_cents: 0, payment_days: 14, version: 'v1', can_respond: true, acceptance: null,
       },
     }),
   )

@@ -61,7 +61,7 @@ final class DrawingSubmissionTest extends TestCase
         $this->switchOn();
 
         $this->getJson('/api/public/drawing')->assertOk()->assertJson(['enabled' => true, 'captcha' => null]);
-        $this->getJson('/api/public/planner-catalog')->assertOk()->assertJson(['enabled' => true]);
+        $this->getJson('/api/public/planner-catalog')->assertOk()->assertJson(['enabled' => true, 'ordering' => false]);
 
         $answer = $this->postJson('/api/public/drawing', $this->body())->assertCreated()->assertJson(['ok' => true]);
         $plan = Plan::query()->sole();
@@ -80,6 +80,15 @@ final class DrawingSubmissionTest extends TestCase
         $this->assertTrue($contact->consent_at->isToday());
         $this->assertSame(['ingediend'], PlanHistory::query()->pluck('action')->all());
         Mail::assertQueued(DrawingSubmittedMail::class, fn (DrawingSubmittedMail $mail): bool => $mail->hasTo('info@example.org'));
+    }
+
+    public function test_planner_catalog_offers_ordering_only_while_the_shop_takes_orders(): void
+    {
+        $this->switchOn();
+        app(Modules::class)->update(['webshop' => true]);
+        $this->getJson('/api/public/planner-catalog')->assertOk()->assertJson(['ordering' => false]);
+        app(Modules::class)->update(['webshop' => true, 'webshop-bestellen' => true]);
+        $this->getJson('/api/public/planner-catalog')->assertOk()->assertJson(['ordering' => true]);
     }
 
     public function test_honeypot_gets_a_success_without_storing(): void

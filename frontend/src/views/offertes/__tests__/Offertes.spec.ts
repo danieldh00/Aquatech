@@ -1,0 +1,218 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter, type Router } from 'vue-router'
+
+import { stubDialogMethods } from '@/__tests__/dialog-stub'
+import { fakeApi, owner, stubFetch } from '@/__tests__/fake-api'
+import { draftOf, publicQuoteSchema, quoteSchema, quotesPath, statusTone, tokenFromHash } from '@/api/quotes'
+import { refreshSession, resetSessionForTests } from '@/session'
+
+import OfferteInstellingenView from '../OfferteInstellingenView.vue'
+import OfferteView from '../OfferteView.vue'
+import OffertesView from '../OffertesView.vue'
+import OpenbareOfferteView from '../OpenbareOfferteView.vue'
+
+const ID = '0193a1c2-7d4e-7f00-8a00-0000000b0001'
+const vat = [{ rate: 21, excl_cents: 10000, vat_cents: 2100 }]
+
+const summary = {
+  id: ID, number: 'O2026-0001', status: 'concept', status_label: 'Concept', title: 'Beregening', customer_id: null, customer_name: 'Jan Tuin',
+  quote_date: '2026-12-01', valid_until: '2026-12-31', expired: false, excl_cents: 10000, total_cents: 12100, owner: null, sent_at: null,
+  viewed_at: null, responded_at: null, archived_at: null, invoiced: false, created_at: null, updated_at: null,
+}
+const full = {
+  ...summary,
+  reference: null,
+  customer: { name: 'Jan Tuin', contact: null, address: 'Dorpsstraat 1', email: 'jan@example.nl', phone: null, vat_number: null },
+  delivery_same: true, delivery_address: null, intro: null, terms: null, internal_note: null,
+  discount_type: 'pct', discount_bp: 0, discount_cents: 0, discount_note: null, payment_days: 14, language: 'nl', vat_reverse_charge: false,
+  layout: 'specificatie', deposit: { on: false, type: 'pct', bp: 0, cents: 0 }, deposit_amount_cents: 0, plan_id: null, plan_title: null,
+  subtotal_cents: 10000, discount_total_cents: 0, vat_cents: 2100, vat,
+  sections: [{ section: 'materiaal', label: 'Materiaal', amount_cents: 10000 }],
+  lines: [{
+    id: 'l1', key: 'k1', section: 'materiaal', section_label: 'Materiaal', article_id: null, code: null, description: 'Sproeier', quantity: '1.5',
+    unit: 'st', unit_price_cents: 6667, amount_cents: 10000, vat_rate: 21, optional: false, selected: true, note: null, note_checked: false,
+  }],
+  share: { active: false, url: null, shared_at: null, viewed_at: null, last_viewed_at: null, view_count: 0 },
+  sent_to: null, send_error: null, acceptance: null, locked: false, invoices: [], can_invoice: false, can_deposit_invoice: false,
+}
+const preview = { subtotal_cents: 10000, discount_total_cents: 0, excl_cents: 10000, vat_cents: 2100, total_cents: 12100, vat, sections: full.sections, deposit_amount_cents: 0, lines: [{ amount_cents: 10000 }] }
+
+async function router(path: string): Promise<Router> {
+  const empty = { render: () => null }
+  const instance = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', name: 'home', component: empty },
+      { path: '/offertes', name: 'quotes', component: empty },
+      { path: '/offertes/instellingen', name: 'quote-settings', component: empty },
+      { path: '/offertes/:id', name: 'quote', component: empty },
+      { path: '/facturen/:id', name: 'invoice', component: empty },
+    ],
+  })
+  await instance.push(path)
+  await instance.isReady()
+  return instance
+}
+
+describe('Offertes', () => {
+  let restoreDialog: () => void
+
+  beforeEach(async () => {
+    resetSessionForTests()
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
+    restoreDialog = stubDialogMethods()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+    restoreDialog()
+    document.body.innerHTML = ''
+  })
+
+  it('lists quotes with a link and the archive switch', async () => {
+    const calls = stubFetch({
+      [`GET ${quotesPath()}`]: [200, { data: [summary], total: 1, page: 1, per_page: 50 }],
+      [`GET ${quotesPath({ archived: true })}`]: [200, { data: [], total: 0, page: 1, per_page: 50 }],
+    })
+    const wrapper = mount(OffertesView, { attachTo: document.body, global: { plugins: [await router('/offertes')] } })
+    await flushPromises()
+    const row = wrapper.get('tbody tr')
+    expect(row.get('a').attributes('href')).toBe(`/offertes/${ID}`)
+    expect(row.text()).toContain('121,00')
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+    await flushPromises()
+    expect(calls).toContain(`GET ${quotesPath({ archived: true })}`)
+    expect(wrapper.text()).toContain('Geen offertes gevonden.')
+  })
+
+  it('edits a quote with totals from the server', async () => {
+    vi.useFakeTimers()
+    const calls = stubFetch({
+      [`GET /api/quotes/${ID}`]: [200, full],
+      'POST /api/quotes/preview': [200, preview],
+      [`PUT /api/quotes/${ID}`]: [200, full],
+    })
+    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Offerte O2026-0001')
+    const description = wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === 'Sproeier')
+    await description?.setValue('Sproeier groot')
+    await vi.advanceTimersByTimeAsync(500)
+    await flushPromises()
+    expect(calls).toContain('POST /api/quotes/preview')
+    expect(wrapper.text()).toContain('121,00')
+    await wrapper.findAll('button').find((button) => button.text() === 'Opslaan')?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`PUT /api/quotes/${ID}`)
+    expect(wrapper.text()).toContain('Opgeslagen.')
+  })
+
+  it('shows an accepted quote read-only', async () => {
+    stubFetch({
+      [`GET /api/quotes/${ID}`]: [200, {
+        ...full, status: 'akkoord', status_label: 'Akkoord', locked: true, can_invoice: true,
+        acceptance: { answer: 'akkoord', name: 'Jan Tuin', at: '2026-12-02T10:00:00Z', via: 'link', signature: null, reason: null, total_cents: 12100, options: [] },
+      }],
+    })
+    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })
+    await flushPromises()
+    expect(wrapper.get('fieldset').attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).toContain('ligt vast')
+    expect(wrapper.text()).toContain('Akkoord door Jan Tuin')
+    expect(wrapper.text()).toContain('Factuur maken')
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Opslaan')).toBe(false)
+  })
+
+  it('loads and saves the settings', async () => {
+    const settings = {
+      number_prefix: 'O', valid_days: 30, hourly_rate_cents: 6500, hourly_cost_cents: 4000, min_margin_bp: 2000, markup_bp: 0, vat_rate: 21,
+      call_out_cents: 0, intro: null, terms: null, mail_subject: null, mail_text: null, deposit_invoice: true,
+    }
+    const calls = stubFetch({ 'GET /api/quotes/settings': [200, settings], 'PUT /api/quotes/settings': [200, settings] })
+    const wrapper = mount(OfferteInstellingenView, { attachTo: document.body, global: { plugins: [await router('/offertes/instellingen')] } })
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Opslaan')?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain('PUT /api/quotes/settings')
+    expect(wrapper.text()).toContain('Opgeslagen.')
+  })
+})
+
+describe('OpenbareOfferteView', () => {
+  const publicQuote = {
+    number: 'O2026-0001', title: 'Beregening', status: 'verzonden', status_label: 'Verzonden', quote_date: '2026-12-01', valid_until: null, expired: false,
+    language: 'nl', company: { name: 'AquaTech Service', address: null, email: null, phone: null, website: null, kvk: null, vat_number: null, iban: null },
+    customer: { name: 'Jan Tuin' }, delivery_address: null, intro: 'Hierbij onze offerte.', terms: 'Betaling binnen 14 dagen.', layout: 'specificatie',
+    lines: [
+      { key: 'k1', section: 'materiaal', section_label: 'Materiaal', code: null, description: 'Sproeier', quantity: '2', unit: 'st', unit_price_cents: 5000, amount_cents: 10000, vat_rate: 21, optional: false, selected: true },
+      { key: 'k2', section: 'overig', section_label: 'Overig', code: null, description: 'Extra pomp', quantity: '1', unit: 'st', unit_price_cents: 20000, amount_cents: 20000, vat_rate: 21, optional: true, selected: false },
+    ],
+    sections: [], discount_type: 'pct', discount_bp: 0, discount_note: null, subtotal_cents: 10000, discount_total_cents: 0, excl_cents: 10000,
+    vat_cents: 2100, total_cents: 12100, vat, vat_reverse_charge: false, deposit_amount_cents: 0, payment_days: 14, version: 'v1', can_respond: true, acceptance: null,
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    document.body.innerHTML = ''
+    history.replaceState(null, '', '/')
+  })
+
+  it('sends the token as a header and updates totals when an option is ticked', async () => {
+    history.replaceState(null, '', '/offerte#t=geheim')
+    const headers: (string | null)[] = []
+    document.cookie = 'XSRF-TOKEN=test'
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
+      headers.push(new Headers(init?.headers).get('X-Offerte-Token'))
+      const body = init?.method === 'POST' ? { ...preview, total_cents: 36300 } : publicQuote
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }))
+    })
+    const wrapper = mount(OpenbareOfferteView, { attachTo: document.body })
+    await flushPromises()
+    expect(headers).toEqual(['geheim'])
+    expect(location.hash).toBe('')
+    expect(wrapper.text()).toContain('Offerte O2026-0001')
+    expect(wrapper.text()).toContain('Hierbij onze offerte.')
+    await wrapper.findAll('input[type="checkbox"]')[0]?.setValue(true)
+    await flushPromises()
+    expect(headers).toEqual(['geheim', 'geheim'])
+    expect(wrapper.text()).toContain('363,00')
+  })
+
+  it('refuses to agree without a signature', async () => {
+    history.replaceState(null, '', '/offerte#t=geheim')
+    document.cookie = 'XSRF-TOKEN=test'
+    vi.stubGlobal('fetch', (_input: string, init?: RequestInit) =>
+      Promise.resolve(init?.method === 'POST'
+        ? new Response(JSON.stringify({ message: 'changed', code: 'changed' }), { status: 409 })
+        : new Response(JSON.stringify(publicQuote), { status: 200 })))
+    const wrapper = mount(OpenbareOfferteView, { attachTo: document.body })
+    await flushPromises()
+    await wrapper.findAll('input[type="checkbox"]')[1]?.setValue(true)
+    const agree = wrapper.findAll('button').find((button) => button.text() === 'Akkoord')
+    await agree?.trigger('click')
+    expect(wrapper.text()).toContain('Zet je handtekening.')
+  })
+
+  it('shows an error without a token', async () => {
+    const wrapper = mount(OpenbareOfferteView, { attachTo: document.body })
+    await flushPromises()
+    expect(wrapper.text()).toContain('niet volledig')
+  })
+})
+
+describe('quote api helpers', () => {
+  it('parses a quote and a public quote and builds paths', () => {
+    expect(quoteSchema.safeParse(full).success).toBe(true)
+    expect(quoteSchema.safeParse({ ...full, total_cents: 'x' }).success).toBe(false)
+    expect(publicQuoteSchema.safeParse({ number: 1 }).success).toBe(false)
+    expect(quotesPath({ search: ' tuin ', status: 'akkoord', archived: true, page: 2 })).toBe('/api/quotes?search=tuin&status=akkoord&archived=1&page=2')
+    expect(tokenFromHash('#t=abc')).toBe('abc')
+    expect(tokenFromHash('')).toBe('')
+    expect(statusTone({ status: 'verzonden', expired: true })).toBe('warning')
+    expect(draftOf(quoteSchema.parse(full)).lines[0]?.quantity).toBe('1.5')
+  })
+})

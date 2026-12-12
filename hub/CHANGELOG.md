@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.61.9
+
+Nieuwe stack: de plannerpagina leidt `shop` af uit de modulevlaggen van `/api/me` (`webshop`; bestellen alleen met `webshop-bestellen`), zoals `/api/config` van de oude app. `/api/public/planner-catalog` geeft `ordering` mee, zodat de planner zonder account *Materiaal bestellen* toont. Het formulier gaat naar `/winkelwagen/planner/` van de webshop (draait op de nieuwe API).
+
+## 1.61.8
+
+Nieuwe stack (ADR 0078): `/api/plan/status|analyze|learned|learn` met de eigen sleutel `anthropicApiKey`, daglimiet `aiDailyLimit`, vaste uitkomst per afbeelding (`plan_recognitions`, migratie 0573) en leren van kleurvakjes. Aanroep van de Messages API via de Laravel-HTTP-client (geen nieuwe dependency), met fallback bij weigering. `api.anthropic.com` in de uitgang; 240 s nginx-timeout alleen voor `/api/plan/analyze`. Tekening indienen zonder account: `/api/public/drawing` en `/api/public/planner-catalog`, contactgegevens apart (`plan_drawing_contacts`, migratie 0574), mail aan het bedrijf, honingpot en plafonds, wissen na 60 dagen.
+
 ## 1.61.7
 
 Nieuwe stack, MCP `boek_uren` en `boek_materiaal` (ADR 0080): datum (JJJJ-MM-DD) en tijden (UU:MM) worden gecontroleerd vóór de duplicaatquery (geen 500 meer bij een ongeldige datum); een afgeleide `client_id` per venster van 10 minuten maakt een gelijktijdige of herhaalde aanroep idempotent (niet bij `ookAlsHetDubbelLijkt`).
