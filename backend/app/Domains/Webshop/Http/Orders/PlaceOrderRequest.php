@@ -7,6 +7,7 @@ use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\ShopPricer;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * A new order from the shop. Addresses are checked by the shop (PDOK) before they come here; the API checks the shape.
@@ -38,6 +39,22 @@ final class PlaceOrderRequest extends FormRequest
             'lines.*.code' => ['required', 'string', 'max:60'],
             'lines.*.qty' => ['required', 'integer', 'min:1', 'max:'.ShopPricer::MAX_QTY],
         ];
+    }
+
+    /**
+     * The Idempotency-Key header (ADR 0080): 8 to 200 characters of letters, digits and `-_:.`; anything else is 422.
+     */
+    public function idempotencyKey(): ?string
+    {
+        $key = $this->header('Idempotency-Key');
+        if (! is_string($key) || $key === '') {
+            return null;
+        }
+        if (preg_match('/^[A-Za-z0-9_\-:.]{8,200}$/', $key) !== 1) {
+            throw ValidationException::withMessages(['idempotency_key' => __('webshop.idempotency_key_invalid')]);
+        }
+
+        return $key;
     }
 
     /**

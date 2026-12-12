@@ -49,6 +49,7 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   await mockAiConnector(page)
   await mockInvoices(page)
   await mockVisma(page)
+  await mockReturns(page)
   return state
 }
 
@@ -623,6 +624,66 @@ async function mockVisma(page: Page): Promise<void> {
       },
     }),
   )
+}
+
+const webOrderId = '0193a1c2-7d4e-7f00-8a00-000000110001'
+const requestedReturnId = '0193a1c2-7d4e-7f00-8a00-000000120001'
+const approvedReturnId = '0193a1c2-7d4e-7f00-8a00-000000120002'
+
+/** A webshop order paid online, as /api/webshop/orders/{id} returns it. */
+const webOrder = {
+  id: webOrderId, number: 'W2026-0012', customer_id: null, customer_group: 'particulier', status: 'verzonden', payment_method: 'online',
+  pay_status: 'betaald', name: 'Jan Tuin', email: 'jan@example.nl', shipping_method: 'dpd', total_incl_cents: 3015,
+  paid_at: '2026-12-10T09:05:00Z', created_at: '2026-12-10T09:00:00Z', guest: false, wholesale: false, phone: '0612345678',
+  address: { name: 'Jan Tuin', company: null, street: 'Dorpsstraat', house_number: '1', postcode: '8071AA', city: 'Nunspeet', country: 'NL' },
+  billing_address: null, shipping_excl_cents: 595, shipping_vat_cents: 125, prices_excl: false, excl_cents: 2492, vat_cents: 523, note: null,
+  cancelled_at: null,
+  lines: [{ position: 1, article_id: null, code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', qty: 2, vat_rate: 21, unit_excl_cents: 1000, unit_incl_cents: 1210, line_excl_cents: 2000, line_incl_cents: 2420 }],
+}
+
+const refund = {
+  id: '0193a1c2-7d4e-7f00-8a00-000000130001', return_id: null, amount_cents: 500, status: 'terugbetaald', note: 'Coulance',
+  error: null, created_at: '2026-12-11T10:00:00Z', updated_at: '2026-12-11T10:01:00Z',
+}
+
+/** A return as /api/webshop/returns/{id} returns it under `return`. */
+function webReturn(id: string, number: string, status: 'aangevraagd' | 'goedgekeurd') {
+  return {
+    id, order_id: webOrderId, number, status, reason: 'verkeerd', note: 'Verkeerde maat besteld.',
+    decision_note: status === 'goedgekeurd' ? 'Eén stuk goedgekeurd.' : null, restocked: null,
+    decided_at: status === 'goedgekeurd' ? '2026-12-11T09:00:00Z' : null, completed_at: null, created_at: '2026-12-11T08:00:00Z',
+    lines: [{ line_id: '0193a1c2-7d4e-7f00-8a00-000000110002', code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', requested_qty: 2, qty: status === 'goedgekeurd' ? 1 : 2 }],
+  }
+}
+
+/** Retouren (list and two returns) and the refunds of the order. */
+async function mockReturns(page: Page): Promise<void> {
+  await page.route((url) => url.pathname.endsWith(`/api/webshop/orders/${webOrderId}`), (route) => route.fulfill({ json: { order: webOrder, payments: [] } }))
+  await page.route((url) => url.pathname.endsWith(`/api/webshop/orders/${webOrderId}/refunds`), (route) =>
+    route.fulfill({ json: { refundable_cents: 2515, refunds: [refund] } }),
+  )
+  await page.route((url) => url.pathname.endsWith('/api/webshop/returns'), (route) =>
+    route.fulfill({
+      json: {
+        total: 2,
+        data: [requestedReturnId, approvedReturnId].map((id, index) => ({
+          id, number: `R2026-000${String(index + 1)}`, status: index === 0 ? 'aangevraagd' : 'goedgekeurd', reason: 'verkeerd',
+          created_at: '2026-12-11T08:00:00Z', order_id: webOrderId, order_number: 'W2026-0012', customer_name: 'Jan Tuin',
+        })),
+      },
+    }),
+  )
+  for (const [id, number, status] of [[requestedReturnId, 'R2026-0001', 'aangevraagd'], [approvedReturnId, 'R2026-0002', 'goedgekeurd']] as const) {
+    await page.route((url) => url.pathname.endsWith(`/api/webshop/returns/${id}`), (route) =>
+      route.fulfill({
+        json: {
+          return: webReturn(id, number, status),
+          order: { id: webOrderId, number: 'W2026-0012', name: 'Jan Tuin', email: 'jan@example.nl', payment_method: 'online', pay_status: 'betaald', total_incl_cents: 3015 },
+          refundable_cents: 2515, suggested_refund_cents: 1210, refunds: [refund],
+        },
+      }),
+    )
+  }
 }
 
 function url(route: { request: () => { url: () => string } }): string {

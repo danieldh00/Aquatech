@@ -13,20 +13,24 @@ import {
   type OrderAddress,
   type OrderDetail,
 } from '@/api/webshop'
+import { fetchOrderRefunds, refundOrder, refundStatusLabel, type OrderRefunds } from '@/api/webshop-returns'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
-import { formatCents } from '@/utils/money'
+import { formatCents, inputToCents } from '@/utils/money'
 
 import './web-orders.css'
 
 /**
  * One webshop order (ADR 0046): customer, addresses, lines, totals and payment attempts. A new, unpaid order can be
- * cancelled here; a paid order needs a refund, which follows with returns.
+ * cancelled here; an order paid online can be refunded (all or part) without a return (ADR 0058).
  */
 
 const route = useRoute()
@@ -34,8 +38,13 @@ const route = useRoute()
 const detail = ref<OrderDetail | null>(null)
 const loading = ref(true)
 const loadError = ref<string | null>(null)
+/** Refunds of the order and what can still be refunded; null while loading or when they could not be loaded. */
+const refunds = ref<OrderRefunds | null>(null)
 
 const order = computed(() => detail.value?.order ?? null)
+const canRefund = computed(
+  () => order.value !== null && order.value.payment_method === 'online' && order.value.pay_status === 'betaald' && (refunds.value?.refundable_cents ?? 0) > 0,
+)
 const canCancel = computed(() => order.value !== null && order.value.status === 'nieuw' && order.value.pay_status !== 'betaald')
 
 const lineColumns = [
@@ -46,8 +55,26 @@ const lineColumns = [
   { key: 'total', label: 'Bedrag', align: 'right' as const },
 ]
 
+const refundColumns = [
+  { key: 'created', label: 'Datum' },
+  { key: 'status', label: 'Status' },
+  { key: 'note', label: 'Toelichting' },
+  { key: 'amount', label: 'Bedrag', align: 'right' as const },
+]
+
+/** The refunds load next to the order; without them the order still shows, only the refund block stays away. */
+async function loadRefunds(id: string): Promise<void> {
+  try {
+    refunds.value = await fetchOrderRefunds(id)
+  } catch {
+    refunds.value = null
+  }
+}
+
 async function load(id: string): Promise<void> {
   loading.value = true
+  refunds.value = null
+  void loadRefunds(id)
   try {
     detail.value = await fetchOrder(id)
     loadError.value = null
@@ -92,6 +119,39 @@ async function confirmCancel(): Promise<void> {
   if (!ok || result.order === null) return
   detail.value = { ...detail.value, order: result.order }
   confirmOpen.value = false
+}
+
+// Refund without a return: an amount in euros (sent as cents) and an optional note; the API guards the maximum.
+const refundOpen = ref(false)
+const refundAmount = ref('')
+const refundNote = ref('')
+const refundError = ref<string | null>(null)
+const refunding = useSubmit()
+
+function openRefund(): void {
+  refundAmount.value = ''
+  refundNote.value = ''
+  refundError.value = null
+  refundOpen.value = true
+}
+
+async function confirmRefund(): Promise<void> {
+  const current = order.value
+  if (current === null || refunds.value === null) return
+  refundError.value = null
+  const cents = inputToCents(refundAmount.value)
+  if (cents === undefined || cents === null || cents === 0) {
+    refundError.value = 'Vul een bedrag in, bijvoorbeeld 12,50.'
+    return
+  }
+  if (cents > refunds.value.refundable_cents) {
+    refundError.value = `Er kan hoogstens ${formatCents(refunds.value.refundable_cents)} worden terugbetaald.`
+    return
+  }
+  const ok = await refunding.run(() => refundOrder(current.id, { amount_cents: cents, note: refundNote.value.trim() }))
+  if (!ok) return
+  refundOpen.value = false
+  await loadRefunds(current.id)
 }
 </script>
 
@@ -239,6 +299,56 @@ async function confirmCancel(): Promise<void> {
     </UiCard>
 
     <UiCard
+      v-if="refunds && (refunds.refunds.length > 0 || canRefund)"
+      title="Terugbetalingen"
+    >
+      <template
+        v-if="canRefund"
+        #actions
+      >
+        <UiButton @click="openRefund">
+          Terugbetalen
+        </UiButton>
+      </template>
+      <UiTable
+        v-if="refunds.refunds.length > 0"
+        :columns="refundColumns"
+        :rows="refunds.refunds"
+        :row-key="(refund) => refund.id"
+        caption="Terugbetalingen van de bestelling"
+      >
+        <template #cell-created="{ row }">
+          {{ orderMoment(row.created_at) }}
+        </template>
+        <template #cell-status="{ row }">
+          {{ refundStatusLabel(row.status) }}
+          <span
+            v-if="row.error"
+            class="wo-sub"
+          >{{ row.error }}</span>
+        </template>
+        <template #cell-note="{ row }">
+          {{ row.note ?? '' }}
+        </template>
+        <template #cell-amount="{ row }">
+          {{ formatCents(row.amount_cents) }}
+        </template>
+      </UiTable>
+      <p
+        v-else
+        class="wo-muted"
+      >
+        Nog niets terugbetaald.
+      </p>
+      <p
+        v-if="canRefund"
+        class="wo-muted"
+      >
+        Nog terug te betalen: {{ formatCents(refunds.refundable_cents) }}. Een retour rond je af bij Retouren.
+      </p>
+    </UiCard>
+
+    <UiCard
       v-if="detail && detail.payments.length > 0"
       title="Betaalpogingen"
     >
@@ -274,6 +384,65 @@ async function confirmCancel(): Promise<void> {
         @click="confirmCancel"
       >
         Annuleren
+      </UiButton>
+    </template>
+  </UiDialog>
+
+  <UiDialog
+    v-model:open="refundOpen"
+    title="Terugbetalen"
+  >
+    <p v-if="refunds">
+      Betaal (een deel van) de online betaling terug, zonder retour. Hoogstens {{ formatCents(refunds.refundable_cents) }}.
+    </p>
+    <UiFormGrid class="wo-refund-form">
+      <UiField
+        v-slot="{ id, describedBy, invalid }"
+        class="full"
+        label="Bedrag (incl. btw)"
+        :error="refunding.fieldError('amount_cents')"
+      >
+        <UiInput
+          :id="id"
+          v-model="refundAmount"
+          :described-by="describedBy"
+          :invalid="invalid"
+          inputmode="decimal"
+          autocomplete="off"
+        />
+      </UiField>
+      <UiField
+        v-slot="{ id, describedBy, invalid }"
+        class="full"
+        label="Notitie"
+        hint="Voor eigen gebruik, bijvoorbeeld de reden."
+        :error="refunding.fieldError('note')"
+      >
+        <UiInput
+          :id="id"
+          v-model="refundNote"
+          :described-by="describedBy"
+          :invalid="invalid"
+          autocomplete="off"
+        />
+      </UiField>
+    </UiFormGrid>
+    <UiAlert
+      v-if="refundError || refunding.error.value"
+      tone="error"
+    >
+      {{ refundError ?? refunding.error.value }}
+    </UiAlert>
+    <template #actions>
+      <UiButton @click="refundOpen = false">
+        Niet terugbetalen
+      </UiButton>
+      <UiButton
+        variant="primary"
+        :busy="refunding.busy.value"
+        @click="confirmRefund"
+      >
+        Terugbetalen
       </UiButton>
     </template>
   </UiDialog>

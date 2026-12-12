@@ -196,3 +196,26 @@ test('shop-API: wachtwoord herstellen en e-mail bevestigen met de link uit de AP
   const refused = await postForm(base, visitor, '/e-mail-bevestigen/', { id: '1', exp: '99', sig: 'fout' });
   assert.match(refused.text, /ongeldig of verlopen/);
 });
+
+test('shop-API: een time-out na plaatsen geeft met dezelfde sleutel geen tweede bestelling; historie gepagineerd in de API', async () => {
+  const { base, api } = await setup();
+  const shopper = createClient(base);
+  await postForm(base, shopper, '/registreren/', { displayName: 'Els Bakker', email: 'els@bakker.example', password: PW, password2: PW, website: '' });
+  await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '1' });
+  const overview = await postForm(base, shopper, '/afrekenen/', { ...PERSON, email: 'els@bakker.example', paymentMethod: 'rekening', action: 'update' });
+  const orderKey = (overview.text.match(/name="orderKey" value="([^"]+)"/) || [])[1];
+  assert.match(String(orderKey), /^[0-9a-f-]{36}$/, 'afrekenformulier draagt een sleutel per poging');
+  api.state.timeoutAfterPlace = true;
+  const placed = await postCheckout(base, shopper, { ...PERSON, email: 'els@bakker.example', paymentMethod: 'rekening', orderKey });
+  assert.strictEqual(placed.status, 303, placed.text.slice(0, 500));
+  assert.strictEqual(api.orders.size, 1, 'de herhaling na de time-out gaf dezelfde bestelling');
+  const posts = api.calls.filter((call) => call.method === 'POST' && call.path === 'shop/orders');
+  assert.strictEqual(posts.length, 2);
+  assert.ok(posts.every((call) => call.headers.get('idempotency-key') === orderKey), 'beide pogingen met dezelfde Idempotency-Key');
+  const again = await postCheckout(base, shopper, { ...PERSON, email: 'els@bakker.example', paymentMethod: 'rekening', orderKey });
+  assert.strictEqual(again.status, 303);
+  assert.strictEqual(api.orders.size, 1, 'nog een klik met dezelfde sleutel: geen tweede bestelling');
+  await shopper.get('/bestellingen/');
+  const list = api.calls.filter((call) => call.method === 'GET' && /^shop\/customers\/[0-9a-f-]{36}\/orders$/.test(call.path)).pop();
+  assert.ok(list && /page=1/.test(list.query) && /per_page=\d+/.test(list.query), 'de shop vraagt één pagina aan de API');
+});

@@ -37,13 +37,24 @@ final class OrderPlacer
     ) {}
 
     /**
+     * A retry with the same Idempotency-Key (ADR 0080) gives the order of the first request again (`replayed` true),
+     * never a second order. Only the SHA-256 of the key is stored.
+     *
      * @param  NewOrder  $input
-     * @return array{order: WebOrder, guest_token: string|null}
+     * @return array{order: WebOrder, guest_token: string|null, replayed: bool}
      *
      * @throws OrderRefused
      */
-    public function place(array $input): array
+    public function place(array $input, ?string $idempotencyKey = null): array
     {
+        $keyHash = $idempotencyKey === null ? null : hash('sha256', $idempotencyKey);
+        if ($keyHash !== null) {
+            $earlier = $this->replay($keyHash, $input);
+            if ($earlier !== null) {
+                return $earlier;
+            }
+        }
+
         $buyer = Buyer::guest();
         if ($input['customer_id'] !== null) {
             $profile = $this->customers->pricingProfile($input['customer_id']);
@@ -74,7 +85,16 @@ final class OrderPlacer
         $totals = $cart['totals'];
         $guestToken = $input['customer_id'] === null ? 'gst_'.Str::random(40) : null;
 
-        $order = DB::transaction(function () use ($input, $buyer, $cart, $totals, $shippingExcl, $shippingVat, $guestToken, $method): WebOrder {
+        $replayed = null;
+        $order = DB::transaction(function () use ($input, $buyer, $cart, $totals, $shippingExcl, $shippingVat, $guestToken, $method, $keyHash, &$replayed): WebOrder {
+            if ($keyHash !== null) {
+                // Serialised per key: a parallel retry waits here and then finds the first order.
+                DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['web_orders:idempotency:'.$this->tenancy->id().':'.$keyHash]);
+                $replayed = $this->replay($keyHash, $input);
+                if ($replayed !== null) {
+                    return $replayed['order'];
+                }
+            }
             if ($input['customer_id'] === null) {
                 $this->guardGuest($input['email']);
             }
@@ -103,6 +123,7 @@ final class OrderPlacer
                 'guest_token_hash' => $guestToken === null ? null : WebOrder::hashToken($guestToken),
                 // Only for the link in the confirmation mail (ADR 0048); lookups use the hash.
                 'guest_token_sealed' => $guestToken === null ? null : Crypt::encryptString($guestToken),
+                'idempotency_key_hash' => $keyHash,
             ])->save();
 
             $now = now();
@@ -138,12 +159,39 @@ final class OrderPlacer
             return $order;
         });
 
+        if ($replayed !== null) {
+            return $replayed;
+        }
+
         // An order on account is confirmed now; an online order once it is paid (OrderPayments).
         if ($method !== WebOrder::ONLINE) {
             $this->confirmations->send($order->id, false);
         }
 
-        return ['order' => $order, 'guest_token' => $guestToken];
+        return ['order' => $order, 'guest_token' => $guestToken, 'replayed' => false];
+    }
+
+    /**
+     * The order placed earlier with this Idempotency-Key, if any. The key belongs to the buyer of the first request:
+     * another customer (or a guest against a customer order) gets 409 `idempotency_conflict`, never the order itself.
+     *
+     * @param  NewOrder  $input
+     * @return array{order: WebOrder, guest_token: string|null, replayed: bool}|null
+     *
+     * @throws OrderRefused
+     */
+    private function replay(string $keyHash, array $input): ?array
+    {
+        $order = WebOrder::query()->where('idempotency_key_hash', $keyHash)->first();
+        if ($order === null) {
+            return null;
+        }
+        if ($order->customer_id !== $input['customer_id'] || ($input['customer_id'] === null && $order->email !== $input['email'])) {
+            throw new OrderRefused(409, 'idempotency_conflict');
+        }
+        $sealed = $order->guest_token_sealed;
+
+        return ['order' => $order, 'guest_token' => is_string($sealed) ? Crypt::decryptString($sealed) : null, 'replayed' => true];
     }
 
     /**

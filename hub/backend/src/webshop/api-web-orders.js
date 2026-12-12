@@ -5,7 +5,9 @@
 // Een bestelling uit de API wordt omgezet naar de vorm die de bestelpagina's kennen (bedragen in euro's).
 
 // @ts-check
+const crypto = require('crypto');
 const { parseCookies } = require('../beveiliging/auth');
+const { ShopApiError } = require('./shop-api');
 const { readGrants } = require('./guest-orders');
 const Shipping = require('./shipping');
 const { sanitizeCheckout, deliverySameOf, totalsOf, STATUSES, stockQtyOf } = require('./web-orders');
@@ -23,6 +25,8 @@ const TOKEN_PATTERN = /^(gst_[A-Za-z0-9]{40}|[A-Za-z0-9_-]{43})$/;
 const ORDER_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** Een klant-id (uuid). */
 const UUID = ORDER_ID_PATTERN;
+/** De sleutel van één afrekenpoging uit het formulier (een uuid, zie storefront-order-pages.js). */
+const ORDER_KEY = ORDER_ID_PATTERN;
 /** Geen voorraadbeheer: het aantal dat de shop als "genoeg" ziet. */
 const UNLIMITED = 9999;
 /** Meldingen bij een weigering van de API, per foutcode, in de woorden van de oude shop. */
@@ -33,6 +37,7 @@ const REFUSALS = {
   pickup_is_free: 'Afhalen is gratis; vernieuw de pagina en probeer het opnieuw.',
   guest_limit: 'Je hebt het afgelopen uur al veel bestellingen geplaatst. Probeer het later opnieuw of neem contact met ons op.',
   guest_open_orders: 'Je hebt nog bestellingen openstaan die niet betaald zijn. Reken die eerst af (via de bestelpagina of de link in je mail) of probeer het later opnieuw.',
+  idempotency_conflict: 'Deze bestelling is al geplaatst met andere gegevens. Vernieuw de pagina en probeer het opnieuw.',
 };
 
 /**
@@ -295,8 +300,18 @@ function createApiOrders({ api, local, deliveryRulesFor = () => new Map() }) {
       payment_method: paymentMethod === 'online' ? 'online' : 'rekening', note: fields.note || null,
       lines: (wanted || []).map((line) => ({ code: String(line.code), qty: Math.floor(Number(line.qty)) })),
     };
-    const { status, data } = await api.request('POST', 'shop/orders', { body });
-    if (status === 201) {
+    // Eén sleutel per afrekenpoging (ADR 0080): na een time-out vraagt de shop één keer opnieuw met dezelfde sleutel, en een
+    // tweede klik op het formulier stuurt hem ook mee; de API geeft dan de eerste bestelling terug in plaats van een tweede.
+    const idempotencyKey = ORDER_KEY.test(String(input.orderKey || '')) ? String(input.orderKey) : crypto.randomUUID();
+    let answer;
+    try {
+      answer = await api.request('POST', 'shop/orders', { body, idempotencyKey });
+    } catch (error) {
+      if (!(error instanceof ShopApiError)) throw error;
+      answer = await api.request('POST', 'shop/orders', { body, idempotencyKey });
+    }
+    const { status, data } = answer;
+    if (status === 201 || status === 200) {
       if (guest) guest.token = String(data.guest_token || '');
       const order = orderFromApi(data.order, { shippingLabel: option.label });
       return { order: withAccess(order, guest ? { guestToken: guest.token } : { customerId }) };
@@ -399,10 +414,13 @@ function createApiOrders({ api, local, deliveryRulesFor = () => new Map() }) {
      */
     async listForUser(tenantId, customerId, { limit = 20, offset = 0 } = {}) {
       if (!UUID.test(String(customerId))) return { items: [], total: 0 };
-      const { status, data } = await api.request('GET', `shop/customers/${customerId}/orders`);
+      // De API pagineert zelf (ADR 0080); de shop vraagt in pagina's van `limit` (hoogstens 50).
+      const perPage = Math.max(1, Math.min(50, Math.floor(limit)));
+      const page = Math.floor(Math.max(0, offset) / perPage) + 1;
+      const { status, data } = await api.request('GET', `shop/customers/${customerId}/orders?page=${page}&per_page=${perPage}`);
       if (status !== 200) throw new Error(`Bestellingen ophalen bij de webshop-API mislukt (status ${status}).`);
-      const all = (data.data || []).map(summaryFromApi);
-      return { items: all.slice(offset, offset + limit), total: all.length };
+      const items = (data.data || []).map(summaryFromApi);
+      return { items, total: Number(data.meta && data.meta.total) || items.length };
     },
     /**
      * Controleert een gastlink (`?k=`) bij de API.

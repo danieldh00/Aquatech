@@ -24,6 +24,8 @@ const router = createRouter({
     { path: '/beheer/koppelingen/visma/terug', name: 'visma-return', component: screens.vismaReturn.load, meta: { right: 'facturen' } },
     { path: '/bestellingen', name: 'orders', component: screens.orders.load, meta: { right: 'beheer' } },
     { path: '/bestellingen/:id', name: 'order', component: screens.order.load, meta: { right: 'beheer' } },
+    { path: '/retouren', name: 'returns', component: screens.returns.load, meta: { right: 'beheer' } },
+    { path: '/retouren/:id', name: 'return', component: screens.return.load, meta: { right: 'beheer' } },
     { path: '/orderpick', name: 'orderpick', component: screens.orderpick.load, meta: { right: 'orderpick' } },
     { path: '/orderpick/:id', name: 'orderpick-order', component: screens['orderpick-order'].load, meta: { right: 'orderpick' } },
     { path: '/beheer/koppelingen/dpd', name: 'dpd', component: screens.dpd.load, meta: { right: 'beheer' } },

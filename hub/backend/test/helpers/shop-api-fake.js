@@ -28,11 +28,13 @@ const withVat = (exclCents) => Math.round(exclCents * 1.21);
 function createShopApiFake({ online = true } = {}) {
   const calls = [];
   const orders = new Map();
+  /** Bestellingen per Idempotency-Key (ADR 0080). */
+  const byKey = new Map();
   const accounts = new Map();
   const sessions = new Map();
   const verifications = [];
   const resets = [];
-  const state = { online, priceCents: 1000, pendingWithSession: false };
+  const state = { online, priceCents: 1000, pendingWithSession: false, timeoutAfterPlace: false };
   let orderCounter = 0;
 
   /**
@@ -150,6 +152,9 @@ function createShopApiFake({ online = true } = {}) {
     if (method === 'POST' && path === 'shop/account/password/forgot') return json(200, {});
 
     if (method === 'POST' && path === 'shop/orders') {
+      const key = headers.get('idempotency-key') || '';
+      const earlier = key && byKey.get(key);
+      if (earlier) return json(200, { order: earlier, replayed: true, ...(earlier.guestToken ? { guest_token: earlier.guestToken } : {}) });
       orderCounter += 1;
       const priced = priceLines(body.lines || []);
       const shippingVat = Math.round(body.shipping_excl_cents * 0.21);
@@ -162,6 +167,8 @@ function createShopApiFake({ online = true } = {}) {
         lines: priced.lines.map((line) => ({ ...line })), guestToken,
       };
       orders.set(order.id, order);
+      if (key) byKey.set(key, order);
+      if (state.timeoutAfterPlace) { state.timeoutAfterPlace = false; throw new Error('time-out na plaatsen'); }
       return json(201, { order, ...(guestToken ? { guest_token: guestToken } : {}) });
     }
     const orderMatch = /^shop\/orders\/([0-9a-f-]{36})(\/payment(\/sync)?)?$/.exec(path);
@@ -175,7 +182,12 @@ function createShopApiFake({ online = true } = {}) {
       if (method === 'POST' && orderMatch[3]) return json(200, { order });
     }
     const listMatch = /^shop\/customers\/([0-9a-f-]{36})\/orders$/.exec(path);
-    if (method === 'GET' && listMatch) return json(200, { data: [...orders.values()].filter((order) => order.customer_id === listMatch[1]) });
+    if (method === 'GET' && listMatch) {
+      const all = [...orders.values()].filter((order) => order.customer_id === listMatch[1]).reverse();
+      const page = Number(parsed.searchParams.get('page') || 1);
+      const perPage = Number(parsed.searchParams.get('per_page') || 20);
+      return json(200, { data: all.slice((page - 1) * perPage, page * perPage), meta: { page, per_page: perPage, total: all.length, has_more: page * perPage < all.length } });
+    }
     return json(404, { code: 'not_found' });
   }
 
