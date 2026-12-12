@@ -9,6 +9,10 @@ import { can, moduleOn } from '@/session'
 const TodayBlock = defineAsyncComponent(() => import('./werkorders/VandaagBlok.vue'))
 const showToday = can('werkorders') && moduleOn('werkorders')
 
+// Block KPI's (ADR 0119) in its own chunk: only administrators with the module dashboard-cijfers load it.
+const KpiBlock = defineAsyncComponent(() => import('./dashboard/KpiBlok.vue'))
+const showKpis = can('beheer') && moduleOn('dashboard-cijfers')
+
 const apiStatus = ref<ApiStatus | null>(null)
 const error = ref<string | null>(null)
 
@@ -23,7 +27,10 @@ onMounted(async () => {
 
 <template>
   <h1>Overzicht</h1>
-  <TodayBlock v-if="showToday" />
+  <div class="home-blocks">
+    <KpiBlock v-if="showKpis" />
+    <TodayBlock v-if="showToday" />
+  </div>
   <p v-if="apiStatus">
     API bereikbaar, versie {{ apiStatus.version }}.
   </p>
@@ -37,3 +44,14 @@ onMounted(async () => {
     API controleren…
   </p>
 </template>
+
+<style scoped>
+.home-blocks {
+  display: grid;
+  gap: 16px;
+}
+
+.home-blocks:not(:empty) {
+  margin-bottom: 16px;
+}
+</style>

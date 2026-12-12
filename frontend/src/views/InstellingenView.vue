@@ -86,6 +86,7 @@ const sections: { title: string; fields: Field[] }[] = [
       { key: 'descriptionAiModel', label: 'Model voor omschrijvingen' },
       { key: 'descriptionBulkDailyItems', label: 'Omschrijvingen per dag (bulk)' },
       { key: 'relatedAiDailyItems', label: 'Past bij: artikelen per dag' },
+      { key: 'planCorpus', label: 'Tekeningen bewaren om de herkenning te verbeteren', hint: 'Een goedgekeurd plan bewaart dan zijn tekening (versleuteld) en het eindplan, om de herkenning mee te meten.' },
     ],
   },
 ]

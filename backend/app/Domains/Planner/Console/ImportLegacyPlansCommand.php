@@ -2,6 +2,7 @@
 
 namespace App\Domains\Planner\Console;
 
+use App\Domains\Mail\LegacyMailImport;
 use App\Domains\Planner\LegacyPlanImport;
 use App\Domains\Settings\Settings;
 use App\Domains\Status\Takeover;
@@ -20,6 +21,7 @@ final class ImportLegacyPlansCommand extends Command
     protected $signature = 'planner:import-oud
         {--auto : Start van de container (migrate): tot alle plannen een eigenaar hebben, nooit een fout}
         {--dry-run : Alleen tellen, niets opslaan}
+        {--sleutelbestand= : Bestand met de hoofdsleutel van de oude app (voor de bewaarde tekeningen van het meetcorpus)}
         {--organisatie= : Organisatiecode (slug) in de oude app; standaard de hoofdorganisatie}';
 
     protected $description = 'Neem de beregeningsplannen en de eigen sproeierbibliotheek over uit de oude app';
@@ -47,9 +49,18 @@ final class ImportLegacyPlansCommand extends Command
 
                 return self::SUCCESS;
             }
+            $masterKey = null;
+            $keyFile = $auto ? config()->string('database.legacy_master_key_file') : $this->option('sleutelbestand');
+            if (is_string($keyFile) && $keyFile !== '' && is_readable($keyFile)) {
+                $masterKey = LegacyMailImport::parseMasterKey((string) file_get_contents($keyFile));
+            } elseif (is_string($keyFile) && $keyFile !== '' && ! $auto) {
+                $this->error('Sleutelbestand niet leesbaar.');
+
+                return self::FAILURE;
+            }
             $slug = $this->option('organisatie');
             $dryRun = ! $auto && (bool) $this->option('dry-run');
-            $counts = $import->run($legacy, $legacy->mainTenantId(is_string($slug) && $slug !== '' ? $slug : null), $dryRun);
+            $counts = $import->run($legacy, $legacy->mainTenantId(is_string($slug) && $slug !== '' ? $slug : null), $dryRun, $masterKey);
         } catch (Throwable $exception) {
             $this->warn('Plannen overnemen uit de oude app mislukt: '.Takeover::failed('planner', $exception, $auto));
 
@@ -63,8 +74,9 @@ final class ImportLegacyPlansCommand extends Command
             $this->warn('Proefrun: er is niets opgeslagen.');
         } elseif ($auto) {
             Takeover::succeeded('planner');
-            // A plan whose staff member is not here yet comes along at the next start; only then is the step done.
-            if ($counts['plans_waiting'] === 0) {
+            // A plan whose staff member is not here yet, or a drawing that needs the old key, comes along at the next start;
+            // only then is the step done.
+            if ($counts['plans_waiting'] === 0 && $counts['corpus_waiting'] === 0) {
                 $settings->set('plannerImport', ['at' => now()->toIso8601String(), ...$counts]);
             }
         }

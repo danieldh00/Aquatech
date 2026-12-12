@@ -288,6 +288,25 @@ async function mockSettings(page: Page): Promise<void> {
     ],
   }
   await page.route('**/api/admin/modules', (route) => route.fulfill({ json: modules }))
+  const kpiItems = [
+    { key: 'openstaand', title: 'Openstaand bedrag', description: 'Totaal van alle definitieve, nog niet betaalde facturen.', enabled: true, available: true, periodic: false },
+    { key: 'omzet', title: 'Gefactureerd', description: 'Omzet excl. btw van definitieve en betaalde facturen in de gekozen periode.', enabled: true, available: true, periodic: true },
+    { key: 'webshop_nieuw', title: 'Te verzenden bestellingen', description: 'Webshopbestellingen met status Nieuw.', enabled: false, available: false, periodic: false },
+  ]
+  await page.route('**/api/admin/dashboard-kpis', (route) =>
+    route.fulfill({ json: { items: kpiItems, period: 'maand', periods: { week: 'Deze week', maand: 'Deze maand', jaar: 'Dit jaar' } } }),
+  )
+  await page.route('**/api/kpis', (route) =>
+    route.fulfill({
+      json: {
+        kpis: [
+          { key: 'openstaand', title: 'Openstaand bedrag', value: 30250, unit: 'cents', detail: '3 open facturen (incl. btw)', route: '/facturen' },
+          { key: 'omzet', title: 'Gefactureerd', value: 27500, unit: 'cents', detail: 'excl. btw, 4 documenten (deze maand)', route: '/facturen', period: 'Deze maand' },
+          { key: 'offertes', title: 'Open offertes', value: 1, unit: 'count', detail: '€ 1.000,00 excl. btw wacht op antwoord', route: '/offertes' },
+        ],
+      },
+    }),
+  )
   const colors = { navy: '#172f5e', green: '#137a41', teal: '#2cb0c0' }
   await page.route('**/api/admin/theme', (route) =>
     route.fulfill({ json: { data: colors, defaults: colors, minimum_contrast: { navy: 4.5, green: 4.5, teal: 0 } } }),

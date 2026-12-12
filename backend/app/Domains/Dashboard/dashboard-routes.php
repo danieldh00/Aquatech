@@ -1,0 +1,22 @@
+<?php
+
+use App\Domains\Dashboard\Http\ShowKpisController;
+use App\Domains\Dashboard\Http\ShowKpiSettingsController;
+use App\Domains\Dashboard\Http\UpdateKpiSettingsController;
+use Illuminate\Support\Facades\Route;
+
+/*
+ * KPIs on the dashboard of administrators (ADR 0119): the tiles need `beheer` (and stay empty while the module
+ * dashboard-cijfers is off); every KPI also follows its own module and right. Choosing which KPIs show, in which order and over which period is Beheer.
+ */
+Route::middleware(['auth:sanctum', 'throttle:120,1,kpis', 'right:beheer'])->group(function (): void {
+    Route::get('/kpis', ShowKpisController::class)->name('dashboard.kpis');
+});
+
+Route::middleware(['auth:sanctum', 'throttle:60,1,kpi-settings', 'right:beheer'])->prefix('admin')->group(function (): void {
+    Route::get('/dashboard-kpis', ShowKpiSettingsController::class)->name('dashboard.kpi-settings.show');
+});
+
+Route::middleware(['auth:sanctum', 'throttle:20,1,settings-write', 'right:beheer'])->prefix('admin')->group(function (): void {
+    Route::put('/dashboard-kpis', UpdateKpiSettingsController::class)->name('dashboard.kpi-settings.update');
+});

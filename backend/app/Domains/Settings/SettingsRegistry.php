@@ -42,6 +42,8 @@ final class SettingsRegistry
             'descriptionAiModel' => SettingDefinition::choice(AiModels::LIGHT, AiModels::SELECTABLE),
             'descriptionBulkDailyItems' => SettingDefinition::int(2000, 10, 20000),
             'relatedAiDailyItems' => SettingDefinition::int(1000, 10, 20000),
+            // Measuring corpus of the plan recognition (ADR 0118): an approved plan keeps its drawing (encrypted) and the final plan.
+            'planCorpus' => SettingDefinition::bool(false),
 
             // Webshop (ADR 0046): web address of the shop (return after paying, webhook) and the Mollie key.
             'shopPublicUrl' => SettingDefinition::url(),
@@ -97,6 +99,9 @@ final class SettingsRegistry
             'quoteProfile' => SettingDefinition::internal(),
             // DPD connection for labels (Beheer > Koppelingen, ADR 0056); the password is stored encrypted inside it.
             'dpd' => SettingDefinition::internal(),
+
+            // Which KPIs show on the dashboard of administrators, in which order and over which period (ADR 0119).
+            'dashboardKpis' => SettingDefinition::internal(),
 
             // Invoices (ADR 0050): numbering, payment term, texts and revenue categories.
             'invoicing' => SettingDefinition::internal(),

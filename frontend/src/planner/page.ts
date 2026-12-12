@@ -115,6 +115,17 @@ async function loadMe(): Promise<OldMe | null> {
   return { user: { id: me.id, name: me.name, displayName: me.name, email: me.email }, rights: me.rights, shop: plannerShopOf(me.modules) }
 }
 
+/** Whether the organisation keeps the drawing of an approved plan (measuring corpus); only asked of someone who may approve. */
+async function loadCorpusFlag(me: OldMe | null): Promise<boolean> {
+  if (me === null || !me.rights.includes('plannen.goedkeuren')) return false
+  try {
+    const response = await plannerFetch('api/plan/status', { cache: 'no-store' })
+    return response.ok && ((await response.json()) as { corpus?: boolean }).corpus === true
+  } catch {
+    return false
+  }
+}
+
 /**
  * Gives elements with `data-bg` their colour through the CSSOM. The old code wrote
  * `style="background:…"` in HTML strings; the planner CSP (`style-src 'self'`) blocks
@@ -149,11 +160,12 @@ async function start(): Promise<void> {
   const me = drawingWithoutAccount ? null : await loadMe()
   if (!drawingWithoutAccount && me === null) return
   if (drawingWithoutAccount) document.body.classList.add('anon')
+  const corpus = loadCorpusFlag(me)
   window.AquatechEnv = { storageSuffix: () => '' }
   window.AquatechCaptcha = { token: () => Promise.resolve('') }
   window.AquatechCommon = {
     /** Same request once per page, as in the old app. */
-    getJson: (path: string): Promise<unknown> => Promise.resolve(path === 'api/me' ? me : path === 'api/config' ? { shop: me?.shop ?? null, planCorpus: false } : null),
+    getJson: (path: string): Promise<unknown> => Promise.resolve(path === 'api/me' ? me : path === 'api/config' ? corpus.then((planCorpus) => ({ shop: me?.shop ?? null, planCorpus })) : null),
     ownerOf: (session: OldMe | null): string | null => (session === null ? null : `${session.user.id}@`),
     excel: (): Promise<unknown> => loadExcel().catch(() => null),
     statusMessage,

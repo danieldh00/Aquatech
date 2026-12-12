@@ -20,6 +20,10 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $version
  * @property array<string, mixed>|null $result
  * @property array<string, mixed>|null $samples
+ * @property string|null $corpus_image
+ * @property int|null $corpus_width
+ * @property int|null $corpus_height
+ * @property array<string, mixed>|null $corpus_final
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
@@ -37,6 +41,7 @@ final class PlanRecognition extends Model
         return [
             'result' => 'array',
             'samples' => 'array',
+            'corpus_final' => 'array',
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',
         ];

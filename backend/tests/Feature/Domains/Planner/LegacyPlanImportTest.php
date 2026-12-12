@@ -5,12 +5,15 @@ namespace Tests\Feature\Domains\Planner;
 use App\Domains\Klanten\Customer;
 use App\Domains\Planner\Plan;
 use App\Domains\Planner\PlannerData;
+use App\Domains\Planner\Recognition\PlanRecognition;
 use App\Domains\Planner\SprinklerEntry;
 use App\Domains\Settings\Settings;
+use App\Domains\WorkOrders\LegacyWorkOrderImport;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\PendingCommand;
 use Tests\TestCase;
@@ -136,5 +139,38 @@ final class LegacyPlanImportTest extends TestCase
         }
         $this->assertSame(0, Artisan::call('planner:import-oud', ['--auto' => true]));
         $this->assertSame(2, Plan::query()->count());
+    }
+
+    public function test_the_drawings_of_the_measuring_corpus_wait_for_the_old_key_and_come_along_once(): void
+    {
+        $key = random_bytes(32);
+        $planId = '0193a1c2-7d4e-7f00-8a00-00000000c002';
+        DB::unprepared('CREATE TABLE oude_app_test.plan_recognitions (id uuid PRIMARY KEY, tenant_id uuid, user_id uuid, source text, plan_id uuid, corpus_image text, corpus_width bigint, corpus_height bigint, corpus_final text)');
+        $row = static fn (string $id, string $plan, string $image): array => [
+            'id' => $id, 'tenant_id' => self::OLD_TENANT, 'user_id' => self::STAFF, 'source' => 'plan', 'plan_id' => $plan, 'corpus_image' => $image,
+            'corpus_width' => 640, 'corpus_height' => 480, 'corpus_final' => json_encode(['areas' => [['type' => 'lawn', 'points' => []]], 'elements' => [], 'metersPerPixel' => 0.05]),
+        ];
+        DB::table('oude_app_test.plan_recognitions')->insert([
+            $row('0193a1c2-7d4e-7f00-8a00-00000000e001', $planId, LegacyWorkOrderImport::sealFile('tekening-bytes', $key, self::OLD_TENANT.':plan-corpus:'.$planId)),
+            $row('0193a1c2-7d4e-7f00-8a00-00000000e002', '0193a1c2-7d4e-7f00-8a00-00000000c003', 'v1:kapot'),
+        ]);
+        config(['database.legacy_master_key_file' => '']);
+        $this->assertSame(0, Artisan::call('planner:import-oud', ['--auto' => true]));
+        $this->assertSame(0, PlanRecognition::query()->count());
+
+        $keyFile = tempnam(sys_get_temp_dir(), 'sleutel');
+        file_put_contents($keyFile, base64_encode($key));
+        config(['database.legacy_master_key_file' => $keyFile]);
+        User::factory()->withRole('installateur')->create(['email' => 'tekenaar@example.com']);
+        $this->assertSame(0, Artisan::call('planner:import-oud', ['--auto' => true]));
+        unlink($keyFile);
+
+        $corpus = PlanRecognition::query()->sole();
+        $this->assertSame($planId, $corpus->plan_id);
+        $this->assertSame('tekening-bytes', Crypt::decryptString((string) $corpus->corpus_image));
+        $this->assertSame([640, 480], [$corpus->corpus_width, $corpus->corpus_height]);
+        $this->assertSame(0.05, $corpus->corpus_final['metersPerPixel']);
+        $this->assertTrue((new Settings)->isStored('plannerImport'), 'the unreadable drawing does not keep the step open');
+        $this->assertSame(1, (new Settings)->array('plannerImport')['corpus_unreadable']);
     }
 }
