@@ -57,6 +57,8 @@ case "$1" in
     if [[ " $* " == *" logs "* ]]; then
       echo 'web-1 | connect() failed (111: Connection refused) while connecting to upstream'
       echo 'app-1 | DB_PASSWORD=hunter2 token: abc123'
+      echo 'app-1 | {"password":"jsonpw","x":1} Authorization: Bearer bearertok'
+      echo 'app-1 | postgres://app:urlpw@db:5432/aquatech'
     fi
     exit 0 ;;
   *) exit 0 ;;
@@ -119,9 +121,13 @@ reset; touch "$FAKE_STATE/upfail"; : >"$STACK_DIR/images.env"
 if run hub-proef; then fail "failed start must fail"; fi
 log_file="$OLD_APP_DIR/update/status/proef-fout.log"
 grep -q 'connect() failed (111' "$log_file" || fail "cause in the old app's status directory"
-if grep -q 'hunter2\|abc123' "$log_file"; then fail "passwords and tokens kept out of the failure log"; fi
+if grep -q 'hunter2\|abc123\|jsonpw\|bearertok\|urlpw' "$log_file"; then fail "passwords and tokens kept out of the failure log"; fi
 grep -q '"state":"mislukt"' <<<"$(status)" && grep -q 'connect() failed' <<<"$(status)" || fail "cause in the status message"
 [ "$(stat -c %a "$log_file")" = 644 ] || fail "failure log readable for the old app"
+touch "$FAKE_STATE/dumpfail"
+if run hub-proef; then fail "dump failure"; fi
+[ ! -e "$log_file" ] || fail "an older failure log is removed when a later run fails for another reason"
+rm -f "$FAKE_STATE/dumpfail"; run hub-proef && fail "start still fails"
 rm -f "$FAKE_STATE/upfail"
 run hub-proef || fail "refresh after a failure"
 [ ! -e "$log_file" ] || fail "failure log removed after success"
