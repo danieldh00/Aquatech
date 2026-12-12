@@ -159,6 +159,7 @@
         <div class="filters">
           <input id="f-search" type="search" placeholder="Zoek op code, omschrijving of locatie">
           <select id="f-category" aria-label="Categorie"></select>
+          <select id="f-supplier" aria-label="Leverancier"><option value="">Alle leveranciers</option></select>
           <label class="chk"><input type="checkbox" id="f-low"> Alleen onder minimum</label>
           <label class="chk"><input type="checkbox" id="f-concept"> Alleen concepten</label>
           <label class="chk"><input type="checkbox" id="f-instock"> Alleen met voorraad</label>
@@ -173,6 +174,8 @@
 
         <div id="s-bulk" class="bulk-bar" hidden>
           <b id="s-bulk-count"></b>
+          <button id="s-bulk-all" class="btn small" type="button" title="Selecteert alle artikelen binnen het huidige filter, op alle pagina's"></button>
+          <button id="s-bulk-edit" class="btn small primary" type="button">Bulk bewerken</button>
           <button id="s-bulk-archive" class="btn small" type="button">Archiveren</button>
           <select id="s-bulk-main" aria-label="Hoofdcategorie"></select>
           <select id="s-bulk-sub" aria-label="Tweede categorie"></select>
@@ -1092,6 +1095,7 @@
   <script src="../shared/barcode.js"></script>
   <script src="labels.js"></script>
   <script src="bulk.js"></script>
+  <script src="bulk-edit.js"></script>
   <script src="merge.js"></script>
   <script src="../shared/article-code.js"></script>
   <script src="code-groups.js"></script>

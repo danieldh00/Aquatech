@@ -109,6 +109,7 @@ const { createCodeGroupStore, registerCodeGroupRoutes } = require('./artikelen/c
 const { createItemCategoryStore, registerItemCategoryRoutes } = require('./artikelen/item-categories');
 const { createCodeConversion, registerCodeConversionRoutes } = require('./artikelen/code-conversion');
 const { createPriceFactorStore, registerPriceFactorRoutes } = require('./artikelen/price-factor');
+const { createBulkEdit, registerBulkEditRoutes } = require('./artikelen/bulk-edit');
 const { createFreightStore, registerFreightRoutes } = require('./artikelen/freight');
 const { createOrderReader: createDefaultOrderReader } = require('./artikelen/order-reader');
 const { registerOrderReadRoute } = require('./artikelen/order-read-route');
@@ -2846,6 +2847,9 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   stockStore.setPricer((tenantId, item) => priceFactorStore.priceFor(tenantId, item));
   stockStore.setPriceLogger((entries) => store.auditMany(entries));
   registerPriceFactorRoutes(app, { priceFactors: priceFactorStore, suppliers: supplierStore, settingsOf: (tenantId) => settingsFor(tenantId), treeOf: (tenantId) => shopContentStore.publicContent(tenantId).tree, requireRight, requireJson, audit });
+  // Bulk bewerken van artikelen (zie bulk-edit.js).
+  registerBulkEditRoutes(app, { bulkEdit: createBulkEdit(database, { stock: stockStore, suppliers: supplierStore, priceFactors: priceFactorStore }), requireRight, requireJson, audit,
+    limiter: createRateLimiter({ windowMs: 15 * 60 * 1000, max: 60, keyFn: (req) => `bulk-bewerken:${(identify(req) && identify(req).id) || clientKey(req)}` }) });
   // Vracht van inkomende zendingen in de kostprijs (zie freight.js).
   const freightStore = createFreightStore(database, { stock: stockStore, settingsOf: (tenantId) => settingsFor(tenantId) });
   registerFreightRoutes(app, { freight: freightStore, settingsOf: (tenantId) => settingsFor(tenantId), requireRight, requireJson, audit });

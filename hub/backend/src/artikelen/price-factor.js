@@ -315,7 +315,23 @@ function createPriceFactorStore(db, { stock, settingsOf, treeOf }) {
     return compute({ ...row, cost_price: item.costPrice, price_factor: item.priceFactor }, config, categoryLookup(tenantId, config)).price;
   }
 
-  return { configOf, view, repriceAll, priceFor, sanitize: sanitizePriceFactors };
+  /**
+   * De factor die voor elk artikel geldt (artikel, leverancier, categorie of standaard), ook als het artikel nog een vaste prijs heeft.
+   * @param {string} tenantId Id van de omgeving.
+   * @returns {{ factors: Map<string, { factor: number, source: string }>, rounding: { mode: string, direction: string } }} De factor per artikel-id (alleen artikelen waar er een is) en de afrondingsregel.
+   */
+  function factorsOf(tenantId) {
+    const config = configOf(tenantId);
+    const lookup = categoryLookup(tenantId, config);
+    const factors = new Map();
+    for (const row of db.prepare(`${ROWS_SQL} AND i.is_group = 0`).all(tenantId)) {
+      const found = compute(row, config, lookup);
+      if (found.factor !== null) factors.set(row.id, { factor: found.factor, source: found.source });
+    }
+    return { factors, rounding: config.rounding };
+  }
+
+  return { configOf, view, repriceAll, priceFor, factorsOf, sanitize: sanitizePriceFactors };
 }
 
 /**

@@ -128,6 +128,7 @@
     const chosen = chosenItems();
     byId('s-bulk').hidden = !chosen.length;
     byId('s-bulk-count').textContent = `${chosen.length} geselecteerd`;
+    byId('s-bulk-all').textContent = `Alles binnen filter (${visibleItems.filter((item) => !item.isGroup).length})`;
     if (!chosen.length) byId('s-bulk-main').dataset.filled = '';
     else if (!byId('s-bulk-main').dataset.filled || byId('s-bulk-main').options.length < 2) { fillCategorySelects(); byId('s-bulk-main').dataset.filled = '1'; }
     byId('s-bulk-assign').disabled = !chosen.length || !byId('s-bulk-sub').value;
@@ -360,8 +361,19 @@
     /** Een andere tweede categorie: de lijst met derde categorieën wordt opnieuw gevuld. */
     byId('s-bulk-sub').onchange = () => { fillCategorySelects(); renderBar(); };
     byId('s-bulk-clear').onclick = clear;
+    /** Selecteert alle artikelen binnen het huidige filter (alle pagina's). */
+    byId('s-bulk-all').onclick = () => {
+      for (const item of visibleItems) applyToggle(selected, item, true, context.items());
+      context.rerender();
+    };
     loadTemplates();
   }
 
-  window.StockBulk = { init, headerCell, cell, bind, selected, applyToggle, archivable, groupsToArchive };
+  /**
+   * Geeft de geselecteerde artikelen voor het scherm Bulk bewerken.
+   * @returns {object[]} De geselecteerde artikelen.
+   */
+  const chosen = () => chosenItems();
+
+  window.StockBulk = { init, headerCell, cell, bind, selected, applyToggle, archivable, groupsToArchive, chosen, clear };
 }());

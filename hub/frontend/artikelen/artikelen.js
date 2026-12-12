@@ -192,7 +192,7 @@
   };
   const KINDS = { ontvangst: 'Ontvangst', afboeking: 'Afboeking', retour: 'Retour', correctie: 'Correctie', telling: 'Telling' };
 
-  const state = { items: [], reservations: [], moves: null, categories: [], tab: 'stock', item: null, units: [], open: new Set(), creating: false, newImage: null, media: null, sort: null };
+  const state = { items: [], reservations: [], moves: null, categories: [], supplierLinks: new Map(), suppliers: [], tab: 'stock', item: null, units: [], open: new Set(), creating: false, newImage: null, media: null, sort: null };
 
   /**
    * Toont kort een melding onderin het scherm.
@@ -266,6 +266,33 @@
     return choice === `c:${category.id}` || choice === `m:${category.parentId}` || Boolean(parent && (choice === `c:${parent.id}` || choice === `m:${parent.parentId}`));
   }
 
+  /**
+   * Past een artikel bij het gekozen leveranciersfilter? Leeg = alles; anders alleen artikelen die deze leverancier levert.
+   * @param {object} item het artikel
+   * @returns {boolean} true als het in beeld mag
+   */
+  function inSupplier(item) {
+    const choice = $('#f-supplier').value;
+    if (!choice) return true;
+    const suppliers = state.supplierLinks.get(item.id);
+    return Boolean(suppliers && suppliers.has(choice));
+  }
+
+  /** Vult het leveranciersfilter met de actieve leveranciers en onthoudt welk artikel bij welke leverancier hoort. */
+  async function loadSupplierFilter() {
+    const [links, suppliers] = await Promise.all([api('stock/supplier-links'), api('suppliers')]);
+    state.supplierLinks = new Map();
+    for (const link of links.links) {
+      if (!state.supplierLinks.has(link.itemId)) state.supplierLinks.set(link.itemId, new Set());
+      state.supplierLinks.get(link.itemId).add(link.supplierId);
+    }
+    state.suppliers = suppliers.items.filter((supplier) => !supplier.archived);
+    const select = $('#f-supplier');
+    const chosen = select.value;
+    select.innerHTML = `<option value="">Alle leveranciers</option>${state.suppliers.map((supplier) => `<option value="${esc(supplier.id)}">${esc(supplier.name)}</option>`).join('')}`;
+    select.value = state.suppliers.some((supplier) => supplier.id === chosen) ? chosen : '';
+  }
+
   /** Vult het categoriefilter: alle, zonder categorie (met aantal), per hoofdcategorie en per tweede categorie. */
   function fillCategoryFilter() {
     const select = $('#f-category');
@@ -291,7 +318,7 @@
     const low = $('#f-low').checked;
     const conceptOnly = $('#f-concept').checked;
     const inStock = $('#f-instock').checked;
-    return state.items.filter((item) => inCategory(item) && (!low || item.low) && (!inStock || item.onHand > 0) && (!conceptOnly || !item.shopSync) && (!term || `${item.code} ${item.name} ${item.location} ${(item.aliases || []).join(' ')}`.toLowerCase().includes(term)));
+    return state.items.filter((item) => inCategory(item) && inSupplier(item) && (!low || item.low) && (!inStock || item.onHand > 0) && (!conceptOnly || !item.shopSync) && (!term || `${item.code} ${item.name} ${item.location} ${(item.aliases || []).join(' ')}`.toLowerCase().includes(term)));
   }
 
   /** De sorteerbare kolommen van de artikellijst: kopnaam en de waarde per artikel (tekst of getal). */
@@ -336,7 +363,7 @@
      * @param {object} item het artikel
      * @returns {boolean} true als het in beeld moet
      */
-    const matches = (item) => inCategory(item) && (!low || item.low) && (!inStock || item.onHand > 0) && (!conceptOnly || !item.shopSync) && (!term || `${item.code} ${item.name} ${item.location} ${(item.aliases || []).join(' ')}`.toLowerCase().includes(term));
+    const matches = (item) => inCategory(item) && inSupplier(item) && (!low || item.low) && (!inStock || item.onHand > 0) && (!conceptOnly || !item.shopSync) && (!term || `${item.code} ${item.name} ${item.location} ${(item.aliases || []).join(' ')}`.toLowerCase().includes(term));
     const groupIds = new Set(state.items.filter((item) => item.isGroup).map((item) => item.id));
     const subItemsOf = new Map();
     for (const item of state.items) {
@@ -355,7 +382,7 @@
       }
       const subItems = subItemsOf.get(item.id) || [];
       const found = sortItems(subItems.filter(matches));
-      const filtered = Boolean(term || low || conceptOnly || inStock || $('#f-category').value);
+      const filtered = Boolean(term || low || conceptOnly || inStock || $('#f-category').value || $('#f-supplier').value);
       if (!matches(item) && !found.length) continue;
       const open = state.open.has(item.id) || (filtered && found.length > 0);
       rows.push({ item, open, count: subItems.filter((subItem) => !subItem.archived).length });
@@ -662,6 +689,7 @@
     state.items = stock.items;
     state.categories = categories.categories;
     fillCategoryFilter();
+    await loadSupplierFilter().catch(() => {});
     state.reservations = reservations.items;
     renderStats();
     renderStock();
@@ -1309,6 +1337,7 @@
     $('#f-concept').onchange = restartList;
     $('#f-instock').onchange = restartList;
     $('#f-category').onchange = restartList;
+    $('#f-supplier').onchange = restartList;
     /**
      * Laadt het overzicht opnieuw (met of zonder gearchiveerde artikelen).
      * @returns {Promise<void>}
@@ -1331,6 +1360,7 @@
     /** Opent het venster om de afbeeldingen van de webshop over te nemen. */
     $('#b-images').onclick = () => { window.ArtikelenMedia.openImagesImport(); };
     window.StockBulk.init({ api, toast, reload: load, rerender: renderStock, items: () => state.items, categories: () => state.categories });
+    window.ArtikelenBulkEdit.init({ api, toast, esc, reload: load, items: () => state.items, categories: () => state.categories, units: () => state.units, suppliers: () => state.suppliers, chosen: () => window.StockBulk.chosen(), afterApply: () => window.StockBulk.clear() });
     /**
      * Opent het importvenster: Excel kiezen, controleren en verwerken.
      * @returns {void}
