@@ -108,6 +108,24 @@ final class BackgroundRoundsTest extends TestCase
         $this->assertFalse(StockReservation::query()->where('web_order_id', $running)->exists());
     }
 
+    public function test_a_payment_paid_at_the_provider_keeps_the_order_when_the_webhook_was_missed(): void
+    {
+        $this->stocked('SPR-1', '10');
+        $order = $this->onlineOrder();
+        $total = WebOrder::query()->whereKey($order)->value('total_incl_cents');
+        $this->assertIsInt($total);
+        $payment = new WebOrderPayment;
+        $payment->forceFill(['web_order_id' => $order, 'provider_id' => 'tr_paid1234', 'status' => 'open', 'amount_cents' => $total])->save();
+        $this->providerStatus = 'paid';
+
+        $this->travel(25)->hours();
+        $this->assertSame(0, app(UnpaidOrders::class)->expire());
+        $row = WebOrder::query()->findOrFail($order);
+        $this->assertSame(WebOrder::NEW, $row->status);
+        $this->assertSame(WebOrder::PAY_PAID, $row->pay_status);
+        $this->assertTrue(StockReservation::query()->where('web_order_id', $order)->exists());
+    }
+
     public function test_each_shipment_gets_one_mail_with_track_and_trace(): void
     {
         Mail::fake();

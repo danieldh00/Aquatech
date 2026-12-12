@@ -56,8 +56,13 @@ final class UnpaidOrders
         }
     }
 
-    private function lapse(WebOrder $order): bool
+    private function lapse(WebOrder $listed): bool
     {
+        // The whole order: syncing a payment compares its amount with the order total, a partial row would miss it.
+        $order = WebOrder::query()->find($listed->id);
+        if ($order === null) {
+            return false;
+        }
         if ($this->payments->running($order)) {
             $status = $this->payments->sync($order);
             if ($status === WebOrder::PAY_PAID) {
