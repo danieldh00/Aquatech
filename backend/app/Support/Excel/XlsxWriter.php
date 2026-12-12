@@ -37,7 +37,7 @@ final class XlsxWriter
             'xl/_rels/workbook.xml.rels' => self::workbookRels(count($sheets)),
             'xl/styles.xml' => self::styles(),
         ];
-        foreach (array_values($sheets) as $index => $sheet) {
+        foreach ($sheets as $index => $sheet) {
             $parts['xl/worksheets/sheet'.($index + 1).'.xml'] = self::sheet($sheet);
         }
 
@@ -91,7 +91,7 @@ final class XlsxWriter
     private static function workbook(array $sheets): string
     {
         $entries = '';
-        foreach (array_values($sheets) as $index => $sheet) {
+        foreach ($sheets as $index => $sheet) {
             $entries .= '<sheet name="'.self::escape(self::sheetName($sheet['name'])).'" sheetId="'.($index + 1).'" r:id="rId'.($index + 1).'"/>';
         }
 
@@ -136,14 +136,14 @@ final class XlsxWriter
         $last = self::column($width - 1).max(1, count($rows));
 
         $columns = '';
-        foreach (array_values($sheet['widths'] ?? []) as $index => $chars) {
+        foreach ($sheet['widths'] ?? [] as $index => $chars) {
             $columns .= '<col min="'.($index + 1).'" max="'.($index + 1).'" width="'.max(4, min(80, $chars)).'" customWidth="1"/>';
         }
 
         $data = '';
-        foreach (array_values($rows) as $rowIndex => $row) {
+        foreach ($rows as $rowIndex => $row) {
             $cells = '';
-            foreach (array_values($row) as $columnIndex => $value) {
+            foreach ($row as $columnIndex => $value) {
                 $style = $rowIndex === 0 ? self::STYLE_HEADER : (in_array($columnIndex, $money, true) ? self::STYLE_MONEY : 0);
                 $cells .= self::cell(self::column($columnIndex).($rowIndex + 1), $value, $style);
             }
@@ -172,7 +172,7 @@ final class XlsxWriter
             return '<c r="'.$reference.'"'.$attribute.'><v>'.(is_int($value) ? (string) $value : rtrim(rtrim(number_format($value, 10, '.', ''), '0'), '.')).'</v></c>';
         }
 
-        return '<c r="'.$reference.'"'.$attribute.' t="inlineStr"><is><t xml:space="preserve">'.self::escape((string) $value).'</t></is></c>';
+        return '<c r="'.$reference.'"'.$attribute.' t="inlineStr"><is><t xml:space="preserve">'.self::escape(is_scalar($value) ? (string) $value : '').'</t></is></c>';
     }
 
     /** Column letters of a 0-based index: 0 = A, 25 = Z, 26 = AA. */
