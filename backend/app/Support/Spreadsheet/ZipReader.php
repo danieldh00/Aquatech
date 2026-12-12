@@ -28,7 +28,7 @@ final class ZipReader
     {
         $values = unpack('V', $record);
 
-        return $values === false ? 0 : (int) $values[1];
+        return is_array($values) && is_int($values[1] ?? null) ? $values[1] : 0;
     }
 
     public function has(string $name): bool

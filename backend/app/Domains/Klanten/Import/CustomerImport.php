@@ -109,7 +109,7 @@ final class CustomerImport
             $rows[] = $this->checkRow($line['line'], $values, $mayManage, $byEmail, $byName, $seenEmails, $seenNames);
         }
 
-        $this->checkAddresses($rows);
+        $rows = $this->checkAddresses($rows);
         foreach ($rows as $index => $row) {
             $rows[$index]['status'] = match (true) {
                 $row['problems'] !== [] => CustomerImportPlan::WRONG,
@@ -374,8 +374,9 @@ final class CustomerImport
      * Then the changes of every row are worked out.
      *
      * @param  list<ImportRow>  $rows
+     * @return list<ImportRow>
      */
-    private function checkAddresses(array &$rows): void
+    private function checkAddresses(array $rows): array
     {
         $texts = [];
         foreach ($rows as $index => $row) {
@@ -395,21 +396,24 @@ final class CustomerImport
                 $unavailable = true;
             }
         }
-        foreach ($texts as $index => $_) {
-            if ($unavailable) {
-                $rows[$index]['problems'][] = KlantenText::get('import_address_unavailable');
-            } elseif (($found[$index] ?? null) === null) {
-                $rows[$index]['problems'][] = KlantenText::get('import_address_wrong');
-            } else {
-                $rows[$index]['wanted']['address'] = $found[$index]->text();
+        foreach ($rows as $index => $row) {
+            if (isset($texts[$index])) {
+                $canonical = $unavailable ? null : ($found[$index] ?? null);
+                if ($unavailable) {
+                    $row['problems'][] = KlantenText::get('import_address_unavailable');
+                } elseif ($canonical === null) {
+                    $row['problems'][] = KlantenText::get('import_address_wrong');
+                } else {
+                    $row['wanted']['address'] = $canonical->text();
+                }
             }
+            if ($row['existing'] !== null && $row['problems'] === []) {
+                $row['changes'] = $this->changes($row['wanted'], $row['existing']);
+            }
+            $rows[$index] = $row;
         }
 
-        foreach ($rows as $index => $row) {
-            if ($row['existing'] !== null && $row['problems'] === []) {
-                $rows[$index]['changes'] = $this->changes($row['wanted'], $row['existing']);
-            }
-        }
+        return $rows;
     }
 
     /**

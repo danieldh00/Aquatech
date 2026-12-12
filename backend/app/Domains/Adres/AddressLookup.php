@@ -47,12 +47,12 @@ final class AddressLookup
      */
     public function findMany(array $questions): array
     {
+        /** @var array<string, list<array<string, string>>> $docsByKey */
         $docsByKey = [];
         $missing = [];
         foreach ($questions as $question) {
             $key = $this->key($question['postcode'], $question['house_number']);
             if (! isset($docsByKey[$key])) {
-                /** @var list<array<string, string>>|mixed $cached */
                 $cached = Cache::get($key);
                 if (is_array($cached)) {
                     $docsByKey[$key] = $cached;
