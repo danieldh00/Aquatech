@@ -19,21 +19,21 @@
       "pad": "/.well-known/oauth-authorization-server",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/.well-known/oauth-authorization-server/app",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/.well-known/oauth-protected-resource",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -82,14 +82,14 @@
       "pad": "/api/account/connections",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "DELETE",
       "pad": "/api/account/connections/:id",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -369,14 +369,14 @@
       "pad": "/api/admin/document-layout",
       "bestand": "hub/backend/src/verkoop/document-layout.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/admin/document-layout",
       "bestand": "hub/backend/src/verkoop/document-layout.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "USE",
@@ -523,14 +523,14 @@
       "pad": "/api/admin/modules",
       "bestand": "hub/backend/src/platform/module-switches.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/admin/modules",
       "bestand": "hub/backend/src/platform/module-switches.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -656,14 +656,14 @@
       "pad": "/api/admin/settings",
       "bestand": "hub/backend/src/platform/settings-routes.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/admin/settings",
       "bestand": "hub/backend/src/platform/settings-routes.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -775,14 +775,14 @@
       "pad": "/api/admin/theme",
       "bestand": "hub/backend/src/platform/theme-routes.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/admin/theme",
       "bestand": "hub/backend/src/platform/theme-routes.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -4016,35 +4016,35 @@
       "pad": "/oauth/authorize",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/oauth/authorize",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/oauth/register",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/oauth/revoke",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/oauth/token",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -4121,7 +4121,7 @@
       "pad": "/shared/theme.css",
       "bestand": "hub/backend/src/server.js",
       "domein": "kern",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -4382,7 +4382,7 @@
     {
       "naam": "oauth_grants",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "plan_recognitions",
@@ -4447,7 +4447,7 @@
     {
       "naam": "settings",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "shop_content",

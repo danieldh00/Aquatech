@@ -1,0 +1,69 @@
+<?php
+
+namespace App\Domains\Settings;
+
+use LogicException;
+
+/**
+ * Every setting of the app with its type, default and limits. A domain adds its own setting with one line here.
+ * Defaults and limits follow the old app (hub/backend/src/platform/settings.js).
+ */
+final class SettingsRegistry
+{
+    /** @var array<string, SettingDefinition>|null */
+    private static ?array $definitions = null;
+
+    /**
+     * @return array<string, SettingDefinition>
+     */
+    public static function all(): array
+    {
+        return self::$definitions ??= [
+            // Public address of the app: base of customer links in mails and of the AI connection.
+            'appPublicUrl' => SettingDefinition::url(),
+            // Beheerders see the details of an error instead of only a general message.
+            'debugMode' => SettingDefinition::bool(false),
+            // Retention (AVG): audit rows, application log and IP addresses are removed after so many days.
+            'auditRetentionDays' => SettingDefinition::int(365, 30, 3650),
+            'logRetentionDays' => SettingDefinition::int(14, 1, 90),
+            'ipRetentionDays' => SettingDefinition::int(90, 1, 3650),
+
+            // AI: the organisation's own key (ADR 0005), limits and models.
+            'anthropicApiKey' => SettingDefinition::secret(20, 500, hint: true),
+            'aiEnabled' => SettingDefinition::bool(true),
+            'aiModel' => SettingDefinition::choice(AiModels::DEFAULT, AiModels::SELECTABLE),
+            'aiDailyLimit' => SettingDefinition::int(30, 0, 500),
+            'aiHourlyPerIp' => SettingDefinition::int(10, 1, 100),
+            'aiEurCentsPerUsd' => SettingDefinition::int(86, 50, 200),
+            'relatedAiModel' => SettingDefinition::choice(AiModels::LIGHT, AiModels::SELECTABLE),
+            'descriptionAiModel' => SettingDefinition::choice(AiModels::LIGHT, AiModels::SELECTABLE),
+            'descriptionBulkDailyItems' => SettingDefinition::int(2000, 10, 20000),
+            'relatedAiDailyItems' => SettingDefinition::int(1000, 10, 20000),
+
+            // Own screens and APIs (Beheer > Modules, Kleuren, Documentopmaak).
+            'modules' => SettingDefinition::internal(),
+            'theme' => SettingDefinition::internal(),
+            'documentLayout' => SettingDefinition::internal(),
+        ];
+    }
+
+    public static function has(string $key): bool
+    {
+        return array_key_exists($key, self::all());
+    }
+
+    public static function definition(string $key): SettingDefinition
+    {
+        return self::all()[$key] ?? throw new LogicException("Unknown setting: {$key}");
+    }
+
+    /**
+     * The settings shown and changed in Beheer > Instellingen (everything except the internal ones).
+     *
+     * @return array<string, SettingDefinition>
+     */
+    public static function general(): array
+    {
+        return array_filter(self::all(), static fn (SettingDefinition $definition): bool => $definition->type !== SettingType::Internal);
+    }
+}

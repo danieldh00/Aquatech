@@ -2,12 +2,13 @@ import { expect, test } from '@playwright/test'
 
 import { mockApi, owner } from './support/api-mock'
 import { findLayoutProblems } from './support/layout'
-import { openMenu } from './support/menu'
+import { openMenu, openSection } from './support/menu'
 
 test('opens Gebruikers from the menu and invites a new colleague', async ({ page }) => {
   await mockApi(page)
   await page.goto('./')
   await openMenu(page)
+  await openSection(page, 'Organisatie & gebruikers')
   await page.getByRole('link', { name: 'Gebruikers' }).click()
 
   await expect(page.getByRole('heading', { level: 1, name: 'Gebruikers' })).toBeVisible()
