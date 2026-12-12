@@ -8,7 +8,8 @@ use App\Domains\Webshop\Orders\OrderPayments;
 use Illuminate\Http\JsonResponse;
 
 /**
- * Starts the online payment of an order and gives the payment page; the shop sends the visitor there.
+ * Starts the online payment of an order and gives the payment page; the shop sends the visitor there. The return
+ * address and webhook come from the web address of the shop in the settings, never from the request.
  */
 final class StartPaymentController
 {
@@ -19,6 +20,6 @@ final class StartPaymentController
             return new JsonResponse(['message' => __('webshop.order_not_found'), 'code' => 'order_not_found'], 404);
         }
 
-        return new JsonResponse(['checkout_url' => $payments->start($found, $request->string('redirect_url')->value())]);
+        return new JsonResponse(['checkout_url' => $payments->start($found)]);
     }
 }
