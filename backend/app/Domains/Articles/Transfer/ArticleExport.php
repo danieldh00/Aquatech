@@ -51,7 +51,10 @@ final class ArticleExport
             ];
         }
 
-        return $this->writer->build([['name' => 'Artikelen', 'header' => $header, 'rows' => $rows]]);
+        /** @var list<array{name: string, header: list<string>, rows: list<list<bool|float|int|string|null>>}> $sheets */
+        $sheets = [['name' => 'Artikelen', 'header' => $header, 'rows' => $rows]];
+
+        return $this->writer->build($sheets);
     }
 
     private static function euros(?int $cents): ?float

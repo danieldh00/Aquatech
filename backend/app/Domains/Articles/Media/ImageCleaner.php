@@ -73,7 +73,7 @@ final class ImageCleaner
                 return $output."\xFF\xD9";
             }
             $segment = unpack('nlength', substr($bytes, $position + 2, 2));
-            $segmentLength = $segment === false ? 0 : (int) $segment['length'];
+            $segmentLength = is_int($segment['length'] ?? null) ? $segment['length'] : 0;
             if ($segmentLength < 2 || $position + 2 + $segmentLength > $length) {
                 return null;
             }
@@ -99,7 +99,7 @@ final class ImageCleaner
         $ended = false;
         while ($position + 12 <= $length) {
             $header = unpack('Nsize/a4type', substr($bytes, $position, 8));
-            $size = $header === false ? 0 : (int) $header['size'];
+            $size = is_int($header['size'] ?? null) ? $header['size'] : 0;
             if ($header === false || $position + 12 + $size > $length) {
                 return null;
             }
@@ -130,7 +130,7 @@ final class ImageCleaner
             if ($header === false) {
                 return null;
             }
-            $size = (int) $header['size'];
+            $size = is_int($header['size']) ? $header['size'] : 0;
             $padded = $size + ($size % 2);
             if ($position + 8 + $size > $length) {
                 return null;

@@ -149,7 +149,7 @@ final class ArticleTransferTest extends TestCase
         $this->assertSame(8, $response->json('counts.fout'));
         foreach ((array) $response->json('rows') as $row) {
             $row = (array) $row;
-            $this->assertNotSame([], $row['problems'], 'line '.(int) $row['line']);
+            $this->assertNotSame([], $row['problems'], 'line '.json_encode($row['line']));
         }
     }
 

@@ -325,7 +325,7 @@ final class LegacyArticleImporter
             $record = new ArticleAlias;
             $record->forceFill(['article_id' => $articleId, 'alias' => $alias, 'kind' => 'oud', 'created_at' => $this->moment($row->created_at)])->save();
             $taken[Str::lower($alias)] = true;
-            $perArticle[$articleId] = (int) ($perArticle[$articleId] ?? 0) + 1;
+            $perArticle[$articleId] = (is_int($perArticle[$articleId] ?? null) ? $perArticle[$articleId] : 0) + 1;
             $counts['aliases']++;
         }
     }
