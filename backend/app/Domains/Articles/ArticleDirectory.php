@@ -28,6 +28,12 @@ final class ArticleDirectory
         'category_id', 'weight_grams', 'unit_content', 'stock_managed', 'description', 'specifications',
     ];
 
+    /** Whether this organisation has any article yet (the take-over of old orders waits for them). */
+    public function any(): bool
+    {
+        return Article::query()->exists();
+    }
+
     public function exists(string $articleId): bool
     {
         return Article::query()->whereKey($articleId)->exists();

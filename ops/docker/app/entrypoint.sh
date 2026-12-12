@@ -54,6 +54,8 @@ case "${1:-app}" in
     # (ADR 0036, 0037).
     php artisan voorraad:import-oud --auto --no-interaction || true
     php artisan inkoop:import-oud --auto --no-interaction || true
+    # The orders of the old webshop come last: they link to the customers and articles (ADR 0049).
+    php artisan webshop:import-oud --auto --no-interaction || true
     # Invoices wait until the customers are here (ADR 0050); the orders of the webshop come before them when they land.
     php artisan facturen:import-oud --auto --no-interaction || true
     # Visma after the invoices: which invoices already are in Visma (ADR 0051), so none goes there twice.

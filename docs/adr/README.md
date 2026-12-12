@@ -41,6 +41,7 @@ Eén korte notitie per besluit, zodat een besluit niet opnieuw ter sprake komt. 
 | 0046 | Webshop-API: bestellingen en online betalen in de nieuwe stack | 2026-12-12 |
 | 0047 | Mailinstellingen in de app en overname uit de oude app | 2026-12-12 |
 | 0048 | Shopaccounts, bestelmails en gastlimieten op de webshop-API | 2026-12-12 |
+| 0049 | Oude webshopbestellingen overnemen | 2026-12-12 |
 | 0050 | Facturen in de nieuwe stack | 2026-12-12 |
 | 0051 | Visma eAccounting in de nieuwe stack | 2026-12-12 |
 | 0052 | Creditfactuur bij een afgeronde webshopretour | 2026-12-12 |
