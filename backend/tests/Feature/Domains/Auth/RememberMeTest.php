@@ -55,9 +55,20 @@ final class RememberMeTest extends TestCase
         $this->assertNull($this->rememberCookie($this->signIn($user, remember: false)));
     }
 
-    public function test_without_confirmed_2fa_remember_is_ignored(): void
+    public function test_staff_without_mandatory_2fa_may_stay_signed_in(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->withRole('installateur')->create();
+
+        $response = $this->postJson('/api/auth/login', ['email' => $user->email, 'password' => 'password', 'remember' => true])
+            ->assertOk()
+            ->assertJson(['two_factor' => false]);
+
+        $this->assertNotNull($this->rememberCookie($response));
+    }
+
+    public function test_with_mandatory_but_unconfirmed_2fa_remember_is_ignored(): void
+    {
+        $user = User::factory()->withRole('beheerder')->create();
 
         $response = $this->postJson('/api/auth/login', ['email' => $user->email, 'password' => 'password', 'remember' => true])
             ->assertOk()

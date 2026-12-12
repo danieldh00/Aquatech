@@ -1,0 +1,120 @@
+<?php
+
+namespace App\Domains\Team;
+
+/**
+ * The catalogue of rights (ADR 0020): the single source in the backend. Keys are those of the old application,
+ * so the import can copy roles one to one. A role (table `roles`) stores which of these keys it has.
+ *
+ * - kinds:  for which kind of role the right can be chosen (medewerker, klant)
+ * - locked: cannot be switched on or off; only the fixed role beheerder has it
+ * - needs:  only works together with these rights, which are added automatically
+ */
+final class Rights
+{
+    public const string KIND_STAFF = 'medewerker';
+
+    public const string KIND_CUSTOMER = 'klant';
+
+    /** @var array<string, string> */
+    public const array KINDS = [self::KIND_STAFF => 'Medewerker', self::KIND_CUSTOMER => 'Klant'];
+
+    /** The right that gives access to user, role and settings management; 2FA is mandatory with it (ADR 0013). */
+    public const string MANAGE = 'beheer';
+
+    /** @var array<string, array{label: string, description: string, kinds: list<string>, locked: bool, needs: list<string>}> */
+    private const array CATALOGUE = [
+        'plannen' => ['label' => 'Beregeningsplanner', 'description' => 'Plannen tekenen en de eigen plannen inzien.', 'kinds' => ['medewerker', 'klant'], 'locked' => false, 'needs' => []],
+        'plannen.alle' => ['label' => 'Alle plannen', 'description' => 'De plannen van de hele organisatie inzien en bewerken.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => ['plannen']],
+        'plannen.goedkeuren' => ['label' => 'Plannen goedkeuren', 'description' => 'Plannen controleren en goedkeuren; een plan van een klant is pas definitief na goedkeuring.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => ['plannen.alle']],
+        'offertes' => ['label' => 'Offertes opstellen', 'description' => 'Offertes maken, bewerken en naar de klant sturen.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => []],
+        'offertes.alle' => ['label' => 'Alle offertes', 'description' => 'De offertes van de hele organisatie, niet alleen de eigen.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => ['offertes']],
+        'klanten' => ['label' => 'Klanten', 'description' => 'De klantenlijst: klanten zoeken, aanmaken, hun gegevens wijzigen en hun offertes, werkorders en facturen zien.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => []],
+        'werkorders' => ['label' => 'Werkorders en klantdossiers', 'description' => 'Werkorders inzien en bijwerken, foto\'s toevoegen, klantdossiers bekijken en het blok Vandaag.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => []],
+        'planning' => ['label' => 'Planning', 'description' => 'Werkorders inplannen in de agenda en de afspraaklink naar de klant sturen.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => ['werkorders']],
+        'uitvoerder' => ['label' => 'Uitvoerder', 'description' => 'Kan als uitvoerder aan een werkorder worden toegewezen en staat als kolom in de planning.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => ['werkorders']],
+        'nieuws' => ['label' => 'Nieuwsberichten plaatsen', 'description' => 'Berichten plaatsen op de pagina Nieuws voor de collega\'s (of ook voor klanten), eventueel ook per e-mail.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => []],
+        'voorraad' => ['label' => 'Artikelen', 'description' => 'De voorraad beheren: artikelen, ontvangsten, tellingen, correcties en wat er op werkorders gereserveerd en afgeboekt is.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => []],
+        'orderpick' => ['label' => 'Orders picken', 'description' => 'Webshopbestellingen picken in de orderpick-app: regels scannen, aantallen invullen en de bestelling als gepickt afmelden. Geen prijzen, klantgegevens of instellingen.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => []],
+        'nacalculatie' => ['label' => 'Nacalculatie', 'description' => 'Per werkorder de begroting uit de offerte naast de geboekte uren, het materiaalverbruik en de facturen zien, met kosten en marge.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => ['werkorders']],
+        'facturen' => ['label' => 'Facturen', 'description' => 'Facturen maken vanuit werkorders of als losse verkoop, crediteren, betalingen bijhouden en exporteren naar de boekhouding.', 'kinds' => ['medewerker'], 'locked' => false, 'needs' => []],
+        'offertes.klant' => ['label' => 'Eigen offertes (klant)', 'description' => 'De offertes die voor dit account klaarstaan inzien en accorderen of afwijzen.', 'kinds' => ['klant'], 'locked' => false, 'needs' => []],
+        'portaal' => ['label' => 'Klantportaal', 'description' => 'Mijn portaal: offertes, afspraken, voortgang en het opleverdossier.', 'kinds' => ['klant'], 'locked' => false, 'needs' => []],
+        'beheer' => ['label' => 'Beheer', 'description' => 'Gebruikers, rollen, instellingen en historie van de organisatie.', 'kinds' => [], 'locked' => true, 'needs' => []],
+    ];
+
+    /**
+     * The whole catalogue, in display order.
+     *
+     * @return array<string, array{label: string, description: string, kinds: list<string>, locked: bool, needs: list<string>}>
+     */
+    public static function all(): array
+    {
+        return self::CATALOGUE;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function keys(): array
+    {
+        return array_keys(self::CATALOGUE);
+    }
+
+    public static function exists(string $right): bool
+    {
+        return isset(self::CATALOGUE[$right]);
+    }
+
+    public static function isLocked(string $right): bool
+    {
+        return self::CATALOGUE[$right]['locked'] ?? false;
+    }
+
+    public static function label(string $right): string
+    {
+        return self::CATALOGUE[$right]['label'] ?? $right;
+    }
+
+    /**
+     * The rights a role of this kind may be given (without the locked ones).
+     *
+     * @return list<string>
+     */
+    public static function forKind(string $kind): array
+    {
+        $rights = [];
+        foreach (self::CATALOGUE as $key => $info) {
+            if (! $info['locked'] && in_array($kind, $info['kinds'], true)) {
+                $rights[] = $key;
+            }
+        }
+
+        return $rights;
+    }
+
+    /**
+     * The given rights plus everything they need, in catalogue order. Unknown keys are dropped.
+     * Follows the whole chain: plannen.goedkeuren brings plannen.alle, which brings plannen.
+     *
+     * @param  array<array-key, mixed>  $rights
+     * @return list<string>
+     */
+    public static function withNeeds(array $rights): array
+    {
+        $set = [];
+        $todo = array_values(array_filter($rights, is_string(...)));
+        while ($todo !== []) {
+            $right = array_pop($todo);
+            if (isset($set[$right]) || ! isset(self::CATALOGUE[$right])) {
+                continue;
+            }
+            $set[$right] = true;
+            foreach (self::CATALOGUE[$right]['needs'] as $needed) {
+                $todo[] = $needed;
+            }
+        }
+
+        return array_values(array_filter(self::keys(), static fn (string $key): bool => isset($set[$key])));
+    }
+}

@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Domains\Team\Role;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -44,7 +45,8 @@ class UserFactory extends Factory
     }
 
     /**
-     * Owner with confirmed TOTP 2FA, required for every API route except /api/me and /api/status (RequireConfirmedTwoFactor).
+     * Confirmed TOTP 2FA. Mandatory for users with the right `beheer` on every API route except /api/me and
+     * /api/status (RequireConfirmedTwoFactor).
      */
     public function withTwoFactor(): static
     {
@@ -52,6 +54,41 @@ class UserFactory extends Factory
             'two_factor_secret' => encrypt('JBSWY3DPEHPK3PXP'),
             'two_factor_recovery_codes' => encrypt((string) json_encode(['code-one-1234', 'code-two-5678'])),
             'two_factor_confirmed_at' => now(),
+        ]);
+    }
+
+    /**
+     * A user with one of the roles of the organisation (beheerder, installateur, planner, picker, klant or an own role).
+     */
+    public function withRole(string $key): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'role_id' => Role::query()->where('key', $key)->value('id'),
+        ]);
+    }
+
+    /**
+     * A beheerder who can use every route: role beheerder plus confirmed 2FA.
+     */
+    public function admin(): static
+    {
+        return $this->withRole('beheerder')->withTwoFactor();
+    }
+
+    public function disabled(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'disabled_at' => now(),
+        ]);
+    }
+
+    /**
+     * Invited, but the password has not been set yet.
+     */
+    public function invited(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'must_change_password' => true,
         ]);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Auth;
 
+use App\Domains\Team\Rights;
 use App\Models\User;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -9,8 +10,9 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * 2FA is mandatory (ASVS 2.x, ADR 0013): a signed-in user without confirmed TOTP only reaches the routes
- * needed to set it up. Runs on the whole `api` group, so every new route is protected by default.
+ * 2FA is mandatory for users with the right `beheer` (ASVS 2.x, ADR 0013 and 0020): such a user without
+ * confirmed TOTP only reaches the routes needed to set it up. Other staff may use the app without 2FA.
+ * Runs on the whole `api` group, so every new route is protected by default.
  * Fortify's /api/auth/* routes are in the `web` group and are not affected.
  *
  * Relies on the web session (Sanctum SPA cookies) having resolved the user before this runs. Once token
@@ -18,7 +20,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class RequireConfirmedTwoFactor
 {
-    /** Route names a user without confirmed 2FA may still call. */
+    /** Route names a user with `beheer` but without confirmed 2FA may still call. */
     private const array ALLOWED = ['account.me', 'status'];
 
     /**
@@ -28,7 +30,7 @@ final class RequireConfirmedTwoFactor
     {
         $user = $request->user();
 
-        if ($user instanceof User && $user->two_factor_confirmed_at === null && ! $request->routeIs(...self::ALLOWED)) {
+        if ($user instanceof User && self::isMissingFor($user) && ! $request->routeIs(...self::ALLOWED)) {
             return new JsonResponse([
                 'message' => __('auth.two_factor_required'),
                 'code' => 'two_factor_required',
@@ -36,5 +38,13 @@ final class RequireConfirmedTwoFactor
         }
 
         return $next($request);
+    }
+
+    /**
+     * True when 2FA is mandatory for this user and not confirmed yet. Also decides "Ingelogd blijven" at sign-in.
+     */
+    public static function isMissingFor(User $user): bool
+    {
+        return $user->two_factor_confirmed_at === null && $user->hasRight(Rights::MANAGE);
     }
 }

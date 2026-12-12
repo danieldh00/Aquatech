@@ -39,8 +39,10 @@ final class CreateOwnerCommandTest extends TestCase
     {
         $this->command('Eigenaar@Example.com', self::PASSWORD)->assertSuccessful()->run();
 
-        $user = User::query()->select(['id', 'name', 'email', 'password'])->sole();
+        $user = User::query()->select(['id', 'name', 'email', 'password', 'role_id', 'disabled_at'])->sole();
         $this->assertSame('eigenaar@example.com', $user->email);
+        $this->assertSame('beheerder', $user->role?->key);
+        $this->assertTrue($user->hasRight('beheer'));
         $this->assertSame('Daniël', $user->name);
         $this->assertTrue(Hash::check(self::PASSWORD, (string) $user->getAuthPassword()));
         $this->assertTrue(AuditEntry::query()->where('event', 'owner.created')->where('user_id', $user->id)->exists());

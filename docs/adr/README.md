@@ -23,3 +23,4 @@ Eén korte notitie per besluit, zodat een besluit niet opnieuw ter sprake komt. 
 | 0017 | Wat wel en niet meegaat in de omzetting | 2026-12-12 |
 | 0018 | Werkwijze tijdens de omzetting | 2026-12-12 |
 | 0019 | Mail via Microsoft Graph | 2026-12-12 |
+| 0020 | Rollen, rechten en gebruikersbeheer in de nieuwe stack | 2026-12-12 |

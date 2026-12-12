@@ -30,6 +30,11 @@ Architectuur: `docs/ARCHITECTUUR-NIEUW.md`. Hoe een domein verhuist: `docs/OMZET
 - `tests/Feature/Fundament/DatabaseConventionsTest.php` bewaakt PostgreSQL, uuid en timestamptz.
 - Tests draaien op PostgreSQL (`app_test`), nooit SQLite; stel `DB_*` of `DB_URL` in via de omgeving.
 - Inloggen en 2FA: Fortify headless onder `/api/auth` (ADR 0013). Het auditlog is alleen-toevoegen.
+- Rechten (ADR 0020): de lijst staat in `app/Domains/Team/Rights.php`, rollen zijn rijen in `roles`.
+  Een route met een recht krijgt de middleware `right:<sleutel>` (bijv. `right:beheer`); in code `$user->hasRight('<sleutel>')`.
+  Bij meerdere gebruikers de rol vooraf laden (`with('role')`). 2FA is verplicht voor wie `beheer` heeft.
+  Een ander domein zoekt een rol via `Team\RoleLookup`, niet via het model.
+- Tests: `User::factory()->admin()` (beheerder met 2FA), `->withRole('<sleutel>')`, `->disabled()`, `->invited()`.
 - Mail gaat via de mailer `graph` en altijd via de queue (ADR 0019). Controle: `php artisan mail:test`.
 - PHPStan level max en Pint moeten schoon zijn; dekking minstens 80%.
 - Kernbestanden (`bootstrap/app.php`, `routes/api.php`, `config/*`, `app/Providers/*`, migraties) wijzigt alleen de kernthread (ADR 0018).

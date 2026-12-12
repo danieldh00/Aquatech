@@ -7,6 +7,7 @@ use App\Domains\Audit\FailedPasswordConfirmationResponse;
 use App\Domains\Audit\RecordAuthEvents;
 use App\Domains\Auth\DummyHash;
 use App\Domains\Auth\NotifyOwnerOfSecurityChanges;
+use App\Domains\Auth\RequireConfirmedTwoFactor;
 use App\Domains\Auth\UpdateUserPassword;
 use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -49,12 +50,14 @@ final class FortifyServiceProvider extends ServiceProvider
             // Always one hash check, also for an unknown address, so the response time does not reveal which
             // addresses have an account (Fortify's own attempt() has a Timebox for this; this callback replaces it).
             $valid = Hash::check($password, $user === null ? DummyHash::value() : $user->password);
-            if ($user === null || ! $valid) {
+            // A disabled account (ADR 0020) gets the same answer as a wrong password, after the same hash check.
+            if ($user === null || ! $valid || $user->isDisabled()) {
                 return null;
             }
-            // "Ingelogd blijven" (ADR 0013) only once 2FA is confirmed: the remember cookie skips the 2FA step later, so
-            // without confirmed 2FA it would stand for a sign-in with the password alone.
-            if ($user->two_factor_confirmed_at === null) {
+            // "Ingelogd blijven" (ADR 0013) for a user with mandatory 2FA only once it is confirmed: the remember cookie
+            // skips the 2FA step later, so without confirmed 2FA it would stand for a sign-in with the password alone.
+            // Staff without the right `beheer` sign in with the password alone anyway, so they may use it (ADR 0020).
+            if (RequireConfirmedTwoFactor::isMissingFor($user)) {
                 $request->merge(['remember' => false]);
             }
 
