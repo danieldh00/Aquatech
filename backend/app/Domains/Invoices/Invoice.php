@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $customer_id
  * @property string|null $debtor_id
  * @property string|null $web_order_id
+ * @property string|null $web_return_id
  * @property string|null $quote_id
  * @property string|null $work_order_id
  * @property string $source
@@ -86,7 +87,7 @@ final class Invoice extends Model
     /** The columns every reader of an invoice needs; never SELECT *. */
     public const array COLUMNS = [
         'id', 'number', 'number_prefix', 'number_year', 'number_sequence', 'status', 'kind', 'credit_of_id', 'customer_id', 'debtor_id',
-        'web_order_id', 'quote_id', 'work_order_id', 'source', 'invoice_date', 'due_date', 'payment_days', 'language', 'reference',
+        'web_order_id', 'web_return_id', 'quote_id', 'work_order_id', 'source', 'invoice_date', 'due_date', 'payment_days', 'language', 'reference',
         'customer', 'customer_name', 'intro', 'notes', 'prices_incl', 'vat_reverse_charge', 'discount_type', 'discount_bp',
         'discount_cents', 'discount_note', 'subtotal_cents', 'discount_total_cents', 'excl_cents', 'vat_cents', 'total_cents',
         'vat_breakdown', 'deposit', 'stock_booked', 'paid_via', 'finalized_at', 'paid_at', 'credited_at', 'exported_at', 'sent_at',
