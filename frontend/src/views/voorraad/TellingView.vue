@@ -1,0 +1,612 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
+
+import { ApiError } from '@/api/errors'
+import {
+  cancelCount,
+  closeCount,
+  COUNT_LINES_PER_PAGE,
+  fetchCount,
+  fetchCountLines,
+  markRecount,
+  recordCount,
+  type CloseCountInput,
+  type CountDetail,
+  type CountLine,
+  type LineFilter,
+} from '@/api/stock-counts'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiDialog from '@/components/ui/UiDialog.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+import UiPager from '@/components/ui/UiPager.vue'
+import UiPill from '@/components/ui/UiPill.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
+import UiTable from '@/components/ui/UiTable.vue'
+import { useSubmit } from '@/composables/useSubmit'
+import { formatCents } from '@/utils/money'
+import { formatQuantity, inputToQuantity } from '@/utils/quantity'
+
+/**
+ * Artikelen > Telling > one count: totals, the lines with expected quantity, counted quantity and difference (live
+ * while counting), entering a count, marking lines for recount, closing (books the differences) and cancelling.
+ */
+
+const SEARCH_DELAY_MS = 300
+
+const route = useRoute()
+const countId = computed(() => String(route.params.id))
+
+const count = ref<CountDetail | null>(null)
+const lines = ref<CountLine[]>([])
+const total = ref(0)
+const loading = ref(true)
+const loadError = ref<string | null>(null)
+const notice = ref<string | null>(null)
+
+const filter = ref<LineFilter>('alle')
+const location = ref('')
+const search = ref('')
+const page = ref(1)
+const pageSize = ref(COUNT_LINES_PER_PAGE)
+
+const running = computed(() => count.value?.status === 'tellen')
+const columns = computed(() => [
+  { key: 'code', label: 'Code' },
+  { key: 'name', label: 'Omschrijving' },
+  { key: 'location', label: 'Locatie' },
+  { key: 'expected', label: 'Verwacht', align: 'right' as const },
+  { key: 'counted', label: 'Geteld', align: 'right' as const },
+  { key: 'difference', label: 'Verschil', align: 'right' as const },
+  { key: 'value', label: 'Waarde verschil', align: 'right' as const },
+  ...(running.value ? [{ key: 'actions', label: 'Acties', align: 'right' as const }] : []),
+])
+const filterOptions = [
+  { value: 'alle', label: 'Alle regels' },
+  { value: 'open', label: 'Niet geteld' },
+  { value: 'verschillen', label: 'Met verschil' },
+  { value: 'hertellen', label: 'Hertellen' },
+]
+const locationOptions = computed(() => [
+  { value: '', label: 'Alle locaties' },
+  ...(count.value?.location_list ?? []).map((item) => ({ value: item.location === '' ? '-' : item.location, label: item.location === '' ? 'Zonder locatie' : item.location })),
+])
+
+const kpis = computed(() => {
+  const totals = count.value?.totals
+  if (totals === undefined) return []
+  return [
+    { label: 'Geteld', value: `${String(totals.counted)} van ${String(totals.lines)}` },
+    { label: 'Met verschil', value: String(totals.with_difference) },
+    { label: 'Hertellen', value: String(totals.recount + totals.recount_needed) },
+    { label: 'Waarde verschil', value: formatCents(totals.difference_cents) },
+  ]
+})
+
+function errorText(error: unknown): string {
+  return error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+}
+
+let requestNumber = 0
+
+async function loadLines(): Promise<void> {
+  const current = ++requestNumber
+  loading.value = true
+  try {
+    const result = await fetchCountLines(countId.value, {
+      filter: filter.value,
+      location: location.value === '' ? null : location.value === '-' ? '' : location.value,
+      search: search.value,
+      page: page.value,
+      perPage: pageSize.value,
+    })
+    if (current !== requestNumber) return
+    lines.value = result.data
+    total.value = result.total
+    loadError.value = null
+  } catch (error) {
+    if (current !== requestNumber) return
+    loadError.value = errorText(error)
+  } finally {
+    if (current === requestNumber) loading.value = false
+  }
+}
+
+async function loadAll(): Promise<void> {
+  try {
+    const [detail] = await Promise.all([fetchCount(countId.value), loadLines()])
+    count.value = detail
+  } catch (error) {
+    loadError.value = errorText(error)
+  }
+}
+
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+
+watch(search, () => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    page.value = 1
+    void loadLines()
+  }, SEARCH_DELAY_MS)
+})
+watch([filter, location], () => {
+  if (page.value !== 1) {
+    page.value = 1
+    return
+  }
+  void loadLines()
+})
+watch([page, pageSize], () => {
+  void loadLines()
+})
+
+onMounted(() => {
+  void loadAll()
+})
+onBeforeUnmount(() => {
+  clearTimeout(searchTimer)
+})
+
+// Entering a count.
+const action = useSubmit()
+const countDialog = ref(false)
+const countLine = ref<CountLine | null>(null)
+const countQuantity = ref('')
+const countClientId = ref('')
+const countError = ref<string | undefined>(undefined)
+
+function openCount(line: CountLine): void {
+  countLine.value = line
+  countQuantity.value = ''
+  // One key per input: a repeated tap on Opslaan never counts twice.
+  countClientId.value = crypto.randomUUID()
+  countError.value = undefined
+  action.error.value = null
+  countDialog.value = true
+}
+
+async function saveCount(): Promise<void> {
+  const line = countLine.value
+  if (line === null) return
+  const quantity = inputToQuantity(countQuantity.value)
+  if (quantity === null || quantity === undefined) {
+    countError.value = 'Geef het getelde aantal (0 of meer).'
+    return
+  }
+  const ok = await action.run(() => recordCount(countId.value, line.id, quantity, countClientId.value))
+  if (!ok) return
+  countDialog.value = false
+  notice.value = `${line.code}: ${formatQuantity(quantity)} geteld.`
+  await loadAll()
+}
+
+async function recountOverThreshold(): Promise<void> {
+  const result: { marked: number } = { marked: 0 }
+  const ok = await action.run(async () => {
+    result.marked = (await markRecount(countId.value, { over_threshold: true })).marked
+  })
+  if (!ok) {
+    loadError.value = action.error.value
+    return
+  }
+  notice.value = result.marked === 0 ? 'Geen regels boven de drempel.' : `${String(result.marked)} regels staan op hertellen.`
+  await loadAll()
+}
+
+async function recountLine(line: CountLine): Promise<void> {
+  const ok = await action.run(() => markRecount(countId.value, { line_ids: [line.id] }))
+  if (!ok) {
+    loadError.value = action.error.value
+    return
+  }
+  notice.value = `${line.code} staat op hertellen.`
+  await loadAll()
+}
+
+// Closing and cancelling.
+const closeDialog = ref(false)
+const closeForm = ref<{ open: CloseCountInput['open']; acceptRecounts: boolean; password: string }>({ open: null, acceptRecounts: false, password: '' })
+const openOptions = [
+  { value: '', label: 'Kies…' },
+  { value: 'ongewijzigd', label: 'Voorraad ongewijzigd laten' },
+  { value: 'nul', label: 'Tellen als 0' },
+]
+const confirmCancel = ref(false)
+
+function openClose(): void {
+  closeForm.value = { open: null, acceptRecounts: false, password: '' }
+  action.error.value = null
+  action.fieldErrors.value = {}
+  closeDialog.value = true
+}
+
+async function submitClose(): Promise<void> {
+  const ok = await action.run(() => closeCount(countId.value, { open: closeForm.value.open, accept_recounts: closeForm.value.acceptRecounts, password: closeForm.value.password }))
+  closeForm.value.password = ''
+  if (!ok) return
+  closeDialog.value = false
+  notice.value = 'De telling is afgesloten en de verschillen zijn geboekt.'
+  await loadAll()
+}
+
+async function onCancel(): Promise<void> {
+  if (!confirmCancel.value) {
+    confirmCancel.value = true
+    return
+  }
+  const ok = await action.run(() => cancelCount(countId.value))
+  confirmCancel.value = false
+  if (!ok) {
+    loadError.value = action.error.value
+    return
+  }
+  notice.value = 'De telling is geannuleerd; er is niets geboekt.'
+  await loadAll()
+}
+
+function differenceTone(line: CountLine): 'danger' | 'warning' | 'neutral' {
+  if (line.status === 'hertellen' || line.recount_needed) return 'warning'
+  return line.difference !== null && line.difference !== '0' ? 'danger' : 'neutral'
+}
+</script>
+
+<template>
+  <UiPageHeader
+    :title="count ? `Telling ${count.number}` : 'Telling'"
+    :subtitle="count ? `Peildatum ${count.reference_date}${count.locations.length > 0 ? ` · ${count.locations.join(', ')}` : ''}` : undefined"
+  >
+    <template #actions>
+      <RouterLink :to="{ name: 'stock-counts' }">
+        Alle tellingen
+      </RouterLink>
+      <template v-if="running">
+        <UiButton
+          :busy="action.busy.value"
+          @click="recountOverThreshold"
+        >
+          Hertellen boven drempel
+        </UiButton>
+        <UiButton
+          :variant="confirmCancel ? 'danger' : 'secondary'"
+          :busy="action.busy.value"
+          @click="onCancel"
+        >
+          {{ confirmCancel ? 'Ja, annuleren' : 'Annuleren' }}
+        </UiButton>
+        <UiButton
+          variant="primary"
+          @click="openClose"
+        >
+          Afsluiten
+        </UiButton>
+      </template>
+    </template>
+  </UiPageHeader>
+
+  <div class="stack">
+    <UiAlert
+      v-if="notice"
+      tone="success"
+    >
+      {{ notice }}
+    </UiAlert>
+    <UiAlert
+      v-if="loadError"
+      tone="error"
+    >
+      {{ loadError }}
+    </UiAlert>
+    <UiAlert
+      v-if="confirmCancel"
+      tone="warning"
+    >
+      De telling stopt zonder iets te boeken. Klik nogmaals om te bevestigen.
+    </UiAlert>
+
+    <ul
+      v-if="kpis.length > 0"
+      class="kpis"
+      aria-label="KPI's"
+    >
+      <li
+        v-for="kpi in kpis"
+        :key="kpi.label"
+        class="kpi"
+      >
+        <span class="kpi__value">{{ kpi.value }}</span>
+        <span class="kpi__label">{{ kpi.label }}</span>
+      </li>
+    </ul>
+
+    <UiCard>
+      <UiFormGrid :columns="3">
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Zoeken"
+        >
+          <UiInput
+            :id="id"
+            v-model="search"
+            type="search"
+            :described-by="describedBy"
+            placeholder="Code of omschrijving"
+            autocomplete="off"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Toon"
+        >
+          <UiSelect
+            :id="id"
+            :model-value="filter"
+            :described-by="describedBy"
+            :options="filterOptions"
+            @update:model-value="filter = $event as LineFilter"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Locatie"
+        >
+          <UiSelect
+            :id="id"
+            v-model="location"
+            :described-by="describedBy"
+            :options="locationOptions"
+          />
+        </UiField>
+      </UiFormGrid>
+
+      <div
+        class="list"
+        :aria-busy="loading ? 'true' : 'false'"
+      >
+        <UiTable
+          :columns="columns"
+          :rows="lines"
+          :row-key="(line) => line.id"
+          caption="Telregels"
+          :empty="loading ? 'Regels laden…' : 'Geen regels gevonden.'"
+        >
+          <template #cell-location="{ row }">
+            {{ row.location === '' ? '–' : row.location }}
+          </template>
+          <template #cell-expected="{ row }">
+            {{ formatQuantity(row.expected_qty) }} {{ row.unit }}
+          </template>
+          <template #cell-counted="{ row }">
+            {{ formatQuantity(row.counted_qty) }}
+            <UiPill
+              v-if="row.status === 'hertellen'"
+              tone="warning"
+            >
+              Hertellen
+            </UiPill>
+          </template>
+          <template #cell-difference="{ row }">
+            <UiPill
+              v-if="row.difference !== null"
+              :tone="differenceTone(row)"
+            >
+              {{ formatQuantity(row.difference) }}
+            </UiPill>
+            <span v-else>–</span>
+          </template>
+          <template #cell-value="{ row }">
+            {{ row.unit_cost_cents === null ? 'geen prijs' : formatCents(row.difference_cents) }}
+          </template>
+          <template #cell-actions="{ row }">
+            <div class="row-actions">
+              <UiButton
+                variant="ghost"
+                :aria-label="`${row.code} tellen`"
+                @click="openCount(row)"
+              >
+                Tellen
+              </UiButton>
+              <UiButton
+                v-if="row.status === 'geteld'"
+                variant="ghost"
+                :aria-label="`${row.code} op hertellen zetten`"
+                @click="recountLine(row)"
+              >
+                Hertellen
+              </UiButton>
+            </div>
+          </template>
+        </UiTable>
+        <UiPager
+          v-model:page="page"
+          v-model:page-size="pageSize"
+          :total="total"
+          :page-sizes="[50, 100, 200, 500]"
+        />
+      </div>
+    </UiCard>
+  </div>
+
+  <UiDialog
+    v-model:open="countDialog"
+    :title="countLine ? `${countLine.code} tellen` : 'Tellen'"
+  >
+    <form
+      id="count-line-form"
+      novalidate
+      @submit.prevent="saveCount"
+    >
+      <UiFormGrid :columns="2">
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          class="full"
+          :label="countLine ? `Geteld aantal (${countLine.unit})` : 'Geteld aantal'"
+          :error="countError ?? action.fieldError('quantity')"
+        >
+          <UiInput
+            :id="id"
+            v-model="countQuantity"
+            inputmode="decimal"
+            :described-by="describedBy"
+            :invalid="invalid"
+            autocomplete="off"
+          />
+        </UiField>
+        <UiAlert
+          v-if="action.error.value"
+          class="full"
+          tone="error"
+        >
+          {{ action.error.value }}
+        </UiAlert>
+      </UiFormGrid>
+    </form>
+    <template #actions>
+      <UiButton @click="countDialog = false">
+        Annuleren
+      </UiButton>
+      <UiButton
+        variant="primary"
+        type="submit"
+        form="count-line-form"
+        :busy="action.busy.value"
+      >
+        Opslaan
+      </UiButton>
+    </template>
+  </UiDialog>
+
+  <UiDialog
+    v-model:open="closeDialog"
+    title="Telling afsluiten"
+  >
+    <form
+      id="close-count-form"
+      novalidate
+      @submit.prevent="submitClose"
+    >
+      <UiFormGrid :columns="2">
+        <p class="full muted">
+          Afsluiten boekt elk verschil als voorraadmutatie en zet de telling vast. Dat kan niet ongedaan worden gemaakt.
+        </p>
+        <UiField
+          v-if="(count?.totals.open ?? 0) > 0"
+          v-slot="{ id, describedBy }"
+          class="full"
+          :label="`${String(count?.totals.open ?? 0)} regels niet geteld`"
+        >
+          <UiSelect
+            :id="id"
+            :model-value="closeForm.open ?? ''"
+            :described-by="describedBy"
+            :options="openOptions"
+            @update:model-value="closeForm.open = $event === '' ? null : ($event as 'nul' | 'ongewijzigd')"
+          />
+        </UiField>
+        <label
+          v-if="(count?.totals.recount ?? 0) > 0"
+          class="full check"
+        >
+          <input
+            v-model="closeForm.acceptRecounts"
+            type="checkbox"
+          >
+          Eerder getelde aantal geldt voor de {{ count?.totals.recount ?? 0 }} regels op hertellen
+        </label>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          class="full"
+          label="Wachtwoord"
+          :error="action.fieldError('password')"
+        >
+          <UiInput
+            :id="id"
+            v-model="closeForm.password"
+            type="password"
+            autocomplete="current-password"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+        <UiAlert
+          v-if="action.error.value && action.fieldError('password') === undefined"
+          class="full"
+          tone="error"
+        >
+          {{ action.error.value }}
+        </UiAlert>
+      </UiFormGrid>
+    </form>
+    <template #actions>
+      <UiButton @click="closeDialog = false">
+        Annuleren
+      </UiButton>
+      <UiButton
+        variant="primary"
+        type="submit"
+        form="close-count-form"
+        :busy="action.busy.value"
+      >
+        Afsluiten en boeken
+      </UiButton>
+    </template>
+  </UiDialog>
+</template>
+
+<style scoped>
+.stack {
+  display: grid;
+  gap: 16px;
+}
+
+.list {
+  margin-top: 16px;
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kpi {
+  display: grid;
+  gap: 2px;
+  padding: 12px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.kpi__value {
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.kpi__label,
+.muted {
+  color: var(--color-text-muted);
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+</style>

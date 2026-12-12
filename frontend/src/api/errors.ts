@@ -6,6 +6,9 @@ import * as z from 'zod/mini'
  */
 
 /** Shape of Laravel's validation error body (HTTP 422). */
+/** A conflict (HTTP 409) with a readable Dutch message and a fixed code, such as a stock count that is still open. */
+const conflictBodySchema = z.object({ message: z.string(), code: z.string() })
+
 const validationBodySchema = z.object({
   message: z.string(),
   errors: z.record(z.string(), z.array(z.string())),
@@ -19,6 +22,8 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly userMessage: string,
+    /** A fixed reason of a conflict (HTTP 409 `code`), for screens that act on it. */
+    readonly code: string | null = null,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -63,6 +68,12 @@ export function errorFromResponse(path: string, status: number, body: unknown): 
     if (parsed.success) {
       // Laravel's summary message may be English until backend translations exist; field messages go via fieldErrors.
       return new ApiValidationError(parsed.data.errors, 'Controleer de invoer.')
+    }
+  }
+  if (status === 409) {
+    const parsed = conflictBodySchema.safeParse(body)
+    if (parsed.success) {
+      return new ApiError(`Request to ${path} failed with HTTP 409`, status, parsed.data.message, parsed.data.code)
     }
   }
   const userMessage = userMessages[status] ?? 'Er ging iets mis. Probeer het later opnieuw.'

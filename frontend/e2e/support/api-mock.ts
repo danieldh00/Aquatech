@@ -42,6 +42,7 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   await mockArticles(page)
   await mockNews(page)
   await mockCustomers(page)
+  await mockStock(page)
   return state
 }
 
@@ -281,4 +282,43 @@ async function mockArticles(page: Page): Promise<void> {
   await page.route((url) => url.pathname.endsWith(`/api/articles/${articleId}`), (route) => route.fulfill({ json: article }))
   await page.route((url) => url.pathname.endsWith('/api/articles'), (route) => route.fulfill({ json: { data: [articleSummary], total: 1, page: 1, per_page: 50 } }))
   await page.route((url) => url.pathname.endsWith('/api/suppliers'), (route) => route.fulfill({ json: { data: [supplier], total: 1, page: 1, per_page: 25 } }))
+}
+
+export const countId = '0193a1c2-7d4e-7f00-8a00-0000000f0001'
+
+const stockLine = {
+  article_id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', archived: false, stock_managed: true, location: 'A-01',
+  on_hand: '12', reserved: '2', available: '10', min_qty: '15', reorder_qty: null, below_minimum: true, shortage: false, value_cents: 1440, value_complete: true,
+}
+
+const movement = {
+  id: '0193a1c2-7d4e-7f00-8a00-0000000f0002', article_id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', kind: 'ontvangst',
+  quantity: '12', balance: '12', source: 'handmatig', note: null, user_name: 'Daan Beheer', created_at: '2026-12-10T09:30:00+01:00',
+}
+
+const count = {
+  id: countId, number: 'VT2026-01', kind: 'tussentijds', status: 'tellen', reference_date: '2026-12-12', frozen_at: '2026-12-12T08:00:00+01:00', locations: [],
+  threshold_cents: 5000, threshold_pct: 10, note: '', created_by: 'Daan Beheer', closed_at: null, closed_by: '',
+}
+
+const countLine = {
+  id: '0193a1c2-7d4e-7f00-8a00-0000000f0003', article_id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', location: 'A-01',
+  expected_qty: '12', unit_cost_cents: 120, cost_source: 'fifo', counted_qty: '11', counted_at: '2026-12-12T09:00:00+01:00', counted_by: 'Daan Beheer', status: 'geteld',
+  resolution: null, expected_at_count: '12', moved_since: '0', difference: '-1', difference_cents: -120, value_before_cents: 1440, value_counted_cents: 1320, recount_needed: false,
+}
+
+/** Voorraad, Mutaties, Gereserveerd and Telling. */
+async function mockStock(page: Page): Promise<void> {
+  await page.route((url) => url.pathname.endsWith('/api/stock'), (route) =>
+    route.fulfill({ json: { data: [stockLine], total: 1, page: 1, per_page: 50, kpis: { in_stock: 1, below_minimum: 1, shortage: 0, value_cents: 1440, unknown_quantity: '0', unknown_articles: 0 } } }),
+  )
+  await page.route((url) => url.pathname.endsWith('/api/stock/movements'), (route) => route.fulfill({ json: { data: [movement], total: 1, page: 1, per_page: 50 } }))
+  await page.route((url) => url.pathname.endsWith('/api/stock/reservations'), (route) =>
+    route.fulfill({ json: { data: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000f0004', article_id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', owner: 'werkorder', owner_id: '0193a1c2-7d4e-7f00-8a00-0000000f0005', quantity: '2', updated_at: '2026-12-11T10:00:00+01:00' }], total: 1, page: 1, per_page: 50 } }),
+  )
+  await page.route((url) => url.pathname.endsWith('/api/stock-counts'), (route) => route.fulfill({ json: { data: [{ ...count, totals: null }], total: 1, page: 1, per_page: 25 } }))
+  await page.route((url) => url.pathname.endsWith(`/api/stock-counts/${countId}`), (route) =>
+    route.fulfill({ json: { ...count, totals: { lines: 1, counted: 1, open: 0, recount: 0, with_difference: 1, recount_needed: 0, value_before_cents: 1440, value_counted_cents: 1320, difference_cents: -120, no_cost_lines: 0 }, summary: [], location_list: [{ location: 'A-01', lines: 1, open: 0 }] } }),
+  )
+  await page.route((url) => url.pathname.endsWith(`/api/stock-counts/${countId}/lines`), (route) => route.fulfill({ json: { data: [countLine], total: 1, page: 1, per_page: 100 } }))
 }
