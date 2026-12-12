@@ -31,7 +31,10 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
-import { formatCents } from '@/utils/money'
+import ArticleTextarea from '@/components/articles/ArticleTextarea.vue'
+import { formatCents, inputToCents } from '@/utils/money'
+
+import { inputToInt } from '@/components/articles/submit-errors'
 
 /**
  * Artikelen > Artikelen: the article list with KPI's, searched and filtered on the server. Filters are deliberately few
@@ -182,7 +185,32 @@ onBeforeUnmount(() => {
 
 // New article.
 const newOpen = ref(false)
-const newForm = ref({ isGroup: false, kind: '', diameter: '', thread: '', code: '', name: '', unit: 'st', vatRate: '21', category: '' })
+/** Everything that can be typed at once; what needs an article id (suppliers, packagings, sub-articles) follows on the article screen. */
+interface NewForm {
+  isGroup: boolean
+  kind: string
+  diameter: string
+  thread: string
+  code: string
+  name: string
+  unit: string
+  vatRate: string
+  category: string
+  ean: string
+  description: string
+  notes: string
+  cost: string
+  sale: string
+  business: string
+  weight: string
+}
+
+function emptyNewForm(unit: string): NewForm {
+  return { isGroup: false, kind: '', diameter: '', thread: '', code: '', name: '', unit, vatRate: '21', category: '', ean: '', description: '', notes: '', cost: '', sale: '', business: '', weight: '' }
+}
+
+const newForm = ref<NewForm>(emptyNewForm('st'))
+const newPriceErrors = ref<Record<string, string>>({})
 const creating = useSubmit()
 const proposal = ref<CodeProposal | null>(null)
 
@@ -205,7 +233,8 @@ const articleCategoryOptions = computed(() => [
 ])
 
 function openNew(): void {
-  newForm.value = { isGroup: false, kind: '', diameter: '', thread: '', code: '', name: '', unit: unitOptions.value[0]?.value ?? 'st', vatRate: '21', category: '' }
+  newForm.value = emptyNewForm(unitOptions.value[0]?.value ?? 'st')
+  newPriceErrors.value = {}
   proposal.value = null
   creating.error.value = null
   creating.fieldErrors.value = {}
@@ -241,6 +270,17 @@ async function onCategoryCreated(id: string): Promise<void> {
 
 async function submitNew(): Promise<void> {
   const form = newForm.value
+  newPriceErrors.value = {}
+  const cost = inputToCents(form.cost)
+  const sale = inputToCents(form.sale)
+  const business = inputToCents(form.business)
+  const weight = inputToInt(form.weight)
+  if (cost === undefined) newPriceErrors.value.cost = 'Geen geldig bedrag'
+  if (sale === undefined) newPriceErrors.value.sale = 'Geen geldig bedrag'
+  if (business === undefined) newPriceErrors.value.business = 'Geen geldig bedrag'
+  if (weight === undefined) newPriceErrors.value.weight = 'Geen geldig aantal gram'
+  if (cost === undefined || sale === undefined || business === undefined || weight === undefined) return
+  const optional = (text: string): string | null => (text.trim() === '' ? null : text.trim())
   const result: { id: string | null } = { id: null }
   const ok = await creating.run(async () => {
     const article = await createArticle({
@@ -251,19 +291,19 @@ async function submitNew(): Promise<void> {
       code: form.kind === '' && form.code.trim() !== '' ? form.code.trim() : null,
       name: form.name,
       unit: form.unit,
-      ean: null,
-      description: null,
-      notes: null,
+      ean: optional(form.ean),
+      description: optional(form.description),
+      notes: optional(form.notes),
       category_id: form.category === '' ? null : form.category,
       options: null,
       vat_rate: Number(form.vatRate),
       revenue_group: null,
-      cost_price_cents: null,
-      sale_price_cents: null,
-      business_price_cents: null,
+      cost_price_cents: form.isGroup ? null : cost,
+      sale_price_cents: form.isGroup ? null : sale,
+      business_price_cents: form.isGroup ? null : business,
       price_mode: 'vast',
       price_factor: null,
-      weight_grams: null,
+      weight_grams: form.isGroup ? null : weight,
       unit_content: null,
       stock_managed: !form.isGroup,
       specifications: null,
@@ -276,7 +316,7 @@ async function submitNew(): Promise<void> {
   await router.push({ name: 'article', params: { id: result.id } })
 }
 
-const newFields = ['is_group', 'sub_group_id', 'diameter', 'thread', 'code', 'name', 'unit', 'vat_rate', 'category_id']
+const newFields = ['is_group', 'sub_group_id', 'diameter', 'thread', 'code', 'name', 'unit', 'vat_rate', 'category_id', 'ean', 'description', 'notes', 'cost_price_cents', 'sale_price_cents', 'business_price_cents', 'weight_grams']
 const newGeneralError = computed(() => (newFields.some((name) => creating.fieldError(name) !== undefined) ? null : creating.error.value))
 </script>
 
@@ -613,6 +653,101 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
           :categories="catalogue.categories"
           @created="onCategoryCreated"
         />
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          class="full"
+          label="Omschrijving"
+          :error="creating.fieldError('description')"
+        >
+          <ArticleTextarea
+            :id="id"
+            v-model="newForm.description"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="EAN"
+          :error="creating.fieldError('ean')"
+        >
+          <UiInput
+            :id="id"
+            v-model="newForm.ean"
+            inputmode="numeric"
+            :described-by="describedBy"
+            :invalid="invalid"
+            autocomplete="off"
+          />
+        </UiField>
+        <template v-if="!newForm.isGroup">
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            label="Gewicht (gram)"
+            :error="newPriceErrors.weight ?? creating.fieldError('weight_grams')"
+          >
+            <UiInput
+              :id="id"
+              v-model="newForm.weight"
+              inputmode="numeric"
+              :described-by="describedBy"
+              :invalid="invalid"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            label="Inkoopprijs"
+            :error="newPriceErrors.cost ?? creating.fieldError('cost_price_cents')"
+          >
+            <UiInput
+              :id="id"
+              v-model="newForm.cost"
+              inputmode="decimal"
+              :described-by="describedBy"
+              :invalid="invalid"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            label="Verkoopprijs"
+            :error="newPriceErrors.sale ?? creating.fieldError('sale_price_cents')"
+          >
+            <UiInput
+              :id="id"
+              v-model="newForm.sale"
+              inputmode="decimal"
+              :described-by="describedBy"
+              :invalid="invalid"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            label="Zakelijke prijs"
+            :error="newPriceErrors.business ?? creating.fieldError('business_price_cents')"
+          >
+            <UiInput
+              :id="id"
+              v-model="newForm.business"
+              inputmode="decimal"
+              :described-by="describedBy"
+              :invalid="invalid"
+            />
+          </UiField>
+        </template>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          class="full"
+          label="Notities"
+          :error="creating.fieldError('notes')"
+        >
+          <ArticleTextarea
+            :id="id"
+            v-model="newForm.notes"
+            :described-by="describedBy"
+            :invalid="invalid"
+            :rows="3"
+          />
+        </UiField>
         <UiAlert
           v-if="newGeneralError"
           class="full"
