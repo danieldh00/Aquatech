@@ -65,7 +65,7 @@ function visitorOf(req) {
 /**
  * Maakt de verbinding met de webshop-API.
  * @param {{ url: string, key: string, fetchImpl?: typeof fetch, timeoutMs?: number }} options Adres en shopsleutel (zie shopApiConfig); fetchImpl voor tests.
- * @returns {{ request: (method: string, path: string, options?: { req?: object, body?: unknown, session?: string, guestToken?: string }) => Promise<{ status: number, data: any }>, binary: (path: string, options?: { req?: object, etag?: string }) => Promise<{ status: number, body: Buffer, type: string, etag: string, disposition: string }> }} request = JSON-aanroep, binary = bestand (foto of PDF).
+ * @returns {{ request: (method: string, path: string, options?: { req?: object, body?: unknown, session?: string, guestToken?: string }) => Promise<{ status: number, data: any }>, binary: (path: string, options?: { req?: object, etag?: string, guestToken?: string }) => Promise<{ status: number, body: Buffer, type: string, etag: string, disposition: string }> }} request = JSON-aanroep, binary = bestand (foto of PDF).
  */
 function createShopApi({ url, key, fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOUT_MS }) {
   /**
@@ -123,11 +123,11 @@ function createShopApi({ url, key, fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOU
     /**
      * Haalt een bestand op (foto of PDF). Met een ETag geeft de API 304 als het bestand niet veranderde.
      * @param {string} path Het pad na /api/.
-     * @param {{ req?: object, etag?: string }} [options] De bezoeker en de bekende ETag.
+     * @param {{ req?: object, etag?: string, guestToken?: string }} [options] De bezoeker, de bekende ETag en het gasttoken (factuur van een gastbestelling).
      * @returns {Promise<{ status: number, body: Buffer, type: string, etag: string, disposition: string }>} Status, inhoud, Content-Type, ETag en Content-Disposition (bestandsnaam).
      */
-    async binary(path, { req, etag } = {}) {
-      const headers = headersOf({ req });
+    async binary(path, { req, etag, guestToken } = {}) {
+      const headers = headersOf({ req, guestToken });
       headers.Accept = '*/*';
       if (etag) headers['If-None-Match'] = etag;
       const response = await call('GET', path, headers, undefined);

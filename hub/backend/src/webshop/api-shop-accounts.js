@@ -205,6 +205,30 @@ function createApiShopAccounts({ api }) {
       return { user: { ...data.account }, pendingVerification: Boolean(data.pending_verification) };
     },
     /**
+     * Maakt na een betaalde gastbestelling een account bij de API (ADR 0081): alleen een wachtwoord, naam en e-mailadres komen van de
+     * bestelling en alleen deze bestelling wordt gekoppeld. Zonder te bevestigen e-mailadres is de klant meteen ingelogd.
+     * @param {object} req Het verzoek.
+     * @param {object} res Het antwoord.
+     * @param {{ id: string, apiAccess?: { guestToken?: string } }} order De gastbestelling met haar gasttoken (uit accessOf).
+     * @param {{ password?: *, password2?: *, website?: * }} fields Het formulier.
+     * @returns {Promise<{ user?: object, pendingVerification?: boolean, skipped?: boolean, error?: string, status?: number }>} De uitkomst.
+     */
+    async registerForOrder(req, res, order, fields) {
+      if (fields.website) return { skipped: true };
+      const guestToken = order && order.apiAccess && order.apiAccess.guestToken;
+      if (!guestToken) return { error: 'Bestelling niet gevonden.', status: 404 };
+      const password = String(fields.password ?? '');
+      if (password !== String(fields.password2 ?? '')) return { error: 'De wachtwoorden zijn niet gelijk.', status: 400 };
+      const { status, data } = await api.request('POST', `shop/orders/${order.id}/account`, { req, body: { password, password_confirmation: password }, guestToken });
+      if (status !== 201) return refusal(status, data, 'Een account maken is niet gelukt.');
+      // Een onbevestigd adres krijgt nooit een sessie (AV-02), ook niet als de API er een zou meesturen.
+      if (!data.pending_verification && data.session && SESSION_PATTERN.test(String(data.session))) {
+        setSessionCookie(req, res, data.session);
+        remember(data.session, data.account);
+      }
+      return { user: { ...data.account }, pendingVerification: Boolean(data.pending_verification) };
+    },
+    /**
      * Logt uit bij de API en wist de sessiecookie.
      * @param {object} req Het verzoek.
      * @param {object} res Het antwoord.

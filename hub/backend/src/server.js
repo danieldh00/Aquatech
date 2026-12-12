@@ -78,6 +78,8 @@ const { createApiStorefrontData } = require('./webshop/api-storefront-data');
 const { createApiOrders, createApiGuestOrders, createApiPayments } = require('./webshop/api-web-orders');
 const { createApiShopAccounts } = require('./webshop/api-shop-accounts');
 const { createApiMedia } = require('./webshop/api-media');
+const { createApiReturns } = require('./webshop/api-returns');
+const { createApiOrderInvoices } = require('./webshop/api-order-invoices');
 const { createWebReturnStore, registerWebReturnRoutes } = require('./webshop/web-returns');
 const { createWebSalesStore, registerWebSalesRoutes } = require('./webshop/web-sales');
 const { createSearchMisses, registerSearchMissRoutes } = require('./webshop/search-misses');
@@ -3329,8 +3331,8 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
     // Noodschakelaar SHOP_EMAIL_VERIFICATION=0: registreren en inloggen zonder bevestigd e-mailadres (zoals vóór AV-02).
     verificationRequired: env.SHOP_EMAIL_VERIFICATION !== '0' && process.env.SHOP_EMAIL_VERIFICATION !== '0' });
   // Schakelaar ADR 0061: met SHOP_API_URL + shopsleutel haalt de shop catalogus, prijzen, bestellingen, betalingen en accounts bij de
-  // webshop-API van de nieuwe stack. Bestelmail, factuur, retour, pakbon en offerteaanvraag doet de API zelf (of nog niet): die vallen
-  // in de shop weg. Zonder schakelaar blijft alles zoals het was.
+  // webshop-API van de nieuwe stack; retouren, de factuur bij de bestelling en een account na een gastbestelling ook (ADR 0081).
+  // Bestelmail, pakbon en offerteaanvraag doet de API zelf (of nog niet): die vallen in de shop weg. Zonder schakelaar blijft alles zoals het was.
   const shopApiSettings = shopApiConfig(env.SHOP_API_URL ? env : process.env);
   const shopApi = shopApiSettings ? createShopApi({ ...shopApiSettings, ...(shopApiFetch ? { fetchImpl: shopApiFetch } : {}) }) : null;
   const shopApiData = shopApi ? createApiStorefrontData({ api: shopApi, local: storefrontData, treeOf: (tenantId, preview) => shopContentStore.publicContent(tenantId, { preview }).tree, relatedWarmOf: (tenantId) => relatedStore.forShopAsync(tenantId) }) : null;
@@ -3357,7 +3359,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
     addressLookup, addressGuard, db: database, tenantId: tenant.id, settingsFor: (id) => settingsFor(id), content: shopContentStore,
     ...(shopApi ? {
       accounts: createApiShopAccounts({ api: shopApi }), data: shopApiData, itemImages: shopApiMedia.itemImages, itemDocuments: shopApiMedia.itemDocuments,
-      orders: shopApiOrders, orderMail: null, orderInvoices: null, orderSlips: null, returns: null, guestOrders: createApiGuestOrders({ orders: shopApiOrders }), quoteRequests: null,
+      orders: shopApiOrders, orderMail: null, orderInvoices: createApiOrderInvoices({ api: shopApi }), orderSlips: null, returns: createApiReturns({ api: shopApi }), guestOrders: createApiGuestOrders({ orders: shopApiOrders }), quoteRequests: null,
       payments: createApiPayments({ api: shopApi, onlineOf: (tenantId) => shopApiData.onlinePayment(tenantId), local: webPayments, guestCheckoutOn: (tenantId) => sanitizePayment(settingsFor(tenantId).get('shopPayment')).guestCheckout }),
     } : {
       accounts: shopAccounts, data: storefrontData, itemImages: itemImageStore, itemDocuments: itemDocumentStore,

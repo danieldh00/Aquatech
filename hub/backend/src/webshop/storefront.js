@@ -1332,12 +1332,13 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
               if (synced.order) order = (await orders.get(tenantId, order.id)) || synced.order;
             } catch (failure) { console.error(`Betaling van bestelling ${order.number} opvragen mislukt: ${failure.message}`); }
           }
-          const invoice = orderInvoices ? orderInvoices.invoiceFor(tenantId, order.id) : null;
+          const invoice = orderInvoices ? await orderInvoices.invoiceFor(tenantId, order.id, order) : null;
           const payError = req.query.betaalfout === '1' ? 'De betaalpagina is nu niet bereikbaar. Probeer het zo opnieuw met de knop hieronder.'
             : req.query.betaalfout === '2' ? 'Je bestelling stond te lang open en een of meer artikelen zijn intussen niet meer op voorraad. Betalen kan daarom nu niet. Plaats een nieuwe bestelling of neem contact met ons op.' : '';
           // Een gast zonder ingelogd account krijgt het aanbod om een account te maken, zolang de bestelling nog van niemand is.
-          const accountOffer = !apiMode && guest && !viewer && !order.userId && order.status !== 'geannuleerd' && isPaid(order) ? {} : null;
-          sendWithGroups(req, res, 200, (groups) => orderPage(order, groups, { thanks: req.query.bedankt === '1' || (req.query.betaald === '1' && order.pay && order.pay.status === 'betaald'), invoice: invoice && invoice.status !== 'concept' ? invoice : null, returnsHtml: returnsHtmlOf(order), payError, autoPay: req.query.betalen === '1', guest: guest && !order.userId, accountOffer, accountCreated: req.query.account === '1' }));
+          const accountOffer = guest && !viewer && !order.userId && order.status !== 'geannuleerd' && isPaid(order) ? {} : null;
+          const returnsHtml = await returnsHtmlOf(order);
+          sendWithGroups(req, res, 200, (groups) => orderPage(order, groups, { thanks: req.query.bedankt === '1' || (req.query.betaald === '1' && order.pay && order.pay.status === 'betaald'), invoice: invoice && invoice.status !== 'concept' ? invoice : null, returnsHtml, payError, autoPay: req.query.betalen === '1', guest: guest && !order.userId, accountOffer, accountCreated: req.query.account === '1' }));
         } catch (error) { next(error); }
       });
       if (payments) {
@@ -1404,19 +1405,26 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           const access = await orderAccessOf(req, req.params.id);
           if (!access) return orderAccessDenied(req, res, req.params.id, '../../inloggen/', '../../');
           const { order } = access;
-          if (apiMode || !access.guest || access.viewer || order.userId || !isPaid(order)) return res.redirect(303, './');
+          if (!access.guest || access.viewer || order.userId || !isPaid(order)) return res.redirect(303, './');
           req.shopBaseUrl = publicBaseUrl(req);
           const body = req.body || {};
           const human = await humanCheck(req, 'register');
-          const out = human.ok ? await accounts.register(req, res, { displayName: order.customer.name, email: order.email, password: body.password, password2: body.password2, website: body.website }) : { error: human.message, status: human.status };
+          // Met de webshop-API maakt de API het account en koppelt hij de bestelling in één stap (ADR 0081).
+          const out = !human.ok ? { error: human.message, status: human.status }
+            : apiMode ? await accounts.registerForOrder(req, res, order, { password: body.password, password2: body.password2, website: body.website })
+              : await accounts.register(req, res, { displayName: order.customer.name, email: order.email, password: body.password, password2: body.password2, website: body.website });
           if (out.skipped) return res.redirect(303, '../../');
           if (out.error) {
-            const invoice = orderInvoices ? orderInvoices.invoiceFor(tenantId, order.id) : null;
-            return sendWithGroups(req, res, out.status, (groups) => orderPage(order, groups, { invoice: invoice && invoice.status !== 'concept' ? invoice : null, returnsHtml: returnsHtmlOf(order), guest: true, accountOffer: { error: out.error } }));
+            const invoice = orderInvoices ? await orderInvoices.invoiceFor(tenantId, order.id, order) : null;
+            const returnsHtml = await returnsHtmlOf(order);
+            return sendWithGroups(req, res, out.status, (groups) => orderPage(order, groups, { invoice: invoice && invoice.status !== 'concept' ? invoice : null, returnsHtml, guest: true, accountOffer: { error: out.error } }));
           }
-          if (orders.attachToUser(tenantId, order.id, out.user.id)) {
+          if (apiMode || orders.attachToUser(tenantId, order.id, out.user.id)) {
             try { onGuestAccount(req, order, out.user); } catch (failure) { console.error(`Audit van gastaccount bij ${order.number} mislukt: ${failure.message}`); }
           }
+          // Met de API vervalt het gasttoken bij het koppelen: zonder sessie (e-mailadres nog te bevestigen) toont de shop de bestelling nu nog
+          // één keer met de bevestiging, daarna ziet de klant hem na het inloggen in zijn account.
+          if (apiMode && out.pendingVerification) return sendWithGroups(req, res, 200, (groups) => orderPage({ ...order, userId: out.user.id }, groups, { accountCreated: true }));
           res.redirect(303, './?account=1');
         } catch (error) { next(error); }
       });
@@ -1424,9 +1432,9 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
        * Het blok Retourneren van een bestelling (leeg als retourneren uit staat).
        * @param {object} order De bestelling van de ingelogde klant.
        * @param {{ values?: object, error?: string }} [formState] Bij een fout de ingevulde waarden en de melding.
-       * @returns {string} HTML van het blok.
+       * @returns {Promise<string>} HTML van het blok.
        */
-      const returnsHtmlOf = (order, formState = {}) => (returns ? returnsBlock({ items: returns.listForOrder(tenantId, order.id), eligibility: returns.eligibility(tenantId, order), ...formState }) : '');
+      const returnsHtmlOf = async (order, formState = {}) => (returns ? returnsBlock({ items: await returns.listForOrder(tenantId, order.id, order), eligibility: await returns.eligibility(tenantId, order), ...formState }) : '');
       /**
        * Wie een retour aanvraagt of intrekt: het ingelogde account, of een gast met de toegang tot precies deze bestelling.
        * @param {{ order: object, viewer: ?object, guest: boolean }} access De toegang tot de bestelling (orderAccessOf).
@@ -1456,14 +1464,16 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
             if (returnLimited(req, res)) return res.status(429).type('text').send('Te veel aanvragen vanaf dit adres. Probeer het later opnieuw.');
             res.setHeader('Cache-Control', 'no-store');
             const body = req.body || {};
-            const out = returns.request(tenantId, returnActorOf(access), req.params.id, {
+            // Met de webshop-API draagt de bestelling (access.order) de toegang; de oude opslag negeert dat laatste argument.
+            const out = await returns.request(tenantId, returnActorOf(access), req.params.id, {
               reason: body.reason, note: body.note,
               lines: Object.keys(body).filter((key) => key.startsWith('qty:')).map((key) => ({ code: key.slice(4), qty: body[key] })),
-            });
+            }, access.order);
             if (out.error) {
-              const order = orders.get(tenantId, req.params.id);
+              const order = apiMode ? access.order : orders.get(tenantId, req.params.id);
               if (!order) return sendWithGroups(req, res, 404, (groups) => notFoundPage('../../', groups));
-              return sendWithGroups(req, res, out.status || 400, (groups) => orderPage(order, groups, { guest: access.guest && !order.userId, returnsHtml: returnsHtmlOf(order, { values: body, error: out.error }) }));
+              const returnsHtml = await returnsHtmlOf(order, { values: body, error: out.error });
+              return sendWithGroups(req, res, out.status || 400, (groups) => orderPage(order, groups, { guest: access.guest && !order.userId, returnsHtml }));
             }
             try { onReturn(req, out.return); } catch (failure) { console.error(`Audit van retour ${out.return.number} mislukt: ${failure.message}`); }
             res.redirect(303, './');
@@ -1478,10 +1488,10 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
             if (!access) return accounts.viewer(req) ? sendWithGroups(req, res, 404, (groups) => notFoundPage('../../../../', groups)) : res.redirect(303, '../../../../inloggen/');
             // De retour moet bij deze bestelling horen (waar de bezoeker toegang toe heeft). Een retour die als gast is aangevraagd en nog geen
             // eigenaar heeft (de bestelling is daarna aan een account gekoppeld, T-19) trekt de eigenaar van de bestelling in via de toegang tot die bestelling.
-            const found = returns.get(tenantId, req.params.returnId);
+            const found = await returns.get(tenantId, req.params.returnId, access.order);
             if (!found || found.orderId !== access.order.id || (!access.guest && found.userId && found.userId !== access.viewer.id)) return sendWithGroups(req, res, 404, (groups) => notFoundPage('../../../../', groups));
             const actor = access.guest || found.userId ? returnActorOf(access) : { ...access.viewer, guestOrderId: access.order.id };
-            const out = returns.withdraw(tenantId, actor, found.id);
+            const out = await returns.withdraw(tenantId, actor, found.id, access.order);
             if (out.error) return res.status(out.status || 400).type('text').send(out.error);
             res.redirect(303, '../../');
           } catch (error) { next(error); }
@@ -1580,7 +1590,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         res.setHeader('Cache-Control', 'no-store');
         const access = await orderAccessOf(req, req.params.id);
         if (!access && !accounts.viewer(req) && !(guestOrders && orders.guestAccessOf(tenantId, req.params.id))) return res.redirect(302, '../../inloggen/');
-        const pdf = access ? orderInvoices.pdfFor(tenantId, access.order.id) : null;
+        const pdf = access ? await orderInvoices.pdfFor(tenantId, access.order.id, access.order) : null;
         if (!pdf) return res.status(404).type('text').send('Geen factuur gevonden.');
         res.setHeader('Content-Disposition', `attachment; filename="${pdf.name.replace(/[^A-Za-z0-9._-]/g, '_')}"`);
         res.type('application/pdf').send(pdf.body);

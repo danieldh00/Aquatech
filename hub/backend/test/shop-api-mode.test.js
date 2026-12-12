@@ -219,3 +219,100 @@ test('shop-API: een time-out na plaatsen geeft met dezelfde sleutel geen tweede 
   const list = api.calls.filter((call) => call.method === 'GET' && /^shop\/customers\/[0-9a-f-]{36}\/orders$/.test(call.path)).pop();
   assert.ok(list && /page=1/.test(list.query) && /per_page=\d+/.test(list.query), 'de shop vraagt één pagina aan de API');
 });
+
+/**
+ * Plaatst een gastbestelling (online) via de shop en geeft de bestelling in de nagebootste API.
+ * @param {string} base Het adres van de app.
+ * @param {object} api De nagebootste API.
+ * @returns {Promise<{ guest: object, order: object }>} De client van de gast en de bestelling.
+ */
+async function guestOrder(base, api) {
+  const guest = createClient(base, { followRedirects: false });
+  await postForm(base, guest, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '2' });
+  const placed = await postCheckout(base, guest, { ...PERSON, guest: 'ja', paymentMethod: 'online' });
+  assert.strictEqual(placed.status, 303, placed.text.slice(0, 500));
+  return { guest, order: [...api.orders.values()].pop() };
+}
+
+test('shop-API: retour aanvragen en intrekken via de API, met de meldingen van de oude shop', async () => {
+  const { base, api } = await setup();
+  const { guest, order } = await guestOrder(base, api);
+  assert.doesNotMatch((await guest.get(`/bestelling/${order.id}/`)).text, /Retour aanvragen/, 'niet verzonden: geen formulier');
+  order.shipped = true;
+  const page = await guest.get(`/bestelling/${order.id}/`);
+  assert.match(page.text, /name="qty:SPR\.1"/);
+  assert.ok(api.calls.some((call) => call.path === `shop/orders/${order.id}/returns` && call.headers.get('x-guest-token') === order.guestToken), 'met het gasttoken');
+  const tooMany = await postForm(base, guest, `/bestelling/${order.id}/retour`, { 'qty:SPR.1': '5', reason: 'verkeerd' });
+  assert.strictEqual(tooMany.status, 409);
+  assert.match(tooMany.text, /Van Sproeier Pro kunnen nog 2 terug/);
+  assert.match((await postForm(base, guest, `/bestelling/${order.id}/retour`, { 'qty:SPR.1': '1', reason: '' })).text, /Kies een reden/);
+  const asked = await postForm(base, guest, `/bestelling/${order.id}/retour`, { 'qty:SPR.1': '1', reason: 'defect', note: 'Lekt' });
+  assert.strictEqual(asked.status, 303, asked.text.slice(0, 300));
+  const [record] = order.returns;
+  assert.deepStrictEqual({ reason: record.reason, note: record.note, qty: record.lines[0].qty, line: record.lines[0].line_id }, { reason: 'defect', note: 'Lekt', qty: 1, line: order.lines[0].id });
+  const after = await guest.get(`/bestelling/${order.id}/`);
+  assert.match(after.text, new RegExp(`${order.number}-R1`));
+  assert.match(after.text, /Retour intrekken/);
+  // Een andere bezoeker trekt niets in.
+  const stranger = createClient(base, { followRedirects: false });
+  await postForm(base, stranger, `/bestelling/${order.id}/retour/${record.id}/intrekken`, {});
+  assert.strictEqual(record.status, 'aangevraagd');
+  const withdrawn = await postForm(base, guest, `/bestelling/${order.id}/retour/${record.id}/intrekken`, {});
+  assert.strictEqual(withdrawn.status, 303);
+  assert.strictEqual(record.status, 'ingetrokken');
+});
+
+test('shop-API: de definitieve factuur bij de bestelling komt als PDF uit de API, alleen met toegang', async () => {
+  const { base, api } = await setup();
+  const { guest, order } = await guestOrder(base, api);
+  assert.doesNotMatch((await guest.get(`/bestelling/${order.id}/`)).text, /factuur\.pdf/, 'nog geen factuur');
+  assert.strictEqual((await guest.get(`/bestelling/${order.id}/factuur.pdf`)).status, 404);
+  order.invoice = { number: 'F2026-0007', date: '2026-12-12', status: 'betaald', total_cents: 3000 };
+  const page = await guest.get(`/bestelling/${order.id}/`);
+  assert.match(page.text, /Factuur <strong>F2026-0007<\/strong>/);
+  const pdf = await guest.get(`/bestelling/${order.id}/factuur.pdf`);
+  assert.strictEqual(pdf.status, 200);
+  assert.match(pdf.type, /application\/pdf/);
+  assert.match(pdf.headers.get('content-disposition') || '', /factuur-F2026-0007\.pdf/);
+  assert.ok(api.calls.some((call) => call.path === `shop/orders/${order.id}/invoice.pdf` && call.headers.get('x-guest-token') === order.guestToken));
+  const stranger = await createClient(base, { followRedirects: false }).get(`/bestelling/${order.id}/factuur.pdf`);
+  assert.notStrictEqual(stranger.status, 200);
+});
+
+test('shop-API: account na een betaalde gastbestelling koppelt alleen die bestelling', async () => {
+  const { base, api } = await setup();
+  const { guest, order } = await guestOrder(base, api);
+  assert.doesNotMatch((await guest.get(`/bestelling/${order.id}/`)).text, /Account maken\?/, 'onbetaald: geen aanbod');
+  const early = await postForm(base, guest, `/bestelling/${order.id}/account`, { password: PW, password2: PW });
+  assert.strictEqual(early.status, 303);
+  assert.ok(!api.calls.some((call) => call.path === `shop/orders/${order.id}/account`), 'onbetaald: niets naar de API');
+  Object.assign(order, { pay_status: 'betaald', paid_at: new Date().toISOString() });
+  assert.match((await guest.get(`/bestelling/${order.id}/`)).text, /Account maken\?/);
+  const mismatch = await postForm(base, guest, `/bestelling/${order.id}/account`, { password: PW, password2: 'anders' });
+  assert.match(mismatch.text, /wachtwoorden zijn niet gelijk/);
+  const made = await postForm(base, guest, `/bestelling/${order.id}/account`, { password: PW, password2: PW });
+  assert.strictEqual(made.status, 303, made.text.slice(0, 300));
+  assert.strictEqual(made.location, './?account=1');
+  const call = api.calls.find((item) => item.path === `shop/orders/${order.id}/account`);
+  assert.deepStrictEqual(call.body, { password: PW, password_confirmation: PW }, 'alleen het wachtwoord, naam en e-mail komen van de bestelling');
+  assert.strictEqual(order.customer_id, [...api.accounts.values()][0].customerId, 'de bestelling hangt aan het nieuwe account');
+  assert.ok([...guest.jar.keys()].includes('aquatech_shopsessie'), 'zonder te bevestigen adres meteen ingelogd');
+  assert.match((await guest.get('/bestellingen/')).text, new RegExp(order.number));
+});
+
+test('shop-API: account na gastbestelling met te bevestigen adres of een bestaand adres', async () => {
+  const { base, api } = await setup();
+  api.state.pendingWithSession = true;
+  const { guest, order } = await guestOrder(base, api);
+  Object.assign(order, { pay_status: 'betaald', paid_at: new Date().toISOString() });
+  const made = await postForm(base, guest, `/bestelling/${order.id}/account`, { password: PW, password2: PW });
+  assert.strictEqual(made.status, 200);
+  assert.match(made.text, /Je account is aangemaakt/);
+  assert.ok(![...guest.jar.keys()].includes('aquatech_shopsessie'), 'onbevestigd: geen sessie');
+  const second = await guestOrder(base, api);
+  Object.assign(second.order, { pay_status: 'betaald', paid_at: new Date().toISOString() });
+  const taken = await postForm(base, second.guest, `/bestelling/${second.order.id}/account`, { password: PW, password2: PW });
+  assert.strictEqual(taken.status, 409);
+  assert.match(taken.text, /al een account met dit e-mailadres/);
+  assert.strictEqual(second.order.customer_id, null, 'nooit gekoppeld op e-mailadres');
+});
