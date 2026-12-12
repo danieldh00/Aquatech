@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.58.7',
+      date: '2026-12-12',
+      title: 'Artikelen in bulk bewerken',
+      items: [
+        { text: 'Op Alle artikelen kun je nu filteren op leverancier en, na het aanvinken van artikelen, op *Bulk bewerken* klikken. Je kiest per veld "Geen verandering", "Wijzig naar", "Verhoog met" of "Verlaag met" (in euro of procenten) voor verkoopprijs, inkoopprijs en factor, en daarnaast voor aanbieding, afbeelding, eenheid, merk, categorie, voorraadstatus en archiveren. Eerst zie je per artikel de prijs nu en na de wijziging, met een waarschuwing voor artikelen met een afwijkende factor; pas daarna wordt er iets opgeslagen. Een inkoopprijsverhoging in procenten kan per een gekozen datum ingaan.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.58.6',
       date: '2026-12-12',
       title: 'Voorraadtelling via Excel',
