@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.61.7
+
+Nieuwe stack, MCP `boek_uren` en `boek_materiaal` (ADR 0080): datum (JJJJ-MM-DD) en tijden (UU:MM) worden gecontroleerd vóór de duplicaatquery (geen 500 meer bij een ongeldige datum); een afgeleide `client_id` per venster van 10 minuten maakt een gelijktijdige of herhaalde aanroep idempotent (niet bij `ookAlsHetDubbelLijkt`).
+
 ## 1.61.6
 
 Nieuwe stack: domein `WorkOrders` (ADR 0080, migratie 0350: `work_orders` met `revision`, `work_order_hours`, `work_order_materials`). Materiaal via `Stock` (afboeken en reserveren), factuur uit een werkorder via `InvoiceBook` (`WorkOrderInvoicer`, concept vanzelf bij Gereed), urenstaat (`Timesheet`, xlsx). Offertekoppeling via poort `QuoteSource` (adapter volgt met de offertes). MCP-tools `maak_concept_werkorder`, `boek_uren`, `boek_materiaal`, status werkorder, recente werkorders en rapport urenstaat terug met hetzelfde contract. Overname `werkorders:import-oud --auto`. SPA-schermen Werkorders, Werkorder en Urenstaat. Geen nieuwe dependencies.

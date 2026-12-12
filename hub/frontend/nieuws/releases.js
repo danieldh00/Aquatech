@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.61.7',
+      date: '2026-12-12',
+      title: 'AI-koppeling boekt geen dubbele uren meer bij een herhaalde vraag',
+      items: [],
+    },
+    {
       version: '1.61.6',
       date: '2026-12-12',
       title: 'Werkorders, uren en materiaal in de nieuwe versie',
