@@ -21,7 +21,11 @@ use Illuminate\Http\Request;
  */
 final class AnalyzePlanController
 {
-    private const string IMAGE = '/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+\/=]+)$/';
+    /** Media types the AI reads, as the prefix of the data URL. */
+    private const string IMAGE_PREFIX = '/^data:(image\/(?:jpeg|png|webp));base64,/';
+
+    /** Largest data URL in characters (the planner shrinks a photo before; about 7.5 MB of image). */
+    private const int MAX_IMAGE_CHARS = 10 * 1024 * 1024;
 
     /** Largest image side in pixels (as the old application). */
     private const int MAX_SIDE = 8000;
@@ -31,9 +35,11 @@ final class AnalyzePlanController
         $image = $request->input('image');
         $width = $request->input('width');
         $height = $request->input('height');
-        if (! is_string($image) || preg_match(self::IMAGE, $image, $match) !== 1 || ! self::side($width) || ! self::side($height)) {
+        $parts = is_string($image) ? self::imageParts($image) : null;
+        if ($parts === null || ! self::side($width) || ! self::side($height)) {
             return self::error('invalid_image', 'Ongeldige afbeelding.', 400);
         }
+        [$mediaType, $base64] = $parts;
         $width = is_numeric($width) ? (int) $width : 0;
         $height = is_numeric($height) ? (int) $height : 0;
         if (! $settings->bool('aiEnabled')) {
@@ -45,7 +51,7 @@ final class AnalyzePlanController
         }
         $model = $settings->string('aiModel');
         $model = array_key_exists($model, AiModels::SELECTABLE) ? $model : AiModels::DEFAULT;
-        $hash = hash('sha256', $match[1].':'.$match[2]);
+        $hash = hash('sha256', $mediaType.':'.$base64);
         $version = RecognitionPrompt::version();
 
         if ($request->input('fresh') !== true) {
@@ -61,8 +67,12 @@ final class AnalyzePlanController
         /** @var User $user */
         $user = $request->user();
         try {
-            $read = $recognizer->recognize($apiKey, $model, $match[1], $match[2], $width, $height);
+            $read = $recognizer->recognize($apiKey, $model, $mediaType, $base64, $width, $height);
         } catch (RecognitionFailed $error) {
+            if (! $error->billed()) {
+                // Nothing was read: a failure of the service or the key does not cost a recognition of today.
+                $quota->release();
+            }
             $audit->record('plan_herkenning_mislukt', $user->id, ['code' => $error->errorCode]);
 
             return self::error($error->errorCode, $error->getMessage(), $error->status);
@@ -72,6 +82,25 @@ final class AnalyzePlanController
         $audit->record('plan_herkend', $user->id, ['areas' => count($result['areas']), 'elements' => count($result['elements']), 'scale' => is_string($result['scale']['method'] ?? null) ? $result['scale']['method'] : '']);
 
         return self::answer([...$result, 'model' => $read['model'], 'recognition' => ['id' => $id, 'cached' => false, 'learned' => false]]);
+    }
+
+    /**
+     * Media type and base64 data of a data URL, or null. The data is checked with a strict decode, not a regular
+     * expression: a pattern over several megabytes can hit the PCRE limits.
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    private static function imageParts(string $image): ?array
+    {
+        if (strlen($image) > self::MAX_IMAGE_CHARS || preg_match(self::IMAGE_PREFIX, substr($image, 0, 40), $match) !== 1) {
+            return null;
+        }
+        $base64 = substr($image, strlen($match[0]));
+        if ($base64 === '' || base64_decode($base64, true) === false) {
+            return null;
+        }
+
+        return [$match[1], $base64];
     }
 
     private static function side(mixed $value): bool

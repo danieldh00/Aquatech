@@ -34,6 +34,14 @@ final class AiDailyQuota
         return true;
     }
 
+    /** Gives back a recognition taken today, when the AI read nothing. */
+    public function release(): void
+    {
+        if ($this->used() > 0) {
+            Cache::decrement($this->key());
+        }
+    }
+
     private function used(): int
     {
         $value = Cache::get($this->key(), 0);

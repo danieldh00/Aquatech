@@ -141,10 +141,22 @@ final class PlanRecognitionTest extends TestCase
     {
         $this->actingAs($this->user());
         $this->withKey();
+        $before = $this->getJson('/api/plan/status')->json('remainingToday');
+        $this->assertIsInt($before);
         $this->failure = new RecognitionFailed('no_credit', 'Het API-tegoed bij Anthropic is op.', 402);
         $this->postJson('/api/plan/analyze', ['image' => self::IMAGE, 'width' => 10, 'height' => 10])
             ->assertStatus(402)->assertJsonPath('error', 'no_credit');
         $this->assertSame(0, PlanRecognition::query()->count());
+        // Nothing was read: the recognition of today comes back.
+        $this->getJson('/api/plan/status')->assertJsonPath('remainingToday', $before);
+
+        // A refusal was read (and paid): it counts.
+        $this->failure = new RecognitionFailed('refusal', 'De AI-dienst wilde deze afbeelding niet verwerken.');
+        $this->postJson('/api/plan/analyze', ['image' => self::IMAGE, 'width' => 10, 'height' => 10])->assertStatus(502);
+        $this->getJson('/api/plan/status')->assertJsonPath('remainingToday', $before - 1);
+
+        // Broken base64 is refused before the AI.
+        $this->postJson('/api/plan/analyze', ['image' => 'data:image/png;base64,@@@@', 'width' => 10, 'height' => 10])->assertStatus(400);
     }
 
     public function test_learns_once_per_recognition_and_from_approved_plans(): void
