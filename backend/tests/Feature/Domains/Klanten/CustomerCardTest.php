@@ -16,11 +16,14 @@ final class CustomerCardTest extends TestCase
 {
     use RefreshDatabase;
 
+    /** What the faked VIES answers; a later Http::fake would not override the stub from setUp. */
+    private bool $viesValid = true;
+
     protected function setUp(): void
     {
         parent::setUp();
         Http::preventStrayRequests();
-        Http::fake(['ec.europa.eu/*' => Http::response(['valid' => true, 'name' => 'TUIN BV'])]);
+        Http::fake(['ec.europa.eu/*' => fn () => Http::response($this->viesValid ? ['valid' => true, 'name' => 'TUIN BV'] : ['valid' => false])]);
     }
 
     public function test_routes_need_sign_in_and_the_right(): void
@@ -166,7 +169,7 @@ final class CustomerCardTest extends TestCase
     public function test_changing_the_vat_number_checks_it_again(): void
     {
         $customer = $this->customer();
-        Http::fake(['ec.europa.eu/*' => Http::response(['valid' => false])]);
+        $this->viesValid = false;
 
         $this->actingAs(User::factory()->withRole('installateur')->create())
             ->putJson('/api/customers/'.$customer->id, $this->input(['vat_number' => 'BE0123456789']))

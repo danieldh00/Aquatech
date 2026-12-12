@@ -60,8 +60,8 @@ final class Customer extends Model
         'document_language', 'reminders_off', 'user_id', 'archived_at', 'created_at', 'updated_at',
     ];
 
-    /** Columns of the linked account that the customer card shows. */
-    private const array ACCOUNT_COLUMNS = ['users.id', 'users.email', 'users.disabled_at', 'users.must_change_password'];
+    /** Columns of the linked account that the customer card and the invitation mail need. */
+    private const array ACCOUNT_COLUMNS = ['users.id', 'users.name', 'users.email', 'users.disabled_at', 'users.must_change_password'];
 
     /**
      * Defaults so a freshly created model has these columns loaded (strict mode forbids missing attributes).
