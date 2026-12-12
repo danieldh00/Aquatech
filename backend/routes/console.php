@@ -1,8 +1,8 @@
 <?php
 
-use App\Domains\Invoices\Reminders\PaymentReminders;
 use App\Domains\Backups\DriveBackup;
 use App\Domains\Backups\DriveCheck;
+use App\Domains\Invoices\Reminders\PaymentReminders;
 use App\Domains\Monitoring\ErrorRetention;
 use App\Domains\Monitoring\Monitor;
 use App\Domains\Orderpick\ShippingLabels;
