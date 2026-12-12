@@ -7,12 +7,13 @@ use App\Domains\Settings\Modules;
 use App\Models\User;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\TestCase;
 
 /**
  * Shared steps for the AI connection tests: switching the module, registering an app and running the consent flow
  * up to an authorization code, the way Claude does it.
  *
- * @phpstan-require-extends \Tests\TestCase
+ * @phpstan-require-extends TestCase
  */
 trait ConnectorTestHelpers
 {

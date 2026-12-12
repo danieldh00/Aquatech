@@ -2,8 +2,8 @@
 
 namespace App\Domains\AiConnector\Http;
 
-use App\Domains\AiConnector\GrantUser;
 use App\Domains\AiConnector\Grants;
+use App\Domains\AiConnector\GrantUser;
 use App\Domains\AiConnector\PendingRequests;
 use App\Domains\AiConnector\RedirectUris;
 use App\Domains\AiConnector\Scopes;

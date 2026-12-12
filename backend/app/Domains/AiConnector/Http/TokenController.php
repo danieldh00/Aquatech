@@ -4,8 +4,8 @@ namespace App\Domains\AiConnector\Http;
 
 use App\Domains\AiConnector\ClientIds;
 use App\Domains\AiConnector\ConnectorSwitch;
-use App\Domains\AiConnector\GrantUser;
 use App\Domains\AiConnector\Grants;
+use App\Domains\AiConnector\GrantUser;
 use Illuminate\Http\JsonResponse;
 
 /**

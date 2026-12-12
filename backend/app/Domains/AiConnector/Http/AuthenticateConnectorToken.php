@@ -4,8 +4,8 @@ namespace App\Domains\AiConnector\Http;
 
 use App\Domains\AiConnector\ConnectorGrant;
 use App\Domains\AiConnector\Endpoints;
-use App\Domains\AiConnector\GrantUser;
 use App\Domains\AiConnector\Grants;
+use App\Domains\AiConnector\GrantUser;
 use App\Domains\AiConnector\Scopes;
 use Closure;
 use Illuminate\Http\JsonResponse;
