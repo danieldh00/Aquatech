@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Stock;
 
 use App\Domains\Audit\AuditEntry;
+use App\Domains\Stock\StockDirectory;
 use App\Domains\Stock\StockLayer;
 use App\Domains\Stock\StockLevel;
 use App\Domains\Stock\StockMovement;
@@ -155,6 +156,21 @@ final class StockTest extends TestCase
 
         $this->getJson('/api/stock/reservations')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.owner', 'werkorder')->assertJsonPath('data.0.quantity', '5');
         $this->getJson('/api/stock?show=tekort')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.available', '-2')->assertJsonPath('data.0.reserved', '5');
+    }
+
+    public function test_available_gives_free_stock_per_article_in_whole_units(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->article();
+        $other = $this->article('ANDER.1');
+        $this->receive($article, '7.5');
+        StockReservation::query()->create(['article_id' => $article->id, 'work_order_id' => (string) Str::uuid7(), 'quantity' => '2']);
+        $unknown = (string) Str::uuid7();
+
+        $free = app(StockDirectory::class)->available([$article->id, $other->id, $unknown]);
+
+        $this->assertSame([$article->id => 5, $other->id => 0, $unknown => 0], $free);
+        $this->assertSame([], app(StockDirectory::class)->available([]));
     }
 
     public function test_movement_log_filters_on_kind_and_article(): void
