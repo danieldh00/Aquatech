@@ -3505,91 +3505,91 @@
       "pad": "/api/visma",
       "bestand": "hub/backend/src/verkoop/visma.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "USE",
       "pad": "/api/visma",
       "bestand": "hub/backend/src/server.js",
       "domein": "kern",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/visma/app",
       "bestand": "hub/backend/src/verkoop/visma.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/visma/app",
       "bestand": "hub/backend/src/verkoop/visma.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/visma/callback",
       "bestand": "hub/backend/src/verkoop/visma.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/visma/connect",
       "bestand": "hub/backend/src/verkoop/visma.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/visma/controls",
       "bestand": "hub/backend/src/verkoop/visma.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/visma/disconnect",
       "bestand": "hub/backend/src/verkoop/visma.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/visma/invoices/:id",
       "bestand": "hub/backend/src/verkoop/visma.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/visma/log",
       "bestand": "hub/backend/src/verkoop/visma.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/visma/options",
       "bestand": "hub/backend/src/verkoop/visma.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/visma/settings",
       "bestand": "hub/backend/src/verkoop/visma.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/visma/sync",
       "bestand": "hub/backend/src/verkoop/visma.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -3799,7 +3799,7 @@
       "pad": "/articles",
       "bestand": "hub/backend/src/verkoop/visma.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -4135,7 +4135,7 @@
       "pad": "/termsofpayments",
       "bestand": "hub/backend/src/verkoop/visma.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -4592,7 +4592,7 @@
     {
       "naam": "visma_log",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "web_order_slips",

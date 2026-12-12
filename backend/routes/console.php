@@ -36,3 +36,6 @@ Schedule::call(fn () => app(ShipmentMails::class)->send())
 
 Schedule::call(fn () => app(ShippingLabels::class)->sweepParked())
     ->hourly()->name('orderpick-labels-opruimen')->withoutOverlapping(30);
+
+// Visma eAccounting (ADR 0051): send waiting invoices when automatic sending is on.
+Schedule::command('visma:sync')->everyTenMinutes()->withoutOverlapping();
