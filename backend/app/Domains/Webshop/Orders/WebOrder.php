@@ -1,0 +1,121 @@
+<?php
+
+namespace App\Domains\Webshop\Orders;
+
+use App\Support\Tenancy\BelongsToTenant;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * A webshop order (ADR 0046). Placed by the shop through the webshop API; prices, VAT and totals are computed here.
+ *
+ * @property string $id
+ * @property string $tenant_id
+ * @property string $number
+ * @property string|null $customer_id
+ * @property string $customer_group
+ * @property bool $wholesale
+ * @property string $status
+ * @property string $payment_method
+ * @property string|null $pay_status
+ * @property string $name
+ * @property string $email
+ * @property string|null $phone
+ * @property array<string, string> $address
+ * @property array<string, string>|null $billing_address
+ * @property string $shipping_method
+ * @property int $shipping_excl_cents
+ * @property int $shipping_vat_cents
+ * @property bool $prices_excl
+ * @property int $excl_cents
+ * @property int $vat_cents
+ * @property int $total_incl_cents
+ * @property string|null $note
+ * @property string|null $guest_token_hash
+ * @property CarbonImmutable|null $paid_at
+ * @property CarbonImmutable|null $cancelled_at
+ * @property CarbonImmutable|null $created_at
+ * @property CarbonImmutable|null $updated_at
+ */
+final class WebOrder extends Model
+{
+    use BelongsToTenant, HasUuids;
+
+    public const string NEW = 'nieuw';
+
+    public const string SHIPPED = 'verzonden';
+
+    public const string CANCELLED = 'geannuleerd';
+
+    public const array STATUSES = [self::NEW, self::SHIPPED, self::CANCELLED];
+
+    public const string ONLINE = 'online';
+
+    public const string ON_ACCOUNT = 'rekening';
+
+    public const array PAYMENT_METHODS = [self::ONLINE, self::ON_ACCOUNT];
+
+    public const string PAY_OPEN = 'open';
+
+    public const string PAY_PAID = 'betaald';
+
+    public const string PAY_FAILED = 'mislukt';
+
+    public const string PAY_EXPIRED = 'verlopen';
+
+    /** Delivery methods the shop offers (hub/backend/src/webshop/shipping.js); pickup is never preselected or promoted. */
+    public const array SHIPPING_METHODS = ['dpd', 'pallet', 'eigen', 'ophalen'];
+
+    /** Shipping is always charged at the standard VAT rate. */
+    public const int SHIPPING_VAT_RATE = 21;
+
+    /** The columns every reader of an order needs; never SELECT *. */
+    public const array COLUMNS = [
+        'id', 'number', 'customer_id', 'customer_group', 'wholesale', 'status', 'payment_method', 'pay_status', 'name', 'email',
+        'phone', 'address', 'billing_address', 'shipping_method', 'shipping_excl_cents', 'shipping_vat_cents', 'prices_excl',
+        'excl_cents', 'vat_cents', 'total_incl_cents', 'note', 'paid_at', 'cancelled_at', 'created_at', 'updated_at',
+    ];
+
+    /** The columns of an order list. */
+    public const array LIST_COLUMNS = [
+        'id', 'number', 'customer_id', 'customer_group', 'status', 'payment_method', 'pay_status', 'name', 'email',
+        'shipping_method', 'total_incl_cents', 'paid_at', 'created_at',
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'wholesale' => 'boolean',
+            'prices_excl' => 'boolean',
+            'address' => 'array',
+            'billing_address' => 'array',
+            'shipping_excl_cents' => 'integer',
+            'shipping_vat_cents' => 'integer',
+            'excl_cents' => 'integer',
+            'vat_cents' => 'integer',
+            'total_incl_cents' => 'integer',
+            'paid_at' => 'immutable_datetime',
+            'cancelled_at' => 'immutable_datetime',
+            'created_at' => 'immutable_datetime',
+            'updated_at' => 'immutable_datetime',
+        ];
+    }
+
+    /**
+     * @return HasMany<WebOrderLine, $this>
+     */
+    public function lines(): HasMany
+    {
+        return $this->hasMany(WebOrderLine::class)->orderBy('position');
+    }
+
+    public static function hashToken(string $token): string
+    {
+        return hash('sha256', $token);
+    }
+}

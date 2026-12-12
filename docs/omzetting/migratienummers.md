@@ -29,7 +29,7 @@ Migraties van de nieuwe stack zijn positioneel genummerd (`0001_...`). Omdat er 
 | 0390-0409 | 3 | Meldingen en seizoensherinneringen | |
 | 0410-0449 | 3 | Facturen, betalingen, Visma | |
 | 0450-0469 | 3 | Klantportaal | |
-| 0470-0519 | 4 | Webshop: bestellingen, betalingen, retouren, verzending | 0470 |
+| 0470-0519 | 4 | Webshop: bestellingen, betalingen, retouren, verzending | 0470-0473 |
 | 0520-0539 | 4 | Orderpick en goederenontvangst | |
 | 0540-0569 | 4 | Webshop: inhoud, menu, kortingen, rapportage | 0540-0541 |
 | 0570-0599 | 4 | Beregeningsplanner (plannen, historie, sproeiers, herkenning) | |

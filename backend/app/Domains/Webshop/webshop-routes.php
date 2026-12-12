@@ -3,6 +3,12 @@
 use App\Domains\Webshop\Http\AuthenticateShopClient;
 use App\Domains\Webshop\Http\CatalogueController;
 use App\Domains\Webshop\Http\ListShopClientsController;
+use App\Domains\Webshop\Http\Orders\ListCustomerOrdersController;
+use App\Domains\Webshop\Http\Orders\PaymentWebhookController;
+use App\Domains\Webshop\Http\Orders\PlaceOrderController;
+use App\Domains\Webshop\Http\Orders\ShowShopOrderController;
+use App\Domains\Webshop\Http\Orders\StartPaymentController;
+use App\Domains\Webshop\Http\Orders\SyncPaymentController;
 use App\Domains\Webshop\Http\PriceCartController;
 use App\Domains\Webshop\Http\RevokeShopClientController;
 use App\Domains\Webshop\Http\ShowArticleTermsController;
@@ -14,12 +20,26 @@ use Illuminate\Support\Facades\Route;
 
 /*
  * Webshop (ADR 0045). Two kinds of callers:
- * - /api/shop/*: the server-rendered shop, server to server with a shop-client token (no user session);
+ * - /api/shop/*: the server-rendered shop, server to server with a shop-client token (no user session); the limit
+ *   comes before the token check, so guessing tokens is limited too;
+ * - /api/public/webshop/*: the webhook of the payment provider (no session, no token, throttled; ADR 0046);
  * - /api/webshop/*: the app. Shop clients and category discounts need `beheer`, the terms of an article `voorraad`.
  */
-Route::middleware([AuthenticateShopClient::class, 'throttle:600,1'])->prefix('shop')->group(function (): void {
+Route::middleware(['throttle:600,1', AuthenticateShopClient::class])->prefix('shop')->group(function (): void {
     Route::get('/catalogue', CatalogueController::class)->name('shop.catalogue');
     Route::post('/prices', PriceCartController::class)->name('shop.prices');
+});
+
+Route::middleware(['throttle:120,1', AuthenticateShopClient::class])->prefix('shop')->group(function (): void {
+    Route::post('/orders', PlaceOrderController::class)->name('shop.orders.store');
+    Route::get('/orders/{order}', ShowShopOrderController::class)->whereUuid('order')->name('shop.orders.show');
+    Route::post('/orders/{order}/payment', StartPaymentController::class)->whereUuid('order')->name('shop.orders.payment');
+    Route::post('/orders/{order}/payment/sync', SyncPaymentController::class)->whereUuid('order')->name('shop.orders.payment-sync');
+    Route::get('/customers/{customer}/orders', ListCustomerOrdersController::class)->whereUuid('customer')->name('shop.customer-orders');
+});
+
+Route::middleware(['throttle:60,1'])->prefix('public/webshop')->group(function (): void {
+    Route::post('/payments/{order}', PaymentWebhookController::class)->whereUuid('order')->name('webshop.payments.webhook');
 });
 
 Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('webshop')->group(function (): void {

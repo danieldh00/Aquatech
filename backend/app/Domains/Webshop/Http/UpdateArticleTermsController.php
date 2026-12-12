@@ -7,6 +7,7 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Webshop\ShopArticleTerms;
 use App\Domains\Webshop\WholesaleTerms;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -24,8 +25,7 @@ final class UpdateArticleTermsController
         $actor = $request->user();
         $promo = $request->promo();
         $packSize = $request->integer('pack_size');
-        $terms = ArticleTermsData::find($article) ?? new ShopArticleTerms;
-        $terms->forceFill([
+        $values = [
             'article_id' => $article,
             'published' => $request->boolean('published'),
             'promo_kind' => $promo['kind'] ?? null,
@@ -35,7 +35,15 @@ final class UpdateArticleTermsController
             'pack_size' => $packSize,
             'min_qty' => (new WholesaleTerms($packSize, $request->integer('min_qty'), []))->minimum(),
             'price_tiers' => $request->tiers(),
-        ])->save();
+        ];
+        $terms = ArticleTermsData::find($article) ?? new ShopArticleTerms;
+        try {
+            $terms->forceFill($values)->save();
+        } catch (UniqueConstraintViolationException) {
+            // A second first save of the same article (double click) came in between: save over it.
+            $terms = ArticleTermsData::find($article) ?? throw new \RuntimeException('Terms vanished.');
+            $terms->forceFill($values)->save();
+        }
         $audit->record('webshop.article_terms_updated', $actor->id, [
             'article' => $code, 'published' => $terms->published, 'promo_kind' => $terms->promo_kind, 'promo_value' => $terms->promo_value,
         ]);

@@ -1,0 +1,121 @@
+<?php
+
+namespace App\Domains\Webshop\Http\Orders;
+
+use App\Domains\Webshop\Orders\OrderPlacer;
+use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\Webshop\ShopPricer;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+/**
+ * A new order from the shop. Addresses are checked by the shop (PDOK) before they come here; the API checks the shape.
+ * The shipping price comes from the shipping rules of the shop (ADR 0046); product prices never come from the shop.
+ *
+ * @phpstan-import-type NewOrder from OrderPlacer
+ * @phpstan-import-type Address from OrderPlacer
+ */
+final class PlaceOrderRequest extends FormRequest
+{
+    /**
+     * @return array<string, list<mixed>>
+     */
+    public function rules(): array
+    {
+        return [
+            'customer_id' => ['present', 'nullable', 'uuid'],
+            'name' => ['required', 'string', 'max:160'],
+            'email' => ['required', 'string', 'email:rfc', 'max:254'],
+            'phone' => ['sometimes', 'nullable', 'string', 'max:40'],
+            ...self::addressRules('address', true),
+            ...self::addressRules('billing_address', false),
+            'shipping_method' => ['required', 'string', Rule::in(WebOrder::SHIPPING_METHODS)],
+            'shipping_excl_cents' => ['required', 'integer', 'min:0', 'max:100000'],
+            'payment_method' => ['required', 'string', Rule::in(WebOrder::PAYMENT_METHODS)],
+            'note' => ['sometimes', 'nullable', 'string', 'max:1000'],
+            'lines' => ['required', 'array', 'min:1', 'max:'.ShopPricer::MAX_LINES],
+            'lines.*' => ['array:code,qty'],
+            'lines.*.code' => ['required', 'string', 'max:60'],
+            'lines.*.qty' => ['required', 'integer', 'min:1', 'max:'.ShopPricer::MAX_QTY],
+        ];
+    }
+
+    /**
+     * @return array<string, list<mixed>>
+     */
+    private static function addressRules(string $field, bool $required): array
+    {
+        return [
+            $field => $required ? ['required', 'array:name,company,street,house_number,postcode,city,country'] : ['sometimes', 'nullable', 'array:name,company,street,house_number,postcode,city,country'],
+            $field.'.name' => ['required_with:'.$field, 'string', 'max:160'],
+            $field.'.company' => ['sometimes', 'nullable', 'string', 'max:160'],
+            $field.'.street' => ['required_with:'.$field, 'string', 'max:160'],
+            $field.'.house_number' => ['required_with:'.$field, 'string', 'max:20'],
+            $field.'.postcode' => ['required_with:'.$field, 'string', 'max:12'],
+            $field.'.city' => ['required_with:'.$field, 'string', 'max:100'],
+            $field.'.country' => ['required_with:'.$field, 'string', 'size:2', 'alpha'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+            'name' => 'naam', 'email' => 'e-mailadres', 'phone' => 'telefoon', 'address' => 'afleveradres',
+            'billing_address' => 'factuuradres', 'shipping_method' => 'verzendmethode', 'shipping_excl_cents' => 'verzendkosten',
+            'payment_method' => 'betaalwijze', 'note' => 'opmerking', 'lines' => 'regels',
+        ];
+    }
+
+    /**
+     * @return NewOrder
+     */
+    public function order(): array
+    {
+        $lines = [];
+        foreach ((array) $this->input('lines', []) as $line) {
+            if (is_array($line) && is_string($line['code'] ?? null) && is_numeric($line['qty'] ?? null)) {
+                $lines[] = ['code' => $line['code'], 'qty' => (int) $line['qty']];
+            }
+        }
+        $customerId = $this->input('customer_id');
+
+        return [
+            'customer_id' => is_string($customerId) ? $customerId : null,
+            'name' => $this->string('name')->trim()->value(),
+            'email' => $this->string('email')->trim()->lower()->value(),
+            'phone' => $this->filled('phone') ? $this->string('phone')->trim()->value() : null,
+            'address' => $this->address('address') ?? ['name' => '', 'street' => '', 'house_number' => '', 'postcode' => '', 'city' => '', 'country' => 'NL'],
+            'billing_address' => $this->address('billing_address'),
+            'shipping_method' => $this->string('shipping_method')->value(),
+            'shipping_excl_cents' => $this->integer('shipping_excl_cents'),
+            'payment_method' => $this->string('payment_method')->value(),
+            'note' => $this->filled('note') ? $this->string('note')->trim()->value() : null,
+            'lines' => $lines,
+        ];
+    }
+
+    /**
+     * @return Address|null
+     */
+    private function address(string $field): ?array
+    {
+        $value = $this->input($field);
+        if (! is_array($value)) {
+            return null;
+        }
+        $text = fn (string $key): string => is_string($value[$key] ?? null) ? trim($value[$key]) : '';
+
+        return [
+            'name' => $text('name'),
+            'company' => $text('company') === '' ? null : $text('company'),
+            'street' => $text('street'),
+            'house_number' => $text('house_number'),
+            'postcode' => strtoupper($text('postcode')),
+            'city' => $text('city'),
+            'country' => strtoupper($text('country')),
+        ];
+    }
+}

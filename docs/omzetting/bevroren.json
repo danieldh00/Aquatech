@@ -38,6 +38,16 @@
       ],
       "sinds": "2026-12-12",
       "reden": "in omzetting naar de nieuwe stack (ADR 0045)"
+    },
+    {
+      "naam": "webshop-bestellingen-betalen",
+      "paden": [
+        "hub/backend/src/webshop/web-payments.js",
+        "hub/backend/src/webshop/mollie.js",
+        "hub/backend/src/webshop/guest-orders.js"
+      ],
+      "sinds": "2026-12-12",
+      "reden": "in omzetting naar de nieuwe stack (ADR 0046)"
     }
   ]
 }
