@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.63.8
+
+- Webshop (API-stand): `POST /winkelwagen/offerte` stuurt bij een fout door naar `?offerte=niet|limiet|fout` met een vaste melding op de winkelwagen (`QUOTE_ERRORS` in storefront-order-pages.js); `api-quote-requests.js` geeft 409 en 429 van de API door (daglimiet, ADR 0121). Test in `shop-api-mode.test.js`.
+- Webshop (API-stand): verzendmethodes, tarieven, levertijden en de vrijgave voor zoekmachines komen uit Beheer van de nieuwe stack (veld `shipping` en `seo` in `GET /api/shop/catalogue`, ADR 0123); `shippingSetting`/`seoSetting` in api-storefront-data.js zetten ze om naar de oude vorm, zonder die velden geldt de eigen instelling. Test in `shop-api-mode.test.js`.
+
 ## 1.63.7
 
 Melding: TAK-0031. `artikelen/collapsible.js` maakt nu elk blok van het artikelscherm inklapbaar (kaarten met een `h3` en de groepen velden bovenaan), met samenvatting in de kop waar zinvol. De keuze wordt niet meer onthouden en een blok zonder melding staat standaard dicht; een melding of, na een mislukt opslaan, een leeg verplicht veld klapt het blok open. Groter pijltje in `artikelen.css`.

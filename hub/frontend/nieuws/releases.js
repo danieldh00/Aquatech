@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.63.8',
+      date: '2026-12-12',
+      title: 'Duidelijke melding bij een mislukte offerteaanvraag',
+      items: [
+        { text: 'Lukt een offerteaanvraag vanuit de winkelwagen niet, dan ziet de klant nu een duidelijke melding op de winkelwagen (komt niet in aanmerking, daglimiet bereikt of tijdelijke fout) in plaats van een stille terugkeer.' },
+      ],
+    },
+    {
       version: '1.63.7',
       date: '2026-12-12',
       title: 'Alle blokken op het artikelscherm inklapbaar',
