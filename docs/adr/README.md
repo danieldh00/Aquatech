@@ -30,4 +30,6 @@ Eén korte notitie per besluit, zodat een besluit niet opnieuw ter sprake komt. 
 | 0024 | Klanten afronden: bulk, Excel-import, privacy en BAG-adres | 2026-12-12 |
 | 0025 | AI-koppeling: eigen OAuth 2.1-server, geen Passport | 2026-12-12 |
 | 0030 | Voorraad en voorraadtelling in de nieuwe stack | 2026-12-12 |
+| 0041 | Afbeelding en PDF's bij artikelen | 2026-12-12 |
+| 0042 | Artikelen in en uit Excel, en uit de oude database | 2026-12-12 |
 | 0045 | Webshop-API: catalogus en prijsregels in de nieuwe stack | 2026-12-12 |

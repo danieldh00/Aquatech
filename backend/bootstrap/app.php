@@ -20,7 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
-    ->withCommands([__DIR__.'/../app/Domains/Auth/Console', __DIR__.'/../app/Domains/Klanten/Console', __DIR__.'/../app/Domains/Mail/Console', __DIR__.'/../app/Domains/News/Console'])
+    ->withCommands([__DIR__.'/../app/Domains/Articles/Console', __DIR__.'/../app/Domains/Auth/Console', __DIR__.'/../app/Domains/Klanten/Console', __DIR__.'/../app/Domains/Mail/Console', __DIR__.'/../app/Domains/News/Console'])
     ->withMiddleware(function (Middleware $middleware): void {
         // Sanctum SPA authentication: session cookies for requests from the stateful (same-origin) frontend.
         $middleware->statefulApi();

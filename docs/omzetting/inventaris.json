@@ -2693,21 +2693,21 @@
       "pad": "/api/stock/documents/:id",
       "bestand": "hub/backend/src/artikelen/item-documents.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/stock/documents/:id",
       "bestand": "hub/backend/src/artikelen/item-documents.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PATCH",
       "pad": "/api/stock/documents/:id",
       "bestand": "hub/backend/src/artikelen/item-documents.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -2791,7 +2791,7 @@
       "pad": "/api/stock/images/:id",
       "bestand": "hub/backend/src/artikelen/item-images.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
@@ -2833,7 +2833,7 @@
       "pad": "/api/stock/import-excel",
       "bestand": "hub/backend/src/artikelen/item-import.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "USE",
@@ -2847,21 +2847,21 @@
       "pad": "/api/stock/import-excel/fields",
       "bestand": "hub/backend/src/artikelen/item-import.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/stock/import-new",
       "bestand": "hub/backend/src/artikelen/item-import-new.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/stock/import-new/fields",
       "bestand": "hub/backend/src/artikelen/item-import-new.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -3043,14 +3043,14 @@
       "pad": "/api/stock/items/:id/documents",
       "bestand": "hub/backend/src/artikelen/item-documents.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/stock/items/:id/documents",
       "bestand": "hub/backend/src/artikelen/item-documents.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -3064,14 +3064,14 @@
       "pad": "/api/stock/items/:id/image",
       "bestand": "hub/backend/src/artikelen/item-images.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/stock/items/:id/image",
       "bestand": "hub/backend/src/artikelen/item-images.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
@@ -4317,12 +4317,12 @@
     {
       "naam": "item_documents",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "item_images",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "item_packagings",
