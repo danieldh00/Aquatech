@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.61.6',
+      date: '2026-12-12',
+      title: 'Werkorders, uren en materiaal in de nieuwe versie',
+      items: [
+        { text: 'In de nieuwe versie staan werkorders, uren boeken, materiaal boeken en de urenstaat (Excel). Bestaande werkorders en geboekte uren gaan bij de overstap vanzelf mee.', for: ['werkorders'] },
+        { text: 'De AI-koppeling kan weer een concept-werkorder maken, uren en materiaal boeken en de urenstaat als Excel geven.', for: ['werkorders'] },
+      ],
+    },
+    {
       version: '1.61.5',
       date: '2026-12-12',
       title: 'Beregeningsplanner in de nieuwe versie',
