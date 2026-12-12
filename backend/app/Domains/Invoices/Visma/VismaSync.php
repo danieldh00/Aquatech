@@ -206,7 +206,7 @@ final class VismaSync
             if ($invoice->isCredit() && $invoice->credit_of_id !== null) {
                 $original = VismaInvoice::query()->where('invoice_id', $invoice->credit_of_id)->value('visma_invoice_id');
             }
-            $built = VismaPayload::invoice($invoice, 'x', $choices['articles'], $this->invoicing->get()['categories'], is_string($original) ? $original : null);
+            $built = VismaPayload::invoice($invoice, 'x', $choices['articles'], $this->invoicing->get()['categories'], is_string($original) && $original !== '' ? $original : null);
             if (isset($built['missing'])) {
                 throw new VismaError('no_article', 'Kies in Beheer > Visma een artikel voor: '.implode(', ', $built['missing']).'.', 409);
             }
@@ -217,8 +217,10 @@ final class VismaSync
             $id = $out['Id'] ?? null;
             $number = $out['InvoiceNumber'] ?? null;
             if (! is_scalar($id) || (string) $id === '') {
-                // Never store an empty id: the invoice would count as sent. Logged as an error, tried again next round.
-                throw new VismaError('api_error', 'Visma gaf geen factuur-id terug; controleer in Visma of de factuur er staat.');
+                // The invoice may well exist in Visma: never post it again blindly. An empty id keeps it out of the
+                // pending list; the error and the logbook ask the beheerder to check Visma.
+                $record->forceFill(['visma_invoice_id' => '', 'synced_at' => CarbonImmutable::now()])->save();
+                throw new VismaError('no_id', 'Visma gaf geen factuur-id terug; controleer in Visma of de factuur er staat. Hij wordt niet opnieuw verstuurd.');
             }
             $record->forceFill([
                 'visma_invoice_id' => mb_substr((string) $id, 0, 64),
