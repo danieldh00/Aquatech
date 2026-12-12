@@ -45,8 +45,11 @@ test('categorieën: aanmaken, twee niveaus, unieke namen, verplaatsen, uitzetten
     assert.strictEqual((await kees.post('/app/api/stock/categories', { name: 'beregening' })).status, 409);
     assert.strictEqual((await kees.post('/app/api/stock/categories', { name: 'SPROEIERS', parentId: main.body.id })).status, 409);
     assert.strictEqual((await kees.post('/app/api/stock/categories', { name: 'Sproeiers', parentId: other.id })).status, 201);
-    // Geen derde niveau en geen onbekende hoofdcategorie.
-    assert.strictEqual((await kees.post('/app/api/stock/categories', { name: 'Diep', parentId: sub.id })).status, 400);
+    // Een derde niveau kan (TAK-0017), een vierde niet; en geen onbekende bovenliggende categorie.
+    const third = await kees.post('/app/api/stock/categories', { name: 'Diep', parentId: sub.id });
+    assert.strictEqual(third.status, 201, JSON.stringify(third.body));
+    assert.strictEqual((await kees.post('/app/api/stock/categories', { name: 'Dieper', parentId: third.body.id })).status, 400);
+    assert.deepStrictEqual((await kees.del(`/app/api/stock/categories/${third.body.id}`)).body, { deleted: true });
     assert.strictEqual((await kees.post('/app/api/stock/categories', { name: 'X', parentId: 'bestaat-niet' })).status, 400);
 
     // Verplaatsen van een tweede categorie; een hoofdcategorie verplaats je niet.
@@ -89,7 +92,7 @@ test('categorieën: startinrichting uit het webshopmenu, één keer en zonder ve
     const names = seeded.body.categories.map((row) => row.name);
     assert.ok(names.includes('Beregening') && names.includes('Sproeiers & toebehoren'));
     assert.ok(!names.includes('Beregening oud'), 'verborgen onderdeel blijft weg');
-    assert.ok(!names.includes('Pop-up sproeiers'), 'alleen twee niveaus');
+    assert.ok(!names.includes('Pop-up sproeiers'), 'de startinrichting neemt alleen de bovenste twee niveaus over');
     assert.strictEqual((await kees.post('/app/api/stock/categories/seed', {})).status, 409);
   } finally {
     server.close();

@@ -521,17 +521,18 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
   }
 
   /**
-   * Controleert of een categorie gekozen mag worden: een tweede categorie (heeft een hoofdcategorie) die van deze omgeving is en niet is uitgezet, onder een hoofdcategorie die niet is uitgezet.
+   * Controleert of een categorie gekozen mag worden: een tweede of derde categorie (heeft een bovenliggende categorie) die van deze omgeving is en niet is uitgezet, onder categorieën die niet zijn uitgezet.
    * @param {string} tenantId Id van de omgeving.
-   * @param {string} categoryId Id van de tweede categorie.
+   * @param {string} categoryId Id van de tweede of derde categorie.
    * @returns {{ error: string, field: string, status: number }|null} De fout, of null als het goed is.
    */
   function categoryProblem(tenantId, categoryId) {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(categoryId))) return { error: 'Kies een hoofdcategorie en een tweede categorie uit de lijst.', field: 'categoryId', status: 400 };
-    const row = prepare(`SELECT c.archived AS archived, p.archived AS parent_archived FROM item_categories c
-      JOIN item_categories p ON p.tenant_id = c.tenant_id AND p.id = c.parent_id WHERE c.tenant_id = ? AND c.id = ?`).get(tenantId, categoryId);
+    const row = prepare(`SELECT c.archived AS archived, p.archived AS parent_archived, g.archived AS grand_archived FROM item_categories c
+      JOIN item_categories p ON p.tenant_id = c.tenant_id AND p.id = c.parent_id
+      LEFT JOIN item_categories g ON g.tenant_id = p.tenant_id AND g.id = p.parent_id WHERE c.tenant_id = ? AND c.id = ?`).get(tenantId, categoryId);
     if (!row) return { error: 'Kies een hoofdcategorie en een tweede categorie uit de lijst.', field: 'categoryId', status: 400 };
-    if (Number(row.archived) || Number(row.parent_archived)) return { error: 'Deze categorie is uitgezet. Kies een andere.', field: 'categoryId', status: 400 };
+    if (Number(row.archived) || Number(row.parent_archived) || Number(row.grand_archived || 0)) return { error: 'Deze categorie is uitgezet. Kies een andere.', field: 'categoryId', status: 400 };
     return null;
   }
 
