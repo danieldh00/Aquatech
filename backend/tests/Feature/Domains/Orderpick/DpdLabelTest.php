@@ -12,6 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
 use Tests\Feature\Domains\Webshop\WebshopTestHelpers;
 use Tests\TestCase;
@@ -87,6 +88,7 @@ final class DpdLabelTest extends TestCase
 
     public function test_label_is_made_once_and_printed_again_from_storage(): void
     {
+        Storage::fake('local');
         [$order, $shipment] = $this->shippedOrder();
         $this->actingAs(User::factory()->withRole('picker')->create());
         $path = '/api/orderpick/orders/'.$order.'/shipments/'.$shipment.'/label';
@@ -127,6 +129,7 @@ final class DpdLabelTest extends TestCase
         $this->withDpdPassword();
         $this->fakeDpd();
         $path = '/api/orderpick/orders/'.$order.'/shipments/'.$shipment.'/label';
+        Storage::fake('local');
         Shipment::saving(static function (): never {
             throw new \RuntimeException('database down');
         });
@@ -137,6 +140,22 @@ final class DpdLabelTest extends TestCase
         $this->assertNull(DB::table('web_order_shipments')->where('id', $shipment)->value('label_pdf'));
 
         Shipment::flushEventListeners();
+        $this->assertSame(self::LABEL, $this->post($path)->assertOk()->getContent());
+        Http::assertSentCount(2);
+        $this->assertSame('05222000000001', DB::table('web_order_shipments')->where('id', $shipment)->value('tracking_code'));
+    }
+
+    public function test_a_failing_parking_disk_still_hands_out_and_stores_the_label(): void
+    {
+        [$order, $shipment] = $this->shippedOrder();
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        app(Settings::class)->set('dpd', ['enabled' => true, 'test' => true, 'delis_id' => 'abc123', 'depot' => '0522', 'sender' => $this->connection()['sender']]);
+        $this->withDpdPassword();
+        $this->fakeDpd();
+        Storage::shouldReceive('disk')->andThrow(new \RuntimeException('disk full'));
+        $path = '/api/orderpick/orders/'.$order.'/shipments/'.$shipment.'/label';
+
+        $this->assertSame(self::LABEL, $this->post($path)->assertOk()->getContent());
         $this->assertSame(self::LABEL, $this->post($path)->assertOk()->getContent());
         Http::assertSentCount(2);
         $this->assertSame('05222000000001', DB::table('web_order_shipments')->where('id', $shipment)->value('tracking_code'));

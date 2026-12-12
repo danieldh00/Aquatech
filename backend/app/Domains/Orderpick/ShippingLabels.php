@@ -12,6 +12,7 @@ use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * The label of a shipment (ADR 0056). Only DPD makes labels; pickup, pallet and own transport need none. A label is
@@ -20,7 +21,8 @@ use Illuminate\Support\Facades\Log;
  */
 final class ShippingLabels
 {
-    private const string KEPT_PREFIX = 'orderpick_label_made:';
+    /** Parked copies of made labels on local disk (not the database or cache, which can fail together). */
+    private const string KEPT_DIR = 'orderpick-labels/';
 
     public function __construct(
         private readonly DpdSettings $settings,
@@ -87,7 +89,7 @@ final class ShippingLabels
             }
             // The parcel exists at DPD now: park it outside the database first, so a failed save never orders a second one.
             Log::info('DPD label made', ['order' => $order->number, 'shipment' => $shipment->number, 'tracking_code' => $made['tracking_code']]);
-            Cache::put(self::KEPT_PREFIX.$shipment->id, Crypt::encryptString((string) json_encode(['pdf' => base64_encode($made['pdf']), 'tracking_code' => $made['tracking_code']])), now()->addDays(7));
+            self::park($shipment, $order, $made);
             if (! $this->keep($shipment, $order, $made)) {
                 return ['pdf' => $made['pdf'], 'file_name' => $fileName];
             }
@@ -113,9 +115,28 @@ final class ShippingLabels
 
             return false;
         }
-        Cache::forget(self::KEPT_PREFIX.$shipment->id);
+        try {
+            Storage::disk('local')->delete(self::KEPT_DIR.$shipment->id);
+        } catch (\Throwable) {
+            // A leftover parked copy is harmless: the stored label is read first.
+        }
 
         return true;
+    }
+
+    /**
+     * Parks a made label (encrypted) on local disk before it goes to the database; a failure is logged and never
+     * stops the picker getting the label.
+     *
+     * @param  array{pdf: string, tracking_code: ?string}  $made
+     */
+    private static function park(Shipment $shipment, PickOrder $order, array $made): void
+    {
+        try {
+            Storage::disk('local')->put(self::KEPT_DIR.$shipment->id, Crypt::encryptString((string) json_encode(['pdf' => base64_encode($made['pdf']), 'tracking_code' => $made['tracking_code']])));
+        } catch (\Throwable $error) {
+            Log::error('DPD label not parked', ['order' => $order->number, 'shipment' => $shipment->number, 'tracking_code' => $made['tracking_code'], 'error' => $error::class]);
+        }
     }
 
     /**
@@ -125,7 +146,11 @@ final class ShippingLabels
      */
     private static function kept(string $shipmentId): ?array
     {
-        $parked = Cache::get(self::KEPT_PREFIX.$shipmentId);
+        try {
+            $parked = Storage::disk('local')->get(self::KEPT_DIR.$shipmentId);
+        } catch (\Throwable) {
+            return null;
+        }
         if (! is_string($parked)) {
             return null;
         }
