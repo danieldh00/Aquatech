@@ -26,6 +26,8 @@ zonder_markdown() { awk -v keep="${MD_TELT_MEE:-}" '$0 !~ /\.md$/ || (keep != ""
 vergelijk() {
   local json
   json=$(gh api "repos/$repo/compare/$1...$2" --paginate --jq '[.files[]?.filename] | join("\n")') || return 1
+  # De compare-API kapt af bij 300 bestanden zonder foutmelding: dan is de lijst niet te vertrouwen.
+  [ "$(grep -c . <<<"$json" || true)" -lt 300 ] || return 1
   printf '%s\n' "$json"
 }
 
