@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.57.6
+
+Melding: TAK-0025. Verpakkingspagina `product/<slug>/<verpakking>/` (`router.get(['/product/:slug', '/product/:slug/:pack'])`): dezelfde productpagina met de verpakking gekozen, eigen titel, omschrijving, canonical, breadcrumb en JSON-LD (prijs en voorraad van de verpakking). Onbekende of voor de bezoeker verborgen verpakking = 404. `?p=<verpakking>` blijft werken en krijgt de canonical van het eigen adres. De keuzelijst op de productpagina gaat naar het eigen adres (`data-href`, zonder script blijft Kies met `?p=` werken). Sitemap: verpakkingen voor iedereen (`data.publicPackagingsOf`, alleen met bestellen aan). Webadres: `Seo.packSegmentOf`.
+
 ## 1.57.5
 
 - Migratie 121: `stock_items.supplier_delivers`; `purchase_orders.web_order_id`, `delivery_kind`, `delivery_to`, `tracking_code`, `tracking_at`, `tracking_mailed_at` (unieke index per klantorder en leverancier, herkomst `klantorder`).

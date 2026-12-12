@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.57.6',
+      date: '2026-12-12',
+      title: 'Elke verpakking heeft een eigen pagina in de webshop',
+      items: [
+        { text: 'Een verpakking (bijvoorbeeld Doos 12 st) heeft nu een eigen link in de webshop. Handig om te delen en voor zoekmachines. Kies je een verpakking in de keuzelijst, dan ga je naar die link.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.57.5',
       date: '2026-12-11',
       title: 'Bestelling bij de leverancier vanuit een klantorder',
