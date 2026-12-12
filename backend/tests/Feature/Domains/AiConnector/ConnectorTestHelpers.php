@@ -20,18 +20,12 @@ trait ConnectorTestHelpers
 
     protected const string VERIFIER = 'een-geheime-verifier-van-minstens-drieenveertig-tekens-lang-0123';
 
-    /** Binds a stand-in for the module switch (the real class lives in the Settings domain). */
+    /** Switches the module `ai-koppeling` (Beheer > Modules) on or off. */
     protected function connectorOn(bool $on = true): void
     {
-        $this->app->instance(Modules::class, new class($on)
-        {
-            public function __construct(private readonly bool $on) {}
-
-            public function isOn(string $key): bool
-            {
-                return $key === 'ai-koppeling' && $this->on;
-            }
-        });
+        $this->app->make(Modules::class)->update(['ai-koppeling' => $on]);
+        // A fresh switch per request: the settings are read once per instance.
+        $this->app->forgetInstance(Modules::class);
     }
 
     protected function registerClient(string $redirect = self::REDIRECT): string
