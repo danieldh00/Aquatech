@@ -7,6 +7,7 @@ De migrate-container (`ops/docker/app/entrypoint.sh`, case `migrate`) draait na 
 - `mail:import-oud --auto` (ADR 0047): Graph-gegevens en het versleutelde clientgeheim.
 - `voorraad:import-oud --auto` (ADR 0037): voorraadstanden, minimum, locatie, open lagen, mutaties en open reserveringen. Wacht tot de artikelen er zijn.
 - `inkoop:import-oud --auto` (ADR 0036): inkooporders met regels, afgewezen voorstellen, prijslijstgeschiedenis en lijstprijzen. Wacht tot artikelen en leveranciers er zijn.
+- `instellingen:import-oud --auto` (ADR 0085): alle overige instellingen (AI-sleutel, Mollie, DPD, bedrijfsprofiel, facturatie, opmaak, kleuren, webadressen, modules, ...), rollen en accounts (medewerkers en klantaccounts met wachtwoord): zelfde gebruikersnaam, e-mailadres, wachtwoord en 2FA, dus iedereen logt in zoals voorheen; geen wachtwoordmails. Elke oude waarde staat daarna ook in het archief `legacySettings`. Zonder sleutel probeert de volgende start de geheimen opnieuw.
 - `klanten:import-oud --auto` (ADR 0023) en `artikelen:import-oud --auto` (ADR 0042): lezen uit het oude schema in dezelfde database (`LEGACY_DB_SCHEMA`), één keer (instellingen `customersImport` en `articlesImport`). Een mislukte stap wordt niet onthouden en de volgende start probeert opnieuw; alles is idempotent.
 - `facturen:import-oud --auto` (ADR 0050): facturen met regels, nummers en opgeslagen totalen; wacht tot de klanten er zijn (`invoicesImport`).
 - `visma:import-oud --auto` (ADR 0051): welke facturen en klanten al in Visma staan, keuzes, app-gegevens, clientgeheim en verbinding; wacht tot de facturen er zijn (`vismaImport`), zonder sleutel probeert de volgende start het opnieuw.
@@ -25,7 +26,11 @@ De migrate-container (`ops/docker/app/entrypoint.sh`, case `migrate`) draait na 
 - Generale repetitie: de proefomgeving (ADR 0095) draait precies deze keten op een verse kopie; *Proefomgeving verversen* in de oude app doet het opnieuw.
 - Het sleutelbestand van de oude app (`AQUATECH_MASTER_KEY_FILE`) is **alleen-lezen gemount in de migrate-container** en `LEGACY_MASTER_KEY_FILE` wijst ernaar. Zonder sleutel komen tenant, client en afzender wel mee, maar het clientgeheim niet (Beheer toont dan "niet gelezen"), en de volgende start probeert het opnieuw.
 
-Volgorde: mail, klanten, artikelen en leveranciers, voorraad, inkoop, bestellingen, facturen, Visma, AI-koppelingen, planner, werkorders (`Status\Takeover::STEPS` en `entrypoint.sh` houden dezelfde lijst). Voorraad en inkoop slaan stil over zolang de artikelen ontbreken en proberen het bij de volgende start opnieuw; daarna nooit meer. Terugval met de hand: `php artisan voorraad:import-oud --dry-run` en `php artisan inkoop:import-oud --dry-run`, daarna zonder `--dry-run`.
+Volgorde: mail, instellingen, klanten, artikelen en leveranciers, voorraad, inkoop, bestellingen, facturen, Visma, AI-koppelingen, planner, werkorders (`Status\Takeover::STEPS` en `entrypoint.sh` houden dezelfde lijst). Voorraad en inkoop slaan stil over zolang de artikelen ontbreken en proberen het bij de volgende start opnieuw; daarna nooit meer. Terugval met de hand: `php artisan voorraad:import-oud --dry-run` en `php artisan inkoop:import-oud --dry-run`, daarna zonder `--dry-run`.
+
+## Inloggen zoals voorheen (ADR 0085)
+- Bij de overstap één regel in `ops/docker/web/spa-routes.conf`: `~^/app/login(/|$) 1;`. Dan stuurt het oude inlogadres (bladwijzers) naar `/app/inloggen`. Niet eerder: tot de overstap is `/app/login` nog de inlog van de oude app.
+- Controle na de overstap: als beheerder inloggen met de oude gebruikersnaam, het oude wachtwoord en de code uit de bestaande authenticator-app. Er volgt geen wachtwoordwijziging.
 
 ## Overstap op apps01 (ADR 0095, besluit Daniël 2026-12-12)
 Productie is nog niet in gebruik. Na een korte test op de proefomgeving gaat productie op apps01 meteen om; de VPS-verhuizing volgt later los.
@@ -38,7 +43,7 @@ Productie is nog niet in gebruik. Na een korte test op de proefomgeving gaat pro
 ## Mail en inloggen (ADR 0013, 0019, 0047)
 1. Controleer in Beheer > Instellingen > *E-mail* dat de overname "compleet" meldt en het geheim is overgenomen.
 2. *Testmail sturen*. Pas verder als de testmail binnen is.
-3. Daarna pas de mails "wachtwoord instellen" versturen (uitnodigen in Gebruikers en op de klantkaart).
+3. Daarna pas de mails "wachtwoord instellen" versturen (uitnodigen in Gebruikers en op de klantkaart). Alleen voor accounts zonder bruikbaar oud wachtwoord: alle andere accounts loggen in met hun oude wachtwoord en 2FA-app (ADR 0085); herstelcodes zijn nieuw.
 4. Terugval met de hand (alleen als servertaak): `php artisan mail:import-oud --dry-run --sleutelbestand=<pad>`, daarna zonder `--dry-run`; `php artisan gebruikers:wachtwoordlink <e-mail>` toont een link zonder mail.
 
 ## Visma (ADR 0051)
