@@ -24,7 +24,7 @@ final class PrintLabelsRequest extends FormRequest
             'template' => ['nullable', 'string', 'max:40'],
             'items' => ['required', 'array', 'min:1', 'max:'.self::MAX_ARTICLES],
             'items.*' => ['array:id,qty'],
-            'items.*.id' => ['required', 'uuid', 'distinct'],
+            'items.*.id' => ['required', 'uuid', 'distinct:ignore_case'],
             'items.*.qty' => ['required', 'integer', 'min:1', 'max:'.self::MAX_LABELS],
         ];
     }
