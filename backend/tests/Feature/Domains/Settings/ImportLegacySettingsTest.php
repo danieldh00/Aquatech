@@ -240,6 +240,7 @@ final class ImportLegacySettingsTest extends TestCase
         $this->assertFalse($settings->isStored('mollieApiKey'));
         $this->assertFalse($settings->isStored('settingsImport'), 'not remembered: the next start tries again with the key');
         $this->assertNull(User::query()->where('email', 'piet@example.nl')->value('two_factor_secret'));
+        $this->assertFalse($settings->isStored(DpdSettings::KEY), 'DPD waits for the key, so its password is not lost');
 
         config(['database.legacy_master_key_file' => $this->keyFile]);
         $this->import(['--auto' => true])->assertSuccessful();
@@ -250,6 +251,7 @@ final class ImportLegacySettingsTest extends TestCase
         $this->assertTrue($settings->isStored('settingsImport'));
         $this->assertSame(3, $settings->array('settingsImport')['staff_existing'] ?? null);
         $this->assertSame(1, $settings->array('settingsImport')['two_factor_taken'] ?? null);
+        $this->assertSame('dpd-wachtwoord', (new DpdSettings($settings))->password());
         $this->assertNotNull(User::query()->where('email', 'piet@example.nl')->value('two_factor_confirmed_at'));
     }
 

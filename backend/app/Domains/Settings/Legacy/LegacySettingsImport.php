@@ -320,6 +320,13 @@ final class LegacySettingsImport
         if (! is_array($old)) {
             return;
         }
+        // Without the master key the password could not be opened: store nothing yet, so the next start (with the
+        // key) takes the whole DPD set over instead of finding a config without password and calling it "already set".
+        if (($this->outcomes['dpdPassword'] ?? null) === self::NO_KEY) {
+            $this->outcomes['dpd'] = self::NO_KEY;
+
+            return;
+        }
         if ($this->settings->isStored(DpdSettings::KEY)) {
             $this->outcomes['dpd'] = self::ALREADY_SET;
             $this->outcomes['dpdPassword'] = self::ALREADY_SET;
