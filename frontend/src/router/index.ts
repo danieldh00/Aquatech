@@ -64,6 +64,7 @@ const router = createRouter({
     { path: '/beheer/rollen', name: 'roles', component: screens.roles.load, meta: { right: 'beheer' } },
     { path: '/beheer/instellingen', name: 'settings', component: screens.settings.load, meta: { right: 'beheer' } },
     { path: '/beheer/modules', name: 'modules', component: screens.modules.load, meta: { right: 'beheer' } },
+    { path: '/beheer/kpis', name: 'kpis', component: screens.kpis.load, meta: { right: 'beheer' } },
     { path: '/beheer/kleuren', name: 'theme', component: screens.theme.load, meta: { right: 'beheer' } },
     { path: '/beheer/mailopmaak', name: 'mail-layout', component: screens['mail-layout'].load, meta: { right: 'beheer' } },
     { path: '/beheer/documentopmaak', name: 'document-layout', component: screens['document-layout'].load, meta: { right: 'beheer' } },

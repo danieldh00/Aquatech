@@ -6,6 +6,7 @@ use App\Domains\Articles\Category;
 use App\Domains\Articles\DeliveryRules;
 use App\Domains\Articles\Labels\LabelTemplates;
 use App\Domains\Backups\DriveSettings;
+use App\Domains\Dashboard\KpiSettings;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Mail\LegacyMailImport;
 use App\Domains\Mail\MailLayout;
@@ -127,6 +128,7 @@ final class LegacySettingsImport
         foreach ((new MonitoringSettings($this->settings))->takeOver($this->old, $this->dryRun) as $key => $outcome) {
             $this->outcomes[$key] = $outcome;
         }
+        $this->dashboardKpis();
 
         foreach (LegacySettingsMap::MAP as $key => $entry) {
             if (isset($this->outcomes[$key])) {
@@ -212,6 +214,16 @@ final class LegacySettingsImport
             }
         }
         $this->outcomes['modules'] = self::TAKEN;
+    }
+
+    /** The KPIs of the dashboard (Beheer > Modules): a key this app does not know falls away, a new one comes last. */
+    private function dashboardKpis(): void
+    {
+        $old = $this->old['dashboardKpis'] ?? null;
+        if (! array_key_exists('dashboardKpis', $this->old)) {
+            return;
+        }
+        $this->write('dashboardKpis', KpiSettings::KEY, is_array($old) ? KpiSettings::sanitize($old) : null);
     }
 
     /** The company details: same fields as in the old app (Offertes and Facturen read them). */

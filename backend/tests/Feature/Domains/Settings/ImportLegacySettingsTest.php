@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Settings;
 use App\Domains\Articles\Category;
 use App\Domains\Auth\LegacyPassword;
 use App\Domains\Backups\DriveSettings;
+use App\Domains\Dashboard\KpiSettings;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Mail\LegacyMailImport;
 use App\Domains\Mail\MailLayout;
@@ -87,6 +88,8 @@ final class ImportLegacySettingsTest extends TestCase
             ['id' => 'leeg-sjabloon', 'name' => 'Leeg', 'intro' => '', 'terms' => '', 'lines' => []],
         ]]);
         $this->old('mailLayout', ['logoMode' => 'none', 'logoPosition' => 'center', 'headerStyle' => 'plain', 'headerColor' => '#fffeee', 'buttonColor' => '#137a41', 'footerText' => 'Tot snel', 'templates' => ['order_betaald' => ['subject' => 'x']]]);
+        $this->old('planCorpus', true);
+        $this->old('dashboardKpis', ['items' => [['key' => 'werkorders_open', 'enabled' => true], ['key' => 'oude-kpi', 'enabled' => true], ['key' => 'openstaand', 'enabled' => false]], 'period' => 'jaar']);
 
         DB::table('oude_app_test.roles')->insert([
             ['tenant_id' => self::OLD_TENANT, 'role_key' => 'installateur', 'label' => 'Monteur', 'description' => '', 'kind' => 'medewerker', 'rights' => '["werkorders","beheer"]', 'created_at' => '2026-01-02T00:00:00Z'],
@@ -169,6 +172,10 @@ final class ImportLegacySettingsTest extends TestCase
         $this->assertSame([300, 5500, 9, true], [$templates[0]['lines'][1]['quantity_hundredths'], $templates[0]['lines'][1]['unit_price_cents'], $templates[0]['lines'][1]['vat_rate'], $templates[0]['lines'][1]['optional']]);
         $mail = (new MailLayout($settings))->get();
         $this->assertSame(['none', 'center', 'plain', '', '#137a41', 'Tot snel'], [$mail['logoMode'], $mail['logoPosition'], $mail['headerStyle'], $mail['headerColor'], $mail['buttonColor'], $mail['footerText']], 'a header colour that is too light is dropped');
+        $this->assertTrue($settings->bool('planCorpus'));
+        $kpis = (new KpiSettings($settings))->get();
+        $this->assertSame(['werkorders_open', 'openstaand'], array_slice(array_map(static fn (array $item): string => $item['key'], $kpis['items']), 0, 2), 'a KPI that does not exist here falls away');
+        $this->assertSame([true, false, 'jaar'], [$kpis['items'][0]['enabled'], $kpis['items'][1]['enabled'], $kpis['period']]);
 
         $dpd = new DpdSettings($settings);
         $this->assertSame(['enabled' => true, 'test' => false, 'delis_id' => 'ab123', 'depot' => '0522'], array_intersect_key($dpd->config(), array_flip(['enabled', 'test', 'delis_id', 'depot'])));

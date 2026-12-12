@@ -1,0 +1,54 @@
+<?php
+
+namespace App\Domains\Dashboard;
+
+/**
+ * The fixed KPIs of the dashboard and the periods they can follow (as kpi-catalog.js of the old application). A new
+ * KPI is one line in `all()` and one `match` arm in `KpiValues`; Beheer and the dashboard follow by themselves.
+ */
+final class KpiCatalog
+{
+    /** Periods for KPIs that cover a stretch of time. */
+    public const array PERIODS = [
+        'week' => 'Deze week',
+        'maand' => 'Deze maand',
+        '30dagen' => 'Laatste 30 dagen',
+        'jaar' => 'Dit jaar',
+    ];
+
+    public const string DEFAULT_PERIOD = 'maand';
+
+    /** @var list<KpiDefinition>|null */
+    private static ?array $all = null;
+
+    /**
+     * @return list<KpiDefinition>
+     */
+    public static function all(): array
+    {
+        return self::$all ??= [
+            new KpiDefinition('openstaand', 'Openstaand bedrag', 'Totaal van alle definitieve, nog niet betaalde facturen.', 'facturen', 'facturen', '/facturen', enabled: true),
+            new KpiDefinition('vervallen', 'Vervallen facturen', 'Aantal definitieve facturen dat over de vervaldatum is.', 'facturen', 'facturen', '/facturen', enabled: true),
+            new KpiDefinition('omzet', 'Gefactureerd', 'Omzet excl. btw van definitieve en betaalde facturen (credits afgetrokken) in de gekozen periode.', 'facturen', 'facturen', '/facturen', periodic: true, enabled: true),
+            new KpiDefinition('offertes', 'Open offertes', 'Verzonden offertes die nog op antwoord wachten.', 'offertes', 'offertes', '/offertes', enabled: true),
+            new KpiDefinition('offertes_akkoord', 'Geaccepteerde offertes', 'Offertes waarop de klant in de gekozen periode akkoord gaf.', 'offertes', 'offertes', '/offertes', periodic: true),
+            new KpiDefinition('werkorders_open', 'Open werkorders', 'Werkorders die nog niet gereed of geannuleerd zijn.', 'werkorders', 'werkorders', '/werkorders'),
+            new KpiDefinition('webshop_nieuw', 'Te verzenden bestellingen', 'Webshopbestellingen met status Nieuw.', 'webshop', 'beheer', '/bestellingen'),
+            new KpiDefinition('webshop_omzet', 'Webshop-omzet', 'Totaal van de webshopbestellingen (zonder geannuleerde) in de gekozen periode.', 'webshop', 'beheer', '/bestellingen', periodic: true),
+            new KpiDefinition('voorraad_minimum', 'Onder minimumvoorraad', 'Artikelen met een minimumvoorraad waarvan de voorraad daaronder zit.', 'voorraad', 'voorraad', '/artikelen/voorraad'),
+            new KpiDefinition('inkooporders_open', 'Inkooporders onderweg', 'Bestelde en deels ontvangen inkooporders.', 'voorraad', 'voorraad', '/inkooporders'),
+            new KpiDefinition('bezetting', 'Bezetting deze week', 'Ingeplande werkorders deze week en het aantal uitvoerders (voor later, standaard uit).', 'planning', 'planning', '/planning'),
+        ];
+    }
+
+    public static function find(string $key): ?KpiDefinition
+    {
+        foreach (self::all() as $definition) {
+            if ($definition->key === $key) {
+                return $definition;
+            }
+        }
+
+        return null;
+    }
+}

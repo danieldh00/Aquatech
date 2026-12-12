@@ -51,6 +51,7 @@ export const screens: Screen[] = [
   { name: 'roles', path: './beheer/rollen', view: 'src/views/RollenView.vue' },
   { name: 'settings', path: './beheer/instellingen', view: 'src/views/InstellingenView.vue' },
   { name: 'modules', path: './beheer/modules', view: 'src/views/ModulesView.vue' },
+  { name: 'kpis', path: './beheer/kpis', view: 'src/views/dashboard/KpiInstellingenView.vue' },
   { name: 'theme', path: './beheer/kleuren', view: 'src/views/KleurenView.vue' },
   { name: 'document-layout', path: './beheer/documentopmaak', view: 'src/views/DocumentopmaakView.vue' },
   { name: 'label-templates', path: './beheer/etiketten', view: 'src/views/EtikettenView.vue' },

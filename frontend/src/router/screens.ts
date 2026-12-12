@@ -69,6 +69,7 @@ export const screens = {
   news: { load: () => import('../views/NieuwsView.vue'), data: ['/api/news'], warm: () => void import('@/api/news').then((news) => { news.newsPreload.warm() }) },
   settings: { load: () => import('../views/InstellingenView.vue'), data: ['/api/admin/settings'], warm: () => void import('@/api/settings').then((settings) => { settings.settingsPreload.warm() }) },
   modules: { load: () => import('../views/ModulesView.vue'), data: ['/api/admin/modules'], warm: () => void import('@/api/settings').then((settings) => { settings.modulesPreload.warm() }) },
+  kpis: { load: () => import('../views/dashboard/KpiInstellingenView.vue'), data: ['/api/admin/dashboard-kpis'], warm: () => void import('@/api/kpis').then((kpis) => { kpis.kpiSettingsPreload.warm() }) },
   theme: { load: () => import('../views/KleurenView.vue'), data: ['/api/admin/theme'], warm: () => void import('@/api/settings').then((settings) => { settings.themePreload.warm() }) },
   'document-layout': {
     load: () => import('../views/DocumentopmaakView.vue'), data: ['/api/admin/document-layout'],
