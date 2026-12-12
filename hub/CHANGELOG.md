@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.58.5
+
+- Melding: TAK-0013. Migratie: `stock_items.promo_kind|promo_value|promo_from|promo_until` (aanpassing met teken, bedrag excl. btw, datums Europe/Amsterdam inclusief).
+- `artikelen/item-promo.js`: opschonen, stand (actief/gepland/verlopen), `applyTo` en `capBusiness` (vangnet: zakelijk nooit meer dan de particuliere actieprijs; een verhoging raakt zakelijk niet).
+- Catalogus (`buildCatalog`) en `priceCart`: particulier volgt de aanpassing, zakelijke prijs en categoriekorting rekenen over de brutoprijs. Een verpakking met een eigen prijs doet niet mee; een verpakking zonder prijs volgt de stukprijs. Subartikelen hebben een eigen aanpassing (geen erfenis van de artikelgroep).
+- Artikelformulier: blok *Tijdelijke prijsaanpassing* (ook bij een nieuw artikel); de artikellijst toont "Actie actief/gepland".
+
 ## 1.58.4
 
 Melding: TAK-0019. Nieuwe import `artikelen/item-import-new.js` (`/api/stock/import-new[/fields]`, recht voorraad, 30 per uur): 12 kolommen (code, omschrijving, leveranciersnummer, leveranciercode, inkoopprijs, eenheid, hoofd- en tweede categorie, merk, voorraadstatus, prijsbepaling, waarde); niets nieuws aanmaken (eenheid, categorie, merk, leverancier en status moeten bestaan); nieuw artikel met `shopSync: false`; leverancier via `suppliers.setForItem`. De bestaande Excel-import (Import & export) blijft ongewijzigd. De gedeelde importdialoog kent `errorsName` (foutenoverzicht als Excel) en `lists` (tabblad Toegestane waarden).

@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.58.5',
+      date: '2026-12-12',
+      title: 'Tijdelijke prijsaanpassing per artikel',
+      items: [
+        { text: 'Bij een artikel kun je nu een tijdelijke prijsaanpassing (actie of verhoging, in procenten of een bedrag) met een start- en einddatum instellen. De vaste verkoopprijs blijft ongewijzigd en de aanpassing gaat vanzelf in en uit.', for: ['voorraad'] },
+        { text: 'Bij een verlaging ziet een particuliere klant in de webshop de oude prijs doorgestreept met de aanduiding "Aanbieding" en het voordeel in procenten en euro\'s. Een verhoging toont alleen de nieuwe prijs. Zakelijke klanten houden hun korting over de gewone prijs en betalen nooit meer dan de actieprijs.' },
+      ],
+    },
+    {
       version: '1.58.4',
       date: '2026-12-12',
       title: 'Nieuwe artikelen importeren met een compact Excel-sjabloon',
