@@ -22,6 +22,9 @@ const link = (supplierId: string, name: string, extra: Record<string, unknown> =
   order_qty: 10,
   lead_days: 3,
   preferred: false,
+  supplier_product_name: '',
+  supplier_note: '',
+  packs: [],
   ...extra,
 })
 
@@ -74,7 +77,7 @@ describe('ArticleSuppliers', () => {
     expect(requests).toEqual([{
       method: 'PUT',
       path: `/api/articles/${ids.article}/suppliers`,
-      body: { suppliers: [{ supplier_id: ids.supplierA, supplier_sku: 'H-9', cost_price_cents: 1234, order_qty: 6, lead_days: null, preferred: false }] },
+      body: { suppliers: [{ supplier_id: ids.supplierA, supplier_sku: 'H-9', cost_price_cents: 1234, order_qty: 6, lead_days: null, preferred: false, supplier_product_name: '', supplier_note: '', packs: [] }] },
     }])
     expect(wrapper.emitted('saved')).toHaveLength(1)
   })
@@ -85,7 +88,7 @@ describe('ArticleSuppliers', () => {
     expect((wrapper.get('input[aria-label="Inkoopprijs Hunter"]').element as HTMLInputElement).value).toBe('')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(requests[0]?.body).toEqual({ suppliers: [{ supplier_id: ids.supplierA, supplier_sku: null, cost_price_cents: null, order_qty: null, lead_days: null, preferred: false }] })
+    expect(requests[0]?.body).toEqual({ suppliers: [{ supplier_id: ids.supplierA, supplier_sku: null, cost_price_cents: null, order_qty: null, lead_days: null, preferred: false, supplier_product_name: '', supplier_note: '', packs: [] }] })
   })
 
   it('refuses invalid numbers without a request', async () => {
@@ -113,5 +116,37 @@ describe('ArticleSuppliers', () => {
     ;(select.element as HTMLSelectElement).add(new Option('x', 'onbekend'))
     await select.setValue('onbekend')
     expect(wrapper.find('input[aria-label^="Inkoopprijs"]').exists()).toBe(false)
+  })
+
+  it('sends the manufacturer name, note and purchase packs', async () => {
+    const requests = recordFetch(200, article())
+    const wrapper = mountIt([link(ids.supplierA, 'Hunter')])
+    await wrapper.get('input[aria-label="Productnaam bij de fabrikant Hunter"]').setValue('PGP Ultra')
+    await wrapper.get('input[aria-label="Notitie voor de fabrikant Hunter"]').setValue('Graag Engels etiket')
+    await wrapper.findAll('button').find((button) => button.text() === '+ Inkoopverpakking')?.trigger('click')
+    await wrapper.get('input[aria-label="Naam verpakking 1 Hunter"]').setValue('Doos')
+    await wrapper.get('input[aria-label="Stuks per verpakking 1 Hunter"]').setValue('40')
+    await wrapper.get('input[aria-label="Prijs per verpakking 1 Hunter"]').setValue('80')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    const body = requests[0]?.body as { suppliers: { supplier_product_name: string; supplier_note: string; packs: unknown[] }[] }
+    expect(body.suppliers[0]).toMatchObject({
+      supplier_product_name: 'PGP Ultra',
+      supplier_note: 'Graag Engels etiket',
+      packs: [{ name: 'Doos', qty: 40, supplier_sku: '', cost_price_cents: 8000 }],
+    })
+  })
+
+  it('refuses a purchase pack without a name or with fewer than 2 pieces, and removes a pack', async () => {
+    const requests = recordFetch(200, article())
+    const wrapper = mountIt([link(ids.supplierA, 'Hunter', { packs: [{ name: 'Zak', qty: 10, supplier_sku: 'Z', cost_price_cents: 500 }] })])
+    expect((wrapper.get('input[aria-label="Naam verpakking 1 Hunter"]').element as HTMLInputElement).value).toBe('Zak')
+    await wrapper.get('input[aria-label="Stuks per verpakking 1 Hunter"]').setValue('1')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('geef elke inkoopverpakking een naam')
+    expect(requests).toEqual([])
+    await wrapper.get('button[aria-label="Verpakking 1 van Hunter verwijderen"]').trigger('click')
+    expect(wrapper.find('input[aria-label="Naam verpakking 1 Hunter"]').exists()).toBe(false)
   })
 })

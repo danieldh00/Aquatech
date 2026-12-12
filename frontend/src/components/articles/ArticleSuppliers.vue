@@ -26,6 +26,16 @@ interface Row {
   orderQty: string
   leadDays: string
   preferred: boolean
+  productName: string
+  note: string
+  packs: PackRow[]
+}
+
+interface PackRow {
+  name: string
+  qty: string
+  sku: string
+  cost: string
 }
 
 const rows = ref<Row[]>([])
@@ -52,6 +62,9 @@ watch(() => props.article, (article) => {
     orderQty: link.order_qty === null ? '' : String(link.order_qty),
     leadDays: link.lead_days === null ? '' : String(link.lead_days),
     preferred: link.preferred,
+    productName: link.supplier_product_name,
+    note: link.supplier_note,
+    packs: link.packs.map((pack) => ({ name: pack.name, qty: String(pack.qty), sku: pack.supplier_sku, cost: centsToInput(pack.cost_price_cents) })),
   }))
 }, { immediate: true })
 
@@ -66,11 +79,19 @@ function addRow(supplierId: string): void {
   adding.value = ''
   const supplier = props.catalogue.suppliers.find((candidate) => candidate.id === supplierId)
   if (supplier === undefined) return
-  rows.value = [...rows.value, { supplierId, name: supplier.name, sku: '', cost: '', orderQty: '', leadDays: '', preferred: false }]
+  rows.value = [...rows.value, { supplierId, name: supplier.name, sku: '', cost: '', orderQty: '', leadDays: '', preferred: false, productName: '', note: '', packs: [] }]
 }
 
 function removeRow(row: Row): void {
   rows.value = rows.value.filter((candidate) => candidate !== row)
+}
+
+function addPack(row: Row): void {
+  row.packs = [...row.packs, { name: '', qty: '', sku: '', cost: '' }]
+}
+
+function removePack(row: Row, pack: PackRow): void {
+  row.packs = row.packs.filter((candidate) => candidate !== pack)
 }
 
 /** At most one preferred supplier: choosing one clears the others. */
@@ -89,6 +110,16 @@ async function save(): Promise<void> {
       localError.value = `${row.name}: controleer de bedragen en aantallen.`
       return
     }
+    const packs: SupplierLinkInput['packs'] = []
+    for (const pack of row.packs) {
+      const qty = inputToInt(pack.qty)
+      const packCost = inputToCents(pack.cost)
+      if (pack.name.trim() === '' || qty === undefined || qty === null || qty < 2 || packCost === undefined) {
+        localError.value = `${row.name}: geef elke inkoopverpakking een naam, een inhoud van minstens 2 stuks en een geldige prijs.`
+        return
+      }
+      packs.push({ name: pack.name.trim(), qty, supplier_sku: pack.sku.trim(), cost_price_cents: packCost })
+    }
     links.push({
       supplier_id: row.supplierId,
       supplier_sku: row.sku.trim() === '' ? null : row.sku.trim(),
@@ -96,6 +127,9 @@ async function save(): Promise<void> {
       order_qty: orderQty,
       lead_days: leadDays,
       preferred: row.preferred,
+      supplier_product_name: row.productName.trim(),
+      supplier_note: row.note.trim(),
+      packs,
     })
   }
   const result: { article: Article | null } = { article: null }
@@ -187,6 +221,67 @@ async function save(): Promise<void> {
           </UiButton>
         </template>
       </UiTable>
+      <fieldset
+        v-for="row in rows"
+        :key="row.supplierId"
+        class="suppliers__extra"
+      >
+        <legend>{{ row.name }}: fabrikant en inkoopverpakkingen</legend>
+        <div class="suppliers__extra-grid">
+          <label>
+            Productnaam bij de fabrikant
+            <UiInput
+              v-model="row.productName"
+              :aria-label="`Productnaam bij de fabrikant ${row.name}`"
+            />
+          </label>
+          <label>
+            Notitie voor de fabrikant
+            <UiInput
+              v-model="row.note"
+              :aria-label="`Notitie voor de fabrikant ${row.name}`"
+            />
+          </label>
+        </div>
+        <div
+          v-for="(pack, index) in row.packs"
+          :key="index"
+          class="suppliers__pack"
+        >
+          <UiInput
+            v-model="pack.name"
+            :aria-label="`Naam verpakking ${index + 1} ${row.name}`"
+            placeholder="Doos"
+          />
+          <UiInput
+            v-model="pack.qty"
+            inputmode="numeric"
+            :aria-label="`Stuks per verpakking ${index + 1} ${row.name}`"
+            placeholder="Stuks"
+          />
+          <UiInput
+            v-model="pack.sku"
+            :aria-label="`Artikelnummer verpakking ${index + 1} ${row.name}`"
+            placeholder="Artikelnummer"
+          />
+          <UiInput
+            v-model="pack.cost"
+            inputmode="decimal"
+            :aria-label="`Prijs per verpakking ${index + 1} ${row.name}`"
+            placeholder="Prijs"
+          />
+          <UiButton
+            variant="ghost"
+            :aria-label="`Verpakking ${index + 1} van ${row.name} verwijderen`"
+            @click="removePack(row, pack)"
+          >
+            Verwijderen
+          </UiButton>
+        </div>
+        <UiButton @click="addPack(row)">
+          + Inkoopverpakking
+        </UiButton>
+      </fieldset>
       <div class="suppliers__buttons">
         <div class="suppliers__add">
           <UiSelect
@@ -220,6 +315,29 @@ async function save(): Promise<void> {
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
+}
+
+.suppliers__extra {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.suppliers__extra-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 8px 16px;
+}
+
+.suppliers__pack {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  align-items: center;
+  gap: 8px;
 }
 
 .suppliers__cell {
