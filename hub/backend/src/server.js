@@ -78,6 +78,8 @@ const { createApiStorefrontData } = require('./webshop/api-storefront-data');
 const { createApiOrders, createApiGuestOrders, createApiPayments } = require('./webshop/api-web-orders');
 const { createApiOrderSlips } = require('./webshop/api-order-slips');
 const { createApiQuoteRequests } = require('./webshop/api-quote-requests');
+const { createApiContact } = require('./webshop/api-contact');
+const { createContact } = require('./webshop/contact');
 const { createApiShopAccounts } = require('./webshop/api-shop-accounts');
 const { createApiMedia } = require('./webshop/api-media');
 const { createApiReturns } = require('./webshop/api-returns');
@@ -3355,11 +3357,13 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
     addressLookup, addressGuard, db: database, tenantId: tenant.id, settingsFor: (id) => settingsFor(id), content: shopContentStore,
     ...(shopApi ? {
       accounts: createApiShopAccounts({ api: shopApi }), data: shopApiData, itemImages: shopApiMedia.itemImages, itemDocuments: shopApiMedia.itemDocuments,
-      orders: shopApiOrders, orderMail: null, orderInvoices: createApiOrderInvoices({ api: shopApi }), orderSlips: createApiOrderSlips({ api: shopApi }), returns: createApiReturns({ api: shopApi }), guestOrders: createApiGuestOrders({ orders: shopApiOrders }), quoteRequests: createApiQuoteRequests({ api: shopApi }),
+      orders: shopApiOrders, orderMail: null, orderInvoices: createApiOrderInvoices({ api: shopApi }), orderSlips: createApiOrderSlips({ api: shopApi }), returns: createApiReturns({ api: shopApi }), guestOrders: createApiGuestOrders({ orders: shopApiOrders }), quoteRequests: createApiQuoteRequests({ api: shopApi }), contact: createApiContact({ api: shopApi }),
       payments: createApiPayments({ api: shopApi, onlineOf: (tenantId) => shopApiData.onlinePayment(tenantId), local: webPayments, guestCheckoutOn: (tenantId) => sanitizePayment(settingsFor(tenantId).get('shopPayment')).guestCheckout }),
     } : {
       accounts: shopAccounts, data: storefrontData, itemImages: itemImageStore, itemDocuments: itemDocumentStore,
       orders: webOrders, orderMail: webOrderMail, orderInvoices: webOrderInvoices, orderSlips, returns: webReturns, guestOrders, quoteRequests, payments: webPayments,
+      contact: createContact({ settingsFor: (id) => settingsFor(id), mailerFor, mailBody }),
+      onContact: (req, subject) => audit(req, 'webshop_contactbericht', { onderwerp: subject }, null, tenant.id),
     }),
     stockAlerts, searchMisses, funnel,
     featureOn: (id) => ModuleTools.isOn(moduleFlagsOf(tenant.id), id),

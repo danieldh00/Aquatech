@@ -14,6 +14,7 @@ use App\Domains\Webshop\Http\Accounts\ShowAccountController;
 use App\Domains\Webshop\Http\Accounts\VerifyEmailController;
 use App\Domains\Webshop\Http\AuthenticateShopClient;
 use App\Domains\Webshop\Http\CatalogueController;
+use App\Domains\Webshop\Http\Contact\ContactController;
 use App\Domains\Webshop\Http\ListShopClientsController;
 use App\Domains\Webshop\Http\Orders\CancelOrderController;
 use App\Domains\Webshop\Http\Orders\DeleteOrderSlipController;
@@ -107,6 +108,11 @@ Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':
 // minutes gives the earlier quote back.
 Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':quote-requests,5,500', RequireShopSession::class])->prefix('shop/account')->group(function (): void {
     Route::post('/quote-requests', QuoteRequestController::class)->name('shop.account.quote-requests');
+});
+
+// Contact page of the shop (ADR 0124): a mail to the company, guarded by SpamGuard.
+Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':contact,10,1000'])->prefix('shop')->group(function (): void {
+    Route::post('/contact', ContactController::class)->name('shop.contact');
 });
 
 Route::middleware(['throttle:60,1'])->prefix('public/webshop')->group(function (): void {

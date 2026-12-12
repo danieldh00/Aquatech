@@ -82,4 +82,6 @@ return [
     'business_already' => 'Dit account is al zakelijk.',
     'quote_request_not_possible' => 'Een offerte aanvragen kan niet bij deze winkelwagen.',
     'quote_request_daily_limit' => 'Je hebt vandaag al veel offertes aangevraagd. Probeer het morgen opnieuw of neem contact met ons op.',
+    'contact_sent' => 'Bedankt voor je bericht. We reageren binnen één werkdag.',
+    'contact_unavailable' => 'Je bericht kan nu niet worden verstuurd. Bel of mail ons rechtstreeks.',
 ];
