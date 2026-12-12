@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.61.4
+
+Nieuwe stack, domein `Planner` (ADR 0076): plan-API met het contract van de oude app (`/api/plans`: lijst, openen, opslaan, verwijderen, goedkeuring vragen, goedkeuren, historie met kopieën, definitief wissen) en `/api/sprinkler-library` (controle met de rekenkern via `PlanKernel::sanitizeLibrary`). Migratie 0572 `plan_history`. SPA-schermen `/app/plannen` en `/app/beheer/sproeiers`; ExcelJS als vendorbestand onder `/app/vendor/` (alleen geladen bij gebruik). `planner:import-oud` met een lock tegen een tweede gelijktijdige run. Geen nieuwe dependencies.
+
 ## 1.61.3
 
 - Webshop: met `SHOP_API_URL` en een shopsleutel (`SHOP_API_KEY_FILE`/`SHOP_API_KEY`) haalt de bestaande shop catalogus, prijzen, foto's, PDF's, bestellingen, betalingen en accounts uit de nieuwe webshop-API (ADR 0061). Zonder die variabelen verandert er niets.

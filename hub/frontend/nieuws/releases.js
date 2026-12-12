@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.61.4',
+      date: '2026-12-12',
+      title: 'Plannenoverzicht en sproeierbeheer in de nieuwe versie',
+      items: [
+        { text: 'In de nieuwe versie staan de beregeningsplannen in een eigen overzicht: zoeken, filteren op status, details met de tijdlijn, goedkeuren en exporteren naar Excel.', for: ['plannen'] },
+        { text: 'Beheer > Sproeiers staat in de nieuwe versie: de sproeierbibliotheek als Excel downloaden, aanpassen en weer inlezen.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.61.3',
       date: '2026-12-12',
       title: 'Webshop kan op de nieuwe API draaien',
