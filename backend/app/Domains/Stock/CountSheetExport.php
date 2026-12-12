@@ -30,8 +30,14 @@ final class CountSheetExport
         }
         $wanted = $categoryId === null ? null : $this->withChildren($categoryId, $children);
 
-        $levels = StockLevel::query()->pluck('on_hand', 'article_id')->all();
-        $locations = StockLevel::query()->pluck('location', 'article_id')->all();
+        /** @var array<string, float> $levels */
+        $levels = [];
+        /** @var array<string, string> $locations */
+        $locations = [];
+        foreach (StockLevel::query()->get(['article_id', 'on_hand', 'location']) as $level) {
+            $levels[(string) $level->article_id] = (float) (is_numeric($level->on_hand) ? $level->on_hand : 0);
+            $locations[(string) $level->article_id] = (string) $level->location;
+        }
 
         $query = Article::query()->select(['id', 'code', 'name', 'unit', 'category_id', 'cost_price_cents'])
             ->where('is_group', false)->where('stock_managed', true)->whereNull('archived_at');
@@ -39,12 +45,12 @@ final class CountSheetExport
             $query->whereIn('category_id', $wanted);
         }
 
-        /** @var list<list<bool|float|int|string|null>> $rows */
+        /** @var list<list<float|string|null>> $rows */
         $rows = [];
         foreach ($query->orderBy('code')->lazyById(500) as $article) {
             $rows[] = [
-                $article->code, $article->name, $this->pathOf($article->category_id, $paths), $article->unit, $locations[$article->id] ?? '',
-                isset($levels[$article->id]) ? (float) $levels[$article->id] : 0.0, null,
+                (string) $article->code, (string) $article->name, $this->pathOf($article->category_id, $paths), (string) $article->unit, $locations[$article->id] ?? '',
+                $levels[$article->id] ?? 0.0, null,
                 $article->cost_price_cents === null ? null : round($article->cost_price_cents / 100, 2), null, null,
             ];
         }

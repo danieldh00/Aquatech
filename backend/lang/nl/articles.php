@@ -8,6 +8,7 @@ return [
     'ean_invalid' => 'Dit is geen geldige EAN-code (8, 12, 13 of 14 cijfers met een kloppend controlecijfer).',
     'ean_taken' => 'Deze EAN-code hoort al bij een ander artikel of een verpakking.',
     'bulk_not_found' => 'Dit artikel bestaat niet meer.',
+    'bulk_group_archived' => 'De artikelgroep is gearchiveerd; haal eerst de groep uit het archief.',
     'bulk_group_has_active_subs' => 'Deze artikelgroep heeft nog actieve subartikelen: selecteer die ook of archiveer ze eerst.',
     'bulk_follows_group' => 'Een subartikel volgt categorie en eenheid van zijn artikelgroep: wijzig de groep.',
     'bulk_group_no_stock' => 'Een artikelgroep heeft geen eigen voorraad: wijzig de subartikelen.',

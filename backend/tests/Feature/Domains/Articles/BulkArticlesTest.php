@@ -54,6 +54,18 @@ final class BulkArticlesTest extends TestCase
         $this->assertNotNull(Article::query()->findOrFail($group)->archived_at);
     }
 
+    public function test_a_sub_article_is_not_restored_under_an_archived_group(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'GRP']), 'is_group' => true, 'options' => [['name' => 'Kleur', 'values' => ['rood']]]]));
+        $red = $this->idOf($this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Kleur' => 'rood'], 'code' => 'GRP-R']));
+        $this->postJson('/api/articles/bulk', ['action' => 'archive', 'ids' => [$group, $red]])->assertOk();
+
+        $this->postJson('/api/articles/bulk', ['action' => 'restore', 'ids' => [$red]])
+            ->assertOk()->assertJsonPath('done', 0)->assertJsonPath('blocked.0.id', $red);
+        $this->assertNotNull(Article::query()->findOrFail($red)->archived_at);
+    }
+
     public function test_set_category_unit_and_stock_kept_with_group_following(): void
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());

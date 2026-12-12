@@ -44,6 +44,17 @@ final class BulkArticlesController
             }
         }
 
+        /** @var array<string, true> $archivedGroups Groups that stay archived and are not restored in this call. */
+        $archivedGroups = [];
+        $parentIds = array_values(array_unique(array_filter(array_map(static fn (Article $article): ?string => $article->group_id, $found))));
+        if ($action === BulkArticlesRequest::RESTORE && $parentIds !== []) {
+            foreach (Article::query()->select(['id'])->whereIn('id', $parentIds)->whereNotNull('archived_at')->get() as $parent) {
+                if (! isset($selected[$parent->id])) {
+                    $archivedGroups[$parent->id] = true;
+                }
+            }
+        }
+
         $blocked = [];
         $change = [];
         $changes = $request->changes();
@@ -52,6 +63,7 @@ final class BulkArticlesController
             $reason = match (true) {
                 $article === null => ArticleText::get('bulk_not_found'),
                 $action === BulkArticlesRequest::ARCHIVE && $article->is_group && ($activeSubs[$article->id] ?? 0) > 0 => ArticleText::get('bulk_group_has_active_subs'),
+                $action === BulkArticlesRequest::RESTORE && $article->group_id !== null && isset($archivedGroups[$article->group_id]) => ArticleText::get('bulk_group_archived'),
                 $action === BulkArticlesRequest::SET && $article->group_id !== null && array_intersect(array_keys($changes), self::FOLLOWS_GROUP) !== [] => ArticleText::get('bulk_follows_group'),
                 $action === BulkArticlesRequest::SET && $article->is_group && array_key_exists('stock_managed', $changes) => ArticleText::get('bulk_group_no_stock'),
                 default => null,
