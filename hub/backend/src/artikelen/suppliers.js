@@ -15,6 +15,7 @@
 // @ts-check
 const crypto = require('crypto');
 const { transaction } = require('../database/db');
+const { createRateLimiter } = require('../beveiliging/rate-limit');
 
 const MAX_SUPPLIERS_PER_ITEM = 20;
 const MAX_COST_PRICE = 1000000;
@@ -248,7 +249,7 @@ function valueForColumn(fields, key) {
 
 // Kolommen van suppliers die de API teruggeeft.
 const SUPPLIER_COLUMNS = `id, code, name, contact_name, email, order_email, phone, website, address, postal_code, city, country, pickup_address, language, chamber_no, vat_no, bank, iban, bic,
-  creditor_no, currency, payment_days, prepayment, deposit_pct, min_order_amount, production_days, transport_days, incoterm, franco_amount, customer_no, notes, archived, default_discount_pct, discount_note`;
+  creditor_no, currency, payment_days, prepayment, deposit_pct, min_order_amount, production_days, transport_days, incoterm, franco_amount, customer_no, notes, archived, default_discount_pct, discount_note, vat_status, vat_checked_at`;
 
 /**
  * Zet een getal uit de database om naar een getal, of null als het leeg is.
@@ -273,6 +274,7 @@ function supplierOf(row, itemCount, contacts) {
     productionDays: numberOrNull(row.production_days), transportDays: numberOrNull(row.transport_days), incoterm: row.incoterm, francoAmount: numberOrNull(row.franco_amount),
     customerNo: row.customer_no, notes: row.notes, archived: Boolean(Number(row.archived)),
     defaultDiscountPct: numberOrNull(row.default_discount_pct), discountNote: row.discount_note || '',
+    vatStatus: row.vat_status || '', vatCheckedAt: row.vat_checked_at ? String(row.vat_checked_at) : null,
   };
   // Het oude veld address blijft onder dezelfde naam beschikbaar voor schermen die het nog lezen.
   out.address = out.street;
@@ -834,11 +836,12 @@ function createSupplierStore(db) {
 /**
  * Hangt de routes voor leveranciers aan de app (recht voorraad).
  * @param {object} app De Express-app.
- * @param {{ suppliers: object, requireRight: Function, requireJson: Function, audit: Function }} ctx De opslag en hulpfuncties van de server.
+ * @param {{ suppliers: object, requireRight: Function, requireJson: Function, audit: Function, vatChecks?: object }} ctx De opslag en hulpfuncties van de server; vatChecks = de btw-controle bij VIES (verkoop/vat-checks.js; zonder geen controle).
  * @returns {void}
  */
 function registerSupplierRoutes(app, ctx) {
-  const { suppliers, requireRight, requireJson, audit } = ctx;
+  const { suppliers, requireRight, requireJson, audit, vatChecks } = ctx;
+  const viesPerUser = createRateLimiter({ windowMs: 60 * 1000, max: 20, keyFn: (req) => `vies-leverancier:${req.user.tenant_id}|${req.user.id}` });
   const requireStock = requireRight('voorraad');
   /**
    * De actieve omgeving van het verzoek.
@@ -863,23 +866,65 @@ function registerSupplierRoutes(app, ctx) {
   const fail = (res, out, what) => (out.status === 404 && out.error === 'not_found' ? notFound(res, what)
     : res.status(out.status || 400).json({ error: out.status === 409 ? 'conflict' : 'invalid', message: out.error, field: out.field }));
 
+  /**
+   * Controleert na het opslaan het btw-nummer bij VIES (alleen als het nummer is opgegeven of gewijzigd) en geeft de leverancier met de uitslag terug.
+   * @param {string} tenantId De omgeving.
+   * @param {object} supplier De opgeslagen leverancier.
+   * @param {boolean} changed Of het btw-nummer bij deze aanroep is opgegeven of gewijzigd.
+   * @returns {Promise<object>} De leverancier met vatStatus en vatCheckedAt.
+   */
+  async function withVatCheck(tenantId, supplier, changed) {
+    if (!vatChecks || !changed) return supplier;
+    const result = await vatChecks.record('suppliers', tenantId, supplier.id, supplier.vatNo);
+    return { ...supplier, vatStatus: result.status, vatCheckedAt: result.checkedAt };
+  }
+
   app.get('/api/suppliers', requireStock, (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json({ items: suppliers.list(tenantOf(req), { archived: req.query.archived === '1' }) });
   });
 
-  app.post('/api/suppliers', requireJson, requireStock, (req, res) => {
+  /**
+   * Zoekt een btw-nummer op bij VIES voor het leveranciersformulier: geeft de uitslag, de naam en het adres die VIES kent. Schrijft niets; max. 20 vragen per minuut per gebruiker.
+   */
+  app.get('/api/suppliers/vat-lookup', requireStock, (req, res, next) => {
+    if (!vatChecks) return notFound(res, 'Btw-controle');
+    return viesPerUser(req, res, async () => {
+      try {
+        const found = await vatChecks.lookup(tenantOf(req), String(req.query.vatNumber || ''));
+        if (found.error) return res.status(400).json({ error: 'invalid', message: found.error, field: 'vatNo' });
+        return res.set('Cache-Control', 'no-store').json(found);
+      } catch (error) {
+        return next(error);
+      }
+    });
+  });
+
+  /** Controleert het opgeslagen btw-nummer van een leverancier opnieuw bij VIES en bewaart de uitslag. */
+  app.post('/api/suppliers/:id/vat-check', requireStock, (req, res, next) => {
+    const supplier = suppliers.get(tenantOf(req), req.params.id);
+    if (!supplier || !vatChecks) return notFound(res, 'Leverancier');
+    return viesPerUser(req, res, async () => {
+      try {
+        res.set('Cache-Control', 'no-store').json(await withVatCheck(tenantOf(req), supplier, true));
+      } catch (error) {
+        next(error);
+      }
+    });
+  });
+
+  app.post('/api/suppliers', requireJson, requireStock, async (req, res) => {
     const out = suppliers.create(tenantOf(req), req.body);
     if (out.error) return fail(res, out, 'Leverancier');
     audit(req, 'leverancier_aangemaakt', { name: out.supplier.name });
-    res.status(201).json(out.supplier);
+    res.status(201).json(await withVatCheck(tenantOf(req), out.supplier, Boolean(out.supplier.vatNo)));
   });
 
-  app.patch('/api/suppliers/:id', requireJson, requireStock, (req, res) => {
+  app.patch('/api/suppliers/:id', requireJson, requireStock, async (req, res) => {
     const out = suppliers.update(tenantOf(req), req.params.id, req.body);
     if (out.error) return fail(res, out, 'Leverancier');
     audit(req, 'leverancier_gewijzigd', { name: out.supplier.name });
-    res.json(out.supplier);
+    res.json(await withVatCheck(tenantOf(req), out.supplier, req.body && req.body.vatNo !== undefined));
   });
 
   app.delete('/api/suppliers/:id', requireStock, (req, res) => {

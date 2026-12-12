@@ -87,7 +87,7 @@ function createCustomerStore(db) {
 /**
  * Registreert de routes van de klantenlijst.
  * @param {object} app De Express-app.
- * @param {object} ctx { store, customers (createCustomerStore), requireRight, requireJson, audit, addressGuard, checkVat(req, vatNumber) (async, VIES), tenantsOf(req) (de omgevingen met klanten), defaultPaymentDays(req) (standaard betaaltermijn in dagen), inviteReady(), invite(user) (async, stuurt de uitnodigingsmail) en can(user, recht) }.
+ * @param {object} ctx { store, customers (createCustomerStore), requireRight, requireJson, audit, addressGuard, checkVat(req, vatNumber) (async, VIES), vatChecks (verkoop/vat-checks.js: opzoeken en de uitslag bewaren), tenantsOf(req) (de omgevingen met klanten), defaultPaymentDays(req) (standaard betaaltermijn in dagen), inviteReady(), invite(user) (async, stuurt de uitnodigingsmail) en can(user, recht) }.
  * @returns {void}
  */
 function registerCustomerRoutes(app, ctx) {
@@ -152,6 +152,22 @@ function registerCustomerRoutes(app, ctx) {
     } catch (error) {
       console.warn(`Uitnodiging niet verstuurd: ${error.message}`);
       return { sent: false, problem: 'De mailserver gaf een fout; probeer het later opnieuw.' };
+    }
+  }
+
+  /**
+   * Controleert het btw-nummer van een klant bij VIES en bewaart de uitslag; een storing bij VIES of een fout houdt het opslaan van de klant nooit tegen.
+   * @param {string} tenantId De omgeving van de klant.
+   * @param {string} userId Id van de klant.
+   * @param {string} vatNumber Het btw-nummer van de klant.
+   * @returns {Promise<void>}
+   */
+  async function recordVat(tenantId, userId, vatNumber) {
+    if (!ctx.vatChecks) return;
+    try {
+      await ctx.vatChecks.record('users', tenantId, userId, vatNumber);
+    } catch (error) {
+      console.warn(`Btw-controle bewaren mislukt: ${error.message}`);
     }
   }
 
@@ -271,6 +287,7 @@ function registerCustomerRoutes(app, ctx) {
     const out = store.createCustomer(tenantId, { displayName: body.displayName, ...contact.contact, business, paymentDays: body.paymentDays, documentLanguage: body.documentLanguage });
     if (out.error) return invalid(res, { error: out.error, field: out.field || 'displayName' });
     audit(req, 'klant_aangemaakt', { userId: out.user.id, zakelijk: Boolean(business), uitgenodigd: Boolean(body.invite), betaaltermijn: out.user.paymentDays, documenttaal: out.user.documentLanguage }, undefined, tenantId);
+    if (business && business.vatNumber) await recordVat(tenantId, out.user.id, business.vatNumber);
     const created = store.getCustomer([tenantId], out.user.id);
     const invite = body.invite ? await sendInvite(created) : null;
     if (invite && invite.sent) audit(req, 'klant_uitgenodigd', { userId: created.id }, undefined, tenantId);
@@ -284,11 +301,11 @@ function registerCustomerRoutes(app, ctx) {
   app.get('/api/customers/vat-lookup', requireCustomers, (req, res, next) => {
     const number = normalizeVatNumber(String(req.query.vatNumber || ''));
     if (!validVatNumber(number)) return invalid(res, { error: 'Dit is geen geldig btw-nummer.', field: 'vatNumber' });
-    if (!ctx.checkVat) return res.status(404).json({ error: 'not_found', message: 'Niet beschikbaar.' });
+    if (!ctx.vatChecks) return res.status(404).json({ error: 'not_found', message: 'Niet beschikbaar.' });
     return viesPerUser(req, res, async () => {
       try {
-        const result = await ctx.checkVat(req, number);
-        res.set('Cache-Control', 'no-store').json({ vatNumber: number, status: result.status, name: result.status === 'geldig' && result.name !== '---' ? result.name : '' });
+        const found = await ctx.vatChecks.lookup(req.tenantId, number);
+        res.set('Cache-Control', 'no-store').json(found);
       } catch (error) {
         next(error);
       }
@@ -351,7 +368,26 @@ function registerCustomerRoutes(app, ctx) {
       ...(input.documentLanguage !== undefined ? { documenttaal: input.documentLanguage } : {}),
       ...(input.remindersOff !== undefined ? { betalingsherinneringen_uit: input.remindersOff } : {}),
       ...(input.wholesaleDiscount !== undefined ? { groothandelskorting: input.wholesaleDiscount } : {}) }, undefined, customer.tenantId);
+    if (input.business && input.business.vatNumber !== customer.vatNumber) await recordVat(customer.tenantId, customer.id, input.business.vatNumber);
     res.json({ customer: store.getCustomer([customer.tenantId], customer.id) });
+  });
+
+  /**
+   * Controleert het opgeslagen btw-nummer van een klant opnieuw bij VIES en bewaart de uitslag (geldig, ongeldig of onbereikbaar + datum).
+   * Alleen met recht klanten, max. 20 vragen per minuut per gebruiker.
+   */
+  app.post('/api/customers/:id/vat-check', requireCustomers, (req, res, next) => {
+    const customer = store.getCustomer(tenantsOf(req), req.params.id);
+    if (!customer) return unknown(res);
+    if (!ctx.vatChecks || !customer.vatNumber) return invalid(res, { error: 'Deze klant heeft geen btw-nummer om te controleren.', field: 'vatNumber' });
+    return viesPerUser(req, res, async () => {
+      try {
+        await recordVat(customer.tenantId, customer.id, customer.vatNumber);
+        res.set('Cache-Control', 'no-store').json({ customer: store.getCustomer([customer.tenantId], customer.id) });
+      } catch (error) {
+        next(error);
+      }
+    });
   });
 
   app.post('/api/customers/:id/invite', requireJson, requireCustomers, limitInvites, async (req, res) => {

@@ -2352,6 +2352,14 @@ const PG_MIGRATIONS = [
   CREATE UNIQUE INDEX supplier_price_changes_link ON supplier_price_changes (tenant_id, supplier_id, item_id);
   CREATE INDEX supplier_price_changes_due ON supplier_price_changes (tenant_id, effective_on);
   `,
+  // 123: uitslag van de btw-controle bij VIES (TAK-0024) bij klant (users) en leverancier: vat_status is leeg (niet gecontroleerd), geldig, ongeldig of
+  // onbereikbaar (VIES lag eruit: "btw-nummer nog controleren"), vat_checked_at het moment van de controle. Alleen toevoegen.
+  `
+  ALTER TABLE users ADD COLUMN vat_status ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE users ADD COLUMN vat_checked_at TIMESTAMPTZ;
+  ALTER TABLE suppliers ADD COLUMN vat_status ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE suppliers ADD COLUMN vat_checked_at TIMESTAMPTZ;
+  `,
 ];
 
 module.exports = { PG_BASE, PG_BASE_VERSION, PG_MIGRATIONS, UUID_COLUMNS, RENAMED_COLUMNS, RENAMED_COLUMNS_VERSION, legacyUuid };

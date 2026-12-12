@@ -28,6 +28,7 @@ const { createDriveBackup } = require('./platform/drive-backup');
 const { registerDriveBackupRoutes } = require('./platform/drive-backup-routes');
 const { createQuoteStore, registerQuoteRoutes, mailBody, Core: QuoteCore } = require('./verkoop/quotes');
 const { createCustomerStore, registerCustomerRoutes } = require('./verkoop/customers');
+const { createVatChecks } = require('./verkoop/vat-checks');
 const { createPersonData, registerPersonDataRoutes } = require('./verkoop/person-data');
 const { registerPlatformRoutes } = require('./platform/platform-routes');
 const { createGlobalSearch, registerSearchRoutes } = require('./platform/global-search');
@@ -2439,6 +2440,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
       const requester = normalizeVatNumber(settingsFor(req.tenantId || tenant.id).get('quoteProfile').vatNumber);
       return vies.check(vatNumber, validVatNumber(requester) ? requester : '');
     },
+    vatChecks: { lookup: (...args) => vatChecks.lookup(...args), record: (...args) => vatChecks.record(...args) },
     can: (user, right) => Roles.can(user, right),
     // De standaard betaaltermijn (factuurinstellingen) voor klanten zonder eigen termijn.
     defaultPaymentDays: (req) => InvoiceCore.sanitizeSettings(settingsFor(req.tenantId || tenant.id).get('invoicing')).paymentDays,
@@ -2479,6 +2481,8 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
 
   // De btw-controle bij VIES: gedeeld door de offertes (btw verleggen) en de webshop.
   const vies = createVies(viesFetch ? { fetchImpl: viesFetch } : {});
+  // De uitslag van die controle bij klanten en leveranciers (TAK-0024).
+  const vatChecks = createVatChecks({ db: database, vies, requesterOf: (tenantId) => (settingsFor(tenantId).get('quoteProfile') || {}).vatNumber || '' });
 
   /**
    * Wat er al aan een geaccordeerde offerte hangt: een werkorder en/of een geldige aanbetalingsfactuur (FU-07, FU-08, FU-10).
@@ -2831,7 +2835,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
     limiter: createRateLimiter({ windowMs: 60 * 60 * 1000, max: 120, keyFn: (req) => `etiketten:${req.tenantId}|${req.user ? req.user.id : ''}` }) });
 
   // Leveranciers en welke leverancier welk artikel levert (zie suppliers.js).
-  registerSupplierRoutes(app, { suppliers: supplierStore, requireRight, requireJson, audit });
+  registerSupplierRoutes(app, { suppliers: supplierStore, requireRight, requireJson, audit, vatChecks });
   // Hoofdgroepen (merken), subgroepen (soorten), het codevoorstel en oude nummers (zie code-groups.js).
   registerCodeGroupRoutes(app, { codeGroups: codeGroupStore, requireRight, requireJson, audit });
   registerItemCategoryRoutes(app, { itemCategories: itemCategoryStore, treeOf: (tid) => shopContentStore.publicContent(tid).tree, requireRight, requireJson, audit });
@@ -3217,7 +3221,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
     workorders: workOrderStore, planningEnabled: (tenantId) => ModuleTools.isOn(moduleFlagsOf(tenantId), 'planning'),
     invoices: invoiceStore, invoicesEnabled: (tenantId) => ModuleTools.isOn(moduleFlagsOf(tenantId), 'facturen'), itemCategories: itemCategoryStore } });
 
-  registerWebOrderRoutes(app, { orders: webOrders, requireJson, audit, invoices: webOrderInvoices, payments: webPayments, returns: webReturns });
+  registerWebOrderRoutes(app, { orders: webOrders, requireJson, audit, invoices: webOrderInvoices, payments: webPayments, returns: webReturns, vatChecks });
   // Offerte omzetten naar bestelling (verkoop/quote-orders.js).
   const quoteOrders = createQuoteOrders(database, { orders: webOrders, followUpsOf });
   registerQuoteOrderRoutes(app, {

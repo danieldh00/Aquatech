@@ -12,7 +12,7 @@ const { FRONTEND_DIR } = require('../paths');
 const { createRateLimiter } = require('../beveiliging/rate-limit');
 const { searchProducts } = require('./search');
 const { looksLikeBot } = require('./funnel');
-const { registerAddressRoute, normalizePostcode } = require('../platform/address-lookup');
+const { registerAddressRoute, normalizePostcode, addressCandidates } = require('../platform/address-lookup');
 const { clientKey } = require('../beveiliging/auth');
 const { catchAsync } = require('../platform/error-report');
 const { createStorefrontData } = require('./storefront-data');
@@ -360,7 +360,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
   // Een account met een tijdelijk wachtwoord kiest eerst een eigen wachtwoord, net als in de app: pagina's en formulieren
   // van de shop sturen door naar het wachtwoordscherm (uitloggen en de melding van de betaaldienst blijven werken).
   router.use((req, res, next) => {
-    const page = req.method === 'GET' && req.path.endsWith('/') && !req.path.startsWith('/adres/');
+    const page = req.method === 'GET' && req.path.endsWith('/') && !req.path.startsWith('/adres/') && !req.path.startsWith('/btw/');
     const form = req.method === 'POST' && !/^\/uitloggen\/?$/.test(req.path) && !req.path.startsWith('/mollie/');
     if (!accounts || !(page || form) || !accounts.mustChangePassword(req)) return next();
     const depth = req.path.split('/').filter(Boolean).length - (req.path.endsWith('/') ? 0 : 1);
@@ -368,6 +368,25 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
   });
 
   if (addressLookup) registerAddressRoute(router, '/adres/', addressLookup, createRateLimiter({ windowMs: 60 * 1000, max: 30, keyFn: (req) => `adres:${clientKey(req)}` }));
+
+  // Btw-nummer bij het afrekenen controleren (TAK-0024): geeft alleen de uitslag, de naam en het adres die VIES kent; schrijft niets en wijzigt de btw nooit.
+  if (vies && accounts) {
+    const viesPerVisitor = createRateLimiter({ windowMs: 60 * 1000, max: 10, keyFn: (req) => `vies-afrekenen:${clientKey(req)}` });
+    router.get('/btw/', viesPerVisitor, async (req, res, next) => {
+      res.setHeader('Cache-Control', 'no-store');
+      if (!accounts.viewer(req)) return res.status(401).json({ error: 'login_required', message: 'Log in om een btw-nummer te controleren.' });
+      const vatNumber = Vat.normalizeVatNumber(String(req.query.nummer || ''));
+      if (!Vat.validVatNumber(vatNumber)) return res.json({ vatNumber, status: 'ongeldig', name: '', address: null });
+      try {
+        const found = await vies.check(vatNumber);
+        const known = found.status === 'geldig';
+        const candidate = known ? addressCandidates(found.address)[0] || null : null;
+        return res.json({ vatNumber, status: found.status, name: known && found.name !== '---' ? found.name : '', address: candidate });
+      } catch (error) {
+        return next(error);
+      }
+    });
+  }
 
   router.get('/assets/:name', (req, res) => {
     const asset = Object.prototype.hasOwnProperty.call(ASSETS, req.params.name) ? ASSETS[req.params.name] : null;
@@ -1096,6 +1115,22 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
        */
       const withBusinessProfile = (viewer) => (viewer && viewer.customerGroup === 'zakelijk' ? { ...viewer, profile: accounts.businessProfile(viewer) } : viewer);
 
+      /**
+       * De uitslag van de btw-controle voor een bestelling van een ingelogde, niet-zakelijke klant die een btw-nummer invulde.
+       * @param {object|null} account De ingelogde klant (null bij een gast).
+       * @param {*} rawNumber Het ingevulde btw-nummer.
+       * @returns {Promise<{ number: string, status: string, checkedAt: string, name?: string }|null>} De uitslag (geldig, ongeldig of onbereikbaar), of null zonder nummer.
+       */
+      const vatCheckOf = async (account, rawNumber) => {
+        const number = Vat.normalizeVatNumber(String(rawNumber || '').slice(0, 40));
+        if (!account || account.customerGroup === 'zakelijk' || !number) return null;
+        const checkedAt = new Date().toISOString();
+        if (!Vat.validVatNumber(number)) return { number, status: 'ongeldig', checkedAt };
+        if (!vies) return { number, status: 'onbereikbaar', checkedAt };
+        const found = await vies.check(number);
+        return { number, status: found.status, checkedAt: found.checkedAt || checkedAt, ...(found.status === 'geldig' && found.name && found.name !== '---' ? { name: found.name } : {}) };
+      };
+
       router.get('/afrekenen', (req, res) => {
         if (withSlash(req, res)) return;
         if (!orderingOn()) return orderingOff(req, res);
@@ -1204,9 +1239,11 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
               }
             }
           }
+          // Een btw-nummer van een niet-zakelijke klant (TAK-0024) wordt alleen vastgelegd en gecontroleerd; de btw blijft 21% en een ongeldig nummer of een storing houdt de bestelling niet tegen.
+          const vatCheck = await vatCheckOf(account, body.vatNumber);
           // Een gast krijgt een toegangstoken voor zijn bestelling; de browser onthoudt het (cookie) en de mails bevatten de link.
           const access = guestMode ? guestOrders.newAccess(tenantId) : null;
-          const out = orders.place(tenantId, { id: viewer.id, group: viewer.customerGroup, wholesale: wholesaleOf(viewer), vatNumber: approvedVatNumber, vies: viesResult, addressUnverified, deliveryUnverified, ...(access ? { guest: access } : {}) }, placed, readCart(req), shippingConfig(), Number(body.expectedTotal), paymentOptionsOf(viewer), sanitizePayment(settingsFor(tenantId).get('shopPayment')));
+          const out = orders.place(tenantId, { id: viewer.id, group: viewer.customerGroup, wholesale: wholesaleOf(viewer), vatNumber: approvedVatNumber, vies: viesResult, vatCheck, addressUnverified, deliveryUnverified, ...(access ? { guest: access } : {}) }, placed, readCart(req), shippingConfig(), Number(body.expectedTotal), paymentOptionsOf(viewer), sanitizePayment(settingsFor(tenantId).get('shopPayment')));
           if (out.cart) return res.redirect(303, '../winkelwagen/');
           if (out.error) {
             const cart = orders.priceCart(tenantId, readCart(req), priceOptionsOf(req));
