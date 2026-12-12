@@ -184,3 +184,34 @@ describe('api client types', () => {
     expect(typeof unvalidated).toBe('function')
   })
 })
+
+describe('prefetch', () => {
+  it('lets the first GET for the same path take the early answer, once', async () => {
+    let calls = 0
+    const fetcher: typeof fetch = () => {
+      calls++
+      return Promise.resolve(Response.json({ count: calls }))
+    }
+    const client = createApiClient({ fetcher, readCookies: () => '' })
+    const schema = z.object({ count: z.number() })
+
+    client.prefetch('/api/news')
+    client.prefetch('/api/news')
+    expect(calls).toBe(1)
+    await expect(client.request('/api/news', { schema })).resolves.toEqual({ count: 1 })
+    await expect(client.request('/api/news', { schema })).resolves.toEqual({ count: 2 })
+  })
+
+  it('never hands an early GET answer to a request with another method', async () => {
+    const methods: string[] = []
+    const fetcher: typeof fetch = (_input, init) => {
+      methods.push(init?.method ?? 'GET')
+      return Promise.resolve(new Response(null, { status: 204 }))
+    }
+    const client = createApiClient({ fetcher, readCookies: () => 'XSRF-TOKEN=t' })
+
+    client.prefetch('/api/news/seen')
+    await client.request('/api/news/seen', { method: 'POST' })
+    expect(methods).toEqual(['GET', 'POST'])
+  })
+})

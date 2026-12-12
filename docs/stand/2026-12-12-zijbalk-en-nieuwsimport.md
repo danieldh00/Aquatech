@@ -13,3 +13,17 @@
 
 ## Handwerk voor de eigenaar
 - Geen. Bij de cutover heeft de import leesrechten op het schema `aquatech` nodig; dat regelt de cutover-servertaak.
+
+## Basismeting eerste lading (eenmalig, ADR 0014)
+4G (150 ms RTT, 9/1,5 Mbit/s), CPU 4x, lege cache, mediaan van 5 runs, desktop 1440 en mobiel 375; oud tegen echte server, nieuw met nagebootste API (150 ms per verzoek). Excel in de projectbestanden: `laravel-vue-omzetting/basismeting-eerste-lading-2026-12-12.xlsx`.
+
+| Scherm | Oud: kop / klaar | Nieuw: kop / klaar |
+|---|---|---|
+| Overzicht (desktop) | 0,47 s / 1,23 s | 1,14 s / 1,14 s |
+| Nieuws (desktop) | 0,61 s / 1,73 s | 1,18 s / 1,23 s |
+| Overzicht (mobiel) | 0,49 s / 1,35 s | 1,24 s / 1,24 s |
+| Nieuws (mobiel) | 0,63 s / 1,86 s | 1,20 s / 1,27 s |
+
+- Het hele scherm staat in de nieuwe stack eerder klaar (0,7-0,9x oud). De kop van het scherm komt later (1,9-2,5x): oud heeft hem als vaste HTML. De kopbalk (app-schil) staat in beide na ~0,45 s.
+- Twee verbeteringen uit de meting, in deze PR: de basisonderdelen gaan als één chunk mee (was 26 losse bestanden die op elkaar wachtten, `vite.config.ts`), en de schermdata start direct vanuit de hoofdbundel (`data` in `src/router/screens.ts`, `api.prefetch`): Nieuws ging van 1,75 s naar 1,18 s tot de kop.
+- Nieuwe schermen: geef in `screens.ts` de vaste GET-paden van de eerste data mee in `data`.
