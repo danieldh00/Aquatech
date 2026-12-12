@@ -3,7 +3,7 @@
 namespace App\Domains\Suppliers;
 
 /**
- * What other domains may know about suppliers (ADR 0021): the domain Articles links articles to suppliers and reads
+ * What other domains may know about suppliers (ADR 0023): the domain Articles links articles to suppliers and reads
  * their price factor through this service, never through the models.
  */
 final class SupplierDirectory

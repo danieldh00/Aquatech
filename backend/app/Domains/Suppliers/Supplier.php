@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * A supplier of articles (ADR 0021). Amounts in whole cents. The price factor is only changed through the price
+ * A supplier of articles (ADR 0023). Amounts in whole cents. The price factor is only changed through the price
  * settings of the domain Articles (SupplierDirectory::setFactors).
  *
  * @property string $id

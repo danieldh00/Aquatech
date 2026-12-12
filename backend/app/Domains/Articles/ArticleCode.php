@@ -3,7 +3,7 @@
 namespace App\Domains\Articles;
 
 /**
- * Speaking article codes (ADR 0021): BRAND.KIND.DIAMETER.THREAD (UD.KBI.20.12) or without a brand KIND.DIAMETER.THREAD
+ * Speaking article codes (ADR 0023): BRAND.KIND.DIAMETER.THREAD (UD.KBI.20.12) or without a brand KIND.DIAMETER.THREAD
  * (KBI.20.12). The thread is BSP in inches written as digits (1/2" = 12, 3/4" = 34, 1" = 1, 1 1/4" = 114); a metric
  * size is the number itself. Diameter and thread only live in the name and the code; the order of sub-articles
  * (small to large) is read from the code. Same rules as hub/frontend/shared/article-code.js.

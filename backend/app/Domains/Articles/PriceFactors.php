@@ -6,7 +6,7 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Suppliers\SupplierDirectory;
 
 /**
- * The price factor of an article and the sale price that follows from it (ADR 0021). Order:
+ * The price factor of an article and the sale price that follows from it (ADR 0023). Order:
  * own factor of the article > preferred supplier > deepest category with a factor > default; then the rounding.
  * Only articles with price mode `factor` follow; their sale price changes automatically, without approval, and every
  * change is written to the audit log with old, new and the source.

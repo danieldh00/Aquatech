@@ -30,7 +30,7 @@ use Illuminate\Support\Facades\Route;
 
 /*
  * Articles: the catalogue with groups and sub-articles, speaking codes, old numbers, suppliers, packagings,
- * categories, brands, kinds, units and the price factor (ADR 0021). Everything needs the right `voorraad`, as in the
+ * categories, brands, kinds, units and the price factor (ADR 0023). Everything needs the right `voorraad`, as in the
  * old application; changing the price settings needs `beheer`.
  */
 Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix('articles')->group(function (): void {

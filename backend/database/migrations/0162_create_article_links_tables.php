@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * What hangs on an article (ADR 0021):
+ * What hangs on an article (ADR 0023):
  * - article_aliases: old numbers and other search names, unique per organisation;
  * - article_suppliers: supplier, its article number, purchase price and order multiple; at most one preferred;
  * - article_packagings: packagings in the base unit, optionally a packaging of packagings (at most 3 levels).
@@ -53,7 +53,7 @@ return new class extends Migration
             $table->foreignUuid('article_id')->constrained('articles')->cascadeOnDelete();
             $table->string('code', 10);
             $table->string('name', 60);
-            $table->foreignUuid('parent_id')->nullable()->constrained('article_packagings')->nullOnDelete();
+            $table->uuid('parent_id')->nullable();
             $table->integer('parent_qty')->nullable();
             // Number of base units in this packaging, derived when saving (also for a packaging of packagings).
             $table->integer('factor');
@@ -67,6 +67,10 @@ return new class extends Migration
             $table->timestampsTz();
 
             $table->unique(['tenant_id', 'article_id', 'code']);
+        });
+        // Self-reference as a separate statement: the primary key must exist before a foreign key can point at it.
+        Schema::table('article_packagings', function (Blueprint $table) {
+            $table->foreign('parent_id')->references('id')->on('article_packagings')->nullOnDelete();
         });
         DB::statement('create unique index article_packagings_ean_unique on article_packagings (tenant_id, ean) where ean is not null');
         DB::statement("alter table article_packagings add constraint article_packagings_values_check check (factor >= 2 and audience in ('iedereen', 'zakelijk', 'groothandel'))");

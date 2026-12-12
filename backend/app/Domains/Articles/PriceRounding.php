@@ -3,7 +3,7 @@
 namespace App\Domains\Articles;
 
 /**
- * Rounding of a sale price that follows the price factor (ADR 0021), in whole cents. Same rules as
+ * Rounding of a sale price that follows the price factor (ADR 0023), in whole cents. Same rules as
  * hub/backend/src/artikelen/price-factor.js (roundPrice).
  */
 final class PriceRounding

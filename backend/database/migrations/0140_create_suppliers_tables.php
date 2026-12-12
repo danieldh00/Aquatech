@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Suppliers and their contact persons (domain Suppliers, ADR 0021). Amounts in whole cents (ADR 0016).
+ * Suppliers and their contact persons (domain Suppliers, ADR 0023). Amounts in whole cents (ADR 0016).
  * A supplier with linked articles is archived instead of deleted.
  */
 return new class extends Migration
@@ -37,7 +37,7 @@ return new class extends Migration
             $table->bigInteger('min_order_amount_cents')->nullable();
             $table->bigInteger('franco_amount_cents')->nullable();
             $table->decimal('default_discount_pct', 5, 2)->nullable();
-            // Price factor of the preferred supplier (ADR 0021); only changed through the price settings.
+            // Price factor of the preferred supplier (ADR 0023); only changed through the price settings.
             $table->decimal('price_factor', 8, 4)->nullable();
             $table->text('notes')->default('');
             $table->timestampTz('archived_at')->nullable();

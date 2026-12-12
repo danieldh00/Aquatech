@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Articles: the catalogue part of the old stock_items (ADR 0021). Stock levels, reservations and cost layers belong
+ * Articles: the catalogue part of the old stock_items (ADR 0023). Stock levels, reservations and cost layers belong
  * to the domain Stock (block 0230) and are added there.
  *
  * An article group (is_group) has options in `options` and orderable sub-articles (group_id + sub_values); it has
@@ -19,7 +19,7 @@ return new class extends Migration
         Schema::create('articles', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->foreignUuid('tenant_id')->constrained('tenants');
-            // A code that has been issued never changes (ADR 0021).
+            // A code that has been issued never changes (ADR 0023).
             $table->string('code', 40);
             $table->string('name', 200);
             $table->string('unit', 20)->default('st');
@@ -30,7 +30,7 @@ return new class extends Migration
             $table->foreignUuid('main_group_id')->nullable()->constrained('main_groups');
             $table->foreignUuid('sub_group_id')->nullable()->constrained('sub_groups');
             $table->boolean('is_group')->default(false);
-            $table->foreignUuid('group_id')->nullable()->constrained('articles');
+            $table->uuid('group_id')->nullable();
             // Options of a group: [{name, values: [..]}]; values of a sub-article: {option name: value}.
             $table->jsonb('options')->default('[]');
             $table->jsonb('sub_values')->default('{}');
@@ -55,6 +55,10 @@ return new class extends Migration
             $table->index(['tenant_id', 'category_id']);
             $table->index(['tenant_id', 'sub_group_id']);
             $table->index(['tenant_id', 'name']);
+        });
+        // Self-reference as a separate statement: the primary key must exist before a foreign key can point at it.
+        Schema::table('articles', function (Blueprint $table) {
+            $table->foreign('group_id')->references('id')->on('articles');
         });
         DB::statement('create unique index articles_ean_unique on articles (tenant_id, ean) where ean is not null');
         DB::statement("alter table articles add constraint articles_price_mode_check check (price_mode in ('vast', 'factor'))");

@@ -10,7 +10,7 @@ use App\Domains\Suppliers\Http\UpdateSupplierController;
 use Illuminate\Support\Facades\Route;
 
 /*
- * Suppliers (ADR 0021). Everything needs the right `voorraad`, as in the old application.
+ * Suppliers (ADR 0023). Everything needs the right `voorraad`, as in the old application.
  */
 Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix('suppliers')->group(function (): void {
     Route::get('/', ListSuppliersController::class)->name('suppliers.index');

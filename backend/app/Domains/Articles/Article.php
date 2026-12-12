@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * An article of the catalogue (ADR 0021). An article group (is_group) has options and sub-articles; a sub-article
+ * An article of the catalogue (ADR 0023). An article group (is_group) has options and sub-articles; a sub-article
  * (group_id) is an ordinary orderable article. Amounts in whole cents excluding VAT. The code never changes.
  *
  * @property string $id

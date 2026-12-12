@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 /**
- * The lists articles are sorted by (domain Articles, ADR 0021):
+ * The lists articles are sorted by (domain Articles, ADR 0023):
  * - item_categories: own categories in at most three levels;
  * - main_groups (brands) and sub_groups (kinds) for the speaking codes BRAND.KIND.DIAMETER.THREAD;
  * - item_units: the units to choose from;
@@ -23,16 +23,20 @@ return new class extends Migration
         Schema::create('item_categories', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->foreignUuid('tenant_id')->constrained('tenants');
-            $table->foreignUuid('parent_id')->nullable()->constrained('item_categories');
+            $table->uuid('parent_id')->nullable();
             $table->smallInteger('level');
             $table->string('name', 120);
             $table->integer('sort')->default(0);
-            // Price factor of the category (ADR 0021); only changed through the price settings.
+            // Price factor of the category (ADR 0023); only changed through the price settings.
             $table->decimal('price_factor', 8, 4)->nullable();
             $table->timestampTz('archived_at')->nullable();
             $table->timestampsTz();
 
             $table->index(['tenant_id', 'parent_id']);
+        });
+        // Self-reference as a separate statement: the primary key must exist before a foreign key can point at it.
+        Schema::table('item_categories', function (Blueprint $table) {
+            $table->foreign('parent_id')->references('id')->on('item_categories');
         });
         DB::statement('alter table item_categories add constraint item_categories_level_check check (level between 1 and 3 and ((level = 1) = (parent_id is null)))');
         DB::statement("create unique index item_categories_name_unique on item_categories (tenant_id, coalesce(parent_id, '00000000-0000-0000-0000-000000000000'::uuid), lower(name))");

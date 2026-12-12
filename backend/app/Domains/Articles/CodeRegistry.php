@@ -5,7 +5,7 @@ namespace App\Domains\Articles;
 use Illuminate\Support\Str;
 
 /**
- * Article codes and old numbers share one name space (ADR 0021): a code is free when no article has it as code and
+ * Article codes and old numbers share one name space (ADR 0023): a code is free when no article has it as code and
  * no article has it as old number. Compared without capitals.
  */
 final class CodeRegistry
