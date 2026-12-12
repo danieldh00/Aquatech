@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.63.3
+
+- Webshop in API-stand: btw verleggen bij levering binnen de EU buiten Nederland voor een zakelijke klant met een goedgekeurd btw-nummer. De API beslist (VIES-controle, bewijs op de bestelling) en de factuur krijgt 0% met de vermelding (ADR 0092).
+- Webshop in API-stand: het groothandelsvenster werkt met de groothandelsvlag en de klantkorting uit de API. "Opnieuw bestellen" haalt de regels uit het orderdetail.
+- Webshop in API-stand: een zakelijk account aanvragen via `POST /api/shop/account/business-request`.
+
+## 1.63.2
+
+- Webshop in API-stand: het afrekenformulier stuurt een sleutel per poging mee (`Idempotency-Key`, ADR 0090); na een time-out of een tweede klik komt er geen tweede bestelling.
+- Webshop in API-stand: de bestelhistorie haalt alleen de getoonde pagina op bij de API.
+
+## 1.63.1
+
+- Webshop in API-stand: retour aanvragen en intrekken op de bestelpagina werkt via de API (ADR 0091).
+- Webshop in API-stand: de factuur-PDF staat bij de bestelling zodra de factuur definitief is; een concept is nooit zichtbaar.
+- Webshop in API-stand: na een online betaalde gastbestelling kan de klant een account maken; alleen die bestelling wordt gekoppeld.
+
+## 1.63.0
+
+- Webshop in API-stand: een zakelijke klant kan vanaf het drempelbedrag een offerte aanvragen vanuit de winkelwagen; de API maakt een conceptofferte met de zakelijke prijzen en meldt het aan het bedrijf (ADR 0094).
+
+## 1.62.9
+
+- Webshop in API-stand: levermethoderegels en levertijd per artikel en per categorie komen uit de API; een niet-toegestane verzendmethode wordt geweigerd (ADR 0093).
+- Webshop in API-stand: dropshipping met eigen pakbon; de klant uploadt de pakbon bij de bestelling en de orderpick gebruikt hem.
+- Webshop: een herhaalde bestelling met dezelfde sleutel maar een andere inhoud wordt geweigerd in plaats van de eerdere bestelling terug te geven.
+
 ## 1.62.8
 
 - Servertaak `025-proefomgeving-nieuwe-stack`: zet de nieuwe stack als `hub-proef` naast de oude app (eigen database met een kopie van productie, eigen subdomein achter Cloudflare Access, ADR 0095) en installeert de systemd-units voor verversen en bijwerken.
