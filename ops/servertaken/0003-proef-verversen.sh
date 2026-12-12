@@ -45,9 +45,28 @@ write_status() { # <state> <message>
   chmod 644 "$tmp"; mv -f "$tmp" "$STATUS_FILE"
 }
 STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+FAILURE_LOG="$OLD_APP_DIR/update/status/proef-fout.log"
+# Copies the cause of a failed start (written by 0002) to the old app's status directory, without passwords,
+# tokens or keys, and prints the first line that names the error.
+publish_failure_log() {
+  local source="$STACK_DIR/laatste-fout.log" dir tmp
+  dir="$(dirname "$FAILURE_LOG")"
+  [ -d "$dir" ] && [ -f "$source" ] && [ ! -L "$source" ] && [ "$source" -nt "$STATUS_FILE" ] || return 0
+  tmp="$(mktemp "$dir/.proef-fout.XXXXXX")"
+  tail -n 200 "$source" \
+    | sed -E 's/((password|passwd|pwd|secret|token|api[_-]?key|app_key|authorization)[^=:]{0,20}[=:][[:space:]]*)[^[:space:],"]+/\1***/Ig' >"$tmp"
+  chmod 644 "$tmp"; mv -f "$tmp" "$FAILURE_LOG"
+  grep -m1 -iE 'error|fatal|failed|exception|unhealthy' "$FAILURE_LOG" | tr -d '\\"\000-\037' | cut -c1-150 || true
+}
 finish() { # [exit code]
-  local rc="${1:-$?}"
-  if [ "$rc" -eq 0 ]; then write_status klaar "Proefomgeving ververst"; else write_status mislukt "Verversen mislukt (zie log van hub-proef-verversen)"; fi
+  local rc="${1:-$?}" cause
+  if [ "$rc" -eq 0 ]; then
+    rm -f "$FAILURE_LOG"
+    write_status klaar "Proefomgeving ververst"
+  else
+    cause="$(publish_failure_log)"
+    write_status mislukt "Verversen mislukt${cause:+: $cause} (logregels hieronder)"
+  fi
 }
 
 if [ "$MODE" = --aanvraag ]; then

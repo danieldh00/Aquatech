@@ -54,7 +54,7 @@ test('API: alleen de hoofdbeheerder, niet ingericht, verversen, dubbel aanvragen
 
     fs.writeFileSync(path.join(statusDir, 'proef.json'), JSON.stringify({ state: 'klaar', message: 'Proefomgeving ververst', at: '2026-12-12T18:00:00Z', startedAt: '2026-12-12T17:55:00Z', token: 'geheim' }));
     const view = await bert.get('/app/api/admin/proefomgeving');
-    assert.deepStrictEqual(view.body, { configured: true, installed: true, requested: false, state: 'klaar', message: 'Proefomgeving ververst', at: '2026-12-12T18:00:00.000Z', startedAt: '2026-12-12T17:55:00.000Z' });
+    assert.deepStrictEqual(view.body, { configured: true, installed: true, requested: false, state: 'klaar', message: 'Proefomgeving ververst', at: '2026-12-12T18:00:00.000Z', startedAt: '2026-12-12T17:55:00.000Z', log: '' });
 
     const started = await bert.post('/app/api/admin/proefomgeving/verversen', {});
     assert.strictEqual(started.status, 202);
@@ -82,4 +82,23 @@ test('stand: een run die langer dan een uur "bezig" staat telt als mislukt; zond
   const none = createProefomgeving({ statusDir: '', requestDir: '' });
   assert.strictEqual(none.view().configured, false);
   assert.strictEqual(none.requestRefresh({ userId: 'u' }).error, 'not_configured');
+});
+
+test('stand: bij mislukt de laatste logregels (begrensd, zonder stuurtekens), anders niets; een symlink nooit', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aqt-proef-'));
+  const proef = createProefomgeving({ statusDir: root, requestDir: root });
+  const lines = Array.from({ length: 120 }, (_, index) => `regel ${index}`);
+  lines.push(`web-1 | connect() failed (111)\u001b[31m ${'x'.repeat(400)}`);
+  fs.writeFileSync(path.join(root, 'proef-fout.log'), lines.join('\n'));
+  fs.writeFileSync(path.join(root, 'proef.json'), JSON.stringify({ state: 'klaar', at: '2026-12-12T10:00:00Z', startedAt: '2026-12-12T10:00:00Z' }));
+  assert.strictEqual(proef.view().log, '');
+  fs.writeFileSync(path.join(root, 'proef.json'), JSON.stringify({ state: 'mislukt', message: 'Verversen mislukt', at: '2026-12-12T10:00:00Z', startedAt: '2026-12-12T10:00:00Z' }));
+  const log = proef.view().log.split('\n');
+  assert.strictEqual(log.length, 80);
+  assert.strictEqual(log[0], 'regel 41');
+  assert.ok(log[79].startsWith('web-1 | connect() failed (111)[31m'));
+  assert.strictEqual(log[79].length, 300);
+  fs.rmSync(path.join(root, 'proef-fout.log'));
+  fs.symlinkSync('/etc/passwd', path.join(root, 'proef-fout.log'));
+  assert.strictEqual(proef.view().log, '');
 });

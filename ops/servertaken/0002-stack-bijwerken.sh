@@ -100,7 +100,14 @@ fi
 
 log "start mislukt; terug naar vorige images"
 printf '%s\n' "$new_env" >"$STACK_DIR/images.failed.env"
-compose logs --no-color --tail=100 || true
+# The cause of a failed start, kept in a file before anything is stopped (0003 shows it in the old app, so nobody
+# has to scroll back in a terminal): container states, then the last lines of every service.
+{
+  echo "# start mislukt op $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  compose ps -a --format '{{.Service}}: {{.State}} {{.Status}}' || true
+  compose logs --no-color --tail=60 || true
+} >"$STACK_DIR/laatste-fout.log" 2>&1
+cat "$STACK_DIR/laatste-fout.log"
 if [ -s "$STACK_DIR/images.prev.env" ]; then
   cp "$STACK_DIR/images.prev.env" "$STACK_DIR/images.env"
   compose up -d --remove-orphans --wait --wait-timeout 240 || die "ook terugrollen mislukt"

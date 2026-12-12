@@ -4,7 +4,9 @@
 //
 // - statusmap (UPDATE_STATUS_DIR, alleen-lezen): `proef.json` {state bezig|klaar|mislukt, message, at, startedAt};
 // - aanvraagmap (UPDATE_REQUEST_DIR): `proef-verversen.json` = verversen (een path-unit op de host start het script,
-//   dat de aanvraag eerst weghaalt en verder niets uit het bestand vertrouwt).
+//   dat de aanvraag eerst weghaalt en verder niets uit het bestand vertrouwt);
+// - statusmap: `proef-fout.log` = de laatste logregels van een mislukte verversing (het script haalt wachtwoorden en
+//   sleutels eruit); alleen getoond als de stand mislukt is, zodat niemand in de terminal hoeft te scrollen.
 // @ts-check
 const fs = require('fs');
 const path = require('path');
@@ -13,8 +15,39 @@ const { readJsonFile, writeJsonFile, cleanTime, cleanText } = require('./system-
 const STATES = ['bezig', 'klaar', 'mislukt'];
 const REQUEST_FILE = 'proef-verversen.json';
 const STATUS_FILE = 'proef.json';
+const FAILURE_LOG = 'proef-fout.log';
+// Grenzen voor het foutlog: genoeg voor de oorzaak, nooit een groot bestand in het geheugen.
+const LOG_MAX_BYTES = 64 * 1024;
+const LOG_MAX_LINES = 80;
+const LOG_LINE_MAX = 300;
 // Een verversing duurt minuten; een script dat hard stopte laat "bezig" staan, na dit maximum telt dat niet meer.
 const RUNNING_MAX_MS = 60 * 60 * 1000;
+
+/**
+ * Leest de laatste regels van het foutlog: alleen een gewoon bestand (geen symlink), begrensd, zonder stuurtekens.
+ * @param {string} statusDir Statusmap van de host.
+ * @returns {string} De regels (leeg als er geen log is).
+ */
+function readFailureLog(statusDir) {
+  const file = path.join(statusDir, FAILURE_LOG);
+  try {
+    const stat = fs.lstatSync(file);
+    if (!stat.isFile()) return '';
+    const handle = fs.openSync(file, 'r');
+    try {
+      const length = Math.min(stat.size, LOG_MAX_BYTES);
+      const buffer = Buffer.alloc(length);
+      fs.readSync(handle, buffer, 0, length, stat.size - length);
+      return buffer.toString('utf8').split('\n')
+        .map((line) => line.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').slice(0, LOG_LINE_MAX))
+        .slice(-LOG_MAX_LINES).join('\n').trim();
+    } finally {
+      fs.closeSync(handle);
+    }
+  } catch {
+    return '';
+  }
+}
 
 /**
  * Maakt de bediening van de proefomgeving.
@@ -27,7 +60,7 @@ const RUNNING_MAX_MS = 60 * 60 * 1000;
 function createProefomgeving({ statusDir, requestDir, now = Date.now }) {
   /**
    * De stand voor het scherm: alleen vaste, gesaneerde velden.
-   * @returns {{ configured: boolean, installed: boolean, requested: boolean, state: string|null, message: string, at: string|null, startedAt: string|null }} De stand.
+   * @returns {{ configured: boolean, installed: boolean, requested: boolean, state: string|null, message: string, at: string|null, startedAt: string|null, log: string }} De stand.
    */
   function view() {
     const configured = Boolean(statusDir && requestDir);
@@ -47,6 +80,7 @@ function createProefomgeving({ statusDir, requestDir, now = Date.now }) {
       message: raw ? cleanText(raw.message, 200) : '',
       at: raw ? cleanTime(raw.at) : null,
       startedAt,
+      log: state === 'mislukt' ? readFailureLog(statusDir) : '',
     };
   }
 

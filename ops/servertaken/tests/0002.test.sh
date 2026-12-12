@@ -53,6 +53,7 @@ set_env() { sed -i "s#^$1=.*#$1=$2#" "$STACK_DIR/.env"; }
 echo aaa >"$FAKE_STATE/digest"; touch "$FAKE_STATE/fail"
 if run; then fail "broken first install must fail"; fi
 grep -q 'geen vorige versie' "$WORK/out" || fail "first failure reported"
+grep -q '^# start mislukt op' "$STACK_DIR/laatste-fout.log" || fail "cause of the failed start kept in laatste-fout.log"
 grep -q ' down ' "$FAKE_STATE/compose" || fail "failed first install must stop its own containers"
 [ ! -s "$STACK_DIR/images.env" ] || fail "images.env must be empty after a failed first install"
 pass "failed first install stops the stack and leaves no half version"

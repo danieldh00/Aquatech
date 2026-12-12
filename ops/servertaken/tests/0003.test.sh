@@ -53,6 +53,11 @@ case "$1" in
     fi
     if [[ " $* " == *"wachtwoordlink"* ]]; then echo "https://proef.example.test/app/wachtwoord-instellen#token=x"; exit 0; fi
     if [[ " $* " == *" ps "* ]]; then exit 0; fi
+    if [[ " $* " == *" up -d --remove-orphans "* && -e "$FAKE_STATE/upfail" ]]; then exit 1; fi
+    if [[ " $* " == *" logs "* ]]; then
+      echo 'web-1 | connect() failed (111: Connection refused) while connecting to upstream'
+      echo 'app-1 | DB_PASSWORD=hunter2 token: abc123'
+    fi
     exit 0 ;;
   *) exit 0 ;;
 esac
@@ -65,7 +70,7 @@ export PATH="$WORK/bin:$PATH" DOCKER_DATA_ROOT="$WORK"
 run() { bash "$TASK" "$@" >"$WORK/out" 2>&1; }
 pass() { echo "ok - $*"; }
 fail() { echo "not ok - $*"; cat "$WORK/out"; exit 1; }
-reset() { rm -f "$FAKE_STATE"/{docker,sql,restored,systemctl,dumpfail}; rm -f "$OLD_APP_DIR/update/status/proef.json"; }
+reset() { rm -f "$FAKE_STATE"/{docker,sql,restored,systemctl,dumpfail,upfail}; rm -f "$OLD_APP_DIR/update/status/proef.json"; }
 status() { cat "$OLD_APP_DIR/update/status/proef.json" 2>/dev/null; }
 
 if run hub-test; then fail "other stack"; fi; grep -q 'alleen voor hub-proef' "$WORK/out" || fail "stack error"
@@ -109,6 +114,18 @@ grep -qx 'MAIL_MAILER=log' "$STACK_DIR/.env" || fail "log mailer without catch-a
 grep -qx 'MAIL_ALWAYS_TO=' "$STACK_DIR/.env" || fail "no catch-all"
 [ "$(grep -c '^MAIL_MAILER=' "$STACK_DIR/.env")" = 1 ] || fail ".env keeps one line per key"
 pass "without a sender address no mail leaves at all"
+
+reset; touch "$FAKE_STATE/upfail"; : >"$STACK_DIR/images.env"
+if run hub-proef; then fail "failed start must fail"; fi
+log_file="$OLD_APP_DIR/update/status/proef-fout.log"
+grep -q 'connect() failed (111' "$log_file" || fail "cause in the old app's status directory"
+if grep -q 'hunter2\|abc123' "$log_file"; then fail "passwords and tokens kept out of the failure log"; fi
+grep -q '"state":"mislukt"' <<<"$(status)" && grep -q 'connect() failed' <<<"$(status)" || fail "cause in the status message"
+[ "$(stat -c %a "$log_file")" = 644 ] || fail "failure log readable for the old app"
+rm -f "$FAKE_STATE/upfail"
+run hub-proef || fail "refresh after a failure"
+[ ! -e "$log_file" ] || fail "failure log removed after success"
+pass "a failed start leaves its cause (without secrets) in Beheer > Systeem > Updates"
 
 reset; echo "MemAvailable: 900000 kB" >"$MEMINFO"
 if run hub-proef; then fail "low memory must fail"; fi

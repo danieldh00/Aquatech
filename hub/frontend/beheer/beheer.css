@@ -454,3 +454,4 @@ dl.kv dd { margin: 0; }
 /* Venster voor herbevestiging met wachtwoord (reauth.js). */
 .reauth-dialog { max-width: min(28rem, calc(100vw - 2rem)); width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
 .reauth-dialog::backdrop { background: var(--at-shadow); }
+#pf-log { max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; margin: 6px 0 0; padding: 8px 10px; background: var(--at-preview-bg); border: 1px solid var(--line); border-radius: 6px; }

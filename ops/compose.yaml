@@ -83,7 +83,13 @@ services:
     <<: *laravel
     command: ['app']
     # No direct egress: outgoing HTTPS (Mollie, DPD, PDOK, VIES) only through `uitgang` and its allowlist (ADR 0059).
-    networks: [data, web, uitgang]
+    networks:
+      data:
+      # `web` reaches PHP-FPM by this alias, never by the bare service name: `web` also sits in the shared network
+      # of the old stack, where another container can be called `app` (the first proef run hit exactly that).
+      web:
+        aliases: [hub-php]
+      uitgang:
     mem_limit: 512m
     healthcheck:
       test: ['CMD', 'php', '-r', 'exit(@fsockopen("127.0.0.1", 9000) ? 0 : 1);']
@@ -177,7 +183,7 @@ services:
     environment:
       # Everything that is not converted yet goes to the old Node container (host:port on network `oud`).
       OLD_APP_UPSTREAM: ${OLD_APP_UPSTREAM:-aquatech:3300}
-      APP_UPSTREAM: app:9000
+      APP_UPSTREAM: hub-php:9000
     networks:
       web:
       oud:

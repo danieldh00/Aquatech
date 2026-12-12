@@ -334,6 +334,11 @@
       byId('pf-state').textContent = body.requested && body.state !== 'bezig' ? 'Aangevraagd…' : (PROEF_STATE[body.state] || '–');
       byId('pf-at').textContent = body.state === 'klaar' ? when(body.at) : '–';
       byId('pf-refresh').disabled = running;
+      const failed = body.state === 'mislukt' && !running;
+      byId('pf-message').hidden = !failed || !body.message;
+      byId('pf-message').textContent = failed ? body.message : '';
+      byId('pf-log-box').hidden = !failed || !body.log;
+      byId('pf-log').textContent = failed ? body.log : '';
       errorBox.textContent = '';
       if (running && started) proefTimer = setTimeout(loadProef, 10000);
     } catch (error) {
