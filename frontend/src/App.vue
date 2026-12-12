@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { RouterView } from 'vue-router'
 
-import AppHeader from './components/AppHeader.vue'
+import { LazyAppHeader } from './components/LazyAppHeader'
 import DevBanner from './components/DevBanner.vue'
 import { session } from './session'
 </script>
 
 <template>
   <DevBanner />
-  <AppHeader />
+  <LazyAppHeader />
   <main
     class="app-main"
     :class="{ 'with-sidebar': session.user }"

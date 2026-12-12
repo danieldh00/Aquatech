@@ -1,7 +1,6 @@
 import { defineComponent } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { statusPreload } from '@/api/status'
 import { isScreenName, screens, warmScreen } from '@/router/screens'
 
 describe('screens', () => {
@@ -17,8 +16,7 @@ describe('screens', () => {
 
   it('starts the code and the data of a private screen together', () => {
     const load = vi.spyOn(screens.home, 'load').mockResolvedValue({ default: defineComponent({}) })
-    const warm = vi.spyOn(statusPreload, 'warm').mockImplementation(() => undefined)
-    screens.home.warm = statusPreload.warm
+    const warm = vi.spyOn(screens.home, 'warm').mockImplementation(() => undefined)
 
     warmScreen('home', false)
 
@@ -28,7 +26,7 @@ describe('screens', () => {
 
   it('never loads data for a public screen or an unknown route', () => {
     const load = vi.spyOn(screens.login, 'load').mockRejectedValue(new Error('offline'))
-    const warm = vi.spyOn(statusPreload, 'warm').mockImplementation(() => undefined)
+    const warm = vi.spyOn(screens.home, 'warm').mockImplementation(() => undefined)
 
     warmScreen('login', true)
     warmScreen('bestaat-niet', false)

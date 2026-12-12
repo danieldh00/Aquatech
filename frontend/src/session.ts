@@ -1,6 +1,6 @@
 import { readonly, ref } from 'vue'
 
-import { fetchMe, logout as apiLogout, type Me } from './api/auth'
+import { fetchMe, logout as apiLogout, type Me } from './api/me'
 import { ApiError } from './api/errors'
 import type { ApiClient } from './api/http'
 
