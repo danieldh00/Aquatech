@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop;
 
 use App\Domains\Articles\ArticleDirectory;
+use App\Domains\Articles\Media\ArticleMedia;
 use App\Support\Money;
 
 /**
@@ -19,6 +20,7 @@ final class CatalogueFeed
         private readonly ArticleDirectory $articles,
         private readonly ShopPricer $pricer,
         private readonly StockAvailability $stock,
+        private readonly ArticleMedia $media,
     ) {}
 
     /**
@@ -35,11 +37,23 @@ final class CatalogueFeed
         $groupIds = array_values(array_unique(array_filter(array_map(fn (array $row): ?string => $row['article']['group_id'], $rows), 'is_string')));
         $groups = $this->articles->groups($groupIds);
         $aliases = $this->articles->aliases([...$ids, ...$groupIds]);
+        // Picture (its hash: the shop fetches the bytes once per hash) and public PDFs (ADR 0060).
+        $media = $this->media->shopMedia([...$ids, ...$groupIds]);
+        $rowById = [];
+        foreach ($rows as $row) {
+            $rowById[$row['article']['id']] = $row;
+        }
+        // The price of one packaging as a guest and as a business customer without wholesale terms sees it (ADR 0060):
+        // the shop shows these on product and list pages and computes no prices itself.
+        $business = Buyer::fromProfile(['group' => Buyer::BUSINESS, 'wholesale' => false, 'wholesale_discount_bp' => 0]);
         $packagings = [];
         foreach ($this->articles->packagings($ids) as $packaging) {
+            $row = $rowById[$packaging['article_id']];
             $packagings[$packaging['article_id']][] = [
                 'code' => $packaging['code'], 'name' => $packaging['name'], 'factor' => $packaging['factor'], 'audience' => $packaging['audience'],
                 'ean' => $packaging['ean'], 'sale_price_cents' => $packaging['sale_price_cents'], 'business_price_cents' => $packaging['business_price_cents'],
+                'price' => $this->pricer->packagingPrice($row['article'], $row['terms'], $packaging, Buyer::guest(), $discounts, $today),
+                'business' => $this->pricer->packagingPrice($row['article'], $row['terms'], $packaging, $business, $discounts, $today),
             ];
         }
 
@@ -64,11 +78,14 @@ final class CatalogueFeed
                 'description' => $article['description'],
                 'specifications' => $article['specifications'],
                 'aliases' => $aliases[$article['id']] ?? [],
+                'image' => $media[$article['id']]['image'] ?? null,
+                'documents' => $media[$article['id']]['documents'] ?? [],
                 // Private price; only a lowering is shown as an offer, a raise is invisible.
                 'price' => [
                     'excl_cents' => $applied['price'],
                     'incl_cents' => Money::incl($applied['price'], $article['vat_rate']),
                     'regular_incl_cents' => $applied['lowered'] ? Money::incl($article['sale_price_cents'], $article['vat_rate']) : null,
+                    'regular_excl_cents' => $applied['lowered'] ? $article['sale_price_cents'] : null,
                     'promo_percent' => $applied['lowered'] ? $applied['percent'] : null,
                     'promo_until' => $applied['lowered'] ? $promo?->until : null,
                 ],
@@ -81,7 +98,7 @@ final class CatalogueFeed
 
         $groupRows = [];
         foreach ($groups as $group) {
-            $groupRows[] = [...$group, 'aliases' => $aliases[$group['id']] ?? []];
+            $groupRows[] = [...$group, 'aliases' => $aliases[$group['id']] ?? [], 'image' => $media[$group['id']]['image'] ?? null, 'documents' => $media[$group['id']]['documents'] ?? []];
         }
 
         return [

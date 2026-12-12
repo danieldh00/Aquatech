@@ -4,9 +4,11 @@ namespace Tests\Feature\Domains\Invoices;
 
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\LegacyInvoiceImporter;
+use App\Domains\Settings\Settings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\PendingCommand;
 use Tests\TestCase;
 
 /**
@@ -97,5 +99,32 @@ final class LegacyInvoiceImportTest extends TestCase
 
         $this->assertSame(1, Artisan::call('facturen:import-oud'));
         $this->assertStringContainsString('Geef --url', Artisan::output());
+    }
+
+    public function test_first_start_waits_for_the_customers_then_runs_once(): void
+    {
+        config(['database.legacy_schema' => 'legacy_hub']);
+        $settings = new Settings;
+
+        $this->auto()->assertSuccessful()->expectsOutputToContain('wacht tot de klanten');
+        $this->assertSame(0, Invoice::query()->count());
+        $this->assertFalse($settings->isStored('invoicesImport'));
+
+        $settings->set('customersImport', ['at' => '2026-12-12T10:00:00+00:00']);
+        $this->auto()->assertSuccessful();
+        $this->assertSame(3, Invoice::query()->count());
+        $this->assertSame(3, (new Settings)->array('invoicesImport')['invoices_created'] ?? null);
+
+        Invoice::query()->whereKey(self::DRAFT)->delete();
+        $this->auto()->assertSuccessful();
+        $this->assertSame(2, Invoice::query()->count());
+    }
+
+    private function auto(): PendingCommand
+    {
+        $command = $this->artisan('facturen:import-oud', ['--auto' => true]);
+        $this->assertInstanceOf(PendingCommand::class, $command);
+
+        return $command;
     }
 }

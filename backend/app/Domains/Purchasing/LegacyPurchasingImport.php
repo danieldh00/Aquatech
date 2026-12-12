@@ -1,0 +1,288 @@
+<?php
+
+namespace App\Domains\Purchasing;
+
+use App\Support\Legacy\LegacySchema;
+use App\Support\Legacy\LegacyValue;
+use App\Support\Tenancy\Tenancy;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Takes the purchasing data of the old app over (ADR 0036): purchase orders with their lines, the articles taken out
+ * of the proposals, the history of applied price lists and the last list price per article and supplier.
+ *
+ * Ids stay the same, so a second run finds what is already here and leaves it alone (work done in the new app is
+ * never overwritten). Articles and suppliers must have been imported first; a row that points to one that is not here
+ * is left out and counted. Automatic proposals (concepts with origin `voorstel`) are not copied: they are built again
+ * from the stock. Amounts become whole cents. Freight on layers and future price changes have no place here yet and are
+ * only counted.
+ */
+final class LegacyPurchasingImport
+{
+    public function __construct(private readonly Tenancy $tenancy) {}
+
+    /**
+     * @return array<string, int> counts for the report
+     */
+    public function run(LegacySchema $legacy, string $legacyTenantId, bool $dryRun): array
+    {
+        $counts = [
+            'orders' => 0, 'orders_existing' => 0, 'orders_proposals_skipped' => 0, 'orders_without_supplier' => 0,
+            'orders_number_taken' => 0, 'orders_without_lines' => 0, 'orders_other_origin' => 0,
+            'lines' => 0, 'lines_without_article' => 0, 'lines_invalid' => 0,
+            'dismissals' => 0, 'price_lists' => 0, 'supplier_prices' => 0, 'price_changes_skipped' => 0,
+        ];
+        if (! $legacy->has('purchase_orders') || ! $legacy->has('purchase_order_lines')) {
+            return $counts;
+        }
+
+        $tenantId = $this->tenancy->id();
+        DB::beginTransaction();
+        try {
+            $articles = $this->idSet('articles', $tenantId);
+            $suppliers = $this->idSet('suppliers', $tenantId);
+            $this->importOrders($legacy, $legacyTenantId, $tenantId, $articles, $suppliers, $counts);
+            $this->importDismissals($legacy, $legacyTenantId, $tenantId, $articles, $counts);
+            $this->importPriceLists($legacy, $legacyTenantId, $tenantId, $suppliers, $counts);
+            $this->importSupplierPrices($legacy, $legacyTenantId, $tenantId, $articles, $suppliers, $counts);
+            if ($legacy->has('supplier_price_changes')) {
+                $counts['price_changes_skipped'] = (int) $legacy->table('supplier_price_changes')->where('tenant_id', $legacyTenantId)->count();
+            }
+            $dryRun ? DB::rollBack() : DB::commit();
+        } catch (\Throwable $exception) {
+            DB::rollBack();
+            throw $exception;
+        }
+
+        return $counts;
+    }
+
+    /**
+     * @param  array<string, bool>  $articles
+     * @param  array<string, bool>  $suppliers
+     * @param  array<string, int>  $counts
+     */
+    private function importOrders(LegacySchema $legacy, string $legacyTenantId, string $tenantId, array $articles, array $suppliers, array &$counts): void
+    {
+        $existing = $this->idSet('purchase_orders', $tenantId);
+        $numbers = DB::table('purchase_orders')->where('tenant_id', $tenantId)->pluck('number')->map(static fn (mixed $number): string => LegacyValue::text($number, 20))->flip()->all();
+        $users = $this->idSet('users', $tenantId);
+
+        $lines = [];
+        foreach ($legacy->table('purchase_order_lines')->where('tenant_id', $legacyTenantId)->orderBy('position')->get(['id', 'order_id', 'item_id', 'position', 'code', 'name', 'unit', 'supplier_sku', 'qty', 'unit_cost', 'received_qty']) as $line) {
+            $lines[LegacyValue::id($line->order_id)][] = $line;
+        }
+
+        $orderRows = [];
+        $lineRows = [];
+        $query = $legacy->table('purchase_orders')->where('tenant_id', $legacyTenantId)->orderBy('created_at');
+        foreach ($query->get() as $old) {
+            $id = LegacyValue::id($old->id);
+            if (isset($existing[$id])) {
+                $counts['orders_existing']++;
+
+                continue;
+            }
+            $status = LegacyValue::text($old->status, 20);
+            $origin = LegacyValue::text($old->origin ?? '', 20);
+            if ($origin === PurchaseOrder::PROPOSAL && $status === PurchaseOrder::CONCEPT) {
+                $counts['orders_proposals_skipped']++;
+
+                continue;
+            }
+            $supplierId = LegacyValue::id($old->supplier_id);
+            if (! isset($suppliers[$supplierId])) {
+                $counts['orders_without_supplier']++;
+
+                continue;
+            }
+            $number = LegacyValue::text($old->number, 20);
+            if ($number === '' || isset($numbers[$number]) || ! in_array($status, PurchaseOrder::STATUSES, true)) {
+                $counts['orders_number_taken']++;
+
+                continue;
+            }
+            $kept = $this->orderLines($lines[$id] ?? [], $articles, $counts);
+            if ($kept === []) {
+                $counts['orders_without_lines']++;
+
+                continue;
+            }
+            if (! in_array($origin, [PurchaseOrder::MANUAL, PurchaseOrder::PROPOSAL, PurchaseOrder::RECEIPT], true)) {
+                $counts['orders_other_origin']++;
+                $origin = PurchaseOrder::MANUAL;
+            }
+            $createdBy = LegacyValue::id($old->created_by);
+            $createdAt = LegacyValue::moment($old->created_at) ?? now();
+            $numbers[$number] = true;
+            $orderRows[] = [
+                'id' => $id, 'tenant_id' => $tenantId, 'number' => $number, 'supplier_id' => $supplierId, 'status' => $status, 'origin' => $origin,
+                'expected_on' => LegacyValue::day($old->expected_date), 'supplier_reference' => LegacyValue::text($old->supplier_reference ?? '', 60),
+                'notes' => LegacyValue::text($old->notes, 5000), 'created_by' => isset($users[$createdBy]) ? $createdBy : null,
+                'ordered_at' => LegacyValue::moment($old->ordered_at), 'closed_at' => LegacyValue::moment($old->closed_at),
+                'created_at' => $createdAt, 'updated_at' => LegacyValue::moment($old->updated_at) ?? $createdAt,
+            ];
+            foreach ($kept as $line) {
+                $lineRows[] = [...$line, 'order_id' => $id, 'tenant_id' => $tenantId, 'created_at' => $createdAt, 'updated_at' => $createdAt];
+            }
+            $counts['orders']++;
+            $counts['lines'] += count($kept);
+        }
+
+        foreach (array_chunk($orderRows, 500) as $chunk) {
+            DB::table('purchase_orders')->insert($chunk);
+        }
+        foreach (array_chunk($lineRows, 500) as $chunk) {
+            DB::table('purchase_order_lines')->insert($chunk);
+        }
+    }
+
+    /**
+     * The lines of one order that can be kept: a known article, a positive quantity, one line per article.
+     *
+     * @param  list<\stdClass>  $lines
+     * @param  array<string, bool>  $articles
+     * @param  array<string, int>  $counts
+     * @return list<array<string, mixed>>
+     */
+    private function orderLines(array $lines, array $articles, array &$counts): array
+    {
+        $kept = [];
+        $seen = [];
+        foreach ($lines as $line) {
+            $articleId = LegacyValue::id($line->item_id);
+            if (! isset($articles[$articleId])) {
+                $counts['lines_without_article']++;
+
+                continue;
+            }
+            $quantity = is_numeric($line->qty) ? (float) $line->qty : 0.0;
+            if ($quantity <= 0 || isset($seen[$articleId])) {
+                $counts['lines_invalid']++;
+
+                continue;
+            }
+            $seen[$articleId] = true;
+            $kept[] = [
+                'id' => LegacyValue::id($line->id), 'article_id' => $articleId, 'position' => count($kept),
+                'code' => LegacyValue::text($line->code, 40), 'name' => LegacyValue::text($line->name, 200) ?: LegacyValue::text($line->code, 200),
+                'unit' => LegacyValue::text($line->unit, 20) ?: 'st', 'supplier_sku' => LegacyValue::text($line->supplier_sku, 60),
+                'quantity' => LegacyValue::quantity($quantity), 'unit_cost_cents' => LegacyValue::cents($line->unit_cost),
+                'received_quantity' => LegacyValue::quantity(is_numeric($line->received_qty) ? max(0.0, (float) $line->received_qty) : 0.0),
+            ];
+        }
+
+        return $kept;
+    }
+
+    /**
+     * @param  array<string, bool>  $articles
+     * @param  array<string, int>  $counts
+     */
+    private function importDismissals(LegacySchema $legacy, string $legacyTenantId, string $tenantId, array $articles, array &$counts): void
+    {
+        if (! $legacy->has('purchase_proposal_dismissals')) {
+            return;
+        }
+        $existing = DB::table('purchase_proposal_dismissals')->where('tenant_id', $tenantId)->pluck('article_id')->map(static fn (mixed $id): string => LegacyValue::id($id))->flip()->all();
+        $rows = [];
+        foreach ($legacy->table('purchase_proposal_dismissals')->where('tenant_id', $legacyTenantId)->get(['item_id', 'dismissed_at']) as $old) {
+            $articleId = LegacyValue::id($old->item_id);
+            if (! isset($articles[$articleId]) || isset($existing[$articleId])) {
+                continue;
+            }
+            $existing[$articleId] = true;
+            $at = LegacyValue::moment($old->dismissed_at) ?? now();
+            $rows[] = ['id' => (string) Str::uuid7(), 'tenant_id' => $tenantId, 'article_id' => $articleId, 'dismissed_at' => $at, 'created_at' => $at, 'updated_at' => $at];
+        }
+        foreach (array_chunk($rows, 500) as $chunk) {
+            DB::table('purchase_proposal_dismissals')->insert($chunk);
+        }
+        $counts['dismissals'] = count($rows);
+    }
+
+    /**
+     * The history of applied price lists; the column choice of the old app is not known, so it starts empty.
+     *
+     * @param  array<string, bool>  $suppliers
+     * @param  array<string, int>  $counts
+     */
+    private function importPriceLists(LegacySchema $legacy, string $legacyTenantId, string $tenantId, array $suppliers, array &$counts): void
+    {
+        if (! $legacy->has('supplier_price_lists')) {
+            return;
+        }
+        $existing = $this->idSet('supplier_price_lists', $tenantId);
+        $rows = [];
+        foreach ($legacy->table('supplier_price_lists')->where('tenant_id', $legacyTenantId)->orderBy('created_at')->get(['id', 'supplier_id', 'file_name', 'changed', 'added', 'skipped', 'created_at']) as $old) {
+            $id = LegacyValue::id($old->id);
+            $supplierId = LegacyValue::id($old->supplier_id);
+            if (isset($existing[$id]) || ! isset($suppliers[$supplierId])) {
+                continue;
+            }
+            $at = LegacyValue::moment($old->created_at) ?? now();
+            $rows[] = [
+                'id' => $id, 'tenant_id' => $tenantId, 'supplier_id' => $supplierId, 'file_name' => LegacyValue::text($old->file_name, 200), 'mapping' => '{}',
+                'changed' => is_numeric($old->changed) ? (int) $old->changed : 0, 'added' => is_numeric($old->added) ? (int) $old->added : 0,
+                'skipped' => is_numeric($old->skipped) ? (int) $old->skipped : 0, 'created_at' => $at, 'updated_at' => $at,
+            ];
+        }
+        foreach (array_chunk($rows, 500) as $chunk) {
+            DB::table('supplier_price_lists')->insert($chunk);
+        }
+        $counts['price_lists'] = count($rows);
+    }
+
+    /**
+     * The last list price per article and supplier (gross, discount, net), so the next list can see an article price
+     * that was changed by hand since. Only links that came from a price list.
+     *
+     * @param  array<string, bool>  $articles
+     * @param  array<string, bool>  $suppliers
+     * @param  array<string, int>  $counts
+     */
+    private function importSupplierPrices(LegacySchema $legacy, string $legacyTenantId, string $tenantId, array $articles, array $suppliers, array &$counts): void
+    {
+        if (! $legacy->has('item_suppliers') || ! $legacy->hasColumn('item_suppliers', 'price_list_at')) {
+            return;
+        }
+        $existing = [];
+        foreach (DB::table('supplier_prices')->where('tenant_id', $tenantId)->get(['article_id', 'supplier_id']) as $row) {
+            $existing[LegacyValue::id($row->article_id).'|'.LegacyValue::id($row->supplier_id)] = true;
+        }
+        $rows = [];
+        $links = $legacy->table('item_suppliers')->where('tenant_id', $legacyTenantId)->whereNotNull('price_list_at')->whereNotNull('cost_price')
+            ->get(['item_id', 'supplier_id', 'gross_price', 'discount_pct', 'cost_price', 'price_list_at']);
+        foreach ($links as $old) {
+            $articleId = LegacyValue::id($old->item_id);
+            $supplierId = LegacyValue::id($old->supplier_id);
+            $cost = LegacyValue::cents($old->cost_price);
+            $key = $articleId.'|'.$supplierId;
+            if ($cost === null || ! isset($articles[$articleId]) || ! isset($suppliers[$supplierId]) || isset($existing[$key])) {
+                continue;
+            }
+            $existing[$key] = true;
+            $at = LegacyValue::moment($old->price_list_at) ?? now();
+            $rows[] = [
+                'id' => (string) Str::uuid7(), 'tenant_id' => $tenantId, 'article_id' => $articleId, 'supplier_id' => $supplierId, 'price_list_id' => null,
+                'gross_price_cents' => LegacyValue::cents($old->gross_price), 'discount_pct' => LegacyValue::percentage($old->discount_pct),
+                'cost_price_cents' => $cost, 'applied_at' => $at, 'created_at' => $at, 'updated_at' => $at,
+            ];
+        }
+        foreach (array_chunk($rows, 500) as $chunk) {
+            DB::table('supplier_prices')->insert($chunk);
+        }
+        $counts['supplier_prices'] = count($rows);
+    }
+
+    /**
+     * The ids present in a table of this database for this organisation.
+     *
+     * @return array<string, bool>
+     */
+    private function idSet(string $table, string $tenantId): array
+    {
+        return DB::table($table)->where('tenant_id', $tenantId)->pluck('id')->mapWithKeys(static fn (mixed $id): array => [LegacyValue::id($id) => true])->all();
+    }
+}

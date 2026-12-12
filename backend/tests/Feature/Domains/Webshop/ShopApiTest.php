@@ -51,6 +51,7 @@ final class ShopApiTest extends TestCase
         $response->assertJsonPath('articles.0.price.excl_cents', 800)
             ->assertJsonPath('articles.0.price.incl_cents', 968)
             ->assertJsonPath('articles.0.price.regular_incl_cents', 1210)
+            ->assertJsonPath('articles.0.price.regular_excl_cents', 1000)
             ->assertJsonPath('articles.0.price.promo_percent', 20)
             // Business: 10% category discount from the parent, but never above the private promo price.
             ->assertJsonPath('articles.0.business.category_discount_bp', 1000)

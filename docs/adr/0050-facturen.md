@@ -19,7 +19,7 @@ Golf 3 zet de facturen om (ADR 0010, live na golf 3: ADR 0021). Oude bron: `hub/
 - **Export** voor de boekhouding als Excel (één regel per factuur en omzetcategorie, met grootboekrekening), daarna kan de periode als geëxporteerd worden gemarkeerd. Geen eigen boekhouding.
 - **Instellingen** `invoicing` (voorvoegsel, betaaltermijn, teksten, omzetcategorieën met grootboekrekening, webshopfacturen) en `quoteProfile` (bedrijfsgegevens op documenten, gedeeld met Offertes zoals in de oude app; kop en voet van de PDF via `DocumentFrames`) zijn interne instellingen, alleen via `/api/invoices/settings` met recht `facturen`.
 - **Routes** onder `/api/invoices` met `right:facturen` en `module:facturen` (schrijven uit = 409 `module_off`).
-- **Import** `php artisan facturen:import-oud [--dry-run]` (eerst `klanten:import-oud`): houdt id's, nummers en de opgeslagen totalen van definitieve facturen (nooit herrekend), koppelt klant/debiteur als die al zijn overgenomen, `web:<uuid>` wordt `web_order_id`. Veilig opnieuw te draaien.
+- **Import** `php artisan facturen:import-oud [--dry-run]` (eerst `klanten:import-oud`; bij de eerste start vanzelf met `--auto` zodra de klanten er zijn, uitkomst in `invoicesImport`): houdt id's, nummers en de opgeslagen totalen van definitieve facturen (nooit herrekend), koppelt klant/debiteur als die al zijn overgenomen, `web:<uuid>` wordt `web_order_id`. Veilig opnieuw te draaien.
 - **Listeners** staan in `app/Domains/<Onderwerp>/Listeners` en worden gevonden met event discovery (`bootstrap/app.php`).
 
 ## Gevolgen
