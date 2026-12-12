@@ -2295,6 +2295,63 @@ const PG_MIGRATIONS = [
   CREATE INDEX purchase_orders_web_order ON purchase_orders (tenant_id, web_order_id) WHERE web_order_id IS NOT NULL;
   CREATE UNIQUE INDEX purchase_orders_web_order_supplier ON purchase_orders (tenant_id, web_order_id, supplier_id) WHERE web_order_id IS NOT NULL AND status <> 'geannuleerd';
   `,
+  // 122: prijslijst van een leverancier inlezen met inkoopkorting en ingangsdatum (TAK-0015). Een leverancier heeft een standaardkorting op de brutoprijs
+  // (suppliers.default_discount_pct, met een notitie) en een onthouden kolomkeuze voor het Excel-bestand (price_list_mapping = JSON), met uitzonderingen per
+  // categorie of per artikel (supplier_discount_rules). Per koppeling van artikel en leverancier staan de brutoprijs, de korting en het moment van de laatste
+  // prijslijst (item_suppliers); de fabrikantcode is het bestaande supplier_sku. Een prijslijst met een ingangsdatum in de toekomst wordt per koppeling
+  // klaargezet (supplier_price_changes, hoogstens één per koppeling) en gaat in op die dag; supplier_price_lists is de historie van ingelezen lijsten.
+  // Alleen toevoegen.
+  `
+  ALTER TABLE suppliers ADD COLUMN default_discount_pct NUMERIC(7,4);
+  ALTER TABLE suppliers ADD COLUMN discount_note ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE suppliers ADD COLUMN price_list_mapping ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE suppliers ADD CONSTRAINT suppliers_default_discount_range CHECK (default_discount_pct IS NULL OR (default_discount_pct >= 0 AND default_discount_pct < 100));
+  ALTER TABLE item_suppliers ADD COLUMN gross_price NUMERIC(14,4);
+  ALTER TABLE item_suppliers ADD COLUMN discount_pct NUMERIC(7,4);
+  ALTER TABLE item_suppliers ADD COLUMN price_list_at TIMESTAMPTZ;
+  CREATE TABLE supplier_discount_rules (
+    id           UUID PRIMARY KEY,
+    tenant_id    UUID NOT NULL ${references('tenants(id)')},
+    supplier_id  UUID NOT NULL ${references('suppliers(id)')},
+    category_id  UUID ${references('item_categories(id)')},
+    item_id      UUID ${references('stock_items(id)')},
+    discount_pct NUMERIC(7,4) NOT NULL,
+    created_at   TIMESTAMPTZ NOT NULL,
+    CONSTRAINT supplier_discount_rules_target CHECK ((category_id IS NULL) <> (item_id IS NULL)),
+    CONSTRAINT supplier_discount_rules_range CHECK (discount_pct >= 0 AND discount_pct < 100)
+  );
+  CREATE UNIQUE INDEX supplier_discount_rules_category ON supplier_discount_rules (tenant_id, supplier_id, category_id) WHERE category_id IS NOT NULL;
+  CREATE UNIQUE INDEX supplier_discount_rules_item ON supplier_discount_rules (tenant_id, supplier_id, item_id) WHERE item_id IS NOT NULL;
+  CREATE TABLE supplier_price_lists (
+    id           UUID PRIMARY KEY,
+    tenant_id    UUID NOT NULL ${references('tenants(id)')},
+    supplier_id  UUID NOT NULL ${references('suppliers(id)')},
+    effective_on ${TEXT_TYPE} NOT NULL,
+    file_name    ${TEXT_TYPE} NOT NULL DEFAULT '',
+    changed      BIGINT NOT NULL DEFAULT 0,
+    added        BIGINT NOT NULL DEFAULT 0,
+    archived     BIGINT NOT NULL DEFAULT 0,
+    skipped      BIGINT NOT NULL DEFAULT 0,
+    created_by   ${TEXT_TYPE} NOT NULL DEFAULT '',
+    created_at   TIMESTAMPTZ NOT NULL
+  );
+  CREATE INDEX supplier_price_lists_supplier ON supplier_price_lists (tenant_id, supplier_id, created_at);
+  CREATE TABLE supplier_price_changes (
+    id           UUID PRIMARY KEY,
+    tenant_id    UUID NOT NULL ${references('tenants(id)')},
+    supplier_id  UUID NOT NULL ${references('suppliers(id)')},
+    item_id      UUID NOT NULL ${references('stock_items(id)')},
+    list_id      UUID ${references('supplier_price_lists(id)')},
+    effective_on ${TEXT_TYPE} NOT NULL,
+    supplier_sku ${TEXT_TYPE} NOT NULL DEFAULT '',
+    gross_price  NUMERIC(14,4),
+    discount_pct NUMERIC(7,4),
+    cost_price   NUMERIC(14,4) NOT NULL,
+    created_at   TIMESTAMPTZ NOT NULL
+  );
+  CREATE UNIQUE INDEX supplier_price_changes_link ON supplier_price_changes (tenant_id, supplier_id, item_id);
+  CREATE INDEX supplier_price_changes_due ON supplier_price_changes (tenant_id, effective_on);
+  `,
 ];
 
 module.exports = { PG_BASE, PG_BASE_VERSION, PG_MIGRATIONS, UUID_COLUMNS, RENAMED_COLUMNS, RENAMED_COLUMNS_VERSION, legacyUuid };

@@ -217,6 +217,7 @@ function createItemCategoryStore(db) {
     const items = Number(prepare('SELECT COUNT(*) AS n FROM stock_items WHERE tenant_id = ? AND category_id = ?').get(tenantId, row.id).n);
     const children = Number(prepare('SELECT COUNT(*) AS n FROM item_categories WHERE tenant_id = ? AND parent_id = ?').get(tenantId, row.id).n);
     if (items || children) return { error: 'Deze categorie bevat nog artikelen of onderliggende categorieën. Zet hem uit in plaats van te verwijderen.', status: 409 };
+    prepare('DELETE FROM supplier_discount_rules WHERE tenant_id = ? AND category_id = ?').run(tenantId, row.id);
     prepare('DELETE FROM item_categories WHERE tenant_id = ? AND id = ?').run(tenantId, row.id);
     return { name: row.name };
   }

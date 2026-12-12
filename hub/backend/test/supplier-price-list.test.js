@@ -101,7 +101,7 @@ test('rechten, onbekende leverancier, ontbrekende kolommen en andere organisatie
   assert.strictEqual((await installer.post('/app/api/stock/price-lists/00000000-0000-4000-8000-000000000000', { headers: HEADERS, rows })).status, 404);
   assert.strictEqual((await installer.post(`/app/api/stock/price-lists/${main1.id}`, { headers: ['Inkoopprijs'], rows: [['5']] })).status, 400);
   assert.strictEqual((await installer.post(`/app/api/stock/price-lists/${main1.id}`, { headers: ['Artikelnummer'], rows: [['RB-4000']] })).status, 400);
-  assert.strictEqual((await installer.get('/app/api/stock/price-lists/fields')).body.fields.find((field) => field.key === 'costPrice').required, true);
+  assert.strictEqual((await installer.get('/app/api/stock/price-lists/fields')).body.fields.find((field) => field.key === 'costPrice').required, false);
 });
 
 test('een gearchiveerde leverancier wordt geweigerd en een regel wordt als geheel verwerkt', async () => {

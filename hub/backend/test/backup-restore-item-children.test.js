@@ -8,7 +8,7 @@ const path = require('node:path');
 const { ENTITIES } = require('../src/platform/backup-restore');
 
 /** Tabellen die bij het verwijderen wel worden gewist, maar bewust niet terugkomen (afgeleide of tijdelijke gegevens). */
-const NOT_RESTORED = new Set(['stock_reservations', 'purchase_proposal_dismissals', 'item_text_drafts']);
+const NOT_RESTORED = new Set(['stock_reservations', 'purchase_proposal_dismissals', 'item_text_drafts', 'supplier_price_changes', 'supplier_discount_rules']);
 
 test('het register van terug te zetten onderdelen van een artikel dekt wat stock.removeRow wist', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'artikelen', 'stock.js'), 'utf8');
