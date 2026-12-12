@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
+import { categoryLabels, fetchCatalogue, type Category } from '@/api/articles'
 import { ApiError, ApiValidationError } from '@/api/errors'
 import {
   applyCountImport,
+  downloadCountSheet,
   previewCountImport,
   type CountImportDone,
   type CountImportPreview,
@@ -13,8 +15,10 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import { saveFile } from '@/utils/save-file'
 
 /**
  * Telling importeren on the Import and export page: the stock list with the columns Geteld aantal, Inkoopprijs and
@@ -28,6 +32,39 @@ const done = ref<CountImportDone | null>(null)
 const error = ref<string | null>(null)
 const busy = ref(false)
 const skipErrors = ref(false)
+
+// The sheet to count with, of one category or of everything.
+const categories = ref<Category[]>([])
+const sheetCategory = ref('')
+const categoryOptions = computed(() => {
+  const labels = categoryLabels(categories.value)
+  return [
+    { value: '', label: 'Alle categorieën' },
+    ...categories.value.filter((category) => !category.archived).map((category) => ({ value: category.id, label: labels.get(category.id) ?? category.name })),
+  ]
+})
+
+onMounted(async () => {
+  try {
+    categories.value = (await fetchCatalogue()).categories
+  } catch {
+    categories.value = []
+  }
+})
+
+/** Downloads the sheet with the count columns for the chosen category. */
+async function downloadSheet(): Promise<void> {
+  busy.value = true
+  error.value = null
+  try {
+    const result = await downloadCountSheet(sheetCategory.value)
+    saveFile(result.blob, result.filename)
+  } catch (caught) {
+    error.value = caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
+  } finally {
+    busy.value = false
+  }
+}
 
 const columns = [
   { key: 'line', label: 'Regel', width: 'small' as const },
@@ -103,6 +140,26 @@ function apply(): Promise<void> | undefined {
     >
       {{ error }}
     </UiAlert>
+    <div class="sheet">
+      <UiField
+        v-slot="{ id, describedBy }"
+        label="Tellijst downloaden voor"
+        hint="De artikelen met voorraadbeheer van deze categorie, met de kolommen om in te vullen."
+      >
+        <UiSelect
+          :id="id"
+          v-model="sheetCategory"
+          :described-by="describedBy"
+          :options="categoryOptions"
+        />
+      </UiField>
+      <UiButton
+        :busy="busy"
+        @click="downloadSheet"
+      >
+        Tellijst downloaden
+      </UiButton>
+    </div>
     <UiField
       v-slot="{ id, describedBy }"
       label="Excel-bestand met telling"
@@ -230,6 +287,12 @@ function apply(): Promise<void> | undefined {
 </template>
 
 <style scoped>
+.sheet {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
 .title {
   margin: 0 0 8px;
   font-size: 1.125rem;

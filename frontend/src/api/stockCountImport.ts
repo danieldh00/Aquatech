@@ -51,3 +51,9 @@ export function previewCountImport(file: File, client: ApiClient = api): Promise
 export function applyCountImport(file: File, skipErrors: boolean, client: ApiClient = api): Promise<CountImportDone> {
   return client.request('/api/stock/count-import', { method: 'POST', body: body(file, true, skipErrors), schema: countImportDoneSchema })
 }
+
+/** The sheet to count with: the stock-kept articles of one category (and below), or of everything. */
+export function downloadCountSheet(categoryId: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  const query = categoryId === '' ? '' : `?category=${encodeURIComponent(categoryId)}`
+  return client.download(`/api/stock/count-sheet${query}`)
+}

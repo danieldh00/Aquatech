@@ -1,0 +1,123 @@
+<?php
+
+namespace Tests\Feature\Domains\Articles;
+
+use App\Domains\Articles\Article;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+/**
+ * Bulk archive, restore and set on a selection of articles (Melding: TAK-0009, TAK-0014).
+ */
+final class BulkArticlesTest extends TestCase
+{
+    use ArticleTestHelpers, RefreshDatabase;
+
+    /**
+     * Ids of the sub-articles of a group (the sub-item route answers with the group).
+     *
+     * @return list<string>
+     */
+    private function subIdsOf(string $groupId): array
+    {
+        $ids = [];
+        foreach (Article::query()->where('group_id', $groupId)->orderBy('id')->get(['id']) as $sub) {
+            $ids[] = $sub->id;
+        }
+
+        return $ids;
+    }
+
+    public function test_guest_401_and_without_right_403(): void
+    {
+        $body = ['action' => 'archive', 'ids' => [(string) Str::uuid7()]];
+
+        $this->postJson('/api/articles/bulk', $body)->assertUnauthorized();
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->postJson('/api/articles/bulk', $body)->assertForbidden();
+    }
+
+    public function test_archive_and_restore_a_selection(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $first = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
+        $second = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-2'])));
+
+        $this->postJson('/api/articles/bulk', ['action' => 'archive', 'ids' => [$first, $second]])
+            ->assertOk()->assertJsonPath('done', 2)->assertJsonPath('blocked', []);
+        $this->assertSame(2, Article::query()->whereNotNull('archived_at')->count());
+
+        $this->postJson('/api/articles/bulk', ['action' => 'restore', 'ids' => [$first, $second]])->assertOk()->assertJsonPath('done', 2);
+        $this->assertSame(0, Article::query()->whereNotNull('archived_at')->count());
+    }
+
+    public function test_a_group_is_archived_only_when_no_sub_article_stays_active(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'GRP']), 'is_group' => true, 'options' => [['name' => 'Kleur', 'values' => ['rood', 'blauw']]]]));
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Kleur' => 'rood'], 'code' => 'GRP-R'])->assertSuccessful();
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Kleur' => 'blauw'], 'code' => 'GRP-B'])->assertSuccessful();
+        [$red, $blue] = $this->subIdsOf($group);
+
+        $this->postJson('/api/articles/bulk', ['action' => 'archive', 'ids' => [$group, $red]])
+            ->assertOk()->assertJsonPath('done', 1)->assertJsonPath('blocked.0.id', $group);
+        $this->assertNull(Article::query()->findOrFail($group)->archived_at);
+        $this->assertNotNull(Article::query()->findOrFail($red)->archived_at);
+
+        $this->postJson('/api/articles/bulk', ['action' => 'archive', 'ids' => [$group, $blue]])->assertOk()->assertJsonPath('done', 2);
+        $this->assertNotNull(Article::query()->findOrFail($group)->archived_at);
+    }
+
+    public function test_a_sub_article_is_not_restored_under_an_archived_group(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'GRP']), 'is_group' => true, 'options' => [['name' => 'Kleur', 'values' => ['rood']]]]));
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Kleur' => 'rood'], 'code' => 'GRP-R'])->assertSuccessful();
+        [$red] = $this->subIdsOf($group);
+        $this->postJson('/api/articles/bulk', ['action' => 'archive', 'ids' => [$group, $red]])->assertOk();
+
+        $this->postJson('/api/articles/bulk', ['action' => 'restore', 'ids' => [$red]])
+            ->assertOk()->assertJsonPath('done', 0)->assertJsonPath('blocked.0.id', $red);
+        $this->assertNotNull(Article::query()->findOrFail($red)->archived_at);
+    }
+
+    public function test_set_category_unit_and_stock_kept_with_group_following(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $category = $this->category();
+        $article = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
+        $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'GRP']), 'is_group' => true, 'options' => [['name' => 'Kleur', 'values' => ['rood']]]]));
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Kleur' => 'rood'], 'code' => 'GRP-R'])->assertSuccessful();
+        [$sub] = $this->subIdsOf($group);
+
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$article, $group, $sub], 'category_id' => $category->id, 'stock_managed' => false])
+            ->assertOk()->assertJsonPath('done', 1)->assertJsonCount(2, 'blocked');
+        $this->assertSame($category->id, Article::query()->findOrFail($article)->category_id);
+        $this->assertFalse((bool) Article::query()->findOrFail($article)->stock_managed);
+
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$group], 'category_id' => $category->id])->assertOk()->assertJsonPath('done', 1);
+        $this->assertSame($category->id, Article::query()->findOrFail($sub)->category_id);
+    }
+
+    public function test_set_needs_a_field_and_a_valid_category(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->idOf($this->postJson('/api/articles', $this->articleInput()));
+
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$article]])->assertUnprocessable()->assertJsonValidationErrors('action');
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$article], 'category_id' => (string) Str::uuid7()])->assertUnprocessable()->assertJsonValidationErrors('category_id');
+        $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$article], 'unit' => 'bestaatniet'])->assertUnprocessable()->assertJsonValidationErrors('unit');
+    }
+
+    public function test_an_unknown_id_is_reported_and_nothing_else_is_harmed(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->idOf($this->postJson('/api/articles', $this->articleInput()));
+        $unknown = (string) Str::uuid7();
+
+        $this->postJson('/api/articles/bulk', ['action' => 'archive', 'ids' => [$article, $unknown]])
+            ->assertOk()->assertJsonPath('done', 1)->assertJsonPath('blocked.0.id', $unknown);
+    }
+}

@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Articles\Http\ArchiveArticleController;
+use App\Domains\Articles\Http\BulkArticlesController;
 use App\Domains\Articles\Http\CatalogueController;
 use App\Domains\Articles\Http\CodeProposalController;
 use App\Domains\Articles\Http\DeleteArticleController;
@@ -51,6 +52,7 @@ use Illuminate\Support\Facades\Route;
  */
 Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix('articles')->group(function (): void {
     Route::get('/', ListArticlesController::class)->name('articles.index');
+    Route::post('/bulk', BulkArticlesController::class)->name('articles.bulk');
     Route::post('/', StoreArticleController::class)->name('articles.store');
     Route::get('/catalogue', CatalogueController::class)->name('articles.catalogue');
     Route::get('/code-proposal', CodeProposalController::class)->name('articles.code-proposal');
