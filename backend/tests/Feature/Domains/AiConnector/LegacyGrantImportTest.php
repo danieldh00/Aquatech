@@ -121,6 +121,23 @@ final class LegacyGrantImportTest extends TestCase
         $this->withToken($access)->postJson('/api/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping'])->assertUnauthorized();
     }
 
+    public function test_a_user_whose_invitation_is_open_is_refused_and_the_consent_waits_for_the_own_password(): void
+    {
+        $user = User::factory()->withRole('installateur')->create(['email' => 'eigenaar@example.com', 'must_change_password' => true]);
+        Artisan::call('ai-koppeling:import-oud', ['--auto' => true]);
+        $old = 'aqt_at_'.self::OLD_TENANT.'.'.str_repeat('a', 43);
+
+        $this->withToken($old)->postJson('/api/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping'])->assertUnauthorized();
+        $this->assertSame('', OAuthGrant::query()->sole()->fingerprint);
+        $this->assertNull(OAuthGrant::query()->sole()->revoked_at);
+
+        // The user sets the own password: the consent works and binds to that password.
+        $user->forceFill(['password' => 'Eigen-Wachtwoord-2026!', 'must_change_password' => false])->save();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($old)->postJson('/api/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping'])->assertOk();
+        $this->assertNotSame('', OAuthGrant::query()->sole()->fingerprint);
+    }
+
     public function test_an_unsigned_client_id_never_works_for_a_consent_made_here(): void
     {
         $user = User::factory()->withRole('installateur')->create();

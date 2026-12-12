@@ -29,9 +29,16 @@ final class GrantUser
         }
         if ($grant->awaitsPassword()) {
             // Taken over from the old application (ADR 0065): bound to the password the user set after the switch-over,
-            // on first use, so a later new password ends it like any other consent.
-            $grant->fingerprint = self::fingerprint($user);
-            OAuthGrant::query()->whereKey($grant->id)->where('fingerprint', '')->update(['fingerprint' => $grant->fingerprint]);
+            // on first use, so a later new password ends it like any other consent. mayConnect above already refuses a
+            // user whose invitation is open (no own password yet), so the binding never lands on a temporary password.
+            $fingerprint = self::fingerprint($user);
+            $bound = OAuthGrant::query()->whereKey($grant->id)->where('fingerprint', '')->update(['fingerprint' => $fingerprint]) > 0;
+            // Another request bound it first: it must have bound the same password.
+            $stored = $bound ? $fingerprint : OAuthGrant::query()->whereKey($grant->id)->value('fingerprint');
+            if (! is_string($stored) || ! hash_equals($stored, $fingerprint)) {
+                return null;
+            }
+            $grant->fingerprint = $fingerprint;
 
             return $user;
         }

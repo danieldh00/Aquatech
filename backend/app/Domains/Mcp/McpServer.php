@@ -43,12 +43,14 @@ final class McpServer
             return self::failure(null, -32600, 'Ongeldig JSON-RPC-bericht.');
         }
         $method = $message['method'] ?? null;
+        // Every message counts, also a notification or an answer of the app.
+        $allowed = RateLimiter::attempt('mcp-bericht:'.$call->grant->id, self::MESSAGES_PER_MINUTE, static fn (): bool => true, 60) !== false;
         if (! is_string($method) || ! array_key_exists('id', $message)) {
             return null;
         }
         $id = $message['id'];
         $params = is_array($message['params'] ?? null) ? $message['params'] : [];
-        if (! RateLimiter::attempt('mcp-bericht:'.$call->grant->id, self::MESSAGES_PER_MINUTE, static fn (): bool => true, 60)) {
+        if (! $allowed) {
             return self::failure($id, -32000, 'Te veel verzoeken, probeer het over een minuut opnieuw.');
         }
 
