@@ -19,21 +19,21 @@
       "pad": "/.well-known/oauth-authorization-server",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/.well-known/oauth-authorization-server/app",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/.well-known/oauth-protected-resource",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -82,14 +82,14 @@
       "pad": "/api/account/connections",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "DELETE",
       "pad": "/api/account/connections/:id",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -4016,35 +4016,35 @@
       "pad": "/oauth/authorize",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/oauth/authorize",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/oauth/register",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/oauth/revoke",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/oauth/token",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -4382,7 +4382,7 @@
     {
       "naam": "oauth_grants",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "plan_recognitions",

@@ -33,6 +33,11 @@ export const screens = {
     load: () => import('../views/DocumentopmaakView.vue'),
     warm: () => void import('@/api/settings').then((api) => { api.documentLayoutPreload.warm() }),
   },
+  connect: { load: () => import('../views/KoppelenView.vue') },
+  aiConnector: {
+    load: () => import('../views/AiKoppelingView.vue'),
+    warm: () => void import('@/api/ai-connector').then((connector) => { connector.connectionsPreload.warm() }),
+  },
 } satisfies Record<string, Screen>
 
 export type ScreenName = keyof typeof screens

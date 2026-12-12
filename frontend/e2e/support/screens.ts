@@ -28,6 +28,8 @@ export const screens: Screen[] = [
   { name: 'modules', path: './beheer/modules', view: 'src/views/ModulesView.vue' },
   { name: 'theme', path: './beheer/kleuren', view: 'src/views/KleurenView.vue' },
   { name: 'document-layout', path: './beheer/documentopmaak', view: 'src/views/DocumentopmaakView.vue' },
+  { name: 'connect', path: './koppelen?aanvraag=e2e-aanvraag-000000000000000000', view: 'src/views/KoppelenView.vue' },
+  { name: 'ai-connector', path: './ai-koppeling', view: 'src/views/AiKoppelingView.vue' },
   {
     name: 'set-password',
     path: './wachtwoord-instellen?token=e2e-token&email=nieuw%40example.com',

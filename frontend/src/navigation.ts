@@ -8,7 +8,7 @@ export interface NavItem {
   readonly to: RouteLocationRaw
   /** Only shown to a user whose role has this right (the route checks it too). */
   readonly right?: string
-  /** Only shown while this module is on (Beheer > Modules). */
+  /** Only shown while this module is switched on (Beheer > Modules); the server checks it too. */
   readonly module?: string
 }
 
@@ -31,7 +31,13 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Debiteuren', to: { name: 'debtors' }, right: 'facturen' },
     ],
   },
-  { title: 'Account', items: [{ label: 'Beveiliging', to: { name: 'security' } }] },
+  {
+    title: 'Account',
+    items: [
+      { label: 'Beveiliging', to: { name: 'security' } },
+      { label: 'AI-koppeling', to: { name: 'ai-connector' }, module: 'ai-koppeling' },
+    ],
+  },
   {
     title: 'Beheer',
     items: [

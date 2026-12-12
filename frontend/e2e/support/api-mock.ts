@@ -42,6 +42,7 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   await mockNews(page)
   await mockCustomers(page)
   await mockSettings(page)
+  await mockAiConnector(page)
   return state
 }
 
@@ -279,4 +280,35 @@ async function mockSettings(page: Page): Promise<void> {
     pageNumbers: true,
   }
   await page.route('**/api/admin/document-layout', (route) => route.fulfill({ json: { data: layout, defaults: layout } }))
+/** AI-koppeling: a pending consent request and one connected app. */
+async function mockAiConnector(page: Page): Promise<void> {
+  const scopes = [
+    { key: 'klanten.lezen', label: 'Klanten zoeken (naam, adres, e-mail, telefoon)' },
+    { key: 'offertes.concept', label: 'Concept-offertes aanmaken (nooit versturen, wijzigen of verwijderen)' },
+  ]
+  await page.route('**/api/ai-connector/requests/*', (route) =>
+    route.fulfill({ json: { data: { app: 'Claude', host: 'claude.ai', account: owner.name, scopes } } }),
+  )
+  await page.route(
+    (url) => url.pathname.endsWith('/api/ai-connector/connections'),
+    (route) =>
+      route.fulfill({
+        json: {
+          data: [
+            {
+              id: '0193a1c2-7d4e-7f00-8a00-00000000c001',
+              app: 'Claude',
+              host: 'claude.ai',
+              scopes,
+              created_at: '2026-12-01T09:00:00Z',
+              last_used_at: '2026-12-11T15:30:00Z',
+              valid_until: '2027-06-09T15:30:00Z',
+            },
+          ],
+          available: true,
+          url: 'https://aquatech.example/app/mcp',
+          can_manage_all: true,
+        },
+      }),
+  )
 }

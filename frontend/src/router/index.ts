@@ -22,6 +22,8 @@ const router = createRouter({
     { path: '/beheer/modules', name: 'modules', component: screens.modules.load, meta: { right: 'beheer' } },
     { path: '/beheer/kleuren', name: 'theme', component: screens.theme.load, meta: { right: 'beheer' } },
     { path: '/beheer/documentopmaak', name: 'document-layout', component: screens['document-layout'].load, meta: { right: 'beheer' } },
+    { path: '/koppelen', name: 'connect', component: screens.connect.load },
+    { path: '/ai-koppeling', name: 'ai-connector', component: screens.aiConnector.load },
     { path: '/wachtwoord-instellen', name: 'set-password', component: screens.setPassword.load, meta: { public: true, anyone: true } },
   ],
 })
