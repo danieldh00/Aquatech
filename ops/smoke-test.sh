@@ -115,7 +115,7 @@ has "$out" 'cache-control: public, max-age=604800' || fail "planner vendor files
 ok "planner page with its own CSP, redirect without slash, vendor files below it"
 
 # Everything else goes to the old app, with Host and X-Forwarded-* kept, and without our headers.
-for path in / /app/ '/app/offertes/?id=1' /app/beheer/ /app/inloggenx /app/api/me /api/health /winkelwagen; do
+for path in / /app/ '/app/werkorders/?id=1' /app/beheer/ /app/inloggenx /app/api/me /api/health /winkelwagen; do
   out="$(get "$path" --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "$path"
   has "$out" "nep-oude-app uri=$path host=hub.example.test proto=https " || fail "$path did not reach the old app unchanged: $out"
   if has "$out" 'content-security-policy'; then fail "$path: old-app answer got our CSP"; fi

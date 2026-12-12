@@ -1,0 +1,196 @@
+<?php
+
+namespace App\Domains\Quotes;
+
+use App\Support\Tenancy\BelongsToTenant;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * A quote (ADR 0070). Concept and sent quotes can be changed; after an acceptance (status `akkoord` with evidence in
+ * `acceptance`) the quote is locked. A deleted quote keeps its row (`deleted_at`), so its number never comes back.
+ *
+ * @property string $id
+ * @property string $tenant_id
+ * @property string $number
+ * @property string $status
+ * @property string $title
+ * @property string|null $owner_id
+ * @property string|null $customer_id
+ * @property array<string, string|null> $customer
+ * @property string $customer_name
+ * @property bool $delivery_same
+ * @property string|null $delivery_address
+ * @property CarbonImmutable $quote_date
+ * @property CarbonImmutable $valid_until
+ * @property string|null $reference
+ * @property string|null $intro
+ * @property string|null $terms
+ * @property string|null $internal_note
+ * @property string $discount_type
+ * @property int $discount_bp
+ * @property int $discount_cents
+ * @property string|null $discount_note
+ * @property int|null $payment_days
+ * @property string $language
+ * @property bool $vat_reverse_charge
+ * @property string $layout
+ * @property bool $deposit_on
+ * @property string $deposit_type
+ * @property int $deposit_bp
+ * @property int $deposit_cents
+ * @property string|null $plan_id
+ * @property string|null $plan_title
+ * @property int $subtotal_cents
+ * @property int $discount_total_cents
+ * @property int $excl_cents
+ * @property int $vat_cents
+ * @property int $total_cents
+ * @property array{vat?: list<array{rate: int, excl_cents: int, vat_cents: int}>, sections?: list<array{section: string, amount_cents: int}>} $vat_breakdown
+ * @property string|null $share_hash
+ * @property string|null $share_token_sealed
+ * @property CarbonImmutable|null $shared_at
+ * @property CarbonImmutable|null $viewed_at
+ * @property CarbonImmutable|null $last_viewed_at
+ * @property int $view_count
+ * @property CarbonImmutable|null $sent_at
+ * @property string|null $sent_to
+ * @property string|null $send_error
+ * @property CarbonImmutable|null $responded_at
+ * @property array<string, mixed>|null $acceptance
+ * @property CarbonImmutable|null $archived_at
+ * @property CarbonImmutable|null $deleted_at
+ * @property CarbonImmutable|null $created_at
+ * @property CarbonImmutable|null $updated_at
+ */
+final class Quote extends Model
+{
+    use BelongsToTenant, HasUuids;
+
+    public const string DRAFT = 'concept';
+
+    public const string SENT = 'verzonden';
+
+    public const string ACCEPTED = 'akkoord';
+
+    public const string REJECTED = 'afgewezen';
+
+    public const array STATUSES = [self::DRAFT => 'Concept', self::SENT => 'Verzonden', self::ACCEPTED => 'Akkoord', self::REJECTED => 'Afgewezen'];
+
+    public const array SECTIONS = ['materiaal' => 'Materialen', 'arbeid' => 'Arbeid', 'overig' => 'Overig'];
+
+    /** The columns every reader of a quote needs; never SELECT *. */
+    public const array COLUMNS = [
+        'id', 'number', 'status', 'title', 'owner_id', 'customer_id', 'customer', 'customer_name', 'delivery_same', 'delivery_address',
+        'quote_date', 'valid_until', 'reference', 'intro', 'terms', 'internal_note', 'discount_type', 'discount_bp', 'discount_cents',
+        'discount_note', 'payment_days', 'language', 'vat_reverse_charge', 'layout', 'deposit_on', 'deposit_type', 'deposit_bp',
+        'deposit_cents', 'plan_id', 'plan_title', 'subtotal_cents', 'discount_total_cents', 'excl_cents', 'vat_cents', 'total_cents',
+        'vat_breakdown', 'share_hash', 'share_token_sealed', 'shared_at', 'viewed_at', 'last_viewed_at', 'view_count', 'sent_at',
+        'sent_to', 'send_error', 'responded_at', 'acceptance', 'archived_at', 'deleted_at', 'created_at', 'updated_at',
+    ];
+
+    /** The columns of the list. */
+    public const array LIST_COLUMNS = [
+        'id', 'number', 'status', 'title', 'owner_id', 'customer_id', 'customer_name', 'quote_date', 'valid_until', 'excl_cents',
+        'total_cents', 'sent_at', 'viewed_at', 'responded_at', 'archived_at', 'created_at', 'updated_at',
+    ];
+
+    /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'status' => self::DRAFT,
+        'language' => 'nl',
+        'layout' => 'specificatie',
+        'discount_type' => 'pct',
+        'discount_bp' => 0,
+        'discount_cents' => 0,
+        'deposit_on' => false,
+        'deposit_type' => 'pct',
+        'deposit_bp' => 3000,
+        'deposit_cents' => 0,
+        'delivery_same' => true,
+        'vat_reverse_charge' => false,
+        'view_count' => 0,
+    ];
+
+    /**
+     * Route model binding without SELECT *: only the known columns, within the organisation, never a deleted quote.
+     *
+     * @param  mixed  $value
+     * @param  string|null  $field
+     */
+    public function resolveRouteBinding($value, $field = null): ?self
+    {
+        return is_string($value) ? self::query()->select(self::COLUMNS)->whereKey($value)->whereNull('deleted_at')->first() : null;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'customer' => 'array',
+            'delivery_same' => 'boolean',
+            'quote_date' => 'immutable_date',
+            'valid_until' => 'immutable_date',
+            'discount_bp' => 'integer',
+            'discount_cents' => 'integer',
+            'payment_days' => 'integer',
+            'vat_reverse_charge' => 'boolean',
+            'deposit_on' => 'boolean',
+            'deposit_bp' => 'integer',
+            'deposit_cents' => 'integer',
+            'subtotal_cents' => 'integer',
+            'discount_total_cents' => 'integer',
+            'excl_cents' => 'integer',
+            'vat_cents' => 'integer',
+            'total_cents' => 'integer',
+            'vat_breakdown' => 'array',
+            'shared_at' => 'immutable_datetime',
+            'viewed_at' => 'immutable_datetime',
+            'last_viewed_at' => 'immutable_datetime',
+            'view_count' => 'integer',
+            'sent_at' => 'immutable_datetime',
+            'responded_at' => 'immutable_datetime',
+            'acceptance' => 'array',
+            'archived_at' => 'immutable_datetime',
+            'deleted_at' => 'immutable_datetime',
+            'created_at' => 'immutable_datetime',
+            'updated_at' => 'immutable_datetime',
+        ];
+    }
+
+    /**
+     * @return HasMany<QuoteLine, $this>
+     */
+    public function lines(): HasMany
+    {
+        return $this->hasMany(QuoteLine::class)->select(QuoteLine::COLUMNS)->orderBy('position');
+    }
+
+    /**
+     * Quotes that are not deleted.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeAlive(Builder $query): Builder
+    {
+        return $query->whereNull('deleted_at');
+    }
+
+    public function isLocked(): bool
+    {
+        return $this->status === self::ACCEPTED && $this->acceptance !== null;
+    }
+
+    public function isExpired(): bool
+    {
+        return $this->valid_until->endOfDay()->isPast();
+    }
+}

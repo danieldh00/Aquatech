@@ -18,6 +18,8 @@ final class ToolLimits
         'klant' => ['max' => 30, 'seconds' => 3600],
         'debiteuren' => ['max' => 60, 'seconds' => 3600],
         'rapport' => ['max' => 20, 'seconds' => 3600],
+        'offerte' => ['max' => 30, 'seconds' => 3600],
+        'offerte-dag' => ['max' => 150, 'seconds' => 86400],
         'plan' => ['max' => self::PLANS_PER_HOUR, 'seconds' => 3600],
         'werkorder' => ['max' => 20, 'seconds' => 3600],
         'werkorder-dag' => ['max' => 100, 'seconds' => 86400],

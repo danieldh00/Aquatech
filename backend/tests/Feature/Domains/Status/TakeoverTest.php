@@ -31,8 +31,8 @@ final class TakeoverTest extends TestCase
         $steps = $response->json('steps');
 
         $this->assertIsArray($steps);
-        $this->assertSame(['mail', 'klanten', 'artikelen', 'voorraad', 'inkoop', 'webshop', 'facturen', 'visma', 'ai-koppeling', 'planner', 'werkorders'], array_column($steps, 'key'));
-        $this->assertSame(['waiting', 'waiting', 'waiting', 'done', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting'], array_column($steps, 'state'));
+        $this->assertSame(['mail', 'klanten', 'artikelen', 'voorraad', 'inkoop', 'webshop', 'facturen', 'visma', 'ai-koppeling', 'offertes', 'planner', 'werkorders'], array_column($steps, 'key'));
+        $this->assertSame(['waiting', 'waiting', 'waiting', 'done', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting'], array_column($steps, 'state'));
         $response->assertJsonPath('steps.3.counts', ['levels' => 42])->assertJsonPath('steps.3.at', '2026-12-12T10:00:00+00:00');
     }
 
@@ -40,7 +40,7 @@ final class TakeoverTest extends TestCase
     {
         config(['database.legacy_schema' => 'bestaat_niet']);
 
-        foreach (['klanten:import-oud', 'artikelen:import-oud'] as $command) {
+        foreach (['klanten:import-oud', 'artikelen:import-oud', 'offertes:import-oud'] as $command) {
             $this->assertSame(0, Artisan::call($command, ['--auto' => true]), $command);
         }
         $this->assertFalse((new Settings)->isStored('customersImport'));

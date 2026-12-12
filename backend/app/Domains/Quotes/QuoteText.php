@@ -1,0 +1,50 @@
+<?php
+
+namespace App\Domains\Quotes;
+
+/**
+ * Dutch texts of the quotes for the screen and the messages of the API.
+ */
+final class QuoteText
+{
+    private const array TEXTS = [
+        'locked' => 'Deze offerte is geaccordeerd en ligt vast. Maak een kopie om iets te wijzigen.',
+        'status_refused' => 'Deze statuswijziging kan niet vanuit :status.',
+        'confirm_required' => 'Deze offerte is geaccordeerd. Vul het offertenummer :number in om hem toch te verwijderen.',
+        'has_invoice' => 'Er hangt een factuur aan deze offerte; verwijderen kan niet. Archiveer hem.',
+        'unknown_customer' => 'Deze klant bestaat niet (meer).',
+        'reverse_needs_customer' => 'Btw verleggen kan alleen voor een gekozen klant met een btw-nummer uit een ander EU-land dat bij VIES als geldig is gecontroleerd.',
+        'no_email' => 'Vul een e-mailadres in.',
+        'no_lines' => 'Een offerte zonder regels kan niet worden verstuurd.',
+        'no_customer' => 'Vul de naam van de klant in.',
+        'not_accepted' => 'Alleen van een geaccordeerde offerte kan een factuur worden gemaakt.',
+        'already_invoiced' => 'Van deze offerte is al een factuur gemaakt.',
+        'no_deposit' => 'Deze offerte heeft geen aanbetaling.',
+        'deposit_exists' => 'De aanbetalingsfactuur van deze offerte bestaat al.',
+        'answered' => 'Op deze offerte is al gereageerd.',
+        'not_open' => 'Deze offerte staat niet open voor een reactie.',
+        'expired' => 'Deze offerte is verlopen. Neem contact op voor een nieuwe offerte.',
+        'changed' => 'De offerte is intussen gewijzigd. Herlaad de pagina en bekijk hem opnieuw.',
+        'name_required' => 'Vul uw naam in.',
+        'terms_required' => 'Ga akkoord met de voorwaarden.',
+        'signature_required' => 'Zet uw handtekening.',
+        'no_public_url' => 'Er is geen openbaar adres van de app ingesteld (Beheer > Instellingen); zonder dat adres kan er geen link naar de klant.',
+        'deposit_line' => 'Aanbetaling offerte :number (:rate% btw)',
+        'deposit_line_en' => 'Deposit quote :number (:rate% VAT)',
+        'deposit_minus' => 'Af: aanbetaling offerte :number (:rate% btw)',
+        'deposit_minus_en' => 'Less: deposit quote :number (:rate% VAT)',
+    ];
+
+    /**
+     * @param  array<string, string|int>  $values
+     */
+    public static function get(string $key, array $values = []): string
+    {
+        $text = self::TEXTS[$key] ?? $key;
+        foreach ($values as $name => $value) {
+            $text = str_replace(':'.$name, (string) $value, $text);
+        }
+
+        return $text;
+    }
+}
