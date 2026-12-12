@@ -18,7 +18,8 @@
 Artikelen, webshop en inkoop gaan voor (eigenaar 2026-12-12). Door voorraad los te houden kunnen Voorraad, Inkoop en Telling als aparte threads bouwen zonder in dezelfde tabellen te schrijven.
 
 ## Gevolg
-- Nog `open` in de omzetlijst: de voorraadlijst zelf (`GET /api/stock`), afbeeldingen en PDF's bij artikelen, de import uit Excel en de pagina Import/export, de omzetting van bestaande codes, samenvoegen tot een artikelgroep, kortingsregels en prijslijsten van leveranciers, btw-controle van leveranciers, etiketten en de AI-rondes (laat, ADR 0017).
+- Nog `open` in de omzetlijst: de voorraadlijst zelf (`GET /api/stock`), de omzetting van bestaande codes, samenvoegen tot een artikelgroep, kortingsregels en prijslijsten van leveranciers, btw-controle van leveranciers, etiketten en de AI-rondes (laat, ADR 0017).
 - *Toon*-keuzes op voorraad (met voorraad, onder minimum) en concepten volgen met het domein Voorraad.
-- De gegevens uit de oude database komen met de import (blok 0900) en de cutover over.
+- Afbeeldingen en PDF's (ADR 0041), de pagina Import en export en de import uit de oude database (ADR 0042) zijn gebouwd.
+- De gegevens uit de oude database komen met de cutover over.
 - De omgezette bestanden staan bevroren in `hub/` (`docs/omzetting/bevroren.json`).
