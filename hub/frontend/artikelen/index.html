@@ -567,6 +567,15 @@
               <label class="field">Ons klantnummer bij de leverancier<input name="customerNo" maxlength="60" autocomplete="off"></label>
             </div>
           </fieldset>
+          <fieldset class="form-block"><legend>Inkoopkorting en prijslijst</legend>
+            <div class="form-grid">
+              <label class="field">Standaard inkoopkorting (%)<input name="defaultDiscountPct" type="number" min="0" max="99.99" step="0.01" inputmode="decimal"><small class="hint">Korting op de brutoprijs bij het inlezen van een prijslijst.</small></label>
+              <label class="field span-2">Notitie over de korting<textarea name="discountNote" rows="2" maxlength="500" placeholder="Bijvoorbeeld: 40% op alles, 35% op pompen"></textarea></label>
+            </div>
+            <p class="xi-note">Uitzonderingen op de standaardkorting: een artikel gaat voor een categorie, een categorie gaat voor de standaardkorting.</p>
+            <div class="tablewrap"><table class="grid" id="sup-rules"></table></div>
+            <div class="row actions"><button class="btn small" type="button" id="sup-rule-add">+ Uitzondering</button></div>
+          </fieldset>
           <fieldset class="form-block"><legend>Contactpersonen</legend>
             <div class="tablewrap"><table class="grid" id="sup-contacts"></table></div>
             <div class="row actions"><button class="btn small" type="button" id="sup-contact-add">+ Contactpersoon</button></div>
@@ -1072,6 +1081,7 @@
   <script src="categories.js"></script>
   <script src="convert.js"></script>
   <script src="suppliers.js"></script>
+  <script src="price-list.js"></script>
   <script src="packagings.js"></script>
   <script src="documents.js"></script>
   <script src="orders.js"></script>

@@ -687,7 +687,10 @@ function createSupplierStore(db) {
     const seen = new Set();
     for (const rule of rules) {
       const categoryId = rule && rule.categoryId ? String(rule.categoryId) : null;
-      const itemId = rule && rule.itemId ? String(rule.itemId) : null;
+      // Het scherm geeft de artikelcode op; die wordt hier opgezocht.
+      const itemByCode = rule && rule.itemCode ? prepare('SELECT id FROM stock_items WHERE tenant_id = ? AND code = ?').get(tenantId, cleanText(rule.itemCode, 40).toUpperCase()) : null;
+      if (rule && rule.itemCode && !itemByCode) return { error: `Artikel ${cleanText(rule.itemCode, 40)} bestaat niet.`, status: 400 };
+      const itemId = itemByCode ? itemByCode.id : (rule && rule.itemId ? String(rule.itemId) : null);
       if (Boolean(categoryId) === Boolean(itemId)) return { error: 'Kies per uitzondering een categorie of een artikel.', status: 400 };
       if (!UUID_PATTERN.test(categoryId || itemId || '')) return { error: 'Een categorie of artikel is onbekend.', status: 400 };
       const pct = Number(rule.discountPct);

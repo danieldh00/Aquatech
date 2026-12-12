@@ -134,7 +134,7 @@ test('onbekende code: voorstel op omschrijving, nooit automatisch; koppelen of n
   const skipOnly = (await installer.post(path, { headers: HEADERS, rows, apply: true })).body;
   assert.deepStrictEqual([skipOnly.linked, skipOnly.createdItems], [0, 0]);
   assert.strictEqual((await installer.get(`/app/api/stock/items/${pkm80.id}/suppliers`)).body.items.length, 0, 'nooit automatisch koppelen');
-  const done = (await installer.post(path, { headers: HEADERS, rows, apply: true, links: [{ line: 2, itemId: pkm80.id }], creates: [3] })).body;
+  const done = (await installer.post(path, { headers: HEADERS, rows, apply: true, links: [{ line: 2, itemCode: 'pkm-80' }], creates: [3] })).body;
   assert.deepStrictEqual([done.linked, done.createdItems, done.failed.length], [1, 1, 0], JSON.stringify(done));
   const linked = (await installer.get(`/app/api/stock/items/${pkm80.id}/suppliers`)).body.items[0];
   assert.deepStrictEqual([linked.supplierSku, linked.costPrice], ['41PNK80A1EU', 120]);

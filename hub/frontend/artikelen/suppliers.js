@@ -5,9 +5,9 @@
 (function () {
   const context = { api: null, toast: null, esc: null, nl: null, eur: null };
   const STOCK_STATUSES = [['', 'Onbekend'], ['in_stock', 'Leverbaar'], ['out', 'Niet leverbaar']];
-  const state = { suppliers: [], choices: [], editing: null, item: null, lines: [], loaded: false, contacts: [] };
-  const TEXT_FIELDS = ['code', 'name', 'website', 'street', 'postalCode', 'city', 'country', 'pickupAddress', 'email', 'orderEmail', 'phone', 'language', 'chamberNo', 'vatNo', 'creditorNo', 'bank', 'iban', 'bic', 'currency', 'incoterm', 'customerNo', 'notes'];
-  const NUMBER_FIELDS = ['paymentDays', 'depositPct', 'minOrderAmount', 'productionDays', 'transportDays', 'francoAmount'];
+  const state = { suppliers: [], choices: [], editing: null, item: null, lines: [], loaded: false, contacts: [], rules: [], categories: [] };
+  const TEXT_FIELDS = ['code', 'name', 'website', 'street', 'postalCode', 'city', 'country', 'pickupAddress', 'email', 'orderEmail', 'phone', 'language', 'chamberNo', 'vatNo', 'creditorNo', 'bank', 'iban', 'bic', 'currency', 'incoterm', 'customerNo', 'notes', 'discountNote'];
+  const NUMBER_FIELDS = ['paymentDays', 'depositPct', 'minOrderAmount', 'productionDays', 'transportDays', 'francoAmount', 'defaultDiscountPct'];
   const CONTACT_ROLES = [['verkoop', 'Verkoop'], ['administratie', 'Administratie'], ['logistiek', 'Logistiek'], ['overig', 'Overig']];
 
   /**
@@ -35,7 +35,7 @@
       <tbody>${state.suppliers.map((supplier) => `<tr class="${supplier.archived ? 'arch' : ''}">
         <td class="wrap">${esc(supplier.name)}${supplier.archived ? ' <span class="pill">Gearchiveerd</span>' : ''}</td><td>${esc(supplier.contactName)}</td>
         <td>${supplier.email ? `<a href="mailto:${esc(supplier.email)}">${esc(supplier.email)}</a>` : ''}</td><td>${esc(supplier.phone)}</td><td class="num">${supplier.itemCount}</td>
-        <td class="num"><button class="btn small" type="button" data-pricelist="${esc(supplier.id)}" title="Een prijslijst van deze leverancier uit Excel inlezen"${supplier.archived ? ' disabled' : ''}>Prijslijst inlezen</button> <button class="btn small" type="button" data-edit="${esc(supplier.id)}">Wijzigen</button></td></tr>`).join('')}</tbody>`
+        <td class="num"><button class="btn small" type="button" data-pricelist="${esc(supplier.id)}" title="Een prijslijst van deze leverancier uit Excel inlezen: inkoop en verkoop bijwerken"${supplier.archived ? ' disabled' : ''}>Prijslijst importeren</button> <button class="btn small" type="button" data-edit="${esc(supplier.id)}">Wijzigen</button></td></tr>`).join('')}</tbody>`
       : '<tbody><tr><td class="muted">Nog geen leveranciers.</td></tr></tbody>';
   }
 
@@ -45,13 +45,48 @@
    * @returns {void}
    */
   function openPriceList(supplier) {
-    window.AquatechExcelImport.open({
-      title: `Prijslijst van ${supplier.name} inlezen`, subject: 'De prijzen', keyLabel: 'Artikel', templateName: 'prijslijst-leverancier-voorbeeld.xlsx', api: context.api,
-      intro: 'Artikelen worden herkend op het artikelnummer van de leverancier, anders op EAN, anders op je eigen artikelcode. Artikelen die je niet hebt worden overgeslagen. Bij de voorkeursleverancier wordt het ook de inkoopprijs van het artikel, waarna de verkoopprijs via de prijsfactor volgt; een backup-leverancier verandert de prijs van het artikel niet.',
-      fieldsPath: 'stock/price-lists/fields', importPath: `stock/price-lists/${encodeURIComponent(supplier.id)}`,
-      cards: [['nieuw', 'Nieuwe koppeling'], ['wijzigt', 'Wijzigt'], ['ongewijzigd', 'Ongewijzigd'], ['onbekend', 'Niet gevonden'], ['fout', 'Met fouten']],
-      onDone: () => load().catch((error) => context.toast(error.message, true)),
+    window.AquatechPriceList.open({ supplier, api: context.api, toast: context.toast, onDone: () => load().catch((error) => context.toast(error.message, true)) });
+  }
+
+  /** Tekent de tabel met kortingsuitzonderingen in het formulier. */
+  function renderRules() {
+    const esc = context.esc;
+    $('#sup-rules').innerHTML = state.rules.length ? `<thead><tr><th>Geldt voor</th><th>Categorie of artikelcode</th><th>Inkoopkorting (%)</th><th></th></tr></thead>
+      <tbody>${state.rules.map((rule, index) => `<tr data-rule="${index}">
+        <td><select data-field="kind" aria-label="Geldt voor"><option value="category" ${rule.kind === 'category' ? 'selected' : ''}>Categorie</option><option value="item" ${rule.kind === 'item' ? 'selected' : ''}>Artikel</option></select></td>
+        <td>${rule.kind === 'category'
+    ? `<select data-field="categoryId" aria-label="Categorie"><option value="">Kies een categorie…</option>${state.categories.map((category) => `<option value="${esc(category.id)}" ${rule.categoryId === category.id ? 'selected' : ''}>${esc(category.label)}</option>`).join('')}</select>`
+    : `<input data-field="itemCode" maxlength="40" value="${esc(rule.itemCode)}" placeholder="Artikelcode" aria-label="Artikelcode">`}</td>
+        <td><input data-field="discountPct" type="number" min="0" max="99.99" step="0.01" value="${esc(rule.discountPct)}" aria-label="Korting" inputmode="decimal"></td>
+        <td class="num"><button class="btn small danger" type="button" data-rule-drop="${index}">Weghalen</button></td></tr>`).join('')}</tbody>`
+      : '<tbody><tr><td class="muted">Geen uitzonderingen: de standaardkorting geldt voor alles.</td></tr></tbody>';
+  }
+
+  /** Neemt de ingevulde uitzonderingen uit de tabel over in de stand. */
+  function readRules() {
+    document.querySelectorAll('#sup-rules tr[data-rule]').forEach((row) => {
+      const rule = state.rules[Number(row.dataset.rule)];
+      for (const field of ['kind', 'categoryId', 'itemCode', 'discountPct']) {
+        const input = row.querySelector(`[data-field=${field}]`);
+        if (input) rule[field] = input.value;
+      }
     });
+  }
+
+  /**
+   * Haalt de categorieën (tweede niveau, met hun hoofdcategorie) en de uitzonderingen van een leverancier op.
+   * @param {object|null} supplier De leverancier, of null voor een nieuwe.
+   * @returns {Promise<void>}
+   */
+  async function loadRules(supplier) {
+    if (!state.categories.length) {
+      const result = await context.api('stock/categories');
+      const names = new Map(result.categories.map((category) => [category.id, category.name]));
+      state.categories = result.categories.filter((category) => category.parentId).map((category) => ({ id: category.id, label: `${names.get(category.parentId) || ''} > ${category.name}` }));
+    }
+    const rules = supplier ? (await context.api(`suppliers/${encodeURIComponent(supplier.id)}/discount-rules`)).items : [];
+    state.rules = rules.map((rule) => (rule.itemId ? { kind: 'item', categoryId: '', itemCode: rule.itemCode, discountPct: rule.discountPct } : { kind: 'category', categoryId: rule.categoryId, itemCode: '', discountPct: rule.discountPct }));
+    renderRules();
   }
 
   /** Tekent de tabel met contactpersonen in het formulier. */
@@ -91,6 +126,9 @@
     form.prepayment.value = supplier && supplier.prepayment ? '1' : '';
     state.contacts = supplier ? supplier.contacts.map((contact) => ({ ...contact })) : [];
     renderContacts();
+    state.rules = [];
+    renderRules();
+    loadRules(supplier).catch((error) => context.toast(error.message, true));
     $('#sup-remove').hidden = !supplier || supplier.archived;
     $('#sup-restore').hidden = !supplier || !supplier.archived;
     $('.err', form).textContent = '';
@@ -113,8 +151,11 @@
     for (const field of TEXT_FIELDS) body[field] = form[field].value;
     for (const field of NUMBER_FIELDS) body[field] = form[field].value === '' ? null : Number(form[field].value);
     try {
-      if (state.editing) await context.api(`suppliers/${encodeURIComponent(state.editing.id)}`, { method: 'PATCH', body });
-      else await context.api('suppliers', { method: 'POST', body });
+      readRules();
+      const saved = state.editing ? await context.api(`suppliers/${encodeURIComponent(state.editing.id)}`, { method: 'PATCH', body }) : await context.api('suppliers', { method: 'POST', body });
+      const rules = state.rules.filter((rule) => (rule.kind === 'category' ? rule.categoryId : rule.itemCode.trim()) && rule.discountPct !== '')
+        .map((rule) => ({ ...(rule.kind === 'category' ? { categoryId: rule.categoryId } : { itemCode: rule.itemCode.trim() }), discountPct: Number(rule.discountPct) }));
+      await context.api(`suppliers/${encodeURIComponent(saved.id)}/discount-rules`, { method: 'PUT', body: { rules } });
       form.hidden = true;
       await load();
       context.toast('Leverancier bewaard');
@@ -216,7 +257,7 @@
           ${index > 0 ? `<button class="linkbtn" type="button" data-prefer="${index}">Maak voorkeur</button>` : ''}</td>
         <td class="wrap">${esc(line.supplierName)}${line.supplierArchived ? ' <span class="pill">Gearchiveerd</span>' : ''}</td>
         <td><input data-field="supplierSku" value="${esc(line.supplierSku)}" maxlength="80" aria-label="Artikelnummer van de leverancier"></td>
-        <td class="num"><input data-field="costPrice" type="number" min="0" step="0.0001" inputmode="decimal" value="${line.costPrice == null ? '' : line.costPrice}" placeholder="van het artikel" aria-label="Inkoopprijs"></td>
+        <td class="num"><input data-field="costPrice" type="number" min="0" step="0.0001" inputmode="decimal" value="${line.costPrice == null ? '' : line.costPrice}" placeholder="van het artikel" aria-label="Inkoopprijs">${line.grossPrice == null ? '' : `<div class="xi-note">Bruto € ${esc(line.grossPrice)}${line.discountPct == null ? '' : `, korting ${esc(line.discountPct)}%`}${line.priceListAt ? `, ingelezen ${esc(String(line.priceListAt).slice(0, 10))}` : ''}</div>`}</td>
         <td class="num"><input data-field="orderQty" type="number" min="0" step="any" inputmode="decimal" value="${line.orderQty}" aria-label="Bestelhoeveelheid"></td>
         <td class="num"><input data-field="leadDays" type="number" min="0" max="365" step="1" inputmode="numeric" value="${line.leadDays == null ? '' : line.leadDays}" placeholder="onbekend" aria-label="Levertijd van de leverancier in dagen"></td>
         <td><select data-field="stockStatus" aria-label="Voorraadstatus bij de leverancier">${STOCK_STATUSES.map(([value, label]) => `<option value="${value}" ${line.stockStatus === value ? 'selected' : ''}>${label}</option>`).join('')}</select></td>
@@ -272,6 +313,35 @@
     $('#sup-archived').onchange = () => { load().catch((error) => context.toast(error.message, true)); };
     $('#supplier-form').onsubmit = submitForm;
     /** Voegt een lege contactpersoon toe. */
+    /**
+     * Voegt een lege uitzondering toe.
+     * @returns {void}
+     */
+    $('#sup-rule-add').onclick = () => { readRules(); state.rules.push({ kind: 'category', categoryId: '', itemCode: '', discountPct: '' }); renderRules(); };
+    /**
+     * Haalt een uitzondering weg (pas bewaard met Bewaren).
+     * @param {MouseEvent} event de klik
+     */
+    $('#sup-rules').onclick = (event) => {
+      const drop = event.target.closest('[data-rule-drop]');
+      if (!drop) return;
+      readRules();
+      state.rules.splice(Number(drop.dataset.ruleDrop), 1);
+      renderRules();
+    };
+    /**
+     * Tekent de uitzondering opnieuw als het soort (categorie of artikel) wijzigt.
+     * @param {Event} event de wijziging
+     */
+    $('#sup-rules').onchange = (event) => {
+      if (event.target.dataset.field !== 'kind') return;
+      readRules();
+      renderRules();
+    };
+    /**
+     * Voegt een lege contactpersoon toe.
+     * @returns {void}
+     */
     $('#sup-contact-add').onclick = () => { readContacts(); state.contacts.push({ name: '', role: 'verkoop', email: '', phone: '', mobile: '' }); renderContacts(); };
     /**
      * Haalt een contactpersoon weg (pas bewaard met Bewaren).

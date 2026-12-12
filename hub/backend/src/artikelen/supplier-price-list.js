@@ -249,6 +249,7 @@ function planPriceList({ stock, suppliers, tenantId, supplier, body, priceFor = 
   const context = suppliers.priceListContext(tenantId, supplier.id);
   const items = stock.list(tenantId, { archived: true });
   const index = indexItems(items, context.links);
+  
   const discountOf = discountResolver({ rules: suppliers.discountRulesOf(tenantId, supplier.id), parentOf, fallback: fallbackDiscount });
   const seenItems = new Set();
   const results = rows.map(({ line, values }) => {
@@ -314,7 +315,7 @@ function planPriceList({ stock, suppliers, tenantId, supplier, body, priceFor = 
     vanished.push({ itemId, code: item.code, name: item.name, supplierSku: link.supplierSku, otherSuppliers: others, canArchive: others === 0 });
   }
   vanished.sort((left, right) => left.code.localeCompare(right.code));
-  return { ...base, unknown: [], results, vanished, entriesByItem: context.entriesByItem, counts: { onbekend: 0, ...countStatuses(results) }, effectiveOn, deferred, discountPct: fallbackDiscount };
+  return { ...base, unknown: [], results, vanished, entriesByItem: context.entriesByItem, itemsByCode: index.byCode, counts: { onbekend: 0, ...countStatuses(results) }, effectiveOn, deferred, discountPct: fallbackDiscount };
 }
 
 /** Een fout bij het verwerken van één regel: draait de transactie van die regel terug. */
@@ -365,7 +366,7 @@ function isSelected(result, choices) {
 /**
  * Leest de keuzes uit het verzoek als verzamelingen van regelnummers (of id's).
  * @param {*} body Het verzoek.
- * @returns {{ exclude: Set<number>, overwrite: Set<number>, links: Map<number, string>, creates: Set<number>, archive: Set<string> }} De keuzes.
+ * @returns {{ exclude: Set<number>, overwrite: Set<number>, links: Map<number, { itemId: string, itemCode: string }>, creates: Set<number>, archive: Set<string> }} De keuzes.
  */
 function choicesOf(body) {
   /**
@@ -375,7 +376,7 @@ function choicesOf(body) {
    */
   const numbers = (list) => new Set((Array.isArray(list) ? list : []).map(Number).filter(Number.isInteger));
   const links = new Map();
-  for (const entry of Array.isArray(body.links) ? body.links : []) if (entry && Number.isInteger(Number(entry.line)) && entry.itemId) links.set(Number(entry.line), String(entry.itemId));
+  for (const entry of Array.isArray(body.links) ? body.links : []) if (entry && Number.isInteger(Number(entry.line)) && (entry.itemId || entry.itemCode)) links.set(Number(entry.line), { itemId: entry.itemId ? String(entry.itemId) : '', itemCode: entry.itemCode ? String(entry.itemCode) : '' });
   return { exclude: numbers(body.exclude), overwrite: numbers(body.overwrite), links, creates: numbers(body.creates), archive: new Set((Array.isArray(body.archive) ? body.archive : []).map(String)) };
 }
 
@@ -456,8 +457,9 @@ function handleUnknown({ stock, suppliers, tenantId, supplier, user, plan, row, 
   const { sku, price } = row.plan;
   if (!sku) { result.failed.push({ line: row.line, message: 'Zonder fabrikantcode kan deze regel niet gekoppeld of toegevoegd worden.' }); return; }
   if (choices.links.has(row.line)) {
-    const item = stock.get(tenantId, choices.links.get(row.line));
-    const links = suppliers.forItem(tenantId, choices.links.get(row.line));
+    const wanted = choices.links.get(row.line);
+    const item = wanted.itemId ? stock.get(tenantId, wanted.itemId) : plan.itemsByCode.get(normalizeCode(wanted.itemCode));
+    const links = item ? suppliers.forItem(tenantId, item.id) : null;
     if (!item || item.archived || item.isGroup) { result.failed.push({ line: row.line, message: 'Het gekozen artikel bestaat niet (meer), is gearchiveerd of is een artikelgroep.' }); return; }
     if ((links || []).some((link) => link.supplierId === supplier.id)) { result.failed.push({ line: row.line, message: `${item.code} is al aan deze leverancier gekoppeld; kies dat artikel niet nog een keer.` }); return; }
     book(item, null, row.plan, row.line, 'linked');
