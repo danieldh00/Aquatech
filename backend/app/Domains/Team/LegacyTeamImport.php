@@ -172,13 +172,11 @@ final class LegacyTeamImport
                 $counts[$kind.'_existing']++;
                 // Only the account this import made (same id as in the old app), never another one with the address.
                 $existing = $dryRun ? null : User::query()->whereKey($oldId)->where('email', $email)->first();
-                if ($existing !== null) {
-                    if ($existing->must_change_password && $usableHash) {
-                        $this->setHash($existing, $hash, $counts);
-                    }
-                    if ($existing->two_factor_secret === null) {
-                        $this->twoFactor($existing, $row, $tenantId, $masterKey, $counts);
-                    }
+                // The password came along when the account was made, so it is never set again: a password or invitation
+                // set here afterwards must keep counting. The 2FA secret can still follow (the first run may have had no
+                // master key), but only while nobody changed the account since the import made it.
+                if ($existing !== null && $existing->two_factor_secret === null && $this->untouchedSinceImport($existing)) {
+                    $this->twoFactor($existing, $row, $tenantId, $masterKey, $counts);
                 }
 
                 continue;
@@ -230,8 +228,18 @@ final class LegacyTeamImport
      */
     private function setHash(User $user, string $hash, array &$counts): void
     {
-        DB::table('users')->where('id', $user->id)->update(['password' => $hash, 'must_change_password' => false, 'updated_at' => now()]);
+        // updated_at stays as it is: untouchedSinceImport() reads it.
+        DB::table('users')->where('id', $user->id)->update(['password' => $hash, 'must_change_password' => false]);
         $counts['passwords_taken']++;
+    }
+
+    /**
+     * Whether nobody changed the account since this import made it: any change through the app (password, invitation,
+     * 2FA reset) moves updated_at away from created_at.
+     */
+    private function untouchedSinceImport(User $user): bool
+    {
+        return $user->created_at !== null && $user->updated_at !== null && $user->created_at->equalTo($user->updated_at);
     }
 
     /**

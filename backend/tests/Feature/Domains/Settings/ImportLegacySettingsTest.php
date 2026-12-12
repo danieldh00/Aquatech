@@ -15,6 +15,7 @@ use App\Domains\Team\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Testing\PendingCommand;
 use Laravel\Fortify\Fortify;
 use PragmaRX\Google2FA\Google2FA;
@@ -240,6 +241,23 @@ final class ImportLegacySettingsTest extends TestCase
         $this->import(['--sleutelbestand' => $this->keyFile])->assertSuccessful();
 
         $this->assertNull($other->fresh()?->two_factor_secret);
+    }
+
+    public function test_a_new_password_or_2fa_reset_here_survives_another_import_run(): void
+    {
+        $this->import([])->assertSuccessful();
+        $piet = User::query()->where('email', 'piet@example.nl')->firstOrFail();
+        $this->travel(1)->minutes();
+        $piet->forceFill(['password' => 'Nieuw-Wachtwoord-2026!', 'must_change_password' => true])->save();
+
+        // The run with the key would otherwise put the old password and the old 2FA secret back.
+        $this->import(['--sleutelbestand' => $this->keyFile])->assertSuccessful();
+
+        $piet = User::query()->where('email', 'piet@example.nl')->firstOrFail();
+        $this->assertTrue(Hash::check('Nieuw-Wachtwoord-2026!', $piet->password));
+        $this->assertFalse(Hash::check(LegacyPasswordTest::PASSWORD, $piet->password));
+        $this->assertTrue($piet->must_change_password);
+        $this->assertNull($piet->two_factor_secret);
     }
 
     public function test_an_administrator_with_2fa_signs_in_as_if_nothing_changed(): void
