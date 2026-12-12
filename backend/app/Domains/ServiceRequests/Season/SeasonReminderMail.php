@@ -1,0 +1,58 @@
+<?php
+
+namespace App\Domains\ServiceRequests\Season;
+
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Mail\Mailable;
+use Illuminate\Mail\Mailables\Content;
+use Illuminate\Mail\Mailables\Envelope;
+use Illuminate\Support\Facades\DB;
+use Throwable;
+
+/**
+ * A seizoensherinnering to a customer (ADR 0102), with a button to Mijn portaal when the app has a public address.
+ * Queued; when the queue gives up, the claim is taken back, so the next hourly round tries again within the window.
+ */
+final class SeasonReminderMail extends Mailable implements ShouldQueue
+{
+    use Queueable;
+
+    public int $tries = 5;
+
+    /** @var list<int> */
+    public array $backoff = [60, 300, 900, 3600];
+
+    public function __construct(
+        public readonly string $claimId,
+        public readonly string $mailSubject,
+        public readonly string $text,
+        public readonly ?string $buttonUrl,
+        public readonly ?string $replyAddress,
+    ) {
+        $this->afterCommit();
+    }
+
+    public function envelope(): Envelope
+    {
+        return new Envelope(subject: $this->mailSubject, replyTo: $this->replyAddress !== null ? [$this->replyAddress] : []);
+    }
+
+    public function content(): Content
+    {
+        $html = '';
+        foreach (preg_split("/\n{2,}/", $this->text) ?: [] as $paragraph) {
+            $html .= '<p>'.nl2br(e($paragraph)).'</p>';
+        }
+        if ($this->buttonUrl !== null) {
+            $html .= '<p><a href="'.e($this->buttonUrl).'">Afspraak aanvragen</a></p>';
+        }
+
+        return new Content(htmlString: $html);
+    }
+
+    public function failed(?Throwable $error): void
+    {
+        DB::table('season_reminders_sent')->where('id', $this->claimId)->where('skipped', false)->delete();
+    }
+}

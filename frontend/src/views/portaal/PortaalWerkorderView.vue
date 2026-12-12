@@ -97,6 +97,13 @@ async function answer(kind: 'bevestigd' | 'ander_moment'): Promise<void> {
             v-if="dossier.appointment.address"
             class="pt-sub"
           >{{ dossier.appointment.address }}</span>
+          <RouterLink
+            v-if="dossier.location"
+            class="pt-link"
+            :to="{ name: 'portal-location', params: { key: dossier.location } }"
+          >
+            Installatiedossier van dit adres
+          </RouterLink>
           <span
             v-if="dossier.appointment.appointment.response?.current && dossier.appointment.appointment.response.reason"
             class="pt-sub"

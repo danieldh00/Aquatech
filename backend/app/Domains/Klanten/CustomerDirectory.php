@@ -40,6 +40,37 @@ final class CustomerDirectory
         ];
     }
 
+    /** The customer card of a signed-in account (customers.user_id); null when the account has none. */
+    public function idForUser(string $userId): ?string
+    {
+        $id = Customer::query()->where('user_id', $userId)->whereNull('anonymized_at')->value('id');
+
+        return is_string($id) ? $id : null;
+    }
+
+    /**
+     * Customers that do not want payment reminders (klantkaart), out of these ids.
+     *
+     * @param  list<string>  $ids
+     * @return array<string, true>
+     */
+    public function withoutReminders(array $ids): array
+    {
+        $ids = array_values(array_unique(array_filter($ids, static fn (string $id): bool => Str::isUuid($id))));
+        if ($ids === []) {
+            return [];
+        }
+
+        $off = [];
+        foreach (Customer::query()->whereIn('id', $ids)->where('reminders_off', true)->pluck('id') as $id) {
+            if (is_string($id)) {
+                $off[$id] = true;
+            }
+        }
+
+        return $off;
+    }
+
     /** Whether this organisation has any customer yet (the take-over of old orders waits for them). */
     public function any(): bool
     {

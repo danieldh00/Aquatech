@@ -4,10 +4,12 @@ namespace App\Domains\Invoices\Http;
 
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceBook;
+use App\Domains\Invoices\Payments\InvoicePayments;
+use App\Domains\Invoices\Reminders\PaymentReminders;
 use Illuminate\Http\JsonResponse;
 
 /**
- * One invoice with its lines, the invoice it credits and its credit notes.
+ * One invoice with its lines, the invoice it credits, its credit notes, its online payments and its payment reminders.
  */
 final class ShowInvoiceController
 {
@@ -31,6 +33,10 @@ final class ShowInvoiceController
             $credits[] = ['id' => $credit->id, 'number' => $credit->number, 'status' => $credit->status];
         }
 
-        return InvoiceData::full($invoice, $creditOf, $credits);
+        return [
+            ...InvoiceData::full($invoice, $creditOf, $credits),
+            'online_payments' => InvoicePayments::attempts($invoice->id),
+            'reminders' => PaymentReminders::history($invoice->id),
+        ];
     }
 }

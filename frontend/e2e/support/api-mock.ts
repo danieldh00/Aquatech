@@ -560,6 +560,8 @@ function invoice(status: 'concept' | 'definitief') {
     send_error: null,
     credit_of_number: null,
     credits: [],
+    online_payments: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000a0201', status: 'open', amount_cents: 65340, method: null, created_at: '2026-12-02T09:00:00Z', paid_at: null }],
+    reminders: [{ step_key: 'herinnering', title: 'Herinnering', status: 'verstuurd', sent_at: '2026-12-22T08:00:00Z', sent_to: 'info@example.com', reason: null, days_overdue: 7 }],
     lines: [
       { id: '0193a1c2-7d4e-7f00-8a00-0000000a0101', article_id: null, code: 'UD.KBI.20.12', description: 'Pop-up sproeier met een lange omschrijving van het artikel', quantity: '12', unit: 'st', unit_price_cents: 1500, amount_cents: 18000, vat_rate: 21, revenue_group: 'producten', revenue_group_label: 'Producten', is_deposit: false },
       { id: '0193a1c2-7d4e-7f00-8a00-0000000a0102', article_id: null, code: null, description: 'Aanleg', quantity: '8', unit: 'uur', unit_price_cents: 4500, amount_cents: 36000, vat_rate: 21, revenue_group: 'arbeid', revenue_group_label: 'Arbeid', is_deposit: false },
@@ -596,6 +598,19 @@ async function mockInvoices(page: Page): Promise<void> {
         profile: { company_name: 'AquaTech Service', address: 'Industrieweg 1, Nunspeet', email: 'info@example.com', phone: null, website: null, kvk: '12345678', vat_number: 'NL000000000B01', iban: 'NL00BANK0123456789', bic: null },
         groups: { producten: 'Producten', arbeid: 'Arbeid', overig: 'Overig' },
         vat_rates: [21, 9, 0],
+      },
+    }),
+  )
+  const reminderStep = (key: string, title: string, days: number, enabled: boolean) => ({
+    key, title, enabled, days, subject: `${title}: factuur {nummer} van {bedrijf}`, text: 'Beste {klant},\n\nVolgens onze administratie staat factuur {nummer} van {datum} nog open.',
+  })
+  await page.route('**/api/invoices/reminders/settings', (route) =>
+    route.fulfill({
+      json: {
+        stop_after_days: 90,
+        steps: [reminderStep('herinnering', 'Herinnering', 7, true), reminderStep('aanmaning', 'Aanmaning', 21, true), reminderStep('laatste_aanmaning', 'Laatste aanmaning', 35, false)],
+        module_on: false, mail_ready: true, iban_ready: true,
+        placeholders: ['klant', 'nummer', 'datum', 'vervaldatum', 'bedrag', 'iban', 'dagen_te_laat', 'betaallink', 'bedrijf'],
       },
     }),
   )
@@ -892,6 +907,7 @@ async function mockPortal(page: Page): Promise<void> {
   const workOrder = {
     id: '0193a1c2-7d4e-7f00-8a00-0000000c0001', number: 'WO-2026-0007', title: 'Aanleg beregening achtertuin met druppelleiding langs de borders', status: 'gepland',
     status_label: 'Gepland', planned_date: '2026-12-14', start_time: '08:00', end_time: '16:00', days: 2, appointment_state: 'wacht',
+    location: 'l-aaaaaaaaaaaaaaaa',
   }
   await page.route((url) => url.pathname.endsWith('/api/portal'), (route) =>
     route.fulfill({
@@ -920,4 +936,61 @@ async function mockPortal(page: Page): Promise<void> {
     }),
   )
   await page.route((url) => /\/api\/portal\/workorders\/[0-9a-f-]{36}\/photos\/[0-9a-f-]{36}$/.test(url.pathname), (route) => route.fulfill({ body: tinyPng, contentType: 'image/png' }))
+  await page.route((url) => url.pathname.endsWith('/api/portal/invoices'), (route) =>
+    route.fulfill({
+      json: {
+        online: true,
+        invoices: [{
+          id: '0193a1c2-7d4e-7f00-8a00-0000000e0001', number: 'F2026-0003', invoice_date: '2026-12-02', due_date: '2026-12-16', total_cents: 12100,
+          outstanding_cents: 12100, status: 'definitief', overdue: false, paid_at: null, credited: false, payable: true,
+        }],
+      },
+    }),
+  )
+  await page.route((url) => /\/api\/portal\/locations\/l-[0-9a-f]{16}$/.test(url.pathname), (route) =>
+    route.fulfill({
+      json: {
+        key: 'l-aaaaaaaaaaaaaaaa', address: 'Dorpsstraat 1, 8071 AA Nunspeet',
+        installations: [{
+          ...workOrder, status: 'gereed', status_label: 'Gereed', address: 'Dorpsstraat 1, 8071 AA Nunspeet', completed_on: '2026-12-15', quote_id: null, quote_number: 'O2026-0001',
+          plan_title: 'Achtertuin', report: { notes: 'Alles getest, alle zones werken.', completed_on: '2026-12-15', signed_by: 'Jan Tuin' },
+          design: { lawn_m2: 120, sprinklers: 14, zones: 3, pressure_bar: 3.5, flow_m3h: 1.8, main_pipe: '32 mm PE', level: '' },
+          zones: [{ name: 'Zone 1 gazon voor', kind: 'gazon', parts: '6 sproeiers' }, { name: 'Zone 2 borders', kind: 'druppel', parts: '40 m druppelleiding' }],
+          photos: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000c0101', kind: 'na', caption: 'Na de aanleg', taken_at: null, created_at: '2026-12-15T15:00:00+01:00' }],
+        }],
+        plans: [{ title: 'Achtertuin', work_order_number: 'WO-2026-0007' }],
+        quotes: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000d0001', number: 'O2026-0001', status: 'akkoord', title: 'Beregening achtertuin', quote_date: '2026-12-01' }],
+        requests: [],
+        materials: [{ code: 'KBI.20.12', description: 'Koppelstuk binnendraad 20 mm x 1/2 inch', unit: 'st', placed_hundredths: 1200 }, { code: '', description: 'Druppelleiding 16 mm', unit: 'm', placed_hundredths: 4000 }],
+      },
+    }),
+  )
+  await mockMeldingen(page)
+}
+
+/** Meldingen (ADR 0100): one urgent melding with a photo, for the portal and for staff. */
+async function mockMeldingen(page: Page): Promise<void> {
+  const summary = {
+    id: '0193a1c2-7d4e-7f00-8a00-000000100001', number: 'M-2026-0001', customer_id: '0193a1c2-7d4e-7f00-8a00-000000000010', customer_name: 'Jan Tuin',
+    kind: 'storing', kind_label: 'Storing', urgent: true, subject: 'Sproeier bij het terras blijft lekken na het uitzetten van de beregening',
+    status: 'nieuw', status_label: 'Nieuw', work_order_id: null, created_at: '2026-12-12T09:00:00+01:00', updated_at: '2026-12-12T09:00:00+01:00',
+  }
+  const detail = {
+    ...summary, description: 'De sproeier bij het terras lekt al twee dagen.\nOok als de beregening uit staat.', address: 'Dorpsstraat 1, 8071 AA Nunspeet',
+    phone: '0612345678', email: 'jan@example.com', preferred: 'Liefst dinsdag in de ochtend', installation_id: null, reply: '', handled_by_name: '', open: true,
+    photos: [{ id: '0193a1c2-7d4e-7f00-8a00-000000100101', mime: 'image/jpeg', width: 800, height: 600, size_bytes: 1000, created_at: '2026-12-12T09:01:00+01:00' }],
+  }
+  await page.route((url) => url.pathname.endsWith('/api/portal/requests'), (route) => route.fulfill({ json: { items: [summary] } }))
+  await page.route((url) => /\/api\/portal\/requests\/[0-9a-f-]{36}$/.test(url.pathname), (route) => route.fulfill({ json: detail }))
+  await page.route((url) => url.pathname.endsWith('/api/service-requests'), (route) => route.fulfill({ json: { items: [summary], kinds: {}, statuses: {} } }))
+  await page.route((url) => /\/api\/service-requests\/[0-9a-f-]{36}$/.test(url.pathname), (route) => route.fulfill({ json: { ...detail, note: 'Klant belt liever dan mailen.' } }))
+  const seasonItems = [
+    { key: 'voorjaar', title: 'Beregening weer opstarten', month: 3, day: 15, text: 'Het voorjaar komt eraan. Tijd om de beregening weer aan te zetten: wij controleren de leidingen, sproeiers en de besturing.' },
+    { key: 'najaar', title: 'Beregening winterklaar maken', month: 10, day: 1, text: 'De eerste nachtvorst komt eraan. Laat de beregening op tijd winterklaar maken.' },
+  ]
+  await page.route((url) => url.pathname.endsWith('/api/portal/season'), (route) => route.fulfill({
+    json: { reminders: [{ key: 'voorjaar', title: seasonItems[0]?.title, text: seasonItems[0]?.text, date: '2026-03-15' }], subscribed: true },
+  }))
+  await page.route((url) => url.pathname.endsWith('/api/admin/season-reminders'), (route) => route.fulfill({ json: { enabled: false, items: seasonItems } }))
+  await page.route((url) => /\/api\/(portal\/requests|service-requests)\/[0-9a-f-]{36}\/photos\/[0-9a-f-]{36}$/.test(url.pathname), (route) => route.fulfill({ body: tinyPng, contentType: 'image/png' }))
 }

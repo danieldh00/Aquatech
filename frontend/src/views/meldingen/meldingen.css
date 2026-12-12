@@ -1,0 +1,77 @@
+/* Styles of the staff screens Meldingen (ADR 0100), one file for both lazy chunks. */
+.ml-stack {
+  display: grid;
+  gap: 16px;
+}
+
+.ml-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.ml-name {
+  display: block;
+  min-height: 24px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ml-sub {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.ml-back {
+  margin: 0 0 16px;
+}
+
+.ml-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.ml-text {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.ml-facts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.ml-facts dt {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.ml-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ml-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ml-photos img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 8px;
+  background: var(--color-border);
+}

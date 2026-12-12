@@ -1,0 +1,178 @@
+<?php
+
+namespace Tests\Feature\Domains\Invoices;
+
+use App\Domains\Invoices\Invoice;
+use App\Domains\Invoices\InvoiceSettings;
+use App\Domains\Invoices\Payments\InvoicePaymentGateway;
+use App\Domains\Invoices\Reminders\InvoiceReminder;
+use App\Domains\Invoices\Reminders\PaymentReminderMail;
+use App\Domains\Invoices\Reminders\PaymentReminders;
+use App\Domains\Klanten\Customer;
+use App\Domains\Settings\Modules;
+use App\Domains\Settings\Settings;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
+use RuntimeException;
+use Tests\TestCase;
+
+/**
+ * Payment reminders and dunning letters (ADR 0053): the settings API and the hourly round.
+ */
+final class PaymentRemindersTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->app->instance(InvoicePaymentGateway::class, new FakeInvoiceGateway);
+        config(['services.microsoft_graph.tenant_id' => 'tenant', 'services.microsoft_graph.client_id' => 'client', 'services.microsoft_graph.client_secret' => 'secret', 'mail.from.address' => 'facturen@example.nl']);
+        app(InvoiceSettings::class)->saveProfile(['company_name' => 'AquaTech Service', 'iban' => 'NL00BANK0123456789', 'email' => 'info@example.nl']);
+        app(Modules::class)->update(['betalingsherinneringen' => true]);
+        Mail::fake();
+    }
+
+    public function test_settings_need_the_right_facturen_and_days_must_rise(): void
+    {
+        $this->getJson('/api/invoices/reminders/settings')->assertUnauthorized();
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->getJson('/api/invoices/reminders/settings')->assertForbidden();
+        $this->putJson('/api/invoices/reminders/settings', [])->assertForbidden();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $settings = $this->getJson('/api/invoices/reminders/settings')->assertOk()
+            ->assertJsonPath('steps.0.key', 'herinnering')->assertJsonPath('steps.0.days', 7)->assertJsonPath('steps.2.enabled', false)
+            ->assertJsonPath('stop_after_days', 90)->assertJsonPath('module_on', true)->assertJsonPath('iban_ready', true)->assertJsonPath('mail_ready', true)
+            ->json();
+        $this->assertIsArray($settings);
+
+        $steps = $settings['steps'];
+        $this->assertIsArray($steps);
+        $this->assertIsArray($steps[0]);
+        $this->assertIsArray($steps[1]);
+        $this->assertIsArray($steps[2]);
+        $steps[1]['days'] = 10;
+        $this->putJson('/api/invoices/reminders/settings', ['stop_after_days' => 90, 'steps' => $steps])->assertUnprocessable()->assertJsonValidationErrors('steps.1.days');
+        $steps[1]['days'] = 21;
+        $this->putJson('/api/invoices/reminders/settings', ['stop_after_days' => 30, 'steps' => $steps])->assertUnprocessable()->assertJsonValidationErrors('stop_after_days');
+        $this->putJson('/api/invoices/reminders/settings', ['stop_after_days' => 90, 'steps' => [['key' => 'raar']]])->assertUnprocessable();
+
+        $steps[0]['days'] = 10;
+        $steps[0]['subject'] = 'Even herinneren: {nummer}';
+        $steps[2]['enabled'] = true;
+        $this->putJson('/api/invoices/reminders/settings', ['stop_after_days' => 120, 'steps' => $steps])->assertOk()
+            ->assertJsonPath('steps.0.days', 10)->assertJsonPath('steps.0.subject', 'Even herinneren: {nummer}')->assertJsonPath('steps.2.enabled', true)
+            ->assertJsonPath('stop_after_days', 120);
+    }
+
+    public function test_the_round_sends_each_step_once_and_skips_what_is_already_past(): void
+    {
+        $id = $this->finalInvoice('2026-05-01');
+        $due = CarbonImmutable::parse('2026-05-15');
+
+        $this->assertSame(['sent' => 0, 'skipped' => 0], $this->round($due->addDays(6)));
+        $this->assertSame(['sent' => 1, 'skipped' => 0], $this->round($due->addDays(7)));
+        $this->assertSame(['sent' => 0, 'skipped' => 0], $this->round($due->addDays(8)));
+        Mail::assertQueued(PaymentReminderMail::class, fn (PaymentReminderMail $mail): bool => $mail->mailSubject === 'Herinnering: factuur '.$this->number($id).' staat nog open'
+            && str_contains($mail->text, 'NL00BANK0123456789') && str_contains($mail->text, 'U kunt deze factuur ook direct online betalen') === false
+            && $mail->replyAddress === 'info@example.nl');
+        $this->assertSame(['sent' => 1, 'skipped' => 0], $this->round($due->addDays(21)));
+        Mail::assertQueued(PaymentReminderMail::class, fn (PaymentReminderMail $mail): bool => str_contains($mail->text, 'nu 21 dagen over de tijd'));
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/invoices/'.$id)->assertJsonPath('reminders.0.step_key', 'herinnering')->assertJsonPath('reminders.0.status', 'verstuurd')
+            ->assertJsonPath('reminders.1.title', 'Aanmaning')->assertJsonPath('reminders.1.days_overdue', 21);
+
+        // A late invoice that missed the first step gets the second at once; the first is recorded as skipped.
+        $late = $this->finalInvoice('2026-05-01');
+        $this->assertSame(['sent' => 1, 'skipped' => 0], $this->round($due->addDays(25)));
+        $this->assertSame(['aanmaning' => 'verstuurd', 'herinnering' => 'overgeslagen'], InvoiceReminder::query()->where('invoice_id', $late)->pluck('status', 'step_key')->sortKeys()->all());
+    }
+
+    public function test_paid_opted_out_without_address_and_after_the_stop_nothing_is_mailed(): void
+    {
+        $paid = $this->finalInvoice('2026-05-01');
+        $this->postJson('/api/invoices/'.$paid.'/paid', ['paid' => true])->assertOk();
+
+        $customer = new Customer;
+        $customer->forceFill(['name' => 'Geen herinneringen', 'email' => 'nee@example.com', 'reminders_off' => true])->save();
+        $this->finalInvoice('2026-05-01', ['customer_id' => $customer->id]);
+        $noAddress = $this->finalInvoice('2026-05-01', ['customer' => ['name' => 'Zonder adres']]);
+        $old = $this->finalInvoice('2026-01-01');
+
+        $this->assertSame(['sent' => 0, 'skipped' => 1], $this->round(CarbonImmutable::parse('2026-05-25')));
+        Mail::assertNothingQueued();
+        $this->assertSame('Geen geldig e-mailadres van de klant.', InvoiceReminder::query()->where('invoice_id', $noAddress)->value('reason'));
+        $this->assertFalse(InvoiceReminder::query()->where('invoice_id', $old)->exists());
+    }
+
+    public function test_nothing_without_module_mail_or_iban_and_a_failed_mail_shows(): void
+    {
+        $id = $this->finalInvoice('2026-05-01');
+        $day = CarbonImmutable::parse('2026-05-25');
+
+        app(Modules::class)->update(['betalingsherinneringen' => false]);
+        $this->assertSame(['sent' => 0, 'skipped' => 0], $this->round($day));
+        app(Modules::class)->update(['betalingsherinneringen' => true]);
+        app(InvoiceSettings::class)->saveProfile(['company_name' => 'AquaTech Service', 'iban' => '']);
+        $this->assertSame(['sent' => 0, 'skipped' => 0], $this->round($day));
+        app(InvoiceSettings::class)->saveProfile(['company_name' => 'AquaTech Service', 'iban' => 'NL00BANK0123456789']);
+        config(['services.microsoft_graph.client_secret' => '']);
+        $this->assertSame(['sent' => 0, 'skipped' => 0], $this->round($day));
+        config(['services.microsoft_graph.client_secret' => 'secret']);
+
+        $this->assertSame(['sent' => 1, 'skipped' => 0], $this->round($day));
+        $reminder = InvoiceReminder::query()->where('invoice_id', $id)->firstOrFail();
+        (new PaymentReminderMail($reminder->id, $id, 'x', 'y', null))->failed(new RuntimeException('Graph weg'));
+        $this->assertSame('mislukt', InvoiceReminder::query()->whereKey($reminder->id)->value('status'));
+    }
+
+    public function test_an_english_invoice_gets_the_english_text_with_the_pay_link(): void
+    {
+        app(Settings::class)->set('appPublicUrl', 'https://aquatech.test/');
+        $this->finalInvoice('2026-05-01', ['language' => 'en']);
+        $this->assertSame(['sent' => 1, 'skipped' => 0], $this->round(CarbonImmutable::parse('2026-05-22')));
+        Mail::assertQueued(PaymentReminderMail::class, fn (PaymentReminderMail $mail): bool => str_starts_with($mail->mailSubject, 'Reminder: invoice')
+            && str_contains($mail->text, 'You can also pay this invoice online right away: https://aquatech.test/api/public/invoices/'));
+    }
+
+    /**
+     * @return array{sent: int, skipped: int}
+     */
+    private function round(CarbonImmutable $day): array
+    {
+        return app(PaymentReminders::class)->run($day);
+    }
+
+    /**
+     * A final invoice of 14 days payment term.
+     *
+     * @param  array<string, mixed>  $extra
+     */
+    private function finalInvoice(string $date, array $extra = []): string
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->postJson('/api/invoices', [
+            'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com'],
+            'invoice_date' => $date,
+            'payment_days' => 14,
+            'lines' => [['description' => 'Sproeier', 'quantity' => '1', 'unit_price_cents' => 10000, 'vat_rate' => 21]],
+            ...$extra,
+        ])->assertCreated()->json('id');
+        $this->assertIsString($id);
+        $this->postJson('/api/invoices/'.$id.'/finalize')->assertOk();
+
+        return $id;
+    }
+
+    private function number(string $id): string
+    {
+        $number = Invoice::query()->whereKey($id)->value('number');
+        $this->assertIsString($number);
+
+        return $number;
+    }
+}
