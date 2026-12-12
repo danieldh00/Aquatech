@@ -15,6 +15,14 @@ final class BulkArticlesTest extends TestCase
 {
     use ArticleTestHelpers, RefreshDatabase;
 
+    /**
+     * @return list<string>
+     */
+    private function subIdsOf(string $groupId): array
+    {
+        return Article::query()->where('group_id', $groupId)->orderBy('id')->pluck('id')->map(static fn (mixed $id): string => (string) $id)->all();
+    }
+
     public function test_guest_401_and_without_right_403(): void
     {
         $body = ['action' => 'archive', 'ids' => [(string) Str::uuid7()]];
@@ -42,8 +50,9 @@ final class BulkArticlesTest extends TestCase
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'GRP']), 'is_group' => true, 'options' => [['name' => 'Kleur', 'values' => ['rood', 'blauw']]]]));
-        $red = $this->idOf($this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Kleur' => 'rood'], 'code' => 'GRP-R']));
-        $blue = $this->idOf($this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Kleur' => 'blauw'], 'code' => 'GRP-B']));
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Kleur' => 'rood'], 'code' => 'GRP-R'])->assertSuccessful();
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Kleur' => 'blauw'], 'code' => 'GRP-B'])->assertSuccessful();
+        [$red, $blue] = $this->subIdsOf($group);
 
         $this->postJson('/api/articles/bulk', ['action' => 'archive', 'ids' => [$group, $red]])
             ->assertOk()->assertJsonPath('done', 1)->assertJsonPath('blocked.0.id', $group);
@@ -58,7 +67,8 @@ final class BulkArticlesTest extends TestCase
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'GRP']), 'is_group' => true, 'options' => [['name' => 'Kleur', 'values' => ['rood']]]]));
-        $red = $this->idOf($this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Kleur' => 'rood'], 'code' => 'GRP-R']));
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Kleur' => 'rood'], 'code' => 'GRP-R'])->assertSuccessful();
+        [$red] = $this->subIdsOf($group);
         $this->postJson('/api/articles/bulk', ['action' => 'archive', 'ids' => [$group, $red]])->assertOk();
 
         $this->postJson('/api/articles/bulk', ['action' => 'restore', 'ids' => [$red]])
@@ -72,7 +82,8 @@ final class BulkArticlesTest extends TestCase
         $category = $this->category();
         $article = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
         $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'GRP']), 'is_group' => true, 'options' => [['name' => 'Kleur', 'values' => ['rood']]]]));
-        $sub = $this->idOf($this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Kleur' => 'rood'], 'code' => 'GRP-R']));
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Kleur' => 'rood'], 'code' => 'GRP-R'])->assertSuccessful();
+        [$sub] = $this->subIdsOf($group);
 
         $this->postJson('/api/articles/bulk', ['action' => 'set', 'ids' => [$article, $group, $sub], 'category_id' => $category->id, 'stock_managed' => false])
             ->assertOk()->assertJsonPath('done', 1)->assertJsonCount(2, 'blocked');

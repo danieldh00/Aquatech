@@ -52,6 +52,6 @@ final class CountSheetExportTest extends TestCase
         $this->assertCount(2, $all['rows']);
 
         $content = (string) $response->getContent();
-        $this->postJson('/api/stock/count-import', ['file' => UploadedFile::fake()->createWithContent('tellijst.xlsx', $content)])->assertOk()->assertJsonPath('counts.overgeslagen', 1);
+        $this->postJson('/api/stock/count-import', ['file' => UploadedFile::fake()->createWithContent('tellijst.xlsx', $content)])->assertOk()->assertJsonPath('counts.wijzigt', 0)->assertJsonPath('counts.fout', 0);
     }
 }
