@@ -1,13 +1,13 @@
-// In- en uitklapbare blokken op het artikelscherm: een klik op de kop klapt het blok open of dicht. Een ingeklapte kop
-// toont een korte samenvatting. Standaard is een blok ingeklapt; is het leeg of staat er een melding in, dan staat het
-// open. De keuze van de gebruiker wordt onthouden (localStorage, per gebruiker en omgeving).
+// In- en uitklapbare blokken op het artikelscherm en het formulier voor een nieuw artikel: een klik op de kop klapt dat ene
+// blok open of dicht. Een ingeklapte kop toont waar zinvol een korte samenvatting. Bij het openen van een artikel staan alle
+// blokken dicht (de keuze wordt niet onthouden); een blok met een foutmelding, of na een mislukt opslaan met een leeg
+// verplicht veld, klapt vanzelf open. Een nieuw blok krijgt dit gedrag door `data-block` (of de klasse `item-group`) mee
+// te geven, of door een `section.card-form` met een `h3` in het artikelscherm te zijn.
 (function () {
-  /** Voorvoegsel van de bewaarsleutel. */
-  const STORAGE_PREFIX = 'aquatech_artikel_blok:';
-  /** Wie is ingelogd (voor de bewaarsleutel); leeg tot bekend. */
-  let owner = '';
-  /** Keuzes van deze pagina, voor als de browseropslag niet beschikbaar is. */
-  const memory = new Map();
+  /** Keuzes van de gebruiker voor het artikel dat nu open staat (blok-id naar 'open' of 'closed'). */
+  const choices = new Map();
+  /** Volgnummer voor blokken zonder id. */
+  let counter = 0;
 
   /**
    * Telt de rijen in de tabel van een blok.
@@ -19,46 +19,79 @@
     return section.querySelectorAll(`${tableSelector} tbody tr`).length;
   }
 
-  /** Blokken met hun samenvatting; `count` geeft het aantal (0 = leeg). */
-  const BLOCKS = [
-    { id: 'tx-detail', summary: (section) => { const live = section.querySelector('#tx-live-description'); return live && live.value.trim() ? { empty: false, text: 'tekst ingevuld' } : { empty: true, text: 'tekst leeg' }; } },
-    { id: 'd-documents', summary: (section) => {
-      // Bij een nieuw artikel blijft het blok open (de gekozen PDF's staan er nog niet in de database).
-      const creating = Boolean(section.closest('.is-new'));
-      const count = creating ? section.querySelectorAll('[data-pending-drop]').length : rowCount(section, '#d-doc-table');
-      return { empty: creating || !count, text: `${count} PDF's` };
-    } },
-    { id: 'd-sub-items', summary: (section) => { const count = rowCount(section, '#d-var-table'); return { empty: !count, text: `${count} subartikelen` }; } },
-  ];
-
   /**
-   * Leest de bewaarde keuze van de gebruiker voor een blok.
-   * @param {string} id Het id van het blok.
-   * @returns {string|null} 'open', 'closed' of null als er nooit gekozen is.
+   * Leest de waarde van een veld in het artikelformulier.
+   * @param {string} name Naam van het veld.
+   * @returns {string} De ingevulde waarde, leeg als het veld ontbreekt.
    */
-  function savedChoice(id) {
-    try { return localStorage.getItem(`${STORAGE_PREFIX}${owner}:${id}`) || memory.get(id) || null; } catch (error) { return memory.get(id) || null; }
+  function fieldValue(name) {
+    const field = document.querySelector(`#edit-form [name="${name}"]`);
+    return field ? String(field.value || '').trim() : '';
   }
 
   /**
-   * Bewaart de keuze van de gebruiker voor een blok.
-   * @param {string} id Het id van het blok.
-   * @param {string} choice 'open' of 'closed'.
+   * Maakt een samenvatting van een tabel met rijen.
+   * @param {string} tableSelector Selector van de tabel.
+   * @param {string} singular Tekst bij precies één rij.
+   * @param {string} plural Tekst bij een ander aantal.
+   * @returns {(section: HTMLElement) => string} De samenvattingsfunctie.
    */
-  function saveChoice(id, choice) {
-    memory.set(id, choice);
-    try { localStorage.setItem(`${STORAGE_PREFIX}${owner}:${id}`, choice); } catch (error) { /* opslag vol of uit: keuze geldt dan alleen nu */ }
+  const countOf = (tableSelector, singular, plural) => (section) => {
+    const count = rowCount(section, tableSelector);
+    return `${count} ${count === 1 ? singular : plural}`;
+  };
+
+  /** Samenvattingen per blok-id (waar zinvol); een blok zonder samenvatting toont alleen zijn kop. */
+  const SUMMARIES = {
+    'tx-detail': (section) => { const live = section.querySelector('#tx-live-description'); return live && live.value.trim() ? 'tekst ingevuld' : 'tekst leeg'; },
+    'd-documents': (section) => {
+      // Bij een nieuw artikel staan de gekozen PDF's nog niet in de database.
+      const creating = Boolean(section.closest('.is-new'));
+      return `${creating ? section.querySelectorAll('[data-pending-drop]').length : rowCount(section, '#d-doc-table')} PDF's`;
+    },
+    'd-sub-items': countOf('#d-var-table', 'subartikel', 'subartikelen'),
+    'd-suppliers': countOf('#d-sup-table', 'leverancier', 'leveranciers'),
+    'd-packagings': countOf('#d-pk-table', 'verpakking', 'verpakkingen'),
+    'd-res-card': countOf('#d-res', 'reservering', 'reserveringen'),
+    'd-moves-card': countOf('#d-moves', 'mutatie', 'mutaties'),
+    'd-costs': () => (fieldValue('costPrice') ? `inkoopprijs € ${fieldValue('costPrice')}` : 'geen inkoopprijs'),
+    'b-basis': () => [fieldValue('code'), fieldValue('name')].filter(Boolean).join(' – ') || 'leeg',
+    'b-prijzen': () => (fieldValue('salePrice') ? `verkoopprijs € ${fieldValue('salePrice')}` : 'geen verkoopprijs'),
+  };
+
+  /**
+   * Zoekt de kop van een blok: de h3 van een kaart of de legend van een groep velden.
+   * @param {HTMLElement} section Het blok.
+   * @returns {HTMLElement|null} De kop, of null als het blok er geen heeft.
+   */
+  function headingOf(section) {
+    if (section.tagName === 'FIELDSET') return section.querySelector(':scope > legend');
+    return section.querySelector(':scope > h3, :scope > .tx-detail-head > h3');
+  }
+
+  /**
+   * Bepaalt of een blok open moet staan om een melding of een leeg verplicht veld te tonen.
+   * @param {HTMLElement} section Het blok.
+   * @returns {boolean} True als er iets te zien moet zijn.
+   */
+  function needsAttention(section) {
+    if (section.querySelector('.err:not(:empty), #tx-warnings:not(:empty)')) return true;
+    const form = section.closest('form');
+    const formFailed = form && form.querySelector(':scope > .err:not(:empty)');
+    if (!formFailed) return false;
+    return Array.from(section.querySelectorAll('[required]')).some((field) => !String(field.value || '').trim());
   }
 
   /**
    * Maakt van de kop van een blok een knop die het blok in- en uitklapt.
    * @param {HTMLElement} section Het blok.
-   * @param {(section: HTMLElement) => { empty: boolean, text: string }} summarize Geeft de samenvatting en of het blok leeg is.
+   * @param {(section: HTMLElement) => string} [summarize] Geeft de samenvatting voor de ingeklapte kop.
    */
   function attach(section, summarize) {
-    const heading = section.querySelector('h3');
+    const heading = headingOf(section);
     if (!heading || section.dataset.collapsible) return;
     section.dataset.collapsible = '1';
+    if (!section.dataset.blockId) section.dataset.blockId = section.id || `blok-${++counter}`;
     section.classList.add('collapsible');
     const head = heading.parentElement.classList.contains('tx-detail-head') ? heading.parentElement : heading;
     head.classList.add('coll-head');
@@ -69,18 +102,17 @@
     heading.append(note);
     /** Zet het blok open of dicht en werkt de samenvatting bij. */
     const refresh = () => {
-      const { empty, text } = summarize(section);
-      const hasMessage = Boolean(section.querySelector('.err:not(:empty), #tx-warnings:not(:empty)'));
-      const choice = savedChoice(section.id);
-      const open = choice ? choice === 'open' : (empty || hasMessage);
+      const choice = choices.get(section.dataset.blockId);
+      const open = choice ? choice === 'open' : needsAttention(section);
       section.classList.toggle('is-collapsed', !open);
       heading.setAttribute('aria-expanded', String(open));
-      const label = ` – ${text}`;
+      const text = summarize ? summarize(section) : '';
+      const label = text ? ` – ${text}` : '';
       if (note.textContent !== label) note.textContent = label;
     };
-    /** Klapt het blok om en onthoudt de keuze. */
+    /** Klapt het blok om en onthoudt de keuze zolang dit artikel open staat. */
     const toggle = () => {
-      saveChoice(section.id, section.classList.contains('is-collapsed') ? 'open' : 'closed');
+      choices.set(section.dataset.blockId, section.classList.contains('is-collapsed') ? 'open' : 'closed');
       refresh();
     };
     heading.addEventListener('click', toggle);
@@ -89,21 +121,31 @@
     new MutationObserver(refresh).observe(section, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
     section.addEventListener('input', refresh);
     section.addEventListener('change', refresh);
+    section.addEventListener('collapsible:refresh', refresh);
     refresh();
   }
 
-  /** Zet de drie blokken van het artikelscherm op. */
+  /** Zet alle blokken van het artikelscherm op. */
   function setup() {
-    for (const block of BLOCKS) {
-      const section = document.getElementById(block.id);
-      if (section) attach(section, block.summary);
+    const view = document.getElementById('v-item');
+    if (!view) return;
+    // Vaste ids voor de groepen bovenaan, zodat ze een samenvatting krijgen.
+    const groups = Array.from(view.querySelectorAll('#edit-form fieldset.item-group'));
+    const groupIds = { Basis: 'b-basis', 'Prijzen en prijsbepaling': 'b-prijzen' };
+    for (const group of groups) {
+      const legend = group.querySelector(':scope > legend');
+      const id = legend && groupIds[legend.textContent.trim()];
+      if (id) group.dataset.blockId = id;
     }
+    const blocks = [...groups, ...view.querySelectorAll(':scope > section.card-form, :scope [data-block]')];
+    for (const block of blocks) attach(block, SUMMARIES[block.dataset.blockId || block.id]);
+    // Een ander of nieuw artikel begint weer dichtgeklapt.
+    new MutationObserver(() => {
+      choices.clear();
+      for (const block of view.querySelectorAll('.collapsible')) block.dispatchEvent(new Event('collapsible:refresh'));
+    }).observe(view, { attributes: true, attributeFilter: ['hidden', 'class'] });
   }
 
-  /** Wacht op de gebruiker (voor de bewaarsleutel) en zet de blokken op; zonder antwoord geldt de standaard. */
-  const start = window.AquatechCommon && window.AquatechCommon.getJson
-    ? window.AquatechCommon.getJson('api/me').then((me) => { owner = window.AquatechCommon.ownerOf(me) || ''; }, () => {})
-    : Promise.resolve();
-  start.then(setup);
+  setup();
   window.ArtikelenCollapsible = { attach };
 })();
