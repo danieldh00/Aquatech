@@ -3950,6 +3950,20 @@
     },
     {
       "methode": "GET",
+      "pad": "/contact",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "POST",
+      "pad": "/contact",
+      "bestand": "hub/backend/src/webshop/storefront.js",
+      "domein": "webshop",
+      "status": "open"
+    },
+    {
+      "methode": "GET",
       "pad": "/e-mail-bevestigen",
       "bestand": "hub/backend/src/webshop/storefront.js",
       "domein": "webshop",

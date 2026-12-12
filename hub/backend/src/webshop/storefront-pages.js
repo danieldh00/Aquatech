@@ -15,6 +15,7 @@ const { blocksOf, faqEntriesOfBlocks } = require('./page-blocks');
 const Analytics = require('./shop-analytics');
 const StockDisplay = require('./stock-display');
 const PackPrice = require('./pack-price');
+const { SUBJECTS: CONTACT_SUBJECTS } = require('./contact');
 const { FRONTEND_DIR } = require('../paths');
 const DescriptionFormat = require(path.join(FRONTEND_DIR, 'shared', 'description-format.js'));
 
@@ -385,7 +386,7 @@ ${body}
 <footer class="shop-foot">
   <div class="foot-grid">
     <div><strong>Aquatechshop.nl</strong><p>${[site.contact.kvk && `K.v.k.: ${escapeHtml(site.contact.kvk)}`, site.contact.address && escapeHtml(site.contact.address), site.contact.email && `<a href="mailto:${escapeHtml(site.contact.email)}">${escapeHtml(site.contact.email)}</a>`, phone && `<a href="${phoneHref}">${escapeHtml(phone)}</a>`].filter(Boolean).join('<br>')}</p></div>
-    <div><strong>Klantenservice</strong><ul>${site.contact.email ? `<li><a href="mailto:${escapeHtml(site.contact.email)}">Contact</a></li>` : ''}<li><a href="${root}pagina/herroepingsrecht/">Retourbeleid</a></li><li><a href="${root}pagina/algemene-voorwaarden/">Algemene voorwaarden</a></li></ul></div>
+    <div><strong>Klantenservice</strong><ul><li><a href="${root}contact/">Contact</a></li><li><a href="${root}pagina/herroepingsrecht/">Retourbeleid</a></li><li><a href="${root}pagina/algemene-voorwaarden/">Algemene voorwaarden</a></li></ul></div>
     <div><strong>Account</strong><ul><li><a href="${root}account/">Mijn account</a></li><li><a href="${root}account/">Inloggen of registreren</a></li></ul></div>
     <div><strong>Over ons</strong><p>${escapeHtml(site.footer.about)}</p><p><a href="${root}over-ons/">Lees ons verhaal</a></p>${footerPages.length ? `<ul>${footerPages.map((page) => `<li><a href="${root}pagina/${escapeHtml(page.slug)}/">${escapeHtml(page.title)}</a></li>`).join('')}</ul>` : ''}</div>
   </div>
@@ -1182,6 +1183,51 @@ ${aboutCta(root)}
   return layout({ root, groups, wide: true, canonicalPath: 'over-ons/', title: `Over ons – ${SHOP_NAME}`, description: 'Aquatechshop.nl is ontstaan vanuit HVT Beregening: scherpe tarieven, een eigen technische dienst en levering op locatie.', body });
 }
 
+/**
+ * Pagina Contact (ADR 0124, optie B): een navy balk met bel- en mailknop uit de bedrijfsgegevens en daaronder een smal formulier.
+ * Het verborgen veld `website` is een valstrik voor robots, `opened` is het moment waarop de pagina werd gemaakt (de server rekent
+ * daarmee de invultijd uit). Zonder werkend formulier (geen mail) blijven bellen en mailen staan.
+ * @param {{ formOn: boolean, sent?: boolean, error?: string, values?: Record<string, string>, openedAt: number }} state Of het formulier
+ * werkt, of een bericht net is verstuurd, een foutmelding, eerder ingevulde waarden en het tijdstip voor de invultijd.
+ * @param {object[]} groups Alle hoofdcategorieën (voor menu en voet).
+ * @returns {string} De HTML-pagina.
+ */
+function contactPage({ formOn, sent = false, error = '', values = {}, openedAt }, groups) {
+  const root = '../';
+  const contact = activeContent.site.contact;
+  const buttons = `${contact.phone ? `<a class="button" href="${escapeHtml(phoneLink(contact.phone))}">Bel ${escapeHtml(contact.phone)}</a>` : ''}${contact.email ? `<a class="button secondary" href="mailto:${escapeHtml(contact.email)}">Mail ${escapeHtml(contact.email)}</a>` : ''}`;
+  const band = `<section class="contact-band"><h1>Contact</h1><p>Liever direct contact? Bel of mail ons.</p>${buttons ? `<div class="contact-band-actions">${buttons}</div>` : ''}</section>`;
+  /**
+   * Een invoerveld met label, in de stijl van de accountformulieren.
+   * @param {string} name Veldnaam.
+   * @param {string} label Label.
+   * @param {{ type?: string, autocomplete?: string, required?: boolean, max?: number }} options Type, autocomplete, verplicht en maximale lengte.
+   * @returns {string} De HTML.
+   */
+  const input = (name, label, { type = 'text', autocomplete = 'off', required = false, max = 120 } = {}) => `<label class="form-field">${escapeHtml(label)}${required ? '' : ' <small>(optioneel)</small>'}<input type="${type}" name="${name}" value="${escapeHtml(values[name] || '')}" maxlength="${max}" autocomplete="${autocomplete}"${required ? ' required' : ''}></label>`;
+  const options = CONTACT_SUBJECTS.map(([key, label]) => `<option value="${key}"${values.subject === key ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('');
+  const form = sent
+    ? '<p class="form-info" role="status">Bedankt voor je bericht. We reageren binnen één werkdag.</p>'
+    : formOn
+      ? `${error ? `<p class="form-error" role="alert">${escapeHtml(error)}</p>` : ''}
+<form method="post" action="./" class="account-form contact-form">
+<div class="contact-pair">${input('name', 'Naam', { autocomplete: 'name', required: true })}${input('email', 'E-mailadres', { type: 'email', autocomplete: 'email', required: true, max: 254 })}</div>
+<div class="contact-pair">${input('phone', 'Telefoon', { type: 'tel', autocomplete: 'tel', max: 40 })}${input('orderNumber', 'Bestelnummer', { max: 40 })}</div>
+<label class="form-field">Onderwerp<select name="subject" required><option value="">Kies een onderwerp</option>${options}</select></label>
+<label class="form-field">Je bericht<textarea name="message" rows="6" minlength="10" maxlength="4000" required>${escapeHtml(values.message || '')}</textarea></label>
+<label class="trap" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>
+<input type="hidden" name="opened" value="${Math.floor(openedAt)}">
+${captchaFields('contact')}
+<button class="button" type="submit">Versturen</button>
+<p class="account-aside">We reageren binnen één werkdag. Je gegevens gebruiken we alleen om je vraag te beantwoorden.</p>
+</form>`
+      : '<p class="account-aside">Het contactformulier is nu niet beschikbaar. Bel of mail ons rechtstreeks.</p>';
+  const body = `<nav class="crumbs" aria-label="Kruimelpad"><a href="${root}">Shop</a> › <span>Contact</span></nav>
+${band}
+<section class="account-card contact-card"><h2>Stuur ons een bericht</h2>${form}</section>`;
+  return layout({ root, groups, canonicalPath: 'contact/', title: `Contact – ${SHOP_NAME}`, description: `Neem contact op met ${SHOP_NAME}: bel, mail of stuur een bericht.`, body });
+}
+
 /** Opzoeklijsten per catalogus (artikelcode → artikel, categorie → subcategorieën), zodat een pagina met meer artikelblokken ze één keer opbouwt. */
 const blockLookups = new WeakMap();
 
@@ -1305,4 +1351,4 @@ function notFoundPage(root, groups) {
   return layout({ root, groups, title: `Pagina niet gevonden – ${SHOP_NAME}`, description: 'Deze pagina bestaat niet.', body: `<h1>Pagina niet gevonden</h1><p><a href="${root || './'}">Terug naar de shop</a></p>` });
 }
 
-module.exports = { showsExclVat, layout, renderWith, captchaFields, trustStrip, stockText, contentPage, homePage, aboutPage, groupPage, categoryPage, searchPage, productPage, notFoundPage, escapeHtml, formatPrice };
+module.exports = { showsExclVat, layout, renderWith, captchaFields, trustStrip, stockText, contentPage, homePage, aboutPage, contactPage, groupPage, categoryPage, searchPage, productPage, notFoundPage, escapeHtml, formatPrice };

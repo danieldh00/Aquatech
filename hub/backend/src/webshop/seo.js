@@ -279,6 +279,7 @@ function sitemapEntriesOf({ catalog, pages, packagings = new Map() }) {
   for (const category of catalog.categories) {
     if (!category.hidden && category.count > 0) entries.push({ path: `categorie/${category.slug}/` });
   }
+  entries.push({ path: 'contact/' });
   for (const page of pages) entries.push({ path: page.slug === 'over-ons' ? 'over-ons/' : `pagina/${page.slug}/` });
   for (const product of [...catalog.products, ...(catalog.subItemProducts || [])]) {
     entries.push({ path: `product/${product.slug}/`, lastModified: product.updatedAt || '' });

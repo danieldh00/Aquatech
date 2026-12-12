@@ -32,6 +32,7 @@ final class SpamGuard
         'checkout' => ['visitor' => 30, 'email' => 10],
         'quote_request' => ['visitor' => 10, 'email' => 10],
         'business_request' => ['visitor' => 5, 'email' => 3],
+        'contact' => ['visitor' => 5, 'email' => 3],
     ];
 
     public function __construct(private readonly CaptchaVerifier $captcha, private readonly AuditLog $audit) {}

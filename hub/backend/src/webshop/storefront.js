@@ -14,9 +14,10 @@ const { searchProducts } = require('./search');
 const { looksLikeBot } = require('./funnel');
 const { registerAddressRoute, normalizePostcode, addressCandidates } = require('../platform/address-lookup');
 const { clientKey } = require('../beveiliging/auth');
+const ContactForm = require('./contact');
 const { catchAsync } = require('../platform/error-report');
 const { createStorefrontData } = require('./storefront-data');
-const { homePage, aboutPage, contentPage, renderWith, groupPage, categoryPage, searchPage, productPage, notFoundPage } = require('./storefront-pages');
+const { homePage, aboutPage, contactPage, contentPage, renderWith, groupPage, categoryPage, searchPage, productPage, notFoundPage } = require('./storefront-pages');
 const { DEFAULT_SITE } = require('./shop-content');
 const { wantsBusiness, sanitizeBusinessProfile } = require('./business-profile');
 const { loginPage, registerPage, accountPage, plannerPage, forgotPage, resetPage, verifyPage, checkMailPage } = require('./storefront-account-pages');
@@ -76,6 +77,8 @@ for (const name of fs.readdirSync(path.join(__dirname, 'assets'))) {
   if (type) ASSETS[name] = { file: path.join(__dirname, 'assets', name), type };
 }
 /** Paden waar een formulier naartoe mag posten (inloggen, registreren, uitloggen, planner, wachtwoord vergeten en herstellen, e-mail bevestigen). */
+/** Het contactformulier (ADR 0124): altijd toegestaan, zonder verzender antwoordt de route zelf met 503. */
+const CONTACT_POST = /^\/contact\/?$/;
 const ACCOUNT_POSTS = /^\/(inloggen|registreren|uitloggen|planner|account\/zakelijk|account\/bevestigen|wachtwoord-vergeten|wachtwoord-herstellen|e-mail-bevestigen)\/?$/;
 /** Paden waar de winkelwagen, het groothandelsvenster, het afrekenformulier, de webhook van Mollie en het retourformulier (met intrekken) naartoe posten. */
 const ORDER_POSTS = /^\/(winkelwagen(?:\/(?:planner|offerte|samen))?|afrekenen|groothandel|mollie\/webhook\/[^/]+|bestelling\/[^/]+\/(?:opnieuw|retour(?:\/[^/]+\/intrekken)?|pakbon|account))\/?$/;
@@ -93,10 +96,10 @@ const FONT_FILE = /^montserrat-latin-(400|600|700|800)-normal\.woff2$/;
 
 /**
  * Maakt de router van de webshop.
- * @param {{ data?: object, addressLookup?: object, addressGuard?: object, db: object, tenantId: string, settingsFor: Function, accounts?: object, content?: object, itemImages?: object, itemDocuments?: object, previewAllowed?: Function, orders?: object, orderMail?: object, orderInvoices?: object, returns?: object, payments?: object, vies?: object, onOrder?: Function, onReturn?: Function, featureOn?: Function, orderSlips?: object, guestOrders?: object, stockAlerts?: object, searchMisses?: object, funnel?: object, quoteRequests?: object, captcha?: object, captchaGate?: Function, onQuoteRequest?: Function, onSlip?: Function, onGuestAccount?: Function }} options featureOn(id) = of een onderdeel uit Modules aan staat; data = de gegevenslaag met de catalogus (storefront-data.js; zonder een eigen met de standaard categorieboom), addressLookup = de opzoekdienst voor adressen (platform/address-lookup.js; zonder vult het afrekenformulier niets automatisch in), addressGuard = de adrescontrole (zonder wordt een Nederlands adres niet gecontroleerd), db = database, tenantId = omgeving waarvan de artikelen getoond worden, settingsFor(tenantId) = instellingen van die omgeving (leest `storefront` en `shopOrdering`), accounts = de accountfuncties (shop-accounts.js; zonder geen inloggen), content = de opgeslagen inhoud uit Beheer (shop-content.js; zonder geldt de standaard), itemImages = de afbeeldingen bij artikelen (item-images.js; zonder alleen de adressen van de webshopproducten), itemDocuments = de PDF's bij artikelen (item-documents.js; zonder geen downloads op de productpagina), previewAllowed(req) = of dit verzoek een beheerder is die het concept mag bekijken (`?voorbeeld=1`), orders = de bestelopslag (web-orders.js; zonder geen bestellen), orderMail = de bevestigingsmail (web-orders-mail.js), orderInvoices = de facturen bij bestellingen (web-order-invoices.js; voor de factuur in de bestelhistorie), orderSlips = de pakbonnen van klanten bij dropshipping (order-slips.js; zonder geen uploaden), returns = de retouropslag (web-returns.js; zonder geen retourneren in het account), guestOrders = de toegang van gasten tot hun bestelling (guest-orders.js; zonder geen bestellen als gast), stockAlerts = de voorraadmeldingen (stock-alerts.js; zonder geen formulier "Mail mij als hij weer binnen is"), searchMisses = de teller van zoektermen zonder resultaat (search-misses.js; zonder wordt dat niet bijgehouden), funnel = de eigen koopfunneltelling (funnel.js; zonder wordt er niet geteld), quoteRequests = de offerteaanvragen vanuit de winkelwagen (quote-requests.js; zonder geen knop Offerte aanvragen), payments = het online betalen (web-payments.js; zonder alleen op rekening), vies = de controle van btw-nummers bij VIES (vies.js; zonder wordt verlegd zonder die controle), captcha = de onzichtbare captcha (beveiliging/captcha.js; zonder geen controle) en captchaGate(req, tenantId, actie, token) = de controle van een formulier met auditlog (server.js), onOrder(req, order) = aanroep na een geplaatste bestelling (auditlog) en onQuoteRequest(req, offerte, klant, gemeld) = aanroep na een offerteaanvraag (auditlog) en onReturn(req, retour) = aanroep na een aangevraagde retour (auditlog) en onSlip(req, order, action) = aanroep na het uploaden of verwijderen van een pakbon (auditlog) en onGuestAccount(req, order, user) = aanroep nadat een gast na zijn bestelling een account maakte en de bestelling eraan is gekoppeld (auditlog).
+ * @param {{ data?: object, addressLookup?: object, addressGuard?: object, db: object, tenantId: string, settingsFor: Function, accounts?: object, content?: object, itemImages?: object, itemDocuments?: object, previewAllowed?: Function, orders?: object, orderMail?: object, orderInvoices?: object, returns?: object, payments?: object, vies?: object, onOrder?: Function, onReturn?: Function, featureOn?: Function, orderSlips?: object, guestOrders?: object, stockAlerts?: object, searchMisses?: object, funnel?: object, quoteRequests?: object, contact?: object, captcha?: object, captchaGate?: Function, onQuoteRequest?: Function, onSlip?: Function, onGuestAccount?: Function, onContact?: Function }} options featureOn(id) = of een onderdeel uit Modules aan staat; data = de gegevenslaag met de catalogus (storefront-data.js; zonder een eigen met de standaard categorieboom), addressLookup = de opzoekdienst voor adressen (platform/address-lookup.js; zonder vult het afrekenformulier niets automatisch in), addressGuard = de adrescontrole (zonder wordt een Nederlands adres niet gecontroleerd), db = database, tenantId = omgeving waarvan de artikelen getoond worden, settingsFor(tenantId) = instellingen van die omgeving (leest `storefront` en `shopOrdering`), accounts = de accountfuncties (shop-accounts.js; zonder geen inloggen), content = de opgeslagen inhoud uit Beheer (shop-content.js; zonder geldt de standaard), itemImages = de afbeeldingen bij artikelen (item-images.js; zonder alleen de adressen van de webshopproducten), itemDocuments = de PDF's bij artikelen (item-documents.js; zonder geen downloads op de productpagina), previewAllowed(req) = of dit verzoek een beheerder is die het concept mag bekijken (`?voorbeeld=1`), orders = de bestelopslag (web-orders.js; zonder geen bestellen), orderMail = de bevestigingsmail (web-orders-mail.js), orderInvoices = de facturen bij bestellingen (web-order-invoices.js; voor de factuur in de bestelhistorie), orderSlips = de pakbonnen van klanten bij dropshipping (order-slips.js; zonder geen uploaden), returns = de retouropslag (web-returns.js; zonder geen retourneren in het account), guestOrders = de toegang van gasten tot hun bestelling (guest-orders.js; zonder geen bestellen als gast), stockAlerts = de voorraadmeldingen (stock-alerts.js; zonder geen formulier "Mail mij als hij weer binnen is"), searchMisses = de teller van zoektermen zonder resultaat (search-misses.js; zonder wordt dat niet bijgehouden), funnel = de eigen koopfunneltelling (funnel.js; zonder wordt er niet geteld), quoteRequests = de offerteaanvragen vanuit de winkelwagen (quote-requests.js; zonder geen knop Offerte aanvragen), contact = het versturen van het contactformulier (contact.js of api-contact.js; zonder toont de contactpagina alleen bellen en mailen), payments = het online betalen (web-payments.js; zonder alleen op rekening), vies = de controle van btw-nummers bij VIES (vies.js; zonder wordt verlegd zonder die controle), captcha = de onzichtbare captcha (beveiliging/captcha.js; zonder geen controle) en captchaGate(req, tenantId, actie, token) = de controle van een formulier met auditlog (server.js), onOrder(req, order) = aanroep na een geplaatste bestelling (auditlog) en onQuoteRequest(req, offerte, klant, gemeld) = aanroep na een offerteaanvraag (auditlog) en onReturn(req, retour) = aanroep na een aangevraagde retour (auditlog) en onSlip(req, order, action) = aanroep na het uploaden of verwijderen van een pakbon (auditlog) en onContact(req, onderwerp) = aanroep na een verstuurd contactbericht (auditlog, zonder gegevens van de bezoeker) en onGuestAccount(req, order, user) = aanroep nadat een gast na zijn bestelling een account maakte en de bestelling eraan is gekoppeld (auditlog).
  * @returns {Function} Express-router, te monteren met app.use('/', router) (zie server.js).
  */
-function createStorefront({ addressLookup = null, addressGuard = null, db, tenantId, settingsFor, accounts = null, content = null, data = createStorefrontData(db), itemImages = null, itemDocuments = null, previewAllowed = () => false, orders = null, orderMail = null, orderInvoices = null, orderSlips = null, returns = null, guestOrders = null, stockAlerts = null, searchMisses = null, funnel = null, quoteRequests = null, featureOn = () => true, payments = null, vies = null, captcha = null, captchaGate = null, onOrder = () => {}, onQuoteRequest = () => {}, onReturn = () => {}, onSlip = () => {}, onGuestAccount = () => {} }) {
+function createStorefront({ addressLookup = null, addressGuard = null, db, tenantId, settingsFor, accounts = null, content = null, data = createStorefrontData(db), itemImages = null, itemDocuments = null, previewAllowed = () => false, orders = null, orderMail = null, orderInvoices = null, orderSlips = null, returns = null, guestOrders = null, stockAlerts = null, searchMisses = null, funnel = null, quoteRequests = null, contact = null, featureOn = () => true, payments = null, vies = null, captcha = null, captchaGate = null, onOrder = () => {}, onQuoteRequest = () => {}, onReturn = () => {}, onSlip = () => {}, onGuestAccount = () => {}, onContact = () => {} }) {
   // Een async route die een fout gooit gaat naar de foutafhandeling in plaats van te blijven hangen.
   const router = catchAsync(express.Router());
   const limiter = createRateLimiter({ windowMs: 60 * 1000, max: 240, keyFn: clientKey });
@@ -348,7 +351,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
       res.setHeader('Content-Security-Policy', captchaKeyOf() ? captchaCspWith(policy) : policy);
     }
     res.setHeader('Referrer-Policy', 'same-origin');
-    const accountPost = req.method === 'POST' && ((accounts && (ACCOUNT_POSTS.test(req.path) || (orders && ORDER_POSTS.test(req.path)))) || (orderMail && orderMail.sendBusinessRequest && REQUEST_POST.test(req.path)) || (stockAlerts && ALERT_POST.test(req.path)));
+    const accountPost = req.method === 'POST' && ((accounts && (ACCOUNT_POSTS.test(req.path) || (orders && ORDER_POSTS.test(req.path)))) || (orderMail && orderMail.sendBusinessRequest && REQUEST_POST.test(req.path)) || (stockAlerts && ALERT_POST.test(req.path)) || CONTACT_POST.test(req.path));
     if (req.method !== 'GET' && req.method !== 'HEAD' && !accountPost) return res.status(405).set('Allow', 'GET, HEAD').end();
     const previewFile = Boolean(content) && /^\/(assets|media)\//.test(req.path) && previewAllowed(req);
     // De melding van Mollie over een betaling moet ook aankomen als de webshop (tijdelijk) uit staat (audit 1.33.0 T-20).
@@ -1626,6 +1629,51 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
       });
     }
   }
+
+  // Contact (ADR 0124): de pagina met bel- en mailknop en het formulier. Het bericht gaat als mail naar het bedrijf (contact.js) of,
+  // met de webshop-API, via de API die het met SpamGuard controleert (api-contact.js). Volgorde: andere site weigeren, limiet,
+  // lokveld (doen alsof het gelukt is), invultijd, captcha, en pas dan opschonen en versturen.
+  const contactLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 5, keyFn: (req) => `contact:${clientKey(req)}` });
+  /**
+   * Stuurt de contactpagina, met de huidige tijd als begin van de invultijd (daarom nooit uit een cache).
+   * @param {object} req Het verzoek.
+   * @param {object} res Het antwoord.
+   * @param {number} status De statuscode.
+   * @param {{ sent?: boolean, error?: string, values?: Record<string, string> }} state Uitkomst en ingevulde waarden.
+   * @returns {void}
+   */
+  const sendContact = (req, res, status, state) => {
+    res.setHeader('Cache-Control', 'no-store');
+    sendPage(req, res, status, () => contactPage({ formOn: Boolean(contact), openedAt: Date.now(), ...state }, catalogOf(req).groups));
+  };
+  router.get('/contact', (req, res) => {
+    const pathname = req.originalUrl.split('?')[0];
+    if (!pathname.endsWith('/')) return res.redirect(302, `${path.posix.basename(pathname)}/${req.originalUrl.slice(pathname.length)}`);
+    sendContact(req, res, 200, { sent: req.query.verstuurd === '1' });
+  });
+  router.post('/contact', (req, res, next) => {
+    if (['cross-site', 'same-site'].includes(req.headers['sec-fetch-site'])) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
+    return next();
+  }, express.urlencoded({ extended: false, limit: '12kb' }), contactLimiter, async (req, res, next) => {
+    try {
+      const body = req.body || {};
+      if (!contact) return sendContact(req, res, 503, {});
+      // Het verborgen veld is ingevuld: een robot. Doen alsof het gelukt is.
+      if (body.website) return res.redirect(303, './?verstuurd=1');
+      const { value, error, values } = ContactForm.cleanContact(body);
+      // Zonder (geldig) invulmoment, of een moment in de toekomst, geldt het als te snel.
+      const opened = /^\d{1,15}$/.test(String(body.opened || '')) ? Number(body.opened) : 0;
+      const formMs = opened > 0 && opened <= Date.now() ? Date.now() - opened : 0;
+      if (formMs < ContactForm.MIN_FILL_MS) return sendContact(req, res, 422, { error: 'Het formulier is te snel verstuurd. Wacht een paar seconden en probeer het opnieuw.', values });
+      const human = await humanCheck(req, 'contact');
+      if (!human.ok) return sendContact(req, res, human.status || 400, { error: human.message || 'De beveiligingscontrole is mislukt. Probeer het opnieuw.', values });
+      if (error || !value) return sendContact(req, res, 422, { error: error || 'Controleer je gegevens.', values });
+      const outcome = await contact.send(tenantId, value, req, formMs);
+      if (outcome.error) return sendContact(req, res, outcome.status || 502, { error: outcome.error, values });
+      onContact(req, value.subject);
+      return res.redirect(303, './?verstuurd=1');
+    } catch (failure) { return next(failure); }
+  });
 
   // Over ons: de standaardpagina, of een eigen versie uit Beheer (pagina "over-ons").
   router.get('/over-ons', (req, res) => {

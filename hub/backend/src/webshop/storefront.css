@@ -482,6 +482,17 @@ html:not(.js-on) .address-block[hidden], html:not(.js-on) [data-billing-country]
 .home-banner-text .button { display: inline-block; }
 .business.with-form { flex-wrap: wrap; gap: 24px 48px; padding: 0 max(16px, calc((100% - 1168px) / 2)); justify-content: space-between; }
 .business.with-form .business-text { text-align: left; max-width: 560px; }
+/* Contactpagina (ADR 0124): navy balk met bel- en mailknop, smal formulier eronder. */
+.contact-band { margin: 8px 0 24px; padding: 28px 24px; text-align: center; background: var(--at-shop-navy); color: var(--at-white); border-radius: 12px; }
+.contact-band h1 { margin: 0 0 8px; color: var(--at-white); }
+.contact-band p { margin: 0 0 16px; }
+.contact-band-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.contact-band .button.secondary { border-color: var(--at-white); }
+.contact-card { max-width: 760px; }
+.contact-card h2 { margin: 0 0 16px; }
+.contact-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.contact-form .form-field input, .contact-form .form-field select, .contact-form .form-field textarea { width: 100%; box-sizing: border-box; }
+@media (max-width: 700px) { .contact-pair { grid-template-columns: 1fr; } .contact-band-actions .button { width: 100%; text-align: center; box-sizing: border-box; } }
 .business-form { position: relative; display: grid; gap: 10px; width: min(560px, 100%); padding: 28px 0; color: var(--at-white); }
 .business-form label { display: grid; gap: 4px; font-weight: 600; font-size: 0.9rem; }
 .business-form input, .business-form textarea { padding: 10px 14px; border: 1px solid var(--at-line); border-radius: 22px; font: inherit; color: var(--at-ink, #1b2a41); background: var(--at-white); }
