@@ -13,6 +13,25 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.62.3',
+      date: '2026-12-12',
+      title: 'Planning, afspraaklink en foto\'s in de nieuwe app',
+      items: [
+        { text: 'Nieuw scherm Planning: werkorders per week, dag of maand, inplannen door te slepen.', for: ['planning'] },
+        { text: 'Afspraaklink: stuur de klant een link om de afspraak te bevestigen of een ander moment te vragen.', for: ['planning'] },
+        { text: 'Foto\'s bij een werkorder (voor, tijdens, na) en een blok Vandaag op de startpagina.', for: ['werkorders'] },
+      ],
+    },
+    {
+      version: '1.62.2',
+      date: '2026-12-12',
+      title: 'Offerte maken uit een beregeningsplan',
+      items: [
+        { text: 'In de Beregeningsplanner maakt de knop *Offerte maken van dit plan* weer meteen een concept-offerte: materiaal uit de stuklijst met jullie prijzen, arbeid en voorrijkosten. De offerte opent direct.', for: ['offertes'] },
+        { text: 'Via de AI-koppeling kun je een plan weer laten omzetten naar een concept-offerte of een werkorder.', for: ['offertes'] },
+      ],
+    },
+    {
       version: '1.62.1',
       date: '2026-12-12',
       title: 'Werkorder vanzelf klaar bij akkoord',

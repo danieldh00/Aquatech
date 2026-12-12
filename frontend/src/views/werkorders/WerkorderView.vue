@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
@@ -43,7 +43,17 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
-import { can, moduleOn } from '@/session'
+import {
+  cachedWorkOrder,
+  dropBooking,
+  enqueueBooking,
+  flushBookings,
+  isOffline,
+  queuedBookings,
+  rememberWorkOrder,
+  type QueuedBooking,
+} from '@/offline/werkorders-offline'
+import { can, moduleOn, session } from '@/session'
 import { formatCents } from '@/utils/money'
 
 import WerkorderAfspraak from './WerkorderAfspraak.vue'
@@ -70,6 +80,10 @@ const loading = ref(true)
 const loadError = ref<string | null>(null)
 const saved = ref<string | null>(null)
 const confirmDelete = ref(false)
+/** Set while the screen shows the last saved copy because the server cannot be reached (ADR 0082). */
+const offlineSince = ref<string | null>(null)
+const queued = ref<QueuedBooking[]>([])
+const userId = (): string => session.user?.id ?? ''
 
 const form = reactive({
   title: '',
@@ -125,9 +139,11 @@ const plannedColumns = [
 const hoursPreview = computed(() => spanMinutes(hoursForm.start, hoursForm.end, Number(hoursForm.pause) || 0))
 const loggedMinutes = computed(() => (workOrder.value?.hours ?? []).reduce((sum, hour) => sum + hour.minutes, 0))
 
-/** Puts the work order from the server in the form. */
-function fill(current: WorkOrder): void {
+/** Puts the work order in the form; one from the server is also kept for offline reading (`remember`). */
+function fill(current: WorkOrder, remember = true): void {
   workOrder.value = current
+  offlineSince.value = null
+  if (remember && userId() !== '') rememberWorkOrder(userId(), current)
   form.title = current.title
   form.customerName = current.customer.name ?? ''
   form.customerAddress = current.customer.address ?? current.address ?? ''
@@ -152,13 +168,50 @@ async function load(): Promise<void> {
     staff.value = members
     if (current) fill(current)
   } catch (error) {
-    loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+    const cached = isOffline(error) && !isNew.value ? cachedWorkOrder(userId(), id.value) : null
+    if (cached) {
+      fill(cached.value, false)
+      offlineSince.value = cached.at
+    } else {
+      loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+    }
   } finally {
     loading.value = false
+    refreshQueue()
   }
 }
 
-onMounted(load)
+/** Reads the bookings of this work order that wait for a connection. */
+function refreshQueue(): void {
+  queued.value = isNew.value || userId() === '' ? [] : queuedBookings(userId(), id.value)
+}
+
+/** Sends waiting bookings (all work orders of this user); reloads the work order when something went through. */
+async function sendQueued(): Promise<void> {
+  if (userId() === '' || queuedBookings(userId()).length === 0) return
+  const result = await flushBookings(userId(), { hours: (workOrderId, input) => addHours(workOrderId, input), material: (workOrderId, input) => addMaterial(workOrderId, input) })
+  refreshQueue()
+  if (result.sent > 0 && !isNew.value) await load()
+}
+
+/** Throws away a booking that the server refused. */
+function discard(clientId: string): void {
+  dropBooking(userId(), clientId)
+  refreshQueue()
+}
+
+const onOnline = (): void => {
+  void sendQueued()
+}
+
+onMounted(async () => {
+  window.addEventListener('online', onOnline)
+  await load()
+  await sendQueued()
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('online', onOnline)
+})
 watch(id, () => {
   saved.value = null
   void load()
@@ -221,17 +274,25 @@ async function bookHours(): Promise<void> {
   const current = workOrder.value
   if (!current) return
   const typed = hoursForm.minutes.trim() === '' ? null : Math.round(Number(hoursForm.minutes.replace(',', '.')) * 60)
+  const clientId = crypto.randomUUID()
+  const input = {
+    work_date: hoursForm.date,
+    start_time: hoursForm.start || null,
+    end_time: hoursForm.end || null,
+    break_minutes: Number(hoursForm.pause) || 0,
+    minutes: typed !== null && Number.isFinite(typed) && typed > 0 ? typed : null,
+    kind: HOUR_KINDS.find((kind) => kind === hoursForm.kind) ?? 'werk',
+    note: hoursForm.note,
+  }
   const done = await booking.run(async () => {
-    await addHours(current.id, {
-      work_date: hoursForm.date,
-      start_time: hoursForm.start || null,
-      end_time: hoursForm.end || null,
-      break_minutes: Number(hoursForm.pause) || 0,
-      minutes: typed !== null && Number.isFinite(typed) && typed > 0 ? typed : null,
-      kind: HOUR_KINDS.find((kind) => kind === hoursForm.kind) ?? 'werk',
-      note: hoursForm.note,
-      client_id: crypto.randomUUID(),
-    })
+    try {
+      await addHours(current.id, { ...input, client_id: clientId })
+    } catch (error) {
+      if (!isOffline(error) || userId() === '') throw error
+      enqueueBooking(userId(), { kind: 'hours', clientId, workOrderId: current.id, workOrderNumber: current.number, input, queuedAt: new Date().toISOString() })
+      refreshQueue()
+      return
+    }
     fill(await fetchWorkOrder(current.id))
   })
   if (done) Object.assign(hoursForm, { start: '', end: '', pause: '0', minutes: '', note: '' })
@@ -253,16 +314,24 @@ async function bookMaterial(): Promise<void> {
     booking.error.value = 'Vul een aantal in, met hoogstens twee decimalen.'
     return
   }
+  const clientId = crypto.randomUUID()
+  const input = {
+    used_on: materialForm.date,
+    code: materialForm.code,
+    description: materialForm.description,
+    unit: materialForm.unit,
+    quantity_hundredths: quantity,
+    note: materialForm.note,
+  }
   const done = await booking.run(async () => {
-    await addMaterial(current.id, {
-      used_on: materialForm.date,
-      code: materialForm.code,
-      description: materialForm.description,
-      unit: materialForm.unit,
-      quantity_hundredths: quantity,
-      note: materialForm.note,
-      client_id: crypto.randomUUID(),
-    })
+    try {
+      await addMaterial(current.id, { ...input, client_id: clientId })
+    } catch (error) {
+      if (!isOffline(error) || userId() === '') throw error
+      enqueueBooking(userId(), { kind: 'material', clientId, workOrderId: current.id, workOrderNumber: current.number, input, queuedAt: new Date().toISOString() })
+      refreshQueue()
+      return
+    }
     fill(await fetchWorkOrder(current.id))
   })
   if (done) {
@@ -307,6 +376,17 @@ async function remove(): Promise<void> {
   if (done) await router.push({ name: 'workorders' })
 }
 
+const offlineText = computed(() => (offlineSince.value === null ? '' : new Date(offlineSince.value).toLocaleString('nl-NL', { dateStyle: 'short', timeStyle: 'short' })))
+
+/** One line describing a waiting booking. */
+function describe(booking: QueuedBooking): string {
+  if (booking.kind === 'hours') {
+    const time = booking.input.start_time && booking.input.end_time ? `${booking.input.start_time}-${booking.input.end_time}` : formatMinutes(booking.input.minutes ?? 0)
+    return `Uren ${workOrderDate(booking.input.work_date)} · ${time}`
+  }
+  return `Materiaal ${workOrderDate(booking.input.used_on)} · ${formatHundredths(booking.input.quantity_hundredths)} × ${booking.input.code || booking.input.description || ''}`
+}
+
 const isConflict = computed(() => saving.error.value !== null && saving.error.value.includes('gewijzigd'))
 </script>
 
@@ -338,6 +418,39 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
     >
       De werkorder kon niet worden geladen: {{ loadError }}
     </UiAlert>
+
+    <UiAlert
+      v-if="offlineSince"
+      tone="warning"
+    >
+      Geen verbinding: je ziet de versie van {{ offlineText }}. Uren en materiaal boeken kan wel; ze gaan mee zodra er weer verbinding is.
+    </UiAlert>
+
+    <UiCard
+      v-if="queued.length > 0"
+      title="Wacht op verbinding"
+    >
+      <ul class="wo-steps">
+        <li
+          v-for="item in queued"
+          :key="item.clientId"
+          class="wo-queued"
+        >
+          <span>{{ describe(item) }}</span>
+          <span
+            v-if="item.error"
+            class="wo-error"
+          >Niet geboekt: {{ item.error }}</span>
+          <UiButton
+            v-if="item.error"
+            variant="secondary"
+            @click="discard(item.clientId)"
+          >
+            Weggooien
+          </UiButton>
+        </li>
+      </ul>
+    </UiCard>
 
     <p v-if="loading">
       Werkorder laden…

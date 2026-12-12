@@ -2,30 +2,51 @@
 import { onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
-import { fetchMyDay, workOrderDate, type MyDay } from '@/api/workorders'
+import { addHours, addMaterial, fetchMyDay, workOrderDate, type MyDay } from '@/api/workorders'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiCard from '@/components/ui/UiCard.vue'
+import { cachedMyDay, flushBookings, isOffline, queuedBookings, rememberMyDay } from '@/offline/werkorders-offline'
+import { session } from '@/session'
 
 import './workorders.css'
 
 /**
  * Block Vandaag on the start screen (ADR 0081): the work orders of the signed-in installer for today, with time,
- * address, contact, the work instructions and the number of photos, and the next one when today is empty.
+ * address, contact, the work instructions and the number of photos, and the next one when today is empty. Without a
+ * connection it shows the last fetched day (ADR 0082); opening it also sends bookings that wait for a connection.
  */
 const day = ref<MyDay | null>(null)
 const loadError = ref<string | null>(null)
+const offlineSince = ref<string | null>(null)
 
 onMounted(async () => {
+  const userId = session.user?.id ?? ''
   try {
     day.value = await fetchMyDay()
-  } catch {
-    loadError.value = 'Je werk van vandaag kon niet worden geladen.'
+    if (userId !== '') rememberMyDay(userId, day.value)
+  } catch (error) {
+    const cached = isOffline(error) && userId !== '' ? cachedMyDay(userId) : null
+    if (cached) {
+      day.value = cached.value
+      offlineSince.value = new Date(cached.at).toLocaleString('nl-NL', { dateStyle: 'short', timeStyle: 'short' })
+    } else {
+      loadError.value = 'Je werk van vandaag kon niet worden geladen.'
+    }
+  }
+  if (userId !== '' && offlineSince.value === null && queuedBookings(userId).length > 0) {
+    await flushBookings(userId, { hours: (workOrderId, input) => addHours(workOrderId, input), material: (workOrderId, input) => addMaterial(workOrderId, input) })
   }
 })
 </script>
 
 <template>
   <UiCard title="Vandaag">
+    <UiAlert
+      v-if="offlineSince"
+      tone="warning"
+    >
+      Geen verbinding: dit is je werk zoals het om {{ offlineSince }} was.
+    </UiAlert>
     <UiAlert
       v-if="loadError"
       tone="error"

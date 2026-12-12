@@ -345,3 +345,15 @@
   display: grid;
   gap: 2px;
 }
+
+/* Offline queue (ADR 0082) */
+.wo-queued {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+
+.wo-error {
+  color: var(--color-danger);
+}

@@ -51,8 +51,11 @@ final class AppointmentsTest extends TestCase
 
         $this->actingAs(User::factory()->admin()->create());
         $id = $this->planned();
+        $this->postJson('/api/workorders/'.$id.'/share')->assertOk();
 
         $this->actingAs($this->worker());
+        // The link is a bearer link to the customer's page: without planning only whether it exists.
+        $this->getJson('/api/workorders/'.$id)->assertOk()->assertJsonPath('share.active', true)->assertJsonPath('share.url', null);
         $this->postJson('/api/workorders/'.$id.'/share')->assertForbidden();
         $this->deleteJson('/api/workorders/'.$id.'/share')->assertForbidden();
         $this->getJson('/api/workorders/'.$id.'/appointment-mail')->assertForbidden();
@@ -146,6 +149,18 @@ final class AppointmentsTest extends TestCase
         app(Settings::class)->set('appPublicUrl', '');
         $this->postJson('/api/workorders/'.$planned.'/send', ['to' => 'klant@example.test'])->assertConflict()->assertJsonPath('code', 'public_url_missing');
         $this->assertNull(WorkOrder::query()->whereKey($planned)->sole()->share_hash);
+        Mail::assertNothingQueued();
+    }
+
+    public function test_a_cancelled_work_order_gets_no_new_link_or_mail(): void
+    {
+        Mail::fake();
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->planned();
+        WorkOrder::query()->whereKey($id)->update(['status' => WorkOrder::CANCELLED]);
+
+        $this->postJson('/api/workorders/'.$id.'/share')->assertConflict()->assertJsonPath('code', 'closed');
+        $this->postJson('/api/workorders/'.$id.'/send', ['to' => 'klant@example.test'])->assertConflict()->assertJsonPath('code', 'closed');
         Mail::assertNothingQueued();
     }
 
