@@ -20,6 +20,13 @@ export interface NavGroup {
  */
 export const navigation: readonly NavGroup[] = [
   { title: null, items: [{ label: 'Overzicht', to: { name: 'home' } }, { label: 'Nieuws', to: { name: 'news' } }] },
+  {
+    title: 'Verkoop',
+    items: [
+      { label: 'Klanten', to: { name: 'customers' }, right: 'klanten' },
+      { label: 'Debiteuren', to: { name: 'debtors' }, right: 'facturen' },
+    ],
+  },
   { title: 'Account', items: [{ label: 'Beveiliging', to: { name: 'security' } }] },
   {
     title: 'Beheer',

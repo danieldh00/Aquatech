@@ -1,0 +1,99 @@
+<?php
+
+namespace Tests\Feature\Domains\Klanten;
+
+use App\Domains\Klanten\Customer;
+use App\Domains\Klanten\Debtor;
+use App\Domains\Klanten\DebtorRegistry;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+final class DebtorsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_routes_need_sign_in_and_the_right_facturen(): void
+    {
+        $debtor = $this->debtor();
+        $this->getJson('/api/debtors')->assertUnauthorized();
+
+        // Installateur has klanten but not facturen.
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->getJson('/api/debtors')->assertForbidden();
+        $this->getJson('/api/debtors/'.$debtor->id)->assertForbidden();
+        $this->putJson('/api/debtors/'.$debtor->id, ['name' => 'X'])->assertForbidden();
+    }
+
+    public function test_unknown_debtor_gives_404_and_wrong_input_422(): void
+    {
+        $debtor = $this->debtor();
+        $this->actingAs(User::factory()->admin()->create());
+
+        $this->getJson('/api/debtors/'.(string) Str::uuid())->assertNotFound();
+        $this->putJson('/api/debtors/'.(string) Str::uuid(), ['name' => 'X'])->assertNotFound();
+        $this->putJson('/api/debtors/'.$debtor->id, ['name' => ''])->assertUnprocessable()->assertJsonValidationErrors('name');
+        $this->putJson('/api/debtors/'.$debtor->id, ['name' => 'X', 'email' => 'geen'])->assertUnprocessable()->assertJsonValidationErrors('email');
+        $this->getJson('/api/debtors?per_page=0')->assertUnprocessable()->assertJsonValidationErrors('per_page');
+    }
+
+    public function test_list_searches_name_email_and_number(): void
+    {
+        $this->debtor(['number' => 1000, 'name' => 'Jan Jansen', 'email' => 'jan@example.com']);
+        $this->debtor(['number' => 1001, 'name' => 'Piet', 'email' => 'piet@example.com']);
+        $this->actingAs(User::factory()->admin()->create());
+
+        $this->getJson('/api/debtors')->assertOk()->assertJsonPath('total', 2)
+            ->assertJsonPath('data.0.number', 1001)
+            ->assertJsonPath('data.0.source_label', 'Factuur');
+        $this->getJson('/api/debtors?q=JAN')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.name', 'Jan Jansen');
+        $this->getJson('/api/debtors?q=1001')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.name', 'Piet');
+    }
+
+    public function test_show_and_update(): void
+    {
+        $debtor = $this->debtor(['name' => 'Oud', 'email' => 'oud@example.com']);
+        $this->actingAs(User::factory()->admin()->create());
+
+        $this->getJson('/api/debtors/'.$debtor->id)->assertOk()->assertJsonPath('name', 'Oud');
+        $this->putJson('/api/debtors/'.$debtor->id, ['name' => 'Nieuw', 'email' => 'Nieuw@Example.com', 'address' => "Straat 1\nNunspeet"])
+            ->assertOk()->assertJsonPath('name', 'Nieuw')->assertJsonPath('email', 'nieuw@example.com')->assertJsonPath('number', $debtor->number);
+
+        $this->assertSame('e:nieuw@example.com', $debtor->fresh()?->match_key);
+    }
+
+    public function test_registry_finds_or_creates_with_the_next_number(): void
+    {
+        $registry = app(DebtorRegistry::class);
+        $customer = new Customer;
+        $customer->forceFill(['name' => 'Jan'])->save();
+
+        $first = $registry->ensure(['name' => 'Jan Jansen', 'email' => 'JAN@example.com'], $customer->id);
+        $this->assertNotNull($first);
+        $this->assertSame(1000, $first->number);
+
+        // Same customer: same debtor, filled fields update it, empty ones keep the old value.
+        $again = $registry->ensure(['name' => 'Jan J.', 'email' => null, 'phone' => '0612345678'], $customer->id);
+        $this->assertSame($first->id, $again?->id);
+        $this->assertSame('Jan J.', $again->name);
+        $this->assertSame('jan@example.com', $again->email);
+        $this->assertSame('0612345678', $again->phone);
+
+        // Without customer: found again by e-mail, else a new number.
+        $this->assertSame($first->id, $registry->ensure(['name' => 'Ander', 'email' => 'jan@example.com'])?->id);
+        $this->assertSame(1001, $registry->ensure(['name' => 'Piet'], null, 'woo-12', 'webshop')?->number);
+        $this->assertNull($registry->ensure(['name' => ' ']));
+    }
+
+    /**
+     * @param  array<string, mixed>  $fields
+     */
+    private function debtor(array $fields = []): Debtor
+    {
+        $debtor = new Debtor;
+        $debtor->forceFill(['number' => 1000, 'name' => 'Jan', ...$fields])->save();
+
+        return $debtor;
+    }
+}

@@ -1055,28 +1055,28 @@
       "pad": "/api/customers",
       "bestand": "hub/backend/src/verkoop/customers.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/customers",
       "bestand": "hub/backend/src/verkoop/customers.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/customers/:id",
       "bestand": "hub/backend/src/verkoop/customers.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PATCH",
       "pad": "/api/customers/:id",
       "bestand": "hub/backend/src/verkoop/customers.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -1097,7 +1097,7 @@
       "pad": "/api/customers/:id/invite",
       "bestand": "hub/backend/src/verkoop/customers.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -1111,7 +1111,7 @@
       "pad": "/api/customers/:id/vat-check",
       "bestand": "hub/backend/src/verkoop/customers.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -1146,35 +1146,35 @@
       "pad": "/api/customers/vat-lookup",
       "bestand": "hub/backend/src/verkoop/customers.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/debtors",
       "bestand": "hub/backend/src/verkoop/debtors.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "USE",
       "pad": "/api/debtors",
       "bestand": "hub/backend/src/server.js",
       "domein": "kern",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/debtors/:id",
       "bestand": "hub/backend/src/verkoop/debtors.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/debtors/:id",
       "bestand": "hub/backend/src/verkoop/debtors.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -4267,7 +4267,7 @@
     {
       "naam": "debtors",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "freight_invoice_layers",

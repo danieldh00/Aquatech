@@ -19,6 +19,9 @@ export const screens: Screen[] = [
   { name: 'security', path: './beveiliging', view: 'src/views/SecurityView.vue' },
   { name: 'security-setup', path: './beveiliging', view: 'src/views/SecurityView.vue', visitor: 'owner-without-2fa' },
   { name: 'news', path: './nieuws', view: 'src/views/NieuwsView.vue' },
+  { name: 'customers', path: './klanten', view: 'src/views/klanten/KlantenView.vue' },
+  { name: 'customer', path: './klanten/0193a1c2-7d4e-7f00-8a00-0000000d0002', view: 'src/views/klanten/KlantView.vue' },
+  { name: 'debtors', path: './debiteuren', view: 'src/views/klanten/DebiteurenView.vue' },
   { name: 'users', path: './beheer/gebruikers', view: 'src/views/GebruikersView.vue' },
   { name: 'roles', path: './beheer/rollen', view: 'src/views/RollenView.vue' },
   {
