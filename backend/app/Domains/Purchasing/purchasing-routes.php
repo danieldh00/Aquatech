@@ -17,6 +17,7 @@ use App\Domains\Purchasing\Http\RestoreProposalsController;
 use App\Domains\Purchasing\Http\ShowOrderController;
 use App\Domains\Purchasing\Http\ShowProposalController;
 use App\Domains\Purchasing\Http\StoreOrderController;
+use App\Domains\Purchasing\Http\StoreOrderFreightInvoiceController;
 use App\Domains\Purchasing\Http\StoreReceivedOrderController;
 use App\Domains\Purchasing\Http\UpdateOrderController;
 use Illuminate\Support\Facades\Route;
@@ -51,4 +52,9 @@ Route::middleware(['auth:sanctum', 'throttle:10,1,purchasing-heavy', 'right:voor
     Route::post('/proposals/refresh', RefreshProposalsController::class)->name('purchasing.proposals.refresh');
     Route::post('/price-lists/{supplier}/preview', PreviewPriceListController::class)->whereUuid('supplier')->name('purchasing.price-lists.preview');
     Route::post('/price-lists/{supplier}/apply', ApplyPriceListController::class)->whereUuid('supplier')->name('purchasing.price-lists.apply');
+});
+
+// A freight invoice on what an order received (ADR 0120): 30 per minute, as booking one on the Vracht screen.
+Route::middleware(['auth:sanctum', 'throttle:30,1,stock-freight', 'right:voorraad'])->prefix('purchasing')->group(function (): void {
+    Route::post('/orders/{order}/freight-invoices', StoreOrderFreightInvoiceController::class)->whereUuid('order')->name('purchasing.orders.freight-invoices.store');
 });

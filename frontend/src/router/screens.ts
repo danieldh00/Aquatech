@@ -91,6 +91,7 @@ export const screens = {
   'label-templates': { load: () => import('../views/EtikettenView.vue'), data: ['/api/articles/label-templates'] },
   'price-factor': { load: () => import('../views/PrijsfactorView.vue'), warm: () => void import('@/api/articles').then((articles) => { articles.priceSettingsPreload.warm() }) },
   importExport: { load: () => import('../views/ImportExportView.vue') },
+  freight: { load: () => import('../views/voorraad/VrachtView.vue'), warm: () => void import('@/api/freight').then((freight) => { freight.freightPreload.warm() }) },
   stock: { load: () => import('../views/voorraad/VoorraadView.vue'), warm: () => void import('@/api/stock').then((stock) => { stock.stockPreload.warm() }) },
   'stock-movements': { load: () => import('../views/voorraad/MutatiesView.vue'), warm: () => void import('@/api/stock').then((stock) => { stock.movementsPreload.warm() }) },
   'stock-reservations': { load: () => import('../views/voorraad/GereserveerdView.vue'), warm: () => void import('@/api/stock').then((stock) => { stock.reservationsPreload.warm() }) },

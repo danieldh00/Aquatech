@@ -94,7 +94,7 @@ final class LegacySettingsMap
         'autoWorkOrder' => ['status' => self::TAKEN_OVER, 'note' => 'Module "Werkorder automatisch klaarzetten bij akkoord".'],
         'depositInvoice' => ['status' => self::TAKEN_OVER, 'note' => 'Module "Aanbetalingsfactuur automatisch versturen bij akkoord".'],
         'priceFactors' => ['status' => self::ELSEWHERE, 'note' => 'Stap Artikelen (artikelen:import-oud): standaardfactor en afronding, factor per leverancier en per categorie, daarna de verkoopprijzen opnieuw rekenen.'],
-        'freightSettings' => ['status' => self::PARKED, 'note' => 'Vracht in de kostprijs: wacht op vracht in de nieuwe app.'],
+        'freightSettings' => ['status' => self::ELSEWHERE, 'note' => 'Stap Voorraad (voorraad:import-oud): Artikelen > Vracht (ADR 0120).'],
         'theme' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Kleuren (een kleur met te weinig contrast blijft de standaard).'],
         'multitenancy' => ['status' => self::NOT_USED, 'note' => 'Eén vaste organisatie (tussenvorm, ADR 0011).'],
         'vismaApp' => ['status' => self::ELSEWHERE, 'note' => 'Stap Visma-koppeling (visma:import-oud).'],

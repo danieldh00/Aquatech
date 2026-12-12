@@ -9,9 +9,22 @@ use Carbon\CarbonImmutable;
  * every decrease takes from the oldest layers first and records which layer and price it used. An unknown price stays
  * empty, never guessed; a shortage (stock below zero) is costed at the current purchase price of the article.
  * Runs inside the booking transaction of StockLedger.
+ *
+ * Freight (ADR 0120): a layer can carry freight for its whole received quantity (`freight_cents`). The cost of a layer
+ * is the purchase price plus its share of that freight, in the value of the stock and in what an issue costs. A new
+ * receipt gets an estimate from the last layer of the article with freight; setFreight() is the only way to change it.
  */
 final class CostLayers
 {
+    public const string ESTIMATED = 'geschat';
+
+    public const string MANUAL = 'handmatig';
+
+    public const string INVOICE = 'factuur';
+
+    /** Value of what is left of a layer in cents: purchase price plus the same share of its freight. */
+    private const string LAYER_VALUE = 'remaining * unit_cost_cents + coalesce(freight_cents, 0) * remaining / quantity';
+
     /**
      * Processes one movement in the layers.
      *
@@ -26,6 +39,8 @@ final class CostLayers
             $cost = $unitCostCents === false ? $currentCostCents : $unitCostCents;
             // With negative stock a receipt first fills the shortage; only the rest goes into the layer.
             $remaining = max(0, $delta - max(0, -$onHandBefore));
+            // Without a freight invoice (yet) a receipt gets the freight per unit of the previous delivery, marked as an estimate.
+            $estimate = $kind === StockMovement::RECEIPT ? $this->estimateFreight($articleId, $delta) : null;
             $layer = StockLayer::query()->create([
                 'article_id' => $articleId,
                 'movement_id' => $movementId,
@@ -34,15 +49,17 @@ final class CostLayers
                 'remaining' => Quantity::forDatabase($remaining),
                 'unit_cost_cents' => $cost,
                 'source' => in_array($kind, [StockMovement::RECEIPT, StockMovement::COUNT, StockMovement::RETURN, StockMovement::CORRECTION], true) ? $kind : StockMovement::RECEIPT,
+                'freight_cents' => $estimate,
+                'freight_source' => $estimate === null ? '' : self::ESTIMATED,
                 'created_at' => $at,
             ]);
-            $this->entry($movementId, $articleId, $layer->id, $delta, $cost, $at);
+            $this->entry($movementId, $articleId, $layer->id, $delta, $cost, $at, $estimate);
 
             return;
         }
         if ($delta < 0) {
-            $shortage = $this->take($articleId, -$delta, function (StockLayer $layer, int $taken) use ($movementId, $articleId, $at): void {
-                $this->entry($movementId, $articleId, $layer->id, -$taken, $layer->unit_cost_cents, $at);
+            $shortage = $this->take($articleId, -$delta, function (StockLayer $layer, int $taken, ?int $freight) use ($movementId, $articleId, $at): void {
+                $this->entry($movementId, $articleId, $layer->id, -$taken, $layer->unit_cost_cents, $at, $freight === null ? null : -$freight);
             });
             if ($shortage > 0) {
                 $this->entry($movementId, $articleId, null, -$shortage, $currentCostCents, $at);
@@ -88,7 +105,7 @@ final class CostLayers
     {
         $query = StockLayer::query()->where('remaining', '>', 0)
             ->select('article_id')
-            ->selectRaw('coalesce(sum(case when unit_cost_cents is null then 0 else remaining * unit_cost_cents end), 0) as value')
+            ->selectRaw('coalesce(sum(case when unit_cost_cents is null then 0 else '.self::LAYER_VALUE.' end), 0) as value')
             ->selectRaw('coalesce(sum(case when unit_cost_cents is null then remaining else 0 end), 0) as unknown')
             ->groupBy('article_id');
         if ($articleIds !== null) {
@@ -114,7 +131,7 @@ final class CostLayers
     public function totalValue(): array
     {
         $row = StockLayer::query()->where('remaining', '>', 0)
-            ->selectRaw('coalesce(sum(case when unit_cost_cents is null then 0 else remaining * unit_cost_cents end), 0) as value')
+            ->selectRaw('coalesce(sum(case when unit_cost_cents is null then 0 else '.self::LAYER_VALUE.' end), 0) as value')
             ->selectRaw('coalesce(sum(case when unit_cost_cents is null then remaining else 0 end), 0) as unknown')
             ->selectRaw('count(distinct case when unit_cost_cents is null then article_id end) as unknown_articles')
             ->toBase()->first();
@@ -148,7 +165,7 @@ final class CostLayers
             ->whereNotNull('unit_cost_cents')
             ->groupBy('article_id')
             ->select('article_id')
-            ->selectRaw('sum(remaining * unit_cost_cents) / sum(remaining) as average')
+            ->selectRaw('sum('.self::LAYER_VALUE.') / sum(remaining) as average')
             ->toBase()
             ->get();
         foreach ($rows as $row) {
@@ -187,12 +204,12 @@ final class CostLayers
     /**
      * Takes a quantity from the layers, oldest first; returns what was not in the layers (shortage).
      *
-     * @param  callable(StockLayer, int): void  $onTake
+     * @param  callable(StockLayer, int, int|null): void  $onTake  layer, quantity taken and the freight that went with it
      */
     private function take(string $articleId, int $quantity, callable $onTake): int
     {
         $rest = $quantity;
-        $layers = StockLayer::query()->select(['id', 'remaining', 'unit_cost_cents'])
+        $layers = StockLayer::query()->select(['id', 'quantity', 'remaining', 'unit_cost_cents', 'freight_cents'])
             ->where('article_id', $articleId)->where('remaining', '>', 0)
             ->orderBy('received_at')->orderBy('created_at')->orderBy('id')
             ->lockForUpdate()->get();
@@ -203,14 +220,16 @@ final class CostLayers
             $remaining = Quantity::parse($layer->remaining);
             $taken = min($rest, $remaining);
             StockLayer::query()->whereKey($layer->id)->update(['remaining' => Quantity::forDatabase($remaining - $taken)]);
-            $onTake($layer, $taken);
+            $freight = $layer->freight_cents === null ? null
+                : self::freightShare($layer->freight_cents, Quantity::parse($layer->quantity), $remaining) - self::freightShare($layer->freight_cents, Quantity::parse($layer->quantity), $remaining - $taken);
+            $onTake($layer, $taken, $freight);
             $rest -= $taken;
         }
 
         return max(0, $rest);
     }
 
-    private function entry(string $movementId, string $articleId, ?string $layerId, int $quantity, ?int $unitCostCents, CarbonImmutable $at): void
+    private function entry(string $movementId, string $articleId, ?string $layerId, int $quantity, ?int $unitCostCents, CarbonImmutable $at, ?int $freightCents = null): void
     {
         StockCostEntry::query()->create([
             'movement_id' => $movementId,
@@ -218,7 +237,57 @@ final class CostLayers
             'layer_id' => $layerId,
             'quantity' => Quantity::forDatabase($quantity),
             'unit_cost_cents' => $unitCostCents,
+            'freight_cents' => $freightCents,
             'created_at' => $at,
         ]);
+    }
+
+    /**
+     * Sets the freight of a layer (cents over the whole received quantity, excluding VAT) with its source. What was
+     * already issued from the layer keeps its cost; only what is left counts with the new freight from now on. The
+     * only place where the freight of a layer changes (ADR 0120). Runs inside the caller's transaction.
+     *
+     * @return string|null the article of the layer, or null when the layer does not exist here
+     */
+    public function setFreight(string $layerId, int $freightCents, string $source): ?string
+    {
+        $layer = StockLayer::query()->select(['id', 'article_id'])->whereKey($layerId)->lockForUpdate()->first();
+        if ($layer === null) {
+            return null;
+        }
+        StockLayer::query()->whereKey($layer->id)->update([
+            'freight_cents' => max(0, $freightCents),
+            'freight_source' => in_array($source, [self::MANUAL, self::INVOICE, self::ESTIMATED], true) ? $source : self::MANUAL,
+        ]);
+
+        return $layer->article_id;
+    }
+
+    /**
+     * The freight of what is still in a layer: the same share of the freight as of the quantity, rounded to cents.
+     * Taking the difference of two shares makes the issues of a layer add up exactly to its freight.
+     */
+    public static function freightShare(int $freightCents, int $quantity, int $remaining): int
+    {
+        if ($quantity <= 0) {
+            return 0;
+        }
+
+        return (int) round($freightCents * $remaining / $quantity);
+    }
+
+    /**
+     * The estimated freight of a new receipt: the freight per unit of the last layer of the article that has freight,
+     * times the received quantity. Null when the article never had freight.
+     */
+    private function estimateFreight(string $articleId, int $quantity): ?int
+    {
+        $last = StockLayer::query()->select(['quantity', 'freight_cents'])->where('article_id', $articleId)->whereNotNull('freight_cents')
+            ->orderByDesc('received_at')->orderByDesc('created_at')->orderByDesc('id')->first();
+        if ($last === null || $last->freight_cents === null) {
+            return null;
+        }
+
+        return self::freightShare($last->freight_cents, Quantity::parse($last->quantity), $quantity);
     }
 }

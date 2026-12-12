@@ -27,7 +27,7 @@ final class ShowStockArticleController
         $value = $layers->valueByArticle([$found['id']])[$found['id']] ?? null;
 
         $openLayers = [];
-        foreach (StockLayer::query()->select(['id', 'received_at', 'quantity', 'remaining', 'unit_cost_cents', 'source'])
+        foreach (StockLayer::query()->select(['id', 'received_at', 'quantity', 'remaining', 'unit_cost_cents', 'source', 'freight_cents', 'freight_source'])
             ->where('article_id', $found['id'])->where('remaining', '>', 0)->orderBy('received_at')->orderBy('created_at')->get() as $layer) {
             $openLayers[] = [
                 'id' => $layer->id,
@@ -36,6 +36,8 @@ final class ShowStockArticleController
                 'remaining' => Quantity::format(Quantity::parse($layer->remaining)),
                 'unit_cost_cents' => $layer->unit_cost_cents,
                 'source' => $layer->source,
+                'freight_cents' => $layer->freight_cents,
+                'freight_source' => $layer->freight_source,
             ];
         }
         $movements = [];

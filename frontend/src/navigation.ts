@@ -63,6 +63,7 @@ export const navigation: readonly NavGroup[] = [
     items: [
       { label: 'Inkooporders', to: { name: 'purchase-orders' }, right: 'voorraad' },
       { label: 'Bestelvoorstel', to: { name: 'purchase-proposal' }, right: 'voorraad' },
+      { label: 'Vracht', to: { name: 'freight' }, right: 'voorraad' },
     ],
   },
   {

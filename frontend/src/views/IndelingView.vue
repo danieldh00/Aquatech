@@ -22,6 +22,7 @@ import {
   type Kind,
 } from '@/api/articles'
 import { ApiError } from '@/api/errors'
+import FreightRuleCard from '@/components/articles/FreightRuleCard.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -536,6 +537,11 @@ async function removeUnit(id: string, name: string): Promise<void> {
         </UiAlert>
       </UiFormGrid>
     </form>
+    <FreightRuleCard
+      v-if="categoryEditing"
+      subject="categories"
+      :subject-id="categoryEditing.id"
+    />
     <template #actions>
       <UiButton
         v-if="categoryEditing"
