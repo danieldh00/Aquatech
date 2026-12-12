@@ -1,5 +1,14 @@
 <?php
 
+use App\Domains\Stock\Freight\Http\ListFreightInvoicesController;
+use App\Domains\Stock\Freight\Http\ListFreightLayersController;
+use App\Domains\Stock\Freight\Http\PreviewFreightInvoiceController;
+use App\Domains\Stock\Freight\Http\ShowFreightInvoiceController;
+use App\Domains\Stock\Freight\Http\ShowFreightRuleController;
+use App\Domains\Stock\Freight\Http\ShowFreightSettingsController;
+use App\Domains\Stock\Freight\Http\StoreFreightInvoiceController;
+use App\Domains\Stock\Freight\Http\UpdateFreightRuleController;
+use App\Domains\Stock\Freight\Http\UpdateFreightSettingsController;
 use App\Domains\Stock\Http\CountImportController;
 use App\Domains\Stock\Http\ListMovementsController;
 use App\Domains\Stock\Http\ListReservationsController;
@@ -25,4 +34,26 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,stock', 'right:voorraad'])->p
 // A count from Excel books many articles at once: a tight limit per user, as in the old application (30 per hour).
 Route::middleware(['auth:sanctum', 'throttle:30,60,stock-count-import', 'right:voorraad'])->prefix('stock')->group(function (): void {
     Route::post('/count-import', CountImportController::class)->name('stock.count-import');
+});
+
+/*
+ * Freight in the cost price (ADR 0120): the setting (saving it needs `beheer`), the rules per article and category,
+ * and freight invoices on receipts. Reading and booking need `voorraad`, as in the old application.
+ */
+Route::middleware(['auth:sanctum', 'throttle:120,1,stock', 'right:voorraad'])->prefix('stock')->group(function (): void {
+    Route::get('/freight/settings', ShowFreightSettingsController::class)->name('stock.freight.settings.show');
+    Route::put('/freight/settings', UpdateFreightSettingsController::class)->middleware('right:beheer')->name('stock.freight.settings.update');
+    Route::get('/freight/layers', ListFreightLayersController::class)->name('stock.freight.layers.index');
+    Route::get('/freight/invoices', ListFreightInvoicesController::class)->name('stock.freight.invoices.index');
+    Route::get('/freight/invoices/{invoice}', ShowFreightInvoiceController::class)->whereUuid('invoice')->name('stock.freight.invoices.show');
+    Route::get('/articles/{subject}/freight', ShowFreightRuleController::class)->whereUuid('subject')->name('stock.articles.freight.show');
+    Route::put('/articles/{subject}/freight', UpdateFreightRuleController::class)->whereUuid('subject')->name('stock.articles.freight.update');
+    Route::get('/categories/{subject}/freight', ShowFreightRuleController::class)->whereUuid('subject')->name('stock.categories.freight.show');
+    Route::put('/categories/{subject}/freight', UpdateFreightRuleController::class)->whereUuid('subject')->name('stock.categories.freight.update');
+});
+
+// Spreading and booking a freight invoice: 30 per minute per user, as in the old application.
+Route::middleware(['auth:sanctum', 'throttle:30,1,stock-freight', 'right:voorraad'])->prefix('stock')->group(function (): void {
+    Route::post('/freight/preview', PreviewFreightInvoiceController::class)->name('stock.freight.preview');
+    Route::post('/freight/invoices', StoreFreightInvoiceController::class)->name('stock.freight.invoices.store');
 });

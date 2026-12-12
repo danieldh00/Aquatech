@@ -90,6 +90,18 @@ final class LegacyPurchasingImportTest extends TestCase
         $this->assertSame(346, $second->unit_cost_cents);
     }
 
+    public function test_freight_on_the_slip_comes_along_in_cents(): void
+    {
+        DB::statement('alter table oude_app_test.purchase_orders add column freight_amount numeric, add column freight_note text');
+        $this->seedOldOrder();
+        DB::table('oude_app_test.purchase_orders')->where('id', self::ORDER)->update(['freight_amount' => 45.5, 'freight_note' => 'Op de pakbon']);
+
+        $this->import()->assertSuccessful();
+
+        $order = PurchaseOrder::query()->findOrFail(self::ORDER);
+        $this->assertSame([4550, 'Op de pakbon'], [$order->freight_cents, $order->freight_note]);
+    }
+
     public function test_a_second_run_changes_nothing_and_never_overwrites(): void
     {
         $this->seedOldOrder();

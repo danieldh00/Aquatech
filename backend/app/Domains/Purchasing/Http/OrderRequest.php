@@ -30,6 +30,9 @@ final class OrderRequest extends FormRequest
             'lines.*.quantity' => ['required', 'regex:'.self::QUANTITY, 'not_regex:/^0+(\.0+)?$/'],
             'lines.*.unit_cost_cents' => ['nullable', 'integer', 'min:0', 'max:100000000'],
             'lines.*.supplier_sku' => ['nullable', 'string', 'max:60'],
+            // Only for goods received at once (ADR 0120): freight on the slip, spread over the received articles.
+            'freight_cents' => ['nullable', 'integer', 'min:0', 'max:1000000000'],
+            'freight_note' => ['nullable', 'string', 'max:200'],
         ];
     }
 
@@ -58,6 +61,16 @@ final class OrderRequest extends FormRequest
             'supplier_reference' => $this->string('supplier_reference')->trim()->toString(),
             'lines' => $lines,
         ];
+    }
+
+    /**
+     * Freight on the slip of goods received at once (cents excluding VAT, 0 = none) and its note.
+     *
+     * @return array{cents: int, note: string}
+     */
+    public function freight(): array
+    {
+        return ['cents' => $this->integer('freight_cents'), 'note' => $this->string('freight_note')->trim()->toString()];
     }
 
     /** A validated scalar as text; anything else is empty. */

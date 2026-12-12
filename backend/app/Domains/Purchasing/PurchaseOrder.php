@@ -22,6 +22,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $supplier_reference
  * @property string $notes
  * @property string|null $created_by
+ * @property int|null $freight_cents
+ * @property string $freight_note
  * @property CarbonImmutable|null $ordered_at
  * @property CarbonImmutable|null $closed_at
  * @property CarbonImmutable|null $created_at
@@ -54,7 +56,7 @@ final class PurchaseOrder extends Model
     public const string RECEIPT = 'ontvangst';
 
     /** @var list<string> */
-    protected $fillable = ['number', 'supplier_id', 'status', 'origin', 'expected_on', 'supplier_reference', 'notes', 'created_by', 'ordered_at', 'closed_at'];
+    protected $fillable = ['number', 'supplier_id', 'status', 'origin', 'expected_on', 'supplier_reference', 'notes', 'created_by', 'ordered_at', 'closed_at', 'freight_cents', 'freight_note'];
 
     /**
      * @return array<string, string>
@@ -67,6 +69,7 @@ final class PurchaseOrder extends Model
             'closed_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',
+            'freight_cents' => 'integer',
         ];
     }
 

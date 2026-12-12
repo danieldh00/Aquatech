@@ -7,6 +7,7 @@ use App\Domains\Purchasing\PurchaseOrder;
 use App\Domains\Purchasing\PurchaseOrderLine;
 use App\Domains\Purchasing\PurchaseOrders;
 use App\Domains\Purchasing\Quantity;
+use App\Domains\Stock\Freight\FreightInvoices;
 use App\Domains\Suppliers\SupplierDirectory;
 use Illuminate\Support\Collection;
 
@@ -16,7 +17,7 @@ use Illuminate\Support\Collection;
  */
 final class OrderData
 {
-    public function __construct(private readonly SupplierDirectory $suppliers, private readonly PurchaseOrders $orders) {}
+    public function __construct(private readonly SupplierDirectory $suppliers, private readonly PurchaseOrders $orders, private readonly FreightInvoices $freight) {}
 
     /**
      * @param  Collection<int, PurchaseOrderLine>  $lines
@@ -58,7 +59,13 @@ final class OrderData
      */
     public function detail(PurchaseOrder $order): array
     {
-        return $this->details(new Collection([$order]))[0];
+        $received = in_array($order->status, [PurchaseOrder::PARTLY_RECEIVED, PurchaseOrder::RECEIVED], true);
+
+        return [
+            ...$this->details(new Collection([$order]))[0],
+            // Freight in the cost price of what was received (ADR 0120): the amount on the slip and what the layers carry now.
+            'freight' => $received ? ['declared_cents' => $order->freight_cents, 'note' => $order->freight_note, ...$this->freight->summaryForSource('inkoop:'.$order->number)] : null,
+        ];
     }
 
     /**

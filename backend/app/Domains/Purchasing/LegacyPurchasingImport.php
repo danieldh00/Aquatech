@@ -15,8 +15,9 @@ use Illuminate\Support\Str;
  * Ids stay the same, so a second run finds what is already here and leaves it alone (work done in the new app is
  * never overwritten). Articles and suppliers must have been imported first; a row that points to one that is not here
  * is left out and counted. Automatic proposals (concepts with origin `voorstel`) are not copied: they are built again
- * from the stock. Amounts become whole cents. Freight on layers and future price changes have no place here yet and are
- * only counted.
+ * from the stock. Amounts become whole cents. The freight amount on the slip of an order comes along (ADR 0120); its
+ * spread over the layers and the freight invoices come with voorraad:import-oud. Future price changes have no place
+ * here yet and are only counted.
  */
 final class LegacyPurchasingImport
 {
@@ -122,6 +123,8 @@ final class LegacyPurchasingImport
                 'notes' => LegacyValue::text($old->notes, 5000), 'created_by' => isset($users[$createdBy]) ? $createdBy : null,
                 'ordered_at' => LegacyValue::moment($old->ordered_at), 'closed_at' => LegacyValue::moment($old->closed_at),
                 'created_at' => $createdAt, 'updated_at' => LegacyValue::moment($old->updated_at) ?? $createdAt,
+                // Freight on the slip of a receipt (ADR 0120); its spread is on the stock layers (voorraad:import-oud).
+                'freight_cents' => LegacyValue::cents($old->freight_amount ?? null), 'freight_note' => LegacyValue::text($old->freight_note ?? '', 200),
             ];
             foreach ($kept as $line) {
                 $lineRows[] = [...$line, 'order_id' => $id, 'tenant_id' => $tenantId, 'created_at' => $createdAt, 'updated_at' => $createdAt];

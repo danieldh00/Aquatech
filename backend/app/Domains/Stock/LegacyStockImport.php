@@ -2,6 +2,7 @@
 
 namespace App\Domains\Stock;
 
+use App\Domains\Stock\Freight\LegacyFreightImport;
 use App\Support\Legacy\LegacySchema;
 use App\Support\Legacy\LegacyValue;
 use App\Support\Tenancy\Tenancy;
@@ -16,11 +17,12 @@ use Illuminate\Support\Str;
  * has a stock row keeps it (with its layers), so bookings made in the new app are never overwritten. The layers of an
  * article are checked against its quantity: a shortfall becomes one `beginstand` layer at the cost price of the article
  * (as the old app did), a surplus is only counted. Reservations of work orders and web orders are copied as they are;
- * their orders follow with their own imports. Freight on layers and the cost entries are not copied.
+ * their orders follow with their own imports. The cost entries are not copied. Freight (setting, rules, freight on the
+ * layers and the freight invoices, ADR 0120) comes over through LegacyFreightImport after the layers and movements.
  */
 final class LegacyStockImport
 {
-    public function __construct(private readonly Tenancy $tenancy) {}
+    public function __construct(private readonly Tenancy $tenancy, private readonly LegacyFreightImport $freight) {}
 
     /**
      * @return array<string, int> counts for the report
@@ -44,6 +46,7 @@ final class LegacyStockImport
             $this->importLayers($legacy, $legacyTenantId, $tenantId, $articles, $created, $counts);
             $this->importMovements($legacy, $legacyTenantId, $tenantId, $articles, $counts);
             $this->importReservations($legacy, $legacyTenantId, $tenantId, $articles, $counts);
+            $this->freight->run($legacy, $legacyTenantId, $tenantId, $counts);
             $dryRun ? DB::rollBack() : DB::commit();
         } catch (\Throwable $exception) {
             DB::rollBack();
