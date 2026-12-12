@@ -1,0 +1,100 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { stubDialogMethods } from '@/__tests__/dialog-stub'
+import { fakeApi, owner, stubFetch, type Routes } from '@/__tests__/fake-api'
+import { refreshSession, resetSessionForTests } from '@/session'
+
+import LeveranciersView from '../LeveranciersView.vue'
+
+const supplierId = '0193a1c2-7d4e-7f00-8a00-0000000000d1'
+
+const summary = { id: supplierId, name: 'Groothandel Noord', code: 'GN', contact_name: 'Piet', email: 'inkoop@example.com', phone: null, city: 'Zwolle', archived: false }
+const detail = {
+  ...summary,
+  order_email: null, website: null, address: null, postal_code: null, country: 'Nederland', customer_no: null, vat_no: null, chamber_no: null, iban: null,
+  payment_days: 30, min_order_amount_cents: 15000, franco_amount_cents: null, default_discount_pct: '5.00', notes: '', price_factor: null,
+  contacts: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000000d2', name: 'Piet', role: 'inkoop', email: null, phone: null }],
+}
+const page = (data: unknown[]) => ({ data, total: data.length, page: 1, per_page: 25 })
+const firstPage = 'GET /api/suppliers?page=1&per_page=25'
+
+async function mountWith(routes: Routes = {}) {
+  const calls = stubFetch({ [firstPage]: [200, page([summary])], [`GET /api/suppliers/${supplierId}`]: [200, detail], ...routes })
+  const wrapper = mount(LeveranciersView, { attachTo: document.body })
+  await flushPromises()
+  return { wrapper, calls }
+}
+
+function button(wrapper: ReturnType<typeof mount>, text: string) {
+  const found = wrapper.findAll('button').find((candidate) => candidate.text() === text)
+  if (found === undefined) throw new Error(`button "${text}" not found`)
+  return found
+}
+
+describe('LeveranciersView', () => {
+  let restoreDialog: () => void
+
+  beforeEach(async () => {
+    resetSessionForTests()
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
+    restoreDialog = stubDialogMethods()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    restoreDialog()
+    document.body.innerHTML = ''
+  })
+
+  it('lists the suppliers', async () => {
+    const { wrapper } = await mountWith()
+    const rows = wrapper.findAll('tbody tr')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.text()).toContain('Groothandel Noord')
+    expect(rows[0]?.text()).toContain('Zwolle')
+  })
+
+  it('shows the archive on request', async () => {
+    const { wrapper, calls } = await mountWith({ 'GET /api/suppliers?status=archief&page=1&per_page=25': [200, page([{ ...summary, archived: true }])] })
+    await wrapper.findAll('select')[0]?.setValue('archief')
+    await flushPromises()
+    expect(calls).toContain('GET /api/suppliers?status=archief&page=1&per_page=25')
+    expect(wrapper.findAll('tbody tr')[0]?.text()).toContain('Gearchiveerd')
+  })
+
+  it('opens a supplier with its amounts in euros and saves it', async () => {
+    const { wrapper, calls } = await mountWith({ [`PUT /api/suppliers/${supplierId}`]: [200, detail] })
+    await button(wrapper, 'Bewerken').trigger('click')
+    await flushPromises()
+    const form = wrapper.get('#supplier-form')
+    expect(form.findAll('input').map((input) => (input.element as HTMLInputElement).value)).toContain('150,00')
+    await form.trigger('submit')
+    await flushPromises()
+    expect(calls).toContain(`PUT /api/suppliers/${supplierId}`)
+    expect(wrapper.text()).toContain('De gegevens van Groothandel Noord zijn opgeslagen.')
+  })
+
+  it('refuses an amount it cannot read without asking the server', async () => {
+    const { wrapper, calls } = await mountWith()
+    await button(wrapper, '+ Leverancier').trigger('click')
+    const form = wrapper.get('#supplier-form')
+    await form.findAll('input')[0]?.setValue('Nieuw BV')
+    const minOrder = form.findAll('input').find((input) => input.attributes('inputmode') === 'decimal' && (input.element as HTMLInputElement).value === '' && input.element.closest('.ui-field')?.textContent.includes('Minimale') === true)
+    await minOrder?.setValue('twaalf')
+    await form.trigger('submit')
+    await flushPromises()
+    expect(calls).not.toContain('POST /api/suppliers')
+    expect(form.text()).toContain('Geen geldig bedrag.')
+  })
+
+  it('shows why a supplier in use cannot be deleted', async () => {
+    const { wrapper } = await mountWith({ [`DELETE /api/suppliers/${supplierId}`]: [422, { message: 'In gebruik', errors: { supplier: ['Deze leverancier is in gebruik; archiveer hem.'] } }] })
+    await button(wrapper, 'Bewerken').trigger('click')
+    await flushPromises()
+    await button(wrapper, 'Verwijderen').trigger('click')
+    await button(wrapper, 'Ja, verwijderen').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Deze leverancier is in gebruik; archiveer hem.')
+  })
+})

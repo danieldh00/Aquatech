@@ -1,0 +1,49 @@
+<?php
+
+namespace App\Domains\Articles;
+
+use App\Support\Tenancy\BelongsToTenant;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * An own category of articles in at most three levels (table item_categories). An article chooses a category of
+ * level 2 or 3; the levels above follow from it.
+ *
+ * @property string $id
+ * @property string $tenant_id
+ * @property string|null $parent_id
+ * @property int $level
+ * @property string $name
+ * @property int $sort
+ * @property string|null $price_factor
+ * @property CarbonImmutable|null $archived_at
+ */
+final class Category extends Model
+{
+    use BelongsToTenant, HasUuids;
+
+    public const int MAX_LEVEL = 3;
+
+    /** The lowest level an article may be placed in. */
+    public const int MIN_ARTICLE_LEVEL = 2;
+
+    protected $table = 'item_categories';
+
+    /** @var list<string> */
+    protected $fillable = ['name', 'sort'];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'level' => 'integer',
+            'sort' => 'integer',
+            'price_factor' => 'decimal:4',
+            'archived_at' => 'immutable_datetime',
+        ];
+    }
+}

@@ -1,0 +1,110 @@
+<?php
+
+namespace App\Domains\Articles\Http;
+
+use App\Domains\Articles\Article;
+use App\Domains\Articles\ArticleCode;
+use App\Domains\Articles\PriceRounding;
+
+/**
+ * The fields of an article the API returns. Never the whole model.
+ */
+final class ArticleData
+{
+    /**
+     * Summary for lists.
+     *
+     * @return array<string, mixed>
+     */
+    public static function summary(Article $article): array
+    {
+        $count = $article->getAttribute('sub_items_count');
+
+        return [
+            'id' => $article->id,
+            'code' => $article->code,
+            'name' => $article->name,
+            'unit' => $article->unit,
+            'ean' => $article->ean,
+            'category_id' => $article->category_id,
+            'sub_group_id' => $article->sub_group_id,
+            'is_group' => $article->is_group,
+            'group_id' => $article->group_id,
+            'sub_items_count' => is_numeric($count) ? (int) $count : 0,
+            'cost_price_cents' => $article->cost_price_cents,
+            'sale_price_cents' => $article->sale_price_cents,
+            'price_mode' => $article->price_mode,
+            'archived' => $article->archived_at !== null,
+        ];
+    }
+
+    /**
+     * Everything of one article: fields, prices with the factor that applies, old numbers, suppliers, packagings and
+     * (for a group) the sub-articles small to large. Load the relations first.
+     *
+     * @param  array{factor: string|null, source: string|null, price_cents: int|null}  $price
+     * @param  array<string, string>  $supplierNames
+     * @return array<string, mixed>
+     */
+    public static function detail(Article $article, array $price, array $supplierNames): array
+    {
+        $subItems = $article->is_group ? $article->subItems->all() : [];
+        usort($subItems, static fn (Article $left, Article $right): int => ArticleCode::compare($left->code, $right->code));
+        $group = $article->group_id !== null ? $article->articleGroup : null;
+
+        return [
+            ...self::summary($article),
+            'description' => $article->description,
+            'notes' => $article->notes,
+            'main_group_id' => $article->main_group_id,
+            'options' => $article->options,
+            'sub_values' => (object) $article->sub_values,
+            'vat_rate' => $article->vat_rate,
+            'revenue_group' => $article->revenue_group,
+            'business_price_cents' => $article->business_price_cents,
+            'price_factor' => $article->price_factor,
+            'weight_grams' => $article->weight_grams,
+            'unit_content' => $article->unit_content,
+            'stock_managed' => $article->stock_managed,
+            'specifications' => $article->specifications,
+            'price' => [
+                'factor' => $price['factor'],
+                'source' => $price['source'],
+                'factor_price_cents' => $price['price_cents'],
+                'margin_pct' => PriceRounding::marginPct($article->sale_price_cents, $article->cost_price_cents),
+            ],
+            'group' => $group !== null ? ['id' => $group->id, 'code' => $group->code, 'name' => $group->name] : null,
+            'aliases' => $article->aliases->map(fn ($alias): array => ['alias' => $alias->alias, 'kind' => $alias->kind])->values()->all(),
+            'suppliers' => $article->supplierLinks->map(fn ($link): array => [
+                'supplier_id' => $link->supplier_id,
+                'supplier_name' => $supplierNames[$link->supplier_id] ?? '',
+                'supplier_sku' => $link->supplier_sku,
+                'cost_price_cents' => $link->cost_price_cents,
+                'order_qty' => $link->order_qty,
+                'lead_days' => $link->lead_days,
+                'preferred' => $link->preferred,
+            ])->values()->all(),
+            'packagings' => $article->packagings->map(fn ($packaging): array => [
+                'id' => $packaging->id,
+                'code' => $packaging->code,
+                'name' => $packaging->name,
+                'parent_code' => $packaging->parent_id !== null ? $article->packagings->firstWhere('id', $packaging->parent_id)?->code : null,
+                'parent_qty' => $packaging->parent_qty,
+                'factor' => $packaging->factor,
+                'sale_price_cents' => $packaging->sale_price_cents,
+                'business_price_cents' => $packaging->business_price_cents,
+                'ean' => $packaging->ean,
+                'audience' => $packaging->audience,
+                'active' => $packaging->active,
+            ])->values()->all(),
+            'sub_items' => array_map(static fn (Article $sub): array => [
+                'id' => $sub->id,
+                'code' => $sub->code,
+                'name' => $sub->name,
+                'sub_values' => (object) $sub->sub_values,
+                'sale_price_cents' => $sub->sale_price_cents,
+                'archived' => $sub->archived_at !== null,
+            ], $subItems),
+        ];
+    }
+}

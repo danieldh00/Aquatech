@@ -1,0 +1,162 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+import { fakeApi, owner, stubFetch, type Routes } from '@/__tests__/fake-api'
+import { cataloguePreload } from '@/api/articles'
+import { refreshSession, resetSessionForTests } from '@/session'
+
+import ArtikelView from '../ArtikelView.vue'
+
+const articleId = '0193a1c2-7d4e-7f00-8a00-0000000000a1'
+const groupId = '0193a1c2-7d4e-7f00-8a00-0000000000a2'
+const categoryId = '0193a1c2-7d4e-7f00-8a00-0000000000c1'
+const supplierId = '0193a1c2-7d4e-7f00-8a00-0000000000d1'
+
+const catalogue = {
+  categories: [{ id: categoryId, parent_id: null, level: 2, name: 'Sproeiers', sort: 1, price_factor: null, archived: false, article_count: 1 }],
+  brands: [],
+  kinds: [],
+  units: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000000e1', name: 'stuk' }],
+  suppliers: [{ id: supplierId, name: 'Hunter', archived: false }],
+  vat_rates: [21, 9, 0],
+  kpis: { articles: 2, article_groups: 1, without_category: 0, following_factor: 0, archived: 0 },
+  price_settings: { default_factor: '1.8000', rounding_mode: 'cent', rounding_direction: 'dichtstbij' },
+}
+
+function article(overrides: Record<string, unknown> = {}) {
+  return {
+    id: articleId,
+    code: 'UD.KBI.20.12',
+    name: 'Koppeling 20 mm',
+    unit: 'stuk',
+    ean: null,
+    category_id: categoryId,
+    sub_group_id: null,
+    is_group: false,
+    group_id: null,
+    sub_items_count: 0,
+    cost_price_cents: 100,
+    sale_price_cents: 250,
+    price_mode: 'vast',
+    archived: false,
+    description: null,
+    notes: null,
+    main_group_id: null,
+    options: null,
+    sub_values: {},
+    vat_rate: 21,
+    revenue_group: null,
+    business_price_cents: null,
+    price_factor: null,
+    weight_grams: null,
+    unit_content: null,
+    stock_managed: true,
+    specifications: null,
+    price: { factor: '1.8000', source: 'standaard', factor_price_cents: 180, margin_pct: 60 },
+    group: null,
+    aliases: [],
+    suppliers: [],
+    packagings: [],
+    sub_items: [],
+    ...overrides,
+  }
+}
+
+const groupArticle = article({
+  id: groupId,
+  code: 'UD.KBI',
+  name: 'Koppelingen',
+  is_group: true,
+  options: [{ name: 'Diameter', values: ['20', '25'] }],
+  sub_items: [{ id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling 20 mm', sub_values: { Diameter: '20' }, sale_price_cents: 250, archived: false }],
+})
+
+async function mountWith(routes: Routes, id = articleId) {
+  const calls = stubFetch({ 'GET /api/articles/catalogue': [200, catalogue], ...routes })
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/artikelen/overzicht', name: 'articles', component: { template: '<div />' } },
+      { path: '/artikelen/artikel/:id', name: 'article', component: ArtikelView },
+    ],
+  })
+  await router.push({ name: 'article', params: { id } })
+  await router.isReady()
+  const wrapper = mount(ArtikelView, { attachTo: document.body, global: { plugins: [router] } })
+  await flushPromises()
+  return { wrapper, calls }
+}
+
+describe('ArtikelView', () => {
+  beforeEach(async () => {
+    resetSessionForTests()
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
+    cataloguePreload.take().catch(() => undefined)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    document.body.innerHTML = ''
+  })
+
+  it('shows code and name in the title and the cards of an article', async () => {
+    const { wrapper } = await mountWith({ [`GET /api/articles/${articleId}`]: [200, article()] })
+    expect(wrapper.get('h1').text()).toBe('UD.KBI.20.12 Koppeling 20 mm')
+    const text = wrapper.text()
+    expect(text).toContain('Leveranciers')
+    expect(text).toContain('Verpakkingen')
+    expect(text).toContain('Oude nummers')
+    expect(text).not.toContain('Subartikelen')
+  })
+
+  it('saves the data with a PUT and shows a success message', async () => {
+    const { wrapper, calls } = await mountWith({
+      [`GET /api/articles/${articleId}`]: [200, article()],
+      [`PUT /api/articles/${articleId}`]: [200, article({ name: 'Nieuwe naam' })],
+    })
+    await wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === 'Koppeling 20 mm')?.setValue('Nieuwe naam')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(calls).toContain(`PUT /api/articles/${articleId}`)
+    expect(wrapper.text()).toContain('De gegevens zijn opgeslagen.')
+    expect(wrapper.get('h1').text()).toBe('UD.KBI.20.12 Nieuwe naam')
+  })
+
+  it('rejects an invalid amount before sending', async () => {
+    const { wrapper, calls } = await mountWith({ [`GET /api/articles/${articleId}`]: [200, article()] })
+    await wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === '2,50')?.setValue('abc')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Geen geldig bedrag')
+    expect(calls.some((call) => call.startsWith('PUT'))).toBe(false)
+  })
+
+  it('shows subartikelen of an artikelgroep and hides leveranciers', async () => {
+    const { wrapper } = await mountWith({ [`GET /api/articles/${groupId}`]: [200, groupArticle] }, groupId)
+    const text = wrapper.text()
+    expect(text).toContain('Artikelgroep')
+    expect(text).toContain('Subartikelen')
+    expect(text).toContain('Diameter 20')
+    expect(text).not.toContain('Leveranciers')
+    expect(text).not.toContain('Verpakkingen')
+  })
+
+  it('links a subartikel to its artikelgroep', async () => {
+    const sub = article({ group_id: groupId, group: { id: groupId, code: 'UD.KBI', name: 'Koppelingen' } })
+    const { wrapper } = await mountWith({ [`GET /api/articles/${articleId}`]: [200, sub] })
+    expect(wrapper.get(`a[href="/artikelen/artikel/${groupId}"]`).text()).toBe('UD.KBI Koppelingen')
+  })
+
+  it('shows the server message when deleting is refused', async () => {
+    const { wrapper } = await mountWith({
+      [`GET /api/articles/${articleId}`]: [200, article()],
+      [`DELETE /api/articles/${articleId}`]: [422, { message: 'x', errors: { article: ['Dit artikel is in gebruik: archiveer het.'] } }],
+    })
+    const remove = wrapper.findAll('button').find((button) => button.text() === 'Verwijderen')
+    await remove?.trigger('click')
+    await wrapper.findAll('button').find((button) => button.text().startsWith('Zeker weten'))?.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Dit artikel is in gebruik: archiveer het.')
+  })
+})

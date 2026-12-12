@@ -1,0 +1,200 @@
+<?php
+
+namespace Tests\Feature\Domains\Articles;
+
+use App\Domains\Articles\Article;
+use App\Domains\Audit\AuditEntry;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+final class ArticlesTest extends TestCase
+{
+    use ArticleTestHelpers, RefreshDatabase;
+
+    public function test_guest_gets_401(): void
+    {
+        $id = (string) Str::uuid7();
+
+        $this->getJson('/api/articles')->assertUnauthorized();
+        $this->getJson('/api/articles/catalogue')->assertUnauthorized();
+        $this->postJson('/api/articles', $this->articleInput())->assertUnauthorized();
+        $this->getJson("/api/articles/{$id}")->assertUnauthorized();
+        $this->putJson("/api/articles/{$id}", $this->articleInput())->assertUnauthorized();
+        $this->deleteJson("/api/articles/{$id}")->assertUnauthorized();
+    }
+
+    public function test_user_without_voorraad_gets_403_also_for_an_unknown_id(): void
+    {
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $id = (string) Str::uuid7();
+
+        $this->getJson('/api/articles')->assertForbidden();
+        $this->getJson('/api/articles/catalogue')->assertForbidden();
+        $this->postJson('/api/articles', $this->articleInput())->assertForbidden();
+        $this->getJson("/api/articles/{$id}")->assertForbidden();
+        $this->putJson("/api/articles/{$id}/aliases", ['aliases' => []])->assertForbidden();
+        $this->deleteJson("/api/articles/{$id}")->assertForbidden();
+    }
+
+    public function test_unknown_article_is_404(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $id = (string) Str::uuid7();
+
+        $this->getJson("/api/articles/{$id}")->assertNotFound();
+        $this->putJson("/api/articles/{$id}", $this->articleInput())->assertNotFound();
+        $this->postJson("/api/articles/{$id}/archive")->assertNotFound();
+        $this->putJson("/api/articles/{$id}/packagings", ['packagings' => []])->assertNotFound();
+        $this->deleteJson("/api/articles/{$id}")->assertNotFound();
+    }
+
+    public function test_store_with_a_free_code_and_show(): void
+    {
+        $user = User::factory()->withRole('installateur')->create();
+        $this->actingAs($user);
+        $category = $this->category();
+
+        $id = $this->idOf($this->postJson('/api/articles', $this->articleInput(['category_id' => $category->id, 'ean' => '8712345678906']))
+            ->assertCreated()
+            ->assertJsonPath('code', 'SPR-100')
+            ->assertJsonPath('ean', '8712345678906')
+            ->assertJsonPath('sale_price_cents', 1995)
+            ->assertJsonPath('price.margin_pct', 49.9));
+
+        $this->getJson("/api/articles/{$id}")->assertOk()->assertJsonPath('category_id', $category->id)->assertJsonPath('is_group', false);
+        $this->assertTrue(AuditEntry::query()->where('event', 'articles.created')->where('user_id', $user->id)->exists());
+    }
+
+    public function test_store_builds_the_speaking_code_from_the_kind(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $kind = $this->kind();
+        $input = $this->articleInput(['code' => null, 'sub_group_id' => $kind->id, 'diameter' => '20', 'thread' => '1/2"']);
+
+        $this->getJson("/api/articles/code-proposal?sub_group_id={$kind->id}&diameter=20&thread=3/4")
+            ->assertOk()->assertJsonPath('code', 'UD.KBI.20.34')->assertJsonPath('taken', false);
+        $this->postJson('/api/articles', [...$input, 'code' => 'ANDERS'])->assertCreated()->assertJsonPath('code', 'UD.KBI.20.12')
+            ->assertJsonPath('sub_group_id', $kind->id);
+        $this->postJson('/api/articles', $input)->assertUnprocessable()->assertJsonValidationErrors('code');
+        $this->postJson('/api/articles', [...$input, 'thread' => '7/9"'])->assertUnprocessable()->assertJsonValidationErrors('thread');
+        $this->postJson('/api/articles', [...$input, 'diameter' => ''])->assertUnprocessable()->assertJsonValidationErrors('diameter');
+    }
+
+    public function test_an_article_group_with_kind_gets_a_suffix_and_sub_items_sort_small_to_large(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $kind = $this->kind();
+        $group = [
+            ...$this->articleInput(['code' => null, 'sub_group_id' => $kind->id]),
+            'is_group' => true,
+            'options' => [['name' => 'Maat', 'values' => ['20 x 1/2"', '25 x 3/4"']]],
+        ];
+
+        $id = $this->idOf($this->postJson('/api/articles', $group)->assertCreated()->assertJsonPath('code', 'UD.KBI'));
+        $this->postJson('/api/articles', $group)->assertCreated()->assertJsonPath('code', 'UD.KBI-2');
+
+        $this->postJson("/api/articles/{$id}/sub-items", ['values' => ['Maat' => '25 x 3/4"'], 'diameter' => '25', 'thread' => '34'])
+            ->assertCreated();
+        $this->postJson("/api/articles/{$id}/sub-items", ['values' => ['maat' => '20 x 1/2"'], 'diameter' => '20', 'thread' => '12'])
+            ->assertCreated()
+            ->assertJsonPath('sub_items.0.code', 'UD.KBI.20.12')
+            ->assertJsonPath('sub_items.1.code', 'UD.KBI.25.34');
+        $this->postJson("/api/articles/{$id}/sub-items", ['values' => ['Maat' => '20 x 1/2"'], 'diameter' => '20', 'thread' => '1'])
+            ->assertUnprocessable()->assertJsonValidationErrors('values');
+        $this->postJson("/api/articles/{$id}/sub-items", ['values' => ['Maat' => '32 x 1"'], 'diameter' => '32'])
+            ->assertUnprocessable()->assertJsonValidationErrors('values');
+
+        $sub = Article::query()->where('code', 'UD.KBI.20.12')->firstOrFail();
+        $this->assertSame($id, $sub->group_id);
+        $this->assertSame(['Maat' => '20 x 1/2"'], $sub->sub_values);
+        $this->deleteJson("/api/articles/{$id}")->assertUnprocessable()->assertJsonValidationErrors('article');
+    }
+
+    public function test_store_rejects_wrong_input_with_422(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->postJson('/api/articles', $this->articleInput())->assertCreated();
+
+        $this->postJson('/api/articles', [])->assertUnprocessable()->assertJsonValidationErrors(['name', 'unit', 'vat_rate', 'price_mode']);
+        $this->postJson('/api/articles', $this->articleInput(['code' => 'spr-100']))->assertUnprocessable()->assertJsonValidationErrors('code');
+        $this->postJson('/api/articles', $this->articleInput(['code' => 'met spatie']))->assertUnprocessable()->assertJsonValidationErrors('code');
+        $this->postJson('/api/articles', $this->articleInput(['code' => 'X1', 'unit' => 'emmer']))->assertUnprocessable()->assertJsonValidationErrors('unit');
+        $this->postJson('/api/articles', $this->articleInput(['code' => 'X1', 'ean' => '8712345678900']))->assertUnprocessable()->assertJsonValidationErrors('ean');
+        $this->postJson('/api/articles', $this->articleInput(['code' => 'X1', 'vat_rate' => 6]))->assertUnprocessable()->assertJsonValidationErrors('vat_rate');
+        $this->postJson('/api/articles', $this->articleInput(['code' => 'X1', 'price_mode' => 'factor', 'cost_price_cents' => null]))
+            ->assertUnprocessable()->assertJsonValidationErrors('cost_price_cents');
+        $this->postJson('/api/articles', $this->articleInput(['code' => 'X1', 'category_id' => $this->category()->parent_id]))
+            ->assertUnprocessable()->assertJsonValidationErrors('category_id');
+        $this->postJson('/api/articles', $this->articleInput(['code' => 'X1', 'options' => [['name' => 'Maat', 'values' => ['A']]]]))
+            ->assertUnprocessable()->assertJsonValidationErrors('options');
+    }
+
+    public function test_update_keeps_the_code_and_group_fields_flow_to_sub_items(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $group = $this->idOf($this->postJson('/api/articles', [...$this->articleInput(['code' => 'GRP']), 'is_group' => true, 'options' => [['name' => 'Kleur', 'values' => ['rood']]]]));
+        $this->postJson("/api/articles/{$group}/sub-items", ['values' => ['Kleur' => 'rood'], 'code' => 'GRP-R'])->assertCreated();
+
+        $this->putJson("/api/articles/{$group}", [...$this->articleInput(['code' => 'NIEUW', 'unit' => 'm', 'vat_rate' => 9]), 'options' => [['name' => 'Kleur', 'values' => ['rood', 'blauw']]]])
+            ->assertOk()->assertJsonPath('code', 'GRP')->assertJsonPath('unit', 'm');
+        $sub = Article::query()->where('code', 'GRP-R')->firstOrFail();
+        $this->assertSame('m', $sub->unit);
+        $this->assertSame(9, $sub->vat_rate);
+    }
+
+    public function test_list_searches_code_name_ean_and_old_numbers_and_hides_sub_items_without_search(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $first = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1', 'name' => 'Druppelslang'])));
+        $this->postJson('/api/articles', $this->articleInput(['code' => 'B-2', 'name' => 'Sproeier', 'ean' => '4006381333931']))->assertCreated();
+        $this->putJson("/api/articles/{$first}/aliases", ['aliases' => ['OUD-777']])->assertOk()->assertJsonPath('aliases.0.alias', 'OUD-777');
+
+        $this->getJson('/api/articles')->assertOk()->assertJsonPath('total', 2);
+        $this->getJson('/api/articles?q=oud-777')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.code', 'A-1');
+        $this->getJson('/api/articles?q=4006381333931')->assertOk()->assertJsonPath('data.0.code', 'B-2');
+        $this->getJson('/api/articles?q=sproei')->assertOk()->assertJsonPath('total', 1);
+        $this->getJson('/api/articles?status=fout')->assertUnprocessable();
+
+        $queries = 0;
+        DB::listen(function () use (&$queries): void {
+            $queries++;
+        });
+        $this->getJson('/api/articles?per_page=1')->assertOk();
+        // Role of the user, count and page (with the sub-item counts).
+        $this->assertLessThanOrEqual(3, $queries);
+    }
+
+    public function test_catalogue_gives_the_lists_and_kpis(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $category = $this->category();
+        $this->postJson('/api/articles', $this->articleInput(['category_id' => $category->id]))->assertCreated();
+        $this->postJson('/api/articles', $this->articleInput(['code' => 'ZONDER']))->assertCreated();
+
+        $response = $this->getJson('/api/articles/catalogue')->assertOk()
+            ->assertJsonPath('kpis.articles', 2)
+            ->assertJsonPath('kpis.without_category', 1)
+            ->assertJsonPath('price_settings.rounding_mode', 'cent');
+        $this->assertContains('st', array_column($response->json('units'), 'name'));
+        $counts = array_column($response->json('categories'), 'article_count', 'name');
+        $this->assertSame(1, $counts['Beregening']);
+        $this->assertSame(1, $counts['Sproeiers']);
+    }
+
+    public function test_archive_restore_and_delete(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $id = $this->idOf($this->postJson('/api/articles', $this->articleInput()));
+
+        $this->postJson("/api/articles/{$id}/archive")->assertOk()->assertJsonPath('archived', true);
+        $this->getJson('/api/articles?status=archief')->assertOk()->assertJsonPath('total', 1);
+        $this->getJson('/api/articles')->assertOk()->assertJsonPath('total', 0);
+        $this->getJson('/api/articles?status=alle')->assertOk()->assertJsonPath('total', 1);
+        $this->postJson("/api/articles/{$id}/restore")->assertOk()->assertJsonPath('archived', false);
+        $this->deleteJson("/api/articles/{$id}")->assertNoContent();
+        $this->assertSame(0, Article::query()->count());
+    }
+}
