@@ -71,6 +71,8 @@ case "${1:-app}" in
     php artisan planner:import-oud --auto --no-interaction || true
     # Werkorders en uren na klanten en voorraad (ADR 0080).
     php artisan werkorders:import-oud --auto --no-interaction || true
+    # Meldingen van klanten met foto's (ADR 0090): na de werkorders; foto's wachten op LEGACY_MASTER_KEY_FILE.
+    php artisan meldingen:import-oud --auto --no-interaction || true
     exit 0 ;;
   *) exec "$@" ;;
 esac
