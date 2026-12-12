@@ -1234,6 +1234,49 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
   }
 
   /**
+   * Boekt de telling van één artikel uit een Excel-telling (Melding: TAK-0029) als mutatie van soort telling.
+   * Eén regel: de stand wordt het getelde aantal (meer = nieuwe laag, minder = FIFO eraf). Meerdere regels: het bestand geeft
+   * de complete opbouw en vervangt de lagen. Geen aantal: alleen de inkoopprijs bijwerken. De inkoopprijs van het artikel
+   * wordt die van de nieuwste laag. Eén transactie; valideer vooraf (planCountImport).
+   * @param {string} tenantId Id van de omgeving.
+   * @param {object} user Wie boekt.
+   * @param {string} itemId Id van het artikel.
+   * @param {{ qty: ?number, unitCost: ?number, date: string }[]} lines De regels van het artikel in bestandsvolgorde (qty null = niet geteld).
+   * @param {string} note Opmerking bij de mutatie.
+   * @returns {{ movementId?: string, delta: number, error?: string, status?: number }} De uitkomst.
+   */
+  function applyCountLines(tenantId, user, itemId, lines, note) {
+    return transaction(db, () => {
+      const existing = findItem(tenantId, itemId);
+      if (!existing) return { delta: 0, error: 'not_found', status: 404 };
+      if (existing.archived || Number(existing.is_group)) return { delta: 0, error: 'Dit artikel kan niet worden geteld.', status: 409 };
+      const counted = lines.filter((line) => line.qty != null);
+      const lastCost = [...lines].reverse().find((line) => line.unitCost != null);
+      let movementId;
+      let delta = 0;
+      if (counted.length) {
+        const total = round3(counted.reduce((sum, line) => sum + line.qty, 0));
+        delta = round3(total - Number(existing.on_hand));
+        const single = counted.length === 1;
+        const unitCost = single && counted[0].unitCost != null ? counted[0].unitCost : undefined;
+        if (!single || delta !== 0) movementId = book(tenantId, existing.id, delta, { kind: 'telling', source: 'telling-excel', note, user, unitCost });
+        if (!single) {
+          let previousDate = '';
+          const layers = counted.map((line) => { previousDate = line.date || previousDate; return { qty: line.qty, unitCost: line.unitCost == null ? (existing.cost_price == null ? null : Number(existing.cost_price)) : line.unitCost, date: previousDate }; });
+          layers.sort((left, right) => (left.date || '').localeCompare(right.date || ''));
+          costs.replaceLayers(tenantId, existing.id, movementId, layers);
+        }
+      }
+      // De inkoopprijs van het artikel is die van de nieuwste laag (laatste regel met een prijs).
+      if (lastCost && (existing.cost_price == null || Math.abs(Number(existing.cost_price) - lastCost.unitCost) > 0.00005)) {
+        costs.addPrice(tenantId, existing, { price: lastCost.unitCost, note: 'Telling via Excel', user });
+        repriceItem(tenantId, existing.id, 'telling', user);
+      }
+      return { movementId, delta };
+    });
+  }
+
+  /**
    * Artikelen uit de catalogus van de planner op voorraad nemen (codes die nog niet bestaan).
    * @param {string} tenantId Id van de omgeving.
    * @param {object} user Wie het doet.
@@ -2365,7 +2408,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
 
   return {
     aliasMap, setSupplierDelivers, supplierDeliversAmong, units, addUnit, removeUnit, setSubItems, articleChoices, mergeSuggestions, mergeIntoGroup, unmergePreview, unmergeSubItems,
-    list, get, create, update, remove, move, importCatalog, importShop, mirrorShop, addMissingShop, movements, reservations: reservationsOf,
+    list, get, create, update, remove, move, applyCountLines, importCatalog, importShop, mirrorShop, addMissingShop, movements, reservations: reservationsOf,
     syncWorkOrder, resyncOpen, complete, onWorkOrderChange, forWorkOrder, issue, syncUsage, book, saleInfo, findCode,
     reorderProposal, reorderProposalAsync, listAsync, articleChoicesAsync, movementsAsync, movementsCountAsync, reserveOrder, releaseOrder, issueOrder, issueOrderPart, shortageFor, onDirty: setDirtyHook, setPricer, setPriceLogger, setSalePrices, repriceItem, applyAutoPrices, receiptCost,
     addCostPrice, setLayerCost, stockValue: costs.stockValue, setLayerFreight: costs.setLayerFreight, reviseLayerCost: costs.reviseLayerCost,

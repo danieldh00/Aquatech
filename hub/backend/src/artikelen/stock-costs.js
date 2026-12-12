@@ -447,7 +447,30 @@ function createStockCosts(db) {
     prepare('DELETE FROM stock_cost_prices WHERE tenant_id = ? AND item_id = ?').run(tenantId, itemId);
   }
 
-  return { record, addPrice, noteFormPrice, priceOn, historyOf, setLayerCost, setLayerFreight, reviseLayerCost, syncTransportCost, stockValue, removeItem };
+  /**
+   * Vervangt de voorraadlagen van een artikel door de lagen uit een telling (Melding: TAK-0029). De oude lagen blijven met
+   * rest 0 als historie staan (hun kostregels blijven kloppen); de nieuwe lagen krijgen de volgorde van de rijen. Binnen de
+   * transactie van de aanroeper, ná de boeking van de tellingsmutatie.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} itemId Id van het artikel.
+   * @param {string} movementId Id van de tellingsmutatie.
+   * @param {{ qty: number, unitCost: ?number, date: string }[]} layers De lagen, oudste eerst (date leeg = nu).
+   * @returns {void}
+   */
+  function replaceLayers(tenantId, itemId, movementId, layers) {
+    prepare('UPDATE stock_layers SET remaining = 0 WHERE tenant_id = ? AND item_id = ? AND remaining > 0').run(tenantId, itemId);
+    const now = Date.now();
+    layers.forEach((layer, index) => {
+      if (!(layer.qty > 0)) return;
+      const createdAt = new Date(now + index).toISOString();
+      const receivedAt = layer.date ? `${layer.date}T12:00:00.000Z` : createdAt;
+      prepare(`INSERT INTO stock_layers (id, tenant_id, item_id, movement_id, received_at, qty, remaining, unit_cost, source, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'telling', ?)`)
+        .run(crypto.randomUUID(), tenantId, itemId, movementId, receivedAt, round3(layer.qty), round3(layer.qty), layer.unitCost == null ? null : round4(layer.unitCost), createdAt);
+    });
+  }
+
+  return { record, addPrice, noteFormPrice, priceOn, historyOf, setLayerCost, setLayerFreight, reviseLayerCost, syncTransportCost, stockValue, removeItem, replaceLayers };
 }
 
 module.exports = { createStockCosts, parsePrice, LAYER_SOURCES, FREIGHT_SOURCES };

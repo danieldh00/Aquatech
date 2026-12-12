@@ -872,6 +872,7 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   app.use(/^\/api\/stock\/items\/[^/]+\/image$/, gatedJson('8mb'));
   // Artikelen importeren uit Excel (artikelen/item-import.js): hoogstens 1000 regels; vóór de 256 kB van /api/stock.
   app.use('/api/stock/import-excel', gatedJson('1mb'));
+  app.use('/api/stock/import-count', gatedJson('1mb'));
   app.use('/api/stock/price-lists', gatedJson('3mb'));
   app.use('/api/stock', express.json({ limit: '256kb' }));
   app.use('/api/suppliers', express.json({ limit: '32kb' }));

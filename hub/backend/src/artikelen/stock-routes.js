@@ -4,6 +4,7 @@
 const { respondShopError } = require('../webshop/woocommerce');
 const { registerItemImportRoutes } = require('./item-import');
 const { registerNewItemImportRoutes } = require('./item-import-new');
+const { registerCountImportRoutes } = require('./stock-count-excel');
 const { registerPriceListRoutes } = require('./supplier-price-list');
 const { createShopMissingJob } = require('./shop-missing-job');
 const { flatten } = require('../webshop/category-discounts');
@@ -146,6 +147,8 @@ function registerStockRoutes(app, ctx) {
   // Artikelen importeren uit Excel (V-05).
   registerItemImportRoutes(app, ctx);
   registerNewItemImportRoutes(app, ctx);
+  // Voorraadtelling teruglezen uit de voorraad-export (TAK-0029).
+  registerCountImportRoutes(app, ctx);
   // Prijslijst van een leverancier inlezen (V-30).
   if (ctx.suppliers) registerPriceListRoutes(app, ctx);
 

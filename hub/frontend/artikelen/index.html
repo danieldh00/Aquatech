@@ -161,10 +161,12 @@
           <select id="f-category" aria-label="Categorie"></select>
           <label class="chk"><input type="checkbox" id="f-low"> Alleen onder minimum</label>
           <label class="chk"><input type="checkbox" id="f-concept"> Alleen concepten</label>
+          <label class="chk"><input type="checkbox" id="f-instock"> Alleen met voorraad</label>
           <label class="chk"><input type="checkbox" id="f-archived"> Ook gearchiveerd</label>
           <span class="spacer"></span>
           <button class="btn primary" id="b-new">+ Artikel</button>
-          <button class="btn" id="b-export">Excel-export</button>
+          <button class="btn" id="b-export" title="Voorraadlijst met kolommen voor een telling (Geteld aantal, Inkoopdatum)">Excel-export</button>
+          <button class="btn" id="b-import-count" title="De ingevulde voorraad-export teruglezen als voorraadtelling, met eerst een controle">Telling importeren (Excel)</button>
           <button class="btn" id="b-import-template" title="Leeg Excel-sjabloon met 12 kolommen en de toegestane waarden">Importsjabloon downloaden</button>
           <button class="btn" id="b-import-new" title="Nieuwe artikelen uit het sjabloon toevoegen, met eerst een controle">Artikelen importeren</button>
         </div>
