@@ -34,7 +34,7 @@ final class BackupsTest extends TestCase
 
     private string $directory;
 
-    /** @var array<string, array{id: string, name: string, size: int, md5: string, body: string}> files "on Drive" by name */
+    /** @var array<string, array{id: string, name: string, size: int, sha256: string, body: string}> files "on Drive" by name */
     private array $drive = [];
 
     /** @var list<string> names uploaded during the test */
@@ -325,7 +325,7 @@ final class BackupsTest extends TestCase
 
     private function onDrive(string $name, string $body): void
     {
-        $this->drive[$name] = ['id' => 'id-'.$name, 'name' => $name, 'size' => strlen($body), 'md5' => md5($body), 'body' => $body];
+        $this->drive[$name] = ['id' => 'id-'.$name, 'name' => $name, 'size' => strlen($body), 'sha256' => hash('sha256', $body), 'body' => $body];
     }
 
     /** A small Google: token, account, folder, list, resumable upload, download and delete on the files in $this->drive. */
@@ -361,7 +361,7 @@ final class BackupsTest extends TestCase
                 }
 
                 // Pages of three, in the order the files were put there (oldest first): the client must page and sort itself.
-                $files = array_values(array_map(static fn (array $file): array => ['id' => $file['id'], 'name' => $file['name'], 'size' => (string) $file['size'], 'md5Checksum' => $file['md5']], $this->drive));
+                $files = array_values(array_map(static fn (array $file): array => ['id' => $file['id'], 'name' => $file['name'], 'size' => (string) $file['size'], 'sha256Checksum' => $file['sha256']], $this->drive));
                 $token = $request->data()['pageToken'] ?? '0';
                 $start = is_string($token) ? (int) $token : 0;
                 $page = ['files' => array_slice($files, $start, 3)];

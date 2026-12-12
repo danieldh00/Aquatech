@@ -8,6 +8,7 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -16,7 +17,7 @@ use Illuminate\Support\Facades\Http;
  * removing and downloading as a stream. Fixed Google addresses only (the `uitgang` allowlist); never a token, secret
  * or the body of an answer in a message or log. Ported from hub/backend/src/platform/drive-backup.js.
  *
- * @phpstan-type DriveFile array{id: string, name: string, size: int, md5: string}
+ * @phpstan-type DriveFile array{id: string, name: string, size: int, sha256: string}
  */
 final class DriveClient
 {
@@ -193,7 +194,7 @@ final class DriveClient
         $listed = [];
         $pageToken = null;
         for ($page = 0; $page < self::MAX_LIST_PAGES; $page++) {
-            $query = ['q' => "'".self::escape($folderId)."' in parents and trashed=false", 'pageSize' => '1000', 'fields' => 'nextPageToken,files(id,name,size,md5Checksum)'];
+            $query = ['q' => "'".self::escape($folderId)."' in parents and trashed=false", 'pageSize' => '1000', 'fields' => 'nextPageToken,files(id,name,size,sha256Checksum)'];
             if ($pageToken !== null) {
                 $query['pageToken'] = $pageToken;
             }
@@ -215,8 +216,8 @@ final class DriveClient
             if (ServerBackups::madeAt($dump) === null) {
                 continue;
             }
-            $md5 = $file['md5Checksum'] ?? '';
-            $files[] = ['id' => $file['id'], 'name' => $file['name'], 'size' => is_numeric($file['size'] ?? null) ? (int) $file['size'] : 0, 'md5' => is_string($md5) ? $md5 : ''];
+            $sha256 = $file['sha256Checksum'] ?? '';
+            $files[] = ['id' => $file['id'], 'name' => $file['name'], 'size' => is_numeric($file['size'] ?? null) ? (int) $file['size'] : 0, 'sha256' => is_string($sha256) ? $sha256 : ''];
         }
         usort($files, static fn (array $left, array $right): int => strcmp($right['name'], $left['name']));
 
@@ -244,12 +245,12 @@ final class DriveClient
     {
         $response = $this->api('GET', self::API.'/files/'.rawurlencode($fileId), ['alt' => 'media'], [], $target);
         if (! $response->successful()) {
-            @unlink($target);
+            File::delete($target);
             $this->ensureOk($response, 'ophalen van de back-up');
         }
         $size = is_file($target) ? (int) filesize($target) : 0;
         if ($size > self::MAX_DOWNLOAD_BYTES) {
-            @unlink($target);
+            File::delete($target);
 
             throw new DriveError('too_large', 'Deze back-up is te groot om op te halen.', 413);
         }

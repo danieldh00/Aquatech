@@ -116,8 +116,8 @@ final class DriveCheck
     }
 
     /**
-     * @param  array{id: string, name: string, size: int, md5: string}  $file
-     * @param  array{id: string, name: string, size: int, md5: string}|null  $hmac
+     * @param  array{id: string, name: string, size: int, sha256: string}  $file
+     * @param  array{id: string, name: string, size: int, sha256: string}|null  $hmac
      * @return array{state: string, file: CheckFile}
      *
      * @throws DriveError
@@ -131,7 +131,7 @@ final class DriveCheck
         if ($file['size'] > 0 && $size !== $file['size']) {
             return ['state' => 'mislukt', 'file' => self::line($file, $size, false, false, 'Download onvolledig: '.$size.' van '.$file['size'].' bytes.')];
         }
-        if ($file['md5'] !== '' && md5_file($target) !== $file['md5']) {
+        if ($file['sha256'] !== '' && hash_file('sha256', $target) !== strtolower($file['sha256'])) {
             return ['state' => 'mislukt', 'file' => self::line($file, $size, false, false, 'De controlesom klopt niet met wat Google opgeeft.')];
         }
         $local = $this->backups->sha256($file['name']);
@@ -167,7 +167,7 @@ final class DriveCheck
     }
 
     /**
-     * @param  array{id: string, name: string, size: int, md5: string}  $file
+     * @param  array{id: string, name: string, size: int, sha256: string}  $file
      * @return CheckFile
      */
     private static function line(array $file, int $size, bool $local, ?bool $match, string $message): array
