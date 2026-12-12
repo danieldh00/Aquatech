@@ -42,7 +42,7 @@ final class PlaceOrderRequest extends FormRequest
     }
 
     /**
-     * The Idempotency-Key header (ADR 0080): 8 to 200 characters of letters, digits and `-_:.`; anything else is 422.
+     * The Idempotency-Key header (ADR 0090): 8 to 200 characters of letters, digits and `-_:.`; anything else is 422.
      */
     public function idempotencyKey(): ?string
     {

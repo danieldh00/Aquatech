@@ -300,7 +300,7 @@ function createApiOrders({ api, local, deliveryRulesFor = () => new Map() }) {
       payment_method: paymentMethod === 'online' ? 'online' : 'rekening', note: fields.note || null,
       lines: (wanted || []).map((line) => ({ code: String(line.code), qty: Math.floor(Number(line.qty)) })),
     };
-    // Eén sleutel per afrekenpoging (ADR 0080): na een time-out vraagt de shop één keer opnieuw met dezelfde sleutel, en een
+    // Eén sleutel per afrekenpoging (ADR 0090): na een time-out vraagt de shop één keer opnieuw met dezelfde sleutel, en een
     // tweede klik op het formulier stuurt hem ook mee; de API geeft dan de eerste bestelling terug in plaats van een tweede.
     const idempotencyKey = ORDER_KEY.test(String(input.orderKey || '')) ? String(input.orderKey) : crypto.randomUUID();
     let answer;
@@ -414,7 +414,7 @@ function createApiOrders({ api, local, deliveryRulesFor = () => new Map() }) {
      */
     async listForUser(tenantId, customerId, { limit = 20, offset = 0 } = {}) {
       if (!UUID.test(String(customerId))) return { items: [], total: 0 };
-      // De API pagineert zelf (ADR 0080); de shop vraagt in pagina's van `limit` (hoogstens 50).
+      // De API pagineert zelf (ADR 0090); de shop vraagt in pagina's van `limit` (hoogstens 50).
       const perPage = Math.max(1, Math.min(50, Math.floor(limit)));
       const page = Math.floor(Math.max(0, offset) / perPage) + 1;
       const { status, data } = await api.request('GET', `shop/customers/${customerId}/orders?page=${page}&per_page=${perPage}`);

@@ -13,6 +13,32 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.61.6',
+      date: '2026-12-12',
+      title: 'Werkorders, uren en materiaal in de nieuwe versie',
+      items: [
+        { text: 'In de nieuwe versie staan werkorders, uren boeken, materiaal boeken en de urenstaat (Excel). Bestaande werkorders en geboekte uren gaan bij de overstap vanzelf mee.', for: ['werkorders'] },
+        { text: 'De AI-koppeling kan weer een concept-werkorder maken, uren en materiaal boeken en de urenstaat als Excel geven.', for: ['werkorders'] },
+      ],
+    },
+    {
+      version: '1.61.5',
+      date: '2026-12-12',
+      title: 'Beregeningsplanner in de nieuwe versie',
+      items: [
+        { text: 'De beregeningsplanner draait in de nieuwe versie op de nieuwe server. Hij werkt en ziet eruit zoals je gewend bent; plannen, je eigen artikelen en prijzen komen uit de nieuwe versie.', for: ['plannen'] },
+      ],
+    },
+    {
+      version: '1.61.4',
+      date: '2026-12-12',
+      title: 'Plannenoverzicht en sproeierbeheer in de nieuwe versie',
+      items: [
+        { text: 'In de nieuwe versie staan de beregeningsplannen in een eigen overzicht: zoeken, filteren op status, details met de tijdlijn, goedkeuren en exporteren naar Excel.', for: ['plannen'] },
+        { text: 'Beheer > Sproeiers staat in de nieuwe versie: de sproeierbibliotheek als Excel downloaden, aanpassen en weer inlezen.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.61.3',
       date: '2026-12-12',
       title: 'Webshop kan op de nieuwe API draaien',

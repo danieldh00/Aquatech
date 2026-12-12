@@ -3,14 +3,19 @@
 namespace App\Domains\Planner;
 
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Reading and saving plans with the same rule as the old application: a user sees his own plans, with the right
- * plannen.alle every plan of the organisation. Deleted plans are never found.
+ * Reading and saving plans with the same rules as the old application (ADR 0075, 0076): a user sees his own plans, with
+ * the right plannen.alle every plan of the organisation. Deleted plans are never found, except by a beheerder in the
+ * list. Every change gets a step in the timeline (`plan_history`).
  */
 final class PlanStore
 {
+    /** Changes by the same user within this many minutes are one step in the timeline. */
+    private const int MERGE_MINUTES = 30;
+
     /** A plan this user may see, or null (also for an id that is no uuid). */
     public function find(User $user, string $id): ?Plan
     {
@@ -27,6 +32,7 @@ final class PlanStore
 
     /**
      * Saves the drawing as a new concept of this user, or over an existing plan he may see (null when he may not).
+     * A `background` in the drawing goes to its own column; without that key the stored background stays.
      *
      * @param  array<string, mixed>  $state
      */
@@ -36,22 +42,152 @@ final class PlanStore
         if ($plan === null) {
             return null;
         }
-        $meta = is_array($state['meta'] ?? null) ? $state['meta'] : [];
-        if (! $plan->exists) {
-            $plan->owner_id = $user->id;
-            $plan->submitted_via = $via;
-        }
-        $plan->title = mb_substr(self::text($meta['name'] ?? null) ?: 'Beregeningsplan', 0, 120);
-        $plan->customer_name = mb_substr(self::text($meta['customer'] ?? null), 0, 120);
-        $plan->address = mb_substr(self::text($meta['address'] ?? null), 0, 200);
-        $plan->data = $state;
-        // A changed approved plan goes back for review, like in the planner.
-        if ($plan->exists && $plan->review_status === Plan::APPROVED) {
-            $plan->review_status = Plan::IN_REVIEW;
-        }
-        $plan->save();
+        $hasBackground = array_key_exists('background', $state);
+        $background = $state['background'] ?? null;
+        unset($state['background'], $state['serverId'], $state['calc']);
 
-        return $plan;
+        return DB::transaction(function () use ($user, $plan, $state, $via, $hasBackground, $background): Plan {
+            $meta = is_array($state['meta'] ?? null) ? $state['meta'] : [];
+            $isNew = ! $plan->exists;
+            if ($isNew) {
+                $plan->owner_id = $user->id;
+                $plan->submitted_via = $via;
+            }
+            $plan->title = mb_substr(self::text($meta['name'] ?? null) ?: 'Beregeningsplan', 0, 120);
+            $plan->customer_name = mb_substr(self::text($meta['customer'] ?? null), 0, 120);
+            $plan->address = mb_substr(self::text($meta['address'] ?? null), 0, 200);
+            $plan->data = $state;
+            if ($hasBackground) {
+                $plan->background = is_string($background) && $background !== '' ? $background : null;
+            }
+            // A changed approved plan goes back for review, unless the one who changes it may approve (old rule);
+            // a change through the AI connection always goes back.
+            if (! $isNew && $plan->review_status === Plan::APPROVED && ($via === 'ai' || ! $user->hasRight('plannen.goedkeuren'))) {
+                $plan->review_status = Plan::IN_REVIEW;
+                $plan->review_requested_at = now()->toImmutable();
+                $plan->reviewed_by = null;
+                $plan->reviewed_at = null;
+            }
+            $plan->save();
+            $this->record($plan, $user->id, $isNew ? 'aangemaakt' : 'bijgewerkt', $state, merge: ! $isNew);
+
+            return $plan;
+        });
+    }
+
+    /** Marks a plan as deleted (it stays in the timeline and for a beheerder). False when the user may not see it. */
+    public function delete(User $user, string $id): bool
+    {
+        $plan = $this->find($user, $id);
+        // Deleting stays with the owner or a beheerder (as in the old app): plannen.alle may see and edit, not delete.
+        if ($plan === null || ($plan->owner_id !== $user->id && ! $user->hasRight('beheer'))) {
+            return false;
+        }
+        DB::transaction(function () use ($plan, $user): void {
+            $plan->deleted_at = now()->toImmutable();
+            $plan->save();
+            $this->record($plan, $user->id, 'verwijderd', $plan->data);
+        });
+
+        return true;
+    }
+
+    /**
+     * Offers a plan for review with a question.
+     *
+     * @return array<string, mixed>|null the review, or null when the user may not see the plan
+     */
+    public function requestReview(User $user, string $id, string $question): ?array
+    {
+        $plan = $this->find($user, $id);
+        if ($plan === null) {
+            return null;
+        }
+        DB::transaction(function () use ($plan, $user, $question): void {
+            $plan->review_status = Plan::IN_REVIEW;
+            $plan->review_question = mb_substr($question, 0, 500);
+            $plan->review_requested_at = now()->toImmutable();
+            $plan->reviewed_by = null;
+            $plan->reviewed_at = null;
+            if ($plan->submitted_via === '') {
+                $plan->submitted_via = 'account';
+            }
+            $plan->save();
+            $this->record($plan, $user->id, 'ter_controle', $plan->data);
+        });
+
+        return PlanView::review($plan);
+    }
+
+    /**
+     * Approves a plan ('approve') or takes the approval back ('reopen').
+     *
+     * @return array<string, mixed>|null
+     */
+    public function review(User $user, string $id, bool $approve): ?array
+    {
+        $plan = $this->find($user, $id);
+        if ($plan === null) {
+            return null;
+        }
+        DB::transaction(function () use ($plan, $user, $approve): void {
+            $plan->review_status = $approve ? Plan::APPROVED : Plan::CONCEPT;
+            $plan->reviewed_by = $approve ? $user->id : null;
+            $plan->reviewed_at = $approve ? now()->toImmutable() : null;
+            $plan->save();
+            $this->record($plan, $user->id, $approve ? 'goedgekeurd' : 'heropend', $plan->data);
+        });
+
+        return PlanView::review($plan);
+    }
+
+    /**
+     * Removes a plan for good, also when it was deleted, and empties its timeline (AVG). Null when nothing was found.
+     *
+     * @return array{plan: bool, history: int}|null
+     */
+    public function purge(string $id): ?array
+    {
+        if (! Str::isUuid($id)) {
+            return null;
+        }
+
+        return DB::transaction(function () use ($id): ?array {
+            $cleared = PlanHistory::query()->where('plan_id', $id)
+                ->update(['snapshot' => null, 'title' => 'Gewist plan', 'summary' => '{}']);
+            $removed = Plan::query()->whereKey($id)->delete();
+
+            return $removed === 0 && $cleared === 0 ? null : ['plan' => $removed > 0, 'history' => $cleared];
+        });
+    }
+
+    /**
+     * Adds a step to the timeline. A change merges with the previous change of the same user within 30 minutes.
+     *
+     * @param  array<string, mixed>  $data  the drawing without background
+     */
+    public function record(Plan $plan, ?string $userId, string $action, array $data, bool $merge = false): void
+    {
+        $summary = PlanSummary::ofData($data);
+        if ($merge) {
+            $last = PlanHistory::query()->select(['id', 'user_id', 'action', 'updated_at'])->where('plan_id', $plan->id)
+                ->orderByDesc('created_at')->orderByDesc('id')->first();
+            if ($last !== null && $last->action === 'bijgewerkt' && $last->user_id === $userId
+                && $last->updated_at !== null && $last->updated_at->greaterThan(now()->subMinutes(self::MERGE_MINUTES))) {
+                $last->forceFill(['title' => $plan->title, 'summary' => $summary, 'snapshot' => $data])->save();
+
+                return;
+            }
+        }
+        $entry = new PlanHistory;
+        $entry->forceFill([
+            'plan_id' => $plan->id,
+            'user_id' => $userId,
+            'action' => $action,
+            'title' => $plan->title,
+            'summary' => $summary,
+            'snapshot' => $data,
+        ])->save();
     }
 
     private static function text(mixed $value): string

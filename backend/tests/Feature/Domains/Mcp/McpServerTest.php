@@ -140,7 +140,9 @@ final class McpServerTest extends TestCase
         $this->assertStringStartsWith('PK', (string) $download->getContent());
         $this->assertStringContainsString('openstaande-facturen-', (string) $download->headers->get('Content-Disposition'));
 
-        $this->callTool($token, 'maak_rapport_excel', ['soort' => 'urenstaat'])->assertOk()->assertJsonPath('result.isError', true);
+        $this->callTool($token, 'maak_rapport_excel', ['soort' => 'urenstaat', 'van' => '2026-01-01', 'tot' => '2026-01-31'])->assertOk()
+            ->assertJsonPath('result.isError', false)->assertJsonPath('result.structuredContent.soort', 'urenstaat');
+        $this->callTool($token, 'maak_rapport_excel', ['soort' => 'urenstaat', 'van' => '2024-01-01', 'tot' => '2026-01-31'])->assertOk()->assertJsonPath('result.isError', true);
     }
 
     public function test_catalogue_for_beheer_lists_the_waiting_tools(): void
@@ -153,6 +155,7 @@ final class McpServerTest extends TestCase
         $available = array_column($tools, 'available', 'name');
         $this->assertTrue($available['zoek_klant']);
         $this->assertTrue($available['plan_maken']);
+        $this->assertTrue($available['boek_uren']);
         $this->assertFalse($available['plan_omzetten']);
     }
 

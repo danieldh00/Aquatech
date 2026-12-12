@@ -21,7 +21,7 @@ RUN apk upgrade --no-cache \
     && rm -f /etc/nginx/conf.d/default.conf \
     && chown nginx:nginx /etc/nginx/conf.d
 COPY ops/docker/web/nginx.conf /etc/nginx/nginx.conf
-COPY ops/docker/web/spa-routes.conf ops/docker/web/spa-headers.conf ops/docker/web/laravel.conf ops/docker/web/old-app.conf /etc/nginx/
+COPY ops/docker/web/spa-routes.conf ops/docker/web/spa-headers.conf ops/docker/web/planner-headers.conf ops/docker/web/laravel.conf ops/docker/web/old-app.conf /etc/nginx/
 COPY ops/docker/web/templates/ /etc/nginx/templates/
 # Config of the service `uitgang` (same image, own config, ADR 0059): the allowlisted way out of the stack.
 COPY ops/docker/web/egress.conf /etc/nginx/egress.conf

@@ -6,7 +6,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * One page of "Mijn bestellingen" of a customer, newest first (ADR 0080). `?page=` (from 1) and `?per_page=` (1-50,
+ * One page of "Mijn bestellingen" of a customer, newest first (ADR 0090). `?page=` (from 1) and `?per_page=` (1-50,
  * default 20); the answer has `meta` with page, per_page, total and has_more. Without `page` the first page.
  */
 final class CustomerOrderPage

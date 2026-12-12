@@ -77,6 +77,9 @@ final class CustomerDetailsTool implements McpTool
         if ($call->can('facturen')) {
             $card['openstaand'] = $this->lookups->customerBalance($customer->id);
         }
+        if ($call->can('werkorders')) {
+            $card['recenteWerkorders'] = $this->lookups->recentWorkOrders($customer->id);
+        }
         $card['link'] = Endpoints::url('/app/klanten/'.rawurlencode($customer->id));
 
         return ToolResult::ok($card);

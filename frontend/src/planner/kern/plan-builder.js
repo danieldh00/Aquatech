@@ -238,3 +238,34 @@ export function summarizePlan(planData, tenantData = {}) {
     stuklijst: bomRows, totaalMateriaalExclBtw: round2(bomRows.reduce((sum, row) => sum + row.totaalExclBtw, 0)), aandachtspunten: warnings,
   });
 }
+
+/**
+ * Controleert een ingelezen sproeierbibliotheek (Beheer > Sproeiers) met dezelfde regels als de planner, en houdt alleen
+ * de regels over die afwijken van de standaard (zelfde regel als sprinklers.js van de oude app).
+ * @param {object} raw De ingelezen bibliotheek { bodies, nozzles }.
+ * @returns {{ own: { bodies: object[], nozzles: object[] }, counts: { bodies: number, nozzles: number, own: number }, problems: string[] }} De eigen regels, tellingen en meldingen.
+ */
+export function sanitizeLibrary(raw) {
+  const lab = {};
+  installSprinklerLib(lab);
+  const Lib = lab.SprinklerLib;
+  const lib = Lib.sanitize(raw);
+  const defaults = Lib.sanitize(Lib.DEFAULTS);
+  const known = {
+    bodies: new Map(defaults.bodies.map((entry) => [entry.key, JSON.stringify(entry)])),
+    nozzles: new Map(defaults.nozzles.map((entry) => [entry.key, JSON.stringify(entry)])),
+  };
+  /**
+   * Is deze regel gelijk aan de standaard?
+   * @param {'bodies'|'nozzles'} kind Soort regel.
+   * @param {object} entry De gecontroleerde regel.
+   * @returns {boolean} true als hij niet afwijkt.
+   */
+  const same = (kind, entry) => known[kind].get(entry.key) === JSON.stringify(entry);
+  const own = { bodies: lib.bodies.filter((entry) => !same('bodies', entry)), nozzles: lib.nozzles.filter((entry) => !same('nozzles', entry)) };
+  return plain({
+    own,
+    counts: { bodies: lib.bodies.length, nozzles: lib.nozzles.length, own: own.bodies.length + own.nozzles.length },
+    problems: lib.problems,
+  });
+}

@@ -25,14 +25,14 @@ Migraties van de nieuwe stack zijn positioneel genummerd (`0001_...`). Omdat er 
 | 0270-0299 | 2 | Inkoop (inkooporders, voorstellen, prijslijsten) | 0270-0272 |
 | 0300-0319 | 2 | Voorraadtelling | 0300 |
 | 0320-0349 | 3 | Offertes | |
-| 0350-0389 | 3 | Werkorders, planning, uren en materiaal, foto's | |
+| 0350-0389 | 3 | Werkorders, planning, uren en materiaal, foto's | 0350 |
 | 0390-0409 | 3 | Meldingen en seizoensherinneringen | |
 | 0410-0449 | 3 | Facturen, betalingen, Visma | 0410, 0411, 0420 |
 | 0450-0469 | 3 | Klantportaal | |
 | 0470-0519 | 4 | Webshop: bestellingen, betalingen, retouren, verzending | 0470-0476, 0480-0481 |
 | 0520-0539 | 4 | Orderpick en goederenontvangst | 0520-0521 |
 | 0540-0569 | 4 | Webshop: inhoud, menu, kortingen, rapportage | 0540-0541 |
-| 0570-0599 | 4 | Beregeningsplanner (plannen, historie, sproeiers, herkenning) | 0570-0571 |
+| 0570-0599 | 4 | Beregeningsplanner (plannen, historie, sproeiers, herkenning) | 0570-0572 |
 | 0600-0619 | 4 | Beheer: bewaking, back-ups, servertaken | |
 | 0620-0639 | laat | Offline, AI-rondes artikelen | |
 | 0900-0999 | per golf | Import uit de oude database (hulptabellen) | |
@@ -57,8 +57,9 @@ Bij een conflict in `docs/adr/README.md` beide regels houden; nooit je eigen num
 | 0050-0054 | Facturen en Visma | 0050-0052 |
 | 0055-0059 | Orderpick en verzenden; retour en terugbetalen | 0055-0059 |
 | 0065-0069 | MCP-server (AI-koppeling, tools) | 0065 |
-| 0075-0079 | Beregeningsplanner | 0075 |
-| 0080-0084 | Webshop-restpunten vóór de overstap | 0080 |
+| 0075-0079 | Beregeningsplanner | 0075-0077 |
+| 0080-0084 | Werkorders en uren | 0080 |
+| 0090-0094 | Webshop-restpunten vóór de overstap | 0090 |
 | 0060 en hoger | Nieuwe threads: blok van 5 reserveren in dezelfde PR als de eerste ADR | |
 
 `laatste-migratie.txt` bij een conflict: altijd de hoogste waarde van beide kanten.

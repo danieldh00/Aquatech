@@ -28,7 +28,7 @@ const withVat = (exclCents) => Math.round(exclCents * 1.21);
 function createShopApiFake({ online = true } = {}) {
   const calls = [];
   const orders = new Map();
-  /** Bestellingen per Idempotency-Key (ADR 0080). */
+  /** Bestellingen per Idempotency-Key (ADR 0090). */
   const byKey = new Map();
   const accounts = new Map();
   const sessions = new Map();

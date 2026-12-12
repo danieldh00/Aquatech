@@ -9,7 +9,7 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 
 /**
- * A mail about a return (ADR 0080), with the texts of the old shop: asked (to the customer, and a note to the shop),
+ * A mail about a return (ADR 0090), with the texts of the old shop: asked (to the customer, and a note to the shop),
  * approved (with the address to send it to), refused (with the reason) and completed.
  */
 final class ReturnStatusMail extends Mailable implements ShouldQueue

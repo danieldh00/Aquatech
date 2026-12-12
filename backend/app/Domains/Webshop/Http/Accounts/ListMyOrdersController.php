@@ -9,7 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * "Mijn bestellingen" of the signed-in shop account, newest first, a page at a time (ADR 0048, ADR 0080). The customer
+ * "Mijn bestellingen" of the signed-in shop account, newest first, a page at a time (ADR 0048, ADR 0090). The customer
  * comes from the session, never from the request.
  */
 final class ListMyOrdersController

@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * The Idempotency-Key the shop sent when placing an order (ADR 0080), stored as SHA-256 only. A retry with the same key
+ * The Idempotency-Key the shop sent when placing an order (ADR 0090), stored as SHA-256 only. A retry with the same key
  * gives the same order instead of a second one. Unique per tenant where filled.
  */
 return new class extends Migration

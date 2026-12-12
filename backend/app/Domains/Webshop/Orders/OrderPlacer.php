@@ -37,7 +37,7 @@ final class OrderPlacer
     ) {}
 
     /**
-     * A retry with the same Idempotency-Key (ADR 0080) gives the order of the first request again (`replayed` true),
+     * A retry with the same Idempotency-Key (ADR 0090) gives the order of the first request again (`replayed` true),
      * never a second order. Only the SHA-256 of the key is stored.
      *
      * @param  NewOrder  $input

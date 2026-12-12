@@ -6,7 +6,7 @@ use App\Domains\Webshop\Orders\SkippedOrderStock;
 use Illuminate\Support\Str;
 
 /**
- * Frees the reservations of old webshop orders the order import skipped (ADR 0080), via the reservations of this domain.
+ * Frees the reservations of old webshop orders the order import skipped (ADR 0090), via the reservations of this domain.
  */
 final class StockSkippedOrderStock implements SkippedOrderStock
 {

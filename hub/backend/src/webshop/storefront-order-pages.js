@@ -9,7 +9,7 @@ const Analytics = require('./shop-analytics');
 const Shipping = require('./shipping');
 const DeliveryTimes = require('./delivery-times');
 
-/** Sleutel van één afrekenpoging (Idempotency-Key bij de webshop-API, ADR 0080): blijft gelijk als het formulier na een fout terugkomt. */
+/** Sleutel van één afrekenpoging (Idempotency-Key bij de webshop-API, ADR 0090): blijft gelijk als het formulier na een fout terugkomt. */
 const ORDER_KEY_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Relatief pad van deze pagina's naar de shop-startpagina. */

@@ -11,7 +11,7 @@ use Illuminate\Http\JsonResponse;
 /**
  * Places an order for the shop (ADR 0046). A guest order answers with its access token once; the shop keeps it in a
  * cookie and in the link of the order mail. Only its hash is stored. With an Idempotency-Key header a retry answers
- * 200 with the same order (ADR 0080).
+ * 200 with the same order (ADR 0090).
  */
 final class PlaceOrderController
 {

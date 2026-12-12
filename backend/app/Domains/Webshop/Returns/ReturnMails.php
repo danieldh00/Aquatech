@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 /**
- * Mails at each step of a return (ADR 0080), as in the old shop: the customer hears about the request, the decision and
+ * Mails at each step of a return (ADR 0090), as in the old shop: the customer hears about the request, the decision and
  * the completion; the shop gets a note of a new request (company e-mail address). Through the queue, after the commit.
  * A mail never blocks a return: without mail settings, or on a failure, it is logged and the return stands.
  */
