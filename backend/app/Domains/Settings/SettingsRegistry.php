@@ -61,6 +61,7 @@ final class SettingsRegistry
             'invoicesImport' => SettingDefinition::internal(),
             'vismaImport' => SettingDefinition::internal(),
             'aiConnectorImport' => SettingDefinition::internal(),
+            'plannerImport' => SettingDefinition::internal(),
             // Steps of that take-over that failed at the last start: step key => moment (never the error itself).
             'takeoverFailures' => SettingDefinition::internal(),
 
