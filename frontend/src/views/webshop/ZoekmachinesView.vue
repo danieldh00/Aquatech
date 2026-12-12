@@ -1,0 +1,159 @@
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+
+import { ApiError } from '@/api/errors'
+import { fetchSeo, saveSeo } from '@/api/webshop-settings'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+import UiPill from '@/components/ui/UiPill.vue'
+import { useSubmit } from '@/composables/useSubmit'
+
+/**
+ * Beheer > Webshop > Zoekmachines (ADR 0123): the switch that opens the shop for search engines. As long as it is off,
+ * every page has noindex, robots.txt blocks everything and there is no sitemap or product feed. Off until go-live.
+ */
+
+const indexing = ref<boolean | null>(null)
+const saved = ref(false)
+const loadError = ref<string | null>(null)
+const notice = ref<string | null>(null)
+const saving = useSubmit()
+
+onMounted(async () => {
+  try {
+    indexing.value = await fetchSeo()
+    saved.value = indexing.value
+  } catch (error) {
+    loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+  }
+})
+
+function setIndexing(event: Event): void {
+  indexing.value = (event.target as HTMLInputElement).checked
+}
+
+async function submit(): Promise<void> {
+  if (indexing.value === null) return
+  notice.value = null
+  const wanted = indexing.value
+  const ok = await saving.run(async () => {
+    saved.value = await saveSeo(wanted)
+    indexing.value = saved.value
+  })
+  if (ok) notice.value = saved.value ? 'De webshop is vrijgegeven voor zoekmachines.' : 'De webshop is gesloten voor zoekmachines.'
+}
+</script>
+
+<template>
+  <UiPageHeader
+    title="Zoekmachines"
+    subtitle="Of zoekmachines en AI-diensten de webshop mogen opnemen."
+  />
+
+  <div class="stack">
+    <UiAlert
+      v-if="loadError"
+      tone="error"
+    >
+      De instelling kon niet worden geladen: {{ loadError }}
+    </UiAlert>
+    <p v-else-if="indexing === null">
+      Laden…
+    </p>
+    <UiAlert
+      v-if="notice"
+      tone="success"
+    >
+      {{ notice }}
+    </UiAlert>
+    <UiAlert
+      v-if="saving.error.value"
+      tone="error"
+    >
+      {{ saving.error.value }}
+    </UiAlert>
+
+    <form
+      v-if="indexing !== null"
+      class="stack"
+      novalidate
+      @submit.prevent="submit"
+    >
+      <UiCard title="Vrijgave">
+        <p>
+          <UiPill :tone="saved ? 'success' : 'neutral'">
+            {{ saved ? 'Vrijgegeven' : 'Gesloten' }}
+          </UiPill>
+        </p>
+        <p class="muted">
+          Zolang de webshop gesloten is, staat op elke pagina <code>noindex</code>, blokkeert robots.txt alles en zijn er
+          geen sitemap en productfeed. Zet hem pas open bij de livegang; daarvoor is ook het webadres van de webshop nodig.
+          Zoekmachines zien altijd dezelfde inhoud als bezoekers.
+        </p>
+        <label class="toggle">
+          <input
+            type="checkbox"
+            name="indexing"
+            :checked="indexing"
+            @change="setIndexing"
+          >
+          <span class="toggle-label">Webshop vrijgeven voor zoekmachines</span>
+        </label>
+        <UiAlert
+          v-if="indexing && !saved"
+          tone="warning"
+        >
+          Na opslaan mogen zoekmachines de webshop opnemen. Doe dit alleen bij de livegang.
+        </UiAlert>
+      </UiCard>
+      <div class="actions">
+        <UiButton
+          type="submit"
+          variant="primary"
+          :busy="saving.busy.value"
+        >
+          Opslaan
+        </UiButton>
+      </div>
+    </form>
+  </div>
+</template>
+
+<style scoped>
+.stack {
+  display: grid;
+  gap: 16px;
+}
+
+.muted {
+  color: var(--color-text-muted);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.toggle {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: var(--target-min);
+  cursor: pointer;
+}
+
+/* 24px: minimum target size (WCAG 2.5.8), checked by the e2e layout test. */
+.toggle input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.toggle-label {
+  font-weight: 500;
+}
+</style>

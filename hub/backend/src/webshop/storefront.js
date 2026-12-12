@@ -132,12 +132,22 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     return cleanPublicUrl(payment && payment.publicUrl);
   };
   /**
+   * De instelling `shopShipping`: uit de API als de shop daarop draait en de API hem meestuurt (ADR 0123), anders de eigen instelling.
+   * @returns {*} De (nog niet gesaneerde) instelling.
+   */
+  const shippingSetting = () => (data.shippingSetting && data.shippingSetting(tenantId)) || settingsFor(tenantId).get('shopShipping');
+  /**
+   * De instelling `shopSeo`: uit de API als de shop daarop draait en de API hem meestuurt (ADR 0123), anders de eigen instelling.
+   * @returns {*} De (nog niet gesaneerde) instelling.
+   */
+  const seoSetting = () => (data.seoSetting && data.seoSetting(tenantId)) || settingsFor(tenantId).get('shopSeo');
+  /**
    * Staat de shop open voor zoekmachines? Alleen met de vrijgaveschakelaar (Beheer > Webshop > Zoekmachines) én een ingevuld webadres.
    * Zolang dat niet zo is: noindex op elke pagina, robots.txt blokkeert alles en sitemap en feeds bestaan niet.
    * @param {object} req Het verzoek.
    * @returns {boolean} true als zoekmachines de shop mogen opnemen.
    */
-  const indexingOpen = (req) => Seo.indexingOn(settingsFor(tenantId).get('shopSeo'), publicBaseUrl(req));
+  const indexingOpen = (req) => Seo.indexingOn(seoSetting(), publicBaseUrl(req));
   /**
    * De vaste pagina's van de shop (Over ons, de pagina's uit Beheer en de juridische pagina's) met slug en titel.
    * @param {object} req Het verzoek.
@@ -1117,7 +1127,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
        * De verzendinstelling van deze winkel (de instelling `shopShipping`, gesaneerd).
        * @returns {object} De instelling met ophalen en DPD.
        */
-      const shippingConfig = () => Shipping.sanitizeShipping(settingsFor(tenantId).get('shopShipping'));
+      const shippingConfig = () => Shipping.sanitizeShipping(shippingSetting());
       /**
        * De verzendgegevens voor de winkelwagenpagina: kosten, levertijd en wat er aan gratis bezorgen ontbreekt, voor het eerste bezorgbare land.
        * @param {object} cart De geprijsde winkelwagen.
@@ -1757,7 +1767,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     }
     // De indicatieve levertijd bij een artikel: met de eerste bezorgmethode die aan staat (anders afhalen), zie delivery-times.js.
     const leadInfo = data.leadInfoOf ? data.leadInfoOf(tenantId, [product.code, ...(product.subItems || []).map((entry) => entry.code)]) : new Map();
-    const shipping = Shipping.sanitizeShipping(settingsFor(tenantId).get('shopShipping'));
+    const shipping = Shipping.sanitizeShipping(shippingSetting());
     const leadMethod = Shipping.CARRIERS.map((carrier) => shipping[carrier]).find((carrier) => carrier.enabled && carrier.zones.some((zone) => zone.tiers.length || (zone.qtyTiers || []).length)) || (shipping.pickup.enabled ? shipping.pickup : null);
     /**
      * De tekst met de levertijd van een artikel.

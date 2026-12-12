@@ -20,6 +20,8 @@ use App\Domains\Settings\Spam\CaptchaSettings;
 use App\Domains\Settings\Theme;
 use App\Domains\Team\Role;
 use App\Domains\Webshop\CategoryDiscount;
+use App\Domains\Webshop\SeoSettings;
+use App\Domains\Webshop\ShippingSettings;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -46,6 +48,14 @@ final class ImportLegacySettingsTest extends TestCase
     private const string TOTP_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
 
     private const string SITE_KEY = '6LcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+
+    /** An old shipping setting as the old shipping.js stored it (amounts in euros). */
+    private const array OLD_SHIPPING = [
+        'pickup' => ['enabled' => false, 'label' => 'Ophalen'],
+        'defaultWeightGrams' => 2500,
+        'dpd' => ['enabled' => true, 'zones' => [['country' => 'be', 'freeFrom' => 200, 'tiers' => [['upToGrams' => 5000, 'price' => 12.95]]]]],
+        'pallet' => ['enabled' => true, 'leadDays' => null, 'zones' => [['country' => 'NL', 'name' => 'Nederland', 'freeFrom' => 0, 'tiers' => [], 'qtyTiers' => [['upToQty' => 50, 'price' => 75]]]]],
+    ];
 
     private string $keyFile;
 
@@ -82,7 +92,8 @@ final class ImportLegacySettingsTest extends TestCase
         $this->old('invoicing', ['prefix' => 'AT', 'paymentDays' => 30, 'autoSend' => true, 'webOrders' => ['enabled' => false, 'finalize' => true], 'debtorStart' => 2000]);
         $this->old('dpd', ['enabled' => true, 'test' => false, 'delisId' => 'ab123', 'depot' => '0522', 'sender' => ['name' => 'AquaTech', 'postcode' => '8071 AB']]);
         $this->old('labelTemplates', ['templates' => [['key' => 'zebra', 'name' => 'Zebra', 'widthMm' => 57, 'heightMm' => 32, 'showPrice' => false]], 'defaultKey' => 'zebra']);
-        $this->old('shopShipping', ['carriers' => ['dpd' => ['enabled' => true]]]);
+        $this->old('shopShipping', self::OLD_SHIPPING);
+        $this->old('shopSeo', ['indexing' => false]);
         $this->old('captcha', ['enabled' => true, 'siteKey' => self::SITE_KEY, 'minScore' => 0.7, 'onUnreachable' => 'block']);
         $this->old('shopSource', ['url' => 'https://oud.example.nl']);
         $this->old('quoteTemplates', ['templates' => [
@@ -195,8 +206,17 @@ final class ImportLegacySettingsTest extends TestCase
         $this->assertSame('captcha-geheim-van-twintig-tekens', $captcha->secret());
         $this->assertTrue($captcha->active());
 
+        $shipping = (new ShippingSettings($settings))->config();
+        $this->assertSame(['country' => 'BE', 'name' => 'België', 'free_from_cents' => 20000, 'tiers' => [['up_to_grams' => 5000, 'price_cents' => 1295]], 'qty_tiers' => []], $shipping['carriers']['dpd']['zones'][0]);
+        $this->assertTrue($shipping['carriers']['pallet']['enabled']);
+        $this->assertSame([['up_to_qty' => 50, 'price_cents' => 7500]], $shipping['carriers']['pallet']['zones'][0]['qty_tiers']);
+        $this->assertNull($shipping['carriers']['pallet']['lead_days']);
+        $this->assertSame(['enabled' => false, 'label' => 'Ophalen', 'note' => '', 'lead_days' => ['min' => 0, 'max' => 0], 'day_type' => 'calendar'], $shipping['pickup']);
+        $this->assertSame(2500, $shipping['default_weight_grams']);
+        $this->assertFalse((new SeoSettings($settings))->indexing());
+
         $parked = new ParkedSettings($settings);
-        $this->assertSame(['carriers' => ['dpd' => ['enabled' => true]]], $parked->value('shopShipping'));
+        $this->assertEquals(self::OLD_SHIPPING, $parked->value('shopShipping'));
         $invoicingArchive = $parked->value('invoicing');
         $this->assertIsArray($invoicingArchive);
         $this->assertSame(2000, $invoicingArchive['debtorStart'] ?? null);

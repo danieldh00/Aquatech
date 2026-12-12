@@ -36,6 +36,11 @@ function makeRouter() {
       { path: '/beheer/koppelingen/google-drive', name: 'google-drive', component: { template: '<div />' } },
       { path: '/beheer/systeem/back-ups', name: 'backups', component: { template: '<div />' } },
       { path: '/beheer/systeem/bewaking', name: 'monitoring', component: { template: '<div />' } },
+      { path: '/beheer/captcha', name: 'captcha', component: { template: '<div />' } },
+      { path: '/beheer/webshop/levermethodes', name: 'webshop-delivery-rules', component: { template: '<div />' } },
+      { path: '/beheer/webshop/zakelijke-kortingen', name: 'webshop-category-discounts', component: { template: '<div />' } },
+      { path: '/beheer/webshop/verzenden', name: 'webshop-shipping', component: { template: '<div />' } },
+      { path: '/beheer/webshop/zoekmachines', name: 'webshop-seo', component: { template: '<div />' } },
       { path: '/beheer/systeem/overname', name: 'takeover', component: { template: '<div />' } },
       { path: '/werkorders', name: 'workorders', component: { template: '<div />' } },
       { path: '/planning', name: 'planning', component: { template: '<div />' } },
@@ -172,12 +177,12 @@ describe('AppHeader sub-headings and badges', () => {
     const wrapper = mount(AppHeader, { global: { plugins: [router] } })
 
     const sections = wrapper.findAll('details')
-    expect(sections.map((section) => section.get('summary').text())).toEqual(['Organisatie & gebruikers', 'Instellingen', 'Koppelingen', 'Systeem'])
-    expect(sections.map((section) => section.attributes('open') !== undefined)).toEqual([false, true, false, false])
+    expect(sections.map((section) => section.get('summary').text())).toEqual(['Organisatie & gebruikers', 'Instellingen', 'Webshop', 'Koppelingen', 'Systeem'])
+    expect(sections.map((section) => section.attributes('open') !== undefined)).toEqual([false, true, false, false, false])
 
     await router.push('/beheer/gebruikers')
     await flushPromises()
-    expect(wrapper.findAll('details').map((section) => section.attributes('open') !== undefined)).toEqual([true, false, false, false])
+    expect(wrapper.findAll('details').map((section) => section.attributes('open') !== undefined)).toEqual([true, false, false, false, false])
   })
 
   it('shows the number of unread news next to Nieuws, and nothing at 0', async () => {

@@ -28,6 +28,7 @@ return [
     'paid_needs_refund' => 'Deze bestelling is betaald: annuleren kan alleen met een terugbetaling.',
     'not_cancellable' => 'Deze bestelling kan niet meer worden geannuleerd.',
     'payment_provider_error' => 'De betaalpagina kon niet worden geopend. Probeer het later opnieuw.',
+    'shipping_method_off' => 'Deze verzendmethode is uitgezet. Kies een andere methode.',
     'shipping_method_not_allowed' => 'Deze bezorgmethode kan niet voor (het aantal van) een artikel in de winkelwagen. Kies een andere methode.',
 
     // Dropshipping with an own packing slip (ADR 0093).

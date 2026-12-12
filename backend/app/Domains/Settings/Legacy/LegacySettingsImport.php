@@ -24,6 +24,8 @@ use App\Domains\Settings\Spam\CaptchaSettings;
 use App\Domains\Settings\Theme;
 use App\Domains\Webshop\CategoryDiscount;
 use App\Domains\Webshop\DeliveryTerms;
+use App\Domains\Webshop\SeoSettings;
+use App\Domains\Webshop\ShippingSettings;
 use App\Support\Legacy\LegacySchema;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -134,6 +136,8 @@ final class LegacySettingsImport
         }
         $this->dashboardKpis();
         $this->categoryDiscounts();
+        $this->shipping();
+        $this->seo();
 
         foreach (LegacySettingsMap::MAP as $key => $entry) {
             if (isset($this->outcomes[$key])) {
@@ -594,6 +598,30 @@ final class LegacySettingsImport
         if ($euros >= 1 && $euros <= 1000000 && ! $this->dryRun) {
             $this->settings->set('shopQuoteRequestMinEuro', $euros);
         }
+    }
+
+    /**
+     * Shipping methods, rates and lead times of the shop (ADR 0123): the old value converted (amounts from euros to
+     * cents, camelCase to the names here) and cleaned with the same rules as the old shipping.js.
+     */
+    private function shipping(): void
+    {
+        if (! array_key_exists('shopShipping', $this->old)) {
+            return;
+        }
+        $this->write('shopShipping', ShippingSettings::KEY, ShippingSettings::fromLegacy($this->old['shopShipping']));
+    }
+
+    /**
+     * Findability of the shop (ADR 0123): only `indexing`, and only when it was switched on on purpose (true).
+     */
+    private function seo(): void
+    {
+        if (! array_key_exists('shopSeo', $this->old)) {
+            return;
+        }
+        $old = $this->old['shopSeo'];
+        $this->write('shopSeo', SeoSettings::KEY, is_array($old) ? ['indexing' => ($old['indexing'] ?? false) === true] : null);
     }
 
     /** Stores one value when the setting here is still empty; null means the old value does not fit here. */

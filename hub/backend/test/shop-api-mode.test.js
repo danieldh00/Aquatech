@@ -147,6 +147,33 @@ test('shop-API: zonder regels in de API mag DPD, ook als de oude database het ar
   assert.strictEqual(api.orders.size, 1);
 });
 
+test('shop-API: verzendmethodes en vrijgave voor zoekmachines komen uit Beheer van de nieuwe stack (ADR 0123)', async () => {
+  const { base, api } = await setup();
+  api.state.shipping = {
+    pickup: { enabled: false, label: 'Afhalen', note: '', lead_days: { min: 0, max: 0 }, day_type: 'calendar' },
+    default_weight_grams: 1000,
+    carriers: {
+      dpd: { enabled: true, label: 'Bezorging door DPD', lead_days: { min: 1, max: 2 }, day_type: 'calendar', zones: [{ country: 'NL', name: 'Nederland', free_from_cents: 0, tiers: [{ up_to_grams: 5000, price_cents: 1210 }], qty_tiers: [] }] },
+      pallet: { enabled: false, label: 'Bezorging per pallet', lead_days: null, day_type: 'working', zones: [] },
+      eigen: { enabled: false, label: 'Eigen transport', lead_days: null, day_type: 'working', zones: [] },
+    },
+  };
+  api.state.seo = { indexing: true };
+  const shopper = createClient(base);
+  const robots = await shopper.get('/robots.txt');
+  assert.doesNotMatch(robots.text, /Disallow: \/\s*$/m, 'vrijgegeven in de API: robots.txt blokkeert niet alles');
+  await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '1' });
+  const pickup = await postCheckout(base, shopper, { ...PERSON, guest: 'ja', paymentMethod: 'online', shippingMethod: 'ophalen' });
+  assert.strictEqual(pickup.status, 400, 'afhalen staat in de API uit');
+  assert.strictEqual(api.orders.size, 0);
+  const placed = await postCheckout(base, shopper, { ...PERSON, guest: 'ja', paymentMethod: 'online', shippingMethod: 'dpd' });
+  assert.strictEqual(placed.status, 303, placed.text.slice(0, 500));
+  assert.strictEqual([...api.orders.values()][0].shipping_excl_cents, 1000, 'tarief uit de API: 12,10 incl. btw');
+
+  api.state.seo = { indexing: false };
+  api.state.shipping = null;
+});
+
 test('shop-API: dropshipping gaat mee naar de API, de pakbon wordt herbouwd en in de API opgeslagen en weer opgehaald', async () => {
   const { base, api } = await setup();
   api.state.customerGroup = 'zakelijk';

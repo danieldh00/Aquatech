@@ -69,3 +69,76 @@ export function percentToBp(text: string): number | null {
 export function bpToPercent(bp: number): string {
   return (bp / 100).toLocaleString('nl-NL', { maximumFractionDigits: 2 })
 }
+
+/*
+ * Shipping methods, rates per country and lead times of the shop (ADR 0123): `GET|PUT /api/webshop/shipping`. Amounts in
+ * cents incl. VAT; a lead time of null means "on request". Whether search engines may index the shop: `/api/webshop/seo`.
+ */
+
+export const CARRIERS = ['dpd', 'pallet', 'eigen'] as const
+export type Carrier = (typeof CARRIERS)[number]
+
+const leadSchema = z.nullable(z.object({ min: z.int(), max: z.int() }))
+const zoneSchema = z.object({
+  country: z.string(),
+  name: z.string(),
+  free_from_cents: z.int(),
+  tiers: z.array(z.object({ up_to_grams: z.int(), price_cents: z.int() })),
+  qty_tiers: z.array(z.object({ up_to_qty: z.int(), price_cents: z.int() })),
+})
+export type ShippingZone = z.infer<typeof zoneSchema>
+const carrierSchema = z.object({ enabled: z.boolean(), label: z.string(), lead_days: leadSchema, day_type: z.string(), zones: z.array(zoneSchema) })
+export type ShippingCarrier = z.infer<typeof carrierSchema>
+const shippingSchema = z.object({
+  pickup: z.object({ enabled: z.boolean(), label: z.string(), note: z.string(), lead_days: leadSchema, day_type: z.string() }),
+  default_weight_grams: z.int(),
+  carriers: z.object({ dpd: carrierSchema, pallet: carrierSchema, eigen: carrierSchema }),
+})
+export type ShippingSettings = z.infer<typeof shippingSchema>
+
+export async function fetchShipping(client: ApiClient = api): Promise<ShippingSettings> {
+  return (await client.request('/api/webshop/shipping', { schema: z.object({ shipping: shippingSchema }) })).shipping
+}
+
+export async function saveShipping(shipping: ShippingSettings, client: ApiClient = api): Promise<ShippingSettings> {
+  return (await client.request('/api/webshop/shipping', { method: 'PUT', body: shipping, schema: z.object({ shipping: shippingSchema }) })).shipping
+}
+
+const seoSchema = z.object({ seo: z.object({ indexing: z.boolean() }) })
+
+export async function fetchSeo(client: ApiClient = api): Promise<boolean> {
+  return (await client.request('/api/webshop/seo', { schema: seoSchema })).seo.indexing
+}
+
+export async function saveSeo(indexing: boolean, client: ApiClient = api): Promise<boolean> {
+  return (await client.request('/api/webshop/seo', { method: 'PUT', body: { indexing }, schema: seoSchema })).seo.indexing
+}
+
+/** Cents as a Dutch amount without currency sign ("6,95"). */
+export function centsToEuros(cents: number): string {
+  return (cents / 100).toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false })
+}
+
+/** An amount as typed ("6,95" or "150") in cents; null when it is no amount of 0 or more. */
+export function eurosToCents(text: string): number | null {
+  const clean = text.trim().replace(',', '.')
+  if (!/^\d+(\.\d{1,2})?$/.test(clean)) return null
+  return Math.round(Number(clean) * 100)
+}
+
+/** Rate classes as the text of the old screen: "2000=6,95; 5000=8,95" (up to weight or quantity = price incl. VAT). */
+export function tiersText(tiers: readonly { bound: number; cents: number }[]): string {
+  return tiers.map((tier) => `${String(tier.bound)}=${centsToEuros(tier.cents)}`).join('; ')
+}
+
+/** Reads that text back; null when a part cannot be read. */
+export function parseTiersText(text: string): { bound: number; cents: number }[] | null {
+  const tiers: { bound: number; cents: number }[] = []
+  for (const part of text.split(';').map((piece) => piece.trim()).filter((piece) => piece !== '')) {
+    const match = /^(\d+)\s*=\s*(\S+)$/.exec(part)
+    const cents = match === null ? null : eurosToCents(match[2] ?? '')
+    if (match === null || cents === null || Number(match[1]) < 1) return null
+    tiers.push({ bound: Number(match[1]), cents })
+  }
+  return tiers
+}

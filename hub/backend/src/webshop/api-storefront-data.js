@@ -28,6 +28,36 @@ const UNLIMITED = 9999;
 const euros = (cents) => Math.round(Number(cents) || 0) / 100;
 
 /**
+ * De verzendinstelling uit de API (ADR 0123, bedragen in centen, namen met underscore) in de vorm van de oude instelling
+ * `shopShipping` (bedragen in euro's), zodat shipping.js hem gewoon saneert en gebruikt.
+ * @param {*} shipping Het veld `shipping` uit de catalogus van de API.
+ * @returns {?object} De instelling, of null als de API er (nog) geen meestuurt.
+ */
+function shippingSettingOf(shipping) {
+  if (!shipping || typeof shipping !== 'object' || !shipping.carriers || typeof shipping.carriers !== 'object') return null;
+  /**
+   * Een methode met levertijd en soort dagen in de oude vorm.
+   * @param {object} part De methode uit de API.
+   * @returns {object} Levertijd (null = onbekend) en soort dagen.
+   */
+  const leadOf = (part) => ({ leadDays: part.lead_days ? { min: part.lead_days.min, max: part.lead_days.max } : null, dayType: part.day_type });
+  const pickup = shipping.pickup || {};
+  const setting = { pickup: { enabled: pickup.enabled !== false, label: pickup.label, note: pickup.note, ...leadOf(pickup) }, defaultWeightGrams: shipping.default_weight_grams };
+  for (const [carrier, part] of Object.entries(shipping.carriers)) {
+    if (!part || typeof part !== 'object') continue;
+    setting[carrier] = {
+      enabled: part.enabled === true, label: part.label, ...leadOf(part),
+      zones: (Array.isArray(part.zones) ? part.zones : []).map((zone) => ({
+        country: zone.country, name: zone.name, freeFrom: euros(zone.free_from_cents),
+        tiers: (zone.tiers || []).map((tier) => ({ upToGrams: tier.up_to_grams, price: euros(tier.price_cents) })),
+        qtyTiers: (zone.qty_tiers || []).map((tier) => ({ upToQty: tier.up_to_qty, price: euros(tier.price_cents) })),
+      })),
+    };
+  }
+  return setting;
+}
+
+/**
  * De waarde voor `image` in de catalogus: 'own:<artikel>.<hash>' (de pagina maakt er `artikelfoto/<artikel>.<hash>` van; de hash
  * in het adres maakt het onveranderlijk), of leeg zonder foto.
  * @param {string} id Id van het artikel of de artikelgroep.
@@ -255,6 +285,23 @@ function createApiStorefrontData({ api, treeOf = () => DEFAULT_TREE, relatedWarm
       return Boolean(feed.payments && feed.payments.online);
     },
     /**
+     * De verzendinstelling uit Beheer van de nieuwe stack (ADR 0123), in de vorm van de oude instelling `shopShipping`.
+     * @param {string} tenantId De omgeving.
+     * @returns {?object} De instelling, of null als de API er nog geen meestuurt (dan geldt de oude instelling).
+     */
+    shippingSetting(tenantId) {
+      return shippingSettingOf(entryOf(tenantId).feed.shipping);
+    },
+    /**
+     * De vrijgave voor zoekmachines uit Beheer van de nieuwe stack (ADR 0123), in de vorm van de oude instelling `shopSeo`.
+     * @param {string} tenantId De omgeving.
+     * @returns {?{ indexing: boolean }} De instelling, of null als de API er nog geen meestuurt.
+     */
+    seoSetting(tenantId) {
+      const seo = entryOf(tenantId).feed.seo;
+      return seo && typeof seo === 'object' ? { indexing: seo.indexing === true } : null;
+    },
+    /**
      * Het artikel uit de API bij een artikelcode (voor de inhoud per eenheid bij de winkelwagen).
      * @param {string} tenantId De omgeving.
      * @param {string} code De artikelcode.
@@ -391,4 +438,4 @@ function createApiStorefrontData({ api, treeOf = () => DEFAULT_TREE, relatedWarm
   };
 }
 
-module.exports = { createApiStorefrontData, catalogFromFeed, imageValueOf, rulesFromApi, CACHE_MS };
+module.exports = { shippingSettingOf, createApiStorefrontData, catalogFromFeed, imageValueOf, rulesFromApi, CACHE_MS };
