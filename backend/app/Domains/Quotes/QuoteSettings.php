@@ -33,6 +33,15 @@ final class QuoteSettings
     }
 
     /**
+     * The hourly rate in cents only when the organisation filled it in (or the take-over did), else null: an invoice
+     * never gets the default rate of the quote editor silently.
+     */
+    public function hourlyRateIfSet(): ?int
+    {
+        return is_int($this->settings->array('quoting')['hourly_rate_cents'] ?? null) ? $this->get()['hourly_rate_cents'] : null;
+    }
+
+    /**
      * @param  array<array-key, mixed>  $input
      * @return QuotingSettings
      */

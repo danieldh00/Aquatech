@@ -68,7 +68,7 @@ final class WorkOrderCosting
             'minutes' => array_sum(array_map(static fn (WorkOrderHour $hour): int => $hour->minutes, $logged['hours'])),
             'articles' => $this->articlesFor($codes),
             'invoices' => $this->invoices($workOrder),
-            'hourly_rate_cents' => $settings['hourly_rate_cents'],
+            'hourly_rate_cents' => $this->settings->hourlyRateIfSet() ?? 0,
             'hourly_cost_cents' => $settings['hourly_cost_cents'],
         ]);
 
@@ -245,6 +245,9 @@ final class WorkOrderCosting
         if ($quote === null) {
             $warnings[] = 'Geen offerte: de begroting komt uit de werkstappen en de materiaallijst van de werkorder.';
         }
+        if ($quote === null && $rate === 0 && ($plannedHundredths > 0 || $actualHundredths > 0)) {
+            $warnings[] = 'Vul het uurtarief in (Offertes > Instellingen); de arbeid telt nu als € 0.';
+        }
         if ($actualHundredths > 0 && $costRate === 0) {
             $warnings[] = 'Vul de kostprijs per uur in (Offertes > Instellingen); de arbeidskosten tellen nu niet mee.';
         }
@@ -316,13 +319,16 @@ final class WorkOrderCosting
         if ($codes === []) {
             return [];
         }
-        $out = [];
-        foreach ($this->articles->byCodes($codes) as $code => $article) {
-            $out[$code] = ['sale_price_cents' => null, 'cost_price_cents' => $article['cost_price_cents']];
+        // byCodes finds codes in any capitals and old numbers (aliases); the sale price follows per article id.
+        $found = $this->articles->byCodes($codes);
+        $ids = array_values(array_unique(array_column($found, 'id')));
+        $prices = [];
+        foreach ($ids === [] ? [] : $this->articles->orderable($ids) as $article) {
+            $prices[$article['id']] = $article['sale_price_cents'];
         }
-        foreach ($this->articles->orderable(null, $codes) as $article) {
-            $code = mb_strtoupper($article['code']);
-            $out[$code] = ['sale_price_cents' => $article['sale_price_cents'], 'cost_price_cents' => $out[$code]['cost_price_cents'] ?? null];
+        $out = [];
+        foreach ($found as $code => $article) {
+            $out[$code] = ['sale_price_cents' => $prices[$article['id']] ?? null, 'cost_price_cents' => $article['cost_price_cents']];
         }
 
         return $out;

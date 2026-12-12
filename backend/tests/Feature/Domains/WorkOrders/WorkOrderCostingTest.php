@@ -151,6 +151,42 @@ final class WorkOrderCostingTest extends TestCase
         $this->assertSame(1, DB::table('audit_log')->where('event', 'nacalculatie_export')->count());
     }
 
+    public function test_codes_in_other_capitals_and_old_numbers_find_the_sale_price(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        app(Settings::class)->set('quoting', ['hourly_rate_cents' => 6000, 'hourly_cost_cents' => 3000]);
+        $article = $this->article('KBI.20.12');
+        DB::table('article_aliases')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $article->tenant_id, 'article_id' => $article->id, 'alias' => 'OUD-123', 'kind' => 'oud']);
+        $id = $this->id($this->postJson('/api/workorders', [
+            'title' => 'Reparatie',
+            'data' => ['materials' => [
+                ['code' => 'kbi.20.12', 'description' => 'Knie', 'quantity_hundredths' => 100, 'unit' => 'st'],
+                ['code' => 'oud-123', 'description' => 'Knie (oud nummer)', 'quantity_hundredths' => 200, 'unit' => 'st'],
+            ]],
+        ])->assertCreated());
+
+        $costing = $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()
+            ->assertJsonPath('materials.0.price_cents', 250)
+            ->assertJsonPath('materials.1.price_cents', 250)
+            ->assertJsonPath('budget.materials_cents', 750);
+        $this->assertSame([], array_values(array_filter($this->listOf($costing->json('warnings')), static fn (mixed $warning): bool => is_string($warning) && str_contains($warning, 'verkoopprijs'))));
+    }
+
+    public function test_without_an_hourly_rate_labour_counts_as_zero_with_a_warning(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Reparatie'])->assertCreated());
+        $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-05', 'minutes' => 60])->assertCreated();
+
+        $this->getJson('/api/workorders/'.$id.'/costing')->assertOk()
+            ->assertJsonPath('labour.rate_cents', 0)
+            ->assertJsonPath('actual.labour_cents', 0);
+        // The invoice gets no default rate either: 0 with a warning, the office fills it in.
+        $result = $this->postJson('/api/workorders/'.$id.'/invoice')->assertCreated();
+        $warnings = $this->listOf($result->json('warnings'));
+        $this->assertContains('Geen uurtarief in het bedrijfsprofiel: vul het tarief op de factuur in.', $warnings);
+    }
+
     public function test_a_fixed_discount_counts_once(): void
     {
         $quote = [

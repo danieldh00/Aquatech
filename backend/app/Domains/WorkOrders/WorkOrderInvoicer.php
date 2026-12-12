@@ -241,10 +241,10 @@ final class WorkOrderInvoicer
 
     /**
      * The hourly rate (excl. VAT) in cents from Offertes > Instellingen (setting `quoting`, ADR 0070); the take-over
-     * fills it from the old company profile.
+     * fills it from the old company profile. Not filled in = 0 with a warning, never the default of the quote editor.
      */
     private function hourlyRateCents(): int
     {
-        return $this->quoting->get()['hourly_rate_cents'];
+        return $this->quoting->hourlyRateIfSet() ?? 0;
     }
 }
