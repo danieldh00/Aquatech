@@ -13,6 +13,24 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.58.1',
+      date: '2026-12-12',
+      title: 'Derde categorie onder een tweede categorie',
+      items: [
+        { text: 'Categorieën hebben nu een optioneel derde niveau: onder een tweede categorie maak je een derde categorie aan (Artikelen > Categorieën), en bij een artikel kies je optioneel een derde categorie. Meer dan drie niveaus kan niet.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.58.0',
+      date: '2026-12-12',
+      title: 'Prijslijst van de leverancier inlezen met korting en ingangsdatum',
+      items: [
+        { text: 'Bij Leveranciers vind je de knop *Prijslijst importeren*: kies een Excel-bestand, wijs de kolommen aan (de keuze wordt onthouden), vul de ingangsdatum in en controleer wat er verandert vóór je iets doorvoert. De inkoopprijs is bruto min de inkoopkorting; de verkoopprijs volgt via de prijsfactor.', for: ['voorraad'] },
+        { text: 'Een leverancier heeft nu een standaard inkoopkorting met een notitie, en uitzonderingen per categorie of per artikel.', for: ['voorraad'] },
+        { text: 'Het controleoverzicht toont per regel de oude en nieuwe inkoop- en verkoopprijs, apart de artikelen die met de hand zijn aangepast sinds de vorige import, onbekende codes (overslaan, koppelen of nieuw artikel, nooit automatisch) en vervallen artikelen (optioneel archiveren).', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.57.6',
       date: '2026-12-12',
       title: 'Elke verpakking heeft een eigen pagina in de webshop',

@@ -31,6 +31,7 @@ const FIELDS = [
   { key: 'onHand', label: 'Beginvoorraad', aliases: ['voorraad', 'aantal op voorraad'], kind: 'number', example: '10', hint: 'Alleen voor nieuwe artikelen.' },
   { key: 'mainCategory', label: 'Hoofdcategorie', aliases: ['categorie', 'hoofd categorie'], example: 'Beregening', hint: 'Samen met Tweede categorie; moet bestaan (Artikelen > Categorieën). Leeg = categorie ongewijzigd.' },
   { key: 'subCategory', label: 'Tweede categorie', aliases: ['subcategorie', 'tweede categorie', 'sub categorie'], example: 'Sproeiers', hint: 'Hoort bij de hoofdcategorie ervoor.' },
+  { key: 'thirdCategory', label: 'Derde categorie', aliases: ['derde categorie'], example: '', hint: 'Optioneel; hoort bij de tweede categorie ervoor.' },
   { key: 'notes', label: 'Opmerking', aliases: ['notitie', 'opmerkingen'], example: '', hint: '' },
 ];
 
@@ -48,7 +49,7 @@ function rawOf(values) {
   const raw = {};
   const problems = [];
   for (const field of FIELDS) {
-    if (field.key === 'code' || field.key === 'mainCategory' || field.key === 'subCategory' || !cellText(values[field.key])) continue;
+    if (field.key === 'code' || field.key === 'mainCategory' || field.key === 'subCategory' || field.key === 'thirdCategory' || !cellText(values[field.key])) continue;
     if (field.kind === 'number') {
       const number = parseNumber(values[field.key]);
       if (number === undefined) problems.push(`${field.label} is geen getal.`);
@@ -62,25 +63,26 @@ function rawOf(values) {
 }
 
 /**
- * Geeft een categorie als 'Hoofd / Tweede' voor het overzicht.
+ * Geeft een categorie als 'Hoofd / Tweede' of 'Hoofd / Tweede / Derde' voor het overzicht.
  * @param {{ categories: object[] }} list De categorieën van de omgeving.
- * @param {string} id Id van de tweede categorie (leeg = geen).
+ * @param {string} id Id van de tweede of derde categorie (leeg = geen).
  * @returns {string} De naam, of leeg.
  */
 function nameOfCategory(list, id) {
-  const sub = list.categories.find((category) => category.id === id);
-  const main = sub && list.categories.find((category) => category.id === sub.parentId);
-  return sub ? `${main ? `${main.name} / ` : ''}${sub.name}` : '';
+  const names = [];
+  for (let current = list.categories.find((category) => category.id === id); current && names.length < 3; current = list.categories.find((category) => category.id === current.parentId)) names.unshift(current.name);
+  return names.join(' / ');
 }
 
 /**
- * Zoekt de tweede categorie die bij de namen in het bestand hoort.
+ * Zoekt de tweede of derde categorie die bij de namen in het bestand hoort.
  * @param {{ categories: object[] }} list De categorieën van de omgeving (uit itemCategories.list).
  * @param {string} mainName Naam van de hoofdcategorie (hoofdletters maken niet uit).
  * @param {string} subName Naam van de tweede categorie.
+ * @param {string} [thirdName] Naam van de derde categorie (leeg = het artikel krijgt de tweede categorie).
  * @returns {{ category?: object, error?: string }} De categorie, of een melding.
  */
-function categoryByNames(list, mainName, subName) {
+function categoryByNames(list, mainName, subName, thirdName = '') {
   if (!mainName || !subName) return { error: 'Vul Hoofdcategorie én Tweede categorie in, of laat beide leeg.' };
   /**
    * Vergelijkt twee namen zonder letterverschil of spaties aan de randen.
@@ -94,7 +96,11 @@ function categoryByNames(list, mainName, subName) {
   const sub = list.categories.find((category) => category.parentId === main.id && same(category.name, subName));
   if (!sub) return { error: `Tweede categorie "${subName}" bestaat niet onder ${main.name}.` };
   if (!sub.selectable) return { error: `Categorie ${main.name} / ${sub.name} is uitgezet.` };
-  return { category: sub };
+  if (!thirdName) return { category: sub };
+  const third = list.categories.find((category) => category.parentId === sub.id && same(category.name, thirdName));
+  if (!third) return { error: `Derde categorie "${thirdName}" bestaat niet onder ${main.name} / ${sub.name}.` };
+  if (!third.selectable) return { error: `Categorie ${main.name} / ${sub.name} / ${third.name} is uitgezet.` };
+  return { category: third };
 }
 
 /**
@@ -142,8 +148,9 @@ function planItemImport({ stock, tenantId, body, categories = { categories: [] }
     problems.push(...numberProblems);
     const mainName = cellText(values.mainCategory);
     const subName = cellText(values.subCategory);
-    if (mainName || subName) {
-      const found = categoryByNames(categories, mainName, subName);
+    const thirdName = cellText(values.thirdCategory);
+    if (mainName || subName || thirdName) {
+      const found = categoryByNames(categories, mainName, subName, thirdName);
       if (found.error) problems.push(found.error);
       else raw.categoryId = found.category.id;
     }

@@ -434,14 +434,15 @@ function buildCatalog(rows, soldByCode = new Map(), tree = DEFAULT_TREE, discoun
 
 // De catalogus van een omgeving (parameters: tenant, tenant): niet-gearchiveerde artikelen met verkoopprijs die naar de
 // webshop mogen, met reservering, categorie en afbeelding van het gekoppelde webshopproduct.
-// Staat een artikel in een eigen categorie (hoofd en tweede, TAK-0005), dan bepaalt die de plek in de webshop en niet de categorie uit het webshopproduct.
-const CATALOG_SQL = `SELECT i.id, i.code, i.name, i.unit, i.on_hand, i.stock_managed, p.in_stock AS shop_in_stock, i.group_id, i.is_group, i.attributes, i.sub_values, COALESCE(r.qty, 0) AS reserved, i.sale_price, i.business_price, i.promo_kind, i.promo_value, i.promo_from, i.promo_until, i.vat_rate, i.image_id, i.order_pack_size, i.order_min_qty, i.price_tiers, i.stock_display, i.stock_display_days, i.updated_at, CASE WHEN ic.id IS NOT NULL THEN to_jsonb(array_remove(ARRAY[ic.name, icm.name], NULL))::text WHEN p.categories IS NULL OR p.categories IN ('', '[]') THEN i.shop_categories ELSE p.categories END AS categories, p.image,
+// Staat een artikel in een eigen categorie (hoofd, tweede en derde, TAK-0005 en TAK-0017), dan bepaalt die de plek in de webshop en niet de categorie uit het webshopproduct.
+const CATALOG_SQL = `SELECT i.id, i.code, i.name, i.unit, i.on_hand, i.stock_managed, p.in_stock AS shop_in_stock, i.group_id, i.is_group, i.attributes, i.sub_values, COALESCE(r.qty, 0) AS reserved, i.sale_price, i.business_price, i.promo_kind, i.promo_value, i.promo_from, i.promo_until, i.vat_rate, i.image_id, i.order_pack_size, i.order_min_qty, i.price_tiers, i.stock_display, i.stock_display_days, i.updated_at, CASE WHEN ic.id IS NOT NULL THEN to_jsonb(array_remove(ARRAY[ic.name, icm.name, icg.name], NULL))::text WHEN p.categories IS NULL OR p.categories IN ('', '[]') THEN i.shop_categories ELSE p.categories END AS categories, p.image,
         (SELECT string_agg(a.alias, ' ') FROM item_aliases a WHERE a.tenant_id = i.tenant_id AND a.item_id = i.id) AS aliases
         FROM stock_items i
         LEFT JOIN (SELECT item_id, SUM(qty) AS qty FROM stock_reservations WHERE tenant_id = ? GROUP BY item_id) r ON r.item_id = i.id
         LEFT JOIN shop_products p ON p.tenant_id = i.tenant_id AND p.id = i.shop_product_id
         LEFT JOIN item_categories ic ON ic.tenant_id = i.tenant_id AND ic.id = i.category_id
         LEFT JOIN item_categories icm ON icm.tenant_id = ic.tenant_id AND icm.id = ic.parent_id
+        LEFT JOIN item_categories icg ON icg.tenant_id = icm.tenant_id AND icg.id = icm.parent_id
         WHERE i.tenant_id = ? AND i.archived = 0 AND ((i.shop_sync = 1 AND i.is_group = 0 AND i.sale_price IS NOT NULL) OR i.is_group = 1)`;
 // Meest verkocht (parameters: tenant, vanaf): afboekingen van webshopverkopen (eigen bestellingen en de oude webshop).
 const SOLD_SQL = `SELECT i.code, SUM(-m.qty) AS qty FROM stock_movements m JOIN stock_items i ON i.tenant_id = m.tenant_id AND i.id = m.item_id

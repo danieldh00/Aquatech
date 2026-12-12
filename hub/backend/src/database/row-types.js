@@ -355,6 +355,9 @@
  *   lead_days: number|null,
  *   rank: number,
  *   stock_status: string,
+ *   gross_price: number|null,
+ *   discount_pct: number|null,
+ *   price_list_at: string|null,
  * }} ItemSuppliersRow
  */
 
@@ -1138,6 +1141,53 @@
  */
 
 /**
+ * Een rij uit de tabel supplier_discount_rules.
+ * @typedef {{
+ *   id: string,
+ *   tenant_id: string,
+ *   supplier_id: string,
+ *   category_id: string|null,
+ *   item_id: string|null,
+ *   discount_pct: number,
+ *   created_at: string,
+ * }} SupplierDiscountRulesRow
+ */
+
+/**
+ * Een rij uit de tabel supplier_price_changes.
+ * @typedef {{
+ *   id: string,
+ *   tenant_id: string,
+ *   supplier_id: string,
+ *   item_id: string,
+ *   list_id: string|null,
+ *   effective_on: string,
+ *   supplier_sku: string,
+ *   gross_price: number|null,
+ *   discount_pct: number|null,
+ *   cost_price: number,
+ *   created_at: string,
+ * }} SupplierPriceChangesRow
+ */
+
+/**
+ * Een rij uit de tabel supplier_price_lists.
+ * @typedef {{
+ *   id: string,
+ *   tenant_id: string,
+ *   supplier_id: string,
+ *   effective_on: string,
+ *   file_name: string,
+ *   changed: number,
+ *   added: number,
+ *   archived: number,
+ *   skipped: number,
+ *   created_by: string,
+ *   created_at: string,
+ * }} SupplierPriceListsRow
+ */
+
+/**
  * Een rij uit de tabel suppliers.
  * @typedef {{
  *   id: string,
@@ -1175,6 +1225,9 @@
  *   incoterm: string,
  *   franco_amount: number|null,
  *   customer_no: string,
+ *   default_discount_pct: number|null,
+ *   discount_note: string,
+ *   price_list_mapping: string,
  * }} SuppliersRow
  */
 

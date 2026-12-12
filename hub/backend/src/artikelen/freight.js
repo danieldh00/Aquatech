@@ -109,12 +109,12 @@ function sanitizeRule(raw, unitKeys) {
 
 /**
  * Bepaalt welke verdeelregel voor een artikel geldt (artikel > artikelgroep > tweede categorie > hoofdcategorie > standaard).
- * @param {{ item?: object|null, group?: object|null, category?: object|null, parent?: object|null }} levels De regels per niveau ({ mode, pct, perQty, unit }; mode leeg = niet ingesteld).
+ * @param {{ item?: object|null, group?: object|null, category?: object|null, middle?: object|null, parent?: object|null }} levels De regels per niveau (middle = de tweede categorie boven een derde categorie) ({ mode, pct, perQty, unit }; mode leeg = niet ingesteld).
  * @param {{ defaultPct: number, units: { key: string, label: string, ldm: number }[] }} settings De instelling.
  * @returns {{ mode: string, pct: number, perQty: number|null, unit: string, ldm: number|null, source: string, warning?: string }} De regel die geldt; bij Per eenheid zonder aantal of bekende eenheid valt hij terug op het percentage met een waarschuwing.
  */
 function resolveRule(levels, settings) {
-  const names = [['artikel', levels.item], ['artikelgroep', levels.group], ['categorie', levels.category], ['hoofdcategorie', levels.parent]];
+  const names = [['artikel', levels.item], ['artikelgroep', levels.group], ['categorie', levels.category], ['categorie', levels.middle], ['hoofdcategorie', levels.parent]];
   for (const [source, rule] of names) {
     if (!rule || !rule.mode) continue;
     if (rule.mode === 'per_eenheid') {
@@ -197,18 +197,20 @@ function createFreightStore(db, { stock, settingsOf }) {
    * De regels per niveau van een lijst artikelen: artikel, artikelgroep, tweede categorie en hoofdcategorie (één query).
    * @param {string} tenantId Id van de omgeving.
    * @param {string[]} itemIds De artikel-id's.
-   * @returns {Map<string, { item: object|null, group: object|null, category: object|null, parent: object|null }>} Per artikel de regels per niveau.
+   * @returns {Map<string, { item: object|null, group: object|null, category: object|null, middle: object|null, parent: object|null }>} Per artikel de regels per niveau.
    */
   function ruleLevels(tenantId, itemIds) {
     const rows = prepare(`SELECT i.id,
         i.freight_mode AS i_mode, i.freight_pct AS i_pct, i.freight_per_qty AS i_qty, i.freight_unit AS i_unit,
         g.freight_mode AS g_mode, g.freight_pct AS g_pct, g.freight_per_qty AS g_qty, g.freight_unit AS g_unit,
         c.freight_mode AS c_mode, c.freight_pct AS c_pct, c.freight_per_qty AS c_qty, c.freight_unit AS c_unit,
-        p.freight_mode AS p_mode, p.freight_pct AS p_pct, p.freight_per_qty AS p_qty, p.freight_unit AS p_unit
+        p.freight_mode AS p_mode, p.freight_pct AS p_pct, p.freight_per_qty AS p_qty, p.freight_unit AS p_unit,
+        r.freight_mode AS r_mode, r.freight_pct AS r_pct, r.freight_per_qty AS r_qty, r.freight_unit AS r_unit
       FROM stock_items i
       LEFT JOIN stock_items g ON g.tenant_id = i.tenant_id AND g.id = i.group_id
       LEFT JOIN item_categories c ON c.tenant_id = i.tenant_id AND c.id = COALESCE(i.category_id, g.category_id)
       LEFT JOIN item_categories p ON p.tenant_id = c.tenant_id AND p.id = c.parent_id
+      LEFT JOIN item_categories r ON r.tenant_id = p.tenant_id AND r.id = p.parent_id
       WHERE i.tenant_id = ? AND i.id = ANY(?::uuid[])`).all(tenantId, [...new Set(itemIds)]);
     /**
      * Haalt de regel van één niveau uit een rij.
@@ -218,7 +220,10 @@ function createFreightStore(db, { stock, settingsOf }) {
      */
     const level = (row, prefix) => (row[`${prefix}_mode`] == null ? null
       : ruleOf({ freight_mode: row[`${prefix}_mode`], freight_pct: row[`${prefix}_pct`], freight_per_qty: row[`${prefix}_qty`], freight_unit: row[`${prefix}_unit`] }));
-    return new Map(rows.map((row) => [String(row.id), { item: level(row, 'i'), group: level(row, 'g'), category: level(row, 'c'), parent: level(row, 'p') }]));
+    // Bij een derde categorie (r gevuld) is p de tweede en r de hoofdcategorie; anders is p de hoofdcategorie.
+    return new Map(rows.map((row) => [String(row.id), row.r_mode == null
+      ? { item: level(row, 'i'), group: level(row, 'g'), category: level(row, 'c'), middle: null, parent: level(row, 'p') }
+      : { item: level(row, 'i'), group: level(row, 'g'), category: level(row, 'c'), middle: level(row, 'p'), parent: level(row, 'r') }]));
   }
 
   /**
@@ -397,8 +402,17 @@ function createFreightStore(db, { stock, settingsOf }) {
     let levels;
     if (kind === 'item') levels = ruleLevels(tenantId, [id]).get(String(id)) || {};
     else {
-      const parent = prepare('SELECT p.freight_mode, p.freight_pct, p.freight_per_qty, p.freight_unit FROM item_categories c LEFT JOIN item_categories p ON p.tenant_id = c.tenant_id AND p.id = c.parent_id WHERE c.tenant_id = ? AND c.id = ?').get(tenantId, id);
-      levels = { category: ruleOf(row), parent: parent && parent.freight_mode != null ? ruleOf(parent) : null };
+      const above = prepare(`SELECT p.freight_mode AS p_mode, p.freight_pct AS p_pct, p.freight_per_qty AS p_qty, p.freight_unit AS p_unit,
+          r.freight_mode AS r_mode, r.freight_pct AS r_pct, r.freight_per_qty AS r_qty, r.freight_unit AS r_unit
+        FROM item_categories c LEFT JOIN item_categories p ON p.tenant_id = c.tenant_id AND p.id = c.parent_id
+        LEFT JOIN item_categories r ON r.tenant_id = p.tenant_id AND r.id = p.parent_id WHERE c.tenant_id = ? AND c.id = ?`).get(tenantId, id);
+      /**
+       * De regel van een bovenliggend niveau, of null als dat niveau niet bestaat.
+       * @param {string} prefix p of r.
+       * @returns {object|null} De regel.
+       */
+      const aboveRule = (prefix) => (above[`${prefix}_mode`] == null ? null : ruleOf({ freight_mode: above[`${prefix}_mode`], freight_pct: above[`${prefix}_pct`], freight_per_qty: above[`${prefix}_qty`], freight_unit: above[`${prefix}_unit`] }));
+      levels = above.r_mode == null ? { category: ruleOf(row), parent: aboveRule('p') } : { category: ruleOf(row), middle: aboveRule('p'), parent: aboveRule('r') };
     }
     return { rule: ruleOf(row), resolved: resolveRule(levels, settings), settings };
   }

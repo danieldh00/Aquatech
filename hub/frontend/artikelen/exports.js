@@ -100,6 +100,7 @@
         { header: 'Subartikel', key: 'subItem', width: 22 },
         { header: 'Hoofdcategorie', key: 'mainCategory', width: 18 },
         { header: 'Tweede categorie', key: 'subCategory', width: 18 },
+        { header: 'Derde categorie', key: 'thirdCategory', width: 18 },
         { header: 'Eenheid', key: 'unit', width: 9 },
         { header: 'Locatie', key: 'location', width: 18 },
         { header: 'Op voorraad', key: 'onHand', width: 13, style: quantityStyle },
@@ -130,13 +131,16 @@
       const items = state.items.filter((item) => !item.isGroup && (matchedIds.has(item.id) || (item.groupId && matchedGroup.has(item.groupId) && (!lowOnly || item.low))));
       for (const item of items) {
         const category = state.categories.find((candidate) => candidate.id === item.categoryId);
-        const mainCategory = category && state.categories.find((candidate) => candidate.id === category.parentId);
-        worksheet.addRow({ ...item, mainCategory: mainCategory ? mainCategory.name : '', subCategory: category ? category.name : '', articleGroup: item.groupId ? codeOf.get(item.groupId) || '' : '', subItem: valuesText(item), low: item.low ? 'ja' : '', archived: item.archived ? 'ja' : '', costPrice: item.costPrice, value: item.value, salePrice: item.salePrice,
+        // De categorie van het artikel is de diepste: een derde categorie heeft een tweede en een hoofdcategorie erboven, een tweede alleen een hoofdcategorie.
+        const parent = category && state.categories.find((candidate) => candidate.id === category.parentId);
+        const root = parent && state.categories.find((candidate) => candidate.id === parent.parentId);
+        const levels = root ? [root, parent, category] : [parent, category, null];
+        worksheet.addRow({ ...item, mainCategory: levels[0] ? levels[0].name : '', subCategory: levels[1] ? levels[1].name : '', thirdCategory: levels[2] ? levels[2].name : '', articleGroup: item.groupId ? codeOf.get(item.groupId) || '' : '', subItem: valuesText(item), low: item.low ? 'ja' : '', archived: item.archived ? 'ja' : '', costPrice: item.costPrice, value: item.value, salePrice: item.salePrice,
           vat: `${item.vatRate}%`, group: GROUPS[item.revenueGroup] || item.revenueGroup,
           shop: !item.shopSync ? 'concept' : item.shop.error ? 'fout' : item.shop.productId ? `product ${item.shop.productId}` : 'niet gekoppeld' });
       }
       worksheet.getRow(1).font = { bold: true };
-      worksheet.autoFilter = `A1:W${items.length + 1}`;
+      worksheet.autoFilter = `A1:X${items.length + 1}`;
       const reservedSheet = excelWorkbook.addWorksheet('Gereserveerd', { views: [{ state: 'frozen', ySplit: 1 }] });
       reservedSheet.columns = [
         { header: 'Werkorder', key: 'wo', width: 14 }, { header: 'Titel', key: 'title', width: 30 }, { header: 'Klant', key: 'customer', width: 24 },

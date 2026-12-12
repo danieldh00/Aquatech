@@ -261,7 +261,9 @@
     if (choice === 'none') return !item.categoryId;
     const category = state.categories.find((candidate) => candidate.id === item.categoryId);
     if (!category) return false;
-    return choice === `c:${category.id}` || choice === `m:${category.parentId}`;
+    // Het artikel hoort bij de categorie zelf en bij alles erboven (tweede en hoofdcategorie bij een derde categorie).
+    const parent = state.categories.find((candidate) => candidate.id === category.parentId);
+    return choice === `c:${category.id}` || choice === `m:${category.parentId}` || Boolean(parent && (choice === `c:${parent.id}` || choice === `m:${parent.parentId}`));
   }
 
   /** Vult het categoriefilter: alle, zonder categorie (met aantal), per hoofdcategorie en per tweede categorie. */
@@ -271,7 +273,10 @@
     const options = ['<option value="">Alle categorieën</option>', `<option value="none">Zonder categorie (${state.items.filter((item) => !item.archived && !item.groupId && !item.categoryId).length})</option>`];
     for (const root of state.categories.filter((category) => !category.parentId)) {
       options.push(`<option value="m:${esc(root.id)}">${esc(root.name)} (alle)</option>`);
-      for (const child of state.categories.filter((category) => category.parentId === root.id)) options.push(`<option value="c:${esc(child.id)}">${esc(root.name)} › ${esc(child.name)}</option>`);
+      for (const child of state.categories.filter((category) => category.parentId === root.id)) {
+        options.push(`<option value="c:${esc(child.id)}">${esc(root.name)} › ${esc(child.name)}</option>`);
+        for (const third of state.categories.filter((category) => category.parentId === child.id)) options.push(`<option value="c:${esc(third.id)}">${esc(root.name)} › ${esc(child.name)} › ${esc(third.name)}</option>`);
+      }
     }
     select.innerHTML = options.join('');
     select.value = [...select.options].some((option) => option.value === chosen) ? chosen : '';
@@ -807,7 +812,7 @@
    */
   function itemFields(formElement, groupId) {
     return {
-      categoryId: groupId ? undefined : formElement.categoryId.value || null,
+      categoryId: groupId ? undefined : window.ArtikelenCategories.valueOf(formElement) || null,
       code: formElement.code.value, name: formElement.name.value, unit: formElement.unit.value, location: formElement.location.value, notes: formElement.notes.value,
       minQty: num(formElement.minQty.value), reorderQty: num(formElement.reorderQty.value), costPrice: num(formElement.costPrice.value), transportCost: num(formElement.transportCost.value),
       salePrice: num(formElement.salePrice.value), vatRate: Number(formElement.vatRate.value), weightGrams: num(formElement.weightGrams.value), businessPrice: num(formElement.businessPrice.value), revenueGroup: formElement.revenueGroup.value, shopSync: !formElement.concept.checked, shopCategory: groupId || !formElement.shopCategory.dataset.loaded ? undefined : formElement.shopCategory.value,
