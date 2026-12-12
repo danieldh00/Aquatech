@@ -17,11 +17,14 @@ final class PlanView
 
     public const string ARCHIVE_ALL = 'alles';
 
+    /** At most this many plans per list; the newest first. */
+    public const int LIMIT = 2000;
+
     /**
      * The plans for the overview and "Mijn plannen": own plans, or all with `$all`. Deleted plans and the timeline
-     * count only for a beheerder (`$admin`).
+     * count only for a beheerder (`$admin`). `truncated` says that more than LIMIT plans matched (the screen says so).
      *
-     * @return list<array<string, mixed>>
+     * @return array{items: list<array<string, mixed>>, truncated: bool}
      */
     public static function list(User $user, bool $all, ?string $review, string $archive, bool $withDeleted, bool $admin): array
     {
@@ -49,7 +52,9 @@ final class PlanView
             self::ARCHIVE_ALL => null,
             default => $query->whereNull('archived_at'),
         };
-        $plans = $query->orderByDesc('updated_at')->orderBy('id')->limit(2000)->get();
+        $plans = $query->orderByDesc('updated_at')->orderBy('id')->limit(self::LIMIT + 1)->get();
+        $truncated = $plans->count() > self::LIMIT;
+        $plans = $plans->take(self::LIMIT);
 
         $names = self::names($plans->pluck('owner_id')->merge($plans->pluck('reviewed_by'))->filter()->unique()->values()->all());
         $rows = [];
@@ -67,7 +72,7 @@ final class PlanView
             $rows[] = $row;
         }
 
-        return $rows;
+        return ['items' => $rows, 'truncated' => $truncated];
     }
 
     /**

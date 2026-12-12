@@ -9,6 +9,7 @@ use App\Domains\Planner\Http\RequestReviewController;
 use App\Domains\Planner\Http\ResetSprinklerLibraryController;
 use App\Domains\Planner\Http\ReviewPlanController;
 use App\Domains\Planner\Http\ShowPlanController;
+use App\Domains\Planner\Http\ShowPlannerCatalogController;
 use App\Domains\Planner\Http\ShowSprinklerLibraryController;
 use App\Domains\Planner\Http\StorePlanController;
 use App\Domains\Planner\Http\UpdatePlanController;
@@ -31,6 +32,7 @@ Route::middleware(['auth:sanctum', 'throttle:900,60,plans', 'right:plannen', 'mo
     Route::delete('/plans/{plan}', DeletePlanController::class)->whereUuid('plan')->name('plans.destroy');
     Route::post('/plans/{plan}/review-request', RequestReviewController::class)->whereUuid('plan')->name('plans.review-request');
     Route::get('/sprinkler-library', ShowSprinklerLibraryController::class)->name('sprinkler-library.show');
+    Route::get('/catalog', ShowPlannerCatalogController::class)->name('planner.catalog');
 });
 
 Route::middleware(['auth:sanctum', 'throttle:120,1,plans-review', 'right:plannen.goedkeuren', 'module:beregening'])->group(function (): void {
