@@ -4,6 +4,7 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkSettings } from './instellingen.mjs';
 
 /**
  * Reads a text file; a missing file gives an empty text (no separate existence check, so no race).
@@ -266,9 +267,12 @@ export function run(args, root) {
     console.log(`Omzetlijst bijgewerkt: ${inventaris.routes.length} routes, ${inventaris.tabellen.length} tabellen (${bijgekomen.length} bijgekomen, ${verdwenen.length} verdwenen).`);
     return 0;
   }
+  // Elke instelling van de oude app moet een regel hebben in de overnamelijst van de nieuwe app (ADR 0085).
+  const settingProblems = checkSettings(root);
+  for (const problem of settingProblems) console.error(problem);
   if (readTextOrEmpty(path) === text) {
     console.log(`Omzetlijst klopt: ${inventaris.routes.length} routes, ${inventaris.tabellen.length} tabellen.`);
-    return 0;
+    return settingProblems.length ? 1 : 0;
   }
   console.error('De omzetlijst (docs/omzetting/inventaris.json) loopt niet gelijk met de code in hub/.');
   if (bijgekomen.length) console.error(`\nBijgekomen (${bijgekomen.length}):\n${bijgekomen.map((line) => `  + ${line}`).join('\n')}`);

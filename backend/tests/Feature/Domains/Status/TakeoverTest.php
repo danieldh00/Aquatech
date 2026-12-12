@@ -31,9 +31,9 @@ final class TakeoverTest extends TestCase
         $steps = $response->json('steps');
 
         $this->assertIsArray($steps);
-        $this->assertSame(['mail', 'klanten', 'artikelen', 'voorraad', 'inkoop', 'webshop', 'facturen', 'visma', 'ai-koppeling', 'offertes', 'planner', 'werkorders'], array_column($steps, 'key'));
-        $this->assertSame(['waiting', 'waiting', 'waiting', 'done', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting'], array_column($steps, 'state'));
-        $response->assertJsonPath('steps.3.counts', ['levels' => 42])->assertJsonPath('steps.3.at', '2026-12-12T10:00:00+00:00');
+        $this->assertSame(['mail', 'instellingen', 'klanten', 'artikelen', 'voorraad', 'inkoop', 'webshop', 'facturen', 'visma', 'ai-koppeling', 'offertes', 'planner', 'werkorders'], array_column($steps, 'key'));
+        $this->assertSame(['waiting', 'waiting', 'waiting', 'waiting', 'done', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting'], array_column($steps, 'state'));
+        $response->assertJsonPath('steps.4.counts', ['levels' => 42])->assertJsonPath('steps.4.at', '2026-12-12T10:00:00+00:00');
     }
 
     public function test_auto_without_an_old_database_does_nothing_and_does_not_fail(): void
@@ -59,7 +59,7 @@ final class TakeoverTest extends TestCase
 
         $this->actingAs(User::factory()->admin()->create());
         $response = $this->getJson('/api/admin/overname')->assertOk();
-        $response->assertJsonPath('steps.1.state', 'failed')->assertJsonPath('steps.2.state', 'failed')->assertJsonPath('steps.3.state', 'waiting');
+        $response->assertJsonPath('steps.2.state', 'failed')->assertJsonPath('steps.3.state', 'failed')->assertJsonPath('steps.4.state', 'waiting');
         $this->assertStringNotContainsString('SQL', (string) $response->getContent());
     }
 

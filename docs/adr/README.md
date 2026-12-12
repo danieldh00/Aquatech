@@ -59,3 +59,5 @@ Eén korte notitie per besluit, zodat een besluit niet opnieuw ter sprake komt. 
 | 0081 | Planning, afspraaklink, foto's en Vandaag bij werkorders | 2026-12-12 |
 | 0082 | Offline werken bij werkorders | 2026-12-12 |
 | 0083 | Klantportaal (Mijn portaal) | 2026-12-12 |
+| 0084 | Nacalculatie per werkorder | 2026-12-12 |
+| 0085 | Alle instellingen, rollen en accounts uit de oude app overnemen (inloggen zoals voorheen) | 2026-12-12 |
