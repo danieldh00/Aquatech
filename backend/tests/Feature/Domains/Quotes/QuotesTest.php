@@ -250,6 +250,8 @@ final class QuotesTest extends TestCase
     {
         Mail::fake();
         $this->actingAs(User::factory()->admin()->create());
+        // By hand here: the automatic work order is covered in test_accepted_quote_gets_one_work_order_automatically.
+        $this->putJson('/api/admin/modules', ['flags' => ['werkorder-automatisch' => false]])->assertOk();
         $id = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
         $this->postJson('/api/workorders', ['quote_id' => $id])->assertConflict()->assertJsonPath('code', 'not_accepted');
 
@@ -267,9 +269,34 @@ final class QuotesTest extends TestCase
         $this->postJson('/api/quotes/'.$id.'/invoice')->assertConflict()->assertJsonPath('code', 'already_invoiced');
     }
 
+    public function test_accepted_quote_gets_one_work_order_automatically(): void
+    {
+        Mail::fake();
+        $owner = User::factory()->admin()->create();
+        $this->actingAs($owner);
+        $id = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+        $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk();
+
+        $rows = DB::table('work_orders')->where('quote_id', $id)->get(['id', 'status', 'owner_id', 'planned_date']);
+        $this->assertCount(1, $rows);
+        $this->assertSame('open', $rows[0]->status);
+        $this->assertSame($owner->id, $rows[0]->owner_id);
+        $this->assertNull($rows[0]->planned_date);
+        $this->assertSame(1, DB::table('audit_log')->where('event', 'werkorder_automatisch_aangemaakt')->count());
+        // Never a second one, also not by hand.
+        $this->postJson('/api/workorders', ['quote_id' => $id])->assertConflict()->assertJsonPath('code', 'has_work_order');
+
+        // Switched off: no work order.
+        $this->putJson('/api/admin/modules', ['flags' => ['werkorder-automatisch' => false]])->assertOk();
+        $other = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+        $this->postJson('/api/quotes/'.$other.'/status', ['status' => 'akkoord'])->assertOk();
+        $this->assertSame(0, DB::table('work_orders')->where('quote_id', $other)->count());
+    }
+
     public function test_work_order_of_a_quote_that_was_invoiced_on_the_quote_is_not_invoiced_again(): void
     {
         $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/admin/modules', ['flags' => ['werkorder-automatisch' => false]])->assertOk();
         $id = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
         $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk();
         $workOrderId = $this->postJson('/api/workorders', ['quote_id' => $id])->assertCreated()->json('id');
