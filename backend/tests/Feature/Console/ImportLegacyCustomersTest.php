@@ -3,6 +3,7 @@
 namespace Tests\Feature\Console;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Tests\TestCase;
 
 final class ImportLegacyCustomersTest extends TestCase
@@ -13,11 +14,13 @@ final class ImportLegacyCustomersTest extends TestCase
     {
         config(['database.connections.legacy' => null]);
 
-        $this->artisan('klanten:import-oud')->expectsOutputToContain('Geef --url')->assertFailed();
+        $this->assertSame(1, Artisan::call('klanten:import-oud'));
+        $this->assertStringContainsString('Geef --url', Artisan::output());
     }
 
     public function test_an_unreachable_old_database_fails_without_touching_the_new_one(): void
     {
-        $this->artisan('klanten:import-oud', ['--url' => 'postgres://nobody:none@127.0.0.1:1/none'])->expectsOutputToContain('Overnemen mislukt')->assertFailed();
+        $this->assertSame(1, Artisan::call('klanten:import-oud', ['--url' => 'postgres://nobody:none@127.0.0.1:1/none']));
+        $this->assertStringContainsString('Overnemen mislukt', Artisan::output());
     }
 }

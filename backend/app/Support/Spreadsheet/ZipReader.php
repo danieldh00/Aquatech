@@ -21,6 +21,16 @@ final class ZipReader
         $this->readDirectory();
     }
 
+    /**
+     * The first four bytes as a number, which tells what kind of record starts here.
+     */
+    private function magic(string $record): int
+    {
+        $values = unpack('V', $record);
+
+        return $values === false ? 0 : (int) $values[1];
+    }
+
     public function has(string $name): bool
     {
         return isset($this->entries[$name]);
@@ -40,7 +50,7 @@ final class ZipReader
         }
 
         $header = substr($this->bytes, $entry['offset'], 30);
-        if (strlen($header) < 30 || unpack('V', $header)[1] !== 0x04034B50) {
+        if (strlen($header) < 30 || $this->magic($header) !== 0x04034B50) {
             throw new SpreadsheetException('Het bestand is beschadigd.');
         }
         /** @var array{name: int, extra: int} $lengths */
@@ -80,7 +90,7 @@ final class ZipReader
         $cursor = $end['offset'];
         for ($index = 0; $index < $end['count']; $index++) {
             $fixed = substr($this->bytes, $cursor, 46);
-            if (strlen($fixed) < 46 || unpack('V', $fixed)[1] !== 0x02014B50) {
+            if (strlen($fixed) < 46 || $this->magic($fixed) !== 0x02014B50) {
                 throw new SpreadsheetException('Het bestand is beschadigd.');
             }
             /** @var array{flags: int, method: int, packed: int, size: int, name: int, extra: int, comment: int, offset: int} $row */

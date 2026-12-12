@@ -70,7 +70,7 @@ final class LegacyCustomerImporter
     {
         $roles = [self::DEFAULT_CUSTOMER_ROLE];
         foreach ($legacy->table($schema.'.roles')->where('tenant_id', $tenant)->where('kind', 'klant')->pluck('role_key') as $key) {
-            $roles[] = (string) $key;
+            $roles[] = $this->str($key);
         }
 
         $existing = Customer::query()->pluck('id')->flip()->all();
@@ -85,7 +85,7 @@ final class LegacyCustomerImporter
             ->orderBy('created_at')->orderBy('id');
 
         foreach ($rows->cursor() as $row) {
-            $id = (string) $row->id;
+            $id = $this->str($row->id);
             if (isset($existing[$id])) {
                 $counts['customers_existing']++;
 
@@ -107,14 +107,14 @@ final class LegacyCustomerImporter
                 $counts['vat_dropped']++;
                 $vat = '';
             }
-            $kvk = (string) preg_replace('/[\s.\-]/', '', (string) $row->kvk_number);
+            $kvk = (string) preg_replace('/[\s.\-]/', '', $this->str($row->kvk_number));
             if ($kvk !== '' && preg_match('/^\d{8}$/', $kvk) !== 1) {
                 $counts['kvk_dropped']++;
                 $kvk = '';
             }
 
             $business = $row->customer_group === Customer::BUSINESS;
-            $wholesale = (int) $row->wholesale === 1;
+            $wholesale = $this->whole($row->wholesale) === 1;
             if ($wholesale && ! $business) {
                 $wholesale = false;
                 $counts['wholesale_dropped']++;
@@ -145,12 +145,12 @@ final class LegacyCustomerImporter
                 'vat_number' => $vat === '' ? null : $vat,
                 'vat_status' => $status,
                 'vat_checked_at' => $status === null ? null : $this->moment($row->vat_checked_at),
-                'business_requested_at' => ! $business && trim((string) $row->business_request) !== '' ? $this->moment($row->created_at) : null,
+                'business_requested_at' => ! $business && trim($this->str($row->business_request)) !== '' ? $this->moment($row->created_at) : null,
                 'wholesale' => $wholesale,
-                'wholesale_discount_bp' => $wholesale ? max(0, min(Customer::MAX_WHOLESALE_DISCOUNT_BP, (int) round((float) $row->wholesale_discount * 100))) : 0,
-                'payment_days' => $row->payment_days === null ? null : max(0, min(365, (int) $row->payment_days)),
+                'wholesale_discount_bp' => $wholesale ? max(0, min(Customer::MAX_WHOLESALE_DISCOUNT_BP, (int) round($this->decimal($row->wholesale_discount) * 100))) : 0,
+                'payment_days' => $row->payment_days === null ? null : max(0, min(365, $this->whole($row->payment_days))),
                 'document_language' => $row->document_language === 'en' ? 'en' : 'nl',
-                'reminders_off' => (int) $row->reminders_off === 1,
+                'reminders_off' => $this->whole($row->reminders_off) === 1,
                 'user_id' => $accountId,
                 'archived_at' => $this->moment($row->archived_at),
                 'created_at' => $this->moment($row->created_at),
@@ -175,15 +175,15 @@ final class LegacyCustomerImporter
             ->orderBy('number');
 
         foreach ($rows->cursor() as $row) {
-            $id = (string) $row->id;
-            $number = (int) $row->number;
+            $id = $this->str($row->id);
+            $number = $this->whole($row->number);
             if (isset($existing[$id]) || isset($numbers[$number])) {
                 $counts['debtors_existing']++;
 
                 continue;
             }
 
-            $customerId = $row->customer_id === null ? null : (string) $row->customer_id;
+            $customerId = $row->customer_id === null ? null : $this->str($row->customer_id);
             if ($customerId !== null && (! isset($customers[$customerId]) || isset($withDebtor[$customerId]))) {
                 // The customer is not here (a guest) or already has a debtor: the debtor stays, without the link.
                 $customerId = null;
@@ -209,7 +209,7 @@ final class LegacyCustomerImporter
                 'match_key' => Debtor::matchKey($email, $name),
                 'customer_id' => $customerId,
                 'shop_customer_id' => $this->text($row->shop_customer_id, 64),
-                'source' => array_key_exists((string) $row->source, Debtor::SOURCES) ? $row->source : 'factuur',
+                'source' => array_key_exists($this->str($row->source), Debtor::SOURCES) ? $row->source : 'factuur',
                 'created_at' => $this->moment($row->created_at),
                 'updated_at' => $this->moment($row->updated_at),
             ])->save();
@@ -230,5 +230,29 @@ final class LegacyCustomerImporter
     private function moment(mixed $value): ?CarbonImmutable
     {
         return is_string($value) && $value !== '' ? CarbonImmutable::parse($value) : null;
+    }
+
+    /**
+     * A database value as text; anything that is not a scalar is empty.
+     */
+    private function str(mixed $value): string
+    {
+        return is_scalar($value) ? (string) $value : '';
+    }
+
+    /**
+     * A database value as a whole number; anything that is not a number is 0.
+     */
+    private function whole(mixed $value): int
+    {
+        return is_numeric($value) ? (int) $value : 0;
+    }
+
+    /**
+     * A database value as a decimal number; anything that is not a number is 0.
+     */
+    private function decimal(mixed $value): float
+    {
+        return is_numeric($value) ? (float) $value : 0.0;
     }
 }

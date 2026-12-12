@@ -7,6 +7,8 @@ use App\Domains\Klanten\Customer;
 /**
  * The outcome of checking a customer file: per row new, changed, unchanged or wrong, with what would change. Nothing
  * is written until the same file is sent again with `apply`.
+ *
+ * @phpstan-type ImportRow array{line: int, status: string, name: string, email: string, matched_by: string|null, problems: list<string>, changes: list<array{field: string, label: string, from: string, to: string}>, existing: Customer|null, wanted: array<string, mixed>}
  */
 final class CustomerImportPlan
 {
@@ -20,7 +22,7 @@ final class CustomerImportPlan
 
     /**
      * @param  list<string>  $unknown  headings of the file that no field recognises
-     * @param  list<array{line: int, status: string, name: string, email: string, matched_by: string|null, problems: list<string>, changes: list<array{field: string, label: string, from: string, to: string}>, existing: Customer|null, wanted: array<string, mixed>}>  $rows
+     * @param  list<ImportRow>  $rows
      */
     public function __construct(public array $unknown, public array $rows) {}
 
@@ -29,9 +31,14 @@ final class CustomerImportPlan
      */
     public function counts(): array
     {
-        $counts = [self::NEW => 0, self::CHANGED => 0, self::UNCHANGED => 0, self::WRONG => 0];
+        $counts = ['nieuw' => 0, 'wijzigt' => 0, 'ongewijzigd' => 0, 'fout' => 0];
         foreach ($this->rows as $row) {
-            $counts[$row['status']]++;
+            match ($row['status']) {
+                self::NEW => $counts['nieuw']++,
+                self::CHANGED => $counts['wijzigt']++,
+                self::UNCHANGED => $counts['ongewijzigd']++,
+                default => $counts['fout']++,
+            };
         }
 
         return $counts;

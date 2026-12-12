@@ -39,7 +39,7 @@ final class BulkCustomersController
             };
             if ($reason !== null) {
                 $blocked[] = ['id' => $id, 'name' => $customer->name ?? '', 'reason' => $reason];
-            } elseif ($customer !== null && $customer->isArchived() !== $archive) {
+            } elseif ($customer->isArchived() !== $archive) {
                 $change[] = $id;
             }
         }

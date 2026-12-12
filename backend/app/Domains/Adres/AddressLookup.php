@@ -52,6 +52,7 @@ final class AddressLookup
         foreach ($questions as $question) {
             $key = $this->key($question['postcode'], $question['house_number']);
             if (! isset($docsByKey[$key])) {
+                /** @var list<array<string, string>>|mixed $cached */
                 $cached = Cache::get($key);
                 if (is_array($cached)) {
                     $docsByKey[$key] = $cached;

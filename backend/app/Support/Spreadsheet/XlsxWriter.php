@@ -26,7 +26,7 @@ final class XlsxWriter
         $zip->add('xl/_rels/workbook.xml.rels', $this->workbookRelations(count($sheets)));
         $zip->add('xl/styles.xml', $this->styles());
 
-        foreach (array_values($sheets) as $index => $sheet) {
+        foreach ($sheets as $index => $sheet) {
             $zip->add('xl/worksheets/sheet'.($index + 1).'.xml', $this->sheet($sheet['header'], $sheet['rows']));
         }
 
@@ -55,7 +55,7 @@ final class XlsxWriter
     {
         $xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             .'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>';
-        foreach (array_values($sheets) as $index => $sheet) {
+        foreach ($sheets as $index => $sheet) {
             $xml .= '<sheet name="'.$this->escape($this->sheetName($sheet['name'])).'" sheetId="'.($index + 1).'" r:id="rId'.($index + 1).'"/>';
         }
 
@@ -97,7 +97,7 @@ final class XlsxWriter
         $columns = max(1, count($header));
         $widths = array_map(static fn (string $title): int => mb_strlen($title), $header);
         foreach ($rows as $row) {
-            foreach (array_values($row) as $index => $value) {
+            foreach ($row as $index => $value) {
                 $widths[$index] = max($widths[$index] ?? 0, min(self::MAX_WIDTH, mb_strlen($this->text($value))));
             }
         }
@@ -110,7 +110,7 @@ final class XlsxWriter
             $xml .= '<col min="'.($index + 1).'" max="'.($index + 1).'" width="'.min(self::MAX_WIDTH, max(10, ($widths[$index] ?? 10) + 2)).'" customWidth="1"/>';
         }
         $xml .= '</cols><sheetData>'.$this->row(1, $header, 1);
-        foreach (array_values($rows) as $index => $row) {
+        foreach ($rows as $index => $row) {
             $xml .= $this->row($index + 2, $row, 0);
         }
 
@@ -123,7 +123,7 @@ final class XlsxWriter
     private function row(int $number, array $cells, int $style): string
     {
         $xml = '<row r="'.$number.'">';
-        foreach (array_values($cells) as $index => $value) {
+        foreach ($cells as $index => $value) {
             $reference = $this->letters($index).$number;
             $styleAttribute = $style === 0 ? '' : ' s="'.$style.'"';
             if ((is_int($value) || is_float($value)) && is_finite((float) $value)) {

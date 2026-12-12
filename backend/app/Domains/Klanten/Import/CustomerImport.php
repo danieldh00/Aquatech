@@ -22,6 +22,8 @@ use Throwable;
  * customer and business data only by an administrator, and an address must exist at the BAG: it is written as the
  * BAG writes it. First `plan` checks everything and writes nothing; the same file with apply writes the good rows.
  * A VAT number is not checked with VIES here (500 calls); the card has the button.
+ *
+ * @phpstan-import-type ImportRow from CustomerImportPlan
  */
 final class CustomerImport
 {
@@ -97,6 +99,7 @@ final class CustomerImport
         [$byEmail, $byName] = $this->existing();
         $seenEmails = [];
         $seenNames = [];
+        /** @var list<ImportRow> $rows */
         $rows = [];
         foreach ($table['rows'] as $line) {
             $values = [];
@@ -220,7 +223,7 @@ final class CustomerImport
      * @param  array<string, list<Customer>>  $byName
      * @param  array<string, true>  $seenEmails
      * @param  array<string, true>  $seenNames
-     * @return array{line: int, status: string, name: string, email: string, matched_by: string|null, problems: list<string>, changes: list<array{field: string, label: string, from: string, to: string}>, existing: Customer|null, wanted: array<string, mixed>}
+     * @return ImportRow
      */
     private function checkRow(int $line, array $values, bool $mayManage, array $byEmail, array $byName, array &$seenEmails, array &$seenNames): array
     {
@@ -370,7 +373,7 @@ final class CustomerImport
      * Checks the changed or new addresses with the BAG (all together) and replaces the text by the BAG's own text.
      * Then the changes of every row are worked out.
      *
-     * @param  list<array<string, mixed>>  $rows
+     * @param  list<ImportRow>  $rows
      */
     private function checkAddresses(array &$rows): void
     {
@@ -378,7 +381,7 @@ final class CustomerImport
         foreach ($rows as $index => $row) {
             $address = $row['wanted']['address'] ?? null;
             if ($row['problems'] === [] && is_string($address)
-                && ($row['existing'] === null || AddressText::comparable($address) !== AddressText::comparable((string) $row['existing']->address))) {
+                && ($row['existing'] === null || AddressText::comparable($address) !== AddressText::comparable($row['existing']->address ?? ''))) {
                 $texts[$index] = $address;
             }
         }
@@ -410,6 +413,14 @@ final class CustomerImport
     }
 
     /**
+     * A value of the file or of a customer as text; anything that is not a scalar is empty.
+     */
+    private function text(mixed $value): string
+    {
+        return is_scalar($value) ? (string) $value : '';
+    }
+
+    /**
      * @param  array<string, mixed>  $wanted
      * @return list<array{field: string, label: string, from: string, to: string}>
      */
@@ -423,8 +434,8 @@ final class CustomerImport
             if (! array_key_exists($field, $wanted)) {
                 continue;
             }
-            $from = (string) ($existing->getAttribute($field) ?? '');
-            $to = (string) $wanted[$field];
+            $from = $this->text($existing->getAttribute($field));
+            $to = $this->text($wanted[$field]);
             if ($from !== $to) {
                 $changes[] = ['field' => $field, 'label' => $label, 'from' => $from, 'to' => $to];
             }
