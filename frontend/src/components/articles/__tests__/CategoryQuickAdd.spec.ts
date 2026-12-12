@@ -96,4 +96,52 @@ describe('CategoryQuickAdd', () => {
     expect(wrapper.text()).toContain('Er is niets nieuws')
     expect(calls).toEqual([])
   })
+
+  it('forgets the chosen second category when the main category changes', async () => {
+    const otherId = '0193a1c2-7d4e-7f00-8a00-0000000000c3'
+    const calls: string[] = []
+    const bodies: unknown[] = []
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      calls.push(`${init?.method ?? 'GET'} ${url}`)
+      bodies.push(init?.body === undefined ? null : JSON.parse(init.body as string))
+      return Promise.resolve(new Response(JSON.stringify({ id: createdId }), { status: 201, headers: { 'content-type': 'application/json' } }))
+    })
+    const wrapper = mount(CategoryQuickAdd, {
+      props: { categories: [...categories, category(otherId, 1, null, 'Pompen')] },
+      attachTo: document.body,
+    })
+    await open(wrapper)
+    await wrapper.get('select').setValue(mainId)
+    await wrapper.findAll('select')[1]?.setValue(secondId)
+    await wrapper.get('select').setValue(otherId)
+    const inputs = wrapper.findAll('input')
+    await inputs[0]?.setValue('Dompelpompen')
+    await submit(wrapper).trigger('click')
+    await flushPromises()
+    expect(calls).toHaveLength(1)
+    expect(bodies[0]).toMatchObject({ parent_id: otherId, name: 'Dompelpompen' })
+  })
+
+  it('does not create the new main category twice after a failed second step', async () => {
+    let count = 0
+    const bodies: unknown[] = []
+    vi.stubGlobal('fetch', (_url: string, init?: RequestInit) => {
+      count += 1
+      bodies.push(JSON.parse(init?.body as string))
+      if (count === 2) return Promise.resolve(new Response(JSON.stringify({ message: 'Mislukt' }), { status: 500, headers: { 'content-type': 'application/json' } }))
+      return Promise.resolve(new Response(JSON.stringify({ id: createdId }), { status: 201, headers: { 'content-type': 'application/json' } }))
+    })
+    const wrapper = mountIt()
+    await open(wrapper)
+    await wrapper.get('select').setValue('__new__')
+    const inputs = wrapper.findAll('input')
+    await inputs[0]?.setValue('Pompen')
+    await inputs[1]?.setValue('Dompelpompen')
+    await submit(wrapper).trigger('click')
+    await flushPromises()
+    await wrapper.findAll('input')[0]?.setValue('Dompelpompen')
+    await submit(wrapper).trigger('click')
+    await flushPromises()
+    expect(bodies.filter((body) => (body as { parent_id: string | null }).parent_id === null)).toHaveLength(1)
+  })
 })

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { categoryLabels, createCategory, type Category } from '@/api/articles'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -43,6 +43,12 @@ const secondOptions = computed(() => [
 ])
 const secondChoice = ref('')
 
+// Een andere hoofdcategorie maakt een eerder gekozen tweede categorie ongeldig.
+watch(mainChoice, () => {
+  secondChoice.value = ''
+  secondName.value = ''
+})
+
 /** Maakt de ontbrekende niveaus aan en meldt het deepste id. */
 async function submit(): Promise<void> {
   problem.value = null
@@ -58,9 +64,15 @@ async function submit(): Promise<void> {
   }
   const result: { id: string | null } = { id: null }
   const ok = await save.run(async () => {
-    let parentId = mainChoice.value === NEW_MAIN ? (await createCategory({ name: main, parent_id: null, sort: null, archived: false })).id : main
+    let parentId = main
+    if (mainChoice.value === NEW_MAIN) {
+      parentId = (await createCategory({ name: main, parent_id: null, sort: null, archived: false })).id
+      // Bij een latere fout niet nog eens dezelfde hoofdcategorie aanmaken.
+      mainChoice.value = parentId
+    }
     if (secondChoice.value === '') {
       parentId = (await createCategory({ name: secondName.value.trim(), parent_id: parentId, sort: null, archived: false })).id
+      secondChoice.value = parentId
     } else {
       parentId = secondChoice.value
     }
