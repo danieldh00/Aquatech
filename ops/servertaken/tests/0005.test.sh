@@ -36,7 +36,7 @@ echo dump2 >"$SOURCE/hub-20261212-031500.dump.enc"; echo h2 >"$SOURCE/hub-202612
 echo 2026-12-12T02:15:00Z >"$SOURCE/laatste-geslaagd"
 echo lock >"$SOURCE/.lock"; echo half >"$SOURCE/.bezig-123"; echo x >"$SOURCE/iets-anders.txt"
 ln -s /etc/passwd "$SOURCE/aquatech-20261212-040000.dump.enc"
-chmod 600 "$SOURCE"/*.enc "$SOURCE"/*.hmac
+find "$SOURCE" -maxdepth 1 -type f \( -name '*.enc' -o -name '*.hmac' \) -exec chmod 600 {} +
 run hub-prod || fail "mirror"
 TARGET="$STACK_DIR/backups"
 [ "$(ls "$TARGET" | sort | tr '\n' ' ')" = "aquatech-20261211-031500.dump.enc aquatech-20261211-031500.dump.enc.hmac hub-20261212-031500.dump.enc hub-20261212-031500.dump.enc.hmac laatste-geslaagd " ] \
