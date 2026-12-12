@@ -852,7 +852,7 @@
       "pad": "/api/admin/web-orders",
       "bestand": "hub/backend/src/webshop/web-orders.js",
       "domein": "webshop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "USE",
@@ -866,7 +866,7 @@
       "pad": "/api/admin/web-orders/:id",
       "bestand": "hub/backend/src/webshop/web-orders.js",
       "domein": "webshop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -2581,21 +2581,21 @@
       "pad": "/api/stock-counts/:id/report",
       "bestand": "hub/backend/src/artikelen/stock-counts.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/stock-counts/:id/telformulier.pdf",
       "bestand": "hub/backend/src/artikelen/stock-counts.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/stock-counts/:id/telstaat.pdf",
       "bestand": "hub/backend/src/artikelen/stock-counts.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",

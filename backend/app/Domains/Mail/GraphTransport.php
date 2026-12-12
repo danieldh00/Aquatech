@@ -21,7 +21,7 @@ final class GraphTransport extends AbstractTransport
 {
     public function __construct(
         private readonly GraphTokenProvider $tokens,
-        private readonly string $sender,
+        private readonly MailAccount $account,
     ) {
         parent::__construct();
     }
@@ -33,15 +33,17 @@ final class GraphTransport extends AbstractTransport
 
     protected function doSend(SentMessage $message): void
     {
+        $credentials = $this->account->credentials();
+        $sender = $credentials->sender;
         // config/mail.php falls back to an example.com placeholder when MAIL_FROM_ADDRESS is empty.
-        if ($this->sender === '' || str_ends_with(strtolower($this->sender), '@example.com')) {
-            throw new RuntimeException('Microsoft Graph sender mailbox is not configured (MAIL_FROM_ADDRESS).');
+        if ($sender === '' || str_ends_with(strtolower($sender), '@example.com')) {
+            throw new RuntimeException('Microsoft Graph sender mailbox is not configured (Beheer > Instellingen > E-mail, or MAIL_FROM_ADDRESS).');
         }
 
-        $response = Http::withToken($this->tokens->token())
+        $response = Http::withToken($this->tokens->token($credentials))
             ->acceptJson()
             ->timeout(30)
-            ->post('https://graph.microsoft.com/v1.0/users/'.rawurlencode($this->sender).'/sendMail', [
+            ->post('https://graph.microsoft.com/v1.0/users/'.rawurlencode($sender).'/sendMail', [
                 'message' => self::payload($message),
                 'saveToSentItems' => true,
             ]);

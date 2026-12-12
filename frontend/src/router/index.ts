@@ -17,6 +17,8 @@ const router = createRouter({
     { path: '/klanten/importeren', name: 'customer-import', component: screens.customerImport.load, meta: { right: 'klanten' } },
     { path: '/klanten/:id', name: 'customer', component: screens.customer.load, meta: { right: 'klanten' } },
     { path: '/debiteuren', name: 'debtors', component: screens.debtors.load, meta: { right: 'facturen' } },
+    { path: '/bestellingen', name: 'orders', component: screens.orders.load, meta: { right: 'beheer' } },
+    { path: '/bestellingen/:id', name: 'order', component: screens.order.load, meta: { right: 'beheer' } },
     { path: '/beheer/gebruikers', name: 'users', component: screens.users.load, meta: { right: 'beheer' } },
     { path: '/beheer/rollen', name: 'roles', component: screens.roles.load, meta: { right: 'beheer' } },
     { path: '/beheer/instellingen', name: 'settings', component: screens.settings.load, meta: { right: 'beheer' } },

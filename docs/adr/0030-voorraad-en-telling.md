@@ -20,6 +20,7 @@
 Artikelen, webshop en inkoop gaan voor (eigenaar 2026-12-12). Voorraad is de basis voor inkoop, orderpick en de webshop-API; door één boekingsingang te houden kunnen die threads apart bouwen.
 
 ## Gevolg
-- Nog `open`: telstaat en telformulier als PDF, het telrapport, bestelvoorstel en vracht (bij Inkoop), reserveren en afboeken op werkorders (golf 4), het tellen in de orderpick-app (golf 4), de veldenlijst voor de Excel-import (pagina Import/export).
+- Gedaan in ADR 0031: telstaat, telformulier en telrapport.
+- Nog `open`: bestelvoorstel en vracht (bij Inkoop), reserveren en afboeken op werkorders (golf 4), het tellen in de orderpick-app (golf 4), de veldenlijst voor de Excel-import (pagina Import/export).
 - Bevroren in `hub/`: de telling (`stock-counts.js`, `stock-count-excel.js`, de telschermen). `stock.js` en `stock-costs.js` blijven open, want inkoop, webshop en werkorders in de oude app boeken er nog mee.
 - De gegevens uit de oude database komen met de import (blok 0900) en de cutover over.

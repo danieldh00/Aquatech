@@ -1,0 +1,147 @@
+<?php
+
+namespace App\Domains\Webshop\Orders;
+
+use App\Domains\Klanten\CustomerDirectory;
+use App\Domains\Webshop\Buyer;
+use App\Domains\Webshop\ShopPricer;
+use App\Support\Money;
+use App\Support\Tenancy\Tenancy;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Places a webshop order (ADR 0046). The cart is priced again here (ShopPricer), never taken from the shop. A guest
+ * is always a private customer and always pays online; an order of a customer may be on account.
+ *
+ * @phpstan-type Address array{name: string, company?: string|null, street: string, house_number: string, postcode: string, city: string, country: string}
+ * @phpstan-type NewOrder array{customer_id: string|null, name: string, email: string, phone: string|null, address: Address, billing_address: Address|null, shipping_method: string, shipping_excl_cents: int, payment_method: string, note: string|null, lines: list<array{code: string, qty: int}>}
+ */
+final class OrderPlacer
+{
+    public function __construct(
+        private readonly ShopPricer $pricer,
+        private readonly CustomerDirectory $customers,
+        private readonly PaymentGateway $payments,
+        private readonly OrderStock $stock,
+        private readonly Tenancy $tenancy,
+    ) {}
+
+    /**
+     * @param  NewOrder  $input
+     * @return array{order: WebOrder, guest_token: string|null}
+     *
+     * @throws OrderRefused
+     */
+    public function place(array $input): array
+    {
+        $buyer = Buyer::guest();
+        if ($input['customer_id'] !== null) {
+            $profile = $this->customers->pricingProfile($input['customer_id']);
+            if ($profile === null) {
+                throw new OrderRefused(404, 'customer_not_found');
+            }
+            $buyer = Buyer::fromProfile($profile);
+        }
+
+        $method = $input['payment_method'];
+        if ($input['customer_id'] === null && $method !== WebOrder::ONLINE) {
+            throw new OrderRefused(422, 'guest_online_only');
+        }
+        if ($method === WebOrder::ONLINE && ! $this->payments->available()) {
+            throw new OrderRefused(409, 'payment_unavailable');
+        }
+        if ($input['shipping_method'] === 'ophalen' && $input['shipping_excl_cents'] !== 0) {
+            throw new OrderRefused(422, 'pickup_is_free');
+        }
+
+        $cart = $this->pricer->price($input['lines'], $buyer);
+        if (! $cart['ok'] || $cart['missing'] !== [] || $cart['lines'] === []) {
+            throw new OrderRefused(409, 'cart_not_orderable', ['cart' => $cart]);
+        }
+
+        $shippingExcl = $input['shipping_excl_cents'];
+        $shippingVat = Money::vatOf($shippingExcl, WebOrder::SHIPPING_VAT_RATE);
+        $totals = $cart['totals'];
+        $guestToken = $input['customer_id'] === null ? 'gst_'.Str::random(40) : null;
+
+        $order = DB::transaction(function () use ($input, $buyer, $cart, $totals, $shippingExcl, $shippingVat, $guestToken, $method): WebOrder {
+            $order = new WebOrder;
+            $order->forceFill([
+                'number' => $this->nextNumber(CarbonImmutable::now('Europe/Amsterdam')->year),
+                'customer_id' => $input['customer_id'],
+                'customer_group' => $buyer->group,
+                'wholesale' => $buyer->wholesale,
+                'status' => WebOrder::NEW,
+                'payment_method' => $method,
+                'pay_status' => $method === WebOrder::ONLINE ? WebOrder::PAY_OPEN : null,
+                'name' => $input['name'],
+                'email' => $input['email'],
+                'phone' => $input['phone'],
+                'address' => $input['address'],
+                'billing_address' => $input['billing_address'],
+                'shipping_method' => $input['shipping_method'],
+                'shipping_excl_cents' => $shippingExcl,
+                'shipping_vat_cents' => $shippingVat,
+                'prices_excl' => $totals['prices_excl'],
+                'excl_cents' => $totals['excl_cents'] + $shippingExcl,
+                'vat_cents' => $totals['vat_cents'] + $shippingVat,
+                'total_incl_cents' => $totals['incl_cents'] + $shippingExcl + $shippingVat,
+                'note' => $input['note'],
+                'guest_token_hash' => $guestToken === null ? null : WebOrder::hashToken($guestToken),
+            ])->save();
+
+            $now = now();
+            $rows = [];
+            $stockLines = [];
+            foreach ($cart['lines'] as $position => $line) {
+                $stockPer = $line['packaging']['factor'] ?? 1;
+                $rows[] = [
+                    'id' => (string) Str::uuid(),
+                    'tenant_id' => $this->tenancy->id(),
+                    'web_order_id' => $order->id,
+                    'position' => $position + 1,
+                    'article_id' => $line['article_id'],
+                    'code' => $line['code'],
+                    'base_code' => $line['base_code'],
+                    'name' => mb_substr($line['name'], 0, 200),
+                    'unit' => $line['unit'],
+                    'qty' => $line['qty'],
+                    'stock_per' => $stockPer,
+                    'vat_rate' => $line['vat_rate'],
+                    'unit_excl_cents' => $line['unit_excl_cents'],
+                    'unit_incl_cents' => $line['unit_incl_cents'],
+                    'line_excl_cents' => $line['line_excl_cents'],
+                    'line_incl_cents' => $line['line_incl_cents'],
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+                $stockLines[] = ['article_id' => $line['article_id'], 'qty' => $line['qty'] * $stockPer];
+            }
+            WebOrderLine::query()->insert($rows);
+            $this->stock->reserve($order, $stockLines);
+
+            return $order;
+        });
+
+        return ['order' => $order, 'guest_token' => $guestToken];
+    }
+
+    /**
+     * Next number WEB-<year>-0001 of the tenant. A transaction lock keeps two orders from taking the same number.
+     */
+    private function nextNumber(int $year): string
+    {
+        $tenantId = $this->tenancy->id();
+        DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['web_orders:'.$tenantId]);
+        $head = 'WEB-'.$year.'-';
+        $last = DB::table('web_orders')
+            ->where('tenant_id', $tenantId)
+            ->where('number', 'like', $head.'%')
+            // WEB-YYYY- is 9 characters; the sequence starts at the 10th.
+            ->max(DB::raw('CAST(substring(number from 10) AS integer)'));
+
+        return $head.str_pad((string) ((is_numeric($last) ? (int) $last : 0) + 1), 4, '0', STR_PAD_LEFT);
+    }
+}

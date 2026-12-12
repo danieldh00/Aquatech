@@ -12,7 +12,7 @@ import { api, type ApiClient } from './http'
 const scalarSchema = z.union([z.string(), z.number(), z.boolean()])
 
 export const settingSchema = z.object({
-  type: z.enum(['bool', 'int', 'choice', 'url', 'secret']),
+  type: z.enum(['bool', 'int', 'choice', 'url', 'text', 'secret']),
   /** Null for a secret. */
   value: z.nullable(scalarSchema),
   default: z.nullable(scalarSchema),
@@ -122,6 +122,30 @@ export function fetchDocumentLayout(client: ApiClient = api): Promise<DocumentLa
 
 export function updateDocumentLayout(layout: DocumentLayout, client: ApiClient = api): Promise<DocumentLayoutOverview> {
   return client.request('/api/admin/document-layout', { method: 'PUT', body: layout, schema: documentLayoutOverviewSchema })
+}
+
+const mailStatusSchema = z.object({
+  /** Where the mail settings in use come from: Instellingen, the server environment, or nowhere yet. */
+  source: z.enum(['settings', 'environment', 'none']),
+  /** The automatic take-over from the old app at the first start, if it ran. */
+  import: z.nullable(
+    z.object({
+      at: z.nullable(z.string()),
+      complete: z.boolean(),
+      secret: z.enum(['imported', 'missing', 'no_key', 'unreadable']),
+    }),
+  ),
+})
+export type MailStatus = z.infer<typeof mailStatusSchema>
+export type MailSource = MailStatus['source']
+
+export function fetchMailStatus(client: ApiClient = api): Promise<MailStatus> {
+  return client.request('/api/admin/mail', { schema: mailStatusSchema })
+}
+
+/** Queues a test mail to the signed-in administrator's own address; 409 `mail_not_configured` without settings. */
+export async function sendTestMail(client: ApiClient = api): Promise<string> {
+  return (await client.request('/api/admin/mail/test', { method: 'POST', schema: z.object({ message: z.string() }) })).message
 }
 
 /** First data of the four Beheer screens. */
