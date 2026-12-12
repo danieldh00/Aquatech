@@ -7,7 +7,7 @@ export const owner = {
   two_factor_enabled: true,
   role: { key: 'beheerder', name: 'Beheerder', kind: 'medewerker' },
   // The fixed role beheerder has every right, including `beheer` (ADR 0020).
-  rights: ['plannen', 'plannen.alle', 'offertes', 'klanten', 'werkorders', 'planning', 'facturen', 'beheer'],
+  rights: ['plannen', 'plannen.alle', 'offertes', 'klanten', 'werkorders', 'planning', 'nieuws', 'facturen', 'beheer'],
 }
 
 /** Who the mocked API thinks is visiting. */
@@ -39,6 +39,7 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   })
   await page.route('**/api/auth/user/confirmed-password-status', (route) => route.fulfill({ json: { confirmed: true } }))
   await mockTeam(page)
+  await mockNews(page)
   return state
 }
 
@@ -96,6 +97,43 @@ async function mockTeam(page: Page): Promise<void> {
         return route.fulfill({ status: 201, json: created })
       }
       return route.fulfill({ json: { data: users, total: users.length, page: 1, per_page: 25 } })
+    },
+  )
+}
+
+/** A message as /api/news returns it. */
+function newsItem(index: number, title: string, extra: Record<string, unknown> = {}) {
+  return {
+    id: `0193a1c2-7d4e-7f00-8a00-0000000c${String(index).padStart(4, '0')}`,
+    title,
+    body: 'Vanaf maandag rijden we met de nieuwe bus.\n\nDe oude gaat naar de garage.',
+    audience: 'medewerkers',
+    pinned: false,
+    author_name: 'Eigenaar',
+    published_at: '2026-12-11T15:30:00Z',
+    updated_at: '2026-12-11T15:30:00Z',
+    is_new: false,
+    ...extra,
+  }
+}
+
+/** Nieuws; a placed message joins the top of the list, so a flow can see it. */
+async function mockNews(page: Page): Promise<void> {
+  const items = [
+    newsItem(1, 'Kerstsluiting', { pinned: true, audience: 'iedereen', published_at: '2026-12-01T09:00:00Z' }),
+    newsItem(2, 'Nieuwe bus', { is_new: true }),
+  ]
+  await page.route('**/api/news/seen', (route) => route.fulfill({ json: { unread: 0 } }))
+  await page.route(
+    (url) => url.pathname.endsWith('/api/news'),
+    async (route) => {
+      if (route.request().method() === 'POST') {
+        const input = (await route.request().postDataJSON()) as { title: string; body: string; audience: string; pinned: boolean; mail: boolean }
+        const created = newsItem(items.length + 1, input.title, { body: input.body, audience: input.audience, pinned: input.pinned })
+        items.splice(1, 0, created)
+        return route.fulfill({ status: 201, json: { data: created, mailed: input.mail ? 3 : null } })
+      }
+      return route.fulfill({ json: { data: items, unread: 1, seen_at: '2026-12-10T08:00:00Z', can_post: true } })
     },
   )
 }

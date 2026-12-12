@@ -1391,42 +1391,42 @@
       "pad": "/api/news",
       "bestand": "hub/backend/src/platform/news.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/news",
       "bestand": "hub/backend/src/platform/news.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "USE",
       "pad": "/api/news",
       "bestand": "hub/backend/src/server.js",
       "domein": "kern",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "DELETE",
       "pad": "/api/news/:id",
       "bestand": "hub/backend/src/platform/news.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/news/:id",
       "bestand": "hub/backend/src/platform/news.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/news/seen",
       "bestand": "hub/backend/src/platform/news.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "USE",
@@ -4372,7 +4372,7 @@
     {
       "naam": "news",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "number_floors",
