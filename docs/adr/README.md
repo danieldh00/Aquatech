@@ -57,4 +57,5 @@ Eén korte notitie per besluit, zodat een besluit niet opnieuw ter sprake komt. 
 | 0075 | Beregeningsplanner: plannen, rekenkern via Node, AI-koppeling eerst | 2026-12-12 |
 | 0080 | Werkorders, uren en materiaal in de nieuwe stack | 2026-12-12 |
 | 0081 | Planning, afspraaklink, foto's en Vandaag bij werkorders | 2026-12-12 |
+| 0082 | Offline werken bij werkorders | 2026-12-12 |
 | 0095 | Proefomgeving van de nieuwe stack naast de oude app | 2026-12-12 |

@@ -14,4 +14,4 @@
 - **Overname** met `werkorders:import-oud --auto` (stap `werkorders` in de eerste-start-keten, na klanten en voorraad): id's blijven gelijk (voorraadmutaties, reserveringen en facturen wijzen ernaar); materiaal dat de oude app al afboekte telt als afgeboekt.
 
 ## Niet in deze stap
-Nacalculatie, offline wachtrij, uitbesteden, zones en sproeiers uit het plan opnieuw afleiden. Afspraaklink, foto's, Vandaag en het agendascherm Planning: ADR 0081.
+Nacalculatie, uitbesteden, zones en sproeiers uit het plan opnieuw afleiden. Afspraaklink, foto's, Vandaag en het agendascherm Planning: ADR 0081. Offline wachtrij: ADR 0082.

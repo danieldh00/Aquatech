@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.62.3
+
+- Laravel `WorkOrders`: migraties 0351 (afspraaklink-kolommen) en 0352 (`work_order_photos`, versleuteld), routes `share|unshare|appointment-mail|send`, `GET|POST /api/public/appointment[/respond]`, foto-routes, `GET /api/workorders/my-day`, `?unplanned=1` op de lijst.
+- `werkorders:import-oud` neemt afspraaklinks en foto's over (`LEGACY_MASTER_KEY_FILE`); `--auto` wacht zonder sleutel.
+- SPA: `/app/planning`, `/app/afspraak`, blokken Afspraak en Foto's, Vandaag (lazy); statuslijst werkorders gelijk aan de backend. ADR 0081.
+
+## 1.62.2
+
+Nieuwe stack: `POST /api/quotes/from-plan` (recht `offertes` + `plannen`, alleen een goedgekeurd plan dat de gebruiker mag zien) en MCP-tool `plan_omzetten` (offerte of werkorder, zelfde invoer en antwoord als de oude app). Regels via `Quotes\QuoteFromPlan`: de plannerkern (`quoteLinesFromPlan`, omzetting van `QuoteCore.fromPlan` in `frontend/src/planner/kern/quote-from-plan.js`) geeft aantallen en omschrijvingen, de bedragen komen in centen uit PHP (artikelprijs, uurtarief, voorrijkosten). `ToolRegistry::WAITING` vervalt: alle tools van de oude app zijn er. Geen migratie, geen nieuwe dependencies.
+
 ## 1.62.1
 
 Nieuwe stack: luisteraar `WorkOrderOnAcceptance` op `QuoteAccepted` maakt één werkorder per geaccepteerde offerte (open, niet ingepland, eigenaar van de offerte), nooit een tweede; module `werkorder-automatisch` (ADR 0080).
