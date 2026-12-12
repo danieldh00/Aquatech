@@ -1595,12 +1595,12 @@ export function install(window) {
     _panel_areas() {
       const rows = this.state.areas.map((area) => `
         <tr data-id="${escapeHtml(area.id)}" class="${this.editor.selection && this.editor.selection.id === area.id ? 'sel' : ''}">
-          <td><span class="swatch" style="background:${Catalog.areaTypes[area.type].stroke}"></span>${escapeHtml(area.name)}</td>
+          <td><span class="swatch" data-bg="${Catalog.areaTypes[area.type].stroke}"></span>${escapeHtml(area.name)}</td>
           <td class="num">${formatNumber(Geo.area(area.pts))} m²</td>
         </tr>`).join('');
       const btns = Object.entries(Catalog.areaTypes).map(([typeKey, areaType]) => `
         <div class="area-tool">
-          <span class="swatch" style="background:${areaType.stroke}"></span><span class="lbl">${escapeHtml(areaType.label)}</span>
+          <span class="swatch" data-bg="${areaType.stroke}"></span><span class="lbl">${escapeHtml(areaType.label)}</span>
           ${this.state.background ? `<button class="btn sm" data-tool="wand" data-type="${typeKey}" title="Klik in het plan om het vlak automatisch uit te trekken">Toverstaf</button>` : ''}
           <button class="btn sm" data-tool="polygon" data-type="${typeKey}" title="Vrije vorm">Vrije vorm</button>
           <button class="btn sm" data-tool="rect" data-type="${typeKey}" title="Rechthoek">Rechthoek</button>
@@ -1647,7 +1647,7 @@ export function install(window) {
       const settings = this.state.settings;
       const btns = Object.entries(Catalog.elementTypes).map(([kind, elementType]) => {
         const placed = this.state.elements.filter((element) => element.kind === kind).length;
-        return `<button class="btn elem" data-kind="${kind}"><span class="badge" style="background:${elementType.color}">${elementType.short}</span>${escapeHtml(elementType.label)}${placed ? ` <span class="ok">✓${placed > 1 ? ' ' + placed : ''}</span>` : ''}</button>`;
+        return `<button class="btn elem" data-kind="${kind}"><span class="badge" data-bg="${elementType.color}">${elementType.short}</span>${escapeHtml(elementType.label)}${placed ? ` <span class="ok">✓${placed > 1 ? ' ' + placed : ''}</span>` : ''}</button>`;
       }).join('');
       return `
         <p class="hint">Plaats de wateraansluiting, de beregeningscomputer en de ventielkast. Waterpunten (tappunten) worden op de hoofdleiding aangesloten.</p>
@@ -1729,7 +1729,7 @@ export function install(window) {
             <tr><td>Droge plekken</td><td class="${stats.dryPct < 2 ? 'good' : stats.dryPct < 6 ? 'warn' : 'bad'}">${formatNumber(stats.dryPct)}%</td></tr>
             <tr><td>Water op droog te houden vlakken</td><td class="${sim.overspray < 0.5 ? 'good' : 'warn'}">${formatNumber(sim.overspray)} m²</td></tr>
           </table>
-          <div class="legend"><span style="background:#d32f2f"></span>droog <span style="background:#ffc107"></span>weinig <span style="background:#388e3c"></span>goed <span style="background:#1e88e5"></span>veel</div>
+          <div class="legend"><span data-bg="#d32f2f"></span>droog <span data-bg="#ffc107"></span>weinig <span data-bg="#388e3c"></span>goed <span data-bg="#1e88e5"></span>veel</div>
           <p class="hint small">Streefwaarde gelijkmatigheid ≥ 70% (goed), ≥ 55% (acceptabel).</p>`
         : '<p class="hint">Zet de laag <b>Neerslagkaart</b> aan om de verdeling te zien.</p>'}
       `;
@@ -1814,7 +1814,7 @@ export function install(window) {
       const zoneResults = calc ? calc.zones.filter((zoneResult) => !zoneResult.empty) : [];
       const rows = zoneResults.map((zoneResult) => `
         <tr>
-          <td><span class="swatch" style="background:${escapeHtml(zoneResult.zone.color)}"></span>${escapeHtml(zoneResult.zone.name)}</td>
+          <td><span class="swatch" data-bg="${escapeHtml(zoneResult.zone.color)}"></span>${escapeHtml(zoneResult.zone.name)}</td>
           <td>${escapeHtml(Catalog.groups[zoneResult.zone.group].label)}</td>
           <td class="num">${zoneResult.members.length}</td>
           <td class="num">${formatNumber(zoneResult.q / 1000, 2)}</td>
@@ -1882,7 +1882,7 @@ export function install(window) {
           <label>Beurten/week<input id="t-ses" type="number" min="1" max="7" value="${escapeHtml(settings.sessions)}"></label>
         </div>
         ${schedule.length ? `<table class="list"><tr><th>Zone</th><th>mm/u</th><th>min/beurt</th></tr>
-          ${schedule.map((entry) => `<tr><td><span class="swatch" style="background:${escapeHtml(entry.zone.color)}"></span>${escapeHtml(entry.zone.name)}</td><td class="num">${formatNumber(entry.pr, 0)}</td><td class="num">${Math.round(entry.minutesSession)}</td></tr>`).join('')}</table>` : ''}
+          ${schedule.map((entry) => `<tr><td><span class="swatch" data-bg="${escapeHtml(entry.zone.color)}"></span>${escapeHtml(entry.zone.name)}</td><td class="num">${formatNumber(entry.pr, 0)}</td><td class="num">${Math.round(entry.minutesSession)}</td></tr>`).join('')}</table>` : ''}
         <h3>Stuklijst (${rows.length} regels)</h3>
         ${rows.length ? `<table class="list bom">
           <tr><th>Omschrijving</th><th>Aantal</th><th>Totaal</th></tr>

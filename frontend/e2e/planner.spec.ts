@@ -36,6 +36,10 @@ test('starts, loads the example and saves the plan through the new API', async (
   await page.evaluate(() => { (window as unknown as { App: { loadDemo: () => void } }).App.loadDemo() })
   await expect.poll(() => saves.length, { timeout: 10_000 }).toBeGreaterThan(0)
   expect(saves[0]?.xsrf).toBe('e2e')
+  // Colour blocks come through the CSSOM (data-bg), because the planner CSP blocks style attributes.
+  await expect.poll(() => page.locator('[data-bg]').count()).toBeGreaterThan(0)
+  const unpainted = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-bg]')].filter((element) => element.style.background === '').length)
+  expect(unpainted).toBe(0)
   expect(errors).toEqual([])
 })
 

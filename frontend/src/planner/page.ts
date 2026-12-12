@@ -113,6 +113,34 @@ async function loadMe(): Promise<OldMe | null> {
   return { user: { id: me.id, name: me.name, displayName: me.name, email: me.email }, rights: me.rights }
 }
 
+/**
+ * Gives elements with `data-bg` their colour through the CSSOM. The old code wrote
+ * `style="background:…"` in HTML strings; the planner CSP (`style-src 'self'`) blocks
+ * that, while `element.style` from script stays allowed.
+ * @param root part of the page to scan
+ */
+function applyBackgrounds(root: ParentNode): void {
+  for (const element of root.querySelectorAll<HTMLElement>('[data-bg]')) {
+    const colour = element.dataset.bg ?? ''
+    if (element.style.background !== colour) element.style.background = colour
+  }
+}
+
+/** Keeps `data-bg` colours applied when the old code redraws parts of the page. */
+function watchBackgrounds(): void {
+  applyBackgrounds(document)
+  new MutationObserver((mutations) => {
+    for (const mutation of mutations) {
+      for (const node of mutation.addedNodes) {
+        if (node instanceof HTMLElement) {
+          if (node.dataset.bg !== undefined) applyBackgrounds(node.parentElement ?? node)
+          else applyBackgrounds(node)
+        }
+      }
+    }
+  }).observe(document.body, { childList: true, subtree: true })
+}
+
 /** Puts the helpers of the old app on `window` and starts the planner. */
 async function start(): Promise<void> {
   window.fetch = plannerFetch
@@ -128,6 +156,7 @@ async function start(): Promise<void> {
     excel: (): Promise<unknown> => loadExcel().catch(() => null),
     statusMessage,
   }
+  watchBackgrounds()
   for (const install of INSTALLERS) install(window)
 }
 
