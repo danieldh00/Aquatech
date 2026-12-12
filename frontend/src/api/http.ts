@@ -21,9 +21,25 @@ interface BaseRequestOptions {
   signal?: AbortSignal
 }
 
+/**
+ * A schema that lives in its own chunk, for requests the main bundle makes (/api/me): Zod then stays out of the
+ * main bundle (ADR 0014). The chunk loads in parallel with the request, so it costs no extra network round.
+ */
+export class LazySchema<T> {
+  private pending: Promise<z.ZodMiniType<T>> | null = null
+
+  constructor(private readonly loader: () => Promise<z.ZodMiniType<T>>) {}
+
+  /** Starts loading once; later calls share the same promise. */
+  load(): Promise<z.ZodMiniType<T>> {
+    this.pending ??= this.loader()
+    return this.pending
+  }
+}
+
 /** With a schema the result is the validated, typed body. */
 export interface RequestOptions<T> extends BaseRequestOptions {
-  schema: z.ZodMiniType<T>
+  schema: z.ZodMiniType<T> | LazySchema<T>
 }
 
 /** Without a schema (204 No Content) the result is `void`, so no unvalidated typed data exists. */
@@ -173,6 +189,8 @@ export function createApiClient(deps: ApiClientDeps = {}) {
       throw new Error(`API path must be a same-origin absolute path, got "${path}"`)
     }
     const method = options.method ?? 'GET'
+    const lazySchema = options.schema instanceof LazySchema ? options.schema.load() : null
+    lazySchema?.catch(() => undefined)
     let response = await ((method === 'GET' ? takeEarly(path) : null) ?? send(path, method, options.body, options.signal, false))
     if (response.status === 419 && method !== 'GET') {
       response = await send(path, method, options.body, options.signal, true)
@@ -187,7 +205,8 @@ export function createApiClient(deps: ApiClientDeps = {}) {
     if (options.schema === undefined) {
       return undefined
     }
-    const parsed = options.schema.safeParse(payload)
+    const schema = lazySchema === null ? (options.schema as z.ZodMiniType<T>) : await lazySchema
+    const parsed = schema.safeParse(payload)
     if (!parsed.success) {
       throw new ApiContractError(path, response.status, parsed.error.issues)
     }

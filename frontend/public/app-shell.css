@@ -1,7 +1,15 @@
 /*
- * Schil die direct in index.html staat: de kopbalk is in beeld vóór de code geladen is.
- * Vue vervangt de inhoud van #app zodra de app start. Houd dit bestand klein en gelijk aan AppHeader.vue.
+ * Schil die direct in index.html staat: kopbalk en een lege zijbalk zijn in beeld vóór de code geladen is
+ * (ADR 0014). Vue vervangt de inhoud van #app zodra de app start; tot AppHeader.vue (eigen chunk) binnen is,
+ * tekent LazyAppHeader.ts dezelfde klassen. Houd maten en kleuren gelijk aan AppHeader.vue.
  */
 body { margin: 0; font-family: var(--font-sans); background: var(--color-bg); color: var(--color-text); }
-.shell-header { display: flex; align-items: center; min-height: var(--topbar-height); font-size: 1.125rem; padding: 0 var(--space-page); background: var(--color-inverse-bg); color: var(--color-inverse-text); font-weight: 700; }
+.shell-header { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; min-height: var(--topbar-height); padding: 0 var(--space-page); background: var(--color-inverse-bg); color: var(--color-inverse-text); font-size: 1.125rem; font-weight: 700; }
+.shell-sidebar { display: none; }
 .shell-main { max-width: var(--content-max); margin: 0 auto; padding: 20px var(--space-page); color: var(--color-text-muted); }
+
+/* Brede schermen: de zijbalk staat vast in beeld (smal is hij een lade en dus dicht). */
+@media (min-width: 901px) {
+  .shell-sidebar { display: block; position: fixed; top: var(--topbar-height); bottom: 0; left: 0; z-index: 20; width: var(--sidebar-width); background: var(--color-inverse-bg); border-top: 1px solid var(--color-inverse-border); }
+  .shell-sidebar + .shell-main { margin-left: var(--sidebar-width); }
+}

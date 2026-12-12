@@ -17,8 +17,9 @@
   </head>
   <body>
     <div id="app">
-      <!-- App shell: visible at once, replaced when the app mounts. -->
+      <!-- App shell: top bar and sidebar rail are visible at once, replaced when the app mounts (app-shell.css). -->
       <header class="shell-header">AquaTech Hub</header>
+      <div class="shell-sidebar" aria-hidden="true"></div>
       <main class="shell-main" aria-busy="true">Laden…</main>
     </div>
     <script type="module" src="/src/main.ts"></script>

@@ -2,7 +2,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest'
 import * as z from 'zod/mini'
 
 import { ApiContractError, ApiError, ApiValidationError } from '../errors'
-import { createApiClient, readCookie } from '../http'
+import { createApiClient, LazySchema, readCookie } from '../http'
 
 interface Call {
   url: string
@@ -113,6 +113,25 @@ describe('api client', () => {
     expect(error).toBeInstanceOf(ApiValidationError)
     expect((error as ApiValidationError).fieldErrors).toEqual({ name: ['De naam is verplicht.'] })
     expect((error as ApiValidationError).userMessage).toBe('Controleer de invoer.')
+  })
+
+  it('maps a malformed HTTP 422 body to a plain ApiError', async () => {
+    const { client } = fakeBackend([json(422, { message: 'x', errors: { name: [1] } })], 'XSRF-TOKEN=t')
+    const error: unknown = await client.request('/api/items', { method: 'POST', body: {} }).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).not.toBeInstanceOf(ApiValidationError)
+  })
+
+  it('validates with a lazy schema that loads together with the request', async () => {
+    let loads = 0
+    const lazy = new LazySchema(() => {
+      loads += 1
+      return Promise.resolve(itemSchema)
+    })
+    const { client } = fakeBackend([json(200, item), json(200, { id: 'not-a-uuid', name: 'Test' })])
+    await expect(client.request('/api/items/1', { schema: lazy })).resolves.toEqual(item)
+    await expect(client.request('/api/items/1', { schema: lazy })).rejects.toBeInstanceOf(ApiContractError)
+    expect(loads).toBe(1)
   })
 
   it.each([

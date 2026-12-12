@@ -1,17 +1,26 @@
-import * as z from 'zod/mini'
+import type * as z from 'zod/mini'
 
 /**
  * Error types thrown by the API client. Views catch `ApiError` and show `userMessage`;
  * the technical `message` is meant for logs and tests.
  */
 
-/** Shape of Laravel's validation error body (HTTP 422). */
-const validationBodySchema = z.object({
-  message: z.string(),
-  errors: z.record(z.string(), z.array(z.string())),
-})
-
 export type FieldErrors = Record<string, string[]>
+
+/**
+ * The `errors` of Laravel's validation body (HTTP 422: `{ message, errors: { field: [messages] } }`), or null for
+ * another shape. Checked by hand, not with Zod: this file is in the main bundle (ADR 0014).
+ */
+function fieldErrorsOf(body: unknown): FieldErrors | null {
+  if (typeof body !== 'object' || body === null || !('message' in body) || typeof body.message !== 'string') return null
+  if (!('errors' in body) || typeof body.errors !== 'object' || body.errors === null || Array.isArray(body.errors)) return null
+  const errors: FieldErrors = {}
+  for (const [field, messages] of Object.entries(body.errors)) {
+    if (!Array.isArray(messages) || !messages.every((message) => typeof message === 'string')) return null
+    errors[field] = messages
+  }
+  return errors
+}
 
 /** `status` is the HTTP status, or 0 only for a network failure (no response at all). */
 export class ApiError extends Error {
@@ -59,10 +68,10 @@ const userMessages: Record<number, string> = {
 /** Builds the right error for a non-2xx response. `body` is the parsed JSON, or undefined. */
 export function errorFromResponse(path: string, status: number, body: unknown): ApiError {
   if (status === 422) {
-    const parsed = validationBodySchema.safeParse(body)
-    if (parsed.success) {
+    const fieldErrors = fieldErrorsOf(body)
+    if (fieldErrors !== null) {
       // Laravel's summary message may be English until backend translations exist; field messages go via fieldErrors.
-      return new ApiValidationError(parsed.data.errors, 'Controleer de invoer.')
+      return new ApiValidationError(fieldErrors, 'Controleer de invoer.')
     }
   }
   const userMessage = userMessages[status] ?? 'Er ging iets mis. Probeer het later opnieuw.'
