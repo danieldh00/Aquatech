@@ -13,6 +13,7 @@ later samen met de VPS-verhuizing.
 tunnel ── web (nginx :8080) ─┬─ app (PHP-FPM :9000) ── PostgreSQL, schema `hub`
                              │   queue, scheduler ────┘
                              └─ oude app (Node :3300) ─ PostgreSQL, schema `aquatech`
+app, queue, scheduler ── uitgang (nginx, TLS-doorgifte) ── internet: alleen de hosts in egress.conf
 ```
 
 | Service | Image | Taak |
@@ -21,6 +22,7 @@ tunnel ── web (nginx :8080) ─┬─ app (PHP-FPM :9000) ── PostgreSQL,
 | `app` | `ghcr.io/danieldh00/aquatech-app` | Laravel via PHP-FPM 8.5 |
 | `queue` | zelfde image | `php artisan queue:work` (database-queue); de enige die mail verstuurt |
 | `scheduler` | zelfde image | `php artisan schedule:work` |
+| `uitgang` | image van `web` | de enige weg naar internet: geeft TLS door naar de hosts in `docker/web/egress.conf` (ADR 0059) |
 | `migrate` | zelfde image | draait bij elke start één keer de migraties en stopt |
 | `db` | `postgres:17` | alleen bij `DB_MODE=eigen` (lokaal, CI, losse teststack) |
 
@@ -139,7 +141,7 @@ Losse teststack met eigen database (raakt de oude app niet):
 - [ ] `sudo git clone https://github.com/danieldh00/Aquatech.git /tmp/hub && sudo git -C /tmp/hub checkout <sha>`
 - [ ] `sudo APP_URL=https://<host> APP_DOMAIN=<host> DB_MODE=eigen /tmp/hub/ops/servertaken/0001-stack-aanmaken.sh hub-test <sha>`
 - [ ] `sudo /opt/aquatech-hub/hub-test/repo/ops/servertaken/0002-stack-bijwerken.sh hub-test`
-- [ ] Controle: `sudo docker compose -p hub-test ps` toont `app`, `queue`, `scheduler` en `web` als *healthy*.
+- [ ] Controle: `sudo docker compose -p hub-test ps` toont `app`, `queue`, `scheduler`, `uitgang` en `web` als *healthy*.
 
 Naast de oude app (bij de overstap; eerst de rollen en het schema op de bestaande server, zie *Nog niet*):
 

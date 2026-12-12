@@ -75,6 +75,21 @@
       "reden": "in omzetting naar de nieuwe stack (ADR 0030)"
     },
     {
+      "naam": "facturen",
+      "paden": [
+        "hub/backend/src/verkoop/invoices.js",
+        "hub/backend/src/verkoop/invoice-pdf.js",
+        "hub/backend/src/verkoop/invoice-mail.js",
+        "hub/backend/src/verkoop/web-order-invoices.js",
+        "hub/frontend/facturen/facturen.js",
+        "hub/frontend/facturen/facturen.css",
+        "hub/frontend/facturen/invoice-core.js",
+        "hub/frontend/facturen/index.html"
+      ],
+      "sinds": "2026-12-12",
+      "reden": "in omzetting naar de nieuwe stack (ADR 0050)"
+    },
+    {
       "naam": "orderpick-verzenden",
       "paden": [
         "hub/backend/src/webshop/orderpick.js",
@@ -87,6 +102,15 @@
       ],
       "sinds": "2026-12-12",
       "reden": "in omzetting naar de nieuwe stack (ADR 0055, 0056)"
+    },
+    {
+      "naam": "webshop-retouren",
+      "paden": [
+        "hub/backend/src/webshop/web-returns.js",
+        "hub/backend/src/webshop/web-returns-mail.js"
+      ],
+      "sinds": "2026-12-12",
+      "reden": "in omzetting naar de nieuwe stack (ADR 0057, 0058)"
     }
   ]
 }

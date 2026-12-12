@@ -5,6 +5,8 @@
 #   - the strangler bridge: SPA screen paths give the SPA, everything else reaches the old-app upstream untouched
 #   - security headers and noindex on SPA answers, cache headers per kind of file
 #   - the database roles and Laravel's own schema
+#   - the way out (ADR 0059): allowlist in egress.conf = aliases of `uitgang` = every host the backend calls,
+#     allowed hosts work through `uitgang`, other names and other SNI names do not
 # Usage: ops/smoke-test.sh <app-image> <web-image>
 set -euo pipefail
 
@@ -35,6 +37,20 @@ trap cleanup EXIT
 fail() { echo "SMOKE FAIL: $*" >&2; exit 1; }
 ok() { echo "ok - $*"; }
 
+# The allowlist exists twice (nginx map, network aliases) and must cover every https:// host the backend calls.
+ROOT="$(cd "$OPS/.." && pwd)"
+map_hosts="$(sed -n '/map \$ssl_preread_server_name/,/}/p' "$OPS/docker/web/egress.conf" | awk '$2 ~ /:443;$/ {print $1}' | sort -u)"
+alias_hosts="$(sed -n '/^  uitgang:/,/^  [a-z]/p' "$OPS/compose.yaml" | sed -n '/aliases:/,/egress:/p' | awk '$1 == "-" {print $2}' | sort -u)"
+[ -n "$map_hosts" ] || fail "no hosts found in egress.conf"
+[ "$map_hosts" = "$alias_hosts" ] || fail "egress.conf and the aliases of uitgang differ: $(diff <(echo "$map_hosts") <(echo "$alias_hosts") | tr '\n' ' ')"
+# Hosts in comments, in config defaults that are never used, or only shown to people as a link.
+not_called='developer.mozilla.org docs.github.com sqs.us-east-1.amazonaws.com tracking.dpd.de'
+for host in $(grep -rhoE 'https://[a-zA-Z0-9.-]+\.[a-z]{2,}' "$ROOT/backend/app" "$ROOT/backend/config" | sed 's|https://||' | sort -u); do
+  case " $not_called " in *" $host "*) continue ;; esac
+  grep -qx "$host" <<<"$map_hosts" || fail "backend calls https://$host, which is not in egress.conf + aliases of uitgang"
+done
+ok "allowlist: egress.conf and the aliases of uitgang match, and cover every host the backend calls"
+
 compose up -d --wait --wait-timeout 180
 ok "stack is up and healthy (migrate done, app, queue, scheduler, web)"
 
@@ -52,7 +68,7 @@ ok "/api/status from Laravel, with noindex"
 
 CSP="content-security-policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 for path in /app/inloggen /app/inloggen/ /app/beveiliging /app/beveiliging/tweestaps '/app/inloggen?terug=%2Fapp%2F' \
-  /app/nieuws /app/klanten '/app/klanten/?id=1' /app/klanten/0193a1c2-7d4e-7f00-8a00-000000000001 /app/debiteuren \
+  /app/nieuws /app/klanten '/app/klanten/?id=1' /app/klanten/0193a1c2-7d4e-7f00-8a00-000000000001 /app/debiteuren /app/facturen /app/facturen/instellingen \
   /app/artikelen/overzicht /app/artikelen/artikel/0193a1c2-7d4e-7f00-8a00-000000000001 /app/artikelen/indeling /app/artikelen/prijsfactor /app/artikelen/import-export /app/leveranciers \
   /app/inkooporders /app/inkooporders/nieuw /app/bestelvoorstel \
   /app/beheer/gebruikers /app/beheer/rollen /app/beheer/instellingen /app/beheer/modules /app/beheer/kleuren /app/beheer/documentopmaak /app/koppelen /app/ai-koppeling \
@@ -113,5 +129,18 @@ ok "database: tables only in schema hub, app has DML only, nobody is superuser"
 compose exec -T db sh /docker-entrypoint-initdb.d/10-roles.sh >/dev/null || fail "10-roles.sh is not idempotent"
 psql_as app 'SELECT count(*) FROM hub.migrations' >/dev/null || fail "app lost access after a second run of 10-roles.sh"
 ok "10-roles.sh can run twice"
+
+# The way out (ADR 0059), from the app container (internet-facing PHP-FPM): an allowed host works with its real
+# certificate, a host that is not listed cannot even be resolved, and another SNI name through `uitgang` is refused.
+php_in() { compose exec -T "$1" php -r "$2" 2>/dev/null; }
+out="$(php_in app '$s = @stream_socket_client("tls://api.pdok.nl:443", $e, $m, 15); echo $s ? "open" : "closed";')" || true
+[ "$out" = open ] || fail "app cannot reach an allowed host through uitgang (got: $out)"
+out="$(php_in app '$s = @stream_socket_client("tls://example.com:443", $e, $m, 5); echo $s ? "open" : "closed";')" || true
+[ "$out" = closed ] || fail "app reaches a host that is not on the allowlist"
+out="$(php_in app '$c = stream_context_create(["ssl" => ["peer_name" => "example.com", "verify_peer" => false]]); $s = @stream_socket_client("tls://api.pdok.nl:443", $e, $m, 10, STREAM_CLIENT_CONNECT, $c); echo $s ? "open" : "closed";')" || true
+[ "$out" = closed ] || fail "uitgang forwards an SNI name that is not on the allowlist"
+out="$(php_in queue '$s = @stream_socket_client("tls://example.com:443", $e, $m, 5); echo $s ? "open" : "closed";')" || true
+[ "$out" = closed ] || fail "queue reaches a host that is not on the allowlist"
+ok "way out: allowed host works end to end, other hosts and other SNI names are refused (app and queue)"
 
 echo "SMOKE OK"

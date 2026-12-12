@@ -58,15 +58,21 @@ final class SettingsRegistry
             'customersImport' => SettingDefinition::internal(),
             'articlesImport' => SettingDefinition::internal(),
             'purchasingImport' => SettingDefinition::internal(),
+            'invoicesImport' => SettingDefinition::internal(),
+            // Steps of that take-over that failed at the last start: step key => moment (never the error itself).
+            'takeoverFailures' => SettingDefinition::internal(),
 
             // Own screens and APIs (Beheer > Modules, Kleuren, Documentopmaak).
             'modules' => SettingDefinition::internal(),
             'theme' => SettingDefinition::internal(),
             'documentLayout' => SettingDefinition::internal(),
-            // Company details on documents (name, address, KvK, VAT number); edited with Offertes and Facturen.
+            // Company details on documents (name, address, KvK, VAT number, IBAN); edited with Offertes and Facturen.
             'quoteProfile' => SettingDefinition::internal(),
             // DPD connection for labels (Beheer > Koppelingen, ADR 0056); the password is stored encrypted inside it.
             'dpd' => SettingDefinition::internal(),
+
+            // Invoices (ADR 0050): numbering, payment term, texts and revenue categories.
+            'invoicing' => SettingDefinition::internal(),
         ];
     }
 

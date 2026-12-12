@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Status;
 
 use App\Domains\Settings\Settings;
+use App\Domains\Status\Takeover;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
@@ -30,8 +31,8 @@ final class TakeoverTest extends TestCase
         $steps = $response->json('steps');
 
         $this->assertIsArray($steps);
-        $this->assertSame(['mail', 'klanten', 'artikelen', 'voorraad', 'inkoop'], array_column($steps, 'key'));
-        $this->assertSame(['waiting', 'waiting', 'waiting', 'done', 'waiting'], array_column($steps, 'state'));
+        $this->assertSame(['mail', 'klanten', 'artikelen', 'voorraad', 'inkoop', 'facturen'], array_column($steps, 'key'));
+        $this->assertSame(['waiting', 'waiting', 'waiting', 'done', 'waiting', 'waiting'], array_column($steps, 'state'));
         $response->assertJsonPath('steps.3.counts', ['levels' => 42])->assertJsonPath('steps.3.at', '2026-12-12T10:00:00+00:00');
     }
 
@@ -55,5 +56,19 @@ final class TakeoverTest extends TestCase
             $this->assertSame(0, Artisan::call($command, ['--auto' => true]), $command);
             $this->assertFalse((new Settings)->isStored($marker), $command);
         }
+
+        $this->actingAs(User::factory()->admin()->create());
+        $response = $this->getJson('/api/admin/overname')->assertOk();
+        $response->assertJsonPath('steps.1.state', 'failed')->assertJsonPath('steps.2.state', 'failed')->assertJsonPath('steps.3.state', 'waiting');
+        $this->assertStringNotContainsString('SQL', (string) $response->getContent());
+    }
+
+    public function test_a_failure_note_that_cannot_be_written_never_throws(): void
+    {
+        DB::statement('drop table settings');
+
+        $text = Takeover::failed('klanten', new \RuntimeException('kapot'));
+
+        $this->assertSame('kapot', $text);
     }
 }
