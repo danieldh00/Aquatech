@@ -1,0 +1,94 @@
+<?php
+
+namespace App\Domains\Planner\Http\Recognition;
+
+use App\Domains\Audit\AuditLog;
+use App\Domains\Planner\Recognition\AiDailyQuota;
+use App\Domains\Planner\Recognition\PlanRecognitions;
+use App\Domains\Planner\Recognition\PlanRecognizer;
+use App\Domains\Planner\Recognition\RecognitionFailed;
+use App\Domains\Planner\Recognition\RecognitionPrompt;
+use App\Domains\Settings\AiModels;
+use App\Domains\Settings\Settings;
+use App\Models\User;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+/**
+ * Reads a garden plan (an image as data URL) with the AI of the organisation (ADR 0078): scale, areas and elements in
+ * pixels of that image. The same drawing gives the stored answer without cost; `fresh: true` asks the AI again.
+ * Errors keep the codes of the old application: invalid_image 400, disabled/not_configured 409, daily_limit 429.
+ */
+final class AnalyzePlanController
+{
+    private const string IMAGE = '/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+\/=]+)$/';
+
+    /** Largest image side in pixels (as the old application). */
+    private const int MAX_SIDE = 8000;
+
+    public function __invoke(Request $request, Settings $settings, AiDailyQuota $quota, PlanRecognitions $recognitions, PlanRecognizer $recognizer, AuditLog $audit): JsonResponse
+    {
+        $image = $request->input('image');
+        $width = $request->input('width');
+        $height = $request->input('height');
+        if (! is_string($image) || preg_match(self::IMAGE, $image, $match) !== 1 || ! self::side($width) || ! self::side($height)) {
+            return self::error('invalid_image', 'Ongeldige afbeelding.', 400);
+        }
+        $width = is_numeric($width) ? (int) $width : 0;
+        $height = is_numeric($height) ? (int) $height : 0;
+        if (! $settings->bool('aiEnabled')) {
+            return self::error('disabled', 'Automatisch herkennen met AI staat uit (Beheer > Instellingen > AI). De lokale herkenning en tekenen werken wel.', 409);
+        }
+        $apiKey = $settings->string('anthropicApiKey');
+        if ($apiKey === '') {
+            return self::error('not_configured', 'Automatisch herkennen is niet ingesteld: een beheerder kan de API-sleutel invullen bij Beheer > Instellingen > AI.', 409);
+        }
+        $model = $settings->string('aiModel');
+        $model = array_key_exists($model, AiModels::SELECTABLE) ? $model : AiModels::DEFAULT;
+        $hash = hash('sha256', $match[1].':'.$match[2]);
+        $version = RecognitionPrompt::version();
+
+        if ($request->input('fresh') !== true) {
+            $known = $recognitions->findAi($hash, $model, $version);
+            if ($known !== null) {
+                return self::answer([...$known['result'], 'recognition' => ['id' => $known['id'], 'cached' => true, 'learned' => $known['learned']]]);
+            }
+        }
+        if (! $quota->take()) {
+            return self::error('daily_limit', 'Het dagelijkse maximum voor automatisch herkennen is bereikt. Probeer het morgen opnieuw of teken het plan zelf.', 429);
+        }
+
+        /** @var User $user */
+        $user = $request->user();
+        try {
+            $read = $recognizer->recognize($apiKey, $model, $match[1], $match[2], $width, $height);
+        } catch (RecognitionFailed $error) {
+            $audit->record('plan_herkenning_mislukt', $user->id, ['code' => $error->errorCode]);
+
+            return self::error($error->errorCode, $error->getMessage(), $error->status);
+        }
+        $result = RecognitionPrompt::validate($read['answer'], $width, $height);
+        $id = $recognitions->saveAi($user->id, $hash, $model, $version, $result);
+        $audit->record('plan_herkend', $user->id, ['areas' => count($result['areas']), 'elements' => count($result['elements']), 'scale' => is_string($result['scale']['method'] ?? null) ? $result['scale']['method'] : '']);
+
+        return self::answer([...$result, 'model' => $read['model'], 'recognition' => ['id' => $id, 'cached' => false, 'learned' => false]]);
+    }
+
+    private static function side(mixed $value): bool
+    {
+        return is_numeric($value) && (float) $value > 0 && (float) $value <= self::MAX_SIDE;
+    }
+
+    /**
+     * @param  array<string, mixed>  $body
+     */
+    private static function answer(array $body): JsonResponse
+    {
+        return new JsonResponse($body, 200, ['Cache-Control' => 'no-store']);
+    }
+
+    private static function error(string $code, string $message, int $status): JsonResponse
+    {
+        return new JsonResponse(['error' => $code, 'message' => $message], $status, ['Cache-Control' => 'no-store']);
+    }
+}
