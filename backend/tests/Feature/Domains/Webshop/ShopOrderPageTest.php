@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 /**
- * The order page of the shop on the webshop API (ADR 0081): the final invoice as data and PDF, and an account after a
+ * The order page of the shop on the webshop API (ADR 0091): the final invoice as data and PDF, and an account after a
  * paid guest order, both with the same access as the order itself.
  */
 final class ShopOrderPageTest extends TestCase

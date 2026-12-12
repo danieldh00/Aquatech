@@ -7,7 +7,7 @@ use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * A signed-in private customer asks for a business account (ADR 0082): company name and KvK number, VAT number
+ * A signed-in private customer asks for a business account (ADR 0092): company name and KvK number, VAT number
  * optional, with the same rules as a business registration.
  */
 final class BusinessRequestRequest extends FormRequest

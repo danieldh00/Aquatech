@@ -34,8 +34,11 @@ final class PlaceOrderRequest extends FormRequest
             'shipping_excl_cents' => ['required', 'integer', 'min:0', 'max:100000'],
             'payment_method' => ['required', 'string', Rule::in(WebOrder::PAYMENT_METHODS)],
             'note' => ['sometimes', 'nullable', 'string', 'max:1000'],
-            // The shop asks to shift the VAT to the buyer; the API decides (ADR 0082).
+            // The shop asks to shift the VAT to the buyer; the API decides (ADR 0092).
             'vat_shift' => ['sometimes', 'boolean'],
+            // Dropshipping with an own packing slip (ADR 0093): the shipping mail also goes to this address.
+            'dropshipping' => ['sometimes', 'boolean'],
+            'dropship_proof_email' => ['nullable', 'required_if_accepted:dropshipping', 'string', 'email:rfc', 'max:254'],
             'lines' => ['required', 'array', 'min:1', 'max:'.ShopPricer::MAX_LINES],
             'lines.*' => ['array:code,qty'],
             'lines.*.code' => ['required', 'string', 'max:60'],
@@ -84,7 +87,7 @@ final class PlaceOrderRequest extends FormRequest
         return [
             'name' => 'naam', 'email' => 'e-mailadres', 'phone' => 'telefoon', 'address' => 'afleveradres',
             'billing_address' => 'factuuradres', 'shipping_method' => 'verzendmethode', 'shipping_excl_cents' => 'verzendkosten',
-            'payment_method' => 'betaalwijze', 'note' => 'opmerking', 'lines' => 'regels',
+            'payment_method' => 'betaalwijze', 'note' => 'opmerking', 'lines' => 'regels', 'dropship_proof_email' => 'e-mailadres voor het afleverbewijs',
         ];
     }
 
@@ -112,6 +115,7 @@ final class PlaceOrderRequest extends FormRequest
             'shipping_excl_cents' => $this->integer('shipping_excl_cents'),
             'payment_method' => $this->string('payment_method')->value(),
             'note' => $this->filled('note') ? $this->string('note')->trim()->value() : null,
+            'dropship_proof_email' => $this->boolean('dropshipping') ? $this->string('dropship_proof_email')->trim()->lower()->value() : null,
             'lines' => $lines,
             'vat_shift' => $this->boolean('vat_shift'),
         ];

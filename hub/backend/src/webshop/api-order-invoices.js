@@ -1,4 +1,4 @@
-// De factuur bij een bestelling in de webshop via de webshop-API van de nieuwe stack (ADR 0081): dezelfde functies die de shop
+// De factuur bij een bestelling in de webshop via de webshop-API van de nieuwe stack (ADR 0091): dezelfde functies die de shop
 // van web-order-invoices.js gebruikt (invoiceFor, pdfFor), maar de factuur komt uit de API. Alleen een definitieve of betaalde
 // factuur, nooit een concept. De toegang (eigen klant of gasttoken) komt van de bestelling uit accessOf (api-web-orders.js).
 

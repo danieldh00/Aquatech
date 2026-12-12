@@ -10,7 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 /**
- * The PDF of the final invoice of an order for the shop (ADR 0081), with the same access as the order itself. Never a
+ * The PDF of the final invoice of an order for the shop (ADR 0091), with the same access as the order itself. Never a
  * draft: without a final invoice 404.
  */
 final class ShopOrderInvoicePdfController

@@ -11,7 +11,7 @@ use App\Domains\Settings\CompanyProfile;
 use App\Domains\Webshop\Buyer;
 
 /**
- * Whether the VAT of a webshop order is shifted to the buyer (ADR 0082, the rules of the old shop, W-01): a business
+ * Whether the VAT of a webshop order is shifted to the buyer (ADR 0092, the rules of the old shop, W-01): a business
  * customer with an approved VAT number on the customer record, delivery (not pickup) in the EU country of that number
  * and never the Netherlands, and VIES does not call the number invalid at the moment of ordering. The shop only asks;
  * the decision is made here.

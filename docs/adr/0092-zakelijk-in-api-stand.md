@@ -1,9 +1,9 @@
-# 0082 Webshop: zakelijk bestellen in de API-stand
+# 0092 Webshop: zakelijk bestellen in de API-stand
 
 Datum: 2026-12-12 · Status: aangenomen · Vult aan: ADR 0061, 0080
 
 ## Context
-ADR 0080 liet in de API-stand van de shop nog open: btw verleggen, het groothandelsvenster en een zakelijk account aanvragen. In de oude shop besliste Node zelf over verleggen (`vat.js`) en las het groothandelsvenster de bestellingen synchroon. In de API-stand bepaalt de API de prijs en de btw; de shop mag daar niet zelf over beslissen.
+ADR 0090 liet in de API-stand van de shop nog open: btw verleggen, het groothandelsvenster en een zakelijk account aanvragen. In de oude shop besliste Node zelf over verleggen (`vat.js`) en las het groothandelsvenster de bestellingen synchroon. In de API-stand bepaalt de API de prijs en de btw; de shop mag daar niet zelf over beslissen.
 
 ## Besluit
 - **De API beslist over btw verleggen.** `POST /api/shop/orders` neemt `vat_shift: true` aan. `VatShift` (domein Webshop) verlegt alleen als alles klopt: een zakelijke klant (`Buyer` zakelijk) met een btw-nummer op de klantkaart (`CustomerDirectory::invoiceProfile`), bezorging buiten Nederland maar binnen de EU (niet ophalen), en het landvoorvoegsel van het nummer gelijk aan het afleverland (GR = EL). Anders volgt 422 `vat_shift_not_allowed`. Een gast krijgt altijd 422 `vat_shift_guest`. Het nummer uit het formulier telt niet; alleen het nummer van het account telt.

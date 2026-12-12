@@ -1045,7 +1045,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           return { wanted: parsed.entries, problems, pasted: text, problemLines: parsed.problems.map((problem) => problem.line), rows: parsed.rows, stoppedAt: parsed.stoppedAt };
         }
         if (body.action === 'opnieuw') {
-          // Met de webshop-API is ophalen async (ADR 0082); de eigen opslag geeft de bestelling meteen.
+          // Met de webshop-API is ophalen async (ADR 0092); de eigen opslag geeft de bestelling meteen.
           const order = await orders.getForUser(tenantId, viewer.id, String(body.orderId ?? ''));
           if (!order) return { wanted: [], problems: [{ text: 'Bestelling', message: 'Deze bestelling is niet gevonden.' }], pasted: '' };
           return { wanted: order.lines.map((line) => ({ code: String(line.code).toUpperCase(), qty: line.qty })), problems: [], pasted: '' };
@@ -1279,7 +1279,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           {
             const cart = await orders.priceCart(tenantId, readCart(req), priceOptionsOf(req));
             const choice = cart.lines.length ? checkoutChoice(cart, body, viewer) : null;
-            // Met de webshop-API controleert de API zelf bij VIES (ADR 0082) en weigert met een melding; dan niet nog eens hier.
+            // Met de webshop-API controleert de API zelf bij VIES (ADR 0092) en weigert met een melding; dan niet nog eens hier.
             if (choice && choice.summary && choice.summary.shifted && vies && !orders.checksVies) {
               const requester = Vat.normalizeVatNumber((settingsFor(tenantId).get('quoteProfile') || {}).vatNumber);
               viesResult = await vies.check(approvedVatNumber, Vat.validVatNumber(requester) ? requester : '');
@@ -1411,7 +1411,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           req.shopBaseUrl = publicBaseUrl(req);
           const body = req.body || {};
           const human = await humanCheck(req, 'register');
-          // Met de webshop-API maakt de API het account en koppelt hij de bestelling in één stap (ADR 0081).
+          // Met de webshop-API maakt de API het account en koppelt hij de bestelling in één stap (ADR 0091).
           const out = !human.ok ? { error: human.message, status: human.status }
             : apiMode ? await accounts.registerForOrder(req, res, order, { password: body.password, password2: body.password2, website: body.website })
               : await accounts.register(req, res, { displayName: order.customer.name, email: order.email, password: body.password, password2: body.password2, website: body.website });
@@ -1559,7 +1559,8 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           try {
             const viewer = accounts.viewer(req);
             res.setHeader('Cache-Control', 'no-store');
-            const order = orders.getForUser(tenantId, viewer.id, req.params.id);
+            // Met await werkt het ook als de bestellingen en pakbonnen in de webshop-API staan (ADR 0093); de bestelling gaat mee voor de toegang.
+            const order = await orders.getForUser(tenantId, viewer.id, req.params.id);
             if (!order) return res.status(404).json({ message: 'Bestelling niet gevonden.' });
             if (!order.dropshipping) return res.status(409).json({ message: 'Dit is geen dropshippingbestelling.' });
             if (order.status !== 'nieuw' || order.packingSlip) return res.status(409).json({ message: 'Deze bestelling is al in behandeling of de pakbon is al afgedrukt; de pakbon kan niet meer worden gewijzigd.' });
@@ -1567,23 +1568,25 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
             const checked = await inspectSlip(req.body);
             if (checked.busy) { res.setHeader('Retry-After', '10'); return res.status(429).json({ message: checked.error }); }
             if (checked.error) return res.status(400).json({ message: checked.error });
-            const saved = orderSlips.save(tenantId, order.id, { bytes: checked.bytes, pages: checked.pages, fileName: `Pakbon ${order.number}.pdf` });
+            const saved = await orderSlips.save(tenantId, order.id, { bytes: checked.bytes, pages: checked.pages, fileName: `Pakbon ${order.number}.pdf` }, order);
             if (saved.error) return res.status(saved.status || 409).json({ message: saved.error });
             try { onSlip(req, order, 'geupload'); } catch (failure) { console.error(`Audit van pakbon bij ${order.number} mislukt: ${failure.message}`); }
             res.json({ ok: true, pages: checked.pages });
           } catch (error) { next(error); }
         });
         // De eigen geüploade pakbon bekijken.
-        router.get('/bestelling/:id/pakbon.pdf', (req, res) => {
-          if (!orderingOn()) return orderingOff(req, res);
-          res.setHeader('Cache-Control', 'private, no-store');
-          const viewer = accounts.viewer(req);
-          if (!viewer) return res.redirect(302, '../../inloggen/');
-          const order = orders.getForUser(tenantId, viewer.id, req.params.id);
-          const slip = order && order.dropshipping ? orderSlips.read(tenantId, order.id) : null;
-          if (!slip) return res.status(404).type('text').send('Geen pakbon gevonden.');
-          res.setHeader('Content-Disposition', `inline; filename="${slip.fileName.replace(/[^A-Za-z0-9._ -]/g, '_')}"`);
-          res.type('application/pdf').send(slip.bytes);
+        router.get('/bestelling/:id/pakbon.pdf', async (req, res, next) => {
+          try {
+            if (!orderingOn()) return orderingOff(req, res);
+            res.setHeader('Cache-Control', 'private, no-store');
+            const viewer = accounts.viewer(req);
+            if (!viewer) return res.redirect(302, '../../inloggen/');
+            const order = await orders.getForUser(tenantId, viewer.id, req.params.id);
+            const slip = order && order.dropshipping ? await orderSlips.read(tenantId, order.id, order) : null;
+            if (!slip) return res.status(404).type('text').send('Geen pakbon gevonden.');
+            res.setHeader('Content-Disposition', `inline; filename="${slip.fileName.replace(/[^A-Za-z0-9._ -]/g, '_')}"`);
+            res.type('application/pdf').send(slip.bytes);
+          } catch (error) { next(error); }
         });
       }
       // De factuur van een eigen bestelling als PDF (alleen als hij definitief is).

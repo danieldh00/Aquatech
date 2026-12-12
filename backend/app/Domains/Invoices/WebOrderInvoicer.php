@@ -109,7 +109,7 @@ final class WebOrderInvoicer
                 'vat_number' => $profile['vat_number'] ?? null,
             ],
             'prices_incl' => $pricesIncl,
-            // VAT shifted to the buyer on the order (ADR 0082): 0% and the note on the invoice; the book checks the number.
+            // VAT shifted to the buyer on the order (ADR 0092): 0% and the note on the invoice; the book checks the number.
             'vat_reverse_charge' => $order->vat_shifted,
             'lines' => $lines,
         ];

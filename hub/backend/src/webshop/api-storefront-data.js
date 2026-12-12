@@ -53,7 +53,7 @@ function categoryNamesJson(categories, categoryId) {
 }
 
 /**
- * De staffels van een artikel uit de API in de vorm van de oude opslag (voor het groothandelsvenster, ADR 0082).
+ * De staffels van een artikel uit de API in de vorm van de oude opslag (voor het groothandelsvenster, ADR 0092).
  * @param {?{ tiers?: { min_qty: number, discount_bp: number }[] }} wholesale De groothandelsvoorwaarden uit de API.
  * @returns {?string} De staffels als JSON-tekst, of null zonder staffels.
  */
@@ -142,11 +142,35 @@ function catalogFromFeed(feed, tree) {
 }
 
 /**
+ * Zet levermethoderegels uit de API ({ method, min_qty, max_qty }) om naar de vorm van delivery-rules.js ({ method, minQty, maxQty }).
+ * @param {*} rules De regels uit de API.
+ * @returns {{ method: string, minQty: number, maxQty: ?number }[]} De regels.
+ */
+const rulesFromApi = (rules) => (Array.isArray(rules) ? rules : []).map((rule) => ({ method: String(rule.method), minQty: Number(rule.min_qty) || 1, maxQty: rule.max_qty == null ? null : Number(rule.max_qty) }));
+
+/**
+ * De levertijdgegevens van één artikel uit de catalogus van de API in de vorm van leadInfoOf in storefront-data.js.
+ * @param {?object} delivery Het blok `delivery` van het artikel (`rules`, `lead_days`, `supplier_lead_days`, `expected_on`).
+ * @returns {{ override: ?{ min: number, max: number }, supplierLeadDays: ?number, expectedDate: string, itemRules: object[], groupRules: null }} De gegevens.
+ */
+function deliveryInfoOf(delivery) {
+  const terms = delivery && typeof delivery === 'object' ? delivery : {};
+  const lead = terms.lead_days;
+  return {
+    override: lead && lead.min != null && lead.max != null ? { min: Number(lead.min), max: Number(lead.max) } : null,
+    supplierLeadDays: terms.supplier_lead_days == null ? null : Number(terms.supplier_lead_days),
+    expectedDate: typeof terms.expected_on === 'string' ? terms.expected_on : '',
+    itemRules: rulesFromApi(terms.rules),
+    groupRules: null,
+  };
+}
+
+/**
  * Maakt de gegevenslaag van de webshop op de API.
- * @param {{ api: { request: Function }, local?: ?object, treeOf?: Function, relatedWarmOf?: ?Function }} options api = de client (shop-api.js); local = de oude gegevenslaag (storefront-data.js) voor de levertijd van een artikel; treeOf(tenantId, preview) = de categorieboom; relatedWarmOf(tenantId) = de gerelateerde artikelen (Past bij, Vaak samen besteld) uit de oude opslag.
+ * @param {{ api: { request: Function }, treeOf?: Function, relatedWarmOf?: ?Function }} options api = de client (shop-api.js); treeOf(tenantId, preview) = de categorieboom; relatedWarmOf(tenantId) = de gerelateerde artikelen (Past bij, Vaak samen besteld) uit de oude opslag.
  * @returns {object} De functies van storefront-data.js, plus feedOf(tenantId) en packagingPricesOf.
  */
-function createApiStorefrontData({ api, local = null, treeOf = () => DEFAULT_TREE, relatedWarmOf = null }) {
+function createApiStorefrontData({ api, treeOf = () => DEFAULT_TREE, relatedWarmOf = null }) {
   /** @type {Map<string, { feed: object, catalog: ?object, tree: *, until: number, byCode: Map<string, object>, groupByCode: Map<string, object> }>} */
   const cache = new Map();
   /** @type {Map<string, Promise<void>>} */
@@ -334,13 +358,22 @@ function createApiStorefrontData({ api, local = null, treeOf = () => DEFAULT_TRE
       return { lines, pricesExcl: business };
     },
     /**
-     * De levertijdgegevens per artikelcode: nog uit de oude opslag (de levertijden staan nog niet in de API).
+     * De levertijdgegevens per artikelcode uit de catalogus van de API (ADR 0093): de eigen levertijd, die van de leverancier,
+     * de verwachte datum van een openstaande inkooporder en de levermethoderegels die gelden (artikel > artikelgroep > categorie,
+     * al uitgerekend door de API; daarom staan ze als regels van het artikel en zonder regels van de artikelgroep).
      * @param {string} tenantId De omgeving.
      * @param {string[]} codes Artikelcodes.
-     * @returns {Map<string, object>} Per artikelcode.
+     * @returns {Map<string, { override: ?{ min: number, max: number }, supplierLeadDays: ?number, expectedDate: string, itemRules: object[], groupRules: null }>} Per bekende artikelcode.
      */
     leadInfoOf(tenantId, codes) {
-      return local && local.leadInfoOf ? local.leadInfoOf(tenantId, codes) : new Map();
+      const entry = entryOf(tenantId);
+      const info = new Map();
+      for (const code of codes) {
+        const article = entry.byCode.get(String(code));
+        if (!article) continue;
+        info.set(String(code), deliveryInfoOf(article.delivery));
+      }
+      return info;
     },
     /**
      * De gerelateerde artikelen uit het geheugen (gevuld door warm).
@@ -358,4 +391,4 @@ function createApiStorefrontData({ api, local = null, treeOf = () => DEFAULT_TRE
   };
 }
 
-module.exports = { createApiStorefrontData, catalogFromFeed, imageValueOf, CACHE_MS };
+module.exports = { createApiStorefrontData, catalogFromFeed, imageValueOf, rulesFromApi, CACHE_MS };

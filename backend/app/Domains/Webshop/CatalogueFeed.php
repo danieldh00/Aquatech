@@ -8,7 +8,7 @@ use App\Support\Money;
 
 /**
  * The whole webshop catalogue for the server-rendered shop (ADR 0015, ADR 0045): every published article with its
- * private and business price, wholesale terms, packagings and free stock, the article groups they belong to and the
+ * private and business price, wholesale terms, packagings, free stock and delivery terms (ADR 0093), the article groups they belong to and the
  * categories. The shop keeps it in a short cache and lays out pages and menus itself; it computes no prices.
  * A fixed number of queries, whatever the size of the catalogue.
  *
@@ -21,6 +21,7 @@ final class CatalogueFeed
         private readonly ShopPricer $pricer,
         private readonly StockAvailability $stock,
         private readonly ArticleMedia $media,
+        private readonly DeliveryTerms $delivery,
     ) {}
 
     /**
@@ -39,6 +40,8 @@ final class CatalogueFeed
         $aliases = $this->articles->aliases([...$ids, ...$groupIds]);
         // Picture (its hash: the shop fetches the bytes once per hash) and public PDFs (ADR 0060).
         $media = $this->media->shopMedia([...$ids, ...$groupIds]);
+        // Delivery methods and lead time facts per article (ADR 0093); the shop computes the indicative lead time.
+        $delivery = $this->delivery->forArticles($ids);
         $rowById = [];
         foreach ($rows as $row) {
             $rowById[$row['article']['id']] = $row;
@@ -93,6 +96,7 @@ final class CatalogueFeed
                 'wholesale' => ['pack_size' => $wholesale->packSize, 'minimum' => $wholesale->minimum(), 'tiers' => $wholesale->tiers],
                 'packagings' => $packagings[$article['id']] ?? [],
                 'stock' => ['managed' => $article['stock_managed'], 'available' => $available],
+                'delivery' => $delivery[$article['id']] ?? ['rules' => [], 'lead_days' => null, 'supplier_lead_days' => null, 'expected_on' => null],
             ];
         }
 

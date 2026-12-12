@@ -9,7 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * The final invoice of an order for the shop (ADR 0081): number, date and status, with the same access as the order
+ * The final invoice of an order for the shop (ADR 0091): number, date and status, with the same access as the order
  * itself (own customer or guest token). Unknown order or no final invoice yet: 404.
  */
 final class ShowShopOrderInvoiceController

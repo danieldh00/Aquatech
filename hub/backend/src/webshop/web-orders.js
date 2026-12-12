@@ -1951,4 +1951,4 @@ function registerWebOrderRoutes(app, { orders, requireJson, audit, invoices = nu
   });
 }
 
-module.exports = { createWebOrderStore, registerWebOrderRoutes, sanitizeCheckout, deliverySameOf, totalsOf, STATUSES, BACKORDER_REASONS, TRANSITIONS, WP_STATUSES, MAX_QTY, MAX_LINES, PAY_HOLD_MINUTES, stockQtyOf, stockLinesOf, splitCartCode };
+module.exports = { createWebOrderStore, registerWebOrderRoutes, sanitizeCheckout, deliverySameOf, dropshippingOf, totalsOf, STATUSES, BACKORDER_REASONS, TRANSITIONS, WP_STATUSES, MAX_QTY, MAX_LINES, PAY_HOLD_MINUTES, stockQtyOf, stockLinesOf, splitCartCode };

@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * VAT shifted to the buyer on a webshop order (ADR 0082): the flag, the approved VAT number of the business customer
+ * VAT shifted to the buyer on a webshop order (ADR 0092): the flag, the approved VAT number of the business customer
  * and the evidence of the VIES check at the moment of ordering (status, moment, request id, name). Only added columns,
  * so the previous version keeps reading the table.
  */

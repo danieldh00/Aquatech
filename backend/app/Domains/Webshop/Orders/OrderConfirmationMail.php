@@ -54,7 +54,7 @@ final class OrderConfirmationMail extends Mailable implements ShouldBeEncrypted,
         $number = e($this->number);
         $shipping = e(self::euro($this->shippingInclCents));
         $total = e(self::euro($this->totalInclCents));
-        // VAT shifted to the buyer (ADR 0082): the total carries no VAT and the mail says why.
+        // VAT shifted to the buyer (ADR 0092): the total carries no VAT and the mail says why.
         $totalLabel = e($this->vatShiftedNumber === null ? __('webshop.mail_order_total') : __('webshop.mail_order_total_shifted', ['vat' => $this->vatShiftedNumber]));
         $link = $this->url === null ? '' : '<p><a href="'.e($this->url).'">'.e(__('webshop.mail_order_button')).'</a></p>';
 

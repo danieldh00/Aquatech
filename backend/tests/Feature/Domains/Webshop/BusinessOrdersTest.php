@@ -23,7 +23,7 @@ use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 /**
- * Business customers in the webshop API (ADR 0082): VAT shifted to the buyer when ordering (decided here, never by the
+ * Business customers in the webshop API (ADR 0092): VAT shifted to the buyer when ordering (decided here, never by the
  * shop), the invoice of such an order, wholesale details on the account and asking for a business account.
  */
 final class BusinessOrdersTest extends TestCase

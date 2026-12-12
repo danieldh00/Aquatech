@@ -9,7 +9,7 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 
 /**
- * A signed-in private customer asks for a business account from "Mijn account" (ADR 0082). The details are kept on the
+ * A signed-in private customer asks for a business account from "Mijn account" (ADR 0092). The details are kept on the
  * customer and an administrator approves them; until then prices stay private. An account that is already business
  * (or has no customer) gets 409.
  */

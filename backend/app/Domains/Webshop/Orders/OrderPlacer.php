@@ -4,6 +4,7 @@ namespace App\Domains\Webshop\Orders;
 
 use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Webshop\Buyer;
+use App\Domains\Webshop\DeliveryTerms;
 use App\Domains\Webshop\ShopPricer;
 use App\Support\Money;
 use App\Support\Tenancy\Tenancy;
@@ -17,7 +18,7 @@ use Illuminate\Support\Str;
  * is always a private customer and always pays online; an order of a customer may be on account.
  *
  * @phpstan-type Address array{name: string, company?: string|null, street: string, house_number: string, postcode: string, city: string, country: string}
- * @phpstan-type NewOrder array{customer_id: string|null, name: string, email: string, phone: string|null, address: Address, billing_address: Address|null, shipping_method: string, shipping_excl_cents: int, payment_method: string, note: string|null, lines: list<array{code: string, qty: int}>, vat_shift?: bool}
+ * @phpstan-type NewOrder array{customer_id: string|null, name: string, email: string, phone: string|null, address: Address, billing_address: Address|null, shipping_method: string, shipping_excl_cents: int, payment_method: string, note: string|null, dropship_proof_email?: string|null, lines: list<array{code: string, qty: int}>, vat_shift?: bool}
  */
 final class OrderPlacer
 {
@@ -35,6 +36,7 @@ final class OrderPlacer
         private readonly Tenancy $tenancy,
         private readonly OrderConfirmations $confirmations,
         private readonly VatShift $vatShift,
+        private readonly DeliveryTerms $delivery,
     ) {}
 
     /**
@@ -75,13 +77,22 @@ final class OrderPlacer
         if ($input['shipping_method'] === 'ophalen' && $input['shipping_excl_cents'] !== 0) {
             throw new OrderRefused(422, 'pickup_is_free');
         }
+        // Dropshipping (ADR 0093) needs an account (the slip is uploaded afterwards) and a delivery, as in the old shop.
+        $proofEmail = $input['dropship_proof_email'] ?? null;
+        if ($proofEmail !== null && $input['customer_id'] === null) {
+            throw new OrderRefused(422, 'dropshipping_needs_account');
+        }
+        if ($proofEmail !== null && $input['shipping_method'] === 'ophalen') {
+            throw new OrderRefused(422, 'dropshipping_no_pickup');
+        }
 
         $cart = $this->pricer->price($input['lines'], $buyer);
         if (! $cart['ok'] || $cart['missing'] !== [] || $cart['lines'] === []) {
             throw new OrderRefused(409, 'cart_not_orderable', ['cart' => $cart]);
         }
 
-        // VAT shifted to the buyer (ADR 0082): asked by the shop, decided here (approved number, country, VIES).
+        $this->guardDeliveryMethod($input['shipping_method'], $cart['lines']);
+        // VAT shifted to the buyer (ADR 0092): asked by the shop, decided here (approved number, country, VIES).
         $shift = null;
         if ($input['vat_shift'] ?? false) {
             if ($input['customer_id'] === null) {
@@ -97,7 +108,7 @@ final class OrderPlacer
         $guestToken = $input['customer_id'] === null ? 'gst_'.Str::random(40) : null;
 
         $replayed = null;
-        $order = DB::transaction(function () use ($input, $buyer, $cart, $totals, $shippingExcl, $shippingVat, $vatCents, $shift, $guestToken, $method, $keyHash, &$replayed): WebOrder {
+        $order = DB::transaction(function () use ($input, $buyer, $cart, $totals, $shippingExcl, $shippingVat, $vatCents, $shift, $guestToken, $method, $keyHash, $proofEmail, &$replayed): WebOrder {
             if ($keyHash !== null) {
                 // Serialised per key: a parallel retry waits here and then finds the first order.
                 DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['web_orders:idempotency:'.$this->tenancy->id().':'.$keyHash]);
@@ -134,6 +145,8 @@ final class OrderPlacer
                 'vat_shifted' => $shift !== null,
                 'vat_number' => $shift['number'] ?? null,
                 'vat_check' => $shift['check'] ?? null,
+                'dropshipping' => $proofEmail !== null,
+                'dropship_proof_email' => $proofEmail,
                 'guest_token_hash' => $guestToken === null ? null : WebOrder::hashToken($guestToken),
                 // Only for the link in the confirmation mail (ADR 0048); lookups use the hash.
                 'guest_token_sealed' => $guestToken === null ? null : Crypt::encryptString($guestToken),
@@ -157,7 +170,7 @@ final class OrderPlacer
                     'unit' => $line['unit'],
                     'qty' => $line['qty'],
                     'stock_per' => $stockPer,
-                    // With VAT shifted every line is 0% and incl. equals excl. (ADR 0082).
+                    // With VAT shifted every line is 0% and incl. equals excl. (ADR 0092).
                     'vat_rate' => $shift === null ? $line['vat_rate'] : 0,
                     'unit_excl_cents' => $line['unit_excl_cents'],
                     'unit_incl_cents' => $shift === null ? $line['unit_incl_cents'] : $line['unit_excl_cents'],
@@ -226,6 +239,29 @@ final class OrderPlacer
         $open = (clone $guestOrders)->where('status', WebOrder::NEW)->where('pay_status', WebOrder::PAY_OPEN)->count();
         if ($open >= self::GUEST_OPEN) {
             throw new OrderRefused(409, 'guest_open_orders');
+        }
+    }
+
+    /**
+     * The delivery rules of the articles (ADR 0093) may rule out the chosen method (for example pallet only from 100
+     * pieces); pickup is always allowed. The shop offers only allowed methods, this is the check behind it.
+     *
+     * @param  list<array{article_id: string, qty: int, packaging: array{factor: int}|null}>  $lines
+     *
+     * @throws OrderRefused
+     */
+    private function guardDeliveryMethod(string $method, array $lines): void
+    {
+        if ($method === 'ophalen') {
+            return;
+        }
+        $terms = $this->delivery->forArticles(array_values(array_unique(array_map(static fn (array $line): string => $line['article_id'], $lines))));
+        $withRules = [];
+        foreach ($lines as $line) {
+            $withRules[] = ['qty' => $line['qty'] * ($line['packaging']['factor'] ?? 1), 'rules' => $terms[$line['article_id']]['rules'] ?? []];
+        }
+        if (in_array($method, DeliveryTerms::blockedMethods($withRules), true)) {
+            throw new OrderRefused(409, 'shipping_method_not_allowed');
         }
     }
 

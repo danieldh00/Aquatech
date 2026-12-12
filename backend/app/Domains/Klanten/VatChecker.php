@@ -18,7 +18,7 @@ final class VatChecker
 
     /**
      * With the own VAT number as requester VIES gives a request identifier: the evidence of a check for VAT shifted to
-     * the buyer (ADR 0082). Without it (or with an invalid one) the check is the same, without identifier.
+     * the buyer (ADR 0092). Without it (or with an invalid one) the check is the same, without identifier.
      */
     public function check(string $normalized, string $requester = ''): VatCheckResult
     {

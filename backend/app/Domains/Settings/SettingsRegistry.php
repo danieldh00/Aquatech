@@ -44,6 +44,8 @@ final class SettingsRegistry
             // Webshop (ADR 0046): web address of the shop (return after paying, webhook) and the Mollie key.
             'shopPublicUrl' => SettingDefinition::url(),
             'mollieApiKey' => SettingDefinition::secret(30, 60, hint: true),
+            // Delivery rules per article category (ADR 0093): {categories: [{category_id, rules}]}; only via /api/webshop/delivery-rules.
+            'deliveryRules' => SettingDefinition::internal(),
 
             // Mail via Microsoft Graph (ADR 0019, 0047): the app registration of the organisation, taken over from the old
             // app with `mail:import-oud`. Without all four the values from the server environment (GRAPH_*) apply.

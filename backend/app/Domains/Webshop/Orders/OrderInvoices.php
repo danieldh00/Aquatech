@@ -6,7 +6,7 @@ use App\Domains\Invoices\WebOrderInvoiceDocuments;
 use Illuminate\Container\Attributes\Bind;
 
 /**
- * The invoice of a webshop order as the shop shows it to its customer (ADR 0081): read-only, only a final or paid
+ * The invoice of a webshop order as the shop shows it to its customer (ADR 0091): read-only, only a final or paid
  * invoice, never a draft or a credit. The domain Facturen implements this interface (WebOrderInvoiceDocuments).
  */
 #[Bind(WebOrderInvoiceDocuments::class)]

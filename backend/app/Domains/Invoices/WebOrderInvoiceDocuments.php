@@ -6,7 +6,7 @@ use App\Domains\Invoices\Pdf\InvoicePdf;
 use App\Domains\Webshop\Orders\OrderInvoices;
 
 /**
- * The read port of the webshop on invoices (ADR 0081): the final invoice of a webshop order, as data and as PDF.
+ * The read port of the webshop on invoices (ADR 0091): the final invoice of a webshop order, as data and as PDF.
  * Drafts and credit notes never leave this class; the newest final invoice counts when there were more.
  */
 final class WebOrderInvoiceDocuments implements OrderInvoices

@@ -18,11 +18,11 @@ use Illuminate\Support\Facades\DB;
 use LogicException;
 
 /**
- * A guest makes an account after a paid order (ADR 0081): name and e-mail address of the order, only a password. The
+ * A guest makes an account after a paid order (ADR 0091): name and e-mail address of the order, only a password. The
  * account is a new private customer, made as in registering (same limit, same e-mail confirmation); only this order
  * is linked to it. An address that already has an account gets 409 and nothing is linked: an order is never linked
  * to an existing account by its e-mail address, because the guest never proved that address is theirs. The guest token
- * of the order is wiped: from now on the order belongs to the account (ADR 0081).
+ * of the order is wiped: from now on the order belongs to the account (ADR 0091).
  */
 final class CreateGuestAccountController
 {

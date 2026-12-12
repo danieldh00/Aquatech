@@ -62,7 +62,7 @@ function sessionOf(req) {
 function viewerFromAccount(account) {
   const customer = account.customer || null;
   const business = Boolean(customer && customer.group === 'zakelijk');
-  // Groothandel (ADR 0082): de vlag en de vaste korting komen van de API; de prijzen rekent de API zelf (ShopPricer).
+  // Groothandel (ADR 0092): de vlag en de vaste korting komen van de API; de prijzen rekent de API zelf (ShopPricer).
   const wholesale = business && Boolean(customer.wholesale);
   return {
     id: customer ? customer.id : `account:${account.id}`, accountId: account.id, displayName: account.name, username: account.email, email: account.email || '',
@@ -163,7 +163,7 @@ function createApiShopAccounts({ api }) {
      */
     businessProfile: (viewer) => (viewer && viewer.profile) || { customerGroup: '', companyName: '', kvkNumber: '', vatNumber: '', businessRequest: '' },
     /**
-     * Een ingelogde particuliere klant vraagt een zakelijk account aan (ADR 0082); een beheerder keurt het goed.
+     * Een ingelogde particuliere klant vraagt een zakelijk account aan (ADR 0092); een beheerder keurt het goed.
      * @param {object} req Het verzoek (met de shopsessie).
      * @param {object} viewer De ingelogde klant.
      * @param {{ companyName?: string, kvkNumber?: string, vatNumber?: string }} fields De ingevulde bedrijfsgegevens.
@@ -223,7 +223,7 @@ function createApiShopAccounts({ api }) {
       return { user: { ...data.account }, pendingVerification: Boolean(data.pending_verification) };
     },
     /**
-     * Maakt na een betaalde gastbestelling een account bij de API (ADR 0081): alleen een wachtwoord, naam en e-mailadres komen van de
+     * Maakt na een betaalde gastbestelling een account bij de API (ADR 0091): alleen een wachtwoord, naam en e-mailadres komen van de
      * bestelling en alleen deze bestelling wordt gekoppeld. Zonder te bevestigen e-mailadres is de klant meteen ingelogd.
      * @param {object} req Het verzoek.
      * @param {object} res Het antwoord.

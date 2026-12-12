@@ -89,15 +89,15 @@ final class ShopCustomers
             'company_name' => $customer->company_name,
             'business_requested' => $customer->business_requested_at !== null && ! $business,
             'wholesale' => $wholesale,
-            // The fixed wholesale discount (ADR 0082): the shop shows it; prices always come from ShopPricer.
+            // The fixed wholesale discount (ADR 0092): the shop shows it; prices always come from ShopPricer.
             'wholesale_discount_bp' => $wholesale ? $customer->wholesale_discount_bp : 0,
-            // Only the approved VAT number of a business customer: a requested one shifts no VAT (ADR 0082).
+            // Only the approved VAT number of a business customer: a requested one shifts no VAT (ADR 0092).
             'vat_number' => $business ? $customer->vat_number : null,
         ];
     }
 
     /**
-     * A signed-in private customer asks for a business account (ADR 0082), as the old shop's account page did: the
+     * A signed-in private customer asks for a business account (ADR 0092), as the old shop's account page did: the
      * company details are kept and an administrator approves them later. False when the account has no customer or is
      * already business.
      *
@@ -127,7 +127,7 @@ final class ShopCustomers
     }
 
     /**
-     * Keeps a VIES check made while ordering on the customer (ADR 0082), so the invoice of an order with VAT shifted
+     * Keeps a VIES check made while ordering on the customer (ADR 0092), so the invoice of an order with VAT shifted
      * sees the same valid number. Only when the number is still the customer's.
      */
     public function recordVatCheck(string $customerId, string $vatNumber, VatCheckResult $result): void
