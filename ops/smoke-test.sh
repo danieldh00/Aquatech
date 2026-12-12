@@ -101,7 +101,7 @@ if get /app/spa-assets/bestaat-niet.js >/dev/null; then fail "missing asset must
 ok "hashed assets immutable, css short, fonts long, missing asset is 404"
 
 # Everything else goes to the old app, with Host and X-Forwarded-* kept, and without our headers.
-for path in / /app/ '/app/offertes/?id=1' /app/beheer/ /app/inloggenx /app/api/me /api/health /winkelwagen; do
+for path in / /app/ '/app/werkorders/?id=1' /app/beheer/ /app/inloggenx /app/api/me /api/health /winkelwagen; do
   out="$(get "$path" --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "$path"
   has "$out" "nep-oude-app uri=$path host=hub.example.test proto=https " || fail "$path did not reach the old app unchanged: $out"
   if has "$out" 'content-security-policy'; then fail "$path: old-app answer got our CSP"; fi
