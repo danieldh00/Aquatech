@@ -44,7 +44,7 @@ Eén adres voor alles. nginx beslist per pad (`docker/web/nginx.conf`):
   Terugdraaien = de regel weghalen.
 - Antwoorden van de oude app krijgen geen extra koppen en worden niet gewijzigd; `Host` en `X-Forwarded-*`
   gaan mee zoals ze binnenkomen.
-- SPA-antwoorden krijgen de beveiligingskoppen (CSP, nosniff, `Referrer-Policy: no-referrer`) en
+- SPA-antwoorden krijgen de beveiligingskoppen (CSP, nosniff, `Referrer-Policy: same-origin`: Sanctum herkent een API-aanroep van de SPA alleen aan Referer of Origin) en
   `X-Robots-Tag: noindex` (niet live). Bestanden met een hash in de naam worden een jaar gecachet
   (`immutable`), lettertypes 30 dagen, de twee vaste css-bestanden 5 minuten, `index.html` nooit.
 - De SPA moet gebouwd zijn met base `/app/` en assets in `spa-assets/`; de bouw van het web-image stopt anders.
