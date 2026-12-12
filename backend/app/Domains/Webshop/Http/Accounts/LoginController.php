@@ -4,6 +4,7 @@ namespace App\Domains\Webshop\Http\Accounts;
 
 use App\Domains\Audit\AuditLog;
 use App\Domains\Auth\DummyHash;
+use App\Domains\Auth\PasswordRehash;
 use App\Domains\Klanten\ShopCustomers;
 use App\Domains\Webshop\Accounts\AccountData;
 use App\Domains\Webshop\Accounts\AccountLimit;
@@ -44,6 +45,8 @@ final class LoginController
             return new JsonResponse(['message' => __('webshop.login_failed'), 'code' => 'login_failed'], 401);
         }
         RateLimiter::clear($failures);
+        // A password taken over from the old app (ADR 0085) gets a hash of this app now.
+        PasswordRehash::ifNeeded($user, $request->password());
 
         if ($user->two_factor_confirmed_at !== null) {
             $audit->record('webshop.login_refused', $user->id, ['reason' => 'two_factor']);

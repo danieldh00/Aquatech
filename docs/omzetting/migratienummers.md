@@ -14,7 +14,7 @@ Migraties van de nieuwe stack zijn positioneel genummerd (`0001_...`). Omdat er 
 | Blok | Golf | Domein | Gebruikt |
 |---|---|---|---|
 | 0001-0019 | 0 | Fundament (gebruikers, cache, jobs, 2FA, auditlog) | 0001-0006 |
-| 0020-0049 | 1 | Rollen, rechten, gebruikersbeheer, uitnodigingen | 0020-0021 |
+| 0020-0049 | 1 | Rollen, rechten, gebruikersbeheer, uitnodigingen | 0020-0022 |
 | 0050-0069 | 1 | Instellingen, modules, kleurthema, documentopmaak | 0050 |
 | 0070-0089 | 1 | Nieuws | 0070-0071 |
 | 0090-0109 | 1 | AI-koppeling: inloggen voor de koppeling, MCP-server | 0090-0091 |
@@ -60,6 +60,7 @@ Bij een conflict in `docs/adr/README.md` beide regels houden; nooit je eigen num
 | 0070-0074 | Offertes | 0070 |
 | 0075-0079 | Beregeningsplanner | 0075-0078 |
 | 0080-0084 | Werkorders en uren | 0080-0082 |
+| 0085-0089 | Alle instellingen uit de oude app overnemen | 0085 |
 | 0060 en hoger | Nieuwe threads: blok van 5 reserveren in dezelfde PR als de eerste ADR | |
 
 `laatste-migratie.txt` bij een conflict: altijd de hoogste waarde van beide kanten.

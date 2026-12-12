@@ -16,6 +16,7 @@ final class Takeover
     /** @var list<array{key: string, label: string, setting: string}> */
     public const array STEPS = [
         ['key' => 'mail', 'label' => 'E-mailinstellingen', 'setting' => 'mailImport'],
+        ['key' => 'instellingen', 'label' => 'Instellingen, rollen en medewerkers', 'setting' => 'settingsImport'],
         ['key' => 'klanten', 'label' => 'Klanten en debiteuren', 'setting' => 'customersImport'],
         ['key' => 'artikelen', 'label' => 'Leveranciers en artikelen', 'setting' => 'articlesImport'],
         ['key' => 'voorraad', 'label' => 'Voorraad', 'setting' => 'stockImport'],

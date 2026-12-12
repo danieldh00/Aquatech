@@ -48,6 +48,7 @@ case "${1:-app}" in
     # then stock and purchasing, then the orders. Every step is idempotent and remembers its outcome, so a restart
     # in the middle only does what is still open.
     php artisan mail:import-oud --auto --no-interaction || true
+    php artisan instellingen:import-oud --auto --no-interaction || true
     php artisan klanten:import-oud --auto --no-interaction || true
     php artisan artikelen:import-oud --auto --no-interaction || true
     # Stock and purchasing wait until the articles and suppliers are here and come before the orders of the webshop
