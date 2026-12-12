@@ -1,16 +1,22 @@
 <script setup lang="ts">
-import { RouterLink, useRouter } from 'vue-router'
+import { ref, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { useSubmit } from '@/composables/useSubmit'
+import { navigation } from '@/navigation'
 import { session, signOut } from '@/session'
 
-/** Main navigation. Add an item here when a feature adds a top-level route. */
-const items = [
-  { label: 'Overzicht', to: { name: 'home' } },
-  { label: 'Beveiliging', to: { name: 'security' } },
-] as const
-
 const router = useRouter()
+const route = useRoute()
+
+/** On a narrow screen the sidebar is a drawer; it closes again after every navigation. */
+const menuOpen = ref(false)
+watch(
+  () => route.fullPath,
+  () => {
+    menuOpen.value = false
+  },
+)
 
 const { busy, error, run } = useSubmit()
 
@@ -22,15 +28,56 @@ async function onSignOut(): Promise<void> {
 </script>
 
 <template>
-  <header class="app-header">
-    <span class="brand">AquaTech Hub</span>
-    <nav
+  <header class="topbar">
+    <button
       v-if="session.user"
-      aria-label="Hoofdmenu"
+      class="menu-toggle"
+      type="button"
+      aria-controls="app-sidebar"
+      :aria-expanded="menuOpen"
+      @click="menuOpen = !menuOpen"
     >
+      Menu
+    </button>
+    <span class="brand">AquaTech Hub</span>
+    <button
+      v-if="session.user"
+      class="sign-out"
+      type="button"
+      :disabled="busy"
+      @click="onSignOut"
+    >
+      Uitloggen
+    </button>
+  </header>
+  <p
+    v-if="error"
+    class="form-error sign-out-error"
+    role="alert"
+  >
+    Uitloggen mislukt: {{ error }}
+  </p>
+  <nav
+    v-if="session.user"
+    id="app-sidebar"
+    class="sidebar"
+    :class="{ open: menuOpen }"
+    aria-label="Hoofdmenu"
+  >
+    <section
+      v-for="group in navigation"
+      :key="group.title ?? 'top'"
+      class="group"
+    >
+      <h2
+        v-if="group.title"
+        class="group-title"
+      >
+        {{ group.title }}
+      </h2>
       <ul>
         <li
-          v-for="item in items"
+          v-for="item in group.items"
           :key="item.label"
         >
           <RouterLink
@@ -40,82 +87,149 @@ async function onSignOut(): Promise<void> {
             {{ item.label }}
           </RouterLink>
         </li>
-        <li>
-          <button
-            class="nav-link sign-out"
-            type="button"
-            :disabled="busy"
-            @click="onSignOut"
-          >
-            Uitloggen
-          </button>
-        </li>
       </ul>
-    </nav>
-    <p
-      v-if="error"
-      class="form-error sign-out-error"
-      role="alert"
-    >
-      Uitloggen mislukt: {{ error }}
-    </p>
-  </header>
+    </section>
+  </nav>
+  <button
+    v-if="session.user && menuOpen"
+    class="backdrop"
+    type="button"
+    aria-label="Menu sluiten"
+    @click="menuOpen = false"
+  />
 </template>
 
 <style scoped>
-.app-header {
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 12px 24px;
-  max-width: var(--content-max);
-  margin: 0 auto;
-  padding: 16px var(--space-page) 0;
+  gap: 12px;
+  min-height: var(--topbar-height);
+  padding: 0 var(--space-page);
+  background: var(--color-inverse-bg);
+  color: var(--color-inverse-text);
 }
 
 .brand {
   flex: 1 1 auto;
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--target-min);
   font-weight: 700;
   font-size: 1.125rem;
 }
 
+.menu-toggle,
+.sign-out {
+  min-height: var(--target-min);
+  padding: 0 14px;
+  border: 1px solid var(--color-inverse-border);
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.menu-toggle:focus-visible,
+.sign-out:focus-visible,
+.nav-link:focus-visible {
+  outline-color: var(--color-inverse-text);
+}
+
+.sign-out-error {
+  margin: 0;
+  padding: 8px var(--space-page);
+}
+
+.sidebar {
+  position: fixed;
+  top: var(--topbar-height);
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  width: var(--sidebar-width);
+  padding: 12px 10px 24px;
+  overflow-y: auto;
+  background: var(--color-inverse-bg);
+  color: var(--color-inverse-text);
+  border-top: 1px solid var(--color-inverse-border);
+}
+
+.group + .group {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-inverse-border);
+}
+
+.group-title {
+  margin: 0 0 4px;
+  padding: 0 10px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-inverse-muted);
+}
+
 ul {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  flex-direction: column;
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .nav-link {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   min-height: var(--target-min);
-  padding: 0 14px;
-  border-radius: var(--radius-pill);
-  color: var(--color-text-muted);
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  color: inherit;
   text-decoration: none;
 }
 
+.nav-link:hover {
+  background: var(--color-inverse-hover);
+}
+
 .nav-link.router-link-exact-active {
-  background: var(--color-inverse-bg);
-  color: var(--color-inverse-text);
-  font-weight: 500;
+  background: var(--color-inverse-active);
+  font-weight: 600;
 }
 
-.sign-out-error {
-  flex-basis: 100%;
-  margin: 0;
+.backdrop {
+  display: none;
 }
 
-.sign-out {
-  border: 0;
-  background: none;
-  font: inherit;
-  cursor: pointer;
+@media (min-width: 901px) {
+  .menu-toggle {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .sidebar {
+    width: min(var(--sidebar-width), 85vw);
+    transform: translateX(-100%);
+    visibility: hidden;
+  }
+
+  .sidebar.open {
+    transform: none;
+    visibility: visible;
+  }
+
+  .backdrop {
+    display: block;
+    position: fixed;
+    inset: var(--topbar-height) 0 0 0;
+    z-index: 10;
+    border: 0;
+    background: var(--color-backdrop);
+  }
 }
 </style>

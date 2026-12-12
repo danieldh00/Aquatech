@@ -3,5 +3,5 @@
  * Vue vervangt de inhoud van #app zodra de app start. Houd dit bestand klein en gelijk aan AppHeader.vue.
  */
 body { margin: 0; font-family: var(--font-sans); background: var(--color-bg); color: var(--color-text); }
-.shell-header { display: flex; align-items: center; min-height: 56px; padding: 0 var(--space-page); background: var(--color-inverse-bg); color: var(--color-inverse-text); font-weight: 700; }
+.shell-header { display: flex; align-items: center; min-height: var(--topbar-height); font-size: 1.125rem; padding: 0 var(--space-page); background: var(--color-inverse-bg); color: var(--color-inverse-text); font-weight: 700; }
 .shell-main { max-width: var(--content-max); margin: 0 auto; padding: 20px var(--space-page); color: var(--color-text-muted); }

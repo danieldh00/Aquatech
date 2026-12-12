@@ -73,3 +73,38 @@ describe('AppHeader', () => {
     expect(wrapper.get('[role="alert"]').text()).toContain('Uitloggen mislukt')
   })
 })
+
+describe('AppHeader menu on a narrow screen', () => {
+  beforeEach(() => {
+    resetSessionForTests()
+  })
+
+  it('opens the drawer with the menu button and closes it with the backdrop and after navigating', async () => {
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
+    const router = makeRouter()
+    await router.push('/')
+    const wrapper = mount(AppHeader, { global: { plugins: [router] } })
+    const toggle = wrapper.get('button[aria-controls="app-sidebar"]')
+
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(wrapper.get('nav').classes()).toContain('open')
+
+    await wrapper.get('button[aria-label="Menu sluiten"]').trigger('click')
+    expect(wrapper.get('nav').classes()).not.toContain('open')
+
+    await toggle.trigger('click')
+    await router.push('/beveiliging')
+    await flushPromises()
+    expect(wrapper.get('nav').classes()).not.toContain('open')
+  })
+
+  it('shows the group titles of the sidebar', async () => {
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
+    const router = makeRouter()
+    await router.push('/')
+    const wrapper = mount(AppHeader, { global: { plugins: [router] } })
+    expect(wrapper.get('h2').text()).toBe('Account')
+  })
+})

@@ -25,6 +25,7 @@ jobs:
     outputs:
       claude: ${{ steps.delen.outputs.claude }}
       ops: ${{ steps.delen.outputs.ops }}
+      omzetlijst: ${{ steps.delen.outputs.omzetlijst }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -52,6 +53,7 @@ jobs:
           }
           deel claude .claude/hooks '^\.claude/'
           deel ops ops '^ops/'
+          deel omzetlijst scripts/omzetting '^(hub/backend/src/|scripts/omzetting/|docs/omzetting/)'
 
   hooks:
     needs: wijzigingen
@@ -92,11 +94,29 @@ jobs:
           if [ "${#tests[@]}" -eq 0 ]; then echo "Nog geen tests in ops/servertaken/tests/."; exit 0; fi
           for test in "${tests[@]}"; do echo "== $test"; bash "$test"; done
 
+  # De omzetlijst (docs/omzetting/inventaris.json) moet gelijklopen met de routes en tabellen in hub/.
+  omzetlijst:
+    needs: wijzigingen
+    if: needs.wijzigingen.outputs.omzetlijst == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - name: Tests van het omzetlijst-script
+        run: node --test scripts/omzetting/inventaris.test.mjs
+      - name: Omzetlijst klopt met hub/
+        run: node scripts/omzetting/inventaris.mjs --check
+
   # Vaste naam voor de ruleset: geslaagd of overgeslagen is goed, gefaald of geannuleerd is fout.
   nieuw-guards:
     name: nieuw-guards
     if: always()
-    needs: [wijzigingen, hooks, ops]
+    needs: [wijzigingen, hooks, ops, omzetlijst]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

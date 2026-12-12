@@ -49,6 +49,8 @@ AquaTech Hub wordt stap voor stap omgezet van `hub/` (Node/Express) naar een nie
 | `docs/stand/` | per PR één standbestand |
 | `scripts/omzetting/` | hulpscripts van de omzetting |
 
+Werk je in `hub/` en voeg je een route of tabel toe of haal je er een weg, draai dan `node scripts/omzetting/inventaris.mjs --update` en commit `docs/omzetting/inventaris.json` (CI controleert dit).
+
 ```sh
 cd backend && php artisan test && vendor/bin/phpstan analyse && vendor/bin/pint --test
 cd frontend && npm test && npm run type-check && npm run lint

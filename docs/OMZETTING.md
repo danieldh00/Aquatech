@@ -38,7 +38,19 @@ Schrijvers van samenhangende domeinen verhuizen samen, per golf.
 
 ## Inventaris
 
-De lijst van alles wat omgezet moet worden komt onder `docs/omzetting/` (volgt in een volgende PR). CI vergelijkt de inventaris met de oude app, zodat een nieuwe functie daar vanzelf op de omzetlijst komt. Wat niet meegaat staat in ADR 0017.
+Wat niet meegaat staat in ADR 0017.
+
+## Omzetlijst
+
+`docs/omzetting/inventaris.json` is de lijst van alle routes en tabellen van `hub/`, per domein, met een status. Het script `scripts/omzetting/inventaris.mjs` leest ze mechanisch uit de code. Een nieuwe route of tabel in `hub/` komt daardoor vanzelf op de lijst: CI (`nieuw-guards`, job `omzetlijst`) faalt tot `node scripts/omzetting/inventaris.mjs --update` is gedraaid en het bestand is meegecommit. Een verdwenen route of tabel valt bij dezelfde opdracht van de lijst af.
+
+| Status | Betekenis |
+|---|---|
+| `open` | Nog om te zetten. Beginstatus van elk nieuw item. |
+| `omgezet` | Bestaat in de nieuwe stack. Zet je met de hand in de PR die het domein omzet. |
+| `vervalt` | Gaat bewust niet mee (besluit in ADR 0017). Een nieuw item dat onder zo'n besluit valt krijgt dit direct; de regels staan in `OUT_OF_SCOPE` in het script. |
+
+Met `--samenvatting` zie je de tellingen per domein en status.
 
 ## Samenwerken
 
