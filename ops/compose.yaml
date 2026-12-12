@@ -153,6 +153,7 @@ services:
           - eaccountingapi.vismaonline.com
           - identity-sandbox.test.vismaonline.com
           - eaccountingapi-sandbox.test.vismaonline.com
+          - api.anthropic.com
       egress:
     mem_limit: 64m
     healthcheck:

@@ -1,10 +1,17 @@
 <?php
 
 use App\Domains\Planner\Http\DeletePlanController;
+use App\Domains\Planner\Http\Drawing\ShowDrawingFormController;
+use App\Domains\Planner\Http\Drawing\ShowPublicPlannerCatalogController;
+use App\Domains\Planner\Http\Drawing\SubmitDrawingController;
 use App\Domains\Planner\Http\ListPlansController;
 use App\Domains\Planner\Http\PlanHistoryController;
 use App\Domains\Planner\Http\PlanSnapshotController;
 use App\Domains\Planner\Http\PurgePlanController;
+use App\Domains\Planner\Http\Recognition\AnalyzePlanController;
+use App\Domains\Planner\Http\Recognition\LearnPlanController;
+use App\Domains\Planner\Http\Recognition\ShowAiStatusController;
+use App\Domains\Planner\Http\Recognition\ShowLearnedController;
 use App\Domains\Planner\Http\RequestReviewController;
 use App\Domains\Planner\Http\ResetSprinklerLibraryController;
 use App\Domains\Planner\Http\ReviewPlanController;
@@ -45,4 +52,25 @@ Route::middleware(['auth:sanctum', 'throttle:60,1,plans-admin', 'right:beheer', 
     Route::delete('/plans/{plan}/purge', PurgePlanController::class)->whereUuid('plan')->name('plans.purge');
     Route::put('/sprinkler-library', UpdateSprinklerLibraryController::class)->name('sprinkler-library.update');
     Route::delete('/sprinkler-library', ResetSprinklerLibraryController::class)->name('sprinkler-library.reset');
+});
+
+/*
+ * Reading a plan with the AI (ADR 0078): the organisation's own key, ceiling per day (aiDailyLimit) and a tight limit
+ * per user on the costly call; learning gets colour counts only, never the image.
+ */
+Route::middleware(['auth:sanctum', 'right:plannen', 'module:beregening'])->prefix('plan')->group(function (): void {
+    Route::get('/status', ShowAiStatusController::class)->middleware('throttle:120,1,plan-ai-read')->name('plan.ai-status');
+    Route::get('/learned', ShowLearnedController::class)->middleware('throttle:120,1,plan-ai-read')->name('plan.learned');
+    Route::post('/analyze', AnalyzePlanController::class)->middleware('throttle:10,10,plan-analyze')->name('plan.analyze');
+    Route::post('/learn', LearnPlanController::class)->middleware('throttle:60,60,plan-learn')->name('plan.learn');
+});
+
+/*
+ * A drawing without an account (ADR 0078): open to visitors while the module tekening-indienen is on. Per visitor 10
+ * submissions an hour; the organisation also has a daily ceiling and a ceiling on waiting drawings (DrawingSubmissions).
+ */
+Route::prefix('public')->group(function (): void {
+    Route::get('/drawing', ShowDrawingFormController::class)->middleware('throttle:60,1,drawing-read')->name('public.drawing.show');
+    Route::get('/planner-catalog', ShowPublicPlannerCatalogController::class)->middleware('throttle:60,1,drawing-read')->name('public.planner-catalog');
+    Route::post('/drawing', SubmitDrawingController::class)->middleware('throttle:10,60,drawing-submit')->name('public.drawing.submit');
 });
