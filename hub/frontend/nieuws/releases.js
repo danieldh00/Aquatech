@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.59.7',
+      date: '2026-12-12',
+      title: 'Mailinstellingen in de nieuwe app en overnemen uit de oude',
+      items: [
+        { text: 'In de nieuwe app staan de gegevens van de mail (Microsoft Graph) bij Instellingen, met een knop om een testmail naar jezelf te sturen.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.59.6',
       date: '2026-12-12',
       title: 'Mollie-sleutel en webadres van de webshop in de instellingen',

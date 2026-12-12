@@ -22,12 +22,18 @@ final class Invitation
 
     public function send(User $user): void
     {
+        Mail::to($user->email)->queue(new SetPasswordMail($user->name, $this->link($user), self::validDays()));
+    }
+
+    /**
+     * A new one-time "wachtwoord instellen" link (an earlier link of this user stops working). Always from the
+     * configured address of the application, never from the Host header of a request.
+     */
+    public function link(User $user): string
+    {
         $token = self::broker()->createToken($user);
 
-        // Always from the configured address of the application, never from the Host header of the request.
-        $url = rtrim(config()->string('app.url'), '/').self::PATH.'?'.http_build_query(['token' => $token, 'email' => $user->email]);
-
-        Mail::to($user->email)->queue(new SetPasswordMail($user->name, $url, self::validDays()));
+        return rtrim(config()->string('app.url'), '/').self::PATH.'?'.http_build_query(['token' => $token, 'email' => $user->email]);
     }
 
     public static function broker(): PasswordBroker

@@ -17,11 +17,8 @@ final class GraphTokenProvider
 
     private int $expiresAt = 0;
 
-    public function __construct(
-        private readonly string $tenantId,
-        private readonly string $clientId,
-        #[\SensitiveParameter] private readonly string $clientSecret,
-    ) {}
+    /** Fingerprint of the credentials the token belongs to; other credentials fetch a new token. */
+    private string $for = '';
 
     /** Drops the cached token, e.g. after Graph rejected it (revoked or rotated secret). */
     public function forget(): void
@@ -30,22 +27,22 @@ final class GraphTokenProvider
         $this->expiresAt = 0;
     }
 
-    public function token(): string
+    public function token(MailCredentials $credentials): string
     {
-        if ($this->token !== null && time() < $this->expiresAt) {
+        if ($this->token !== null && time() < $this->expiresAt && $this->for === $credentials->fingerprint()) {
             return $this->token;
         }
 
-        if ($this->tenantId === '' || $this->clientId === '' || $this->clientSecret === '') {
-            throw new RuntimeException('Microsoft Graph is not configured (GRAPH_TENANT_ID, GRAPH_CLIENT_ID, GRAPH_CLIENT_SECRET).');
+        if ($credentials->tenantId === '' || $credentials->clientId === '' || $credentials->clientSecret === '') {
+            throw new RuntimeException('Microsoft Graph is not configured (Beheer > Instellingen > E-mail, or GRAPH_TENANT_ID, GRAPH_CLIENT_ID, GRAPH_CLIENT_SECRET).');
         }
 
         $response = Http::asForm()
             ->timeout(15)
-            ->post('https://login.microsoftonline.com/'.rawurlencode($this->tenantId).'/oauth2/v2.0/token', [
+            ->post('https://login.microsoftonline.com/'.rawurlencode($credentials->tenantId).'/oauth2/v2.0/token', [
                 'grant_type' => 'client_credentials',
-                'client_id' => $this->clientId,
-                'client_secret' => $this->clientSecret,
+                'client_id' => $credentials->clientId,
+                'client_secret' => $credentials->clientSecret,
                 'scope' => 'https://graph.microsoft.com/.default',
             ]);
 
@@ -61,6 +58,7 @@ final class GraphTokenProvider
         }
 
         $this->token = $token;
+        $this->for = $credentials->fingerprint();
         $this->expiresAt = time() + max(0, (int) $expiresIn - 60);
 
         return $token;

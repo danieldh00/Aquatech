@@ -12,6 +12,7 @@ enum SettingType: string
     case Int = 'int';
     case Choice = 'choice';
     case Url = 'url';
+    case Text = 'text';
     case Secret = 'secret';
     case Internal = 'internal';
 }

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Settings;
 
+use App\Domains\Mail\MailPatterns;
 use LogicException;
 
 /**
@@ -43,6 +44,15 @@ final class SettingsRegistry
             // Webshop (ADR 0046): web address of the shop (return after paying, webhook) and the Mollie key.
             'shopPublicUrl' => SettingDefinition::url(),
             'mollieApiKey' => SettingDefinition::secret(30, 60, hint: true),
+
+            // Mail via Microsoft Graph (ADR 0019, 0047): the app registration of the organisation, taken over from the old
+            // app with `mail:import-oud`. Without all four the values from the server environment (GRAPH_*) apply.
+            'mailGraphTenantId' => SettingDefinition::text(100, MailPatterns::TENANT),
+            'mailGraphClientId' => SettingDefinition::text(36, MailPatterns::GUID),
+            'mailSender' => SettingDefinition::text(200, MailPatterns::ADDRESS),
+            'mailGraphSecret' => SettingDefinition::secret(8, 300),
+            // Outcome of the automatic take-over at the first start (`mail:import-oud --auto`): moment and what was found.
+            'mailImport' => SettingDefinition::internal(),
 
             // Own screens and APIs (Beheer > Modules, Kleuren, Documentopmaak).
             'modules' => SettingDefinition::internal(),
