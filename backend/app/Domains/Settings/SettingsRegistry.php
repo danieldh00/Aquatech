@@ -58,6 +58,8 @@ final class SettingsRegistry
             'customersImport' => SettingDefinition::internal(),
             'articlesImport' => SettingDefinition::internal(),
             'purchasingImport' => SettingDefinition::internal(),
+            // Steps of that take-over that failed at the last start: step key => moment (never the error itself).
+            'takeoverFailures' => SettingDefinition::internal(),
 
             // Own screens and APIs (Beheer > Modules, Kleuren, Documentopmaak).
             'modules' => SettingDefinition::internal(),

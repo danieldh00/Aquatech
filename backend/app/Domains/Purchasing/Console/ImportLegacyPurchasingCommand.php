@@ -5,6 +5,7 @@ namespace App\Domains\Purchasing\Console;
 use App\Domains\Articles\Article;
 use App\Domains\Purchasing\LegacyPurchasingImport;
 use App\Domains\Settings\Settings;
+use App\Domains\Status\Takeover;
 use App\Domains\Suppliers\Supplier;
 use App\Support\Legacy\LegacySchema;
 use Illuminate\Console\Command;
@@ -46,7 +47,7 @@ final class ImportLegacyPurchasingCommand extends Command
             $dryRun = ! $auto && (bool) $this->option('dry-run');
             $counts = $import->run($legacy, $legacy->mainTenantId(is_string($slug) && $slug !== '' ? $slug : null), $dryRun);
         } catch (Throwable $exception) {
-            $this->warn('Inkoop overnemen uit de oude app mislukt: '.$exception->getMessage());
+            $this->warn('Inkoop overnemen uit de oude app mislukt: '.Takeover::failed('inkoop', $exception, $auto));
 
             return $auto ? self::SUCCESS : self::FAILURE;
         }
@@ -55,6 +56,7 @@ final class ImportLegacyPurchasingCommand extends Command
         if ($dryRun) {
             $this->warn('Proefrun: er is niets opgeslagen.');
         } elseif ($auto) {
+            Takeover::succeeded('inkoop');
             $settings->set('purchasingImport', ['at' => now()->toIso8601String(), ...$counts]);
         }
 

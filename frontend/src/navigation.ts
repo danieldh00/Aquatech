@@ -87,6 +87,7 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Kleuren', to: { name: 'theme' }, right: 'beheer', section: 'Instellingen' },
       { label: 'Documentopmaak', to: { name: 'document-layout' }, right: 'beheer', section: 'Instellingen' },
       { label: 'DPD verzendlabels', to: { name: 'dpd' }, right: 'beheer', section: 'Koppelingen' },
+      { label: 'Overname oude app', to: { name: 'takeover' }, right: 'beheer', section: 'Systeem' },
     ],
   },
 ]

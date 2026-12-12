@@ -27,6 +27,7 @@ function makeRouter() {
       { path: '/beheer/kleuren', name: 'theme', component: { template: '<div />' } },
       { path: '/beheer/documentopmaak', name: 'document-layout', component: { template: '<div />' } },
       { path: '/beheer/koppelingen/dpd', name: 'dpd', component: { template: '<div />' } },
+      { path: '/beheer/systeem/overname', name: 'takeover', component: { template: '<div />' } },
       { path: '/orderpick', name: 'orderpick', component: { template: '<div />' } },
     ],
   })
@@ -155,12 +156,12 @@ describe('AppHeader sub-headings and badges', () => {
     const wrapper = mount(AppHeader, { global: { plugins: [router] } })
 
     const sections = wrapper.findAll('details')
-    expect(sections.map((section) => section.get('summary').text())).toEqual(['Organisatie & gebruikers', 'Instellingen', 'Koppelingen'])
-    expect(sections.map((section) => section.attributes('open') !== undefined)).toEqual([false, true, false])
+    expect(sections.map((section) => section.get('summary').text())).toEqual(['Organisatie & gebruikers', 'Instellingen', 'Koppelingen', 'Systeem'])
+    expect(sections.map((section) => section.attributes('open') !== undefined)).toEqual([false, true, false, false])
 
     await router.push('/beheer/gebruikers')
     await flushPromises()
-    expect(wrapper.findAll('details').map((section) => section.attributes('open') !== undefined)).toEqual([true, false, false])
+    expect(wrapper.findAll('details').map((section) => section.attributes('open') !== undefined)).toEqual([true, false, false, false])
   })
 
   it('shows the number of unread news next to Nieuws, and nothing at 0', async () => {
