@@ -79,4 +79,5 @@ return [
     'vat_invalid' => 'Het btw-nummer is volgens VIES op dit moment niet geldig, dus de btw kan niet worden verlegd.',
     'vat_unverified' => 'VIES (de btw-database van de EU) is nu niet bereikbaar en het btw-nummer is nog niet eerder als geldig gecontroleerd. Probeer het later opnieuw.',
     'business_already' => 'Dit account is al zakelijk.',
+    'quote_request_not_possible' => 'Een offerte aanvragen kan niet bij deze winkelwagen.',
 ];

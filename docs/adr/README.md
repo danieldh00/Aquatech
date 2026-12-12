@@ -60,3 +60,4 @@ Eén korte notitie per besluit, zodat een besluit niet opnieuw ter sprake komt. 
 | 0091 | Webshop: bestelpagina in de API-stand (retouren, factuur, account na gastbestelling) | 2026-12-12 |
 | 0092 | Webshop: zakelijk bestellen in de API-stand | 2026-12-12 |
 | 0093 | Levermethode, levertijd en dropshipping in de API-stand | 2026-12-12 |
+| 0094 | Offerte aanvragen vanuit de winkelwagen in de API-stand | 2026-12-12 |

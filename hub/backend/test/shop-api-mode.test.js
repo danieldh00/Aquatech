@@ -475,3 +475,24 @@ test('shop-API: een particuliere klant vraagt een zakelijk account aan via de AP
   assert.ok(api.calls.some((call) => call.path === 'shop/account/business-request' && /^sps_/.test(call.headers.get('x-shop-session') || '')), 'met de sessie van de klant');
   assert.match((await shopper.get('/account/')).text, /aanvraag voor een zakelijk account wordt beoordeeld/i);
 });
+
+test('shop-API: een zakelijke klant vraagt vanuit de winkelwagen een offerte aan via de API', async () => {
+  const { base, api } = await setup();
+  const shopper = await businessShopper(base, api, {});
+  await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '2' });
+  assert.doesNotMatch((await shopper.get('/winkelwagen/')).text, /Offerte aanvragen/, 'onder het drempelbedrag geen knop');
+  await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '48' });
+  assert.match((await shopper.get('/winkelwagen/')).text, /Offerte aanvragen/, 'de API zegt dat de wagen in aanmerking komt');
+
+  const asked = await postForm(base, shopper, '/winkelwagen/offerte/', {});
+  assert.strictEqual(asked.status, 303, asked.text.slice(0, 300));
+  assert.match(asked.location, /offerte=ja/);
+  assert.strictEqual(api.quoteRequests.length, 1);
+  assert.deepStrictEqual(api.quoteRequests[0].lines, [{ code: 'SPR.1', qty: 50 }], 'alleen codes en aantallen, nooit prijzen');
+  const sent = api.calls.filter((call) => call.path === 'shop/account/quote-requests').pop();
+  assert.ok(!('customer_id' in sent.body), 'de klant komt uit de sessie, niet uit het formulier');
+  // Nog een keer dezelfde wagen: de API geeft de eerdere offerte terug, er komt er geen tweede.
+  await postForm(base, shopper, '/winkelwagen/offerte/', {});
+  assert.strictEqual(api.quoteRequests.length, 1);
+  assert.match((await shopper.get('/winkelwagen/?offerte=ja')).text, /offerteaanvraag is ontvangen/);
+});

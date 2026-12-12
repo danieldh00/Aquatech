@@ -250,6 +250,8 @@ function createApiOrders({ api, local }) {
     return {
       lines: priced, missing: data.missing || [], delivery: { blocked, overrides: priced.map(() => null) },
       totals: { total: euros(data.totals && data.totals.incl_cents), byRate }, ok: Boolean(data.ok), pricesExcl: business,
+      // Of een zakelijke klant voor deze wagen een offerte mag aanvragen (ADR 0094): de API beslist.
+      quoteRequest: Boolean(data.quote_request),
     };
   }
 

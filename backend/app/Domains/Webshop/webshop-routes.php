@@ -6,6 +6,7 @@ use App\Domains\Webshop\Http\Accounts\ForgotPasswordController;
 use App\Domains\Webshop\Http\Accounts\ListMyOrdersController;
 use App\Domains\Webshop\Http\Accounts\LoginController;
 use App\Domains\Webshop\Http\Accounts\LogoutController;
+use App\Domains\Webshop\Http\Accounts\QuoteRequestController;
 use App\Domains\Webshop\Http\Accounts\RegisterController;
 use App\Domains\Webshop\Http\Accounts\RequireShopSession;
 use App\Domains\Webshop\Http\Accounts\ResetPasswordController;
@@ -96,6 +97,12 @@ Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':
     Route::post('/logout', LogoutController::class)->name('shop.account.logout');
     Route::get('/orders', ListMyOrdersController::class)->name('shop.account.orders');
     Route::post('/business-request', BusinessRequestController::class)->name('shop.account.business-request');
+});
+
+// A quote request from the cart (ADR 0094): a concept in Quotes; at most 5 a minute per visitor, and the same cart within 10
+// minutes gives the earlier quote back.
+Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':quote-requests,5,500', RequireShopSession::class])->prefix('shop/account')->group(function (): void {
+    Route::post('/quote-requests', QuoteRequestController::class)->name('shop.account.quote-requests');
 });
 
 Route::middleware(['throttle:60,1'])->prefix('public/webshop')->group(function (): void {

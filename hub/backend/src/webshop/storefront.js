@@ -915,8 +915,10 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           if (!quoteRequests || !viewer.isCustomer || viewer.customerGroup !== 'zakelijk') return res.redirect(303, '../');
           const cart = await orders.priceCart(tenantId, readCart(req), priceOptionsOf(req));
           if (!quoteRequests.offered(tenantId, cart)) return res.redirect(303, '../');
-          const made = await quoteRequests.request(tenantId, viewer, accounts.businessProfile(viewer), cart);
-          if (made.quote && !made.duplicate) onQuoteRequest(req, made.quote, viewer, made.mailed);
+          const made = await quoteRequests.request(tenantId, viewer, accounts.businessProfile(viewer), cart, req);
+          if (made.error) return res.redirect(303, '../');
+          // In de API-stand legt de API de aanvraag zelf vast (`audited`); het account bestaat dan niet in deze database.
+          if (made.quote && !made.duplicate && !made.audited) onQuoteRequest(req, made.quote, viewer, made.mailed);
           res.redirect(303, '../?offerte=ja');
         } catch (error) { next(error); }
       });

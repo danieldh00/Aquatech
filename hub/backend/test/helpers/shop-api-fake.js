@@ -37,6 +37,8 @@ function createShopApiFake({ online = true } = {}) {
   const state = { online, priceCents: 1000, pendingWithSession: false, timeoutAfterPlace: false, vies: 'geldig', customerGroup: '', deliveryRules: [], leadDays: null, supplierLeadDays: null, expectedOn: null };
   /** Geüploade pakbonnen per bestelling (ADR 0093). */
   const slips = new Map();
+  /** Offerteaanvragen vanuit de winkelwagen (ADR 0094). */
+  const quoteRequests = [];
   let orderCounter = 0;
 
   /**
@@ -91,7 +93,10 @@ function createShopApiFake({ online = true } = {}) {
     }
     const excl = priced.reduce((sum, line) => sum + line.line_excl_cents, 0);
     const incl = priced.reduce((sum, line) => sum + line.line_incl_cents, 0);
-    return { lines: priced, missing, ok: priced.length > 0 && priced.every((line) => line.enough && !(line.wholesale && line.wholesale.problem)), wholesale: discountBp > 0, totals: { incl_cents: incl, excl_cents: excl, prices_excl: business || state.customerGroup === 'zakelijk', by_rate: [{ rate: 21, excl_cents: excl, vat_cents: incl - excl, incl_cents: incl }] } };
+    const ok = priced.length > 0 && priced.every((line) => line.enough && !(line.wholesale && line.wholesale.problem));
+    // Offerte aanvragen (ADR 0094): zakelijk, alles bestelbaar en vanaf 500 euro excl. btw.
+    const quoteRequest = business && ok && !missing.length && excl >= 50000;
+    return { lines: priced, missing, ok, quote_request: quoteRequest, wholesale: discountBp > 0, totals: { incl_cents: incl, excl_cents: excl, prices_excl: business || state.customerGroup === 'zakelijk', by_rate: [{ rate: 21, excl_cents: excl, vat_cents: incl - excl, incl_cents: incl }] } };
   };
 
   /**
@@ -185,6 +190,18 @@ function createShopApiFake({ online = true } = {}) {
       if (!/^\d{8}$/.test(String(body.kvk_number || ''))) return json(422, { message: 'Een zakelijk account heeft een KvK-nummer van 8 cijfers nodig.', errors: { kvk_number: ['Een zakelijk account heeft een KvK-nummer van 8 cijfers nodig.'] } });
       Object.assign(account, { companyName: body.company_name, kvkNumber: body.kvk_number, vatNumber: body.vat_number, businessRequested: true });
       return json(200, { account: accountData(account) });
+    }
+    if (method === 'POST' && path === 'shop/account/quote-requests') {
+      const account = accountOf(headers);
+      if (!account) return json(401, { code: 'shop_session_required' });
+      const priced = priceLines(body.lines || [], account.customerId);
+      if (!priced.quote_request) return json(409, { code: 'quote_request_not_possible', message: 'Een offerte aanvragen kan niet bij deze winkelwagen.' });
+      const key = JSON.stringify(body.lines);
+      const earlier = quoteRequests.find((quote) => quote.key === key && quote.accountId === account.id);
+      if (earlier) return json(200, { quote: earlier.quote, duplicate: true });
+      const quote = { id: crypto.randomUUID(), number: `OF2026-${String(quoteRequests.length + 1).padStart(4, '0')}` };
+      quoteRequests.push({ key, accountId: account.id, quote, lines: body.lines });
+      return json(201, { quote, duplicate: false });
     }
     if (method === 'POST' && path === 'shop/account/logout') { sessions.delete(headers.get('x-shop-session') || ''); return json(200, {}); }
     if (method === 'POST' && path === 'shop/account/email/verify') {
@@ -305,7 +322,7 @@ function createShopApiFake({ online = true } = {}) {
     return json(404, { code: 'not_found' });
   }
 
-  return { fetchImpl, calls, orders, accounts, verifications, resets, state, slips };
+  return { fetchImpl, calls, orders, accounts, verifications, resets, state, slips, quoteRequests };
 }
 
 module.exports = { createShopApiFake, SHOP_KEY, SHOP_API_URL, ARTICLE_ID, IMAGE_HASH, DOCUMENT_ID };
