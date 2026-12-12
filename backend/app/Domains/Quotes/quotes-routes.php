@@ -16,6 +16,7 @@ use App\Domains\Quotes\Http\SendQuoteController;
 use App\Domains\Quotes\Http\ShareQuoteController;
 use App\Domains\Quotes\Http\ShowQuoteController;
 use App\Domains\Quotes\Http\StoreQuoteController;
+use App\Domains\Quotes\Http\StoreQuoteFromPlanController;
 use App\Domains\Quotes\Http\UpdateQuoteController;
 use Illuminate\Support\Facades\Route;
 
@@ -27,6 +28,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,offertes', 'right:offertes', 
     Route::get('/', ListQuotesController::class)->name('quotes.index');
     Route::post('/', StoreQuoteController::class)->name('quotes.store');
     Route::post('/preview', PreviewQuoteController::class)->name('quotes.preview');
+    Route::post('/from-plan', StoreQuoteFromPlanController::class)->name('quotes.from-plan');
     Route::get('/settings', [QuoteSettingsController::class, 'show'])->name('quotes.settings');
     Route::put('/settings', [QuoteSettingsController::class, 'update'])->name('quotes.settings.update');
     Route::get('/customers', [QuoteLookupController::class, 'customers'])->name('quotes.customers');

@@ -491,7 +491,8 @@ export function install(window) {
       return !this.rights || this.rights.includes(right);
     },
     /**
-     * Naar de module Offertes: eerst het plan op de server bewaren.
+     * Maakt een concept-offerte van dit plan (materiaal, arbeid en voorrijkosten, ADR 0070) en opent hem: eerst het plan
+     * op de server bewaren, dan rekent de server de regels met dezelfde kern.
      * @returns {Promise<void>} klaar na doorsturen of melding
      */
     async makeQuote() {
@@ -501,7 +502,21 @@ export function install(window) {
         this.toast('Het plan kon niet op de server worden bewaard; probeer het zo opnieuw.');
         return;
       }
-      location.href = `../offertes/?plan=${encodeURIComponent(this.state.serverId)}`;
+      const button = document.getElementById('btn-quote');
+      if (button) button.disabled = true;
+      try {
+        const res = await fetch('api/quotes/from-plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plan_id: this.state.serverId }) });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok || !body.id) {
+          this.toast(body.message || 'De offerte kon niet worden gemaakt; probeer het zo opnieuw.');
+          return;
+        }
+        location.href = `../offertes/${encodeURIComponent(body.id)}`;
+      } catch (error) {
+        this.toast('Geen verbinding: de offerte is niet gemaakt.');
+      } finally {
+        if (button) button.disabled = false;
+      }
     },
     /** Bewaart een openstaande wijziging nog snel bij het sluiten van de pagina (keepalive). */
     _flushSync() {

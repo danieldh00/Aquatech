@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPlan, summarizePlan } from '../kern/plan-builder.js'
+import { buildPlan, quoteLinesFromPlan, summarizePlan } from '../kern/plan-builder.js'
 
 const garden = {
   naam: 'Test',
@@ -34,5 +34,23 @@ describe('plannerkern', () => {
   it('isoleert elke bouw: een eerder assortiment blijft niet hangen', () => {
     buildPlan(garden, { catalog: { articles: {}, assortment: ['PE-25'] } })
     expect(buildPlan(garden).report?.sproeiers.totaal).toBeGreaterThan(0)
+  })
+
+  it('maakt offerteregels uit een plan: materiaal, arbeid op kwartieren en voorrijkosten', () => {
+    const built = buildPlan(garden)
+    const quote = quoteLinesFromPlan(built.state ?? { areas: [], elements: [], sprinklers: [], zones: [] }, {}, { hourlyRate: 60, markupPct: 10, vatRate: 21, callOutFee: 35 })
+    const material = quote.lines.filter((line) => line.section === 'materiaal')
+    const labour = quote.lines.filter((line) => line.section === 'arbeid')
+    expect(material.length).toBeGreaterThan(0)
+    expect(labour.length).toBeGreaterThan(0)
+    expect(labour.every((line) => line.price === 60 && line.unit === 'uur' && Number.isInteger(line.qty * 4))).toBe(true)
+    expect(quote.lines[quote.lines.length - 1]).toMatchObject({ section: 'overig', description: 'Voorrijkosten', qty: 1, price: 35, vat: 21 })
+    expect(quote.summary.sprinklers).toBeGreaterThan(0)
+  })
+
+  it('slaat vlakken met kapotte hoekpunten over en meldt een plan zonder beregening', () => {
+    const quote = quoteLinesFromPlan({ areas: [{ type: 'lawn', pts: [{ x: 0, y: 0 }] }], elements: [], sprinklers: [], zones: [] })
+    expect(quote.lines).toEqual([])
+    expect(quote.warnings.join(' ')).toContain('geen sproeiers')
   })
 })
