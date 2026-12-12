@@ -44,6 +44,7 @@ export const screens: Screen[] = [
   { name: 'portal-melding-new', path: './portaal/meldingen/nieuw', view: 'src/views/portaal/PortaalNieuweMeldingView.vue', visitor: 'customer' },
   { name: 'portal-melding', path: './portaal/meldingen/0193a1c2-7d4e-7f00-8a00-000000100001', view: 'src/views/portaal/PortaalMeldingView.vue', visitor: 'customer' },
   { name: 'meldingen', path: './meldingen', view: 'src/views/meldingen/MeldingenView.vue' },
+  { name: 'season-reminders', path: './meldingen/seizoensherinneringen', view: 'src/views/meldingen/SeizoensherinneringenView.vue' },
   { name: 'melding', path: './meldingen/0193a1c2-7d4e-7f00-8a00-000000100001', view: 'src/views/meldingen/MeldingView.vue' },
   { name: 'appointment', path: './afspraak#t=e2e-afspraak-token-123456', view: 'src/views/werkorders/AfspraakView.vue', visitor: 'guest' },
   { name: 'users', path: './beheer/gebruikers', view: 'src/views/GebruikersView.vue' },

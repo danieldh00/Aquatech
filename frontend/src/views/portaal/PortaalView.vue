@@ -3,7 +3,7 @@ import { onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
-import { fetchPortalMeldingen, meldingMoment, meldingTone, type MeldingSummary } from '@/api/meldingen'
+import { fetchPortalMeldingen, fetchPortalSeason, meldingMoment, meldingTone, setPortalSeason, type MeldingSummary, type PortalSeason } from '@/api/meldingen'
 import {
   checkPortalInvoice,
   downloadPortalInvoice,
@@ -40,6 +40,8 @@ const payable = ref<Set<string>>(new Set())
 const paying = ref<string | null>(null)
 const payNotice = ref<{ tone: 'success' | 'info'; text: string } | null>(null)
 const meldingen = ref<MeldingSummary[] | null>(null)
+const season = ref<PortalSeason | null>(null)
+const seasonBusy = ref(false)
 
 onMounted(async () => {
   const returned = typeof route.query.betaald === 'string' ? route.query.betaald : null
@@ -49,6 +51,7 @@ onMounted(async () => {
       if (result.online) payable.value = new Set(result.invoices.filter((item) => item.payable).map((item) => item.id))
     }),
     fetchPortalMeldingen().then((result) => { meldingen.value = result.items }),
+    fetchPortalSeason().then((result) => { season.value = result }),
   ])
   try {
     if (returned !== null) await afterPayment(returned)
@@ -89,6 +92,17 @@ async function pay(id: string): Promise<void> {
     downloadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
   }
   paying.value = null
+}
+
+/** Turns the seizoensherinneringen by mail on or off for this account. */
+async function toggleSeason(on: boolean): Promise<void> {
+  seasonBusy.value = true
+  try {
+    season.value = await setPortalSeason(on)
+  } catch (error) {
+    downloadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+  }
+  seasonBusy.value = false
 }
 
 /** Downloads the PDF of an invoice. */
@@ -239,6 +253,40 @@ function momentOf(item: { planned_date: string | null; start_time: string | null
           >
             Nog geen facturen.
           </p>
+        </UiCard>
+
+        <UiCard
+          v-if="season !== null && season.reminders.length > 0"
+          title="Seizoensonderhoud"
+        >
+          <ul class="pt-list">
+            <li
+              v-for="reminder in season.reminders"
+              :key="reminder.key"
+              class="pt-row"
+            >
+              <span class="pt-name">{{ reminder.title }}</span>
+              <RouterLink
+                :to="{ name: 'portal-melding-new', query: { herinnering: reminder.key } }"
+                class="pt-link"
+              >
+                Afspraak aanvragen
+              </RouterLink>
+              <span
+                v-if="reminder.text"
+                class="pt-sub"
+              >{{ reminder.text }}</span>
+            </li>
+          </ul>
+          <label class="pt-check">
+            <input
+              type="checkbox"
+              :checked="season.subscribed"
+              :disabled="seasonBusy"
+              @change="toggleSeason(($event.target as HTMLInputElement).checked)"
+            >
+            <span>Stuur mij deze herinneringen ook per e-mail</span>
+          </label>
         </UiCard>
 
         <UiCard

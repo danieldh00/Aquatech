@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import { fetchMeldingen, meldingMoment, meldingTone, type MeldingSummary } from '@/api/meldingen'
 import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
@@ -13,12 +14,15 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 
+import { can } from '@/session'
+
 import './meldingen.css'
 
 /**
  * Meldingen (ADR 0090): what customers reported in Mijn portaal. Open ones first by default; the newest on top.
  * The server gives at most the 500 newest; a melding opens on its own screen.
  */
+const router = useRouter()
 const SHOW_OPTIONS = [
   { value: 'open', label: 'Openstaand' },
   { value: 'all', label: 'Alles' },
@@ -56,7 +60,16 @@ watch(show, load)
   <UiPageHeader
     title="Meldingen"
     subtitle="Storingen, onderhoudsaanvragen en vragen van klanten uit Mijn portaal."
-  />
+  >
+    <template
+      v-if="can('beheer')"
+      #actions
+    >
+      <UiButton @click="router.push({ name: 'season-reminders' })">
+        Seizoensherinneringen
+      </UiButton>
+    </template>
+  </UiPageHeader>
 
   <div class="ml-stack">
     <UiAlert

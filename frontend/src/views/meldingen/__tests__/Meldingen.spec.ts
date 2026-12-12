@@ -11,6 +11,7 @@ import PortaalNieuweMeldingView from '../../portaal/PortaalNieuweMeldingView.vue
 import PortaalView from '../../portaal/PortaalView.vue'
 import MeldingenView from '../MeldingenView.vue'
 import MeldingView from '../MeldingView.vue'
+import SeizoensherinneringenView from '../SeizoensherinneringenView.vue'
 
 const ID = '0193a1c2-7d4e-7f00-8a00-0000000c0001'
 const PHOTO = '0193a1c2-7d4e-7f00-8a00-0000000c0101'
@@ -49,6 +50,7 @@ async function router(path: string): Promise<Router> {
       { path: '/portaal/meldingen/nieuw', name: 'portal-melding-new', component: empty },
       { path: '/portaal/meldingen/:id', name: 'portal-melding', component: empty },
       { path: '/meldingen', name: 'meldingen', component: empty },
+      { path: '/meldingen/seizoensherinneringen', name: 'season-reminders', component: empty },
       { path: '/meldingen/:id', name: 'melding', component: empty },
       { path: '/werkorders/:id', name: 'workorder', component: empty },
       { path: '/klanten/:id', name: 'customer', component: empty },
@@ -197,5 +199,52 @@ describe('Meldingen', () => {
     expect(wrapper.text()).toContain('M-2026-0001 · Sproeier lekt')
     expect(wrapper.text()).toContain('4 st')
     expect(wrapper.find(`img[src="/api/portal/workorders/${WORK_ORDER}/photos/${PHOTO}?thumb=1"]`).exists()).toBe(true)
+  })
+  it('shows a due seizoensherinnering in Mijn portaal and turns the mails off', async () => {
+    const season = { reminders: [{ key: 'voorjaar', title: 'Beregening weer opstarten', text: 'Tijd om op te starten.', date: '2026-03-15' }], subscribed: true }
+    const calls = stubFetch({
+      'GET /api/portal': [200, overview],
+      'GET /api/portal/season': [200, season],
+      'PUT /api/portal/season': [200, { ...season, subscribed: false }],
+    })
+    const wrapper = mount(PortaalView, { attachTo: document.body, global: { plugins: [await router('/portaal')] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Beregening weer opstarten')
+    expect(wrapper.find('a[href="/portaal/meldingen/nieuw?herinnering=voorjaar"]').exists()).toBe(true)
+    const box = wrapper.get<HTMLInputElement>('.pt-check input')
+    expect(box.element.checked).toBe(true)
+    await box.setValue(false)
+    await flushPromises()
+    expect(calls).toContain('PUT /api/portal/season')
+    expect(box.element.checked).toBe(false)
+  })
+
+  it('fills a maintenance request from a seizoensherinnering', async () => {
+    stubFetch({ 'GET /api/portal/season': [200, { reminders: [{ key: 'najaar', title: 'Winterklaar maken', text: '', date: '2026-10-01' }], subscribed: true }] })
+    const wrapper = mount(PortaalNieuweMeldingView, { attachTo: document.body, global: { plugins: [await router('/portaal/meldingen/nieuw?herinnering=najaar')] } })
+    await flushPromises()
+    expect(wrapper.get<HTMLSelectElement>('select').element.value).toBe('onderhoud')
+    expect(wrapper.findAll<HTMLInputElement>('input')[0]?.element.value).toBe('Winterklaar maken')
+  })
+
+  it('edits the seizoensherinneringen and warns while the module is off', async () => {
+    const items = [{ key: 'voorjaar', title: 'Opstarten', month: 3, day: 15, text: 'Tekst' }]
+    stubFetch({
+      'GET /api/admin/season-reminders': [200, { enabled: false, items }],
+      'PUT /api/admin/season-reminders': [200, { enabled: false, items: [...items, { key: 'herinnering-2', title: 'Zomer', month: 1, day: 1, text: '' }] }],
+    })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const wrapper = mount(SeizoensherinneringenView, { attachTo: document.body, global: { plugins: [await router('/meldingen/seizoensherinneringen')] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('module Seizoensherinneringen staat uit')
+    await wrapper.findAll('button').find((button) => button.text() === 'Herinnering toevoegen')?.trigger('click')
+    await wrapper.findAll('input')[2]?.setValue('Zomer')
+    await wrapper.findAll('button').find((button) => button.text() === 'Herinneringen opslaan')?.trigger('click')
+    await flushPromises()
+    expect(bodyOf(fetchSpy, 'PUT')).toEqual({ items: [
+      { key: 'voorjaar', title: 'Opstarten', month: 3, day: 15, text: 'Tekst' },
+      { key: 'herinnering-2', title: 'Zomer', month: 1, day: 1, text: '' },
+    ] })
+    expect(wrapper.text()).toContain('Herinneringen opgeslagen.')
   })
 })

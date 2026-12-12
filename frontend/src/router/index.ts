@@ -38,6 +38,7 @@ const router = createRouter({
     { path: '/portaal/meldingen/:id', name: 'portal-melding', component: screens.portalMelding.load, meta: { right: 'portaal' } },
     { path: '/portaal/locaties/:key', name: 'portal-location', component: screens.portalLocation.load, meta: { right: 'portaal' } },
     { path: '/meldingen', name: 'meldingen', component: screens.meldingen.load, meta: { right: 'werkorders' } },
+    { path: '/meldingen/seizoensherinneringen', name: 'season-reminders', component: screens.seasonReminders.load, meta: { right: 'beheer' } },
     { path: '/meldingen/:id', name: 'melding', component: screens.melding.load, meta: { right: 'werkorders' } },
     { path: '/werkorders/:id', name: 'workorder', component: screens.workOrder.load, meta: { right: 'werkorders' } },
     { path: '/facturen', name: 'invoices', component: screens.invoices.load, meta: { right: 'facturen' } },

@@ -155,3 +155,34 @@ export function meldingMoment(value: string | null): string {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? '' : momentFormat.format(date)
 }
+
+/**
+ * Seizoensherinneringen (ADR 0092): in spring and autumn customers with an installation get a mail, and Mijn portaal
+ * shows the reminder with a button to ask for maintenance. Staff with `beheer` set the dates and texts; on/off is the
+ * module `seizoensherinneringen`.
+ */
+const seasonItemSchema = z.object({ key: z.string(), title: z.string(), month: z.int(), day: z.int(), text: z.string() })
+export type SeasonItem = z.infer<typeof seasonItemSchema>
+const seasonSettingsSchema = z.object({ enabled: z.boolean(), items: z.array(seasonItemSchema) })
+export type SeasonSettings = z.infer<typeof seasonSettingsSchema>
+const portalSeasonSchema = z.object({
+  reminders: z.array(z.object({ key: z.string(), title: z.string(), text: z.string(), date: z.string() })),
+  subscribed: z.boolean(),
+})
+export type PortalSeason = z.infer<typeof portalSeasonSchema>
+
+export function fetchSeasonSettings(client: ApiClient = api): Promise<SeasonSettings> {
+  return client.request('/api/admin/season-reminders', { schema: seasonSettingsSchema })
+}
+
+export function saveSeasonSettings(items: SeasonItem[], client: ApiClient = api): Promise<SeasonSettings> {
+  return client.request('/api/admin/season-reminders', { method: 'PUT', body: { items }, schema: seasonSettingsSchema })
+}
+
+export function fetchPortalSeason(client: ApiClient = api): Promise<PortalSeason> {
+  return client.request('/api/portal/season', { schema: portalSeasonSchema })
+}
+
+export function setPortalSeason(subscribed: boolean, client: ApiClient = api): Promise<PortalSeason> {
+  return client.request('/api/portal/season', { method: 'PUT', body: { subscribed }, schema: portalSeasonSchema })
+}

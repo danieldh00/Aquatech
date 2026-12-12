@@ -923,5 +923,13 @@ async function mockMeldingen(page: Page): Promise<void> {
   await page.route((url) => /\/api\/portal\/requests\/[0-9a-f-]{36}$/.test(url.pathname), (route) => route.fulfill({ json: detail }))
   await page.route((url) => url.pathname.endsWith('/api/service-requests'), (route) => route.fulfill({ json: { items: [summary], kinds: {}, statuses: {} } }))
   await page.route((url) => /\/api\/service-requests\/[0-9a-f-]{36}$/.test(url.pathname), (route) => route.fulfill({ json: { ...detail, note: 'Klant belt liever dan mailen.' } }))
+  const seasonItems = [
+    { key: 'voorjaar', title: 'Beregening weer opstarten', month: 3, day: 15, text: 'Het voorjaar komt eraan. Tijd om de beregening weer aan te zetten: wij controleren de leidingen, sproeiers en de besturing.' },
+    { key: 'najaar', title: 'Beregening winterklaar maken', month: 10, day: 1, text: 'De eerste nachtvorst komt eraan. Laat de beregening op tijd winterklaar maken.' },
+  ]
+  await page.route((url) => url.pathname.endsWith('/api/portal/season'), (route) => route.fulfill({
+    json: { reminders: [{ key: 'voorjaar', title: seasonItems[0]?.title, text: seasonItems[0]?.text, date: '2026-03-15' }], subscribed: true },
+  }))
+  await page.route((url) => url.pathname.endsWith('/api/admin/season-reminders'), (route) => route.fulfill({ json: { enabled: false, items: seasonItems } }))
   await page.route((url) => /\/api\/(portal\/requests|service-requests)\/[0-9a-f-]{36}\/photos\/[0-9a-f-]{36}$/.test(url.pathname), (route) => route.fulfill({ body: tinyPng, contentType: 'image/png' }))
 }

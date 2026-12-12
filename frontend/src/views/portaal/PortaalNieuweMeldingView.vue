@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { reactive } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { onMounted, reactive } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
-import { createPortalMelding, MELDING_KINDS, type NewMelding } from '@/api/meldingen'
+import { createPortalMelding, fetchPortalSeason, MELDING_KINDS, type NewMelding } from '@/api/meldingen'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -20,9 +20,24 @@ import './portaal.css'
  * New melding in Mijn portaal (ADR 0090): what is wrong, where and when it suits. Photos come on the next screen,
  * once the melding exists. An empty address means the address on the customer card; a new address must be a real one.
  */
+const route = useRoute()
 const router = useRouter()
 const form = reactive<NewMelding>({ kind: 'storing', urgent: false, subject: '', description: '', address: '', phone: '', email: '', preferred: '' })
 const saving = useSubmit()
+
+// From a seizoensherinnering (mail or portal, `?herinnering=<key>`): a maintenance request with its title as subject.
+onMounted(async () => {
+  const key = typeof route.query.herinnering === 'string' ? route.query.herinnering : null
+  if (key === null) return
+  form.kind = 'onderhoud'
+  form.subject = 'Onderhoud aanvragen'
+  try {
+    const reminder = (await fetchPortalSeason()).reminders.find((item) => item.key === key)
+    if (reminder !== undefined && form.subject === 'Onderhoud aanvragen') form.subject = reminder.title
+  } catch {
+    // Without the reminder the general subject stays; the customer can change it anyway.
+  }
+})
 
 /** Sends the melding and opens it, so the customer can add photos. */
 async function submit(): Promise<void> {
