@@ -18,6 +18,8 @@ final class ToolLimits
         'klant' => ['max' => 30, 'seconds' => 3600],
         'debiteuren' => ['max' => 60, 'seconds' => 3600],
         'rapport' => ['max' => 20, 'seconds' => 3600],
+        'offerte' => ['max' => 30, 'seconds' => 3600],
+        'offerte-dag' => ['max' => 150, 'seconds' => 86400],
     ];
 
     /** The message when the read functions reach their limit. */

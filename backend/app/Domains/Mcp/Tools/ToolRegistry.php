@@ -24,11 +24,12 @@ final class ToolRegistry
         StatusTool::class,
         OpenDebtorsTool::class,
         ExcelReportTool::class,
+        CreateQuoteTool::class,
     ];
 
-    /** Tools of the old application that come with their domain (quotes, work orders, hours, planner). */
+    /** Tools of the old application that come with their domain (work orders, hours, planner). */
     public const array WAITING = [
-        'maak_concept_offerte', 'maak_concept_werkorder', 'boek_uren', 'boek_materiaal', 'plan_maken', 'plan_details', 'plan_omzetten',
+        'maak_concept_werkorder', 'boek_uren', 'boek_materiaal', 'plan_maken', 'plan_details', 'plan_omzetten',
     ];
 
     public const string WAITING_MESSAGE = 'Deze functie is tijdelijk niet beschikbaar via de AI-koppeling: AquaTech is overgezet en dit onderdeel volgt later. Doe het nu in AquaTech zelf.';
