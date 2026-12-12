@@ -48,3 +48,4 @@ Eén korte notitie per besluit, zodat een besluit niet opnieuw ter sprake komt. 
 | 0058 | Terugbetalen via Mollie in de nieuwe stack | 2026-12-12 |
 | 0059 | Achtergrondrondes webshop: vervallen, verzendmail, labels opruimen; begrensde uitgang naar internet | 2026-12-12 |
 | 0060 | De bestaande webshop op de webshop-API | 2026-12-12 |
+| 0065 | MCP-server in de nieuwe stack; bestaande AI-koppelingen overnemen | 2026-12-12 |

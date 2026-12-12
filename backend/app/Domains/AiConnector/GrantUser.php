@@ -24,7 +24,18 @@ final class GrantUser
         if (! $user instanceof User || ! self::mayConnect($user)) {
             return null;
         }
-        if (! hash_equals($grant->fingerprint, self::fingerprint($user)) || ! $this->switch->isOn()) {
+        if (! $this->switch->isOn()) {
+            return null;
+        }
+        if ($grant->awaitsPassword()) {
+            // Taken over from the old application (ADR 0065): bound to the password the user set after the switch-over,
+            // on first use, so a later new password ends it like any other consent.
+            $grant->fingerprint = self::fingerprint($user);
+            OAuthGrant::query()->whereKey($grant->id)->where('fingerprint', '')->update(['fingerprint' => $grant->fingerprint]);
+
+            return $user;
+        }
+        if (! hash_equals($grant->fingerprint, self::fingerprint($user))) {
             return null;
         }
 

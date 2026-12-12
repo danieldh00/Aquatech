@@ -1,0 +1,194 @@
+<?php
+
+namespace Tests\Feature\Domains\Mcp;
+
+use App\Domains\Articles\Article;
+use App\Domains\Invoices\Invoice;
+use App\Domains\Klanten\Customer;
+use App\Domains\Mcp\Tools\ToolRegistry;
+use App\Domains\Webshop\ShopArticleTerms;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Tests\Feature\Domains\AiConnector\ConnectorTestHelpers;
+use Tests\TestCase;
+
+/**
+ * The MCP server of the AI connection (ADR 0065): the same JSON-RPC contract and tool names as the old application,
+ * so a connected AI app keeps working after the switch-over.
+ */
+final class McpServerTest extends TestCase
+{
+    use ConnectorTestHelpers, RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->connectorOn();
+    }
+
+    public function test_without_a_token_the_answer_is_401_and_only_post_exists(): void
+    {
+        $this->postJson('/api/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping'])->assertUnauthorized();
+        $this->get('/api/mcp')->assertStatus(405)->assertHeader('Allow', 'POST');
+    }
+
+    public function test_foreign_origin_and_unknown_protocol_version_are_refused_before_the_token(): void
+    {
+        $this->postJson('/api/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping'], ['Origin' => 'https://evil.example'])->assertForbidden();
+        $this->postJson('/api/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping'], ['Mcp-Protocol-Version' => '1999-01-01'])->assertStatus(400);
+    }
+
+    public function test_initialize_ping_and_notifications(): void
+    {
+        $token = $this->tokensFor(User::factory()->withRole('installateur')->create())['access'];
+
+        $this->mcp($token, 'initialize', ['protocolVersion' => '2025-06-18', 'capabilities' => [], 'clientInfo' => ['name' => 'test', 'version' => '1']])
+            ->assertOk()->assertJsonPath('result.protocolVersion', '2025-06-18')->assertJsonPath('result.serverInfo.name', 'aquatech')
+            ->assertJsonPath('result.capabilities.tools.listChanged', false);
+        $this->mcp($token, 'ping')->assertOk()->assertJsonPath('result', []);
+        $this->withToken($token)->postJson('/api/mcp', ['jsonrpc' => '2.0', 'method' => 'notifications/initialized'], ['Origin' => 'https://claude.ai'])->assertStatus(202);
+        $batch = array_fill(0, 6, ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping']);
+        $this->withToken($token)->postJson('/api/mcp', $batch)->assertStatus(400);
+    }
+
+    public function test_tools_follow_the_rights_of_the_role(): void
+    {
+        $installer = $this->toolNames($this->tokensFor(User::factory()->withRole('installateur')->create())['access']);
+        $this->assertContains('zoek_klant', $installer);
+        $this->assertContains('zoek_artikelen', $installer);
+        $this->assertNotContains('openstaande_debiteuren', $installer);
+
+        $admin = $this->toolNames($this->tokensFor(User::factory()->admin()->create())['access']);
+        foreach (['zoek_klant', 'maak_klant', 'klant_details', 'zoek_artikelen', 'prijs_voor_klant', 'status_opvragen', 'openstaande_debiteuren', 'maak_rapport_excel'] as $name) {
+            $this->assertContains($name, $admin);
+        }
+    }
+
+    public function test_installer_cannot_call_a_tool_outside_the_role_and_waiting_tools_say_so(): void
+    {
+        $token = $this->tokensFor(User::factory()->withRole('installateur')->create())['access'];
+
+        $this->callTool($token, 'openstaande_debiteuren')->assertOk()->assertJsonPath('result.isError', true);
+        $this->callTool($token, 'maak_concept_offerte', ['klantId' => 'x'])->assertOk()
+            ->assertJsonPath('result.isError', true)->assertJsonPath('result.structuredContent.fout', ToolRegistry::WAITING_MESSAGE);
+        $this->callTool($token, 'bestaat_niet')->assertOk()->assertJsonPath('error.code', -32602);
+    }
+
+    public function test_search_customers_and_articles(): void
+    {
+        $token = $this->tokensFor(User::factory()->admin()->create())['access'];
+        $customer = new Customer;
+        $customer->forceFill(['name' => 'Jansen Tuinen', 'customer_group' => 'particulier', 'email' => 'jansen@example.nl'])->save();
+        $this->article('UD.KBI.20.12', 'Koppeling 20 mm', 250);
+
+        $this->callTool($token, 'zoek_klant', ['zoekterm' => 'jansen'])->assertOk()->assertJsonPath('result.isError', false)
+            ->assertJsonPath('result.structuredContent.klanten.0.id', $customer->id);
+        $this->callTool($token, 'zoek_artikelen', ['zoekterm' => 'koppeling'])->assertOk()->assertJsonPath('result.isError', false)
+            ->assertJsonPath('result.structuredContent.artikelen.0.code', 'UD.KBI.20.12')
+            ->assertJsonPath('result.structuredContent.artikelen.0.prijsExclBtw', 2.5);
+    }
+
+    public function test_price_for_customer_uses_the_shop_prices(): void
+    {
+        $token = $this->tokensFor(User::factory()->admin()->create())['access'];
+        $customer = new Customer;
+        $customer->forceFill(['name' => 'Particulier', 'customer_group' => 'particulier'])->save();
+        $article = $this->article('KBI.25.34', 'Knie 25 mm', 1000);
+        $this->article('KBI.32.1', 'Knie 32 mm', 1500);
+        $terms = new ShopArticleTerms;
+        $terms->forceFill(['article_id' => $article->id, 'published' => true])->save();
+
+        $response = $this->callTool($token, 'prijs_voor_klant', ['klantId' => $customer->id, 'artikelen' => [['artikelcode' => 'KBI.25.34', 'aantal' => 2], ['artikelcode' => 'KBI.32.1']]])
+            ->assertOk()->assertJsonPath('result.isError', false);
+        $response->assertJsonPath('result.structuredContent.artikelen.0.artikelcode', 'KBI.25.34')
+            ->assertJsonPath('result.structuredContent.artikelen.0.offerteprijsExclBtw', 10)
+            ->assertJsonPath('result.structuredContent.artikelen.0.webshop.prijsExclBtw', 10)
+            ->assertJsonPath('result.structuredContent.artikelen.0.webshop.prijsInclBtw', 12.1)
+            // Not in the webshop: only the quote price.
+            ->assertJsonPath('result.structuredContent.artikelen.1.webshop', null);
+    }
+
+    public function test_open_debtors_and_the_excel_report_for_the_same_user_only(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $token = $this->tokensFor($admin)['access'];
+        $invoice = new Invoice;
+        $invoice->forceFill([
+            'number' => 'F2026-0001', 'status' => Invoice::FINAL, 'kind' => Invoice::INVOICE, 'source' => 'handmatig', 'customer' => ['name' => 'Jansen'], 'customer_name' => 'Jansen', 'vat_breakdown' => [],
+            'invoice_date' => '2026-11-01', 'due_date' => '2026-11-15', 'total_cents' => 12100,
+        ])->save();
+
+        $this->callTool($token, 'openstaande_debiteuren')->assertOk()->assertJsonPath('result.isError', false)
+            ->assertJsonPath('result.structuredContent.totaalOpenstaand', 121)
+            ->assertJsonPath('result.structuredContent.debiteuren.0.facturen.0.nummer', 'F2026-0001');
+
+        $report = $this->callTool($token, 'maak_rapport_excel', ['soort' => 'openstaande_facturen'])->assertOk()->assertJsonPath('result.isError', false);
+        $link = $report->json('result.structuredContent.downloadLink');
+        $this->assertIsString($link);
+        $path = (string) parse_url($link, PHP_URL_PATH);
+        $this->assertStringStartsWith('/app/ai-rapport/', $path);
+        // The SPA page fetches the file from the API with the session of the user.
+        $api = '/api/mcp-download/'.substr($path, strlen('/app/ai-rapport/'));
+
+        $this->app['auth']->forgetGuards();
+        $this->getJson($api)->assertUnauthorized();
+        $this->actingAs(User::factory()->admin()->create())->getJson($api)->assertNotFound();
+        $this->app['auth']->forgetGuards();
+        $download = $this->actingAs($admin)->get($api)->assertOk()->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $this->assertStringStartsWith('PK', (string) $download->getContent());
+        $this->assertStringContainsString('openstaande-facturen-', (string) $download->headers->get('Content-Disposition'));
+
+        $this->callTool($token, 'maak_rapport_excel', ['soort' => 'urenstaat'])->assertOk()->assertJsonPath('result.isError', true);
+    }
+
+    public function test_catalogue_for_beheer_lists_the_waiting_tools(): void
+    {
+        $this->getJson('/api/admin/ai-connector/tools')->assertUnauthorized();
+        $this->actingAs(User::factory()->withRole('installateur')->create())->getJson('/api/admin/ai-connector/tools')->assertForbidden();
+        $this->app['auth']->forgetGuards();
+        $tools = $this->actingAs(User::factory()->admin()->create())->getJson('/api/admin/ai-connector/tools')->assertOk()->json('tools');
+        $this->assertIsArray($tools);
+        $available = array_column($tools, 'available', 'name');
+        $this->assertTrue($available['zoek_klant']);
+        $this->assertFalse($available['plan_maken']);
+    }
+
+    private function article(string $code, string $name, int $priceCents): Article
+    {
+        $article = new Article;
+        $article->forceFill(['code' => $code, 'name' => $name, 'unit' => 'st', 'vat_rate' => 21, 'sale_price_cents' => $priceCents])->save();
+
+        return $article;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function toolNames(string $token): array
+    {
+        $tools = $this->mcp($token, 'tools/list')->assertOk()->json('result.tools');
+        $this->assertIsArray($tools);
+
+        return array_values(array_map(static fn (mixed $tool): string => is_array($tool) && is_string($tool['name'] ?? null) ? $tool['name'] : '', $tools));
+    }
+
+    /**
+     * @param  array<string, mixed>  $arguments
+     * @return TestResponse<Response>
+     */
+    private function callTool(string $token, string $name, array $arguments = []): TestResponse
+    {
+        return $this->mcp($token, 'tools/call', ['name' => $name, 'arguments' => (object) $arguments]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $params
+     * @return TestResponse<Response>
+     */
+    private function mcp(string $token, string $method, array $params = []): TestResponse
+    {
+        return $this->withToken($token)->postJson('/api/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => (object) $params], ['Origin' => 'https://claude.ai']);
+    }
+}

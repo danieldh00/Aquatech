@@ -56,6 +56,8 @@ case "${1:-app}" in
     php artisan inkoop:import-oud --auto --no-interaction || true
     # Invoices wait until the customers are here (ADR 0050); the orders of the webshop come before them when they land.
     php artisan facturen:import-oud --auto --no-interaction || true
+    # Connected AI apps (ADR 0065): matched to their user on e-mail; one whose user is not here yet comes at a later start.
+    php artisan ai-koppeling:import-oud --auto --no-interaction || true
     exit 0 ;;
   *) exec "$@" ;;
 esac

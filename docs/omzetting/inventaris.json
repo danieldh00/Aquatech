@@ -152,7 +152,7 @@
       "pad": "/api/admin/ai-connector/tools",
       "bestand": "hub/backend/src/mcp/mcp-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -1370,7 +1370,7 @@
       "pad": "/api/mcp-download/:token",
       "bestand": "hub/backend/src/mcp/mcp-downloads.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -3995,7 +3995,7 @@
       "pad": "/mcp",
       "bestand": "hub/backend/src/server.js",
       "domein": "kern",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
