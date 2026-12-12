@@ -1,0 +1,64 @@
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { stubFetch } from '@/__tests__/fake-api'
+
+import CountImportCard from '../CountImportCard.vue'
+
+function button(wrapper: VueWrapper, label: string) {
+  const found = wrapper.findAll('button').find((candidate) => candidate.text() === label)
+  if (!found) throw new Error(`Geen knop "${label}"`)
+  return found
+}
+
+const preview = {
+  counts: { wijzigt: 1, ongewijzigd: 0, overgeslagen: 1, fout: 1 },
+  rows: [
+    { line: 2, code: 'A.1', name: 'Artikel A.1', status: 'wijzigt', problems: [], warnings: [], changes: [{ label: 'Voorraad', from: '10', to: '8' }] },
+    { line: 3, code: 'B.1', name: 'Artikel B.1', status: 'overgeslagen', problems: [], warnings: [], changes: [] },
+    { line: 4, code: 'X.1', name: '', status: 'fout', problems: ['Artikelcode X.1 bestaat niet.'], warnings: [], changes: [] },
+  ],
+}
+
+async function chooseFile(wrapper: VueWrapper) {
+  const input = wrapper.get('[data-test="count-file"]')
+  Object.defineProperty(input.element, 'files', { value: [new File(['x'], 'telling.xlsx')] })
+  await input.trigger('change')
+}
+
+describe('CountImportCard', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    document.body.innerHTML = ''
+  })
+
+  it('checks the file first and books only after the articles with errors are skipped', async () => {
+    const calls = stubFetch({ 'POST /api/stock/count-import': [200, preview] })
+    const wrapper = mount(CountImportCard, { attachTo: document.body })
+    await chooseFile(wrapper)
+    await button(wrapper, 'Telling controleren').trigger('click')
+    await flushPromises()
+
+    expect(calls).toContain('POST /api/stock/count-import')
+    expect(wrapper.text()).toContain('Voorraad: 10 wordt 8')
+    expect(wrapper.text()).toContain('Artikelcode X.1 bestaat niet.')
+    expect(button(wrapper, '1 artikelen boeken').attributes('disabled')).toBeDefined()
+    await wrapper.get('.check input').setValue(true)
+    expect(button(wrapper, '1 artikelen boeken').attributes('disabled')).toBeUndefined()
+
+    stubFetch({ 'POST /api/stock/count-import': [200, { updated: 1, skipped: 2, unchanged: 0, failed: [] }] })
+    await button(wrapper, '1 artikelen boeken').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('1 artikelen bijgewerkt')
+  })
+
+  it('shows the problem with the file itself', async () => {
+    stubFetch({ 'POST /api/stock/count-import': [422, { message: 'In het bestand ontbreken de kolommen: Geteld aantal.', errors: { file: ['In het bestand ontbreken de kolommen: Geteld aantal.'] } }] })
+    const wrapper = mount(CountImportCard, { attachTo: document.body })
+    await chooseFile(wrapper)
+    await button(wrapper, 'Telling controleren').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('ontbreken de kolommen: Geteld aantal')
+  })
+})
