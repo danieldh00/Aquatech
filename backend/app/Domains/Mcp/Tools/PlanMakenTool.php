@@ -95,9 +95,6 @@ final class PlanMakenTool implements McpTool
 
     public function run(array $arguments, McpCall $call): array
     {
-        if (! ToolLimits::allow('plan', $call)) {
-            return ToolResult::error('Te veel plannen dit uur via de AI-koppeling (hoogstens '.ToolLimits::PLANS_PER_HOUR.'). Probeer het later opnieuw of werk in de Beregeningsplanner.');
-        }
         $customerName = ToolInput::text($arguments['klantNaam'] ?? null, 120);
         $address = ToolInput::text($arguments['adres'] ?? null, 200);
         $wantedId = ToolInput::text($arguments['klantId'] ?? null, 64);
@@ -118,6 +115,10 @@ final class PlanMakenTool implements McpTool
                 'vragen' => [['onderwerp' => 'kraan', 'vraag' => 'Wat zijn de waterdruk (bar) en het debiet (m³/u) aan de kraan? De gebruiker kan dat meten met een emmer en een manometer; weet hij het niet, dan gaat het plan uit van 3,5 bar en 2,0 m³/u.']],
                 'melding' => 'Er is nog geen plan gemaakt. Leg de vraag voor aan de gebruiker en roep opnieuw aan (met druk en debiet, of met ookMetAannames=true).',
             ]);
+        }
+        // Counted only now: asking back or a refused customer costs no plan of the hour (each calculation does).
+        if (! ToolLimits::allow('plan', $call)) {
+            return ToolResult::error('Te veel plannen dit uur via de AI-koppeling (hoogstens '.ToolLimits::PLANS_PER_HOUR.'). Probeer het later opnieuw of werk in de Beregeningsplanner.');
         }
         $input = array_intersect_key($arguments, array_flip(['naam', 'vlakken', 'elementen', 'druk', 'debiet', 'sproeiertype', 'methodes']));
         $built = $this->kernel->build([...$input, 'klantNaam' => $customerName, 'adres' => $address], $this->data);
