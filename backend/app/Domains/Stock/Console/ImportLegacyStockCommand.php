@@ -46,7 +46,7 @@ final class ImportLegacyStockCommand extends Command
             $dryRun = ! $auto && (bool) $this->option('dry-run');
             $counts = $import->run($legacy, $legacy->mainTenantId(is_string($slug) && $slug !== '' ? $slug : null), $dryRun);
         } catch (Throwable $exception) {
-            $this->warn('Voorraad overnemen uit de oude app mislukt: '.Takeover::failed('voorraad', $exception));
+            $this->warn('Voorraad overnemen uit de oude app mislukt: '.Takeover::failed('voorraad', $exception, $auto));
 
             return $auto ? self::SUCCESS : self::FAILURE;
         }

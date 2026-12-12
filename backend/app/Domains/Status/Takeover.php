@@ -24,13 +24,20 @@ final class Takeover
 
     /**
      * Remembers that a step failed at this start (moment only, shown in Beheer) and returns a description that is safe
-     * for the container log: for a database error only the SQLSTATE, because its message holds the SQL with the values
+     * for the container log (`$record` is false for a manual or dry run, which must not change the screen): for a database error only the SQLSTATE, because its message holds the SQL with the values
      * (customer and article data).
      */
-    public static function failed(string $key, Throwable $exception): string
+    public static function failed(string $key, Throwable $exception, bool $record = true): string
     {
-        $settings = new Settings;
-        $settings->set('takeoverFailures', [...$settings->array('takeoverFailures'), $key => now()->toIso8601String()]);
+        if ($record) {
+            // Never an error of its own: the database may be exactly what failed, and the start must go on.
+            try {
+                $settings = new Settings;
+                $settings->set('takeoverFailures', [...$settings->array('takeoverFailures'), $key => now()->toIso8601String()]);
+            } catch (Throwable) {
+                // Nothing more to do: the step is tried again at the next start anyway.
+            }
+        }
 
         return $exception instanceof QueryException ? 'databasefout (SQLSTATE '.$exception->getCode().')' : $exception->getMessage();
     }

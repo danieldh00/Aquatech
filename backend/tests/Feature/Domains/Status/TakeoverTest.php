@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Status;
 
 use App\Domains\Settings\Settings;
+use App\Domains\Status\Takeover;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
@@ -60,5 +61,14 @@ final class TakeoverTest extends TestCase
         $response = $this->getJson('/api/admin/overname')->assertOk();
         $response->assertJsonPath('steps.1.state', 'failed')->assertJsonPath('steps.2.state', 'failed')->assertJsonPath('steps.3.state', 'waiting');
         $this->assertStringNotContainsString('SQL', (string) $response->getContent());
+    }
+
+    public function test_a_failure_note_that_cannot_be_written_never_throws(): void
+    {
+        DB::statement('drop table settings');
+
+        $text = Takeover::failed('klanten', new \RuntimeException('kapot'));
+
+        $this->assertSame('kapot', $text);
     }
 }

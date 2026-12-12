@@ -47,7 +47,7 @@ final class ImportLegacyPurchasingCommand extends Command
             $dryRun = ! $auto && (bool) $this->option('dry-run');
             $counts = $import->run($legacy, $legacy->mainTenantId(is_string($slug) && $slug !== '' ? $slug : null), $dryRun);
         } catch (Throwable $exception) {
-            $this->warn('Inkoop overnemen uit de oude app mislukt: '.Takeover::failed('inkoop', $exception));
+            $this->warn('Inkoop overnemen uit de oude app mislukt: '.Takeover::failed('inkoop', $exception, $auto));
 
             return $auto ? self::SUCCESS : self::FAILURE;
         }
