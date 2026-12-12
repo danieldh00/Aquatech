@@ -1,0 +1,527 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
+
+import { ApiError } from '@/api/errors'
+import {
+  downloadLabel,
+  downloadPackingSlip,
+  fetchPickOrder,
+  pickOrder,
+  scanMatches,
+  shippingLabel,
+  type PickLine,
+  type PickOrder,
+  type PickResult,
+  type Shipment,
+} from '@/api/orderpick'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+import UiPill from '@/components/ui/UiPill.vue'
+
+import './orderpick.css'
+
+/**
+ * One order to pick (ADR 0055). Per line one scan (hand scanner with Enter, or the camera where the browser can read
+ * barcodes), the quantity is prefilled with what is on hand, then OK or "Niet aanwezig" (that line stays on
+ * backorder). "Order gepickt" sends one shipment; afterwards the packing slip and the DPD label open as links
+ * (a new tab after a wait is blocked on phones).
+ */
+
+type LineState = 'open' | 'ok' | 'missing'
+
+/** The part of the Barcode Detection API this screen uses (not in the TypeScript DOM library yet). */
+interface DetectedBarcode {
+  rawValue: string
+}
+interface BarcodeDetectorLike {
+  detect(source: HTMLVideoElement): Promise<DetectedBarcode[]>
+}
+type BarcodeDetectorConstructor = new (options?: { formats?: string[] }) => BarcodeDetectorLike
+
+const route = useRoute()
+
+const order = ref<PickOrder | null>(null)
+const loading = ref(true)
+const loadError = ref<string | null>(null)
+const states = ref<Record<string, LineState>>({})
+const quantities = ref<Record<string, string>>({})
+const scanText = ref('')
+const scanFeedback = ref<{ ok: boolean; text: string } | null>(null)
+const sending = ref(false)
+const sendError = ref<string | null>(null)
+const result = ref<PickResult | null>(null)
+const links = ref<Record<string, { url: string; filename: string }>>({})
+const documentBusy = ref<string | null>(null)
+const documentError = ref<string | null>(null)
+const scanInput = ref<HTMLElement | null>(null)
+
+const cameraSupported = typeof window !== 'undefined' && 'BarcodeDetector' in window && 'mediaDevices' in navigator
+const cameraOn = ref(false)
+const video = ref<HTMLVideoElement | null>(null)
+let stream: MediaStream | null = null
+let detectTimer: ReturnType<typeof setInterval> | undefined
+let lastCameraCode = ''
+
+const lines = computed<PickLine[]>(() => order.value?.lines ?? [])
+const openCount = computed(() => lines.value.filter((line) => states.value[line.id] === 'open').length)
+const pickedLines = computed(() =>
+  lines.value.filter((line) => states.value[line.id] === 'ok').map((line) => ({ line_id: line.id, qty: quantityOf(line) })).filter((line) => line.qty > 0),
+)
+const canFinish = computed(() => order.value?.pickable === true && openCount.value === 0 && pickedLines.value.length > 0 && result.value === null)
+const currentLineId = computed(() => lines.value.find((line) => states.value[line.id] === 'open')?.id ?? null)
+
+function errorText(error: unknown): string {
+  return error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+}
+
+function quantityOf(line: PickLine): number {
+  const value = Number((quantities.value[line.id] ?? '').trim())
+  return Number.isInteger(value) && value >= 0 ? Math.min(value, line.remaining) : 0
+}
+
+function reset(found: PickOrder): void {
+  order.value = found
+  const nextStates: Record<string, LineState> = {}
+  const nextQuantities: Record<string, string> = {}
+  for (const line of found.lines) {
+    // A line that cannot be picked now starts as "not present": it stays on backorder unless the picker finds it.
+    nextStates[line.id] = line.ready > 0 ? 'open' : 'missing'
+    nextQuantities[line.id] = String(line.ready)
+  }
+  states.value = nextStates
+  quantities.value = nextQuantities
+}
+
+async function load(id: string): Promise<void> {
+  loading.value = true
+  result.value = null
+  sendError.value = null
+  clearLinks()
+  try {
+    reset(await fetchPickOrder(id))
+    loadError.value = null
+  } catch (error) {
+    order.value = null
+    loadError.value = errorText(error)
+  } finally {
+    loading.value = false
+  }
+  await nextTick()
+  focusScan()
+}
+
+watch(
+  () => route.params.id,
+  (id) => {
+    if (typeof id === 'string') void load(id)
+  },
+  { immediate: true },
+)
+
+function focusScan(): void {
+  scanInput.value?.querySelector('input')?.focus()
+}
+
+function signal(ok: boolean): void {
+  if (typeof navigator.vibrate === 'function') navigator.vibrate(ok ? 60 : [120, 60, 120])
+}
+
+/** Handles one scanned code: the first open line it belongs to becomes OK. */
+function handleScan(raw: string): void {
+  const code = raw.trim()
+  if (code === '') return
+  const line = lines.value.find((entry) => states.value[entry.id] === 'open' && scanMatches(entry, code))
+  if (line === undefined) {
+    const done = lines.value.some((entry) => scanMatches(entry, code))
+    scanFeedback.value = { ok: false, text: done ? `${code}: deze regel is al behandeld.` : `${code} hoort niet bij deze bestelling.` }
+    signal(false)
+    return
+  }
+  states.value = { ...states.value, [line.id]: 'ok' }
+  scanFeedback.value = { ok: true, text: `${line.name}: ${String(quantityOf(line))} ${line.unit}`.trim() }
+  signal(true)
+}
+
+function submitScan(): void {
+  handleScan(scanText.value)
+  scanText.value = ''
+  focusScan()
+}
+
+function mark(line: PickLine, state: LineState): void {
+  states.value = { ...states.value, [line.id]: state }
+  focusScan()
+}
+
+function setQuantity(line: PickLine, value: string): void {
+  quantities.value = { ...quantities.value, [line.id]: value }
+}
+
+async function startCamera(): Promise<void> {
+  if (!cameraSupported) return
+  const Detector = (window as unknown as { BarcodeDetector: BarcodeDetectorConstructor }).BarcodeDetector
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+  } catch {
+    scanFeedback.value = { ok: false, text: 'De camera kon niet worden geopend. Geef toestemming of gebruik de scanner.' }
+    return
+  }
+  cameraOn.value = true
+  await nextTick()
+  if (video.value === null) return
+  video.value.srcObject = stream
+  await video.value.play().catch(() => undefined)
+  const detector = new Detector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code'] })
+  detectTimer = setInterval(() => {
+    const element = video.value
+    if (element === null || element.readyState < 2) return
+    void detector.detect(element).then((codes) => {
+      const code = codes[0]?.rawValue ?? ''
+      // The same code stays in view for a while: handle it once until another code (or nothing) is seen.
+      if (code === lastCameraCode) return
+      lastCameraCode = code
+      if (code !== '') handleScan(code)
+    }).catch(() => undefined)
+  }, 250)
+}
+
+function stopCamera(): void {
+  clearInterval(detectTimer)
+  detectTimer = undefined
+  stream?.getTracks().forEach((track) => { track.stop() })
+  stream = null
+  lastCameraCode = ''
+  cameraOn.value = false
+}
+
+async function finish(): Promise<void> {
+  const current = order.value
+  if (current === null || !canFinish.value || sending.value) return
+  sending.value = true
+  sendError.value = null
+  try {
+    result.value = await pickOrder(current.id, pickedLines.value, current.shipment_count)
+    stopCamera()
+  } catch (error) {
+    sendError.value = errorText(error)
+    if (error instanceof ApiError && error.status === 409) {
+      // Changed by someone else or no longer pickable: show the order as it is now.
+      const message = sendError.value
+      await load(current.id)
+      sendError.value = message
+    }
+  } finally {
+    sending.value = false
+  }
+}
+
+function clearLinks(): void {
+  for (const link of Object.values(links.value)) URL.revokeObjectURL(link.url)
+  links.value = {}
+}
+
+async function fetchDocument(kind: 'slip' | 'label', shipment: Pick<Shipment, 'id' | 'number'>): Promise<void> {
+  const current = order.value
+  if (current === null) return
+  const key = `${kind}:${shipment.id}`
+  documentBusy.value = key
+  documentError.value = null
+  try {
+    const file = kind === 'slip' ? await downloadPackingSlip(current.id, shipment.id) : await downloadLabel(current.id, shipment.id)
+    links.value = { ...links.value, [key]: { url: URL.createObjectURL(file.blob), filename: file.filename } }
+  } catch (error) {
+    documentError.value = errorText(error)
+  } finally {
+    documentBusy.value = null
+  }
+}
+
+function linkOf(kind: 'slip' | 'label', shipmentId: string): { url: string; filename: string } | undefined {
+  return links.value[`${kind}:${shipmentId}`]
+}
+
+const dateFormat = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', dateStyle: 'medium', timeStyle: 'short' })
+
+function moment(iso: string | null): string {
+  if (iso === null) return ''
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? '' : dateFormat.format(date)
+}
+
+const shipmentsToShow = computed<Shipment[]>(() => {
+  const known = order.value?.shipments ?? []
+  return result.value === null ? known : [...known, result.value.shipment]
+})
+
+onBeforeUnmount(() => {
+  stopCamera()
+  clearLinks()
+})
+</script>
+
+<template>
+  <p class="op-back">
+    <RouterLink :to="{ name: 'orderpick' }">
+      ← Terug naar de lijst
+    </RouterLink>
+  </p>
+
+  <UiAlert
+    v-if="loadError"
+    tone="error"
+  >
+    De bestelling kon niet worden geladen: {{ loadError }}
+  </UiAlert>
+  <p v-else-if="loading && order === null">
+    Bestelling laden…
+  </p>
+
+  <template v-if="order !== null">
+    <UiPageHeader
+      :title="`Picken ${order.number}`"
+      :subtitle="`${shippingLabel(order.shipping_method)}${order.shipment_count > 0 ? ' · nalevering' : ''}`"
+    />
+
+    <div class="op-stack">
+      <UiAlert
+        v-if="sendError"
+        tone="error"
+      >
+        {{ sendError }}
+      </UiAlert>
+
+      <UiCard
+        v-if="result !== null"
+        title="Gepickt"
+      >
+        <UiAlert tone="success">
+          {{ result.complete ? 'De bestelling is verzonden.' : 'Deze zending is verzonden; de rest blijft op backorder.' }}
+        </UiAlert>
+      </UiCard>
+
+      <UiCard
+        v-if="order.pickable && result === null && lines.length > 0"
+        title="Scannen"
+      >
+        <form
+          ref="scanInput"
+          class="op-scan"
+          @submit.prevent="submitScan"
+        >
+          <UiField
+            v-slot="{ id, describedBy }"
+            label="Streepjescode"
+            hint="Scan met de scanner of typ de code en druk op Enter."
+          >
+            <UiInput
+              :id="id"
+              v-model="scanText"
+              :described-by="describedBy"
+              autocomplete="off"
+              inputmode="text"
+            />
+          </UiField>
+          <UiButton
+            type="submit"
+            variant="primary"
+          >
+            Zoek
+          </UiButton>
+        </form>
+        <div
+          v-if="cameraSupported"
+          class="op-camera"
+        >
+          <UiButton
+            v-if="!cameraOn"
+            @click="startCamera"
+          >
+            Camera gebruiken
+          </UiButton>
+          <template v-else>
+            <video
+              ref="video"
+              class="op-video"
+              muted
+              playsinline
+              aria-label="Camerabeeld om streepjescodes te scannen"
+            />
+            <UiButton @click="stopCamera">
+              Camera stoppen
+            </UiButton>
+          </template>
+        </div>
+        <p
+          v-if="scanFeedback"
+          class="op-scan-result"
+          :class="scanFeedback.ok ? 'op-scan-result--ok' : 'op-scan-result--wrong'"
+          role="status"
+        >
+          {{ scanFeedback.text }}
+        </p>
+      </UiCard>
+
+      <UiCard
+        v-if="result === null && lines.length > 0"
+        title="Regels"
+      >
+        <ul class="op-lines">
+          <li
+            v-for="line in lines"
+            :key="line.id"
+            class="op-line"
+            :class="{
+              'op-line--ok': states[line.id] === 'ok',
+              'op-line--missing': states[line.id] === 'missing',
+              'op-line--current': line.id === currentLineId,
+            }"
+          >
+            <div class="op-line-head">
+              <span>
+                <span class="op-location">{{ line.location || 'Geen locatie' }}</span>
+                <span class="op-strong">{{ line.name }}</span>
+                <span class="op-sub">{{ line.code }}{{ line.packaging ? ` · verpakking van ${line.packaging.factor}` : '' }}</span>
+                <span class="op-sub">
+                  Nog te leveren {{ line.remaining }} {{ line.unit }}<template v-if="line.shipped > 0"> (eerder {{ line.shipped }})</template>
+                  · op voorraad {{ line.ready }}
+                </span>
+              </span>
+              <UiPill
+                v-if="states[line.id] === 'ok'"
+                tone="success"
+              >OK</UiPill>
+              <UiPill
+                v-else-if="states[line.id] === 'missing'"
+                tone="warning"
+              >Backorder</UiPill>
+            </div>
+            <div
+              v-if="order.pickable"
+              class="op-line-actions"
+            >
+              <UiField
+                v-slot="{ id, describedBy }"
+                label="Aantal"
+              >
+                <UiInput
+                  :id="id"
+                  class="op-qty"
+                  :model-value="quantities[line.id] ?? ''"
+                  :described-by="describedBy"
+                  type="number"
+                  inputmode="numeric"
+                  @update:model-value="setQuantity(line, $event)"
+                />
+              </UiField>
+              <UiButton
+                v-if="states[line.id] !== 'ok'"
+                variant="primary"
+                @click="mark(line, 'ok')"
+              >
+                OK
+              </UiButton>
+              <UiButton
+                v-if="states[line.id] !== 'missing'"
+                @click="mark(line, 'missing')"
+              >
+                Niet aanwezig
+              </UiButton>
+            </div>
+          </li>
+        </ul>
+      </UiCard>
+
+      <UiCard v-if="order.pickable && result === null && lines.length > 0">
+        <div class="op-finish">
+          <UiButton
+            variant="primary"
+            :busy="sending"
+            :disabled="!canFinish"
+            @click="finish"
+          >
+            Order gepickt
+          </UiButton>
+          <span class="op-sub">
+            {{ openCount > 0 ? `Nog ${String(openCount)} ${openCount === 1 ? 'regel' : 'regels'} te doen.` : pickedLines.length === 0 ? 'Er is niets gepickt.' : 'Alle regels zijn behandeld.' }}
+          </span>
+        </div>
+      </UiCard>
+
+      <UiCard
+        v-if="shipmentsToShow.length > 0"
+        title="Zendingen"
+      >
+        <UiAlert
+          v-if="documentError"
+          tone="error"
+        >
+          {{ documentError }}
+        </UiAlert>
+        <ul class="op-shipments">
+          <li
+            v-for="shipment in shipmentsToShow"
+            :key="shipment.id"
+          >
+            <span class="op-strong">Zending {{ shipment.number }}</span>
+            <span class="op-sub">
+              {{ moment(shipment.shipped_at) }}{{ shipment.shipped_by_name ? ` · ${shipment.shipped_by_name}` : '' }}{{ shipment.tracking_code ? ` · volgcode ${shipment.tracking_code}` : '' }}
+            </span>
+            <div class="op-links">
+              <a
+                v-if="linkOf('slip', shipment.id)"
+                class="op-link"
+                :href="linkOf('slip', shipment.id)?.url"
+                :download="linkOf('slip', shipment.id)?.filename"
+                target="_blank"
+                rel="noopener"
+              >Pakbon openen</a>
+              <UiButton
+                v-else
+                :busy="documentBusy === `slip:${shipment.id}`"
+                @click="fetchDocument('slip', shipment)"
+              >
+                Pakbon
+              </UiButton>
+              <template v-if="order.label.needed">
+                <a
+                  v-if="linkOf('label', shipment.id)"
+                  class="op-link"
+                  :href="linkOf('label', shipment.id)?.url"
+                  :download="linkOf('label', shipment.id)?.filename"
+                  target="_blank"
+                  rel="noopener"
+                >Label openen</a>
+                <UiButton
+                  v-else
+                  :busy="documentBusy === `label:${shipment.id}`"
+                  :disabled="!order.label.available && !shipment.has_label"
+                  @click="fetchDocument('label', shipment)"
+                >
+                  {{ shipment.has_label ? 'Label opnieuw' : 'DPD-label' }}
+                </UiButton>
+              </template>
+            </div>
+          </li>
+        </ul>
+        <p
+          v-if="order.label.needed && !order.label.available"
+          class="op-sub"
+        >
+          De DPD-koppeling is nog niet ingesteld (Beheer > Koppelingen > DPD verzendlabels).
+        </p>
+      </UiCard>
+
+      <UiAlert
+        v-if="!order.pickable && result === null"
+        tone="info"
+      >
+        Deze bestelling staat niet (meer) klaar om te picken. Pakbon en label van eerdere zendingen blijven beschikbaar.
+      </UiAlert>
+    </div>
+  </template>
+</template>

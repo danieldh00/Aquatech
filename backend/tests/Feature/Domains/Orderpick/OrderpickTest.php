@@ -1,0 +1,237 @@
+<?php
+
+namespace Tests\Feature\Domains\Orderpick;
+
+use App\Domains\Articles\Article;
+use App\Domains\Orderpick\OrderShipped;
+use App\Domains\Stock\StockLevel;
+use App\Domains\Stock\StockMovement;
+use App\Domains\Stock\StockReservation;
+use App\Domains\Webshop\Orders\WebOrder;
+use App\Models\User;
+use App\Support\Tenancy\Tenant;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\Feature\Domains\Webshop\WebshopTestHelpers;
+use Tests\TestCase;
+
+/**
+ * The orderpick app (ADR 0055): the list and one order without prices or address, a pick as one shipment, partial
+ * delivery with the rest on backorder, stock leaving the reservation, and the packing slip.
+ */
+final class OrderpickTest extends TestCase
+{
+    use OrderpickTestHelpers, RefreshDatabase, StockTestHelpers, WebshopTestHelpers;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withOnlinePayment();
+    }
+
+    public function test_routes_need_login_and_the_right_orderpick(): void
+    {
+        $this->getJson('/api/orderpick/orders')->assertUnauthorized();
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->getJson('/api/orderpick/orders')->assertForbidden();
+        $this->postJson('/api/orderpick/orders/00000000-0000-4000-8000-000000000000/pick', [])->assertForbidden();
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->getJson('/api/orderpick/orders')->assertOk();
+        $this->getJson('/api/orderpick/orders/00000000-0000-4000-8000-000000000000')->assertNotFound();
+    }
+
+    public function test_list_shows_orders_to_pick_without_prices_or_customer_details(): void
+    {
+        $this->stocked('SPR-1', '10');
+        $onAccount = $this->placeOrder([['code' => 'SPR-1', 'qty' => 2]]);
+        $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]], ['payment_method' => 'online', 'customer_id' => null]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+
+        $response = $this->getJson('/api/orderpick/orders')->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $onAccount)
+            ->assertJsonPath('data.0.pieces', 2)
+            ->assertJsonPath('data.0.ready_pieces', 2)
+            ->assertJsonPath('data.0.waiting_for_stock', false);
+        $this->assertStringNotContainsString('cents', (string) $response->getContent());
+        $this->assertStringNotContainsString('Dorpsstraat', (string) $response->getContent());
+        $this->assertStringNotContainsString('Jan Tuin', (string) $response->getContent());
+    }
+
+    public function test_detail_sorts_on_location_and_gives_the_codes_to_scan(): void
+    {
+        $first = $this->stocked('SPR-1', '10', ['ean' => '8712345678906']);
+        $second = $this->stocked('SPR-2', '10');
+        $this->packaging($second, 'DOOS', 3, ['ean' => '8712345678913']);
+        StockLevel::query()->where('article_id', $first->id)->update(['location' => 'B10']);
+        StockLevel::query()->where('article_id', $second->id)->update(['location' => 'B2']);
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1], ['code' => 'SPR-2@DOOS', 'qty' => 2]]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+
+        $response = $this->getJson('/api/orderpick/orders/'.$order)->assertOk()
+            ->assertJsonPath('order.lines.0.code', 'SPR-2@DOOS')
+            ->assertJsonPath('order.lines.0.location', 'B2')
+            ->assertJsonPath('order.lines.0.scan_codes', ['8712345678913', 'SPR-2@DOOS'])
+            ->assertJsonPath('order.lines.0.packaging.factor', 3)
+            ->assertJsonPath('order.lines.1.scan_codes', ['8712345678906', 'SPR-1'])
+            ->assertJsonPath('order.shipment_count', 0)
+            ->assertJsonPath('order.label.needed', true)
+            ->assertJsonPath('order.label.available', false);
+        $this->assertStringNotContainsString('cents', (string) $response->getContent());
+        $this->assertStringNotContainsString('Dorpsstraat', (string) $response->getContent());
+    }
+
+    public function test_partial_pick_ships_part_keeps_the_rest_reserved_and_the_last_pick_ships_the_order(): void
+    {
+        Event::fake([OrderShipped::class]);
+        $article = $this->stocked('SPR-1', '10');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 3]]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $line = $this->lineId($order, 'SPR-1');
+
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 1]], 'shipment_count' => 0])
+            ->assertCreated()->assertJsonPath('complete', false)->assertJsonPath('shipment.number', 1)->assertJsonPath('shipment.lines.0.qty', 1);
+        $this->assertSame(WebOrder::NEW, WebOrder::query()->whereKey($order)->value('status'));
+        $this->assertEquals(9, $this->onHand($article));
+        $this->assertEquals(2, $this->reserved($order));
+        $movement = StockMovement::query()->where('article_id', $article->id)->where('kind', StockMovement::ISSUE)->sole();
+        $this->assertSame('webshop:'.WebOrder::query()->whereKey($order)->sole()->number, $movement->source);
+        Event::assertNotDispatched(OrderShipped::class);
+
+        // Someone else's view of the order is outdated now.
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 2]], 'shipment_count' => 0])
+            ->assertConflict()->assertJsonPath('code', 'changed');
+        $this->getJson('/api/orderpick/orders/'.$order)->assertOk()->assertJsonPath('order.lines.0.remaining', 2)->assertJsonPath('order.shipment_count', 1);
+
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 2]], 'shipment_count' => 1])
+            ->assertCreated()->assertJsonPath('complete', true)->assertJsonPath('shipment.number', 2);
+        $this->assertSame(WebOrder::SHIPPED, WebOrder::query()->whereKey($order)->value('status'));
+        $this->assertEquals(7, $this->onHand($article));
+        $this->assertSame(0, StockReservation::query()->where('web_order_id', $order)->count());
+        Event::assertDispatched(OrderShipped::class, fn (OrderShipped $event): bool => $event->orderId === $order);
+        $this->assertSame(2, DB::table('audit_log')->where('event', 'orderpick.picked')->count());
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 1]], 'shipment_count' => 2])
+            ->assertConflict()->assertJsonPath('code', 'not_pickable');
+    }
+
+    public function test_a_packaging_line_books_the_base_units(): void
+    {
+        $article = $this->stocked('SPR-1', '10');
+        $this->packaging($article, 'DOOS', 3);
+        $order = $this->placeOrder([['code' => 'SPR-1@DOOS', 'qty' => 2]]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $this->lineId($order, 'SPR-1@DOOS'), 'qty' => 2]], 'shipment_count' => 0])
+            ->assertCreated()->assertJsonPath('complete', true);
+        $this->assertEquals(4, $this->onHand($article));
+    }
+
+    public function test_invalid_picks_are_refused_and_book_nothing(): void
+    {
+        $article = $this->stocked('SPR-1', '5');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 2]]);
+        $other = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $line = $this->lineId($order, 'SPR-1');
+
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', [])->assertUnprocessable()->assertJsonValidationErrors(['lines', 'shipment_count']);
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => 'x', 'qty' => -1]], 'shipment_count' => 0])
+            ->assertUnprocessable()->assertJsonValidationErrors(['lines.0.line_id', 'lines.0.qty']);
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 3]], 'shipment_count' => 0])
+            ->assertUnprocessable()->assertJsonPath('code', 'too_many');
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 0]], 'shipment_count' => 0])
+            ->assertUnprocessable()->assertJsonPath('code', 'nothing_picked');
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $this->lineId($other, 'SPR-1'), 'qty' => 1]], 'shipment_count' => 0])
+            ->assertUnprocessable()->assertJsonPath('code', 'unknown_line');
+
+        // The shelf holds less than the system says: nothing leaves, the order stays as it was.
+        StockLevel::query()->where('article_id', $article->id)->update(['on_hand' => '1.0000']);
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 2]], 'shipment_count' => 0])
+            ->assertConflict()->assertJsonPath('code', 'not_enough_stock')->assertJsonPath('short', [$article->id]);
+        $this->assertSame(0, DB::table('web_order_shipments')->count());
+        $this->assertSame(0, StockMovement::query()->where('kind', StockMovement::ISSUE)->count());
+    }
+
+    public function test_unpaid_and_cancelled_orders_cannot_be_picked(): void
+    {
+        $this->stocked('SPR-1', '5');
+        $online = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]], ['payment_method' => 'online', 'customer_id' => null]);
+        $cancelled = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]]);
+        DB::table('web_orders')->where('id', $cancelled)->update(['status' => WebOrder::CANCELLED]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+
+        $this->getJson('/api/orderpick/orders/'.$online)->assertConflict()->assertJsonPath('code', 'not_pickable');
+        $this->postJson('/api/orderpick/orders/'.$cancelled.'/pick', ['lines' => [['line_id' => $this->lineId($cancelled, 'SPR-1'), 'qty' => 1]], 'shipment_count' => 0])
+            ->assertConflict()->assertJsonPath('code', 'not_pickable');
+
+        DB::table('web_orders')->where('id', $online)->update(['pay_status' => WebOrder::PAY_PAID]);
+        $this->getJson('/api/orderpick/orders/'.$online)->assertOk();
+    }
+
+    public function test_an_order_of_another_organisation_is_not_found(): void
+    {
+        $this->stocked('SPR-1', '5');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]]);
+        $line = $this->lineId($order, 'SPR-1');
+        $other = Tenant::query()->create(['name' => 'Andere organisatie'])->id;
+        DB::table('web_order_lines')->where('web_order_id', $order)->update(['tenant_id' => $other]);
+        DB::table('web_orders')->where('id', $order)->update(['tenant_id' => $other]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+
+        $this->getJson('/api/orderpick/orders')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/orderpick/orders/'.$order)->assertNotFound();
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 1]], 'shipment_count' => 0])->assertNotFound();
+        $this->getJson('/api/orderpick/orders/'.$order.'/shipments/00000000-0000-4000-8000-000000000000/packing-slip.pdf')->assertNotFound();
+    }
+
+    public function test_packing_slip_of_a_shipment(): void
+    {
+        $this->stocked('SPR-1', '5');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 2]]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $shipment = $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 1]], 'shipment_count' => 0])
+            ->assertCreated()->json('shipment.id');
+        $this->assertIsString($shipment);
+
+        $response = $this->get('/api/orderpick/orders/'.$order.'/shipments/'.$shipment.'/packing-slip.pdf')->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', (string) $response->getContent());
+        $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+        $this->get('/api/orderpick/orders/'.$order.'/shipments/00000000-0000-4000-8000-000000000000/packing-slip.pdf')->assertNotFound();
+        $this->assertSame(1, DB::table('audit_log')->where('event', 'orderpick.packing_slip')->count());
+    }
+
+    public function test_writing_needs_the_module_orderpick(): void
+    {
+        $this->stocked('SPR-1', '5');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]]);
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/admin/modules', ['flags' => ['orderpick' => false]]);
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 1]], 'shipment_count' => 0])
+            ->assertStatus(409)->assertJsonPath('code', 'module_off');
+    }
+
+    private function onHand(Article $article): float
+    {
+        return (float) StockLevel::query()->where('article_id', $article->id)->sole()->on_hand;
+    }
+
+    private function reserved(string $orderId): float
+    {
+        return (float) StockReservation::query()->where('web_order_id', $orderId)->sole()->quantity;
+    }
+
+    /**
+     * @param  array<string, mixed>  $fields
+     */
+    private function stocked(string $code, string $quantity, array $fields = []): Article
+    {
+        $article = $this->shopArticle($code, 1000, $fields);
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->receive($article, $quantity);
+
+        return $article;
+    }
+}
