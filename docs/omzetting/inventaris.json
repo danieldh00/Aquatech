@@ -1377,14 +1377,14 @@
       "pad": "/api/locations",
       "bestand": "hub/backend/src/uitvoering/locations.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/locations/:key",
       "bestand": "hub/backend/src/uitvoering/locations.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -1846,28 +1846,28 @@
       "pad": "/api/portal/invoices/:id/check",
       "bestand": "hub/backend/src/uitvoering/portal.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/portal/invoices/:id/pay",
       "bestand": "hub/backend/src/uitvoering/portal.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/portal/invoices/:id/pdf",
       "bestand": "hub/backend/src/uitvoering/portal.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/portal/locations/:key",
       "bestand": "hub/backend/src/uitvoering/locations.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -1881,56 +1881,56 @@
       "pad": "/api/portal/requests",
       "bestand": "hub/backend/src/uitvoering/service-requests.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/portal/requests",
       "bestand": "hub/backend/src/uitvoering/service-requests.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "USE",
       "pad": "/api/portal/requests",
       "bestand": "hub/backend/src/server.js",
       "domein": "kern",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/portal/requests/:id",
       "bestand": "hub/backend/src/uitvoering/service-requests.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/portal/requests/:id/photos",
       "bestand": "hub/backend/src/uitvoering/service-requests.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "DELETE",
       "pad": "/api/portal/requests/:id/photos/:pid",
       "bestand": "hub/backend/src/uitvoering/service-requests.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/portal/requests/:id/photos/:pid",
       "bestand": "hub/backend/src/uitvoering/service-requests.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/portal/requests/:id/withdraw",
       "bestand": "hub/backend/src/uitvoering/service-requests.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -1993,14 +1993,14 @@
       "pad": "/api/public/invoice-pay/:invoiceId/:signature",
       "bestand": "hub/backend/src/verkoop/invoice-pay-routes.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/public/invoice-payment/:invoiceId/webhook",
       "bestand": "hub/backend/src/server.js",
       "domein": "kern",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -2448,42 +2448,42 @@
       "pad": "/api/service-requests",
       "bestand": "hub/backend/src/uitvoering/service-requests.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "USE",
       "pad": "/api/service-requests",
       "bestand": "hub/backend/src/server.js",
       "domein": "kern",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/service-requests/:id",
       "bestand": "hub/backend/src/uitvoering/service-requests.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/service-requests/:id",
       "bestand": "hub/backend/src/uitvoering/service-requests.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/service-requests/:id/photos/:pid",
       "bestand": "hub/backend/src/uitvoering/service-requests.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/service-requests/:id/workorder",
       "bestand": "hub/backend/src/uitvoering/service-requests.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -4313,7 +4313,7 @@
     {
       "naam": "invoice_payments",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "invoice_reminders",
@@ -4448,17 +4448,17 @@
     {
       "naam": "season_reminders_sent",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "service_request_photos",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "service_requests",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "sessions",

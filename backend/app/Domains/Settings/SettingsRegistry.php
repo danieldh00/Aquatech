@@ -70,11 +70,16 @@ final class SettingsRegistry
             'labelTemplates' => SettingDefinition::internal(),
             'purchasingImport' => SettingDefinition::internal(),
             'invoicesImport' => SettingDefinition::internal(),
+            // Payment reminders (ADR 0053): steps, days and texts; on/off is the module Betalingsherinneringen. Only via /api/invoices/reminders.
+            'paymentReminders' => SettingDefinition::internal(),
+            'seasonReminders' => SettingDefinition::internal(),
+            'invoicePaymentsImport' => SettingDefinition::internal(),
             'vismaImport' => SettingDefinition::internal(),
             'quotesImport' => SettingDefinition::internal(),
             'aiConnectorImport' => SettingDefinition::internal(),
             'plannerImport' => SettingDefinition::internal(),
             'workOrdersImport' => SettingDefinition::internal(),
+            'serviceRequestsImport' => SettingDefinition::internal(),
             // Outcome of `instellingen:import-oud --auto` (ADR 0085) and the archive of every old setting as it was
             // (read by ParkedSettings; secrets encrypted with the key of this app).
             'settingsImport' => SettingDefinition::internal(),

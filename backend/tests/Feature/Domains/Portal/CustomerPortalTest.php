@@ -6,6 +6,7 @@ use App\Domains\Klanten\Customer;
 use App\Domains\Settings\Settings;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Models\User;
+use App\Support\Tenancy\Tenant;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -92,6 +93,21 @@ final class CustomerPortalTest extends TestCase
         $this->get('/api/portal/workorders/'.$id.'/photos/'.$internal)->assertNotFound();
         $this->getJson('/api/portal/workorders/'.$foreign)->assertNotFound();
         $this->getJson('/api/portal/workorders/'.Str::uuid())->assertNotFound();
+    }
+
+    public function test_a_work_order_of_another_organisation_is_not_found(): void
+    {
+        [$user, $customer] = $this->customerAccount();
+        $this->actingAs($this->admin);
+        $id = $this->workOrder($customer);
+        $shared = $this->photo($id, true);
+        DB::table('work_orders')->where('id', $id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
+
+        $this->actingAs($user);
+        $this->getJson('/api/portal/workorders/'.$id)->assertNotFound();
+        $this->get('/api/portal/workorders/'.$id.'/photos/'.$shared)->assertNotFound();
+        $this->postJson('/api/portal/workorders/'.$id.'/appointment', ['answer' => 'bevestigd'])->assertNotFound();
+        $this->assertSame([], $this->rows($this->getJson('/api/portal')->assertOk(), 'work_orders'));
     }
 
     public function test_customer_confirms_the_appointment_from_the_portal(): void

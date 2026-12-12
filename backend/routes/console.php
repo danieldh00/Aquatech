@@ -1,7 +1,9 @@
 <?php
 
+use App\Domains\Invoices\Reminders\PaymentReminders;
 use App\Domains\Orderpick\ShippingLabels;
 use App\Domains\Planner\Drawing\DrawingSubmissions;
+use App\Domains\ServiceRequests\Season\SeasonReminders;
 use App\Domains\Webshop\Accounts\ShopSessions;
 use App\Domains\Webshop\Orders\ShipmentMails;
 use App\Domains\Webshop\Orders\UnpaidOrders;
@@ -44,3 +46,11 @@ Schedule::command('visma:sync')->everyTenMinutes()->withoutOverlapping();
 // Drawings submitted without an account that nobody handled within 60 days (ADR 0078, AVG).
 Schedule::call(fn () => app(DrawingSubmissions::class)->pruneStale())
     ->dailyAt('03:50')->timezone('Europe/Amsterdam')->name('planner-tekeningen-opruimen')->withoutOverlapping(30);
+
+// Payment reminders and dunning letters (ADR 0053): every hour, the round decides itself what is due.
+Schedule::call(fn () => app(PaymentReminders::class)->run())
+    ->hourly()->name('facturen-betalingsherinneringen')->withoutOverlapping(60);
+
+// Seizoensherinneringen (ADR 0102): every hour, the round decides itself which reminder is due and for whom.
+Schedule::call(fn () => app(SeasonReminders::class)->run())
+    ->hourly()->name('portaal-seizoensherinneringen')->withoutOverlapping(60);

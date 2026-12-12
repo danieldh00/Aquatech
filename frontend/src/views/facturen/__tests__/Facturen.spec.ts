@@ -174,7 +174,21 @@ describe('Facturen', () => {
       groups: { producten: 'Producten', arbeid: 'Arbeid', overig: 'Overig' },
       vat_rates: [21, 9, 0],
     }
-    const calls = stubFetch({ 'GET /api/invoices/settings': [200, settings], 'PUT /api/invoices/settings': [200, settings] })
+    const step = (key: string, title: string, days: number, enabled: boolean) => ({ key, title, enabled, days, subject: `${title} {nummer}`, text: 'Beste {klant}' })
+    const reminders = {
+      stop_after_days: 90,
+      steps: [step('herinnering', 'Herinnering', 7, true), step('aanmaning', 'Aanmaning', 21, true), step('laatste_aanmaning', 'Laatste aanmaning', 35, false)],
+      module_on: false,
+      mail_ready: true,
+      iban_ready: true,
+      placeholders: ['klant', 'nummer'],
+    }
+    const calls = stubFetch({
+      'GET /api/invoices/settings': [200, settings],
+      'PUT /api/invoices/settings': [200, settings],
+      'GET /api/invoices/reminders/settings': [200, reminders],
+      'PUT /api/invoices/reminders/settings': [200, { ...reminders, module_on: true }],
+    })
     const wrapper = mount(FactuurInstellingenView, { attachTo: document.body, global: { plugins: [await router('/facturen/instellingen')] } })
     await flushPromises()
     expect(wrapper.text()).toContain('Producten 21%')
@@ -182,6 +196,14 @@ describe('Facturen', () => {
     await flushPromises()
     expect(calls).toContain('PUT /api/invoices/settings')
     expect(wrapper.text()).toContain('Opgeslagen.')
+
+    expect(wrapper.text()).toContain('de module Betalingsherinneringen staat uit')
+    expect(wrapper.text()).toContain('Laatste aanmaning')
+    await wrapper.findAll('button').find((button) => button.text() === 'Herinneringen opslaan')?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain('PUT /api/invoices/reminders/settings')
+    expect(wrapper.text()).toContain('Herinneringen opgeslagen.')
+    expect(wrapper.text()).not.toContain('de module Betalingsherinneringen staat uit')
   })
 })
 
