@@ -77,7 +77,9 @@ final class CatalogueManagementTest extends TestCase
 
         $this->deleteJson("/api/articles/brands/{$brand}")->assertUnprocessable()->assertJsonValidationErrors('brand');
         $this->putJson("/api/articles/kinds/{$kind}", ['name' => 'Koppeling binnendraad', 'archived' => true])->assertOk();
-        $this->getJson('/api/articles/catalogue')->assertOk()->assertJsonPath('kinds.0.archived', true);
+        /** @var list<array<string, mixed>> $kinds */
+        $kinds = $this->getJson('/api/articles/catalogue')->assertOk()->json('kinds');
+        $this->assertTrue(array_column($kinds, 'archived', 'id')[$kind]);
         $this->deleteJson("/api/articles/kinds/{$kind}")->assertNoContent();
     }
 
