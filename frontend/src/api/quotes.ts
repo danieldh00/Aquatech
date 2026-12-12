@@ -499,6 +499,14 @@ export interface RespondInput {
   version: string
 }
 
+/** Where the page of a quote gets and sends its data: the public link (token) or Mijn portaal (signed in, ADR 0083). */
+export interface QuoteSource {
+  load(): Promise<PublicQuote>
+  preview(options: string[]): Promise<QuotePreview>
+  respond(input: RespondInput): Promise<PublicQuote>
+  pdf(): Promise<{ blob: Blob; filename: string }>
+}
+
 const tokenHeader = (token: string): Record<string, string> => ({ 'X-Offerte-Token': token })
 
 /** The offer token from the address fragment ("#t=..."); empty when absent. */
@@ -520,4 +528,15 @@ export function respondPublicQuote(token: string, input: RespondInput, client: A
 
 export function downloadPublicQuotePdf(token: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
   return client.download('/api/public/quote/pdf', undefined, 'GET', tokenHeader(token))
+}
+
+/** The quote of Mijn portaal (ADR 0083): same data as the public page, looked up by the signed-in customer. */
+export function portalQuoteSource(id: string, client: ApiClient = api): QuoteSource {
+  const path = `/api/portal/quotes/${encodeURIComponent(id)}`
+  return {
+    load: () => client.request(path, { schema: publicQuoteSchema }),
+    preview: (options) => client.request(`${path}/preview`, { method: 'POST', body: { options }, schema: previewSchema }),
+    respond: (input) => client.request(`${path}/respond`, { method: 'POST', body: input, schema: publicQuoteSchema }),
+    pdf: () => client.download(`${path}/pdf`),
+  }
 }

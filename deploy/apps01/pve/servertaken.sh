@@ -403,6 +403,7 @@ HOST_TASK_IDS=(
   022-update-back-up-zonder-draaiende-app
   023-uitrolvenster-en-migratie-proefrun
   024-wal-archivering-inrichten
+  025-proefomgeving-nieuwe-stack
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Functienaam van een taak (streepjes worden underscores).
@@ -573,6 +574,22 @@ hosttask_024_wal_archivering_inrichten() {
   SOURCE_DIR="$dir" APP_DIR="$APP_DIR" bash "$dir/wal-setup.sh" || rc=$?
   rm -rf "$dir"
   return "$rc"
+}
+# Taak 025: proefomgeving van de nieuwe stack (Laravel + Vue) naast de live app, op een kopie van productie
+# (ops/servertaken/0001 + 0003 op de vaste commit). Productie wordt alleen gelezen (pg_dump); alleen `web` van de proef
+# komt in het netwerk van de tunnel, als hub-proef-web. Daarna: knop "Proefomgeving verversen" in Beheer > Systeem > Updates.
+hosttask_025_proefomgeving_nieuwe_stack() {
+  local dir rc=0 network host="${PROEF_HOST:-aquatech-proef.den-hollander.com}"
+  network="$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' aquatech-cloudflared 2>/dev/null | awk '{print $1}')"
+  [[ -n "$network" ]] || { echo "FOUT: netwerk van de tunnel niet gevonden (container aquatech-cloudflared)." >&2; return 1; }
+  dir="$(mktemp -d)"
+  fetch_task_file "$dir/lib.sh" ops/servertaken/lib.sh && fetch_task_file "$dir/0001-stack-aanmaken.sh" ops/servertaken/0001-stack-aanmaken.sh \
+    || { rm -rf "$dir"; return 1; }
+  APP_URL="https://$host" APP_DOMAIN="$host" DB_MODE=proef OLD_APP_NETWORK="$network" OLD_APP_UPSTREAM=oudeapp:3300 \
+    bash "$dir/0001-stack-aanmaken.sh" hub-proef "$TASKS_REF" || rc=$?
+  rm -rf "$dir"
+  [[ "$rc" -eq 0 ]] || return "$rc"
+  OLD_APP_DIR="$APP_DIR" bash "${HUB_ROOT:-/opt/aquatech-hub}/hub-proef/repo/ops/servertaken/0003-proef-verversen.sh" hub-proef --installeren
 }
 # Taak 020: de hersteltestscripts vernieuwen (de wegwerp-app zet de verplichte tweestapsverificatie uit, zelfde inrichting als taak 002)
 # en compose.yml vernieuwen (taak 001), zodat de noodschakelaar ADMIN_TOTP_REQUIRED uit .env de app bereikt.

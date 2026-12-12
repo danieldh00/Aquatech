@@ -44,6 +44,8 @@ x-laravel-env: &laravel-env
   QUEUE_CONNECTION: database
   MAIL_MAILER: ${MAIL_MAILER:-log}
   MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-}
+  # Test stack only (servertaak 0003): every mail to this one address (config/mail.php `to`). Empty = off.
+  MAIL_ALWAYS_TO: ${MAIL_ALWAYS_TO:-}
   GRAPH_TENANT_ID: ${GRAPH_TENANT_ID:-}
   GRAPH_CLIENT_ID: ${GRAPH_CLIENT_ID:-}
 

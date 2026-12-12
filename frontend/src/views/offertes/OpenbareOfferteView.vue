@@ -12,6 +12,7 @@ import {
   tokenFromHash,
   type PublicQuote,
   type QuotePreview,
+  type QuoteSource,
 } from '@/api/quotes'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -28,10 +29,19 @@ import './quotes.css'
 /**
  * Public page of a quote (ADR 0070), reached with the link in the mail. The token comes from `#t=` in the address and
  * travels only in the header `X-Offerte-Token`. The customer can tick options, download the PDF and agree (name,
- * terms, drawn signature) or decline with a reason. Totals come from the server.
+ * terms, drawn signature) or decline with a reason. Totals come from the server. Mijn portaal (ADR 0083) shows the same
+ * page for a signed-in customer and passes its own `source` instead of a token.
  */
 
-const token = tokenFromHash(location.hash)
+const props = defineProps<{ source?: QuoteSource }>()
+
+const token = props.source ? '' : tokenFromHash(location.hash)
+const source: QuoteSource = props.source ?? {
+  load: () => fetchPublicQuote(token),
+  preview: (options) => previewPublicQuote(token, options),
+  respond: (input) => respondPublicQuote(token, input),
+  pdf: () => downloadPublicQuotePdf(token),
+}
 const quote = ref<PublicQuote | null>(null)
 const preview = ref<QuotePreview | null>(null)
 const loadError = ref<string | null>(null)
@@ -57,7 +67,7 @@ const showPrices = computed(() => quote.value?.layout !== 'totaal')
 function messageOf(failure: unknown): string {
   if (failure instanceof ApiError) {
     if (failure.code === 'changed') return 'De offerte is gewijzigd, herlaad de pagina.'
-    if (failure.status === 404) return 'Deze link is niet (meer) geldig.'
+    if (failure.status === 404) return props.source ? 'Deze offerte is niet gevonden.' : 'Deze link is niet (meer) geldig.'
     return failure.userMessage
   }
   return 'Onbekende fout'
@@ -66,13 +76,13 @@ function messageOf(failure: unknown): string {
 onMounted(async () => {
   // The token stays in memory only: remove it from the address bar, history and Referer.
   if (token !== '') history.replaceState(null, '', location.pathname + location.search)
-  if (token === '') {
+  if (!props.source && token === '') {
     loadError.value = 'Deze link is niet volledig.'
     loading.value = false
     return
   }
   try {
-    const loaded = await fetchPublicQuote(token)
+    const loaded = await source.load()
     quote.value = loaded
     selected.value = loaded.lines.filter((line) => line.optional && line.selected).map((line) => line.key)
     name.value = loaded.customer.name ?? ''
@@ -86,7 +96,7 @@ onMounted(async () => {
 watch(() => selected.value.join('|'), () => {
   const options = selected.value
   if (quote.value === null || !quote.value.lines.some((line) => line.optional)) return
-  previewPublicQuote(token, options)
+  source.preview(options)
     .then((result) => {
       preview.value = result
     })
@@ -102,7 +112,7 @@ function toggle(key: string, on: boolean): void {
 async function pdf(): Promise<void> {
   error.value = null
   try {
-    const file = await downloadPublicQuotePdf(token)
+    const file = await source.pdf()
     saveFile(file.blob, file.filename)
   } catch (failure) {
     error.value = messageOf(failure)
@@ -160,7 +170,7 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
   }
   busy.value = true
   try {
-    quote.value = await respondPublicQuote(token, {
+    quote.value = await source.respond({
       answer,
       name: name.value.trim(),
       terms: termsAccepted.value,

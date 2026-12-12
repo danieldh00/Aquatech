@@ -1,0 +1,79 @@
+/* Styles of Mijn portaal (ADR 0083), one file for its lazy chunks. */
+.pt-stack {
+  display: grid;
+  gap: 16px;
+}
+
+.pt-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.pt-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pt-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pt-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pt-sub {
+  display: block;
+  width: 100%;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.pt-empty {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.pt-back {
+  margin: 0 0 16px;
+}
+
+.pt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pt-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pt-photos img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 8px;
+  background: var(--color-border);
+}
+
+.pt-done {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+}

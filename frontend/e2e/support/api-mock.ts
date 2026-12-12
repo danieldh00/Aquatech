@@ -7,11 +7,21 @@ export const owner = {
   two_factor_enabled: true,
   role: { key: 'beheerder', name: 'Beheerder', kind: 'medewerker' },
   // The fixed role beheerder has every right, including `beheer` (ADR 0020).
-  rights: ['plannen', 'plannen.alle', 'offertes', 'klanten', 'werkorders', 'planning', 'nieuws', 'facturen', 'voorraad', 'orderpick', 'beheer'],
+  rights: ['plannen', 'plannen.alle', 'offertes', 'klanten', 'werkorders', 'planning', 'nieuws', 'facturen', 'nacalculatie', 'voorraad', 'orderpick', 'beheer'],
 }
 
 /** Who the mocked API thinks is visiting. */
-export type Visitor = 'owner' | 'guest' | 'owner-without-2fa'
+export type Visitor = 'owner' | 'guest' | 'owner-without-2fa' | 'customer'
+
+/** A customer with an account (Mijn portaal, ADR 0083). */
+export const customerUser = {
+  id: '0193a1c2-7d4e-7f00-8a00-000000000002',
+  name: 'Jan Tuin',
+  email: 'jan@example.com',
+  two_factor_enabled: false,
+  role: { key: 'klant', name: 'Klant', kind: 'klant' },
+  rights: ['plannen', 'offertes.klant', 'portaal'],
+}
 
 export interface MockState {
   visitor: Visitor
@@ -31,6 +41,7 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
     if (state.visitor === 'guest') {
       return route.fulfill({ status: 401, json: { message: 'Unauthenticated.' } })
     }
+    if (state.visitor === 'customer') return route.fulfill({ json: customerUser })
     return route.fulfill({ json: { ...owner, two_factor_enabled: state.visitor === 'owner' } })
   })
   await page.route('**/api/auth/logout', (route) => {
@@ -43,6 +54,7 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   await mockNews(page)
   await mockCustomers(page)
   await mockPurchasing(page)
+  await mockPortal(page)
   await mockStock(page)
   await mockOrderpick(page)
   await mockSettings(page)
@@ -627,6 +639,19 @@ function quote(status: 'concept' | 'verzonden') {
   }
 }
 
+/** The quote as the public page and Mijn portaal show it. */
+const publicQuote = {
+    number: 'O2026-0001', title: 'Beregening achtertuin', status: 'verzonden', status_label: 'Verzonden', quote_date: '2026-12-01', valid_until: '2026-12-31', expired: false,
+    language: 'nl', company: { name: 'AquaTech Service', address: 'Industrieweg 1\nNunspeet', email: 'info@example.com', phone: null, website: null, kvk: null, vat_number: null, iban: null },
+    customer: { name: 'Tuinen van Dijk B.V.', address: 'Dorpsstraat 1' }, delivery_address: null, intro: 'Hierbij onze offerte.', terms: 'Betaling binnen 14 dagen.', layout: 'specificatie',
+    lines: [
+      { key: 'k1', section: 'materiaal', section_label: 'Materiaal', code: null, description: 'Pop-up sproeier met een lange omschrijving', quantity: '12', unit: 'st', unit_price_cents: 1500, amount_cents: 18000, vat_rate: 21, optional: false, selected: true },
+      { key: 'k2', section: 'overig', section_label: 'Overig', code: null, description: 'Extra pomp', quantity: '1', unit: 'st', unit_price_cents: 20000, amount_cents: 20000, vat_rate: 21, optional: true, selected: false },
+    ],
+    sections: quoteSections, discount_type: 'pct', discount_bp: 0, discount_note: null, subtotal_cents: 18000, discount_total_cents: 0, excl_cents: 18000, vat_cents: 3780,
+    total_cents: 21780, vat: [{ rate: 21, excl_cents: 18000, vat_cents: 3780 }], vat_reverse_charge: false, deposit_amount_cents: 0, payment_days: 14, version: 'v1', can_respond: true, acceptance: null,
+}
+
 /** Offertes: list, one quote, preview, settings and the public page of the customer. */
 async function mockQuotes(page: Page): Promise<void> {
   await page.route(
@@ -648,21 +673,8 @@ async function mockQuotes(page: Page): Promise<void> {
       },
     }),
   )
-  await page.route('**/api/public/quote', (route) =>
-    route.fulfill({
-      json: {
-        number: 'O2026-0001', title: 'Beregening achtertuin', status: 'verzonden', status_label: 'Verzonden', quote_date: '2026-12-01', valid_until: '2026-12-31', expired: false,
-        language: 'nl', company: { name: 'AquaTech Service', address: 'Industrieweg 1\nNunspeet', email: 'info@example.com', phone: null, website: null, kvk: null, vat_number: null, iban: null },
-        customer: { name: 'Tuinen van Dijk B.V.', address: 'Dorpsstraat 1' }, delivery_address: null, intro: 'Hierbij onze offerte.', terms: 'Betaling binnen 14 dagen.', layout: 'specificatie',
-        lines: [
-          { key: 'k1', section: 'materiaal', section_label: 'Materiaal', code: null, description: 'Pop-up sproeier met een lange omschrijving', quantity: '12', unit: 'st', unit_price_cents: 1500, amount_cents: 18000, vat_rate: 21, optional: false, selected: true },
-          { key: 'k2', section: 'overig', section_label: 'Overig', code: null, description: 'Extra pomp', quantity: '1', unit: 'st', unit_price_cents: 20000, amount_cents: 20000, vat_rate: 21, optional: true, selected: false },
-        ],
-        sections: quoteSections, discount_type: 'pct', discount_bp: 0, discount_note: null, subtotal_cents: 18000, discount_total_cents: 0, excl_cents: 18000, vat_cents: 3780,
-        total_cents: 21780, vat: [{ rate: 21, excl_cents: 18000, vat_cents: 3780 }], vat_reverse_charge: false, deposit_amount_cents: 0, payment_days: 14, version: 'v1', can_respond: true, acceptance: null,
-      },
-    }),
-  )
+  await page.route('**/api/public/quote', (route) => route.fulfill({ json: publicQuote }))
+  await page.route((url) => /\/api\/portal\/quotes\/[0-9a-f-]{36}$/.test(url.pathname), (route) => route.fulfill({ json: publicQuote }))
 }
 
 /** Visma: connected in the sandbox, two revenue categories, one held invoice and two log lines. */
@@ -728,6 +740,29 @@ function url(route: { request: () => { url: () => string } }): string {
   return new URL(route.request().url()).pathname
 }
 
+/** The costing of the work order (ADR 0084): quote with discount, more hours than planned, one extra part. */
+const costing = {
+  work_order: { id: '0193a1c2-7d4e-7f00-8a00-0000000b0001', number: 'WO-2026-0001', title: 'Aanleg achtertuin' },
+  quote: { id: '0193a1c2-7d4e-7f00-8a00-0000000a0101', number: 'OF-2026-0001' },
+  source: 'offerte',
+  labour: { planned_hundredths: 150, actual_hundredths: 200, diff_hundredths: 50, rate_cents: 5500, cost_rate_cents: 3000, planned_cents: 8250, actual_cents: 11000, cost_cents: 6000 },
+  materials: [
+    { code: 'KBI.20.12', description: 'Knie 20 mm × ½"', unit: 'st', planned_hundredths: 200, used_hundredths: 300, diff_hundredths: 100, price_cents: 1250, cost_price_cents: 100, planned_cents: 2500, used_cents: 3750, used_cost_cents: 300, extra: false },
+    { code: '', description: 'Losse koppeling', unit: 'st', planned_hundredths: 0, used_hundredths: 100, diff_hundredths: 100, price_cents: 0, cost_price_cents: null, planned_cents: 0, used_cents: 0, used_cost_cents: null, extra: true },
+  ],
+  discount_note: 'Voorjaarsactie',
+  has_discount: true,
+  budget: { labour_cents: 8250, materials_cents: 2500, other_cents: 0, subtotal_cents: 10750, discount_cents: 1075, net_cents: 9675 },
+  actual: { labour_cents: 11000, materials_cents: 3750, other_cents: 0, subtotal_cents: 14750, discount_cents: 1475, net_cents: 13275 },
+  cost: { labour_cents: 6000, materials_cents: 300, total_cents: 6300, complete: false },
+  invoiced: { amount_cents: 0, count: 0, concepts: 0, numbers: [] },
+  revenue_cents: 9675,
+  revenue_source: 'offerte',
+  margin_cents: 3375,
+  margin_bp: 3488,
+  warnings: ['Geen inkoopprijs voor Losse koppeling; die kosten tellen niet mee.'],
+}
+
 /** A work order as /api/workorders/{id} returns it: planned, two steps, booked hours and material. */
 function workOrder() {
   const id = '0193a1c2-7d4e-7f00-8a00-0000000b0001'
@@ -767,6 +802,7 @@ async function mockWorkOrders(page: Page): Promise<void> {
   await page.route((url) => url.pathname.endsWith('/api/workorders'), (route) => route.fulfill({ json: { data: [one], total: 1, page: 1, per_page: 50 } }))
   await page.route((url) => /\/api\/workorders\/[0-9a-f-]{36}$/.test(url.pathname), (route) => route.fulfill({ json: one }))
   await page.route('**/api/workorder-staff', (route) => route.fulfill({ json: { data: [{ id: owner.id, name: 'Eigenaar' }] } }))
+  await page.route((url) => /\/api\/workorders\/[0-9a-f-]{36}\/costing$/.test(url.pathname), (route) => route.fulfill({ json: costing }))
   await page.route((url) => /\/api\/workorders\/[0-9a-f-]{36}\/photos$/.test(url.pathname), (route) =>
     route.fulfill({
       json: {
@@ -803,4 +839,39 @@ async function mockWorkOrders(page: Page): Promise<void> {
       },
     }),
   )
+}
+
+/** Mijn portaal (ADR 0083): one work order waiting for an answer, a quote, an invoice, a plan and a shared photo. */
+async function mockPortal(page: Page): Promise<void> {
+  const workOrder = {
+    id: '0193a1c2-7d4e-7f00-8a00-0000000c0001', number: 'WO-2026-0007', title: 'Aanleg beregening achtertuin met druppelleiding langs de borders', status: 'gepland',
+    status_label: 'Gepland', planned_date: '2026-12-14', start_time: '08:00', end_time: '16:00', days: 2, appointment_state: 'wacht',
+  }
+  await page.route((url) => url.pathname.endsWith('/api/portal'), (route) =>
+    route.fulfill({
+      json: {
+        customer: { name: 'Jan Tuin' },
+        contact: { company_name: 'AquaTech Service', address: 'Industrieweg 1, 8071 AA Nunspeet', email: 'info@example.com', phone: '0341-000000', website: '' },
+        quotes: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000d0001', number: 'O2026-0001', status: 'verzonden', title: 'Beregening achtertuin', quote_date: '2026-12-01', valid_until: '2026-12-31', total_cents: 21780, open: true }],
+        work_orders: [workOrder],
+        invoices: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0001', number: 'F2026-0003', status: 'definitief', kind: 'factuur', invoice_date: '2026-12-02', due_date: '2026-12-16', total_cents: 12100 }],
+        plans: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000f0001', title: 'Achtertuin', review_status: 'goedgekeurd', updated_at: '2026-11-30T10:00:00+01:00' }],
+      },
+    }),
+  )
+  await page.route((url) => /\/api\/portal\/workorders\/[0-9a-f-]{36}$/.test(url.pathname), (route) =>
+    route.fulfill({
+      json: {
+        ...workOrder,
+        appointment: {
+          number: workOrder.number, status: 'gepland', title: workOrder.title, customer: 'Jan Tuin', address: 'Dorpsstraat 1, 8071 AA Nunspeet', planned_date: '2026-12-14',
+          start_time: '08:00', end_time: '16:00', days: 2, dates: ['2026-12-14', '2026-12-15'], quote_number: 'O2026-0001', appointment: { state: 'wacht', response: null }, today: '2026-12-12',
+        },
+        steps: [{ title: 'Sleuven graven', phase: 'uitvoering', done: true }, { title: 'Leidingen leggen', phase: 'uitvoering', done: false }],
+        report: { notes: '', completed_on: '', signed_by: '' },
+        photos: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000c0101', kind: 'voor', caption: 'Achtertuin voor de aanleg', taken_at: null, created_at: '2026-12-10T09:00:00+01:00' }],
+      },
+    }),
+  )
+  await page.route((url) => /\/api\/portal\/workorders\/[0-9a-f-]{36}\/photos\/[0-9a-f-]{36}$/.test(url.pathname), (route) => route.fulfill({ body: tinyPng, contentType: 'image/png' }))
 }

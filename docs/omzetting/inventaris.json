@@ -561,6 +561,27 @@
       "status": "open"
     },
     {
+      "methode": "GET",
+      "pad": "/api/admin/proefomgeving",
+      "bestand": "hub/backend/src/platform/proefomgeving-routes.js",
+      "domein": "platform",
+      "status": "vervalt"
+    },
+    {
+      "methode": "USE",
+      "pad": "/api/admin/proefomgeving",
+      "bestand": "hub/backend/src/platform/proefomgeving-routes.js",
+      "domein": "platform",
+      "status": "vervalt"
+    },
+    {
+      "methode": "POST",
+      "pad": "/api/admin/proefomgeving/verversen",
+      "bestand": "hub/backend/src/platform/proefomgeving-routes.js",
+      "domein": "platform",
+      "status": "vervalt"
+    },
+    {
       "methode": "DELETE",
       "pad": "/api/admin/quotes/:id",
       "bestand": "hub/backend/src/verkoop/quotes.js",

@@ -357,3 +357,23 @@
 .wo-error {
   color: var(--color-danger);
 }
+
+/* Nacalculatie: kosten, opbrengst en marge als korte lijst onder de tabel. */
+.wo-costing {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 12px 0;
+}
+
+.wo-costing dt {
+  font-weight: 600;
+}
+
+.wo-costing dd {
+  margin: 0;
+}
+
+.wo-costing__loss {
+  color: var(--color-danger);
+}

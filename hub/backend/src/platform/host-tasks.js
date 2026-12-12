@@ -173,6 +173,12 @@ const HOST_TASKS = [
     description: 'Zet archivering van de PostgreSQL-logboeken (WAL) aan, maakt elke nacht een versleutelde basisback-up en proeft elke week of herstel tot op een moment lukt. Het herstelpunt wordt daarmee ongeveer 5 minuten in plaats van tot 24 uur (alleen de nachtelijke dump). Het archief staat op dezelfde schijf (herstel na een kapotte database of een fout, niet na verlies van de hele server) en kost ongeveer 2 tot 4 GB. PostgreSQL en de app herstarten even; lukt de controle niet, dan zet de taak alles terug. Terugzetten tot een moment gaat met db-local.sh restore-pitr vanaf de Proxmox-host.',
     addedAt: '2026-11-30',
   },
+  {
+    id: '025-proefomgeving-nieuwe-stack',
+    title: 'Proefomgeving van de nieuwe app naast de huidige zetten',
+    description: 'Start de nieuwe app (Laravel en Vue) als proefomgeving op apps01, op een verse kopie van de productiedatabase. De live app en haar database blijven ongemoeid: productie wordt alleen gelezen. Mail gaat alleen naar de afzendermailbox, Mollie-, Visma-, DPD- en Google-sleutels worden uit de kopie gewist en DPD live en Visma zijn van buitenaf dicht. Vooraf: de images van de nieuwe app staan in GHCR, en in Cloudflare de hostnaam aquatech-proef.den-hollander.com naar http://hub-proef-web:8080 met Cloudflare Access. De taak toont aan het eind eenmalige inloglinks. Verversen kan daarna met de knop Proefomgeving verversen hieronder.',
+    addedAt: '2026-12-12',
+  },
 ];
 
 const MAX_FILE_BYTES = 64 * 1024;

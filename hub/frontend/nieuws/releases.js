@@ -13,6 +13,22 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.62.7',
+      date: '2026-12-12',
+      title: 'Nacalculatie per werkorder',
+      items: [
+        { text: 'Op elke werkorder zie je nu de nacalculatie: begroot tegen werkelijk (uren, materiaal, korting), de kosten, de opbrengst en de marge, ook als Excel.', for: ['nacalculatie'] },
+      ],
+    },
+    {
+      version: '1.62.6',
+      date: '2026-12-12',
+      title: 'Mijn portaal voor klanten',
+      items: [
+        { text: 'In *Mijn portaal* zie je je offertes, werkorders, facturen en plannen op één plek. Je geeft akkoord op een offerte, bevestigt een afspraak en downloadt je facturen.', for: ['portaal'] },
+      ],
+    },
+    {
       version: '1.62.5',
       date: '2026-12-12',
       title: 'Alle instellingen uit de oude app gaan mee naar de nieuwe versie',

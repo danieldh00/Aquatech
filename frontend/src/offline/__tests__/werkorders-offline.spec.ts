@@ -69,7 +69,11 @@ describe('werkorders offline', () => {
     expect(send.hours).toHaveBeenCalledTimes(1)
     send.hours.mockRejectedValueOnce(new ApiError('x', 503, 'Onderhoud'))
     expect((await flushBookings(user, send)).offline).toBe(true)
+    // Too many at once after the connection came back: try again later, never mark as refused.
+    send.hours.mockRejectedValueOnce(new ApiError('x', 429, 'Te veel verzoeken'))
+    expect((await flushBookings(user, send)).offline).toBe(true)
     expect(queuedBookings(user)).toHaveLength(2)
+    expect(queuedBookings(user)[0]?.error).toBeUndefined()
   })
 
   it('keeps a refused booking with its reason and does not send it again by itself', async () => {

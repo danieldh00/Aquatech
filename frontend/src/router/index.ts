@@ -31,6 +31,9 @@ const router = createRouter({
     { path: '/afspraak', name: 'appointment', component: screens.appointment.load, meta: { public: true, anyone: true } },
     // Links of the old app (ADR 0081): same token in the fragment, new page.
     { path: '/openbaar/afspraak.html', redirect: (to) => ({ path: '/afspraak', hash: to.hash }) },
+    { path: '/portaal', name: 'portal', component: screens.portal.load, meta: { right: 'portaal' } },
+    { path: '/portaal/werkorders/:id', name: 'portal-workorder', component: screens.portalWorkOrder.load, meta: { right: 'portaal' } },
+    { path: '/portaal/offertes/:id', name: 'portal-quote', component: screens.portalQuote.load, meta: { right: 'portaal' } },
     { path: '/werkorders/:id', name: 'workorder', component: screens.workOrder.load, meta: { right: 'werkorders' } },
     { path: '/facturen', name: 'invoices', component: screens.invoices.load, meta: { right: 'facturen' } },
     { path: '/facturen/instellingen', name: 'invoice-settings', component: screens.invoiceSettings.load, meta: { right: 'facturen' } },
