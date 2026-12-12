@@ -24,24 +24,32 @@ jobs:
     outputs:
       code: ${{ steps.scope.outputs.code }}
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
       - name: Raakt deze wijziging code?
         id: scope
         env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          NUMBER: ${{ github.event.pull_request.number }}
+          # Documentatie onder hub/ blijft meetellen: tests lezen die soms.
+          MD_TELT_MEE: '^hub/'
         run: |
-          if [ -z "$NUMBER" ]; then
+          if [ -z "${{ github.event.pull_request.number }}" ]; then
             echo "code=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          files=$(gh api "repos/$REPO/pulls/$NUMBER/files" --paginate --jq '.[].filename') || { echo "code=true" >> "$GITHUB_OUTPUT"; exit 0; }
+          files=$(.github/scripts/eigen-wijzigingen.sh)
           echo "$files"
-          if echo "$files" | grep -Eq '^(hub/|deploy/|docker-compose\.yml|\.github/workflows/(ci|release)\.yml)'; then
+          if [ "$files" = ALLES ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if echo "$files" | grep -Eq '^(hub/|deploy/|docker-compose\.yml|\.github/(workflows/(ci|release)\.yml|scripts/))'; then
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
             echo "code=false" >> "$GITHUB_OUTPUT"
-            echo "Geen code gewijzigd (alleen docs of changes/): tests en image-build overgeslagen."
+            echo "Geen code gewijzigd (alleen docs, changes/ of niets nieuws sinds de vorige geteste kop): tests en image-build overgeslagen."
           fi
 
   # Alleen de afhankelijkhedencontrole: de tests zelf draaien in test-postgres (PostgreSQL is de enige database). De naam

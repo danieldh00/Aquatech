@@ -23,7 +23,8 @@ env:
   NODE_VERSION: '24'
 
 jobs:
-  # Bepaalt welke delen de PR raakt (git diff op de merge-commit, geen actie van derden). Alleen .md = niets.
+  # Bepaalt welke delen de PR raakt (.github/scripts/eigen-wijzigingen.sh: PR-bestanden, bij een volgende push alleen
+  # wat nieuw is sinds de vorige geteste kop). Alleen .md = niets.
   # Op master, volgens rooster, met de hand of bij een mislukte vergelijking draait alles wat in de repo bestaat.
   wijzigingen:
     runs-on: ubuntu-latest
@@ -39,11 +40,11 @@ jobs:
         id: delen
         env:
           EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [ "$EVENT" = pull_request ] && files=$(git diff --name-only HEAD^1 HEAD); then
-            files=$(grep -Ev '\.md$' <<<"$files" || true)
-            echo "Gewijzigd (zonder .md):"; echo "$files"
+          if [ "$EVENT" = pull_request ] && files=$(.github/scripts/eigen-wijzigingen.sh); then
+            echo "Te controleren (zonder .md, alleen eigen wijzigingen):"; echo "$files"
           else
             files=ALLES
           fi

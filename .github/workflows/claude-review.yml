@@ -106,6 +106,10 @@ jobs:
             `gh pr view --comments` je eerdere opmerkingen, beoordeel alleen de commits sinds die review
             (`gh pr view --json commits`) en herhaal niets wat al is gemeld.
 
+            Bestaat een nieuwe push alleen uit een samenvoeging van master (merge-commit) en/of wijzigingen in .md-bestanden
+            (bijvoorbeeld een opgeloste conflict in een index), kijk dan alleen naar de bestanden die de conflictoplossing
+            raken, houd het bij een paar beurten en geef gewoon je oordeel. Het oordeel blijft verplicht.
+
             Gebruik `gh pr diff` en `gh pr view` om de wijzigingen te lezen en lees alleen de omliggende code die nodig is.
             Werk zuinig met beurten: begin met één `gh pr diff` en plaats al je inline opmerkingen in één keer.
             Plaats concrete bevindingen als inline opmerkingen op de regel (mcp__github_inline_comment__create_inline_comment,
@@ -212,6 +216,10 @@ jobs:
             opmerkingen, beoordeel alleen de commits sinds die review en herhaal niets wat al is gemeld. Heeft je eerdere
             oordeel `blokkerend` gezegd, controleer dan eerst of elk blokkerend punt is opgelost of met een reden is
             beantwoord, en geef alleen dan `akkoord`.
+
+            Bestaat een nieuwe push alleen uit een samenvoeging van master (merge-commit) en/of wijzigingen in .md-bestanden
+            (bijvoorbeeld een opgeloste conflict in een index), kijk dan alleen naar de bestanden die de conflictoplossing
+            raken, houd het bij een paar beurten en geef gewoon je oordeel. Het oordeel blijft verplicht.
 
             Gebruik `gh pr diff` en `gh pr view`. Plaats elke bevinding als inline opmerking op de regel
             (mcp__github_inline_comment__create_inline_comment, met confirmed: true) met ernst, aanvalsscenario en
