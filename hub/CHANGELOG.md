@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.58.9
+
+Klanten, restpunten uit ADR 0022 (ADR 0024): bulkacties (archiveren, terughalen), Excel-import met controle en eigen xlsx-lezer, domein Adres met PDOK-controle (`VerifiedAddress`), privacy-export en anonimiseren (`customers.anonymized_at`, `PersonDataSource`) en `klanten:import-oud` voor de overname uit de oude database. Geen nieuwe dependencies.
+
 ## 1.58.8
 
 Melding: TAK-0028. Alleen weergave; geen migratie.
