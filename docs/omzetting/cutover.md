@@ -10,7 +10,7 @@ De migrate-container (`ops/docker/app/entrypoint.sh`, case `migrate`) draait na 
 - `klanten:import-oud --auto` (ADR 0023) en `artikelen:import-oud --auto` (ADR 0042): lezen uit het oude schema in dezelfde database (`LEGACY_DB_SCHEMA`), één keer (instellingen `customersImport` en `articlesImport`). Een mislukte stap wordt niet onthouden en de volgende start probeert opnieuw; alles is idempotent.
 - `facturen:import-oud --auto` (ADR 0050): facturen met regels, nummers en opgeslagen totalen; wacht tot de klanten er zijn (`invoicesImport`).
 - Elke volgende `*:import-oud` (bestellingen, ...) komt hier ook bij met `--auto`, in de volgorde van de afhankelijkheden. Een import zonder `--auto` blijft alleen de terugval met de hand.
-- Voortgang per stap: `GET /api/admin/overname` (recht `beheer`; alleen aantallen). Een scherm erbij in Beheer volgt na mockup-opties.
+- Voortgang per stap: `GET /api/admin/overname` (recht `beheer`; alleen aantallen). Scherm: Beheer > Systeem > *Overname oude app* (`/beheer/systeem/overname`, alleen lezen).
 
 **Voorwaarden in de opstelling (onderdeel van de VPS-verhuizing, servertaak):**
 - `LEGACY_DB_SCHEMA` wijst naar het oude schema en de rol `app_migrate` mag daarin `SELECT`.
@@ -27,3 +27,9 @@ Volgorde: mail, klanten, artikelen en leveranciers, voorraad, inkoop, bestelling
 ## Webshop (ADR 0048)
 - De Node-shop krijgt een shopsleutel (`shp_`) en stuurt `X-Shop-Visitor` en, na inloggen, `X-Shop-Session` mee.
 - Klanten met een account in de oude shop zetten hun wachtwoord opnieuw via *Wachtwoord vergeten* (de oude scrypt-hashes komen niet mee).
+
+## Opslag en achtergrondrondes (ADR 0056, 0059)
+- Het volume `storage` (`ops/compose.yaml`, gekoppeld op `/var/www/html/storage` in `app`, `queue` en `scheduler`) moet bij de overstap en elke image-wissel blijven bestaan. Daarin staan onder `storage/app/private/orderpick-labels/` versleutelde kopieën van DPD-labels die nog niet in de database staan: zonder dit volume kan een herdruk een tweede (betaald) DPD-pakket bestellen. De scheduler ruimt ze zelf op (elk uur, na 7 dagen weg).
+- Het volume hoort in de back-up van de server mee te gaan (klein: alleen geparkeerde labels en logs; geen andere bestanden).
+- Uitgaand verkeer: alleen `queue` en `scheduler` zitten in het netwerk `egress`. Terugbetalen (queue) en de rondes (scheduler) gaan naar Mollie; **online betalen starten, de betaalstatus opvragen en DPD-labels maken draaien nu nog in `app`, dat geen uitgaand netwerk heeft**. Vóór de overstap: die aanroepen naar de queue verplaatsen, of `app` een begrensde uitgang naar Mollie en DPD geven (besluit in een ADR, wijziging in `ops/compose.yaml`).
+- Rondes die vanzelf draaien zodra `scheduler` loopt (geen servertaak nodig): onbetaalde bestellingen laten vervallen (elk uur), terugbetalingen afstemmen (15 min), verzendmails (5 min), geparkeerde labels opruimen (elk uur).

@@ -6,6 +6,7 @@ use App\Domains\Articles\Article;
 use App\Domains\Orderpick\Dpd\DpdClient;
 use App\Domains\Orderpick\Dpd\DpdSettings;
 use App\Domains\Orderpick\Shipment;
+use App\Domains\Orderpick\ShippingLabels;
 use App\Domains\Settings\Settings;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -205,5 +206,27 @@ final class DpdLabelTest extends TestCase
         $this->assertIsString($shipment);
 
         return [$order, $shipment];
+    }
+
+    public function test_hourly_sweep_stores_a_parked_label_and_removes_leftovers(): void
+    {
+        [$order, $shipment] = $this->shippedOrder();
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        app(Settings::class)->set('dpd', ['enabled' => true, 'test' => true, 'delis_id' => 'abc123', 'depot' => '0522', 'sender' => $this->connection()['sender']]);
+        $this->withDpdPassword();
+        $this->fakeDpd();
+        Storage::fake('local');
+        Storage::disk('local')->put('orderpick-labels/00000000-0000-4000-8000-000000000000', 'leftover');
+        Shipment::saving(static function (): never {
+            throw new \RuntimeException('database down');
+        });
+        $this->post('/api/orderpick/orders/'.$order.'/shipments/'.$shipment.'/label')->assertOk();
+        Shipment::flushEventListeners();
+
+        $this->assertSame(2, app(ShippingLabels::class)->sweepParked());
+        $this->assertSame([], Storage::disk('local')->files('orderpick-labels'));
+        $this->assertSame('05222000000001', DB::table('web_order_shipments')->where('id', $shipment)->value('tracking_code'));
+        $this->assertSame(self::LABEL, $this->post('/api/orderpick/orders/'.$order.'/shipments/'.$shipment.'/label')->assertOk()->getContent());
+        Http::assertSentCount(2);
     }
 }

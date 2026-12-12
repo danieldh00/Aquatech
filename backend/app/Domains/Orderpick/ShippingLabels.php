@@ -24,11 +24,15 @@ final class ShippingLabels
     /** Parked copies of made labels on local disk (not the database or cache, which can fail together). */
     private const string KEPT_DIR = 'orderpick-labels/';
 
+    /** A parked label that still cannot be stored is removed after this many days (it holds an address). */
+    private const int KEPT_DAYS = 7;
+
     public function __construct(
         private readonly DpdSettings $settings,
         private readonly DpdClient $dpd,
         private readonly ArticleDirectory $articles,
         private readonly AuditLog $audit,
+        private readonly OrderSource $orders,
     ) {}
 
     public function needed(PickOrder $order): bool
@@ -76,7 +80,7 @@ final class ShippingLabels
             // A label DPD made earlier but the database never took: store it now, never order a second parcel.
             $kept = self::kept($shipment->id);
             if ($kept !== null) {
-                $this->keep($shipment, $order, $kept);
+                $this->keep($shipment, $order->number, $kept);
 
                 return ['pdf' => $kept['pdf'], 'file_name' => $fileName];
             }
@@ -90,7 +94,7 @@ final class ShippingLabels
             // The parcel exists at DPD now: park it outside the database first, so a failed save never orders a second one.
             Log::info('DPD label made', ['order' => $order->number, 'shipment' => $shipment->number, 'tracking_code' => $made['tracking_code']]);
             self::park($shipment, $order, $made);
-            if (! $this->keep($shipment, $order, $made)) {
+            if (! $this->keep($shipment, $order->number, $made)) {
                 return ['pdf' => $made['pdf'], 'file_name' => $fileName];
             }
             $this->audit->record('orderpick.label', $actor->id, ['order' => $order->number, 'shipment' => $shipment->number, 'tracking_code' => $made['tracking_code']]);
@@ -102,16 +106,58 @@ final class ShippingLabels
     }
 
     /**
+     * Cleans up parked labels (ADR 0056, hourly from the scheduler). A parked label whose shipment has its label is
+     * removed; one that never reached the database is stored with its shipment now; a shipment that is gone, or a label
+     * that still cannot be stored after KEPT_DAYS, is removed and logged. Gives the number of files removed.
+     */
+    public function sweepParked(): int
+    {
+        $disk = Storage::disk('local');
+        $removed = 0;
+        foreach ($disk->files(rtrim(self::KEPT_DIR, '/')) as $path) {
+            $shipmentId = basename($path);
+            $shipment = Shipment::query()->select(['id', 'web_order_id', 'number', 'label_at'])->find($shipmentId);
+            $old = $disk->lastModified($path) < now()->subDays(self::KEPT_DAYS)->getTimestamp();
+            if ($shipment !== null && $shipment->label_at === null) {
+                $kept = self::kept($shipmentId);
+                if ($kept !== null && $this->rescue($shipment, $kept)) {
+                    $removed++;
+
+                    continue;
+                }
+                if (! $old) {
+                    continue;
+                }
+                Log::error('Parked DPD label removed without being stored', ['shipment' => $shipmentId, 'tracking_code' => $kept['tracking_code'] ?? null]);
+            }
+            $disk->delete($path);
+            $removed++;
+        }
+
+        return $removed;
+    }
+
+    /**
+     * Stores a parked label with its shipment (the label was made, the database did not take it then).
+     *
+     * @param  array{pdf: string, tracking_code: ?string}  $kept
+     */
+    private function rescue(Shipment $shipment, array $kept): bool
+    {
+        return $this->keep($shipment, $this->orders->find($shipment->web_order_id)->number ?? '', $kept);
+    }
+
+    /**
      * Stores a made label with the shipment and forgets the parked copy; false (and logged) when the database fails.
      *
      * @param  array{pdf: string, tracking_code: ?string}  $made
      */
-    private function keep(Shipment $shipment, PickOrder $order, array $made): bool
+    private function keep(Shipment $shipment, string $orderNumber, array $made): bool
     {
         try {
             $shipment->forceFill(['label_pdf' => Crypt::encryptString(base64_encode($made['pdf'])), 'tracking_code' => $made['tracking_code'], 'label_at' => now()])->save();
         } catch (\Throwable $error) {
-            Log::error('DPD label not stored', ['order' => $order->number, 'shipment' => $shipment->number, 'tracking_code' => $made['tracking_code'], 'error' => $error::class]);
+            Log::error('DPD label not stored', ['order' => $orderNumber, 'shipment' => $shipment->number, 'tracking_code' => $made['tracking_code'], 'error' => $error::class]);
 
             return false;
         }
