@@ -1,6 +1,10 @@
 <?php
 
+use App\Domains\Orderpick\ShippingLabels;
 use App\Domains\Webshop\Accounts\ShopSessions;
+use App\Domains\Webshop\Orders\ShipmentMails;
+use App\Domains\Webshop\Orders\UnpaidOrders;
+use App\Domains\Webshop\Refunds\Refunds;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -15,3 +19,20 @@ Schedule::call(fn () => app(ShopSessions::class)->prune())
     ->dailyAt('03:40')
     ->timezone('Europe/Amsterdam')
     ->withoutOverlapping();
+
+/*
+ * Background rounds of the nieuwe stack. The `scheduler` container runs `schedule:work` (ops/compose.yaml); it may call
+ * out (Mollie), the app container may not. Each round is named so it never overlaps with itself. Nothing here needs a
+ * command from the beheerder.
+ */
+Schedule::call(fn () => app(UnpaidOrders::class)->expire())
+    ->hourly()->name('webshop-onbetaald-vervallen')->withoutOverlapping(30);
+
+Schedule::call(fn () => app(Refunds::class)->reconcile())
+    ->everyFifteenMinutes()->name('webshop-terugbetalingen-afstemmen')->withoutOverlapping(15);
+
+Schedule::call(fn () => app(ShipmentMails::class)->send())
+    ->everyFiveMinutes()->name('webshop-verzendmails')->withoutOverlapping(10);
+
+Schedule::call(fn () => app(ShippingLabels::class)->sweepParked())
+    ->hourly()->name('orderpick-labels-opruimen')->withoutOverlapping(30);
