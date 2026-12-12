@@ -9,6 +9,11 @@ services:
   migrate:
     environment:
       DB_HOST: ${DB_HOST:?DB_HOST ontbreekt (servicenaam van de bestaande PostgreSQL)}
+      # The takeover (*:import-oud --auto) reads the old schema and decrypts with the old app's master key
+      # (copied read-only into secrets/ by ops/servertaken/0004-overstap.sh).
+      LEGACY_DB_SCHEMA: aquatech
+      LEGACY_MASTER_KEY_FILE: /run/secrets/legacy_master_key
+    secrets: [legacy_master_key]
   app:
     environment:
       DB_HOST: ${DB_HOST}
@@ -26,3 +31,6 @@ networks:
   oud:
     external: true
     name: ${OLD_APP_NETWORK:?OLD_APP_NETWORK ontbreekt}
+
+secrets:
+  legacy_master_key: { file: '${SECRETS_DIR}/legacy_master_key' }

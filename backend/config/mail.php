@@ -122,4 +122,14 @@ return [
         'name' => env('MAIL_FROM_NAME', env('APP_NAME', 'Laravel')),
     ],
 
+    /*
+    | Test stack only (proefomgeving, servertaak 0003): every mail goes to this one address instead of its real
+    | recipients, and Cc/Bcc are dropped (Laravel's "always to"). The test stack runs on a copy of production, so
+    | invitations, order mails and invoices would otherwise reach real staff and customers. Empty = off.
+    */
+    'to' => env('MAIL_ALWAYS_TO') ? [
+        'address' => (string) env('MAIL_ALWAYS_TO'),
+        'name' => 'Proefomgeving',
+    ] : null,
+
 ];

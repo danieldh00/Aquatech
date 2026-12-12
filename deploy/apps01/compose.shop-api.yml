@@ -1,0 +1,17 @@
+# Aanvulling op compose.yml (+ compose.localdb.yml, compose.runtime-role.yml) bij de overstap naar de nieuwe stack
+# (ADR 0095, ops/servertaken/0004-overstap.sh): de webshop van de oude app leest catalogus, prijzen, wagen, bestellingen
+# en accounts uit de nieuwe API (ADR 0061) in plaats van uit de eigen database.
+# Staat op de server in /opt/apps/aquatech/compose.shop-api.yml en is actief via COMPOSE_FILE in .env.
+# Terugdraaien (terugval naar de oude app): 0004-overstap.sh hub-prod --terugval haalt dit bestand uit COMPOSE_FILE.
+services:
+  aquatech:
+    environment:
+      - SHOP_API_URL=http://hub-web:8080/api/
+      - SHOP_API_KEY_FILE=/run/secrets/shop-api-key
+    secrets:
+      - shop-api-key
+
+secrets:
+  # Shopsleutel (shp_…), gemaakt door 0004-overstap.sh; de nieuwe app bewaart alleen de SHA-256.
+  shop-api-key:
+    file: ./secrets/shop-api-key

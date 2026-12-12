@@ -128,4 +128,11 @@ pass "a missing secret is refused"
 rm -f "$STACK_DIR/secrets/graph_client_secret"; echo keep >"$STACK_DIR/secrets/graph_client_secret"; run || true
 grep -qx keep "$STACK_DIR/secrets/graph_client_secret" || fail "existing graph secret overwritten"
 pass "empty graph_client_secret placeholder is created once and never overwritten"
+# hub-proef: the timer only updates a running test stack; starting it is 0003's job (fresh copy, memory check).
+PROEF="$HUB_ROOT/hub-proef"; mkdir -p "$PROEF/repo/ops" "$PROEF/secrets"
+cp "$STACK_DIR/.env" "$PROEF/.env"; sed -i 's#^DB_MODE=.*#DB_MODE=proef#; s#^OLD_APP_NETWORK=.*#OLD_APP_NETWORK=tunnelnet#' "$PROEF/.env"
+touch "$PROEF/images.env"
+n=$(ups); bash "$TASK" hub-proef >"$WORK/out" 2>&1 || fail "proef stopped"
+grep -q 'proefomgeving staat uit' "$WORK/out" || fail "proef stopped message"; [ "$(ups)" = "$n" ] || fail "stopped proef must not start"
+pass "a stopped test stack is left off by the update timer"
 echo "all 0002 tests passed"

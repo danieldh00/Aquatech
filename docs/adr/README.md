@@ -61,3 +61,4 @@ Eén korte notitie per besluit, zodat een besluit niet opnieuw ter sprake komt. 
 | 0083 | Klantportaal (Mijn portaal) | 2026-12-12 |
 | 0084 | Nacalculatie per werkorder | 2026-12-12 |
 | 0085 | Alle instellingen, rollen en accounts uit de oude app overnemen (inloggen zoals voorheen) | 2026-12-12 |
+| 0095 | Proefomgeving van de nieuwe stack naast de oude app | 2026-12-12 |

@@ -95,4 +95,11 @@ for line in STACK_NAME=hub-prod IMAGE_CHANNEL=stable DB_MODE=bestaand DB_HOST=po
 done
 [ ! -e "$PROD/secrets/db_superuser_password" ] || fail "no superuser password for an existing server"
 pass "DB_MODE=bestaand writes the network settings and creates no superuser secret"
+if run APP_URL=https://p.example.test APP_DOMAIN=p.example.test DB_MODE=proef -- hub-proef "$SHA"; then fail "proef without tunnel network"; fi
+grep -q 'OLD_APP_NETWORK ontbreekt' "$WORK/out" || fail "proef network error"
+run APP_URL=https://p.example.test APP_DOMAIN=p.example.test DB_MODE=proef OLD_APP_NETWORK=tunnel_net -- hub-proef "$SHA" || fail "proef run"
+grep -qx 'DB_MODE=proef' "$HUB_ROOT/hub-proef/.env" || fail "proef mode"
+grep -qx 'IMAGE_CHANNEL=master' "$HUB_ROOT/hub-proef/.env" || fail "proef follows master"
+[ -s "$HUB_ROOT/hub-proef/secrets/db_superuser_password" ] || fail "proef has an own database"
+pass "DB_MODE=proef needs the tunnel network, follows master and gets an own database"
 echo "all 0001 tests passed"

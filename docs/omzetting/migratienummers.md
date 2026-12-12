@@ -61,6 +61,7 @@ Bij een conflict in `docs/adr/README.md` beide regels houden; nooit je eigen num
 | 0075-0079 | Beregeningsplanner | 0075-0078 |
 | 0080-0084 | Werkorders en uren | 0080-0084 |
 | 0085-0089 | Alle instellingen uit de oude app overnemen | 0085 |
+| 0095-0099 | Proefomgeving naast de oude app | 0095 |
 | 0060 en hoger | Nieuwe threads: blok van 5 reserveren in dezelfde PR als de eerste ADR | |
 
 `laatste-migratie.txt` bij een conflict: altijd de hoogste waarde van beide kanten.

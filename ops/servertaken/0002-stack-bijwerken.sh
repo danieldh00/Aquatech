@@ -3,7 +3,7 @@
 # Doel:      kanaal-tag (master of stable) oplossen naar een digest; bij een nieuwe digest: pull,
 #            migraties (service migrate, in het eigen schema van Laravel), herstart en healthcheck.
 #            Faalt de start, dan terug naar de vorige digests. De oude app wordt niet aangeraakt.
-# Gebruik:   sudo ops/servertaken/0002-stack-bijwerken.sh <hub-test|hub-prod> [--force]
+# Gebruik:   sudo ops/servertaken/0002-stack-bijwerken.sh <hub-test|hub-prod|hub-proef> [--force]
 # Vereist:   0001 uitgevoerd; root (de stackmap en .env zijn alleen voor root leesbaar). Bij
 #            DB_MODE=bestaand: de Docker-netwerken uit .env bestaan en de rollen/het schema staan op de server.
 # Idempotent: zonder nieuwe digest gebeurt er niets. Mislukte digests (images.failed.env) worden
@@ -19,9 +19,18 @@ FORCE="${2:-}"
 [ "$(id -u)" = 0 ] || die "draai als root"
 require_cmd docker flock
 [ -f "$STACK_DIR/.env" ] || die "$STACK_DIR/.env ontbreekt; draai eerst 0001"
-exec 9>"$STACK_DIR/.update.lock"
-flock -n 9 || { log "andere update loopt al"; exit 0; }
+# Servertaak 0003 (proef verversen) holds this lock itself while it calls this task.
+if [ "${HUB_UPDATE_LOCKED:-}" != 1 ]; then
+  exec 9>"$STACK_DIR/.update.lock"
+  flock -n 9 || { log "andere update loopt al"; exit 0; }
+fi
 require_disk
+
+# The test stack is (re)started only by 0003 (fresh copy, memory check). The timer only updates it while it runs.
+if [ "$STACK" = hub-proef ] && [ "${HUB_UPDATE_LOCKED:-}" != 1 ] && [ -z "$(compose ps -q 2>/dev/null || true)" ]; then
+  log "proefomgeving staat uit; verversen (0003) start hem"
+  exit 0
+fi
 
 IMAGE_CHANNEL="$(env_get IMAGE_CHANNEL "$STACK_DIR/.env")"
 APP_IMAGE_REPO="$(env_get APP_IMAGE_REPO "$STACK_DIR/.env")"
@@ -38,6 +47,9 @@ if [ "$DB_MODE" = bestaand ]; then
   for network in "$DB_NETWORK" "$OLD_APP_NETWORK"; do
     docker network inspect "$network" >/dev/null 2>&1 || die "Docker-netwerk $network bestaat niet"
   done
+fi
+if [ "$DB_MODE" = proef ]; then
+  docker network inspect "$OLD_APP_NETWORK" >/dev/null 2>&1 || die "Docker-netwerk $OLD_APP_NETWORK (tunnel) bestaat niet"
 fi
 for name in app_key db_migrate_password db_app_password; do
   [ -s "$STACK_DIR/secrets/$name" ] || die "secrets/$name ontbreekt of is leeg; draai eerst 0001"
