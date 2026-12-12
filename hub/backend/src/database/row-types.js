@@ -341,6 +341,22 @@
  */
 
 /**
+ * Een rij uit de tabel item_supplier_packs.
+ * @typedef {{
+ *   id: string,
+ *   tenant_id: string,
+ *   item_id: string,
+ *   supplier_id: string,
+ *   name: string,
+ *   qty: number,
+ *   supplier_sku: string,
+ *   cost_price: number|null,
+ *   position: number,
+ *   created_at: string,
+ * }} ItemSupplierPacksRow
+ */
+
+/**
  * Een rij uit de tabel item_suppliers.
  * @typedef {{
  *   id: string,
@@ -358,6 +374,8 @@
  *   gross_price: number|null,
  *   discount_pct: number|null,
  *   price_list_at: string|null,
+ *   supplier_product_name: string,
+ *   supplier_note: string,
  * }} ItemSuppliersRow
  */
 
@@ -578,6 +596,10 @@
  *   qty: number,
  *   unit_cost: number|null,
  *   received_qty: number,
+ *   supplier_product_name: string,
+ *   supplier_note: string,
+ *   pack_name: string,
+ *   pack_qty: number|null,
  * }} PurchaseOrderLinesRow
  */
 

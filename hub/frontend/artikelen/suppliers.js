@@ -1,6 +1,6 @@
 // Leveranciers (module Artikelen): het tabblad Leveranciers (lijst, aanmaken, wijzigen, archiveren)
 // en per artikel het blok Leveranciers (welke leverancier levert dit artikel, met artikelnummer van de
-// leverancier, eigen inkoopprijs, bestelhoeveelheid, voorraadstatus en de volgorde: voorkeur, backup 1, backup 2). Praat met /api/suppliers en
+// leverancier, eigen inkoopprijs, bestellen per, productnaam en notitie voor de fabrikant, optionele inkoopverpakkingen, voorraadstatus en de volgorde: voorkeur, backup 1, backup 2). Praat met /api/suppliers en
 // /api/stock/items/:id/suppliers (recht 'voorraad').
 (function () {
   const context = { api: null, toast: null, esc: null, nl: null, eur: null };
@@ -269,19 +269,31 @@
     const item = state.item;
     const archivedItem = Boolean(item && item.archived);
     renderBackupNotice();
-    $('#d-sup-table').innerHTML = state.lines.length ? `<thead><tr><th>Prioriteit</th><th>Leverancier</th><th>Artikelnummer leverancier</th><th class="num">Inkoopprijs (€)</th><th class="num">Bestelhoeveelheid (${esc(item.unit)})</th><th class="num">Levertijd (dagen)</th><th>Voorraad bij leverancier</th><th></th></tr></thead>
-      <tbody>${state.lines.map((line, index) => `<tr data-line="${index}">
-        <td class="nowrap"><b>${esc(rankLabel(index))}</b>
+    $('#d-sup-table').innerHTML = state.lines.length ? `<thead><tr><th>Prioriteit</th><th>Leverancier</th><th>Artikelnummer leverancier</th><th class="num">Inkoopprijs (€)</th><th class="num">Levertijd (dagen)</th><th>Voorraad bij leverancier</th><th></th></tr></thead>
+      ${state.lines.map((line, index) => `<tbody class="sup-block" data-line="${index}"><tr class="sup-main">
+        <td class="nowrap" data-label="Prioriteit"><b>${esc(rankLabel(index))}</b>
           <button class="btn small" type="button" data-move="-1" data-index="${index}" ${index === 0 ? 'disabled' : ''} aria-label="Hogere prioriteit">▲</button>
           <button class="btn small" type="button" data-move="1" data-index="${index}" ${index === state.lines.length - 1 ? 'disabled' : ''} aria-label="Lagere prioriteit">▼</button>
           ${index > 0 ? `<button class="linkbtn" type="button" data-prefer="${index}">Maak voorkeur</button>` : ''}</td>
-        <td class="wrap">${esc(line.supplierName)}${line.supplierArchived ? ' <span class="pill">Gearchiveerd</span>' : ''}</td>
-        <td><input data-field="supplierSku" value="${esc(line.supplierSku)}" maxlength="80" aria-label="Artikelnummer van de leverancier"></td>
-        <td class="num"><input data-field="costPrice" type="number" min="0" step="0.0001" inputmode="decimal" value="${line.costPrice == null ? '' : line.costPrice}" placeholder="van het artikel" aria-label="Inkoopprijs">${line.grossPrice == null ? '' : `<div class="xi-note">Bruto € ${esc(line.grossPrice)}${line.discountPct == null ? '' : `, korting ${esc(line.discountPct)}%`}${line.priceListAt ? `, ingelezen ${esc(String(line.priceListAt).slice(0, 10))}` : ''}</div>`}</td>
-        <td class="num"><input data-field="orderQty" type="number" min="0" step="any" inputmode="decimal" value="${line.orderQty}" aria-label="Bestelhoeveelheid"></td>
-        <td class="num"><input data-field="leadDays" type="number" min="0" max="365" step="1" inputmode="numeric" value="${line.leadDays == null ? '' : line.leadDays}" placeholder="onbekend" aria-label="Levertijd van de leverancier in dagen"></td>
-        <td><select data-field="stockStatus" aria-label="Voorraadstatus bij de leverancier">${STOCK_STATUSES.map(([value, label]) => `<option value="${value}" ${line.stockStatus === value ? 'selected' : ''}>${label}</option>`).join('')}</select></td>
-        <td class="num"><button class="btn small danger" type="button" data-drop="${index}">Weghalen</button></td></tr>`).join('')}</tbody>`
+        <td class="wrap" data-label="Leverancier">${esc(line.supplierName)}${line.supplierArchived ? ' <span class="pill">Gearchiveerd</span>' : ''}</td>
+        <td data-label="Artikelnummer leverancier"><input data-field="supplierSku" value="${esc(line.supplierSku)}" maxlength="80" aria-label="Artikelnummer van de leverancier"></td>
+        <td class="num" data-label="Inkoopprijs (€)"><input data-field="costPrice" class="short" type="number" min="0" step="0.0001" inputmode="decimal" value="${line.costPrice == null ? '' : line.costPrice}" placeholder="van het artikel" aria-label="Inkoopprijs">${line.grossPrice == null ? '' : `<div class="xi-note">Bruto € ${esc(line.grossPrice)}${line.discountPct == null ? '' : `, korting ${esc(line.discountPct)}%`}${line.priceListAt ? `, ingelezen ${esc(String(line.priceListAt).slice(0, 10))}` : ''}</div>`}</td>
+        <td class="num" data-label="Levertijd (dagen)"><input data-field="leadDays" class="short" type="number" min="0" max="365" step="1" inputmode="numeric" value="${line.leadDays == null ? '' : line.leadDays}" placeholder="onbekend" aria-label="Levertijd van de leverancier in dagen"></td>
+        <td data-label="Voorraad bij leverancier"><select data-field="stockStatus" aria-label="Voorraadstatus bij de leverancier">${STOCK_STATUSES.map(([value, label]) => `<option value="${value}" ${line.stockStatus === value ? 'selected' : ''}>${label}</option>`).join('')}</select></td>
+        <td class="num"><button class="btn small danger" type="button" data-drop="${index}">Weghalen</button></td></tr>
+        <tr class="sup-detail"><td colspan="7"><div class="sup-detail-grid">
+          <label class="field full">Productnaam bij fabrikant (optioneel)<input data-field="supplierProductName" maxlength="200" value="${esc(line.supplierProductName || '')}" placeholder="De omschrijving die de fabrikant gebruikt"></label>
+          <div class="field sup-pack-field"><label>Bestellen per (${esc(item.unit)})<input data-field="orderQty" class="short" type="number" min="0" step="any" inputmode="decimal" value="${line.orderQty}"></label>
+            <span class="muted small">Er wordt besteld in veelvouden hiervan.</span>
+            ${(line.packs || []).length ? `<table class="sup-packs"><thead><tr><th>Naam</th><th class="num">Stuks</th><th>Artikelnummer</th><th class="num">Prijs per verpakking (€)</th><th></th></tr></thead><tbody>${line.packs.map((pack, packIndex) => `<tr data-pack="${packIndex}">
+              <td data-label="Naam"><input data-pack-field="name" maxlength="40" value="${esc(pack.name)}" placeholder="zak, doos" aria-label="Naam van de inkoopverpakking"></td>
+              <td class="num" data-label="Stuks"><input data-pack-field="qty" class="short" type="number" min="2" step="1" inputmode="numeric" value="${esc(pack.qty)}" aria-label="Stuks in de verpakking"></td>
+              <td data-label="Artikelnummer"><input data-pack-field="supplierSku" maxlength="80" value="${esc(pack.supplierSku)}" aria-label="Artikelnummer van de verpakking"></td>
+              <td class="num" data-label="Prijs per verpakking (€)"><input data-pack-field="costPrice" class="short" type="number" min="0" step="0.0001" inputmode="decimal" value="${pack.costPrice == null ? '' : pack.costPrice}" aria-label="Prijs per verpakking"></td>
+              <td class="num"><button class="btn small danger" type="button" data-pack-drop="${packIndex}" data-index="${index}">Weghalen</button></td></tr>`).join('')}</tbody></table>` : ''}
+            <button class="btn small" type="button" data-pack-add="${index}">+ Inkoopverpakking</button></div>
+          <label class="field full">Notitie voor fabrikant (optioneel)<textarea data-field="supplierNote" rows="2" maxlength="1000" placeholder="Komt op de inkooporder bij dit artikel">${esc(line.supplierNote || '')}</textarea></label>
+        </div></td></tr></tbody>`).join('')}`
       : '<tbody><tr><td class="muted">Nog geen leverancier bij dit artikel.</td></tr></tbody>';
     const used = new Set(state.lines.map((line) => line.supplierId));
     const free = state.choices.filter((supplier) => !used.has(supplier.id));
@@ -291,13 +303,13 @@
 
   /** Neemt de ingevulde velden uit de tabel over in de regels (voor weghalen of toevoegen). */
   function readLines() {
-    document.querySelectorAll('#d-sup-table tr[data-line]').forEach((row) => {
-      const line = state.lines[Number(row.dataset.line)];
-      line.supplierSku = row.querySelector('[data-field=supplierSku]').value;
-      line.costPrice = row.querySelector('[data-field=costPrice]').value;
-      line.orderQty = row.querySelector('[data-field=orderQty]').value;
-      line.leadDays = row.querySelector('[data-field=leadDays]').value;
-      line.stockStatus = row.querySelector('[data-field=stockStatus]').value;
+    document.querySelectorAll('#d-sup-table tbody[data-line]').forEach((block) => {
+      const line = state.lines[Number(block.dataset.line)];
+      for (const field of ['supplierSku', 'costPrice', 'orderQty', 'leadDays', 'stockStatus', 'supplierProductName', 'supplierNote']) line[field] = block.querySelector(`[data-field=${field}]`).value;
+      line.packs = [...block.querySelectorAll('tr[data-pack]')].map((row) => ({
+        name: row.querySelector('[data-pack-field=name]').value, qty: row.querySelector('[data-pack-field=qty]').value,
+        supplierSku: row.querySelector('[data-pack-field=supplierSku]').value, costPrice: row.querySelector('[data-pack-field=costPrice]').value,
+      }));
     });
   }
 
@@ -311,7 +323,7 @@
     errorBox.textContent = '';
     readLines();
     try {
-      const body = { suppliers: state.lines.map((line, index) => ({ supplierId: line.supplierId, supplierSku: line.supplierSku, costPrice: line.costPrice, orderQty: line.orderQty, leadDays: line.leadDays, stockStatus: line.stockStatus, preferred: index === 0 })) };
+      const body = { suppliers: state.lines.map((line, index) => ({ supplierId: line.supplierId, supplierSku: line.supplierSku, costPrice: line.costPrice, orderQty: line.orderQty, leadDays: line.leadDays, stockStatus: line.stockStatus, supplierProductName: line.supplierProductName || '', supplierNote: line.supplierNote || '', packs: (line.packs || []).map((pack) => ({ name: pack.name, qty: pack.qty === '' ? null : Number(pack.qty), supplierSku: pack.supplierSku, costPrice: pack.costPrice })), preferred: index === 0 })) };
       const result = await context.api(`stock/items/${encodeURIComponent(state.item.id)}/suppliers`, { method: 'PUT', body });
       state.lines = result.items;
       renderLines();
@@ -437,6 +449,20 @@
         renderLines();
         return;
       }
+      const packAdd = event.target.closest('[data-pack-add]');
+      if (packAdd) {
+        readLines();
+        state.lines[Number(packAdd.dataset.packAdd)].packs.push({ name: '', qty: '', supplierSku: '', costPrice: '' });
+        renderLines();
+        return;
+      }
+      const packDrop = event.target.closest('[data-pack-drop]');
+      if (packDrop) {
+        readLines();
+        state.lines[Number(packDrop.dataset.index)].packs.splice(Number(packDrop.dataset.packDrop), 1);
+        renderLines();
+        return;
+      }
       const button = event.target.closest('[data-drop]');
       if (!button) return;
       readLines();
@@ -449,7 +475,7 @@
       const supplier = state.choices.find((candidate) => candidate.id === id);
       if (!supplier) return;
       readLines();
-      state.lines.push({ supplierId: supplier.id, supplierName: supplier.name, supplierArchived: supplier.archived, supplierSku: '', costPrice: '', orderQty: 1, leadDays: '', stockStatus: '' });
+      state.lines.push({ supplierId: supplier.id, supplierName: supplier.name, supplierArchived: supplier.archived, supplierSku: '', costPrice: '', orderQty: 1, leadDays: '', stockStatus: '', supplierProductName: '', supplierNote: '', packs: [] });
       renderLines();
     };
   }

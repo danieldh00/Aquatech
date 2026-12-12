@@ -60,7 +60,15 @@
       return `${creating ? section.querySelectorAll('[data-pending-drop]').length : rowCount(section, '#d-doc-table')} PDF's`;
     },
     'd-sub-items': countOf('#d-var-table', 'subartikel', 'subartikelen'),
-    'd-suppliers': countOf('#d-sup-table', 'leverancier', 'leveranciers'),
+    /**
+    * Samenvatting van de leveranciers: één blok per leverancier (elk met twee regels).
+    * @param {HTMLElement} section Het blok.
+    * @returns {string} De samenvatting.
+    */
+    'd-suppliers': (section) => {
+      const count = section.querySelectorAll('#d-sup-table tbody.sup-block').length;
+      return `${count} ${count === 1 ? 'leverancier' : 'leveranciers'}`;
+    },
     'd-packagings': countOf('#d-pk-table', 'verpakking', 'verpakkingen'),
     'd-res-card': countOf('#d-res', 'reservering', 'reserveringen'),
     'd-moves-card': countOf('#d-moves', 'mutatie', 'mutaties'),

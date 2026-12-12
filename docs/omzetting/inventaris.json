@@ -4361,6 +4361,11 @@
       "status": "open"
     },
     {
+      "naam": "item_supplier_packs",
+      "domein": "artikelen",
+      "status": "open"
+    },
+    {
       "naam": "item_suppliers",
       "domein": "artikelen",
       "status": "omgezet"

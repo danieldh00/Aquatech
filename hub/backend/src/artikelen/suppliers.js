@@ -18,6 +18,7 @@ const { transaction } = require('../database/db');
 const { createRateLimiter } = require('../beveiliging/rate-limit');
 
 const MAX_SUPPLIERS_PER_ITEM = 20;
+const MAX_PACKS_PER_LINK = 10;
 const MAX_COST_PRICE = 1000000;
 const MAX_ORDER_QTY = 1000000;
 const MAX_DISCOUNT_RULES = 500;
@@ -62,6 +63,14 @@ const currentTimestamp = () => new Date().toISOString();
  * @returns {string} De schone tekst.
  */
 const cleanText = (value, maxLength) => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, maxLength);
+
+/**
+ * Tekst met regeleinden (de notitie voor de fabrikant): stuurtekens weg, behalve een nieuwe regel.
+ * @param {*} value De invoer.
+ * @param {number} maxLength Maximale lengte.
+ * @returns {string} De schone tekst.
+ */
+const cleanMultiline = (value, maxLength) => String(value ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim().slice(0, maxLength);
 
 /**
  * Rondt een bedrag af op vier decimalen (prijs per eenheid).
@@ -181,6 +190,34 @@ function sanitizeSupplier(input, { partial = false } = {}) {
 }
 
 /**
+ * Controleert en schoont de inkoopverpakkingen van één leverancier bij één artikel.
+ * @param {*} packs De invoer: [{ name, qty, supplierSku, costPrice }]; qty is het aantal stuks in de verpakking.
+ * @returns {{ value?: object[], error?: string, field?: string }} De schone verpakkingen, of een fout.
+ */
+function sanitizePacks(packs) {
+  if (!Array.isArray(packs)) return { error: 'Geef de inkoopverpakkingen als lijst.', field: 'packs' };
+  if (packs.length > MAX_PACKS_PER_LINK) return { error: `Een leverancier heeft hoogstens ${MAX_PACKS_PER_LINK} inkoopverpakkingen bij een artikel.`, field: 'packs' };
+  const value = [];
+  const names = new Set();
+  for (const pack of packs) {
+    const name = cleanText(pack && pack.name, 40);
+    if (!name) return { error: 'Geef elke inkoopverpakking een naam, bijvoorbeeld zak of doos.', field: 'packName' };
+    if (names.has(name.toLowerCase())) return { error: 'Een inkoopverpakking met deze naam staat er al.', field: 'packName' };
+    names.add(name.toLowerCase());
+    const qty = Number(pack.qty);
+    if (!Number.isInteger(qty) || qty < 2 || qty > MAX_ORDER_QTY) return { error: 'De inhoud van een inkoopverpakking is een heel aantal stuks van minstens 2.', field: 'packQty' };
+    let costPrice = null;
+    if (pack.costPrice !== undefined && pack.costPrice !== null && pack.costPrice !== '') {
+      costPrice = Number(pack.costPrice);
+      if (!Number.isFinite(costPrice) || costPrice < 0 || costPrice > MAX_COST_PRICE) return { error: 'De prijs van de inkoopverpakking is niet geldig.', field: 'packCostPrice' };
+      costPrice = round4(costPrice);
+    }
+    value.push({ name, qty, supplierSku: cleanText(pack.supplierSku, 80), costPrice });
+  }
+  return { value };
+}
+
+/**
  * Controleert en schoont de leveranciersregels van één artikel.
  * @param {*} entries De invoer in volgorde van prioriteit: [{ supplierId, supplierSku, costPrice, orderQty, leadDays, stockStatus, preferred }].
  * @returns {{ value?: object[], error?: string, field?: string }} De schone regels, of een fout.
@@ -220,7 +257,16 @@ function sanitizeItemSuppliers(entries) {
     if (entry.grossPrice !== undefined) pricing.grossPrice = entry.grossPrice === null ? null : round4(Number(entry.grossPrice));
     if (entry.discountPct !== undefined) pricing.discountPct = entry.discountPct === null ? null : round4(Number(entry.discountPct));
     if (entry.priceListAt !== undefined) pricing.priceListAt = entry.priceListAt;
-    value.push({ supplierId, supplierSku: cleanText(entry.supplierSku, 80), costPrice, orderQty, leadDays, stockStatus, preferred: Boolean(entry.preferred), ...pricing });
+    // De tekst voor de fabrikant en de inkoopverpakkingen blijven staan als de aanroeper ze niet meestuurt (prijslijst, bulkbewerking).
+    const maker = {};
+    if (entry.supplierProductName !== undefined) maker.supplierProductName = cleanText(entry.supplierProductName, 200);
+    if (entry.supplierNote !== undefined) maker.supplierNote = cleanMultiline(entry.supplierNote, 1000);
+    if (entry.packs !== undefined) {
+      const packs = sanitizePacks(entry.packs);
+      if (packs.error) return packs;
+      maker.packs = packs.value;
+    }
+    value.push({ supplierId, supplierSku: cleanText(entry.supplierSku, 80), costPrice, orderQty, leadDays, stockStatus, preferred: Boolean(entry.preferred), ...pricing, ...maker });
   }
   // Hoogstens één voorkeur: de eerste die is aangevinkt; zonder voorkeur is de eerste leverancier het.
   const firstPreferred = value.findIndex((entry) => entry.preferred);
@@ -476,6 +522,21 @@ function createSupplierStore(db) {
   }
 
   /**
+   * De inkoopverpakkingen van een artikel, per leverancier.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} itemId Id van het artikel.
+   * @returns {Map<string, object[]>} Leverancier-id naar zijn verpakkingen [{ name, qty, supplierSku, costPrice }], in de volgorde van het scherm.
+   */
+  function packsOf(tenantId, itemId) {
+    const map = new Map();
+    for (const row of prepare('SELECT supplier_id, name, qty, supplier_sku, cost_price FROM item_supplier_packs WHERE tenant_id = ? AND item_id = ? ORDER BY position, created_at, id').all(tenantId, itemId)) {
+      if (!map.has(row.supplier_id)) map.set(row.supplier_id, []);
+      map.get(row.supplier_id).push({ name: row.name, qty: Number(row.qty), supplierSku: row.supplier_sku, costPrice: numberOrNull(row.cost_price) });
+    }
+    return map;
+  }
+
+  /**
    * De leveranciers van één artikel (op prioriteit: voorkeur eerst, dan de backups).
    * @param {string} tenantId Id van de omgeving.
    * @param {string} itemId Id van het artikel.
@@ -484,11 +545,13 @@ function createSupplierStore(db) {
   function forItem(tenantId, itemId) {
     const item = prepare('SELECT id FROM stock_items WHERE tenant_id = ? AND id = ?').get(tenantId, String(itemId || ''));
     if (!item) return null;
-    const rows = prepare(`SELECT l.supplier_id, l.supplier_sku, l.cost_price, l.gross_price, l.discount_pct, l.price_list_at, l.order_qty, l.lead_days, l.preferred, l.rank, l.stock_status, s.name AS supplier_name, s.archived AS supplier_archived
+    const rows = prepare(`SELECT l.supplier_id, l.supplier_sku, l.supplier_product_name, l.supplier_note, l.cost_price, l.gross_price, l.discount_pct, l.price_list_at, l.order_qty, l.lead_days, l.preferred, l.rank, l.stock_status, s.name AS supplier_name, s.archived AS supplier_archived
       FROM item_suppliers l JOIN suppliers s ON s.tenant_id = l.tenant_id AND s.id = l.supplier_id
       WHERE l.tenant_id = ? AND l.item_id = ?
       ORDER BY l.rank, l.created_at, l.id`).all(tenantId, item.id);
+    const packsBySupplier = packsOf(tenantId, item.id);
     return rows.map((row) => ({
+      supplierProductName: row.supplier_product_name, supplierNote: row.supplier_note, packs: packsBySupplier.get(row.supplier_id) || [],
       supplierId: row.supplier_id, supplierName: row.supplier_name, supplierArchived: Boolean(Number(row.supplier_archived)), supplierSku: row.supplier_sku,
       costPrice: row.cost_price == null ? null : Number(row.cost_price), orderQty: Number(row.order_qty), leadDays: row.lead_days == null ? null : Number(row.lead_days), preferred: Boolean(Number(row.preferred)),
       rank: Number(row.rank), stockStatus: row.stock_status, grossPrice: numberOrNull(row.gross_price), discountPct: numberOrNull(row.discount_pct), priceListAt: row.price_list_at || null,
@@ -525,8 +588,10 @@ function createSupplierStore(db) {
         const already = new Set(prepare('SELECT supplier_id FROM item_suppliers WHERE tenant_id = ? AND item_id = ?').all(tenantId, item.id).map((row) => row.supplier_id));
         if (known.some((row) => Number(row.archived) && !already.has(row.id))) return { error: 'Deze leverancier is gearchiveerd; zet hem eerst terug uit het archief.', field: 'supplierId', status: 409 };
       }
-      const oldPricing = new Map(prepare('SELECT supplier_id, gross_price, discount_pct, price_list_at FROM item_suppliers WHERE tenant_id = ? AND item_id = ?').all(tenantId, item.id).map((row) => [row.supplier_id, row]));
+      const oldPacks = packsOf(tenantId, item.id);
+      const oldPricing = new Map(prepare('SELECT supplier_id, gross_price, discount_pct, price_list_at, supplier_product_name, supplier_note FROM item_suppliers WHERE tenant_id = ? AND item_id = ?').all(tenantId, item.id).map((row) => [row.supplier_id, row]));
       prepare('DELETE FROM item_suppliers WHERE tenant_id = ? AND item_id = ?').run(tenantId, item.id);
+      prepare('DELETE FROM item_supplier_packs WHERE tenant_id = ? AND item_id = ?').run(tenantId, item.id);
       const timestamp = currentTimestamp();
       // De aangevinkte voorkeur gaat vooraan; de rest houdt de volgorde van de lijst (backup 1, backup 2, ...).
       const ordered = [...checked.value.filter((entry) => entry.preferred), ...checked.value.filter((entry) => !entry.preferred)];
@@ -535,8 +600,14 @@ function createSupplierStore(db) {
         const grossPrice = entry.grossPrice !== undefined ? entry.grossPrice : (before ? before.gross_price : null);
         const discountPct = entry.discountPct !== undefined ? entry.discountPct : (before ? before.discount_pct : null);
         const priceListAt = entry.priceListAt !== undefined ? entry.priceListAt : (before ? before.price_list_at : null);
-        prepare('INSERT INTO item_suppliers (id, tenant_id, item_id, supplier_id, supplier_sku, cost_price, gross_price, discount_pct, price_list_at, order_qty, lead_days, stock_status, rank, preferred, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-          .run(crypto.randomUUID(), tenantId, item.id, entry.supplierId, entry.supplierSku, entry.costPrice, grossPrice, discountPct, priceListAt, entry.orderQty, entry.leadDays, entry.stockStatus, rank, rank === 0 ? 1 : 0, timestamp);
+        const productName = entry.supplierProductName !== undefined ? entry.supplierProductName : (before ? before.supplier_product_name : '');
+        const note = entry.supplierNote !== undefined ? entry.supplierNote : (before ? before.supplier_note : '');
+        prepare('INSERT INTO item_suppliers (id, tenant_id, item_id, supplier_id, supplier_sku, supplier_product_name, supplier_note, cost_price, gross_price, discount_pct, price_list_at, order_qty, lead_days, stock_status, rank, preferred, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(crypto.randomUUID(), tenantId, item.id, entry.supplierId, entry.supplierSku, productName, note, entry.costPrice, grossPrice, discountPct, priceListAt, entry.orderQty, entry.leadDays, entry.stockStatus, rank, rank === 0 ? 1 : 0, timestamp);
+        (entry.packs !== undefined ? entry.packs : oldPacks.get(entry.supplierId) || []).forEach((pack, position) => {
+          prepare('INSERT INTO item_supplier_packs (id, tenant_id, item_id, supplier_id, name, qty, supplier_sku, cost_price, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            .run(crypto.randomUUID(), tenantId, item.id, entry.supplierId, pack.name, pack.qty, pack.supplierSku, pack.costPrice, position, timestamp);
+        });
       });
       return { suppliers: forItem(tenantId, item.id) };
     });
