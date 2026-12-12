@@ -142,7 +142,7 @@ a.shop-action.shop-admin:hover { background: var(--at-shop-navy); }
   .shop-phone svg { width: 28px; height: 28px; }
   .shop-actions { gap: 2px; flex: none; }
   .vat-switch { margin-right: 2px; }
-  .vat-switch a { padding: 4px 6px; font-size: 0.68rem; }
+  .vat-switch a { padding: 4px 6px; font-size: 0.7rem; }
   .vat-word { display: none; }
   .shop-action { padding: 6px; }
   .shop-action.cart { position: relative; }
