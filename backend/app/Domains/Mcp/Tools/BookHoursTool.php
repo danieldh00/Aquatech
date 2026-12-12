@@ -80,6 +80,9 @@ final class BookHoursTool implements McpTool
         $end = ToolInput::text($arguments['eindtijd'] ?? null, 5);
         $hasTimes = $start !== '' && $end !== '';
         $hours = is_numeric($arguments['uren'] ?? null) ? (float) $arguments['uren'] : 0.0;
+        if (($start !== '' && ! WorkOrderTarget::validTime($start)) || ($end !== '' && ! WorkOrderTarget::validTime($end))) {
+            return ToolResult::error('Geef begintijd en eindtijd als UU:MM.');
+        }
         if (($start !== '' || $end !== '') && ! $hasTimes) {
             return ToolResult::error('Geef zowel een begintijd als een eindtijd.');
         }
@@ -89,10 +92,14 @@ final class BookHoursTool implements McpTool
         $kindArgument = $arguments['soort'] ?? null;
         $kind = is_string($kindArgument) && isset(WorkOrderHour::KINDS[$kindArgument]) ? $kindArgument : 'werk';
         $date = WorkOrderTarget::date($arguments);
+        if ($date === null) {
+            return ToolResult::error('Geef de datum als JJJJ-MM-DD.');
+        }
         $input = [
             'work_date' => $date, 'start_time' => $hasTimes ? $start : null, 'end_time' => $hasTimes ? $end : null,
             'break_minutes' => $hasTimes ? ToolInput::int($arguments['pauzeMinuten'] ?? null, 0, 600, 0) : 0,
             'minutes' => $hasTimes ? null : (int) round($hours * 60), 'kind' => $kind, 'note' => ToolInput::text($arguments['notitie'] ?? null, 500),
+            'client_id' => WorkOrderTarget::clientId($arguments, ['uren', $call->user->id, $workOrder->id, $date, $kind, $start, $end, (int) round($hours * 60)]),
         ];
 
         $similar = WorkOrderHour::query()->select(WorkOrderHour::COLUMNS)->where('work_order_id', $workOrder->id)->where('user_id', $call->user->id)

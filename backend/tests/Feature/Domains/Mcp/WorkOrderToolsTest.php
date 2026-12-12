@@ -69,6 +69,9 @@ final class WorkOrderToolsTest extends TestCase
         $token = $this->tokensFor($worker)['access'];
         $this->callTool($token, 'boek_uren', ['werkorderNummer' => 'WO-1999-9999', 'uren' => 1])->assertOk()->assertJsonPath('result.isError', true);
         $this->callTool($token, 'boek_uren', ['werkorderNummer' => $number, 'begintijd' => '08:00'])->assertOk()->assertJsonPath('result.isError', true);
+        $this->callTool($token, 'boek_uren', ['werkorderNummer' => $number, 'uren' => 1, 'datum' => '2026-13-45'])->assertOk()->assertJsonPath('result.isError', true);
+        $this->callTool($token, 'boek_uren', ['werkorderNummer' => $number, 'begintijd' => '8 uur', 'eindtijd' => '12:00'])->assertOk()->assertJsonPath('result.isError', true);
+        $this->callTool($token, 'boek_materiaal', ['werkorderNummer' => $number, 'artikelcode' => 'KBI.20.12', 'aantal' => 1, 'datum' => 'morgen'])->assertOk()->assertJsonPath('result.isError', true);
         $this->callTool($token, 'boek_uren', ['werkorderNummer' => $number, 'uren' => 2.5, 'datum' => '2026-01-05'])->assertOk()
             ->assertJsonPath('result.structuredContent.geboekt', true)->assertJsonPath('result.structuredContent.uren', 2.5);
         $this->callTool($token, 'boek_uren', ['werkorderNummer' => $number, 'uren' => 2.5, 'datum' => '2026-01-05'])->assertOk()

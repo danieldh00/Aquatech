@@ -88,6 +88,9 @@ final class BookMaterialTool implements McpTool
         }
         $article = $match['article'];
         $date = WorkOrderTarget::date($arguments);
+        if ($date === null) {
+            return ToolResult::error('Geef de datum als JJJJ-MM-DD.');
+        }
 
         $similar = WorkOrderMaterial::query()->select(WorkOrderMaterial::COLUMNS)->where('work_order_id', $workOrder->id)->where('user_id', $call->user->id)
             ->where('code', $article['code'])->where('used_on', $date)->where('quantity_hundredths', $hundredths)
@@ -102,6 +105,7 @@ final class BookMaterialTool implements McpTool
         try {
             $entry = $this->log->addMaterial($workOrder, [
                 'used_on' => $date, 'code' => $article['code'], 'quantity_hundredths' => $hundredths, 'note' => ToolInput::text($arguments['notitie'] ?? null, 500),
+                'client_id' => WorkOrderTarget::clientId($arguments, ['materiaal', $call->user->id, $workOrder->id, $date, $article['code'], $hundredths]),
             ], $call->user, $call->can('planning'))['entry'];
         } catch (WorkOrderRefused $refused) {
             return ToolResult::error($refused->getMessage());
