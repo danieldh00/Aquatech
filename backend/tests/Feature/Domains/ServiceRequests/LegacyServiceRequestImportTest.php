@@ -3,9 +3,11 @@
 namespace Tests\Feature\Domains\ServiceRequests;
 
 use App\Domains\Klanten\Customer;
+use App\Domains\ServiceRequests\Season\SeasonReminderSettings;
 use App\Domains\ServiceRequests\ServiceRequest;
 use App\Domains\ServiceRequests\ServiceRequestPhoto;
 use App\Domains\ServiceRequests\ServiceRequests;
+use App\Domains\Settings\Legacy\ParkedSettings;
 use App\Domains\Settings\Settings;
 use App\Domains\WorkOrders\LegacyWorkOrderImport;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -83,6 +85,28 @@ final class LegacyServiceRequestImportTest extends TestCase
         $this->assertSame('mini-bytes', app(ServiceRequests::class)->photoFile($item, self::PHOTO, true)['bytes'] ?? null);
         $this->assertTrue((new Settings)->isStored('serviceRequestsImport'));
         unlink($keyFile);
+    }
+
+    public function test_the_season_reminders_and_who_had_them_come_along(): void
+    {
+        DB::unprepared('CREATE TABLE oude_melding_test.season_reminders_sent (tenant_id uuid, user_id uuid, reminder_key text, year bigint, sent_at timestamptz)');
+        DB::table('oude_melding_test.season_reminders_sent')->insert([
+            ['tenant_id' => self::OLD_TENANT, 'user_id' => $this->customerId, 'reminder_key' => 'voorjaar', 'year' => 2026, 'sent_at' => '2026-03-15T08:00:00Z'],
+            ['tenant_id' => self::OLD_TENANT, 'user_id' => '0193a1c2-7d4e-7f00-8a00-00000000eeee', 'reminder_key' => 'voorjaar', 'year' => 2026, 'sent_at' => '2026-03-15T08:00:00Z'],
+        ]);
+        (new Settings)->set(ParkedSettings::KEY, ['values' => ['seasonReminders' => ['enabled' => true, 'items' => [
+            ['key' => 'voorjaar', 'title' => 'Opstarten', 'month' => 4, 'day' => 1, 'text' => 'Tijd om op te starten.'],
+        ]]]]);
+
+        $this->import([])->assertSuccessful();
+        $this->assertSame([['key' => 'voorjaar', 'title' => 'Opstarten', 'month' => 4, 'day' => 1, 'text' => 'Tijd om op te starten.']], app(SeasonReminderSettings::class)->items());
+        $this->assertSame(1, DB::table('season_reminders_sent')->where('customer_id', $this->customerId)->where('year', 2026)->count());
+
+        // A second run keeps the stored reminders and adds nothing twice.
+        app(SeasonReminderSettings::class)->save([['key' => 'eigen', 'title' => 'Eigen', 'month' => 5, 'day' => 1, 'text' => '']]);
+        $this->import([])->assertSuccessful();
+        $this->assertSame('eigen', app(SeasonReminderSettings::class)->items()[0]['key']);
+        $this->assertSame(1, DB::table('season_reminders_sent')->count());
     }
 
     public function test_dry_run_saves_nothing(): void

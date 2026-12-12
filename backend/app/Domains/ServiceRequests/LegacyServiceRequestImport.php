@@ -2,6 +2,9 @@
 
 namespace App\Domains\ServiceRequests;
 
+use App\Domains\ServiceRequests\Season\SeasonReminderSettings;
+use App\Domains\Settings\Legacy\ParkedSettings;
+use App\Domains\Settings\Settings;
 use App\Domains\WorkOrders\LegacyWorkOrderImport;
 use App\Domains\WorkOrders\WorkOrderPhotos;
 use App\Support\Legacy\LegacySchema;
@@ -9,6 +12,7 @@ use App\Support\Legacy\LegacyValue;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -18,22 +22,22 @@ use Throwable;
  */
 final class LegacyServiceRequestImport
 {
-    public function __construct(private readonly Tenancy $tenancy) {}
+    public function __construct(private readonly Tenancy $tenancy, private readonly ParkedSettings $parked, private readonly Settings $settings) {}
 
     /**
      * @return array<string, int>
      */
     public function run(LegacySchema $legacy, string $legacyTenantId, bool $dryRun = false, ?string $masterKey = null): array
     {
-        $counts = ['requests' => 0, 'requests_existing' => 0, 'photos' => 0, 'photos_existing' => 0, 'photos_unreadable' => 0, 'photos_waiting' => 0];
-        if (! $legacy->has('service_requests')) {
-            return $counts;
-        }
+        $counts = ['requests' => 0, 'requests_existing' => 0, 'photos' => 0, 'photos_existing' => 0, 'photos_unreadable' => 0, 'photos_waiting' => 0, 'season_items' => 0, 'season_sent' => 0];
         $tenantId = $this->tenancy->id();
         DB::beginTransaction();
         try {
-            $requests = $this->importRequests($legacy, $legacyTenantId, $tenantId, $counts);
-            $this->importPhotos($legacy, $legacyTenantId, $tenantId, $requests, $masterKey, $counts);
+            if ($legacy->has('service_requests')) {
+                $requests = $this->importRequests($legacy, $legacyTenantId, $tenantId, $counts);
+                $this->importPhotos($legacy, $legacyTenantId, $tenantId, $requests, $masterKey, $counts);
+            }
+            $this->importSeason($legacy, $legacyTenantId, $tenantId, $counts);
             $dryRun ? DB::rollBack() : DB::commit();
         } catch (Throwable $exception) {
             DB::rollBack();
@@ -87,6 +91,42 @@ final class LegacyServiceRequestImport
         }
 
         return $here;
+    }
+
+    /**
+     * Seizoensherinneringen (ADR 0092): the reminders from the old setting (only when nothing is set here yet), and who
+     * already had which reminder in which year, so nobody gets a second mail after the switch. An old account id is
+     * the id of its customer card here; a row without customer card is left out.
+     *
+     * @param  array<string, int>  $counts
+     */
+    private function importSeason(LegacySchema $legacy, string $legacyTenantId, string $tenantId, array &$counts): void
+    {
+        $old = $this->parked->value('seasonReminders');
+        if (! $this->settings->isStored(SeasonReminderSettings::SETTING) && is_array($old) && is_array($old['items'] ?? null)) {
+            $items = SeasonReminderSettings::clean($old['items']);
+            $this->settings->set(SeasonReminderSettings::SETTING, ['items' => $items]);
+            $counts['season_items'] = count($items);
+        }
+        if (! $legacy->has('season_reminders_sent')) {
+            return;
+        }
+        $customers = self::idSet(DB::table('customers')->where('tenant_id', $tenantId)->pluck('id')->all());
+        $rows = [];
+        foreach ($legacy->table('season_reminders_sent')->where('tenant_id', $legacyTenantId)->get(['user_id', 'reminder_key', 'year', 'sent_at']) as $old) {
+            $customerId = LegacyValue::id($old->user_id);
+            $key = LegacyValue::text($old->reminder_key, 30);
+            if (! isset($customers[$customerId]) || $key === '' || ! is_numeric($old->year)) {
+                continue;
+            }
+            $rows[] = [
+                'id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'customer_id' => $customerId, 'reminder_key' => $key, 'year' => (int) $old->year,
+                'skipped' => false, 'sent_at' => LegacyValue::moment($old->sent_at) ?? now(),
+            ];
+        }
+        foreach (array_chunk($rows, 200) as $chunk) {
+            $counts['season_sent'] += DB::table('season_reminders_sent')->insertOrIgnore($chunk);
+        }
     }
 
     /**

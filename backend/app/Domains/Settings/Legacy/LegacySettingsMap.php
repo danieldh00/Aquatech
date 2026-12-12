@@ -81,7 +81,7 @@ final class LegacySettingsMap
         'shopConsumerSecret' => ['status' => self::NOT_USED, 'note' => 'WooCommerce-koppeling wordt niet omgezet (besluit Daniël 2026-12-12).'],
         'outsourcing' => ['status' => self::NOT_USED, 'note' => 'Uitbesteden wordt niet omgezet (tussenvorm, ADR 0011).'],
         'invoicing' => ['status' => self::TAKEN_OVER, 'note' => 'Facturen > Instellingen; debiteurstart, concept bij Gereed en WooCommerce-bestellingen in het archief.'],
-        'seasonReminders' => ['status' => self::TAKEN_OVER, 'note' => 'Aan/uit naar module "Seizoensherinneringen"; teksten en data in het archief tot die module er is.'],
+        'seasonReminders' => ['status' => self::TAKEN_OVER, 'note' => 'Aan/uit naar module "Seizoensherinneringen"; herinneringen (datum en tekst) naar Meldingen > Seizoensherinneringen (meldingen:import-oud); portaaladres vervalt (adres van de app).'],
         'paymentReminders' => ['status' => self::TAKEN_OVER, 'note' => 'Aan/uit naar module "Betalingsherinneringen"; stappen en dagen naar Facturen > Instellingen > Betalingsherinneringen (factuurbetalingen:import-oud).'],
         'quoteFollowUp' => ['status' => self::TAKEN_OVER, 'note' => 'Aan/uit naar module "Automatische opvolging"; termijnen en teksten in het archief.'],
         'labelTemplates' => ['status' => self::PARKED, 'note' => 'Etiketsjablonen: wacht op etiketten in de nieuwe app.'],

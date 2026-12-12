@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\ServiceRequests\Http\PortalServiceRequestsController;
+use App\Domains\ServiceRequests\Http\SeasonRemindersController;
 use App\Domains\ServiceRequests\Http\ServiceRequestsController;
 use Illuminate\Support\Facades\Route;
 
@@ -36,4 +37,15 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,meldingen', 'right:werkorders
 
 Route::middleware(['auth:sanctum', 'throttle:600,1,melding-foto', 'right:werkorders', 'module:meldingen'])->group(function (): void {
     Route::get('service-requests/{id}/photos/{photo}', [ServiceRequestsController::class, 'photo'])->whereUuid(['id', 'photo'])->name('service-requests.photo');
+});
+
+// Seizoensherinneringen (ADR 0092): the reminders in Beheer, and in Mijn portaal what is due plus the switch for the mails.
+Route::middleware(['auth:sanctum', 'throttle:60,1,seizoensherinneringen', 'right:beheer'])->prefix('admin/season-reminders')->group(function (): void {
+    Route::get('/', [SeasonRemindersController::class, 'show'])->name('season-reminders.show');
+    Route::put('/', [SeasonRemindersController::class, 'update'])->name('season-reminders.update');
+});
+
+Route::middleware(['auth:sanctum', 'throttle:60,1,portaal-seizoen', 'right:portaal', 'module:portaal'])->prefix('portal/season')->group(function (): void {
+    Route::get('/', [SeasonRemindersController::class, 'portal'])->name('portal.season');
+    Route::put('/', [SeasonRemindersController::class, 'subscribe'])->name('portal.season.subscribe');
 });
