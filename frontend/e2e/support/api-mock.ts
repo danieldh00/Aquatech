@@ -7,7 +7,7 @@ export const owner = {
   two_factor_enabled: true,
   role: { key: 'beheerder', name: 'Beheerder', kind: 'medewerker' },
   // The fixed role beheerder has every right, including `beheer` (ADR 0020).
-  rights: ['plannen', 'plannen.alle', 'offertes', 'klanten', 'werkorders', 'planning', 'nieuws', 'facturen', 'voorraad', 'beheer'],
+  rights: ['plannen', 'plannen.alle', 'offertes', 'klanten', 'werkorders', 'planning', 'nieuws', 'facturen', 'voorraad', 'orderpick', 'beheer'],
 }
 
 /** Who the mocked API thinks is visiting. */
@@ -42,7 +42,9 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   await mockArticles(page)
   await mockNews(page)
   await mockCustomers(page)
+  await mockPurchasing(page)
   await mockStock(page)
+  await mockOrderpick(page)
   await mockSettings(page)
   await mockAiConnector(page)
   await mockInvoices(page)
@@ -384,6 +386,54 @@ async function mockArticles(page: Page): Promise<void> {
   await page.route((url) => url.pathname.endsWith('/api/suppliers'), (route) => route.fulfill({ json: { data: [supplier], total: 1, page: 1, per_page: 25 } }))
 }
 
+const purchaseOrderId = '0193a1c2-7d4e-7f00-8a00-0000000f0001'
+
+const purchaseOrderSummary = {
+  id: purchaseOrderId, number: 'IO2026-0001', status: 'deels_ontvangen', origin: 'handmatig', supplier: { id: supplierId, name: 'Groothandel Noord' },
+  expected_on: '2026-12-20', supplier_reference: 'GN-77', created_at: '2026-12-10T09:00:00+00:00', ordered_at: '2026-12-10T10:00:00+00:00', closed_at: null,
+  line_count: 1, total_cents: 1200, open_quantity: '6',
+}
+
+const purchaseOrder = {
+  ...purchaseOrderSummary,
+  notes: 'Graag op een pallet.',
+  lines: [
+    {
+      id: '0193a1c2-7d4e-7f00-8a00-0000000f0002', article_id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', supplier_sku: 'GN-4711',
+      quantity: '10', received_quantity: '4', open_quantity: '6', unit_cost_cents: 120, amount_cents: 1200,
+      backup: { preferred_supplier_name: 'Hunter', extra_per_unit_cents: 15, extra_cents: 150 },
+    },
+  ],
+}
+
+/** Inkooporders, one order and the Bestelvoorstel. */
+async function mockPurchasing(page: Page): Promise<void> {
+  await page.route((url) => url.pathname.endsWith('/api/purchasing/orders'), (route) =>
+    route.fulfill({ json: { data: [purchaseOrderSummary, { ...purchaseOrderSummary, id: '0193a1c2-7d4e-7f00-8a00-0000000f0009', number: 'IO2026-0002', status: 'concept', origin: 'voorstel', total_cents: null }], total: 2, page: 1, per_page: 25 } }),
+  )
+  await page.route((url) => url.pathname.endsWith(`/api/purchasing/orders/${purchaseOrderId}`), (route) => route.fulfill({ json: purchaseOrder }))
+  await page.route('**/api/purchasing/proposals/refresh', (route) => route.fulfill({ json: { created: 0, updated: 1, removed: 0, skipped: 0, dismissed_skipped: 0 } }))
+  await page.route('**/api/purchasing/proposals', (route) =>
+    route.fulfill({
+      json: {
+        orders: [{ ...purchaseOrder, status: 'concept', origin: 'voorstel' }],
+        dismissed: [{ article_id: '0193a1c2-7d4e-7f00-8a00-0000000f0005', code: 'UD.KBI.25.34', name: 'Koppeling binnendraad 25 mm × ¾"', dismissed_at: '2026-12-01T08:00:00+00:00' }],
+      },
+    }),
+  )
+  await page.route('**/api/purchasing/proposal', (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          { article_id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', available: '1', min_qty: '5', target: '10', incoming: '0', order_quantity: '9', unit_cost_cents: 120, amount_cents: 1080, supplier: { id: supplierId, name: 'Groothandel Noord' }, supplier_sku: 'GN-4711' },
+          { article_id: '0193a1c2-7d4e-7f00-8a00-0000000f0006', code: 'KBI.32.1', name: 'Koppeling binnendraad 32 mm × 1"', unit: 'st', available: '0', min_qty: '2', target: '4', incoming: '0', order_quantity: '4', unit_cost_cents: null, amount_cents: null, supplier: null, supplier_sku: null },
+        ],
+        total_cents: 1080,
+      },
+    }),
+  )
+}
+
 export const countId = '0193a1c2-7d4e-7f00-8a00-0000000f0001'
 
 const stockLine = {
@@ -421,6 +471,29 @@ async function mockStock(page: Page): Promise<void> {
     route.fulfill({ json: { ...count, totals: { lines: 1, counted: 1, open: 0, recount: 0, with_difference: 1, recount_needed: 0, value_before_cents: 1440, value_counted_cents: 1320, difference_cents: -120, no_cost_lines: 0 }, summary: [], location_list: [{ location: 'A-01', lines: 1, open: 0 }] } }),
   )
   await page.route((url) => url.pathname.endsWith(`/api/stock-counts/${countId}/lines`), (route) => route.fulfill({ json: { data: [countLine], total: 1, page: 1, per_page: 100 } }))
+}
+
+const pickOrderId = '0193a1c2-7d4e-7f00-8a00-000000100001'
+
+const pickOrder = {
+  id: pickOrderId, number: 'W2026-0007', created_at: '2026-12-12T08:30:00+01:00', shipping_method: 'dpd', pickup: false, pickable: true, shipment_count: 0,
+  lines: [{
+    id: '0193a1c2-7d4e-7f00-8a00-000000100002', code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', location: 'A-01',
+    ordered: 3, shipped: 0, remaining: 3, ready: 3, packaging: null, scan_codes: ['8712345678906', 'UD.KBI.20.12'],
+  }],
+  shipments: [],
+  label: { needed: true, available: true },
+}
+
+/** Orderpick (list and one order) and the DPD connection in Beheer > Koppelingen. */
+async function mockOrderpick(page: Page): Promise<void> {
+  await page.route((url) => url.pathname.endsWith('/api/orderpick/orders'), (route) =>
+    route.fulfill({ json: { data: [{ id: pickOrderId, number: 'W2026-0007', created_at: '2026-12-12T08:30:00+01:00', shipping_method: 'dpd', pickup: false, line_count: 1, pieces: 3, ready_pieces: 3, waiting_for_stock: false, had_shipments: false }], truncated: false } }),
+  )
+  await page.route((url) => url.pathname.endsWith(`/api/orderpick/orders/${pickOrderId}`), (route) => route.fulfill({ json: { order: pickOrder } }))
+  await page.route((url) => url.pathname.endsWith('/api/admin/dpd'), (route) =>
+    route.fulfill({ json: { dpd: { enabled: true, test: true, delis_id: 'DELIS01', depot: '0522', sender: { name: 'AquaTech Service', street: 'Industrieweg 1', postcode: '8071AA', city: 'Nunspeet', phone: '0341 000000', email: 'info@example.com' }, password_set: true, missing: [], ready: true } } }),
+  )
 }
 
 const invoiceId = '0193a1c2-7d4e-7f00-8a00-0000000a0001'

@@ -18,6 +18,7 @@ final readonly class SettingDefinition
         public ?int $max = null,
         public array $options = [],
         public bool $hint = false,
+        public ?string $pattern = null,
     ) {}
 
     public static function bool(bool $default): self
@@ -42,6 +43,14 @@ final readonly class SettingDefinition
     public static function url(): self
     {
         return new self(SettingType::Url, '', max: 200);
+    }
+
+    /**
+     * A short plain text (for example an id of an external service) that must match the pattern; empty = not set.
+     */
+    public static function text(int $max, string $pattern): self
+    {
+        return new self(SettingType::Text, '', max: $max, pattern: $pattern);
     }
 
     /**

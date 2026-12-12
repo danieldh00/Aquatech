@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.59.9
+
+Nieuwe stack: domein Purchasing (ADR 0035, migraties 0270-0272) met inkooporders, ontvangen (alles of niets, `seen`-controle tegen dubbel boeken), ontvangstbon, bestelvoorstel, automatische voorstellen per voorkeursleverancier en prijslijsten van leveranciers (Excel via `XlsxReader` of JSON, controleren en toepassen). Voorraad via de interface `StockGateway`, gekoppeld aan `Stock\StockLedger` (`LedgerStockGateway`). Prijslijst inlezen ook als blok op de pagina Import en export. Inkoopprijs volgt de voorkeursleverancier en de verkoopprijs de prijsfactor via `Articles\PurchasePrices`; een backup-leverancier verandert geen artikelprijzen. SPA-schermen Inkooporders, Inkooporder en Bestelvoorstel (lazy). Oude inkoopbestanden in `hub/` bevroren.
+
+## 1.59.8
+
+Nieuwe stack, domein Orderpick (ADR 0055, 0056): zendingen in `web_order_shipments` en `web_order_shipment_lines` (migratie 0520), API `/api/orderpick/orders` (lijst, detail, picken met controle op `shipment_count`, pakbon-PDF en DPD-label per zending; recht en module `orderpick`, zonder prijzen of adres), afboeken van voorraad en reservering via de poort `ShipmentStock`, event `OrderShipped` bij volledig geleverd. DPD Shipper Webservice (`/api/admin/dpd`, test en live, wachtwoord versleuteld, label één keer gemaakt en bewaard). SPA-schermen Orderpick, Orderpick-bestelling (scan en camera via `BarcodeDetector`) en DPD verzendlabels. Geen nieuwe dependencies.
+
+## 1.59.7
+
+Nieuwe stack (ADR 0047): instellingen `mailGraphTenantId`, `mailGraphClientId`, `mailSender` en geheim `mailGraphSecret` (nieuw instellingstype `text`); de Graph-mailer gebruikt ze vóór de omgeving (`MailAccount`). `GET /api/admin/mail` en `POST /api/admin/mail/test` (recht `beheer`, alleen naar het eigen adres). Artisan `mail:import-oud` (neemt de Graph-gegevens en het versleutelde geheim over uit de oude database, met `--dry-run`) en `gebruikers:wachtwoordlink` (link "wachtwoord instellen" zonder mail). Cutover-checklist in `docs/omzetting/cutover.md`. Geen migratie, geen nieuwe dependencies.
+
 ## 1.59.6
 
 Nieuwe stack, domein Webshop (ADR 0046): `PaymentGateway` gebonden aan Mollie met het geheim `mollieApiKey` uit de instellingen; terugkeerpagina en webhook uit de nieuwe instelling `shopPublicUrl` in plaats van uit de aanvraag; starten van een betaling en annuleren vergrendelen de bestelling. Geen migratie, geen nieuwe dependencies.

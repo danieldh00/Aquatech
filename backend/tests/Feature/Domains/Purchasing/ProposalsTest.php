@@ -1,0 +1,163 @@
+<?php
+
+namespace Tests\Feature\Domains\Purchasing;
+
+use App\Domains\Purchasing\ProposalDismissal;
+use App\Domains\Purchasing\PurchaseOrder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+/**
+ * The purchase proposal and the automatic proposals per preferred supplier.
+ */
+final class ProposalsTest extends TestCase
+{
+    use PurchasingTestHelpers, RefreshDatabase;
+
+    /**
+     * @return array{on_hand: string, reserved: string, min_qty: string, reorder_qty: string|null}
+     */
+    private function level(string $onHand, string $minimum, ?string $reorder = null, string $reserved = '0'): array
+    {
+        return ['on_hand' => $onHand, 'reserved' => $reserved, 'min_qty' => $minimum, 'reorder_qty' => $reorder];
+    }
+
+    public function test_without_articles_the_proposal_is_empty(): void
+    {
+        $this->stockUser();
+
+        $this->getJson('/api/purchasing/proposal')->assertOk()->assertJsonCount(0, 'items')->assertJsonPath('total_cents', null);
+        $this->postJson('/api/purchasing/proposals/refresh')->assertOk()->assertJsonPath('created', 0);
+    }
+
+    public function test_the_proposal_orders_up_to_the_target_in_whole_packs(): void
+    {
+        $this->stockUser();
+        $bosta = $this->supplier('Bosta');
+        $low = $this->article('A-1', ['cost_price_cents' => 200]);
+        $double = $this->article('B-2', ['cost_price_cents' => 100]);
+        $fine = $this->article('C-3');
+        $this->link($low, [[$bosta, 250, 10]]);
+        $this->fakeStock([
+            $low => $this->level('2', '5', '20', '1'),
+            $double => $this->level('1', '3'),
+            $fine => $this->level('9', '5'),
+        ]);
+
+        $this->getJson('/api/purchasing/proposal')->assertOk()
+            ->assertJsonCount(2, 'items')
+            // A-1: available 1, target 20, order 19 rounded up to packs of 10.
+            ->assertJsonPath('items.0.code', 'A-1')
+            ->assertJsonPath('items.0.available', '1')
+            ->assertJsonPath('items.0.order_quantity', '20')
+            ->assertJsonPath('items.0.unit_cost_cents', 250)
+            ->assertJsonPath('items.0.supplier.name', 'Bosta')
+            // B-2: no order-up-to, so twice the minimum; no supplier.
+            ->assertJsonPath('items.1.order_quantity', '5')
+            ->assertJsonPath('items.1.supplier', null)
+            ->assertJsonPath('total_cents', 5500);
+    }
+
+    public function test_refresh_approve_dismiss_and_restore(): void
+    {
+        $this->stockUser();
+        $bosta = $this->supplier('Bosta');
+        $first = $this->article('A-1');
+        $second = $this->article('B-2');
+        $this->link($first, [[$bosta, 100]]);
+        $this->link($second, [[$bosta, 200]]);
+        $this->fakeStock([$first => $this->level('0', '2'), $second => $this->level('0', '1')]);
+
+        $this->postJson('/api/purchasing/proposals/refresh')->assertOk()->assertJsonPath('created', 1);
+        // A second round changes nothing and never makes a second proposal for the same supplier.
+        $this->postJson('/api/purchasing/proposals/refresh')->assertOk()->assertJsonPath('created', 0)->assertJsonPath('updated', 0);
+        $list = $this->getJson('/api/purchasing/proposals')->assertOk()->assertJsonCount(1, 'orders')->assertJsonCount(2, 'orders.0.lines');
+        $proposal = $this->text($list, 'orders.0.id');
+        $this->assertSame('voorstel', $list->json('orders.0.origin'));
+
+        // Dismissing one article keeps it out of the next round.
+        $this->postJson("/api/purchasing/proposals/{$proposal}/dismiss", ['article_ids' => [$second]])->assertOk()
+            ->assertJsonPath('removed', false)->assertJsonCount(1, 'order.lines');
+        $this->postJson('/api/purchasing/proposals/refresh')->assertOk()->assertJsonPath('dismissed_skipped', 1);
+        $this->getJson('/api/purchasing/proposals')->assertOk()->assertJsonPath('dismissed.0.code', 'B-2');
+        $this->postJson("/api/purchasing/proposals/{$proposal}/dismiss", ['article_ids' => [$this->article('X-9')]])->assertUnprocessable();
+
+        $this->postJson('/api/purchasing/proposals/restore', ['article_ids' => [$second]])->assertOk()->assertJsonPath('restored', 1);
+        $this->postJson('/api/purchasing/proposals/restore', [])->assertUnprocessable()->assertJsonValidationErrors('article_ids');
+        $this->postJson('/api/purchasing/proposals/refresh')->assertOk()->assertJsonPath('updated', 1);
+
+        // Changing a proposal by hand makes it a manual order that the refresh leaves alone.
+        $this->postJson('/api/purchasing/proposals/approve', ['ids' => [$proposal]])->assertOk()->assertJsonPath('placed.0.id', $proposal);
+        $this->assertSame(PurchaseOrder::ORDERED, PurchaseOrder::query()->findOrFail($proposal)->status);
+        $this->postJson('/api/purchasing/proposals/approve', ['ids' => [$proposal]])->assertOk()->assertJsonCount(1, 'failed');
+        $this->postJson('/api/purchasing/proposals/approve', [])->assertUnprocessable()->assertJsonValidationErrors('ids');
+        // The ordered goods count as incoming: no new proposal.
+        $this->postJson('/api/purchasing/proposals/refresh')->assertOk()->assertJsonPath('created', 0);
+        $this->postJson("/api/purchasing/proposals/{$proposal}/dismiss")->assertConflict();
+    }
+
+    public function test_dismissing_everything_removes_the_proposal_and_recovered_stock_lifts_the_dismissal(): void
+    {
+        $this->stockUser();
+        $bosta = $this->supplier('Bosta');
+        $article = $this->article('A-1');
+        $this->link($article, [[$bosta, 100]]);
+        $stock = $this->fakeStock([$article => $this->level('0', '2')]);
+
+        $this->postJson('/api/purchasing/proposals/refresh')->assertOk()->assertJsonPath('created', 1);
+        $proposal = $this->text($this->getJson('/api/purchasing/proposals'), 'orders.0.id');
+        $this->postJson("/api/purchasing/proposals/{$proposal}/dismiss")->assertOk()->assertJsonPath('removed', true)->assertJsonPath('order', null);
+        $this->assertSame(1, ProposalDismissal::query()->count());
+
+        $stock->levels[$article] = $this->level('5', '2');
+        $this->postJson('/api/purchasing/proposals/refresh')->assertOk()->assertJsonPath('created', 0);
+        $this->assertSame(0, ProposalDismissal::query()->count());
+    }
+
+    public function test_a_proposal_changed_by_hand_becomes_a_manual_order(): void
+    {
+        $this->stockUser();
+        $bosta = $this->supplier('Bosta');
+        $article = $this->article('A-1');
+        $this->link($article, [[$bosta, 100]]);
+        $this->fakeStock([$article => $this->level('0', '2')]);
+
+        $this->postJson('/api/purchasing/proposals/refresh')->assertOk();
+        $proposal = $this->text($this->getJson('/api/purchasing/proposals'), 'orders.0.id');
+        $this->putJson("/api/purchasing/orders/{$proposal}", ['supplier_id' => $bosta->id, 'lines' => [['article_id' => $article, 'quantity' => '7']]])
+            ->assertOk()->assertJsonPath('origin', 'handmatig');
+        $this->postJson('/api/purchasing/proposals/refresh')->assertOk()->assertJsonPath('created', 0);
+        $this->getJson('/api/purchasing/proposals')->assertOk()->assertJsonCount(0, 'orders');
+    }
+
+    public function test_listing_proposals_takes_the_same_queries_for_one_or_many_suppliers(): void
+    {
+        $this->stockUser();
+        $levels = [];
+        foreach (['Bosta', 'Rain', 'Hunter'] as $index => $name) {
+            $article = $this->article('A-'.$index);
+            $this->link($article, [[$this->supplier($name), 100]]);
+            $levels[$article] = $this->level('0', '2');
+        }
+        $stock = $this->fakeStock(array_slice($levels, 0, 1, true));
+        $this->postJson('/api/purchasing/proposals/refresh')->assertOk()->assertJsonPath('created', 1);
+        $one = $this->countQueries(fn () => $this->getJson('/api/purchasing/proposals')->assertOk()->assertJsonCount(1, 'orders'));
+
+        $stock->levels = $levels;
+        $this->postJson('/api/purchasing/proposals/refresh')->assertOk()->assertJsonPath('created', 2);
+        $three = $this->countQueries(fn () => $this->getJson('/api/purchasing/proposals')->assertOk()->assertJsonCount(3, 'orders'));
+
+        $this->assertSame($one, $three);
+    }
+
+    private function countQueries(callable $action): int
+    {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $action();
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    }
+}

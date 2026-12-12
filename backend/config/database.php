@@ -22,6 +22,9 @@ return [
     // they need SELECT on that schema, the app itself never touches it.
     'legacy_schema' => env('LEGACY_DB_SCHEMA', 'aquatech'),
 
+    // Master key of the old app, only to take its encrypted secrets over at the first start (ADR 0047).
+    'legacy_master_key_file' => (string) env('LEGACY_MASTER_KEY_FILE', ''),
+
     /*
     |--------------------------------------------------------------------------
     | Database Connections

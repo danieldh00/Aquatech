@@ -2,6 +2,7 @@
 
 namespace App\Domains\Settings;
 
+use App\Domains\Mail\MailPatterns;
 use LogicException;
 
 /**
@@ -44,12 +45,23 @@ final class SettingsRegistry
             'shopPublicUrl' => SettingDefinition::url(),
             'mollieApiKey' => SettingDefinition::secret(30, 60, hint: true),
 
+            // Mail via Microsoft Graph (ADR 0019, 0047): the app registration of the organisation, taken over from the old
+            // app with `mail:import-oud`. Without all four the values from the server environment (GRAPH_*) apply.
+            'mailGraphTenantId' => SettingDefinition::text(100, MailPatterns::TENANT),
+            'mailGraphClientId' => SettingDefinition::text(36, MailPatterns::GUID),
+            'mailSender' => SettingDefinition::text(200, MailPatterns::ADDRESS),
+            'mailGraphSecret' => SettingDefinition::secret(8, 300),
+            // Outcome of the automatic take-over at the first start (`mail:import-oud --auto`): moment and what was found.
+            'mailImport' => SettingDefinition::internal(),
+
             // Own screens and APIs (Beheer > Modules, Kleuren, Documentopmaak).
             'modules' => SettingDefinition::internal(),
             'theme' => SettingDefinition::internal(),
             'documentLayout' => SettingDefinition::internal(),
             // Company details on documents (name, address, KvK, VAT number, IBAN); edited with Offertes and Facturen.
             'quoteProfile' => SettingDefinition::internal(),
+            // DPD connection for labels (Beheer > Koppelingen, ADR 0056); the password is stored encrypted inside it.
+            'dpd' => SettingDefinition::internal(),
 
             // Invoices (ADR 0050): numbering, payment term, texts and revenue categories.
             'invoicing' => SettingDefinition::internal(),

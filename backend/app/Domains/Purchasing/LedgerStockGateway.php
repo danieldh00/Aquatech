@@ -1,0 +1,29 @@
+<?php
+
+namespace App\Domains\Purchasing;
+
+use App\Domains\Stock\StockException;
+use App\Domains\Stock\StockLedger;
+
+/**
+ * Purchasing's view of the domain Stock (ADR 0035): receiving and stock levels go through the StockLedger, the only
+ * place where stock changes (ADR 0030). A booking the ledger refuses becomes a 409 with its Dutch message.
+ */
+final class LedgerStockGateway implements StockGateway
+{
+    public function __construct(private readonly StockLedger $ledger) {}
+
+    public function receive(array $lines, string $source, ?string $actorId): void
+    {
+        try {
+            $this->ledger->receive($lines, $source, $actorId);
+        } catch (StockException $refused) {
+            throw new PurchasingConflict('stock_refused', $refused->getMessage());
+        }
+    }
+
+    public function levels(?array $articleIds): array
+    {
+        return $this->ledger->levels($articleIds);
+    }
+}

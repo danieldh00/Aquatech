@@ -1,0 +1,126 @@
+<?php
+
+namespace App\Domains\Purchasing\Http;
+
+use App\Domains\Purchasing\Ids;
+use App\Domains\Purchasing\PurchaseOrder;
+use App\Domains\Purchasing\PurchaseOrderLine;
+use App\Domains\Purchasing\PurchaseOrders;
+use App\Domains\Purchasing\Quantity;
+use App\Domains\Suppliers\SupplierDirectory;
+use Illuminate\Support\Collection;
+
+/**
+ * The fields of a purchase order the API gives out: a summary for lists and the detail with lines. Amounts are
+ * calculated here (ADR 0016); the screen only shows them.
+ */
+final class OrderData
+{
+    public function __construct(private readonly SupplierDirectory $suppliers, private readonly PurchaseOrders $orders) {}
+
+    /**
+     * @param  Collection<int, PurchaseOrderLine>  $lines
+     * @param  array<string, string>  $supplierNames
+     * @return array<string, mixed>
+     */
+    public function summary(PurchaseOrder $order, Collection $lines, array $supplierNames): array
+    {
+        $total = null;
+        $open = 0;
+        foreach ($lines as $line) {
+            if ($line->unit_cost_cents !== null) {
+                $total = ($total ?? 0) + Quantity::amountCents($line->quantityUnits(), $line->unit_cost_cents);
+            }
+            $open += $line->openUnits();
+        }
+
+        return [
+            'id' => $order->id,
+            'number' => $order->number,
+            'status' => $order->status,
+            'origin' => $order->origin,
+            'supplier' => ['id' => $order->supplier_id, 'name' => $supplierNames[$order->supplier_id] ?? ''],
+            'expected_on' => $order->expected_on?->format('Y-m-d'),
+            'supplier_reference' => $order->supplier_reference,
+            'created_at' => $order->created_at?->toIso8601String(),
+            'ordered_at' => $order->ordered_at?->toIso8601String(),
+            'closed_at' => $order->closed_at?->toIso8601String(),
+            'line_count' => $lines->count(),
+            'total_cents' => $total,
+            'open_quantity' => Quantity::format($open),
+        ];
+    }
+
+    /**
+     * The order with its lines; a line at a backup supplier tells the preferred supplier and the extra cost.
+     *
+     * @return array<string, mixed>
+     */
+    public function detail(PurchaseOrder $order): array
+    {
+        return $this->details(new Collection([$order]))[0];
+    }
+
+    /**
+     * The detail of several orders with a fixed number of queries, however many orders there are.
+     *
+     * @param  Collection<int, PurchaseOrder>  $orders
+     * @return list<array<string, mixed>>
+     */
+    public function details(Collection $orders): array
+    {
+        if ($orders->isEmpty()) {
+            return [];
+        }
+        $linesByOrder = [];
+        $orderIds = $orders->map(fn (PurchaseOrder $order): string => $order->id)->all();
+        foreach (PurchaseOrderLine::query()->whereIn('order_id', $orderIds)->orderBy('position')->orderBy('id')->get() as $line) {
+            $linesByOrder[$line->order_id][] = $line;
+        }
+        $articleIds = [];
+        foreach ($orders as $order) {
+            $ids = array_map(fn (PurchaseOrderLine $line): string => $line->article_id, $linesByOrder[$order->id] ?? []);
+            $articleIds[$order->supplier_id] = Ids::list([...($articleIds[$order->supplier_id] ?? []), ...$ids]);
+        }
+        $backups = $this->orders->backupsBySupplier($articleIds);
+        $supplierIds = $orders->map(fn (PurchaseOrder $order): string => $order->supplier_id)->all();
+        foreach ($backups as $perArticle) {
+            foreach ($perArticle as $backup) {
+                $supplierIds[] = $backup['supplier_id'];
+            }
+        }
+        $names = $this->suppliers->names(Ids::list($supplierIds));
+
+        $details = [];
+        foreach ($orders as $order) {
+            $lines = new Collection($linesByOrder[$order->id] ?? []);
+            $orderBackups = $backups[$order->supplier_id] ?? [];
+            $rows = [];
+            foreach ($lines as $line) {
+                $backup = $orderBackups[$line->article_id] ?? null;
+                $extra = $backup === null || $backup['cost_price_cents'] === null || $line->unit_cost_cents === null ? null : $line->unit_cost_cents - $backup['cost_price_cents'];
+                $rows[] = [
+                    'id' => $line->id,
+                    'article_id' => $line->article_id,
+                    'code' => $line->code,
+                    'name' => $line->name,
+                    'unit' => $line->unit,
+                    'supplier_sku' => $line->supplier_sku,
+                    'quantity' => Quantity::format($line->quantityUnits()),
+                    'received_quantity' => Quantity::format($line->receivedUnits()),
+                    'open_quantity' => Quantity::format($line->openUnits()),
+                    'unit_cost_cents' => $line->unit_cost_cents,
+                    'amount_cents' => $line->unit_cost_cents === null ? null : Quantity::amountCents($line->quantityUnits(), $line->unit_cost_cents),
+                    'backup' => $backup === null ? null : [
+                        'preferred_supplier_name' => $names[$backup['supplier_id']] ?? '',
+                        'extra_per_unit_cents' => $extra,
+                        'extra_cents' => $extra === null ? null : Quantity::amountCents($line->quantityUnits(), $extra),
+                    ],
+                ];
+            }
+            $details[] = [...$this->summary($order, $lines, $names), 'notes' => $order->notes, 'lines' => $rows];
+        }
+
+        return $details;
+    }
+}

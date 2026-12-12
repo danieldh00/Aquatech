@@ -28,11 +28,8 @@ final class ThrottleShopVisitors
     {
         $client = $request->attributes->get('shop_client');
         $clientId = $client instanceof ShopClient ? (string) $client->id : 'none';
-        $visitor = $request->header('X-Shop-Visitor');
-        $visitor = is_string($visitor) && preg_match('/^[\x21-\x7E]{1,128}$/', $visitor) === 1 ? $visitor : 'ip:'.$request->ip();
-
         $keys = [
-            "shop:{$bucket}:visitor:{$clientId}:".hash('sha256', $visitor) => (int) $perVisitor,
+            "shop:{$bucket}:visitor:{$clientId}:".self::visitorOf($request) => (int) $perVisitor,
             "shop:{$bucket}:client:{$clientId}" => (int) $perClient,
         ];
         foreach ($keys as $key => $limit) {
@@ -51,5 +48,14 @@ final class ThrottleShopVisitors
         }
 
         return $next($request);
+    }
+
+    /** The visitor of the shop as a hash: the header X-Shop-Visitor, or the caller's address without it. */
+    public static function visitorOf(Request $request): string
+    {
+        $visitor = $request->header('X-Shop-Visitor');
+        $visitor = is_string($visitor) && preg_match('/^[\x21-\x7E]{1,128}$/', $visitor) === 1 ? $visitor : 'ip:'.$request->ip();
+
+        return hash('sha256', $visitor);
     }
 }
