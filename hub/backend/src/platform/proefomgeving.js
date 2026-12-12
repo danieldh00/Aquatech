@@ -31,10 +31,11 @@ const RUNNING_MAX_MS = 60 * 60 * 1000;
 function readFailureLog(statusDir) {
   const file = path.join(statusDir, FAILURE_LOG);
   try {
-    const stat = fs.lstatSync(file);
-    if (!stat.isFile()) return '';
-    const handle = fs.openSync(file, 'r');
+    // O_NOFOLLOW: een symlink faalt al bij openen; de controle gaat over het geopende bestand zelf (geen race tussen controle en lezen).
+    const handle = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
     try {
+      const stat = fs.fstatSync(handle);
+      if (!stat.isFile()) return '';
       const length = Math.min(stat.size, LOG_MAX_BYTES);
       const buffer = Buffer.alloc(length);
       fs.readSync(handle, buffer, 0, length, stat.size - length);
