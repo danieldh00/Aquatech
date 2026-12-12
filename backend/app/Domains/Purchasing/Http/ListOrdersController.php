@@ -37,7 +37,7 @@ final class ListOrdersController
 
         $page = $query->orderByDesc('created_at')->orderByDesc('number')->paginate(perPage: $request->perPage(), page: $request->pageNumber());
         /** @var list<PurchaseOrder> $orders */
-        $orders = array_values(array_filter($page->items(), fn (mixed $order): bool => $order instanceof PurchaseOrder));
+        $orders = array_values($page->items());
         $linesByOrder = [];
         $orderIds = array_map(fn (PurchaseOrder $order): string => $order->id, $orders);
         foreach (PurchaseOrderLine::query()->select(['order_id', 'quantity', 'received_quantity', 'unit_cost_cents'])->whereIn('order_id', $orderIds)->get() as $line) {
