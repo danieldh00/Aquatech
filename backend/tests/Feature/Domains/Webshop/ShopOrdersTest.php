@@ -8,6 +8,7 @@ use App\Domains\Webshop\Http\AuthenticateShopClient;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\Orders\MollieGateway;
 use App\Domains\Webshop\Orders\NoOrderStock;
+use App\Domains\Webshop\Orders\OrderConfirmationMail;
 use App\Domains\Webshop\Orders\OrderStock;
 use App\Domains\Webshop\Orders\PaymentGateway;
 use App\Domains\Webshop\Orders\WebOrder;
@@ -20,6 +21,7 @@ use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 /**
@@ -263,6 +265,10 @@ final class ShopOrdersTest extends TestCase
     public function test_payment_outcome_comes_from_mollie_and_paid_is_set_once(): void
     {
         Event::fake([WebOrderPaid::class]);
+        Mail::fake();
+        foreach (['mailGraphTenantId' => 'tuin.example', 'mailGraphClientId' => '0193a1c2-7d4e-7f00-8a00-00000000c009', 'mailSender' => 'winkel@example.nl', 'mailGraphSecret' => 'geheim'] as $key => $value) {
+            app(Settings::class)->set($key, $value);
+        }
         $this->shopArticle('SPR-1', 1000);
         $headers = $this->shopHeaders();
         $placed = $this->postJson('/api/shop/orders', $this->order(), $headers)->assertCreated();
@@ -292,6 +298,10 @@ final class ShopOrdersTest extends TestCase
         $this->post('/api/public/webshop/payments/'.$id, ['id' => 'tr_test1234'])->assertOk();
         $this->postJson('/api/shop/orders/'.$id.'/payment/sync', [], $guest)->assertOk()->assertJsonPath('pay_status', 'betaald');
         Event::assertDispatchedTimes(WebOrderPaid::class, 1);
+        // The confirmation goes once, after the payment, with a link that works for the guest in another browser.
+        Mail::assertQueuedCount(1);
+        Mail::assertQueued(OrderConfirmationMail::class, fn (OrderConfirmationMail $mail): bool => $mail->paid && $mail->hasTo('jan@example.nl')
+            && str_starts_with((string) $mail->url, 'https://shop.test/bestelling/'.$id.'/'));
         $this->postJson('/api/shop/orders/'.$id.'/payment', [], $guest)
             ->assertConflict()->assertJsonPath('code', 'already_paid');
 

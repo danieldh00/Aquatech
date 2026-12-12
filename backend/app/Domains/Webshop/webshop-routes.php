@@ -1,5 +1,14 @@
 <?php
 
+use App\Domains\Webshop\Http\Accounts\ForgotPasswordController;
+use App\Domains\Webshop\Http\Accounts\ListMyOrdersController;
+use App\Domains\Webshop\Http\Accounts\LoginController;
+use App\Domains\Webshop\Http\Accounts\LogoutController;
+use App\Domains\Webshop\Http\Accounts\RegisterController;
+use App\Domains\Webshop\Http\Accounts\RequireShopSession;
+use App\Domains\Webshop\Http\Accounts\ResetPasswordController;
+use App\Domains\Webshop\Http\Accounts\ShowAccountController;
+use App\Domains\Webshop\Http\Accounts\VerifyEmailController;
 use App\Domains\Webshop\Http\AuthenticateShopClient;
 use App\Domains\Webshop\Http\CatalogueController;
 use App\Domains\Webshop\Http\ListShopClientsController;
@@ -41,6 +50,22 @@ Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':
     Route::post('/orders/{order}/payment', StartPaymentController::class)->whereUuid('order')->name('shop.orders.payment');
     Route::post('/orders/{order}/payment/sync', SyncPaymentController::class)->whereUuid('order')->name('shop.orders.payment-sync');
     Route::get('/customers/{customer}/orders', ListCustomerOrdersController::class)->whereUuid('customer')->name('shop.customer-orders');
+});
+
+// Shop accounts (ADR 0048): sign-in, registering, recovery and confirming; the routes add own limits per visitor and
+// per address (AccountLimit). The signed-in account comes from the header X-Shop-Session (RequireShopSession).
+Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':accounts,30,3000'])->prefix('shop/account')->group(function (): void {
+    Route::post('/login', LoginController::class)->name('shop.account.login');
+    Route::post('/register', RegisterController::class)->name('shop.account.register');
+    Route::post('/password/forgot', ForgotPasswordController::class)->name('shop.account.password-forgot');
+    Route::post('/password/reset', ResetPasswordController::class)->name('shop.account.password-reset');
+    Route::post('/email/verify', VerifyEmailController::class)->name('shop.account.email-verify');
+});
+
+Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':account,120,12000', RequireShopSession::class])->prefix('shop/account')->group(function (): void {
+    Route::get('/', ShowAccountController::class)->name('shop.account.show');
+    Route::post('/logout', LogoutController::class)->name('shop.account.logout');
+    Route::get('/orders', ListMyOrdersController::class)->name('shop.account.orders');
 });
 
 Route::middleware(['throttle:60,1'])->prefix('public/webshop')->group(function (): void {
