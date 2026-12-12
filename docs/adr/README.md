@@ -29,3 +29,4 @@ Eén korte notitie per besluit, zodat een besluit niet opnieuw ter sprake komt. 
 | 0023 | Leveranciers en artikelen in de nieuwe stack | 2026-12-12 |
 | 0024 | Klanten afronden: bulk, Excel-import, privacy en BAG-adres | 2026-12-12 |
 | 0035 | Inkoop in de nieuwe stack | 2026-12-12 |
+| 0045 | Webshop-API: catalogus en prijsregels in de nieuwe stack | 2026-12-12 |

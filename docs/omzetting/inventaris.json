@@ -327,14 +327,14 @@
       "pad": "/api/admin/category-discounts",
       "bestand": "hub/backend/src/webshop/category-discounts.js",
       "domein": "webshop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/admin/category-discounts",
       "bestand": "hub/backend/src/webshop/category-discounts.js",
       "domein": "webshop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "USE",
