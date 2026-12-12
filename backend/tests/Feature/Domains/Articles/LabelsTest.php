@@ -66,6 +66,15 @@ final class LabelsTest extends TestCase
         $this->assertTrue(AuditEntry::query()->where('event', 'articles.label_templates_updated')->exists());
     }
 
+    public function test_a_new_template_can_be_the_default_by_its_position(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+
+        $this->putJson('/api/articles/label-templates', ['templates' => [$this->template(), $this->template(['name' => 'Nieuw'])], 'default_key' => null, 'default_index' => 1])
+            ->assertOk()->assertJsonPath('default_key', 'nieuw');
+        $this->putJson('/api/articles/label-templates', ['templates' => [$this->template()], 'default_index' => 99])->assertUnprocessable();
+    }
+
     public function test_a_pdf_has_one_page_per_label_on_the_label_size(): void
     {
         $this->actingAs(User::factory()->admin()->create());

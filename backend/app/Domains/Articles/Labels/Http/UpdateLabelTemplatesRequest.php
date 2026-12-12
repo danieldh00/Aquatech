@@ -30,6 +30,7 @@ final class UpdateLabelTemplatesRequest extends FormRequest
             'templates.*.show_price' => ['required', 'boolean'],
             'templates.*.price' => ['required', 'string', Rule::in(['incl', 'excl'])],
             'default_key' => ['nullable', 'string', 'max:40'],
+            'default_index' => ['nullable', 'integer', 'min:0', 'max:'.(LabelTemplates::MAX_TEMPLATES - 1)],
         ];
     }
 

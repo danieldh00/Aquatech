@@ -113,6 +113,7 @@ async function save(): Promise<void> {
         price: draft.price,
       })),
       default_key: drafts.value[defaultIndex.value]?.key ?? null,
+      default_index: defaultIndex.value,
     })
   })
   if (!ok || result.saved === null) return

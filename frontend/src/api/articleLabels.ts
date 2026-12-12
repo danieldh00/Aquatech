@@ -30,6 +30,8 @@ export type LabelConfig = z.infer<typeof labelConfigSchema>
 export interface LabelConfigInput {
   templates: (Omit<LabelTemplate, 'key' | 'width_mm' | 'height_mm'> & { key: string | null; width_mm: number | string; height_mm: number | string })[]
   default_key: string | null
+  /** Position of the default in `templates`; wins over `default_key` (a new template has no key yet). */
+  default_index: number
 }
 
 export const BARCODE_CHOICES = [
