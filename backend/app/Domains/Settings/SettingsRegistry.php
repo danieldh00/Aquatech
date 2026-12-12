@@ -111,6 +111,13 @@ final class SettingsRegistry
             'visma' => SettingDefinition::internal(),
             'vismaApp' => SettingDefinition::internal(),
             'vismaSecrets' => SettingDefinition::internal(),
+
+            // Back-ups (ADR 0114, 0115): the copy on Google Drive (choices, encrypted client secret and refresh token,
+            // folder and log) and the scheduled check of that copy. Only via /api/admin/backups, never in an answer.
+            'backupDrive' => SettingDefinition::internal(),
+            'backupDriveSecrets' => SettingDefinition::internal(),
+            'backupDriveState' => SettingDefinition::internal(),
+            'backupDriveCheck' => SettingDefinition::internal(),
         ];
     }
 

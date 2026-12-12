@@ -107,6 +107,7 @@ bash ops/servertaken/tests/0001.test.sh
 bash ops/servertaken/tests/0002.test.sh
 bash ops/servertaken/tests/0003.test.sh
 bash ops/servertaken/tests/0004.test.sh
+bash ops/servertaken/tests/0005.test.sh
 ```
 
 ## Servertaken
@@ -121,6 +122,7 @@ dat de beheerder draait vanaf een vaste commit-SHA.
 | `0003-proef-verversen.sh hub-proef [--installeren\|--aanvraag]` | alleen de proefomgeving (ADR 0095): verse kopie van de productiedatabase (alleen lezen), koppelingsgeheimen en sessies eruit, geheugen controleren, stack opnieuw starten zodat de overname opnieuw draait, inlogkoppelingen afdrukken. `--installeren` zet de systemd-units (knop in de oude app + bijwerk-timer) en ververst één keer. |
 
 | `0004-overstap.sh hub-prod [--terugval]` | overstap op dezelfde server (ADR 0095, `docs/omzetting/cutover.md`): back-up, proef stoppen, rollen + schema `hub` op de bestaande server, leesrecht op het oude schema voor de overname, images + overname, oude webshop op de nieuwe API. `--terugval` draait de oude-app-kant terug. |
+| `0005-back-ups-zichtbaar.sh hub-prod [--installeren]` | serverback-ups zichtbaar in de nieuwe app (ADR 0114): spiegelt de versleutelde dumps van `pg-backup.sh` naar `/opt/aquatech-hub/hub-prod/backups` (root:82, 0750/0640), die app, queue en scheduler alleen-lezen als `/backups` mounten (`compose.naast-oud.yaml`, `BACKUP_HOST_DIR`). `--installeren` zet de units (na elke geslaagde back-up + elk uur). Controle: Beheer > Systeem > Back-ups toont de dumps. |
 
 `<stack>` is `hub-test` (volgt `master`), `hub-prod` (volgt releases, tag `stable`) of `hub-proef` (volgt `master`, eigen database met een kopie van productie, `DB_MODE=proef`, `compose.proef.yaml`).
 
@@ -168,7 +170,8 @@ Een wijziging in `ops/` doorvoeren: `0001` opnieuw met de nieuwe SHA, daarna `00
 Bewust buiten fase 0 gehouden; komt terug bij de overstap / VPS-verhuizing, elk als eigen servertaak:
 
 - **Back-ups, hersteltest en gezondheidscontrole** van de nieuwe stack. De bestaande productie regelt nu de
-  back-ups van de hele database (dus ook van schema `hub` zodra dat op dezelfde server staat).
+  back-ups van de hele database (dus ook van schema `hub` zodra dat op dezelfde server staat); de nieuwe app
+  toont ze alleen-lezen en kopieert ze naar Google Drive (servertaak 0005, ADR 0114/0115).
 - **Rollen en schema op de bestaande PostgreSQL-server** aanmaken: `docker/db/10-roles.sh` is daarvoor al
   herhaalbaar en laat de bestaande database en haar rechten met rust, maar de servertaak die het daar draait
   (met de wachtwoorden uit `secrets/`) is er nog niet.

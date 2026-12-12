@@ -1,0 +1,439 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
+
+import {
+  backupsPreload,
+  fetchBackups,
+  fileSize,
+  moment,
+  runCheck,
+  saveCheck,
+  WEEKDAYS,
+  type BackupsOverview,
+  type CheckRun,
+  type ServerBackup,
+} from '@/api/backups'
+import { ApiError } from '@/api/errors'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+import UiPill from '@/components/ui/UiPill.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
+import UiTable from '@/components/ui/UiTable.vue'
+import { useSubmit } from '@/composables/useSubmit'
+
+/**
+ * Beheer > Systeem > Back-ups (ADR 0114, 0115): the encrypted server dumps, read-only (the server makes and removes
+ * them), the state of the copy on Google Drive and the weekly check of that copy (schedule, "Nu controleren" and
+ * the last 12 runs). The app never makes, restores or deletes a server back-up.
+ */
+
+const overview = ref<BackupsOverview | null>(null)
+const loadError = ref<string | null>(null)
+const notice = ref<string | null>(null)
+const schedule = ref<{ enabled: boolean; day: string; time: string } | null>(null)
+const saving = useSubmit()
+const starting = useSubmit()
+let timer: ReturnType<typeof setTimeout> | null = null
+let polls = 0
+
+const dayOptions = WEEKDAYS.map((label, index) => ({ value: String(index), label }))
+
+const backupColumns = [
+  { key: 'name', label: 'Bestand' },
+  { key: 'made', label: 'Gemaakt' },
+  { key: 'size', label: 'Grootte', align: 'right' as const, width: 'small' as const },
+  { key: 'hmac', label: 'Controlebestand', width: 'small' as const },
+]
+const runColumns = [
+  { key: 'at', label: 'Moment', width: 'medium' as const },
+  { key: 'trigger', label: 'Aanleiding', width: 'small' as const },
+  { key: 'state', label: 'Uitslag', width: 'small' as const },
+  { key: 'message', label: 'Toelichting' },
+]
+
+const runTone = (state: string): 'success' | 'warning' | 'danger' | 'info' =>
+  state === 'geslaagd' ? 'success' : state === 'waarschuwing' ? 'warning' : state === 'mislukt' ? 'danger' : 'info'
+const runLabel = (state: string): string =>
+  ({ geslaagd: 'Geslaagd', waarschuwing: 'Waarschuwing', mislukt: 'Mislukt', bezig: 'Bezig' })[state] ?? state
+
+const server = computed(() => overview.value?.server ?? null)
+const runs = computed<CheckRun[]>(() => overview.value?.check.runs ?? [])
+const checking = computed(() => runs.value[0]?.state === 'bezig')
+
+function fill(answer: BackupsOverview): void {
+  overview.value = answer
+  schedule.value = { enabled: answer.check.enabled, day: String(answer.check.day), time: answer.check.time }
+}
+
+/** While a check runs, look again every five seconds (at most ten minutes). */
+function follow(): void {
+  if (timer !== null) clearTimeout(timer)
+  if (!checking.value || polls >= 120) return
+  timer = setTimeout(() => {
+    polls++
+    void fetchBackups()
+      .then((answer) => {
+        overview.value = answer
+        follow()
+      })
+      .catch(() => undefined)
+  }, 5000)
+}
+
+onMounted(async () => {
+  try {
+    fill(await backupsPreload.take())
+    follow()
+  } catch (error) {
+    loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+  }
+})
+
+onBeforeUnmount(() => {
+  if (timer !== null) clearTimeout(timer)
+})
+
+function setEnabled(event: Event): void {
+  if (schedule.value !== null) schedule.value = { ...schedule.value, enabled: (event.target as HTMLInputElement).checked }
+}
+
+async function submit(): Promise<void> {
+  const current = schedule.value
+  const answer = overview.value
+  if (current === null || answer === null) return
+  notice.value = null
+  const ok = await saving.run(async () => {
+    const check = await saveCheck({ enabled: current.enabled, day: Number(current.day), time: current.time })
+    fill({ ...answer, check })
+  })
+  if (ok) notice.value = 'Het schema van de controle is opgeslagen.'
+}
+
+async function checkNow(): Promise<void> {
+  notice.value = null
+  const ok = await starting.run(async () => {
+    await runCheck()
+    fill(await fetchBackups())
+  })
+  if (ok) {
+    notice.value = 'De controle is gestart. De uitslag verschijnt hieronder.'
+    polls = 0
+    follow()
+  }
+}
+
+function backupKey(row: ServerBackup): string {
+  return row.name
+}
+
+function runKey(row: CheckRun): string {
+  return `${row.started_at}-${row.state}`
+}
+
+function age(hours: number | null): string {
+  if (hours === null) return ''
+  return hours < 48 ? `${String(hours)} uur geleden` : `${String(Math.floor(hours / 24))} dagen geleden`
+}
+
+function fileNotes(run: CheckRun): string[] {
+  return run.files.map((file) => `${file.name}: ${file.message}`)
+}
+</script>
+
+<template>
+  <UiPageHeader
+    title="Back-ups"
+    subtitle="De versleutelde back-ups die de server elke nacht maakt, de kopie op Google Drive en de controle daarvan."
+  />
+
+  <div class="stack">
+    <UiAlert
+      v-if="loadError"
+      tone="error"
+    >
+      De back-ups konden niet worden geladen: {{ loadError }}
+    </UiAlert>
+    <p v-else-if="overview === null">
+      Laden…
+    </p>
+    <UiAlert
+      v-if="notice"
+      tone="success"
+    >
+      {{ notice }}
+    </UiAlert>
+    <UiAlert
+      v-if="saving.error.value || starting.error.value"
+      tone="error"
+    >
+      {{ saving.error.value ?? starting.error.value }}
+    </UiAlert>
+
+    <template v-if="overview !== null && server !== null && schedule !== null">
+      <UiAlert
+        v-if="!server.configured"
+        tone="warning"
+      >
+        Er is geen back-upmap gekoppeld aan de app. De beheerder van de server zet die klaar (servertaak 0005).
+      </UiAlert>
+      <UiAlert
+        v-else-if="!server.readable"
+        tone="error"
+      >
+        De back-upmap kan niet worden gelezen. Controleer servertaak 0005 op de server.
+      </UiAlert>
+      <UiAlert
+        v-else-if="server.stale"
+        tone="warning"
+      >
+        {{ server.latest_at === '' ? 'Er is nog geen back-up gevonden.' : `De nieuwste back-up is ouder dan ${server.stale_hours} uur.` }}
+        Controleer de nachtelijke back-up op de server.
+      </UiAlert>
+      <UiAlert
+        v-if="overview.drive.needs_reconnect"
+        tone="warning"
+      >
+        De verbinding met Google Drive is verlopen of ingetrokken.
+        <RouterLink :to="{ name: 'google-drive' }">
+          Verbind opnieuw
+        </RouterLink>
+      </UiAlert>
+
+      <div class="cards">
+        <UiCard title="Laatste back-up">
+          <p v-if="server.latest_at !== ''">
+            <strong>{{ moment(server.latest_at) }}</strong>
+            <span class="muted"> ({{ age(server.age_hours) }})</span>
+          </p>
+          <p
+            v-else
+            class="muted"
+          >
+            Nog geen back-up.
+          </p>
+          <p>
+            <UiPill :tone="server.stale ? 'warning' : 'success'">
+              {{ server.stale ? 'Te oud' : 'Actueel' }}
+            </UiPill>
+          </p>
+          <p
+            v-if="server.last_success_at !== ''"
+            class="muted"
+          >
+            Laatste geslaagde run: {{ moment(server.last_success_at) }}.
+          </p>
+        </UiCard>
+
+        <UiCard title="Kopie op Google Drive">
+          <p>
+            <UiPill :tone="!overview.drive.connected ? 'neutral' : overview.drive.failing || overview.drive.needs_reconnect ? 'danger' : overview.drive.enabled ? 'success' : 'warning'">
+              {{ !overview.drive.connected ? 'Niet gekoppeld' : overview.drive.needs_reconnect ? 'Opnieuw verbinden' : overview.drive.failing ? 'Laatste upload mislukt' : overview.drive.enabled ? 'Aan' : 'Uit' }}
+            </UiPill>
+          </p>
+          <p
+            v-if="overview.drive.last_ok_at !== ''"
+            class="muted"
+          >
+            Laatst gelukt: {{ moment(overview.drive.last_ok_at) }}.
+          </p>
+          <p>
+            <RouterLink :to="{ name: 'google-drive' }">
+              Instellingen van de Drive-kopie
+            </RouterLink>
+          </p>
+        </UiCard>
+      </div>
+
+      <UiCard title="Back-ups op de server">
+        <p class="muted">
+          Alleen-lezen: de server maakt de back-ups en ruimt oude op. Terugzetten gaat via de beheerder van de server.
+        </p>
+        <UiTable
+          :columns="backupColumns"
+          :rows="server.items"
+          :row-key="backupKey"
+          caption="Back-ups op de server"
+          empty="Geen back-ups gevonden."
+        >
+          <template #cell-made="{ row }">
+            {{ moment(row.made_at) }}
+          </template>
+          <template #cell-size="{ row }">
+            {{ fileSize(row.size) }}
+          </template>
+          <template #cell-hmac="{ row }">
+            {{ row.hmac ? 'Ja' : 'Ontbreekt' }}
+          </template>
+        </UiTable>
+      </UiCard>
+
+      <form
+        novalidate
+        @submit.prevent="submit"
+      >
+        <UiCard title="Controle van de Drive-kopie">
+          <p class="muted">
+            Op het gekozen moment haalt de app de nieuwste kopie van Google Drive op en vergelijkt hem met de back-up
+            op de server (grootte en controlesom). Het opgehaalde bestand wordt daarna altijd gewist.
+          </p>
+          <UiFormGrid :columns="3">
+            <label class="toggle">
+              <input
+                type="checkbox"
+                name="enabled"
+                :checked="schedule.enabled"
+                @change="setEnabled"
+              >
+              <span class="toggle-label">Elke week controleren</span>
+            </label>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Dag"
+              :error="saving.fieldError('day')"
+            >
+              <UiSelect
+                :id="id"
+                v-model="schedule.day"
+                :options="dayOptions"
+                :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Tijd"
+              hint="Nederlandse tijd."
+              :error="saving.fieldError('time')"
+            >
+              <UiInput
+                :id="id"
+                v-model="schedule.time"
+                type="time"
+                :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
+          </UiFormGrid>
+          <p
+            v-if="overview.check.next_at"
+            class="muted"
+          >
+            Volgende controle: {{ moment(overview.check.next_at) }}.
+          </p>
+          <div class="actions">
+            <UiButton
+              :busy="starting.busy.value"
+              :disabled="!overview.drive.connected || checking"
+              @click="checkNow"
+            >
+              {{ checking ? 'Controle loopt…' : 'Nu controleren' }}
+            </UiButton>
+            <UiButton
+              type="submit"
+              variant="primary"
+              :busy="saving.busy.value"
+            >
+              Opslaan
+            </UiButton>
+          </div>
+        </UiCard>
+      </form>
+
+      <UiCard title="Uitslagen van de controle">
+        <UiTable
+          :columns="runColumns"
+          :rows="runs"
+          :row-key="runKey"
+          caption="Uitslagen van de controle"
+          empty="Nog geen controle gedaan."
+        >
+          <template #cell-at="{ row }">
+            {{ moment(row.finished_at || row.started_at) }}
+          </template>
+          <template #cell-trigger="{ row }">
+            {{ row.trigger === 'handmatig' ? 'Handmatig' : 'Schema' }}
+          </template>
+          <template #cell-state="{ row }">
+            <UiPill :tone="runTone(row.state)">
+              {{ runLabel(row.state) }}
+            </UiPill>
+          </template>
+          <template #cell-message="{ row }">
+            <span>{{ row.message }}</span>
+            <ul
+              v-if="row.files.length > 0"
+              class="notes"
+            >
+              <li
+                v-for="note in fileNotes(row)"
+                :key="note"
+              >
+                {{ note }}
+              </li>
+            </ul>
+          </template>
+        </UiTable>
+      </UiCard>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 16px;
+}
+
+.muted {
+  color: var(--color-text-muted);
+}
+
+.notes {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.toggle {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: var(--target-min);
+  cursor: pointer;
+}
+
+/* 24px: minimum target size (WCAG 2.5.8), checked by the e2e layout test. */
+.toggle input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.toggle-label {
+  font-weight: 500;
+}
+</style>

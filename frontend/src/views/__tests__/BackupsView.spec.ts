@@ -1,0 +1,111 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+import { stubFetch, type Routes } from '@/__tests__/fake-api'
+import type { BackupsOverview } from '@/api/backups'
+
+import BackupsView from '../BackupsView.vue'
+
+function overview(changes: Partial<BackupsOverview['server']> = {}): BackupsOverview {
+  return {
+    server: {
+      configured: true,
+      readable: true,
+      latest_name: 'aquatech-20261212-030000.dump.enc',
+      latest_at: '2026-12-12T02:00:00Z',
+      age_hours: 3,
+      stale: false,
+      stale_hours: 36,
+      last_success_at: '2026-12-12T02:00:05Z',
+      items: [
+        { name: 'aquatech-20261212-030000.dump.enc', schema: 'aquatech', made_at: '2026-12-12T02:00:00Z', size: 2_500_000, hmac: true },
+        { name: 'aquatech-20261211-030000.dump.enc', schema: 'aquatech', made_at: '2026-12-11T02:00:00Z', size: 2_400_000, hmac: true },
+      ],
+      ...changes,
+    },
+    drive: { connected: true, enabled: true, needs_reconnect: false, last_ok_at: '2026-12-12T03:00:00Z', last_fail_at: '', failing: false },
+    check: {
+      enabled: true,
+      day: 0,
+      time: '04:30',
+      next_at: '2026-12-13T03:30:00Z',
+      runs: [{
+        state: 'geslaagd',
+        trigger: 'schema',
+        started_at: '2026-12-06T03:30:00Z',
+        finished_at: '2026-12-06T03:31:00Z',
+        files: [{ name: 'aquatech-20261206-030000.dump.enc', size: 10, drive_size: 10, local: true, match: true, message: 'Gelijk.' }],
+        message: 'De kopie op Drive is gelijk aan de server.',
+      }],
+    },
+  }
+}
+
+async function mountWith(routes: Routes) {
+  stubFetch(routes)
+  const fetchSpy = vi.spyOn(globalThis, 'fetch')
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', name: 'backups', component: BackupsView },
+      { path: '/drive', name: 'google-drive', component: BackupsView },
+    ],
+  })
+  await router.push('/')
+  await router.isReady()
+  const wrapper = mount(BackupsView, { attachTo: document.body, global: { plugins: [router] } })
+  await flushPromises()
+  return { wrapper, fetchSpy }
+}
+
+function bodyOf(fetchSpy: ReturnType<typeof vi.spyOn>, method: string): unknown {
+  const call = (fetchSpy.mock.calls as [string, RequestInit | undefined][]).find(([, init]) => init?.method === method)
+  return call?.[1]?.body === undefined ? undefined : JSON.parse(call[1].body as string)
+}
+
+describe('BackupsView', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    document.body.innerHTML = ''
+  })
+
+  it('lists the server back-ups and the last check', async () => {
+    const { wrapper } = await mountWith({ 'GET /api/admin/backups': [200, overview()] })
+    expect(wrapper.text()).toContain('aquatech-20261212-030000.dump.enc')
+    expect(wrapper.text()).toContain('aquatech-20261211-030000.dump.enc')
+    expect(wrapper.text()).toContain('3 uur geleden')
+    expect(wrapper.text()).toContain('De kopie op Drive is gelijk aan de server.')
+  })
+
+  it('warns when the last back-up is too old', async () => {
+    const { wrapper } = await mountWith({ 'GET /api/admin/backups': [200, overview({ age_hours: 80, stale: true })] })
+    expect(wrapper.text()).toContain('3 dagen geleden')
+    expect(wrapper.find('[role="alert"], .ui-alert').exists()).toBe(true)
+  })
+
+  it('saves the schedule of the check', async () => {
+    const answer = overview()
+    const { wrapper, fetchSpy } = await mountWith({
+      'GET /api/admin/backups': [200, answer],
+      'PUT /api/admin/backups/check': [200, { check: { ...answer.check, day: 3 } }],
+    })
+    await wrapper.get('select').setValue('3')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(bodyOf(fetchSpy, 'PUT')).toEqual({ enabled: true, day: 3, time: '04:30' })
+  })
+
+  it('starts a check right away', async () => {
+    const { wrapper, fetchSpy } = await mountWith({
+      'GET /api/admin/backups': [200, overview()],
+      'POST /api/admin/backups/check/run': [202, { queued: true }],
+    })
+    const button = wrapper.findAll('button').find((candidate) => candidate.text() === 'Nu controleren')
+    await button?.trigger('click')
+    await flushPromises()
+    const calls = (fetchSpy.mock.calls as [string, RequestInit | undefined][]).map(([url, init]) => `${init?.method ?? 'GET'} ${url}`)
+    expect(calls.some((call) => call.startsWith('POST') && call.includes('/api/admin/backups/check/run'))).toBe(true)
+  })
+})

@@ -162,6 +162,9 @@ services:
           - identity-sandbox.test.vismaonline.com
           - eaccountingapi-sandbox.test.vismaonline.com
           - api.anthropic.com
+          - accounts.google.com
+          - oauth2.googleapis.com
+          - www.googleapis.com
       egress:
     mem_limit: 64m
     healthcheck:

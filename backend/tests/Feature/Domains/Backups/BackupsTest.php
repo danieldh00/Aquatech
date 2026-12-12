@@ -1,0 +1,387 @@
+<?php
+
+namespace Tests\Feature\Domains\Backups;
+
+use App\Domains\Backups\DriveBackup;
+use App\Domains\Backups\DriveCheck;
+use App\Domains\Backups\DriveClient;
+use App\Domains\Backups\DriveSettings;
+use App\Domains\Backups\Jobs\CheckDriveJob;
+use App\Domains\Backups\Jobs\SyncDriveJob;
+use App\Domains\Settings\Settings;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Tests\TestCase;
+
+/**
+ * Back-ups (ADR 0114, 0115): the server dumps read-only in Beheer > Systeem > Back-ups, the copy to Google Drive in
+ * Beheer > Koppelingen (never a secret or token back) and the check of that copy. Google is faked; nothing leaves
+ * the test.
+ */
+final class BackupsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const string SECRET = 'GOCSPX-geheim-van-de-app';
+
+    private const string REFRESH = 'refresh-token-van-google';
+
+    private string $directory;
+
+    /** @var array<string, array{id: string, name: string, size: int, md5: string, body: string}> files "on Drive" by name */
+    private array $drive = [];
+
+    /** @var list<string> names uploaded during the test */
+    private array $uploads = [];
+
+    /** @var list<string> ids deleted during the test */
+    private array $deleted = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        CarbonImmutable::setTestNow('2026-12-12 10:00:00');
+        $this->directory = sys_get_temp_dir().'/backups-test-'.bin2hex(random_bytes(4));
+        File::ensureDirectoryExists($this->directory);
+        config(['filesystems.server_backups' => $this->directory]);
+        Http::preventStrayRequests();
+    }
+
+    protected function tearDown(): void
+    {
+        File::deleteDirectory($this->directory);
+        CarbonImmutable::setTestNow();
+        parent::tearDown();
+    }
+
+    public function test_everything_needs_beheer(): void
+    {
+        $this->getJson('/api/admin/backups')->assertUnauthorized();
+        $this->postJson('/api/admin/backups/drive/sync')->assertUnauthorized();
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->getJson('/api/admin/backups')->assertForbidden();
+        $this->getJson('/api/admin/backups/drive')->assertForbidden();
+        $this->putJson('/api/admin/backups/drive', ['enabled' => true])->assertForbidden();
+        $this->postJson('/api/admin/backups/drive/connect')->assertForbidden();
+        $this->postJson('/api/admin/backups/drive/sync')->assertForbidden();
+        $this->postJson('/api/admin/backups/check/run')->assertForbidden();
+    }
+
+    public function test_overview_lists_the_server_dumps_newest_first(): void
+    {
+        $this->dump('aquatech-20261212-031500.dump.enc', 'inhoud-1');
+        $this->dump('hub-20261212-031600.dump.enc', 'inhoud-2');
+        $this->dump('aquatech-20261211-031500.dump.enc', 'inhoud-0');
+        file_put_contents($this->directory.'/iets-anders.txt', 'x');
+        symlink('/etc/passwd', $this->directory.'/aquatech-20261212-040000.dump.enc');
+        file_put_contents($this->directory.'/laatste-geslaagd', "2026-12-12T02:16:00Z\n");
+        $this->actingAs(User::factory()->admin()->create());
+
+        $this->getJson('/api/admin/backups')->assertOk()
+            ->assertJsonPath('server.configured', true)
+            ->assertJsonPath('server.readable', true)
+            ->assertJsonPath('server.stale', false)
+            ->assertJsonPath('server.latest_name', 'hub-20261212-031600.dump.enc')
+            ->assertJsonPath('server.last_success_at', '2026-12-12T02:16:00+00:00')
+            ->assertJsonCount(3, 'server.items')
+            ->assertJsonPath('server.items.0.name', 'hub-20261212-031600.dump.enc')
+            ->assertJsonPath('server.items.0.made_at', '2026-12-12T02:16:00+00:00')
+            ->assertJsonPath('server.items.0.size', 8)
+            ->assertJsonPath('server.items.0.hmac', true)
+            ->assertJsonPath('drive.connected', false)
+            ->assertJsonPath('check.enabled', true);
+    }
+
+    public function test_overview_warns_when_the_newest_dump_is_old_or_the_folder_is_missing(): void
+    {
+        $this->dump('aquatech-20261209-031500.dump.enc', 'oud');
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/admin/backups')->assertOk()->assertJsonPath('server.stale', true);
+
+        config(['filesystems.server_backups' => '']);
+        $this->getJson('/api/admin/backups')->assertOk()->assertJsonPath('server.configured', false)->assertJsonCount(0, 'server.items');
+    }
+
+    public function test_drive_settings_are_stored_without_giving_the_secret_back(): void
+    {
+        (new Settings)->set('appPublicUrl', 'https://hub.example.nl/');
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/admin/backups/drive', $this->driveForm(['keep_days' => 0, 'client_id' => 'x y']))
+            ->assertUnprocessable()->assertJsonValidationErrors(['keep_days', 'client_id']);
+        $this->putJson('/api/admin/backups/drive', $this->driveForm(['redirect_uri' => 'http://hub.example.nl/elders']))
+            ->assertUnprocessable()->assertJsonValidationErrors(['redirect_uri']);
+
+        $response = $this->putJson('/api/admin/backups/drive', $this->driveForm())->assertOk()
+            ->assertJsonPath('drive.configured', true)->assertJsonPath('drive.secret_set', true)->assertJsonPath('drive.keep_days', 10)
+            ->assertJsonPath('drive.effective_redirect', 'https://hub.example.nl/app/beheer/koppelingen/google-drive/terug');
+        $this->assertStringNotContainsString(self::SECRET, (string) $response->getContent());
+        $this->assertStringNotContainsString(self::SECRET, (string) json_encode(DB::table('settings')->get()->all()));
+        $this->assertStringNotContainsString(self::SECRET, (string) json_encode(DB::table('audit_log')->get()->all()));
+
+        // An empty secret keeps the stored one.
+        $this->putJson('/api/admin/backups/drive', $this->driveForm(['client_secret' => '']))->assertOk()->assertJsonPath('drive.secret_set', true);
+        $this->assertSame(self::SECRET, app(DriveSettings::class)->clientSecret());
+    }
+
+    public function test_connecting_stores_the_refresh_token_and_finds_the_folder(): void
+    {
+        (new Settings)->set('appPublicUrl', 'https://hub.example.nl/');
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+        $this->putJson('/api/admin/backups/drive', $this->driveForm())->assertOk();
+        $this->fakeGoogle();
+
+        $url = $this->postJson('/api/admin/backups/drive/connect')->assertOk()->json('url');
+        $this->assertIsString($url);
+        $this->assertStringStartsWith(DriveClient::AUTHORIZE.'?', $url);
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+        $this->assertSame(['123-abc.apps.googleusercontent.com', 'offline', 'consent', DriveClient::SCOPE], [$query['client_id'], $query['access_type'], $query['prompt'], $query['scope']]);
+        $this->assertSame('https://hub.example.nl/app/beheer/koppelingen/google-drive/terug', $query['redirect_uri']);
+
+        $this->postJson('/api/admin/backups/drive/callback', ['state' => str_repeat('a', 48), 'code' => 'code-1'])->assertStatus(400);
+        $response = $this->postJson('/api/admin/backups/drive/callback', ['state' => $query['state'], 'code' => 'code-1'])->assertOk()
+            ->assertJsonPath('drive.connected', true)->assertJsonPath('drive.state.account', 'kantoor@example.nl')
+            ->assertJsonPath('drive.state.folder_name', 'AquaTech back-ups');
+        $this->assertStringNotContainsString(self::REFRESH, (string) $response->getContent());
+        $this->assertStringNotContainsString(self::REFRESH, (string) json_encode(DB::table('settings')->get()->all()));
+        $this->assertSame(self::REFRESH, app(DriveSettings::class)->refreshToken());
+        // The same state cannot be used twice.
+        $this->postJson('/api/admin/backups/drive/callback', ['state' => $query['state'], 'code' => 'code-1'])->assertStatus(400);
+
+        $this->postJson('/api/admin/backups/drive/disconnect')->assertOk()->assertJsonPath('drive.connected', false);
+        $this->assertSame('', app(DriveSettings::class)->refreshToken());
+        Http::assertSent(fn (Request $request): bool => $request->url() === DriveClient::REVOKE);
+    }
+
+    public function test_upload_round_copies_new_dumps_and_prunes_old_ones_on_drive(): void
+    {
+        $this->connect();
+        $this->dump('aquatech-20261212-031500.dump.enc', 'nieuw');
+        $this->dump('aquatech-20261101-031500.dump.enc', 'te oud voor de bewaartermijn');
+        foreach (['20261120', '20261121', '20261122', '20261123'] as $day) {
+            $this->onDrive("aquatech-{$day}-031500.dump.enc", "oud {$day}");
+            $this->onDrive("aquatech-{$day}-031500.dump.enc.hmac", 'hmac');
+        }
+        $this->fakeGoogle();
+
+        $result = app(DriveBackup::class)->sync('handmatig');
+
+        $this->assertSame(['aquatech-20261212-031500.dump.enc'], $result['uploaded']);
+        $this->assertSame(['aquatech-20261212-031500.dump.enc', 'aquatech-20261212-031500.dump.enc.hmac'], $this->uploads);
+        // The new upload counts: the newest three stay whatever their age, older ones beyond the retention go.
+        $this->assertSame(['aquatech-20261121-031500.dump.enc', 'aquatech-20261120-031500.dump.enc'], $result['removed']);
+        $this->assertSame([
+            'id-aquatech-20261121-031500.dump.enc', 'id-aquatech-20261121-031500.dump.enc.hmac',
+            'id-aquatech-20261120-031500.dump.enc', 'id-aquatech-20261120-031500.dump.enc.hmac',
+        ], $this->deleted);
+        $state = app(DriveSettings::class)->state();
+        $this->assertSame('aquatech-20261212-031500.dump.enc', $state['uploaded'][0]['name']);
+        $this->assertNotSame('', $state['last_ok_at']);
+
+        // A second round has nothing to do.
+        $this->uploads = [];
+        app(DriveBackup::class)->sync('handmatig');
+        $this->assertSame([], $this->uploads);
+    }
+
+    public function test_automatic_round_waits_when_switched_off_or_after_a_failure(): void
+    {
+        $this->connect(['enabled' => false]);
+        $first = app(DriveBackup::class)->sync();
+        $this->assertSame('disabled', $first['skipped'] ?? null);
+
+        app(DriveSettings::class)->saveConfig(['enabled' => true]);
+        app(DriveSettings::class)->record(false, 'upload', 'Mislukt');
+        $second = app(DriveBackup::class)->sync();
+        $this->assertSame('backoff', $second['skipped'] ?? null);
+    }
+
+    public function test_a_revoked_token_asks_to_connect_again(): void
+    {
+        $this->connect();
+        $this->dump('aquatech-20261212-031500.dump.enc', 'nieuw');
+        Http::fake([DriveClient::TOKEN => Http::response(['error' => 'invalid_grant'], 400)]);
+
+        $result = app(DriveBackup::class)->sync('handmatig');
+
+        $this->assertSame('reconnect', $result['code'] ?? null);
+        $this->assertTrue(app(DriveSettings::class)->state()['needs_reconnect']);
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/admin/backups')->assertOk()->assertJsonPath('drive.needs_reconnect', true)->assertJsonPath('drive.failing', true);
+    }
+
+    public function test_sync_and_check_buttons_start_a_job(): void
+    {
+        Queue::fake();
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/admin/backups/drive/sync')->assertStatus(409)->assertJsonPath('code', 'not_connected');
+        $this->postJson('/api/admin/backups/check/run')->assertStatus(409);
+
+        $this->connect();
+        $this->postJson('/api/admin/backups/drive/sync')->assertStatus(202);
+        $this->postJson('/api/admin/backups/check/run')->assertStatus(202);
+        Queue::assertPushed(SyncDriveJob::class);
+        Queue::assertPushed(CheckDriveJob::class);
+    }
+
+    public function test_check_compares_the_drive_copy_with_the_server_dump(): void
+    {
+        $this->connect();
+        $this->dump('aquatech-20261212-031500.dump.enc', 'zelfde inhoud');
+        $this->onDrive('aquatech-20261212-031500.dump.enc', 'zelfde inhoud');
+        $this->onDrive('aquatech-20261212-031500.dump.enc.hmac', 'hmac van aquatech-20261212-031500.dump.enc');
+        $this->onDrive('aquatech-20261211-031500.dump.enc', 'ouder');
+        $this->fakeGoogle();
+
+        $run = app(DriveCheck::class)->run('handmatig');
+
+        $this->assertSame('geslaagd', $run['state'] ?? null, (string) json_encode($run));
+        $this->assertSame([true], array_column($run['files'], 'match'));
+        $this->assertSame([], glob(storage_path('app/private/backup-check-*')) ?: [], 'the downloaded copy is always removed');
+        $this->assertCount(1, app(DriveSettings::class)->check()['runs'], 'the finished run replaces the running one');
+    }
+
+    public function test_check_fails_when_the_copy_differs_or_drive_is_empty(): void
+    {
+        $this->connect();
+        $this->dump('aquatech-20261212-031500.dump.enc', 'op de server');
+        $this->fakeGoogle();
+        $empty = app(DriveCheck::class)->run('handmatig');
+        $this->assertSame('mislukt', $empty['state'] ?? null);
+
+        $this->onDrive('aquatech-20261212-031500.dump.enc', 'iets anders!');
+        $this->onDrive('aquatech-20261212-031500.dump.enc.hmac', 'hmac van aquatech-20261212-031500.dump.enc');
+        $run = app(DriveCheck::class)->run('handmatig');
+        $this->assertSame('mislukt', $run['state'] ?? null);
+        $this->assertSame('Wijkt af van de back-up op de server.', $run['files'][0]['message'] ?? null);
+        $this->assertCount(2, app(DriveSettings::class)->check()['runs']);
+    }
+
+    public function test_check_without_the_local_dump_or_hmac_is_a_warning(): void
+    {
+        $this->connect();
+        $this->onDrive('hub-20261212-031600.dump.enc', 'alleen op drive');
+        $this->fakeGoogle();
+
+        $run = app(DriveCheck::class)->run('handmatig');
+
+        $this->assertSame('waarschuwing', $run['state'] ?? null);
+        $this->assertNull($run['files'][0]['match']);
+    }
+
+    public function test_check_schedule_is_saved_and_runs_once_per_week(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/admin/backups/check', ['enabled' => true, 'day' => 9, 'time' => '25:00'])->assertUnprocessable()->assertJsonValidationErrors(['day', 'time']);
+        $this->putJson('/api/admin/backups/check', ['enabled' => true, 'day' => 6, 'time' => '04:30'])->assertOk()->assertJsonPath('check.day', 6);
+
+        $check = app(DriveCheck::class);
+        $this->assertFalse($check->due(), 'not connected: nothing to check');
+        $this->connect();
+        // Saturday 12 December 10:00: the moment of today 04:30 has passed and there was no run yet.
+        $this->assertTrue($check->due());
+        app(DriveSettings::class)->saveCheck(['runs' => [['state' => 'geslaagd', 'trigger' => 'schema', 'started_at' => '2026-12-12T04:31:00+00:00', 'finished_at' => '2026-12-12T04:32:00+00:00', 'files' => [], 'message' => '']]]);
+        $this->assertFalse($check->due());
+        $this->assertTrue($check->due(CarbonImmutable::parse('2026-12-19 04:00:00')));
+        $this->assertSame('2026-12-12T03:30:00+00:00', DriveCheck::lastDueAt(6, '04:30', CarbonImmutable::now())->toIso8601String());
+    }
+
+    /**
+     * @param  array<string, mixed>  $extra
+     * @return array<string, mixed>
+     */
+    private function driveForm(array $extra = []): array
+    {
+        return ['enabled' => true, 'client_id' => '123-abc.apps.googleusercontent.com', 'client_secret' => self::SECRET, 'redirect_uri' => '', 'folder_name' => '', 'keep_days' => 10, ...$extra];
+    }
+
+    /**
+     * A connected Drive copy, as after the OAuth round.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    private function connect(array $config = []): void
+    {
+        (new Settings)->set('appPublicUrl', 'https://hub.example.nl/');
+        $drive = app(DriveSettings::class);
+        $drive->saveConfig(['enabled' => true, 'client_id' => '123-abc.apps.googleusercontent.com', 'keep_days' => 14, ...$config]);
+        $drive->setClientSecret(self::SECRET);
+        $drive->setRefreshToken(self::REFRESH);
+        $drive->saveState(['folder_id' => 'map-1', 'folder_name' => 'AquaTech back-ups']);
+    }
+
+    /** A server dump with its .hmac file. */
+    private function dump(string $name, string $body): void
+    {
+        file_put_contents($this->directory.'/'.$name, $body);
+        file_put_contents($this->directory.'/'.$name.'.hmac', 'hmac van '.$name);
+    }
+
+    private function onDrive(string $name, string $body): void
+    {
+        $this->drive[$name] = ['id' => 'id-'.$name, 'name' => $name, 'size' => strlen($body), 'md5' => md5($body), 'body' => $body];
+    }
+
+    /** A small Google: token, account, folder, list, resumable upload, download and delete on the files in $this->drive. */
+    private function fakeGoogle(): void
+    {
+        Http::fake(function (Request $request) {
+            $url = $request->url();
+            if ($url === DriveClient::TOKEN) {
+                return Http::response(['access_token' => 'access-1', 'expires_in' => 3600, 'refresh_token' => self::REFRESH]);
+            }
+            if ($url === DriveClient::REVOKE) {
+                return Http::response([]);
+            }
+            if (str_starts_with($url, DriveClient::API.'/about')) {
+                return Http::response(['user' => ['emailAddress' => 'kantoor@example.nl']]);
+            }
+            if (str_starts_with($url, DriveClient::UPLOAD.'/files?uploadType=resumable')) {
+                $name = $request->data()['name'] ?? '';
+                $this->assertIsString($name);
+
+                return Http::response([], 200, ['Location' => DriveClient::UPLOAD.'/files?upload_id='.rawurlencode($name)]);
+            }
+            if (str_starts_with($url, DriveClient::UPLOAD.'/files?upload_id=')) {
+                $name = rawurldecode(substr($url, strlen(DriveClient::UPLOAD.'/files?upload_id=')));
+                $this->uploads[] = $name;
+                $this->onDrive($name, $request->body());
+
+                return Http::response(['id' => 'id-'.$name, 'size' => (string) strlen($request->body())]);
+            }
+            if ($request->method() === 'GET' && str_starts_with($url, DriveClient::API.'/files?')) {
+                if (str_contains(urldecode($url), "mimeType='application/vnd.google-apps.folder'")) {
+                    return Http::response(['files' => [['id' => 'map-1']]]);
+                }
+
+                return Http::response(['files' => array_values(array_map(static fn (array $file): array => ['id' => $file['id'], 'name' => $file['name'], 'size' => (string) $file['size'], 'md5Checksum' => $file['md5']], $this->drive))]);
+            }
+            if (str_starts_with($url, DriveClient::API.'/files/')) {
+                $id = rawurldecode((string) strtok(substr($url, strlen(DriveClient::API.'/files/')), '?'));
+                if ($id === 'map-1') {
+                    return Http::response(['id' => 'map-1', 'trashed' => false]);
+                }
+                if ($request->method() === 'DELETE') {
+                    $this->deleted[] = $id;
+
+                    return Http::response(null, 204);
+                }
+                foreach ($this->drive as $file) {
+                    if ($file['id'] === $id) {
+                        return Http::response($file['body']);
+                    }
+                }
+
+                return Http::response(['error' => ['message' => 'niet gevonden']], 404);
+            }
+
+            return Http::response(['error' => 'onbekend adres in de test: '.$url], 500);
+        });
+    }
+}

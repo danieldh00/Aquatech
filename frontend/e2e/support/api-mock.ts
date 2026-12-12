@@ -63,6 +63,7 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   await mockQuotes(page)
   await mockVisma(page)
   await mockReturns(page)
+  await mockBackups(page)
   await mockPlanner(page)
   await mockWorkOrders(page)
   return state
@@ -528,6 +529,44 @@ async function mockOrderpick(page: Page): Promise<void> {
   await page.route((url) => url.pathname.endsWith(`/api/orderpick/orders/${pickOrderId}`), (route) => route.fulfill({ json: { order: pickOrder } }))
   await page.route((url) => url.pathname.endsWith('/api/admin/dpd'), (route) =>
     route.fulfill({ json: { dpd: { enabled: true, test: true, delis_id: 'DELIS01', depot: '0522', sender: { name: 'AquaTech Service', street: 'Industrieweg 1', postcode: '8071AA', city: 'Nunspeet', phone: '0341 000000', email: 'info@example.com' }, password_set: true, missing: [], ready: true } } }),
+  )
+}
+
+/** Beheer > Systeem > Back-ups and Beheer > Koppelingen > Google Drive (ADR 0114, 0115). */
+async function mockBackups(page: Page): Promise<void> {
+  const dump = { name: 'aquatech-20261212-030000.dump.enc', schema: 'aquatech', made_at: '2026-12-12T02:00:00Z', size: 2_500_000, hmac: true }
+  const run = {
+    state: 'geslaagd', trigger: 'schema', started_at: '2026-12-06T03:30:00Z', finished_at: '2026-12-06T03:31:00Z',
+    files: [{ name: dump.name, size: dump.size, drive_size: dump.size, local: true, match: true, message: 'Gelijk.' }],
+    message: 'De kopie op Drive is gelijk aan de server.',
+  }
+  const check = { enabled: true, day: 0, time: '04:30', next_at: '2026-12-13T03:30:00Z', runs: [run] }
+  await page.route((url) => url.pathname.endsWith('/api/admin/backups'), (route) =>
+    route.fulfill({
+      json: {
+        server: { configured: true, readable: true, latest_name: dump.name, latest_at: dump.made_at, age_hours: 3, stale: false, stale_hours: 36, last_success_at: dump.made_at, items: [dump] },
+        drive: { connected: true, enabled: true, needs_reconnect: false, last_ok_at: '2026-12-12T03:00:00Z', last_fail_at: '', failing: false },
+        check,
+      },
+    }),
+  )
+  await page.route((url) => url.pathname.endsWith('/api/admin/backups/drive'), (route) =>
+    route.fulfill({
+      json: {
+        drive: {
+          configured: true, connected: true, enabled: true, client_id: 'app.apps.googleusercontent.com', secret_set: true, redirect_uri: '',
+          default_redirect: 'https://example.com/app/beheer/koppelingen/google-drive/terug',
+          effective_redirect: 'https://example.com/app/beheer/koppelingen/google-drive/terug',
+          folder_name: 'Back-ups AquaTech', keep_days: 30, scope: 'https://www.googleapis.com/auth/drive.file',
+          state: {
+            account: 'beheer@example.com', folder_name: 'Back-ups AquaTech', connected_at: '2026-12-01T10:00:00Z', connected_by: 'Beheerder',
+            last_ok_at: '2026-12-12T03:00:00Z', last_fail_at: '', needs_reconnect: false, redirect_changed: false,
+            uploaded: [{ name: dump.name, size: dump.size, at: '2026-12-12T03:00:00Z' }],
+            events: [{ at: '2026-12-12T03:00:00Z', ok: true, kind: 'upload', message: '1 back-up geüpload.', source: 'automatisch' }],
+          },
+        },
+      },
+    }),
   )
 }
 

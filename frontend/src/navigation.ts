@@ -116,6 +116,8 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Mail-opmaak', to: { name: 'mail-layout' }, right: 'beheer', section: 'Instellingen' },
       { label: 'DPD verzendlabels', to: { name: 'dpd' }, right: 'beheer', section: 'Koppelingen' },
       { label: 'Visma', to: { name: 'visma' }, right: 'facturen', module: 'visma', section: 'Koppelingen' },
+      { label: 'Google Drive', to: { name: 'google-drive' }, right: 'beheer', section: 'Koppelingen' },
+      { label: 'Back-ups', to: { name: 'backups' }, right: 'beheer', section: 'Systeem' },
       { label: 'Overname oude app', to: { name: 'takeover' }, right: 'beheer', section: 'Systeem' },
     ],
   },

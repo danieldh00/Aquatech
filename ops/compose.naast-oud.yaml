@@ -14,15 +14,29 @@ services:
       LEGACY_DB_SCHEMA: aquatech
       LEGACY_MASTER_KEY_FILE: /run/secrets/legacy_master_key
     secrets: [legacy_master_key]
+  # The server dumps (ADR 0114), read-only: a mirror readable for www-data made by servertaak 0005. Without that task
+  # the directory is empty and Beheer > Back-ups says so. The app never writes there.
   app:
     environment:
       DB_HOST: ${DB_HOST}
+      BACKUP_DIR: /backups
+    volumes:
+      - storage:/var/www/html/storage
+      - ${BACKUP_HOST_DIR:-/opt/aquatech-hub/hub-prod/backups}:/backups:ro
   queue:
     environment:
       DB_HOST: ${DB_HOST}
+      BACKUP_DIR: /backups
+    volumes:
+      - storage:/var/www/html/storage
+      - ${BACKUP_HOST_DIR:-/opt/aquatech-hub/hub-prod/backups}:/backups:ro
   scheduler:
     environment:
       DB_HOST: ${DB_HOST}
+      BACKUP_DIR: /backups
+    volumes:
+      - storage:/var/www/html/storage
+      - ${BACKUP_HOST_DIR:-/opt/aquatech-hub/hub-prod/backups}:/backups:ro
 
 networks:
   data:

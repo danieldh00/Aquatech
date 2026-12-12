@@ -5,6 +5,7 @@ namespace App\Domains\Settings\Legacy;
 use App\Domains\Articles\Category;
 use App\Domains\Articles\DeliveryRules;
 use App\Domains\Articles\Labels\LabelTemplates;
+use App\Domains\Backups\DriveSettings;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Mail\LegacyMailImport;
 use App\Domains\Mail\MailLayout;
@@ -121,6 +122,7 @@ final class LegacySettingsImport
         $this->dpd();
         $this->deliveryRules();
         $this->labelTemplates();
+        $this->backups();
 
         foreach (LegacySettingsMap::MAP as $key => $entry) {
             if (isset($this->outcomes[$key])) {
@@ -494,5 +496,28 @@ final class LegacySettingsImport
         $value = $this->old[$oldKey] ?? null;
 
         return is_array($value) ? ($value[$field] ?? null) : null;
+    }
+
+    /**
+     * Beheer > Back-ups and Koppelingen > Google Drive (ADR 0115): the Drive copy, its secrets and the check. Without
+     * the master key the secrets could not be opened: store nothing yet, so the next start takes the whole set over.
+     */
+    private function backups(): void
+    {
+        $secrets = ['backupDriveClientSecret', 'backupDriveRefreshToken'];
+        foreach ($secrets as $key) {
+            if (($this->outcomes[$key] ?? null) === self::NO_KEY) {
+                foreach (['backupKeepDays', 'backupDrive', 'backupDriveState', 'driveRestoreTest'] as $other) {
+                    if (array_key_exists($other, $this->old)) {
+                        $this->outcomes[$other] = self::NO_KEY;
+                    }
+                }
+
+                return;
+            }
+        }
+        foreach ((new DriveSettings($this->settings))->takeOver($this->old, $this->dryRun) as $key => $outcome) {
+            $this->outcomes[$key] = $outcome;
+        }
     }
 }
