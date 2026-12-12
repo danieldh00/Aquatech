@@ -7,10 +7,12 @@
 - **Omzetlijst:** `report`, `telstaat.pdf` en `telformulier.pdf` staan op `omgezet`.
 
 ## Wat nog niet
-- Reserveren voor de webshop (`OrderStock`) volgt na de webshop-PR.
 - Tellen in de orderpick-app en reserveren op werkorders (golf 4).
 
 - Een voorraadlijst-export met de kolommen *Geteld aantal* enz. om in te vullen (het blok legt de kolomnamen uit; de artikelexport heeft die kolommen niet).
 
 ## Handwerk voor de eigenaar
 - Geen.
+
+## Reserveren voor de webshop
+`StockOrderStock` reserveert bij het plaatsen van een webshopbestelling (ADR 0032) en geeft vrij bij annuleren of een verlopen betaling. Afboeken bij verzenden volgt met orderpick.
