@@ -47,9 +47,10 @@ final class QuotesTest extends TestCase
 
         // An installateur has offertes but not beheer: settings can be read, not saved; no invoice without facturen.
         $this->actingAs(User::factory()->withRole('installateur')->create());
-        $settings = $this->getJson('/api/quotes/settings')->assertOk()->json();
+        // Internal cost per hour and margin norm only with nacalculatie.
+        $settings = $this->getJson('/api/quotes/settings')->assertOk()->assertJsonPath('hourly_cost_cents', null)->assertJsonPath('min_margin_bp', null)->json();
         $this->assertIsArray($settings);
-        $this->putJson('/api/quotes/settings', $settings)->assertForbidden();
+        $this->putJson('/api/quotes/settings', [...$settings, 'hourly_cost_cents' => 0, 'min_margin_bp' => 0])->assertForbidden();
         $this->postJson('/api/quotes/'.$id.'/invoice')->assertForbidden();
     }
 
@@ -187,8 +188,16 @@ final class QuotesTest extends TestCase
         Event::assertDispatched(QuoteAccepted::class);
 
         $this->assertNotNull(Quote::query()->whereKey($id)->value('viewed_at'));
-        // A withdrawn link no longer works.
+        // A link that expired gets a new token when the quote is shared again, so a mail never carries a dead link.
         $this->actingAs(User::factory()->admin()->create());
+        Quote::query()->whereKey($id)->update(['shared_at' => now()->subDays(400), 'valid_until' => now()->subDays(300)->toDateString()]);
+        $this->app['auth']->forgetGuards();
+        $this->getJson('/api/public/quote', ['X-Offerte-Token' => $token])->assertNotFound();
+        $this->actingAs(User::factory()->admin()->create());
+        $renewed = $this->postJson('/api/quotes/'.$id.'/share')->assertOk()->json('share.url');
+        $this->assertIsString($renewed);
+        $this->assertNotSame($url, $renewed);
+        // A withdrawn link no longer works.
         $this->deleteJson('/api/quotes/'.$id.'/share')->assertOk()->assertJsonPath('share.active', false);
         $this->app['auth']->forgetGuards();
         $this->getJson('/api/public/quote', ['X-Offerte-Token' => $token])->assertNotFound();
@@ -240,7 +249,7 @@ final class QuotesTest extends TestCase
     public function test_settings_and_lookups(): void
     {
         $this->actingAs(User::factory()->admin()->create());
-        $settings = $this->getJson('/api/quotes/settings')->assertOk()->assertJsonPath('number_prefix', 'OF-')->json();
+        $settings = $this->getJson('/api/quotes/settings')->assertOk()->assertJsonPath('number_prefix', 'OF-')->assertJsonPath('hourly_cost_cents', 0)->json();
         $this->assertIsArray($settings);
         $this->putJson('/api/quotes/settings', [...$settings, 'valid_days' => 0])->assertUnprocessable()->assertJsonValidationErrors('valid_days');
         $this->putJson('/api/quotes/settings', [...$settings, 'number_prefix' => 'Q', 'valid_days' => 14])->assertOk()->assertJsonPath('valid_days', 14);

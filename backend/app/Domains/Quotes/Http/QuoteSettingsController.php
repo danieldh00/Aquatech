@@ -5,17 +5,24 @@ namespace App\Domains\Quotes\Http;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Quotes\QuoteSettings;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 /**
  * The quote settings (GET for everyone with `offertes`, the editor needs the rates) and saving them (PUT, right
- * `beheer`).
+ * `beheer`). The internal cost per hour and the margin norm only go to a user with `nacalculatie` (null otherwise),
+ * like every cost price.
  */
 final class QuoteSettingsController
 {
-    public function show(QuoteSettings $settings): JsonResponse
+    public function show(Request $request, QuoteSettings $settings): JsonResponse
     {
-        return new JsonResponse($settings->get());
+        $values = $settings->get();
+        if (! QuoteAccess::user($request)->hasRight('nacalculatie')) {
+            $values = ['hourly_cost_cents' => null, 'min_margin_bp' => null] + $values;
+        }
+
+        return new JsonResponse($values);
     }
 
     public function update(QuoteSettingsRequest $request, QuoteSettings $settings, AuditLog $audit): JsonResponse

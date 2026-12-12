@@ -73,7 +73,8 @@ final class QuoteFlow
     {
         return DB::transaction(function () use ($quote): Quote {
             $locked = $this->book->lock($quote->id);
-            if ($locked->share_hash === null || $locked->share_token_sealed === null) {
+            // A link that no longer opens gets a new token, so a quote sent again always carries a working link.
+            if ($locked->share_hash === null || $locked->share_token_sealed === null || QuoteLink::expired($locked->shared_at, $locked->valid_until)) {
                 $token = QuoteLink::newToken();
                 $locked->forceFill([
                     'share_hash' => QuoteLink::hash($token), 'share_token_sealed' => QuoteLink::seal($token), 'shared_at' => CarbonImmutable::now(),

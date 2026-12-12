@@ -84,7 +84,8 @@ final class QuoteLink
         return self::expired($quote->shared_at, $quote->valid_until) ? null : $quote;
     }
 
-    private static function expired(?CarbonImmutable $sharedAt, CarbonImmutable $validUntil): bool
+    /** Whether a link shared at `$sharedAt` no longer opens (180 days after sharing, at least 90 days after the validity). */
+    public static function expired(?CarbonImmutable $sharedAt, CarbonImmutable $validUntil): bool
     {
         $limit = $validUntil->addDays(90)->endOfDay();
         if ($sharedAt !== null && $sharedAt->addDays(180)->greaterThan($limit)) {
