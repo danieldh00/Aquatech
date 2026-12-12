@@ -17,6 +17,7 @@ const ItemPromo = require('../artikelen/item-promo');
 const { transaction } = require('../database/db');
 const { validEmail } = require('../platform/mailer');
 const { withCause } = require('../platform/error-report');
+const { createRateLimiter } = require('../beveiliging/rate-limit');
 const Shipping = require('./shipping');
 const Vat = require('./vat');
 const Wholesale = require('./wholesale');
@@ -415,7 +416,7 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
    */
   const shapeFull = (row) => {
     const data = JSON.parse(row.data);
-    return { ...shape(row), lines: data.lines, customer: data.customer, address: data.address, billingAddress: data.billingAddress || null, deliverySame: data.deliverySame !== false, note: data.note, totals: data.totals, history: data.history, mail: data.mail || null, shipping: data.shipping || null, customerGroup: data.customerGroup || '', vat: data.vat || null, consent: data.consent || null, invoiceError: data.invoiceError || '', shipMail: data.shipMail || null, payment: data.payment || 'op rekening', pay: data.pay || null, creditNote: data.creditNote || null, reservedUntil: data.reservedUntil || null, stockHoldUntil: data.stockHoldUntil || null, reservationReleasedAt: data.reservationReleasedAt || null, quote: data.quote || null, paymentDays: data.paymentDays === undefined ? null : data.paymentDays, language: data.language === 'en' ? 'en' : 'nl', packingSlip: data.packingSlip || null, dropshipping: data.dropshipping || null, allowPartial: data.allowPartial !== false, shipments: data.shipments || [], backorderSince: data.backorderSince || null, backorderReadyAt: data.backorderReadyAt || null, backorderLog: data.backorderLog || [], guest: Boolean(data.guest) };
+    return { ...shape(row), lines: data.lines, customer: data.customer, address: data.address, billingAddress: data.billingAddress || null, deliverySame: data.deliverySame !== false, note: data.note, totals: data.totals, history: data.history, mail: data.mail || null, shipping: data.shipping || null, customerGroup: data.customerGroup || '', vat: data.vat || null, consent: data.consent || null, invoiceError: data.invoiceError || '', shipMail: data.shipMail || null, payment: data.payment || 'op rekening', pay: data.pay || null, creditNote: data.creditNote || null, reservedUntil: data.reservedUntil || null, stockHoldUntil: data.stockHoldUntil || null, reservationReleasedAt: data.reservationReleasedAt || null, quote: data.quote || null, paymentDays: data.paymentDays === undefined ? null : data.paymentDays, language: data.language === 'en' ? 'en' : 'nl', packingSlip: data.packingSlip || null, dropshipping: data.dropshipping || null, allowPartial: data.allowPartial !== false, shipments: data.shipments || [], backorderSince: data.backorderSince || null, backorderReadyAt: data.backorderReadyAt || null, backorderLog: data.backorderLog || [], vatCheck: data.vatCheck || null, guest: Boolean(data.guest) };
   };
   const COLUMNS = 'id, number, user_id, status, customer_name, email, total, created_at, updated_at';
 
@@ -508,7 +509,7 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
    * opnieuw, legt de bestelling vast en reserveert de voorraad, alles in één
    * transactie.
    * @param {string} tenantId Id van de omgeving.
-   * @param {{ id: ?string, group?: string, wholesale?: ?{ discountPct: number }, vatNumber?: string, vies?: object, addressUnverified?: boolean, deliveryUnverified?: boolean, guest?: { hash: string, sealFor: Function } }} user De klant die bestelt, met zijn klantgroep ('zakelijk' of leeg), bij een groothandelsklant zijn vaste korting, het goedgekeurde btw-nummer van het account en de uitkomst van de VIES-controle (vies.js) als bewijs bij verlegging, en of het factuuradres (addressUnverified) en het afwijkende afleveradres (deliveryUnverified) met de hand zijn ingevuld zonder PDOK-controle. Een gast (`guest`, id leeg; zie guest-orders.js) is altijd een particulier zonder dropshipping en betaalt altijd online; `guest.hash` is de SHA-256 van zijn toegangstoken en `guest.sealFor(orderId)` geeft het versleutelde token voor de links in de mails.
+   * @param {{ id: ?string, group?: string, wholesale?: ?{ discountPct: number }, vatNumber?: string, vies?: object, vatCheck?: { number: string, status: string, checkedAt: string, name?: string }, addressUnverified?: boolean, deliveryUnverified?: boolean, guest?: { hash: string, sealFor: Function } }} user De klant die bestelt, met zijn klantgroep ('zakelijk' of leeg), bij een groothandelsklant zijn vaste korting, het goedgekeurde btw-nummer van het account en de uitkomst van de VIES-controle (vies.js) als bewijs bij verlegging, bij een niet-zakelijke klant de uitslag van de btw-controle (`vatCheck`, alleen vastgelegd: de btw blijft 21%), en of het factuuradres (addressUnverified) en het afwijkende afleveradres (deliveryUnverified) met de hand zijn ingevuld zonder PDOK-controle. Een gast (`guest`, id leeg; zie guest-orders.js) is altijd een particulier zonder dropshipping en betaalt altijd online; `guest.hash` is de SHA-256 van zijn toegangstoken en `guest.sealFor(orderId)` geeft het versleutelde token voor de links in de mails.
    * @param {object} rawFields De gegevens van het afrekenformulier (zie sanitizeCheckout, plus shippingMethod en country).
    * @param {{ code: string, qty: number }[]} wanted De winkelwagen.
    * @param {object} [shippingConfig] De verzendinstelling (shipping.js); standaard de startwaarden.
@@ -568,6 +569,7 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
         ...(method === 'ophalen' ? {} : { billingAddress: { street: fields.street, postcode: fields.postcode, city: fields.city, country: billingCountry, ...(user.addressUnverified ? { unverified: true } : {}) } }),
         deliverySame: method === 'ophalen' ? true : fields.deliverySame,
         shipping: { method, label: option.label, price: calculated.shipping.price, priceExcl: calculated.shipping.priceExcl, free: option.free && method !== 'ophalen', vatRate: calculated.shipping.vatRate, weightGrams: quote.weightGrams, tracking: null, eta: { text: option.leadText, min: option.lead ? option.lead.min : null, max: option.lead ? option.lead.max : null, dayType: option.lead ? option.lead.dayType : null, indicative: true } },
+        ...(user.vatCheck && group !== 'zakelijk' && !guest ? { vatCheck: user.vatCheck } : {}),
         customerGroup: group, vat: group === 'zakelijk' ? { number: fields.vatNumber, shifted: calculated.shifted, ...(calculated.shifted && user.vies ? { vies: user.vies } : {}) } : null,
         note: fields.note, totals, payment: online ? 'online' : 'op rekening', consent: { terms: true, at: timestamp },
         ...(dropshipping.value ? { dropshipping: dropshipping.value } : {}),
@@ -1836,10 +1838,10 @@ function createWebOrderStore(db, { stock, categoryDiscountsOf = () => new Map(),
  * Registreert de API-routes van Beheer voor bestellingen (recht `beheer`,
  * door de poort van /api/admin; alles per omgeving van de beheerder).
  * @param {object} app De Express-app.
- * @param {{ orders: object, requireJson: Function, audit: Function, invoices?: object, payments?: object, returns?: object }} ctx De opslag en hulpfuncties van de server; met invoices (web-order-invoices.js) toont Beheer de factuur en kan hij opnieuw gemaakt worden, met payments (web-payments.js) en returns kan Beheer via Mollie terugbetalen.
+ * @param {{ orders: object, requireJson: Function, audit: Function, invoices?: object, payments?: object, returns?: object, vatChecks?: object }} ctx De opslag en hulpfuncties van de server; met invoices (web-order-invoices.js) toont Beheer de factuur en kan hij opnieuw gemaakt worden, met payments (web-payments.js) en returns kan Beheer via Mollie terugbetalen en met vatChecks (verkoop/vat-checks.js) een btw-nummer van de klant opnieuw controleren.
  * @returns {void}
  */
-function registerWebOrderRoutes(app, { orders, requireJson, audit, invoices = null, payments = null, returns = null }) {
+function registerWebOrderRoutes(app, { orders, requireJson, audit, invoices = null, payments = null, returns = null, vatChecks = null }) {
   /**
    * Geeft een afwijzing van een async handler door aan Express.
    * @param {Function} handler De async handler (req, res).
@@ -1896,6 +1898,19 @@ function registerWebOrderRoutes(app, { orders, requireJson, audit, invoices = nu
     if (out.error) return res.status(out.status || 400).json({ error: 'invalid_state', message: out.error });
     audit(req, 'webshop_bestelling_deellevering', { number: out.order.number, allow: out.order.allowPartial });
     res.json({ order: out.order });
+  });
+
+  const vatCheckLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 20, keyFn: (req) => `vies-bestelling:${req.user.tenant_id}|${req.user.id}` });
+  // Het btw-nummer dat de klant bij het afrekenen invulde opnieuw bij VIES controleren (bijvoorbeeld na een storing); de btw van de bestelling verandert nooit.
+  app.post('/api/admin/web-orders/:id/vat-check', vatCheckLimiter, async (req, res) => {
+    const order = orders.get(req.tenantId, req.params.id);
+    if (!order || !vatChecks) return res.status(404).json({ error: 'not_found', message: 'Bestelling niet gevonden.' });
+    if (!order.vatCheck || !order.vatCheck.number) return res.status(409).json({ error: 'invalid_state', message: 'De klant vulde geen btw-nummer in.' });
+    const found = await vatChecks.lookup(req.tenantId, order.vatCheck.number);
+    const vatCheck = { number: order.vatCheck.number, status: found.error ? 'ongeldig' : found.status, checkedAt: found.checkedAt || new Date().toISOString(), ...(found.name ? { name: found.name } : {}) };
+    orders.updateData(req.tenantId, order.id, { vatCheck });
+    audit(req, 'webshop_btw_gecontroleerd', { number: order.number, status: vatCheck.status });
+    res.json({ order: orders.getDetailed(req.tenantId, order.id) });
   });
 
   app.post('/api/admin/web-orders/:id/status', requireJson, (req, res) => {

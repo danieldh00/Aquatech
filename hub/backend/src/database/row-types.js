@@ -1228,6 +1228,8 @@
  *   default_discount_pct: number|null,
  *   discount_note: string,
  *   price_list_mapping: string,
+ *   vat_status: string,
+ *   vat_checked_at: string|null,
  * }} SuppliersRow
  */
 
@@ -1292,6 +1294,8 @@
  *   document_language: string,
  *   reminders_off: number,
  *   archived_at: string|null,
+ *   vat_status: string,
+ *   vat_checked_at: string|null,
  * }} UsersRow
  */
 

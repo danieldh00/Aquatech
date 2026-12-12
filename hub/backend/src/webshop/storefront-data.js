@@ -406,7 +406,7 @@ function buildCatalog(rows, soldByCode = new Map(), tree = DEFAULT_TREE, discoun
       inStock: subItems.some((subItem) => subItem.inStock), image: imageOf(articleGroup) || (subItems.find((subItem) => subItem.image) || {}).image || '',
       attributeName: attributeNames.length === 1 ? attributeNames[0] : 'Uitvoeringen',
       subItems: subItems.map((subItem) => ({
-        slug: subItem.slug, itemId: subItem.itemId, code: subItem.code, aliases: subItem.aliases, label: Object.values(subItem.values).join(' / ') || subItem.code,
+        slug: subItem.slug, itemId: subItem.itemId, code: subItem.code, name: subItem.name, aliases: subItem.aliases, label: Object.values(subItem.values).join(' / ') || subItem.code,
         meta: Object.entries(subItem.values).map(([name, value]) => `${name}: ${value}`).join(' | '),
         priceIncl: subItem.priceIncl, promo: subItem.promo, priceBusiness: subItem.priceBusiness, priceBusinessIncl: subItem.priceBusinessIncl, vatRate: subItem.vatRate, inStock: subItem.inStock, stockQty: subItem.stockQty, stockDisplay: subItem.stockDisplay, stockDisplayDays: subItem.stockDisplayDays, image: subItem.image || imageOf(articleGroup),
       })),

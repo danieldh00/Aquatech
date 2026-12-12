@@ -179,3 +179,36 @@ test('productpagina zonder verpakkingen en zonder bestellen: geen verpakkingskeu
   const product = (await anonymous.get(`/categorie/${slug}/`)).text.match(/href="\.\.\/\.\.\/product\/(pe-buis[^/"]*)\//)[1];
   assert.ok(!(await anonymous.get(`/product/${product}/`)).text.includes('name="p"'));
 });
+
+test('voorraadlabel staat tussen keuzelijst en prijs, niet over de foto (Melding: TAK-0027)', async () => {
+  const { anonymous } = await setup(true);
+  const slug = (await anonymous.get('/')).text.match(/href="categorie\/(overig-[0-9a-f]{6})\//)[1];
+  const page = await anonymous.get(`/categorie/${slug}/`);
+  for (const card of cardsOf(page.text)) {
+    const image = card.indexOf('class="product-image"');
+    const stock = card.indexOf('class="stock ');
+    const foot = card.indexOf('class="product-foot"');
+    assert.ok(image >= 0 && stock > image && foot > stock, 'label staat na de foto en vóór het prijsblok');
+    assert.ok(!card.slice(image, stock).includes('<img') || card.slice(image, stock).includes('</a>'), 'label staat niet in de fotolink');
+    const picker = card.indexOf('class="sub-item-pick"');
+    if (picker >= 0) assert.ok(stock > picker, 'bij een keuzelijst staat het label eronder');
+  }
+  const css = (await anonymous.get('/assets/winkel.css')).text;
+  assert.ok(!/\.product-card \.stock \{[^}]*position: absolute/.test(css), 'label ligt niet meer over de foto');
+  assert.match(css, /\.product-card \.stock \{[^}]*height: 26px/, 'vaste ruimte voor het label');
+});
+
+test('productpagina toont naam en artikelnummer van de gekozen uitvoering en het label vóór de prijs (Melding: TAK-0026)', async () => {
+  const { anonymous } = await setup(true);
+  const slug = (await anonymous.get('/')).text.match(/href="categorie\/(overig-[0-9a-f]{6})\//)[1];
+  const card = cardsOf((await anonymous.get(`/categorie/${slug}/`)).text).find((candidate) => candidate.includes('data-sub-item-select'));
+  const href = card.match(/<a class="product-name" href="([^"]+)"/)[1];
+  const chosen = await anonymous.get(`/categorie/${slug}/${href}`.replace(/\/categorie\/[^/]+\/\.\.\/\.\.\//, '/'));
+  assert.strictEqual(chosen.status, 200);
+  const header = chosen.text.match(/<h1>([^<]*)<\/h1>/)[1];
+  assert.match(header, /Koppeling.*(25|32) mm|(25|32) mm.*Koppeling/, 'titel bevat de gekozen uitvoering');
+  assert.ok(chosen.text.includes(`<span>${header}</span></nav>`), 'kruimelpad toont dezelfde naam');
+  assert.ok(chosen.text.includes(`<title>${header} `), 'tabbladtitel volgt de keuze');
+  const stock = chosen.text.indexOf('<p class="stock ');
+  assert.ok(stock > 0 && stock < chosen.text.indexOf('<p class="price">'), 'voorraadlabel staat vóór de prijs');
+});

@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.58.2',
+      date: '2026-12-12',
+      title: 'Btw-nummer controleren via VIES',
+      items: [
+        { text: 'Bij een klant of leverancier controleer je het btw-nummer met één knop bij VIES. Is het geldig, dan vult het systeem een lege naam en een leeg adres in en zie je wat VIES anders noemt, voordat je opslaat. De uitslag en de datum staan bij de relatie.', for: ['klanten', 'voorraad'] },
+        { text: 'In de webshop kunnen ingelogde klanten bij het afrekenen een btw-nummer invullen. Het nummer wordt gecontroleerd en vult de bedrijfsnaam en het adres vooraf in; de bestelling blijft met 21% btw. Lukt de controle niet, dan markeert het beheer de bestelling met "btw-nummer nog controleren".' },
+      ],
+    },
+    {
       version: '1.58.1',
       date: '2026-12-12',
       title: 'Derde categorie onder een tweede categorie',

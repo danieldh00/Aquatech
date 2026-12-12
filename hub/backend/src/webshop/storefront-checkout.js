@@ -285,3 +285,58 @@ function setUpDropshipping(form) {
 }
 
 if (checkoutForm) setUpDropshipping(checkoutForm);
+
+/**
+ * Controleert een door een particuliere klant ingevuld btw-nummer bij VIES (bij het verlaten van het veld) en toont de uitslag onder het veld.
+ * Een geldig nummer vult een lege bedrijfsnaam en een leeg postcode- en huisnummerveld vooraf in (de klant kan alles aanpassen). Dit verandert de btw nooit:
+ * de bestelling blijft met 21% btw, ook bij een ongeldig nummer of als VIES niet bereikbaar is.
+ * @param {HTMLFormElement} form Het afrekenformulier.
+ * @returns {void}
+ */
+function setUpVatCheck(form) {
+  const input = form.querySelector('input[name="vatNumber"]');
+  const message = form.querySelector('[data-vat-check-status]');
+  if (!input || !message || !form.dataset.vatEndpoint) return;
+  /**
+   * Toont een melding onder het btw-nummerveld.
+   * @param {string} text De melding, leeg verbergt het blok.
+   * @param {string} kind 'error' of leeg.
+   * @returns {void}
+   */
+  const say = (text, kind) => { message.textContent = text; message.hidden = !text; message.dataset.kind = kind || ''; };
+  /**
+   * Vult een veld alleen als het leeg is en meldt het veld daarna aan de rest van het formulier.
+   * @param {HTMLInputElement|null} field Het veld.
+   * @param {string} value De waarde uit VIES.
+   * @returns {void}
+   */
+  const fillIfEmpty = (field, value) => {
+    if (!field || !value || field.value.trim()) return;
+    field.value = value;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  input.addEventListener('change', async () => {
+    const number = input.value.replace(/[\s.\-]/g, '');
+    if (!number) { say('', ''); return; }
+    say('Btw-nummer controleren…', '');
+    try {
+      const response = await fetch(`${form.dataset.vatEndpoint}?nummer=${encodeURIComponent(number)}`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+      const out = await response.json();
+      if (out.status === 'ongeldig') { say('Dit btw-nummer is niet geldig. Controleer het nummer of laat het veld leeg.', 'error'); return; }
+      if (out.status !== 'geldig') { say('We konden het btw-nummer nu niet controleren. Je kunt gewoon bestellen; we controleren het later.', ''); return; }
+      say('Btw-nummer geldig.', '');
+      fillIfEmpty(form.querySelector('input[name="company"]'), out.name);
+      if (out.address && form.querySelector('input[name="postcode"]') && !form.querySelector('input[name="postcode"]').value.trim()) {
+        const row = form.querySelector('[data-address-block="billing"]');
+        fillIfEmpty(row.querySelector('[data-address-number]'), out.address.houseNumber);
+        fillIfEmpty(row.querySelector('[data-address-suffix]'), out.address.suffix);
+        fillIfEmpty(form.querySelector('input[name="postcode"]'), out.address.postcode);
+      }
+    } catch (error) {
+      say('We konden het btw-nummer nu niet controleren. Je kunt gewoon bestellen; we controleren het later.', '');
+    }
+  });
+}
+
+if (checkoutForm) setUpVatCheck(checkoutForm);

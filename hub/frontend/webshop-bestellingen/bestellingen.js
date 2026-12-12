@@ -142,6 +142,7 @@
     box.innerHTML = `<h3>${esc(order.number)} <span class="pill ${esc(order.status)}">${esc(order.status === 'nieuw' && order.backorderSince ? 'Backorder' : order.statusLabel)}</span></h3>
       <p>${esc(order.customer.company ? `${order.customer.company} – ` : '')}${esc(order.customer.name)} · <a href="mailto:${esc(mailtoAddress(order.email))}">${esc(order.email)}</a>${order.customer.phone ? ` · ${esc(order.customer.phone)}` : ''}<br>
       ${shipping && shipping.method === 'ophalen' ? 'Wordt opgehaald' : `${esc(order.address.street)}, ${esc(order.address.postcode)} ${esc(order.address.city)}${order.address.country && order.address.country !== 'NL' ? ` (${esc(order.address.country)})` : ''}${order.address.unverified ? ' <span class="pill analyse" title="De klant vond zijn adres niet bij het opzoeken op postcode (of het opzoeken werkte niet) en heeft het zelf ingevuld.">Adres niet gecontroleerd</span>' : ''}`}${(!shipping || shipping.method !== 'ophalen') && order.deliverySame === false ? ' <span class="muted small">(afleveradres)</span>' : ''}${billingLine}</p>
+      ${order.vatCheck ? `<p><b>Btw-nummer van de klant</b> ${esc(order.vatCheck.number)} · ${order.vatCheck.status === 'geldig' ? 'geldig bij VIES' : order.vatCheck.status === 'ongeldig' ? 'niet geldig bij VIES' : '<b>btw-nummer nog controleren</b> (VIES was niet bereikbaar)'} op ${esc(String(order.vatCheck.checkedAt || '').slice(0, 10))}${order.vatCheck.name ? ` · ${esc(order.vatCheck.name)}` : ''}. De bestelling is met 21% btw berekend. <button type="button" class="btn small" id="wo-vat-check">Opnieuw controleren</button></p>` : ''}
       ${order.customerGroup === 'zakelijk' ? `<p><b>Zakelijke klant</b>${order.vat && order.vat.number ? ` · btw-nummer ${esc(order.vat.number)}` : ''}${order.vat && order.vat.shifted ? ' · <b>btw verlegd</b> (factureren zonder btw)' : ''}${order.vat && order.vat.vies ? ` · VIES ${esc(order.vat.vies.status)} op ${esc(String(order.vat.vies.checkedAt || '').slice(0, 10))}${order.vat.vies.requestId ? ` (consultatienummer ${esc(order.vat.vies.requestId)})` : ''}` : ''}. Bedragen hieronder zijn incl. btw, behalve bij verlegging.</p>` : ''}
       ${order.guest ? `<p class="muted small">Besteld als gast, zonder account${order.userId ? ' (daarna een account gemaakt)' : ''}. De klant volgt de bestelling met de persoonlijke link in de bevestigingsmail.</p>` : ''}
       ${order.quote ? `<p>Uit offerte <a href="../offertes/?id=${encodeURIComponent(order.quote.id)}">${esc(order.quote.number)}</a>${order.paymentDays !== null && order.paymentDays !== undefined ? ` · betaaltermijn ${esc(String(order.paymentDays))} dagen` : ''}${order.language === 'en' ? ' · documenten in het Engels' : ''}</p>` : ''}
@@ -159,6 +160,20 @@
     if (window.BeheerSupplierOrders) window.BeheerSupplierOrders.mount($('#wo-supply'), order.id);
     /** Sluit het detail. */
     $('#wo-close').onclick = () => { box.hidden = true; state.openId = null; };
+    const vatButton = $('#wo-vat-check');
+    if (vatButton) {
+      /**
+       * Controleert het btw-nummer van de klant opnieuw bij VIES en tekent het detail opnieuw.
+       * @returns {Promise<void>}
+       */
+      vatButton.onclick = async () => {
+        vatButton.disabled = true;
+        try {
+          const out = await api(`/${encodeURIComponent(order.id)}/vat-check`, { method: 'POST' });
+          renderDetail(out.order, invoice);
+        } catch (error) { toast(error.message, true); vatButton.disabled = false; }
+      };
+    }
     const partialToggle = $('#wo-partial');
     if (partialToggle) {
       /**

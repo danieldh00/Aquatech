@@ -321,7 +321,7 @@ function checkoutPage({ cart, quote, country, method, summary = null, summaries 
   const body = `<section class="cart checkout"><h1>Afrekenen</h1>
 ${error ? `<p class="form-error" role="alert">${escapeHtml(error)}</p>` : ''}
 <div class="checkout-grid">
-<form method="post" action="./" class="account-form" data-shop-checkout data-address-endpoint="${ROOT}adres/">
+<form method="post" action="./" class="account-form" data-shop-checkout data-address-endpoint="${ROOT}adres/" data-vat-endpoint="${ROOT}btw/">
 <button type="submit" hidden>Bestelling plaatsen</button>
 <input type="hidden" name="expectedTotal" value="${escapeHtml(String(total))}" data-expected-total>
 ${guest ? '<input type="hidden" name="guest" value="ja">' : ''}
@@ -329,6 +329,7 @@ ${guest ? '<input type="hidden" name="guest" value="ja">' : ''}
 ${guest ? `<p class="note">Je bestelt zonder account en betaalt direct online. Een account nodig (bijvoorbeeld om zakelijk of op rekening te bestellen)? <a href="${ROOT}inloggen/?volgende=afrekenen">Log in</a> of <a href="${ROOT}registreren/?volgende=afrekenen">maak een account</a>.</p>` : ''}
 ${checkoutField({ name: 'name', label: 'Naam', value: value.name || '', autocomplete: 'name' })}
 ${guest ? '' : checkoutField({ name: 'company', label: business ? 'Bedrijfsnaam' : 'Bedrijfsnaam (optioneel)', value: value.company || '', autocomplete: 'organization', required: business })}
+${!business && !guest ? `${checkoutField({ name: 'vatNumber', label: 'Btw-nummer (optioneel, voor zakelijke klanten)', value: value.vatNumber || '', autocomplete: 'off', required: false })}<p class="note" data-vat-check-status hidden></p>` : ''}
 ${business ? checkoutField({ name: 'vatNumber', label: 'Btw-nummer (optioneel, bijvoorbeeld BE0123456789)', value: value.vatNumber || '', autocomplete: 'off', required: false }) : ''}
 ${viewer.email ? `<label class="form-field"><span>E-mailadres</span><input name="email" type="email" value="${escapeHtml(viewer.email)}" autocomplete="email" readonly><small>De bevestiging gaat naar het e-mailadres van je account; wijzigen kan in <a href="../app/profiel/">Mijn profiel</a>.</small></label>` : checkoutField({ name: 'email', label: guest ? 'E-mailadres (hierheen sturen we de bevestiging en de link naar je bestelling)' : 'E-mailadres', value: value.email || '', autocomplete: 'email', type: 'email' })}
 ${checkoutField({ name: 'phone', label: 'Telefoon (optioneel)', value: value.phone || '', autocomplete: 'tel', required: false, type: 'tel' })}

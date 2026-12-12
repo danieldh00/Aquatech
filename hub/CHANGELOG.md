@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.58.2
+
+Melding: TAK-0024. Migratie 123 (positie in `PG_MIGRATIONS`): `vat_status` en `vat_checked_at` op `users` en `suppliers`.
+- `verkoop/vat-checks.js`: `lookup` (VIES vragen, niets schrijven; geeft naam, adres en het adres in delen) en `record` (uitslag bij klant of leverancier bewaren). `webshop/vies.js` geeft nu ook het adres.
+- Routes: `GET /api/customers/vat-lookup` (nu met adres), `POST /api/customers/:id/vat-check`, `GET /api/suppliers/vat-lookup`, `POST /api/suppliers/:id/vat-check`, `POST /api/admin/web-orders/:id/vat-check`. Klant en leverancier bewaren de uitslag bij aanmaken en bij een gewijzigd btw-nummer; een VIES-storing houdt het opslaan niet tegen (status `onbereikbaar` = nog controleren).
+- Webshop: `GET /btw/` (ingelogd, 10 per minuut per bezoeker) en een optioneel veld Btw-nummer bij afrekenen voor niet-zakelijke accounts; de uitslag staat in `data.vatCheck` van de bestelling. De btw wordt nooit verlegd door dit veld.
+- Frontend: `shared/vat-check.js` (klantkaart, nieuwe klant, leveranciersformulier), `storefront-checkout.js`, orderdetail in Beheer.
+
 ## 1.58.1
 
 Melding: TAK-0017. `item_categories` kent hoogstens drie niveaus (geen migratie: `parent_id` volgt het niveau erboven). Een artikel bewaart in `stock_items.category_id` de diepste categorie; subartikelen erven die van de artikelgroep. Beheer: een categorie verhuist alleen binnen zijn niveau, tellingen lopen omhoog door de boom. Artikelformulier en bulk indelen krijgen een optionele derde keuzelijst, het artikelfilter, de Excel-export (kolom Derde categorie) en de import kennen het derde niveau. Webshop en prijsfactor nemen de namen van alle drie de niveaus mee (de diepste in de menuboom wint; staat de derde categorie niet in het menu, dan blijft het artikel onder de tweede staan en wordt de menu-indeling niet aangeraakt); vrachtregels erven van tweede en hoofdcategorie.
