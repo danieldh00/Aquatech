@@ -265,6 +265,23 @@ function differenceTone(line: CountLine): 'danger' | 'warning' | 'neutral' {
       <RouterLink :to="{ name: 'stock-counts' }">
         Alle tellingen
       </RouterLink>
+      <template v-if="count">
+        <a
+          :href="`/api/stock-counts/${count.id}/statement.pdf`"
+          download
+          data-test="statement"
+        >Telstaat (PDF)</a>
+        <a
+          :href="`/api/stock-counts/${count.id}/form.pdf`"
+          download
+          data-test="form"
+        >Telformulier (PDF)</a>
+        <a
+          :href="`/api/stock-counts/${count.id}/report.xlsx`"
+          download
+          data-test="report"
+        >Telrapport (Excel)</a>
+      </template>
       <template v-if="running">
         <UiButton
           :busy="action.busy.value"

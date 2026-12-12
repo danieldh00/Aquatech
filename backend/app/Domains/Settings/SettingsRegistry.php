@@ -44,6 +44,8 @@ final class SettingsRegistry
             'modules' => SettingDefinition::internal(),
             'theme' => SettingDefinition::internal(),
             'documentLayout' => SettingDefinition::internal(),
+            // Company details on documents (name, address, KvK, VAT number); edited with Offertes and Facturen.
+            'quoteProfile' => SettingDefinition::internal(),
         ];
     }
 

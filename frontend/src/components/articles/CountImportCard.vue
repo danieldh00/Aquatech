@@ -1,0 +1,282 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+
+import { ApiError, ApiValidationError } from '@/api/errors'
+import {
+  applyCountImport,
+  previewCountImport,
+  type CountImportDone,
+  type CountImportPreview,
+  type CountImportStatus,
+} from '@/api/stockCountImport'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiPill from '@/components/ui/UiPill.vue'
+import UiTable from '@/components/ui/UiTable.vue'
+
+/**
+ * Telling importeren on the Import and export page: the stock list with the columns Geteld aantal, Inkoopprijs and
+ * Inkoopdatum filled in goes back in. The file is checked first (nothing is written); only articles whose count
+ * differs from the stock are booked, as a `telling` movement.
+ */
+
+const file = ref<File | null>(null)
+const preview = ref<CountImportPreview | null>(null)
+const done = ref<CountImportDone | null>(null)
+const error = ref<string | null>(null)
+const busy = ref(false)
+const skipErrors = ref(false)
+
+const columns = [
+  { key: 'line', label: 'Regel', width: 'small' as const },
+  { key: 'status', label: 'Uitkomst' },
+  { key: 'code', label: 'Artikel' },
+  { key: 'details', label: 'Wat gebeurt er' },
+]
+
+const statusLabel: Record<CountImportStatus, { label: string; tone: 'info' | 'neutral' | 'danger' }> = {
+  wijzigt: { label: 'Wijzigt', tone: 'info' },
+  ongewijzigd: { label: 'Ongewijzigd', tone: 'neutral' },
+  overgeslagen: { label: 'Overgeslagen', tone: 'neutral' },
+  fout: { label: 'Fout', tone: 'danger' },
+}
+
+const writable = computed(() => preview.value?.counts.wijzigt ?? 0)
+const wrong = computed(() => preview.value?.counts.fout ?? 0)
+const canApply = computed(() => writable.value > 0 && (wrong.value === 0 || skipErrors.value))
+
+async function run(action: () => Promise<void>): Promise<void> {
+  busy.value = true
+  error.value = null
+  try {
+    await action()
+  } catch (caught) {
+    const fileProblem = caught instanceof ApiValidationError ? caught.fieldErrors.file?.[0] : undefined
+    error.value = fileProblem ?? (caught instanceof ApiError ? caught.userMessage : 'Onbekende fout')
+  } finally {
+    busy.value = false
+  }
+}
+
+function pick(event: Event): void {
+  file.value = (event.target as HTMLInputElement).files?.[0] ?? null
+  preview.value = null
+  done.value = null
+  error.value = null
+}
+
+function check(): Promise<void> | undefined {
+  const chosen = file.value
+  if (chosen === null) return undefined
+  return run(async () => {
+    done.value = null
+    preview.value = await previewCountImport(chosen)
+  })
+}
+
+function apply(): Promise<void> | undefined {
+  const chosen = file.value
+  if (chosen === null) return undefined
+  return run(async () => {
+    done.value = await applyCountImport(chosen, skipErrors.value)
+    preview.value = null
+  })
+}
+</script>
+
+<template>
+  <UiCard>
+    <h2 class="title">
+      Telling importeren
+    </h2>
+    <p class="intro">
+      Vul in een Excel-bestand de kolommen <strong>Artikelcode</strong> en <strong>Geteld aantal</strong> in, en eventueel
+      <strong>Inkoopprijs</strong>, <strong>Inkoopdatum</strong> en <strong>Opmerking telling</strong>. Een lege
+      <strong>Geteld aantal</strong> wordt overgeslagen. Dezelfde artikelcode op meer regels geeft meer voorraadlagen.
+      Eerst volgt een controle; er wordt pas iets geboekt als je op opslaan drukt.
+    </p>
+    <UiAlert
+      v-if="error"
+      tone="error"
+    >
+      {{ error }}
+    </UiAlert>
+    <UiField
+      v-slot="{ id, describedBy }"
+      label="Excel-bestand met telling"
+      hint="Hoogstens 1000 regels en 2 MB. De eerste regel bevat de kolomnamen."
+    >
+      <input
+        :id="id"
+        class="file"
+        data-test="count-file"
+        type="file"
+        accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        :aria-describedby="describedBy"
+        @change="pick"
+      >
+    </UiField>
+    <div class="row">
+      <UiButton
+        variant="primary"
+        :busy="busy"
+        :disabled="file === null"
+        @click="check"
+      >
+        Telling controleren
+      </UiButton>
+    </div>
+
+    <UiAlert
+      v-if="done"
+      :tone="done.failed.length > 0 ? 'warning' : 'success'"
+    >
+      {{ done.updated }} artikelen bijgewerkt, {{ done.unchanged }} ongewijzigd, {{ done.skipped }} overgeslagen.
+      <ul v-if="done.failed.length > 0">
+        <li
+          v-for="item in done.failed"
+          :key="item.line"
+        >
+          Regel {{ item.line }} ({{ item.code }}): {{ item.message }}
+        </li>
+      </ul>
+    </UiAlert>
+
+    <template v-if="preview">
+      <div class="counts">
+        <UiPill tone="info">
+          {{ preview.counts.wijzigt }} wijzigt
+        </UiPill>
+        <UiPill tone="neutral">
+          {{ preview.counts.ongewijzigd }} ongewijzigd
+        </UiPill>
+        <UiPill tone="neutral">
+          {{ preview.counts.overgeslagen }} overgeslagen
+        </UiPill>
+        <UiPill tone="danger">
+          {{ preview.counts.fout }} fout
+        </UiPill>
+      </div>
+      <UiTable
+        :columns="columns"
+        :rows="preview.rows"
+        :row-key="(row) => String(row.line)"
+        caption="Controle van de telling"
+        empty="Het bestand bevat geen artikelen."
+      >
+        <template #cell-status="{ row }">
+          <UiPill :tone="statusLabel[row.status].tone">
+            {{ statusLabel[row.status].label }}
+          </UiPill>
+        </template>
+        <template #cell-code="{ row }">
+          {{ row.code }}
+          <span class="sub">{{ row.name }}</span>
+        </template>
+        <template #cell-details="{ row }">
+          <ul
+            v-if="row.problems.length > 0 || row.warnings.length > 0 || row.changes.length > 0"
+            class="details"
+          >
+            <li
+              v-for="problem in row.problems"
+              :key="problem"
+            >
+              {{ problem }}
+            </li>
+            <li
+              v-for="warning in row.warnings"
+              :key="warning"
+            >
+              {{ warning }}
+            </li>
+            <li
+              v-for="change in row.changes"
+              :key="change.label"
+            >
+              {{ change.label }}: {{ change.from === '' ? '(leeg)' : change.from }} wordt {{ change.to === '' ? '(leeg)' : change.to }}
+            </li>
+          </ul>
+          <span
+            v-else
+            class="sub"
+          >Geen verschil.</span>
+        </template>
+      </UiTable>
+      <div class="row">
+        <label
+          v-if="wrong > 0"
+          class="check"
+        >
+          <input
+            v-model="skipErrors"
+            type="checkbox"
+          >
+          Artikelen met fouten overslaan
+        </label>
+        <UiButton
+          variant="primary"
+          :busy="busy"
+          :disabled="!canApply"
+          @click="apply"
+        >
+          {{ writable }} artikelen boeken
+        </UiButton>
+      </div>
+    </template>
+  </UiCard>
+</template>
+
+<style scoped>
+.title {
+  margin: 0 0 8px;
+  font-size: 1.125rem;
+}
+
+.intro {
+  margin: 0 0 16px;
+}
+
+.file {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: var(--target-min);
+  padding: 8px 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.sub {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.details {
+  margin: 0;
+  padding-left: 16px;
+}
+</style>

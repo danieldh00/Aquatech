@@ -6,7 +6,8 @@ use App\Domains\Stock\CountImport;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * A stock count from Excel, as cell texts per row: code, counted quantity, purchase price, purchase date and note.
+ * A stock count from Excel, as the .xlsx file itself (multipart `file`) or as cell texts per row: code, counted
+ * quantity, purchase price, purchase date and note.
  * Without apply only the check comes back; with apply the changed articles are booked (skip_errors = book the good
  * articles even when others have errors).
  *
@@ -20,7 +21,8 @@ final class CountImportRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'rows' => ['required', 'array', 'min:1', 'max:'.CountImport::MAX_ROWS],
+            'file' => ['required_without:rows', 'file', 'max:2048'],
+            'rows' => ['required_without:file', 'array', 'min:1', 'max:'.CountImport::MAX_ROWS],
             'rows.*' => ['array'],
             'rows.*.code' => ['nullable', 'string', 'max:60'],
             'rows.*.counted' => ['nullable', 'max:40'],
@@ -51,6 +53,14 @@ final class CountImportRequest extends FormRequest
         }
 
         return $rows;
+    }
+
+    /** The uploaded Excel file as bytes, or null when the rows came as JSON. */
+    public function fileBytes(): ?string
+    {
+        $file = $this->file('file');
+
+        return $file === null || is_array($file) ? null : (string) file_get_contents($file->getRealPath());
     }
 
     public function applies(): bool
