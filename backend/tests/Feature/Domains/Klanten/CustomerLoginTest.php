@@ -97,6 +97,17 @@ final class CustomerLoginTest extends TestCase
         $this->assertNull($account->refresh()->disabled_at);
     }
 
+    public function test_an_archived_customer_gets_no_sign_in_back(): void
+    {
+        $account = User::factory()->withRole('klant')->create(['email' => 'jan@example.com', 'disabled_at' => now()]);
+        $customer = $this->customer(['user_id' => $account->id, 'archived_at' => now()]);
+        $this->actingAs(User::factory()->admin()->create());
+
+        $this->postJson('/api/customers/'.$customer->id.'/login/enable')
+            ->assertUnprocessable()->assertJsonValidationErrors('customer');
+        $this->assertNotNull($account->refresh()->disabled_at);
+    }
+
     /**
      * @param  array<string, mixed>  $fields
      */
