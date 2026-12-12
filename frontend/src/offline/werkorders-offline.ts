@@ -132,9 +132,9 @@ export interface FlushResult {
   offline: boolean
 }
 
-/** A server error or an expired session: not the booking's fault, so it is tried again next round. */
+/** A server error, an expired session or too many requests at once (429): not the booking's fault, so it is tried again next round. */
 function retryLater(error: unknown): boolean {
-  return error instanceof ApiError && (error.status >= 500 || error.status === 401 || error.status === 419)
+  return error instanceof ApiError && (error.status >= 500 || error.status === 401 || error.status === 419 || error.status === 429)
 }
 
 let running: Promise<FlushResult> | null = null
