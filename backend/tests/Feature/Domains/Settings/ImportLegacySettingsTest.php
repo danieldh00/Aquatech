@@ -1,0 +1,240 @@
+<?php
+
+namespace Tests\Feature\Domains\Settings;
+
+use App\Domains\Invoices\InvoiceSettings;
+use App\Domains\Mail\LegacyMailImport;
+use App\Domains\Orderpick\Dpd\DpdSettings;
+use App\Domains\Settings\DocumentLayout;
+use App\Domains\Settings\Legacy\ParkedSettings;
+use App\Domains\Settings\Modules;
+use App\Domains\Settings\Settings;
+use App\Domains\Settings\Theme;
+use App\Domains\Team\Role;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\PendingCommand;
+use Tests\TestCase;
+
+/** instellingen:import-oud reads a fake old schema in the same transaction as the test, so nothing is left behind. */
+final class ImportLegacySettingsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const string OLD_TENANT = '0193a1c2-7d4e-7f00-8a00-00000000f001';
+
+    private const string MASTER_HEX = '00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff';
+
+    private const string MOLLIE_KEY = 'live_abcdefghijklmnopqrstuvwxyz1234';
+
+    private const string AI_KEY = 'sk-ant-api03-voorbeeldsleutel-0123456789';
+
+    private string $keyFile;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['database.legacy_schema' => 'oude_app_test']);
+        DB::statement('create schema oude_app_test');
+        DB::statement('create table oude_app_test.tenants (id uuid primary key, slug text, environment text, parent_id uuid, created_at timestamptz)');
+        DB::statement('create table oude_app_test.settings (tenant_id uuid, key text, value text)');
+        DB::statement('create table oude_app_test.roles (tenant_id uuid, role_key text, label text, description text, kind text, rights text, created_at timestamptz)');
+        DB::statement('create table oude_app_test.users (id uuid, tenant_id uuid, username text, display_name text, email text, phone text, role text, kind text, disabled bigint, created_at timestamptz)');
+        DB::table('oude_app_test.tenants')->insert(['id' => self::OLD_TENANT, 'slug' => 'aquatech', 'environment' => 'live', 'parent_id' => null, 'created_at' => '2026-01-01T00:00:00Z']);
+
+        $master = (string) hex2bin(self::MASTER_HEX);
+        $this->old('aiDailyLimit', 75);
+        $this->old('aiHourlyPerIp', 9999);
+        $this->old('aiModel', 'claude-sonnet-5-5');
+        $this->old('debugMode', true);
+        $this->old('auditRetentionDays', 400);
+        $this->old('anthropicApiKey', ['enc' => LegacyMailImport::seal(self::AI_KEY, $master, self::OLD_TENANT.':anthropicApiKey')]);
+        $this->old('mollieApiKey', ['enc' => LegacyMailImport::seal(self::MOLLIE_KEY, $master, self::OLD_TENANT.':mollieApiKey')]);
+        $this->old('captchaSecret', ['enc' => LegacyMailImport::seal('captcha-geheim-van-twintig-tekens', $master, self::OLD_TENANT.':captchaSecret')]);
+        $this->old('dpdPassword', ['enc' => LegacyMailImport::seal('dpd-wachtwoord', $master, self::OLD_TENANT.':dpdPassword')]);
+        $this->old('appPublicUrl', ['url' => 'https://hub.example.nl/']);
+        $this->old('shopPayment', ['publicUrl' => 'https://shop.example.nl', 'guestCheckout' => false, 'holdHours' => 12]);
+        $this->old('storefront', true);
+        $this->old('aiConnector', true);
+        $this->old('modules', ['planning' => false, 'bestaat-niet' => false]);
+        $this->old('quoteFollowUp', ['enabled' => true, 'days' => 7]);
+        $this->old('theme', ['navy' => '#102040', 'green' => '#19924f', 'teal' => '#33aacc']);
+        $this->old('documentLayout', ['headerStyle' => 'plain', 'font' => 'serif', 'footerText' => 'Tot ziens', 'logoMode' => 'custom', 'logo' => 'data:image/png;base64,AAAA', 'logoHeight' => 'groot']);
+        $this->old('quoteProfile', ['companyName' => 'AquaTech Service', 'vatNumber' => 'NL001234567B01', 'iban' => 'NL00BANK0123456789', 'hourlyRate' => 55]);
+        $this->old('invoicing', ['prefix' => 'AT', 'paymentDays' => 30, 'autoSend' => true, 'webOrders' => ['enabled' => false, 'finalize' => true], 'debtorStart' => 2000]);
+        $this->old('dpd', ['enabled' => true, 'test' => false, 'delisId' => 'ab123', 'depot' => '0522', 'sender' => ['name' => 'AquaTech', 'postcode' => '8071 AB']]);
+        $this->old('shopShipping', ['carriers' => ['dpd' => ['enabled' => true]]]);
+        $this->old('shopSource', ['url' => 'https://oud.example.nl']);
+
+        DB::table('oude_app_test.roles')->insert([
+            ['tenant_id' => self::OLD_TENANT, 'role_key' => 'installateur', 'label' => 'Monteur', 'description' => '', 'kind' => 'medewerker', 'rights' => '["werkorders","beheer"]', 'created_at' => '2026-01-02T00:00:00Z'],
+            ['tenant_id' => self::OLD_TENANT, 'role_key' => 'beheerder', 'label' => 'Baas', 'description' => '', 'kind' => 'medewerker', 'rights' => '[]', 'created_at' => '2026-01-02T00:00:00Z'],
+            ['tenant_id' => self::OLD_TENANT, 'role_key' => 'magazijn', 'label' => 'Magazijn', 'description' => 'Picken', 'kind' => 'medewerker', 'rights' => '["orderpick","onbekend"]', 'created_at' => '2026-01-03T00:00:00Z'],
+        ]);
+        $user = static fn (string $id, string $email, string $role, int $disabled = 0, string $kind = 'account'): array => [
+            'id' => $id, 'tenant_id' => self::OLD_TENANT, 'username' => explode('@', $email)[0], 'display_name' => ucfirst(explode('@', $email)[0]),
+            'email' => $email, 'phone' => '0612345678', 'role' => $role, 'kind' => $kind, 'disabled' => $disabled, 'created_at' => '2026-01-05T00:00:00Z',
+        ];
+        DB::table('oude_app_test.users')->insert([
+            $user('0193a1c2-7d4e-7f00-8a00-0000000000a1', 'piet@example.nl', 'installateur'),
+            $user('0193a1c2-7d4e-7f00-8a00-0000000000a2', 'Kees@Example.nl', 'magazijn', 1),
+            $user('0193a1c2-7d4e-7f00-8a00-0000000000a3', 'klant@example.nl', 'klant'),
+            $user('0193a1c2-7d4e-7f00-8a00-0000000000a4', 'bestaat@example.nl', 'beheerder'),
+            $user('0193a1c2-7d4e-7f00-8a00-0000000000a5', '', 'installateur'),
+            $user('0193a1c2-7d4e-7f00-8a00-0000000000a6', 'gast@example.nl', 'installateur', 0, 'gast'),
+        ]);
+
+        $this->keyFile = (string) tempnam(sys_get_temp_dir(), 'sleutel');
+        file_put_contents($this->keyFile, self::MASTER_HEX."\n");
+    }
+
+    protected function tearDown(): void
+    {
+        @unlink($this->keyFile);
+        parent::tearDown();
+    }
+
+    public function test_takes_every_known_setting_over_and_keeps_the_rest_in_the_archive(): void
+    {
+        $this->import(['--sleutelbestand' => $this->keyFile])->assertSuccessful();
+        $settings = new Settings;
+
+        $this->assertSame(75, $settings->int('aiDailyLimit'));
+        $this->assertFalse($settings->isStored('aiHourlyPerIp'), 'out of range is left out');
+        $this->assertSame('claude-sonnet-5-5', $settings->string('aiModel'));
+        $this->assertTrue($settings->bool('debugMode'));
+        $this->assertSame(400, $settings->int('auditRetentionDays'));
+        $this->assertSame(self::AI_KEY, $settings->string('anthropicApiKey'));
+        $this->assertSame(self::MOLLIE_KEY, $settings->string('mollieApiKey'));
+        $this->assertSame('https://hub.example.nl/', $settings->string('appPublicUrl'));
+        $this->assertSame('https://shop.example.nl/', $settings->string('shopPublicUrl'));
+
+        $modules = new Modules($settings);
+        $this->assertTrue($modules->isOn('webshop'));
+        $this->assertFalse($modules->isOn('webshop-gast'));
+        $this->assertTrue($modules->isOn('ai-koppeling'));
+        $this->assertTrue($modules->isOn('offerte-opvolging'));
+        $this->assertFalse($modules->isOn('planning'));
+
+        $this->assertSame(['navy' => '#102040', 'green' => '#137a41', 'teal' => '#33aacc'], (new Theme($settings))->colors(), 'old green is too light here and stays the default');
+        $layout = (new DocumentLayout($settings))->get();
+        $this->assertSame(['plain', 'serif', 'Tot ziens', 'default', '', 40], [$layout['headerStyle'], $layout['font'], $layout['footerText'], $layout['logoMode'], $layout['logo'], $layout['logoHeight']]);
+
+        $this->assertSame('AquaTech Service', $settings->array('quoteProfile')['companyName']);
+        $this->assertSame('NL00BANK0123456789', (new InvoiceSettings($settings))->profile()['iban']);
+        $invoicing = (new InvoiceSettings($settings))->get();
+        $this->assertSame(['AT', 30, true, false, true], [$invoicing['prefix'], $invoicing['payment_days'], $invoicing['auto_send'], $invoicing['web_orders'], $invoicing['web_orders_finalize']]);
+
+        $dpd = new DpdSettings($settings);
+        $this->assertSame(['enabled' => true, 'test' => false, 'delis_id' => 'ab123', 'depot' => '0522'], array_intersect_key($dpd->config(), array_flip(['enabled', 'test', 'delis_id', 'depot'])));
+        $this->assertSame('8071AB', $dpd->config()['sender']['postcode']);
+        $this->assertSame('dpd-wachtwoord', $dpd->password());
+
+        $parked = new ParkedSettings($settings);
+        $this->assertSame(['carriers' => ['dpd' => ['enabled' => true]]], $parked->value('shopShipping'));
+        $invoicingArchive = $parked->value('invoicing');
+        $this->assertIsArray($invoicingArchive);
+        $this->assertSame(2000, $invoicingArchive['debtorStart'] ?? null);
+        $this->assertSame('captcha-geheim-van-twintig-tekens', $parked->secret('captchaSecret'));
+        $this->assertTrue($parked->has('shopSource'));
+        $this->assertFalse($parked->has('backupDrive'));
+        $archive = DB::table('settings')->where('key', 'legacySettings')->value('value');
+        $this->assertIsString($archive);
+        $this->assertStringNotContainsString('captcha-geheim', $archive);
+        $mollie = DB::table('settings')->where('key', 'mollieApiKey')->value('value');
+        $this->assertIsString($mollie);
+        $this->assertStringNotContainsString(self::MOLLIE_KEY, $mollie);
+    }
+
+    public function test_a_setting_changed_here_is_never_overwritten(): void
+    {
+        $settings = new Settings;
+        $settings->set('aiDailyLimit', 5);
+        $settings->set('modules', ['planning' => true]);
+
+        $this->import(['--sleutelbestand' => $this->keyFile])->assertSuccessful()->expectsOutputToContain('al ingesteld');
+
+        $settings = new Settings;
+        $this->assertSame(5, $settings->int('aiDailyLimit'));
+        $this->assertTrue((new Modules($settings))->isOn('planning'));
+    }
+
+    public function test_roles_and_staff_come_along_without_password_or_mail(): void
+    {
+        User::factory()->create(['email' => 'bestaat@example.nl', 'name' => 'Hier al']);
+
+        $this->import([])->assertSuccessful();
+
+        $installer = Role::query()->where('key', 'installateur')->firstOrFail();
+        $this->assertSame('Monteur', $installer->name);
+        $this->assertSame(['werkorders'], $installer->rights, 'beheer is never given to another role');
+        $this->assertSame('Beheerder', Role::query()->where('key', 'beheerder')->value('name'));
+        $warehouse = Role::query()->where('key', 'magazijn')->firstOrFail();
+        $this->assertSame(['orderpick'], $warehouse->rights);
+        $this->assertFalse($warehouse->is_default);
+
+        $piet = User::query()->where('email', 'piet@example.nl')->firstOrFail();
+        $this->assertSame('0193a1c2-7d4e-7f00-8a00-0000000000a1', $piet->id);
+        $this->assertTrue($piet->must_change_password);
+        $this->assertNull($piet->disabled_at);
+        $this->assertSame($installer->id, $piet->role_id);
+        $kees = User::query()->where('email', 'kees@example.nl')->firstOrFail();
+        $this->assertNotNull($kees->disabled_at);
+        $this->assertSame($warehouse->id, $kees->role_id);
+        $this->assertFalse(User::query()->where('email', 'klant@example.nl')->exists(), 'customers come with the customer import');
+        $this->assertFalse(User::query()->where('email', 'gast@example.nl')->exists());
+        $this->assertSame('Hier al', User::query()->where('email', 'bestaat@example.nl')->value('name'));
+
+        // A second run changes nothing.
+        $this->import([])->assertSuccessful();
+        $this->assertSame(3, User::query()->count());
+        $this->assertSame(1, Role::query()->where('key', 'magazijn')->count());
+    }
+
+    public function test_dry_run_stores_nothing(): void
+    {
+        $this->import(['--dry-run' => true, '--sleutelbestand' => $this->keyFile])->assertSuccessful()->expectsOutputToContain('Proefrun');
+
+        $this->assertSame(0, DB::table('settings')->count());
+        $this->assertSame(0, User::query()->count());
+        $this->assertFalse(Role::query()->where('key', 'magazijn')->exists());
+    }
+
+    public function test_auto_without_master_key_takes_the_rest_and_tries_the_secrets_again(): void
+    {
+        config(['database.legacy_master_key_file' => '']);
+
+        $this->import(['--auto' => true])->assertSuccessful();
+
+        $settings = new Settings;
+        $this->assertSame(75, $settings->int('aiDailyLimit'));
+        $this->assertFalse($settings->isStored('mollieApiKey'));
+        $this->assertFalse($settings->isStored('settingsImport'), 'not remembered: the next start tries again with the key');
+
+        config(['database.legacy_master_key_file' => $this->keyFile]);
+        $this->import(['--auto' => true])->assertSuccessful();
+
+        $settings = new Settings;
+        $this->assertSame(self::MOLLIE_KEY, $settings->string('mollieApiKey'));
+        $this->assertSame('captcha-geheim-van-twintig-tekens', (new ParkedSettings($settings))->secret('captchaSecret'));
+        $this->assertTrue($settings->isStored('settingsImport'));
+        $this->assertSame(3, $settings->array('settingsImport')['staff_existing'] ?? null);
+    }
+
+    /**
+     * @param  array<string, mixed>  $options
+     */
+    private function import(array $options): PendingCommand
+    {
+        $command = $this->artisan('instellingen:import-oud', $options);
+        $this->assertInstanceOf(PendingCommand::class, $command);
+
+        return $command;
+    }
+
+    private function old(string $key, mixed $value): void
+    {
+        DB::table('oude_app_test.settings')->insert(['tenant_id' => self::OLD_TENANT, 'key' => $key, 'value' => json_encode($value)]);
+    }
+}

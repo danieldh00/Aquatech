@@ -55,3 +55,4 @@ Eén korte notitie per besluit, zodat een besluit niet opnieuw ter sprake komt. 
 | 0065 | MCP-server in de nieuwe stack; bestaande AI-koppelingen overnemen | 2026-12-12 |
 | 0075 | Beregeningsplanner: plannen, rekenkern via Node, AI-koppeling eerst | 2026-12-12 |
 | 0080 | Werkorders, uren en materiaal in de nieuwe stack | 2026-12-12 |
+| 0085 | Alle instellingen, rollen en medewerkers uit de oude app overnemen | 2026-12-12 |

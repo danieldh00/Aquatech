@@ -1,0 +1,16 @@
+# ADR 0085: Alle instellingen, rollen en medewerkers uit de oude app overnemen
+
+**Status:** geldig · **Besluit van:** Daniël (alle instellingen moeten mee, 2026-12-12) en de bouwer (uitwerking, adviesoptie, ADR 0018) · **Vult aan:** ADR 0010 (omzetting), ADR 0013 (inloggen), ADR 0017 (scope), ADR 0020 (rollen), ADR 0047 (mail), ADR 0051 (Visma)
+
+## Besluit
+- **Eén nieuwe stap in de eerste-start-keten:** `instellingen:import-oud --auto` (stap `instellingen`, direct na `mail`, uitkomst in instelling `settingsImport`, zichtbaar in Beheer > Systeem > *Overname oude app*). Zonder hoofdsleutel van de oude app komt alles behalve de geheimen mee en probeert de volgende start het opnieuw.
+- **Elke oude sleutel heeft een status** in `App\Domains\Settings\Legacy\LegacySettingsMap`: `overgenomen` (deze stap zet hem in de nieuwe instelling), `elders` (een andere import doet hem al: mail, Visma), `geparkeerd` (het domein dat hem gebruikt is nog niet om) of `niet` (bewust niet, met reden: Hoofdbeheer, testomgevingen, Uitbesteden, WooCommerce, gasttoegang, toegangscode, servertaken, achtergrondtaken).
+- **CI faalt bij een ongemapte sleutel:** `LegacySettingsMapTest` (PHP) en `scripts/omzetting/instellingen.mjs` (in `inventaris.mjs --check`, job nieuw-guards) lezen `FIELDS` uit `hub/backend/src/platform/settings.js`. Een nieuwe instelling in de oude app moet dus een regel in de kaart krijgen. Een geparkeerde sleutel die in `SettingsRegistry` verschijnt laat de test ook falen: wie het domein omzet, zet hem dan op `overgenomen` en neemt hem over.
+- **Archief van alles:** elke oude waarde staat ongewijzigd in de interne instelling `legacySettings` (geheimen opnieuw versleuteld met de sleutel van deze app). Geparkeerde domeinen lezen daaruit met `ParkedSettings::value()` / `secret()`, zodat niets verloren gaat ook als de oude database later weg is.
+- **Nooit overschrijven:** een instelling die hier al is opgeslagen blijft staan. Een waarde die de nieuwe regels niet halen (contrast, enum, bereik) wordt overgeslagen en gemeld, niet gerepareerd.
+- **Overgenomen:** AI-sleutel en limieten, Mollie, DPD (incl. wachtwoord), bedrijfsprofiel (`quoteProfile`), factuurinstellingen, documentopmaak, kleuren, webadressen (app en shop), modules aan/uit (uit de losse oude schakelaars), bewaartermijnen, foutopsporing en de overige instellingen die al dezelfde sleutel hebben.
+- **Rollen:** eigen rollen komen mee; aangepaste standaardrollen alleen als ze hier nog niet zijn gewijzigd. Rechten worden gefilterd op wat de soort mag (nooit `beheer` buiten de beheerder).
+- **Medewerkers:** elk personeelsaccount met een geldig e-mailadres komt mee (zelfde id als dat vrij is), met een willekeurig wachtwoord en *wachtwoord instellen* verplicht (ADR 0013). Er gaat geen mail uit; uitnodigen gebeurt na de testmail (cutover-checklist). Oude wachtwoord-hashes en 2FA gaan niet mee: 2FA opnieuw inschakelen bij het eerste inloggen.
+
+## Niet in deze stap
+Persoonlijke voorkeuren per gebruiker (startpagina, kopie van mails, nieuws gezien): de nieuwe app heeft daar nog geen kolom voor. Nummerreeksen lopen al mee met de imports van offertes, facturen, werkorders en inkoop. Zakelijke kortingen per categorie wachten op de koppeling van oude webshopslugs aan de nieuwe categorieën.

@@ -65,6 +65,10 @@ final class SettingsRegistry
             'aiConnectorImport' => SettingDefinition::internal(),
             'plannerImport' => SettingDefinition::internal(),
             'workOrdersImport' => SettingDefinition::internal(),
+            // Outcome of `instellingen:import-oud --auto` (ADR 0085) and the archive of every old setting as it was
+            // (read by ParkedSettings; secrets encrypted with the key of this app).
+            'settingsImport' => SettingDefinition::internal(),
+            'legacySettings' => SettingDefinition::internal(),
             // Steps of that take-over that failed at the last start: step key => moment (never the error itself).
             'takeoverFailures' => SettingDefinition::internal(),
 

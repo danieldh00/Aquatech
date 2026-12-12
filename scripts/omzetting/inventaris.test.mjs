@@ -116,3 +116,24 @@ test('check en update op een tijdelijke map', () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('instellingen: elke sleutel van de oude app staat in de overnamelijst', async () => {
+  const { checkSettings, mappedKeys, oldSettingKeys } = await import('./instellingen.mjs');
+  assert.deepEqual(oldSettingKeys("const FIELDS = {\n  aiModel: { type: 'enum' },\n  // x\n  theme: { type: 'object',\n  },\n};\n"), ['aiModel', 'theme']);
+  assert.deepEqual(mappedKeys("    public const array MAP = [\n        'aiModel' => ['status' => self::X, 'note' => ''],\n    ];\n"), ['aiModel']);
+  const root = mkdtempSync(join(tmpdir(), 'instellingen-'));
+  try {
+    mkdirSync(join(root, 'hub/backend/src/platform'), { recursive: true });
+    mkdirSync(join(root, 'backend/app/Domains/Settings/Legacy'), { recursive: true });
+    writeFileSync(join(root, 'hub/backend/src/platform/settings.js'), "const FIELDS = {\n  aiModel: { type: 'enum' },\n  nieuw: { type: 'bool' },\n};\n");
+    writeFileSync(join(root, 'backend/app/Domains/Settings/Legacy/LegacySettingsMap.php'), "    public const array MAP = [\n        'aiModel' => ['status' => 'x'],\n        'weg' => ['status' => 'x'],\n    ];\n");
+    const problems = checkSettings(root);
+    assert.equal(problems.length, 2);
+    assert.match(problems[0], /"nieuw"/);
+    assert.match(problems[1], /"weg"/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+  // De echte repo klopt.
+  assert.deepEqual(checkSettings(join(import.meta.dirname, '..', '..')), []);
+});
