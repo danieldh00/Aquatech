@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.58.4
+
+Melding: TAK-0019. Nieuwe import `artikelen/item-import-new.js` (`/api/stock/import-new[/fields]`, recht voorraad, 30 per uur): 12 kolommen (code, omschrijving, leveranciersnummer, leveranciercode, inkoopprijs, eenheid, hoofd- en tweede categorie, merk, voorraadstatus, prijsbepaling, waarde); niets nieuws aanmaken (eenheid, categorie, merk, leverancier en status moeten bestaan); nieuw artikel met `shopSync: false`; leverancier via `suppliers.setForItem`. De bestaande Excel-import (Import & export) blijft ongewijzigd. De gedeelde importdialoog kent `errorsName` (foutenoverzicht als Excel) en `lists` (tabblad Toegestane waarden).
+
+## 1.58.3
+
+Webshop (Melding: TAK-0026, TAK-0027): subartikelen krijgen `name` in de catalogus; `productPage` gebruikt `shownName` voor h1, kruimelpad en titel (verpakking erachter). Het voorraadlabel op productkaarten verhuist van de foto naar vóór het prijsblok (vaste hoogte), op de productpagina naar vóór de prijs.
+
 ## 1.58.2
 
 Melding: TAK-0024. Migratie 123 (positie in `PG_MIGRATIONS`): `vat_status` en `vat_checked_at` op `users` en `suppliers`.

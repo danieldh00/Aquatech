@@ -13,6 +13,24 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.58.4',
+      date: '2026-12-12',
+      title: 'Nieuwe artikelen importeren met een compact Excel-sjabloon',
+      items: [
+        { text: 'Op Alle artikelen staan nu de knoppen Importsjabloon downloaden en Artikelen importeren. Je vult het sjabloon met 12 kolommen in, ziet eerst een controle en slaat daarna pas op.', for: ['voorraad'] },
+        { text: 'Nieuwe artikelen zijn direct bruikbaar maar blijven verborgen in de webshop. Bestaat de code al, dan wordt alleen de inkoopprijs bijgewerkt. Regels met een fout (met rijnummer en reden) kun je als Excel downloaden.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.58.3',
+      date: '2026-12-12',
+      title: 'Webshop toont variantnaam en zet voorraadlabel bij de prijs',
+      items: [
+        { text: 'De productpagina toont de volledige naam van de gekozen uitvoering of verpakking als titel, in het kruimelpad en in het tabblad.' },
+        { text: 'Het voorraadlabel staat in de webshop niet meer over de productfoto, maar tussen de keuzelijst en de prijs, met vaste ruimte zodat kaarten niet verspringen.' },
+      ],
+    },
+    {
       version: '1.58.2',
       date: '2026-12-12',
       title: 'Btw-nummer controleren via VIES',
