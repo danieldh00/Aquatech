@@ -66,10 +66,11 @@ final class QuoteInvoicer
         if (preg_match('/^[0-9a-fA-F-]{36}$/', $quoteId) !== 1) {
             return null;
         }
-        $quote = Quote::query()->select(Quote::COLUMNS)->whereKey($quoteId)->first();
-        if ($quote === null) {
+        if (! Quote::query()->whereKey($quoteId)->whereNull('deleted_at')->exists()) {
             return null;
         }
+        // Same row lock as invoice(): an invoice on the quote and one on its work order at the same moment wait for each other.
+        $quote = DB::transaction(fn (): Quote => $this->book->lock($quoteId));
         $existing = $this->quoteInvoices->forQuote($quote->id);
         self::refuseSecondFinal($existing);
 

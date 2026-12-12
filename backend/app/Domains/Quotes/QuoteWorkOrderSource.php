@@ -15,7 +15,7 @@ final class QuoteWorkOrderSource implements QuoteSource
 
     public function forWorkOrder(string $quoteId): ?array
     {
-        if (preg_match('/^[0-9a-fA-F-]{36}$/', $quoteId) !== 1 || ! Quote::query()->whereKey($quoteId)->exists()) {
+        if (preg_match('/^[0-9a-fA-F-]{36}$/', $quoteId) !== 1 || ! Quote::query()->whereKey($quoteId)->whereNull('deleted_at')->exists()) {
             return null;
         }
         $quote = $this->book->fresh($quoteId);
