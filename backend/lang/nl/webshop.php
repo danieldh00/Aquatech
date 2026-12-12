@@ -17,6 +17,8 @@ return [
     'minimum_per_pack' => 'Minimaal :minimum stuks, en alleen per :pack',
     'per_pack' => 'Alleen per :pack stuks',
     'order_not_found' => 'Deze bestelling bestaat niet.',
+    'invoice_not_found' => 'Er is (nog) geen factuur bij deze bestelling.',
+    'guest_account_unpaid' => 'Een account bij deze bestelling kan pas als hij online betaald is.',
     'guest_online_only' => 'Zonder account kun je alleen online betalen.',
     'payment_unavailable' => 'Online betalen is nu niet mogelijk.',
     'pickup_is_free' => 'Afhalen heeft geen verzendkosten.',

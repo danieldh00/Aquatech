@@ -1,0 +1,28 @@
+<?php
+
+namespace App\Domains\Webshop\Orders;
+
+use App\Domains\Invoices\WebOrderInvoiceDocuments;
+use Illuminate\Container\Attributes\Bind;
+
+/**
+ * The invoice of a webshop order as the shop shows it to its customer (ADR 0081): read-only, only a final or paid
+ * invoice, never a draft or a credit. The domain Facturen implements this interface (WebOrderInvoiceDocuments).
+ */
+#[Bind(WebOrderInvoiceDocuments::class)]
+interface OrderInvoices
+{
+    /**
+     * Number, date and status of the final invoice of the order, or null when there is none (yet).
+     *
+     * @return array{number: string, date: string, status: string, total_cents: int}|null
+     */
+    public function finalFor(string $orderId): ?array;
+
+    /**
+     * The PDF of the final invoice of the order, or null when there is none (yet).
+     *
+     * @return array{name: string, body: string}|null
+     */
+    public function pdfFor(string $orderId): ?array;
+}

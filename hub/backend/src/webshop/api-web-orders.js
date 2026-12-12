@@ -527,7 +527,8 @@ function createApiPayments({ api, onlineOf, local = null, guestCheckoutOn = () =
       if (!order) return {};
       const { status, data } = await callPayment(order, 'payment/sync');
       if (status !== 200 || data.pay_status === (order.pay && order.pay.status)) return {};
-      return { order: { ...order, pay: { ...(order.pay || {}), status: data.pay_status } } };
+      // De toegang (niet-opsombaar) gaat mee, zodat factuur en retouren daarna dezelfde toegang gebruiken.
+      return { order: withAccess({ ...order, pay: { ...(order.pay || {}), status: data.pay_status } }, order.apiAccess || {}) };
     },
   };
 }

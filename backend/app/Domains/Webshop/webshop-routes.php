@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Webshop\Http\Accounts\CreateGuestAccountController;
 use App\Domains\Webshop\Http\Accounts\ForgotPasswordController;
 use App\Domains\Webshop\Http\Accounts\ListMyOrdersController;
 use App\Domains\Webshop\Http\Accounts\LoginController;
@@ -17,8 +18,10 @@ use App\Domains\Webshop\Http\Orders\ListCustomerOrdersController;
 use App\Domains\Webshop\Http\Orders\ListOrdersController;
 use App\Domains\Webshop\Http\Orders\PaymentWebhookController;
 use App\Domains\Webshop\Http\Orders\PlaceOrderController;
+use App\Domains\Webshop\Http\Orders\ShopOrderInvoicePdfController;
 use App\Domains\Webshop\Http\Orders\ShowOrderController;
 use App\Domains\Webshop\Http\Orders\ShowShopOrderController;
+use App\Domains\Webshop\Http\Orders\ShowShopOrderInvoiceController;
 use App\Domains\Webshop\Http\Orders\StartPaymentController;
 use App\Domains\Webshop\Http\Orders\SyncPaymentController;
 use App\Domains\Webshop\Http\PriceCartController;
@@ -52,6 +55,9 @@ Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':
 Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':orders,60,6000'])->prefix('shop')->group(function (): void {
     Route::post('/orders', PlaceOrderController::class)->name('shop.orders.store');
     Route::get('/orders/{order}', ShowShopOrderController::class)->whereUuid('order')->name('shop.orders.show');
+    // The final invoice of the order, with the same access as the order (ADR 0081); never a draft.
+    Route::get('/orders/{order}/invoice', ShowShopOrderInvoiceController::class)->whereUuid('order')->name('shop.orders.invoice');
+    Route::get('/orders/{order}/invoice.pdf', ShopOrderInvoicePdfController::class)->whereUuid('order')->name('shop.orders.invoice-pdf');
     Route::post('/orders/{order}/payment', StartPaymentController::class)->whereUuid('order')->name('shop.orders.payment');
     Route::post('/orders/{order}/payment/sync', SyncPaymentController::class)->whereUuid('order')->name('shop.orders.payment-sync');
     Route::get('/customers/{customer}/orders', ListCustomerOrdersController::class)->whereUuid('customer')->name('shop.customer-orders');
@@ -65,6 +71,11 @@ Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':
     Route::post('/password/forgot', ForgotPasswordController::class)->name('shop.account.password-forgot');
     Route::post('/password/reset', ResetPasswordController::class)->name('shop.account.password-reset');
     Route::post('/email/verify', VerifyEmailController::class)->name('shop.account.email-verify');
+});
+
+// An account after a paid guest order (ADR 0081): with the guest token of the order, in the bucket of the account routes.
+Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':accounts,30,3000'])->prefix('shop')->group(function (): void {
+    Route::post('/orders/{order}/account', CreateGuestAccountController::class)->whereUuid('order')->name('shop.orders.account');
 });
 
 Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':account,120,12000', RequireShopSession::class])->prefix('shop/account')->group(function (): void {

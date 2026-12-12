@@ -106,6 +106,19 @@ function createShopApiFake({ online = true } = {}) {
   };
 
   /**
+   * Wat er van een bestelling terug kan: alles van een verzonden bestelling min wat al in een retour zit (behalve ingetrokken).
+   * @param {object} order De bestelling.
+   * @returns {object} Zoals Returns::eligibility.
+   */
+  const eligibilityOf = (order) => {
+    if (!order.shipped) return { shipped: false, open: false, until: null, lines: [] };
+    const used = new Map();
+    for (const record of order.returns) if (record.status !== 'ingetrokken') for (const line of record.lines) used.set(line.line_id, (used.get(line.line_id) || 0) + line.requested_qty);
+    const lines = order.lines.map((line) => ({ line_id: line.id, code: line.code, name: line.name, unit: line.unit, returnable: line.qty - (used.get(line.id) || 0) })).filter((line) => line.returnable > 0);
+    return { shipped: true, open: true, until: new Date(Date.now() + 14 * 86400000).toISOString(), lines };
+  };
+
+  /**
    * Handelt één aanroep af.
    * @param {string} url Het adres.
    * @param {{ method?: string, headers?: object, body?: string }} [init] Methode, koppen en body.
@@ -164,22 +177,63 @@ function createShopApiFake({ online = true } = {}) {
         payment_method: body.payment_method, pay_status: body.payment_method === 'online' ? 'open' : null, name: body.name, email: body.email, phone: body.phone,
         shipping_method: body.shipping_method, address: body.address, billing_address: body.billing_address, shipping_excl_cents: body.shipping_excl_cents, shipping_vat_cents: shippingVat,
         total_incl_cents: priced.totals.incl_cents + body.shipping_excl_cents + shippingVat, paid_at: null, created_at: new Date().toISOString(), guest: !body.customer_id, note: body.note,
-        lines: priced.lines.map((line) => ({ ...line })), guestToken,
+        lines: priced.lines.map((line) => ({ ...line, id: crypto.randomUUID() })), guestToken, shipped: false, returns: [], invoice: null,
       };
       orders.set(order.id, order);
       if (key) byKey.set(key, order);
       if (state.timeoutAfterPlace) { state.timeoutAfterPlace = false; throw new Error('time-out na plaatsen'); }
       return json(201, { order, ...(guestToken ? { guest_token: guestToken } : {}) });
     }
-    const orderMatch = /^shop\/orders\/([0-9a-f-]{36})(\/payment(\/sync)?)?$/.exec(path);
+    const orderMatch = /^shop\/orders\/([0-9a-f-]{36})(\/.*)?$/.exec(path);
     if (orderMatch) {
       const order = orders.get(orderMatch[1]);
+      const rest = orderMatch[2] || '';
       const customerId = parsed.searchParams.get('customer_id') || (body && body.customer_id) || null;
-      const allowed = order && ((customerId && order.customer_id === customerId) || (order.guestToken && headers.get('x-guest-token') === order.guestToken));
-      if (!allowed) return json(404, { code: 'not_found' });
-      if (method === 'GET' && !orderMatch[2]) return json(200, { order });
-      if (method === 'POST' && orderMatch[2] === '/payment') return json(200, { checkout_url: `https://pay.example/${order.id}` });
-      if (method === 'POST' && orderMatch[3]) return json(200, { order });
+      const byGuest = Boolean(order && order.guestToken && headers.get('x-guest-token') === order.guestToken);
+      const allowed = order && ((customerId && order.customer_id === customerId) || byGuest);
+      if (!allowed) return json(404, { code: 'order_not_found' });
+      if (method === 'GET' && rest === '') return json(200, { order });
+      if (method === 'POST' && rest === '/payment') return json(200, { checkout_url: `https://pay.example/${order.id}` });
+      if (method === 'POST' && rest === '/payment/sync') return json(200, { pay_status: order.pay_status });
+      if (rest === '/returns' && method === 'GET') return json(200, { eligibility: eligibilityOf(order), reasons: ['niet_nodig', 'verkeerd', 'defect', 'anders'], returns: order.returns });
+      if (rest === '/returns' && method === 'POST') {
+        if (!order.shipped) return json(409, { code: 'not_shipped', message: 'Niet verzonden.' });
+        const returnable = new Map(eligibilityOf(order).lines.map((line) => [line.line_id, line.returnable]));
+        if ((body.lines || []).some((line) => !(line.qty <= (returnable.get(line.line_id) || 0)))) return json(409, { code: 'too_many', message: 'Van dit artikel kan minder terug dan gevraagd.' });
+        const record = {
+          id: crypto.randomUUID(), order_id: order.id, number: `${order.number}-R${order.returns.length + 1}`, status: 'aangevraagd', reason: body.reason, note: body.note, decision_note: null,
+          created_at: new Date().toISOString(), decided_at: null,
+          lines: body.lines.map((line) => ({ line_id: line.line_id, code: 'SPR.1', name: 'Sproeier Pro', unit: 'st', requested_qty: line.qty, qty: line.qty })),
+        };
+        order.returns.push(record);
+        return json(201, { return: record });
+      }
+      const withdrawMatch = /^\/returns\/([0-9a-f-]{36})\/withdraw$/.exec(rest);
+      if (withdrawMatch && method === 'POST') {
+        const record = order.returns.find((item) => item.id === withdrawMatch[1]);
+        if (!record) return json(404, { code: 'return_not_found' });
+        if (record.status !== 'aangevraagd') return json(409, { code: 'wrong_status' });
+        record.status = 'ingetrokken';
+        return json(200, { return: record });
+      }
+      if (method === 'GET' && rest === '/invoice') return order.invoice ? json(200, { invoice: order.invoice }) : json(404, { code: 'invoice_not_found' });
+      if (method === 'GET' && rest === '/invoice.pdf') {
+        if (!order.invoice) return json(404, { code: 'invoice_not_found' });
+        return new Response(Buffer.from('%PDF-1.4 factuur'), { status: 200, headers: { 'content-type': 'application/pdf', 'content-disposition': `attachment; filename="factuur-${order.invoice.number}.pdf"` } });
+      }
+      if (method === 'POST' && rest === '/account') {
+        if (!byGuest || order.customer_id) return json(404, { code: 'order_not_found' });
+        if (!order.paid_at) return json(409, { code: 'order_not_paid', message: 'Nog niet betaald.' });
+        const email = String(order.email).toLowerCase();
+        if (accounts.has(email)) return json(409, { code: 'email_taken', message: 'Er is al een account met dit e-mailadres.' });
+        const account = { id: crypto.randomUUID(), customerId: crypto.randomUUID(), name: order.name, email, password: body.password };
+        accounts.set(email, account);
+        order.customer_id = account.customerId;
+        order.guestToken = null;
+        order.guest = false;
+        const pending = Boolean(state.pendingWithSession);
+        return json(201, { pending_verification: pending, session: pending ? null : newSession(account), account: accountData(account) });
+      }
     }
     const listMatch = /^shop\/customers\/([0-9a-f-]{36})\/orders$/.exec(path);
     if (method === 'GET' && listMatch) {
