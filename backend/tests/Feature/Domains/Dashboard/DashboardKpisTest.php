@@ -143,7 +143,10 @@ final class DashboardKpisTest extends TestCase
         $tiles = [];
         foreach ((array) $this->getJson('/api/kpis')->assertOk()->json('kpis') as $tile) {
             $this->assertIsArray($tile);
-            $tiles[(string) $tile['key']] = $tile;
+            $key = $tile['key'] ?? null;
+            $this->assertIsString($key);
+            /** @var array<string, mixed> $tile */
+            $tiles[$key] = $tile;
         }
 
         return $tiles;
@@ -235,8 +238,8 @@ final class DashboardKpisTest extends TestCase
         // A part follows the module it belongs to; the card in Beheer says which KPIs are unavailable.
         $described = $this->getJson('/api/admin/dashboard-kpis')->assertOk();
         $this->assertSame([true, false], [
-            collect((array) $described->json('items'))->firstWhere('key', 'offertes')['available'] ?? null,
-            collect((array) $described->json('items'))->firstWhere('key', 'openstaand')['available'] ?? null,
+            data_get(collect((array) $described->json('items'))->firstWhere('key', 'offertes'), 'available'),
+            data_get(collect((array) $described->json('items'))->firstWhere('key', 'openstaand'), 'available'),
         ]);
         $this->assertSame('week', $described->json('period'));
         $this->assertSame(KpiCatalog::PERIODS, $described->json('periods'));
@@ -278,8 +281,8 @@ final class DashboardKpisTest extends TestCase
         $this->putJson('/api/admin/dashboard-kpis', ['items' => [['key' => 'offertes', 'enabled' => true], ['key' => 'openstaand', 'enabled' => false]], 'period' => '30dagen'])->assertOk();
         $this->assertTrue(AuditEntry::query()->where('event', 'dashboard_kpis.updated')->exists());
         $items = (array) $this->getJson('/api/admin/dashboard-kpis')->json('items');
-        $this->assertSame(['offertes', 'openstaand'], array_slice(array_map(static fn ($item): string => $item['key'], $items), 0, 2));
-        $this->assertSame([true, false], [$items[0]['enabled'], $items[1]['enabled']]);
+        $this->assertSame(['offertes', 'openstaand'], array_slice(array_map(static fn ($item): mixed => data_get($item, 'key'), $items), 0, 2));
+        $this->assertSame([true, false], [data_get($items, '0.enabled'), data_get($items, '1.enabled')]);
     }
 
     public function test_the_setting_is_complete_and_forgets_unknown_keys(): void

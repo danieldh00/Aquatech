@@ -169,7 +169,7 @@ final class LegacyPlanImportTest extends TestCase
         $this->assertSame($planId, $corpus->plan_id);
         $this->assertSame('tekening-bytes', Crypt::decryptString((string) $corpus->corpus_image));
         $this->assertSame([640, 480], [$corpus->corpus_width, $corpus->corpus_height]);
-        $this->assertSame(0.05, $corpus->corpus_final['metersPerPixel']);
+        $this->assertSame(0.05, data_get($corpus->corpus_final, 'metersPerPixel'));
         $this->assertTrue((new Settings)->isStored('plannerImport'), 'the unreadable drawing does not keep the step open');
         $this->assertSame(1, (new Settings)->array('plannerImport')['corpus_unreadable']);
     }

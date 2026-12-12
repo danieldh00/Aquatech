@@ -77,9 +77,11 @@ final class PlanCorpusTest extends TestCase
         $this->assertStringStartsWith("\x89PNG", Crypt::decryptString((string) $row->corpus_image));
         $this->assertSame($user->id, $row->user_id);
         // Rounded to two decimals, an unknown element kind is left out.
-        $this->assertSame(2.13, $row->corpus_final['areas'][0]['points'][2]['y']);
-        $this->assertCount(1, $row->corpus_final['elements']);
-        $this->assertSame(0.05, $row->corpus_final['metersPerPixel']);
+        $this->assertSame(2.13, data_get($row->corpus_final, 'areas.0.points.2.y'));
+        $elements = data_get($row->corpus_final, 'elements');
+        $this->assertIsArray($elements);
+        $this->assertCount(1, $elements);
+        $this->assertSame(0.05, data_get($row->corpus_final, 'metersPerPixel'));
         $this->assertDatabaseHas('audit_log', ['event' => 'plan_corpus.saved']);
     }
 
