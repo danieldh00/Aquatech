@@ -60,6 +60,20 @@
       ],
       "sinds": "2026-12-12",
       "reden": "in omzetting naar de nieuwe stack (ADR 0030)"
+    },
+    {
+      "naam": "orderpick-verzenden",
+      "paden": [
+        "hub/backend/src/webshop/orderpick.js",
+        "hub/backend/src/webshop/shipping-labels.js",
+        "hub/backend/src/webshop/dpd.js",
+        "hub/backend/src/webshop/dpd-routes.js",
+        "hub/frontend/beheer/dpd.js",
+        "hub/frontend/orderpick/orderpick-core.js",
+        "hub/frontend/orderpick/orderpick.js"
+      ],
+      "sinds": "2026-12-12",
+      "reden": "in omzetting naar de nieuwe stack (ADR 0055, 0056)"
     }
   ]
 }

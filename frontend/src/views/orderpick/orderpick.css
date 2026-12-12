@@ -1,0 +1,171 @@
+/* Styles of the orderpick screens (list and pick), one file for the lazy chunk of both. Built for a phone first. */
+.op-stack {
+  display: grid;
+  gap: 16px;
+}
+
+.op-orders {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.op-order {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: center;
+  min-height: 48px;
+  padding: 12px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: inherit;
+  text-decoration: none;
+}
+
+.op-order:hover,
+.op-order:focus-visible {
+  border-color: var(--at-navy);
+}
+
+.op-strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.op-sub {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.op-back {
+  margin: 0 0 16px;
+}
+
+.op-scan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.op-scan-result {
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  font-weight: 600;
+}
+
+.op-scan-result--ok {
+  border-left: 4px solid var(--at-green);
+  background: color-mix(in srgb, var(--at-green) 12%, var(--color-surface));
+  color: var(--color-text);
+}
+
+.op-scan-result--wrong {
+  border-left: 4px solid var(--color-danger);
+  background: color-mix(in srgb, var(--color-danger) 12%, var(--color-surface));
+  color: var(--color-text);
+}
+
+.op-camera {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.op-video {
+  width: 100%;
+  max-height: 50vh;
+  border-radius: var(--radius-md);
+  background: var(--color-text);
+  object-fit: cover;
+}
+
+.op-lines {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.op-line {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px;
+  border: 1px solid var(--color-border);
+  border-left-width: 6px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.op-line--ok {
+  border-left-color: var(--at-green);
+}
+
+.op-line--missing {
+  border-left-color: var(--color-warning);
+}
+
+.op-line--current {
+  border-color: var(--at-navy);
+}
+
+.op-line-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: start;
+}
+
+.op-location {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--at-navy);
+}
+
+.op-line-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+}
+
+.op-qty {
+  width: 7rem;
+}
+
+.op-finish {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.op-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 8px 0 0;
+}
+
+.op-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+.op-shipments {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}

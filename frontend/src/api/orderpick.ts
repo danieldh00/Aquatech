@@ -1,0 +1,120 @@
+import * as z from 'zod/mini'
+
+import { preloaded } from '@/preload'
+
+import { api, type ApiClient } from './http'
+
+/**
+ * Orderpick (ADR 0055): the orders to pick, one order with its lines on warehouse order, the pick itself (one
+ * shipment), and the packing slip and label of a shipment. The API never sends prices or the customer's address here.
+ */
+
+const listItemSchema = z.object({
+  id: z.uuid(),
+  number: z.string(),
+  created_at: z.string(),
+  shipping_method: z.string(),
+  pickup: z.boolean(),
+  line_count: z.int(),
+  pieces: z.int(),
+  ready_pieces: z.int(),
+  waiting_for_stock: z.boolean(),
+  had_shipments: z.boolean(),
+})
+export type PickListItem = z.infer<typeof listItemSchema>
+
+const listSchema = z.object({ data: z.array(listItemSchema), truncated: z.boolean() })
+export type PickList = z.infer<typeof listSchema>
+
+const lineSchema = z.object({
+  id: z.uuid(),
+  code: z.string(),
+  name: z.string(),
+  unit: z.string(),
+  location: z.string(),
+  ordered: z.int(),
+  shipped: z.int(),
+  remaining: z.int(),
+  ready: z.int(),
+  packaging: z.nullable(z.object({ code: z.string(), factor: z.int() })),
+  scan_codes: z.array(z.string()),
+})
+export type PickLine = z.infer<typeof lineSchema>
+
+const shipmentSchema = z.object({
+  id: z.uuid(),
+  number: z.int(),
+  shipped_at: z.nullable(z.string()),
+  shipped_by_name: z.string(),
+  carrier: z.string(),
+  tracking_code: z.nullable(z.string()),
+  has_label: z.boolean(),
+  lines: z.array(z.object({ line_id: z.uuid(), qty: z.int() })),
+})
+export type Shipment = z.infer<typeof shipmentSchema>
+
+const orderSchema = z.object({
+  id: z.uuid(),
+  number: z.string(),
+  created_at: z.string(),
+  shipping_method: z.string(),
+  pickup: z.boolean(),
+  pickable: z.boolean(),
+  shipment_count: z.int(),
+  lines: z.array(lineSchema),
+  shipments: z.array(shipmentSchema),
+  label: z.object({ needed: z.boolean(), available: z.boolean() }),
+})
+export type PickOrder = z.infer<typeof orderSchema>
+
+const pickResultSchema = z.object({ shipment: shipmentSchema, complete: z.boolean(), number: z.string() })
+export type PickResult = z.infer<typeof pickResultSchema>
+
+export function fetchPickList(client: ApiClient = api): Promise<PickList> {
+  return client.request('/api/orderpick/orders', { schema: listSchema })
+}
+
+export async function fetchPickOrder(id: string, client: ApiClient = api): Promise<PickOrder> {
+  const result = await client.request(`/api/orderpick/orders/${encodeURIComponent(id)}`, { schema: z.object({ order: orderSchema }) })
+  return result.order
+}
+
+/** Ships the picked pieces; `shipmentCount` is what the screen knew, so a pick on a changed order is refused (409). */
+export function pickOrder(id: string, lines: { line_id: string; qty: number }[], shipmentCount: number, client: ApiClient = api): Promise<PickResult> {
+  return client.request(`/api/orderpick/orders/${encodeURIComponent(id)}/pick`, {
+    method: 'POST',
+    body: { lines, shipment_count: shipmentCount },
+    schema: pickResultSchema,
+  })
+}
+
+export function downloadPackingSlip(orderId: string, shipmentId: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download(`/api/orderpick/orders/${encodeURIComponent(orderId)}/shipments/${encodeURIComponent(shipmentId)}/packing-slip.pdf`)
+}
+
+/** The DPD label: made the first time (a paid parcel), printed again from storage afterwards. */
+export function downloadLabel(orderId: string, shipmentId: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download(`/api/orderpick/orders/${encodeURIComponent(orderId)}/shipments/${encodeURIComponent(shipmentId)}/label`, undefined, 'POST')
+}
+
+/** First data of the Orderpick screen. */
+export const pickListPreload = preloaded(() => fetchPickList())
+
+const SHIPPING_LABELS: Record<string, string> = { dpd: 'DPD', pallet: 'Pallet', eigen: 'Eigen transport', ophalen: 'Afhalen' }
+
+export function shippingLabel(method: string): string {
+  return SHIPPING_LABELS[method] ?? method
+}
+
+/**
+ * Whether a scanned code belongs to a line: exact, ignoring capitals and spaces around it. An EAN-13 scanned as
+ * UPC-A (without the leading zero) or the other way round also matches.
+ */
+export function scanMatches(line: Pick<PickLine, 'scan_codes'>, scanned: string): boolean {
+  const code = scanned.trim().toUpperCase()
+  if (code === '') return false
+  return line.scan_codes.some((candidate) => {
+    const known = candidate.toUpperCase()
+    return known === code || (/^\d+$/.test(code) && /^\d+$/.test(known) && known.replace(/^0+/, '') === code.replace(/^0+/, ''))
+  })
+}

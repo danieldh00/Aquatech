@@ -60,6 +60,10 @@ export const navigation: readonly NavGroup[] = [
     ],
   },
   {
+    title: 'Magazijn',
+    items: [{ label: 'Orderpick', to: { name: 'orderpick' }, right: 'orderpick', module: 'orderpick' }],
+  },
+  {
     title: 'Account',
     items: [
       { label: 'Beveiliging', to: { name: 'security' } },
@@ -75,6 +79,7 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Modules', to: { name: 'modules' }, right: 'beheer', section: 'Instellingen' },
       { label: 'Kleuren', to: { name: 'theme' }, right: 'beheer', section: 'Instellingen' },
       { label: 'Documentopmaak', to: { name: 'document-layout' }, right: 'beheer', section: 'Instellingen' },
+      { label: 'DPD verzendlabels', to: { name: 'dpd' }, right: 'beheer', section: 'Koppelingen' },
     ],
   },
 ]
