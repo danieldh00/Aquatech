@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.64.4',
+      date: '2026-12-12',
+      title: 'Leveranciersblok met productnaam, notitie en inkoopverpakkingen',
+      items: [
+        { text: 'Het blok Leveranciers bij een artikel heeft per leverancier de productnaam bij de fabrikant en een notitie voor de fabrikant.', for: ['voorraad'] },
+        { text: 'Levert een fabrikant hetzelfde product in meer verpakkingen (zak, doos), voeg ze toe met + Inkoopverpakking, met inhoud, artikelnummer en prijs per verpakking.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.64.3',
       date: '2026-12-12',
       title: 'Artikelen in bulk bewerken en tellijst downloaden',

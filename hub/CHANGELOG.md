@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.64.4
+
+Nieuwe stack: migratie 0165 (`article_suppliers.supplier_product_name|supplier_note`, tabel `article_supplier_packs`), `PUT /api/articles/{id}/suppliers` neemt `supplier_product_name`, `supplier_note` en `packs` aan. Melding: TAK-0030. Nog niet: bestelvoorstel dat de goedkoopste verpakkingscombinatie kiest en de inkooporder-PDF/mail in de taal van de leverancier.
+
 ## 1.64.3
 
 Nieuwe stack: `POST /api/articles/bulk` (archiveren, terugzetten, categorie/eenheid/voorraadbeheer; subartikelen volgen hun groep) en `GET /api/stock/count-sheet` (Excel-tellijst). Melding: TAK-0009, TAK-0014, TAK-0029.
