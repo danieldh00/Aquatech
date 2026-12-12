@@ -1,0 +1,39 @@
+<?php
+
+use App\Domains\StockCounts\Http\BlindLinesController;
+use App\Domains\StockCounts\Http\BlindRecordCountController;
+use App\Domains\StockCounts\Http\CancelCountController;
+use App\Domains\StockCounts\Http\CloseCountController;
+use App\Domains\StockCounts\Http\ListCountLinesController;
+use App\Domains\StockCounts\Http\ListCountsController;
+use App\Domains\StockCounts\Http\OpenCountController;
+use App\Domains\StockCounts\Http\RecordCountController;
+use App\Domains\StockCounts\Http\RecountController;
+use App\Domains\StockCounts\Http\ShowCountController;
+use App\Domains\StockCounts\Http\StartCountController;
+use Illuminate\Support\Facades\Route;
+
+/*
+ * Stock counts (ADR 0030). Managing (start, lines with differences, recount, close, cancel) needs the right
+ * `voorraad`; counting blind in the orderpick app needs `orderpick` and never sees an expected quantity or a price.
+ */
+Route::middleware(['auth:sanctum', 'throttle:120,1,stock-counts', 'right:orderpick'])->prefix('stock-counts')->group(function (): void {
+    Route::get('/open', OpenCountController::class)->name('stock-counts.open');
+    Route::get('/{count}/blind-lines', BlindLinesController::class)->whereUuid('count')->name('stock-counts.blind-lines');
+    Route::post('/{count}/blind-lines/{line}/count', BlindRecordCountController::class)->whereUuid(['count', 'line'])->name('stock-counts.blind-lines.count');
+});
+
+Route::middleware(['auth:sanctum', 'throttle:120,1,stock-counts', 'right:voorraad'])->prefix('stock-counts')->group(function (): void {
+    Route::get('/', ListCountsController::class)->name('stock-counts.index');
+    Route::post('/', StartCountController::class)->name('stock-counts.store');
+    Route::get('/{count}', ShowCountController::class)->whereUuid('count')->name('stock-counts.show');
+    Route::get('/{count}/lines', ListCountLinesController::class)->whereUuid('count')->name('stock-counts.lines');
+    Route::post('/{count}/lines/{line}/count', RecordCountController::class)->whereUuid(['count', 'line'])->name('stock-counts.lines.count');
+    Route::post('/{count}/recount', RecountController::class)->whereUuid('count')->name('stock-counts.recount');
+    Route::post('/{count}/cancel', CancelCountController::class)->whereUuid('count')->name('stock-counts.cancel');
+});
+
+// Closing books every difference and asks the password again: a tight limit (5 per quarter, as in the old application).
+Route::middleware(['auth:sanctum', 'throttle:5,15,stock-count-close', 'right:voorraad'])->prefix('stock-counts')->group(function (): void {
+    Route::post('/{count}/close', CloseCountController::class)->whereUuid('count')->name('stock-counts.close');
+});

@@ -1,0 +1,57 @@
+<?php
+
+namespace App\Domains\Stock;
+
+use App\Support\Tenancy\BelongsToTenant;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * One line in the stock log (append-only): kind, change, balance after it, source and who.
+ *
+ * @property string $id
+ * @property string $tenant_id
+ * @property string $article_id
+ * @property string $kind
+ * @property string $quantity
+ * @property string $balance
+ * @property string $source
+ * @property string $note
+ * @property string|null $work_order_id
+ * @property string|null $user_id
+ * @property string $user_name
+ * @property CarbonImmutable $created_at
+ */
+final class StockMovement extends Model
+{
+    use BelongsToTenant, HasUuids;
+
+    public const string RECEIPT = 'ontvangst';
+
+    public const string ISSUE = 'afboeking';
+
+    public const string RETURN = 'retour';
+
+    public const string CORRECTION = 'correctie';
+
+    public const string COUNT = 'telling';
+
+    /** Kinds a user books by hand on the stock screen. */
+    public const array MANUAL = [self::RECEIPT, self::CORRECTION, self::COUNT];
+
+    public const array KINDS = [self::RECEIPT, self::ISSUE, self::RETURN, self::CORRECTION, self::COUNT];
+
+    public const null UPDATED_AT = null;
+
+    /** @var list<string> */
+    protected $fillable = ['article_id', 'kind', 'quantity', 'balance', 'source', 'note', 'work_order_id', 'user_id', 'user_name', 'created_at'];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return ['created_at' => 'immutable_datetime'];
+    }
+}
