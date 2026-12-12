@@ -87,7 +87,7 @@ final class MailFrame
             $paragraphs .= '<p style="margin:0 0 14px">'.nl2br(self::e($paragraph), false).'</p>';
         }
 
-        return $this->render($paragraphs, ['label' => MailSample::BUTTON, 'href' => rtrim((string) config('app.url'), '/').'/offerte'], $style);
+        return $this->render($paragraphs, ['label' => MailSample::BUTTON, 'href' => rtrim(config()->string('app.url'), '/').'/offerte'], $style);
     }
 
     private static function e(string $value): string
