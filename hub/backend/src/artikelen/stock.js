@@ -781,6 +781,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
     }
     costs.removeItem(tenantId, row.id);
     prepare('DELETE FROM item_suppliers WHERE tenant_id = ? AND item_id = ?').run(tenantId, row.id);
+    prepare('DELETE FROM item_supplier_packs WHERE tenant_id = ? AND item_id = ?').run(tenantId, row.id);
     prepare('DELETE FROM supplier_price_changes WHERE tenant_id = ? AND item_id = ?').run(tenantId, row.id);
     prepare('DELETE FROM supplier_discount_rules WHERE tenant_id = ? AND item_id = ?').run(tenantId, row.id);
     prepare('DELETE FROM item_packagings WHERE tenant_id = ? AND item_id = ?').run(tenantId, row.id);
@@ -901,6 +902,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
           shop_dirty = CASE WHEN ? = 1 AND shop_product_id IS NOT NULL AND shop_sync = 1 THEN 1 ELSE shop_dirty END
         WHERE tenant_id = ? AND id = ?`).run(JSON.stringify(attributes), timestamp, created.length ? 1 : 0, tenantId, existing.id);
       prepare('DELETE FROM item_suppliers WHERE tenant_id = ? AND item_id = ?').run(tenantId, existing.id);
+      prepare('DELETE FROM item_supplier_packs WHERE tenant_id = ? AND item_id = ?').run(tenantId, existing.id);
       prepare('DELETE FROM supplier_price_changes WHERE tenant_id = ? AND item_id = ?').run(tenantId, existing.id);
       prepare('DELETE FROM supplier_discount_rules WHERE tenant_id = ? AND item_id = ?').run(tenantId, existing.id);
       prepare('DELETE FROM item_packagings WHERE tenant_id = ? AND item_id = ?').run(tenantId, existing.id);
@@ -1375,6 +1377,7 @@ function createStockStore(db, { articles = loadArticles, onDirty = null } = {}) 
     const attributes = JSON.stringify(shopAttributesOf(product));
     prepare('UPDATE stock_items SET is_group = 1, ean = NULL, attributes = ?, updated_at = ? WHERE tenant_id = ? AND id = ?').run(attributes, currentTimestamp(), tenantId, item.id);
     prepare('DELETE FROM item_suppliers WHERE tenant_id = ? AND item_id = ?').run(tenantId, item.id);
+    prepare('DELETE FROM item_supplier_packs WHERE tenant_id = ? AND item_id = ?').run(tenantId, item.id);
     prepare('DELETE FROM supplier_price_changes WHERE tenant_id = ? AND item_id = ?').run(tenantId, item.id);
     prepare('DELETE FROM supplier_discount_rules WHERE tenant_id = ? AND item_id = ?').run(tenantId, item.id);
     prepare('DELETE FROM item_packagings WHERE tenant_id = ? AND item_id = ?').run(tenantId, item.id);

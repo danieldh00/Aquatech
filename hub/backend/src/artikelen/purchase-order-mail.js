@@ -6,6 +6,7 @@
 const { validEmail, mailFailure } = require('../platform/mailer');
 const { mailStyleOf, composeFor } = require('../platform/mail-layout');
 const { purchaseOrderPdf, purchaseOrderFileName } = require('./purchase-order-pdf');
+const { orderLanguage, textsOf } = require('./purchase-order-text');
 
 /** Statussen waarin een order naar de leverancier mag: pas na Bestellen, en niet meer als hij af of geannuleerd is. */
 const SENDABLE_STATUSES = ['besteld', 'deels_ontvangen'];
@@ -92,10 +93,14 @@ function createPurchaseOrderMailer({ purchaseOrders, suppliers, settingsFor, mai
     const settings = settingsFor(tenantId);
     const profile = settings.get('quoteProfile') || {};
     const contact = singleLine(supplier.contactName, 80);
-    const composed = composeFor(settings, 'inkooporder', {
-      contact: contact || 'heer/mevrouw', nummer: order.number, bedrijf: profile.companyName || 'AquaTech',
-      referentie: order.supplierReference ? ` (uw referentie ${singleLine(order.supplierReference, 60)})` : '',
-    });
+    // Nederlands volgt de ingestelde mailtekst (Beheer > Mail-opmaak); Engels en Duits krijgen de vaste tekst in hun taal.
+    const language = orderLanguage(supplier);
+    const text = textsOf(language);
+    const company = profile.companyName || 'AquaTech';
+    const reference = order.supplierReference ? text.yourRef(singleLine(order.supplierReference, 60)) : '';
+    const composed = language === 'nl'
+      ? composeFor(settings, 'inkooporder', { contact: contact || text.greetingFallback, nummer: order.number, bedrijf: company, referentie: reference })
+      : { subject: text.subject(company, order.number, ''), paragraphs: text.paragraphs(contact || text.greetingFallback, order.number, company, reference) };
     // Een concept bij een klantorder wordt in één keer goedgekeurd en verstuurd (approveAndSend), dus het mag hier al de mail laten zien.
     const approvable = Boolean(order.webOrderId) && order.status === 'concept';
     let problem = '';
@@ -107,7 +112,7 @@ function createPurchaseOrderMailer({ purchaseOrders, suppliers, settingsFor, mai
       to: validEmail((supplier.orderEmail || supplier.email)) ? (supplier.orderEmail || supplier.email) : '',
       subject: singleLine(composed.subject, MAX_SUBJECT),
       message: composed.paragraphs.join('\n\n'),
-      fileName: purchaseOrderFileName(order),
+      fileName: purchaseOrderFileName(order, supplier),
       // Een ontbrekend leveranciersadres is geen blokkade: het scherm laat de medewerker een adres invullen.
       canSend: (approvable || SENDABLE_STATUSES.includes(order.status)) && mailerFor(settings).configured(),
       problem,
@@ -149,7 +154,7 @@ function createPurchaseOrderMailer({ purchaseOrders, suppliers, settingsFor, mai
           bcc: order.webOrderId && validEmail(profile.email) ? profile.email : undefined,
           subject: singleLine(subject, MAX_SUBJECT) || defaults.subject,
           ...mailBody(profile, text.split(/\n{2,}/), undefined, mailStyleOf(settings)),
-          attachments: [{ filename: purchaseOrderFileName(order), content: pdfOf(tenantId, order, supplier), contentType: 'application/pdf' }],
+          attachments: [{ filename: purchaseOrderFileName(order, supplier), content: pdfOf(tenantId, order, supplier), contentType: 'application/pdf' }],
         });
       } catch (error) {
         const reason = mailFailure(error);
@@ -183,7 +188,7 @@ function createPurchaseOrderMailer({ purchaseOrders, suppliers, settingsFor, mai
    */
   const ready = (tenantId) => mailerFor(settingsFor(tenantId)).configured();
 
-  return { draft, send, ready, pdfOf: (tenantId, id) => { const { order, supplier } = load(tenantId, id); return pdfOf(tenantId, order, supplier); }, fileName: (tenantId, id) => purchaseOrderFileName(load(tenantId, id).order) };
+  return { draft, send, ready, pdfOf: (tenantId, id) => { const { order, supplier } = load(tenantId, id); return pdfOf(tenantId, order, supplier); }, fileName: (tenantId, id) => { const { order, supplier } = load(tenantId, id); return purchaseOrderFileName(order, supplier); } };
 }
 
 module.exports = { createPurchaseOrderMailer, parseRecipients, SENDABLE_STATUSES };

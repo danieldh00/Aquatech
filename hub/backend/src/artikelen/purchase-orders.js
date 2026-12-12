@@ -22,6 +22,7 @@ const { createRateLimiter } = require('../beveiliging/rate-limit');
 const { withCause } = require('../platform/error-report');
 const { sanitizeDelivery, parseDelivery } = require('./delivery-address');
 const { deliveryOfOrder } = require('./supplier-fulfilment');
+const { planPacks } = require('./pack-plan');
 
 const STATUSES = ['concept', 'besteld', 'deels_ontvangen', 'ontvangen', 'geannuleerd'];
 const OPEN_STATUSES = ['concept', 'besteld', 'deels_ontvangen'];
@@ -106,7 +107,9 @@ function sameLines(current, wanted) {
   return current.every((line, index) => {
     const other = wanted[index];
     return line.itemId === other.itemId && line.qty === round3(other.qty) && (line.unitCost == null ? null : round4(line.unitCost)) === (other.unitCost == null ? null : round4(other.unitCost))
-      && line.code === other.code && line.name === other.name && line.unit === other.unit && line.supplierSku === other.supplierSku;
+      && line.code === other.code && line.name === other.name && line.unit === other.unit && line.supplierSku === other.supplierSku
+      && (line.packName || '') === (other.packName || '') && (line.packQty ?? null) === (other.packQty ?? null)
+      && line.supplierProductName === (other.supplierProductName || '') && line.supplierNote === (other.supplierNote || '');
   });
 }
 
@@ -128,8 +131,16 @@ function sanitizeOrder(input) {
   for (const entry of source.lines) {
     const itemId = cleanText(entry && entry.itemId, 60);
     if (!itemId) return { error: 'Kies een artikel op elke regel.', field: 'itemId' };
-    if (seen.has(itemId)) return { error: 'Een artikel staat al op deze order.', field: 'itemId' };
-    seen.add(itemId);
+    // Een artikel mag meer dan eens op de order als het in verschillende inkoopverpakkingen wordt besteld (zak en doos).
+    const packName = cleanText(entry.packName, 40);
+    let packQty = null;
+    if (packName) {
+      packQty = Number(entry.packQty);
+      if (!Number.isInteger(packQty) || packQty < 2 || packQty > MAX_QTY) return { error: 'De inhoud van een inkoopverpakking is een heel aantal stuks van minstens 2.', field: 'packQty' };
+    }
+    const lineKey = `${itemId}|${packName.toLowerCase()}`;
+    if (seen.has(lineKey)) return { error: 'Een artikel staat al op deze order.', field: 'itemId' };
+    seen.add(lineKey);
     const qty = Number(entry.qty);
     if (!Number.isFinite(qty) || qty <= 0 || qty > MAX_QTY) return { error: 'Het aantal moet groter zijn dan 0.', field: 'qty' };
     let unitCost = null;
@@ -138,7 +149,11 @@ function sanitizeOrder(input) {
       if (!Number.isFinite(unitCost) || unitCost < 0 || unitCost > MAX_COST_PRICE) return { error: 'De inkoopprijs is niet geldig.', field: 'unitCost' };
       unitCost = round4(unitCost);
     }
-    lines.push({ itemId, qty: round3(qty), unitCost, supplierSku: cleanText(entry.supplierSku, 80) });
+    const line = { itemId, qty: round3(qty), unitCost, supplierSku: cleanText(entry.supplierSku, 80), packName, packQty };
+    // De teksten voor de fabrikant komen uit de koppeling, tenzij de aanroeper ze meestuurt (bewerken van een bestaande order).
+    if (entry.supplierProductName !== undefined) line.supplierProductName = cleanText(entry.supplierProductName, 200);
+    if (entry.supplierNote !== undefined) line.supplierNote = String(entry.supplierNote ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').trim().slice(0, 1000);
+    lines.push(line);
   }
   return { value: { supplierId, expectedDate, notes: cleanText(source.notes, 2000), supplierReference: cleanText(source.supplierReference, 60), rememberSkus: source.rememberSkus === true, lines } };
 }
@@ -154,6 +169,7 @@ function lineOf(row) {
   const unitCost = row.unit_cost == null ? null : Number(row.unit_cost);
   return {
     id: row.id, itemId: row.item_id, code: row.code, name: row.name, unit: row.unit, supplierSku: row.supplier_sku,
+    supplierProductName: row.supplier_product_name || '', supplierNote: row.supplier_note || '', packName: row.pack_name || '', packQty: row.pack_qty == null ? null : Number(row.pack_qty),
     qty, receivedQty, openQty: Math.max(0, round3(qty - receivedQty)), unitCost, amount: unitCost == null ? null : round2(qty * unitCost),
   };
 }
@@ -210,7 +226,7 @@ function createPurchaseOrderStore(db, { stock, suppliers, freight = () => null, 
    */
   const prepare = (sql) => db.prepare(sql);
   const ORDER_COLS = 'o.id, o.number, o.supplier_id, o.status, o.expected_date, o.notes, o.supplier_reference, o.origin, o.created_by, o.created_at, o.updated_at, o.ordered_at, o.closed_at, o.mail_sent_at, o.mail_sent_to, o.mail_sent_by, o.mail_error, o.freight_amount, o.freight_note, o.web_order_id, o.delivery_kind, o.delivery_to, o.tracking_code, o.tracking_at, o.tracking_mailed_at, s.name AS supplier_name';
-  const LINE_COLS = 'id, item_id, code, name, unit, supplier_sku, qty, unit_cost, received_qty';
+  const LINE_COLS = 'id, item_id, code, name, unit, supplier_sku, supplier_product_name, supplier_note, pack_name, pack_qty, qty, unit_cost, received_qty';
 
   /**
    * Zet een orderrij om naar het formaat van de API.
@@ -379,9 +395,12 @@ function createPurchaseOrderStore(db, { stock, suppliers, freight = () => null, 
       : [];
     const itemById = new Map(items.map((item) => [item.id, item]));
     const links = ids.length
-      ? prepare(`SELECT item_id, supplier_sku, cost_price FROM item_suppliers WHERE tenant_id = ? AND supplier_id = ? AND item_id IN (${placeholders(ids.length)})`).all(tenantId, supplier.id, ...ids)
+      ? prepare(`SELECT item_id, supplier_sku, supplier_product_name, supplier_note, cost_price FROM item_suppliers WHERE tenant_id = ? AND supplier_id = ? AND item_id IN (${placeholders(ids.length)})`).all(tenantId, supplier.id, ...ids)
       : [];
     const linkByItem = new Map(links.map((link) => [link.item_id, link]));
+    const packRows = ids.length
+      ? prepare(`SELECT item_id, name, qty, supplier_sku, cost_price FROM item_supplier_packs WHERE tenant_id = ? AND supplier_id = ? AND item_id IN (${placeholders(ids.length)})`).all(tenantId, supplier.id, ...ids)
+      : [];
     const rows = [];
     for (const line of value.lines) {
       const item = itemById.get(line.itemId);
@@ -390,8 +409,17 @@ function createPurchaseOrderStore(db, { stock, suppliers, freight = () => null, 
       if (Number(item.archived)) return { error: `${item.code} is gearchiveerd.`, field: 'itemId', status: 409 };
       const link = linkByItem.get(item.id);
       let unitCost = line.unitCost;
+      // Een regel in een inkoopverpakking: artikelnummer en prijs van die verpakking (prijs per stuk = prijs per verpakking / inhoud).
+      const pack = line.packName ? packRows.find((entry) => entry.item_id === item.id && entry.name.toLowerCase() === line.packName.toLowerCase()) : null;
+      if (unitCost == null && pack && pack.cost_price != null) unitCost = round4(Number(pack.cost_price) / Number(pack.qty));
       if (unitCost == null) unitCost = link && link.cost_price != null ? Number(link.cost_price) : item.cost_price == null ? null : Number(item.cost_price);
-      rows.push({ itemId: item.id, code: item.code, name: item.name, unit: item.unit, supplierSku: line.supplierSku || (link ? link.supplier_sku : ''), qty: line.qty, unitCost });
+      const supplierSku = line.supplierSku || (pack && pack.supplier_sku) || (link ? link.supplier_sku : '');
+      rows.push({
+        itemId: item.id, code: item.code, name: item.name, unit: item.unit, supplierSku, qty: line.qty, unitCost,
+        packName: line.packName || '', packQty: line.packName ? line.packQty : null,
+        supplierProductName: line.supplierProductName !== undefined ? line.supplierProductName : (link ? link.supplier_product_name : ''),
+        supplierNote: line.supplierNote !== undefined ? line.supplierNote : (link ? link.supplier_note : ''),
+      });
     }
     return { rows, supplier };
   }
@@ -406,9 +434,9 @@ function createPurchaseOrderStore(db, { stock, suppliers, freight = () => null, 
   function writeLines(tenantId, orderId, rows) {
     prepare('DELETE FROM purchase_order_lines WHERE tenant_id = ? AND order_id = ?').run(tenantId, orderId);
     rows.forEach((row, position) => {
-      prepare(`INSERT INTO purchase_order_lines (id, tenant_id, order_id, item_id, position, code, name, unit, supplier_sku, qty, unit_cost, received_qty)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`)
-        .run(crypto.randomUUID(), tenantId, orderId, row.itemId, position, row.code, row.name, row.unit, row.supplierSku, row.qty, row.unitCost);
+      prepare(`INSERT INTO purchase_order_lines (id, tenant_id, order_id, item_id, position, code, name, unit, supplier_sku, supplier_product_name, supplier_note, pack_name, pack_qty, qty, unit_cost, received_qty)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`)
+        .run(crypto.randomUUID(), tenantId, orderId, row.itemId, position, row.code, row.name, row.unit, row.supplierSku, row.supplierProductName || '', row.supplierNote || '', row.packName || '', row.packQty ?? null, row.qty, row.unitCost);
     });
   }
 
@@ -939,6 +967,42 @@ function createPurchaseOrderStore(db, { stock, suppliers, freight = () => null, 
   }
 
   /**
+   * Vervangt voorstelregels door regels per inkoopverpakking als de leverancier er bij het artikel heeft (goedkoopste combinatie die
+   * het aantal dekt, bijvoorbeeld 60 stuks = 1 doos van 40 + 2 zakken van 10). Een artikel zonder verpakkingen blijft zoals het is.
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} supplierId Id van de leverancier.
+   * @param {Array<{ itemId: string, qty: number, unitCost?: number|null, supplierSku?: string }>} lines De regels in stuks.
+   * @returns {object[]} De regels, met packName en packQty op de regels die een verpakking zijn (qty blijft in stuks).
+   */
+  function expandPacks(tenantId, supplierId, lines) {
+    if (!lines.length) return lines;
+    const rows = prepare(`SELECT item_id, name, qty, supplier_sku, cost_price FROM item_supplier_packs WHERE tenant_id = ? AND supplier_id = ? AND item_id IN (${placeholders(lines.length)}) ORDER BY position, id`)
+      .all(tenantId, supplierId, ...lines.map((line) => line.itemId));
+    if (!rows.length) return lines;
+    const byItem = new Map();
+    for (const row of rows) {
+      if (!byItem.has(row.item_id)) byItem.set(row.item_id, []);
+      byItem.get(row.item_id).push(row);
+    }
+    const expanded = [];
+    for (const line of lines) {
+      const packs = byItem.get(line.itemId);
+      if (!packs) { expanded.push(line); continue; }
+      const plan = planPacks(line.qty, packs.map((pack) => ({
+        name: pack.name, qty: Number(pack.qty),
+        price: pack.cost_price != null ? Number(pack.cost_price) : (line.unitCost == null ? 0 : Number(line.unitCost) * Number(pack.qty)),
+      })));
+      if (!plan.length) { expanded.push(line); continue; }
+      for (const entry of plan) {
+        const pack = packs.find((candidate) => candidate.name === entry.name);
+        const unitCost = pack.cost_price != null ? round4(Number(pack.cost_price) / entry.qty) : (line.unitCost ?? null);
+        expanded.push({ itemId: line.itemId, qty: entry.count * entry.qty, unitCost, supplierSku: pack.supplier_sku || line.supplierSku || '', packName: entry.name, packQty: entry.qty });
+      }
+    }
+    return expanded;
+  }
+
+  /**
    * Maakt uit het bestelvoorstel per voorkeursleverancier een concept-order. Artikelen zonder
    * leverancier blijven buiten beeld; wat al onderweg is staat niet meer in het voorstel.
    * @param {string} tenantId Id van de omgeving.
@@ -957,7 +1021,7 @@ function createPurchaseOrderStore(db, { stock, suppliers, freight = () => null, 
       }
       const orders = [];
       for (const [supplierId, lines] of bySupplier) {
-        const out = insertOrder(tenantId, user, { supplierId, expectedDate: '', notes: '', supplierReference: '', rememberSkus: false, lines });
+        const out = insertOrder(tenantId, user, { supplierId, expectedDate: '', notes: '', supplierReference: '', rememberSkus: false, lines: expandPacks(tenantId, supplierId, lines) });
         if (out.error) throw Object.assign(new Error(out.error), { status: out.status || 400 });
         orders.push({ ...out.order, lines: undefined });
       }
@@ -1041,7 +1105,7 @@ function createPurchaseOrderStore(db, { stock, suppliers, freight = () => null, 
       // gelijktijdige wijziging) slaat deze ronde over; zijn regels tellen als overgeslagen.
       const plans = [];
       for (const [supplierId, lines] of bySupplier) {
-        const value = { supplierId, expectedDate: '', notes: PROPOSAL_NOTE, supplierReference: '', rememberSkus: false, lines };
+        const value = { supplierId, expectedDate: '', notes: PROPOSAL_NOTE, supplierReference: '', rememberSkus: false, lines: expandPacks(tenantId, supplierId, lines) };
         const prepared = prepareLines(tenantId, value);
         if (prepared.error) { outcome.skipped += lines.length; continue; }
         plans.push({ supplierId, value, prepared });

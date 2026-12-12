@@ -899,6 +899,9 @@ function seedFeatures(stores, testSet, seeded, { shareBase = null } = {}) {
       items.forEach((item, itemIndex) => {
         // Elk zesde artikel heeft een voorkeur die niet leverbaar is: het bestelvoorstel kiest dan de backup (de tweede leverancier).
         const lines = [{ supplierId: itemIndex % 2 ? importer.id : wholesaler.id, supplierSku: `LEV-${item.code}`, orderQty: itemIndex % 5 === 0 ? 10 : 1, preferred: true, stockStatus: itemIndex % 6 === 0 ? 'out' : 'in_stock' }];
+        // Elk vierde artikel heeft een productnaam en notitie voor de fabrikant, het eerste ook inkoopverpakkingen (zak en doos).
+        if (itemIndex % 4 === 0) Object.assign(lines[0], { supplierProductName: `${item.name} (fabrikant)`, supplierNote: 'Graag per doos verpakken' });
+        if (itemIndex === 0) lines[0].packs = [{ name: 'zak', qty: 10, supplierSku: `LEV-${item.code}-10`, costPrice: 10 }, { name: 'doos', qty: 40, supplierSku: `LEV-${item.code}-40`, costPrice: 36 }];
         if (itemIndex % 3 === 0) lines.push({ supplierId: itemIndex % 2 ? wholesaler.id : importer.id, supplierSku: `ALT-${item.code}`, stockStatus: 'in_stock' });
         suppliers.setForItem(tenantId, item.id, lines);
       });

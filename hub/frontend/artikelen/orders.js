@@ -254,6 +254,20 @@
   }
 
   /**
+   * De toelichting bij een regel in een inkoopverpakking, productnaam of notitie voor de fabrikant.
+   * @param {object} line De regel (packName, packQty, supplierProductName, supplierNote).
+   * @returns {string} HTML met de toelichting, of leeg.
+   */
+  function packNote(line) {
+    const { esc, nl } = context;
+    const parts = [];
+    if (line.packName && line.packQty > 1) parts.push(`${nl(line.qty / line.packQty)} × ${esc(line.packName)} van ${nl(line.packQty)} ${esc(line.unit)}`);
+    if (line.supplierProductName) parts.push(`Fabrikant: ${esc(line.supplierProductName)}`);
+    if (line.supplierNote) parts.push(`Notitie: ${esc(line.supplierNote)}`);
+    return parts.length ? `<br><span class="muted small">${parts.join(' · ')}</span>` : '';
+  }
+
+  /**
    * De melding bij een orderregel die bij een backupleverancier is besteld, met het meerprijsverschil.
    * @param {object} line De regel (backup: { preferredSupplierName, extraPerUnit, extraAmount }).
    * @returns {string} HTML met de melding, of leeg.
@@ -289,12 +303,12 @@
       : '<th>Code</th><th>Omschrijving</th><th>Art.nr. leverancier</th><th class="num">Aantal</th><th class="num">Inkoopprijs (€)</th><th></th>';
     const rows = state.lines.map((line, index) => {
       if (editable) {
-        return `<tr data-line="${index}"><td>${esc(line.code)}</td><td class="wrap">${esc(line.name)}</td><td>${esc(line.supplierSku)}${backupBadge(line)}</td>
+        return `<tr data-line="${index}"><td>${esc(line.code)}</td><td class="wrap">${esc(line.name)}${packNote(line)}</td><td>${esc(line.supplierSku)}${backupBadge(line)}</td>
           <td class="num"><input data-field="qty" type="number" min="0" step="any" inputmode="decimal" value="${line.qty}" aria-label="Aantal"></td>
           <td class="num"><input data-field="unitCost" type="number" min="0" step="0.0001" inputmode="decimal" value="${line.unitCost == null ? '' : line.unitCost}" placeholder="standaard" aria-label="Inkoopprijs"></td>
           <td class="num"><button class="btn small danger" type="button" data-drop="${index}">Weghalen</button></td></tr>`;
       }
-      return `<tr data-line="${index}"><td>${esc(line.code)}</td><td class="wrap">${esc(line.name)}</td><td>${esc(line.supplierSku)}${backupBadge(line)}</td>
+      return `<tr data-line="${index}"><td>${esc(line.code)}</td><td class="wrap">${esc(line.name)}${packNote(line)}</td><td>${esc(line.supplierSku)}${backupBadge(line)}</td>
         <td class="num">${nl(line.qty)} ${esc(line.unit)}</td><td class="num">${nl(line.receivedQty)}</td><td class="num">${nl(line.openQty)}</td><td class="num">${line.unitCost == null ? '' : eur(line.unitCost)}</td>
         ${receiving ? `<td class="num"><input data-field="receive" type="number" min="0" step="any" inputmode="decimal" value="${line.openQty || ''}" aria-label="Nu ontvangen"></td>` : ''}</tr>`;
     });
@@ -322,7 +336,7 @@
     return {
       supplierId: form.supplierId.value, expectedDate: form.expectedDate.value, notes: form.notes.value, supplierReference: form.supplierReference.value,
       rememberSkus: state.imported && form.rememberSkus.checked,
-      lines: state.lines.map((line) => ({ itemId: line.itemId, qty: line.qty, unitCost: line.unitCost, supplierSku: line.supplierSku || '' })),
+      lines: state.lines.map((line) => ({ itemId: line.itemId, qty: line.qty, unitCost: line.unitCost, supplierSku: line.supplierSku || '', packName: line.packName || '', packQty: line.packQty || null, supplierProductName: line.supplierProductName, supplierNote: line.supplierNote })),
     };
   }
 

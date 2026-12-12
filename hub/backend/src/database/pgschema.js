@@ -2371,6 +2371,31 @@ const PG_MIGRATIONS = [
   ALTER TABLE stock_items ADD COLUMN promo_until ${TEXT_TYPE};
   ALTER TABLE stock_items ADD CONSTRAINT stock_items_promo_kind CHECK (promo_kind IN ('', 'pct', 'amount'));
   `,
+  // 125: leveranciersblok per artikel (TAK-0030). Per koppeling de productnaam bij de fabrikant en een notitie voor de fabrikant, en
+  // optionele inkoopverpakkingen (item_supplier_packs: naam, inhoud in stuks, artikelnummer leverancier, prijs per verpakking). Op de
+  // orderregel komen dezelfde twee teksten plus de verpakking (pack_name, pack_qty = stuks per verpakking; qty blijft in stuks).
+  // Alleen toevoegen.
+  `
+  ALTER TABLE item_suppliers ADD COLUMN supplier_product_name ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE item_suppliers ADD COLUMN supplier_note ${TEXT_TYPE} NOT NULL DEFAULT '';
+  CREATE TABLE item_supplier_packs (
+    id           UUID PRIMARY KEY,
+    tenant_id    UUID NOT NULL ${references('tenants(id)')},
+    item_id      UUID NOT NULL ${references('stock_items(id)')},
+    supplier_id  UUID NOT NULL ${references('suppliers(id)')},
+    name         ${TEXT_TYPE} NOT NULL,
+    qty          NUMERIC(14,4) NOT NULL,
+    supplier_sku ${TEXT_TYPE} NOT NULL DEFAULT '',
+    cost_price   NUMERIC(14,4),
+    position     BIGINT NOT NULL DEFAULT 0,
+    created_at   TIMESTAMPTZ NOT NULL
+  );
+  CREATE INDEX item_supplier_packs_link ON item_supplier_packs (tenant_id, item_id, supplier_id);
+  ALTER TABLE purchase_order_lines ADD COLUMN supplier_product_name ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE purchase_order_lines ADD COLUMN supplier_note ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE purchase_order_lines ADD COLUMN pack_name ${TEXT_TYPE} NOT NULL DEFAULT '';
+  ALTER TABLE purchase_order_lines ADD COLUMN pack_qty NUMERIC(14,4);
+  `,
 ];
 
 module.exports = { PG_BASE, PG_BASE_VERSION, PG_MIGRATIONS, UUID_COLUMNS, RENAMED_COLUMNS, RENAMED_COLUMNS_VERSION, legacyUuid };

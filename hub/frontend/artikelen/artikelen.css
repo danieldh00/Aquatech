@@ -206,6 +206,40 @@ body.has-nav .tabs[role="tablist"] { display: none; }
 
 /* Prioriteitkolom van de leveranciers per artikel: knoppen naast het label, niet eronder. */
 #d-sup-table td.nowrap { white-space: nowrap; }
+/* Per leverancier twee regels als één blok (regel 1 de basis, regel 2 productnaam, bestellen per en notitie); geen horizontale schuifbalk. */
+#d-sup-table { table-layout: fixed; width: 100%; }
+#d-sup-table th:nth-child(1) { width: 19%; } #d-sup-table th:nth-child(2) { width: 15%; } #d-sup-table th:nth-child(3) { width: 16%; }
+#d-sup-table th:nth-child(4) { width: 13%; } #d-sup-table th:nth-child(5) { width: 10%; } #d-sup-table th:nth-child(6) { width: 15%; } #d-sup-table th:nth-child(7) { width: 12%; }
+#d-sup-table td.nowrap { white-space: normal; }
+#d-sup-table input.short { width: 100%; max-width: 8em; }
+#d-sup-table td input:not([type=checkbox]), #d-sup-table td select { min-width: 0; max-width: 100%; box-sizing: border-box; }
+#d-sup-table td input:not(.short):not([type=checkbox]), #d-sup-table td select { width: 100%; }
+#d-sup-table tbody.sup-block { border-top: 2px solid var(--line); }
+#d-sup-table tr.sup-main td { border-bottom: 0; }
+#d-sup-table tr.sup-detail td { padding-top: 0; background: color-mix(in srgb, var(--at-teal) 4%, var(--at-surface)); }
+.sup-detail-grid { display: grid; gap: 8px 16px; grid-template-columns: 1fr; padding: 4px 0 8px; }
+.sup-detail-grid .field { margin: 0; }
+.sup-detail-grid input:not(.short), .sup-detail-grid textarea { width: 100%; box-sizing: border-box; }
+.sup-pack-field .sup-packs { width: 100%; margin: 6px 0; border-collapse: collapse; }
+.sup-pack-field .sup-packs th, .sup-pack-field .sup-packs td { padding: 2px 6px 2px 0; text-align: left; font-weight: normal; }
+.sup-pack-field .sup-packs th.num, .sup-pack-field .sup-packs td.num { text-align: right; }
+#d-suppliers .tablewrap { overflow-x: visible; }
+/* Smal scherm: elke leverancier als blok met de kolomnaam boven elk veld. */
+@media (max-width: 900px) {
+  #d-sup-table, #d-sup-table tbody.sup-block, #d-sup-table tr.sup-main, #d-sup-table tr.sup-detail, #d-sup-table tr.sup-detail td { display: block; width: 100%; }
+  #d-sup-table thead { display: none; }
+  #d-sup-table tr.sup-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 12px; padding: 8px 0 4px; }
+  #d-sup-table tr.sup-main td { display: block; padding: 0; border: 0; text-align: left; }
+  #d-sup-table tr.sup-main td[data-label]::before { content: attr(data-label); display: block; font-size: 12px; color: var(--muted); }
+  #d-sup-table tr.sup-main td:nth-child(1), #d-sup-table tr.sup-main td:nth-child(2), #d-sup-table tr.sup-main td:nth-child(3) { grid-column: 1 / -1; }
+  #d-sup-table tr.sup-main td:last-child { grid-column: 1 / -1; text-align: right; }
+  .sup-pack-field .sup-packs, .sup-pack-field .sup-packs tbody { display: block; width: 100%; }
+  .sup-pack-field .sup-packs thead { display: none; }
+  .sup-pack-field .sup-packs tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+  .sup-pack-field .sup-packs td { display: block; padding: 0; text-align: left; }
+  .sup-pack-field .sup-packs td[data-label]::before { content: attr(data-label); display: block; font-size: 12px; color: var(--muted); }
+  .sup-pack-field .sup-packs td:last-child { grid-column: 1 / -1; text-align: right; }
+}
 
 /* Melding bij leveranciers per artikel: de voorkeur is niet leverbaar, het bestelvoorstel kiest een backup. */
 .sup-notice { margin: 8px 0; padding: 8px 12px; border-left: 4px solid var(--at-warn); background: var(--primary-soft); font-size: 14px; }
