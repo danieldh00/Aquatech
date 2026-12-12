@@ -7,7 +7,6 @@
     "license": "MIT",
     "require": {
         "php": "^8.5",
-        "anthropic-ai/sdk": "^1.20",
         "laravel/fortify": "^1.44",
         "laravel/framework": "^13.17",
         "laravel/sanctum": "^4.5",
