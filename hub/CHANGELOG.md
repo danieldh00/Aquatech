@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.61.2
+
+Nieuwe stack: domein `Planner` (ADR 0075) met `plans` (migratie 0570, achtergrond apart van de tekening) en `sprinkler_library` (0571). De rekenkern van de planner staat ongewijzigd als ES-modules in `frontend/src/planner/kern` (typen in `plan-builder.d.ts`); de backend rekent ermee via `node resources/planner/plan-cli.mjs` (`PlanKernel`: 20 s, 2 tegelijk, 256 MB). MCP-tools `plan_maken` en `plan_details` terug met hetzelfde contract; `plan_omzetten` volgt met de offertes. Overname met `planner:import-oud --auto` (stap `planner` in de eerste-start-keten). App-image krijgt `nodejs` uit Alpine; geen nieuwe npm- of composer-dependencies.
+
 ## 1.61.1
 
 Nieuwe stack: domein `Mcp` met `POST /api/mcp` (zelfde JSON-RPC-contract en toolnamen als de oude app, ADR 0065), tools `zoek_klant`, `maak_klant`, `klant_details`, `zoek_artikelen`, `prijs_voor_klant`, `status_opvragen`, `openstaande_debiteuren`, `maak_rapport_excel`; tools van golf 4 geven een leesbare melding. Excel-download via SPA-pagina `/app/ai-rapport/<token>` en `GET /api/mcp-download/{token}`. Overzicht `GET /api/admin/ai-connector/tools`. Overname van bestaande koppelingen met `ai-koppeling:import-oud --auto` (alleen hashes), migratie 0091 `oauth_grants.imported_at`. Geen nieuwe dependencies.

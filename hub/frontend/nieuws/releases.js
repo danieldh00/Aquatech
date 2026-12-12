@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.61.2',
+      date: '2026-12-12',
+      title: 'Beregeningsplannen via de AI-koppeling in de nieuwe stack',
+      items: [
+        { text: 'In de nieuwe versie maakt de AI-koppeling (bijvoorbeeld Claude) weer een beregeningsplan uit een tekening en vat hij een bestaand plan samen. Bestaande plannen en de eigen sproeiers gaan bij de overstap vanzelf mee.', for: ['plannen'] },
+      ],
+    },
+    {
       version: '1.61.1',
       date: '2026-12-12',
       title: 'AI-koppeling (MCP-server) in de nieuwe stack',
