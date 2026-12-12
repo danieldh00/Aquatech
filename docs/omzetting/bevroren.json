@@ -134,6 +134,18 @@
       ],
       "sinds": "2026-12-12",
       "reden": "in omzetting naar de nieuwe stack (ADR 0075, ADR 0076); de rekenkern staat nu in frontend/src/planner/kern"
+    },
+    {
+      "naam": "werkorders",
+      "paden": [
+        "hub/backend/src/uitvoering/workorders.js",
+        "hub/backend/src/uitvoering/worklog.js",
+        "hub/frontend/werkorders/workorder-core.js",
+        "hub/frontend/werkorders/worklog-core.js",
+        "hub/frontend/werkorders/worklog.js"
+      ],
+      "sinds": "2026-12-12",
+      "reden": "in omzetting naar de nieuwe stack (ADR 0080)"
     }
   ]
 }

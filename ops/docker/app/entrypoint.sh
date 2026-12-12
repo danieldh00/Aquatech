@@ -64,6 +64,8 @@ case "${1:-app}" in
     php artisan ai-koppeling:import-oud --auto --no-interaction || true
     # Plans after the customers (owner by id) and the staff (owner by e-mail); a plan whose owner is not here yet waits (ADR 0075).
     php artisan planner:import-oud --auto --no-interaction || true
+    # Werkorders en uren na klanten en voorraad (ADR 0080).
+    php artisan werkorders:import-oud --auto --no-interaction || true
     exit 0 ;;
   *) exec "$@" ;;
 esac

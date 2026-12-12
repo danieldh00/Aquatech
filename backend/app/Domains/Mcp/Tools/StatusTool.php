@@ -18,6 +18,9 @@ final class StatusTool implements McpTool
     /** The right the app asks to see a kind of document (same as the modules). */
     private const array RIGHTS = ['offerte' => 'offertes', 'werkorder' => 'werkorders', 'factuur' => 'facturen', 'bestelling' => 'beheer'];
 
+    /** Where the document opens in the app. */
+    private const array PATHS = ['werkorder' => '/app/werkorders/', 'factuur' => '/app/facturen/', 'bestelling' => '/app/bestellingen/'];
+
     private const array PLURALS = ['offerte' => 'offertes', 'werkorder' => 'werkorders', 'factuur' => 'facturen', 'bestelling' => 'webshopbestellingen'];
 
     public function __construct(private readonly McpLookups $lookups) {}
@@ -75,7 +78,7 @@ final class StatusTool implements McpTool
         if (! $call->can(self::RIGHTS[$kind])) {
             return ToolResult::error('Je mag in AquaTech geen '.self::PLURALS[$kind].' bekijken.');
         }
-        if ($kind === 'offerte' || $kind === 'werkorder') {
+        if ($kind === 'offerte') {
             return ToolResult::error(ucfirst(self::PLURALS[$kind]).' zijn tijdelijk niet op te vragen via de AI-koppeling: AquaTech is overgezet en dit onderdeel volgt later.');
         }
         $number = ToolInput::text($arguments['nummer'] ?? null, 40);
@@ -88,13 +91,17 @@ final class StatusTool implements McpTool
         if ($number === '') {
             return ToolResult::error('Geef het nummer van het document op.');
         }
-        $found = $kind === 'factuur' ? $this->lookups->invoiceStatus($number) : $this->lookups->orderStatus($number);
+        $found = match ($kind) {
+            'factuur' => $this->lookups->invoiceStatus($number),
+            'werkorder' => $this->lookups->workOrderStatus($number),
+            default => $this->lookups->orderStatus($number),
+        };
         if ($found === null) {
             return ToolResult::error("Geen {$kind} met dit nummer gevonden in deze omgeving.");
         }
         $id = is_string($found['id'] ?? null) ? $found['id'] : '';
         unset($found['id']);
 
-        return ToolResult::ok(['soort' => $kind, ...$found, 'link' => Endpoints::url(($kind === 'factuur' ? '/app/facturen/' : '/app/bestellingen/').rawurlencode($id))]);
+        return ToolResult::ok(['soort' => $kind, ...$found, 'link' => Endpoints::url(self::PATHS[$kind].rawurlencode($id))]);
     }
 }

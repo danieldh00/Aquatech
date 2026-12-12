@@ -1,0 +1,60 @@
+/* Styles of the work order screens (list, work order, timesheet), one file for their lazy chunks. */
+.wo-stack {
+  display: grid;
+  gap: 16px;
+}
+
+.wo-list {
+  margin-top: 16px;
+}
+
+.wo-name {
+  display: block;
+  min-height: 24px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.wo-sub {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.wo-back {
+  margin: 0 0 16px;
+}
+
+.wo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.wo-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.wo-check input {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+
+.wo-steps {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wo-total {
+  margin: 12px 0 0;
+  font-weight: 600;
+}

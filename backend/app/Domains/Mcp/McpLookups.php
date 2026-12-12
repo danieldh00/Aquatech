@@ -6,6 +6,7 @@ use App\Domains\Invoices\Invoice;
 use App\Domains\Klanten\Customer;
 use App\Domains\Mcp\Tools\ToolInput;
 use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\WorkOrders\WorkOrder;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -261,6 +262,38 @@ final class McpLookups
         $clean = ToolInput::text($number, 40);
 
         return $clean === '' ? ['-'] : array_values(array_unique([$clean, mb_strtoupper($clean)]));
+    }
+
+    /**
+     * The status of a work order on number, with its id for the link (right `werkorders`, checked by the tool).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function workOrderStatus(string $number): ?array
+    {
+        $row = WorkOrder::query()->toBase()->select(['id', 'number', 'status', 'title', 'customer_name', 'planned_date', 'quote_number'])
+            ->whereIn('number', self::numberCandidates($number))->whereNull('deleted_at')->first();
+
+        return $row === null ? null : [
+            'id' => self::str($row->id), 'nummer' => self::str($row->number), 'status' => self::str($row->status), 'titel' => self::str($row->title),
+            'klant' => self::str($row->customer_name), 'geplandOp' => self::day($row->planned_date), 'offerte' => $row->quote_number === null ? null : self::str($row->quote_number),
+        ];
+    }
+
+    /**
+     * The five most recent work orders of a customer.
+     *
+     * @return list<array{nummer: string, status: string, titel: string, geplandOp: string|null}>
+     */
+    public function recentWorkOrders(string $customerId): array
+    {
+        $rows = WorkOrder::query()->toBase()->select(['number', 'status', 'title', 'planned_date'])
+            ->where('customer_id', $customerId)->whereNull('deleted_at')
+            ->orderByDesc('created_at')->orderByDesc('number')->limit(5)->get();
+
+        return array_values(array_map(static fn (\stdClass $row): array => [
+            'nummer' => self::str($row->number), 'status' => self::str($row->status), 'titel' => self::str($row->title), 'geplandOp' => self::day($row->planned_date),
+        ], $rows->all()));
     }
 
     public static function today(): string
