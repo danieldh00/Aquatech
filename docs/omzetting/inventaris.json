@@ -2119,7 +2119,7 @@
       "pad": "/api/purchase-orders/:id/freight-invoices",
       "bestand": "hub/backend/src/artikelen/purchase-orders.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -2735,49 +2735,49 @@
       "pad": "/api/stock/freight/invoices",
       "bestand": "hub/backend/src/artikelen/freight.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/stock/freight/invoices",
       "bestand": "hub/backend/src/artikelen/freight.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/stock/freight/invoices/:id",
       "bestand": "hub/backend/src/artikelen/freight.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/stock/freight/layers",
       "bestand": "hub/backend/src/artikelen/freight.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/stock/freight/preview",
       "bestand": "hub/backend/src/artikelen/freight.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/stock/freight/settings",
       "bestand": "hub/backend/src/artikelen/freight.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/stock/freight/settings",
       "bestand": "hub/backend/src/artikelen/freight.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -4293,12 +4293,12 @@
     {
       "naam": "freight_invoice_layers",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "freight_invoices",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "history",

@@ -45,7 +45,7 @@ final class LegacySettingsMap
         'aiEnabled' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > AI.'],
         'aiDailyLimit' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > AI.'],
         'aiHourlyPerIp' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > AI.'],
-        'planCorpus' => ['status' => self::PARKED, 'note' => 'Tekeningen bewaren om de herkenning te verbeteren: wacht op planherkenning in de nieuwe app.'],
+        'planCorpus' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > AI (tekeningen bewaren om de herkenning te verbeteren); de bewaarde tekeningen komen mee met planner:import-oud.'],
         'aiModel' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > AI.'],
         'aiEurCentsPerUsd' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > AI.'],
         'relatedAiModel' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > AI.'],
@@ -89,12 +89,12 @@ final class LegacySettingsMap
         'documentLayout' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Documentopmaak (logo, kleuren, voet).'],
         'categoryDiscounts' => ['status' => self::PARKED, 'note' => 'Zakelijke kortingen per webshopcategorie (slug): de nieuwe app koppelt aan artikelcategorieën; overzetten met het kortingenscherm.'],
         'deliveryRules' => ['status' => self::TAKEN_OVER, 'note' => 'Levermethodes per categorie (ADR 0093): webshopcategorie op slug naar eigen artikelcategorie; onbekende of dubbele namen vallen weg.'],
-        'dashboardKpis' => ['status' => self::PARKED, 'note' => 'Keuze van de KPI\'s op het dashboard: wacht op het nieuwe dashboard.'],
+        'dashboardKpis' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Modules > KPI\'s op het dashboard (een KPI die hier niet bestaat valt weg).'],
         'purchaseProposals' => ['status' => self::TAKEN_OVER, 'note' => 'Module "Automatische bestelvoorstellen".'],
         'autoWorkOrder' => ['status' => self::TAKEN_OVER, 'note' => 'Module "Werkorder automatisch klaarzetten bij akkoord".'],
         'depositInvoice' => ['status' => self::TAKEN_OVER, 'note' => 'Module "Aanbetalingsfactuur automatisch versturen bij akkoord".'],
         'priceFactors' => ['status' => self::ELSEWHERE, 'note' => 'Stap Artikelen (artikelen:import-oud): standaardfactor en afronding, factor per leverancier en per categorie, daarna de verkoopprijzen opnieuw rekenen.'],
-        'freightSettings' => ['status' => self::PARKED, 'note' => 'Vracht in de kostprijs: wacht op vracht in de nieuwe app.'],
+        'freightSettings' => ['status' => self::ELSEWHERE, 'note' => 'Stap Voorraad (voorraad:import-oud): Artikelen > Vracht (ADR 0120).'],
         'theme' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Kleuren (een kleur met te weinig contrast blijft de standaard).'],
         'multitenancy' => ['status' => self::NOT_USED, 'note' => 'Eén vaste organisatie (tussenvorm, ADR 0011).'],
         'vismaApp' => ['status' => self::ELSEWHERE, 'note' => 'Stap Visma-koppeling (visma:import-oud).'],
@@ -130,7 +130,7 @@ final class LegacySettingsMap
     /** Old keys that keep their name and simple type in this app (bool, number, choice or secret). */
     public const array SAME_KEY = [
         'mollieApiKey', 'anthropicApiKey', 'aiEnabled', 'aiDailyLimit', 'aiHourlyPerIp', 'aiModel', 'aiEurCentsPerUsd',
-        'relatedAiModel', 'descriptionAiModel', 'descriptionBulkDailyItems', 'relatedAiDailyItems', 'debugMode',
+        'relatedAiModel', 'descriptionAiModel', 'descriptionBulkDailyItems', 'relatedAiDailyItems', 'planCorpus', 'debugMode',
         'ipRetentionDays', 'auditRetentionDays', 'logRetentionDays', 'logErrorRetentionDays',
     ];
 }

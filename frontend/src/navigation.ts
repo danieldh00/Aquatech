@@ -63,6 +63,7 @@ export const navigation: readonly NavGroup[] = [
     items: [
       { label: 'Inkooporders', to: { name: 'purchase-orders' }, right: 'voorraad' },
       { label: 'Bestelvoorstel', to: { name: 'purchase-proposal' }, right: 'voorraad' },
+      { label: 'Vracht', to: { name: 'freight' }, right: 'voorraad' },
     ],
   },
   {
@@ -109,6 +110,7 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Rollen', to: { name: 'roles' }, right: 'beheer', section: 'Organisatie & gebruikers' },
       { label: 'Instellingen', to: { name: 'settings' }, right: 'beheer', section: 'Instellingen' },
       { label: 'Modules', to: { name: 'modules' }, right: 'beheer', section: 'Instellingen' },
+      { label: 'KPI\'s op het dashboard', to: { name: 'kpis' }, right: 'beheer', module: 'dashboard-cijfers', section: 'Instellingen' },
       { label: 'Kleuren', to: { name: 'theme' }, right: 'beheer', section: 'Instellingen' },
       { label: 'Sproeiers', to: { name: 'sprinklers' }, right: 'beheer', module: 'beregening', section: 'Instellingen' },
       { label: 'Documentopmaak', to: { name: 'document-layout' }, right: 'beheer', section: 'Instellingen' },

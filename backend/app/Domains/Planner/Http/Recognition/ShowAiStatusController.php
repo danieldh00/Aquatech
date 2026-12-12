@@ -16,6 +16,8 @@ final class ShowAiStatusController
         return new JsonResponse([
             'available' => $settings->bool('aiEnabled') && $settings->string('anthropicApiKey') !== '',
             'remainingToday' => $quota->remaining(),
+            // The planner asks this when a plan is approved: with the measuring corpus on it also sends the drawing.
+            'corpus' => $settings->bool('planCorpus'),
         ], 200, ['Cache-Control' => 'no-store']);
     }
 }

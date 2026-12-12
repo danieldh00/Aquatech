@@ -15,17 +15,18 @@ final class ImageCleaner
     private const array PNG_KEEP = ['IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'iCCP', 'sBIT', 'bKGD', 'pHYs', 'acTL', 'fcTL', 'fdAT'];
 
     /**
-     * The cleaned picture, or null when it is not a valid JPEG, PNG or WebP within the limits.
+     * The cleaned picture, or null when it is not a valid JPEG, PNG or WebP within the limits (the defaults, or
+     * the roomier ones of a caller that stores drawings).
      *
      * @return array{bytes: string, mime: string, width: int, height: int}|null
      */
-    public static function clean(string $bytes): ?array
+    public static function clean(string $bytes, int $maxBytes = self::MAX_BYTES, int $maxSide = self::MAX_SIDE): ?array
     {
-        if ($bytes === '' || strlen($bytes) > self::MAX_BYTES) {
+        if ($bytes === '' || strlen($bytes) > $maxBytes) {
             return null;
         }
         $info = @getimagesizefromstring($bytes);
-        if ($info === false || $info[0] < 1 || $info[1] < 1 || $info[0] > self::MAX_SIDE || $info[1] > self::MAX_SIDE) {
+        if ($info === false || $info[0] < 1 || $info[1] < 1 || $info[0] > $maxSide || $info[1] > $maxSide) {
             return null;
         }
         $cleaned = match ($info[2]) {

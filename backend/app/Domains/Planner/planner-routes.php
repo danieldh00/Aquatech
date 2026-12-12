@@ -10,6 +10,7 @@ use App\Domains\Planner\Http\PlanSnapshotController;
 use App\Domains\Planner\Http\PurgePlanController;
 use App\Domains\Planner\Http\Recognition\AnalyzePlanController;
 use App\Domains\Planner\Http\Recognition\LearnPlanController;
+use App\Domains\Planner\Http\Recognition\SavePlanCorpusController;
 use App\Domains\Planner\Http\Recognition\ShowAiStatusController;
 use App\Domains\Planner\Http\Recognition\ShowLearnedController;
 use App\Domains\Planner\Http\RequestReviewController;
@@ -56,13 +57,15 @@ Route::middleware(['auth:sanctum', 'throttle:60,1,plans-admin', 'right:beheer', 
 
 /*
  * Reading a plan with the AI (ADR 0078): the organisation's own key, ceiling per day (aiDailyLimit) and a tight limit
- * per user on the costly call; learning gets colour counts only, never the image.
+ * per user on the costly call; learning gets colour counts only, never the image (the drawing of an approved plan
+ * is only kept with the measuring corpus, setting planCorpus, ADR 0118).
  */
 Route::middleware(['auth:sanctum', 'right:plannen', 'module:beregening'])->prefix('plan')->group(function (): void {
     Route::get('/status', ShowAiStatusController::class)->middleware('throttle:120,1,plan-ai-read')->name('plan.ai-status');
     Route::get('/learned', ShowLearnedController::class)->middleware('throttle:120,1,plan-ai-read')->name('plan.learned');
     Route::post('/analyze', AnalyzePlanController::class)->middleware('throttle:10,10,plan-analyze')->name('plan.analyze');
     Route::post('/learn', LearnPlanController::class)->middleware('throttle:60,60,plan-learn')->name('plan.learn');
+    Route::post('/corpus', SavePlanCorpusController::class)->middleware('throttle:20,60,plan-corpus')->name('plan.corpus');
 });
 
 /*

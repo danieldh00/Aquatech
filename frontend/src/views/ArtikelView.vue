@@ -22,6 +22,7 @@ import ArticleLabels from '@/components/articles/ArticleLabels.vue'
 import ArticlePackagings from '@/components/articles/ArticlePackagings.vue'
 import ArticleSubItems from '@/components/articles/ArticleSubItems.vue'
 import ArticleSuppliers from '@/components/articles/ArticleSuppliers.vue'
+import FreightRuleCard from '@/components/articles/FreightRuleCard.vue'
 import ArticleTextarea from '@/components/articles/ArticleTextarea.vue'
 import { inputToInt } from '@/components/articles/submit-errors'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -616,6 +617,10 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         v-if="!isGroup"
         :article="article"
         @saved="replaceArticle($event, 'De verpakkingen zijn opgeslagen.')"
+      />
+      <FreightRuleCard
+        subject="articles"
+        :subject-id="article.id"
       />
       <ArticleSubItems
         v-if="isGroup"

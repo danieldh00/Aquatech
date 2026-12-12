@@ -3,6 +3,7 @@
 namespace App\Domains\Mail;
 
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
@@ -115,7 +116,10 @@ final class GraphTransport extends AbstractTransport
     {
         try {
             return app(MailFrame::class)->wrap($html);
-        } catch (Throwable) {
+        } catch (Throwable $error) {
+            // Never the body: only that the layout fell away and why.
+            Log::warning('Mail-opmaak kon niet worden toegepast', ['error' => $error::class]);
+
             return $html;
         }
     }

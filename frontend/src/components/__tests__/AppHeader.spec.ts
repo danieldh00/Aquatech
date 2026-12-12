@@ -27,6 +27,7 @@ function makeRouter() {
       { path: '/beheer/rollen', name: 'roles', component: { template: '<div />' } },
       { path: '/beheer/instellingen', name: 'settings', component: { template: '<div />' } },
       { path: '/beheer/modules', name: 'modules', component: { template: '<div />' } },
+      { path: '/beheer/kpis', name: 'kpis', component: { template: '<div />' } },
       { path: '/beheer/kleuren', name: 'theme', component: { template: '<div />' } },
       { path: '/beheer/documentopmaak', name: 'document-layout', component: { template: '<div />' } },
       { path: '/beheer/mailopmaak', name: 'mail-layout', component: { template: '<div />' } },

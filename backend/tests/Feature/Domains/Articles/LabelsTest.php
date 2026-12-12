@@ -75,6 +75,10 @@ final class LabelsTest extends TestCase
         $this->putJson('/api/articles/label-templates', ['templates' => [$this->template(), $this->template(['name' => 'Nieuw'])], 'default_key' => null, 'default_index' => 1])
             ->assertOk()->assertJsonPath('default_key', 'nieuw');
         $this->putJson('/api/articles/label-templates', ['templates' => [$this->template()], 'default_index' => 99])->assertUnprocessable();
+        // A form sends the position as text; null means no new default.
+        $this->putJson('/api/articles/label-templates', ['templates' => [$this->template(), $this->template(['name' => 'Tekst'])], 'default_key' => null, 'default_index' => '1'])
+            ->assertOk()->assertJsonPath('default_key', 'tekst');
+        $this->putJson('/api/articles/label-templates', ['templates' => [$this->template()], 'default_key' => null, 'default_index' => null])->assertOk();
     }
 
     public function test_an_article_of_another_tenant_is_not_found(): void

@@ -69,6 +69,7 @@ export const screens = {
   news: { load: () => import('../views/NieuwsView.vue'), data: ['/api/news'], warm: () => void import('@/api/news').then((news) => { news.newsPreload.warm() }) },
   settings: { load: () => import('../views/InstellingenView.vue'), data: ['/api/admin/settings'], warm: () => void import('@/api/settings').then((settings) => { settings.settingsPreload.warm() }) },
   modules: { load: () => import('../views/ModulesView.vue'), data: ['/api/admin/modules'], warm: () => void import('@/api/settings').then((settings) => { settings.modulesPreload.warm() }) },
+  kpis: { load: () => import('../views/dashboard/KpiInstellingenView.vue'), data: ['/api/admin/dashboard-kpis'], warm: () => void import('@/api/kpis').then((kpis) => { kpis.kpiSettingsPreload.warm() }) },
   theme: { load: () => import('../views/KleurenView.vue'), data: ['/api/admin/theme'], warm: () => void import('@/api/settings').then((settings) => { settings.themePreload.warm() }) },
   'document-layout': {
     load: () => import('../views/DocumentopmaakView.vue'), data: ['/api/admin/document-layout'],
@@ -90,6 +91,7 @@ export const screens = {
   'label-templates': { load: () => import('../views/EtikettenView.vue'), data: ['/api/articles/label-templates'] },
   'price-factor': { load: () => import('../views/PrijsfactorView.vue'), warm: () => void import('@/api/articles').then((articles) => { articles.priceSettingsPreload.warm() }) },
   importExport: { load: () => import('../views/ImportExportView.vue') },
+  freight: { load: () => import('../views/voorraad/VrachtView.vue'), warm: () => void import('@/api/freight').then((freight) => { freight.freightPreload.warm() }) },
   stock: { load: () => import('../views/voorraad/VoorraadView.vue'), warm: () => void import('@/api/stock').then((stock) => { stock.stockPreload.warm() }) },
   'stock-movements': { load: () => import('../views/voorraad/MutatiesView.vue'), warm: () => void import('@/api/stock').then((stock) => { stock.movementsPreload.warm() }) },
   'stock-reservations': { load: () => import('../views/voorraad/GereserveerdView.vue'), warm: () => void import('@/api/stock').then((stock) => { stock.reservationsPreload.warm() }) },
