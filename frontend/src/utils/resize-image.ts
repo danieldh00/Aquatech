@@ -2,11 +2,11 @@
 export const MAX_IMAGE_SIDE = 1200
 
 /**
- * The file as it should go up: a picture larger than MAX_IMAGE_SIDE is drawn smaller on a white canvas and sent as
+ * The file as it should go up: a picture larger than `maxSide` (default MAX_IMAGE_SIDE) is drawn smaller on a white canvas and sent as
  * JPEG; a smaller picture goes up unchanged. A file the browser cannot read as a picture is returned as it is, so the
  * server gives the reason.
  */
-export async function resizedImage(file: File): Promise<File> {
+export async function resizedImage(file: File, maxSide: number = MAX_IMAGE_SIDE): Promise<File> {
   let bitmap: ImageBitmap
   try {
     bitmap = await createImageBitmap(file)
@@ -14,7 +14,7 @@ export async function resizedImage(file: File): Promise<File> {
     return file
   }
   try {
-    const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(bitmap.width, bitmap.height))
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height))
     if (scale === 1) return file
     const canvas = document.createElement('canvas')
     canvas.width = Math.max(1, Math.round(bitmap.width * scale))

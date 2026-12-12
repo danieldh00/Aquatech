@@ -2,9 +2,11 @@
 
 namespace App\Domains\WorkOrders\Http;
 
+use App\Domains\WorkOrders\Appointments;
 use App\Domains\WorkOrders\WorkLog;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Domains\WorkOrders\WorkOrderInvoicer;
+use App\Domains\WorkOrders\WorkOrderPhotos;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -37,6 +39,8 @@ final class ShowWorkOrderController
             $assignee,
             $user->id,
             $user->hasRight('planning'),
+            app(Appointments::class)->shareOf($workOrder),
+            app(WorkOrderPhotos::class)->count($workOrder->id),
         );
     }
 }

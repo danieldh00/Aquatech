@@ -58,3 +58,290 @@
   margin: 12px 0 0;
   font-weight: 600;
 }
+
+/* Photos (ADR 0081): thumbnails in a grid, the form under it and the opened photo over the screen. */
+.wo-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.wo-photo {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wo-photo img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  background: var(--color-column);
+}
+
+.wo-photo-add {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.wo-photo-open {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  gap: 12px;
+  padding: 16px;
+  background: var(--color-inverse-bg);
+}
+
+.wo-photo-open img {
+  max-width: 100%;
+  max-height: 100%;
+  margin: auto;
+  object-fit: contain;
+}
+
+.wo-photo-open__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+.wo-photo-open__caption {
+  margin: 0;
+  color: var(--color-inverse-text);
+  text-align: center;
+}
+
+/* Appointment with the customer (ADR 0081). */
+.wo-appointment-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.wo-appointment-reason {
+  margin: 0 0 12px;
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+
+.wo-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+
+/* Public appointment page: a narrow column, facts as label + value. */
+.wo-public {
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.wo-facts {
+  display: grid;
+  grid-template-columns: minmax(96px, max-content) 1fr;
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.wo-facts dt {
+  color: var(--color-text-muted);
+}
+
+.wo-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Planning (ADR 0081): toolbar, the open list next to the agenda, days or installers as columns. */
+.pl-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pl-toolbar__nav,
+.pl-toolbar__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.pl-title {
+  margin: 0 0 0 8px;
+  font-size: 1.125rem;
+  align-self: center;
+}
+
+.pl-layout {
+  display: grid;
+  grid-template-columns: minmax(240px, 300px) 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.pl-open__list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pl-item {
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  cursor: grab;
+}
+
+.pl-item__plan {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pl-item__plan > :first-child {
+  flex: 1 1 140px;
+}
+
+.pl-columns {
+  display: grid;
+  grid-auto-columns: minmax(200px, 1fr);
+  grid-auto-flow: column;
+  gap: 12px;
+}
+
+.pl-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.pl-grid--week {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.pl-grid--month {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.pl-column,
+.pl-day {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 120px;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--color-column);
+}
+
+.pl-grid--month .pl-day {
+  min-height: 96px;
+  gap: 4px;
+}
+
+.pl-day--today {
+  outline: 2px solid var(--color-accent);
+}
+
+.pl-day--other {
+  opacity: 0.6;
+}
+
+.pl-column__head {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.pl-day__head {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pl-card {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  padding: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-decoration: none;
+  cursor: grab;
+}
+
+.pl-card--compact {
+  padding: 4px 6px;
+}
+
+.pl-card--compact .wo-name {
+  font-size: 0.8125rem;
+}
+
+.pl-card--done {
+  opacity: 0.65;
+}
+
+.pl-card__time {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+}
+
+@media (max-width: 900px) {
+  .pl-layout,
+  .pl-grid--week {
+    grid-template-columns: 1fr;
+  }
+
+  .pl-columns {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+  }
+
+  .pl-grid--month .pl-card .wo-name {
+    font-size: 0.75rem;
+    overflow-wrap: anywhere;
+  }
+}
+
+.wo-today {
+  display: grid;
+  gap: 2px;
+}

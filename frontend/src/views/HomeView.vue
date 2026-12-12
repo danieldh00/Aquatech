@@ -1,8 +1,13 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { defineAsyncComponent, onMounted, ref } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import { statusPreload, type ApiStatus } from '@/api/status'
+import { can, moduleOn } from '@/session'
+
+// Block Vandaag (ADR 0081) in its own chunk: only installers and planners with module Werkorders load it.
+const TodayBlock = defineAsyncComponent(() => import('./werkorders/VandaagBlok.vue'))
+const showToday = can('werkorders') && moduleOn('werkorders')
 
 const apiStatus = ref<ApiStatus | null>(null)
 const error = ref<string | null>(null)
@@ -18,6 +23,7 @@ onMounted(async () => {
 
 <template>
   <h1>Overzicht</h1>
+  <TodayBlock v-if="showToday" />
   <p v-if="apiStatus">
     API bereikbaar, versie {{ apiStatus.version }}.
   </p>

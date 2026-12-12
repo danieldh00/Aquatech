@@ -78,6 +78,7 @@ export const navigation: readonly NavGroup[] = [
     title: 'Werk',
     items: [
       { label: 'Werkorders', to: { name: 'workorders' }, right: 'werkorders', module: 'werkorders' },
+      { label: 'Planning', to: { name: 'planning' }, right: 'planning', module: 'werkorders' },
       { label: 'Urenstaat', to: { name: 'timesheet' }, right: 'werkorders', module: 'werkorders' },
     ],
   },

@@ -25,7 +25,7 @@ Migraties van de nieuwe stack zijn positioneel genummerd (`0001_...`). Omdat er 
 | 0270-0299 | 2 | Inkoop (inkooporders, voorstellen, prijslijsten) | 0270-0272 |
 | 0300-0319 | 2 | Voorraadtelling | 0300 |
 | 0320-0349 | 3 | Offertes | 0320 |
-| 0350-0389 | 3 | Werkorders, planning, uren en materiaal, foto's | 0350 |
+| 0350-0389 | 3 | Werkorders, planning, uren en materiaal, foto's | 0350-0352 |
 | 0390-0409 | 3 | Meldingen en seizoensherinneringen | |
 | 0410-0449 | 3 | Facturen, betalingen, Visma | 0410, 0411, 0420 |
 | 0450-0469 | 3 | Klantportaal | |
@@ -59,7 +59,7 @@ Bij een conflict in `docs/adr/README.md` beide regels houden; nooit je eigen num
 | 0065-0069 | MCP-server (AI-koppeling, tools) | 0065 |
 | 0070-0074 | Offertes | 0070 |
 | 0075-0079 | Beregeningsplanner | 0075-0078 |
-| 0080-0084 | Werkorders en uren | 0080 |
+| 0080-0084 | Werkorders en uren | 0080-0081 |
 | 0060 en hoger | Nieuwe threads: blok van 5 reserveren in dezelfde PR als de eerste ADR | |
 
 `laatste-migratie.txt` bij een conflict: altijd de hoogste waarde van beide kanten.

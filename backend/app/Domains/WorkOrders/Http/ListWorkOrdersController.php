@@ -38,6 +38,9 @@ final class ListWorkOrdersController
         if ($request->boolean('mine')) {
             $query->where('assignee_id', $user->id);
         }
+        if ($request->boolean('unplanned')) {
+            $query->whereNull('planned_date')->whereIn('status', WorkOrder::OPEN_STATUSES);
+        }
         if ($request->filled('quote_id')) {
             $query->where('quote_id', $request->string('quote_id')->toString());
         }
