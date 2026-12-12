@@ -195,6 +195,9 @@ final class VismaSync
             throw new VismaError('not_final', 'Maak de factuur eerst definitief.', 409);
         }
         $record = VismaInvoice::query()->select(VismaInvoice::COLUMNS)->firstOrNew(['invoice_id' => $invoice->id]);
+        if ($record->visma_invoice_id === '') {
+            throw new VismaError('no_id', 'Visma gaf eerder geen factuur-id terug; controleer in Visma of de factuur er staat. Hij wordt niet opnieuw verstuurd.', 409);
+        }
         if ($record->visma_invoice_id !== null) {
             return $record;
         }

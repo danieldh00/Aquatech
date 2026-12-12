@@ -205,6 +205,22 @@ final class VismaTest extends TestCase
         $this->getJson('/api/visma')->assertJsonPath('failed', 1)->assertJsonPath('pending', 1);
     }
 
+    public function test_an_answer_without_id_is_never_posted_again(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->connect();
+        $invoice = $this->finalInvoice();
+        $this->invoiceAnswer = ['InvoiceNumber' => '1001'];
+
+        $this->postJson('/api/visma/sync')->assertOk()->assertJsonPath('failed', 1)->assertJsonPath('status.pending', 0);
+        $this->postJson('/api/visma/sync')->assertOk()->assertJsonPath('sent', 0)->assertJsonPath('failed', 0);
+        $this->postJson('/api/visma/invoices/'.$invoice)->assertStatus(409)->assertJsonPath('code', 'no_id');
+        $this->assertSame(1, count(array_filter($this->calls, static fn (string $call): bool => $call === 'POST /v2/customerinvoices')));
+        $error = VismaInvoice::query()->value('error');
+        $this->assertIsString($error);
+        $this->assertStringContainsString('controleer in Visma', $error);
+    }
+
     public function test_pause_and_parts_stop_sending(): void
     {
         $this->actingAs(User::factory()->admin()->create());
