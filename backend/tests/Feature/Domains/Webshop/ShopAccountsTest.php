@@ -239,7 +239,8 @@ final class ShopAccountsTest extends TestCase
         ];
         $this->postJson('/api/shop/orders', $order, $this->shopHeaders())->assertCreated();
         $this->postJson('/api/shop/orders', $order, $this->shopHeaders())->assertCreated();
-        $this->postJson('/api/shop/orders', $order, $this->shopHeaders())->assertConflict()->assertJsonPath('code', 'guest_open_orders');
+        // Capitals do not make it another address.
+        $this->postJson('/api/shop/orders', [...$order, 'email' => 'Gast@Example.NL'], $this->shopHeaders())->assertConflict()->assertJsonPath('code', 'guest_open_orders');
 
         DB::table('web_orders')->update(['pay_status' => 'verlopen']);
         $this->postJson('/api/shop/orders', $order, $this->shopHeaders())->assertCreated();

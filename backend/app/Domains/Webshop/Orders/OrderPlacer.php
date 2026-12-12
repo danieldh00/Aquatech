@@ -57,9 +57,6 @@ final class OrderPlacer
         if ($input['customer_id'] === null && $method !== WebOrder::ONLINE) {
             throw new OrderRefused(422, 'guest_online_only');
         }
-        if ($input['customer_id'] === null) {
-            $this->guardGuest($input['email']);
-        }
         if ($method === WebOrder::ONLINE && ! $this->payments->available()) {
             throw new OrderRefused(409, 'payment_unavailable');
         }
@@ -78,6 +75,9 @@ final class OrderPlacer
         $guestToken = $input['customer_id'] === null ? 'gst_'.Str::random(40) : null;
 
         $order = DB::transaction(function () use ($input, $buyer, $cart, $totals, $shippingExcl, $shippingVat, $guestToken, $method): WebOrder {
+            if ($input['customer_id'] === null) {
+                $this->guardGuest($input['email']);
+            }
             $order = new WebOrder;
             $order->forceFill([
                 'number' => $this->nextNumber(CarbonImmutable::now('Europe/Amsterdam')->year),
@@ -154,6 +154,8 @@ final class OrderPlacer
      */
     private function guardGuest(string $email): void
     {
+        // Inside the order transaction, serialised per address: parallel requests cannot all see zero orders.
+        DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['web_orders:guest:'.$this->tenancy->id().':'.$email]);
         $guestOrders = WebOrder::query()->whereNull('customer_id')->where('email', $email);
         if ((clone $guestOrders)->where('created_at', '>', now()->subHour())->count() >= self::GUEST_PER_HOUR) {
             throw new OrderRefused(429, 'guest_limit');
