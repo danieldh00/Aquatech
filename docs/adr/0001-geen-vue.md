@@ -1,6 +1,6 @@
 # ADR 0001: Geen Vue
 
-**Status:** geldig · **Besluit van:** Daniël, 2026-11-25
+**Status:** vervangen door 0010 · **Besluit van:** Daniël, 2026-11-25
 
 ## Besluit
 De frontend blijft gewone `<script>`-tags zonder framework, ook voor de webshop. Een eerste Vue-poging is gestopt en teruggedraaid.

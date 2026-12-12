@@ -6,6 +6,27 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ASK_FILES, BASH_RULES, FILE_RULES, RELEASE_FILES } from './rules.mjs';
+import * as appliedMigrations from './rules/applied-migrations.mjs';
+import * as frozenDomain from './rules/frozen-domain.mjs';
+import * as serverCommands from './rules/server-commands.mjs';
+import * as versionFilesNewStack from './rules/version-files-new-stack.mjs';
+
+/** Losse regels uit rules/ (één regel per bestand, elk met een eigen test in __tests__/); naast de regels uit rules.mjs. */
+export const RULES = [appliedMigrations, versionFilesNewStack, serverCommands, frozenDomain];
+
+/** Draait de losse regels uit rules/ op een aanroep ({ toolName, toolInput, cwd, projectDir }) en geeft de meldingen terug. */
+export function checkRules(hookInput) {
+  const problems = [];
+  for (const rule of RULES) {
+    try {
+      const reason = rule.check(hookInput);
+      if (reason !== null) problems.push(`[${rule.name}] ${reason}`);
+    } catch {
+      // een regel die zelf faalt blokkeert niets
+    }
+  }
+  return problems;
+}
 
 /** Voert git uit in een map en geeft de uitvoer terug (leeg bij een fout). */
 function git(directory, args) {
@@ -162,13 +183,16 @@ async function main() {
   const input = call.tool_input || {};
   const root = realPathOf(resolve(process.env.CLAUDE_PROJECT_DIR || call.cwd || process.cwd()));
   const branch = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
+  const hookInput = { toolName: call.tool_name || '', toolInput: input, cwd: call.cwd ? realPathOf(resolve(call.cwd)) : root, projectDir: root };
   if (call.tool_name === 'Bash') {
     let hubChangedWithoutFragment = false;
     if (/\bgit\s+push\b/.test(input.command || '')) {
       const files = git(root, ['diff', '--name-only', 'origin/master...HEAD']).split('\n').filter(Boolean);
       hubChangedWithoutFragment = files.some((file) => file.startsWith('hub/')) && !files.some((file) => /^changes\/(?!README\.md$).+\.md$/.test(file));
     }
-    finish(checkBash(input.command || '', { branch, hubChangedWithoutFragment }));
+    const bashResult = checkBash(input.command || '', { branch, hubChangedWithoutFragment });
+    bashResult.deny.push(...checkRules(hookInput));
+    finish(bashResult);
     return;
   }
   if (!input.file_path) process.exit(0);
@@ -176,7 +200,9 @@ async function main() {
   const rel = relative(root, absolute).split('\\').join('/');
   if (rel.startsWith('..')) process.exit(0);
   const existing = call.tool_name === 'Write' && existsSync(absolute) ? readFileSync(absolute, 'utf8') : '';
-  finish(checkFile(rel, changesOf(call.tool_name, input, existing), branch === 'master'));
+  const fileResult = checkFile(rel, changesOf(call.tool_name, input, existing), branch === 'master');
+  fileResult.deny.push(...checkRules({ ...hookInput, toolInput: { ...input, file_path: absolute } }));
+  finish(fileResult);
 }
 
 if (process.argv[1] && realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1])) await main();

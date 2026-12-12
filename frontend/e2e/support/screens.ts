@@ -1,0 +1,46 @@
+import type { Visitor } from './api-mock'
+
+/**
+ * Every screen (route) of the SPA, with the view file that renders it and the API mocks it
+ * needs. Layout and axe tests run per screen; add a screen here when adding a route.
+ */
+export interface Screen {
+  name: string
+  path: string
+  /** View file relative to `frontend/`, used to select screens touched by a PR. */
+  view: string
+  /** Who is signed in when the screen is checked (see `mockApi`); defaults to the owner. */
+  visitor?: Visitor
+}
+
+export const screens: Screen[] = [
+  { name: 'home', path: './', view: 'src/views/HomeView.vue' },
+  { name: 'login', path: './inloggen', view: 'src/views/LoginView.vue', visitor: 'guest' },
+  { name: 'security', path: './beveiliging', view: 'src/views/SecurityView.vue' },
+  { name: 'security-setup', path: './beveiliging', view: 'src/views/SecurityView.vue', visitor: 'owner-without-2fa' },
+]
+
+/** Files outside `src/views/` that can change how every screen looks or is tested. */
+const sharedPrefixes = ['.github/workflows/nieuw-e2e.yml', 'src/', 'e2e/', 'public/', 'index.html', 'package.json', 'package-lock.json', 'vite.config.ts', 'playwright.config.ts', 'tsconfig', '.env']
+
+/**
+ * On a PR only the changed screens are checked (E2E_CHANGED_FILES, newline separated, paths
+ * relative to `frontend/`). A change to shared code (components, styles, router, App.vue,
+ * the test setup or dependencies) can affect every screen, so then all screens run.
+ * Without the variable (nightly, master) all screens run; set but empty (a PR that does not
+ * touch the frontend) runs none.
+ */
+export function selectScreens(changedFiles: string | undefined, all: Screen[] = screens): Screen[] {
+  if (changedFiles === undefined) {
+    return all
+  }
+  const files = changedFiles.split('\n').map((f) => f.trim()).filter((f) => f !== '')
+  const screenViews = new Set(all.map((screen) => screen.view))
+  const views = files.filter((f) => screenViews.has(f))
+  // Anything else under src/views/ (a helper or sub-component next to a view) may affect any screen.
+  const shared = files.filter((f) => !screenViews.has(f) && sharedPrefixes.some((p) => f.startsWith(p)))
+  if (shared.length > 0) {
+    return all
+  }
+  return all.filter((screen) => views.includes(screen.view))
+}

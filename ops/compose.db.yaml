@@ -1,0 +1,45 @@
+# Own PostgreSQL for the new stack (DB_MODE=eigen): local, the CI smoke test, or a stand-alone test stack.
+# Use together with compose.yaml. Next to the old app in production the stack uses the existing server
+# instead (compose.naast-oud.yaml). No host port is published.
+services:
+  db:
+    restart: unless-stopped
+    security_opt: ['no-new-privileges:true']
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: '5' }
+    image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_superuser_password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --data-checksums
+      APP_DB_NAME: ${DB_DATABASE:-aquatech}
+      APP_DB_SCHEMA: ${DB_SCHEMA:-hub}
+      APP_MIGRATE_PASSWORD_FILE: /run/secrets/db_migrate_password
+      APP_DB_PASSWORD_FILE: /run/secrets/db_app_password
+    secrets: [db_superuser_password, db_migrate_password, db_app_password]
+    # The postgres entrypoint starts as root to chown the data dir and drop to the postgres user;
+    # it keeps only the capabilities that needs. Not read_only: PostgreSQL writes outside its volume (/run).
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    volumes:
+      - db:/var/lib/postgresql/data
+      - ./docker/db/10-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    networks: [data]
+    shm_size: 128m
+    mem_limit: 1g
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U postgres -d "$$APP_DB_NAME"']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    depends_on:
+      db: { condition: service_healthy }
+
+volumes:
+  db:
+
+secrets:
+  db_superuser_password: { file: '${SECRETS_DIR}/db_superuser_password' }

@@ -12,3 +12,4 @@ Je draait tests en meldt het resultaat compact; je wijzigt geen code.
 - Een testserver stop je met `kill $(lsof -ti tcp:3300)`; nooit `pkill -f`.
 - Rapporteer: aantal geslaagd/mislukt, en per mislukte test de naam, het bestand:regel en de kernfout. Bij alles groen één regel. Geen volledige uitvoer plakken.
 - Draai een mislukte test niet vaker dan één keer opnieuw.
+- Nieuwe stack (alleen als de wijziging `backend/` of `frontend/` raakt): `cd backend && php artisan test --filter=<relevant>`, daarna `vendor/bin/phpstan analyse` en `vendor/bin/pint --test`; `cd frontend && npx vitest run <pad>`, `npm run type-check`, `npm run lint`. De backend-tests gebruiken database `app_test` (rol `app`); draait lokaal een oudere PHP dan het project vraagt, meld dat bij een afwijkende uitkomst. Vangrails: `node --test ".claude/hooks/*.test.mjs" ".claude/hooks/__tests__/*.test.mjs"`.

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="nl">
+  <head>
+    <meta charset="UTF-8">
+    <link rel="icon" href="/app/icon.svg" type="image/svg+xml">
+    <meta name="theme-color" content="#172f5e">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>AquaTech Hub</title>
+    <!-- Fonts and the brand file load in parallel with the code (frontend/CLAUDE.md, Snelheid). -->
+    <link rel="preload" href="/app/fonts/montserrat-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/app/fonts/montserrat-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/app/huisstijl.css">
+    <link rel="stylesheet" href="/app/app-shell.css">
+  </head>
+  <body>
+    <div id="app">
+      <!-- App shell: visible at once, replaced when the app mounts. -->
+      <header class="shell-header">AquaTech Hub</header>
+      <main class="shell-main" aria-busy="true">Laden…</main>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,18 @@
+# Only for ops/smoke-test.sh: a fake old app on network `oud`, so the bridge can be tested without the
+# real one. It reuses the web image (nginx) with its own tiny config.
+services:
+  oude-app:
+    image: ${WEB_IMAGE}
+    entrypoint: ['nginx', '-c', '/smoke/nginx.conf', '-g', 'daemon off;']
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    tmpfs: [/tmp]
+    volumes:
+      - ./docker/web/smoke-upstream.conf:/smoke/nginx.conf:ro
+    networks: [oud]
+    mem_limit: 64m
+
+  web:
+    environment:
+      OLD_APP_UPSTREAM: oude-app:3300

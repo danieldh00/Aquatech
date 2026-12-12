@@ -1,0 +1,4 @@
+#!/bin/sh
+# Not active by default. Enable once per clone: git config core.hooksPath .githooks
+# Logic lives in pre-push.mjs.
+exec node "$(dirname "$0")/pre-push.mjs" "$@"

@@ -1,0 +1,28 @@
+# Next to the old app (DB_MODE=bestaand): the new stack uses the EXISTING PostgreSQL server and
+# forwards everything that is not converted yet to the old Node container. Use together with compose.yaml.
+# Nothing of the old stack is started, stopped or changed here; only its Docker networks are joined.
+#   DB_NETWORK       existing Docker network on which the PostgreSQL server is reachable as DB_HOST
+#   OLD_APP_NETWORK  existing Docker network of the old app and the tunnel (may be the same network)
+# The roles `app_migrate`/`app` and the schema must exist on that server (ops/docker/db/10-roles.sh,
+# run by a server task at the cutover; see ops/README.md "Nog niet").
+services:
+  migrate:
+    environment:
+      DB_HOST: ${DB_HOST:?DB_HOST ontbreekt (servicenaam van de bestaande PostgreSQL)}
+  app:
+    environment:
+      DB_HOST: ${DB_HOST}
+  queue:
+    environment:
+      DB_HOST: ${DB_HOST}
+  scheduler:
+    environment:
+      DB_HOST: ${DB_HOST}
+
+networks:
+  data:
+    external: true
+    name: ${DB_NETWORK:?DB_NETWORK ontbreekt}
+  oud:
+    external: true
+    name: ${OLD_APP_NETWORK:?OLD_APP_NETWORK ontbreekt}

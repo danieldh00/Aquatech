@@ -37,6 +37,29 @@ cd tests/layout && npm ci && node layout-check.js  # uitlijning van alle scherme
 ```
 Docker is niet beschikbaar in de cloud-sandbox. Er is geen aparte linter; `codestyle`, `tenant-filter` en de typecontrole zijn onderdeel van `npm test`; nieuwe backendbestanden krijgen meteen `// @ts-check` (zie CLAUDE.md, *Typecontrole*).
 
+## Nieuwe stack (omzetting)
+AquaTech Hub wordt stap voor stap omgezet van `hub/` (Node/Express) naar een nieuwe stack in dezelfde repo. Plan en regels: `docs/OMZETTING.md`; besluiten: `docs/adr/0010` t/m `0019`.
+
+| Pad | Inhoud |
+|---|---|
+| `backend/` | Laravel JSON-API, één map per domein in `app/Domains/<Onderwerp>/`; regels in `backend/CLAUDE.md` |
+| `frontend/` | Vue 3 + TypeScript SPA (`src/api/`, `src/views/`, `src/components/`, `src/router/`); regels in `frontend/CLAUDE.md` |
+| `ops/` | uitrol en servertaken van de nieuwe stack (`ops/servertaken/`) |
+| `docs/omzetting/` | `migratienummers.md` (nummerreeks per domein), `bevroren.json` (domeinen die in `hub/` niet meer wijzigen) |
+| `docs/stand/` | per PR één standbestand |
+| `scripts/omzetting/` | hulpscripts van de omzetting |
+
+```sh
+cd backend && php artisan test && vendor/bin/phpstan analyse && vendor/bin/pint --test
+cd frontend && npm test && npm run type-check && npm run lint
+node --test ".claude/hooks/*.test.mjs" ".claude/hooks/__tests__/*.test.mjs"   # alle vangrail-tests
+```
+
+- **Skills per stack**: nieuwe stack = `/nieuwe-migratie`, `/nieuwe-route`, `/nieuw-scherm`, `/servertaak`, `/pr-afronden` en subagent `design`; `hub/` = `/migratie-toevoegen`, `/route-toevoegen`, `/servertaak-toevoegen`, `/pr-voorbereiden`, `/layout-controleren`. De subagents `map`, `callers` en `tests` kennen beide.
+- **Extra vangrails** (`.claude/hooks/rules/`, één regel per bestand met test in `.claude/hooks/__tests__/`): `frozen-domain` (een domein in `docs/omzetting/bevroren.json` wijzigt niet meer in `hub/`: bouw het in `backend/`/`frontend/` of stem af), `applied-migrations` (een migratie in `backend/database/migrations/` die op `master` staat wijzigt niet meer), `version-files-new-stack` (geen handmatige versie, tag, release, `VERSION` of `CHANGELOG.md`) en `server-commands` (geen losse servercommando's). `lint-file.mjs` draait na een wijziging ESLint (`frontend/`) of Pint (`backend/`) op dat ene bestand en blokkeert nooit.
+- In de nieuwe stack: elke domeintabel heeft `tenant_id` en het model gebruikt `BelongsToTenant`; id's `uuid`, tijden `timestamptz`, geld in centen. De regels "geen Vue" en "gewone script-tags" gelden alleen voor `hub/`.
+- `.githooks/pre-push` (weigert een push naar `master`, draait snel ESLint/Pint op gewijzigde bestanden) staat niet vanzelf aan: `git config core.hooksPath .githooks`.
+
 ## Werkwijze en PR
 - Algemene werkwijze: `docs/WERKWIJZE.md` (projectonafhankelijk); AquaTech-context: `docs/AQUATECH-CONTEXT.md`. **Wie de werkwijze verandert, werkt `docs/WERKWIJZE.md` bij in dezelfde PR** (de kopie in de projectbestanden, `werkwijze/WERKWIJZE.md`, wordt door de coördinator gelijkgehouden).
 - Nooit rechtstreeks op `master`. Branch vers vanaf `origin/master` (`feature/<naam>` of `claude/<naam>`), kleine PR's, één onderwerp per PR.

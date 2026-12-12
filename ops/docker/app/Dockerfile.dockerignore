@@ -1,0 +1,15 @@
+# Build context for the app image (repo root): only the backend and this image's own files.
+*
+!backend
+!ops/docker/app
+backend/vendor
+backend/node_modules
+backend/.env
+backend/.env.*
+!backend/.env.example
+backend/.phpunit.cache
+backend/storage/logs/*
+backend/storage/framework/cache/data/*
+backend/storage/framework/sessions/*
+backend/storage/framework/views/*
+backend/bootstrap/cache/*.php

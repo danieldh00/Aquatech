@@ -1,0 +1,108 @@
+# Nieuwe stack: vangrails. Tests van de Claude Code-hooks (`node --test`), syntaxcontrole van de hook- en
+# ops-scripts (`bash -n`) en de bash-tests van de servertaken. De aansluiting van de migratienummers en
+# backend/database/laatste-migratie.txt zit in de PHP-tests (nieuw-ci.yml, MigrationNumberingTest).
+# De samenvattende job `nieuw-guards` komt als verplichte controle in de ruleset. Acties staan vast op commit-SHA.
+name: "Nieuwe stack: vangrails"
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nieuw-guards-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Bepaalt welke delen de PR raakt (git diff op de merge-commit, geen actie van derden). Alleen .md = niets.
+  # Op master, volgens rooster, met de hand of bij een mislukte vergelijking draait alles wat in de repo bestaat.
+  wijzigingen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      claude: ${{ steps.delen.outputs.claude }}
+      ops: ${{ steps.delen.outputs.ops }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 2 # de merge-commit van de PR en zijn ouders
+          persist-credentials: false
+      - name: Welke delen zijn geraakt?
+        id: delen
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = pull_request ] && files=$(git diff --name-only HEAD^1 HEAD); then
+            files=$(grep -Ev '\.md$' <<<"$files" || true)
+            echo "Gewijzigd (zonder .md):"; echo "$files"
+          else
+            files=ALLES
+          fi
+          # deel <naam> <pad dat moet bestaan> <patroon>: true als het pad bestaat en het deel of deze workflow geraakt is.
+          deel() {
+            local waarde=false
+            if [ -e "$2" ]; then
+              if [ "$files" = ALLES ] || grep -Eq "$3|^\.github/workflows/nieuw-guards\.yml$" <<<"$files"; then waarde=true; fi
+            fi
+            echo "$1=$waarde" | tee -a "$GITHUB_OUTPUT"
+          }
+          deel claude .claude/hooks '^\.claude/'
+          deel ops ops '^ops/'
+
+  hooks:
+    needs: wijzigingen
+    if: needs.wijzigingen.outputs.claude == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - name: Hook-scripts zijn geldige bash
+        run: |
+          shopt -s nullglob globstar
+          for script in .claude/hooks/**/*.sh; do echo "bash -n $script"; bash -n "$script"; done
+      - name: Hook-tests
+        run: node --test ".claude/hooks/**/*.test.mjs"
+
+  ops:
+    needs: wijzigingen
+    if: needs.wijzigingen.outputs.ops == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Ops-scripts zijn geldige bash
+        run: |
+          shopt -s nullglob globstar
+          for script in ops/**/*.sh; do echo "bash -n $script"; bash -n "$script"; done
+      - name: Tests van de servertaken
+        run: |
+          shopt -s nullglob
+          tests=(ops/servertaken/tests/*.test.sh)
+          if [ "${#tests[@]}" -eq 0 ]; then echo "Nog geen tests in ops/servertaken/tests/."; exit 0; fi
+          for test in "${tests[@]}"; do echo "== $test"; bash "$test"; done
+
+  # Vaste naam voor de ruleset: geslaagd of overgeslagen is goed, gefaald of geannuleerd is fout.
+  nieuw-guards:
+    name: nieuw-guards
+    if: always()
+    needs: [wijzigingen, hooks, ops]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Uitkomst van alle jobs
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' >/dev/null

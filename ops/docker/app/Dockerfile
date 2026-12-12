@@ -1,0 +1,43 @@
+# syntax=docker/dockerfile:1
+# Laravel API image: PHP-FPM for `app`, and the same image runs `queue`, `scheduler` and `migrate`.
+# Build from the repo root: docker build -f ops/docker/app/Dockerfile .
+# Base images pinned by digest (refresh via Renovate or by hand in a PR).
+
+FROM php:8.5-fpm-alpine@sha256:cb7b14ce4f380d9c3785a6a5c88fb1624026bdf6c907c5620605809cc541adc5 AS base
+# OPcache is built into PHP 8.5; only the other extensions are compiled here.
+# apk upgrade: pick up Alpine security fixes released after the base image digest.
+RUN set -eux; \
+    apk upgrade --no-cache; \
+    apk add --no-cache icu-libs libpq; \
+    apk add --no-cache --virtual .build-deps $PHPIZE_DEPS icu-dev postgresql-dev linux-headers; \
+    docker-php-ext-install -j"$(nproc)" intl pcntl pdo_pgsql; \
+    apk del .build-deps; \
+    rm -rf /tmp/* /usr/src/php*
+WORKDIR /var/www/html
+
+FROM base AS vendor
+COPY --from=composer:2@sha256:7300b1d7254fa3d1db0d6b30f006f7898fc768f28db6720607cb66e59566032f /usr/bin/composer /usr/bin/composer
+ARG COMPOSER_PREFER=--prefer-dist
+COPY backend/composer.json backend/composer.lock ./
+RUN composer install --no-dev --no-interaction --no-progress ${COMPOSER_PREFER} --no-scripts --no-autoloader
+COPY backend/ ./
+RUN composer dump-autoload --no-dev --optimize --classmap-authoritative \
+    && rm -f bootstrap/cache/*.php
+
+FROM base AS runtime
+ARG APP_VERSION=0.0.0
+ENV APP_ENV=production \
+    APP_DEBUG=false \
+    APP_VERSION=${APP_VERSION} \
+    LOG_CHANNEL=stderr
+COPY ops/docker/app/php.ini /usr/local/etc/php/conf.d/zz-app.ini
+COPY ops/docker/app/fpm.conf /usr/local/etc/php-fpm.d/zz-app.conf
+COPY ops/docker/app/entrypoint.sh /usr/local/bin/app-entrypoint
+COPY --from=vendor --chown=root:root /var/www/html /var/www/html
+# Code is read-only for the runtime user; only storage/ and bootstrap/cache/ are writable.
+RUN chmod 0755 /usr/local/bin/app-entrypoint \
+    && chown -R www-data:www-data storage bootstrap/cache
+USER www-data
+EXPOSE 9000
+ENTRYPOINT ["app-entrypoint"]
+CMD ["app"]

@@ -1,0 +1,84 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+
+import { markTwoFactorMissing, primeSession, refreshSession, resetSessionForTests, safeRedirect, session, signOut } from '../session'
+import { fakeApi, owner, stubFetch } from './fake-api'
+
+describe('session', () => {
+  beforeEach(() => {
+    resetSessionForTests()
+  })
+
+  it('loads the signed-in user', async () => {
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
+    expect(session.user).toEqual(owner)
+    expect(session.loaded).toBe(true)
+  })
+
+  it('treats 401 as signed out', async () => {
+    await expect(refreshSession(fakeApi({ 'GET /api/me': [401, { message: 'Unauthenticated.' }] }))).resolves.toBeNull()
+    expect(session.user).toBeNull()
+    expect(session.loaded).toBe(true)
+  })
+
+  it('propagates other errors and leaves the session unloaded, so the guard retries', async () => {
+    await expect(refreshSession(fakeApi({ 'GET /api/me': [500, {}] }))).rejects.toThrow('HTTP 500')
+    expect(session.loaded).toBe(false)
+  })
+
+  it('clears the user after the server confirmed the sign-out', async () => {
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
+    await signOut(fakeApi({ 'POST /api/auth/logout': [204] }))
+    expect(session.user).toBeNull()
+  })
+
+  it('treats a 401 on sign-out as already signed out', async () => {
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
+    await signOut(fakeApi({ 'POST /api/auth/logout': [401, {}] }))
+    expect(session.user).toBeNull()
+  })
+
+  it('keeps the user when the sign-out fails, so the UI does not pretend', async () => {
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
+    await expect(signOut(fakeApi({ 'POST /api/auth/logout': [500, {}] }))).rejects.toThrow()
+    expect(session.user).toEqual(owner)
+  })
+})
+
+describe('markTwoFactorMissing', () => {
+  beforeEach(() => {
+    resetSessionForTests()
+  })
+
+  it('turns the local 2FA flag off and leaves a guest alone', async () => {
+    markTwoFactorMissing()
+    expect(session.user).toBeNull()
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
+    markTwoFactorMissing()
+    expect(session.user?.two_factor_enabled).toBe(false)
+  })
+})
+
+describe('safeRedirect', () => {
+  it.each([
+    ['/beveiliging', '/beveiliging'],
+    ['/?a=1', '/?a=1'],
+    ['https://evil.example', '/'],
+    ['//evil.example', '/'],
+    ['/\\evil.example', '/'],
+    [undefined, '/'],
+    [['/x'], '/'],
+  ])('maps %j to %s', (input, expected) => {
+    expect(safeRedirect(input)).toBe(expected)
+  })
+
+  it('primes the session with one shared request', async () => {
+    resetSessionForTests()
+    const calls = stubFetch({ 'GET /api/me': [200, owner] })
+
+    await Promise.all([primeSession(), primeSession()])
+    await primeSession()
+
+    expect(calls).toHaveLength(1)
+    expect(session.user).toEqual(owner)
+  })
+})

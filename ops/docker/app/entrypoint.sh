@@ -1,0 +1,46 @@
+#!/bin/sh
+# Entrypoint of the API image. First argument picks the role:
+#   app        PHP-FPM (default)
+#   queue      queue worker (database queue)
+#   scheduler  Laravel scheduler
+#   migrate    run migrations once and exit (uses the migration role, see ops/docker/db/)
+#   <other>    executed as-is (e.g. `php artisan about`)
+# Secrets can be passed as files: <NAME>_FILE=/run/secrets/... sets <NAME> from that file.
+set -eu
+
+for var in APP_KEY DB_PASSWORD MAIL_PASSWORD GRAPH_CLIENT_SECRET; do
+  file_var="${var}_FILE"
+  eval "file=\${$file_var:-}"
+  if [ -n "$file" ]; then
+    [ -r "$file" ] || { echo "entrypoint: $file_var=$file is not readable" >&2; exit 1; }
+    export "$var=$(cat "$file")"
+  fi
+done
+
+if [ "${1:-app}" = migrate ] && [ -n "${DB_MIGRATE_USERNAME:-}" ]; then
+  export DB_USERNAME="$DB_MIGRATE_USERNAME"
+  if [ -n "${DB_MIGRATE_PASSWORD_FILE:-}" ]; then
+    [ -r "$DB_MIGRATE_PASSWORD_FILE" ] || { echo "entrypoint: DB_MIGRATE_PASSWORD_FILE=$DB_MIGRATE_PASSWORD_FILE is not readable" >&2; exit 1; }
+    DB_PASSWORD="$(cat "$DB_MIGRATE_PASSWORD_FILE")"
+    export DB_PASSWORD
+  fi
+fi
+
+# Caches are built at start because they depend on the runtime environment.
+php artisan config:cache --quiet
+php artisan route:cache --quiet
+php artisan event:cache --quiet
+
+case "${1:-app}" in
+  app) exec php-fpm --nodaemonize ;;
+  queue) exec php artisan queue:work database --sleep=3 --tries=3 --max-time=3600 --memory=192 ;;
+  scheduler) exec php artisan schedule:work ;;
+  migrate)
+    # Laravel lives in its own schema next to the old app's schema. Refuse to migrate anywhere else:
+    # a migration that lands in `public` or in the old app's schema must never happen silently.
+    want="${DB_SCHEMA:-hub}"
+    have="$(php -r '$c = require "bootstrap/cache/config.php"; $p = $c["database"]["connections"]["pgsql"]["search_path"] ?? ""; echo is_array($p) ? implode(",", $p) : $p;')"
+    [ "$have" = "$want" ] || { echo "entrypoint: search_path is '$have', expected '$want' (config/database.php must read DB_SCHEMA)" >&2; exit 1; }
+    exec php artisan migrate --force --no-interaction ;;
+  *) exec "$@" ;;
+esac
