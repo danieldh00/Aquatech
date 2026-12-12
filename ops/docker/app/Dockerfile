@@ -9,6 +9,8 @@ FROM php:8.5-fpm-alpine@sha256:cb7b14ce4f380d9c3785a6a5c88fb1624026bdf6c907c5620
 RUN set -eux; \
     apk upgrade --no-cache; \
     apk add --no-cache icu-libs libpq; \
+    # Node runs the planner core for the AI-koppeling (ADR 0075); no npm, no packages.
+    apk add --no-cache nodejs; \
     apk add --no-cache --virtual .build-deps $PHPIZE_DEPS icu-dev postgresql-dev linux-headers; \
     docker-php-ext-install -j"$(nproc)" intl pcntl pdo_pgsql; \
     apk del .build-deps; \
@@ -34,6 +36,7 @@ COPY ops/docker/app/php.ini /usr/local/etc/php/conf.d/zz-app.ini
 COPY ops/docker/app/fpm.conf /usr/local/etc/php-fpm.d/zz-app.conf
 COPY ops/docker/app/entrypoint.sh /usr/local/bin/app-entrypoint
 COPY --from=vendor --chown=root:root /var/www/html /var/www/html
+COPY --chown=root:root frontend/src/planner/kern /var/www/html/resources/planner/kern
 # Code is read-only for the runtime user; only storage/ and bootstrap/cache/ are writable.
 RUN chmod 0755 /usr/local/bin/app-entrypoint \
     && chown -R www-data:www-data storage bootstrap/cache

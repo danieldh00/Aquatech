@@ -18,7 +18,11 @@ final class ToolLimits
         'klant' => ['max' => 30, 'seconds' => 3600],
         'debiteuren' => ['max' => 60, 'seconds' => 3600],
         'rapport' => ['max' => 20, 'seconds' => 3600],
+        'plan' => ['max' => self::PLANS_PER_HOUR, 'seconds' => 3600],
     ];
+
+    /** Plans built per user per hour (plan_maken). */
+    public const int PLANS_PER_HOUR = 10;
 
     /** The message when the read functions reach their limit. */
     public const string READS_LIMITED = 'Te veel opvragingen dit uur via de AI-koppeling. Probeer het later opnieuw of kijk in AquaTech.';

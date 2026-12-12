@@ -113,6 +113,23 @@
       ],
       "sinds": "2026-12-12",
       "reden": "in omzetting naar de nieuwe stack (ADR 0057, 0058)"
+    },
+    {
+      "naam": "beregeningsplanner",
+      "paden": [
+        "hub/frontend/beregening/js/geometry.js",
+        "hub/frontend/beregening/js/sprinklerlib.js",
+        "hub/frontend/beregening/js/catalog.js",
+        "hub/frontend/beregening/js/planner.js",
+        "hub/frontend/beregening/js/hydraulics.js",
+        "hub/frontend/beregening/js/bom.js",
+        "hub/frontend/beregening/js/concept.js",
+        "hub/backend/src/beregening/plan-builder.js",
+        "hub/backend/src/beregening/sprinklers.js",
+        "hub/backend/src/mcp/mcp-tools-plan.js"
+      ],
+      "sinds": "2026-12-12",
+      "reden": "in omzetting naar de nieuwe stack (ADR 0075); de rekenkern staat nu in frontend/src/planner/kern"
     }
   ]
 }
