@@ -9,9 +9,11 @@ use App\Domains\Quotes\Http\PreviewQuoteController;
 use App\Domains\Quotes\Http\PublicQuoteController;
 use App\Domains\Quotes\Http\QuoteLookupController;
 use App\Domains\Quotes\Http\QuoteMailDraftController;
+use App\Domains\Quotes\Http\QuoteMarginController;
 use App\Domains\Quotes\Http\QuotePdfController;
 use App\Domains\Quotes\Http\QuoteSettingsController;
 use App\Domains\Quotes\Http\QuoteStatusController;
+use App\Domains\Quotes\Http\QuoteTemplatesController;
 use App\Domains\Quotes\Http\SendQuoteController;
 use App\Domains\Quotes\Http\ShareQuoteController;
 use App\Domains\Quotes\Http\ShowQuoteController;
@@ -31,6 +33,9 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,offertes', 'right:offertes', 
     Route::post('/from-plan', StoreQuoteFromPlanController::class)->name('quotes.from-plan');
     Route::get('/settings', [QuoteSettingsController::class, 'show'])->name('quotes.settings');
     Route::put('/settings', [QuoteSettingsController::class, 'update'])->name('quotes.settings.update');
+    Route::get('/templates', [QuoteTemplatesController::class, 'index'])->name('quotes.templates');
+    Route::put('/templates', [QuoteTemplatesController::class, 'save'])->middleware('module:offertesjablonen')->name('quotes.templates.save');
+    Route::delete('/templates/{template}', [QuoteTemplatesController::class, 'destroy'])->middleware('module:offertesjablonen')->name('quotes.templates.destroy');
     Route::get('/customers', [QuoteLookupController::class, 'customers'])->name('quotes.customers');
     Route::get('/articles', [QuoteLookupController::class, 'articles'])->name('quotes.articles');
     Route::get('/{quote}', ShowQuoteController::class)->whereUuid('quote')->name('quotes.show');
@@ -45,6 +50,11 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,offertes', 'right:offertes', 
     Route::get('/{quote}/mail', QuoteMailDraftController::class)->whereUuid('quote')->name('quotes.mail');
     Route::post('/{quote}/invoice', InvoiceQuoteController::class)->whereUuid('quote')->name('quotes.invoice');
     Route::post('/{quote}/deposit-invoice', InvoiceQuoteController::class)->whereUuid('quote')->name('quotes.deposit-invoice');
+});
+
+// The margin of the editor (ADR 0112): internal, so it needs `nacalculatie` as well and the module Nacalculatie.
+Route::middleware(['auth:sanctum', 'throttle:120,1,offertes-marge', 'right:offertes', 'right:nacalculatie', 'module:offertes', 'module:nacalculatie'])->prefix('quotes')->group(function (): void {
+    Route::post('/margin', QuoteMarginController::class)->name('quotes.margin');
 });
 
 // Mail to a customer: a tight limit of its own, so the company address cannot be used to flood a mailbox.

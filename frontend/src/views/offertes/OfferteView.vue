@@ -8,16 +8,20 @@ import {
   copyQuote,
   createQuote,
   deleteQuote,
+  deleteQuoteTemplate,
   downloadQuotePdf,
   draftOf,
   fetchMailDraft,
   fetchQuote,
+  fetchQuoteMargin,
+  fetchQuoteTemplates,
   makeDepositInvoice,
   makeInvoice,
   previewQuote,
   quoteDate,
   quoteMoment,
   revokeQuoteShare,
+  saveQuoteTemplate,
   searchQuoteArticles,
   searchQuoteCustomers,
   SECTION_LABELS,
@@ -26,13 +30,16 @@ import {
   setQuoteStatus,
   shareQuote,
   statusTone,
+  TEMPLATE_NAME_MAX,
   updateQuote,
   VAT_RATES,
   type ArticleHit,
   type CustomerHit,
   type Draft,
   type Quote,
+  type QuoteMargin,
   type QuotePreview,
+  type QuoteTemplate,
   type QuoteSection,
   type QuoteStatus,
 } from '@/api/quotes'
@@ -48,7 +55,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
-import { can } from '@/session'
+import { can, moduleOn } from '@/session'
 import { centsToInput, formatCents, inputToCents } from '@/utils/money'
 import { inputToQuantity, quantityToInput } from '@/utils/quantity'
 import { saveFile } from '@/utils/save-file'
@@ -291,6 +298,93 @@ watch(
   { immediate: true },
 )
 
+// Margin (ADR 0112): internal, calculated by the server in cents; only with right and module Nacalculatie.
+const margin = ref<QuoteMargin | null>(null)
+const marginOn = computed(() => can('nacalculatie') && moduleOn('nacalculatie'))
+
+/** Margin of a filled line as text: "marge 38%", or "geen kostprijs" when the cost is unknown. */
+function marginText(line: LineForm): string | null {
+  if (!marginOn.value || margin.value === null) return null
+  const index = filledLines.value.indexOf(line)
+  const entry = index < 0 ? undefined : margin.value.lines[index]
+  if (entry === undefined || !entry.counted) return null
+  if (entry.margin === null) return 'geen kostprijs'
+  return entry.margin.margin_bp === null ? `marge ${formatCents(entry.margin.margin_cents)}` : `marge ${formatBp(entry.margin.margin_bp)}`
+}
+
+function marginLow(line: LineForm): boolean {
+  const index = filledLines.value.indexOf(line)
+  return margin.value?.lines[index]?.margin?.low === true
+}
+
+/** Basis points as a percentage with one decimal. */
+function formatBp(bp: number): string {
+  return `${(bp / 100).toLocaleString('nl-NL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`
+}
+
+// Templates (ADR 0112): choose = right `offertes`; save and remove = right `beheer`.
+const templates = ref<QuoteTemplate[]>([])
+const templateId = ref('')
+const templateName = ref('')
+const templateSaveOpen = ref(false)
+const templatesOn = computed(() => moduleOn('offertesjablonen'))
+const templateOptions = computed(() => [{ value: '', label: 'Kies een sjabloon' }, ...templates.value.map((template) => ({ value: template.id, label: template.name }))])
+const canManageTemplates = computed(() => can('beheer'))
+const templating = useSubmit()
+
+if (templatesOn.value) {
+  fetchQuoteTemplates()
+    .then((list) => {
+      templates.value = list
+    })
+    .catch(() => {
+      templates.value = []
+    })
+}
+
+/** Adds the lines of the chosen template and fills the texts that are still empty (typed texts stay). */
+function applyTemplate(): void {
+  const template = templates.value.find((candidate) => candidate.id === templateId.value)
+  if (template === undefined) return
+  if (form.intro === '') form.intro = template.intro
+  if (form.terms === '') form.terms = template.terms
+  const added = template.lines.map((templateLine) => {
+    const line = blankLine(templateLine.section)
+    line.code = templateLine.code ?? ''
+    line.description = templateLine.description
+    line.quantity = quantityToInput(templateLine.quantity)
+    line.unit = templateLine.unit ?? ''
+    line.price = centsToInput(templateLine.unit_price_cents)
+    line.vat_rate = String(templateLine.vat_rate)
+    line.optional = templateLine.optional
+    return line
+  })
+  const empty = lines.value.length === 1 && lines.value[0]?.description === '' && lines.value[0].price === ''
+  lines.value = empty ? added : [...lines.value, ...added]
+  notice.value = `Sjabloon "${template.name}" is toegevoegd.`
+}
+
+async function saveAsTemplate(): Promise<void> {
+  const current = draft()
+  const ok = await templating.run(async () => {
+    templates.value = await saveQuoteTemplate({ name: templateName.value.trim(), intro: current.intro ?? '', terms: current.terms ?? '', lines: current.lines })
+  })
+  if (ok) {
+    templateSaveOpen.value = false
+    notice.value = `Sjabloon "${templateName.value.trim()}" is bewaard.`
+    templateName.value = ''
+  }
+}
+
+async function removeTemplate(): Promise<void> {
+  const id = templateId.value
+  if (id === '') return
+  const ok = await templating.run(async () => {
+    templates.value = await deleteQuoteTemplate(id)
+  })
+  if (ok) templateId.value = ''
+}
+
 // Totals: asked from the server a moment after the last change, newest answer wins.
 let previewTimer: ReturnType<typeof setTimeout> | undefined
 let previewNumber = 0
@@ -307,6 +401,15 @@ function schedulePreview(): void {
       .catch(() => {
         if (current === previewNumber) preview.value = null
       })
+    if (marginOn.value) {
+      fetchQuoteMargin(draft())
+        .then((result) => {
+          if (current === previewNumber) margin.value = result
+        })
+        .catch(() => {
+          if (current === previewNumber) margin.value = null
+        })
+    }
   }, PREVIEW_DELAY_MS)
 }
 
@@ -1002,6 +1105,56 @@ async function send(): Promise<void> {
           </UiFormGrid>
         </UiCard>
 
+        <UiCard
+          v-if="templatesOn && (templates.length > 0 || canManageTemplates)"
+          title="Sjabloon"
+        >
+          <UiAlert
+            v-if="templating.error.value"
+            tone="error"
+          >
+            {{ templating.error.value }}
+          </UiAlert>
+          <UiFormGrid :columns="2">
+            <UiField
+              v-if="templates.length > 0"
+              v-slot="{ id, describedBy }"
+              label="Sjabloon"
+              hint="Voegt de standaardregels toe en vult lege teksten in."
+            >
+              <UiSelect
+                :id="id"
+                v-model="templateId"
+                :described-by="describedBy"
+                :options="templateOptions"
+              />
+            </UiField>
+          </UiFormGrid>
+          <div class="qt-actions">
+            <UiButton
+              v-if="templates.length > 0"
+              :disabled="templateId === ''"
+              @click="applyTemplate"
+            >
+              Toepassen
+            </UiButton>
+            <UiButton
+              v-if="canManageTemplates && templateId !== ''"
+              variant="danger"
+              :busy="templating.busy.value"
+              @click="removeTemplate"
+            >
+              Sjabloon verwijderen
+            </UiButton>
+            <UiButton
+              v-if="canManageTemplates"
+              @click="templateSaveOpen = true"
+            >
+              Deze offerte bewaren als sjabloon
+            </UiButton>
+          </div>
+        </UiCard>
+
         <UiCard title="Regels">
           <UiAlert
             v-if="saving.fieldError('lines')"
@@ -1179,6 +1332,9 @@ async function send(): Promise<void> {
                   class="qt-sub"
                 >
                   Bedrag {{ formatCents(amountOf(line)) }}
+                  <template v-if="marginText(line)">
+                    · <span :class="{ 'qt-low': marginLow(line) }">{{ marginText(line) }}</span>
+                  </template>
                 </p>
               </div>
             </div>
@@ -1318,6 +1474,41 @@ async function send(): Promise<void> {
       </UiCard>
 
       <UiCard
+        v-if="marginOn && margin"
+        title="Marge"
+      >
+        <UiPill tone="neutral">
+          Alleen intern
+        </UiPill>
+        <dl class="qt-totals">
+          <dt>Opbrengst excl. btw</dt>
+          <dd>{{ formatCents(margin.revenue_cents) }}</dd>
+          <dt>Kosten</dt>
+          <dd>{{ formatCents(margin.cost_cents) }}</dd>
+          <dt class="qt-strong">
+            Marge
+          </dt>
+          <dd :class="['qt-strong', { 'qt-low': margin.low }]">
+            {{ formatCents(margin.margin_cents) }}<template v-if="margin.margin_bp !== null">
+              ({{ formatBp(margin.margin_bp) }})
+            </template>
+          </dd>
+        </dl>
+        <UiAlert
+          v-if="margin.low"
+          tone="warning"
+        >
+          De marge ligt onder het minimum van {{ formatBp(margin.min_margin_bp) }}.
+        </UiAlert>
+        <p
+          v-if="margin.unknown.length > 0"
+          class="qt-sub"
+        >
+          Zonder kostprijs (niet meegeteld): {{ margin.unknown.join(', ') }}
+        </p>
+      </UiCard>
+
+      <UiCard
         v-if="quote?.acceptance"
         title="Akkoord"
       >
@@ -1410,6 +1601,47 @@ async function send(): Promise<void> {
         @click="confirmStatus"
       >
         Bevestigen
+      </UiButton>
+    </template>
+  </UiDialog>
+
+  <UiDialog
+    v-model:open="templateSaveOpen"
+    title="Bewaren als sjabloon"
+  >
+    <p class="qt-sub">
+      De teksten en de ingevulde regels van deze offerte worden een sjabloon. Een sjabloon met dezelfde naam wordt vervangen.
+    </p>
+    <UiField
+      v-slot="{ id, describedBy, invalid }"
+      label="Naam van het sjabloon"
+      :error="templating.fieldError('template.name')"
+    >
+      <UiInput
+        :id="id"
+        v-model="templateName"
+        :described-by="describedBy"
+        :invalid="invalid"
+        :maxlength="TEMPLATE_NAME_MAX"
+      />
+    </UiField>
+    <UiAlert
+      v-if="templating.error.value"
+      tone="error"
+    >
+      {{ templating.error.value }}
+    </UiAlert>
+    <template #actions>
+      <UiButton @click="templateSaveOpen = false">
+        Annuleren
+      </UiButton>
+      <UiButton
+        variant="primary"
+        :busy="templating.busy.value"
+        :disabled="templateName.trim() === ''"
+        @click="saveAsTemplate"
+      >
+        Bewaren
       </UiButton>
     </template>
   </UiDialog>

@@ -70,6 +70,10 @@ export const screens = {
     load: () => import('../views/DocumentopmaakView.vue'), data: ['/api/admin/document-layout'],
     warm: () => void import('@/api/settings').then((settings) => { settings.documentLayoutPreload.warm() }),
   },
+  'mail-layout': {
+    load: () => import('../views/MailOpmaakView.vue'), data: ['/api/admin/mail-layout'],
+    warm: () => void import('@/api/mail-layout').then((layout) => { layout.mailLayoutPreload.warm() }),
+  },
   connect: { load: () => import('../views/KoppelenView.vue') },
   aiReport: { load: () => import('../views/AiRapportView.vue') },
   aiConnector: {

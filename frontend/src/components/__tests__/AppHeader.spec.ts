@@ -29,6 +29,7 @@ function makeRouter() {
       { path: '/beheer/modules', name: 'modules', component: { template: '<div />' } },
       { path: '/beheer/kleuren', name: 'theme', component: { template: '<div />' } },
       { path: '/beheer/documentopmaak', name: 'document-layout', component: { template: '<div />' } },
+      { path: '/beheer/mailopmaak', name: 'mail-layout', component: { template: '<div />' } },
       { path: '/beheer/koppelingen/dpd', name: 'dpd', component: { template: '<div />' } },
       { path: '/beheer/etiketten', name: 'label-templates', component: { template: '<div />' } },
       { path: '/beheer/systeem/overname', name: 'takeover', component: { template: '<div />' } },

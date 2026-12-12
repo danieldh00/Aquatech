@@ -130,7 +130,7 @@ final class QuoteBook
      * The totals of a draft without saving it (ADR 0016: the SPA computes nothing).
      *
      * @param  Draft  $draft
-     * @return array<string, mixed>
+     * @return array{subtotal_cents: int, discount_total_cents: int, excl_cents: int, vat_cents: int, total_cents: int, vat: list<array{rate: int, excl_cents: int, vat_cents: int}>, sections: list<array{section: string, label: string, amount_cents: int}>, deposit_amount_cents: int, lines: list<array{amount_cents: int}>}
      *
      * @throws QuoteRefused
      */

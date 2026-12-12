@@ -6,7 +6,9 @@ use App\Domains\Articles\Category;
 use App\Domains\Auth\LegacyPassword;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Mail\LegacyMailImport;
+use App\Domains\Mail\MailLayout;
 use App\Domains\Orderpick\Dpd\DpdSettings;
+use App\Domains\Quotes\QuoteTemplates;
 use App\Domains\Settings\DocumentLayout;
 use App\Domains\Settings\Legacy\ParkedSettings;
 use App\Domains\Settings\Modules;
@@ -75,6 +77,14 @@ final class ImportLegacySettingsTest extends TestCase
         $this->old('labelTemplates', ['templates' => [['key' => 'zebra', 'name' => 'Zebra', 'widthMm' => 57, 'heightMm' => 32, 'showPrice' => false]], 'defaultKey' => 'zebra']);
         $this->old('shopShipping', ['carriers' => ['dpd' => ['enabled' => true]]]);
         $this->old('shopSource', ['url' => 'https://oud.example.nl']);
+        $this->old('quoteTemplates', ['templates' => [
+            ['id' => 'tpl-aanleg-gazon', 'name' => 'Aanleg gazon', 'intro' => 'Intro', 'terms' => '', 'lines' => [
+                ['id' => 'x1', 'code' => 'SP-01', 'description' => 'Sproeier', 'qty' => 2.5, 'unit' => 'st', 'price' => 12.5, 'vat' => 21, 'section' => 'materiaal'],
+                ['id' => 'x2', 'description' => 'Aanleg', 'qty' => 3, 'unit' => 'uur', 'price' => 55, 'vat' => 9, 'section' => 'arbeid', 'optional' => true],
+            ]],
+            ['id' => 'leeg-sjabloon', 'name' => 'Leeg', 'intro' => '', 'terms' => '', 'lines' => []],
+        ]]);
+        $this->old('mailLayout', ['logoMode' => 'none', 'logoPosition' => 'center', 'headerStyle' => 'plain', 'headerColor' => '#fffeee', 'buttonColor' => '#137a41', 'footerText' => 'Tot snel', 'templates' => ['order_betaald' => ['subject' => 'x']]]);
 
         DB::table('oude_app_test.roles')->insert([
             ['tenant_id' => self::OLD_TENANT, 'role_key' => 'installateur', 'label' => 'Monteur', 'description' => '', 'kind' => 'medewerker', 'rights' => '["werkorders","beheer"]', 'created_at' => '2026-01-02T00:00:00Z'],
@@ -149,6 +159,14 @@ final class ImportLegacySettingsTest extends TestCase
         $this->assertSame('NL00BANK0123456789', (new InvoiceSettings($settings))->profile()['iban']);
         $invoicing = (new InvoiceSettings($settings))->get();
         $this->assertSame(['AT', 30, true, false, true], [$invoicing['prefix'], $invoicing['payment_days'], $invoicing['auto_send'], $invoicing['web_orders'], $invoicing['web_orders_finalize']]);
+
+        $templates = (new QuoteTemplates($settings))->all();
+        $this->assertCount(1, $templates, 'a template without content falls away');
+        $this->assertSame(['tpl-aanleg-gazon', 'Aanleg gazon'], [$templates[0]['id'], $templates[0]['name']]);
+        $this->assertSame([250, 1250, 21, 'materiaal', false], [$templates[0]['lines'][0]['quantity_hundredths'], $templates[0]['lines'][0]['unit_price_cents'], $templates[0]['lines'][0]['vat_rate'], $templates[0]['lines'][0]['section'], $templates[0]['lines'][0]['optional']]);
+        $this->assertSame([300, 5500, 9, true], [$templates[0]['lines'][1]['quantity_hundredths'], $templates[0]['lines'][1]['unit_price_cents'], $templates[0]['lines'][1]['vat_rate'], $templates[0]['lines'][1]['optional']]);
+        $mail = (new MailLayout($settings))->get();
+        $this->assertSame(['none', 'center', 'plain', '', '#137a41', 'Tot snel'], [$mail['logoMode'], $mail['logoPosition'], $mail['headerStyle'], $mail['headerColor'], $mail['buttonColor'], $mail['footerText']], 'a header colour that is too light is dropped');
 
         $dpd = new DpdSettings($settings);
         $this->assertSame(['enabled' => true, 'test' => false, 'delis_id' => 'ab123', 'depot' => '0522'], array_intersect_key($dpd->config(), array_flip(['enabled', 'test', 'delis_id', 'depot'])));

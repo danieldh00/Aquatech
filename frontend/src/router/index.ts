@@ -61,6 +61,7 @@ const router = createRouter({
     { path: '/beheer/instellingen', name: 'settings', component: screens.settings.load, meta: { right: 'beheer' } },
     { path: '/beheer/modules', name: 'modules', component: screens.modules.load, meta: { right: 'beheer' } },
     { path: '/beheer/kleuren', name: 'theme', component: screens.theme.load, meta: { right: 'beheer' } },
+    { path: '/beheer/mailopmaak', name: 'mail-layout', component: screens['mail-layout'].load, meta: { right: 'beheer' } },
     { path: '/beheer/documentopmaak', name: 'document-layout', component: screens['document-layout'].load, meta: { right: 'beheer' } },
     { path: '/beheer/etiketten', name: 'label-templates', component: screens['label-templates'].load, meta: { right: 'beheer' } },
     { path: '/koppelen', name: 'connect', component: screens.connect.load },

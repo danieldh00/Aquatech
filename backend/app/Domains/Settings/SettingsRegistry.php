@@ -101,6 +101,10 @@ final class SettingsRegistry
 
             // Quotes (ADR 0065): numbering, validity, rates, default texts and the mail.
             'quoting' => SettingDefinition::internal(),
+            // Quote templates (ADR 0112): fixed texts and standard lines, chosen on a new quote.
+            'quoteTemplates' => SettingDefinition::internal(),
+            // Layout of the e-mails (ADR 0113): logo, header, colours and footer.
+            'mailLayout' => SettingDefinition::internal(),
 
             // Visma eAccounting (ADR 0051): choices and controls, the own app registration, and the client secret and
             // refresh token (encrypted by VismaSettings, never in an answer).

@@ -175,3 +175,8 @@
   margin: 0;
   font-size: 1rem;
 }
+
+.qt-low {
+  color: var(--color-danger);
+  font-weight: 600;
+}

@@ -9,6 +9,7 @@ use Symfony\Component\Mailer\Transport\AbstractTransport;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Message;
 use Symfony\Component\Mime\MessageConverter;
+use Throwable;
 
 /**
  * Laravel mail transport `graph`: sends through Microsoft Graph /users/{sender}/sendMail (ADR 0019).
@@ -72,6 +73,9 @@ final class GraphTransport extends AbstractTransport
         $email = MessageConverter::toEmail($original);
         $html = $email->getHtmlBody();
         $text = $email->getTextBody();
+        if ($html !== null) {
+            $html = self::framed(self::stringBody($html));
+        }
 
         $payload = [
             'subject' => (string) $email->getSubject(),
@@ -101,6 +105,19 @@ final class GraphTransport extends AbstractTransport
         }
 
         return $payload;
+    }
+
+    /**
+     * The HTML body in the house style of the organisation (ADR 0113). A mail is never lost over its look: when the
+     * frame cannot be drawn the body goes out as it is.
+     */
+    private static function framed(string $html): string
+    {
+        try {
+            return app(MailFrame::class)->wrap($html);
+        } catch (Throwable) {
+            return $html;
+        }
     }
 
     /**

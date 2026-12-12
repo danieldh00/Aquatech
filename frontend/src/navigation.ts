@@ -113,6 +113,7 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Sproeiers', to: { name: 'sprinklers' }, right: 'beheer', module: 'beregening', section: 'Instellingen' },
       { label: 'Documentopmaak', to: { name: 'document-layout' }, right: 'beheer', section: 'Instellingen' },
       { label: 'Etiketten', to: { name: 'label-templates' }, right: 'beheer', module: 'etiketten', section: 'Instellingen' },
+      { label: 'Mail-opmaak', to: { name: 'mail-layout' }, right: 'beheer', section: 'Instellingen' },
       { label: 'DPD verzendlabels', to: { name: 'dpd' }, right: 'beheer', section: 'Koppelingen' },
       { label: 'Visma', to: { name: 'visma' }, right: 'facturen', module: 'visma', section: 'Koppelingen' },
       { label: 'Overname oude app', to: { name: 'takeover' }, right: 'beheer', section: 'Systeem' },
