@@ -194,6 +194,7 @@ function createShopApiFake({ online = true } = {}) {
     if (method === 'POST' && path === 'shop/account/quote-requests') {
       const account = accountOf(headers);
       if (!account) return json(401, { code: 'shop_session_required' });
+      if (state.quoteRequestDown) return json(state.quoteRequestDown, { code: 'quote_request_daily_limit', message: 'Je hebt vandaag al veel offertes aangevraagd.' });
       const priced = priceLines(body.lines || [], account.customerId);
       if (!priced.quote_request) return json(409, { code: 'quote_request_not_possible', message: 'Een offerte aanvragen kan niet bij deze winkelwagen.' });
       const key = JSON.stringify(body.lines);

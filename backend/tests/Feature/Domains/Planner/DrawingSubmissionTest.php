@@ -37,6 +37,7 @@ final class DrawingSubmissionTest extends TestCase
             'address' => 'Teststraat 1',
             'question' => 'Graag advies.',
             'consent' => true,
+            'form_ms' => 6000,
             'data' => ['meta' => ['name' => 'Mijn tuin'], 'areas' => [self::LAWN], 'serverId' => 'x', 'background' => 'data:image/png;base64,AAAA'],
             ...$extra,
         ];

@@ -16,6 +16,7 @@ use App\Domains\Settings\DocumentLayout;
 use App\Domains\Settings\Legacy\ParkedSettings;
 use App\Domains\Settings\Modules;
 use App\Domains\Settings\Settings;
+use App\Domains\Settings\Spam\CaptchaSettings;
 use App\Domains\Settings\Theme;
 use App\Domains\Team\Role;
 use App\Models\User;
@@ -42,6 +43,8 @@ final class ImportLegacySettingsTest extends TestCase
     private const string AI_KEY = 'sk-ant-api03-voorbeeldsleutel-0123456789';
 
     private const string TOTP_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+
+    private const string SITE_KEY = '6LcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 
     private string $keyFile;
 
@@ -79,6 +82,7 @@ final class ImportLegacySettingsTest extends TestCase
         $this->old('dpd', ['enabled' => true, 'test' => false, 'delisId' => 'ab123', 'depot' => '0522', 'sender' => ['name' => 'AquaTech', 'postcode' => '8071 AB']]);
         $this->old('labelTemplates', ['templates' => [['key' => 'zebra', 'name' => 'Zebra', 'widthMm' => 57, 'heightMm' => 32, 'showPrice' => false]], 'defaultKey' => 'zebra']);
         $this->old('shopShipping', ['carriers' => ['dpd' => ['enabled' => true]]]);
+        $this->old('captcha', ['enabled' => true, 'siteKey' => self::SITE_KEY, 'minScore' => 0.7, 'onUnreachable' => 'block']);
         $this->old('shopSource', ['url' => 'https://oud.example.nl']);
         $this->old('quoteTemplates', ['templates' => [
             ['id' => 'tpl-aanleg-gazon', 'name' => 'Aanleg gazon', 'intro' => 'Intro', 'terms' => '', 'lines' => [
@@ -185,6 +189,10 @@ final class ImportLegacySettingsTest extends TestCase
         $labels = $settings->array('labelTemplates');
         $this->assertSame('zebra', $labels['default_key'] ?? null);
         $this->assertEquals([false], array_column(is_array($labels['templates'] ?? null) ? $labels['templates'] : [], 'show_price'));
+        $captcha = new CaptchaSettings($settings);
+        $this->assertSame(['enabled' => true, 'provider' => 'recaptcha', 'site_key' => self::SITE_KEY, 'min_score' => 0.7, 'on_unreachable' => 'block'], $captcha->config());
+        $this->assertSame('captcha-geheim-van-twintig-tekens', $captcha->secret());
+        $this->assertTrue($captcha->active());
 
         $parked = new ParkedSettings($settings);
         $this->assertSame(['carriers' => ['dpd' => ['enabled' => true]]], $parked->value('shopShipping'));
@@ -350,6 +358,7 @@ final class ImportLegacySettingsTest extends TestCase
         $this->assertFalse($settings->isStored('settingsImport'), 'not remembered: the next start tries again with the key');
         $this->assertNull(User::query()->where('email', 'piet@example.nl')->value('two_factor_secret'));
         $this->assertFalse($settings->isStored(DpdSettings::KEY), 'DPD waits for the key, so its password is not lost');
+        $this->assertFalse($settings->isStored(CaptchaSettings::KEY));
 
         config(['database.legacy_master_key_file' => $this->keyFile]);
         $this->import(['--auto' => true])->assertSuccessful();
@@ -362,6 +371,7 @@ final class ImportLegacySettingsTest extends TestCase
         $this->assertSame(1, $settings->array('settingsImport')['customers_existing'] ?? null);
         $this->assertSame(1, $settings->array('settingsImport')['two_factor_taken'] ?? null);
         $this->assertSame('dpd-wachtwoord', (new DpdSettings($settings))->password());
+        $this->assertSame('captcha-geheim-van-twintig-tekens', (new CaptchaSettings($settings))->secret(), 'the captcha waits for the key too');
         $this->assertNotNull(User::query()->where('email', 'piet@example.nl')->value('two_factor_confirmed_at'));
     }
 

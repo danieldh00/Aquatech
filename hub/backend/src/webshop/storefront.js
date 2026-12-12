@@ -916,7 +916,8 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           const cart = await orders.priceCart(tenantId, readCart(req), priceOptionsOf(req));
           if (!quoteRequests.offered(tenantId, cart)) return res.redirect(303, '../');
           const made = await quoteRequests.request(tenantId, viewer, accounts.businessProfile(viewer), cart, req);
-          if (made.error) return res.redirect(303, '../');
+          // Een mislukte aanvraag krijgt een vaste melding op de winkelwagen (nooit de tekst van de API in het adres).
+          if (made.error) return res.redirect(303, `../?offerte=${made.status === 409 ? 'niet' : made.status === 429 ? 'limiet' : 'fout'}`);
           // In de API-stand legt de API de aanvraag zelf vast (`audited`); het account bestaat dan niet in deze database.
           if (made.quote && !made.duplicate && !made.audited) onQuoteRequest(req, made.quote, viewer, made.mailed);
           res.redirect(303, '../?offerte=ja');
@@ -951,7 +952,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         const fromPlan = req.query.plan === undefined ? null : { added: Math.max(0, Math.floor(Number(req.query.plan)) || 0), notOrderable: codesOf(req.query.niet), otherUnit: codesOf(req.query.eenheid) };
         const continuePath = lastListPath(req);
         const shipping = cart.lines.length ? shippingHintOf(cart) : null;
-        sendWithGroups(req, res, 200, (groups) => cartPage(cart, groups, req.query.vol === '1' ? 'Je winkelwagen is vol: deze wijziging paste er niet meer bij. Plaats eerst deze bestelling en bestel de rest daarna.' : '', fromPlan, { shipping, paymentOptions: paymentOptionsOf(accounts.viewer(req)), continueHref: continuePath ? `../${continuePath}` : '../', quoteRequest: quoteOffered(req, cart), quoteSent: req.query.offerte === 'ja', reordered: req.query.opnieuw === undefined ? null : { added: Math.max(0, Math.floor(Number(req.query.opnieuw)) || 0), notOrderable: codesOf(req.query.niet) } }));
+        sendWithGroups(req, res, 200, (groups) => cartPage(cart, groups, req.query.vol === '1' ? 'Je winkelwagen is vol: deze wijziging paste er niet meer bij. Plaats eerst deze bestelling en bestel de rest daarna.' : '', fromPlan, { shipping, paymentOptions: paymentOptionsOf(accounts.viewer(req)), continueHref: continuePath ? `../${continuePath}` : '../', quoteRequest: quoteOffered(req, cart), quoteSent: req.query.offerte === 'ja', quoteError: ['niet', 'limiet', 'fout'].includes(req.query.offerte) ? req.query.offerte : '', reordered: req.query.opnieuw === undefined ? null : { added: Math.max(0, Math.floor(Number(req.query.opnieuw)) || 0), notOrderable: codesOf(req.query.niet) } }));
       });
       // Het materiaal uit de stuklijst van de planner in één keer in de winkelwagen (formulier uit de planner, velden q:<code>).
       // "Alles in winkelwagen" bij Vaak samen besteld: het artikel met zijn partners in één keer (één stuk elk). Alleen wat bestaat, leverbaar is en de gewone prijsregels van deze bezoeker volgt.

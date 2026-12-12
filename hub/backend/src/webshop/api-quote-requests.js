@@ -38,7 +38,8 @@ function createApiQuoteRequests({ api }) {
         // De API zet de melding aan het bedrijf in de wachtrij; of hij aankomt weet de shop niet.
         return { quote: { id: String(data.quote.id), number: String(data.quote.number) }, mailed: status === 201, duplicate: Boolean(data.duplicate), audited: true };
       }
-      return { error: (data && data.message) || 'Een offerte aanvragen is niet gelukt.', status: status === 409 ? 409 : 502 };
+      // 409 = de wagen komt niet (meer) in aanmerking, 429 = de daglimiet van de API; de shop toont daar een vaste melding bij.
+      return { error: (data && data.message) || 'Een offerte aanvragen is niet gelukt.', status: [409, 429].includes(status) ? status : 502 };
     },
   };
 }

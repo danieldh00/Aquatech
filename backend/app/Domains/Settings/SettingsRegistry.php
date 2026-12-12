@@ -99,6 +99,8 @@ final class SettingsRegistry
             'quoteProfile' => SettingDefinition::internal(),
             // DPD connection for labels (Beheer > Koppelingen, ADR 0056); the password is stored encrypted inside it.
             'dpd' => SettingDefinition::internal(),
+            // Invisible captcha of the public forms (ADR 0121); the secret is stored encrypted inside it (CaptchaSettings).
+            'captcha' => SettingDefinition::internal(),
 
             // Which KPIs show on the dashboard of administrators, in which order and over which period (ADR 0119).
             'dashboardKpis' => SettingDefinition::internal(),

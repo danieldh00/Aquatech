@@ -80,4 +80,5 @@ return [
     'vat_unverified' => 'VIES (de btw-database van de EU) is nu niet bereikbaar en het btw-nummer is nog niet eerder als geldig gecontroleerd. Probeer het later opnieuw.',
     'business_already' => 'Dit account is al zakelijk.',
     'quote_request_not_possible' => 'Een offerte aanvragen kan niet bij deze winkelwagen.',
+    'quote_request_daily_limit' => 'Je hebt vandaag al veel offertes aangevraagd. Probeer het morgen opnieuw of neem contact met ons op.',
 ];

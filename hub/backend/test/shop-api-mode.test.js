@@ -496,3 +496,19 @@ test('shop-API: een zakelijke klant vraagt vanuit de winkelwagen een offerte aan
   assert.strictEqual(api.quoteRequests.length, 1);
   assert.match((await shopper.get('/winkelwagen/?offerte=ja')).text, /offerteaanvraag is ontvangen/);
 });
+
+test('shop-API: een mislukte offerteaanvraag geeft een duidelijke melding op de winkelwagen', async () => {
+  const { base, api } = await setup();
+  const shopper = await businessShopper(base, api, {});
+  await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '50' });
+  api.state.quoteRequestDown = 429;
+  const limited = await postForm(base, shopper, '/winkelwagen/offerte/', {});
+  assert.match(limited.location, /offerte=limiet/);
+  assert.match((await shopper.get('/winkelwagen/?offerte=limiet')).text, /vandaag al veel offertes aangevraagd/);
+  api.state.quoteRequestDown = 500;
+  const failed = await postForm(base, shopper, '/winkelwagen/offerte/', {});
+  assert.match(failed.location, /offerte=fout/);
+  assert.match((await shopper.get('/winkelwagen/?offerte=fout')).text, /offerteaanvraag is niet gelukt/);
+  assert.doesNotMatch((await shopper.get('/winkelwagen/?offerte=%3Cscript%3E')).text, /offerteaanvraag is niet gelukt|&lt;script/);
+  assert.strictEqual(api.quoteRequests.length, 0);
+});

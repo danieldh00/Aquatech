@@ -57,6 +57,7 @@ export const screens = {
   invoiceSettings: { load: () => import('../views/facturen/FactuurInstellingenView.vue') },
   orderpick: { load: () => import('../views/orderpick/OrderpickView.vue'), warm: () => void import('@/api/orderpick').then((orderpick) => { orderpick.pickListPreload.warm() }) },
   'orderpick-order': { load: () => import('../views/orderpick/OrderpickOrderView.vue') },
+  captcha: { load: () => import('../views/CaptchaView.vue'), warm: () => void import('@/api/captcha').then((captcha) => { captcha.captchaPreload.warm() }) },
   dpd: { load: () => import('../views/koppelingen/DpdView.vue'), warm: () => void import('@/api/dpd').then((dpd) => { dpd.dpdPreload.warm() }) },
   takeover: { load: () => import('../views/OvernameView.vue'), data: ['/api/admin/overname'], warm: () => void import('@/api/takeover').then((takeover) => { takeover.takeoverPreload.warm() }) },
   visma: { load: () => import('../views/koppelingen/VismaKoppelingView.vue'), data: ['/api/visma'], warm: () => void import('@/api/visma').then((visma) => { visma.vismaPreload.warm() }) },

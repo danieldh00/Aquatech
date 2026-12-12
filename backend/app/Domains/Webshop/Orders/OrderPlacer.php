@@ -201,6 +201,12 @@ final class OrderPlacer
         return ['order' => $order, 'guest_token' => $guestToken, 'replayed' => false];
     }
 
+    /** Whether an order was already placed with this Idempotency-Key (a retry; the spam limits do not count it again). */
+    public function isReplay(string $idempotencyKey): bool
+    {
+        return WebOrder::query()->where('idempotency_key_hash', hash('sha256', $idempotencyKey))->exists();
+    }
+
     /**
      * The order placed earlier with this Idempotency-Key, if any. The key belongs to the buyer and the request of the
      * first call: another customer (or a guest against a customer order), or the same key with other lines, address or

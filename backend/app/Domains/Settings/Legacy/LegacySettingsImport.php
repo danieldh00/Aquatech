@@ -20,6 +20,7 @@ use App\Domains\Settings\PublicUrl;
 use App\Domains\Settings\Settings;
 use App\Domains\Settings\SettingsRegistry;
 use App\Domains\Settings\SettingType;
+use App\Domains\Settings\Spam\CaptchaSettings;
 use App\Domains\Settings\Theme;
 use App\Domains\Webshop\DeliveryTerms;
 use App\Support\Legacy\LegacySchema;
@@ -122,6 +123,7 @@ final class LegacySettingsImport
         $this->mailLayout();
         $this->theme();
         $this->dpd();
+        $this->captcha();
         $this->deliveryRules();
         $this->labelTemplates();
         $this->backups();
@@ -437,6 +439,44 @@ final class LegacySettingsImport
         $this->outcomes['dpd'] = self::TAKEN;
         if (is_string($password)) {
             $this->outcomes['dpdPassword'] = self::TAKEN;
+        }
+    }
+
+    /**
+     * The invisible captcha (ADR 0121): the old app only had Google reCAPTCHA v3, so the provider is that; the secret
+     * comes from the old secret. As with DPD nothing is stored without the master key, so the next start takes the set over.
+     */
+    private function captcha(): void
+    {
+        $old = $this->old['captcha'] ?? null;
+        if (! is_array($old)) {
+            return;
+        }
+        if (($this->outcomes['captchaSecret'] ?? null) === self::NO_KEY) {
+            $this->outcomes['captcha'] = self::NO_KEY;
+
+            return;
+        }
+        if ($this->settings->isStored(CaptchaSettings::KEY)) {
+            $this->outcomes['captcha'] = self::ALREADY_SET;
+            $this->outcomes['captchaSecret'] = self::ALREADY_SET;
+
+            return;
+        }
+        $secret = $this->old['captchaSecret'] ?? null;
+        $config = CaptchaSettings::clean([
+            'enabled' => ($old['enabled'] ?? false) === true,
+            'provider' => CaptchaSettings::RECAPTCHA,
+            'site_key' => $old['siteKey'] ?? '',
+            'min_score' => $old['minScore'] ?? 0.5,
+            'on_unreachable' => $old['onUnreachable'] ?? 'allow',
+        ]);
+        if (! $this->dryRun) {
+            (new CaptchaSettings($this->settings))->save($config, is_string($secret) && $secret !== '' ? $secret : null);
+        }
+        $this->outcomes['captcha'] = self::TAKEN;
+        if (is_string($secret) && $secret !== '') {
+            $this->outcomes['captchaSecret'] = self::TAKEN;
         }
     }
 

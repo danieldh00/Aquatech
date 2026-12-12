@@ -6,13 +6,16 @@ use App\Domains\Audit\AuditLog;
 use App\Domains\Planner\Drawing\DrawingSubmissions;
 use App\Domains\Planner\Http\PlanRequest;
 use App\Domains\Settings\Modules;
+use App\Domains\Settings\Spam\SpamGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * Submits a drawing without an account (ADR 0078): contact details, consent and the drawing. A filled honeypot field
- * `website` gets the same answer as a success, so a bot does not learn it was recognised. Answers and codes as the old
- * application: 400 invalid, 404 not_available, 413 too_large, 429 daily ceiling, 503 queue_full.
+ * Submits a drawing without an account (ADR 0078): contact details, consent and the drawing. SpamGuard (ADR 0121) checks
+ * the limits per visitor and per e-mail address, the honeypot `website`, the fill time `form_ms` and the captcha; a
+ * filled honeypot gets the same answer as a success, so a bot does not learn it was recognised. Answers and codes as
+ * the old application: 400 invalid or captcha_failed, 404 not_available, 413 too_large, 422 too_fast, 429 limits,
+ * 503 queue_full or captcha_unavailable.
  */
 final class SubmitDrawingController
 {
@@ -21,13 +24,14 @@ final class SubmitDrawingController
     /** Largest drawing in characters of JSON, background included (the planner shrinks the background before). */
     public const int MAX_CHARS = 2 * 1024 * 1024;
 
-    public function __invoke(Request $request, Modules $modules, DrawingSubmissions $submissions, AuditLog $audit): JsonResponse
+    public function __invoke(Request $request, Modules $modules, DrawingSubmissions $submissions, AuditLog $audit, SpamGuard $spam): JsonResponse
     {
-        if (self::text($request->input('website'), 200) !== '') {
-            return new JsonResponse(['ok' => true, 'reference' => 'ONTVANGEN'], 201);
-        }
         if (! $modules->isOn('tekening-indienen')) {
             return self::error('not_available', 'Bij deze organisatie kun je (nog) geen tekening indienen.', 404);
+        }
+        $refusal = $spam->check($request, 'drawing_submit', (string) $request->ip(), self::text($request->input('email'), self::LIMITS['email']), true);
+        if ($refusal !== null) {
+            return $refusal['silent'] ? new JsonResponse(['ok' => true, 'reference' => 'ONTVANGEN'], 201) : SpamGuard::response($refusal);
         }
         $contact = [
             'name' => self::text($request->input('name'), self::LIMITS['name']),
