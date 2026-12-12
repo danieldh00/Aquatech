@@ -76,7 +76,16 @@ final class ShippingLabels
 
                 throw new ShipmentRefused(502, 'label_failed', message: $error->getMessage());
             }
-            $shipment->forceFill(['label_pdf' => Crypt::encryptString(base64_encode($made['pdf'])), 'tracking_code' => $made['tracking_code'], 'label_at' => now()])->save();
+            // The parcel exists at DPD now: log its number first, so a failed save never hides a paid parcel.
+            Log::info('DPD label made', ['order' => $order->number, 'shipment' => $shipment->number, 'tracking_code' => $made['tracking_code']]);
+            try {
+                $shipment->forceFill(['label_pdf' => Crypt::encryptString(base64_encode($made['pdf'])), 'tracking_code' => $made['tracking_code'], 'label_at' => now()])->save();
+            } catch (\Throwable $error) {
+                // Hand the label out anyway; storing it again would order a second parcel.
+                Log::error('DPD label not stored', ['order' => $order->number, 'shipment' => $shipment->number, 'tracking_code' => $made['tracking_code'], 'error' => $error->getMessage()]);
+
+                return ['pdf' => $made['pdf'], 'file_name' => $fileName];
+            }
             $this->audit->record('orderpick.label', $actor->id, ['order' => $order->number, 'shipment' => $shipment->number, 'tracking_code' => $made['tracking_code']]);
 
             return ['pdf' => $made['pdf'], 'file_name' => $fileName];

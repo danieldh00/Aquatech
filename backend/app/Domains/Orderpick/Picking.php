@@ -199,7 +199,10 @@ final class Picking
             $shipment = Shipments::create($order, $count + 1, $wanted, $actor);
             $this->stock->issue($order->id, $order->number, array_filter($out, static fn (int $qty): bool => $qty > 0), $left, $actor);
             if ($complete) {
-                $this->orders->markShipped($order->id);
+                if (! $this->orders->markShipped($order->id)) {
+                    // The order left `nieuw` meanwhile: roll back shipment and stock booking.
+                    throw new ShipmentRefused(409, 'changed');
+                }
             }
 
             return ['shipment' => $shipment, 'shipment_number' => $count + 1, 'complete' => $complete, 'number' => $order->number, 'order_id' => $order->id, 'pieces' => array_sum($wanted)];
