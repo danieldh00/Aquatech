@@ -21,5 +21,7 @@ return [
     'cart_not_orderable' => 'Niet alles in de winkelwagen is te bestellen. Controleer de regels.',
     'not_payable' => 'Deze bestelling kan niet (meer) online betaald worden.',
     'already_paid' => 'Deze bestelling is al betaald.',
+    'paid_needs_refund' => 'Deze bestelling is betaald: annuleren kan alleen met een terugbetaling.',
+    'not_cancellable' => 'Deze bestelling kan niet meer worden geannuleerd.',
     'payment_provider_error' => 'De betaalpagina kon niet worden geopend. Probeer het later opnieuw.',
 ];

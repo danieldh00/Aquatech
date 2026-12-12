@@ -34,6 +34,7 @@ export const navigation: readonly NavGroup[] = [
     items: [
       { label: 'Klanten', to: { name: 'customers' }, right: 'klanten' },
       { label: 'Debiteuren', to: { name: 'debtors' }, right: 'facturen' },
+      { label: 'Bestellingen', to: { name: 'webshop-orders' }, right: 'beheer' },
     ],
   },
   { title: 'Account', items: [{ label: 'Beveiliging', to: { name: 'security' } }] },

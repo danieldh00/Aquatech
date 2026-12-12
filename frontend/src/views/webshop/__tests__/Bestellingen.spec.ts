@@ -1,0 +1,128 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter, type Router } from 'vue-router'
+
+import { stubDialogMethods } from '@/__tests__/dialog-stub'
+import { fakeApi, owner, stubFetch, type Routes } from '@/__tests__/fake-api'
+import { ordersPath } from '@/api/webshop'
+import { refreshSession, resetSessionForTests } from '@/session'
+
+import BestellingenView from '../BestellingenView.vue'
+import BestellingView from '../BestellingView.vue'
+
+const ORDER_ID = '0193a1c2-7d4e-7f00-8a00-0000000000a1'
+
+const summary = {
+  id: ORDER_ID,
+  number: 'WEB-2026-0001',
+  customer_id: null,
+  customer_group: 'particulier',
+  status: 'nieuw',
+  payment_method: 'online',
+  pay_status: 'open',
+  name: 'Jan Tuin',
+  email: 'jan@example.nl',
+  shipping_method: 'dpd',
+  total_incl_cents: 3140,
+  paid_at: null,
+  created_at: '2026-12-12T10:00:00+00:00',
+}
+
+const order = {
+  ...summary,
+  guest: true,
+  wholesale: false,
+  phone: null,
+  address: { name: 'Jan Tuin', company: null, street: 'Dorpsstraat', house_number: '1', postcode: '8071AA', city: 'Nunspeet', country: 'NL' },
+  billing_address: null,
+  shipping_excl_cents: 595,
+  shipping_vat_cents: 125,
+  prices_excl: false,
+  excl_cents: 2595,
+  vat_cents: 545,
+  note: null,
+  cancelled_at: null,
+  lines: [
+    {
+      position: 1, article_id: null, code: 'SPR-1', base_code: 'SPR-1', name: 'Sproeier', unit: 'st', qty: 2, stock_per: 1, vat_rate: 21,
+      unit_excl_cents: 1000, unit_incl_cents: 1210, line_excl_cents: 2000, line_incl_cents: 2420,
+    },
+  ],
+}
+
+async function router(path: string): Promise<Router> {
+  const empty = { render: () => null }
+  const instance = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', name: 'home', component: empty },
+      { path: '/klanten/:id', name: 'customer', component: empty },
+      { path: '/webshop/bestellingen', name: 'webshop-orders', component: empty },
+      { path: '/webshop/bestellingen/:id', name: 'webshop-order', component: empty },
+    ],
+  })
+  await instance.push(path)
+  await instance.isReady()
+  return instance
+}
+
+describe('Bestellingen', () => {
+  let restoreDialog: () => void
+
+  beforeEach(async () => {
+    resetSessionForTests()
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
+    restoreDialog = stubDialogMethods()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    restoreDialog()
+    document.body.innerHTML = ''
+  })
+
+  it('lists the orders with a link, payment and total', async () => {
+    const routes: Routes = { [`GET ${ordersPath()}`]: [200, { data: [summary], total: 1, page: 1, per_page: 50 }] }
+    stubFetch(routes)
+    const wrapper = mount(BestellingenView, { attachTo: document.body, global: { plugins: [await router('/webshop/bestellingen')] } })
+    await flushPromises()
+    const row = wrapper.get('tbody tr')
+    expect(row.get('a').attributes('href')).toBe(`/webshop/bestellingen/${ORDER_ID}`)
+    expect(row.text()).toContain('Online: Open')
+    expect(row.text()).toContain('31,40')
+  })
+
+  it('filters on status', async () => {
+    const calls = stubFetch({
+      [`GET ${ordersPath()}`]: [200, { data: [summary], total: 1, page: 1, per_page: 50 }],
+      [`GET ${ordersPath({ status: 'geannuleerd' })}`]: [200, { data: [], total: 0, page: 1, per_page: 50 }],
+    })
+    const wrapper = mount(BestellingenView, { attachTo: document.body, global: { plugins: [await router('/webshop/bestellingen')] } })
+    await flushPromises()
+    await wrapper.get('select').setValue('geannuleerd')
+    await flushPromises()
+    expect(calls).toContain(`GET ${ordersPath({ status: 'geannuleerd' })}`)
+    expect(wrapper.text()).toContain('Geen bestellingen gevonden.')
+  })
+
+  it('shows an order and cancels it after asking', async () => {
+    stubFetch({
+      [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order, payments: [] }],
+      [`POST /api/webshop/orders/${ORDER_ID}/cancel`]: [200, { order: { ...order, status: 'geannuleerd', cancelled_at: '2026-12-12T11:00:00+00:00' } }],
+    })
+    const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/webshop/bestellingen/${ORDER_ID}`)] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Bestelling WEB-2026-0001')
+    expect(wrapper.text()).toContain('Gast (zonder account)')
+    expect(wrapper.get('tbody tr').text()).toContain('24,20')
+
+    const cancel = wrapper.findAll('button').find((button) => button.text() === 'Annuleren')
+    await cancel?.trigger('click')
+    const confirm = wrapper.findAll('dialog button').find((button) => button.text() === 'Annuleren')
+    await confirm?.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Geannuleerd op')
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Annuleren' && !button.element.closest('dialog'))).toBe(false)
+  })
+})

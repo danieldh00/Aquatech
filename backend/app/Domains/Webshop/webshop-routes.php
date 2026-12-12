@@ -3,9 +3,12 @@
 use App\Domains\Webshop\Http\AuthenticateShopClient;
 use App\Domains\Webshop\Http\CatalogueController;
 use App\Domains\Webshop\Http\ListShopClientsController;
+use App\Domains\Webshop\Http\Orders\CancelOrderController;
 use App\Domains\Webshop\Http\Orders\ListCustomerOrdersController;
+use App\Domains\Webshop\Http\Orders\ListOrdersController;
 use App\Domains\Webshop\Http\Orders\PaymentWebhookController;
 use App\Domains\Webshop\Http\Orders\PlaceOrderController;
+use App\Domains\Webshop\Http\Orders\ShowOrderController;
 use App\Domains\Webshop\Http\Orders\ShowShopOrderController;
 use App\Domains\Webshop\Http\Orders\StartPaymentController;
 use App\Domains\Webshop\Http\Orders\SyncPaymentController;
@@ -23,7 +26,7 @@ use Illuminate\Support\Facades\Route;
  * - /api/shop/*: the server-rendered shop, server to server with a shop-client token (no user session); the limit
  *   comes before the token check, so guessing tokens is limited too;
  * - /api/public/webshop/*: the webhook of the payment provider (no session, no token, throttled; ADR 0046);
- * - /api/webshop/*: the app. Shop clients and category discounts need `beheer`, the terms of an article `voorraad`.
+ * - /api/webshop/*: the app. Shop clients, category discounts and orders need `beheer` (as in the old app), the terms of an article `voorraad`.
  */
 Route::middleware(['throttle:600,1', AuthenticateShopClient::class])->prefix('shop')->group(function (): void {
     Route::get('/catalogue', CatalogueController::class)->name('shop.catalogue');
@@ -48,6 +51,9 @@ Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('we
     Route::post('/clients/{client}/revoke', RevokeShopClientController::class)->whereUuid('client')->name('webshop.clients.revoke');
     Route::get('/category-discounts', ShowCategoryDiscountsController::class)->name('webshop.category-discounts.show');
     Route::put('/category-discounts', UpdateCategoryDiscountsController::class)->name('webshop.category-discounts.update');
+    Route::get('/orders', ListOrdersController::class)->name('webshop.orders.index');
+    Route::get('/orders/{order}', ShowOrderController::class)->whereUuid('order')->name('webshop.orders.show');
+    Route::post('/orders/{order}/cancel', CancelOrderController::class)->whereUuid('order')->name('webshop.orders.cancel');
 });
 
 Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix('webshop')->group(function (): void {

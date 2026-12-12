@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Domains\Webshop\Http\Orders;
+
+use App\Domains\Webshop\Orders\WebOrder;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+/**
+ * Query of the order list in the app: search text (number, name or e-mail), status and the page.
+ */
+final class ListOrdersRequest extends FormRequest
+{
+    private const int DEFAULT_PER_PAGE = 50;
+
+    /**
+     * @return array<string, list<mixed>>
+     */
+    public function rules(): array
+    {
+        return [
+            'q' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', 'string', Rule::in(WebOrder::STATUSES)],
+            'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
+        ];
+    }
+
+    public function search(): string
+    {
+        return $this->string('q')->trim()->toString();
+    }
+
+    public function status(): ?string
+    {
+        return $this->filled('status') ? $this->string('status')->toString() : null;
+    }
+
+    public function pageNumber(): int
+    {
+        return max(1, $this->integer('page', 1));
+    }
+
+    public function perPage(): int
+    {
+        return max(1, $this->integer('per_page', self::DEFAULT_PER_PAGE));
+    }
+}
