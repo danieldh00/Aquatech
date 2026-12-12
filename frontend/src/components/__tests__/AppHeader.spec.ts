@@ -30,6 +30,7 @@ function makeRouter() {
       { path: '/beheer/koppelingen/dpd', name: 'dpd', component: { template: '<div />' } },
       { path: '/beheer/systeem/overname', name: 'takeover', component: { template: '<div />' } },
       { path: '/orderpick', name: 'orderpick', component: { template: '<div />' } },
+      { path: '/beheer/koppelingen/visma', name: 'visma', component: { template: '<div />' } },
     ],
   })
 }

@@ -149,6 +149,10 @@ services:
           - graph.microsoft.com
           - api.pdok.nl
           - ec.europa.eu
+          - identity.vismaonline.com
+          - eaccountingapi.vismaonline.com
+          - identity-sandbox.test.vismaonline.com
+          - eaccountingapi-sandbox.test.vismaonline.com
       egress:
     mem_limit: 64m
     healthcheck:

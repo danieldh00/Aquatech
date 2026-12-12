@@ -72,3 +72,11 @@ export function revokeConnection(id: string, client: ApiClient = api): Promise<v
 
 /** First data of the screen AI-koppeling. */
 export const connectionsPreload = preloaded(() => fetchConnections())
+
+/**
+ * An Excel report an AI app made for this user (maak_rapport_excel). Only the user who asked for it gets it, for
+ * 15 minutes; 404 otherwise.
+ */
+export function downloadAiReport(token: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download(`/api/mcp-download/${encodeURIComponent(token)}`)
+}

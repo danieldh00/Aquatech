@@ -20,6 +20,8 @@ Datum: 2026-12-12. Status: aangenomen.
 | `login.microsoftonline.com`, `graph.microsoft.com` | token + mail versturen (Graph) | queue |
 | `api.pdok.nl` | adres bij postcode | app |
 | `ec.europa.eu` | VIES btw-nummer | app |
+| `identity.vismaonline.com`, `eaccountingapi.vismaonline.com` | Visma inlog en API (ADR 0051) | app, queue, scheduler |
+| `identity-sandbox.test.vismaonline.com`, `eaccountingapi-sandbox.test.vismaonline.com` | Visma sandbox | app, queue, scheduler |
 
 Geen uitgaande aanroep: AI-koppeling (alleen eigen OAuth en MCP-eindpunt), imports uit de oude database, `tracking.dpd.de` (alleen een link in de verzendmail).
 
