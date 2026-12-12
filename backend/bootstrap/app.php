@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Auth\RequireConfirmedTwoFactor;
+use App\Domains\Settings\Http\EnsureModuleOn;
 use App\Domains\Team\Http\RejectDisabledUser;
 use App\Domains\Team\Http\RequireRight;
 use Illuminate\Foundation\Application;
@@ -27,11 +28,13 @@ return Application::configure(basePath: dirname(__DIR__))
         // (allow-list inside the middleware).
         $middleware->api(append: [RejectDisabledUser::class, RequireConfirmedTwoFactor::class]);
         // `right:<key>` on a route: only users whose role has that right (ADR 0020).
-        $middleware->alias(['right' => RequireRight::class]);
+        // `module:<key>` on a route: writing requests get 409 `module_off` while that module is off (Beheer > Modules).
+        $middleware->alias(['right' => RequireRight::class, 'module' => EnsureModuleOn::class]);
         // Fixed order after authentication and before route model binding: disabled account (401), mandatory 2FA
         // (403), right (403), and only then the lookup of an id (404). So a user without access never learns
-        // whether an id exists. Each call places its middleware directly before SubstituteBindings.
-        foreach ([RejectDisabledUser::class, RequireConfirmedTwoFactor::class, RequireRight::class] as $gate) {
+        // whether an id exists. A module that is off (409) comes after the right. Each call places its middleware
+        // directly before SubstituteBindings.
+        foreach ([RejectDisabledUser::class, RequireConfirmedTwoFactor::class, RequireRight::class, EnsureModuleOn::class] as $gate) {
             $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: $gate);
         }
     })

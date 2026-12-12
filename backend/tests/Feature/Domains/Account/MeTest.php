@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Account;
 
+use App\Domains\Settings\Modules;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -30,6 +31,7 @@ final class MeTest extends TestCase
                 'two_factor_enabled' => false,
                 'role' => null,
                 'rights' => [],
+                'modules' => app(Modules::class)->flags(),
             ]);
     }
 
@@ -56,7 +58,7 @@ final class MeTest extends TestCase
         $this->assertNotContains('hoofdbeheer', $rights);
     }
 
-    public function test_me_reads_the_role_in_one_query(): void
+    public function test_me_reads_the_role_and_the_module_switches_in_two_queries(): void
     {
         $user = User::factory()->withRole('installateur')->create();
         $queries = 0;
@@ -66,7 +68,8 @@ final class MeTest extends TestCase
 
         $this->actingAs($user)->getJson('/api/me')->assertOk();
 
-        $this->assertSame(1, $queries);
+        // The role and the settings row with the module switches.
+        $this->assertSame(2, $queries);
     }
 
     public function test_two_factor_enabled_is_true_after_confirmation(): void

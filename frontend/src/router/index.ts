@@ -18,6 +18,10 @@ const router = createRouter({
     { path: '/debiteuren', name: 'debtors', component: screens.debtors.load, meta: { right: 'facturen' } },
     { path: '/beheer/gebruikers', name: 'users', component: screens.users.load, meta: { right: 'beheer' } },
     { path: '/beheer/rollen', name: 'roles', component: screens.roles.load, meta: { right: 'beheer' } },
+    { path: '/beheer/instellingen', name: 'settings', component: screens.settings.load, meta: { right: 'beheer' } },
+    { path: '/beheer/modules', name: 'modules', component: screens.modules.load, meta: { right: 'beheer' } },
+    { path: '/beheer/kleuren', name: 'theme', component: screens.theme.load, meta: { right: 'beheer' } },
+    { path: '/beheer/documentopmaak', name: 'document-layout', component: screens['document-layout'].load, meta: { right: 'beheer' } },
     { path: '/wachtwoord-instellen', name: 'set-password', component: screens.setPassword.load, meta: { public: true, anyone: true } },
   ],
 })

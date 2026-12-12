@@ -24,6 +24,10 @@ export const screens: Screen[] = [
   { name: 'debtors', path: './debiteuren', view: 'src/views/klanten/DebiteurenView.vue' },
   { name: 'users', path: './beheer/gebruikers', view: 'src/views/GebruikersView.vue' },
   { name: 'roles', path: './beheer/rollen', view: 'src/views/RollenView.vue' },
+  { name: 'settings', path: './beheer/instellingen', view: 'src/views/InstellingenView.vue' },
+  { name: 'modules', path: './beheer/modules', view: 'src/views/ModulesView.vue' },
+  { name: 'theme', path: './beheer/kleuren', view: 'src/views/KleurenView.vue' },
+  { name: 'document-layout', path: './beheer/documentopmaak', view: 'src/views/DocumentopmaakView.vue' },
   {
     name: 'set-password',
     path: './wachtwoord-instellen?token=e2e-token&email=nieuw%40example.com',

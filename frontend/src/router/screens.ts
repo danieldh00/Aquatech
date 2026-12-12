@@ -26,6 +26,13 @@ export const screens = {
   debtors: { load: () => import('../views/klanten/DebiteurenView.vue'), warm: () => void import('@/api/klanten').then((klanten) => { klanten.debtorsPreload.warm() }) },
   setPassword: { load: () => import('../views/WachtwoordInstellenView.vue') },
   news: { load: () => import('../views/NieuwsView.vue'), warm: () => void import('@/api/news').then((news) => { news.newsPreload.warm() }) },
+  settings: { load: () => import('../views/InstellingenView.vue'), warm: () => void import('@/api/settings').then((api) => { api.settingsPreload.warm() }) },
+  modules: { load: () => import('../views/ModulesView.vue'), warm: () => void import('@/api/settings').then((api) => { api.modulesPreload.warm() }) },
+  theme: { load: () => import('../views/KleurenView.vue'), warm: () => void import('@/api/settings').then((api) => { api.themePreload.warm() }) },
+  'document-layout': {
+    load: () => import('../views/DocumentopmaakView.vue'),
+    warm: () => void import('@/api/settings').then((api) => { api.documentLayoutPreload.warm() }),
+  },
 } satisfies Record<string, Screen>
 
 export type ScreenName = keyof typeof screens

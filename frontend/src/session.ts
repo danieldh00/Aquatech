@@ -76,6 +76,11 @@ export function can(right: string): boolean {
   return session.user?.rights.includes(right) === true
 }
 
+/** Whether a module is on (Beheer > Modules). Only for showing and hiding: the API refuses writing itself. */
+export function moduleOn(key: string): boolean {
+  return session.user?.modules?.[key] !== false
+}
+
 function isUnauthenticated(error: unknown): boolean {
   return error instanceof ApiError && error.status === 401
 }

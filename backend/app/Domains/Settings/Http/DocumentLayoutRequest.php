@@ -1,0 +1,109 @@
+<?php
+
+namespace App\Domains\Settings\Http;
+
+use App\Domains\Settings\Colors;
+use App\Domains\Settings\DocumentLayout;
+use App\Domains\Settings\SettingsText;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
+
+/**
+ * The whole document layout (Beheer > Documentopmaak). The logo is a PNG data address, checked on its content
+ * (DocumentLayout::validLogo). The header colour carries white text in a band, so it needs a contrast of 4.5:1.
+ */
+final class DocumentLayoutRequest extends FormRequest
+{
+    /**
+     * @return array<string, list<mixed>>
+     */
+    public function rules(): array
+    {
+        return [
+            'logoMode' => ['required', 'string', Rule::in(DocumentLayout::LOGO_MODES)],
+            'logo' => ['nullable', 'string'],
+            'logoPosition' => ['required', 'string', Rule::in(DocumentLayout::LOGO_POSITIONS)],
+            'logoHeight' => ['required', 'integer', 'between:20,80'],
+            'headerStyle' => ['required', 'string', Rule::in(DocumentLayout::HEADER_STYLES)],
+            'headerColor' => ['nullable', 'string', 'max:20'],
+            'accentColor' => ['nullable', 'string', 'max:20'],
+            'font' => ['required', 'string', Rule::in(DocumentLayout::FONTS)],
+            'showCompanyInHeader' => ['required', 'boolean'],
+            'footerCompanyInfo' => ['required', 'boolean'],
+            'footerText' => ['nullable', 'string', 'max:'.DocumentLayout::FOOTER_MAX],
+            'pageNumbers' => ['required', 'boolean'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+            'logoMode' => 'logo', 'logoPosition' => 'positie', 'logoHeight' => 'hoogte van het logo', 'headerStyle' => 'kop',
+            'headerColor' => 'kopkleur', 'accentColor' => 'accentkleur', 'font' => 'lettertype', 'footerText' => 'voettekst',
+            'showCompanyInHeader' => 'bedrijfsgegevens in de kop', 'footerCompanyInfo' => 'bedrijfsgegevens in de voet', 'pageNumbers' => 'paginanummers',
+        ];
+    }
+
+    /**
+     * @return list<callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            $errors = $validator->errors();
+            $logo = $this->text('logo');
+            if ($logo !== '' && ! $errors->has('logo') && ! DocumentLayout::validLogo($logo)) {
+                $errors->add('logo', SettingsText::get('logo_invalid'));
+            }
+            if ($this->input('logoMode') === 'custom' && $logo === '' && ! $errors->has('logo')) {
+                $errors->add('logo', SettingsText::get('logo_missing'));
+            }
+            foreach (['headerColor', 'accentColor'] as $field) {
+                $color = $this->text($field);
+                if ($color !== '' && ! $errors->has($field) && Colors::hex($color) === null) {
+                    $errors->add($field, SettingsText::get('color'));
+                }
+            }
+            $header = Colors::hex($this->text('headerColor'));
+            if ($header !== null && ! $errors->has('headerColor') && Colors::contrast($header, Colors::WHITE) < 4.5) {
+                $errors->add('headerColor', SettingsText::get('header_too_light'));
+            }
+        }];
+    }
+
+    /**
+     * The layout as it is stored. A logo only counts with the choice "eigen logo".
+     *
+     * @return array<string, bool|int|string>
+     */
+    public function layout(): array
+    {
+        $mode = $this->text('logoMode');
+
+        return [
+            'logoMode' => $mode,
+            'logo' => $mode === 'custom' ? $this->text('logo') : '',
+            'logoPosition' => $this->text('logoPosition'),
+            'logoHeight' => $this->integer('logoHeight'),
+            'headerStyle' => $this->text('headerStyle'),
+            'headerColor' => Colors::hex($this->text('headerColor')) ?? '',
+            'accentColor' => Colors::hex($this->text('accentColor')) ?? '',
+            'font' => $this->text('font'),
+            'showCompanyInHeader' => $this->boolean('showCompanyInHeader'),
+            'footerCompanyInfo' => $this->boolean('footerCompanyInfo'),
+            'footerText' => trim(str_replace("\r", '', $this->text('footerText'))),
+            'pageNumbers' => $this->boolean('pageNumbers'),
+        ];
+    }
+
+    private function text(string $field): string
+    {
+        $value = $this->input($field);
+
+        return is_string($value) ? $value : '';
+    }
+}

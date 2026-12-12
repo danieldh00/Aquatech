@@ -2,17 +2,19 @@
 
 namespace App\Domains\Account;
 
+use App\Domains\Settings\Modules;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
  * Returns the signed-in user with role and rights (ADR 0020). Only the fields the SPA needs, never the full model.
- * The rights are for showing and hiding in the SPA; the API checks them itself (`right:<key>`).
+ * The rights and the module switches are for showing and hiding in the SPA; the API checks them itself
+ * (`right:<key>`, `module:<key>`).
  */
 final class MeController
 {
-    public function __invoke(Request $request): JsonResponse
+    public function __invoke(Request $request, Modules $modules): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
@@ -27,6 +29,8 @@ final class MeController
             'two_factor_enabled' => $user->two_factor_confirmed_at !== null,
             'role' => $role === null ? null : ['key' => $role->key, 'name' => $role->name, 'kind' => $role->kind],
             'rights' => $user->rights(),
+            // Per module whether it works (Beheer > Modules); one query on the settings.
+            'modules' => $modules->flags(),
         ]);
     }
 }
