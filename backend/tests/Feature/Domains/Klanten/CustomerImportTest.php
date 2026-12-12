@@ -42,7 +42,7 @@ final class CustomerImportTest extends TestCase
         $response = $this->get('/api/customers/import/template')->assertOk();
 
         $this->assertStringContainsString('spreadsheetml', (string) $response->headers->get('content-type'));
-        $this->assertStringStartsWith('PK', $response->streamedContent());
+        $this->assertStringStartsWith('PK', $response->getContent());
     }
 
     public function test_missing_or_wrong_file_gives_422(): void
@@ -116,7 +116,7 @@ final class CustomerImportTest extends TestCase
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $this->postJson('/api/customers/import', ['file' => $this->file($rows)])->assertOk()->assertJsonPath('counts.fout', 1);
 
-        $this->actingAs(User::factory()->withRole('beheerder')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $this->postJson('/api/customers/import', ['file' => $this->file($rows)])->assertOk()->assertJsonPath('counts.nieuw', 1);
     }
 

@@ -13,10 +13,20 @@ final class LookupAddressRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $this->merge([
-            'postcode' => AddressText::postcode($this->string('postcode')->toString()),
-            'house_number' => AddressText::houseNumber($this->string('house_number')->toString()),
-            'suffix' => AddressText::suffix($this->string('suffix')->toString()),
+            'postcode' => AddressText::postcode($this->text('postcode')),
+            'house_number' => AddressText::houseNumber($this->text('house_number')),
+            'suffix' => AddressText::suffix($this->text('suffix')),
         ]);
+    }
+
+    /**
+     * One query value as plain text; a missing value or an array becomes an empty string.
+     */
+    private function text(string $key): string
+    {
+        $value = $this->query($key);
+
+        return is_string($value) ? $value : '';
     }
 
     /**

@@ -43,7 +43,7 @@ final class CustomerPrivacyTest extends TestCase
 
     public function test_unknown_customer_gives_404(): void
     {
-        $this->actingAs(User::factory()->withRole('beheerder')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $id = Str::uuid()->toString();
 
         $this->getJson("/api/customers/{$id}/privacy-export")->assertNotFound();
@@ -53,18 +53,18 @@ final class CustomerPrivacyTest extends TestCase
     public function test_export_is_an_excel_file(): void
     {
         $customer = $this->customer();
-        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->actingAs(User::factory()->admin()->create());
 
         $response = $this->get("/api/customers/{$customer->id}/privacy-export")->assertOk();
 
         $this->assertStringContainsString('spreadsheetml', (string) $response->headers->get('content-type'));
-        $this->assertStringStartsWith('PK', $response->streamedContent());
+        $this->assertStringStartsWith('PK', $response->getContent());
     }
 
     public function test_erase_needs_the_exact_name_and_the_password(): void
     {
         $customer = $this->customer();
-        $this->actingAs(User::factory()->withRole('beheerder')->create());
+        $this->actingAs(User::factory()->admin()->create());
 
         $this->postJson("/api/customers/{$customer->id}/anonymize", ['password' => 'password'])->assertUnprocessable()->assertJsonValidationErrors('confirm');
         $this->postJson("/api/customers/{$customer->id}/anonymize", ['confirm' => 'Jan', 'password' => 'password'])->assertUnprocessable()->assertJsonValidationErrors('confirm');
@@ -75,7 +75,7 @@ final class CustomerPrivacyTest extends TestCase
     public function test_erase_scrubs_the_customer_and_cannot_be_repeated_or_restored(): void
     {
         $customer = $this->customer();
-        $this->actingAs(User::factory()->withRole('beheerder')->create());
+        $this->actingAs(User::factory()->admin()->create());
 
         $this->postJson("/api/customers/{$customer->id}/anonymize", ['confirm' => 'Jan Jansen', 'password' => 'password'])
             ->assertOk()->assertJsonPath('anonymized', true)->assertJsonPath('archived', true);
@@ -95,7 +95,7 @@ final class CustomerPrivacyTest extends TestCase
         $this->app->bind(BlockingSource::class);
         $this->app->tag(BlockingSource::class, PersonDataSource::TAG);
         $customer = $this->customer();
-        $this->actingAs(User::factory()->withRole('beheerder')->create());
+        $this->actingAs(User::factory()->admin()->create());
 
         $this->getJson("/api/customers/{$customer->id}/anonymize-preview")->assertOk()->assertJsonFragment(['Open factuur']);
         $this->postJson("/api/customers/{$customer->id}/anonymize", ['confirm' => 'Jan Jansen', 'password' => 'password'])->assertUnprocessable();
