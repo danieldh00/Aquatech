@@ -1,0 +1,55 @@
+<?php
+
+namespace App\Domains\Invoices;
+
+use App\Domains\Invoices\Pdf\InvoicePdf;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Mail\Attachment;
+use Illuminate\Mail\Mailable;
+use Illuminate\Mail\Mailables\Content;
+use Illuminate\Mail\Mailables\Envelope;
+
+/**
+ * An invoice by e-mail with the PDF attached. Queued (ADR 0019); the PDF is drawn when the mail is sent, so the queue
+ * never carries the file.
+ */
+final class InvoiceMail extends Mailable implements ShouldQueue
+{
+    use Queueable;
+
+    public int $tries = 5;
+
+    /** @var list<int> */
+    public array $backoff = [60, 300, 900, 3600];
+
+    public function __construct(public readonly string $invoiceId, public readonly string $mailSubject, public readonly string $text)
+    {
+        $this->afterCommit();
+    }
+
+    public function envelope(): Envelope
+    {
+        return new Envelope(subject: $this->mailSubject);
+    }
+
+    public function content(): Content
+    {
+        $paragraphs = '';
+        foreach (preg_split("/\n{2,}/", $this->text) ?: [] as $paragraph) {
+            $paragraphs .= '<p>'.nl2br(e($paragraph)).'</p>';
+        }
+
+        return new Content(htmlString: $paragraphs);
+    }
+
+    /**
+     * @return list<Attachment>
+     */
+    public function attachments(): array
+    {
+        $invoice = app(InvoiceBook::class)->fresh($this->invoiceId);
+
+        return [Attachment::fromData(fn (): string => app(InvoicePdf::class)->render($invoice), InvoicePdf::fileName($invoice))->withMime('application/pdf')];
+    }
+}

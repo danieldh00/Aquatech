@@ -44,6 +44,10 @@ final class SettingsRegistry
             'modules' => SettingDefinition::internal(),
             'theme' => SettingDefinition::internal(),
             'documentLayout' => SettingDefinition::internal(),
+
+            // Invoices (ADR 0050): numbering, payment term, texts and revenue categories; company details on documents.
+            'invoicing' => SettingDefinition::internal(),
+            'companyProfile' => SettingDefinition::internal(),
         ];
     }
 

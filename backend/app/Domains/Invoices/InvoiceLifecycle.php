@@ -1,0 +1,278 @@
+<?php
+
+namespace App\Domains\Invoices;
+
+use App\Domains\Articles\ArticleDirectory;
+use App\Domains\Audit\AuditLog;
+use App\Domains\Klanten\DebtorRegistry;
+use App\Domains\Stock\Quantity;
+use App\Domains\Stock\StockLedger;
+use App\Domains\Stock\StockMovement;
+use App\Models\User;
+use App\Support\Tenancy\Tenancy;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The steps of an invoice after the draft (ADR 0050): finalising (number without gaps, debtor, stock of a loose sale),
+ * crediting (never more than what was invoiced) and paid or open again.
+ */
+final class InvoiceLifecycle
+{
+    public function __construct(
+        private readonly InvoiceBook $book,
+        private readonly InvoiceSettings $settings,
+        private readonly DebtorRegistry $debtors,
+        private readonly ArticleDirectory $articles,
+        private readonly StockLedger $stock,
+        private readonly AuditLog $audit,
+        private readonly Tenancy $tenancy,
+    ) {}
+
+    /**
+     * Makes a draft final: checks it, gives it the next number of its prefix and year and locks it. One writer per
+     * prefix and year at a time (advisory lock), so numbers follow each other without gaps.
+     *
+     * @throws InvoiceRefused
+     */
+    public function finalize(Invoice $invoice, ?User $actor): Invoice
+    {
+        $done = DB::transaction(function () use ($invoice, $actor): Invoice {
+            $row = $this->book->fresh($invoice->id);
+            $locked = Invoice::query()->select(['id', 'status'])->whereKey($row->id)->lockForUpdate()->firstOrFail();
+            if (! $locked->isDraft()) {
+                throw InvoiceRefused::text('already_final');
+            }
+            if (trim($row->customer_name) === '') {
+                throw InvoiceRefused::text('no_customer', status: 422, field: 'customer.name');
+            }
+            if ($row->lines->isEmpty()) {
+                throw InvoiceRefused::text('no_lines', status: 422, field: 'lines');
+            }
+            $original = null;
+            if ($row->isCredit() && $row->credit_of_id !== null) {
+                $original = $this->book->fresh($row->credit_of_id);
+                $this->checkCredit($row, $original);
+            }
+
+            $prefix = $this->settings->get()['prefix'];
+            $year = (int) $row->invoice_date->format('Y');
+            DB::select('select pg_advisory_xact_lock(hashtext(?))', ['invoices:'.$this->tenancy->id().':'.$prefix.':'.$year]);
+            $highest = Invoice::query()->where('number_prefix', $prefix)->where('number_year', $year)->max('number_sequence');
+            $sequence = (is_numeric($highest) ? (int) $highest : 0) + 1;
+            $number = sprintf('%s%d-%04d', $prefix, $year, $sequence);
+
+            $debtorId = $row->debtor_id ?? $this->debtors->ensure(
+                [...$row->customer],
+                $row->customer_id,
+                null,
+                $row->source === 'webshop' ? 'webshop' : 'factuur',
+            )?->id;
+
+            $booked = $this->bookStock($row, $original, $number, $actor);
+            $now = CarbonImmutable::now();
+            $row->forceFill([
+                'number' => $number,
+                'number_prefix' => $prefix,
+                'number_year' => $year,
+                'number_sequence' => $sequence,
+                'status' => Invoice::FINAL,
+                'finalized_at' => $now,
+                'debtor_id' => $debtorId,
+                'stock_booked' => $booked,
+            ])->save();
+
+            if ($original !== null && $this->creditedSoFar($original->id) >= $original->total_cents) {
+                $original->forceFill(['credited_at' => $now])->save();
+            }
+            $this->audit->record('factuur_definitief', $actor?->id, ['invoice' => $row->id, 'number' => $number, 'total_cents' => $row->total_cents]);
+
+            return $row;
+        });
+
+        return $this->book->fresh($done->id);
+    }
+
+    /**
+     * A draft credit note for a final invoice with what is not credited yet; an open draft credit is returned again.
+     *
+     * @throws InvoiceRefused
+     */
+    public function credit(Invoice $invoice, ?User $actor): Invoice
+    {
+        if ($invoice->isDraft()) {
+            throw InvoiceRefused::text('draft_credit');
+        }
+        if ($invoice->isCredit()) {
+            throw InvoiceRefused::text('credit_credit');
+        }
+        $open = Invoice::query()->where('credit_of_id', $invoice->id)->where('status', Invoice::DRAFT)->value('id');
+        if (is_string($open)) {
+            return $this->book->fresh($open);
+        }
+        $original = $this->book->fresh($invoice->id);
+        if ($this->creditedSoFar($original->id) >= $original->total_cents) {
+            throw InvoiceRefused::text('fully_credited', ['number' => (string) $original->number]);
+        }
+        $used = $this->creditedQuantities($original->id);
+        $lines = [];
+        foreach ($original->lines as $line) {
+            $key = self::lineKey($line);
+            $already = min($used[$key] ?? 0, $line->quantity_hundredths);
+            $used[$key] = ($used[$key] ?? 0) - $already;
+            $left = $line->quantity_hundredths - $already;
+            if ($left === 0) {
+                continue;
+            }
+            $lines[] = [
+                'article_id' => $line->article_id, 'code' => $line->code, 'description' => $line->description, 'quantity_hundredths' => -$left,
+                'unit' => $line->unit, 'unit_price_cents' => $line->unit_price_cents, 'vat_rate' => $line->vat_rate,
+                'revenue_group' => $line->revenue_group, 'is_deposit' => $line->is_deposit,
+            ];
+        }
+        if ($lines === []) {
+            throw InvoiceRefused::text('fully_credited', ['number' => (string) $original->number]);
+        }
+        $english = $original->language === 'en';
+        $credit = $this->book->create([
+            'customer_id' => $original->customer_id,
+            'invoice_date' => CarbonImmutable::now('Europe/Amsterdam')->toDateString(),
+            'payment_days' => $original->payment_days,
+            'language' => $original->language,
+            'reference' => $original->reference,
+            'customer' => $original->customer,
+            'intro' => ($english ? 'Credit note for invoice ' : 'Creditering van factuur ').$original->number,
+            'notes' => $original->notes,
+            'prices_incl' => $original->prices_incl,
+            'vat_reverse_charge' => $original->vat_reverse_charge,
+            'discount_type' => $original->discount_type === 'amount' ? 'amount' : 'pct',
+            'discount_bp' => $original->discount_bp,
+            'discount_cents' => $original->discount_cents,
+            'discount_note' => $original->discount_note,
+            'lines' => $lines,
+        ], [
+            'kind' => Invoice::CREDIT, 'credit_of_id' => $original->id, 'debtor_id' => $original->debtor_id, 'source' => $original->source,
+            'web_order_id' => $original->web_order_id, 'quote_id' => $original->quote_id, 'work_order_id' => $original->work_order_id,
+        ], $actor?->id);
+        $this->audit->record('factuur_credit_klaargezet', $actor?->id, ['invoice' => $original->id, 'credit' => $credit->id]);
+
+        return $credit;
+    }
+
+    /**
+     * Paid or open again. Putting an invoice the customer paid online back to open needs a confirmation.
+     *
+     * @param  'handmatig'|'online'|'webshop'  $via
+     *
+     * @throws InvoiceRefused
+     */
+    public function setPaid(Invoice $invoice, bool $paid, ?CarbonImmutable $date, ?User $actor, bool $confirmOnline = false, string $via = 'handmatig'): Invoice
+    {
+        if ($invoice->isDraft()) {
+            throw InvoiceRefused::text('draft_first');
+        }
+        if (! $paid && $invoice->status === Invoice::PAID && in_array($invoice->paid_via, ['online', 'webshop'], true) && ! $confirmOnline) {
+            throw InvoiceRefused::text('paid_online', reason: 'confirm_required');
+        }
+        $changed = $invoice->status !== ($paid ? Invoice::PAID : Invoice::FINAL);
+        $invoice->forceFill([
+            'status' => $paid ? Invoice::PAID : Invoice::FINAL,
+            'paid_at' => $paid ? ($date ?? CarbonImmutable::now()) : null,
+            'paid_via' => $paid ? $via : null,
+        ])->save();
+        if ($changed) {
+            $this->audit->record($paid ? 'factuur_betaald' : 'factuur_onbetaald', $actor?->id, ['invoice' => $invoice->id, 'number' => (string) $invoice->number]);
+        }
+
+        return $this->book->fresh($invoice->id);
+    }
+
+    /** What the final credit notes of an invoice add up to, as a positive amount. */
+    public function creditedSoFar(string $originalId, ?string $exceptId = null): int
+    {
+        $sum = Invoice::query()->where('credit_of_id', $originalId)->where('status', '!=', Invoice::DRAFT)
+            ->when($exceptId !== null, fn ($query) => $query->whereKeyNot($exceptId))->sum('total_cents');
+
+        return -(int) $sum;
+    }
+
+    /**
+     * A credit note may never, with the final credits before it, come above the invoice: in total or per line.
+     *
+     * @throws InvoiceRefused
+     */
+    private function checkCredit(Invoice $credit, Invoice $original): void
+    {
+        // Lock the original, so two credit notes are never finalised against the same remainder.
+        Invoice::query()->select(['id'])->whereKey($original->id)->lockForUpdate()->first();
+        if ($this->creditedSoFar($original->id, $credit->id) - $credit->total_cents > $original->total_cents) {
+            throw InvoiceRefused::text('credit_too_much', ['number' => (string) $original->number]);
+        }
+        $invoiced = [];
+        foreach ($original->lines as $line) {
+            $invoiced[self::lineKey($line)] = ($invoiced[self::lineKey($line)] ?? 0) + $line->quantity_hundredths;
+        }
+        $credited = $this->creditedQuantities($original->id, $credit->id);
+        foreach ($credit->lines as $line) {
+            $key = self::lineKey($line);
+            $credited[$key] = ($credited[$key] ?? 0) - $line->quantity_hundredths;
+            if ($credited[$key] > max(0, $invoiced[$key] ?? 0)) {
+                throw InvoiceRefused::text('credit_qty_too_much', ['code' => $line->code ?? $line->description, 'number' => (string) $original->number]);
+            }
+        }
+    }
+
+    /**
+     * Quantities credited so far per line key (positive).
+     *
+     * @return array<string, int>
+     */
+    private function creditedQuantities(string $originalId, ?string $exceptId = null): array
+    {
+        $ids = Invoice::query()->where('credit_of_id', $originalId)->where('status', '!=', Invoice::DRAFT)
+            ->when($exceptId !== null, fn ($query) => $query->whereKeyNot($exceptId))->pluck('id')->all();
+        $sums = [];
+        if ($ids === []) {
+            return $sums;
+        }
+        foreach (InvoiceLine::query()->select(InvoiceLine::COLUMNS)->whereIn('invoice_id', $ids)->get() as $line) {
+            $sums[self::lineKey($line)] = ($sums[self::lineKey($line)] ?? 0) - $line->quantity_hundredths;
+        }
+
+        return $sums;
+    }
+
+    private static function lineKey(InvoiceLine $line): string
+    {
+        return implode('|', [mb_strtoupper((string) $line->code), trim($line->description), $line->unit_price_cents, $line->vat_rate]);
+    }
+
+    /**
+     * A loose sale takes its articles out of stock; a credit note books back only what its invoice booked. Invoices of
+     * webshop orders, quotes and work orders leave the stock alone: that happened at shipping or on the work order.
+     */
+    private function bookStock(Invoice $invoice, ?Invoice $original, string $number, ?User $actor): bool
+    {
+        if ($invoice->source !== 'handmatig' || ($invoice->isCredit() && ($original === null || ! $original->stock_booked))) {
+            return false;
+        }
+        $ids = array_values(array_unique(array_filter($invoice->lines->pluck('article_id')->all(), 'is_string')));
+        if ($ids === []) {
+            return false;
+        }
+        $articles = $this->articles->byIds($ids);
+        $booked = false;
+        foreach ($invoice->lines as $line) {
+            $article = $line->article_id === null ? null : ($articles[$line->article_id] ?? null);
+            if ($article === null || $article['archived'] || $article['is_group'] || ! $article['stock_managed'] || $line->quantity_hundredths === 0) {
+                continue;
+            }
+            $delta = -$line->quantity_hundredths * intdiv(Quantity::SCALE, 100);
+            $this->stock->bookFor($article, $delta, $delta < 0 ? StockMovement::ISSUE : StockMovement::RETURN, 'factuur:'.$invoice->id,
+                ($invoice->isCredit() ? 'Creditfactuur ' : 'Factuur ').$number, $actor);
+            $booked = true;
+        }
+
+        return $booked;
+    }
+}
