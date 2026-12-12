@@ -7,7 +7,9 @@ use App\Domains\Articles\DeliveryRules;
 use App\Domains\Articles\Labels\LabelTemplates;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Mail\LegacyMailImport;
+use App\Domains\Mail\MailLayout;
 use App\Domains\Orderpick\Dpd\DpdSettings;
+use App\Domains\Quotes\QuoteTemplates;
 use App\Domains\Settings\DocumentLayout;
 use App\Domains\Settings\ModuleRegistry;
 use App\Domains\Settings\Modules;
@@ -113,6 +115,8 @@ final class LegacySettingsImport
         $this->companyProfile();
         $this->invoicing();
         $this->documentLayout();
+        $this->quoteTemplates();
+        $this->mailLayout();
         $this->theme();
         $this->dpd();
         $this->deliveryRules();
@@ -287,6 +291,42 @@ final class LegacySettingsImport
             (new DocumentLayout($this->settings))->save($layout);
         }
         $this->outcomes['documentLayout'] = self::TAKEN;
+    }
+
+    /** Offertes: the templates (texts and standard lines); lines go from euros to cents, a template without content falls away. */
+    private function quoteTemplates(): void
+    {
+        if (! array_key_exists('quoteTemplates', $this->old)) {
+            return;
+        }
+        $templates = QuoteTemplates::fromOld($this->old['quoteTemplates']);
+        if ($this->settings->isStored(QuoteTemplates::KEY)) {
+            $this->outcomes['quoteTemplates'] = self::ALREADY_SET;
+
+            return;
+        }
+        if (! $this->dryRun && $templates !== []) {
+            $this->settings->set(QuoteTemplates::KEY, ['templates' => $templates]);
+        }
+        $this->outcomes['quoteTemplates'] = $templates === [] ? self::INVALID : self::TAKEN;
+    }
+
+    /** Beheer > Mail-opmaak: same field names; the per-type texts of the old app stay in the archive. */
+    private function mailLayout(): void
+    {
+        $old = $this->old['mailLayout'] ?? null;
+        if (! is_array($old)) {
+            return;
+        }
+        if ($this->settings->isStored('mailLayout')) {
+            $this->outcomes['mailLayout'] = self::ALREADY_SET;
+
+            return;
+        }
+        if (! $this->dryRun) {
+            (new MailLayout($this->settings))->save($old);
+        }
+        $this->outcomes['mailLayout'] = self::TAKEN;
     }
 
     /** Beheer > Kleuren: a colour that has too little contrast with white under the rules here keeps the default. */

@@ -110,6 +110,40 @@ describe('Offertes', () => {
     expect(wrapper.text()).toContain('Opgeslagen.')
   })
 
+  it('applies and saves a template', async () => {
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'nacalculatie'] }] }))
+    vi.useFakeTimers()
+    const template = {
+      id: 'sjabloon-1', name: 'Gazon', intro: 'Intro tekst', terms: 'Voorwaarden',
+      lines: [{ code: 'GR1', description: 'Gazonsproeier', quantity: '2.5', unit: 'st', unit_price_cents: 1250, vat_rate: 21, section: 'materiaal', optional: false }],
+    }
+    const calls = stubFetch({
+      [`GET /api/quotes/${ID}`]: [200, full],
+      'GET /api/quotes/templates': [200, { templates: [template] }],
+      'PUT /api/quotes/templates': [200, { templates: [template] }],
+      'POST /api/quotes/preview': [200, preview],
+      'POST /api/quotes/margin': [200, { lines: [{ counted: true, margin: null }], unknown: ['Sproeier'], revenue_cents: 0, cost_cents: 0, margin_cents: 0, margin_bp: null, min_margin_bp: 0, low: false, known_lines: 0 }],
+    })
+    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })
+    await flushPromises()
+    await wrapper.findAll('select').find((select) => select.text().includes('Gazon'))?.setValue('sjabloon-1')
+    await wrapper.findAll('button').find((button) => button.text() === 'Toepassen')?.trigger('click')
+    await flushPromises()
+    const values = wrapper.findAll('input').map((input) => (input.element as HTMLInputElement).value)
+    expect(values).toContain('Gazonsproeier')
+    expect(wrapper.text()).toContain('is toegevoegd')
+    await wrapper.findAll('button').find((button) => button.text() === 'Deze offerte bewaren als sjabloon')?.trigger('click')
+    await wrapper.find('dialog input[maxlength="80"]').setValue('Nieuw sjabloon')
+    await wrapper.findAll('button').find((button) => button.text() === 'Bewaren')?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain('PUT /api/quotes/templates')
+    await vi.advanceTimersByTimeAsync(500)
+    await flushPromises()
+    expect(calls).toContain('POST /api/quotes/margin')
+    expect(wrapper.text()).toContain('geen kostprijs')
+    expect(wrapper.text()).toContain('Alleen intern')
+  })
+
   it('shows an accepted quote read-only', async () => {
     stubFetch({
       [`GET /api/quotes/${ID}`]: [200, {

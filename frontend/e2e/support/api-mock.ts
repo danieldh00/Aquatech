@@ -304,6 +304,13 @@ async function mockSettings(page: Page): Promise<void> {
     pageNumbers: true,
   }
   await page.route('**/api/admin/document-layout', (route) => route.fulfill({ json: { data: layout, defaults: layout } }))
+  const mailLayout = {
+    logoMode: 'document', logo: '', logoPosition: 'left', logoHeight: 40, headerStyle: 'band', headerColor: '', buttonColor: '', accentColor: '',
+    showCompanyInFooter: true, footerText: '',
+  }
+  await page.route('**/api/admin/mail-layout', (route) =>
+    route.fulfill({ json: { data: mailLayout, defaults: mailLayout, effective: { headerColor: '#172f5e', buttonColor: '#19924f', accentColor: '#2cb0c0', hasLogo: true } } }),
+  )
 }
 
 /** AI-koppeling: a pending consent request and one connected app. */
@@ -676,6 +683,19 @@ async function mockQuotes(page: Page): Promise<void> {
   )
   await page.route('**/api/quotes/preview', (route) =>
     route.fulfill({ json: { subtotal_cents: 54000, discount_total_cents: 0, excl_cents: 54000, vat_cents: 11340, total_cents: 65340, vat: quoteVat, sections: quoteSections, deposit_amount_cents: 0, lines: [{ amount_cents: 18000 }, { amount_cents: 36000 }] } }),
+  )
+  await page.route('**/api/quotes/templates', (route) =>
+    route.fulfill({
+      json: { templates: [{ id: 'sjabloon-1', name: 'Gazonberegening', intro: 'Intro', terms: 'Voorwaarden', lines: [{ code: null, description: 'Gazonsproeier', quantity: '4', unit: 'st', unit_price_cents: 1250, vat_rate: 21, section: 'materiaal', optional: false }] }] },
+    }),
+  )
+  await page.route('**/api/quotes/margin', (route) =>
+    route.fulfill({
+      json: {
+        lines: [{ counted: true, margin: { cost_cents: 12000, margin_cents: 6000, margin_bp: 3333, low: false } }, { counted: true, margin: null }],
+        unknown: ['Arbeid'], revenue_cents: 18000, cost_cents: 12000, margin_cents: 6000, margin_bp: 3333, min_margin_bp: 2000, low: false, known_lines: 1,
+      },
+    }),
   )
   await page.route('**/api/quotes/settings', (route) =>
     route.fulfill({
