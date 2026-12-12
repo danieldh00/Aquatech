@@ -379,7 +379,9 @@ test('shop-API: account na gastbestelling met te bevestigen adres of een bestaan
   assert.strictEqual(taken.status, 409);
   assert.match(taken.text, /al een account met dit e-mailadres/);
   assert.strictEqual(second.order.customer_id, null, 'nooit gekoppeld op e-mailadres');
+});
 
+/**
  * Maakt via de shop een account, maakt het in de nagebootste API zakelijk (met de gegeven velden) en logt opnieuw in met een
  * nieuwe browser, zodat de shop het account vers bij de API ophaalt.
  * @param {string} base Het adres van de app.
