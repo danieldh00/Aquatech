@@ -107,6 +107,7 @@ function planCountImport({ stock, tenantId, body }) {
         counted.forEach((row, index) => changes.push({ label: `Laag ${index + 1}`, from: '', to: `${row.qty} × ${euro(row.unitCost ?? fallbackCost) || 'prijs onbekend'}${row.date ? ` (${row.date})` : ''}` }));
         valueDifference += counted.reduce((sum, row) => sum + row.qty * (row.unitCost ?? fallbackCost ?? 0), 0) - (Number(item.value) || 0);
       } else {
+        if (counted[0].date) base.warnings.push('Inkoopdatum wordt bij één regel niet gebruikt; zet de regel meerdere keren voor aparte lagen.');
         const cost = counted[0].unitCost ?? fallbackCost;
         if (difference !== 0) changed = true;
         if (difference > 0 && cost != null) valueDifference += difference * cost;
