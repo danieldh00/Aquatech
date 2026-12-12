@@ -19,7 +19,7 @@ export interface NavGroup {
  * An item with `right` is only shown with that right; a group without visible items is hidden.
  */
 export const navigation: readonly NavGroup[] = [
-  { title: null, items: [{ label: 'Overzicht', to: { name: 'home' } }] },
+  { title: null, items: [{ label: 'Overzicht', to: { name: 'home' } }, { label: 'Nieuws', to: { name: 'news' } }] },
   {
     title: 'Artikelen',
     items: [
@@ -27,6 +27,13 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Leveranciers', to: { name: 'suppliers' }, right: 'voorraad' },
       { label: 'Indeling', to: { name: 'classification' }, right: 'voorraad' },
       { label: 'Prijsfactor', to: { name: 'price-factor' }, right: 'voorraad' },
+    ],
+  },
+  {
+    title: 'Verkoop',
+    items: [
+      { label: 'Klanten', to: { name: 'customers' }, right: 'klanten' },
+      { label: 'Debiteuren', to: { name: 'debtors' }, right: 'facturen' },
     ],
   },
   { title: 'Account', items: [{ label: 'Beveiliging', to: { name: 'security' } }] },

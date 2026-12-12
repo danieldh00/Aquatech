@@ -14,6 +14,9 @@ function makeRouter() {
     routes: [
       { path: '/', name: 'home', component: { template: '<div />' } },
       { path: '/beveiliging', name: 'security', component: { template: '<div />' } },
+      { path: '/nieuws', name: 'news', component: { template: '<div />' } },
+      { path: '/klanten', name: 'customers', component: { template: '<div />' } },
+      { path: '/debiteuren', name: 'debtors', component: { template: '<div />' } },
       { path: '/inloggen', name: 'login', component: { template: '<div />' } },
       { path: '/beheer/gebruikers', name: 'users', component: { template: '<div />' } },
       { path: '/beheer/rollen', name: 'roles', component: { template: '<div />' } },
@@ -107,7 +110,7 @@ describe('AppHeader menu on a narrow screen', () => {
     const router = makeRouter()
     await router.push('/')
     const wrapper = mount(AppHeader, { global: { plugins: [router] } })
-    expect(wrapper.get('h2').text()).toBe('Account')
+    expect(wrapper.get('h2').text()).toBe('Verkoop')
   })
 })
 
@@ -121,7 +124,7 @@ describe('AppHeader rights', () => {
     const router = makeRouter()
     await router.push('/')
     const wrapper = mount(AppHeader, { global: { plugins: [router] } })
-    expect(wrapper.findAll('h2').map((title) => title.text())).toEqual(['Account', 'Beheer'])
+    expect(wrapper.findAll('h2').map((title) => title.text())).toEqual(['Verkoop', 'Account', 'Beheer'])
     expect(wrapper.text()).toContain('Gebruikers')
     expect(wrapper.text()).toContain('Rollen')
 

@@ -7,7 +7,7 @@ export const owner = {
   two_factor_enabled: true,
   role: { key: 'beheerder', name: 'Beheerder', kind: 'medewerker' },
   // The fixed role beheerder has every right, including `beheer` (ADR 0020).
-  rights: ['plannen', 'plannen.alle', 'offertes', 'klanten', 'werkorders', 'planning', 'facturen', 'voorraad', 'beheer'],
+  rights: ['plannen', 'plannen.alle', 'offertes', 'klanten', 'werkorders', 'planning', 'nieuws', 'facturen', 'voorraad', 'beheer'],
 }
 
 /** Who the mocked API thinks is visiting. */
@@ -40,6 +40,8 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   await page.route('**/api/auth/user/confirmed-password-status', (route) => route.fulfill({ json: { confirmed: true } }))
   await mockTeam(page)
   await mockArticles(page)
+  await mockNews(page)
+  await mockCustomers(page)
   return state
 }
 
@@ -101,12 +103,131 @@ async function mockTeam(page: Page): Promise<void> {
   )
 }
 
-const categoryId = '0193a1c2-7d4e-7f00-8a00-0000000c0001'
-const subCategoryId = '0193a1c2-7d4e-7f00-8a00-0000000c0002'
-const brandId = '0193a1c2-7d4e-7f00-8a00-0000000c0003'
-const kindId = '0193a1c2-7d4e-7f00-8a00-0000000c0004'
-const supplierId = '0193a1c2-7d4e-7f00-8a00-0000000c0005'
-export const articleId = '0193a1c2-7d4e-7f00-8a00-0000000c0006'
+/** A message as /api/news returns it. */
+function newsItem(index: number, title: string, extra: Record<string, unknown> = {}) {
+  return {
+    id: `0193a1c2-7d4e-7f00-8a00-0000000c${String(index).padStart(4, '0')}`,
+    title,
+    body: 'Vanaf maandag rijden we met de nieuwe bus.\n\nDe oude gaat naar de garage.',
+    audience: 'medewerkers',
+    pinned: false,
+    author_name: 'Eigenaar',
+    published_at: '2026-12-11T15:30:00Z',
+    updated_at: '2026-12-11T15:30:00Z',
+    is_new: false,
+    ...extra,
+  }
+}
+
+/** Nieuws; a placed message joins the top of the list, so a flow can see it. */
+async function mockNews(page: Page): Promise<void> {
+  const items = [
+    newsItem(1, 'Kerstsluiting', { pinned: true, audience: 'iedereen', published_at: '2026-12-01T09:00:00Z' }),
+    newsItem(2, 'Nieuwe bus', { is_new: true }),
+  ]
+  await page.route('**/api/news/seen', (route) => route.fulfill({ json: { unread: 0 } }))
+  await page.route(
+    (url) => url.pathname.endsWith('/api/news'),
+    async (route) => {
+      if (route.request().method() === 'POST') {
+        const input = (await route.request().postDataJSON()) as { title: string; body: string; audience: string; pinned: boolean; mail: boolean }
+        const created = newsItem(items.length + 1, input.title, { body: input.body, audience: input.audience, pinned: input.pinned })
+        items.splice(1, 0, created)
+        return route.fulfill({ status: 201, json: { data: created, mailed: input.mail ? 3 : null } })
+      }
+      return route.fulfill({ json: { data: items, unread: 1, seen_at: '2026-12-10T08:00:00Z', can_post: true } })
+    },
+  )
+}
+
+/** A customer as /api/customers returns it. */
+function customer(index: number, name: string, extra: Record<string, unknown> = {}) {
+  return {
+    id: `0193a1c2-7d4e-7f00-8a00-0000000d${String(index).padStart(4, '0')}`,
+    name,
+    company_name: null,
+    email: `klant${String(index)}@example.com`,
+    phone: '0612345678',
+    address: 'Voorbeeldstraat 1\n1234 AB Nunspeet',
+    customer_group: 'particulier',
+    kvk_number: null,
+    vat_number: null,
+    vat_check: null,
+    business_requested: false,
+    wholesale: false,
+    wholesale_discount_bp: 0,
+    payment_days: null,
+    document_language: 'nl',
+    reminders_off: false,
+    login: 'geen',
+    archived: false,
+    archived_at: null,
+    created_at: '2026-12-01T09:00:00Z',
+    ...extra,
+  }
+}
+
+/** A debtor as /api/debtors returns it. */
+function debtor(index: number, name: string, customerId: string | null) {
+  return {
+    id: `0193a1c2-7d4e-7f00-8a00-0000000e${String(index).padStart(4, '0')}`,
+    number: 999 + index,
+    name,
+    contact: null,
+    address: 'Voorbeeldstraat 1\n1234 AB Nunspeet',
+    email: `klant${String(index)}@example.com`,
+    phone: null,
+    vat_number: null,
+    customer_id: customerId,
+    source: 'factuur',
+    source_label: 'Factuur',
+    created_at: '2026-12-01T09:00:00Z',
+    updated_at: '2026-12-01T09:00:00Z',
+  }
+}
+
+/** Klanten, the customer card and Debiteuren. */
+async function mockCustomers(page: Page): Promise<void> {
+  const customers = [
+    customer(1, 'Jan de Boer', { login: 'actief' }),
+    customer(2, 'Tuinen van Dijk', {
+      company_name: 'Tuinen van Dijk B.V.',
+      customer_group: 'zakelijk',
+      kvk_number: '12345678',
+      vat_number: 'NL123456789B01',
+      vat_check: { status: 'geldig', checked_at: '2026-12-10T10:00:00Z', name: 'TUINEN VAN DIJK B.V.' },
+      wholesale: true,
+      wholesale_discount_bp: 1000,
+    }),
+    customer(3, 'Petra Visser', { business_requested: true, login: 'uitgenodigd' }),
+  ]
+  const debtors = [debtor(1, 'Jan de Boer', customers[0]?.id ?? null), debtor(2, 'Tuinen van Dijk B.V.', customers[1]?.id ?? null)]
+  await page.route(
+    (url) => url.pathname.endsWith('/api/customers'),
+    (route) => route.fulfill({ json: { data: customers, total: customers.length, page: 1, per_page: 25 } }),
+  )
+  await page.route(
+    (url) => /\/api\/customers\/[0-9a-f-]{36}$/.test(url.pathname),
+    (route) => {
+      const id = new URL(route.request().url()).pathname.split('/').pop()
+      const found = customers.find((row) => row.id === id)
+      if (found === undefined) return route.fulfill({ status: 404, json: { message: 'Niet gevonden.' } })
+      const linked = debtors.find((row) => row.customer_id === found.id)
+      return route.fulfill({ json: { customer: found, debtor: linked ? { id: linked.id, number: linked.number } : null, may_manage: true } })
+    },
+  )
+  await page.route(
+    (url) => url.pathname.endsWith('/api/debtors'),
+    (route) => route.fulfill({ json: { data: debtors, total: debtors.length, page: 1, per_page: 25 } }),
+  )
+}
+
+const categoryId = '0193a1c2-7d4e-7f00-8a00-0000000e0001'
+const subCategoryId = '0193a1c2-7d4e-7f00-8a00-0000000e0002'
+const brandId = '0193a1c2-7d4e-7f00-8a00-0000000e0003'
+const kindId = '0193a1c2-7d4e-7f00-8a00-0000000e0004'
+const supplierId = '0193a1c2-7d4e-7f00-8a00-0000000e0005'
+export const articleId = '0193a1c2-7d4e-7f00-8a00-0000000e0006'
 
 const catalogue = {
   categories: [
@@ -115,7 +236,7 @@ const catalogue = {
   ],
   brands: [{ id: brandId, code: 'UD', name: 'Merk UD', sort: 0, archived: false, in_use: true }],
   kinds: [{ id: kindId, brand_id: brandId, code: 'KBI', name: 'Koppeling binnendraad', sort: 0, archived: false, in_use: true }],
-  units: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000c0007', name: 'st' }, { id: '0193a1c2-7d4e-7f00-8a00-0000000c0008', name: 'm' }],
+  units: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0007', name: 'st' }, { id: '0193a1c2-7d4e-7f00-8a00-0000000e0008', name: 'm' }],
   suppliers: [{ id: supplierId, name: 'Groothandel Noord', archived: false }],
   vat_rates: [21, 9, 0],
   kpis: { articles: 1, article_groups: 0, without_category: 0, following_factor: 1, archived: 0 },
@@ -135,7 +256,7 @@ const article = {
   group: null,
   aliases: [{ alias: 'OUD-123', kind: 'oud' }],
   suppliers: [{ supplier_id: supplierId, supplier_name: 'Groothandel Noord', supplier_sku: 'GN-4711', cost_price_cents: 120, order_qty: 10, lead_days: 3, preferred: true }],
-  packagings: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000c0009', code: 'DS', name: 'Doos', parent_code: null, parent_qty: null, factor: 25, sale_price_cents: null, business_price_cents: null, ean: null, audience: 'iedereen', active: true }],
+  packagings: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0009', code: 'DS', name: 'Doos', parent_code: null, parent_qty: null, factor: 25, sale_price_cents: null, business_price_cents: null, ean: null, audience: 'iedereen', active: true }],
   sub_items: [],
 }
 

@@ -16,9 +16,9 @@ Migraties van de nieuwe stack zijn positioneel genummerd (`0001_...`). Omdat er 
 | 0001-0019 | 0 | Fundament (gebruikers, cache, jobs, 2FA, auditlog) | 0001-0006 |
 | 0020-0049 | 1 | Rollen, rechten, gebruikersbeheer, uitnodigingen | 0020-0021 |
 | 0050-0069 | 1 | Instellingen, modules, kleurthema, documentopmaak | |
-| 0070-0089 | 1 | Nieuws | |
+| 0070-0089 | 1 | Nieuws | 0070-0071 |
 | 0090-0109 | 1 | AI-koppeling: inloggen voor de koppeling | |
-| 0110-0139 | 1-2 | Klanten en debiteuren | |
+| 0110-0139 | 1-2 | Klanten en debiteuren | 0110-0111 |
 | 0140-0159 | 2 | Leveranciers | |
 | 0160-0229 | 2 | Artikelen (groepen, codes, verpakkingen, afbeeldingen, documenten, prijsfactor) | |
 | 0230-0269 | 2 | Voorraad (mutaties, reserveringen, lagen, kostprijs, vracht) | |

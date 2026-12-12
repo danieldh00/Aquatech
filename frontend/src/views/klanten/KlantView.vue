@@ -1,0 +1,497 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
+
+import { ApiError } from '@/api/errors'
+import {
+  archiveCustomer,
+  checkCustomerVat,
+  disableCustomerLogin,
+  enableCustomerLogin,
+  fetchCustomer,
+  inviteCustomer,
+  loginLabel,
+  momentLabel,
+  parsePercent,
+  percentLabel,
+  restoreCustomer,
+  updateCustomer,
+  type CustomerCard,
+} from '@/api/klanten'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+import UiPill from '@/components/ui/UiPill.vue'
+import { useSubmit } from '@/composables/useSubmit'
+import { can } from '@/session'
+
+import CustomerFormFields from './CustomerFormFields.vue'
+import { customerToForm, emptyCustomerForm, toCustomerInput } from './customer-form'
+
+/**
+ * The customer card (ADR 0022): the data of one customer, the VIES check of the VAT number, the sign-in and the
+ * archive. Quotes, work orders and invoices of the customer join when those domains move to the new stack.
+ */
+
+const route = useRoute()
+
+const card = ref<CustomerCard | null>(null)
+const loadError = ref<string | null>(null)
+const notice = ref<string | null>(null)
+
+const form = ref(emptyCustomerForm())
+const wholesale = ref(false)
+const discount = ref('')
+const remindersOff = ref(false)
+
+const saving = useSubmit()
+const acting = useSubmit()
+/** Archiving or switching off the sign-in waits for a second click. */
+const confirming = ref<'archive' | 'disable' | null>(null)
+
+const customer = computed(() => card.value?.customer ?? null)
+const mayManage = computed(() => card.value?.may_manage === true)
+const business = computed(() => form.value.customer_group === 'zakelijk')
+const saveGeneralError = computed(() => {
+  const field = saving.fieldError('customer')
+  if (field !== undefined) return field
+  return Object.keys(saving.fieldErrors.value).length > 0 ? null : saving.error.value
+})
+const actionError = computed(() => acting.fieldError('customer') ?? acting.fieldError('email') ?? acting.fieldError('vat_number') ?? acting.error.value)
+
+const vatTone = computed(() => {
+  const status = customer.value?.vat_check?.status
+  return status === 'geldig' ? 'success' : status === 'ongeldig' ? 'danger' : 'warning'
+})
+
+/** Shows a card from the API and fills the form with it. */
+function show(next: CustomerCard): void {
+  card.value = next
+  form.value = customerToForm(next.customer)
+  wholesale.value = next.customer.wholesale
+  discount.value = next.customer.wholesale_discount_bp === 0 ? '' : String(next.customer.wholesale_discount_bp / 100).replace('.', ',')
+  remindersOff.value = next.customer.reminders_off
+  confirming.value = null
+}
+
+async function load(id: string): Promise<void> {
+  loadError.value = null
+  try {
+    show(await fetchCustomer(id))
+  } catch (error) {
+    card.value = null
+    loadError.value = error instanceof ApiError && error.status === 404 ? 'Deze klant bestaat niet (meer).' : error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+  }
+}
+
+onMounted(() => {
+  void load(String(route.params.id))
+})
+watch(
+  () => route.params.id,
+  (id) => {
+    if (typeof id === 'string') void load(id)
+  },
+)
+
+async function save(): Promise<void> {
+  const current = customer.value
+  if (current === null) return
+  const isWholesale = business.value && wholesale.value
+  const ok = await saving.run(async () => {
+    show(
+      await updateCustomer(current.id, {
+        ...toCustomerInput(form.value),
+        wholesale: isWholesale,
+        wholesale_discount_bp: isWholesale ? (parsePercent(discount.value) ?? 0) : 0,
+        reminders_off: remindersOff.value,
+      }),
+    )
+  })
+  notice.value = ok ? 'De klant is opgeslagen.' : null
+}
+
+/** Runs an action on the card and shows the answer. */
+async function act(action: (id: string) => Promise<CustomerCard>, message: string): Promise<void> {
+  const current = customer.value
+  if (current === null) return
+  const result: { next: CustomerCard | null } = { next: null }
+  const ok = await acting.run(async () => {
+    result.next = await action(current.id)
+  })
+  confirming.value = null
+  if (!ok || result.next === null) return
+  show(result.next)
+  notice.value = message
+}
+
+async function invite(): Promise<void> {
+  const current = customer.value
+  if (current === null) return
+  const result = { message: '' }
+  await act(async (id) => {
+    const answer = await inviteCustomer(id)
+    result.message = answer.message
+    return answer
+  }, '')
+  if (result.message !== '') notice.value = result.message
+}
+
+function onArchive(): void {
+  if (confirming.value !== 'archive') {
+    confirming.value = 'archive'
+    return
+  }
+  void act(archiveCustomer, 'De klant staat in het archief.')
+}
+
+function onDisable(): void {
+  if (confirming.value !== 'disable') {
+    confirming.value = 'disable'
+    return
+  }
+  void act(disableCustomerLogin, 'De inlog is uitgeschakeld. Openstaande sessies zijn beëindigd.')
+}
+</script>
+
+<template>
+  <UiPageHeader
+    :title="customer?.name ?? 'Klant'"
+    :subtitle="customer?.company_name ?? undefined"
+  >
+    <template #actions>
+      <RouterLink
+        class="back"
+        :to="{ name: 'customers' }"
+      >
+        Terug naar klanten
+      </RouterLink>
+    </template>
+  </UiPageHeader>
+
+  <UiAlert
+    v-if="loadError"
+    tone="error"
+  >
+    {{ loadError }}
+  </UiAlert>
+
+  <div
+    v-else-if="customer && card"
+    class="layout"
+  >
+    <div class="stack">
+      <UiAlert
+        v-if="notice"
+        tone="success"
+      >
+        {{ notice }}
+      </UiAlert>
+      <UiAlert
+        v-if="customer.archived"
+        tone="warning"
+      >
+        Deze klant staat in het archief. Haal hem terug om hem te wijzigen.
+      </UiAlert>
+
+      <UiCard title="Gegevens">
+        <form
+          id="customer-form"
+          novalidate
+          @submit.prevent="save"
+        >
+          <fieldset
+            class="plain"
+            :disabled="customer.archived"
+          >
+            <UiFormGrid>
+              <CustomerFormFields
+                v-model="form"
+                id-prefix="card"
+                :may-manage="mayManage"
+                :field-error="saving.fieldError"
+              />
+              <label
+                v-if="business"
+                class="check full"
+              >
+                <input
+                  v-model="wholesale"
+                  type="checkbox"
+                  :disabled="!mayManage"
+                >
+                <span>Groothandelsklant (snelbestellijst en staffelprijzen in de webshop)</span>
+              </label>
+              <UiField
+                v-if="business && wholesale"
+                v-slot="{ id, describedBy, invalid }"
+                label="Vaste groothandelskorting (%)"
+                hint="0 tot en met 50. Telt niet op bij staffel- of categoriekorting; de hoogste geldt."
+                :error="saving.fieldError('wholesale_discount_bp') ?? saving.fieldError('wholesale')"
+              >
+                <UiInput
+                  :id="id"
+                  v-model="discount"
+                  inputmode="decimal"
+                  :described-by="describedBy"
+                  :invalid="invalid"
+                  :disabled="!mayManage"
+                  autocomplete="off"
+                />
+              </UiField>
+              <label class="check full">
+                <input
+                  v-model="remindersOff"
+                  type="checkbox"
+                >
+                <span>Geen betalingsherinneringen sturen</span>
+              </label>
+              <UiAlert
+                v-if="saveGeneralError"
+                class="full"
+                tone="error"
+              >
+                {{ saveGeneralError }}
+              </UiAlert>
+            </UiFormGrid>
+          </fieldset>
+          <div class="actions">
+            <UiButton
+              variant="primary"
+              type="submit"
+              :busy="saving.busy.value"
+              :disabled="customer.archived"
+            >
+              Opslaan
+            </UiButton>
+          </div>
+        </form>
+      </UiCard>
+    </div>
+
+    <div class="stack">
+      <UiAlert
+        v-if="actionError"
+        tone="error"
+      >
+        {{ actionError }}
+      </UiAlert>
+
+      <UiCard title="Inlog">
+        <p>
+          <UiPill :tone="loginLabel(customer.login).tone">
+            {{ loginLabel(customer.login).label }}
+          </UiPill>
+        </p>
+        <p class="hint">
+          Met een inlog ziet de klant de eigen offertes en afspraken en kan in de webshop bestellen.
+        </p>
+        <UiAlert
+          v-if="confirming === 'disable'"
+          tone="warning"
+        >
+          De klant kan dan niet meer inloggen en open sessies worden beëindigd. Klik nogmaals om te bevestigen.
+        </UiAlert>
+        <div
+          v-if="mayManage && !customer.archived"
+          class="buttons"
+        >
+          <UiButton
+            v-if="customer.login !== 'uitgeschakeld'"
+            :busy="acting.busy.value"
+            :disabled="!customer.email"
+            @click="invite"
+          >
+            {{ customer.login === 'geen' ? 'Uitnodigen' : 'Uitnodiging opnieuw sturen' }}
+          </UiButton>
+          <UiButton
+            v-if="customer.login === 'uitgeschakeld'"
+            :busy="acting.busy.value"
+            @click="act(enableCustomerLogin, 'De inlog is weer ingeschakeld.')"
+          >
+            Inlog inschakelen
+          </UiButton>
+          <UiButton
+            v-else-if="customer.login !== 'geen'"
+            :variant="confirming === 'disable' ? 'danger' : 'secondary'"
+            :busy="acting.busy.value"
+            @click="onDisable"
+          >
+            {{ confirming === 'disable' ? 'Ja, uitschakelen' : 'Inlog uitschakelen' }}
+          </UiButton>
+        </div>
+        <p
+          v-if="mayManage && !customer.email && customer.login === 'geen'"
+          class="hint"
+        >
+          Vul eerst een e-mailadres in om de klant uit te nodigen.
+        </p>
+        <p
+          v-if="!mayManage"
+          class="hint"
+        >
+          Alleen een beheerder geeft een klant een inlog.
+        </p>
+      </UiCard>
+
+      <UiCard
+        v-if="customer.vat_number"
+        title="Btw-nummer"
+      >
+        <p class="vat-number">
+          {{ customer.vat_number }}
+        </p>
+        <p v-if="customer.vat_check">
+          <UiPill :tone="vatTone">
+            VIES: {{ customer.vat_check.status }}
+          </UiPill>
+          <span class="hint block">
+            Gecontroleerd op {{ momentLabel(customer.vat_check.checked_at) }}<template v-if="customer.vat_check.name">, op naam van {{ customer.vat_check.name }}</template>.
+          </span>
+        </p>
+        <UiButton
+          :busy="acting.busy.value"
+          @click="act(checkCustomerVat, 'Het btw-nummer is opnieuw gecontroleerd bij VIES.')"
+        >
+          Opnieuw controleren
+        </UiButton>
+      </UiCard>
+
+      <UiCard
+        v-if="customer.wholesale"
+        title="Groothandel"
+      >
+        <p>Vaste korting: {{ percentLabel(customer.wholesale_discount_bp) }}</p>
+      </UiCard>
+
+      <UiCard
+        v-if="card.debtor && can('facturen')"
+        title="Debiteur"
+      >
+        <p>
+          Debiteurnummer
+          <RouterLink :to="{ name: 'debtors', query: { q: String(card.debtor.number) } }">
+            {{ card.debtor.number }}
+          </RouterLink>
+        </p>
+      </UiCard>
+
+      <UiCard title="Archief">
+        <p class="hint">
+          Een klant in het archief staat niet meer in de lijst en de keuzelijsten. Er wordt niets verwijderd.
+        </p>
+        <UiAlert
+          v-if="confirming === 'archive'"
+          tone="warning"
+        >
+          Klik nogmaals om {{ customer.name }} te archiveren.
+        </UiAlert>
+        <UiButton
+          v-if="customer.archived"
+          :busy="acting.busy.value"
+          @click="act(restoreCustomer, 'De klant is teruggehaald uit het archief.')"
+        >
+          Terughalen uit archief
+        </UiButton>
+        <UiButton
+          v-else
+          :variant="confirming === 'archive' ? 'danger' : 'secondary'"
+          :busy="acting.busy.value"
+          @click="onArchive"
+        >
+          {{ confirming === 'archive' ? 'Ja, archiveren' : 'Archiveren' }}
+        </UiButton>
+      </UiCard>
+    </div>
+  </div>
+
+  <p
+    v-else
+    aria-busy="true"
+  >
+    Klant laden…
+  </p>
+</template>
+
+<style scoped>
+.layout {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+@media (min-width: 1100px) {
+  .layout {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+
+.stack {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.plain {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.check {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: var(--target-min);
+  cursor: pointer;
+}
+
+/* 24px: minimum target size (WCAG 2.5.8), checked by the e2e layout test. */
+.check input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hint {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.block {
+  display: block;
+  margin-top: 4px;
+}
+
+.vat-number {
+  margin: 0 0 8px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target-min);
+}
+</style>
