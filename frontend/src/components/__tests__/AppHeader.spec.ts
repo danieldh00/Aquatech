@@ -139,3 +139,37 @@ describe('AppHeader rights', () => {
     expect(wrapper.text()).not.toContain('Gebruikers')
   })
 })
+
+describe('AppHeader sub-headings and badges', () => {
+  beforeEach(() => {
+    resetSessionForTests()
+  })
+
+  it('folds sub-headings shut and opens the one that holds the current page', async () => {
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
+    const router = makeRouter()
+    await router.push('/beheer/kleuren')
+    const wrapper = mount(AppHeader, { global: { plugins: [router] } })
+
+    const sections = wrapper.findAll('details')
+    expect(sections.map((section) => section.get('summary').text())).toEqual(['Organisatie & gebruikers', 'Instellingen'])
+    expect(sections.map((section) => section.attributes('open') !== undefined)).toEqual([false, true])
+
+    await router.push('/beheer/gebruikers')
+    await flushPromises()
+    expect(wrapper.findAll('details').map((section) => section.attributes('open') !== undefined)).toEqual([true, false])
+  })
+
+  it('shows the number of unread news next to Nieuws, and nothing at 0', async () => {
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, news_unread: 3 }] }))
+    const router = makeRouter()
+    await router.push('/')
+    const wrapper = mount(AppHeader, { global: { plugins: [router] } })
+    const news = wrapper.findAll('a').find((link) => link.text().startsWith('Nieuws'))
+    expect(news?.get('.count').text()).toBe('3 nieuw')
+
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, news_unread: 0 }] }))
+    await flushPromises()
+    expect(wrapper.find('.count').exists()).toBe(false)
+  })
+})

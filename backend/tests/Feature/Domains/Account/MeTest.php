@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Account;
 
+use App\Domains\News\NewsItem;
 use App\Domains\Settings\Modules;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -32,6 +33,7 @@ final class MeTest extends TestCase
                 'role' => null,
                 'rights' => [],
                 'modules' => app(Modules::class)->flags(),
+                'news_unread' => 0,
             ]);
     }
 
@@ -58,7 +60,29 @@ final class MeTest extends TestCase
         $this->assertNotContains('hoofdbeheer', $rights);
     }
 
-    public function test_me_reads_the_role_and_the_module_switches_in_two_queries(): void
+    public function test_news_unread_counts_messages_since_the_last_visit_for_the_badge(): void
+    {
+        $user = User::factory()->withRole('installateur')->create(['created_at' => now()->subDay()]);
+        $this->message(['published_at' => now()->subHour()]);
+        $this->message(['published_at' => now()->subDays(3)]);
+        $this->message(['published_at' => now()->subHour(), 'author_id' => $user->id]);
+
+        $this->actingAs($user)->getJson('/api/me')->assertOk()->assertJsonPath('news_unread', 1);
+
+        $this->postJson('/api/news/seen')->assertOk();
+        $this->getJson('/api/me')->assertOk()->assertJsonPath('news_unread', 0);
+    }
+
+    public function test_news_unread_is_zero_while_the_module_nieuws_is_off(): void
+    {
+        $user = User::factory()->withRole('installateur')->create(['created_at' => now()->subDay()]);
+        $this->message(['published_at' => now()->subHour()]);
+        app(Modules::class)->update(['nieuws' => false]);
+
+        $this->actingAs($user)->getJson('/api/me')->assertOk()->assertJsonPath('news_unread', 0);
+    }
+
+    public function test_me_reads_the_role_the_module_switches_and_the_news_badge_in_four_queries(): void
     {
         $user = User::factory()->withRole('installateur')->create();
         $queries = 0;
@@ -68,8 +92,8 @@ final class MeTest extends TestCase
 
         $this->actingAs($user)->getJson('/api/me')->assertOk();
 
-        // The role and the settings row with the module switches.
-        $this->assertSame(2, $queries);
+        // The role, the settings row with the module switches, the last visit of Nieuws and the unread count.
+        $this->assertSame(4, $queries);
     }
 
     public function test_two_factor_enabled_is_true_after_confirmation(): void
@@ -78,5 +102,19 @@ final class MeTest extends TestCase
             ->getJson('/api/me')
             ->assertOk()
             ->assertJsonPath('two_factor_enabled', true);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function message(array $attributes = []): NewsItem
+    {
+        $item = new NewsItem;
+        $item->forceFill([
+            'title' => 'Bericht', 'body' => 'Tekst.', 'audience' => 'medewerkers', 'pinned' => false,
+            'author_id' => null, 'author_name' => 'Iemand', 'published_at' => now()->subHours(2), ...$attributes,
+        ])->save();
+
+        return $item;
     }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { navigation, visibleNavigation, type NavGroup } from '../navigation'
+import { blocksOf, navigation, visibleNavigation, type NavGroup } from '../navigation'
 
 const groups: NavGroup[] = [
   { title: null, items: [{ label: 'Overzicht', to: '/' }, { label: 'Nieuws', to: '/nieuws', module: 'nieuws' }] },
@@ -28,5 +28,21 @@ describe('visibleNavigation', () => {
     const settings = beheer?.items.filter((item) => ['Instellingen', 'Modules', 'Kleuren', 'Documentopmaak'].includes(item.label)) ?? []
     expect(settings).toHaveLength(4)
     expect(settings.every((item) => item.right === 'beheer')).toBe(true)
+  })
+})
+
+describe('blocksOf', () => {
+  it('keeps loose items loose and puts runs with the same section under one sub-heading, in list order', () => {
+    const blocks = blocksOf([
+      { label: 'Artikelen', to: '/a' },
+      { label: 'Gereserveerd', to: '/b', section: 'Voorraad' },
+      { label: 'Telling', to: '/c', section: 'Voorraad' },
+      { label: 'Teksten', to: '/d', section: 'Inhoud' },
+    ])
+    expect(blocks.map((block) => [block.section, block.items.map((item) => item.label)])).toEqual([
+      [null, ['Artikelen']],
+      ['Voorraad', ['Gereserveerd', 'Telling']],
+      ['Inhoud', ['Teksten']],
+    ])
   })
 })

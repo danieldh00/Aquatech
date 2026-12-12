@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { useSubmit } from '@/composables/useSubmit'
-import { navigation, visibleNavigation } from '@/navigation'
+import { blocksOf, navigation, visibleNavigation, type NavBlock, type NavItem } from '@/navigation'
 import { can, session, signOut } from '@/session'
 
 const router = useRouter()
@@ -22,6 +22,21 @@ const { busy, error, run } = useSubmit()
 
 /** Recomputed when the session changes, so another user never sees the previous user's entries. */
 const groups = computed(() => (session.user === null ? [] : visibleNavigation(navigation, can)))
+
+/** Whether this entry points at the page that is open now. */
+function isCurrent(item: NavItem): boolean {
+  return router.resolve(item.to).path === route.path
+}
+
+/** A sub-heading is open while it holds the current page; otherwise it stays as the user left it. */
+function holdsCurrent(block: NavBlock): boolean {
+  return block.items.some(isCurrent)
+}
+
+/** The badge of an entry, 0 when it has none. */
+function countOf(item: NavItem): number {
+  return item.count === undefined ? 0 : (session.user?.[item.count] ?? 0)
+}
 
 /** Only leaves the page once the server ended the session; otherwise says so (no false sense of safety). */
 async function onSignOut(): Promise<void> {
@@ -78,19 +93,54 @@ async function onSignOut(): Promise<void> {
       >
         {{ group.title }}
       </h2>
-      <ul>
-        <li
-          v-for="item in group.items"
-          :key="item.label"
+      <template
+        v-for="block in blocksOf(group.items)"
+        :key="block.section ?? block.items[0]?.label"
+      >
+        <details
+          v-if="block.section"
+          class="section"
+          :open="holdsCurrent(block)"
         >
-          <RouterLink
-            :to="item.to"
-            class="nav-link"
+          <summary class="section-title">
+            {{ block.section }}
+          </summary>
+          <ul>
+            <li
+              v-for="item in block.items"
+              :key="item.label"
+            >
+              <RouterLink
+                :to="item.to"
+                class="nav-link"
+              >
+                {{ item.label }}
+                <span
+                  v-if="countOf(item) > 0"
+                  class="count"
+                >{{ countOf(item) }}<span class="hidden-label"> nieuw</span></span>
+              </RouterLink>
+            </li>
+          </ul>
+        </details>
+        <ul v-else>
+          <li
+            v-for="item in block.items"
+            :key="item.label"
           >
-            {{ item.label }}
-          </RouterLink>
-        </li>
-      </ul>
+            <RouterLink
+              :to="item.to"
+              class="nav-link"
+            >
+              {{ item.label }}
+              <span
+                v-if="countOf(item) > 0"
+                class="count"
+              >{{ countOf(item) }}<span class="hidden-label"> nieuw</span></span>
+            </RouterLink>
+          </li>
+        </ul>
+      </template>
     </section>
   </nav>
   <button
@@ -202,6 +252,75 @@ ul {
 .nav-link.router-link-exact-active {
   background: var(--color-inverse-active);
   font-weight: 600;
+}
+
+.section {
+  margin-top: 4px;
+}
+
+.section-title {
+  display: flex;
+  align-items: center;
+  min-height: var(--target-min);
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-inverse-muted);
+  cursor: pointer;
+  list-style: none;
+}
+
+.section-title::-webkit-details-marker {
+  display: none;
+}
+
+.section-title::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border-right: 2px solid currentcolor;
+  border-bottom: 2px solid currentcolor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+
+.section[open] > .section-title::after {
+  transform: rotate(45deg);
+}
+
+.section-title:hover {
+  background: var(--color-inverse-hover);
+}
+
+.section-title:focus-visible {
+  outline-color: var(--color-inverse-text);
+}
+
+.section .nav-link {
+  padding-left: 22px;
+}
+
+.count {
+  margin-left: auto;
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--at-green);
+  color: var(--color-inverse-text);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.hidden-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .backdrop {

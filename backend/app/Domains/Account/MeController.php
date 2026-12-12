@@ -2,6 +2,7 @@
 
 namespace App\Domains\Account;
 
+use App\Domains\News\LastSeen;
 use App\Domains\Settings\Modules;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -14,7 +15,7 @@ use Illuminate\Http\Request;
  */
 final class MeController
 {
-    public function __invoke(Request $request, Modules $modules): JsonResponse
+    public function __invoke(Request $request, Modules $modules, LastSeen $lastSeen): JsonResponse
     {
         /** @var User $user */
         $user = $request->user();
@@ -31,6 +32,8 @@ final class MeController
             'rights' => $user->rights(),
             // Per module whether it works (Beheer > Modules); one query on the settings.
             'modules' => $modules->flags(),
+            // Badge next to Nieuws in the sidebar: two small queries, none while the module is off.
+            'news_unread' => $modules->isOn('nieuws') ? $lastSeen->unreadCount($user, $lastSeen->of($user)) : 0,
         ]);
     }
 }

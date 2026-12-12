@@ -221,6 +221,8 @@ async function mockCustomers(page: Page): Promise<void> {
     (url) => url.pathname.endsWith('/api/debtors'),
     (route) => route.fulfill({ json: { data: debtors, total: debtors.length, page: 1, per_page: 25 } }),
   )
+}
+
 /** A general setting as /api/admin/settings returns it. */
 function setting(type: string, value: string | number | boolean | null, extra: Record<string, unknown> = {}) {
   return { type, value, default: value, set: false, hint: null, min: null, max: null, options: [], ...extra }
@@ -280,6 +282,8 @@ async function mockSettings(page: Page): Promise<void> {
     pageNumbers: true,
   }
   await page.route('**/api/admin/document-layout', (route) => route.fulfill({ json: { data: layout, defaults: layout } }))
+}
+
 /** AI-koppeling: a pending consent request and one connected app. */
 async function mockAiConnector(page: Page): Promise<void> {
   const scopes = [

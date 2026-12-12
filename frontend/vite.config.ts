@@ -21,6 +21,9 @@ export default defineConfig({
   build: {
     assetsDir: 'spa-assets',
   },
+  // Vue without the Options API and the production devtools hooks: every component uses <script setup>, so this
+  // only drops dead code from the main bundle (ADR 0014).
+  define: { __VUE_OPTIONS_API__: 'false', __VUE_PROD_DEVTOOLS__: 'false', __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: 'false' },
   server: {
     proxy: {
       '/api': backendUrl,
