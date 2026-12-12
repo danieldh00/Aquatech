@@ -70,6 +70,23 @@ export function revokeConnection(id: string, client: ApiClient = api): Promise<v
   return client.request(`/api/ai-connector/connections/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
 
+export const toolSchema = z.object({
+  name: z.string(),
+  title: z.string(),
+  summary: z.string(),
+  /** lezen, concept or schrijft: what the tool may do. */
+  kind: z.string(),
+  scopes: z.array(z.string()),
+  rights: z.array(z.string()),
+  available: z.boolean(),
+})
+export type ConnectorTool = z.infer<typeof toolSchema>
+
+/** The tools the AI connection offers and what each one needs (right beheer). */
+export async function fetchTools(client: ApiClient = api): Promise<ConnectorTool[]> {
+  return (await client.request('/api/admin/ai-connector/tools', { schema: z.object({ tools: z.array(toolSchema) }) })).tools
+}
+
 /** First data of the screen AI-koppeling. */
 export const connectionsPreload = preloaded(() => fetchConnections())
 

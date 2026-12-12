@@ -40,6 +40,9 @@ final class SupplierData
             $fields[$field] = $supplier->getAttribute($field);
         }
         $fields['price_factor'] = $supplier->price_factor;
+        $fields['vat_status'] = $supplier->vat_status;
+        $fields['vat_checked_at'] = $supplier->vat_checked_at?->toIso8601ZuluString();
+        $fields['vat_name'] = $supplier->vat_name;
         $fields['archived'] = $supplier->archived_at !== null;
         $fields['contacts'] = $supplier->contacts->map(fn ($contact): array => [
             'id' => $contact->id,

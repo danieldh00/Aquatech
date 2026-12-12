@@ -7,6 +7,7 @@ use App\Domains\Suppliers\Supplier;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -49,6 +50,7 @@ final class SuppliersTest extends TestCase
         $this->postJson('/api/suppliers', self::SUPPLIER)->assertForbidden();
         $this->getJson("/api/suppliers/{$id}")->assertForbidden();
         $this->postJson("/api/suppliers/{$id}/archive")->assertForbidden();
+        $this->postJson("/api/suppliers/{$id}/vat-check")->assertForbidden();
         $this->deleteJson("/api/suppliers/{$id}")->assertForbidden();
     }
 
@@ -139,6 +141,29 @@ final class SuppliersTest extends TestCase
 
         $this->deleteJson("/api/suppliers/{$id}")->assertNoContent();
         $this->assertSame(0, Supplier::query()->count());
+    }
+
+    public function test_vat_check_keeps_status_name_and_moment(): void
+    {
+        // First answer: valid; second: VIES is down.
+        Http::fake(['ec.europa.eu/*' => Http::sequence()->push(['valid' => true, 'name' => 'BOSTA BV'])->push('storing', 503)]);
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $without = $this->idOf($this->postJson('/api/suppliers', self::SUPPLIER));
+        $with = $this->idOf($this->postJson('/api/suppliers', ['name' => 'Met btw', 'vat_no' => 'be 0123.456.789']));
+
+        $this->postJson("/api/suppliers/{$without}/vat-check")->assertUnprocessable()->assertJsonValidationErrors('vat_no');
+        $this->postJson('/api/suppliers/'.(string) Str::uuid7().'/vat-check')->assertNotFound();
+        $this->postJson("/api/suppliers/{$with}/vat-check")->assertOk()
+            ->assertJsonPath('vat_status', 'geldig')
+            ->assertJsonPath('vat_name', 'BOSTA BV');
+        $this->getJson("/api/suppliers/{$with}")->assertJsonPath('vat_status', 'geldig')->assertJsonPath('vat_checked_at', fn ($value) => is_string($value));
+
+        // A changed number was not checked yet: the old result goes.
+        $this->putJson("/api/suppliers/{$with}", ['name' => 'Met btw', 'vat_no' => 'BE0987654321'])->assertOk()
+            ->assertJsonPath('vat_status', null)->assertJsonPath('vat_name', null);
+
+        // VIES down is a result, not an error.
+        $this->postJson("/api/suppliers/{$with}/vat-check")->assertOk()->assertJsonPath('vat_status', 'onbereikbaar');
     }
 
     /**
