@@ -172,23 +172,32 @@ final class ServiceRequests
      */
     public function update(ServiceRequest $request, array $input, User $actor): ServiceRequest
     {
-        $status = $input['status'] ?? $request->status;
-        if ($status !== $request->status && $request->work_order_id !== null && in_array($status, ServiceRequest::OPEN, true)) {
-            throw ServiceRequestRefused::because('has_work_order');
-        }
-        $oldReply = $request->reply;
-        $request->forceFill([
-            'status' => $status,
-            'reply' => $input['reply'] ?? $request->reply,
-            'note' => $input['note'] ?? $request->note,
-            'handled_by' => $actor->id,
-            'handled_by_name' => mb_substr($actor->name, 0, 200),
-        ])->save();
-        if ($request->reply !== '' && $request->reply !== $oldReply) {
-            $this->notifyReply($request);
+        // Under a row lock, like toWorkOrder(): a work order made meanwhile is seen before the status is written.
+        [$locked, $oldReply] = DB::transaction(function () use ($request, $input, $actor): array {
+            $locked = ServiceRequest::query()->select(ServiceRequest::COLUMNS)->whereKey($request->id)->lockForUpdate()->first();
+            if ($locked === null) {
+                throw ServiceRequestRefused::because('not_found');
+            }
+            $status = $input['status'] ?? $locked->status;
+            if ($status !== $locked->status && $locked->work_order_id !== null && in_array($status, ServiceRequest::OPEN, true)) {
+                throw ServiceRequestRefused::because('has_work_order');
+            }
+            $oldReply = $locked->reply;
+            $locked->forceFill([
+                'status' => $status,
+                'reply' => $input['reply'] ?? $locked->reply,
+                'note' => $input['note'] ?? $locked->note,
+                'handled_by' => $actor->id,
+                'handled_by_name' => mb_substr($actor->name, 0, 200),
+            ])->save();
+
+            return [$locked, $oldReply];
+        });
+        if ($locked->reply !== '' && $locked->reply !== $oldReply) {
+            $this->notifyReply($locked);
         }
 
-        return $this->fresh($request->id);
+        return $this->fresh($locked->id);
     }
 
     /**

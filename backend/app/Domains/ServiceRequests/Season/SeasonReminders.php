@@ -14,8 +14,10 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Seizoensherinneringen (ADR 0092): in spring (start the irrigation) and autumn (make it ready for winter) customers
@@ -85,7 +87,15 @@ final class SeasonReminders
                     'Wilt u deze herinneringen niet meer ontvangen? Zet ze uit in Mijn portaal.',
                     $company !== '' ? "Met vriendelijke groet,\n".$company : '',
                 ]));
-                Mail::to($address)->queue(new SeasonReminderMail($claim, $item['title'], $text, $button, filter_var($replyTo, FILTER_VALIDATE_EMAIL) !== false ? $replyTo : null));
+                try {
+                    Mail::to($address)->queue(new SeasonReminderMail($claim, $item['title'], $text, $button, filter_var($replyTo, FILTER_VALIDATE_EMAIL) !== false ? $replyTo : null));
+                } catch (Throwable $exception) {
+                    // The queue is down: give the claim back, so the next round tries this customer again.
+                    DB::table('season_reminders_sent')->where('id', $claim)->delete();
+                    Log::warning('Seizoensherinnering not queued: '.$exception->getMessage());
+
+                    break 2;
+                }
                 $result['sent']++;
             }
         }
