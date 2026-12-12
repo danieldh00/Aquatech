@@ -23,7 +23,9 @@ final class MigrationNumberingTest extends TestCase
             $numbers[] = (int) substr($file, 0, 4);
         }
 
-        $this->assertNotEmpty($numbers);
+        if ($numbers === []) {
+            $this->fail('No migrations found.');
+        }
         $this->assertSame(array_values(array_unique($numbers)), $numbers, 'Every migration needs its own number.');
         $this->assertSame(
             sprintf('%04d', max($numbers)),

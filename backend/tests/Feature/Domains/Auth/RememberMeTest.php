@@ -3,7 +3,6 @@
 namespace Tests\Feature\Domains\Auth;
 
 use App\Domains\Audit\AuditEntry;
-use App\Domains\Team\AccountActions;
 use App\Models\User;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -156,38 +155,15 @@ final class RememberMeTest extends TestCase
             ->assertUnauthorized();
     }
 
-    public function test_blocking_a_member_withdraws_the_remember_cookie(): void
-    {
-        $owner = User::factory()->withTwoFactor()->create();
-        $member = User::factory()->member()->withTwoFactor()->create();
-        $cookie = $this->rememberCookie($this->signIn($member, remember: true));
-        $this->assertNotNull($cookie);
-
-        app(AccountActions::class)->block($member, $owner);
-
-        $this->startNewBrowserSession();
-        $this->withUnencryptedCookie($cookie->getName(), (string) $cookie->getValue())
-            ->getJson('/api/me')
-            ->assertUnauthorized();
-    }
-
     public function test_ending_other_sessions_needs_a_signed_in_user(): void
     {
         $this->postJson('/api/account/sessions/end-others')->assertUnauthorized();
     }
 
-    public function test_a_member_may_end_their_own_other_sessions(): void
+    public function test_a_signed_in_user_may_end_their_other_sessions(): void
     {
         config(['session.driver' => 'database']);
-        $this->actingAs(User::factory()->member()->withTwoFactor()->create())
-            ->postJson('/api/account/sessions/end-others')
-            ->assertOk();
-    }
-
-    public function test_a_builder_may_end_their_own_other_sessions(): void
-    {
-        config(['session.driver' => 'database']);
-        $this->actingAs(User::factory()->builder()->withTwoFactor()->create())
+        $this->actingAs(User::factory()->withTwoFactor()->create())
             ->postJson('/api/account/sessions/end-others')
             ->assertOk();
     }

@@ -41,7 +41,7 @@ final class TenantColumnTest extends TestCase
                    and c.column_name = 'tenant_id' and c.data_type = 'uuid' and c.is_nullable = 'NO')"
         );
 
-        $this->assertSame([], array_map(static fn (object $row): mixed => get_object_vars($row)['value'], $rows));
+        $this->assertSame([], array_map(static fn (mixed $row): mixed => is_object($row) ? (get_object_vars($row)['value'] ?? null) : $row, $rows));
     }
 
     public function test_new_rows_get_the_organisation_and_queries_are_scoped(): void

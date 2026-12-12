@@ -10,6 +10,11 @@ services:
     tmpfs: [/tmp]
     volumes:
       - ./docker/web/smoke-upstream.conf:/smoke/nginx.conf:ro
+    healthcheck:
+      test: ['CMD', 'wget', '-qO', '/dev/null', 'http://127.0.0.1:3300/']
+      interval: 5s
+      timeout: 3s
+      retries: 10
     networks: [oud]
     mem_limit: 64m
 
