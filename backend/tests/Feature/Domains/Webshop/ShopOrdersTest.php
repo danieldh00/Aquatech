@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
+use App\Domains\Audit\AuditEntry;
+use App\Domains\Webshop\Http\AuthenticateShopClient;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\Orders\MollieGateway;
 use App\Domains\Webshop\Orders\OrderStock;
@@ -9,6 +11,7 @@ use App\Domains\Webshop\Orders\PaymentGateway;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderPaid;
 use App\Domains\Webshop\StockAvailability;
+use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
@@ -32,6 +35,9 @@ final class ShopOrdersTest extends TestCase
 
     private string $mollieOrderId = '';
 
+    /** Payments created so far: each POST gets its own id (tr_test1234, tr_test1235, ...). */
+    private int $molliePayments = 0;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -44,10 +50,11 @@ final class ShopOrdersTest extends TestCase
                 $orderId = data_get($request->data(), 'metadata.order_id');
                 $this->mollieAmount = is_string($amount) ? $amount : '';
                 $this->mollieOrderId = is_string($orderId) ? $orderId : '';
+                $this->molliePayments++;
             }
 
             return Http::response([
-                'id' => 'tr_test1234',
+                'id' => $request->method() === 'POST' ? 'tr_test'.(1233 + $this->molliePayments) : basename($request->url()),
                 'status' => $request->method() === 'POST' ? 'open' : $this->mollieStatus,
                 'amount' => ['currency' => 'EUR', 'value' => $this->mollieAmount],
                 'metadata' => ['order_id' => $this->mollieOrderId],
@@ -86,10 +93,23 @@ final class ShopOrdersTest extends TestCase
 
     public function test_guessing_shop_tokens_is_limited(): void
     {
-        for ($attempt = 0; $attempt < 120; $attempt++) {
+        for ($attempt = 0; $attempt < AuthenticateShopClient::MAX_FAILURES; $attempt++) {
             $this->getJson('/api/shop/orders/00000000-0000-4000-8000-000000000000', ['Authorization' => 'Bearer shp_wrong'])->assertUnauthorized();
         }
         $this->getJson('/api/shop/orders/00000000-0000-4000-8000-000000000000', ['Authorization' => 'Bearer shp_wrong'])->assertTooManyRequests();
+    }
+
+    public function test_limit_counts_per_shop_visitor_so_one_visitor_does_not_stop_the_others(): void
+    {
+        $headers = $this->shopHeaders();
+        $missing = '/api/shop/orders/00000000-0000-4000-8000-000000000000';
+        for ($attempt = 0; $attempt < 60; $attempt++) {
+            $this->getJson($missing, $headers + ['X-Shop-Visitor' => 'visitor-a'])->assertNotFound();
+        }
+        $this->getJson($missing, $headers + ['X-Shop-Visitor' => 'visitor-a'])->assertTooManyRequests()->assertJsonPath('code', 'rate_limited');
+        $this->getJson($missing, $headers + ['X-Shop-Visitor' => 'visitor-b'])->assertNotFound();
+        // Prices have their own bucket.
+        $this->postJson('/api/shop/prices', ['lines' => [['code' => 'SPR-1', 'qty' => 1]]], $headers + ['X-Shop-Visitor' => 'visitor-a'])->assertOk();
     }
 
     public function test_guest_order_is_priced_here_and_only_seen_with_its_token(): void
@@ -217,6 +237,76 @@ final class ShopOrdersTest extends TestCase
             ->assertConflict()->assertJsonPath('code', 'already_paid');
 
         $this->post('/api/public/webshop/payments/00000000-0000-4000-8000-000000000000', ['id' => 'tr_test1234'])->assertOk();
+    }
+
+    public function test_a_running_payment_blocks_cancel_and_a_late_payment_never_marks_a_cancelled_order_paid(): void
+    {
+        Event::fake([WebOrderPaid::class]);
+        $stock = $this->stockSpy();
+        $this->shopArticle('SPR-1', 1000);
+        $headers = $this->shopHeaders();
+        $placed = $this->postJson('/api/shop/orders', $this->order(), $headers)->assertCreated();
+        $id = $placed->json('order.id');
+        $token = $placed->json('guest_token');
+        $this->assertIsString($id);
+        $this->assertIsString($token);
+        $guest = $headers + ['X-Guest-Token' => $token];
+        $this->postJson('/api/shop/orders/'.$id.'/payment', ['redirect_url' => 'https://shop.test/bestelling'], $guest)->assertOk();
+
+        // Mollie still says open: cancelling waits.
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/webshop/orders/'.$id.'/cancel')->assertConflict()->assertJsonPath('code', 'payment_running');
+
+        // The payment expires: stock is freed once, cancelling does not free it again.
+        $this->mollieStatus = 'expired';
+        $this->post('/api/public/webshop/payments/'.$id, ['id' => 'tr_test1234'])->assertOk();
+        $this->assertSame('verlopen', WebOrder::query()->whereKey($id)->value('pay_status'));
+        $this->assertSame(1, $stock->released);
+        $this->postJson('/api/webshop/orders/'.$id.'/cancel')->assertOk()->assertJsonPath('order.status', 'geannuleerd');
+        $this->assertSame(1, $stock->released);
+
+        // Mollie later says paid anyway: the order stays cancelled and unpaid, the payment is logged for a refund.
+        $this->mollieStatus = 'paid';
+        $this->post('/api/public/webshop/payments/'.$id, ['id' => 'tr_test1234'])->assertOk();
+        $this->assertSame('verlopen', WebOrder::query()->whereKey($id)->value('pay_status'));
+        $this->assertSame('geannuleerd', WebOrder::query()->whereKey($id)->value('status'));
+        Event::assertNotDispatched(WebOrderPaid::class);
+        $this->assertTrue(AuditEntry::query()->where('event', 'webshop_payment_after_cancel')->exists());
+    }
+
+    public function test_paying_again_after_an_expired_payment_holds_the_stock_again(): void
+    {
+        $stock = $this->stockSpy();
+        $this->shopArticle('SPR-1', 1000);
+        $headers = $this->shopHeaders();
+        $placed = $this->postJson('/api/shop/orders', $this->order(), $headers)->assertCreated();
+        $id = $placed->json('order.id');
+        $token = $placed->json('guest_token');
+        $this->assertIsString($id);
+        $this->assertIsString($token);
+        $guest = $headers + ['X-Guest-Token' => $token];
+        $this->postJson('/api/shop/orders/'.$id.'/payment', ['redirect_url' => 'https://shop.test/bestelling'], $guest)->assertOk();
+        $this->mollieStatus = 'expired';
+        $this->postJson('/api/shop/orders/'.$id.'/payment/sync', [], $guest)->assertOk()->assertJsonPath('pay_status', 'verlopen');
+        $this->assertSame(1, $stock->released);
+        $this->assertCount(1, $stock->reserved);
+
+        $this->postJson('/api/shop/orders/'.$id.'/payment', ['redirect_url' => 'https://shop.test/bestelling'], $guest)->assertOk();
+        $this->assertSame('open', WebOrder::query()->whereKey($id)->value('pay_status'));
+        $this->assertCount(2, $stock->reserved);
+        $this->assertSame($stock->reserved[0], $stock->reserved[1]);
+        $this->assertSame(2, $stock->reserved[1][0]['qty'] ?? null);
+    }
+
+    /**
+     * Binds an OrderStock that remembers what was reserved and how often stock was freed.
+     */
+    private function stockSpy(): OrderStockSpy
+    {
+        $spy = new OrderStockSpy;
+        $this->app->instance(OrderStock::class, $spy);
+
+        return $spy;
     }
 
     public function test_order_of_another_tenant_is_not_found(): void

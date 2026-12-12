@@ -14,6 +14,10 @@
 - Binding van de Mollie-sleutel (wacht op het domein Instellingen) en van `OrderStock` (domein Voorraad).
 - De shop (`hub/`) gebruikt de nieuwe routes nog niet.
 
+## Na de review
+- Limiet per bezoeker van de shop i.p.v. per adres, foute sleutels per adres (ADR 0046).
+- Annuleren wacht op een lopende betaling; een late betaling op een geannuleerde bestelling wordt nooit betaald (audit voor terugbetalen); opnieuw betalen na verlopen reserveert weer.
+
 ## Keuzes van de bouwer
 Alle in ADR 0046.
 

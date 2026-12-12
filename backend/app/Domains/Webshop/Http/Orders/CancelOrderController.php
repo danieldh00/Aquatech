@@ -4,6 +4,7 @@ namespace App\Domains\Webshop\Http\Orders;
 
 use App\Domains\Audit\AuditLog;
 use App\Domains\Webshop\Orders\OrderData;
+use App\Domains\Webshop\Orders\OrderPayments;
 use App\Domains\Webshop\Orders\OrderStock;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Models\User;
@@ -14,32 +15,50 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Cancels a new order and frees its stock. A paid order is not cancelled here: that needs a refund (follows with
- * returns and refunds). One conditional update, so a double click or a payment in between never cancels twice.
+ * returns and refunds). While a payment can still become paid, cancelling waits: the provider is asked first, and a
+ * payment that is still running gives 409. Conditional updates, so a double click never cancels twice, and stock that
+ * an expired payment already freed is not freed again.
  */
 final class CancelOrderController
 {
-    public function __invoke(Request $request, string $order, OrderStock $stock, AuditLog $audit): JsonResponse
+    public function __invoke(Request $request, string $order, OrderStock $stock, OrderPayments $payments, AuditLog $audit): JsonResponse
     {
         $found = OrderData::find($order);
         if ($found === null) {
             return new JsonResponse(['message' => __('webshop.order_not_found'), 'code' => 'not_found'], 404);
+        }
+        if ($found->status === WebOrder::NEW && $payments->running($found)) {
+            $payments->sync($found);
+            $found = OrderData::find($found->id);
+            abort_if($found === null, 404);
+            if ($found->pay_status !== WebOrder::PAY_PAID && $payments->running($found)) {
+                return new JsonResponse(['message' => __('webshop.payment_running'), 'code' => 'payment_running'], 409);
+            }
         }
         if ($found->pay_status === WebOrder::PAY_PAID) {
             return new JsonResponse(['message' => __('webshop.paid_needs_refund'), 'code' => 'paid_needs_refund'], 409);
         }
 
         $cancelled = DB::transaction(function () use ($found, $stock): bool {
-            $changed = DB::table('web_orders')
+            $update = fn () => DB::table('web_orders')
                 ->where('id', $found->id)
                 ->where('tenant_id', $found->tenant_id)
-                ->where('status', WebOrder::NEW)
-                ->where(fn (Builder $query) => $query->whereNull('pay_status')->orWhere('pay_status', '!=', WebOrder::PAY_PAID))
+                ->where('status', WebOrder::NEW);
+            // Still holding stock: cancel and free it.
+            $holding = $update()
+                ->where(fn (Builder $query) => $query->whereNull('pay_status')->orWhereIn('pay_status', [WebOrder::PAY_OPEN, WebOrder::PAY_FAILED]))
                 ->update(['status' => WebOrder::CANCELLED, 'cancelled_at' => now(), 'updated_at' => now()]);
-            if ($changed === 1) {
+            if ($holding === 1) {
                 $stock->release($found);
-            }
 
-            return $changed === 1;
+                return true;
+            }
+            // The expired payment already freed the stock.
+            $expired = $update()
+                ->where('pay_status', WebOrder::PAY_EXPIRED)
+                ->update(['status' => WebOrder::CANCELLED, 'cancelled_at' => now(), 'updated_at' => now()]);
+
+            return $expired === 1;
         });
         if (! $cancelled) {
             return new JsonResponse(['message' => __('webshop.not_cancellable'), 'code' => 'not_cancellable'], 409);

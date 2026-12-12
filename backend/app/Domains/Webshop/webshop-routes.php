@@ -17,23 +17,25 @@ use App\Domains\Webshop\Http\RevokeShopClientController;
 use App\Domains\Webshop\Http\ShowArticleTermsController;
 use App\Domains\Webshop\Http\ShowCategoryDiscountsController;
 use App\Domains\Webshop\Http\StoreShopClientController;
+use App\Domains\Webshop\Http\ThrottleShopVisitors;
 use App\Domains\Webshop\Http\UpdateArticleTermsController;
 use App\Domains\Webshop\Http\UpdateCategoryDiscountsController;
 use Illuminate\Support\Facades\Route;
 
 /*
  * Webshop (ADR 0045). Two kinds of callers:
- * - /api/shop/*: the server-rendered shop, server to server with a shop-client token (no user session); the limit
- *   comes before the token check, so guessing tokens is limited too;
+ * - /api/shop/*: the server-rendered shop, server to server with a shop-client token (no user session); wrong tokens
+ *   are limited per address in AuthenticateShopClient, the rest per visitor of the shop with a ceiling per client
+ *   (ThrottleShopVisitors), because all visitors arrive from the one shop server;
  * - /api/public/webshop/*: the webhook of the payment provider (no session, no token, throttled; ADR 0046);
  * - /api/webshop/*: the app. Shop clients, category discounts and orders need `beheer` (as in the old app), the terms of an article `voorraad`.
  */
-Route::middleware(['throttle:600,1', AuthenticateShopClient::class])->prefix('shop')->group(function (): void {
+Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':prices,300,20000'])->prefix('shop')->group(function (): void {
     Route::get('/catalogue', CatalogueController::class)->name('shop.catalogue');
     Route::post('/prices', PriceCartController::class)->name('shop.prices');
 });
 
-Route::middleware(['throttle:120,1', AuthenticateShopClient::class])->prefix('shop')->group(function (): void {
+Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':orders,60,6000'])->prefix('shop')->group(function (): void {
     Route::post('/orders', PlaceOrderController::class)->name('shop.orders.store');
     Route::get('/orders/{order}', ShowShopOrderController::class)->whereUuid('order')->name('shop.orders.show');
     Route::post('/orders/{order}/payment', StartPaymentController::class)->whereUuid('order')->name('shop.orders.payment');

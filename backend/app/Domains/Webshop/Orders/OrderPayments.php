@@ -13,6 +13,9 @@ use Illuminate\Support\Facades\Log;
  */
 final class OrderPayments
 {
+    /** Provider states from which a payment can still become paid. */
+    private const array RUNNING = ['open', 'pending', 'authorized'];
+
     public function __construct(
         private readonly PaymentGateway $gateway,
         private readonly OrderStock $stock,
@@ -59,19 +62,58 @@ final class OrderPayments
             throw new OrderRefused(502, 'payment_provider_error');
         }
 
-        $row = new WebOrderPayment;
-        $row->forceFill([
-            'web_order_id' => $order->id,
-            'provider_id' => $payment->id,
-            'status' => $payment->status,
-            'amount_cents' => $order->total_incl_cents,
-            'checkout_url' => $payment->checkoutUrl,
-        ])->save();
-        if ($order->pay_status !== WebOrder::PAY_OPEN) {
-            $order->forceFill(['pay_status' => WebOrder::PAY_OPEN])->save();
-        }
+        DB::transaction(function () use ($order, $payment): void {
+            // After an expired payment the stock was freed: hold it again before the order can be paid (ADR 0046).
+            // An exception of the stock domain (not enough stock) undoes this; the payment at the provider then expires unused.
+            $reopened = DB::table('web_orders')
+                ->where('id', $order->id)
+                ->where('tenant_id', $order->tenant_id)
+                ->where('status', WebOrder::NEW)
+                ->where('pay_status', WebOrder::PAY_EXPIRED)
+                ->update(['pay_status' => WebOrder::PAY_OPEN, 'updated_at' => now()]);
+            if ($reopened === 1) {
+                $this->stock->reserve($order, $this->stockLines($order));
+            }
+
+            $row = new WebOrderPayment;
+            $row->forceFill([
+                'web_order_id' => $order->id,
+                'provider_id' => $payment->id,
+                'status' => $payment->status,
+                'amount_cents' => $order->total_incl_cents,
+                'checkout_url' => $payment->checkoutUrl,
+            ])->save();
+            DB::table('web_orders')
+                ->where('id', $order->id)
+                ->where('tenant_id', $order->tenant_id)
+                ->where(fn (Builder $query) => $query->whereNull('pay_status')->orWhere('pay_status', WebOrder::PAY_FAILED))
+                ->update(['pay_status' => WebOrder::PAY_OPEN, 'updated_at' => now()]);
+        });
 
         return $payment->checkoutUrl;
+    }
+
+    /**
+     * True when the provider may still turn a payment of this order into paid (open, pending or authorized).
+     */
+    public function running(WebOrder $order): bool
+    {
+        return WebOrderPayment::query()->where('web_order_id', $order->id)->whereIn('status', self::RUNNING)->exists();
+    }
+
+    /**
+     * The quantities of an order in the base unit of each article, as OrderStock::reserve wants them.
+     *
+     * @return list<array{article_id: string, qty: int}>
+     */
+    private function stockLines(WebOrder $order): array
+    {
+        $lines = [];
+        foreach (WebOrderLine::query()->select(['article_id', 'qty', 'stock_per'])->where('web_order_id', $order->id)->whereNotNull('article_id')->orderBy('position')->get() as $line) {
+            $lines[] = ['article_id' => (string) $line->article_id, 'qty' => $line->qty * $line->stock_per];
+        }
+
+        return $lines;
     }
 
     /**
@@ -120,11 +162,17 @@ final class OrderPayments
             $changed = DB::table('web_orders')
                 ->where('id', $order->id)
                 ->where('tenant_id', $order->tenant_id)
+                ->where('status', '!=', WebOrder::CANCELLED)
                 ->where(fn (Builder $query) => $query->whereNull('pay_status')->orWhere('pay_status', '!=', WebOrder::PAY_PAID))
                 ->update(['pay_status' => WebOrder::PAY_PAID, 'paid_at' => now(), 'updated_at' => now()]);
             if ($changed === 1) {
                 $this->audit->record('webshop_order_paid', null, ['order' => $order->number]);
                 DB::afterCommit(fn () => WebOrderPaid::dispatch($order->id));
+            }
+            // Paid after the order was cancelled: never paid, the money has to go back (refunds follow; until then by hand).
+            if ($changed === 0 && WebOrder::query()->whereKey($order->id)->where('status', WebOrder::CANCELLED)->exists()) {
+                $this->audit->record('webshop_payment_after_cancel', null, ['order' => $order->number, 'payment' => $payment->id]);
+                Log::error('Webshop payment after cancel, refund by hand', ['order' => $order->number, 'payment' => $payment->id]);
             }
 
             return;
@@ -139,13 +187,13 @@ final class OrderPayments
             return;
         }
         // Another attempt may still be running: then the order stays open.
-        $running = WebOrderPayment::query()->where('web_order_id', $order->id)->whereIn('status', ['open', 'pending', 'authorized'])->exists();
-        if ($running) {
+        if ($this->running($order)) {
             return;
         }
         $changed = DB::table('web_orders')
             ->where('id', $order->id)
             ->where('tenant_id', $order->tenant_id)
+            ->where('status', WebOrder::NEW)
             ->where('pay_status', WebOrder::PAY_OPEN)
             ->update(['pay_status' => $failed, 'updated_at' => now()]);
         if ($changed === 1 && $failed === WebOrder::PAY_EXPIRED) {

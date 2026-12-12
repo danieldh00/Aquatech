@@ -5,6 +5,8 @@
  */
 return [
     'client_unauthenticated' => 'Geen geldige sleutel van de webshop.',
+    'too_many_requests' => 'Te veel verzoeken. Probeer het over een minuut opnieuw.',
+    'payment_running' => 'Er loopt nog een betaling. Annuleer na afloop of laat de betaling verlopen.',
     'client_not_found' => 'Deze webshopkoppeling bestaat niet.',
     'customer_not_found' => 'Deze klant bestaat niet (meer).',
     'article_not_found' => 'Dit artikel bestaat niet.',
