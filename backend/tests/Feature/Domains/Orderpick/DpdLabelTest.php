@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Orderpick;
 use App\Domains\Articles\Article;
 use App\Domains\Orderpick\Dpd\DpdClient;
 use App\Domains\Orderpick\Dpd\DpdSettings;
+use App\Domains\Orderpick\Shipment;
 use App\Domains\Settings\Settings;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -116,6 +117,29 @@ final class DpdLabelTest extends TestCase
         $this->assertStringNotContainsString('label', $stored);
         $this->getJson('/api/orderpick/orders/'.$order)->assertOk()->assertJsonPath('order.shipments.0.has_label', true)
             ->assertJsonPath('order.shipments.0.tracking_code', '05222000000001');
+    }
+
+    public function test_a_label_the_database_did_not_take_is_never_ordered_twice(): void
+    {
+        [$order, $shipment] = $this->shippedOrder();
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        app(Settings::class)->set('dpd', ['enabled' => true, 'test' => true, 'delis_id' => 'abc123', 'depot' => '0522', 'sender' => $this->connection()['sender']]);
+        $this->withDpdPassword();
+        $this->fakeDpd();
+        $path = '/api/orderpick/orders/'.$order.'/shipments/'.$shipment.'/label';
+        Shipment::saving(static function (): never {
+            throw new \RuntimeException('database down');
+        });
+
+        $this->assertSame(self::LABEL, $this->post($path)->assertOk()->getContent());
+        $this->assertSame(self::LABEL, $this->post($path)->assertOk()->getContent());
+        Http::assertSentCount(2);
+        $this->assertNull(DB::table('web_order_shipments')->where('id', $shipment)->value('label_pdf'));
+
+        Shipment::flushEventListeners();
+        $this->assertSame(self::LABEL, $this->post($path)->assertOk()->getContent());
+        Http::assertSentCount(2);
+        $this->assertSame('05222000000001', DB::table('web_order_shipments')->where('id', $shipment)->value('tracking_code'));
     }
 
     public function test_refusal_of_dpd_is_readable_and_stores_nothing(): void

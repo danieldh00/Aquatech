@@ -20,6 +20,8 @@ use Illuminate\Support\Facades\Log;
  */
 final class ShippingLabels
 {
+    private const string KEPT_PREFIX = 'orderpick_label_made:';
+
     public function __construct(
         private readonly DpdSettings $settings,
         private readonly DpdClient $dpd,
@@ -69,6 +71,13 @@ final class ShippingLabels
             if ($stored !== null) {
                 return ['pdf' => $stored, 'file_name' => $fileName];
             }
+            // A label DPD made earlier but the database never took: store it now, never order a second parcel.
+            $kept = self::kept($shipment->id);
+            if ($kept !== null) {
+                $this->keep($shipment, $order, $kept);
+
+                return ['pdf' => $kept['pdf'], 'file_name' => $fileName];
+            }
             try {
                 $made = $this->dpd->create($order, $shipment->number, $this->grams($order, $shipment->id));
             } catch (DpdError $error) {
@@ -76,14 +85,10 @@ final class ShippingLabels
 
                 throw new ShipmentRefused(502, 'label_failed', message: $error->getMessage());
             }
-            // The parcel exists at DPD now: log its number first, so a failed save never hides a paid parcel.
+            // The parcel exists at DPD now: park it outside the database first, so a failed save never orders a second one.
             Log::info('DPD label made', ['order' => $order->number, 'shipment' => $shipment->number, 'tracking_code' => $made['tracking_code']]);
-            try {
-                $shipment->forceFill(['label_pdf' => Crypt::encryptString(base64_encode($made['pdf'])), 'tracking_code' => $made['tracking_code'], 'label_at' => now()])->save();
-            } catch (\Throwable $error) {
-                // Hand the label out anyway; storing it again would order a second parcel.
-                Log::error('DPD label not stored', ['order' => $order->number, 'shipment' => $shipment->number, 'tracking_code' => $made['tracking_code'], 'error' => $error->getMessage()]);
-
+            Cache::put(self::KEPT_PREFIX.$shipment->id, Crypt::encryptString((string) json_encode(['pdf' => base64_encode($made['pdf']), 'tracking_code' => $made['tracking_code']])), now()->addDays(7));
+            if (! $this->keep($shipment, $order, $made)) {
                 return ['pdf' => $made['pdf'], 'file_name' => $fileName];
             }
             $this->audit->record('orderpick.label', $actor->id, ['order' => $order->number, 'shipment' => $shipment->number, 'tracking_code' => $made['tracking_code']]);
@@ -92,6 +97,49 @@ final class ShippingLabels
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * Stores a made label with the shipment and forgets the parked copy; false (and logged) when the database fails.
+     *
+     * @param  array{pdf: string, tracking_code: ?string}  $made
+     */
+    private function keep(Shipment $shipment, PickOrder $order, array $made): bool
+    {
+        try {
+            $shipment->forceFill(['label_pdf' => Crypt::encryptString(base64_encode($made['pdf'])), 'tracking_code' => $made['tracking_code'], 'label_at' => now()])->save();
+        } catch (\Throwable $error) {
+            Log::error('DPD label not stored', ['order' => $order->number, 'shipment' => $shipment->number, 'tracking_code' => $made['tracking_code'], 'error' => $error::class]);
+
+            return false;
+        }
+        Cache::forget(self::KEPT_PREFIX.$shipment->id);
+
+        return true;
+    }
+
+    /**
+     * The parked label of a shipment, if DPD made one that is not stored yet.
+     *
+     * @return array{pdf: string, tracking_code: ?string}|null
+     */
+    private static function kept(string $shipmentId): ?array
+    {
+        $parked = Cache::get(self::KEPT_PREFIX.$shipmentId);
+        if (! is_string($parked)) {
+            return null;
+        }
+        try {
+            $data = json_decode(Crypt::decryptString($parked), true);
+        } catch (DecryptException) {
+            return null;
+        }
+        $pdf = is_array($data) && is_string($data['pdf'] ?? null) ? base64_decode($data['pdf'], true) : false;
+        if ($pdf === false) {
+            return null;
+        }
+
+        return ['pdf' => $pdf, 'tracking_code' => is_string($data['tracking_code'] ?? null) ? $data['tracking_code'] : null];
     }
 
     private static function stored(Shipment $shipment): ?string

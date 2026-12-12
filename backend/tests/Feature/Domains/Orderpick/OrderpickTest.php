@@ -4,9 +4,12 @@ namespace Tests\Feature\Domains\Orderpick;
 
 use App\Domains\Articles\Article;
 use App\Domains\Orderpick\OrderShipped;
+use App\Domains\Orderpick\OrderSource;
+use App\Domains\Orderpick\PickOrder;
 use App\Domains\Stock\StockLevel;
 use App\Domains\Stock\StockMovement;
 use App\Domains\Stock\StockReservation;
+use App\Domains\Webshop\Orders\FulfilmentOrders;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
@@ -114,6 +117,46 @@ final class OrderpickTest extends TestCase
         $this->assertSame(2, DB::table('audit_log')->where('event', 'orderpick.picked')->count());
         $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 1]], 'shipment_count' => 2])
             ->assertConflict()->assertJsonPath('code', 'not_pickable');
+    }
+
+    public function test_a_failed_mark_as_shipped_rolls_the_whole_pick_back(): void
+    {
+        Event::fake([OrderShipped::class]);
+        $article = $this->stocked('SPR-1', '10');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 2]]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $real = app(FulfilmentOrders::class);
+        $this->app->bind(OrderSource::class, fn (): OrderSource => new class($real) implements OrderSource
+        {
+            public function __construct(private readonly FulfilmentOrders $real) {}
+
+            public function pickable(int $limit): array
+            {
+                return $this->real->pickable($limit);
+            }
+
+            public function find(string $id): ?PickOrder
+            {
+                return $this->real->find($id);
+            }
+
+            public function lockForShipping(string $id): ?PickOrder
+            {
+                return $this->real->lockForShipping($id);
+            }
+
+            public function markShipped(string $id): bool
+            {
+                return false;
+            }
+        });
+
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 2]], 'shipment_count' => 0])
+            ->assertConflict()->assertJsonPath('code', 'changed');
+        $this->assertSame(0, DB::table('web_order_shipments')->where('web_order_id', $order)->count());
+        $this->assertEquals(10, $this->onHand($article));
+        $this->assertEquals(2, $this->reserved($order));
+        Event::assertNotDispatched(OrderShipped::class);
     }
 
     public function test_a_packaging_line_books_the_base_units(): void
