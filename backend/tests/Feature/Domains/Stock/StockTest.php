@@ -1,0 +1,205 @@
+<?php
+
+namespace Tests\Feature\Domains\Stock;
+
+use App\Domains\Audit\AuditEntry;
+use App\Domains\Stock\StockDirectory;
+use App\Domains\Stock\StockLayer;
+use App\Domains\Stock\StockLevel;
+use App\Domains\Stock\StockMovement;
+use App\Domains\Stock\StockReservation;
+use App\Domains\Webshop\StockAvailability;
+use App\Models\User;
+use App\Support\Tenancy\Tenant;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+final class StockTest extends TestCase
+{
+    use RefreshDatabase, StockTestHelpers;
+
+    public function test_guest_gets_401(): void
+    {
+        $id = (string) Str::uuid7();
+
+        $this->getJson('/api/stock')->assertUnauthorized();
+        $this->getJson('/api/stock/movements')->assertUnauthorized();
+        $this->getJson('/api/stock/reservations')->assertUnauthorized();
+        $this->getJson("/api/stock/articles/{$id}")->assertUnauthorized();
+        $this->putJson("/api/stock/articles/{$id}/settings", ['min_qty' => '1'])->assertUnauthorized();
+        $this->postJson("/api/stock/articles/{$id}/movements", ['kind' => 'ontvangst', 'quantity' => '1'])->assertUnauthorized();
+        $this->postJson('/api/stock/count-import', ['rows' => []])->assertUnauthorized();
+    }
+
+    public function test_user_without_voorraad_gets_403_also_for_an_unknown_id(): void
+    {
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $id = (string) Str::uuid7();
+
+        $this->getJson('/api/stock')->assertForbidden();
+        $this->getJson('/api/stock/movements')->assertForbidden();
+        $this->getJson('/api/stock/reservations')->assertForbidden();
+        $this->getJson("/api/stock/articles/{$id}")->assertForbidden();
+        $this->putJson("/api/stock/articles/{$id}/settings", ['min_qty' => '1'])->assertForbidden();
+        $this->postJson("/api/stock/articles/{$id}/movements", ['kind' => 'ontvangst', 'quantity' => '1'])->assertForbidden();
+        $this->postJson('/api/stock/count-import', ['rows' => []])->assertForbidden();
+    }
+
+    public function test_unknown_article_is_404(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $id = (string) Str::uuid7();
+
+        $this->getJson("/api/stock/articles/{$id}")->assertNotFound();
+        $this->putJson("/api/stock/articles/{$id}/settings", ['min_qty' => '1'])->assertNotFound();
+        $this->postJson("/api/stock/articles/{$id}/movements", ['kind' => 'ontvangst', 'quantity' => '1'])->assertNotFound();
+    }
+
+    public function test_article_of_another_organisation_is_404(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $foreign = $this->article('VREEMD.1');
+        DB::table('articles')->where('id', $foreign->id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
+
+        $this->getJson("/api/stock/articles/{$foreign->id}")->assertNotFound();
+        $this->putJson("/api/stock/articles/{$foreign->id}/settings", ['min_qty' => '1'])->assertNotFound();
+        $this->postJson("/api/stock/articles/{$foreign->id}/movements", ['kind' => 'ontvangst', 'quantity' => '1'])->assertNotFound();
+        $this->getJson('/api/stock?show=alle')->assertOk()->assertJsonCount(0, 'data');
+    }
+
+    public function test_invalid_movement_is_422(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->article();
+        $url = "/api/stock/articles/{$article->id}/movements";
+
+        $this->postJson($url, ['kind' => 'verkoop', 'quantity' => '1'])->assertUnprocessable()->assertJsonValidationErrors('kind');
+        $this->postJson($url, ['kind' => 'ontvangst', 'quantity' => '-1'])->assertUnprocessable()->assertJsonValidationErrors('quantity');
+        $this->postJson($url, ['kind' => 'ontvangst', 'quantity' => '1.12345'])->assertUnprocessable()->assertJsonValidationErrors('quantity');
+        $this->postJson($url, ['kind' => 'correctie', 'quantity' => '-2'])->assertUnprocessable()->assertJsonValidationErrors('note');
+        $this->postJson($url, ['kind' => 'correctie', 'quantity' => '0', 'note' => 'Kapot'])->assertUnprocessable()->assertJsonValidationErrors('quantity');
+        $this->postJson($url, ['kind' => 'telling', 'quantity' => '3', 'unit_cost_cents' => 100])->assertUnprocessable()->assertJsonValidationErrors('unit_cost_cents');
+        $this->assertSame(0, StockMovement::query()->count());
+    }
+
+    public function test_receipt_correction_and_count_book_movements_and_layers(): void
+    {
+        $user = User::factory()->withRole('installateur')->create();
+        $this->actingAs($user);
+        $article = $this->article(costCents: 100);
+        $url = "/api/stock/articles/{$article->id}/movements";
+
+        $this->postJson($url, ['kind' => 'ontvangst', 'quantity' => '10', 'unit_cost_cents' => 150])
+            ->assertCreated()->assertJsonPath('kind', 'ontvangst')->assertJsonPath('quantity', '10')->assertJsonPath('balance', '10')->assertJsonPath('code', 'KBI.20.12');
+        $this->postJson($url, ['kind' => 'correctie', 'quantity' => '-2.5', 'note' => 'Kapot bij levering'])
+            ->assertCreated()->assertJsonPath('balance', '7.5');
+        $this->postJson($url, ['kind' => 'telling', 'quantity' => '7'])
+            ->assertCreated()->assertJsonPath('quantity', '-0.5')->assertJsonPath('balance', '7');
+
+        $this->assertSame(150, $article->refresh()->cost_price_cents);
+        $layer = StockLayer::query()->where('article_id', $article->id)->sole();
+        $this->assertSame(150, $layer->unit_cost_cents);
+        $this->assertEquals(7, (float) $layer->remaining);
+        $this->getJson("/api/stock/articles/{$article->id}")->assertOk()
+            ->assertJsonPath('on_hand', '7')->assertJsonPath('value_cents', 1050)->assertJsonPath('value_complete', true)
+            ->assertJsonCount(3, 'movements')->assertJsonCount(1, 'layers')->assertJsonPath('movements.0.kind', 'telling');
+        $this->assertSame(3, AuditEntry::query()->where('event', 'stock.booked')->where('user_id', $user->id)->count());
+    }
+
+    public function test_a_shortage_is_allowed_and_an_archived_article_refuses_bookings(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->article();
+        $archived = $this->article('OUD.1', extra: ['archived_at' => now()]);
+
+        $this->postJson("/api/stock/articles/{$article->id}/movements", ['kind' => 'correctie', 'quantity' => '-3', 'note' => 'Uitgeleend'])
+            ->assertCreated()->assertJsonPath('balance', '-3');
+        $this->postJson("/api/stock/articles/{$archived->id}/movements", ['kind' => 'ontvangst', 'quantity' => '1'])
+            ->assertUnprocessable()->assertJsonValidationErrors('quantity');
+    }
+
+    public function test_list_with_kpis_and_toon_choices(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $full = $this->article('A.1', 200);
+        $low = $this->article('B.1', null);
+        $short = $this->article('C.1');
+        $this->article('D.1');
+        $this->receive($full, '5', 200);
+        $this->receive($low, '1');
+        $this->putJson("/api/stock/articles/{$low->id}/settings", ['min_qty' => '4', 'location' => 'B-02'])->assertOk()->assertJsonPath('location', 'B-02');
+        $this->postJson("/api/stock/articles/{$short->id}/movements", ['kind' => 'correctie', 'quantity' => '-1', 'note' => 'Tekort'])->assertCreated();
+
+        $this->getJson('/api/stock')->assertOk()->assertJsonPath('total', 4)
+            ->assertJsonPath('kpis.in_stock', 2)->assertJsonPath('kpis.below_minimum', 1)->assertJsonPath('kpis.shortage', 1)
+            ->assertJsonPath('kpis.value_cents', 1000)->assertJsonPath('kpis.unknown_articles', 1)->assertJsonPath('kpis.unknown_quantity', '1');
+        $this->getJson('/api/stock?show=met-voorraad')->assertOk()->assertJsonPath('total', 2);
+        $this->getJson('/api/stock?show=onder-minimum')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.code', 'B.1')
+            ->assertJsonPath('data.0.below_minimum', true)->assertJsonPath('data.0.location', 'B-02');
+        $this->getJson('/api/stock?show=tekort')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.shortage', true);
+        $this->getJson('/api/stock?q=c.1')->assertOk()->assertJsonPath('total', 1);
+        $this->getJson('/api/stock?show=bijna')->assertUnprocessable()->assertJsonValidationErrors('show');
+
+        // The "Toon" choices of the article list use the same stock subqueries.
+        $this->getJson('/api/articles?stock=met-voorraad')->assertOk()->assertJsonPath('total', 2);
+        $this->getJson('/api/articles?stock=onder-minimum')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.code', 'B.1');
+        $this->getJson('/api/articles?stock=alles')->assertUnprocessable()->assertJsonValidationErrors('stock');
+    }
+
+    public function test_reservations_lower_the_available_stock(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->article();
+        $this->receive($article, '3');
+        StockReservation::query()->create(['article_id' => $article->id, 'work_order_id' => (string) Str::uuid7(), 'quantity' => '5']);
+
+        $this->getJson('/api/stock/reservations')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.owner', 'werkorder')->assertJsonPath('data.0.quantity', '5');
+        $this->getJson('/api/stock?show=tekort')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.available', '-2')->assertJsonPath('data.0.reserved', '5');
+    }
+
+    public function test_available_gives_free_stock_per_article_in_whole_units(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->article();
+        $other = $this->article('ANDER.1');
+        $this->receive($article, '7.5');
+        StockReservation::query()->create(['article_id' => $article->id, 'work_order_id' => (string) Str::uuid7(), 'quantity' => '2']);
+        $unknown = (string) Str::uuid7();
+
+        $free = app(StockDirectory::class)->available([$article->id, $other->id, $unknown]);
+
+        $this->assertSame([$article->id => 5, $other->id => 0, $unknown => 0], $free);
+        $this->assertSame([], app(StockDirectory::class)->available([]));
+        $this->assertSame([$article->id => 5], app(StockAvailability::class)->available([$article->id]));
+    }
+
+    public function test_movement_log_filters_on_kind_and_article(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $first = $this->article('A.1');
+        $second = $this->article('B.1');
+        $this->receive($first, '2');
+        $this->receive($second, '4');
+        $this->postJson("/api/stock/articles/{$second->id}/movements", ['kind' => 'telling', 'quantity' => '3'])->assertCreated();
+
+        $this->getJson('/api/stock/movements')->assertOk()->assertJsonPath('total', 3)->assertJsonPath('data.0.kind', 'telling');
+        $this->getJson('/api/stock/movements?kind=ontvangst')->assertOk()->assertJsonPath('total', 2);
+        $this->getJson("/api/stock/movements?article={$first->id}")->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.code', 'A.1');
+        $this->getJson('/api/stock/movements?from=2026-13-01')->assertUnprocessable()->assertJsonValidationErrors('from');
+    }
+
+    public function test_settings_are_validated_and_audited(): void
+    {
+        $user = User::factory()->withRole('installateur')->create();
+        $this->actingAs($user);
+        $article = $this->article();
+
+        $this->putJson("/api/stock/articles/{$article->id}/settings", ['min_qty' => '-1'])->assertUnprocessable()->assertJsonValidationErrors('min_qty');
+        $this->putJson("/api/stock/articles/{$article->id}/settings", ['min_qty' => '2.5', 'reorder_qty' => '10', 'location' => 'A-01'])
+            ->assertOk()->assertJsonPath('min_qty', '2.5')->assertJsonPath('reorder_qty', '10');
+        $this->assertSame('A-01', StockLevel::query()->where('article_id', $article->id)->value('location'));
+        $this->assertTrue(AuditEntry::query()->where('event', 'stock.settings_updated')->where('user_id', $user->id)->exists());
+    }
+}

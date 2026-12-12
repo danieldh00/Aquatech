@@ -1,0 +1,131 @@
+import * as z from 'zod/mini'
+
+import { preloaded } from '@/preload'
+
+import { api, type ApiClient } from './http'
+
+/**
+ * Client for Beheer > Instellingen, Modules, Kleuren and Documentopmaak (/api/admin/...). Every route needs the
+ * right `beheer`. Secrets never come back in full: only whether they are set and their last 4 characters.
+ */
+
+const scalarSchema = z.union([z.string(), z.number(), z.boolean()])
+
+export const settingSchema = z.object({
+  type: z.enum(['bool', 'int', 'choice', 'url', 'secret']),
+  /** Null for a secret. */
+  value: z.nullable(scalarSchema),
+  default: z.nullable(scalarSchema),
+  /** Own stored value; for a secret: whether a secret is set. */
+  set: z.boolean(),
+  /** Last 4 characters of a secret (`…abcd`), only where that is allowed. */
+  hint: z.nullable(z.string()),
+  min: z.nullable(z.int()),
+  max: z.nullable(z.int()),
+  options: z.array(z.object({ value: z.string(), label: z.string() })),
+})
+export type Setting = z.infer<typeof settingSchema>
+
+const settingsSchema = z.object({ data: z.record(z.string(), settingSchema) })
+export type SettingsMap = Record<string, Setting>
+
+/** Changed values by key. An empty secret or address removes the stored value. */
+export type SettingsPatch = Record<string, string | number | boolean>
+
+export async function fetchSettings(client: ApiClient = api): Promise<SettingsMap> {
+  return (await client.request('/api/admin/settings', { schema: settingsSchema })).data
+}
+
+export async function updateSettings(patch: SettingsPatch, client: ApiClient = api): Promise<SettingsMap> {
+  return (await client.request('/api/admin/settings', { method: 'PUT', body: patch, schema: settingsSchema })).data
+}
+
+export const moduleSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  summary: z.string(),
+  /** Set for a module with a card of its own. */
+  category: z.nullable(z.string()),
+  /** Set for a part of a module. */
+  part_of: z.nullable(z.string()),
+  /** Only works while this module is on. */
+  needs: z.nullable(z.string()),
+  default: z.boolean(),
+  /** The own switch. */
+  enabled: z.boolean(),
+  /** Whether it works now (own switch, module it is part of and module it needs). */
+  on: z.boolean(),
+})
+export type ModuleSwitch = z.infer<typeof moduleSchema>
+
+const modulesSchema = z.object({
+  data: z.array(moduleSchema),
+  categories: z.array(z.object({ key: z.string(), label: z.string() })),
+})
+export type ModulesOverview = z.infer<typeof modulesSchema>
+
+export function fetchModules(client: ApiClient = api): Promise<ModulesOverview> {
+  return client.request('/api/admin/modules', { schema: modulesSchema })
+}
+
+/** All or nothing: one unknown key or wrong value refuses the whole change. */
+export function updateModules(flags: Record<string, boolean>, client: ApiClient = api): Promise<ModulesOverview> {
+  return client.request('/api/admin/modules', { method: 'PUT', body: { flags }, schema: modulesSchema })
+}
+
+const colorSchema = z.string().check(z.regex(/^#[0-9a-f]{6}$/))
+const colorsSchema = z.object({ navy: colorSchema, green: colorSchema, teal: colorSchema })
+export type ThemeColors = z.infer<typeof colorsSchema>
+export type ThemeField = keyof ThemeColors
+
+const themeSchema = z.object({
+  data: colorsSchema,
+  defaults: colorsSchema,
+  /** Minimal contrast with white text per colour; 0 = no requirement. */
+  minimum_contrast: z.object({ navy: z.number(), green: z.number(), teal: z.number() }),
+})
+export type ThemeOverview = z.infer<typeof themeSchema>
+
+export function fetchTheme(client: ApiClient = api): Promise<ThemeOverview> {
+  return client.request('/api/admin/theme', { schema: themeSchema })
+}
+
+/** An empty colour means the default. The server refuses a colour with too little contrast (422). */
+export function updateTheme(colors: Record<ThemeField, string>, client: ApiClient = api): Promise<ThemeOverview> {
+  return client.request('/api/admin/theme', { method: 'PUT', body: colors, schema: themeSchema })
+}
+
+export const documentLayoutSchema = z.object({
+  logoMode: z.enum(['default', 'custom', 'none']),
+  /** PNG as data address, only with logoMode `custom`. */
+  logo: z.string(),
+  logoPosition: z.enum(['left', 'right']),
+  logoHeight: z.int(),
+  headerStyle: z.enum(['band', 'plain']),
+  /** Empty = the colour of the theme. */
+  headerColor: z.string(),
+  accentColor: z.string(),
+  font: z.enum(['sans', 'serif']),
+  showCompanyInHeader: z.boolean(),
+  footerCompanyInfo: z.boolean(),
+  footerText: z.string(),
+  pageNumbers: z.boolean(),
+})
+export type DocumentLayout = z.infer<typeof documentLayoutSchema>
+
+const documentLayoutOverviewSchema = z.object({ data: documentLayoutSchema, defaults: documentLayoutSchema })
+export type DocumentLayoutOverview = z.infer<typeof documentLayoutOverviewSchema>
+
+export function fetchDocumentLayout(client: ApiClient = api): Promise<DocumentLayoutOverview> {
+  return client.request('/api/admin/document-layout', { schema: documentLayoutOverviewSchema })
+}
+
+export function updateDocumentLayout(layout: DocumentLayout, client: ApiClient = api): Promise<DocumentLayoutOverview> {
+  return client.request('/api/admin/document-layout', { method: 'PUT', body: layout, schema: documentLayoutOverviewSchema })
+}
+
+/** First data of the four Beheer screens. */
+export const settingsPreload = preloaded(() => fetchSettings())
+export const modulesPreload = preloaded(() => fetchModules())
+export const themePreload = preloaded(() => fetchTheme())
+export const documentLayoutPreload = preloaded(() => fetchDocumentLayout())

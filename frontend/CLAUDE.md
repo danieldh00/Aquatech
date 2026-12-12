@@ -46,8 +46,12 @@ Vaste bouwregels vanaf de eerste PR (ADR 0014):
 2. **Kleine hoofdbundel**, richtwaarde 50 KB gzip. Geen barrel-imports (`components/index.ts`), geen globale
    registratie van componenten, elke route lazy (`() => import()`). Zware onderdelen (editor, grafieken,
    datumkiezer) via `defineAsyncComponent`, alleen op het scherm dat ze gebruikt.
+   Kop en zijbalk (`AppHeader.vue` + `navigation.ts`) zijn een eigen chunk (`LazyAppHeader.ts`): een menuregel kost
+   niets in de hoofdbundel. Zod hoort niet in de hoofdbundel: `/api/me` valideert met een `LazySchema` (`api/me.ts`,
+   schema in `api/me-schema.ts`, laadt tegelijk met het verzoek), `errors.ts` controleert de 422-body met de hand.
 3. **Cachen.** Bundel en assets met een hash in de naam en immutable koppen, veilig bij een nieuwe versie.
-4. **Schil.** De kopbalk staat direct in `index.html`, zodat het scherm meteen in beeld is.
+4. **Schil.** Kopbalk en lege zijbalk (breed scherm) staan direct in `index.html` (`public/app-shell.css`), zodat
+   ze in beeld zijn bij de eerste tekening; tot de kop-chunk binnen is, tekent `LazyAppHeader.ts` dezelfde klassen.
 5. **Alleen achter de login.** Openbare pagina's blijven server-gerenderd.
 
 Meten oud tegen nieuw (Playwright, 5 runs, mediaan, desktop en mobiel 4G met 150 ms RTT en CPU 4x; doel: eerste
@@ -77,5 +81,5 @@ lading hoogstens 1,2 keer oud) alleen op een mijlpaal of bij een scherm met nieu
 - Schermen bouw je met de onderdelen in `src/components/ui/` (`UiButton`, `UiField`, `UiInput`, `UiSelect`, `UiFormGrid`, `UiCard`, `UiPageHeader`, `UiAlert`, `UiPill`, `UiTable`, `UiPager`, `UiDialog`, `UiEmpty`). Stijl wijzig je daar of in `public/huisstijl.css`, nooit per scherm.
 - Importeer elk onderdeel rechtstreeks uit zijn bestand: geen verzamelbestand en geen globale registratie (ADR 0014).
 - Geen `style`-attribuut of `:style`: de CSP staat alleen stijlbestanden toe. Gebruik een klasse of een vaste keuze als prop.
-- De schil (`AppHeader.vue`): navy kopbalk en zijbalk; onder 900 px is de zijbalk een lade achter de knop *Menu*. Een nieuw scherm krijgt een regel in `src/navigation.ts`.
+- De schil (`AppHeader.vue`): navy kopbalk en zijbalk; onder 900 px is de zijbalk een lade achter de knop *Menu*. Een nieuw scherm krijgt een regel in `src/navigation.ts`: met `right` (recht), `module` (Beheer > Modules), `section` (inklapbaar subkopje binnen de groep, regels met hetzelfde subkopje na elkaar) en `count` (badge uit `/api/me`).
 - E2E op 375 px: open de lade eerst met `openMenu(page)` uit `e2e/support/menu.ts`.

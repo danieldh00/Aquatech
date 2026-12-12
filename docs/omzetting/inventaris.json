@@ -19,21 +19,21 @@
       "pad": "/.well-known/oauth-authorization-server",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/.well-known/oauth-authorization-server/app",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/.well-known/oauth-protected-resource",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -82,14 +82,14 @@
       "pad": "/api/account/connections",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "DELETE",
       "pad": "/api/account/connections/:id",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -327,14 +327,14 @@
       "pad": "/api/admin/category-discounts",
       "bestand": "hub/backend/src/webshop/category-discounts.js",
       "domein": "webshop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/admin/category-discounts",
       "bestand": "hub/backend/src/webshop/category-discounts.js",
       "domein": "webshop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "USE",
@@ -369,14 +369,14 @@
       "pad": "/api/admin/document-layout",
       "bestand": "hub/backend/src/verkoop/document-layout.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/admin/document-layout",
       "bestand": "hub/backend/src/verkoop/document-layout.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "USE",
@@ -523,14 +523,14 @@
       "pad": "/api/admin/modules",
       "bestand": "hub/backend/src/platform/module-switches.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/admin/modules",
       "bestand": "hub/backend/src/platform/module-switches.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -656,14 +656,14 @@
       "pad": "/api/admin/settings",
       "bestand": "hub/backend/src/platform/settings-routes.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/admin/settings",
       "bestand": "hub/backend/src/platform/settings-routes.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -775,14 +775,14 @@
       "pad": "/api/admin/theme",
       "bestand": "hub/backend/src/platform/theme-routes.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/admin/theme",
       "bestand": "hub/backend/src/platform/theme-routes.js",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -1447,21 +1447,21 @@
       "pad": "/api/orderpick/counts/:id/lines",
       "bestand": "hub/backend/src/artikelen/stock-counts.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/orderpick/counts/:id/lines/:lineId/count",
       "bestand": "hub/backend/src/artikelen/stock-counts.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/orderpick/counts/open",
       "bestand": "hub/backend/src/artikelen/stock-counts.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -2511,7 +2511,7 @@
       "pad": "/api/stock",
       "bestand": "hub/backend/src/artikelen/stock-routes.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "USE",
@@ -2525,56 +2525,56 @@
       "pad": "/api/stock-counts",
       "bestand": "hub/backend/src/artikelen/stock-counts.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/stock-counts",
       "bestand": "hub/backend/src/artikelen/stock-counts.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "USE",
       "pad": "/api/stock-counts",
       "bestand": "hub/backend/src/artikelen/stock-counts.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/stock-counts/:id",
       "bestand": "hub/backend/src/artikelen/stock-counts.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/stock-counts/:id/cancel",
       "bestand": "hub/backend/src/artikelen/stock-counts.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/stock-counts/:id/close",
       "bestand": "hub/backend/src/artikelen/stock-counts.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/stock-counts/:id/lines",
       "bestand": "hub/backend/src/artikelen/stock-counts.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/stock-counts/:id/recount",
       "bestand": "hub/backend/src/artikelen/stock-counts.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -2812,7 +2812,7 @@
       "pad": "/api/stock/import-count",
       "bestand": "hub/backend/src/artikelen/stock-count-excel.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "USE",
@@ -3085,7 +3085,7 @@
       "pad": "/api/stock/items/:id/movements",
       "bestand": "hub/backend/src/artikelen/stock-routes.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -3190,7 +3190,7 @@
       "pad": "/api/stock/movements",
       "bestand": "hub/backend/src/artikelen/stock-routes.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -3330,7 +3330,7 @@
       "pad": "/api/stock/reservations",
       "bestand": "hub/backend/src/artikelen/stock-routes.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -4016,35 +4016,35 @@
       "pad": "/oauth/authorize",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/oauth/authorize",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/oauth/register",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/oauth/revoke",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/oauth/token",
       "bestand": "hub/backend/src/mcp/oauth-server.js",
       "domein": "mcp",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -4121,7 +4121,7 @@
       "pad": "/shared/theme.css",
       "bestand": "hub/backend/src/server.js",
       "domein": "kern",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -4382,7 +4382,7 @@
     {
       "naam": "oauth_grants",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "plan_recognitions",
@@ -4447,7 +4447,7 @@
     {
       "naam": "settings",
       "domein": "platform",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "shop_content",
@@ -4492,7 +4492,7 @@
     {
       "naam": "stock_cost_entries",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "stock_cost_prices",
@@ -4502,17 +4502,17 @@
     {
       "naam": "stock_count_entries",
       "domein": "webshop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "stock_count_lines",
       "domein": "webshop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "stock_counts",
       "domein": "webshop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "stock_items",
@@ -4522,7 +4522,7 @@
     {
       "naam": "stock_layers",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "stock_merges",
@@ -4532,12 +4532,12 @@
     {
       "naam": "stock_movements",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "stock_reservations",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "stock_units",

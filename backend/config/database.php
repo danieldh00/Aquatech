@@ -18,6 +18,10 @@ return [
 
     'default' => env('DB_CONNECTION', 'pgsql'),
 
+    // Schema of the old app on the same database (ADR 0012). Only the import commands (`import:<domein>`) read it;
+    // they need SELECT on that schema, the app itself never touches it.
+    'legacy_schema' => env('LEGACY_DB_SCHEMA', 'aquatech'),
+
     /*
     |--------------------------------------------------------------------------
     | Database Connections

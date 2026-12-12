@@ -42,6 +42,9 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   await mockArticles(page)
   await mockNews(page)
   await mockCustomers(page)
+  await mockStock(page)
+  await mockSettings(page)
+  await mockAiConnector(page)
   return state
 }
 
@@ -222,6 +225,100 @@ async function mockCustomers(page: Page): Promise<void> {
   )
 }
 
+/** A general setting as /api/admin/settings returns it. */
+function setting(type: string, value: string | number | boolean | null, extra: Record<string, unknown> = {}) {
+  return { type, value, default: value, set: false, hint: null, min: null, max: null, options: [], ...extra }
+}
+
+const aiModels = [
+  { value: 'claude-opus-5-5', label: 'Opus' },
+  { value: 'claude-sonnet-5-5', label: 'Sonnet' },
+]
+
+/** Beheer > Instellingen, Modules, Kleuren and Documentopmaak, plus the theme stylesheet every page loads. */
+async function mockSettings(page: Page): Promise<void> {
+  await page.route('**/api/theme.css', (route) => route.fulfill({ contentType: 'text/css', body: '' }))
+  const settings = {
+    appPublicUrl: setting('url', ''),
+    debugMode: setting('bool', false),
+    auditRetentionDays: setting('int', 365, { min: 30, max: 3650 }),
+    logRetentionDays: setting('int', 14, { min: 1, max: 90 }),
+    ipRetentionDays: setting('int', 90, { min: 1, max: 3650 }),
+    anthropicApiKey: setting('secret', null, { default: null, set: true, hint: '…abcd' }),
+    aiEnabled: setting('bool', true),
+    aiModel: setting('choice', 'claude-opus-5-5', { options: aiModels }),
+    aiDailyLimit: setting('int', 30, { min: 0, max: 500 }),
+  }
+  await page.route('**/api/admin/settings', (route) => route.fulfill({ json: { data: settings } }))
+  const modules = {
+    data: [
+      { key: 'offertes', label: 'Offertes', summary: 'Offertes maken en versturen.', category: 'verkoop', part_of: null, needs: null, default: true, enabled: true, on: true },
+      { key: 'offerte-opvolging', label: 'Automatische opvolging', summary: '', category: null, part_of: 'offertes', needs: null, default: false, enabled: false, on: false },
+      { key: 'facturen', label: 'Facturen', summary: 'Facturen en debiteuren.', category: 'verkoop', part_of: null, needs: null, default: true, enabled: false, on: false },
+      { key: 'nieuws', label: 'Nieuws', summary: 'Berichten voor collega\'s.', category: 'klantcontact', part_of: null, needs: null, default: true, enabled: true, on: true },
+      { key: 'visma', label: 'Visma eAccounting', summary: 'Facturen naar de boekhouding.', category: 'koppelingen', part_of: null, needs: 'facturen', default: true, enabled: true, on: false },
+    ],
+    categories: [
+      { key: 'verkoop', label: 'Verkoop' },
+      { key: 'klantcontact', label: 'Klantcontact' },
+      { key: 'koppelingen', label: 'Koppelingen' },
+    ],
+  }
+  await page.route('**/api/admin/modules', (route) => route.fulfill({ json: modules }))
+  const colors = { navy: '#172f5e', green: '#137a41', teal: '#2cb0c0' }
+  await page.route('**/api/admin/theme', (route) =>
+    route.fulfill({ json: { data: colors, defaults: colors, minimum_contrast: { navy: 4.5, green: 4.5, teal: 0 } } }),
+  )
+  const layout = {
+    logoMode: 'default',
+    logo: '',
+    logoPosition: 'left',
+    logoHeight: 40,
+    headerStyle: 'band',
+    headerColor: '',
+    accentColor: '',
+    font: 'sans',
+    showCompanyInHeader: true,
+    footerCompanyInfo: true,
+    footerText: '',
+    pageNumbers: true,
+  }
+  await page.route('**/api/admin/document-layout', (route) => route.fulfill({ json: { data: layout, defaults: layout } }))
+}
+
+/** AI-koppeling: a pending consent request and one connected app. */
+async function mockAiConnector(page: Page): Promise<void> {
+  const scopes = [
+    { key: 'klanten.lezen', label: 'Klanten zoeken (naam, adres, e-mail, telefoon)' },
+    { key: 'offertes.concept', label: 'Concept-offertes aanmaken (nooit versturen, wijzigen of verwijderen)' },
+  ]
+  await page.route('**/api/ai-connector/requests/*', (route) =>
+    route.fulfill({ json: { data: { app: 'Claude', host: 'claude.ai', account: owner.name, scopes } } }),
+  )
+  await page.route(
+    (url) => url.pathname.endsWith('/api/ai-connector/connections'),
+    (route) =>
+      route.fulfill({
+        json: {
+          data: [
+            {
+              id: '0193a1c2-7d4e-7f00-8a00-00000000c001',
+              app: 'Claude',
+              host: 'claude.ai',
+              scopes,
+              created_at: '2026-12-01T09:00:00Z',
+              last_used_at: '2026-12-11T15:30:00Z',
+              valid_until: '2027-06-09T15:30:00Z',
+            },
+          ],
+          available: true,
+          url: 'https://aquatech.example/app/mcp',
+          can_manage_all: true,
+        },
+      }),
+  )
+}
+
 const categoryId = '0193a1c2-7d4e-7f00-8a00-0000000e0001'
 const subCategoryId = '0193a1c2-7d4e-7f00-8a00-0000000e0002'
 const brandId = '0193a1c2-7d4e-7f00-8a00-0000000e0003'
@@ -284,4 +381,43 @@ async function mockArticles(page: Page): Promise<void> {
   await page.route((url) => url.pathname.endsWith(`/api/articles/${articleId}`), (route) => route.fulfill({ json: article }))
   await page.route((url) => url.pathname.endsWith('/api/articles'), (route) => route.fulfill({ json: { data: [articleSummary], total: 1, page: 1, per_page: 50 } }))
   await page.route((url) => url.pathname.endsWith('/api/suppliers'), (route) => route.fulfill({ json: { data: [supplier], total: 1, page: 1, per_page: 25 } }))
+}
+
+export const countId = '0193a1c2-7d4e-7f00-8a00-0000000f0001'
+
+const stockLine = {
+  article_id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', archived: false, stock_managed: true, location: 'A-01',
+  on_hand: '12', reserved: '2', available: '10', min_qty: '15', reorder_qty: null, below_minimum: true, shortage: false, value_cents: 1440, value_complete: true,
+}
+
+const movement = {
+  id: '0193a1c2-7d4e-7f00-8a00-0000000f0002', article_id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', kind: 'ontvangst',
+  quantity: '12', balance: '12', source: 'handmatig', note: null, user_name: 'Daan Beheer', created_at: '2026-12-10T09:30:00+01:00',
+}
+
+const count = {
+  id: countId, number: 'VT2026-01', kind: 'tussentijds', status: 'tellen', reference_date: '2026-12-12', frozen_at: '2026-12-12T08:00:00+01:00', locations: [],
+  threshold_cents: 5000, threshold_pct: 10, note: '', created_by: 'Daan Beheer', closed_at: null, closed_by: '',
+}
+
+const countLine = {
+  id: '0193a1c2-7d4e-7f00-8a00-0000000f0003', article_id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', location: 'A-01',
+  expected_qty: '12', unit_cost_cents: 120, cost_source: 'fifo', counted_qty: '11', counted_at: '2026-12-12T09:00:00+01:00', counted_by: 'Daan Beheer', status: 'geteld',
+  resolution: null, expected_at_count: '12', moved_since: '0', difference: '-1', difference_cents: -120, value_before_cents: 1440, value_counted_cents: 1320, recount_needed: false,
+}
+
+/** Voorraad, Mutaties, Gereserveerd and Telling. */
+async function mockStock(page: Page): Promise<void> {
+  await page.route((url) => url.pathname.endsWith('/api/stock'), (route) =>
+    route.fulfill({ json: { data: [stockLine], total: 1, page: 1, per_page: 50, kpis: { in_stock: 1, below_minimum: 1, shortage: 0, value_cents: 1440, unknown_quantity: '0', unknown_articles: 0 } } }),
+  )
+  await page.route((url) => url.pathname.endsWith('/api/stock/movements'), (route) => route.fulfill({ json: { data: [movement], total: 1, page: 1, per_page: 50 } }))
+  await page.route((url) => url.pathname.endsWith('/api/stock/reservations'), (route) =>
+    route.fulfill({ json: { data: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000f0004', article_id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', owner: 'werkorder', owner_id: '0193a1c2-7d4e-7f00-8a00-0000000f0005', quantity: '2', updated_at: '2026-12-11T10:00:00+01:00' }], total: 1, page: 1, per_page: 50 } }),
+  )
+  await page.route((url) => url.pathname.endsWith('/api/stock-counts'), (route) => route.fulfill({ json: { data: [{ ...count, totals: null }], total: 1, page: 1, per_page: 25 } }))
+  await page.route((url) => url.pathname.endsWith(`/api/stock-counts/${countId}`), (route) =>
+    route.fulfill({ json: { ...count, totals: { lines: 1, counted: 1, open: 0, recount: 0, with_difference: 1, recount_needed: 0, value_before_cents: 1440, value_counted_cents: 1320, difference_cents: -120, no_cost_lines: 0 }, summary: [], location_list: [{ location: 'A-01', lines: 1, open: 0 }] } }),
+  )
+  await page.route((url) => url.pathname.endsWith(`/api/stock-counts/${countId}/lines`), (route) => route.fulfill({ json: { data: [countLine], total: 1, page: 1, per_page: 100 } }))
 }

@@ -1,0 +1,34 @@
+<?php
+
+use App\Domains\Settings\Http\ShowDocumentLayoutController;
+use App\Domains\Settings\Http\ShowModulesController;
+use App\Domains\Settings\Http\ShowSettingsController;
+use App\Domains\Settings\Http\ShowThemeController;
+use App\Domains\Settings\Http\ThemeCssController;
+use App\Domains\Settings\Http\UpdateDocumentLayoutController;
+use App\Domains\Settings\Http\UpdateModulesController;
+use App\Domains\Settings\Http\UpdateSettingsController;
+use App\Domains\Settings\Http\UpdateThemeController;
+use Illuminate\Support\Facades\Route;
+
+/*
+ * Beheer > Instellingen, Modules, Kleuren and Documentopmaak: only with the right `beheer` (2FA mandatory with it).
+ */
+Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('admin')->group(function (): void {
+    Route::get('/settings', ShowSettingsController::class)->name('settings.index');
+    Route::get('/modules', ShowModulesController::class)->name('settings.modules.index');
+    Route::get('/theme', ShowThemeController::class)->name('settings.theme.show');
+    Route::get('/document-layout', ShowDocumentLayoutController::class)->name('settings.document-layout.show');
+});
+
+Route::middleware(['auth:sanctum', 'throttle:20,1,settings-write', 'right:beheer'])->prefix('admin')->group(function (): void {
+    Route::put('/settings', UpdateSettingsController::class)->name('settings.update');
+    Route::put('/modules', UpdateModulesController::class)->name('settings.modules.update');
+    Route::put('/theme', UpdateThemeController::class)->name('settings.theme.update');
+    Route::put('/document-layout', UpdateDocumentLayoutController::class)->name('settings.document-layout.update');
+});
+
+// Public on purpose: the sign-in page uses the colours too. Only colours, nothing secret.
+Route::middleware(['throttle:120,1,theme-css'])->group(function (): void {
+    Route::get('/theme.css', ThemeCssController::class)->name('settings.theme-css');
+});

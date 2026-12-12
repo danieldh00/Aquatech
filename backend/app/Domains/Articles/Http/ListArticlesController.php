@@ -6,6 +6,7 @@ use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleAlias;
 use App\Domains\Articles\ArticleSupplier;
 use App\Domains\Articles\Category;
+use App\Domains\Stock\StockDirectory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 
@@ -15,7 +16,7 @@ use Illuminate\Http\JsonResponse;
  */
 final class ListArticlesController
 {
-    public function __invoke(ListArticlesRequest $request): JsonResponse
+    public function __invoke(ListArticlesRequest $request, StockDirectory $stock): JsonResponse
     {
         $query = Article::query()
             ->select(['id', 'code', 'name', 'unit', 'ean', 'category_id', 'sub_group_id', 'is_group', 'group_id', 'cost_price_cents', 'sale_price_cents', 'price_mode', 'archived_at'])
@@ -45,6 +46,12 @@ final class ListArticlesController
         }
         if ($request->kind() !== '') {
             $query->where('sub_group_id', $request->kind());
+        }
+        if ($request->stock() !== '') {
+            // Stock lives on sub-articles: an article group shows when one of its sub-articles matches.
+            $ids = $request->stock() === ListArticlesRequest::WITH_STOCK ? $stock->withStock() : $stock->belowMinimum();
+            $query->where(fn (Builder $withStock) => $withStock->whereIn('id', $ids)
+                ->orWhereIn('id', Article::query()->select('group_id')->whereNotNull('group_id')->whereIn('id', $ids)));
         }
         if ($request->status() === ListArticlesRequest::ARCHIVED) {
             $query->whereNotNull('archived_at');

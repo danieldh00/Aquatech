@@ -116,6 +116,8 @@ describe('articlesPath', () => {
     ['alle', 'status=alle&'],
     ['archief', 'status=archief&'],
     ['zonder-categorie', 'without_category=1&'],
+    ['met-voorraad', 'stock=met-voorraad&'],
+    ['onder-minimum', 'stock=onder-minimum&'],
   ] as const)('maps show=%s', (show, expected) => {
     expect(articlesPath({ show })).toBe(`/api/articles?${expected}page=1&per_page=50`)
   })

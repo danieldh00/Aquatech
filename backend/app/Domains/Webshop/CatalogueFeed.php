@@ -1,0 +1,94 @@
+<?php
+
+namespace App\Domains\Webshop;
+
+use App\Domains\Articles\ArticleDirectory;
+use App\Support\Money;
+
+/**
+ * The whole webshop catalogue for the server-rendered shop (ADR 0015, ADR 0045): every published article with its
+ * private and business price, wholesale terms, packagings and free stock, the article groups they belong to and the
+ * categories. The shop keeps it in a short cache and lays out pages and menus itself; it computes no prices.
+ * A fixed number of queries, whatever the size of the catalogue.
+ *
+ * @phpstan-import-type CategoryRow from ArticleDirectory
+ */
+final class CatalogueFeed
+{
+    public function __construct(
+        private readonly ArticleDirectory $articles,
+        private readonly ShopPricer $pricer,
+        private readonly StockAvailability $stock,
+    ) {}
+
+    /**
+     * @return array{generated_at: string, categories: list<CategoryRow>, groups: list<array<string, mixed>>, articles: list<array<string, mixed>>}
+     */
+    public function build(?string $today = null): array
+    {
+        $today ??= Promo::today();
+        $rows = $this->pricer->published($this->articles->orderable());
+        $ids = array_map(fn (array $row): string => $row['article']['id'], $rows);
+        $categories = $this->articles->categories();
+        $discounts = $this->pricer->categoryDiscounts();
+        $stock = $this->stock->available($ids);
+        $groupIds = array_values(array_unique(array_filter(array_map(fn (array $row): ?string => $row['article']['group_id'], $rows), 'is_string')));
+        $groups = $this->articles->groups($groupIds);
+        $aliases = $this->articles->aliases([...$ids, ...$groupIds]);
+        $packagings = [];
+        foreach ($this->articles->packagings($ids) as $packaging) {
+            $packagings[$packaging['article_id']][] = [
+                'code' => $packaging['code'], 'name' => $packaging['name'], 'factor' => $packaging['factor'], 'audience' => $packaging['audience'],
+                'ean' => $packaging['ean'], 'sale_price_cents' => $packaging['sale_price_cents'], 'business_price_cents' => $packaging['business_price_cents'],
+            ];
+        }
+
+        $articles = [];
+        foreach ($rows as ['article' => $article, 'terms' => $terms]) {
+            $promo = $terms->promo();
+            $applied = Promo::apply($article['sale_price_cents'], $promo, $today);
+            $wholesale = $terms->wholesale();
+            $available = $article['stock_managed'] && isset($stock[$article['id']]) ? max(0, $stock[$article['id']]) : null;
+            $articles[] = [
+                'id' => $article['id'],
+                'code' => $article['code'],
+                'name' => $article['name'],
+                'unit' => $article['unit'],
+                'ean' => $article['ean'],
+                'group_id' => isset($groups[$article['group_id'] ?? '']) ? $article['group_id'] : null,
+                'sub_values' => (object) $article['sub_values'],
+                'category_id' => $article['category_id'],
+                'vat_rate' => $article['vat_rate'],
+                'weight_grams' => $article['weight_grams'],
+                'unit_content' => $article['unit_content'],
+                'description' => $article['description'],
+                'specifications' => $article['specifications'],
+                'aliases' => $aliases[$article['id']] ?? [],
+                // Private price; only a lowering is shown as an offer, a raise is invisible.
+                'price' => [
+                    'excl_cents' => $applied['price'],
+                    'incl_cents' => Money::incl($applied['price'], $article['vat_rate']),
+                    'regular_incl_cents' => $applied['lowered'] ? Money::incl($article['sale_price_cents'], $article['vat_rate']) : null,
+                    'promo_percent' => $applied['lowered'] ? $applied['percent'] : null,
+                    'promo_until' => $applied['lowered'] ? $promo?->until : null,
+                ],
+                'business' => ShopPricer::businessPrice($article, $promo, $discounts, $today),
+                'wholesale' => ['pack_size' => $wholesale->packSize, 'minimum' => $wholesale->minimum(), 'tiers' => $wholesale->tiers],
+                'packagings' => $packagings[$article['id']] ?? [],
+                'stock' => ['managed' => $article['stock_managed'], 'available' => $available],
+            ];
+        }
+
+        $groupRows = [];
+        foreach ($groups as $group) {
+            $groupRows[] = [...$group, 'aliases' => $aliases[$group['id']] ?? []];
+        }
+
+        return [
+            'generated_at' => now()->toIso8601ZuluString(),
+            'categories' => array_values($categories),
+            'groups' => $groupRows,
+            'articles' => $articles,
+        ];
+    }
+}

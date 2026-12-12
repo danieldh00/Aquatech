@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.59.1
+
+Voorraad en voorraadtelling naar de nieuwe stack (ADR 0030): domeinen `Stock` (migraties 0230-0231: stand, mutaties, reserveringen, FIFO-lagen) en `StockCounts` (migratie 0300), telling-import `POST /api/stock/count-import`, schermen Voorraad, Mutaties, Gereserveerd en Telling, Toon-filter op voorraad bij Artikelen. Geen nieuwe dependencies.
+
+## 1.59.0
+
+Nieuwe stack, domein Webshop (ADR 0045): shopkoppeling met sleutel, catalogus en wagenprijzen voor de bestaande shop (`/api/shop/catalogue`, `/api/shop/prices`), prijsregels in `ShopPricer` (particulier, zakelijk met categoriekorting, groothandel, verpakkingen, acties), webshopvoorwaarden per artikel en categoriekortingen (migraties 0470, 0540, 0541), `App\Support\Money`. Geen nieuwe dependencies.
+
 ## 1.58.9
 
 Klanten, restpunten uit ADR 0022 (ADR 0024): bulkacties (archiveren, terughalen), Excel-import met controle en eigen xlsx-lezer, domein Adres met PDOK-controle (`VerifiedAddress`), privacy-export en anonimiseren (`customers.anonymized_at`, `PersonDataSource`) en `klanten:import-oud` voor de overname uit de oude database. Geen nieuwe dependencies.

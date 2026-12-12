@@ -21,9 +21,25 @@ interface BaseRequestOptions {
   signal?: AbortSignal
 }
 
+/**
+ * A schema that lives in its own chunk, for requests the main bundle makes (/api/me): Zod then stays out of the
+ * main bundle (ADR 0014). The chunk loads in parallel with the request, so it costs no extra network round.
+ */
+export class LazySchema<T> {
+  private pending: Promise<z.ZodMiniType<T>> | null = null
+
+  constructor(private readonly loader: () => Promise<z.ZodMiniType<T>>) {}
+
+  /** Starts loading once; later calls share the same promise. */
+  load(): Promise<z.ZodMiniType<T>> {
+    this.pending ??= this.loader()
+    return this.pending
+  }
+}
+
 /** With a schema the result is the validated, typed body. */
 export interface RequestOptions<T> extends BaseRequestOptions {
-  schema: z.ZodMiniType<T>
+  schema: z.ZodMiniType<T> | LazySchema<T>
 }
 
 /** Without a schema (204 No Content) the result is `void`, so no unvalidated typed data exists. */
@@ -144,6 +160,27 @@ export function createApiClient(deps: ApiClientDeps = {}) {
     })
   }
 
+  // Responses of GET requests the router started before the screen's code arrived (ADR 0014). The screen's own
+  // request takes the waiting response instead of asking again; unused entries expire.
+  const early = new Map<string, { response: Promise<Response>; at: number }>()
+  const EARLY_TTL_MS = 10_000
+
+  /** Starts a GET for a screen's first data, to be taken by the first `request` for the same path. Never throws. */
+  function prefetch(path: string): void {
+    const waiting = early.get(path)
+    if (waiting !== undefined && Date.now() - waiting.at < EARLY_TTL_MS) return
+    const response = send(path, 'GET', undefined, undefined, false)
+    response.catch(() => undefined)
+    early.set(path, { response, at: Date.now() })
+  }
+
+  function takeEarly(path: string): Promise<Response> | null {
+    const waiting = early.get(path)
+    if (waiting === undefined) return null
+    early.delete(path)
+    return Date.now() - waiting.at < EARLY_TTL_MS ? waiting.response : null
+  }
+
   function request(path: string, options?: NoContentRequestOptions): Promise<void>
   function request<T>(path: string, options: RequestOptions<T>): Promise<T>
   async function request<T>(path: string, options: RequestOptions<T> | NoContentRequestOptions = {}): Promise<T | undefined> {
@@ -152,7 +189,9 @@ export function createApiClient(deps: ApiClientDeps = {}) {
       throw new Error(`API path must be a same-origin absolute path, got "${path}"`)
     }
     const method = options.method ?? 'GET'
-    let response = await send(path, method, options.body, options.signal, false)
+    const lazySchema = options.schema instanceof LazySchema ? options.schema.load() : null
+    lazySchema?.catch(() => undefined)
+    let response = await ((method === 'GET' ? takeEarly(path) : null) ?? send(path, method, options.body, options.signal, false))
     if (response.status === 419 && method !== 'GET') {
       response = await send(path, method, options.body, options.signal, true)
     }
@@ -166,7 +205,8 @@ export function createApiClient(deps: ApiClientDeps = {}) {
     if (options.schema === undefined) {
       return undefined
     }
-    const parsed = options.schema.safeParse(payload)
+    const schema = lazySchema === null ? (options.schema as z.ZodMiniType<T>) : await lazySchema
+    const parsed = schema.safeParse(payload)
     if (!parsed.success) {
       throw new ApiContractError(path, response.status, parsed.error.issues)
     }
@@ -189,7 +229,7 @@ export function createApiClient(deps: ApiClientDeps = {}) {
     return { blob: await response.blob(), filename: named?.[1] ?? 'download.xlsx' }
   }
 
-  return { request, download, setAuthFailureHandler }
+  return { request, download, prefetch, setAuthFailureHandler }
 }
 
 export type ApiClient = ReturnType<typeof createApiClient>

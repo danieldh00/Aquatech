@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { can, markTwoFactorMissing, primeSession, refreshSession, resetSessionForTests, safeRedirect, session, signOut } from '../session'
+import { can, markTwoFactorMissing, moduleOn, primeSession, refreshSession, resetSessionForTests, safeRedirect, session, signOut } from '../session'
 import { fakeApi, owner, stubFetch } from './fake-api'
 
 describe('session', () => {
@@ -93,5 +93,18 @@ describe('safeRedirect', () => {
 
     expect(calls).toHaveLength(1)
     expect(session.user).toEqual(owner)
+  })
+})
+
+describe('moduleOn', () => {
+  beforeEach(() => {
+    resetSessionForTests()
+  })
+
+  it('follows the module switches of /api/me and treats an unknown module as on', async () => {
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, modules: { nieuws: false, offertes: true } }] }))
+    expect(moduleOn('nieuws')).toBe(false)
+    expect(moduleOn('offertes')).toBe(true)
+    expect(moduleOn('onbekend')).toBe(true)
   })
 })

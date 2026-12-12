@@ -13,6 +13,25 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.59.1',
+      date: '2026-12-12',
+      title: 'Voorraad en telling in de nieuwe app',
+      items: [
+        { text: 'Voorraad heeft een eigen scherm met KPI\'s: op voorraad, onder minimum, tekort en waarde.', for: ['voorraad'] },
+        { text: 'Mutaties en reserveringen zie je per artikel en in een eigen lijst.', for: ['voorraad'] },
+        { text: 'Een voorraadtelling start, tel en sluit je af in de nieuwe app; tellers zien geen verwacht aantal.', for: ['voorraad'] },
+        { text: 'Bij Artikelen kies je onder Toon nu ook *Met voorraad* en *Onder minimum*.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.59.0',
+      date: '2026-12-12',
+      title: 'Webshopprijzen in de nieuwe app',
+      items: [
+        { text: 'De nieuwe app rekent de webshopprijzen voor particulieren, zakelijke klanten en groothandel op één plek.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.58.9',
       date: '2026-12-12',
       title: 'Klanten in de nieuwe app compleet',
