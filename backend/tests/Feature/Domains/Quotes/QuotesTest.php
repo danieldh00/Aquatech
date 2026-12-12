@@ -263,6 +263,20 @@ final class QuotesTest extends TestCase
         $invoice = $this->postJson('/api/workorders/'.$workOrderId.'/invoice')->assertSuccessful()->json('invoice_id');
         $this->assertIsString($invoice);
         $this->getJson('/api/invoices/'.$invoice)->assertOk()->assertJsonPath('total_cents', 13008);
+        // Never a second final invoice on the quote after the one of its work order.
+        $this->postJson('/api/quotes/'.$id.'/invoice')->assertConflict()->assertJsonPath('code', 'already_invoiced');
+    }
+
+    public function test_work_order_of_a_quote_that_was_invoiced_on_the_quote_is_not_invoiced_again(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+        $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk();
+        $workOrderId = $this->postJson('/api/workorders', ['quote_id' => $id])->assertCreated()->json('id');
+        $this->assertIsString($workOrderId);
+        $this->postJson('/api/quotes/'.$id.'/invoice')->assertCreated();
+        $this->postJson('/api/workorders/'.$workOrderId.'/invoice')->assertConflict()->assertJsonPath('code', 'already_invoiced');
+        $this->assertSame(1, Invoice::query()->where('quote_id', $id)->count());
     }
 
     public function test_settings_and_lookups(): void

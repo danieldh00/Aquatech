@@ -45,11 +45,7 @@ final class QuoteInvoicer
                 throw QuoteRefused::text('not_accepted');
             }
             $existing = $this->quoteInvoices->forQuote($locked->id);
-            foreach ($existing as $invoice) {
-                if ($invoice['kind'] === 'factuur' && ! $invoice['deposit'] && ! $invoice['credited']) {
-                    throw QuoteRefused::text('already_invoiced');
-                }
-            }
+            self::refuseSecondFinal($existing);
             $final = $this->finalDraft($this->book->fresh($locked->id), $existing);
 
             return $this->invoices->create($final['draft'], $final['links'], $userId)->id;
@@ -58,9 +54,12 @@ final class QuoteInvoicer
 
     /**
      * The final invoice of a quote as a draft with its links, without making it: for the work order that invoices the
-     * quote with the extra material (WorkOrders\QuoteSource). Null when the quote does not exist here.
+     * quote with the extra material (WorkOrders\QuoteSource). Null when the quote does not exist here. A quote that
+     * already has a final invoice (made on the quote or on another work order) is refused, so it is never billed twice.
      *
      * @return array{draft: Draft, links: Links}|null
+     *
+     * @throws QuoteRefused
      */
     public function finalInvoiceDraft(string $quoteId): ?array
     {
@@ -68,8 +67,29 @@ final class QuoteInvoicer
             return null;
         }
         $quote = Quote::query()->select(Quote::COLUMNS)->whereKey($quoteId)->first();
+        if ($quote === null) {
+            return null;
+        }
+        $existing = $this->quoteInvoices->forQuote($quote->id);
+        self::refuseSecondFinal($existing);
 
-        return $quote === null ? null : $this->finalDraft($this->book->fresh($quote->id), $this->quoteInvoices->forQuote($quote->id));
+        return $this->finalDraft($this->book->fresh($quote->id), $existing);
+    }
+
+    /**
+     * Refuses when the quote already has a final invoice (any status) that is not credited.
+     *
+     * @param  list<QuoteInvoice>  $existing
+     *
+     * @throws QuoteRefused
+     */
+    private static function refuseSecondFinal(array $existing): void
+    {
+        foreach ($existing as $invoice) {
+            if ($invoice['kind'] === 'factuur' && ! $invoice['deposit'] && ! $invoice['credited']) {
+                throw QuoteRefused::text('already_invoiced');
+            }
+        }
     }
 
     /**
