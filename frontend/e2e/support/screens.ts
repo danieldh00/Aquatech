@@ -29,6 +29,7 @@ export const screens: Screen[] = [
   { name: 'article', path: './artikelen/artikel/0193a1c2-7d4e-7f00-8a00-0000000e0006', view: 'src/views/ArtikelView.vue' },
   { name: 'classification', path: './artikelen/indeling', view: 'src/views/IndelingView.vue' },
   { name: 'price-factor', path: './artikelen/prijsfactor', view: 'src/views/PrijsfactorView.vue' },
+  { name: 'import-export', path: './artikelen/import-export', view: 'src/views/ImportExportView.vue' },
   { name: 'suppliers', path: './leveranciers', view: 'src/views/LeveranciersView.vue' },
   {
     name: 'set-password',

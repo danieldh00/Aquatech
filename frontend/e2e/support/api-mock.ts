@@ -278,6 +278,9 @@ async function mockArticles(page: Page): Promise<void> {
       },
     }),
   )
+  await page.route((url) => url.pathname.endsWith(`/api/articles/${articleId}/media`), (route) =>
+    route.fulfill({ json: { image: null, documents: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0099', name: 'handleiding', size_bytes: 250000, public: true }] } }),
+  )
   await page.route((url) => url.pathname.endsWith(`/api/articles/${articleId}`), (route) => route.fulfill({ json: article }))
   await page.route((url) => url.pathname.endsWith('/api/articles'), (route) => route.fulfill({ json: { data: [articleSummary], total: 1, page: 1, per_page: 50 } }))
   await page.route((url) => url.pathname.endsWith('/api/suppliers'), (route) => route.fulfill({ json: { data: [supplier], total: 1, page: 1, per_page: 25 } }))

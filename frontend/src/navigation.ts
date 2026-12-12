@@ -27,6 +27,7 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Leveranciers', to: { name: 'suppliers' }, right: 'voorraad' },
       { label: 'Indeling', to: { name: 'classification' }, right: 'voorraad' },
       { label: 'Prijsfactor', to: { name: 'price-factor' }, right: 'voorraad' },
+      { label: 'Import en export', to: { name: 'import-export' }, right: 'voorraad' },
     ],
   },
   {

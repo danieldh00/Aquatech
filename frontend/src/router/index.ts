@@ -22,6 +22,7 @@ const router = createRouter({
     { path: '/artikelen/overzicht', name: 'articles', component: screens.articles.load, meta: { right: 'voorraad' } },
     { path: '/artikelen/artikel/:id', name: 'article', component: screens.article.load, meta: { right: 'voorraad' } },
     { path: '/artikelen/indeling', name: 'classification', component: screens.classification.load, meta: { right: 'voorraad' } },
+    { path: '/artikelen/import-export', name: 'import-export', component: screens.importExport.load, meta: { right: 'voorraad' } },
     { path: '/artikelen/prijsfactor', name: 'price-factor', component: screens['price-factor'].load, meta: { right: 'voorraad' } },
     { path: '/leveranciers', name: 'suppliers', component: screens.suppliers.load, meta: { right: 'voorraad' } },
     { path: '/wachtwoord-instellen', name: 'set-password', component: screens.setPassword.load, meta: { public: true, anyone: true } },
