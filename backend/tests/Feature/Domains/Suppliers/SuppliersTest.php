@@ -145,10 +145,8 @@ final class SuppliersTest extends TestCase
 
     public function test_vat_check_keeps_status_name_and_moment(): void
     {
-        $viesDown = false;
-        Http::fake(['ec.europa.eu/*' => function () use (&$viesDown) {
-            return $viesDown ? Http::response('storing', 503) : Http::response(['valid' => true, 'name' => 'BOSTA BV']);
-        }]);
+        // First answer: valid; second: VIES is down.
+        Http::fake(['ec.europa.eu/*' => Http::sequence()->push(['valid' => true, 'name' => 'BOSTA BV'])->push('storing', 503)]);
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $without = $this->idOf($this->postJson('/api/suppliers', self::SUPPLIER));
         $with = $this->idOf($this->postJson('/api/suppliers', ['name' => 'Met btw', 'vat_no' => 'be 0123.456.789']));
@@ -165,7 +163,6 @@ final class SuppliersTest extends TestCase
             ->assertJsonPath('vat_status', null)->assertJsonPath('vat_name', null);
 
         // VIES down is a result, not an error.
-        $viesDown = true;
         $this->postJson("/api/suppliers/{$with}/vat-check")->assertOk()->assertJsonPath('vat_status', 'onbereikbaar');
     }
 
