@@ -1,7 +1,6 @@
 import type { Component } from 'vue'
 
 import { api } from '@/api/http'
-import { statusPreload } from '@/api/status'
 
 /**
  * Every screen of the app: its code (always lazy, ADR 0014) and optionally the data it needs first.
@@ -22,7 +21,7 @@ export interface Screen {
 // The Beheer screens warm their data through a dynamic import, so the team API client stays out of the main bundle;
 // it travels in parallel with the screen's own chunk.
 export const screens = {
-  home: { load: () => import('../views/HomeView.vue'), warm: statusPreload.warm },
+  home: { load: () => import('../views/HomeView.vue'), data: ['/api/status'], warm: () => void import('@/api/status').then((status) => { status.statusPreload.warm() }) },
   login: { load: () => import('../views/LoginView.vue') },
   security: { load: () => import('../views/SecurityView.vue') },
   users: { load: () => import('../views/GebruikersView.vue'), warm: () => void import('@/api/team').then((team) => { team.usersPreload.warm() }) },
