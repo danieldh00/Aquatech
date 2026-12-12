@@ -1,0 +1,69 @@
+/* Styles of the webshop order screens (list and detail), one file for the lazy chunk of both. */
+.wo-stack {
+  display: grid;
+  gap: 16px;
+}
+
+.wo-list {
+  margin-top: 16px;
+}
+
+.wo-name {
+  display: block;
+  min-height: 24px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.wo-sub {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.wo-back {
+  margin: 0 0 16px;
+}
+
+.wo-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.wo-cards p {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+
+.wo-strong {
+  font-weight: 600;
+}
+
+.wo-muted {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.wo-totals {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 16px;
+  margin: 16px 0 0 auto;
+  max-width: 360px;
+}
+
+.wo-totals dd {
+  margin: 0;
+  text-align: right;
+}
+
+.wo-note {
+  margin-top: 16px;
+}
+
+.wo-payments {
+  margin: 0;
+  padding-left: 20px;
+}

@@ -1,0 +1,203 @@
+<?php
+
+namespace App\Domains\Webshop\Orders;
+
+use App\Domains\Audit\AuditLog;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * Online payment of webshop orders (ADR 0046). The outcome always comes from asking the provider: the webhook only
+ * says "look again", the return of the browser proves nothing. Paid is set once, with one conditional update.
+ */
+final class OrderPayments
+{
+    /** Provider states from which a payment can still become paid. */
+    private const array RUNNING = ['open', 'pending', 'authorized'];
+
+    public function __construct(
+        private readonly PaymentGateway $gateway,
+        private readonly OrderStock $stock,
+        private readonly AuditLog $audit,
+    ) {}
+
+    /**
+     * Starts (or reuses) a payment and gives the address of the payment page.
+     *
+     * @throws OrderRefused
+     */
+    public function start(WebOrder $order, string $redirectUrl): string
+    {
+        if ($order->payment_method !== WebOrder::ONLINE || $order->status !== WebOrder::NEW) {
+            throw new OrderRefused(409, 'not_payable');
+        }
+        if ($order->pay_status === WebOrder::PAY_PAID) {
+            throw new OrderRefused(409, 'already_paid');
+        }
+        if (! $this->gateway->available()) {
+            throw new OrderRefused(409, 'payment_unavailable');
+        }
+
+        $open = WebOrderPayment::query()
+            ->select(WebOrderPayment::COLUMNS)
+            ->where('web_order_id', $order->id)
+            ->where('status', 'open')
+            ->where('amount_cents', $order->total_incl_cents)
+            ->whereNotNull('checkout_url')
+            ->latest()
+            ->first();
+        if ($open !== null && $open->checkout_url !== null) {
+            return $open->checkout_url;
+        }
+
+        try {
+            $payment = $this->gateway->create($order, $redirectUrl, route('webshop.payments.webhook', ['order' => $order->id]));
+        } catch (PaymentProviderError $error) {
+            Log::warning('Webshop payment could not start', ['order' => $order->number, 'error' => $error->getMessage()]);
+
+            throw new OrderRefused(502, 'payment_provider_error');
+        }
+        if ($payment->checkoutUrl === null) {
+            throw new OrderRefused(502, 'payment_provider_error');
+        }
+
+        DB::transaction(function () use ($order, $payment): void {
+            // After an expired payment the stock was freed: hold it again before the order can be paid (ADR 0046).
+            // An exception of the stock domain (not enough stock) undoes this; the payment at the provider then expires unused.
+            $reopened = DB::table('web_orders')
+                ->where('id', $order->id)
+                ->where('tenant_id', $order->tenant_id)
+                ->where('status', WebOrder::NEW)
+                ->where('pay_status', WebOrder::PAY_EXPIRED)
+                ->update(['pay_status' => WebOrder::PAY_OPEN, 'updated_at' => now()]);
+            if ($reopened === 1) {
+                $this->stock->reserve($order, $this->stockLines($order));
+            }
+
+            $row = new WebOrderPayment;
+            $row->forceFill([
+                'web_order_id' => $order->id,
+                'provider_id' => $payment->id,
+                'status' => $payment->status,
+                'amount_cents' => $order->total_incl_cents,
+                'checkout_url' => $payment->checkoutUrl,
+            ])->save();
+            DB::table('web_orders')
+                ->where('id', $order->id)
+                ->where('tenant_id', $order->tenant_id)
+                ->where(fn (Builder $query) => $query->whereNull('pay_status')->orWhere('pay_status', WebOrder::PAY_FAILED))
+                ->update(['pay_status' => WebOrder::PAY_OPEN, 'updated_at' => now()]);
+        });
+
+        return $payment->checkoutUrl;
+    }
+
+    /**
+     * True when the provider may still turn a payment of this order into paid (open, pending or authorized).
+     */
+    public function running(WebOrder $order): bool
+    {
+        return WebOrderPayment::query()->where('web_order_id', $order->id)->whereIn('status', self::RUNNING)->exists();
+    }
+
+    /**
+     * The quantities of an order in the base unit of each article, as OrderStock::reserve wants them.
+     *
+     * @return list<array{article_id: string, qty: int}>
+     */
+    private function stockLines(WebOrder $order): array
+    {
+        $lines = [];
+        foreach (WebOrderLine::query()->select(['article_id', 'qty', 'stock_per'])->where('web_order_id', $order->id)->whereNotNull('article_id')->orderBy('position')->get() as $line) {
+            $lines[] = ['article_id' => (string) $line->article_id, 'qty' => $line->qty * $line->stock_per];
+        }
+
+        return $lines;
+    }
+
+    /**
+     * Asks the provider about the payments of an order (all, or the one named) and applies the outcome.
+     * Gives the pay status after the sync.
+     */
+    public function sync(WebOrder $order, ?string $providerId = null): ?string
+    {
+        $query = WebOrderPayment::query()->select(WebOrderPayment::COLUMNS)->where('web_order_id', $order->id);
+        if ($providerId !== null) {
+            $query->where('provider_id', $providerId);
+        }
+        $rows = $query->latest()->limit(5)->get();
+
+        foreach ($rows as $row) {
+            try {
+                $payment = $this->gateway->fetch($row->provider_id);
+            } catch (PaymentProviderError $error) {
+                Log::warning('Webshop payment could not be checked', ['order' => $order->number, 'error' => $error->getMessage()]);
+
+                continue;
+            }
+            if ($payment === null) {
+                continue;
+            }
+            // A payment of another order or with another amount never counts.
+            if ($payment->orderId !== $order->id || $payment->amountCents !== $row->amount_cents) {
+                Log::warning('Webshop payment does not match its order', ['order' => $order->number, 'payment' => $row->provider_id]);
+
+                continue;
+            }
+            if ($payment->status !== $row->status) {
+                $row->forceFill(['status' => $payment->status])->save();
+            }
+            $this->apply($order, $payment, $row->amount_cents);
+        }
+
+        $status = WebOrder::query()->whereKey($order->id)->value('pay_status');
+
+        return is_string($status) ? $status : null;
+    }
+
+    private function apply(WebOrder $order, ProviderPayment $payment, int $amountCents): void
+    {
+        if ($payment->status === 'paid' && $amountCents === $order->total_incl_cents) {
+            $changed = DB::table('web_orders')
+                ->where('id', $order->id)
+                ->where('tenant_id', $order->tenant_id)
+                ->where('status', '!=', WebOrder::CANCELLED)
+                ->where(fn (Builder $query) => $query->whereNull('pay_status')->orWhere('pay_status', '!=', WebOrder::PAY_PAID))
+                ->update(['pay_status' => WebOrder::PAY_PAID, 'paid_at' => now(), 'updated_at' => now()]);
+            if ($changed === 1) {
+                $this->audit->record('webshop_order_paid', null, ['order' => $order->number]);
+                DB::afterCommit(fn () => WebOrderPaid::dispatch($order->id));
+            }
+            // Paid after the order was cancelled: never paid, the money has to go back (refunds follow; until then by hand).
+            if ($changed === 0 && WebOrder::query()->whereKey($order->id)->where('status', WebOrder::CANCELLED)->exists()) {
+                $this->audit->record('webshop_payment_after_cancel', null, ['order' => $order->number, 'payment' => $payment->id]);
+                Log::error('Webshop payment after cancel, refund by hand', ['order' => $order->number, 'payment' => $payment->id]);
+            }
+
+            return;
+        }
+
+        $failed = match ($payment->status) {
+            'canceled', 'failed' => WebOrder::PAY_FAILED,
+            'expired' => WebOrder::PAY_EXPIRED,
+            default => null,
+        };
+        if ($failed === null) {
+            return;
+        }
+        // Another attempt may still be running: then the order stays open.
+        if ($this->running($order)) {
+            return;
+        }
+        $changed = DB::table('web_orders')
+            ->where('id', $order->id)
+            ->where('tenant_id', $order->tenant_id)
+            ->where('status', WebOrder::NEW)
+            ->where('pay_status', WebOrder::PAY_OPEN)
+            ->update(['pay_status' => $failed, 'updated_at' => now()]);
+        if ($changed === 1 && $failed === WebOrder::PAY_EXPIRED) {
+            $this->stock->release($order);
+        }
+    }
+}

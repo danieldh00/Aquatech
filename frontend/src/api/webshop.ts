@@ -1,0 +1,151 @@
+import * as z from 'zod/mini'
+
+import { preloaded } from '@/preload'
+
+import { api, type ApiClient } from './http'
+
+/**
+ * Webshop orders in the app (ADR 0046): list, detail and cancel. Amounts come from the API in cents; the app only
+ * shows them.
+ */
+
+export const ORDER_STATUSES = ['nieuw', 'verzonden', 'geannuleerd'] as const
+export type OrderStatus = (typeof ORDER_STATUSES)[number]
+
+export const PER_PAGE = 50
+
+const orderSummarySchema = z.object({
+  id: z.uuid(),
+  number: z.string(),
+  customer_id: z.nullable(z.uuid()),
+  customer_group: z.enum(['particulier', 'zakelijk']),
+  status: z.enum(ORDER_STATUSES),
+  payment_method: z.enum(['online', 'rekening']),
+  pay_status: z.nullable(z.enum(['open', 'betaald', 'mislukt', 'verlopen'])),
+  name: z.string(),
+  email: z.string(),
+  shipping_method: z.string(),
+  total_incl_cents: z.int(),
+  paid_at: z.nullable(z.string()),
+  created_at: z.nullable(z.string()),
+})
+export type OrderSummary = z.infer<typeof orderSummarySchema>
+
+const addressSchema = z.object({
+  name: z.string(),
+  company: z.optional(z.nullable(z.string())),
+  street: z.string(),
+  house_number: z.string(),
+  postcode: z.string(),
+  city: z.string(),
+  country: z.string(),
+})
+export type OrderAddress = z.infer<typeof addressSchema>
+
+const orderLineSchema = z.object({
+  position: z.int(),
+  article_id: z.nullable(z.uuid()),
+  code: z.string(),
+  name: z.string(),
+  unit: z.string(),
+  qty: z.int(),
+  vat_rate: z.int(),
+  unit_excl_cents: z.int(),
+  unit_incl_cents: z.int(),
+  line_excl_cents: z.int(),
+  line_incl_cents: z.int(),
+})
+
+export const orderSchema = z.extend(orderSummarySchema, {
+  guest: z.boolean(),
+  wholesale: z.boolean(),
+  phone: z.nullable(z.string()),
+  address: addressSchema,
+  billing_address: z.nullable(addressSchema),
+  shipping_excl_cents: z.int(),
+  shipping_vat_cents: z.int(),
+  prices_excl: z.boolean(),
+  excl_cents: z.int(),
+  vat_cents: z.int(),
+  note: z.nullable(z.string()),
+  cancelled_at: z.nullable(z.string()),
+  lines: z.array(orderLineSchema),
+})
+export type Order = z.infer<typeof orderSchema>
+
+const orderPageSchema = z.object({
+  data: z.array(orderSummarySchema),
+  total: z.int().check(z.nonnegative()),
+  page: z.int().check(z.positive()),
+  per_page: z.int().check(z.positive()),
+})
+export type OrderPage = z.infer<typeof orderPageSchema>
+
+const orderDetailSchema = z.object({
+  order: orderSchema,
+  payments: z.array(
+    z.object({ provider_id: z.string(), status: z.string(), amount_cents: z.int(), created_at: z.nullable(z.string()) }),
+  ),
+})
+export type OrderDetail = z.infer<typeof orderDetailSchema>
+
+export interface OrderQuery {
+  search?: string
+  status?: OrderStatus | ''
+  page?: number
+  perPage?: number
+}
+
+export function ordersPath(query: OrderQuery = {}): string {
+  const params = new URLSearchParams()
+  const search = query.search?.trim() ?? ''
+  if (search !== '') params.set('q', search)
+  if (query.status) params.set('status', query.status)
+  params.set('page', String(query.page ?? 1))
+  params.set('per_page', String(query.perPage ?? PER_PAGE))
+  return `/api/webshop/orders?${params.toString()}`
+}
+
+export function fetchOrders(query: OrderQuery = {}, client: ApiClient = api): Promise<OrderPage> {
+  return client.request(ordersPath(query), { schema: orderPageSchema })
+}
+
+export function fetchOrder(id: string, client: ApiClient = api): Promise<OrderDetail> {
+  return client.request(`/api/webshop/orders/${encodeURIComponent(id)}`, { schema: orderDetailSchema })
+}
+
+export async function cancelOrder(id: string, client: ApiClient = api): Promise<Order> {
+  const result = await client.request(`/api/webshop/orders/${encodeURIComponent(id)}/cancel`, {
+    method: 'POST',
+    schema: z.object({ order: orderSchema }),
+  })
+  return result.order
+}
+
+/** First data of the Bestellingen screen: the first page without filters. */
+export const ordersPreload = preloaded(() => fetchOrders())
+
+export const STATUS_LABELS: Record<OrderStatus, string> = { nieuw: 'Nieuw', verzonden: 'Verzonden', geannuleerd: 'Geannuleerd' }
+
+const PAY_LABELS: Record<string, string> = { open: 'Open', betaald: 'Betaald', mislukt: 'Mislukt', verlopen: 'Verlopen' }
+
+/** How the order is paid, in Dutch: "Op rekening" or "Online: Betaald". */
+export function paymentLabel(order: Pick<OrderSummary, 'payment_method' | 'pay_status'>): string {
+  if (order.payment_method === 'rekening') return 'Op rekening'
+  return `Online: ${PAY_LABELS[order.pay_status ?? 'open'] ?? 'Open'}`
+}
+
+const SHIPPING_LABELS: Record<string, string> = { dpd: 'DPD', pallet: 'Pallet', eigen: 'Eigen transport', ophalen: 'Afhalen' }
+
+export function shippingLabel(method: string): string {
+  return SHIPPING_LABELS[method] ?? method
+}
+
+const momentFormat = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', dateStyle: 'medium', timeStyle: 'short' })
+
+/** A moment from the API (UTC) as Dutch text in Europe/Amsterdam. */
+export function orderMoment(iso: string | null): string {
+  if (iso === null) return ''
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? '' : momentFormat.format(date)
+}
