@@ -57,8 +57,8 @@ final class XlsxReader
             throw self::invalid();
         }
         // The end record from byte 10: total entries (2), central directory size (4), offset (4).
-        $unpacked = unpack('vcount/Vlength/Voffset', substr($contents, $end + 10, 10));
-        if ($unpacked === false || $unpacked['count'] > self::MAX_PARTS) {
+        $unpacked = self::numbers('vcount/Vlength/Voffset', substr($contents, $end + 10, 10));
+        if ($unpacked['count'] > self::MAX_PARTS) {
             throw self::invalid();
         }
 
@@ -68,10 +68,7 @@ final class XlsxReader
             if (substr($contents, $position, 4) !== "PK\x01\x02") {
                 throw self::invalid();
             }
-            $fixed = unpack('vmethod/x4/Vcrc/Vcompressed/Vsize/vnameLength/vextraLength/vcommentLength/x8/Voffset', substr($contents, $position + 10, 36));
-            if ($fixed === false) {
-                throw self::invalid();
-            }
+            $fixed = self::numbers('vmethod/x4/Vcrc/Vcompressed/Vsize/vnameLength/vextraLength/vcommentLength/x8/Voffset', substr($contents, $position + 10, 36));
             $name = substr($contents, $position + 46, $fixed['nameLength']);
             $parts[$name] = ['method' => $fixed['method'], 'compressed' => $fixed['compressed'], 'size' => $fixed['size'], 'offset' => $fixed['offset']];
             $position += 46 + $fixed['nameLength'] + $fixed['extraLength'] + $fixed['commentLength'];
@@ -94,10 +91,7 @@ final class XlsxReader
         if ($entry['size'] > self::MAX_PART_BYTES || substr($contents, $entry['offset'], 4) !== "PK\x03\x04") {
             throw new XlsxException('Het Excel-bestand is te groot of beschadigd.');
         }
-        $local = unpack('vnameLength/vextraLength', substr($contents, $entry['offset'] + 26, 4));
-        if ($local === false) {
-            throw self::invalid();
-        }
+        $local = self::numbers('vnameLength/vextraLength', substr($contents, $entry['offset'] + 26, 4));
         $data = substr($contents, $entry['offset'] + 30 + $local['nameLength'] + $local['extraLength'], $entry['compressed']);
         $content = match ($entry['method']) {
             0 => $data,
@@ -347,6 +341,28 @@ final class XlsxReader
         }
 
         return $row;
+    }
+
+    /**
+     * unpack() with whole numbers only; a short or damaged record is an invalid file.
+     *
+     * @return array<string, int>
+     */
+    private static function numbers(string $format, string $data): array
+    {
+        $values = @unpack($format, $data);
+        if ($values === false) {
+            throw self::invalid();
+        }
+        $numbers = [];
+        foreach ($values as $name => $value) {
+            if (! is_int($value)) {
+                throw self::invalid();
+            }
+            $numbers[(string) $name] = $value;
+        }
+
+        return $numbers;
     }
 
     private static function open(string $xml): XMLReader
