@@ -20,14 +20,21 @@ final class OrderPayments
         private readonly PaymentGateway $gateway,
         private readonly OrderStock $stock,
         private readonly AuditLog $audit,
+        private readonly ShopAddress $address,
     ) {}
+
+    /** Online payment can be offered: a provider key and the web address of the shop are both set. */
+    public function available(): bool
+    {
+        return $this->gateway->available() && $this->address->base() !== null;
+    }
 
     /**
      * Starts (or reuses) a payment and gives the address of the payment page.
      *
      * @throws OrderRefused
      */
-    public function start(WebOrder $order, string $redirectUrl): string
+    public function start(WebOrder $order): string
     {
         if ($order->payment_method !== WebOrder::ONLINE || $order->status !== WebOrder::NEW) {
             throw new OrderRefused(409, 'not_payable');
@@ -35,7 +42,9 @@ final class OrderPayments
         if ($order->pay_status === WebOrder::PAY_PAID) {
             throw new OrderRefused(409, 'already_paid');
         }
-        if (! $this->gateway->available()) {
+        $redirectUrl = $this->address->orderPage($order);
+        $webhookUrl = $this->address->webhook($order);
+        if (! $this->gateway->available() || $redirectUrl === null || $webhookUrl === null) {
             throw new OrderRefused(409, 'payment_unavailable');
         }
 
@@ -52,7 +61,7 @@ final class OrderPayments
         }
 
         try {
-            $payment = $this->gateway->create($order, $redirectUrl, route('webshop.payments.webhook', ['order' => $order->id]));
+            $payment = $this->gateway->create($order, $redirectUrl, $webhookUrl);
         } catch (PaymentProviderError $error) {
             Log::warning('Webshop payment could not start', ['order' => $order->number, 'error' => $error->getMessage()]);
 
@@ -63,6 +72,11 @@ final class OrderPayments
         }
 
         DB::transaction(function () use ($order, $payment): void {
+            // Cancelled while the provider was asked: do not store the payment, it expires unused at the provider.
+            $status = WebOrder::query()->whereKey($order->id)->lockForUpdate()->value('status');
+            if ($status !== WebOrder::NEW) {
+                throw new OrderRefused(409, 'not_payable');
+            }
             // After an expired payment the stock was freed: hold it again before the order can be paid (ADR 0046).
             // An exception of the stock domain (not enough stock) undoes this; the payment at the provider then expires unused.
             $reopened = DB::table('web_orders')
@@ -86,6 +100,7 @@ final class OrderPayments
             DB::table('web_orders')
                 ->where('id', $order->id)
                 ->where('tenant_id', $order->tenant_id)
+                ->where('status', WebOrder::NEW)
                 ->where(fn (Builder $query) => $query->whereNull('pay_status')->orWhere('pay_status', WebOrder::PAY_FAILED))
                 ->update(['pay_status' => WebOrder::PAY_OPEN, 'updated_at' => now()]);
         });

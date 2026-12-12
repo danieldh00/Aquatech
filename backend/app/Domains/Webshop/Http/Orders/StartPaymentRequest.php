@@ -5,7 +5,7 @@ namespace App\Domains\Webshop\Http\Orders;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * Start of an online payment: where the provider sends the visitor back to (a page of the shop).
+ * Start of an online payment. Only the customer (for an order of an account); the return address comes from the settings.
  */
 final class StartPaymentRequest extends FormRequest
 {
@@ -16,15 +16,6 @@ final class StartPaymentRequest extends FormRequest
     {
         return [
             'customer_id' => ['sometimes', 'nullable', 'uuid'],
-            'redirect_url' => ['required', 'string', 'max:500', 'url:https,http'],
         ];
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    public function attributes(): array
-    {
-        return ['redirect_url' => 'terugkeeradres'];
     }
 }

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Audit\AuditEntry;
+use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Http\AuthenticateShopClient;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\Orders\MollieGateway;
@@ -35,6 +36,12 @@ final class ShopOrdersTest extends TestCase
 
     private string $mollieOrderId = '';
 
+    /** @var array<array-key, mixed> body of the last POST to Mollie */
+    private array $mollieBody = [];
+
+    /** Runs while Mollie creates a payment: to put a concurrent change between the provider call and saving. */
+    private ?\Closure $duringCreate = null;
+
     /** Payments created so far: each POST gets its own id (tr_test1234, tr_test1235, ...). */
     private int $molliePayments = 0;
 
@@ -44,6 +51,7 @@ final class ShopOrdersTest extends TestCase
         // Orders are about pricing and payment here; stock levels have their own tests (domain Stock).
         $this->app->instance(StockAvailability::class, new NoStockInformation);
         $this->app->instance(PaymentGateway::class, new MollieGateway('test_key'));
+        app(Settings::class)->set('shopPublicUrl', 'https://shop.test/');
         Http::fake(function (ClientRequest $request) {
             if ($request->method() === 'POST') {
                 $amount = data_get($request->data(), 'amount.value');
@@ -51,6 +59,10 @@ final class ShopOrdersTest extends TestCase
                 $this->mollieAmount = is_string($amount) ? $amount : '';
                 $this->mollieOrderId = is_string($orderId) ? $orderId : '';
                 $this->molliePayments++;
+                $this->mollieBody = $request->data();
+                if ($this->duringCreate !== null) {
+                    ($this->duringCreate)();
+                }
             }
 
             return Http::response([
@@ -151,10 +163,39 @@ final class ShopOrdersTest extends TestCase
         $this->postJson('/api/shop/orders', $this->order(['shipping_method' => 'ophalen']), $headers)
             ->assertUnprocessable()->assertJsonPath('code', 'pickup_is_free');
 
+        // The real binding: Mollie with the key from the settings; without key (or without web address) no online payment.
         $this->app->forgetInstance(PaymentGateway::class);
         $this->app->offsetUnset(PaymentGateway::class);
         $this->postJson('/api/shop/orders', $this->order(), $headers)->assertConflict()->assertJsonPath('code', 'payment_unavailable');
         $this->assertSame(0, WebOrder::query()->count());
+
+        app(Settings::class)->set('mollieApiKey', 'test_'.str_repeat('a', 30));
+        $placed = $this->postJson('/api/shop/orders', $this->order(), $headers)->assertCreated();
+        $id = $placed->json('order.id');
+        $token = $placed->json('guest_token');
+        $this->assertIsString($id);
+        $this->assertIsString($token);
+        $this->postJson('/api/shop/orders/'.$id.'/payment', ['redirect_url' => 'https://evil.test/'], $headers + ['X-Guest-Token' => $token])->assertOk();
+        // Return page and webhook come from the web address of the shop, never from the request.
+        $this->assertSame('https://shop.test/bestelling/'.$id.'/?betaald=1', $this->mollieBody['redirectUrl'] ?? null);
+        $this->assertSame('https://shop.test/api/public/webshop/payments/'.$id, $this->mollieBody['webhookUrl'] ?? null);
+        Http::assertSent(fn (ClientRequest $request) => $request->hasHeader('Authorization', 'Bearer test_'.str_repeat('a', 30)));
+    }
+
+    public function test_a_cancel_while_mollie_creates_the_payment_keeps_the_order_unpayable(): void
+    {
+        $this->shopArticle('SPR-1', 1000);
+        $headers = $this->shopHeaders();
+        $placed = $this->postJson('/api/shop/orders', $this->order(), $headers)->assertCreated();
+        $id = $placed->json('order.id');
+        $token = $placed->json('guest_token');
+        $this->assertIsString($id);
+        $this->assertIsString($token);
+        $this->duringCreate = fn () => DB::table('web_orders')->where('id', $id)->update(['status' => 'geannuleerd', 'cancelled_at' => now()]);
+
+        $this->postJson('/api/shop/orders/'.$id.'/payment', [], $headers + ['X-Guest-Token' => $token])
+            ->assertConflict()->assertJsonPath('code', 'not_payable');
+        $this->assertSame(0, DB::table('web_order_payments')->where('web_order_id', $id)->count());
     }
 
     public function test_business_customer_orders_on_account_and_sees_only_own_orders(): void
@@ -212,9 +253,8 @@ final class ShopOrdersTest extends TestCase
         $this->assertIsString($token);
         $guest = $headers + ['X-Guest-Token' => $token];
 
-        $this->postJson('/api/shop/orders/'.$id.'/payment', ['redirect_url' => 'https://shop.test/bestelling'], $headers)->assertNotFound();
-        $this->postJson('/api/shop/orders/'.$id.'/payment', ['redirect_url' => 'javascript:alert(1)'], $guest)->assertUnprocessable();
-        $this->postJson('/api/shop/orders/'.$id.'/payment', ['redirect_url' => 'https://shop.test/bestelling'], $guest)
+        $this->postJson('/api/shop/orders/'.$id.'/payment', [], $headers)->assertNotFound();
+        $this->postJson('/api/shop/orders/'.$id.'/payment', [], $guest)
             ->assertOk()->assertJsonPath('checkout_url', 'https://www.mollie.com/checkout/test');
         $this->assertSame('31.40', $this->mollieAmount);
 
@@ -233,7 +273,7 @@ final class ShopOrdersTest extends TestCase
         $this->post('/api/public/webshop/payments/'.$id, ['id' => 'tr_test1234'])->assertOk();
         $this->postJson('/api/shop/orders/'.$id.'/payment/sync', [], $guest)->assertOk()->assertJsonPath('pay_status', 'betaald');
         Event::assertDispatchedTimes(WebOrderPaid::class, 1);
-        $this->postJson('/api/shop/orders/'.$id.'/payment', ['redirect_url' => 'https://shop.test/bestelling'], $guest)
+        $this->postJson('/api/shop/orders/'.$id.'/payment', [], $guest)
             ->assertConflict()->assertJsonPath('code', 'already_paid');
 
         $this->post('/api/public/webshop/payments/00000000-0000-4000-8000-000000000000', ['id' => 'tr_test1234'])->assertOk();
@@ -251,7 +291,7 @@ final class ShopOrdersTest extends TestCase
         $this->assertIsString($id);
         $this->assertIsString($token);
         $guest = $headers + ['X-Guest-Token' => $token];
-        $this->postJson('/api/shop/orders/'.$id.'/payment', ['redirect_url' => 'https://shop.test/bestelling'], $guest)->assertOk();
+        $this->postJson('/api/shop/orders/'.$id.'/payment', [], $guest)->assertOk();
 
         // Mollie still says open: cancelling waits.
         $this->actingAs(User::factory()->admin()->create());
@@ -285,13 +325,13 @@ final class ShopOrdersTest extends TestCase
         $this->assertIsString($id);
         $this->assertIsString($token);
         $guest = $headers + ['X-Guest-Token' => $token];
-        $this->postJson('/api/shop/orders/'.$id.'/payment', ['redirect_url' => 'https://shop.test/bestelling'], $guest)->assertOk();
+        $this->postJson('/api/shop/orders/'.$id.'/payment', [], $guest)->assertOk();
         $this->mollieStatus = 'expired';
         $this->postJson('/api/shop/orders/'.$id.'/payment/sync', [], $guest)->assertOk()->assertJsonPath('pay_status', 'verlopen');
         $this->assertSame(1, $stock->released);
         $this->assertCount(1, $stock->reserved);
 
-        $this->postJson('/api/shop/orders/'.$id.'/payment', ['redirect_url' => 'https://shop.test/bestelling'], $guest)->assertOk();
+        $this->postJson('/api/shop/orders/'.$id.'/payment', [], $guest)->assertOk();
         $this->assertSame('open', WebOrder::query()->whereKey($id)->value('pay_status'));
         $this->assertCount(2, $stock->reserved);
         $this->assertSame($stock->reserved[0], $stock->reserved[1]);

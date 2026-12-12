@@ -23,7 +23,7 @@ final class OrderPlacer
     public function __construct(
         private readonly ShopPricer $pricer,
         private readonly CustomerDirectory $customers,
-        private readonly PaymentGateway $payments,
+        private readonly OrderPayments $payments,
         private readonly OrderStock $stock,
         private readonly Tenancy $tenancy,
     ) {}
