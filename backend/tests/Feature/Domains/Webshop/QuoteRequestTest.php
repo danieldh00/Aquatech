@@ -69,11 +69,12 @@ final class QuoteRequestTest extends TestCase
         $this->assertSame($customer->id, $quote->customer_id);
         $this->assertSame(User::query()->where('email', 'jan@example.nl')->value('id'), $quote->owner_id);
         $this->assertSame('Aanvraag webshop – Tuin BV', $quote->title);
-        $this->assertStringContainsString('[aanvraag:', (string) $quote->internal_note);
+        $this->assertIsString($quote->internal_note);
+        $this->assertStringContainsString('[aanvraag:', $quote->internal_note);
         $this->assertNull($quote->sent_at);
         $line = DB::table('quote_lines')->where('quote_id', $quoteId)->first(['code', 'quantity_hundredths', 'unit_price_cents', 'vat_rate']);
         $this->assertNotNull($line);
-        $this->assertSame(['SPR-1', 200, 30000, 21], [$line->code, (int) $line->quantity_hundredths, (int) $line->unit_price_cents, (int) $line->vat_rate]);
+        $this->assertEquals(['SPR-1', 200, 30000, 21], [$line->code, $line->quantity_hundredths, $line->unit_price_cents, $line->vat_rate]);
         Mail::assertQueued(QuoteRequestMail::class, fn (QuoteRequestMail $mail): bool => $mail->hasTo('info@aquatech.example') && $mail->hasReplyTo('jan@example.nl'));
 
         // The same cart again (double click, reload): the earlier quote, no second concept and no second mail.

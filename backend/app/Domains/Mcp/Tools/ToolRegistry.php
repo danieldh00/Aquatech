@@ -9,8 +9,7 @@ use Throwable;
 
 /**
  * The tools of the MCP server. A tool shows in tools/list only when the consent holds every scope it needs and the
- * role has one of its rights right now. Tools whose domain is not in this stack yet (ADR 0065, golf 4) answer with a
- * readable message instead of "unknown tool", so a connected AI app can tell the user.
+ * role has one of its rights right now. Since golf 4 every tool of the old app is here (plan_omzetten came last, ADR 0070).
  */
 final class ToolRegistry
 {
@@ -27,17 +26,11 @@ final class ToolRegistry
         CreateQuoteTool::class,
         PlanMakenTool::class,
         PlanDetailsTool::class,
+        ConvertPlanTool::class,
         CreateWorkOrderTool::class,
         BookHoursTool::class,
         BookMaterialTool::class,
     ];
-
-    /** Tools of the old application that come with their domain (plan_omzetten: plan to quote or work order). */
-    public const array WAITING = [
-        'plan_omzetten',
-    ];
-
-    public const string WAITING_MESSAGE = 'Deze functie is tijdelijk niet beschikbaar via de AI-koppeling: AquaTech is overgezet en dit onderdeel volgt later. Doe het nu in AquaTech zelf.';
 
     /** @var array<string, McpTool>|null */
     private ?array $tools = null;
@@ -65,7 +58,7 @@ final class ToolRegistry
     }
 
     /**
-     * Every tool with what it does and needs, for the overview in Beheer; tools that come with golf 4 are marked.
+     * Every tool with what it does and needs, for the overview in Beheer (since golf 4 every tool of the old app is available).
      *
      * @return list<array{name: string, title: string, summary: string, kind: string, scopes: list<string>, rights: list<string>, available: bool}>
      */
@@ -81,16 +74,13 @@ final class ToolRegistry
                 'kind' => $tool->kind(), 'scopes' => $tool->scopes(), 'rights' => $tool->rights(), 'available' => true,
             ];
         }
-        foreach (self::WAITING as $name) {
-            $list[] = ['name' => $name, 'title' => $name, 'summary' => 'Volgt later (golf 4)', 'kind' => 'schrijft', 'scopes' => [], 'rights' => [], 'available' => false];
-        }
 
         return $list;
     }
 
     public function has(string $name): bool
     {
-        return isset($this->tools()[$name]) || in_array($name, self::WAITING, true);
+        return isset($this->tools()[$name]);
     }
 
     /**
@@ -103,7 +93,7 @@ final class ToolRegistry
     {
         $tool = $this->tools()[$name] ?? null;
         if ($tool === null) {
-            return ToolResult::error(self::WAITING_MESSAGE);
+            return ToolResult::error('Deze functie bestaat niet in AquaTech.');
         }
         if (! self::allowed($tool, $call)) {
             return ToolResult::error('Hiervoor heb je (of heeft deze koppeling) geen toestemming.');

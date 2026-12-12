@@ -5,7 +5,6 @@ namespace Tests\Feature\Domains\Mcp;
 use App\Domains\Articles\Article;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Klanten\Customer;
-use App\Domains\Mcp\Tools\ToolRegistry;
 use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteLine;
 use App\Domains\Webshop\ShopArticleTerms;
@@ -68,13 +67,11 @@ final class McpServerTest extends TestCase
         }
     }
 
-    public function test_installer_cannot_call_a_tool_outside_the_role_and_waiting_tools_say_so(): void
+    public function test_installer_cannot_call_a_tool_outside_the_role(): void
     {
         $token = $this->tokensFor(User::factory()->withRole('installateur')->create())['access'];
 
         $this->callTool($token, 'openstaande_debiteuren')->assertOk()->assertJsonPath('result.isError', true);
-        $this->callTool($token, 'plan_omzetten', ['planId' => 'x'])->assertOk()
-            ->assertJsonPath('result.isError', true)->assertJsonPath('result.structuredContent.fout', ToolRegistry::WAITING_MESSAGE);
         $this->callTool($token, 'bestaat_niet')->assertOk()->assertJsonPath('error.code', -32602);
     }
 
@@ -186,7 +183,7 @@ final class McpServerTest extends TestCase
         $response->assertJsonPath('result.structuredContent.link', fn (mixed $link): bool => is_string($link) && str_ends_with($link, '/app/offertes/'.$id));
     }
 
-    public function test_catalogue_for_beheer_lists_the_waiting_tools(): void
+    public function test_catalogue_for_beheer_lists_the_tools(): void
     {
         $this->getJson('/api/admin/ai-connector/tools')->assertUnauthorized();
         $this->actingAs(User::factory()->withRole('installateur')->create())->getJson('/api/admin/ai-connector/tools')->assertForbidden();
@@ -197,7 +194,7 @@ final class McpServerTest extends TestCase
         $this->assertTrue($available['zoek_klant']);
         $this->assertTrue($available['plan_maken']);
         $this->assertTrue($available['boek_uren']);
-        $this->assertFalse($available['plan_omzetten']);
+        $this->assertTrue($available['plan_omzetten']);
     }
 
     private function article(string $code, string $name, int $priceCents): Article

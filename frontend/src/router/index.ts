@@ -25,6 +25,10 @@ const router = createRouter({
     { path: '/debiteuren', name: 'debtors', component: screens.debtors.load, meta: { right: 'facturen' } },
     { path: '/werkorders', name: 'workorders', component: screens.workOrders.load, meta: { right: 'werkorders' } },
     { path: '/werkorders/urenstaat', name: 'timesheet', component: screens.timesheet.load, meta: { right: 'werkorders' } },
+    { path: '/planning', name: 'planning', component: screens.planning.load, meta: { right: 'planning' } },
+    { path: '/afspraak', name: 'appointment', component: screens.appointment.load, meta: { public: true, anyone: true } },
+    // Links of the old app (ADR 0081): same token in the fragment, new page.
+    { path: '/openbaar/afspraak.html', redirect: (to) => ({ path: '/afspraak', hash: to.hash }) },
     { path: '/werkorders/:id', name: 'workorder', component: screens.workOrder.load, meta: { right: 'werkorders' } },
     { path: '/facturen', name: 'invoices', component: screens.invoices.load, meta: { right: 'facturen' } },
     { path: '/facturen/instellingen', name: 'invoice-settings', component: screens.invoiceSettings.load, meta: { right: 'facturen' } },

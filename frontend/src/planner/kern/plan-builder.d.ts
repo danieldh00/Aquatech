@@ -57,3 +57,15 @@ export function loadLab(tenantData?: TenantData): Record<string, unknown>
 export function buildPlan(input: PlanInput, tenantData?: TenantData): { problems?: string[]; state?: PlanState; report?: PlanReport }
 export function summarizePlan(planData: Record<string, unknown>, tenantData?: TenantData): PlanReport
 export function sanitizeLibrary(raw: unknown): { own: { bodies: Record<string, unknown>[]; nozzles: Record<string, unknown>[] }; counts: { bodies: number; nozzles: number; own: number }; problems: string[] }
+/** Een offerteregel uit een plan (bedragen in euro's). */
+export interface PlanQuoteLine {
+  id: string
+  section: 'materiaal' | 'arbeid' | 'overig'
+  code: string
+  description: string
+  qty: number
+  unit: string
+  price: number
+  vat: number
+}
+export function quoteLinesFromPlan(planData: Record<string, unknown>, tenantData?: TenantData, profile?: { hourlyRate?: number; markupPct?: number; vatRate?: number; callOutFee?: number }): { lines: PlanQuoteLine[]; summary: { lawnM2: number; totalM2: number; sprinklers: number; zones: number; level: string }; warnings: string[] }

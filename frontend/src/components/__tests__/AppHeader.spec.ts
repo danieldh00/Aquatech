@@ -32,6 +32,7 @@ function makeRouter() {
       { path: '/beheer/koppelingen/dpd', name: 'dpd', component: { template: '<div />' } },
       { path: '/beheer/systeem/overname', name: 'takeover', component: { template: '<div />' } },
       { path: '/werkorders', name: 'workorders', component: { template: '<div />' } },
+      { path: '/planning', name: 'planning', component: { template: '<div />' } },
       { path: '/werkorders/urenstaat', name: 'timesheet', component: { template: '<div />' } },
       { path: '/orderpick', name: 'orderpick', component: { template: '<div />' } },
       { path: '/plannen', name: 'plans', component: { template: '<div />' } },

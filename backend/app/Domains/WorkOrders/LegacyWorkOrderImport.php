@@ -2,9 +2,12 @@
 
 namespace App\Domains\WorkOrders;
 
+use App\Domains\Mail\LegacyMailImport;
 use App\Support\Legacy\LegacySchema;
 use App\Support\Legacy\LegacyValue;
 use App\Support\Tenancy\Tenancy;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -15,7 +18,11 @@ use Illuminate\Support\Facades\DB;
  *
  * Material that the old app booked off the stock (it has a stock movement) is marked as booked, so a later change in
  * the new app books only the difference; the stock itself and the reservations come with the stock import.
- * Photos, the appointment link and outsourcing are not copied (ADR 0080). Safe to run again: what is here stays.
+ * The appointment link (hash, moments, answers) and the photos come along too (ADR 0081): the old link keeps working
+ * because only its SHA-256 is looked up. The token itself and the photos are sealed with the master key of the old
+ * app; without that key the link comes without its token (the office cannot show it again, the customer can still
+ * use it) and the photos wait (`photos_waiting`), so the caller runs again once the key is there. Outsourcing is not
+ * copied (ADR 0080). Safe to run again: what is here stays.
  */
 final class LegacyWorkOrderImport
 {
@@ -24,11 +31,12 @@ final class LegacyWorkOrderImport
     /**
      * @return array<string, int> counts for the report
      */
-    public function run(LegacySchema $legacy, string $legacyTenantId, bool $dryRun): array
+    public function run(LegacySchema $legacy, string $legacyTenantId, bool $dryRun, ?string $masterKey = null): array
     {
         $counts = [
             'work_orders' => 0, 'work_orders_existing' => 0, 'hours' => 0, 'hours_existing' => 0, 'materials' => 0, 'materials_existing' => 0,
             'users_dropped' => 0, 'customers_dropped' => 0, 'articles_unknown' => 0,
+            'appointment_links' => 0, 'appointment_tokens_unreadable' => 0, 'photos' => 0, 'photos_existing' => 0, 'photos_unreadable' => 0, 'photos_waiting' => 0,
         ];
         if (! $legacy->has('work_orders')) {
             return $counts;
@@ -44,6 +52,8 @@ final class LegacyWorkOrderImport
             $imported = $this->importWorkOrders($legacy, $legacyTenantId, $tenantId, $users, $articles, $counts);
             $this->importHours($legacy, $legacyTenantId, $tenantId, $users, $imported, $counts);
             $this->importMaterials($legacy, $legacyTenantId, $tenantId, $users, $articles, $imported, $counts);
+            $this->importAppointments($legacy, $legacyTenantId, $tenantId, $masterKey, $counts);
+            $this->importPhotos($legacy, $legacyTenantId, $tenantId, $users, $imported, $masterKey, $counts);
             $dryRun ? DB::rollBack() : DB::commit();
         } catch (\Throwable $exception) {
             DB::rollBack();
@@ -265,6 +275,154 @@ final class LegacyWorkOrderImport
         foreach (array_chunk($rows, 500) as $chunk) {
             DB::table('work_order_materials')->insert($chunk);
         }
+    }
+
+    /**
+     * Copies the appointment link and the answers onto work orders that have none yet (also on a later run, so a link
+     * read without the key gets its token once the key is there).
+     *
+     * @param  array<string, int>  $counts
+     */
+    private function importAppointments(LegacySchema $legacy, string $legacyTenantId, string $tenantId, ?string $masterKey, array &$counts): void
+    {
+        if (! $legacy->hasColumn('work_orders', 'share_hash')) {
+            return;
+        }
+        $here = [];
+        foreach (DB::table('work_orders')->where('tenant_id', $tenantId)->get(['id', 'share_hash', 'share_token', 'appointment']) as $row) {
+            $here[LegacyValue::id($row->id)] = $row;
+        }
+        $old = $legacy->table('work_orders')->where('tenant_id', $legacyTenantId)
+            ->where(static fn (Builder $query): Builder => $query->whereNotNull('share_hash')->orWhereNotNull('appointment'))
+            ->get(['id', 'share_hash', 'share_token', 'shared_at', 'viewed_at', 'sent_at', 'sent_to', 'appointment']);
+        foreach ($old as $row) {
+            $id = LegacyValue::id($row->id);
+            $current = $here[$id] ?? null;
+            if ($current === null) {
+                continue;
+            }
+            $update = [];
+            $log = json_decode(is_string($row->appointment) ? $row->appointment : '[]', true);
+            if (is_array($log) && $log !== [] && in_array($current->appointment, [null, '[]'], true)) {
+                $update['appointment'] = json_encode(array_values(array_slice(array_filter($log, is_array(...)), -50)), JSON_THROW_ON_ERROR);
+            }
+            $hash = is_string($row->share_hash) ? strtolower($row->share_hash) : '';
+            if (preg_match('/^[0-9a-f]{64}$/', $hash) === 1) {
+                if ($current->share_hash === null) {
+                    $update += [
+                        'share_hash' => $hash, 'shared_at' => LegacyValue::moment($row->shared_at), 'viewed_at' => LegacyValue::moment($row->viewed_at),
+                        'sent_at' => LegacyValue::moment($row->sent_at), 'sent_to' => LegacyValue::text($row->sent_to, 400) ?: null,
+                    ];
+                    $counts['appointment_links']++;
+                }
+                if ($current->share_token === null && ($current->share_hash === null || $current->share_hash === $hash)) {
+                    $token = $masterKey !== null && is_string($row->share_token)
+                        ? LegacyMailImport::open($row->share_token, $masterKey, $legacyTenantId.':afspraaklink:'.$id) : null;
+                    if ($token !== null && hash_equals($hash, hash('sha256', $token))) {
+                        $update['share_token'] = Crypt::encryptString($token);
+                    } elseif (is_string($row->share_token) && $row->share_token !== '') {
+                        $counts['appointment_tokens_unreadable']++;
+                    }
+                }
+            }
+            if ($update !== []) {
+                DB::table('work_orders')->where('tenant_id', $tenantId)->where('id', $id)->update($update);
+            }
+        }
+    }
+
+    /**
+     * Copies the photos of the work orders, opened with the old key and sealed again with the key of this app.
+     *
+     * @param  array<string, true>  $users
+     * @param  array<string, true>  $workOrders
+     * @param  array<string, int>  $counts
+     */
+    private function importPhotos(LegacySchema $legacy, string $legacyTenantId, string $tenantId, array $users, array $workOrders, ?string $masterKey, array &$counts): void
+    {
+        if (! $legacy->has('work_order_photos')) {
+            return;
+        }
+        $here = self::idSet(DB::table('work_order_photos')->where('tenant_id', $tenantId)->pluck('id')->all());
+        $ids = $legacy->table('work_order_photos')->where('tenant_id', $legacyTenantId)->orderBy('created_at')->pluck('id')->all();
+        foreach (array_chunk($ids, 20) as $chunk) {
+            $rows = [];
+            foreach ($legacy->table('work_order_photos')->where('tenant_id', $legacyTenantId)->whereIn('id', $chunk)
+                ->get(['id', 'work_order_id', 'uploaded_by', 'kind', 'caption', 'customer_visible', 'mime', 'width', 'height', 'size', 'taken_at', 'image', 'thumb', 'created_at']) as $old) {
+                $id = LegacyValue::id($old->id);
+                $workOrderId = LegacyValue::id($old->work_order_id);
+                if (isset($here[$id])) {
+                    $counts['photos_existing']++;
+
+                    continue;
+                }
+                if (! isset($workOrders[$workOrderId]) || ! is_string($old->mime) || ! in_array($old->mime, WorkOrderPhotos::MIMES, true)) {
+                    continue;
+                }
+                if ($masterKey === null) {
+                    $counts['photos_waiting']++;
+
+                    continue;
+                }
+                $context = $legacyTenantId.':foto:'.$id.':';
+                $image = is_string($old->image) ? self::openFile($old->image, $masterKey, $context.'beeld') : null;
+                $thumb = is_string($old->thumb) ? self::openFile($old->thumb, $masterKey, $context.'mini') : null;
+                if ($image === null || $thumb === null) {
+                    $counts['photos_unreadable']++;
+
+                    continue;
+                }
+                $uploadedBy = LegacyValue::id($old->uploaded_by);
+                $created = LegacyValue::moment($old->created_at) ?? now();
+                $rows[] = [
+                    'id' => $id, 'tenant_id' => $tenantId, 'work_order_id' => $workOrderId, 'uploaded_by' => isset($users[$uploadedBy]) ? $uploadedBy : null,
+                    'kind' => is_string($old->kind) && isset(WorkOrderPhotos::KINDS[$old->kind]) ? $old->kind : 'oplevering',
+                    'caption' => LegacyValue::text($old->caption, 300), 'customer_visible' => is_numeric($old->customer_visible) && (int) $old->customer_visible === 1, 'mime' => $old->mime,
+                    'width' => is_numeric($old->width) ? (int) $old->width : null, 'height' => is_numeric($old->height) ? (int) $old->height : null,
+                    'size_bytes' => strlen($image), 'taken_at' => LegacyValue::moment($old->taken_at),
+                    'image' => Crypt::encryptString($image), 'thumb' => Crypt::encryptString($thumb), 'created_at' => $created, 'updated_at' => $created,
+                ];
+                $here[$id] = true;
+                $counts['photos']++;
+            }
+            if ($rows !== []) {
+                DB::table('work_order_photos')->insert($rows);
+            }
+        }
+    }
+
+    /**
+     * Opens a file of the old vault (`f1:iv:tag:ciphertext`, base64url, own HKDF key); null when it does not open.
+     */
+    public static function openFile(string $sealed, string $masterKey, string $context): ?string
+    {
+        $parts = explode(':', $sealed);
+        if (count($parts) !== 4 || $parts[0] !== 'f1') {
+            return null;
+        }
+        $decoded = array_map(static fn (string $part): string|false => base64_decode(strtr($part, '-_', '+/'), true), array_slice($parts, 1));
+        [$iv, $tag, $ciphertext] = $decoded;
+        if ($iv === false || $tag === false || $ciphertext === false || strlen($tag) !== 16) {
+            return null;
+        }
+        $plain = openssl_decrypt($ciphertext, 'aes-256-gcm', hash_hkdf('sha256', $masterKey, 32, 'aquatech:bestanden'), OPENSSL_RAW_DATA, $iv, $tag, $context);
+        if ($plain === false) {
+            return null;
+        }
+
+        return $plain;
+    }
+
+    /**
+     * Seals a file like the old vault; only for tests that build an old database.
+     */
+    public static function sealFile(string $bytes, string $masterKey, string $context): string
+    {
+        $iv = random_bytes(12);
+        $tag = '';
+        $ciphertext = (string) openssl_encrypt($bytes, 'aes-256-gcm', hash_hkdf('sha256', $masterKey, 32, 'aquatech:bestanden'), OPENSSL_RAW_DATA, $iv, $tag, $context);
+
+        return implode(':', ['f1', ...array_map(static fn (string $part): string => rtrim(strtr(base64_encode($part), '+/', '-_'), '='), [$iv, $tag, $ciphertext])]);
     }
 
     /**
