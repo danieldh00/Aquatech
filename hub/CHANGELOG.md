@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.62.7
+
+- Nieuwe stack: `WorkOrderCosting`, `GET /api/workorders/{id}/costing` en `…/costing.xlsx` (rechten `werkorders` + `nacalculatie`, module Nacalculatie, `no-store`), kaart *Nacalculatie* op de werkorder. ADR 0084.
+- Werkorderfactuur: uurtarief uit Offertes > Instellingen (`quoting.hourly_rate_cents`).
+- Reviewpunten PR 707: offline wachtrij probeert een boeking met 429 later opnieuw (niet als geweigerd), offline kopie ook gewist als de sessie elders verliep.
+
+## 1.62.6
+
+- Nieuwe stack: domein `Portal` met `/api/portal` (recht `portaal`, module `portaal`, `no-store`), schermen `/app/portaal`, `/app/portaal/werkorders/:id` en `/app/portaal/offertes/:id`. ADR 0083.
+
 ## 1.62.5
 
 Nieuwe stack (ADR 0085): `instellingen:import-oud --auto` als stap `instellingen` in de eerste-start-keten (na mail). `LegacySettingsMap` geeft elke oude sleutel een status (overgenomen, elders, geparkeerd, niet); `LegacySettingsMapTest` en `scripts/omzetting/instellingen.mjs` laten CI falen bij een ongemapte sleutel. Alle oude waarden staan in het archief `legacySettings` (geheimen opnieuw versleuteld), te lezen met `ParkedSettings`. `LegacyTeamImport` neemt eigen en aangepaste rollen en alle accounts met wachtwoord over (medewerkers en klantaccounts) met id, gebruikersnaam, oude scrypt-hash en bevestigde 2FA (Fortify-kolommen, nieuwe herstelcodes). `LegacyAwareHashManager` controleert de oude hash met dezelfde Node-crypto en `PasswordRehash` vervangt hem bij de eerste inlog (app en shop). Inloggen kan ook met de gebruikersnaam; `/login` in de SPA stuurt door naar `/inloggen`. Bestaande instellingen worden nooit overschreven. Migratie 0022: `users.username` en `users.preferences` (jsonb).
