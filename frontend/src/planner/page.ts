@@ -23,6 +23,7 @@ import { install as installAutoTrace } from '@/planner/ui/autotrace.js'
 import { install as installEditor } from '@/planner/ui/editor.js'
 import { install as installLocalRecog } from '@/planner/ui/localrecog.js'
 import { install as installPlanImport } from '@/planner/ui/planimport.js'
+import { plannerShopOf, type PlannerShop } from '@/planner/shop'
 import { install as installShopCatalog } from '@/planner/ui/shopcatalog.js'
 import { install as installSimulation } from '@/planner/ui/simulation.js'
 import { install as installWalkthrough } from '@/planner/ui/walkthrough.js'
@@ -47,6 +48,7 @@ interface Me {
 interface OldMe {
   user: { id: string; name: string; displayName: string; email: string }
   rights: string[]
+  shop: PlannerShop | null
 }
 
 declare global {
@@ -110,7 +112,7 @@ async function loadMe(): Promise<OldMe | null> {
     window.location.replace('/app/')
     return null
   }
-  return { user: { id: me.id, name: me.name, displayName: me.name, email: me.email }, rights: me.rights }
+  return { user: { id: me.id, name: me.name, displayName: me.name, email: me.email }, rights: me.rights, shop: plannerShopOf(me.modules) }
 }
 
 /**
@@ -151,7 +153,7 @@ async function start(): Promise<void> {
   window.AquatechCaptcha = { token: () => Promise.resolve('') }
   window.AquatechCommon = {
     /** Same request once per page, as in the old app. */
-    getJson: (path: string): Promise<unknown> => Promise.resolve(path === 'api/me' ? me : path === 'api/config' ? { shop: null, planCorpus: false } : null),
+    getJson: (path: string): Promise<unknown> => Promise.resolve(path === 'api/me' ? me : path === 'api/config' ? { shop: me?.shop ?? null, planCorpus: false } : null),
     ownerOf: (session: OldMe | null): string | null => (session === null ? null : `${session.user.id}@`),
     excel: (): Promise<unknown> => loadExcel().catch(() => null),
     statusMessage,
