@@ -1,0 +1,263 @@
+<?php
+
+namespace Tests\Feature\Domains\Webshop;
+
+use App\Domains\Klanten\Customer;
+use App\Domains\Settings\Settings;
+use App\Domains\Webshop\Accounts\AccountMail;
+use App\Domains\Webshop\Http\Accounts\LoginController;
+use App\Domains\Webshop\NoStockInformation;
+use App\Domains\Webshop\Orders\MollieGateway;
+use App\Domains\Webshop\Orders\NoOrderStock;
+use App\Domains\Webshop\Orders\OrderConfirmationMail;
+use App\Domains\Webshop\Orders\OrderStock;
+use App\Domains\Webshop\Orders\PaymentGateway;
+use App\Domains\Webshop\StockAvailability;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Tests\TestCase;
+
+/**
+ * Shop accounts on the webshop API (ADR 0048): registering, confirming the address, signing in with a shop session,
+ * password recovery, the own orders, guest limits and the order confirmation mail.
+ */
+final class ShopAccountsTest extends TestCase
+{
+    use RefreshDatabase, WebshopTestHelpers;
+
+    private const string PASSWORD = 'Tuin-Plan-2026!';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->app->instance(StockAvailability::class, new NoStockInformation);
+        $this->app->instance(OrderStock::class, new NoOrderStock);
+        $this->app->instance(PaymentGateway::class, new MollieGateway('test_key'));
+        // The password check asks the leaked-password service; it never leaves the test.
+        Http::fake(['api.pwnedpasswords.com/*' => Http::response('', 200)]);
+        Mail::fake();
+    }
+
+    /** Web address of the shop and a complete Graph mail account: then confirming the address is required. */
+    private function withMail(): void
+    {
+        $settings = app(Settings::class);
+        $settings->set('shopPublicUrl', 'https://shop.test/');
+        $settings->set('mailGraphTenantId', 'tuin.example');
+        $settings->set('mailGraphClientId', '0193a1c2-7d4e-7f00-8a00-00000000c009');
+        $settings->set('mailSender', 'winkel@example.nl');
+        $settings->set('mailGraphSecret', 'geheim-van-graph');
+    }
+
+    /**
+     * @param  array<string, mixed>  $fields
+     * @return array<string, mixed>
+     */
+    private function registration(array $fields = []): array
+    {
+        return [
+            'name' => 'Jan Tuin',
+            'email' => 'Jan@Example.NL',
+            'password' => self::PASSWORD,
+            'password_confirmation' => self::PASSWORD,
+            ...$fields,
+        ];
+    }
+
+    /** @return array<string, string> */
+    private function sessionHeaders(string $session): array
+    {
+        return $this->shopHeaders() + ['X-Shop-Session' => $session];
+    }
+
+    public function test_only_a_shop_client_reaches_the_account_routes_and_input_is_checked(): void
+    {
+        $this->postJson('/api/shop/account/register', $this->registration())->assertUnauthorized();
+        $this->getJson('/api/shop/account')->assertUnauthorized();
+        $this->getJson('/api/shop/account', $this->shopHeaders())->assertUnauthorized()->assertJsonPath('code', 'shop_session_required');
+        $this->getJson('/api/shop/account', $this->sessionHeaders('sps_wrong'))->assertUnauthorized();
+
+        $this->postJson('/api/shop/account/register', $this->registration([
+            'email' => 'geen-adres', 'password_confirmation' => 'anders', 'company_name' => 'Tuin BV', 'kvk_number' => '12',
+        ]), $this->shopHeaders())->assertUnprocessable()->assertJsonValidationErrors(['email', 'password', 'kvk_number']);
+        $this->postJson('/api/shop/account/login', ['email' => 'x'], $this->shopHeaders())->assertUnprocessable();
+    }
+
+    public function test_without_mail_registering_signs_in_at_once_and_the_session_shows_the_account(): void
+    {
+        $response = $this->postJson('/api/shop/account/register', $this->registration([
+            'company_name' => 'Tuin BV', 'kvk_number' => '12345678',
+        ]), $this->shopHeaders())->assertCreated()
+            ->assertJsonPath('pending_verification', false)
+            ->assertJsonPath('account.email', 'jan@example.nl')
+            ->assertJsonPath('account.customer.business_requested', true)
+            // A business account is asked, never granted: the group stays particulier until staff approve.
+            ->assertJsonPath('account.customer.group', 'particulier');
+        $session = $response->json('session');
+        $this->assertIsString($session);
+        $this->assertStringStartsWith('sps_', $session);
+        $this->assertSame(hash('sha256', $session), DB::table('shop_sessions')->value('token_hash'));
+        $this->assertSame(1, Customer::query()->whereNotNull('user_id')->count());
+
+        $this->getJson('/api/shop/account', $this->sessionHeaders($session))->assertOk()->assertJsonPath('account.name', 'Jan Tuin');
+        $this->postJson('/api/shop/account/register', $this->registration(), $this->shopHeaders())->assertConflict()->assertJsonPath('code', 'email_taken');
+
+        $this->postJson('/api/shop/account/logout', [], $this->sessionHeaders($session))->assertNoContent();
+        $this->getJson('/api/shop/account', $this->sessionHeaders($session))->assertUnauthorized();
+        Mail::assertNothingQueued();
+    }
+
+    public function test_with_mail_the_address_must_be_confirmed_before_signing_in(): void
+    {
+        $this->withMail();
+        $this->postJson('/api/shop/account/register', $this->registration(), $this->shopHeaders())->assertCreated()
+            ->assertJsonPath('pending_verification', true)->assertJsonPath('session', null);
+        $url = '';
+        Mail::assertQueued(AccountMail::class, function (AccountMail $mail) use (&$url): bool {
+            $url = $mail->url;
+
+            return $mail->kind === AccountMail::VERIFY && $mail->hasTo('jan@example.nl');
+        });
+        $this->assertStringStartsWith('https://shop.test/e-mail-bevestigen/?', $url);
+
+        $login = ['email' => 'jan@example.nl', 'password' => self::PASSWORD];
+        $this->postJson('/api/shop/account/login', $login, $this->shopHeaders())->assertForbidden()->assertJsonPath('code', 'email_unverified');
+
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+        $this->postJson('/api/shop/account/email/verify', [...$query, 'sig' => 'fout'], $this->shopHeaders())
+            ->assertUnprocessable()->assertJsonPath('code', 'verify_invalid');
+        $this->postJson('/api/shop/account/email/verify', $query, $this->shopHeaders())->assertOk();
+        $this->postJson('/api/shop/account/login', $login, $this->shopHeaders())->assertOk()->assertJsonStructure(['session', 'account']);
+    }
+
+    public function test_failed_sign_ins_are_limited_per_address_and_staff_with_2fa_cannot_use_the_shop(): void
+    {
+        $this->postJson('/api/shop/account/register', $this->registration(), $this->shopHeaders())->assertCreated();
+        for ($attempt = 0; $attempt < LoginController::MAX_FAILURES; $attempt++) {
+            $this->postJson('/api/shop/account/login', ['email' => 'jan@example.nl', 'password' => 'Fout-Wachtwoord-1'], $this->shopHeaders())
+                ->assertUnauthorized()->assertJsonPath('code', 'login_failed');
+        }
+        $this->postJson('/api/shop/account/login', ['email' => 'jan@example.nl', 'password' => self::PASSWORD], $this->shopHeaders())
+            ->assertTooManyRequests();
+
+        $admin = User::factory()->admin()->create(['password' => self::PASSWORD]);
+        $this->postJson('/api/shop/account/login', ['email' => $admin->email, 'password' => self::PASSWORD], $this->shopHeaders())
+            ->assertForbidden()->assertJsonPath('code', 'two_factor');
+    }
+
+    public function test_password_recovery_mails_a_link_only_for_customer_accounts_and_ends_the_sessions(): void
+    {
+        $this->postJson('/api/shop/account/password/forgot', ['email' => 'jan@example.nl'], $this->shopHeaders())
+            ->assertStatus(503)->assertJsonPath('code', 'mail_unavailable');
+
+        $session = $this->postJson('/api/shop/account/register', $this->registration(), $this->shopHeaders())->json('session');
+        $this->assertIsString($session);
+        $this->withMail();
+        $admin = User::factory()->admin()->create();
+
+        // Same answer for an unknown address and for staff: nothing to learn about accounts.
+        $this->postJson('/api/shop/account/password/forgot', ['email' => 'onbekend@example.nl'], $this->shopHeaders())->assertOk();
+        $this->postJson('/api/shop/account/password/forgot', ['email' => $admin->email], $this->shopHeaders())->assertOk();
+        Mail::assertNothingQueued();
+
+        $this->postJson('/api/shop/account/password/forgot', ['email' => 'jan@example.nl'], $this->shopHeaders())->assertOk();
+        $url = '';
+        Mail::assertQueued(AccountMail::class, function (AccountMail $mail) use (&$url): bool {
+            $url = $mail->url;
+
+            return $mail->kind === AccountMail::RESET;
+        });
+        $this->assertStringStartsWith('https://shop.test/wachtwoord-herstellen/?', $url);
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+
+        $new = 'Nieuw-Tuinpad-2027!';
+        $this->postJson('/api/shop/account/password/reset', ['token' => 'fout', 'email' => 'jan@example.nl', 'password' => $new, 'password_confirmation' => $new], $this->shopHeaders())
+            ->assertUnprocessable()->assertJsonPath('code', 'reset_invalid');
+        $this->postJson('/api/shop/account/password/reset', [...$query, 'password' => $new, 'password_confirmation' => $new], $this->shopHeaders())->assertOk();
+
+        $this->getJson('/api/shop/account', $this->sessionHeaders($session))->assertUnauthorized();
+        $this->postJson('/api/shop/account/login', ['email' => 'jan@example.nl', 'password' => $new], $this->shopHeaders())->assertOk();
+    }
+
+    public function test_a_signed_in_customer_orders_for_itself_and_sees_only_own_orders(): void
+    {
+        $this->shopArticle('SPR-1', 1000);
+        $session = $this->postJson('/api/shop/account/register', $this->registration(), $this->shopHeaders())->json('session');
+        $this->assertIsString($session);
+        $other = $this->customer();
+        $order = [
+            'customer_id' => $other->id,
+            'name' => 'Jan Tuin',
+            'email' => 'jan@example.nl',
+            'address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],
+            'shipping_method' => 'dpd',
+            'shipping_excl_cents' => 595,
+            'payment_method' => 'rekening',
+            'lines' => [['code' => 'SPR-1', 'qty' => 1]],
+        ];
+
+        // With a session the customer comes from the session, never from the body.
+        $id = $this->postJson('/api/shop/orders', $order, $this->sessionHeaders($session))->assertCreated()->json('order.id');
+        $this->assertIsString($id);
+        $own = Customer::query()->whereNotNull('user_id')->value('id');
+        $this->assertIsString($own);
+        $this->assertSame($own, DB::table('web_orders')->where('id', $id)->value('customer_id'));
+        $this->postJson('/api/shop/orders', $order, $this->sessionHeaders('sps_wrong'))->assertUnauthorized();
+
+        $this->getJson('/api/shop/account/orders', $this->sessionHeaders($session))->assertOk()->assertJsonCount(1, 'data');
+        $this->getJson('/api/shop/orders/'.$id, $this->sessionHeaders($session))->assertOk();
+        // With a session the session decides: a customer id in the query neither opens nor closes an order.
+        $this->getJson('/api/shop/orders/'.$id.'?customer_id='.$other->id, $this->sessionHeaders($session))->assertOk();
+        $otherSession = $this->postJson('/api/shop/account/register', $this->registration(['email' => 'piet@example.nl']), $this->shopHeaders())->json('session');
+        $this->assertIsString($otherSession);
+        $this->getJson('/api/shop/orders/'.$id.'?customer_id='.$own, $this->sessionHeaders($otherSession))->assertNotFound();
+        $this->getJson('/api/shop/account/orders', $this->sessionHeaders($otherSession))->assertOk()->assertJsonCount(0, 'data');
+
+        // An order on account is confirmed at once (once the mail is set up).
+        Mail::assertNotQueued(OrderConfirmationMail::class);
+        $this->withMail();
+        $this->postJson('/api/shop/orders', $order, $this->sessionHeaders($session))->assertCreated();
+        Mail::assertQueued(OrderConfirmationMail::class, fn (OrderConfirmationMail $mail): bool => $mail->hasTo('jan@example.nl') && ! $mail->paid);
+    }
+
+    public function test_guests_are_limited_per_address(): void
+    {
+        $this->shopArticle('SPR-1', 1000);
+        app(Settings::class)->set('shopPublicUrl', 'https://shop.test/');
+        $order = [
+            'customer_id' => null,
+            'name' => 'Gast',
+            'email' => 'gast@example.nl',
+            'address' => ['name' => 'Gast', 'street' => 'Dorpsstraat', 'house_number' => '1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'],
+            'shipping_method' => 'dpd',
+            'shipping_excl_cents' => 595,
+            'payment_method' => 'online',
+            'lines' => [['code' => 'SPR-1', 'qty' => 1]],
+        ];
+        $this->postJson('/api/shop/orders', $order, $this->shopHeaders())->assertCreated();
+        $this->postJson('/api/shop/orders', $order, $this->shopHeaders())->assertCreated();
+        $this->postJson('/api/shop/orders', $order, $this->shopHeaders())->assertConflict()->assertJsonPath('code', 'guest_open_orders');
+
+        DB::table('web_orders')->update(['pay_status' => 'verlopen']);
+        $this->postJson('/api/shop/orders', $order, $this->shopHeaders())->assertCreated();
+        DB::table('web_orders')->update(['pay_status' => 'verlopen']);
+        $this->postJson('/api/shop/orders', $order, $this->shopHeaders())->assertTooManyRequests()->assertJsonPath('code', 'guest_limit');
+        $this->postJson('/api/shop/orders', [...$order, 'email' => 'ander@example.nl'], $this->shopHeaders())->assertCreated();
+        // Online orders are confirmed only once paid.
+        Mail::assertNotQueued(OrderConfirmationMail::class);
+    }
+
+    public function test_the_mails_render_with_escaped_values(): void
+    {
+        $order = (new OrderConfirmationMail('WEB-2026-0001', '<b>Jan</b>', true, [['name' => 'Sproeier', 'qty' => 2, 'unit' => 'st', 'incl_cents' => 2420]], 720, 3140, 'https://shop.test/bestelling/x/?k=a&b'))->render();
+        $this->assertStringContainsString('WEB-2026-0001', $order);
+        $this->assertStringContainsString('&lt;b&gt;Jan&lt;/b&gt;', $order);
+        $this->assertStringContainsString('?k=a&amp;b', $order);
+
+        $account = (new AccountMail(AccountMail::RESET, 'Jan', 'https://shop.test/wachtwoord-herstellen/?token=t'))->render();
+        $this->assertStringContainsString('https://shop.test/wachtwoord-herstellen/?token=t', $account);
+    }
+}

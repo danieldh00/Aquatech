@@ -21,6 +21,7 @@ final class OrderPayments
         private readonly OrderStock $stock,
         private readonly AuditLog $audit,
         private readonly ShopAddress $address,
+        private readonly OrderConfirmations $confirmations,
     ) {}
 
     /**
@@ -213,6 +214,7 @@ final class OrderPayments
             if ($changed === 1) {
                 $this->audit->record('webshop_order_paid', null, ['order' => $order->number]);
                 DB::afterCommit(fn () => WebOrderPaid::dispatch($order->id));
+                $this->confirmations->send($order->id, true);
             }
             // Paid after the order was cancelled: never paid, the money has to go back (refunds follow; until then by hand).
             if ($changed === 0 && WebOrder::query()->whereKey($order->id)->where('status', WebOrder::CANCELLED)->exists()) {

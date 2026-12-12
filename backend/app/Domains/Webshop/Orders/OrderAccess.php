@@ -2,6 +2,8 @@
 
 namespace App\Domains\Webshop\Orders;
 
+use App\Domains\Klanten\ShopCustomers;
+use App\Domains\Webshop\Accounts\ShopSessions;
 use Illuminate\Http\Request;
 
 /**
@@ -15,8 +17,15 @@ final class OrderAccess
 
     public static function allows(WebOrder $order, Request $request): bool
     {
-        $customerId = $request->input('customer_id');
         if ($order->customer_id !== null) {
+            // With a shop session only its own customer counts (ADR 0048); without one the shop names the customer.
+            if ($request->hasHeader(ShopSessions::HEADER)) {
+                $user = app(ShopSessions::class)->userOf($request);
+                $customerId = $user === null ? null : (app(ShopCustomers::class)->ofUser($user->id)['id'] ?? null);
+            } else {
+                $customerId = $request->input('customer_id');
+            }
+
             return is_string($customerId) && hash_equals($order->customer_id, $customerId);
         }
 
