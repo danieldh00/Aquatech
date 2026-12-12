@@ -246,7 +246,7 @@ final class LegacyArticleImporter
         $query = $legacy->table($schema.'.stock_items')->where('tenant_id', $tenant)
             ->select(['id', 'code', 'name', 'unit', 'ean', 'description', 'notes', 'category_id', 'main_group_id', 'sub_group_id', 'is_group', 'group_id', 'attributes', 'sub_values',
                 'vat_rate', 'revenue_group', 'cost_price', 'sale_price', 'business_price', 'price_mode', 'price_factor', 'weight_grams', 'unit_content', 'stock_managed',
-                'specifications', 'archived', 'created_at', 'updated_at'])
+                'specifications', 'delivery_rules', 'lead_days_min', 'lead_days_max', 'archived', 'created_at', 'updated_at'])
             ->orderByRaw('(group_id IS NOT NULL)')->orderBy('created_at')->orderBy('id');
 
         foreach ($query->cursor() as $row) {
@@ -290,6 +290,8 @@ final class LegacyArticleImporter
                 'weight_grams' => $row->weight_grams === null ? null : max(0, $this->whole($row->weight_grams)),
                 'unit_content' => $row->unit_content === null || $this->decimal($row->unit_content) <= 0 ? null : round($this->decimal($row->unit_content), 4),
                 'stock_managed' => $row->stock_managed === null ? true : $this->flag($row->stock_managed), 'specifications' => $this->specifications($row->specifications),
+                // Delivery terms of the shop (ADR 0093): rules with minQty/maxQty become min_qty/max_qty; a lead time only as a pair.
+                'delivery_rules' => DeliveryRules::clean($row->delivery_rules), ...$this->leadDays($row->lead_days_min, $row->lead_days_max),
                 'archived_at' => $this->flag($row->archived) ? $this->moment($row->updated_at) ?? now() : null,
                 'created_at' => $this->moment($row->created_at), 'updated_at' => $this->moment($row->updated_at),
             ])->save();
@@ -514,6 +516,22 @@ final class LegacyArticleImporter
         }
 
         return min(100_000_000_00, (int) round((float) $value * 100));
+    }
+
+    /**
+     * The own lead time of an article: both or neither, between 0 and 365 days and the maximum not below the minimum.
+     *
+     * @return array{lead_days_min: int|null, lead_days_max: int|null}
+     */
+    private function leadDays(mixed $min, mixed $max): array
+    {
+        if (! is_numeric($min) || ! is_numeric($max)) {
+            return ['lead_days_min' => null, 'lead_days_max' => null];
+        }
+        $low = max(0, min(DeliveryRules::MAX_LEAD_DAYS, (int) $min));
+        $high = max($low, min(DeliveryRules::MAX_LEAD_DAYS, (int) $max));
+
+        return ['lead_days_min' => $low, 'lead_days_max' => $high];
     }
 
     /** Trimmed text cut to the column length; empty becomes null. */

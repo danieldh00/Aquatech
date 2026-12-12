@@ -76,8 +76,12 @@ const { createWebPayments } = require('./webshop/web-payments');
 const { shopApiConfig, createShopApi } = require('./webshop/shop-api');
 const { createApiStorefrontData } = require('./webshop/api-storefront-data');
 const { createApiOrders, createApiGuestOrders, createApiPayments } = require('./webshop/api-web-orders');
+const { createApiOrderSlips } = require('./webshop/api-order-slips');
+const { createApiQuoteRequests } = require('./webshop/api-quote-requests');
 const { createApiShopAccounts } = require('./webshop/api-shop-accounts');
 const { createApiMedia } = require('./webshop/api-media');
+const { createApiReturns } = require('./webshop/api-returns');
+const { createApiOrderInvoices } = require('./webshop/api-order-invoices');
 const { createWebReturnStore, registerWebReturnRoutes } = require('./webshop/web-returns');
 const { createWebSalesStore, registerWebSalesRoutes } = require('./webshop/web-sales');
 const { createSearchMisses, registerSearchMissRoutes } = require('./webshop/search-misses');
@@ -107,7 +111,7 @@ const { createOrderDocumentStore, registerOrderDocumentRoutes } = require('./art
 const { registerLabelRoutes } = require('./artikelen/labels');
 const { sanitizeCategoryDiscounts, registerCategoryDiscountRoutes, flatten: flattenCategories } = require('./webshop/category-discounts');
 const { registerDeliveryPreviewRoutes } = require('./webshop/delivery-preview');
-const { sanitizeCategoryRules, registerDeliveryRuleRoutes, resolverFor: resolveDeliveryRules, effectiveRules: effectiveDeliveryRules } = require('./webshop/delivery-rules');
+const { sanitizeCategoryRules, registerDeliveryRuleRoutes, resolverFor: resolveDeliveryRules } = require('./webshop/delivery-rules');
 const { createSupplierStore, registerSupplierRoutes } = require('./artikelen/suppliers');
 const { applyDueChanges: applyDueSupplierPrices } = require('./artikelen/supplier-price-list');
 const { createCodeGroupStore, registerCodeGroupRoutes } = require('./artikelen/code-groups');
@@ -3334,35 +3338,24 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
     // Noodschakelaar SHOP_EMAIL_VERIFICATION=0: registreren en inloggen zonder bevestigd e-mailadres (zoals vóór AV-02).
     verificationRequired: env.SHOP_EMAIL_VERIFICATION !== '0' && process.env.SHOP_EMAIL_VERIFICATION !== '0' });
   // Schakelaar ADR 0061: met SHOP_API_URL + shopsleutel haalt de shop catalogus, prijzen, bestellingen, betalingen en accounts bij de
-  // webshop-API van de nieuwe stack. Bestelmail, factuur, retour, pakbon en offerteaanvraag doet de API zelf (of nog niet): die vallen
-  // in de shop weg. Zonder schakelaar blijft alles zoals het was.
+  // webshop-API van de nieuwe stack; retouren, de factuur bij de bestelling en een account na een gastbestelling ook (ADR 0091).
+  // Levermethodes en levertijd komen uit de catalogus en de prijzen van de API, de eigen pakbon bij dropshipping gaat naar de API
+  // (ADR 0093). Bestelmail en offerteaanvraag doet de API zelf (of nog niet): die vallen in de shop weg. Zonder schakelaar blijft alles zoals het was.
   const shopApiSettings = shopApiConfig(env.SHOP_API_URL ? env : process.env);
   const shopApi = shopApiSettings ? createShopApi({ ...shopApiSettings, ...(shopApiFetch ? { fetchImpl: shopApiFetch } : {}) }) : null;
-  const shopApiData = shopApi ? createApiStorefrontData({ api: shopApi, local: storefrontData, treeOf: (tenantId, preview) => shopContentStore.publicContent(tenantId, { preview }).tree, relatedWarmOf: (tenantId) => relatedStore.forShopAsync(tenantId) }) : null;
+  const shopApiData = shopApi ? createApiStorefrontData({ api: shopApi, treeOf: (tenantId, preview) => shopContentStore.publicContent(tenantId, { preview }).tree, relatedWarmOf: (tenantId) => relatedStore.forShopAsync(tenantId) }) : null;
   /**
    * Houdt de catalogus uit de API vers, ook zonder bezoekers: anders wacht de eerste bezoeker na een stille periode op de API.
    * @returns {Promise<void>}
    */
   app.locals.shopApiWarm = () => (shopApiData && settingsFor(tenant.id).get('storefront') ? shopApiData.warm(tenant.id) : Promise.resolve());
-  /**
-   * Levermethoderegels per artikelcode uit de eigen database (artikel > artikelgroep > categorie), zolang de API ze niet levert (ADR 0061).
-   * @param {string} tenantId De omgeving.
-   * @param {string[]} codes Artikelcodes.
-   * @returns {Map<string, object[]>} Per code de geldende regels.
-   */
-  const shopDeliveryRulesFor = (tenantId, codes) => {
-    const categoryRules = webOrders.deliveryRulesOf(tenantId);
-    const rows = database.prepare(`SELECT i.code, i.delivery_rules, p.delivery_rules AS parent_delivery_rules FROM stock_items i
-      LEFT JOIN stock_items p ON p.tenant_id = i.tenant_id AND p.id = i.group_id WHERE i.tenant_id = ? AND i.code = ANY(?::text[])`).all(tenantId, codes);
-    return new Map(rows.map((row) => [row.code, effectiveDeliveryRules(row.delivery_rules, row.parent_delivery_rules, categoryRules.get(row.code))]));
-  };
-  const shopApiOrders = shopApi ? createApiOrders({ api: shopApi, local: webOrders, deliveryRulesFor: shopDeliveryRulesFor }) : null;
+  const shopApiOrders = shopApi ? createApiOrders({ api: shopApi, local: webOrders }) : null;
   const shopApiMedia = shopApi ? createApiMedia({ api: shopApi }) : null;
   storefrontRouter = createStorefront({
     addressLookup, addressGuard, db: database, tenantId: tenant.id, settingsFor: (id) => settingsFor(id), content: shopContentStore,
     ...(shopApi ? {
       accounts: createApiShopAccounts({ api: shopApi }), data: shopApiData, itemImages: shopApiMedia.itemImages, itemDocuments: shopApiMedia.itemDocuments,
-      orders: shopApiOrders, orderMail: null, orderInvoices: null, orderSlips: null, returns: null, guestOrders: createApiGuestOrders({ orders: shopApiOrders }), quoteRequests: null,
+      orders: shopApiOrders, orderMail: null, orderInvoices: createApiOrderInvoices({ api: shopApi }), orderSlips: createApiOrderSlips({ api: shopApi }), returns: createApiReturns({ api: shopApi }), guestOrders: createApiGuestOrders({ orders: shopApiOrders }), quoteRequests: createApiQuoteRequests({ api: shopApi }),
       payments: createApiPayments({ api: shopApi, onlineOf: (tenantId) => shopApiData.onlinePayment(tenantId), local: webPayments, guestCheckoutOn: (tenantId) => sanitizePayment(settingsFor(tenantId).get('shopPayment')).guestCheckout }),
     } : {
       accounts: shopAccounts, data: storefrontData, itemImages: itemImageStore, itemDocuments: itemDocumentStore,

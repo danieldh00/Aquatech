@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Articles\Article;
+use App\Domains\Settings\Settings;
 use App\Domains\Stock\StockLevel;
 use App\Domains\Stock\StockMovement;
 use App\Domains\Webshop\Orders\WebOrder;
@@ -11,10 +12,12 @@ use App\Domains\Webshop\Refunds\RefundGateway;
 use App\Domains\Webshop\Refunds\Refunds;
 use App\Domains\Webshop\Refunds\WebOrderRefund;
 use App\Domains\Webshop\Refunds\WebOrderRefunded;
+use App\Domains\Webshop\Returns\ReturnStatusMail;
 use App\Domains\Webshop\Returns\WebReturnCompleted;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Mail;
 use Tests\Feature\Domains\Orderpick\OrderpickTestHelpers;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
 use Tests\TestCase;
@@ -159,6 +162,38 @@ final class ReturnsTest extends TestCase
         $this->postJson('/api/webshop/returns/'.$second.'/decision', ['approve' => false])->assertUnprocessable()->assertJsonPath('code', 'note_required');
         $this->postJson('/api/webshop/returns/'.$second.'/decision', ['approve' => false, 'note' => 'Buiten de voorwaarden.'])->assertOk()->assertJsonPath('return.status', 'afgewezen');
         $this->postJson('/api/shop/orders/'.$order.'/returns/'.$second.'/withdraw', ['customer_id' => $this->customerId], $this->shopHeaders())->assertConflict();
+    }
+
+    public function test_the_customer_gets_a_mail_at_each_step_and_the_shop_a_note_of_a_request(): void
+    {
+        Mail::fake();
+        config(['services.microsoft_graph.tenant_id' => 'tenant', 'services.microsoft_graph.client_id' => 'client', 'services.microsoft_graph.client_secret' => 'secret', 'mail.from.address' => 'shop@example.nl']);
+        app(Settings::class)->set('quoteProfile', ['companyName' => 'AquaTech', 'email' => 'info@aquatech.example', 'address' => "Industrieweg 1\n8071 AA Nunspeet"]);
+        $order = $this->shippedOrder();
+
+        $return = $this->askReturn($order, 2);
+        Mail::assertQueued(ReturnStatusMail::class, fn (ReturnStatusMail $mail) => $mail->kind === 'aangevraagd' && $mail->hasTo('jan@example.nl'));
+        Mail::assertQueued(ReturnStatusMail::class, fn (ReturnStatusMail $mail) => $mail->kind === 'melding' && $mail->hasTo('info@aquatech.example'));
+
+        $this->asAdmin();
+        $this->postJson('/api/webshop/returns/'.$return.'/decision', ['approve' => true])->assertOk();
+        Mail::assertQueued(ReturnStatusMail::class, fn (ReturnStatusMail $mail) => $mail->kind === 'goedgekeurd'
+            && str_contains($mail->render(), 'Industrieweg 1') && str_contains($mail->render(), $mail->number));
+        $this->postJson('/api/webshop/returns/'.$return.'/complete', ['restock' => false])->assertOk();
+        Mail::assertQueued(ReturnStatusMail::class, fn (ReturnStatusMail $mail) => $mail->kind === 'afgerond');
+
+        $second = $this->askReturn($order, 1);
+        $this->postJson('/api/webshop/returns/'.$second.'/decision', ['approve' => false, 'note' => 'Buiten de voorwaarden.'])->assertOk();
+        Mail::assertQueued(ReturnStatusMail::class, fn (ReturnStatusMail $mail) => $mail->kind === 'afgewezen' && str_contains($mail->render(), 'Buiten de voorwaarden.'));
+        Mail::assertQueued(ReturnStatusMail::class, 7);
+    }
+
+    public function test_without_mail_settings_a_return_still_goes_through(): void
+    {
+        Mail::fake();
+        $order = $this->shippedOrder();
+        $this->askReturn($order, 1);
+        Mail::assertNotQueued(ReturnStatusMail::class);
     }
 
     public function test_period_ends_fourteen_days_after_the_last_shipment(): void

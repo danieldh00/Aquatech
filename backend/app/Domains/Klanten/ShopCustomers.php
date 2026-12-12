@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
  * Shop accounts as seen from the domain Klanten (ADR 0048): a shop account is a user with the role klant and a linked
  * customer (ADR 0022). The webshop registers and reads customers only through this service, as plain arrays.
  *
- * @phpstan-type ShopCustomer array{id: string, name: string, email: string|null, group: string, company_name: string|null, business_requested: bool, wholesale: bool}
+ * @phpstan-type ShopCustomer array{id: string, name: string, email: string|null, group: string, company_name: string|null, business_requested: bool, wholesale: bool, wholesale_discount_bp: int, vat_number: string|null}
  */
 final class ShopCustomers
 {
@@ -70,7 +70,7 @@ final class ShopCustomers
     public function ofUser(string $userId): ?array
     {
         $customer = Customer::query()
-            ->select(['id', 'name', 'email', 'customer_group', 'company_name', 'business_requested_at', 'wholesale'])
+            ->select(['id', 'name', 'email', 'customer_group', 'company_name', 'business_requested_at', 'wholesale', 'wholesale_discount_bp', 'vat_number'])
             ->where('user_id', $userId)
             ->whereNull('archived_at')
             ->whereNull('anonymized_at')
@@ -78,6 +78,8 @@ final class ShopCustomers
         if ($customer === null) {
             return null;
         }
+        $business = $customer->customer_group === Customer::BUSINESS;
+        $wholesale = $business && $customer->wholesale;
 
         return [
             'id' => $customer->id,
@@ -85,9 +87,60 @@ final class ShopCustomers
             'email' => $customer->email,
             'group' => $customer->customer_group,
             'company_name' => $customer->company_name,
-            'business_requested' => $customer->business_requested_at !== null && $customer->customer_group !== Customer::BUSINESS,
-            'wholesale' => $customer->customer_group === Customer::BUSINESS && $customer->wholesale,
+            'business_requested' => $customer->business_requested_at !== null && ! $business,
+            'wholesale' => $wholesale,
+            // The fixed wholesale discount (ADR 0092): the shop shows it; prices always come from ShopPricer.
+            'wholesale_discount_bp' => $wholesale ? $customer->wholesale_discount_bp : 0,
+            // Only the approved VAT number of a business customer: a requested one shifts no VAT (ADR 0092).
+            'vat_number' => $business ? $customer->vat_number : null,
         ];
+    }
+
+    /**
+     * A signed-in private customer asks for a business account (ADR 0092), as the old shop's account page did: the
+     * company details are kept and an administrator approves them later. False when the account has no customer or is
+     * already business.
+     *
+     * @param  array{company_name: string, kvk_number: string, vat_number: string|null}  $input
+     */
+    public function requestBusiness(string $userId, array $input): bool
+    {
+        $customer = Customer::query()
+            ->where('user_id', $userId)
+            ->whereNull('archived_at')
+            ->whereNull('anonymized_at')
+            ->first();
+        if ($customer === null || $customer->customer_group === Customer::BUSINESS) {
+            return false;
+        }
+        $customer->forceFill([
+            'company_name' => $input['company_name'],
+            'kvk_number' => $input['kvk_number'],
+            'vat_number' => $input['vat_number'],
+            'vat_status' => null,
+            'vat_checked_at' => null,
+            'vat_name' => null,
+            'business_requested_at' => now(),
+        ])->save();
+
+        return true;
+    }
+
+    /**
+     * Keeps a VIES check made while ordering on the customer (ADR 0092), so the invoice of an order with VAT shifted
+     * sees the same valid number. Only when the number is still the customer's.
+     */
+    public function recordVatCheck(string $customerId, string $vatNumber, VatCheckResult $result): void
+    {
+        Customer::query()
+            ->whereKey($customerId)
+            ->where('vat_number', $vatNumber)
+            ->update([
+                'vat_status' => $result->status,
+                'vat_checked_at' => $result->checkedAt,
+                'vat_name' => $result->name === '' ? null : $result->name,
+                'updated_at' => now(),
+            ]);
     }
 
     /** Whether the account has a role of the kind klant (else it is staff). */

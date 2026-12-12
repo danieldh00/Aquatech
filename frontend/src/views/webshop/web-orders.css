@@ -67,3 +67,20 @@
   margin: 0;
   padding-left: 20px;
 }
+
+/* Returns and refunds: buttons under a form, and the narrow quantity field in a table cell. */
+.wo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.wo-qty {
+  max-width: 96px;
+  margin-left: auto;
+}
+
+.wo-refund-form {
+  margin-bottom: 8px;
+}

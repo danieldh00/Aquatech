@@ -4,8 +4,10 @@ namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Articles\Article;
 use App\Domains\Klanten\Customer;
+use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Settings\Settings;
 use App\Domains\Status\Takeover;
+use App\Domains\Stock\StockReservation;
 use App\Domains\Webshop\Orders\LegacyOrderImporter;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderLine;
@@ -246,6 +248,34 @@ final class LegacyOrderImportTest extends TestCase
 
         $this->assertSame(1, $counts['number_clashes']);
         $this->assertSame(3, WebOrder::query()->count());
+    }
+
+    public function test_skipped_orders_free_the_reservations_the_stock_import_copied(): void
+    {
+        $article = $this->article();
+        foreach ([self::PAID, self::GUEST, '0193a1c2-7d4e-7f00-8a00-0000000000b4'] as $orderId) {
+            StockReservation::query()->create(['article_id' => $article->id, 'web_order_id' => $orderId, 'quantity' => 1000]);
+        }
+        $other = new WebOrder;
+        $other->forceFill([
+            'number' => 'WEB-2026-0002', 'customer_group' => 'particulier', 'payment_method' => 'rekening', 'name' => 'Nieuw', 'email' => 'n@example.nl', 'address' => [],
+            'shipping_method' => 'dpd', 'prices_excl' => false, 'excl_cents' => 0, 'vat_cents' => 0, 'total_incl_cents' => 0,
+        ])->save();
+
+        $counts = $this->importOrders();
+
+        // GUEST clashes on its number, b4 is unreadable: their reservations go; the imported order keeps its own.
+        $this->assertSame(2, $counts['reservations_released']);
+        $this->assertSame([self::PAID], StockReservation::query()->pluck('web_order_id')->all());
+    }
+
+    public function test_known_customers_ignore_ids_that_are_no_uuid(): void
+    {
+        $this->knownCustomer();
+
+        // Old test data used ids like 'u1'; PostgreSQL would refuse them in a uuid comparison.
+        $this->assertSame([self::CUSTOMER => true], app(CustomerDirectory::class)->known([self::CUSTOMER, 'u1', '', 'klant-7']));
+        $this->assertSame([], app(CustomerDirectory::class)->known(['u1']));
     }
 
     public function test_a_group_is_never_linked_and_a_paid_order_without_payment_id_is_reported(): void

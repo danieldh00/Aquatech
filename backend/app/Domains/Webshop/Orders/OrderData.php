@@ -67,8 +67,38 @@ final class OrderData
             'excl_cents' => $order->excl_cents,
             'vat_cents' => $order->vat_cents,
             'note' => $order->note,
+            // VAT shifted to the buyer (ADR 0092): the approved number and the VIES evidence of the moment of ordering.
+            'vat_shifted' => $order->vat_shifted,
+            'vat_number' => $order->vat_number,
+            'vat_check' => $order->vat_check,
             'cancelled_at' => $order->cancelled_at?->toIso8601String(),
+            'dropshipping' => self::dropshipping($order),
             'lines' => $rows,
+        ];
+    }
+
+    /**
+     * Dropshipping (ADR 0093): the address for the proof of delivery and the customer's own packing slip (without the
+     * PDF), or null for an ordinary order.
+     *
+     * @return array{proof_email: string|null, slip: array{name: string, pages: int, uploaded_at: string|null, printed_at: string|null}|null}|null
+     */
+    private static function dropshipping(WebOrder $order): ?array
+    {
+        if (! $order->dropshipping) {
+            return null;
+        }
+        if (! $order->relationLoaded('slip')) {
+            $order->setRelation('slip', WebOrderSlip::query()->select(WebOrderSlip::COLUMNS)->where('web_order_id', $order->id)->first());
+        }
+        $slip = $order->slip;
+
+        return [
+            'proof_email' => $order->dropship_proof_email,
+            'slip' => $slip === null ? null : [
+                'name' => $slip->name, 'pages' => $slip->pages,
+                'uploaded_at' => $slip->created_at?->toIso8601String(), 'printed_at' => $slip->printed_at?->toIso8601String(),
+            ],
         ];
     }
 

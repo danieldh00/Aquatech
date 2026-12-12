@@ -37,7 +37,7 @@ final class LegacyOrderImporter
     /** Mollie status per pay status of the old app. Open attempts are imported as expired: nothing is "running" here. */
     private const array PROVIDER_STATUS = [WebOrder::PAY_PAID => 'paid', WebOrder::PAY_FAILED => 'failed', WebOrder::PAY_EXPIRED => 'expired', WebOrder::PAY_OPEN => 'expired'];
 
-    public function __construct(private readonly CustomerDirectory $customers, private readonly ArticleDirectory $articles) {}
+    public function __construct(private readonly CustomerDirectory $customers, private readonly ArticleDirectory $articles, private readonly SkippedOrderStock $skippedStock) {}
 
     /**
      * @return array<string, int> counts of what happened, for the report
@@ -47,7 +47,7 @@ final class LegacyOrderImporter
         $counts = [
             'orders_found' => 0, 'orders_created' => 0, 'orders_existing' => 0, 'orders_relinked' => 0, 'orders_unreadable' => 0, 'number_clashes' => 0,
             'customers_unlinked' => 0, 'guest_links_dropped' => 0, 'lines' => 0, 'lines_dropped' => 0, 'lines_fractional' => 0, 'lines_unlinked' => 0,
-            'payments' => 0, 'payments_dropped' => 0, 'payments_missing' => 0,
+            'payments' => 0, 'payments_dropped' => 0, 'payments_missing' => 0, 'reservations_released' => 0,
         ];
 
         DB::beginTransaction();
@@ -78,10 +78,12 @@ final class LegacyOrderImporter
             $hashes[$this->str($hash)] = 1;
         }
         $seen = [];
+        /** @var list<string> $skipped orders that are not here after this run (unreadable, number clash) */
+        $skipped = [];
 
         $legacy->table('web_orders')->where('tenant_id', $tenantId)
             ->select(['id', 'number', 'user_id', 'status', 'customer_name', 'email', 'total', 'data', 'created_at', 'updated_at'])
-            ->chunkById(self::CHUNK, function ($rows) use (&$existing, &$numbers, &$hashes, &$seen, &$counts): void {
+            ->chunkById(self::CHUNK, function ($rows) use (&$existing, &$numbers, &$hashes, &$seen, &$skipped, &$counts): void {
                 $decoded = [];
                 foreach ($rows as $object) {
                     $row = $this->map((array) $object);
@@ -89,6 +91,7 @@ final class LegacyOrderImporter
                     $data = $this->data($row['data'] ?? null);
                     if ($data === null) {
                         $counts['orders_unreadable']++;
+                        $skipped[] = $this->str($row['id'] ?? '');
 
                         continue;
                     }
@@ -114,6 +117,7 @@ final class LegacyOrderImporter
                     $number = mb_substr($this->str($row['number'] ?? ''), 0, 20);
                     if ($number === '' || isset($numbers[$number])) {
                         $counts['number_clashes']++;
+                        $skipped[] = $id;
 
                         continue;
                     }
@@ -127,6 +131,8 @@ final class LegacyOrderImporter
             }, 'id');
 
         $this->relinkArticles($seen, $counts);
+        // The stock import copied their reservations; without the order they would hold stock for ever.
+        $counts['reservations_released'] = $this->skippedStock->release($skipped);
     }
 
     /**

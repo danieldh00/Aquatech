@@ -1,0 +1,200 @@
+import * as z from 'zod/mini'
+
+import { preloaded } from '@/preload'
+
+import { api, type ApiClient } from './http'
+
+/**
+ * Returns and refunds of webshop orders in the app (ADR 0057, 0058): list, detail, decide, complete, and refunding an
+ * online payment without a return. Amounts come from the API in cents; the app only shows them and turns a typed euro
+ * amount into cents.
+ */
+
+export const RETURN_STATUSES = ['aangevraagd', 'goedgekeurd', 'afgewezen', 'ingetrokken', 'afgerond'] as const
+export type ReturnStatus = (typeof RETURN_STATUSES)[number]
+
+export const RETURNS_PER_PAGE = 50
+
+const returnSummarySchema = z.object({
+  id: z.uuid(),
+  number: z.string(),
+  status: z.enum(RETURN_STATUSES),
+  reason: z.string(),
+  created_at: z.string(),
+  order_id: z.uuid(),
+  order_number: z.string(),
+  customer_name: z.string(),
+})
+export type ReturnSummary = z.infer<typeof returnSummarySchema>
+
+const returnPageSchema = z.object({
+  data: z.array(returnSummarySchema),
+  total: z.int().check(z.nonnegative()),
+})
+export type ReturnPage = z.infer<typeof returnPageSchema>
+
+const returnLineSchema = z.object({
+  line_id: z.uuid(),
+  code: z.nullable(z.string()),
+  name: z.nullable(z.string()),
+  unit: z.nullable(z.string()),
+  requested_qty: z.int(),
+  qty: z.int(),
+})
+export type ReturnLine = z.infer<typeof returnLineSchema>
+
+export const webReturnSchema = z.object({
+  id: z.uuid(),
+  order_id: z.uuid(),
+  number: z.string(),
+  status: z.enum(RETURN_STATUSES),
+  reason: z.string(),
+  note: z.nullable(z.string()),
+  decision_note: z.nullable(z.string()),
+  restocked: z.nullable(z.boolean()),
+  decided_at: z.nullable(z.string()),
+  completed_at: z.nullable(z.string()),
+  created_at: z.nullable(z.string()),
+  lines: z.array(returnLineSchema),
+})
+export type WebReturn = z.infer<typeof webReturnSchema>
+
+export const REFUND_STATUSES = ['aangevraagd', 'bezig', 'terugbetaald', 'mislukt'] as const
+
+const refundSchema = z.object({
+  id: z.uuid(),
+  return_id: z.nullable(z.uuid()),
+  amount_cents: z.int(),
+  status: z.enum(REFUND_STATUSES),
+  note: z.nullable(z.string()),
+  error: z.nullable(z.string()),
+  created_at: z.nullable(z.string()),
+  updated_at: z.nullable(z.string()),
+})
+export type Refund = z.infer<typeof refundSchema>
+
+const returnDetailSchema = z.object({
+  return: webReturnSchema,
+  order: z.object({
+    id: z.uuid(),
+    number: z.string(),
+    name: z.string(),
+    email: z.string(),
+    payment_method: z.enum(['online', 'rekening']),
+    pay_status: z.nullable(z.enum(['open', 'betaald', 'mislukt', 'verlopen'])),
+    total_incl_cents: z.int(),
+  }),
+  refundable_cents: z.int().check(z.nonnegative()),
+  suggested_refund_cents: z.int().check(z.nonnegative()),
+  refunds: z.array(refundSchema),
+})
+export type ReturnDetail = z.infer<typeof returnDetailSchema>
+
+const orderRefundsSchema = z.object({
+  refundable_cents: z.int().check(z.nonnegative()),
+  refunds: z.array(refundSchema),
+})
+export type OrderRefunds = z.infer<typeof orderRefundsSchema>
+
+export interface ReturnQuery {
+  status?: ReturnStatus | ''
+  page?: number
+  perPage?: number
+}
+
+/** The list path: the API pages with limit and offset. */
+export function returnsPath(query: ReturnQuery = {}): string {
+  const perPage = query.perPage ?? RETURNS_PER_PAGE
+  const params = new URLSearchParams()
+  if (query.status) params.set('status', query.status)
+  params.set('limit', String(perPage))
+  params.set('offset', String(((query.page ?? 1) - 1) * perPage))
+  return `/api/webshop/returns?${params.toString()}`
+}
+
+export function fetchReturns(query: ReturnQuery = {}, client: ApiClient = api): Promise<ReturnPage> {
+  return client.request(returnsPath(query), { schema: returnPageSchema })
+}
+
+export function fetchReturn(id: string, client: ApiClient = api): Promise<ReturnDetail> {
+  return client.request(`/api/webshop/returns/${encodeURIComponent(id)}`, { schema: returnDetailSchema })
+}
+
+export interface ReturnDecision {
+  approve: boolean
+  note: string
+  /** Approved pieces per line; left out approves everything that was asked. */
+  lines?: { line_id: string; qty: number }[]
+}
+
+export async function decideReturn(id: string, decision: ReturnDecision, client: ApiClient = api): Promise<WebReturn> {
+  const result = await client.request(`/api/webshop/returns/${encodeURIComponent(id)}/decision`, {
+    method: 'POST',
+    body: decision,
+    schema: z.object({ return: webReturnSchema }),
+  })
+  return result.return
+}
+
+export async function completeReturn(id: string, completion: { restock: boolean; refund_cents: number }, client: ApiClient = api): Promise<WebReturn> {
+  const result = await client.request(`/api/webshop/returns/${encodeURIComponent(id)}/complete`, {
+    method: 'POST',
+    body: completion,
+    schema: z.object({ return: webReturnSchema }),
+  })
+  return result.return
+}
+
+export function fetchOrderRefunds(orderId: string, client: ApiClient = api): Promise<OrderRefunds> {
+  return client.request(`/api/webshop/orders/${encodeURIComponent(orderId)}/refunds`, { schema: orderRefundsSchema })
+}
+
+export function refundOrder(orderId: string, refund: { amount_cents: number; note: string }, client: ApiClient = api): Promise<{ refund: Refund; refundable_cents: number }> {
+  return client.request(`/api/webshop/orders/${encodeURIComponent(orderId)}/refunds`, {
+    method: 'POST',
+    body: refund,
+    schema: z.object({ refund: refundSchema, refundable_cents: z.int().check(z.nonnegative()) }),
+  })
+}
+
+/** First data of the Retouren screen: the first page without filters. */
+export const returnsPreload = preloaded(() => fetchReturns())
+
+export const RETURN_STATUS_LABELS: Record<ReturnStatus, string> = {
+  aangevraagd: 'Aangevraagd',
+  goedgekeurd: 'Goedgekeurd',
+  afgewezen: 'Afgewezen',
+  ingetrokken: 'Ingetrokken',
+  afgerond: 'Afgerond',
+}
+
+const REASON_LABELS: Record<string, string> = {
+  niet_nodig: 'Niet meer nodig',
+  verkeerd: 'Verkeerd artikel',
+  defect: 'Defect',
+  anders: 'Anders',
+}
+
+/** The customer's reason in Dutch; an unknown key shows as it is. */
+export function reasonLabel(reason: string): string {
+  return REASON_LABELS[reason] ?? reason
+}
+
+const REFUND_STATUS_LABELS: Record<Refund['status'], string> = {
+  aangevraagd: 'Aangevraagd',
+  bezig: 'In behandeling',
+  terugbetaald: 'Terugbetaald',
+  mislukt: 'Mislukt',
+}
+
+export function refundStatusLabel(status: Refund['status']): string {
+  return REFUND_STATUS_LABELS[status]
+}
+
+export function returnStatusTone(status: ReturnStatus): 'neutral' | 'success' | 'warning' | 'danger' | 'info' {
+  if (status === 'aangevraagd') return 'warning'
+  if (status === 'goedgekeurd') return 'info'
+  if (status === 'afgerond') return 'success'
+  if (status === 'afgewezen') return 'danger'
+  return 'neutral'
+}

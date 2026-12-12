@@ -33,6 +33,7 @@ final class OrderConfirmationMail extends Mailable implements ShouldBeEncrypted,
         public readonly int $shippingInclCents,
         public readonly int $totalInclCents,
         public readonly ?string $url,
+        public readonly ?string $vatShiftedNumber = null,
     ) {
         $this->afterCommit();
     }
@@ -53,6 +54,8 @@ final class OrderConfirmationMail extends Mailable implements ShouldBeEncrypted,
         $number = e($this->number);
         $shipping = e(self::euro($this->shippingInclCents));
         $total = e(self::euro($this->totalInclCents));
+        // VAT shifted to the buyer (ADR 0092): the total carries no VAT and the mail says why.
+        $totalLabel = e($this->vatShiftedNumber === null ? __('webshop.mail_order_total') : __('webshop.mail_order_total_shifted', ['vat' => $this->vatShiftedNumber]));
         $link = $this->url === null ? '' : '<p><a href="'.e($this->url).'">'.e(__('webshop.mail_order_button')).'</a></p>';
 
         return new Content(htmlString: <<<HTML
@@ -61,7 +64,7 @@ final class OrderConfirmationMail extends Mailable implements ShouldBeEncrypted,
             <p><strong>Bestelling {$number}</strong></p>
             <table cellpadding="4">{$rows}
             <tr><td></td><td>Verzendkosten</td><td style="text-align:right">{$shipping}</td></tr>
-            <tr><td></td><td><strong>Totaal (incl. btw)</strong></td><td style="text-align:right"><strong>{$total}</strong></td></tr>
+            <tr><td></td><td><strong>{$totalLabel}</strong></td><td style="text-align:right"><strong>{$total}</strong></td></tr>
             </table>
             {$link}
             HTML);

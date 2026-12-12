@@ -262,6 +262,55 @@ final class ShopOrdersTest extends TestCase
             ->assertNotFound()->assertJsonPath('code', 'customer_not_found');
     }
 
+    public function test_a_retry_with_the_same_idempotency_key_gives_the_same_order(): void
+    {
+        $this->shopArticle('SPR-1', 1000);
+        $customer = $this->customer();
+        $headers = $this->shopHeaders() + ['Idempotency-Key' => 'c0ffee00-1111-4222-8333-444455556666'];
+
+        $first = $this->postJson('/api/shop/orders', $this->order(), $headers)->assertCreated()->assertJsonPath('replayed', false);
+        $again = $this->postJson('/api/shop/orders', $this->order(), $headers)->assertOk()->assertJsonPath('replayed', true);
+        $this->assertSame($first->json('order.id'), $again->json('order.id'));
+        // The guest gets the same access token again, so the retry can still open the order.
+        $this->assertSame($first->json('guest_token'), $again->json('guest_token'));
+        $this->assertSame(1, DB::table('web_orders')->count());
+        $this->assertSame(hash('sha256', 'c0ffee00-1111-4222-8333-444455556666'), DB::table('web_orders')->value('idempotency_key_hash'));
+
+        // The key never opens the order for someone else.
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'payment_method' => 'rekening']), $headers)
+            ->assertConflict()->assertJsonPath('code', 'idempotency_conflict')->assertJsonMissingPath('order');
+        $this->postJson('/api/shop/orders', $this->order(['email' => 'iemand@anders.nl']), $headers)
+            ->assertConflict()->assertJsonPath('code', 'idempotency_conflict');
+        // Same buyer, same key, but another order (other lines or address): refused, never the earlier order.
+        $this->postJson('/api/shop/orders', $this->order(['lines' => [['code' => 'SPR-1', 'qty' => 3]]]), $headers)
+            ->assertConflict()->assertJsonPath('code', 'idempotency_conflict')->assertJsonMissingPath('order');
+        $this->postJson('/api/shop/orders', $this->order(['address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '2', 'postcode' => '8071aa', 'city' => 'Nunspeet', 'country' => 'nl']]), $headers)
+            ->assertConflict()->assertJsonPath('code', 'idempotency_conflict');
+        $this->postJson('/api/shop/orders', $this->order(), $this->shopHeaders() + ['Idempotency-Key' => 'kort'])
+            ->assertUnprocessable()->assertJsonValidationErrors(['idempotency_key']);
+        // Without a key every request is a new order (as before).
+        $this->postJson('/api/shop/orders', $this->order(), $this->shopHeaders())->assertCreated();
+        $this->assertSame(2, DB::table('web_orders')->count());
+    }
+
+    public function test_customer_orders_come_a_page_at_a_time(): void
+    {
+        $this->shopArticle('SPR-1', 1000);
+        $customer = $this->customer();
+        $headers = $this->shopHeaders();
+        for ($index = 0; $index < 3; $index++) {
+            $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'payment_method' => 'rekening']), $headers)->assertCreated();
+        }
+
+        $this->getJson('/api/shop/customers/'.$customer->id.'/orders?page=1&per_page=2', $headers)->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.number', 'WEB-'.now('Europe/Amsterdam')->year.'-0003')
+            ->assertJsonPath('meta.total', 3)->assertJsonPath('meta.has_more', true);
+        $this->getJson('/api/shop/customers/'.$customer->id.'/orders?page=2&per_page=2', $headers)->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('meta.has_more', false);
+        $this->getJson('/api/shop/customers/'.$customer->id.'/orders?per_page=999', $headers)->assertOk()->assertJsonPath('meta.per_page', 50);
+    }
+
     public function test_payment_outcome_comes_from_mollie_and_paid_is_set_once(): void
     {
         Event::fake([WebOrderPaid::class]);

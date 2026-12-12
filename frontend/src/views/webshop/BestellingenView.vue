@@ -31,7 +31,7 @@ import './web-orders.css'
 
 /**
  * Webshopbestellingen (ADR 0046): the orders from the shop, newest first, with search and a status filter.
- * Shipping, returns and refunds follow; the old app does them until then.
+ * Shipping follows; the old app does it until then. Returns have their own screen, refunds are on the order.
  */
 
 /** Wait after the last keystroke before searching, so typing a name costs one request. */
@@ -120,7 +120,7 @@ function statusTone(order: OrderSummary): 'neutral' | 'success' | 'warning' | 'd
 <template>
   <UiPageHeader
     title="Bestellingen"
-    subtitle="Bestellingen uit de webshop. Verzenden, retouren en terugbetalen doe je voorlopig nog in de huidige app."
+    subtitle="Bestellingen uit de webshop. Verzenden doe je voorlopig nog in de huidige app; retouren staan onder Retouren."
   />
 
   <div class="wo-stack">

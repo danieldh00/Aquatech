@@ -11,16 +11,17 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * The webshop orders for the orderpick app (ADR 0055): only what is needed to pick, ship and label, never prices.
- * An order can be picked when it is new and either on account or paid online.
+ * An order can be picked when it is new and either on account or paid online; a dropshipping order only once the
+ * customer's own packing slip is there (ADR 0093).
  */
 final class FulfilmentOrders implements OrderSource
 {
-    private const array COLUMNS = ['id', 'number', 'status', 'payment_method', 'pay_status', 'shipping_method', 'customer_group', 'created_at', 'name', 'email', 'phone', 'address'];
+    private const array COLUMNS = ['id', 'number', 'status', 'payment_method', 'pay_status', 'shipping_method', 'customer_group', 'created_at', 'name', 'email', 'phone', 'address', 'dropshipping'];
 
     public function pickable(int $limit): array
     {
         $orders = self::pickableQuery(WebOrder::query())
-            ->select(self::COLUMNS)
+            ->select(self::COLUMNS)->withExists('slip')
             ->with(['lines' => fn ($query) => $query->select(WebOrderLine::COLUMNS)])
             ->orderBy('created_at')->orderBy('number')
             ->limit($limit)
@@ -31,7 +32,7 @@ final class FulfilmentOrders implements OrderSource
 
     public function find(string $id): ?PickOrder
     {
-        $order = WebOrder::query()->select(self::COLUMNS)->with(['lines' => fn ($query) => $query->select(WebOrderLine::COLUMNS)])->find($id);
+        $order = WebOrder::query()->select(self::COLUMNS)->withExists('slip')->with(['lines' => fn ($query) => $query->select(WebOrderLine::COLUMNS)])->find($id);
 
         return $order === null ? null : self::brief($order);
     }
@@ -39,6 +40,7 @@ final class FulfilmentOrders implements OrderSource
     public function lockForShipping(string $id): ?PickOrder
     {
         $order = WebOrder::query()->select(self::COLUMNS)->lockForUpdate()->find($id);
+        $order?->setAttribute('slip_exists', $order->dropshipping && WebOrderSlip::query()->where('web_order_id', $order->id)->exists());
         if ($order === null) {
             return null;
         }
@@ -64,6 +66,8 @@ final class FulfilmentOrders implements OrderSource
     {
         return $query->where('status', WebOrder::NEW)->where(function (Builder $query): void {
             $query->where('payment_method', WebOrder::ON_ACCOUNT)->orWhere('pay_status', WebOrder::PAY_PAID);
+        })->where(function (Builder $query): void {
+            $query->where('dropshipping', false)->orWhereHas('slip');
         });
     }
 
@@ -73,7 +77,8 @@ final class FulfilmentOrders implements OrderSource
         foreach ($order->lines as $line) {
             $lines[] = new PickOrderLine($line->id, $line->position, $line->article_id, $line->code, $line->base_code, $line->name, $line->unit, $line->qty, max(1, $line->stock_per));
         }
-        $pickable = $order->status === WebOrder::NEW && ($order->payment_method === WebOrder::ON_ACCOUNT || $order->pay_status === WebOrder::PAY_PAID);
+        $pickable = $order->status === WebOrder::NEW && ($order->payment_method === WebOrder::ON_ACCOUNT || $order->pay_status === WebOrder::PAY_PAID)
+            && (! $order->dropshipping || $order->getAttribute('slip_exists') === true);
 
         return new PickOrder(
             $order->id, $order->number, $pickable, $order->shipping_method, $order->customer_group,

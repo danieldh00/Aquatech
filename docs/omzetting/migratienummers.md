@@ -61,6 +61,7 @@ Zelfde regels als bij migraties: alleen nummers uit het eigen blok, gaten mogen,
 | 0075-0079 | Beregeningsplanner |
 | 0080-0084 | Werkorders en uren |
 | 0085-0089 | Alle instellingen uit de oude app overnemen |
+| 0090-0094 | Webshop-restpunten vóór de overstap |
 | 0095-0099 | Proefomgeving naast de oude app |
 | 0060 en hoger | Nieuwe threads: blok van 5 reserveren in dezelfde PR als de eerste ADR |
 

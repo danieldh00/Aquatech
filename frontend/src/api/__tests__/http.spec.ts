@@ -122,6 +122,14 @@ describe('api client', () => {
     expect(error).not.toBeInstanceOf(ApiValidationError)
   })
 
+  it('maps an HTTP 422 refusal with a code to its Dutch message', async () => {
+    const { client } = fakeBackend([json(422, { message: 'Geef een toelichting.', code: 'note_required' })], 'XSRF-TOKEN=t')
+    const error: unknown = await client.request('/api/items', { method: 'POST', body: {} }).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(ApiError)
+    expect((error as ApiError).userMessage).toBe('Geef een toelichting.')
+    expect((error as ApiError).code).toBe('note_required')
+  })
+
   it('validates with a lazy schema that loads together with the request', async () => {
     let loads = 0
     const lazy = new LazySchema(() => {
