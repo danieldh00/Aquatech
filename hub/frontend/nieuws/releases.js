@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.64.5',
+      date: '2026-12-12',
+      title: 'Nieuw artikel met alle velden',
+      items: [
+        { text: 'Het scherm Nieuw artikel heeft nu dezelfde velden als het bewerkscherm: omschrijving, EAN, gewicht, inkoop-, verkoop- en zakelijke prijs en notities. Leveranciers, verpakkingen en subartikelen volgen na het opslaan.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.64.4',
       date: '2026-12-12',
       title: 'Leveranciersblok met productnaam, notitie en inkoopverpakkingen',
