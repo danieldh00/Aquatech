@@ -2,7 +2,17 @@
 import { computed, onMounted, ref } from 'vue'
 
 import { ApiError } from '@/api/errors'
-import { settingsPreload, updateSettings, type Setting, type SettingsMap, type SettingsPatch } from '@/api/settings'
+import {
+  fetchMailStatus,
+  sendTestMail,
+  settingsPreload,
+  updateSettings,
+  type MailSource,
+  type MailStatus,
+  type Setting,
+  type SettingsMap,
+  type SettingsPatch,
+} from '@/api/settings'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -48,6 +58,15 @@ const sections: { title: string; fields: Field[] }[] = [
     ],
   },
   {
+    title: 'E-mail (Microsoft Graph)',
+    fields: [
+      { key: 'mailGraphTenantId', label: 'Tenant-id', hint: 'Directory (tenant) ID of domeinnaam van Microsoft Entra.' },
+      { key: 'mailGraphClientId', label: 'Client-id', hint: 'Application (client) ID van de app-registratie.' },
+      { key: 'mailSender', label: 'Afzender', hint: 'Het postvak waaruit de mail vertrekt, bijv. info@example.nl.' },
+      { key: 'mailGraphSecret', label: 'Clientgeheim', hint: 'Wordt versleuteld bewaard. Zonder alle vier geldt de instelling van de server.' },
+    ],
+  },
+  {
     title: 'AI',
     fields: [
       { key: 'anthropicApiKey', label: 'API-sleutel van Anthropic', hint: 'De eigen sleutel van de organisatie; wordt versleuteld bewaard.' },
@@ -71,6 +90,41 @@ const loading = ref(true)
 const loadError = ref<string | null>(null)
 const notice = ref<string | null>(null)
 const saving = useSubmit()
+const mailStatus = ref<MailStatus | null>(null)
+const mailSource = computed<MailSource | null>(() => mailStatus.value?.source ?? null)
+const mailNotice = ref<string | null>(null)
+const testing = useSubmit()
+
+const mailSourceText: Record<MailSource, string> = {
+  settings: 'De mail gaat via de gegevens hierboven.',
+  environment: 'De mail gaat via de instelling op de server (hierboven is niet alles ingevuld).',
+  none: 'De mail is nog niet ingesteld: er gaat geen mail uit.',
+}
+
+async function loadMailStatus(): Promise<void> {
+  try {
+    mailStatus.value = await fetchMailStatus()
+  } catch {
+    mailStatus.value = null
+  }
+}
+
+/** One sentence about the automatic take-over from the old app, or nothing when it did not run. */
+const importText = computed<string | null>(() => {
+  const taken = mailStatus.value?.import
+  if (taken === null || taken === undefined) return null
+  const when = taken.at === null ? '' : ` op ${new Date(taken.at).toLocaleDateString('nl-NL')}`
+  if (!taken.complete) return `De oude app had geen bruikbare Microsoft Graph-gegevens (gecontroleerd${when}); vul ze hierboven in.`
+  if (taken.secret !== 'imported') return `Gegevens overgenomen uit de oude app${when}, maar zonder clientgeheim; vul het geheim hierboven in.`
+  return `Overgenomen uit de oude app${when}.`
+})
+
+async function testMail(): Promise<void> {
+  mailNotice.value = null
+  await testing.run(async () => {
+    mailNotice.value = await sendTestMail()
+  })
+}
 
 function errorText(error: unknown): string {
   return error instanceof ApiError ? error.userMessage : 'Onbekende fout'
@@ -88,6 +142,7 @@ function fill(map: SettingsMap): void {
 }
 
 onMounted(async () => {
+  void loadMailStatus()
   try {
     fill(await settingsPreload.take())
   } catch (error) {
@@ -166,6 +221,7 @@ async function save(patch: SettingsPatch, done: string): Promise<void> {
   })
   if (ok) {
     notice.value = done
+    void loadMailStatus()
   }
 }
 
@@ -244,7 +300,7 @@ const generalError = computed(() => (Object.keys(saving.fieldErrors.value).lengt
             <UiField
               v-else
               v-slot="{ id, describedBy, invalid }"
-              :class="{ full: item.type === 'url' || item.type === 'secret' }"
+              :class="{ full: item.type === 'url' || item.type === 'secret' || item.type === 'text' }"
               :label="field.label"
               :hint="hintOf(field, item)"
               :error="saving.fieldError(field.key)"
@@ -285,8 +341,8 @@ const generalError = computed(() => (Object.keys(saving.fieldErrors.value).lengt
                 v-else
                 :id="id"
                 :model-value="text(field.key)"
-                :type="item.type === 'int' ? 'number' : 'url'"
-                :inputmode="item.type === 'int' ? 'numeric' : 'url'"
+                :type="item.type === 'int' ? 'number' : item.type === 'text' ? 'text' : 'url'"
+                :inputmode="item.type === 'int' ? 'numeric' : item.type === 'text' ? 'text' : 'url'"
                 autocomplete="off"
                 :described-by="describedBy"
                 :invalid="invalid"
@@ -313,6 +369,45 @@ const generalError = computed(() => (Object.keys(saving.fieldErrors.value).lengt
         </UiButton>
       </div>
     </form>
+
+    <UiCard
+      v-if="!loading && !loadError"
+      title="Testmail"
+    >
+      <div class="stack">
+        <p class="muted">
+          {{ mailSource === null ? 'Stuur een testmail naar je eigen adres om de mail te controleren.' : mailSourceText[mailSource] }}
+          Stuur eerst een testmail voordat je gebruikers uitnodigt.
+        </p>
+        <p
+          v-if="importText"
+          class="muted"
+        >
+          {{ importText }}
+        </p>
+        <UiAlert
+          v-if="mailNotice"
+          tone="success"
+        >
+          {{ mailNotice }}
+        </UiAlert>
+        <UiAlert
+          v-if="testing.error.value"
+          tone="error"
+        >
+          {{ testing.error.value }}
+        </UiAlert>
+        <div class="actions">
+          <UiButton
+            :busy="testing.busy.value"
+            :disabled="mailSource === 'none'"
+            @click="testMail"
+          >
+            Testmail sturen
+          </UiButton>
+        </div>
+      </div>
+    </UiCard>
   </div>
 </template>
 

@@ -4,6 +4,7 @@ namespace Tests\Feature\Domains\Mail;
 
 use App\Domains\Mail\GraphTokenProvider;
 use App\Domains\Mail\TestMail;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -12,6 +13,8 @@ use Tests\TestCase;
 
 final class GraphTransportTest extends TestCase
 {
+    use RefreshDatabase;
+
     protected function setUp(): void
     {
         parent::setUp();

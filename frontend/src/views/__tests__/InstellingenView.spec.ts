@@ -41,6 +41,20 @@ describe('InstellingenView', () => {
     expect(secret.value).toBe('')
   })
 
+  it('sends a test mail to the own address and shows where the mail settings come from', async () => {
+    const { wrapper, fetchSpy } = await mountWith({
+      'GET /api/admin/settings': [200, { data: settingsMap }],
+      'GET /api/admin/mail': [200, { source: 'settings', import: { at: '2026-12-12T10:00:00Z', complete: true, secret: 'imported' } }],
+      'POST /api/admin/mail/test': [202, { message: 'Testmail in de wachtrij gezet naar beheer@example.test.', source: 'settings' }],
+    })
+    expect(wrapper.text()).toContain('De mail gaat via de gegevens hierboven.')
+    expect(wrapper.text()).toContain('Overgenomen uit de oude app op 12-12-2026.')
+    await button(wrapper, 'Testmail sturen').trigger('click')
+    await flushPromises()
+    expect((fetchSpy.mock.calls as [string, RequestInit | undefined][]).some(([url, init]) => url.endsWith('/api/admin/mail/test') && init?.method === 'POST')).toBe(true)
+    expect(wrapper.text()).toContain('Testmail in de wachtrij gezet')
+  })
+
   it('sends only what changed', async () => {
     const { wrapper, fetchSpy } = await mountWith({
       'GET /api/admin/settings': [200, { data: settingsMap }],

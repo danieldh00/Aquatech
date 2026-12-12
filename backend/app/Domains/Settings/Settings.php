@@ -78,7 +78,7 @@ final class Settings
         if ($definition->type === SettingType::Url && is_string($value)) {
             $value = PublicUrl::normalise($value) ?? '';
         }
-        if (in_array($definition->type, [SettingType::Secret, SettingType::Url], true) && is_string($value)) {
+        if (in_array($definition->type, [SettingType::Secret, SettingType::Url, SettingType::Text], true) && is_string($value)) {
             $value = trim($value);
             if ($value === '') {
                 $this->forget($key);

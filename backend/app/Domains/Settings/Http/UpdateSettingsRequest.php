@@ -69,9 +69,26 @@ final class UpdateSettingsRequest extends FormRequest
             SettingType::Url => $value === null || (is_string($value) && (trim($value) === '' || PublicUrl::normalise($value) !== null))
                 ? null
                 : SettingsText::get('url', ['max' => PublicUrl::MAX]),
+            SettingType::Text => self::textProblem($definition, $value),
             SettingType::Secret => self::secretProblem($definition, $value),
             SettingType::Internal => SettingsText::get('unknown'),
         };
+    }
+
+    private static function textProblem(SettingDefinition $definition, mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        if (! is_string($value)) {
+            return SettingsText::get('invalid');
+        }
+        $text = trim($value);
+        if ($text === '') {
+            return null;
+        }
+
+        return mb_strlen($text) <= ($definition->max ?? 200) && preg_match($definition->pattern ?? '/^$/', $text) === 1 ? null : SettingsText::get('invalid');
     }
 
     private static function secretProblem(SettingDefinition $definition, mixed $value): ?string
