@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\StockCounts;
 
+use App\Domains\Articles\Article;
 use App\Domains\Audit\AuditEntry;
 use App\Domains\StockCounts\StockCount;
 use App\Domains\StockCounts\StockCountLine;
@@ -108,8 +109,10 @@ final class StockCountsTest extends TestCase
         $this->getJson("/api/stock-counts/{$count}")->assertOk()->assertJsonPath('status', 'tellen')->assertJsonPath('totals.lines', 2)->assertJsonPath('totals.open', 2);
         $line = $this->lineId($count, 'A.1');
 
-        // A receipt during counting counts as "moved since", not as a difference.
+        // A receipt during counting counts as "moved since", not as a difference (times are stored per second).
+        $this->travel(1)->seconds();
         $this->receive($counted, '2', 100);
+        $this->travel(1)->seconds();
         $this->postJson("/api/stock-counts/{$count}/lines/{$line}/count", ['quantity' => '11', 'client_id' => 'client-0001'])
             ->assertOk()->assertJsonPath('counted_qty', '11')->assertJsonPath('expected_at_count', '12')->assertJsonPath('difference', '-1')
             ->assertJsonPath('difference_cents', -100);
@@ -185,6 +188,9 @@ final class StockCountsTest extends TestCase
 
     private function startCount(): string
     {
+        if (! Article::query()->exists()) {
+            $this->article();
+        }
         $response = $this->postJson('/api/stock-counts', ['kind' => 'tussentijds', 'reference_date' => now('Europe/Amsterdam')->toDateString()])->assertCreated();
         $id = $response->json('id');
         $this->assertIsString($id);
