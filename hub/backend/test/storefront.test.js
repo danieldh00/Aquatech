@@ -365,7 +365,7 @@ test('webshop: artikelgroep met subartikelen als regel met keuzelijst en eigen s
   const code32 = list.text.match(/data-code="([^"]+)"[^>]*>32 mm<\/option>/)[1];
   const chosen = await anonymous.get(`/product/${slug}/?v=${encodeURIComponent(code32)}`);
   assert.strictEqual(chosen.status, 200);
-  assert.match(chosen.text, /<h1>Koppeling pp<\/h1>/);
+  assert.match(chosen.text, /<h1>Koppeling pp 32 mm<\/h1>/, "titel toont de gekozen uitvoering (TAK-0026)");
   assert.ok(chosen.text.includes(`Artikelnummer: ${code32} | Maat: 32 mm`), 'artikelnummer en kenmerk van de gekozen subartikel');
   const byCode = await anonymous.get(`/zoeken/?q=${encodeURIComponent(code32)}`);
   assert.strictEqual((byCode.text.match(/data-sub-item-row/g) || []).length, 1, 'zoeken op subartikelcode vindt de artikelgroep');
