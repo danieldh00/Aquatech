@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Domains\Quotes;
+
+use App\Support\Tenancy\BelongsToTenant;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * One line of a quote: quantity in hundredths, price per unit excl. VAT and amount in cents (ADR 0070). An optional
+ * line only counts when it is selected; the note is internal and never reaches the customer.
+ *
+ * @property string $id
+ * @property string $tenant_id
+ * @property string $quote_id
+ * @property int $position
+ * @property string $line_key
+ * @property string $section
+ * @property string|null $article_id
+ * @property string|null $code
+ * @property string $description
+ * @property int $quantity_hundredths
+ * @property string|null $unit
+ * @property int $unit_price_cents
+ * @property int $amount_cents
+ * @property int $vat_rate
+ * @property bool $optional
+ * @property bool $selected
+ * @property string|null $note
+ * @property bool $note_checked
+ */
+final class QuoteLine extends Model
+{
+    use BelongsToTenant, HasUuids;
+
+    public $timestamps = false;
+
+    public const array COLUMNS = [
+        'id', 'quote_id', 'position', 'line_key', 'section', 'article_id', 'code', 'description', 'quantity_hundredths', 'unit',
+        'unit_price_cents', 'amount_cents', 'vat_rate', 'optional', 'selected', 'note', 'note_checked',
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'position' => 'integer',
+            'quantity_hundredths' => 'integer',
+            'unit_price_cents' => 'integer',
+            'amount_cents' => 'integer',
+            'vat_rate' => 'integer',
+            'optional' => 'boolean',
+            'selected' => 'boolean',
+            'note_checked' => 'boolean',
+        ];
+    }
+
+    /** Counts in the totals: a regular line, or an option the customer chose. */
+    public function counts(): bool
+    {
+        return ! $this->optional || $this->selected;
+    }
+}

@@ -19,6 +19,8 @@ interface BaseRequestOptions {
   /** JSON-serialisable request body, or `FormData` for a file upload (the browser sets the multipart header). */
   body?: unknown
   signal?: AbortSignal
+  /** Extra request headers, for a call that carries its own credential (the public offer token). */
+  headers?: Record<string, string>
 }
 
 /**
@@ -142,10 +144,11 @@ export function createApiClient(deps: ApiClientDeps = {}) {
     return pendingRefresh
   }
 
-  async function send(path: string, method: HttpMethod, body: unknown, signal: AbortSignal | undefined, refreshCsrf: boolean): Promise<Response> {
+  async function send(path: string, method: HttpMethod, body: unknown, signal: AbortSignal | undefined, refreshCsrf: boolean, extraHeaders?: Record<string, string>): Promise<Response> {
     const headers: Record<string, string> = {
       Accept: 'application/json',
       'X-Requested-With': 'XMLHttpRequest',
+      ...extraHeaders,
     }
     if (method !== 'GET') {
       headers['X-XSRF-TOKEN'] = await ensureCsrfToken(refreshCsrf)
@@ -194,9 +197,9 @@ export function createApiClient(deps: ApiClientDeps = {}) {
     const method = options.method ?? 'GET'
     const lazySchema = options.schema instanceof LazySchema ? options.schema.load() : null
     lazySchema?.catch(() => undefined)
-    let response = await ((method === 'GET' ? takeEarly(path) : null) ?? send(path, method, options.body, options.signal, false))
+    let response = await ((method === 'GET' ? takeEarly(path) : null) ?? send(path, method, options.body, options.signal, false, options.headers))
     if (response.status === 419 && method !== 'GET') {
-      response = await send(path, method, options.body, options.signal, true)
+      response = await send(path, method, options.body, options.signal, true, options.headers)
     }
 
     const payload: unknown = response.status === 204 ? undefined : await response.json().catch(() => undefined)
@@ -220,13 +223,13 @@ export function createApiClient(deps: ApiClientDeps = {}) {
    * A file from the API (an Excel download, a PDF): the content and the name the server gave it. `POST` is for a file
    * the server makes on request (a shipping label); it carries the CSRF header like any other write.
    */
-  async function download(path: string, signal?: AbortSignal, method: 'GET' | 'POST' = 'GET'): Promise<{ blob: Blob; filename: string }> {
+  async function download(path: string, signal?: AbortSignal, method: 'GET' | 'POST' = 'GET', headers?: Record<string, string>): Promise<{ blob: Blob; filename: string }> {
     if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) {
       throw new Error(`API path must be a same-origin absolute path, got "${path}"`)
     }
-    let response = await send(path, method, undefined, signal, false)
+    let response = await send(path, method, undefined, signal, false, headers)
     if (response.status === 419 && method !== 'GET') {
-      response = await send(path, method, undefined, signal, true)
+      response = await send(path, method, undefined, signal, true, headers)
     }
     if (!response.ok) {
       const payload: unknown = await response.json().catch(() => undefined)

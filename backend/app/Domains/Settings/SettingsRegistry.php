@@ -60,6 +60,7 @@ final class SettingsRegistry
             'purchasingImport' => SettingDefinition::internal(),
             'invoicesImport' => SettingDefinition::internal(),
             'vismaImport' => SettingDefinition::internal(),
+            'quotesImport' => SettingDefinition::internal(),
             // Steps of that take-over that failed at the last start: step key => moment (never the error itself).
             'takeoverFailures' => SettingDefinition::internal(),
 
@@ -74,6 +75,9 @@ final class SettingsRegistry
 
             // Invoices (ADR 0050): numbering, payment term, texts and revenue categories.
             'invoicing' => SettingDefinition::internal(),
+
+            // Quotes (ADR 0065): numbering, validity, rates, default texts and the mail.
+            'quoting' => SettingDefinition::internal(),
 
             // Visma eAccounting (ADR 0051): choices and controls, the own app registration, and the client secret and
             // refresh token (encrypted by VismaSettings, never in an answer).
