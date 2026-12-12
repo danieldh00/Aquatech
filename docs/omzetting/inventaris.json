@@ -3596,7 +3596,7 @@
       "pad": "/api/worklog",
       "bestand": "hub/backend/src/uitvoering/worklog.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -3610,21 +3610,21 @@
       "pad": "/api/workorder-staff",
       "bestand": "hub/backend/src/uitvoering/workorders.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/workorders",
       "bestand": "hub/backend/src/uitvoering/workorders.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/workorders",
       "bestand": "hub/backend/src/uitvoering/workorders.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "USE",
@@ -3638,28 +3638,28 @@
       "pad": "/api/workorders-deleted",
       "bestand": "hub/backend/src/uitvoering/workorders.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "DELETE",
       "pad": "/api/workorders/:id",
       "bestand": "hub/backend/src/uitvoering/workorders.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/workorders/:id",
       "bestand": "hub/backend/src/uitvoering/workorders.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/workorders/:id",
       "bestand": "hub/backend/src/uitvoering/workorders.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -3673,42 +3673,42 @@
       "pad": "/api/workorders/:id/hours",
       "bestand": "hub/backend/src/uitvoering/worklog.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "DELETE",
       "pad": "/api/workorders/:id/hours/:eid",
       "bestand": "hub/backend/src/uitvoering/worklog.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/workorders/:id/hours/:eid",
       "bestand": "hub/backend/src/uitvoering/worklog.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/workorders/:id/materials",
       "bestand": "hub/backend/src/uitvoering/worklog.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "DELETE",
       "pad": "/api/workorders/:id/materials/:eid",
       "bestand": "hub/backend/src/uitvoering/worklog.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/workorders/:id/materials/:eid",
       "bestand": "hub/backend/src/uitvoering/worklog.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -3750,14 +3750,14 @@
       "pad": "/api/workorders/:id/restore",
       "bestand": "hub/backend/src/uitvoering/workorders.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/workorders/:id/schedule",
       "bestand": "hub/backend/src/uitvoering/workorders.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -3785,7 +3785,7 @@
       "pad": "/api/workorders/:id/worklog",
       "bestand": "hub/backend/src/uitvoering/worklog.js",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -4617,12 +4617,12 @@
     {
       "naam": "work_order_hours",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "work_order_materials",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "work_order_offers",
@@ -4637,7 +4637,7 @@
     {
       "naam": "work_orders",
       "domein": "uitvoering",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "wp_order_import",
