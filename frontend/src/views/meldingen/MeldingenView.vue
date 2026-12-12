@@ -19,7 +19,7 @@ import { can } from '@/session'
 import './meldingen.css'
 
 /**
- * Meldingen (ADR 0090): what customers reported in Mijn portaal. Open ones first by default; the newest on top.
+ * Meldingen (ADR 0100): what customers reported in Mijn portaal. Open ones first by default; the newest on top.
  * The server gives at most the 500 newest; a melding opens on its own screen.
  */
 const router = useRouter()

@@ -16,7 +16,7 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Takes the meldingen of the old app over (ADR 0090), with the same ids, numbers and statuses. Customer, installation,
+ * Takes the meldingen of the old app over (ADR 0100), with the same ids, numbers and statuses. Customer, installation,
  * handler and work order keep their link when they are here already; otherwise the link becomes empty. The photos are
  * sealed with the master key of the old app: without it they wait (`photos_waiting`) and the caller runs again.
  */
@@ -94,7 +94,7 @@ final class LegacyServiceRequestImport
     }
 
     /**
-     * Seizoensherinneringen (ADR 0092): the reminders from the old setting (only when nothing is set here yet), and who
+     * Seizoensherinneringen (ADR 0102): the reminders from the old setting (only when nothing is set here yet), and who
      * already had which reminder in which year, so nobody gets a second mail after the switch. An old account id is
      * the id of its customer card here; a row without customer card is left out.
      *

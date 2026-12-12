@@ -15,7 +15,7 @@ import UiTable from '@/components/ui/UiTable.vue'
 import './portaal.css'
 
 /**
- * Installatiedossier of one address in Mijn portaal (ADR 0091): every installation there with delivery report, design,
+ * Installatiedossier of one address in Mijn portaal (ADR 0101): every installation there with delivery report, design,
  * zones and shared photos, the meldingen, the quotes and the placed material. Only what belongs to this customer.
  */
 const route = useRoute()

@@ -51,6 +51,6 @@ Schedule::call(fn () => app(DrawingSubmissions::class)->pruneStale())
 Schedule::call(fn () => app(PaymentReminders::class)->run())
     ->hourly()->name('facturen-betalingsherinneringen')->withoutOverlapping(60);
 
-// Seizoensherinneringen (ADR 0092): every hour, the round decides itself which reminder is due and for whom.
+// Seizoensherinneringen (ADR 0102): every hour, the round decides itself which reminder is due and for whom.
 Schedule::call(fn () => app(SeasonReminders::class)->run())
     ->hourly()->name('portaal-seizoensherinneringen')->withoutOverlapping(60);

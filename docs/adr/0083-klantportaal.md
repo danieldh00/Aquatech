@@ -10,7 +10,7 @@
 - **Geen import nodig**: het portaal heeft geen eigen gegevens. Reacties en afspraakantwoorden uit de oude app komen al mee met de offertes (ADR 0070) en werkorders (ADR 0080/0081).
 
 ## Niet in deze stap
-Factuur online betalen (ADR 0053), meldingen met foto's (ADR 0090), het installatiedossier per locatie (ADR 0091) en seizoensherinneringen (ADR 0092) volgden als eigen stap.
+Factuur online betalen (ADR 0053), meldingen met foto's (ADR 0100), het installatiedossier per locatie (ADR 0101) en seizoensherinneringen (ADR 0102) volgden als eigen stap.
 
 ## Overstap
 `/app/portaal` in `ops/docker/web/spa-routes.conf` zetten (zie `docs/omzetting/cutover.md`).

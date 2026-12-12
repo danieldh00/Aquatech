@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 /**
- * Meldingen (ADR 0090), as in the old app (`uitvoering/service-requests.js`): a customer reports in the portal, with
+ * Meldingen (ADR 0100), as in the old app (`uitvoering/service-requests.js`): a customer reports in the portal, with
  * up to six photos; staff answer, set the status or make a work order of it (the photos go along as photos "voor").
  * The company gets a mail on a new melding, the customer when staff answer.
  */

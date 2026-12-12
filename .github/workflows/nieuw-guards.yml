@@ -11,13 +11,16 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
+  checks: read
 
 concurrency:
   group: nieuw-guards-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # Bepaalt welke delen de PR raakt (git diff op de merge-commit, geen actie van derden). Alleen .md = niets.
+  # Bepaalt welke delen de PR raakt (.github/scripts/eigen-wijzigingen.sh: PR-bestanden, bij een volgende push alleen
+  # wat nieuw is sinds de vorige geteste kop). Alleen .md = niets.
   # Op master, volgens rooster, met de hand of bij een mislukte vergelijking draait alles wat in de repo bestaat.
   wijzigingen:
     runs-on: ubuntu-latest
@@ -31,15 +34,22 @@ jobs:
         with:
           fetch-depth: 2 # de merge-commit van de PR en zijn ouders
           persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          # Het script komt uit de basis, niet uit de PR: een PR kan zijn eigen scope-controle niet aanpassen.
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: basis
+          sparse-checkout: .github/scripts
+          persist-credentials: false
       - name: Welke delen zijn geraakt?
         id: delen
         env:
           EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [ "$EVENT" = pull_request ] && files=$(git diff --name-only HEAD^1 HEAD); then
-            files=$(grep -Ev '\.md$' <<<"$files" || true)
-            echo "Gewijzigd (zonder .md):"; echo "$files"
+          if [ "$EVENT" = pull_request ] && [ -f basis/.github/scripts/eigen-wijzigingen.sh ] && files=$(bash basis/.github/scripts/eigen-wijzigingen.sh); then
+            echo "Te controleren (zonder .md, alleen eigen wijzigingen):"; echo "$files"
           else
             files=ALLES
           fi

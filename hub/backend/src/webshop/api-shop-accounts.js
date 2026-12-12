@@ -61,12 +61,15 @@ function sessionOf(req) {
  */
 function viewerFromAccount(account) {
   const customer = account.customer || null;
+  const business = Boolean(customer && customer.group === 'zakelijk');
+  // Groothandel (ADR 0092): de vlag en de vaste korting komen van de API; de prijzen rekent de API zelf (ShopPricer).
+  const wholesale = business && Boolean(customer.wholesale);
   return {
     id: customer ? customer.id : `account:${account.id}`, accountId: account.id, displayName: account.name, username: account.email, email: account.email || '',
-    emailVerified: Boolean(account.email_verified), customerGroup: customer && customer.group === 'zakelijk' ? 'zakelijk' : '',
-    // Groothandel (snelbestellijst, staffels) is nog niet omgezet: in de shop op de API bestelt iedereen via de gewone winkelwagen.
-    wholesale: false, wholesaleDiscount: 0, isCustomer: Boolean(customer), isStaff: Boolean(account.staff), canStock: false,
-    profile: customer ? { customerGroup: customer.group === 'zakelijk' ? 'zakelijk' : '', companyName: customer.company_name || '', kvkNumber: '', vatNumber: '', businessRequested: Boolean(customer.business_requested) } : null,
+    emailVerified: Boolean(account.email_verified), customerGroup: business ? 'zakelijk' : '',
+    wholesale, wholesaleDiscount: wholesale ? (Number(customer.wholesale_discount_bp) || 0) / 100 : 0, isCustomer: Boolean(customer), isStaff: Boolean(account.staff), canStock: false,
+    // Alleen het goedgekeurde btw-nummer van een zakelijke klant: daarmee kan de btw worden verlegd (de API beslist).
+    profile: customer ? { customerGroup: business ? 'zakelijk' : '', companyName: customer.company_name || '', kvkNumber: '', vatNumber: business ? String(customer.vat_number || '') : '', businessRequest: customer.business_requested && !business ? 'aangevraagd' : '' } : null,
   };
 }
 
@@ -158,12 +161,27 @@ function createApiShopAccounts({ api }) {
      * @param {?object} viewer De bezoeker.
      * @returns {object} Klantgroep en bedrijfsgegevens.
      */
-    businessProfile: (viewer) => (viewer && viewer.profile) || { customerGroup: '', companyName: '', kvkNumber: '', vatNumber: '', businessRequested: false },
+    businessProfile: (viewer) => (viewer && viewer.profile) || { customerGroup: '', companyName: '', kvkNumber: '', vatNumber: '', businessRequest: '' },
     /**
-     * Zakelijk aanvragen vanuit de shop is nog niet omgezet.
-     * @returns {{ error: string, status: number }} Altijd een weigering.
+     * Een ingelogde particuliere klant vraagt een zakelijk account aan (ADR 0092); een beheerder keurt het goed.
+     * @param {object} req Het verzoek (met de shopsessie).
+     * @param {object} viewer De ingelogde klant.
+     * @param {{ companyName?: string, kvkNumber?: string, vatNumber?: string }} fields De ingevulde bedrijfsgegevens.
+     * @returns {Promise<{ ok?: true, error?: string, status?: number }>} Gelukt, of een foutmelding.
      */
-    requestBusiness: () => ({ error: 'Een zakelijk account aanvragen kan nu niet via de webshop. Neem contact met ons op.', status: 409 }),
+    async requestBusiness(req, viewer, fields) {
+      const session = req.shopSession || sessionOf(req);
+      if (!session) return { error: 'Log opnieuw in om een zakelijk account aan te vragen.', status: 401 };
+      const body = {
+        company_name: String(fields.companyName ?? '').trim().slice(0, 160), kvk_number: String(fields.kvkNumber ?? '').replace(/\s/g, '').slice(0, 20),
+        vat_number: String(fields.vatNumber ?? '').trim().slice(0, 20) || null,
+      };
+      const { status, data } = await api.request('POST', 'shop/account/business-request', { req, session, body });
+      if (status !== 200 || !data.account) return refusal(status, data, 'Een zakelijk account aanvragen is niet gelukt.');
+      remember(session, data.account);
+      req.shopAccount = data.account;
+      return { ok: true };
+    },
     /**
      * Logt in bij de API en zet de sessiecookie.
      * @param {object} req Het verzoek.
@@ -197,6 +215,30 @@ function createApiShopAccounts({ api }) {
       };
       const { status, data } = await api.request('POST', 'shop/account/register', { req, body });
       if (status !== 201) return refusal(status, data, 'Registreren is niet gelukt.');
+      // Een onbevestigd adres krijgt nooit een sessie (AV-02), ook niet als de API er een zou meesturen.
+      if (!data.pending_verification && data.session && SESSION_PATTERN.test(String(data.session))) {
+        setSessionCookie(req, res, data.session);
+        remember(data.session, data.account);
+      }
+      return { user: { ...data.account }, pendingVerification: Boolean(data.pending_verification) };
+    },
+    /**
+     * Maakt na een betaalde gastbestelling een account bij de API (ADR 0091): alleen een wachtwoord, naam en e-mailadres komen van de
+     * bestelling en alleen deze bestelling wordt gekoppeld. Zonder te bevestigen e-mailadres is de klant meteen ingelogd.
+     * @param {object} req Het verzoek.
+     * @param {object} res Het antwoord.
+     * @param {{ id: string, apiAccess?: { guestToken?: string } }} order De gastbestelling met haar gasttoken (uit accessOf).
+     * @param {{ password?: *, password2?: *, website?: * }} fields Het formulier.
+     * @returns {Promise<{ user?: object, pendingVerification?: boolean, skipped?: boolean, error?: string, status?: number }>} De uitkomst.
+     */
+    async registerForOrder(req, res, order, fields) {
+      if (fields.website) return { skipped: true };
+      const guestToken = order && order.apiAccess && order.apiAccess.guestToken;
+      if (!guestToken) return { error: 'Bestelling niet gevonden.', status: 404 };
+      const password = String(fields.password ?? '');
+      if (password !== String(fields.password2 ?? '')) return { error: 'De wachtwoorden zijn niet gelijk.', status: 400 };
+      const { status, data } = await api.request('POST', `shop/orders/${order.id}/account`, { req, body: { password, password_confirmation: password }, guestToken });
+      if (status !== 201) return refusal(status, data, 'Een account maken is niet gelukt.');
       // Een onbevestigd adres krijgt nooit een sessie (AV-02), ook niet als de API er een zou meesturen.
       if (!data.pending_verification && data.session && SESSION_PATTERN.test(String(data.session))) {
         setSessionCookie(req, res, data.session);

@@ -1,0 +1,113 @@
+<?php
+
+namespace Tests\Feature\Domains\Webshop;
+
+use App\Domains\Klanten\Customer;
+use App\Domains\Settings\Settings;
+use App\Domains\Webshop\NoStockInformation;
+use App\Domains\Webshop\QuoteRequests\QuoteRequestMail;
+use App\Domains\Webshop\StockAvailability;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Tests\TestCase;
+
+/**
+ * A quote request from the cart of a business customer (ADR 0094): a concept in Quotes with the business prices, the
+ * same cart within ten minutes gives the earlier quote, and only a business cart from the minimum amount qualifies.
+ */
+final class QuoteRequestTest extends TestCase
+{
+    use RefreshDatabase, WebshopTestHelpers;
+
+    private const string PASSWORD = 'Tuin-Plan-2026!';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->app->instance(StockAvailability::class, new NoStockInformation);
+        Mail::fake();
+        $settings = app(Settings::class);
+        $settings->set('modules', ['webshop' => true]);
+        $settings->set('quoteProfile', ['companyName' => 'AquaTech Service', 'email' => 'info@aquatech.example']);
+        $settings->set('mailGraphTenantId', 'tuin.example');
+        $settings->set('mailGraphClientId', '0193a1c2-7d4e-7f00-8a00-00000000c009');
+        $settings->set('mailSender', 'winkel@example.nl');
+        $settings->set('mailGraphSecret', 'geheim-van-graph');
+    }
+
+    /**
+     * Registers a shop account and returns the session headers and its customer.
+     *
+     * @return array{0: array<string, string>, 1: Customer}
+     */
+    private function account(string $group): array
+    {
+        $session = $this->postJson('/api/shop/account/register', [
+            'name' => 'Jan Tuin', 'email' => 'jan@example.nl', 'password' => self::PASSWORD, 'password_confirmation' => self::PASSWORD,
+        ], $this->shopHeaders())->assertCreated()->json('session');
+        $this->assertIsString($session);
+        $customer = Customer::query()->where('email', 'jan@example.nl')->firstOrFail();
+        $customer->forceFill(['customer_group' => $group, 'company_name' => $group === 'zakelijk' ? 'Tuin BV' : null])->save();
+
+        return [$this->shopHeaders() + ['X-Shop-Session' => $session], $customer];
+    }
+
+    public function test_a_business_customer_gets_a_concept_quote_once_per_cart(): void
+    {
+        $this->shopArticle('SPR-1', 30000);
+        [$headers, $customer] = $this->account('zakelijk');
+        $lines = ['lines' => [['code' => 'SPR-1', 'qty' => 2]]];
+
+        $this->postJson('/api/shop/prices', ['customer_id' => $customer->id, ...$lines], $this->shopHeaders())->assertOk()->assertJsonPath('quote_request', true);
+        $made = $this->postJson('/api/shop/account/quote-requests', $lines, $headers)->assertCreated()->assertJsonPath('duplicate', false);
+        $quoteId = $made->json('quote.id');
+
+        $quote = DB::table('quotes')->where('id', $quoteId)->first(['status', 'customer_id', 'owner_id', 'title', 'internal_note', 'sent_at']);
+        $this->assertNotNull($quote);
+        $this->assertSame('concept', $quote->status);
+        $this->assertSame($customer->id, $quote->customer_id);
+        $this->assertSame(User::query()->where('email', 'jan@example.nl')->value('id'), $quote->owner_id);
+        $this->assertSame('Aanvraag webshop – Tuin BV', $quote->title);
+        $this->assertIsString($quote->internal_note);
+        $this->assertStringContainsString('[aanvraag:', $quote->internal_note);
+        $this->assertNull($quote->sent_at);
+        $line = DB::table('quote_lines')->where('quote_id', $quoteId)->first(['code', 'quantity_hundredths', 'unit_price_cents', 'vat_rate']);
+        $this->assertNotNull($line);
+        $this->assertEquals(['SPR-1', 200, 30000, 21], [$line->code, $line->quantity_hundredths, $line->unit_price_cents, $line->vat_rate]);
+        Mail::assertQueued(QuoteRequestMail::class, fn (QuoteRequestMail $mail): bool => $mail->hasTo('info@aquatech.example') && $mail->hasReplyTo('jan@example.nl'));
+
+        // The same cart again (double click, reload): the earlier quote, no second concept and no second mail.
+        $this->postJson('/api/shop/account/quote-requests', $lines, $headers)->assertOk()
+            ->assertJsonPath('duplicate', true)->assertJsonPath('quote.id', $quoteId);
+        $this->assertSame(1, DB::table('quotes')->count());
+        Mail::assertQueued(QuoteRequestMail::class, 1);
+    }
+
+    public function test_only_a_business_cart_from_the_minimum_amount_qualifies(): void
+    {
+        $this->shopArticle('SPR-1', 30000);
+        $this->shopArticle('KLEIN', 1000);
+        $this->postJson('/api/shop/account/quote-requests', ['lines' => [['code' => 'SPR-1', 'qty' => 2]]], $this->shopHeaders())->assertUnauthorized();
+
+        [$headers, $customer] = $this->account('zakelijk');
+        $this->postJson('/api/shop/account/quote-requests', ['lines' => []], $headers)->assertUnprocessable()->assertJsonValidationErrors('lines');
+        // Below 500 euro excl. VAT, or an unknown code: not offered.
+        $this->postJson('/api/shop/prices', ['customer_id' => $customer->id, 'lines' => [['code' => 'KLEIN', 'qty' => 2]]], $this->shopHeaders())->assertJsonPath('quote_request', false);
+        $this->postJson('/api/shop/account/quote-requests', ['lines' => [['code' => 'KLEIN', 'qty' => 2]]], $headers)
+            ->assertConflict()->assertJsonPath('code', 'quote_request_not_possible');
+        $this->postJson('/api/shop/account/quote-requests', ['lines' => [['code' => 'SPR-1', 'qty' => 2], ['code' => 'NOPE', 'qty' => 1]]], $headers)
+            ->assertConflict()->assertJsonPath('code', 'quote_request_not_possible');
+        // The module switch off: never.
+        app(Settings::class)->set('modules', ['webshop' => true, 'webshop-offerte' => false]);
+        $this->postJson('/api/shop/account/quote-requests', ['lines' => [['code' => 'SPR-1', 'qty' => 2]]], $headers)->assertConflict();
+        app(Settings::class)->set('modules', ['webshop' => true, 'webshop-offerte' => true]);
+        // A private customer: never (and no quote for a guest cart without an account).
+        $customer->forceFill(['customer_group' => 'particulier'])->save();
+        $this->postJson('/api/shop/prices', ['customer_id' => $customer->id, 'lines' => [['code' => 'SPR-1', 'qty' => 2]]], $this->shopHeaders())->assertJsonPath('quote_request', false);
+        $this->postJson('/api/shop/account/quote-requests', ['lines' => [['code' => 'SPR-1', 'qty' => 2]]], $headers)->assertConflict();
+        $this->assertSame(0, DB::table('quotes')->count());
+        Mail::assertNothingQueued();
+    }
+}

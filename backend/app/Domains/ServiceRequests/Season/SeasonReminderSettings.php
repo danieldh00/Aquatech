@@ -6,7 +6,7 @@ use App\Domains\Settings\Settings;
 use Carbon\CarbonImmutable;
 
 /**
- * Settings of the seizoensherinneringen (ADR 0092): the reminders with their date and text. On/off is the module
+ * Settings of the seizoensherinneringen (ADR 0102): the reminders with their date and text. On/off is the module
  * `seizoensherinneringen` (Beheer > Modules), like in the old app the switch was part of the setting.
  */
 final class SeasonReminderSettings

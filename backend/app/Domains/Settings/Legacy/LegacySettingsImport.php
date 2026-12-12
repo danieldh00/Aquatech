@@ -2,6 +2,8 @@
 
 namespace App\Domains\Settings\Legacy;
 
+use App\Domains\Articles\Category;
+use App\Domains\Articles\DeliveryRules;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Mail\LegacyMailImport;
 use App\Domains\Orderpick\Dpd\DpdSettings;
@@ -13,8 +15,10 @@ use App\Domains\Settings\Settings;
 use App\Domains\Settings\SettingsRegistry;
 use App\Domains\Settings\SettingType;
 use App\Domains\Settings\Theme;
+use App\Domains\Webshop\DeliveryTerms;
 use App\Support\Legacy\LegacySchema;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Str;
 
 /**
  * Takes every setting of the old app over (ADR 0085). All old values go into the archive `legacySettings` (secrets
@@ -103,12 +107,14 @@ final class LegacySettingsImport
         }
         $this->publicUrl('appPublicUrl', $this->field('appPublicUrl', 'url'), 'appPublicUrl');
         $this->publicUrl('shopPayment', $this->field('shopPayment', 'publicUrl'), 'shopPublicUrl');
+        $this->quoteRequestMin();
         $this->modules();
         $this->companyProfile();
         $this->invoicing();
         $this->documentLayout();
         $this->theme();
         $this->dpd();
+        $this->deliveryRules();
 
         foreach (LegacySettingsMap::MAP as $key => $entry) {
             if (isset($this->outcomes[$key])) {
@@ -353,6 +359,53 @@ final class LegacySettingsImport
         $this->outcomes['dpd'] = self::TAKEN;
         if (is_string($password)) {
             $this->outcomes['dpdPassword'] = self::TAKEN;
+        }
+    }
+
+    /**
+     * Delivery methods per category (ADR 0093). The old app hung them on the slug of a webshop menu category; here they hang
+     * on an own article category. A slug counts when exactly one active category has that name as slug; the rest is left out.
+     */
+    private function deliveryRules(): void
+    {
+        $old = $this->old['deliveryRules'] ?? null;
+        $entries = is_array($old) && is_array($old['categories'] ?? null) ? $old['categories'] : [];
+        if ($entries === []) {
+            return;
+        }
+        $bySlug = [];
+        foreach (Category::query()->whereNull('archived_at')->get(['id', 'name']) as $category) {
+            $bySlug[Str::slug($category->name)][] = $category->id;
+        }
+        $categories = [];
+        foreach ($entries as $entry) {
+            $slug = is_array($entry) && is_string($entry['categorySlug'] ?? null) ? Str::slug($entry['categorySlug']) : '';
+            $ids = $bySlug[$slug] ?? [];
+            $rules = DeliveryRules::clean(is_array($entry) ? ($entry['rules'] ?? null) : null);
+            if (count($ids) !== 1 || $rules === [] || isset($categories[$ids[0]])) {
+                continue;
+            }
+            $categories[$ids[0]] = ['category_id' => $ids[0], 'rules' => $rules];
+            if (count($categories) >= DeliveryTerms::MAX_CATEGORIES) {
+                break;
+            }
+        }
+        $this->write('deliveryRules', DeliveryTerms::SETTING, $categories === [] ? null : ['categories' => array_values($categories)]);
+    }
+
+    /**
+     * From which amount the quote request button shows (ADR 0094): `shopPayment.quoteRequestMin` in euros, here whole euros.
+     * The on/off switch is the module `webshop-offerte`. Part of `shopPayment`, so it does not change that outcome.
+     */
+    private function quoteRequestMin(): void
+    {
+        $value = $this->field('shopPayment', 'quoteRequestMin');
+        if (! is_numeric($value) || $this->settings->isStored('shopQuoteRequestMinEuro')) {
+            return;
+        }
+        $euros = (int) round((float) $value);
+        if ($euros >= 1 && $euros <= 1000000 && ! $this->dryRun) {
+            $this->settings->set('shopQuoteRequestMinEuro', $euros);
         }
     }
 

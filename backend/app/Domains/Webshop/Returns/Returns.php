@@ -29,6 +29,7 @@ final class Returns
         private readonly ReturnStock $stock,
         private readonly Refunds $refunds,
         private readonly AuditLog $audit,
+        private readonly ReturnMails $mails,
     ) {}
 
     /**
@@ -131,6 +132,8 @@ final class Returns
                 $line->forceFill(['web_return_id' => $return->id, 'web_order_line_id' => (string) $lineId, 'requested_qty' => $qty, 'qty' => $qty])->save();
             }
             $this->audit->record('webshop.return_requested', null, ['order' => $order->number, 'return' => $return->number]);
+            $returnId = $return->id;
+            DB::afterCommit(fn () => $this->mails->send($returnId));
 
             return $return;
         });
@@ -315,6 +318,10 @@ final class Returns
             $change($return);
             $return->forceFill(['status' => $status])->save();
             $this->audit->record('webshop.return_'.$status, $actor?->id, ['return' => $return->number]);
+            if ($status !== WebReturn::WITHDRAWN) {
+                $returnId = $return->id;
+                DB::afterCommit(fn () => $this->mails->send($returnId));
+            }
 
             return $return;
         });

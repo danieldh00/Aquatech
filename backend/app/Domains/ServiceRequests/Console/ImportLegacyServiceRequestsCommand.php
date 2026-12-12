@@ -11,7 +11,7 @@ use Illuminate\Console\Command;
 use Throwable;
 
 /**
- * Takes the meldingen of customers with their photos over from the old app (ADR 0090). With --auto it runs by itself at the
+ * Takes the meldingen of customers with their photos over from the old app (ADR 0100). With --auto it runs by itself at the
  * first start (container migrate), once, after the work orders; by hand it is the fallback (with --dry-run first). Safe
  * to run more than once.
  */

@@ -1,4 +1,4 @@
-# 0053 Factuur online betalen en betalingsherinneringen
+# ADR 0053: Factuur online betalen en betalingsherinneringen
 
 Datum: 2026-12-12 · Status: aangenomen
 

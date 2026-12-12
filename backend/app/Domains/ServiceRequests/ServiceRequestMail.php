@@ -9,7 +9,7 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 
 /**
- * A short mail about a melding (ADR 0090): new for the company, an answer for the customer. Plain paragraphs.
+ * A short mail about a melding (ADR 0100): new for the company, an answer for the customer. Plain paragraphs.
  */
 final class ServiceRequestMail extends Mailable implements ShouldQueue
 {

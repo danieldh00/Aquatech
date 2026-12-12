@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Photos of a melding (ADR 0090): picture and thumbnail encrypted (APP_KEY) and stored as text, like the photos of a
+ * Photos of a melding (ADR 0100): picture and thumbnail encrypted (APP_KEY) and stored as text, like the photos of a
  * work order. Never read `image` or `thumb` in a list.
  */
 return new class extends Migration

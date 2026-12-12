@@ -32,6 +32,8 @@ export const screens = {
   debtors: { load: () => import('../views/klanten/DebiteurenView.vue'), warm: () => void import('@/api/klanten').then((klanten) => { klanten.debtorsPreload.warm() }) },
   orders: { load: () => import('../views/webshop/BestellingenView.vue'), warm: () => void import('@/api/webshop').then((webshop) => { webshop.ordersPreload.warm() }) },
   order: { load: () => import('../views/webshop/BestellingView.vue') },
+  returns: { load: () => import('../views/webshop/RetourenView.vue'), warm: () => void import('@/api/webshop-returns').then((returns) => { returns.returnsPreload.warm() }) },
+  return: { load: () => import('../views/webshop/RetourView.vue') },
   quotes: { load: () => import('../views/offertes/OffertesView.vue'), warm: () => void import('@/api/quotes').then((quotes) => { quotes.quotesPreload.warm() }) },
   quote: { load: () => import('../views/offertes/OfferteView.vue') },
   quoteSettings: { load: () => import('../views/offertes/OfferteInstellingenView.vue') },

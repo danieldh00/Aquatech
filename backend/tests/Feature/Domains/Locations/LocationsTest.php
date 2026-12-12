@@ -16,7 +16,7 @@ use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
 
-/** Installatiedossier per locatie (ADR 0091): staff see every address, a customer only their own installations. */
+/** Installatiedossier per locatie (ADR 0101): staff see every address, a customer only their own installations. */
 final class LocationsTest extends TestCase
 {
     use RefreshDatabase;

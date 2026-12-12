@@ -2,11 +2,15 @@
 // afrekenen en de bevestiging van een bestelling. Server-side opgebouwd, zonder
 // scripts; alle adressen zijn relatief aan de pagina (/<pagina>/).
 
+const crypto = require('crypto');
 const { layout, escapeHtml, formatPrice, captchaFields, trustStrip, showsExclVat } = require('./storefront-pages');
 const { deliverySameOf } = require('./web-orders');
 const Analytics = require('./shop-analytics');
 const Shipping = require('./shipping');
 const DeliveryTimes = require('./delivery-times');
+
+/** Sleutel van één afrekenpoging (Idempotency-Key bij de webshop-API, ADR 0090): blijft gelijk als het formulier na een fout terugkomt. */
+const ORDER_KEY_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Relatief pad van deze pagina's naar de shop-startpagina. */
 const ROOT = '../';
@@ -337,6 +341,7 @@ ${error ? `<p class="form-error" role="alert">${escapeHtml(error)}</p>` : ''}
 <form method="post" action="./" class="account-form" data-shop-checkout data-address-endpoint="${ROOT}adres/" data-vat-endpoint="${ROOT}btw/">
 <button type="submit" hidden>Bestelling plaatsen</button>
 <input type="hidden" name="expectedTotal" value="${escapeHtml(String(total))}" data-expected-total>
+<input type="hidden" name="orderKey" value="${escapeHtml(ORDER_KEY_PATTERN.test(String(value.orderKey || '')) ? String(value.orderKey) : crypto.randomUUID())}">
 ${guest ? '<input type="hidden" name="guest" value="ja">' : ''}
 <h2>Je gegevens</h2>
 ${guest ? `<p class="note">Je bestelt zonder account en betaalt direct online. Een account nodig (bijvoorbeeld om zakelijk of op rekening te bestellen)? <a href="${ROOT}inloggen/?volgende=afrekenen">Log in</a> of <a href="${ROOT}registreren/?volgende=afrekenen">maak een account</a>.</p>` : ''}

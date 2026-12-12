@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Seizoensherinneringen (ADR 0092): which customer had which reminder in which year. One row per customer, reminder
+ * Seizoensherinneringen (ADR 0102): which customer had which reminder in which year. One row per customer, reminder
  * and year, so a customer gets each reminder at most once a year; a customer who opted out gets a row too (`skipped`),
  * so the hourly round does not look at them again.
  */

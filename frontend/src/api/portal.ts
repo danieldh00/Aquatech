@@ -135,7 +135,7 @@ const locationSchema = z.object({
 })
 export type PortalLocation = z.infer<typeof locationSchema>
 
-/** Installatiedossier of one address (ADR 0091): only the own installations and meldingen of the customer. */
+/** Installatiedossier of one address (ADR 0101): only the own installations and meldingen of the customer. */
 export function fetchPortalLocation(key: string, client: ApiClient = api): Promise<PortalLocation> {
   return client.request(`${base}/locations/${encodeURIComponent(key)}`, { schema: locationSchema })
 }

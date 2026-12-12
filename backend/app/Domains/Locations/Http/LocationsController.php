@@ -12,7 +12,7 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
- * Installatiedossier per locatie (ADR 0091). Staff (right `werkorders`) see every location of the tenant; the quotes
+ * Installatiedossier per locatie (ADR 0101). Staff (right `werkorders`) see every location of the tenant; the quotes
  * with their totals only with the right `offertes`. A customer in Mijn portaal sees only their own work orders and
  * meldingen at the address; a key with nothing of theirs is a 404.
  */

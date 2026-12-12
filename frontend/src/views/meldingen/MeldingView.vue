@@ -28,7 +28,7 @@ import { can, moduleOn } from '@/session'
 import './meldingen.css'
 
 /**
- * One melding for staff (ADR 0090): what the customer reported, with photos and contact details; the status, the
+ * One melding for staff (ADR 0100): what the customer reported, with photos and contact details; the status, the
  * answer the customer sees in the portal (a changed answer is mailed) and an internal note. "Werkorder maken" makes a
  * work order without a quote and copies the photos, visible to the customer.
  */

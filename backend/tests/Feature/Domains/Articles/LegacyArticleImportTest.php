@@ -48,7 +48,7 @@ final class LegacyArticleImportTest extends TestCase
             CREATE TABLE legacy_hub.stock_items (id uuid, tenant_id uuid, code text, name text, unit text, ean text, description text, notes text, category_id uuid, main_group_id uuid,
                 sub_group_id uuid, is_group int, group_id uuid, attributes text, sub_values text, vat_rate int, revenue_group text, cost_price double precision,
                 sale_price double precision, business_price double precision, price_mode text, price_factor double precision, weight_grams int, unit_content double precision,
-                stock_managed int, specifications text, archived int, created_at timestamptz, updated_at timestamptz);
+                stock_managed int, specifications text, delivery_rules text, lead_days_min int, lead_days_max int, archived int, created_at timestamptz, updated_at timestamptz);
             CREATE TABLE legacy_hub.item_aliases (id uuid, tenant_id uuid, item_id uuid, alias text, kind text, created_at timestamptz);
             CREATE TABLE legacy_hub.item_suppliers (id uuid, tenant_id uuid, item_id uuid, supplier_id uuid, supplier_sku text, cost_price double precision, order_qty int,
                 lead_days int, preferred int, rank int, created_at timestamptz);
@@ -80,6 +80,8 @@ final class LegacyArticleImportTest extends TestCase
                     '{c2}', '{d1}', '{d2}', 1, '[]', 0, now(), now()),
                 ('{l}', '{t}', 'LOS.1', 'Los artikel', 'm', '8710000000000', 0, NULL, NULL, NULL, 9, 'diensten', 0.1, 0.3, 'factor',
                     NULL, NULL, NULL, 0, 'kapot', 1, now(), now());
+            UPDATE legacy_hub.stock_items SET delivery_rules = '[{"method":"pallet","minQty":100,"maxQty":null},{"method":"drone","minQty":1}]', lead_days_min = 3, lead_days_max = 5 WHERE id = '{s}';
+            UPDATE legacy_hub.stock_items SET lead_days_min = 4 WHERE id = '{l}';
             INSERT INTO legacy_hub.item_aliases VALUES
                 (gen_random_uuid(), '{t}', '{l}', 'OUD-1', 'oud', now()),
                 (gen_random_uuid(), '{t}', '{l}', 'UD.KBI', 'oud', now()),
@@ -109,6 +111,9 @@ final class LegacyArticleImportTest extends TestCase
         $this->assertSame(1495, $sub->sale_price_cents);
         $this->assertSame([['name' => 'Materiaal', 'value' => 'PE']], $sub->specifications);
         $this->assertSame(['Diameter' => '20'], $sub->sub_values);
+        // Delivery terms (ADR 0093): minQty/maxQty become min_qty/max_qty, an unknown method is left out, a lead time only as a pair.
+        $this->assertEquals([['method' => 'pallet', 'min_qty' => 100, 'max_qty' => null]], $sub->delivery_rules);
+        $this->assertSame([3, 5], [$sub->lead_days_min, $sub->lead_days_max]);
         $simple = Article::query()->findOrFail(self::SIMPLE);
         $this->assertSame(10, $simple->cost_price_cents);
         $this->assertSame(30, $simple->sale_price_cents);
@@ -116,6 +121,7 @@ final class LegacyArticleImportTest extends TestCase
         $this->assertNotNull($simple->archived_at);
         $this->assertFalse($simple->stock_managed);
         $this->assertSame([], $simple->specifications);
+        $this->assertSame([null, null], [$simple->lead_days_min, $simple->lead_days_max]);
         $this->assertSame(Category::query()->where('name', 'Sproeiers')->value('id'), $group->category_id);
         $this->assertSame(2, Category::query()->where('name', 'Sproeiers')->value('level'));
         $this->assertSame(1, Supplier::query()->count());

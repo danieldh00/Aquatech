@@ -3,7 +3,7 @@ import * as z from 'zod/mini'
 import { api, type ApiClient } from './http'
 
 /**
- * Meldingen (ADR 0090): a customer reports a fault, asks for maintenance or asks a question in Mijn portaal, with
+ * Meldingen (ADR 0100): a customer reports a fault, asks for maintenance or asks a question in Mijn portaal, with
  * photos. Staff handle it under Werk > Meldingen: status, answer to the customer, internal note, and a work order with
  * the photos copied. The portal never gets the internal note; a melding of someone else is a 404.
  */
@@ -157,7 +157,7 @@ export function meldingMoment(value: string | null): string {
 }
 
 /**
- * Seizoensherinneringen (ADR 0092): in spring and autumn customers with an installation get a mail, and Mijn portaal
+ * Seizoensherinneringen (ADR 0102): in spring and autumn customers with an installation get a mail, and Mijn portaal
  * shows the reminder with a button to ask for maintenance. Staff with `beheer` set the dates and texts; on/off is the
  * module `seizoensherinneringen`.
  */

@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
- * A seizoensherinnering to a customer (ADR 0092), with a button to Mijn portaal when the app has a public address.
+ * A seizoensherinnering to a customer (ADR 0102), with a button to Mijn portaal when the app has a public address.
  * Queued; when the queue gives up, the claim is taken back, so the next hourly round tries again within the window.
  */
 final class SeasonReminderMail extends Mailable implements ShouldQueue

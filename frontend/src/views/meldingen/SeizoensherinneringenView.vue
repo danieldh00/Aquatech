@@ -18,7 +18,7 @@ import { useSubmit } from '@/composables/useSubmit'
 import './meldingen.css'
 
 /**
- * Seizoensherinneringen (ADR 0092): the reminders customers with an installation get by mail and in Mijn portaal,
+ * Seizoensherinneringen (ADR 0102): the reminders customers with an installation get by mail and in Mijn portaal,
  * at most six, each with a date and a text. On/off is the module Seizoensherinneringen in Beheer > Modules.
  */
 const MAX_ITEMS = 6

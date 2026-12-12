@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\PendingCommand;
 use Tests\TestCase;
 
-/** Taking the meldingen of the old app over (ADR 0090): numbers, statuses, links and photos with the old key. */
+/** Taking the meldingen of the old app over (ADR 0100): numbers, statuses, links and photos with the old key. */
 final class LegacyServiceRequestImportTest extends TestCase
 {
     use RefreshDatabase;

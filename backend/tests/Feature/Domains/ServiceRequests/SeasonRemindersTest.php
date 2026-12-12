@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
-/** Seizoensherinneringen (ADR 0092): one mail per customer per year, the portal shows it and the customer can stop the mails. */
+/** Seizoensherinneringen (ADR 0102): one mail per customer per year, the portal shows it and the customer can stop the mails. */
 final class SeasonRemindersTest extends TestCase
 {
     use RefreshDatabase;

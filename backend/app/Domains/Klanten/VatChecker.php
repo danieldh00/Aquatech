@@ -16,11 +16,20 @@ final class VatChecker
 
     private const int TIMEOUT_SECONDS = 8;
 
-    public function check(string $normalized): VatCheckResult
+    /**
+     * With the own VAT number as requester VIES gives a request identifier: the evidence of a check for VAT shifted to
+     * the buyer (ADR 0092). Without it (or with an invalid one) the check is the same, without identifier.
+     */
+    public function check(string $normalized, string $requester = ''): VatCheckResult
     {
         $now = CarbonImmutable::now();
         // VIES calls Greece EL; the number after the prefix is sent separately.
         $body = ['countryCode' => substr($normalized, 0, 2), 'vatNumber' => substr($normalized, 2)];
+        $requester = VatNumber::normalize($requester);
+        if (VatNumber::isValid($requester)) {
+            $body['requesterMemberStateCode'] = substr($requester, 0, 2);
+            $body['requesterNumber'] = substr($requester, 2);
+        }
 
         try {
             $response = Http::acceptJson()->timeout(self::TIMEOUT_SECONDS)->post(self::URL, $body);
@@ -40,7 +49,10 @@ final class VatChecker
             $name = '';
         }
 
-        return new VatCheckResult($valid ? VatCheckResult::VALID : VatCheckResult::INVALID, $now, mb_substr($name, 0, 200));
+        $requestId = $response->json('requestIdentifier');
+        $requestId = is_string($requestId) ? mb_substr((string) preg_replace('/[^A-Za-z0-9\-]/', '', $requestId), 0, 60) : '';
+
+        return new VatCheckResult($valid ? VatCheckResult::VALID : VatCheckResult::INVALID, $now, mb_substr($name, 0, 200), $requestId);
     }
 
     /**

@@ -20,7 +20,7 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Seizoensherinneringen (ADR 0092): in spring (start the irrigation) and autumn (make it ready for winter) customers
+ * Seizoensherinneringen (ADR 0102): in spring (start the irrigation) and autumn (make it ready for winter) customers
  * with an installation get a mail, and Mijn portaal shows the reminder with a button to ask for maintenance (a
  * melding). Every hour the round looks whether a reminder is due; `season_reminders_sent` makes sure a customer gets it
  * once a year. A customer turns the mails off in Mijn portaal (preference `seasonReminders` of the account).

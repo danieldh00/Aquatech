@@ -24,7 +24,7 @@ import { resizedImage } from '@/utils/resize-image'
 import './portaal.css'
 
 /**
- * One melding in Mijn portaal (ADR 0090): what the customer reported, the answer of the company, and the photos.
+ * One melding in Mijn portaal (ADR 0100): what the customer reported, the answer of the company, and the photos.
  * While the melding is open the customer can add or remove photos (at most 6) and withdraw it.
  */
 const MAX_PHOTOS = 6

@@ -156,7 +156,7 @@ final class CustomerPortal
             'status_label' => WorkOrder::STATUSES[$workOrder->status] ?? $workOrder->status,
             'planned_date' => $workOrder->planned_date?->toDateString(), 'start_time' => $workOrder->start_time, 'end_time' => $workOrder->end_time,
             'days' => $workOrder->days,
-            // The installatiedossier of the address (ADR 0091); null without address.
+            // The installatiedossier of the address (ADR 0101); null without address.
             'location' => Locations::keyOf($workOrder->address),
             // Whether the link was shared does not matter here: a planned appointment without an answer waits for the customer.
             'appointment_state' => $state === 'niet_gedeeld' ? 'wacht' : $state,

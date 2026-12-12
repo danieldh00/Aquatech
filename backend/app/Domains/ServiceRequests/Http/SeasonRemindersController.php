@@ -12,7 +12,7 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
- * Seizoensherinneringen (ADR 0092): the reminders for staff with the right `beheer`, and in Mijn portaal what is due
+ * Seizoensherinneringen (ADR 0102): the reminders for staff with the right `beheer`, and in Mijn portaal what is due
  * now plus the switch to stop the mails.
  */
 final class SeasonRemindersController

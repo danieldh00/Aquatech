@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Settings;
 
+use App\Domains\Articles\Category;
 use App\Domains\Auth\LegacyPassword;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Mail\LegacyMailImport;
@@ -61,7 +62,7 @@ final class ImportLegacySettingsTest extends TestCase
         $this->old('captchaSecret', ['enc' => LegacyMailImport::seal('captcha-geheim-van-twintig-tekens', $master, self::OLD_TENANT.':captchaSecret')]);
         $this->old('dpdPassword', ['enc' => LegacyMailImport::seal('dpd-wachtwoord', $master, self::OLD_TENANT.':dpdPassword')]);
         $this->old('appPublicUrl', ['url' => 'https://hub.example.nl/']);
-        $this->old('shopPayment', ['publicUrl' => 'https://shop.example.nl', 'guestCheckout' => false, 'holdHours' => 12]);
+        $this->old('shopPayment', ['publicUrl' => 'https://shop.example.nl', 'guestCheckout' => false, 'holdHours' => 12, 'quoteRequestMin' => 750.4]);
         $this->old('storefront', true);
         $this->old('aiConnector', true);
         $this->old('modules', ['planning' => false, 'bestaat-niet' => false]);
@@ -130,6 +131,7 @@ final class ImportLegacySettingsTest extends TestCase
         $this->assertSame(self::MOLLIE_KEY, $settings->string('mollieApiKey'));
         $this->assertSame('https://hub.example.nl/', $settings->string('appPublicUrl'));
         $this->assertSame('https://shop.example.nl/', $settings->string('shopPublicUrl'));
+        $this->assertSame(750, $settings->int('shopQuoteRequestMinEuro'));
 
         $modules = new Modules($settings);
         $this->assertTrue($modules->isOn('webshop'));
@@ -329,6 +331,31 @@ final class ImportLegacySettingsTest extends TestCase
         $this->assertSame(1, $settings->array('settingsImport')['two_factor_taken'] ?? null);
         $this->assertSame('dpd-wachtwoord', (new DpdSettings($settings))->password());
         $this->assertNotNull(User::query()->where('email', 'piet@example.nl')->value('two_factor_confirmed_at'));
+    }
+
+    public function test_delivery_rules_follow_the_category_with_the_same_name(): void
+    {
+        $sprinklers = new Category;
+        $sprinklers->forceFill(['name' => 'Pop-up sproeiers', 'level' => 1])->save();
+        foreach (['Leidingen', 'Tuin'] as $name) {
+            $parent = new Category;
+            $parent->forceFill(['name' => $name, 'level' => 1])->save();
+            (new Category)->forceFill(['name' => 'Buizen', 'level' => 2, 'parent_id' => $parent->id])->save();
+        }
+        $this->old('deliveryRules', ['categories' => [
+            ['categorySlug' => 'pop-up-sproeiers', 'rules' => [['method' => 'dpd', 'minQty' => 1, 'maxQty' => 20], ['method' => 'pallet', 'minQty' => 21]]],
+            ['categorySlug' => 'buizen', 'rules' => [['method' => 'pallet', 'minQty' => 1]]],
+            ['categorySlug' => 'bestaat-niet', 'rules' => [['method' => 'eigen', 'minQty' => 1]]],
+        ]]);
+
+        $this->import(['--sleutelbestand' => $this->keyFile])->assertSuccessful();
+
+        // Only the one unique match comes along; a double name or an unknown slug is left out.
+        $stored = (new Settings)->array('deliveryRules');
+        $this->assertEquals([['category_id' => $sprinklers->id, 'rules' => [
+            ['method' => 'dpd', 'min_qty' => 1, 'max_qty' => 20],
+            ['method' => 'pallet', 'min_qty' => 21, 'max_qty' => null],
+        ]]], $stored['categories'] ?? null);
     }
 
     /**

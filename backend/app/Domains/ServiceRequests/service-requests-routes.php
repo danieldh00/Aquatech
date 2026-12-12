@@ -6,7 +6,7 @@ use App\Domains\ServiceRequests\Http\ServiceRequestsController;
 use Illuminate\Support\Facades\Route;
 
 /*
- * Meldingen (ADR 0090). The customer in Mijn portaal (right and module `portaal`); staff with the right `werkorders`.
+ * Meldingen (ADR 0100). The customer in Mijn portaal (right and module `portaal`); staff with the right `werkorders`.
  * Making a melding has its own small limit, reading a photo a wider one (a melding shows its thumbnails).
  */
 Route::middleware(['auth:sanctum', 'throttle:120,1,portaal', 'right:portaal', 'module:portaal', 'module:meldingen'])->prefix('portal/requests')->group(function (): void {
@@ -39,7 +39,7 @@ Route::middleware(['auth:sanctum', 'throttle:600,1,melding-foto', 'right:werkord
     Route::get('service-requests/{id}/photos/{photo}', [ServiceRequestsController::class, 'photo'])->whereUuid(['id', 'photo'])->name('service-requests.photo');
 });
 
-// Seizoensherinneringen (ADR 0092): the reminders in Beheer, and in Mijn portaal what is due plus the switch for the mails.
+// Seizoensherinneringen (ADR 0102): the reminders in Beheer, and in Mijn portaal what is due plus the switch for the mails.
 Route::middleware(['auth:sanctum', 'throttle:60,1,seizoensherinneringen', 'right:beheer'])->prefix('admin/season-reminders')->group(function (): void {
     Route::get('/', [SeasonRemindersController::class, 'show'])->name('season-reminders.show');
     Route::put('/', [SeasonRemindersController::class, 'update'])->name('season-reminders.update');

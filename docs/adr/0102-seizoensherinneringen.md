@@ -1,4 +1,4 @@
-# 0092 Seizoensherinneringen
+# ADR 0102: Seizoensherinneringen
 
 Datum: 2026-12-12 · Status: aangenomen
 

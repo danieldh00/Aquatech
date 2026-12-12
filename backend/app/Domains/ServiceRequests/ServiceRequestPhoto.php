@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * A photo of a melding (ADR 0090). `image` and `thumb` hold the encrypted bytes: read them only when the photo itself
+ * A photo of a melding (ADR 0100). `image` and `thumb` hold the encrypted bytes: read them only when the photo itself
  * is served, never in a list.
  *
  * @property string $id

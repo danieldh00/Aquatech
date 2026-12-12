@@ -13,6 +13,44 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.63.3',
+      date: '2026-12-12',
+      title: 'Webshop: zakelijk bestellen in de API-stand',
+      items: [],
+    },
+    {
+      version: '1.63.2',
+      date: '2026-12-12',
+      title: 'Webshop: geen dubbele bestelling na een time-out',
+      items: [],
+    },
+    {
+      version: '1.63.1',
+      date: '2026-12-12',
+      title: 'Webshop: retour, factuur en account op de bestelpagina in API-stand',
+      items: [],
+    },
+    {
+      version: '1.63.0',
+      date: '2026-12-12',
+      title: 'Webshop: offerte aanvragen vanuit de winkelwagen in de API-stand',
+      items: [],
+    },
+    {
+      version: '1.62.9',
+      date: '2026-12-12',
+      title: 'Webshop: levermethode, levertijd en dropshipping in de API-stand',
+      items: [],
+    },
+    {
+      version: '1.62.8',
+      date: '2026-12-12',
+      title: 'Proefomgeving van de nieuwe app verversen',
+      items: [
+        { text: 'In Beheer > Systeem > Updates staat de knop *Proefomgeving verversen* zodra de proefomgeving van de nieuwe app is ingericht. Hij zet een verse kopie van de gegevens in de proefomgeving en toont de voortgang.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.62.7',
       date: '2026-12-12',
       title: 'Nacalculatie per werkorder',

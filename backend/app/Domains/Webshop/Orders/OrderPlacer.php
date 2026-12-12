@@ -4,6 +4,7 @@ namespace App\Domains\Webshop\Orders;
 
 use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Webshop\Buyer;
+use App\Domains\Webshop\DeliveryTerms;
 use App\Domains\Webshop\ShopPricer;
 use App\Support\Money;
 use App\Support\Tenancy\Tenancy;
@@ -17,7 +18,7 @@ use Illuminate\Support\Str;
  * is always a private customer and always pays online; an order of a customer may be on account.
  *
  * @phpstan-type Address array{name: string, company?: string|null, street: string, house_number: string, postcode: string, city: string, country: string}
- * @phpstan-type NewOrder array{customer_id: string|null, name: string, email: string, phone: string|null, address: Address, billing_address: Address|null, shipping_method: string, shipping_excl_cents: int, payment_method: string, note: string|null, lines: list<array{code: string, qty: int}>}
+ * @phpstan-type NewOrder array{customer_id: string|null, name: string, email: string, phone: string|null, address: Address, billing_address: Address|null, shipping_method: string, shipping_excl_cents: int, payment_method: string, note: string|null, dropship_proof_email?: string|null, lines: list<array{code: string, qty: int}>, vat_shift?: bool}
  */
 final class OrderPlacer
 {
@@ -34,16 +35,30 @@ final class OrderPlacer
         private readonly OrderStock $stock,
         private readonly Tenancy $tenancy,
         private readonly OrderConfirmations $confirmations,
+        private readonly VatShift $vatShift,
+        private readonly DeliveryTerms $delivery,
     ) {}
 
     /**
+     * A retry with the same Idempotency-Key (ADR 0090) gives the order of the first request again (`replayed` true),
+     * never a second order. Only the SHA-256 of the key is stored.
+     *
      * @param  NewOrder  $input
-     * @return array{order: WebOrder, guest_token: string|null}
+     * @return array{order: WebOrder, guest_token: string|null, replayed: bool}
      *
      * @throws OrderRefused
      */
-    public function place(array $input): array
+    public function place(array $input, ?string $idempotencyKey = null): array
     {
+        $keyHash = $idempotencyKey === null ? null : hash('sha256', $idempotencyKey);
+        $requestHash = self::requestHash($input);
+        if ($keyHash !== null) {
+            $earlier = $this->replay($keyHash, $input, $requestHash);
+            if ($earlier !== null) {
+                return $earlier;
+            }
+        }
+
         $buyer = Buyer::guest();
         if ($input['customer_id'] !== null) {
             $profile = $this->customers->pricingProfile($input['customer_id']);
@@ -63,18 +78,46 @@ final class OrderPlacer
         if ($input['shipping_method'] === 'ophalen' && $input['shipping_excl_cents'] !== 0) {
             throw new OrderRefused(422, 'pickup_is_free');
         }
+        // Dropshipping (ADR 0093) needs an account (the slip is uploaded afterwards) and a delivery, as in the old shop.
+        $proofEmail = $input['dropship_proof_email'] ?? null;
+        if ($proofEmail !== null && $input['customer_id'] === null) {
+            throw new OrderRefused(422, 'dropshipping_needs_account');
+        }
+        if ($proofEmail !== null && $input['shipping_method'] === 'ophalen') {
+            throw new OrderRefused(422, 'dropshipping_no_pickup');
+        }
 
         $cart = $this->pricer->price($input['lines'], $buyer);
         if (! $cart['ok'] || $cart['missing'] !== [] || $cart['lines'] === []) {
             throw new OrderRefused(409, 'cart_not_orderable', ['cart' => $cart]);
         }
 
+        $this->guardDeliveryMethod($input['shipping_method'], $cart['lines']);
+        // VAT shifted to the buyer (ADR 0092): asked by the shop, decided here (approved number, country, VIES).
+        $shift = null;
+        if ($input['vat_shift'] ?? false) {
+            if ($input['customer_id'] === null) {
+                throw new OrderRefused(422, 'vat_shift_guest');
+            }
+            $shift = $this->vatShift->decide($input['customer_id'], $buyer, $input['address']['country'], $input['shipping_method']);
+        }
+
         $shippingExcl = $input['shipping_excl_cents'];
-        $shippingVat = Money::vatOf($shippingExcl, WebOrder::SHIPPING_VAT_RATE);
+        $shippingVat = $shift === null ? Money::vatOf($shippingExcl, WebOrder::SHIPPING_VAT_RATE) : 0;
         $totals = $cart['totals'];
+        $vatCents = $shift === null ? $totals['vat_cents'] + $shippingVat : 0;
         $guestToken = $input['customer_id'] === null ? 'gst_'.Str::random(40) : null;
 
-        $order = DB::transaction(function () use ($input, $buyer, $cart, $totals, $shippingExcl, $shippingVat, $guestToken, $method): WebOrder {
+        $replayed = null;
+        $order = DB::transaction(function () use ($input, $buyer, $cart, $totals, $shippingExcl, $shippingVat, $vatCents, $shift, $guestToken, $method, $keyHash, $requestHash, $proofEmail, &$replayed): WebOrder {
+            if ($keyHash !== null) {
+                // Serialised per key: a parallel retry waits here and then finds the first order.
+                DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['web_orders:idempotency:'.$this->tenancy->id().':'.$keyHash]);
+                $replayed = $this->replay($keyHash, $input, $requestHash);
+                if ($replayed !== null) {
+                    return $replayed['order'];
+                }
+            }
             if ($input['customer_id'] === null) {
                 $this->guardGuest($input['email']);
             }
@@ -97,12 +140,19 @@ final class OrderPlacer
                 'shipping_vat_cents' => $shippingVat,
                 'prices_excl' => $totals['prices_excl'],
                 'excl_cents' => $totals['excl_cents'] + $shippingExcl,
-                'vat_cents' => $totals['vat_cents'] + $shippingVat,
-                'total_incl_cents' => $totals['incl_cents'] + $shippingExcl + $shippingVat,
+                'vat_cents' => $vatCents,
+                'total_incl_cents' => $totals['excl_cents'] + $shippingExcl + $vatCents,
                 'note' => $input['note'],
+                'vat_shifted' => $shift !== null,
+                'vat_number' => $shift['number'] ?? null,
+                'vat_check' => $shift['check'] ?? null,
+                'dropshipping' => $proofEmail !== null,
+                'dropship_proof_email' => $proofEmail,
                 'guest_token_hash' => $guestToken === null ? null : WebOrder::hashToken($guestToken),
                 // Only for the link in the confirmation mail (ADR 0048); lookups use the hash.
                 'guest_token_sealed' => $guestToken === null ? null : Crypt::encryptString($guestToken),
+                'idempotency_key_hash' => $keyHash,
+                'idempotency_request_hash' => $keyHash === null ? null : $requestHash,
             ])->save();
 
             $now = now();
@@ -122,11 +172,12 @@ final class OrderPlacer
                     'unit' => $line['unit'],
                     'qty' => $line['qty'],
                     'stock_per' => $stockPer,
-                    'vat_rate' => $line['vat_rate'],
+                    // With VAT shifted every line is 0% and incl. equals excl. (ADR 0092).
+                    'vat_rate' => $shift === null ? $line['vat_rate'] : 0,
                     'unit_excl_cents' => $line['unit_excl_cents'],
-                    'unit_incl_cents' => $line['unit_incl_cents'],
+                    'unit_incl_cents' => $shift === null ? $line['unit_incl_cents'] : $line['unit_excl_cents'],
                     'line_excl_cents' => $line['line_excl_cents'],
-                    'line_incl_cents' => $line['line_incl_cents'],
+                    'line_incl_cents' => $shift === null ? $line['line_incl_cents'] : $line['line_excl_cents'],
                     'created_at' => $now,
                     'updated_at' => $now,
                 ];
@@ -138,12 +189,74 @@ final class OrderPlacer
             return $order;
         });
 
+        if ($replayed !== null) {
+            return $replayed;
+        }
+
         // An order on account is confirmed now; an online order once it is paid (OrderPayments).
         if ($method !== WebOrder::ONLINE) {
             $this->confirmations->send($order->id, false);
         }
 
-        return ['order' => $order, 'guest_token' => $guestToken];
+        return ['order' => $order, 'guest_token' => $guestToken, 'replayed' => false];
+    }
+
+    /**
+     * The order placed earlier with this Idempotency-Key, if any. The key belongs to the buyer and the request of the
+     * first call: another customer (or a guest against a customer order), or the same key with other lines, address or
+     * choices, gets 409 `idempotency_conflict`, never the earlier order.
+     *
+     * @param  NewOrder  $input
+     * @return array{order: WebOrder, guest_token: string|null, replayed: bool}|null
+     *
+     * @throws OrderRefused
+     */
+    private function replay(string $keyHash, array $input, string $requestHash): ?array
+    {
+        $order = WebOrder::query()->where('idempotency_key_hash', $keyHash)->first();
+        if ($order === null) {
+            return null;
+        }
+        if ($order->customer_id !== $input['customer_id'] || ($input['customer_id'] === null && $order->email !== $input['email'])) {
+            throw new OrderRefused(409, 'idempotency_conflict');
+        }
+        if ($order->idempotency_request_hash !== $requestHash) {
+            throw new OrderRefused(409, 'idempotency_conflict');
+        }
+        $sealed = $order->guest_token_sealed;
+
+        return ['order' => $order, 'guest_token' => is_string($sealed) ? Crypt::decryptString($sealed) : null, 'replayed' => true];
+    }
+
+    /**
+     * SHA-256 over the whole order request (keys sorted), so a retry is only recognised when it asks for exactly the
+     * same order.
+     *
+     * @param  array<array-key, mixed>  $input
+     */
+    private static function requestHash(array $input): string
+    {
+        return hash('sha256', (string) json_encode(self::sortKeys($input), JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION));
+    }
+
+    /**
+     * The array with its keys sorted at every level (lists keep their order).
+     *
+     * @param  array<array-key, mixed>  $value
+     * @return array<array-key, mixed>
+     */
+    private static function sortKeys(array $value): array
+    {
+        foreach ($value as $key => $item) {
+            if (is_array($item)) {
+                $value[$key] = self::sortKeys($item);
+            }
+        }
+        if (! array_is_list($value)) {
+            ksort($value);
+        }
+
+        return $value;
     }
 
     /**
@@ -163,6 +276,29 @@ final class OrderPlacer
         $open = (clone $guestOrders)->where('status', WebOrder::NEW)->where('pay_status', WebOrder::PAY_OPEN)->count();
         if ($open >= self::GUEST_OPEN) {
             throw new OrderRefused(409, 'guest_open_orders');
+        }
+    }
+
+    /**
+     * The delivery rules of the articles (ADR 0093) may rule out the chosen method (for example pallet only from 100
+     * pieces); pickup is always allowed. The shop offers only allowed methods, this is the check behind it.
+     *
+     * @param  list<array{article_id: string, qty: int, packaging: array{factor: int}|null}>  $lines
+     *
+     * @throws OrderRefused
+     */
+    private function guardDeliveryMethod(string $method, array $lines): void
+    {
+        if ($method === 'ophalen') {
+            return;
+        }
+        $terms = $this->delivery->forArticles(array_values(array_unique(array_map(static fn (array $line): string => $line['article_id'], $lines))));
+        $withRules = [];
+        foreach ($lines as $line) {
+            $withRules[] = ['qty' => $line['qty'] * ($line['packaging']['factor'] ?? 1), 'rules' => $terms[$line['article_id']]['rules'] ?? []];
+        }
+        if (in_array($method, DeliveryTerms::blockedMethods($withRules), true)) {
+            throw new OrderRefused(409, 'shipping_method_not_allowed');
         }
     }
 

@@ -57,7 +57,7 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly userMessage: string,
-    /** Fixed code of a conflict (HTTP 409), such as `count_open`; null otherwise. */
+    /** Fixed code of a refusal (HTTP 409 or a 422 without field errors), such as `count_open`; null otherwise. */
     readonly code: string | null = null,
   ) {
     super(message)
@@ -109,7 +109,8 @@ export function errorFromResponse(path: string, status: number, body: unknown): 
       return new ApiValidationError(fieldErrors, 'Controleer de invoer.')
     }
   }
-  if (status === 409) {
+  // A refusal with a fixed code (409, or a 422 without field errors such as `note_required`) carries a Dutch message.
+  if (status === 409 || status === 422) {
     const conflict = conflictOf(body)
     if (conflict !== null) {
       return new ApiError(

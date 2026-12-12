@@ -10,7 +10,8 @@ use Illuminate\Http\JsonResponse;
 
 /**
  * Places an order for the shop (ADR 0046). A guest order answers with its access token once; the shop keeps it in a
- * cookie and in the link of the order mail. Only its hash is stored.
+ * cookie and in the link of the order mail. Only its hash is stored. With an Idempotency-Key header a retry answers
+ * 200 with the same order (ADR 0090).
  */
 final class PlaceOrderController
 {
@@ -26,10 +27,10 @@ final class PlaceOrderController
             }
             $input['customer_id'] = $customers->ofUser($user->id)['id'] ?? null;
         }
-        $placed = $placer->place($input);
+        $placed = $placer->place($input, $request->idempotencyKey());
         $order = OrderData::find($placed['order']->id);
         abort_if($order === null, 500);
 
-        return new JsonResponse(['order' => OrderData::full($order, $order->lines), 'guest_token' => $placed['guest_token']], 201);
+        return new JsonResponse(['order' => OrderData::full($order, $order->lines), 'guest_token' => $placed['guest_token'], 'replayed' => $placed['replayed']], $placed['replayed'] ? 200 : 201);
     }
 }

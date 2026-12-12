@@ -15,7 +15,7 @@ use Illuminate\Http\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
- * Meldingen in Mijn portaal (ADR 0090): the customer sees and makes only own meldingen; a melding of another customer
+ * Meldingen in Mijn portaal (ADR 0100): the customer sees and makes only own meldingen; a melding of another customer
  * is a 404. The internal note never leaves.
  */
 final class PortalServiceRequestsController

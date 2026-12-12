@@ -120,16 +120,80 @@ test('shop-API: registreren, inloggen met eigen sessiecookie, bestellen op reken
   assert.ok(!(await shopper.get('/account/')).text.includes('Els Bakker'), 'uitgelogd');
 });
 
-test('shop-API: levermethoderegels uit de eigen database blokkeren DPD voor een pallet-artikel', async () => {
+test('shop-API: levermethoderegels en levertijd komen uit de API (ADR 0093), niet uit de eigen database', async () => {
   const { base, api, admin } = await setup();
-  const made = await admin.post('/app/api/stock/items', { code: 'SPR.1', name: 'Sproeier Pro', onHand: 5, salePrice: 10, deliveryRules: [{ method: 'pallet', minQty: 1 }] });
+  // Een artikel met dezelfde code in de oude database mag niets meer uitmaken: daar mag alles, in de API alleen pallet.
+  const made = await admin.post('/app/api/stock/items', { code: 'SPR.1', name: 'Sproeier Pro', onHand: 5, salePrice: 10, deliveryRules: [{ method: 'dpd', minQty: 1 }] });
   assert.strictEqual(made.status, 201, JSON.stringify(made.body));
+  api.state.deliveryRules = [{ method: 'pallet', min_qty: 1, max_qty: null }];
+  api.state.leadDays = { min: 4, max: 6 };
   const shopper = createClient(base);
+  const product = await shopper.get(await productPath(shopper));
+  assert.match(product.text, /Levertijd ca\. 4-6/, 'eigen levertijd van het artikel uit de catalogus van de API');
   await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '1' });
   const placed = await postCheckout(base, shopper, { ...PERSON, guest: 'ja', paymentMethod: 'online', shippingMethod: 'dpd' });
   assert.strictEqual(placed.status, 400, 'DPD mag niet voor een pallet-artikel');
-  assert.match(placed.text, /niet met deze methode worden bezorgd/, 'de melding komt van de levermethoderegel');
+  assert.match(placed.text, /niet met deze methode worden bezorgd/, 'de melding komt van de levermethoderegel uit de prijsregel');
   assert.strictEqual(api.orders.size, 0, 'geen bestelling bij de API');
+});
+
+test('shop-API: zonder regels in de API mag DPD, ook als de oude database het artikel beperkt', async () => {
+  const { base, api, admin } = await setup();
+  await admin.post('/app/api/stock/items', { code: 'SPR.1', name: 'Sproeier Pro', onHand: 5, salePrice: 10, deliveryRules: [{ method: 'pallet', minQty: 1 }] });
+  const shopper = createClient(base);
+  await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '1' });
+  const placed = await postCheckout(base, shopper, { ...PERSON, guest: 'ja', paymentMethod: 'online', shippingMethod: 'dpd' });
+  assert.strictEqual(placed.status, 303, placed.text.slice(0, 500));
+  assert.strictEqual(api.orders.size, 1);
+});
+
+test('shop-API: dropshipping gaat mee naar de API, de pakbon wordt herbouwd en in de API opgeslagen en weer opgehaald', async () => {
+  const { base, api } = await setup();
+  api.state.customerGroup = 'zakelijk';
+  const shopper = createClient(base);
+  await postForm(base, shopper, '/registreren/', { displayName: 'Els Bakker', email: 'els@bakker.example', password: PW, password2: PW, website: '' });
+  await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '1' });
+  const form = await shopper.get('/afrekenen/');
+  assert.match(form.text, /name="dropshipping"/, 'een zakelijke klant uit de API ziet dropshipping');
+  const pickup = await postCheckout(base, shopper, { ...PERSON, company: 'Reseller BV', email: 'els@bakker.example', paymentMethod: 'rekening', shippingMethod: 'ophalen', dropshipping: 'ja', dropshipProofEmail: 'bewijs@reseller.example' });
+  assert.strictEqual(pickup.status, 400);
+  assert.match(pickup.text, /Dropshipping kan alleen met bezorgen/);
+  const placed = await postCheckout(base, shopper, { ...PERSON, company: 'Reseller BV', email: 'els@bakker.example', paymentMethod: 'rekening', dropshipping: 'ja', dropshipProofEmail: 'Bewijs@Reseller.example' });
+  assert.strictEqual(placed.status, 303, placed.text.slice(0, 500));
+  const [order] = [...api.orders.values()];
+  const post = api.calls.find((call) => call.method === 'POST' && call.path === 'shop/orders');
+  assert.strictEqual(post.body.dropshipping, true);
+  assert.strictEqual(post.body.dropship_proof_email, 'bewijs@reseller.example');
+  const page = await shopper.get(`/bestelling/${order.id}/`);
+  assert.match(page.text, /Upload je pakbon/);
+
+  const { PDFDocument, PDFName, PDFString } = require('pdf-lib');
+  const doc = await PDFDocument.create();
+  doc.addPage([595, 842]);
+  doc.addPage([595, 842]);
+  doc.catalog.set(PDFName.of('OpenAction'), doc.context.obj({ S: 'JavaScript', JS: PDFString.of('app.alert(1)') }));
+  const pdf = Buffer.from(await doc.save());
+  const cookie = [...shopper.jar].map(([name, value]) => `${name}=${value}`).join('; ');
+  const upload = await fetch(`${base}/bestelling/${order.id}/pakbon`, { method: 'POST', headers: { 'content-type': 'application/pdf', cookie }, body: pdf });
+  assert.strictEqual(upload.status, 200, await upload.clone().text());
+  assert.deepStrictEqual(await upload.json(), { ok: true, pages: 2 });
+  const put = api.calls.find((call) => call.method === 'PUT' && call.path === `shop/orders/${order.id}/packing-slip`);
+  assert.ok(put, 'de pakbon gaat naar de API');
+  assert.match(put.query, new RegExp(`customer_id=${order.customer_id}`));
+  assert.match(put.query, /pages=2/);
+  assert.strictEqual(put.headers.get('content-type'), 'application/pdf');
+  assert.ok(put.bytes.toString('latin1').startsWith('%PDF'), 'een PDF');
+  assert.doesNotMatch(put.bytes.toString('latin1'), /JavaScript/, 'de shop herbouwde de PDF zonder acties');
+  const read = await shopper.get(`/bestelling/${order.id}/pakbon.pdf`);
+  assert.strictEqual(read.status, 200);
+  assert.match(read.type, /application\/pdf/);
+  // Een andere klant komt er niet bij.
+  const other = createClient(base);
+  await postForm(base, other, '/registreren/', { displayName: 'Piet Ander', email: 'piet@ander.example', password: PW, password2: PW, website: '' });
+  const otherCookie = [...other.jar].map(([name, value]) => `${name}=${value}`).join('; ');
+  const refused = await fetch(`${base}/bestelling/${order.id}/pakbon`, { method: 'POST', headers: { 'content-type': 'application/pdf', cookie: otherCookie }, body: pdf });
+  assert.strictEqual(refused.status, 404);
+  assert.strictEqual((await other.get(`/bestelling/${order.id}/pakbon.pdf`)).status, 404);
 });
 
 test('shop-API: een onbevestigd adres krijgt nooit een sessiecookie, ook niet als de API er een meestuurt', async () => {
@@ -195,4 +259,240 @@ test('shop-API: wachtwoord herstellen en e-mail bevestigen met de link uit de AP
   assert.match(verified.text, /e-mailadres is bevestigd/);
   const refused = await postForm(base, visitor, '/e-mail-bevestigen/', { id: '1', exp: '99', sig: 'fout' });
   assert.match(refused.text, /ongeldig of verlopen/);
+});
+
+test('shop-API: een time-out na plaatsen geeft met dezelfde sleutel geen tweede bestelling; historie gepagineerd in de API', async () => {
+  const { base, api } = await setup();
+  const shopper = createClient(base);
+  await postForm(base, shopper, '/registreren/', { displayName: 'Els Bakker', email: 'els@bakker.example', password: PW, password2: PW, website: '' });
+  await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '1' });
+  const overview = await postForm(base, shopper, '/afrekenen/', { ...PERSON, email: 'els@bakker.example', paymentMethod: 'rekening', action: 'update' });
+  const orderKey = (overview.text.match(/name="orderKey" value="([^"]+)"/) || [])[1];
+  assert.match(String(orderKey), /^[0-9a-f-]{36}$/, 'afrekenformulier draagt een sleutel per poging');
+  api.state.timeoutAfterPlace = true;
+  const placed = await postCheckout(base, shopper, { ...PERSON, email: 'els@bakker.example', paymentMethod: 'rekening', orderKey });
+  assert.strictEqual(placed.status, 303, placed.text.slice(0, 500));
+  assert.strictEqual(api.orders.size, 1, 'de herhaling na de time-out gaf dezelfde bestelling');
+  const posts = api.calls.filter((call) => call.method === 'POST' && call.path === 'shop/orders');
+  assert.strictEqual(posts.length, 2);
+  assert.ok(posts.every((call) => call.headers.get('idempotency-key') === orderKey), 'beide pogingen met dezelfde Idempotency-Key');
+  const again = await postCheckout(base, shopper, { ...PERSON, email: 'els@bakker.example', paymentMethod: 'rekening', orderKey });
+  assert.strictEqual(again.status, 303);
+  assert.strictEqual(api.orders.size, 1, 'nog een klik met dezelfde sleutel: geen tweede bestelling');
+  await shopper.get('/bestellingen/');
+  const list = api.calls.filter((call) => call.method === 'GET' && /^shop\/customers\/[0-9a-f-]{36}\/orders$/.test(call.path)).pop();
+  assert.ok(list && /page=1/.test(list.query) && /per_page=\d+/.test(list.query), 'de shop vraagt één pagina aan de API');
+});
+
+/**
+ * Plaatst een gastbestelling (online) via de shop en geeft de bestelling in de nagebootste API.
+ * @param {string} base Het adres van de app.
+ * @param {object} api De nagebootste API.
+ * @returns {Promise<{ guest: object, order: object }>} De client van de gast en de bestelling.
+ */
+async function guestOrder(base, api) {
+  const guest = createClient(base, { followRedirects: false });
+  await postForm(base, guest, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '2' });
+  const placed = await postCheckout(base, guest, { ...PERSON, guest: 'ja', paymentMethod: 'online' });
+  assert.strictEqual(placed.status, 303, placed.text.slice(0, 500));
+  return { guest, order: [...api.orders.values()].pop() };
+}
+
+test('shop-API: retour aanvragen en intrekken via de API, met de meldingen van de oude shop', async () => {
+  const { base, api } = await setup();
+  const { guest, order } = await guestOrder(base, api);
+  assert.doesNotMatch((await guest.get(`/bestelling/${order.id}/`)).text, /Retour aanvragen/, 'niet verzonden: geen formulier');
+  order.shipped = true;
+  const page = await guest.get(`/bestelling/${order.id}/`);
+  assert.match(page.text, /name="qty:SPR\.1"/);
+  assert.ok(api.calls.some((call) => call.path === `shop/orders/${order.id}/returns` && call.headers.get('x-guest-token') === order.guestToken), 'met het gasttoken');
+  const tooMany = await postForm(base, guest, `/bestelling/${order.id}/retour`, { 'qty:SPR.1': '5', reason: 'verkeerd' });
+  assert.strictEqual(tooMany.status, 409);
+  assert.match(tooMany.text, /Van Sproeier Pro kunnen nog 2 terug/);
+  assert.match((await postForm(base, guest, `/bestelling/${order.id}/retour`, { 'qty:SPR.1': '1', reason: '' })).text, /Kies een reden/);
+  const asked = await postForm(base, guest, `/bestelling/${order.id}/retour`, { 'qty:SPR.1': '1', reason: 'defect', note: 'Lekt' });
+  assert.strictEqual(asked.status, 303, asked.text.slice(0, 300));
+  const [record] = order.returns;
+  assert.deepStrictEqual({ reason: record.reason, note: record.note, qty: record.lines[0].qty, line: record.lines[0].line_id }, { reason: 'defect', note: 'Lekt', qty: 1, line: order.lines[0].id });
+  const after = await guest.get(`/bestelling/${order.id}/`);
+  assert.match(after.text, new RegExp(`${order.number}-R1`));
+  assert.match(after.text, /Retour intrekken/);
+  // Een andere bezoeker trekt niets in.
+  const stranger = createClient(base, { followRedirects: false });
+  await postForm(base, stranger, `/bestelling/${order.id}/retour/${record.id}/intrekken`, {});
+  assert.strictEqual(record.status, 'aangevraagd');
+  const withdrawn = await postForm(base, guest, `/bestelling/${order.id}/retour/${record.id}/intrekken`, {});
+  assert.strictEqual(withdrawn.status, 303);
+  assert.strictEqual(record.status, 'ingetrokken');
+});
+
+test('shop-API: de definitieve factuur bij de bestelling komt als PDF uit de API, alleen met toegang', async () => {
+  const { base, api } = await setup();
+  const { guest, order } = await guestOrder(base, api);
+  assert.doesNotMatch((await guest.get(`/bestelling/${order.id}/`)).text, /factuur\.pdf/, 'nog geen factuur');
+  assert.strictEqual((await guest.get(`/bestelling/${order.id}/factuur.pdf`)).status, 404);
+  order.invoice = { number: 'F2026-0007', date: '2026-12-12', status: 'betaald', total_cents: 3000 };
+  const page = await guest.get(`/bestelling/${order.id}/`);
+  assert.match(page.text, /Factuur <strong>F2026-0007<\/strong>/);
+  const pdf = await guest.get(`/bestelling/${order.id}/factuur.pdf`);
+  assert.strictEqual(pdf.status, 200);
+  assert.match(pdf.type, /application\/pdf/);
+  assert.match(pdf.headers.get('content-disposition') || '', /factuur-F2026-0007\.pdf/);
+  assert.ok(api.calls.some((call) => call.path === `shop/orders/${order.id}/invoice.pdf` && call.headers.get('x-guest-token') === order.guestToken));
+  const stranger = await createClient(base, { followRedirects: false }).get(`/bestelling/${order.id}/factuur.pdf`);
+  assert.notStrictEqual(stranger.status, 200);
+});
+
+test('shop-API: account na een betaalde gastbestelling koppelt alleen die bestelling', async () => {
+  const { base, api } = await setup();
+  const { guest, order } = await guestOrder(base, api);
+  assert.doesNotMatch((await guest.get(`/bestelling/${order.id}/`)).text, /Account maken\?/, 'onbetaald: geen aanbod');
+  const early = await postForm(base, guest, `/bestelling/${order.id}/account`, { password: PW, password2: PW });
+  assert.strictEqual(early.status, 303);
+  assert.ok(!api.calls.some((call) => call.path === `shop/orders/${order.id}/account`), 'onbetaald: niets naar de API');
+  Object.assign(order, { pay_status: 'betaald', paid_at: new Date().toISOString() });
+  assert.match((await guest.get(`/bestelling/${order.id}/`)).text, /Account maken\?/);
+  const mismatch = await postForm(base, guest, `/bestelling/${order.id}/account`, { password: PW, password2: 'anders' });
+  assert.match(mismatch.text, /wachtwoorden zijn niet gelijk/);
+  const made = await postForm(base, guest, `/bestelling/${order.id}/account`, { password: PW, password2: PW });
+  assert.strictEqual(made.status, 303, made.text.slice(0, 300));
+  assert.strictEqual(made.location, './?account=1');
+  const call = api.calls.find((item) => item.path === `shop/orders/${order.id}/account`);
+  assert.deepStrictEqual(call.body, { password: PW, password_confirmation: PW }, 'alleen het wachtwoord, naam en e-mail komen van de bestelling');
+  assert.strictEqual(order.customer_id, [...api.accounts.values()][0].customerId, 'de bestelling hangt aan het nieuwe account');
+  assert.ok([...guest.jar.keys()].includes('aquatech_shopsessie'), 'zonder te bevestigen adres meteen ingelogd');
+  assert.match((await guest.get('/bestellingen/')).text, new RegExp(order.number));
+});
+
+test('shop-API: account na gastbestelling met te bevestigen adres of een bestaand adres', async () => {
+  const { base, api } = await setup();
+  api.state.pendingWithSession = true;
+  const { guest, order } = await guestOrder(base, api);
+  Object.assign(order, { pay_status: 'betaald', paid_at: new Date().toISOString() });
+  const made = await postForm(base, guest, `/bestelling/${order.id}/account`, { password: PW, password2: PW });
+  assert.strictEqual(made.status, 200);
+  assert.match(made.text, /Je account is aangemaakt/);
+  assert.ok(![...guest.jar.keys()].includes('aquatech_shopsessie'), 'onbevestigd: geen sessie');
+  const second = await guestOrder(base, api);
+  Object.assign(second.order, { pay_status: 'betaald', paid_at: new Date().toISOString() });
+  const taken = await postForm(base, second.guest, `/bestelling/${second.order.id}/account`, { password: PW, password2: PW });
+  assert.strictEqual(taken.status, 409);
+  assert.match(taken.text, /al een account met dit e-mailadres/);
+  assert.strictEqual(second.order.customer_id, null, 'nooit gekoppeld op e-mailadres');
+});
+
+/**
+ * Maakt via de shop een account, maakt het in de nagebootste API zakelijk (met de gegeven velden) en logt opnieuw in met een
+ * nieuwe browser, zodat de shop het account vers bij de API ophaalt.
+ * @param {string} base Het adres van de app.
+ * @param {object} api De nagebootste API.
+ * @param {object} fields De velden van het account in de API (group, vatNumber, wholesale, wholesaleDiscountBp).
+ * @returns {Promise<object>} De ingelogde client.
+ */
+async function businessShopper(base, api, fields) {
+  await postForm(base, createClient(base), '/registreren/', { displayName: 'Jean Jardin', email: 'jean@jardin.example', password: PW, password2: PW, website: '' });
+  Object.assign(api.accounts.get('jean@jardin.example'), { group: 'zakelijk', ...fields });
+  const shopper = createClient(base);
+  const login = await postForm(base, shopper, '/inloggen/', { login: 'jean@jardin.example', password: PW });
+  assert.strictEqual(login.status, 303, login.text.slice(0, 300));
+  return shopper;
+}
+
+test('shop-API: btw verlegd voor een zakelijke klant met goedgekeurd nummer in het buitenland; de API beslist en VIES ongeldig weigert', async () => {
+  const { base, api, admin } = await setup();
+  const zones = ['NL', 'BE'].map((country) => ({ country, tiers: [{ upToGrams: 2000, price: 12.1 }] }));
+  const saved = await admin.put('/app/api/admin/settings', { shopShipping: { pickup: { enabled: true }, dpd: { enabled: true, defaultWeightGrams: 1000, zones } } });
+  assert.strictEqual(saved.status, 200, JSON.stringify(saved.body));
+  const shopper = await businessShopper(base, api, { vatNumber: 'BE0123456789' });
+  await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '2' });
+  const belgian = { ...PERSON, email: 'jean@jardin.example', company: 'Jardin SA', street: 'Rue Haute 1', postcode: '1000', city: 'Brussel', country: 'BE', vatNumber: 'BE0123456789', paymentMethod: 'rekening' };
+
+  const page = await shopper.get('/afrekenen/?country=BE');
+  assert.match(page.text, /btw verlegd/i, 'het afrekenscherm toont btw verlegd');
+  const placed = await postCheckout(base, shopper, belgian);
+  assert.strictEqual(placed.status, 303, placed.text.slice(0, 500));
+  const sent = api.calls.filter((call) => call.method === 'POST' && call.path === 'shop/orders').pop();
+  assert.strictEqual(sent.body.vat_shift, true, 'de shop vraagt verleggen aan de API');
+  const [order] = [...api.orders.values()];
+  assert.strictEqual(order.vat_shifted, true);
+  // 2 x 10,00 + 10,00 verzending, zonder btw.
+  assert.strictEqual(order.total_incl_cents, 3000);
+  const detail = await shopper.get(placed.location.replace(/^\.\./, ''));
+  assert.match(detail.text, /Btw verlegd naar de afnemer \(btw-nummer BE0123456789\)/);
+
+  // In Nederland nooit verlegd.
+  await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '1' });
+  const dutch = await postCheckout(base, shopper, { ...PERSON, email: 'jean@jardin.example', company: 'Jardin SA', vatNumber: 'BE0123456789', paymentMethod: 'rekening' });
+  assert.strictEqual(dutch.status, 303, dutch.text.slice(0, 500));
+  assert.strictEqual(api.calls.filter((call) => call.method === 'POST' && call.path === 'shop/orders').pop().body.vat_shift, undefined);
+
+  // VIES noemt het nummer ongeldig: de API weigert en de klant krijgt een melding, er komt geen bestelling.
+  api.state.vies = 'ongeldig';
+  await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '1' });
+  const refused = await postCheckout(base, shopper, belgian);
+  assert.strictEqual(refused.status, 409);
+  assert.match(refused.text, /niet geldig/);
+  assert.strictEqual(api.orders.size, 2);
+});
+
+test('shop-API: groothandelsvenster met vlag en korting uit de API; opnieuw bestellen haalt de regels uit de API', async () => {
+  const { base, api } = await setup();
+  const plain = await businessShopper(base, api, {});
+  assert.strictEqual((await plain.get('/groothandel/')).status, 404, 'zonder groothandelsvlag geen venster');
+  Object.assign(api.accounts.get('jean@jardin.example'), { wholesale: true, wholesaleDiscountBp: 1000 });
+  const shopper = createClient(base);
+  await postForm(base, shopper, '/inloggen/', { login: 'jean@jardin.example', password: PW });
+
+  const window = await shopper.get('/groothandel/');
+  assert.strictEqual(window.status, 200);
+  assert.match(window.text, /Sproeier Pro/);
+  // Vaste korting 10% op 10,00 en de staffel uit de API (15% vanaf 20).
+  assert.match(window.text, /9,00/);
+  assert.match(window.text, /vanaf 20/);
+  const ordered = await postForm(base, shopper, '/groothandel/', { action: 'bestellen', 'q:SPR.1': '5' });
+  assert.strictEqual(ordered.status, 303);
+  assert.match(ordered.location, /winkelwagen/);
+  const placed = await postCheckout(base, shopper, { ...PERSON, email: 'jean@jardin.example', company: 'Jardin SA', paymentMethod: 'rekening' });
+  assert.strictEqual(placed.status, 303, placed.text.slice(0, 500));
+  const [order] = [...api.orders.values()];
+  assert.strictEqual(order.lines[0].unit_excl_cents, 900, 'de API rekent de groothandelsprijs');
+
+  const again = await postForm(base, shopper, '/groothandel/', { action: 'opnieuw', orderId: order.id });
+  assert.strictEqual(again.status, 303, again.text.slice(0, 300));
+  assert.match((await shopper.get('/winkelwagen/')).text, /Sproeier Pro/);
+  assert.match((await shopper.get('/groothandel/')).text, new RegExp(order.number), 'recente bestellingen uit de API');
+});
+
+test('shop-API: een particuliere klant vraagt een zakelijk account aan via de API', async () => {
+  const { base, api } = await setup();
+  const shopper = createClient(base);
+  await postForm(base, shopper, '/registreren/', { displayName: 'Els Bakker', email: 'els@bakker.example', password: PW, password2: PW, website: '' });
+  const wrong = await postForm(base, shopper, '/account/zakelijk/', { companyName: 'Bakker BV', kvkNumber: '12', vatNumber: '', viesChoice: 'keep' });
+  assert.strictEqual(wrong.status, 422);
+  const asked = await postForm(base, shopper, '/account/zakelijk/', { companyName: 'Bakker BV', kvkNumber: '12345678', vatNumber: '', viesChoice: 'keep' });
+  assert.strictEqual(asked.status, 303, asked.text.slice(0, 300));
+  assert.strictEqual(api.accounts.get('els@bakker.example').businessRequested, true);
+  assert.ok(api.calls.some((call) => call.path === 'shop/account/business-request' && /^sps_/.test(call.headers.get('x-shop-session') || '')), 'met de sessie van de klant');
+  assert.match((await shopper.get('/account/')).text, /aanvraag voor een zakelijk account wordt beoordeeld/i);
+});
+
+test('shop-API: een zakelijke klant vraagt vanuit de winkelwagen een offerte aan via de API', async () => {
+  const { base, api } = await setup();
+  const shopper = await businessShopper(base, api, {});
+  await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '2' });
+  assert.doesNotMatch((await shopper.get('/winkelwagen/')).text, /Offerte aanvragen/, 'onder het drempelbedrag geen knop');
+  await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '48' });
+  assert.match((await shopper.get('/winkelwagen/')).text, /Offerte aanvragen/, 'de API zegt dat de wagen in aanmerking komt');
+
+  const asked = await postForm(base, shopper, '/winkelwagen/offerte/', {});
+  assert.strictEqual(asked.status, 303, asked.text.slice(0, 300));
+  assert.match(asked.location, /offerte=ja/);
+  assert.strictEqual(api.quoteRequests.length, 1);
+  assert.deepStrictEqual(api.quoteRequests[0].lines, [{ code: 'SPR.1', qty: 50 }], 'alleen codes en aantallen, nooit prijzen');
+  const sent = api.calls.filter((call) => call.path === 'shop/account/quote-requests').pop();
+  assert.ok(!('customer_id' in sent.body), 'de klant komt uit de sessie, niet uit het formulier');
+  // Nog een keer dezelfde wagen: de API geeft de eerdere offerte terug, er komt er geen tweede.
+  await postForm(base, shopper, '/winkelwagen/offerte/', {});
+  assert.strictEqual(api.quoteRequests.length, 1);
+  assert.match((await shopper.get('/winkelwagen/?offerte=ja')).text, /offerteaanvraag is ontvangen/);
 });

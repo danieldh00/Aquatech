@@ -58,6 +58,12 @@ const sections: { title: string; fields: Field[] }[] = [
     ],
   },
   {
+    title: 'Webshop: offerte aanvragen',
+    fields: [
+      { key: 'shopQuoteRequestMinEuro', label: 'Vanaf bedrag (euro excl. btw)', hint: 'Zakelijke klanten zien de knop Offerte aanvragen vanaf dit bedrag. Aan/uit staat bij Modules.' },
+    ],
+  },
+  {
     title: 'E-mail (Microsoft Graph)',
     fields: [
       { key: 'mailGraphTenantId', label: 'Tenant-id', hint: 'Directory (tenant) ID of domeinnaam van Microsoft Entra.' },

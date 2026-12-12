@@ -17,7 +17,7 @@ import { useSubmit } from '@/composables/useSubmit'
 import './portaal.css'
 
 /**
- * New melding in Mijn portaal (ADR 0090): what is wrong, where and when it suits. Photos come on the next screen,
+ * New melding in Mijn portaal (ADR 0100): what is wrong, where and when it suits. Photos come on the next screen,
  * once the melding exists. An empty address means the address on the customer card; a new address must be a real one.
  */
 const route = useRoute()

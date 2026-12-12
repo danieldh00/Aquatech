@@ -5,7 +5,7 @@ namespace App\Domains\ServiceRequests\Http;
 use App\Domains\ServiceRequests\Season\SeasonReminderSettings;
 use Illuminate\Foundation\Http\FormRequest;
 
-/** The reminders as Beheer saves them (ADR 0092); SeasonReminderSettings::clean decides what stays. */
+/** The reminders as Beheer saves them (ADR 0102); SeasonReminderSettings::clean decides what stays. */
 final class SeasonReminderSettingsRequest extends FormRequest
 {
     /**
