@@ -3334,6 +3334,11 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   const shopApiSettings = shopApiConfig(env.SHOP_API_URL ? env : process.env);
   const shopApi = shopApiSettings ? createShopApi({ ...shopApiSettings, ...(shopApiFetch ? { fetchImpl: shopApiFetch } : {}) }) : null;
   const shopApiData = shopApi ? createApiStorefrontData({ api: shopApi, local: storefrontData, treeOf: (tenantId, preview) => shopContentStore.publicContent(tenantId, { preview }).tree, relatedWarmOf: (tenantId) => relatedStore.forShopAsync(tenantId) }) : null;
+  /**
+   * Houdt de catalogus uit de API vers, ook zonder bezoekers: anders wacht de eerste bezoeker na een stille periode op de API.
+   * @returns {Promise<void>}
+   */
+  app.locals.shopApiWarm = () => (shopApiData && settingsFor(tenant.id).get('storefront') ? shopApiData.warm(tenant.id) : Promise.resolve());
   const shopApiOrders = shopApi ? createApiOrders({ api: shopApi, local: webOrders }) : null;
   const shopApiMedia = shopApi ? createApiMedia({ api: shopApi }) : null;
   storefrontRouter = createStorefront({
@@ -3824,6 +3829,8 @@ if (require.main === module) {
   };
   runMaintenance();
   setInterval(runMaintenance, 60 * 60 * 1000).unref();
+  app.locals.shopApiWarm();
+  setInterval(() => { app.locals.shopApiWarm(); }, 20 * 1000).unref();
   setInterval(() => {
     if (app.locals.systemUpdate.maintenance().active) return;
     slowLog.trackTask('uitgaande mail opnieuw proberen', () => app.locals.mailOutboxRun())

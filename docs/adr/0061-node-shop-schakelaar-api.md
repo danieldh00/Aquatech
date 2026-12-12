@@ -14,6 +14,7 @@ De server-rendered shop in `hub/` blijft (ADR 0015). ADR 0060 legde de schakelaa
 - **Verzendkosten** rekent de shop nog zelf met `shipping.js` en stuurt methode en bedrag (excl. btw) mee; de API controleert ze (ADR 0046).
 - **Captcha** blijft in de shop, vóór de aanroep.
 - **E-mail bevestigen en wachtwoord herstellen.** De pagina's `e-mail-bevestigen/?id&exp&sig` en `wachtwoord-herstellen/?token&email` nemen de link uit de API-mail over als verborgen velden; de knop stuurt ze naar de API.
+- **Catalogus vers houden.** De shop bewaart de catalogus 30 s en ververst hem elke 20 s op de achtergrond, zodat ook de eerste bezoeker na een stille periode niet op de API wacht. Meting: eerste lading product- en categoriepagina binnen 1,07x de oude shop (Excel in de projectbestanden).
 - **Foto's en PDF's** via de shop (`artikelfoto/<id>`, `artikel-pdf/<id>/<naam>`): de shop haalt ze op met de sleutel en houdt hoogstens 64 MB in het geheugen. Een foto-adres bevat de hash, dus de browser mag hem onbeperkt bewaren; een oude hash geeft 404. Een miniatuur is (nog) de volledige foto.
 
 ## Nog niet in de API-stand
