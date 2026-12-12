@@ -16,11 +16,18 @@ final class BulkArticlesTest extends TestCase
     use ArticleTestHelpers, RefreshDatabase;
 
     /**
+     * Ids of the sub-articles of a group (the sub-item route answers with the group).
+     *
      * @return list<string>
      */
     private function subIdsOf(string $groupId): array
     {
-        return Article::query()->where('group_id', $groupId)->orderBy('id')->pluck('id')->map(static fn (mixed $id): string => (string) $id)->all();
+        $ids = [];
+        foreach (Article::query()->where('group_id', $groupId)->orderBy('id')->get(['id']) as $sub) {
+            $ids[] = $sub->id;
+        }
+
+        return $ids;
     }
 
     public function test_guest_401_and_without_right_403(): void
