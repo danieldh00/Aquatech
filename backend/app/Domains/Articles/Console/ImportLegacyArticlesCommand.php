@@ -4,6 +4,7 @@ namespace App\Domains\Articles\Console;
 
 use App\Domains\Articles\LegacyArticleImporter;
 use App\Domains\Settings\Settings;
+use App\Domains\Status\Takeover;
 use App\Support\Legacy\LegacySchema;
 use Illuminate\Console\Command;
 use Illuminate\Database\Connection;
@@ -84,10 +85,11 @@ final class ImportLegacyArticlesCommand extends Command
             }
             $counts = $importer->run(DB::connection(), config()->string('database.legacy_schema'), false);
         } catch (Throwable $exception) {
-            $this->warn('Artikelen overnemen uit de oude app mislukt: '.$exception->getMessage());
+            $this->warn('Artikelen overnemen uit de oude app mislukt: '.Takeover::failed('artikelen', $exception));
 
             return self::SUCCESS;
         }
+        Takeover::succeeded('artikelen');
         $settings->set('articlesImport', ['at' => now()->toIso8601String(), ...$counts]);
         $this->table(['Onderdeel', 'Aantal'], array_map(static fn (string $key, int $count): array => [$key, $count], array_keys($counts), $counts));
 

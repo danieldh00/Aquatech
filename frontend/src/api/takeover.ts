@@ -8,8 +8,8 @@ import { api, type ApiClient } from './http'
 const stepSchema = z.object({
   key: z.string(),
   label: z.string(),
-  /** `done`: the step ran. `waiting`: not yet (no old data, or waiting for an earlier step). */
-  state: z.enum(['done', 'waiting']),
+  /** `done`: the step ran. `failed`: failed at the last start, tried again at the next. `waiting`: not yet (no old data, or waiting for an earlier step). */
+  state: z.enum(['done', 'failed', 'waiting']),
   at: z.nullable(z.string()),
   counts: z.record(z.string(), z.int()),
 })

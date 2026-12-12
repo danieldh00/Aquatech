@@ -21,6 +21,9 @@ const columns = [
   { key: 'counts', label: 'Overgenomen' },
 ]
 
+const stateText: Record<TakeoverStep['state'], string> = { done: 'Klaar', failed: 'Mislukt', waiting: 'Wacht' }
+const stateTone: Record<TakeoverStep['state'], 'success' | 'danger' | 'neutral'> = { done: 'success', failed: 'danger', waiting: 'neutral' }
+
 const steps = ref<TakeoverStep[]>([])
 const loading = ref(true)
 const loadError = ref<string | null>(null)
@@ -77,8 +80,8 @@ function countsText(step: TakeoverStep): string {
         :row-key="(step) => step.key"
       >
         <template #cell-state="{ row }">
-          <UiPill :tone="row.state === 'done' ? 'success' : 'neutral'">
-            {{ row.state === 'done' ? 'Klaar' : 'Wacht' }}
+          <UiPill :tone="stateTone[row.state]">
+            {{ stateText[row.state] }}
           </UiPill>
         </template>
         <template #cell-at="{ row }">
@@ -89,7 +92,7 @@ function countsText(step: TakeoverStep): string {
         </template>
       </UiTable>
       <p class="muted">
-        Een onderdeel dat wacht, heeft nog geen oude gegevens gevonden of wacht op een eerder onderdeel. Bij de volgende start wordt het opnieuw geprobeerd; wat klaar is, wordt nooit opnieuw overgenomen.
+        Een onderdeel dat wacht, heeft nog geen oude gegevens gevonden of wacht op een eerder onderdeel. Een onderdeel dat mislukte, wordt bij de volgende start opnieuw geprobeerd; wat klaar is, wordt nooit opnieuw overgenomen.
       </p>
     </UiCard>
   </div>

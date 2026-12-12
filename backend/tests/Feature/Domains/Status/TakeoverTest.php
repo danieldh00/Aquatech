@@ -55,5 +55,10 @@ final class TakeoverTest extends TestCase
             $this->assertSame(0, Artisan::call($command, ['--auto' => true]), $command);
             $this->assertFalse((new Settings)->isStored($marker), $command);
         }
+
+        $this->actingAs(User::factory()->admin()->create());
+        $response = $this->getJson('/api/admin/overname')->assertOk();
+        $response->assertJsonPath('steps.1.state', 'failed')->assertJsonPath('steps.2.state', 'failed')->assertJsonPath('steps.3.state', 'waiting');
+        $this->assertStringNotContainsString('SQL', (string) $response->getContent());
     }
 }

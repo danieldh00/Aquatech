@@ -7,3 +7,7 @@
 
 ## Open
 - Bestellingen (`webshop:import-oud`, PR 682) en facturen: hun `--auto` komt na de klanten- en artikelstap in `entrypoint.sh` en in `Takeover::STEPS`. Facturen staat nog niet op master.
+
+## Na review
+- Mislukte stap = staat `Mislukt` in het scherm; logmelding bij een databasefout alleen SQLSTATE (geen klantgegevens in de containerlog).
+- Bewust zo gelaten: voorraad en inkoop worden na één geslaagde run als klaar gemarkeerd (de artikelimport is alles-of-niets, dus geen halve artikelset); overgeslagen aantallen staan in het scherm.

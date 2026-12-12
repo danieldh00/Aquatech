@@ -4,6 +4,7 @@ namespace App\Domains\Stock\Console;
 
 use App\Domains\Articles\Article;
 use App\Domains\Settings\Settings;
+use App\Domains\Status\Takeover;
 use App\Domains\Stock\LegacyStockImport;
 use App\Support\Legacy\LegacySchema;
 use Illuminate\Console\Command;
@@ -45,7 +46,7 @@ final class ImportLegacyStockCommand extends Command
             $dryRun = ! $auto && (bool) $this->option('dry-run');
             $counts = $import->run($legacy, $legacy->mainTenantId(is_string($slug) && $slug !== '' ? $slug : null), $dryRun);
         } catch (Throwable $exception) {
-            $this->warn('Inkoop overnemen uit de oude app mislukt: '.$exception->getMessage());
+            $this->warn('Voorraad overnemen uit de oude app mislukt: '.Takeover::failed('voorraad', $exception));
 
             return $auto ? self::SUCCESS : self::FAILURE;
         }
@@ -54,6 +55,7 @@ final class ImportLegacyStockCommand extends Command
         if ($dryRun) {
             $this->warn('Proefrun: er is niets opgeslagen.');
         } elseif ($auto) {
+            Takeover::succeeded('voorraad');
             $settings->set('stockImport', ['at' => now()->toIso8601String(), ...$counts]);
         }
 
