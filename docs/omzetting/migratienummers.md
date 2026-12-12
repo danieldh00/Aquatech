@@ -27,7 +27,7 @@ Migraties van de nieuwe stack zijn positioneel genummerd (`0001_...`). Omdat er 
 | 0320-0349 | 3 | Offertes | 0320 |
 | 0350-0389 | 3 | Werkorders, planning, uren en materiaal, foto's | 0350-0352 |
 | 0390-0409 | 3 | Meldingen en seizoensherinneringen | |
-| 0410-0449 | 3 | Facturen, betalingen, Visma | 0410, 0411, 0420 |
+| 0410-0449 | 3 | Facturen, betalingen, Visma | 0410, 0411, 0412, 0413, 0420 |
 | 0450-0469 | 3 | Klantportaal | |
 | 0470-0519 | 4 | Webshop: bestellingen, betalingen, retouren, verzending | 0470-0475, 0480-0481 |
 | 0520-0539 | 4 | Orderpick en goederenontvangst | 0520-0521 |
@@ -54,7 +54,7 @@ Bij een conflict in `docs/adr/README.md` beide regels houden; nooit je eigen num
 | 0035-0039 | Inkoop | |
 | 0040-0044 | Artikelen-rest (import/export) | |
 | 0045-0049 | Webshop-API | 0045, 0047, 0048, 0049 |
-| 0050-0054 | Facturen en Visma | 0050-0052 |
+| 0050-0054 | Facturen en Visma | 0050-0053 |
 | 0055-0059 | Orderpick en verzenden; retour en terugbetalen | 0055-0059 |
 | 0065-0069 | MCP-server (AI-koppeling, tools) | 0065 |
 | 0070-0074 | Offertes | 0070 |

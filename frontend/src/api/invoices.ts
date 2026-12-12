@@ -95,6 +95,31 @@ export const invoiceSchema = z.extend(summarySchema, {
   credit_of_number: z.nullable(z.string()),
   credits: z.array(z.object({ id: z.uuid(), number: z.nullable(z.string()), status: z.string() })),
   lines: z.array(lineSchema),
+  online_payments: z.optional(
+    z.array(
+      z.object({
+        id: z.uuid(),
+        status: z.string(),
+        amount_cents: z.int(),
+        method: z.nullable(z.string()),
+        created_at: z.nullable(z.string()),
+        paid_at: z.nullable(z.string()),
+      }),
+    ),
+  ),
+  reminders: z.optional(
+    z.array(
+      z.object({
+        step_key: z.string(),
+        title: z.string(),
+        status: z.string(),
+        sent_at: z.string(),
+        sent_to: z.nullable(z.string()),
+        reason: z.nullable(z.string()),
+        days_overdue: z.int(),
+      }),
+    ),
+  ),
 })
 export type Invoice = z.infer<typeof invoiceSchema>
 
@@ -282,6 +307,38 @@ export function saveInvoiceSettings(input: Pick<InvoiceSettings, 'settings' | 'p
   return client.request(`${base}/settings`, { method: 'PUT', body: input, schema: settingsSchema })
 }
 
+const reminderStepSchema = z.object({
+  key: z.string(),
+  title: z.string(),
+  enabled: z.boolean(),
+  days: z.int(),
+  subject: z.string(),
+  text: z.string(),
+})
+export type ReminderStep = z.infer<typeof reminderStepSchema>
+
+export const reminderSettingsSchema = z.object({
+  stop_after_days: z.int(),
+  steps: z.array(reminderStepSchema),
+  module_on: z.boolean(),
+  mail_ready: z.boolean(),
+  iban_ready: z.boolean(),
+  placeholders: z.array(z.string()),
+})
+export type ReminderSettings = z.infer<typeof reminderSettingsSchema>
+
+/** Betalingsherinneringen (ADR 0053): steps, days past the due date, texts, and what they still wait for. */
+export function fetchReminderSettings(client: ApiClient = api): Promise<ReminderSettings> {
+  return client.request(`${base}/reminders/settings`, { schema: reminderSettingsSchema })
+}
+
+export function saveReminderSettings(
+  input: { stop_after_days: number; steps: Pick<ReminderStep, 'key' | 'enabled' | 'days' | 'subject' | 'text'>[] },
+  client: ApiClient = api,
+): Promise<ReminderSettings> {
+  return client.request(`${base}/reminders/settings`, { method: 'PUT', body: input, schema: reminderSettingsSchema })
+}
+
 /** First data of the Facturen screen: the first page without filters. */
 export const invoicesPreload = preloaded(() => fetchInvoices())
 
@@ -357,4 +414,13 @@ export function saveFile(file: { blob: Blob; filename: string }): void {
   setTimeout(() => {
     URL.revokeObjectURL(url)
   }, 1000)
+}
+
+const momentFormat = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', dateStyle: 'medium' })
+
+/** A moment of the API (ISO with time zone) as the Dutch date in Amsterdam. */
+export function momentDate(value: string | null): string {
+  if (value === null || value === '') return ''
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '' : momentFormat.format(date)
 }

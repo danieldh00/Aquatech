@@ -14,6 +14,8 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
+import BetalingsherinneringenCard from './BetalingsherinneringenCard.vue'
+
 import './invoices.css'
 
 /**
@@ -301,6 +303,8 @@ async function save(): Promise<void> {
           </UiField>
         </UiFormGrid>
       </UiCard>
+
+      <BetalingsherinneringenCard />
     </template>
   </div>
 </template>

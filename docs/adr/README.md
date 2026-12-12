@@ -45,6 +45,7 @@ Eén korte notitie per besluit, zodat een besluit niet opnieuw ter sprake komt. 
 | 0050 | Facturen in de nieuwe stack | 2026-12-12 |
 | 0051 | Visma eAccounting in de nieuwe stack | 2026-12-12 |
 | 0052 | Creditfactuur bij een afgeronde webshopretour | 2026-12-12 |
+| 0053 | Factuur online betalen en betalingsherinneringen | 2026-12-12 |
 | 0055 | Orderpick, zendingen en afboeken in de nieuwe stack | 2026-12-12 |
 | 0056 | DPD-verzendlabels in de nieuwe stack | 2026-12-12 |
 | 0057 | Retouren van webshopbestellingen in de nieuwe stack | 2026-12-12 |

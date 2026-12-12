@@ -24,6 +24,7 @@ final class Takeover
         ['key' => 'webshop', 'label' => 'Webshopbestellingen', 'setting' => 'webshopImport'],
         ['key' => 'facturen', 'label' => 'Facturen', 'setting' => 'invoicesImport'],
         ['key' => 'visma', 'label' => 'Visma-koppeling', 'setting' => 'vismaImport'],
+        ['key' => 'factuurbetalingen', 'label' => 'Online factuurbetalingen en betalingsherinneringen', 'setting' => 'invoicePaymentsImport'],
         ['key' => 'ai-koppeling', 'label' => 'AI-koppelingen', 'setting' => 'aiConnectorImport'],
         ['key' => 'offertes', 'label' => 'Offertes', 'setting' => 'quotesImport'],
         ['key' => 'planner', 'label' => 'Beregeningsplannen', 'setting' => 'plannerImport'],

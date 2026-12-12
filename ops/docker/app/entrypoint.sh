@@ -61,6 +61,8 @@ case "${1:-app}" in
     php artisan facturen:import-oud --auto --no-interaction || true
     # Visma after the invoices: which invoices already are in Visma (ADR 0051), so none goes there twice.
     php artisan visma:import-oud --auto --no-interaction || true
+    # Online invoice payments, sent payment reminders and their settings (ADR 0053): after the invoices and the settings.
+    php artisan factuurbetalingen:import-oud --auto --no-interaction || true
     # Connected AI apps (ADR 0065): matched to their user on e-mail; one whose user is not here yet comes at a later start.
     php artisan ai-koppeling:import-oud --auto --no-interaction || true
     # Quotes after the invoices (ADR 0070): ids, answers and the links the customers already have stay the same.

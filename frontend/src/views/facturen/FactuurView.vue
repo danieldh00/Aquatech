@@ -15,6 +15,7 @@ import {
   finalizeInvoice,
   GROUP_LABELS,
   invoiceDate,
+  momentDate,
   previewInvoice,
   REVENUE_GROUPS,
   saveFile,
@@ -925,6 +926,26 @@ function lineError(index: number, field: string): string | undefined {
                 Weer openzetten
               </UiButton>
             </div>
+          </template>
+          <p
+            v-for="payment in invoice.online_payments ?? []"
+            :key="payment.id"
+            class="iv-sub"
+          >
+            Online betaling {{ formatCents(payment.amount_cents) }}: {{ payment.status }}{{ payment.method ? ` (${payment.method})` : '' }},
+            {{ momentDate(payment.paid_at ?? payment.created_at) }}
+          </p>
+          <template v-if="(invoice.reminders ?? []).length > 0">
+            <p class="iv-sub">
+              Herinneringen:
+            </p>
+            <p
+              v-for="reminder in invoice.reminders ?? []"
+              :key="reminder.step_key"
+              class="iv-sub"
+            >
+              {{ reminder.title }} {{ reminder.status }} op {{ momentDate(reminder.sent_at) }}{{ reminder.sent_to ? ` aan ${reminder.sent_to}` : '' }}{{ reminder.reason ? `: ${reminder.reason}` : '' }}
+            </p>
           </template>
         </UiCard>
       </div>

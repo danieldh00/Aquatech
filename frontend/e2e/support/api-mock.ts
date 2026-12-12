@@ -547,6 +547,8 @@ function invoice(status: 'concept' | 'definitief') {
     send_error: null,
     credit_of_number: null,
     credits: [],
+    online_payments: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000a0201', status: 'open', amount_cents: 65340, method: null, created_at: '2026-12-02T09:00:00Z', paid_at: null }],
+    reminders: [{ step_key: 'herinnering', title: 'Herinnering', status: 'verstuurd', sent_at: '2026-12-22T08:00:00Z', sent_to: 'info@example.com', reason: null, days_overdue: 7 }],
     lines: [
       { id: '0193a1c2-7d4e-7f00-8a00-0000000a0101', article_id: null, code: 'UD.KBI.20.12', description: 'Pop-up sproeier met een lange omschrijving van het artikel', quantity: '12', unit: 'st', unit_price_cents: 1500, amount_cents: 18000, vat_rate: 21, revenue_group: 'producten', revenue_group_label: 'Producten', is_deposit: false },
       { id: '0193a1c2-7d4e-7f00-8a00-0000000a0102', article_id: null, code: null, description: 'Aanleg', quantity: '8', unit: 'uur', unit_price_cents: 4500, amount_cents: 36000, vat_rate: 21, revenue_group: 'arbeid', revenue_group_label: 'Arbeid', is_deposit: false },
@@ -583,6 +585,19 @@ async function mockInvoices(page: Page): Promise<void> {
         profile: { company_name: 'AquaTech Service', address: 'Industrieweg 1, Nunspeet', email: 'info@example.com', phone: null, website: null, kvk: '12345678', vat_number: 'NL000000000B01', iban: 'NL00BANK0123456789', bic: null },
         groups: { producten: 'Producten', arbeid: 'Arbeid', overig: 'Overig' },
         vat_rates: [21, 9, 0],
+      },
+    }),
+  )
+  const reminderStep = (key: string, title: string, days: number, enabled: boolean) => ({
+    key, title, enabled, days, subject: `${title}: factuur {nummer} van {bedrijf}`, text: 'Beste {klant},\n\nVolgens onze administratie staat factuur {nummer} van {datum} nog open.',
+  })
+  await page.route('**/api/invoices/reminders/settings', (route) =>
+    route.fulfill({
+      json: {
+        stop_after_days: 90,
+        steps: [reminderStep('herinnering', 'Herinnering', 7, true), reminderStep('aanmaning', 'Aanmaning', 21, true), reminderStep('laatste_aanmaning', 'Laatste aanmaning', 35, false)],
+        module_on: false, mail_ready: true, iban_ready: true,
+        placeholders: ['klant', 'nummer', 'datum', 'vervaldatum', 'bedrag', 'iban', 'dagen_te_laat', 'betaallink', 'bedrijf'],
       },
     }),
   )
