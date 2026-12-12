@@ -419,6 +419,7 @@ async function applyPriceList({ stock, suppliers, tenantId, supplier, user, plan
       }
       const entries = plan.entriesByItem.get(item.id) || suppliers.forItem(tenantId, item.id) || [];
       const done = commitLine({ stock, suppliers, tenantId, supplier, user, item, entries, line });
+      suppliers.dropPlannedFor(tenantId, supplier.id, item.id);
       if (kind === 'linked') result.linked += 1;
       else if (kind === 'new') result.createdItems += 1;
       else if (link) result.updated += 1;
@@ -472,7 +473,7 @@ function handleUnknown({ stock, suppliers, tenantId, supplier, user, plan, row, 
 }
 
 /**
- * Voert de klaargezette prijzen door die vandaag of eerder ingaan (uurlijks vanuit het onderhoud). Een koppeling of artikel dat er niet meer is, vervalt.
+ * Voert de klaargezette prijzen door die vandaag of eerder ingaan (uurlijks vanuit het onderhoud). Een koppeling of artikel dat er niet meer is of gearchiveerd is, vervalt; bij een fout blijft de prijs klaarstaan.
  * @param {{ stock: object, suppliers: object, tenantId: string, today?: string }} options De opslagen, omgeving en de dag.
  * @returns {number} Het aantal doorgevoerde prijzen.
  */
@@ -489,7 +490,9 @@ function applyDueChanges({ stock, suppliers, tenantId, today = todayInAmsterdam(
         applied += 1;
       } catch (error) {
         if (!(error instanceof LineError)) throw error;
+        // De prijs blijft klaarstaan en wordt bij het volgende onderhoud opnieuw geprobeerd; de fout staat in het log.
         console.error(`[prijslijst] ${supplier.name} ${item.code}: ${error.message}`);
+        continue;
       }
     }
     suppliers.dropChange(tenantId, change.id);

@@ -781,6 +781,17 @@ function createSupplierStore(db) {
   }
 
   /**
+   * Haalt de klaargezette prijs van één koppeling weg (een nieuwere lijst die direct is doorgevoerd gaat voor).
+   * @param {string} tenantId Id van de omgeving.
+   * @param {string} supplierId Id van de leverancier.
+   * @param {string} itemId Id van het artikel.
+   * @returns {void}
+   */
+  function dropPlannedFor(tenantId, supplierId, itemId) {
+    prepare('DELETE FROM supplier_price_changes WHERE tenant_id = ? AND supplier_id = ? AND item_id = ?').run(tenantId, supplierId, itemId);
+  }
+
+  /**
    * Legt een ingelezen prijslijst vast in de historie.
    * @param {string} tenantId Id van de omgeving.
    * @param {{ supplierId: string, effectiveOn: string, fileName: string, changed: number, added: number, archived: number, skipped: number, createdBy: string }} entry De samenvatting.
@@ -817,7 +828,7 @@ function createSupplierStore(db) {
     }));
   }
 
-  return { list, get, create, update, remove, forItem, setForItem, preferredByItem, rememberSkus, skusOf, priceListContext, atomically, discountRulesOf, setDiscountRules, priceListMapping, savePriceListMapping, planChange, plannedChanges, dropChange, recordList, finishList, listHistory };
+  return { list, get, create, update, remove, forItem, setForItem, preferredByItem, rememberSkus, skusOf, priceListContext, atomically, discountRulesOf, setDiscountRules, priceListMapping, savePriceListMapping, planChange, plannedChanges, dropChange, dropPlannedFor, recordList, finishList, listHistory };
 }
 
 /**

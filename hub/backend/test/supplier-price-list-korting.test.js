@@ -188,3 +188,18 @@ test('rechten en andere organisatie voor kortingen en historie', async () => {
   assert.strictEqual((await installer.patch(`/app/api/suppliers/${supplier.id}`, { defaultDiscountPct: 100 })).status, 400);
   assert.strictEqual((await installer.patch(`/app/api/suppliers/${supplier.id}`, { defaultDiscountPct: 35.5 })).body.defaultDiscountPct, 35.5);
 });
+
+test('een categorie met een kortingsuitzondering kan verwijderd worden en een directe import gaat voor een klaargezette prijs', async () => {
+  const { installer, supplier, pkm60, db, main } = await setup();
+  const parent = (await installer.post('/app/api/stock/categories', { name: 'Pompen' })).body;
+  const child = (await installer.post('/app/api/stock/categories', { name: 'Huis', parentId: parent.id })).body;
+  assert.strictEqual((await installer.put(`/app/api/suppliers/${supplier.id}/discount-rules`, { rules: [{ categoryId: child.id, discountPct: 10 }] })).status, 200);
+  assert.strictEqual((await installer.del(`/app/api/stock/categories/${child.id}`)).status, 200);
+  const path = `/app/api/stock/price-lists/${supplier.id}`;
+  await installer.post(path, { headers: HEADERS, rows: [['a', '41PNK60A1EU', '100']], apply: true, effectiveOn: '2027-06-01' });
+  const suppliers = createSupplierStore(db);
+  assert.strictEqual(suppliers.plannedChanges(main).length, 1);
+  await installer.post(path, { headers: HEADERS, rows: [['a', '41PNK60A1EU', '120']], apply: true });
+  assert.strictEqual(suppliers.plannedChanges(main).length, 0, 'de directe import gaat voor');
+  assert.strictEqual((await installer.get(`/app/api/stock/items/${pkm60.id}`)).body.costPrice, 72);
+});
