@@ -36,6 +36,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property string|null $note
  * @property string|null $guest_token_hash
  * @property string|null $guest_token_sealed
+ * @property string|null $idempotency_request_hash
  * @property bool $vat_shifted
  * @property string|null $vat_number
  * @property array{status: string, checked_at: string, request_id: string|null, name: string|null}|null $vat_check

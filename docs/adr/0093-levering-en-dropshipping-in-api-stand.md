@@ -1,6 +1,6 @@
 # 0093 Levermethode, levertijd en dropshipping in de API-stand
 
-Datum: 2026-12-12 · Status: aangenomen · Vult aan: ADR 0061, 0080
+Datum: 2026-12-12 · Status: aangenomen · Vult aan: ADR 0061, 0090
 
 ## Context
 In de API-stand van de shop (ADR 0061) las Node de levermethoderegels en levertijden nog uit de oude database (`shopDeliveryRulesFor` in server.js, `leadInfoOf` in api-storefront-data.js), en dropshipping met een eigen pakbon werkte er niet (`orderSlips` was `null`). Beide moeten uit de nieuwe stack komen.

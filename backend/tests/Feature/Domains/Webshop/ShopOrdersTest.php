@@ -281,6 +281,11 @@ final class ShopOrdersTest extends TestCase
             ->assertConflict()->assertJsonPath('code', 'idempotency_conflict')->assertJsonMissingPath('order');
         $this->postJson('/api/shop/orders', $this->order(['email' => 'iemand@anders.nl']), $headers)
             ->assertConflict()->assertJsonPath('code', 'idempotency_conflict');
+        // Same buyer, same key, but another order (other lines or address): refused, never the earlier order.
+        $this->postJson('/api/shop/orders', $this->order(['lines' => [['code' => 'SPR-1', 'qty' => 3]]]), $headers)
+            ->assertConflict()->assertJsonPath('code', 'idempotency_conflict')->assertJsonMissingPath('order');
+        $this->postJson('/api/shop/orders', $this->order(['address' => ['name' => 'Jan Tuin', 'street' => 'Dorpsstraat', 'house_number' => '2', 'postcode' => '8071aa', 'city' => 'Nunspeet', 'country' => 'nl']]), $headers)
+            ->assertConflict()->assertJsonPath('code', 'idempotency_conflict');
         $this->postJson('/api/shop/orders', $this->order(), $this->shopHeaders() + ['Idempotency-Key' => 'kort'])
             ->assertUnprocessable()->assertJsonValidationErrors(['idempotency_key']);
         // Without a key every request is a new order (as before).

@@ -51,8 +51,9 @@ final class OrderPlacer
     public function place(array $input, ?string $idempotencyKey = null): array
     {
         $keyHash = $idempotencyKey === null ? null : hash('sha256', $idempotencyKey);
+        $requestHash = self::requestHash($input);
         if ($keyHash !== null) {
-            $earlier = $this->replay($keyHash, $input);
+            $earlier = $this->replay($keyHash, $input, $requestHash);
             if ($earlier !== null) {
                 return $earlier;
             }
@@ -108,11 +109,11 @@ final class OrderPlacer
         $guestToken = $input['customer_id'] === null ? 'gst_'.Str::random(40) : null;
 
         $replayed = null;
-        $order = DB::transaction(function () use ($input, $buyer, $cart, $totals, $shippingExcl, $shippingVat, $vatCents, $shift, $guestToken, $method, $keyHash, $proofEmail, &$replayed): WebOrder {
+        $order = DB::transaction(function () use ($input, $buyer, $cart, $totals, $shippingExcl, $shippingVat, $vatCents, $shift, $guestToken, $method, $keyHash, $requestHash, $proofEmail, &$replayed): WebOrder {
             if ($keyHash !== null) {
                 // Serialised per key: a parallel retry waits here and then finds the first order.
                 DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['web_orders:idempotency:'.$this->tenancy->id().':'.$keyHash]);
-                $replayed = $this->replay($keyHash, $input);
+                $replayed = $this->replay($keyHash, $input, $requestHash);
                 if ($replayed !== null) {
                     return $replayed['order'];
                 }
@@ -151,6 +152,7 @@ final class OrderPlacer
                 // Only for the link in the confirmation mail (ADR 0048); lookups use the hash.
                 'guest_token_sealed' => $guestToken === null ? null : Crypt::encryptString($guestToken),
                 'idempotency_key_hash' => $keyHash,
+                'idempotency_request_hash' => $keyHash === null ? null : $requestHash,
             ])->save();
 
             $now = now();
@@ -200,15 +202,16 @@ final class OrderPlacer
     }
 
     /**
-     * The order placed earlier with this Idempotency-Key, if any. The key belongs to the buyer of the first request:
-     * another customer (or a guest against a customer order) gets 409 `idempotency_conflict`, never the order itself.
+     * The order placed earlier with this Idempotency-Key, if any. The key belongs to the buyer and the request of the
+     * first call: another customer (or a guest against a customer order), or the same key with other lines, address or
+     * choices, gets 409 `idempotency_conflict`, never the earlier order.
      *
      * @param  NewOrder  $input
      * @return array{order: WebOrder, guest_token: string|null, replayed: bool}|null
      *
      * @throws OrderRefused
      */
-    private function replay(string $keyHash, array $input): ?array
+    private function replay(string $keyHash, array $input, string $requestHash): ?array
     {
         $order = WebOrder::query()->where('idempotency_key_hash', $keyHash)->first();
         if ($order === null) {
@@ -217,9 +220,43 @@ final class OrderPlacer
         if ($order->customer_id !== $input['customer_id'] || ($input['customer_id'] === null && $order->email !== $input['email'])) {
             throw new OrderRefused(409, 'idempotency_conflict');
         }
+        if ($order->idempotency_request_hash !== $requestHash) {
+            throw new OrderRefused(409, 'idempotency_conflict');
+        }
         $sealed = $order->guest_token_sealed;
 
         return ['order' => $order, 'guest_token' => is_string($sealed) ? Crypt::decryptString($sealed) : null, 'replayed' => true];
+    }
+
+    /**
+     * SHA-256 over the whole order request (keys sorted), so a retry is only recognised when it asks for exactly the
+     * same order.
+     *
+     * @param  array<array-key, mixed>  $input
+     */
+    private static function requestHash(array $input): string
+    {
+        return hash('sha256', (string) json_encode(self::sortKeys($input), JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION));
+    }
+
+    /**
+     * The array with its keys sorted at every level (lists keep their order).
+     *
+     * @param  array<array-key, mixed>  $value
+     * @return array<array-key, mixed>
+     */
+    private static function sortKeys(array $value): array
+    {
+        foreach ($value as $key => $item) {
+            if (is_array($item)) {
+                $value[$key] = self::sortKeys($item);
+            }
+        }
+        if (! array_is_list($value)) {
+            ksort($value);
+        }
+
+        return $value;
     }
 
     /**

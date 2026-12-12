@@ -78,7 +78,13 @@ final class ImportLegacyOrdersCommand extends Command
             $this->warn('Proefrun: er is niets opgeslagen.');
         }
         if ($counts['number_clashes'] > 0 || $counts['orders_unreadable'] > 0) {
-            $this->warn(sprintf('%d bestelling(en) niet overgenomen (nummer bestaat al of onleesbaar); hun voorraadreserveringen zijn vrijgegeven (%d).', $counts['number_clashes'] + $counts['orders_unreadable'], $counts['reservations_released']));
+            $this->warn(sprintf(
+                $dryRun
+                    ? '%d bestelling(en) zouden niet worden overgenomen (nummer bestaat al of onleesbaar); %d voorraadreservering(en) zouden worden vrijgegeven.'
+                    : '%d bestelling(en) niet overgenomen (nummer bestaat al of onleesbaar); hun voorraadreserveringen zijn vrijgegeven (%d).',
+                $counts['number_clashes'] + $counts['orders_unreadable'],
+                $counts['reservations_released'],
+            ));
         }
         if ($counts['lines_unlinked'] > 0) {
             $this->line('Regels zonder artikel behouden hun code en naam; draai dit commando opnieuw na het overnemen van de artikelen om ze te koppelen.');

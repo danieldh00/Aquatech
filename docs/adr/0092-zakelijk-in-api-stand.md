@@ -1,6 +1,6 @@
 # 0092 Webshop: zakelijk bestellen in de API-stand
 
-Datum: 2026-12-12 · Status: aangenomen · Vult aan: ADR 0061, 0080
+Datum: 2026-12-12 · Status: aangenomen · Vult aan: ADR 0061, 0090
 
 ## Context
 ADR 0090 liet in de API-stand van de shop nog open: btw verleggen, het groothandelsvenster en een zakelijk account aanvragen. In de oude shop besliste Node zelf over verleggen (`vat.js`) en las het groothandelsvenster de bestellingen synchroon. In de API-stand bepaalt de API de prijs en de btw; de shop mag daar niet zelf over beslissen.

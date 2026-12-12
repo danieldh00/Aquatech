@@ -20,9 +20,9 @@ De server-rendered shop in `hub/` blijft (ADR 0015). ADR 0060 legde de schakelaa
 - **Foto's en PDF's** via de shop (`artikelfoto/<id>`, `artikel-pdf/<id>/<naam>`): de shop haalt ze op met de sleutel en houdt hoogstens 64 MB in het geheugen. Een foto-adres bevat de hash, dus de browser mag hem onbeperkt bewaren; een oude hash geeft 404. Een miniatuur is (nog) de volledige foto.
 
 ## Nog niet in de API-stand
-Uit tot een volgende stap; de shop verbergt ze of stuurt door: eigen levertijd per artikel, btw verleggen en VIES bij afrekenen, groothandelsvenster, retouren, dropshipping met eigen pakbon, factuur-PDF bij de bestelling, offerte aanvragen vanuit de wagen, account maken na een gastbestelling, zakelijk account aanvragen. De planner en "Alles in winkelwagen" vanuit de planner blijven op de oude app.
+Uit tot een volgende stap; de shop verbergt ze of stuurt door: offerte aanvragen vanuit de wagen. De planner en "Alles in winkelwagen" vanuit de planner blijven op de oude app.
 
-Ook nog niet: een `Idempotency-Key` bij het plaatsen van een bestelling (de API kent hem nog niet). Een time-out na een geslaagde bestelling kan bij een nieuwe poging een tweede bestelling geven; vóór de cutover bouwen. De bestelhistorie haalt alle bestellingen van de klant op en pagineert in de shop; paginering in de API volgt.
+Aanvulling 2026-12-12: inmiddels wel in de API-stand: `Idempotency-Key` en paginering van de bestelhistorie (ADR 0090), retouren, factuur-PDF en account na een gastbestelling (ADR 0091), btw verleggen, groothandelsvenster en zakelijk account aanvragen (ADR 0092), levermethode en levertijd per artikel en dropshipping met eigen pakbon (ADR 0093).
 
 ## Gevolg
 - Zonder de twee variabelen verandert er niets; de overstap is een kwestie van de variabelen zetten (hoort bij de cutover).

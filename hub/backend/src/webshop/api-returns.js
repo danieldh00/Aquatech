@@ -1,4 +1,4 @@
-// Retouren in de webshop via de webshop-API van de nieuwe stack (ADR 0057, 0081): dezelfde functies die de shop van de
+// Retouren in de webshop via de webshop-API van de nieuwe stack (ADR 0057, 0091): dezelfde functies die de shop van de
 // retouropslag gebruikt (web-returns.js: listForOrder, eligibility, request, get, withdraw), maar de retouren staan in de API.
 // De toegang (eigen klant of gasttoken) komt van de bestelling uit accessOf (api-web-orders.js); zonder die bestelling geeft
 // de adapter niets. Een API-retour is in de vorm van de oude retour omgezet, zodat het blok Retourneren gelijk blijft.

@@ -1,6 +1,6 @@
 # 0091 Webshop: bestelpagina in de API-stand (retouren, factuur, account na gastbestelling)
 
-Datum: 2026-12-12 · Status: aangenomen · Vult aan: ADR 0046, 0048, 0050, 0057, 0061, 0080
+Datum: 2026-12-12 · Status: aangenomen · Vult aan: ADR 0046, 0048, 0050, 0057, 0061, 0090
 
 ## Context
 In de API-stand van de Node-shop (ADR 0061) stonden drie onderdelen van de bestelpagina uit: retouren aanvragen en intrekken, de factuur-PDF bij de bestelling en een account maken na een gastbestelling. De retour-API bestond al (ADR 0057); factuur en account niet.
