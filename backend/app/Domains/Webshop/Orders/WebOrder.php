@@ -7,6 +7,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * A webshop order (ADR 0046). Placed by the shop through the webshop API; prices, VAT and totals are computed here.
@@ -35,6 +36,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $note
  * @property string|null $guest_token_hash
  * @property string|null $guest_token_sealed
+ * @property bool $dropshipping
+ * @property string|null $dropship_proof_email
  * @property CarbonImmutable|null $paid_at
  * @property CarbonImmutable|null $cancelled_at
  * @property CarbonImmutable|null $created_at
@@ -77,6 +80,7 @@ final class WebOrder extends Model
         'id', 'number', 'customer_id', 'customer_group', 'wholesale', 'status', 'payment_method', 'pay_status', 'name', 'email',
         'phone', 'address', 'billing_address', 'shipping_method', 'shipping_excl_cents', 'shipping_vat_cents', 'prices_excl',
         'excl_cents', 'vat_cents', 'total_incl_cents', 'note', 'paid_at', 'cancelled_at', 'created_at', 'updated_at',
+        'dropshipping', 'dropship_proof_email',
     ];
 
     /** The columns of an order list. */
@@ -93,6 +97,7 @@ final class WebOrder extends Model
         return [
             'wholesale' => 'boolean',
             'prices_excl' => 'boolean',
+            'dropshipping' => 'boolean',
             'address' => 'array',
             'billing_address' => 'array',
             'shipping_excl_cents' => 'integer',
@@ -113,6 +118,16 @@ final class WebOrder extends Model
     public function lines(): HasMany
     {
         return $this->hasMany(WebOrderLine::class)->orderBy('position');
+    }
+
+    /**
+     * The customer's own packing slip of a dropshipping order (ADR 0083); load it without `data` unless the PDF is needed.
+     *
+     * @return HasOne<WebOrderSlip, $this>
+     */
+    public function slip(): HasOne
+    {
+        return $this->hasOne(WebOrderSlip::class);
     }
 
     public static function hashToken(string $token): string

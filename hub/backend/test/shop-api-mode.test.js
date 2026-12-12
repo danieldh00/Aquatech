@@ -120,16 +120,80 @@ test('shop-API: registreren, inloggen met eigen sessiecookie, bestellen op reken
   assert.ok(!(await shopper.get('/account/')).text.includes('Els Bakker'), 'uitgelogd');
 });
 
-test('shop-API: levermethoderegels uit de eigen database blokkeren DPD voor een pallet-artikel', async () => {
+test('shop-API: levermethoderegels en levertijd komen uit de API (ADR 0083), niet uit de eigen database', async () => {
   const { base, api, admin } = await setup();
-  const made = await admin.post('/app/api/stock/items', { code: 'SPR.1', name: 'Sproeier Pro', onHand: 5, salePrice: 10, deliveryRules: [{ method: 'pallet', minQty: 1 }] });
+  // Een artikel met dezelfde code in de oude database mag niets meer uitmaken: daar mag alles, in de API alleen pallet.
+  const made = await admin.post('/app/api/stock/items', { code: 'SPR.1', name: 'Sproeier Pro', onHand: 5, salePrice: 10, deliveryRules: [{ method: 'dpd', minQty: 1 }] });
   assert.strictEqual(made.status, 201, JSON.stringify(made.body));
+  api.state.deliveryRules = [{ method: 'pallet', min_qty: 1, max_qty: null }];
+  api.state.leadDays = { min: 4, max: 6 };
   const shopper = createClient(base);
+  const product = await shopper.get(await productPath(shopper));
+  assert.match(product.text, /Levertijd ca\. 4-6/, 'eigen levertijd van het artikel uit de catalogus van de API');
   await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '1' });
   const placed = await postCheckout(base, shopper, { ...PERSON, guest: 'ja', paymentMethod: 'online', shippingMethod: 'dpd' });
   assert.strictEqual(placed.status, 400, 'DPD mag niet voor een pallet-artikel');
-  assert.match(placed.text, /niet met deze methode worden bezorgd/, 'de melding komt van de levermethoderegel');
+  assert.match(placed.text, /niet met deze methode worden bezorgd/, 'de melding komt van de levermethoderegel uit de prijsregel');
   assert.strictEqual(api.orders.size, 0, 'geen bestelling bij de API');
+});
+
+test('shop-API: zonder regels in de API mag DPD, ook als de oude database het artikel beperkt', async () => {
+  const { base, api, admin } = await setup();
+  await admin.post('/app/api/stock/items', { code: 'SPR.1', name: 'Sproeier Pro', onHand: 5, salePrice: 10, deliveryRules: [{ method: 'pallet', minQty: 1 }] });
+  const shopper = createClient(base);
+  await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '1' });
+  const placed = await postCheckout(base, shopper, { ...PERSON, guest: 'ja', paymentMethod: 'online', shippingMethod: 'dpd' });
+  assert.strictEqual(placed.status, 303, placed.text.slice(0, 500));
+  assert.strictEqual(api.orders.size, 1);
+});
+
+test('shop-API: dropshipping gaat mee naar de API, de pakbon wordt herbouwd en in de API opgeslagen en weer opgehaald', async () => {
+  const { base, api } = await setup();
+  api.state.customerGroup = 'zakelijk';
+  const shopper = createClient(base);
+  await postForm(base, shopper, '/registreren/', { displayName: 'Els Bakker', email: 'els@bakker.example', password: PW, password2: PW, website: '' });
+  await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '1' });
+  const form = await shopper.get('/afrekenen/');
+  assert.match(form.text, /name="dropshipping"/, 'een zakelijke klant uit de API ziet dropshipping');
+  const pickup = await postCheckout(base, shopper, { ...PERSON, company: 'Reseller BV', email: 'els@bakker.example', paymentMethod: 'rekening', shippingMethod: 'ophalen', dropshipping: 'ja', dropshipProofEmail: 'bewijs@reseller.example' });
+  assert.strictEqual(pickup.status, 400);
+  assert.match(pickup.text, /Dropshipping kan alleen met bezorgen/);
+  const placed = await postCheckout(base, shopper, { ...PERSON, company: 'Reseller BV', email: 'els@bakker.example', paymentMethod: 'rekening', dropshipping: 'ja', dropshipProofEmail: 'Bewijs@Reseller.example' });
+  assert.strictEqual(placed.status, 303, placed.text.slice(0, 500));
+  const [order] = [...api.orders.values()];
+  const post = api.calls.find((call) => call.method === 'POST' && call.path === 'shop/orders');
+  assert.strictEqual(post.body.dropshipping, true);
+  assert.strictEqual(post.body.dropship_proof_email, 'bewijs@reseller.example');
+  const page = await shopper.get(`/bestelling/${order.id}/`);
+  assert.match(page.text, /Upload je pakbon/);
+
+  const { PDFDocument, PDFName, PDFString } = require('pdf-lib');
+  const doc = await PDFDocument.create();
+  doc.addPage([595, 842]);
+  doc.addPage([595, 842]);
+  doc.catalog.set(PDFName.of('OpenAction'), doc.context.obj({ S: 'JavaScript', JS: PDFString.of('app.alert(1)') }));
+  const pdf = Buffer.from(await doc.save());
+  const cookie = [...shopper.jar].map(([name, value]) => `${name}=${value}`).join('; ');
+  const upload = await fetch(`${base}/bestelling/${order.id}/pakbon`, { method: 'POST', headers: { 'content-type': 'application/pdf', cookie }, body: pdf });
+  assert.strictEqual(upload.status, 200, await upload.clone().text());
+  assert.deepStrictEqual(await upload.json(), { ok: true, pages: 2 });
+  const put = api.calls.find((call) => call.method === 'PUT' && call.path === `shop/orders/${order.id}/packing-slip`);
+  assert.ok(put, 'de pakbon gaat naar de API');
+  assert.match(put.query, new RegExp(`customer_id=${order.customer_id}`));
+  assert.match(put.query, /pages=2/);
+  assert.strictEqual(put.headers.get('content-type'), 'application/pdf');
+  assert.ok(put.bytes.toString('latin1').startsWith('%PDF'), 'een PDF');
+  assert.doesNotMatch(put.bytes.toString('latin1'), /JavaScript/, 'de shop herbouwde de PDF zonder acties');
+  const read = await shopper.get(`/bestelling/${order.id}/pakbon.pdf`);
+  assert.strictEqual(read.status, 200);
+  assert.match(read.type, /application\/pdf/);
+  // Een andere klant komt er niet bij.
+  const other = createClient(base);
+  await postForm(base, other, '/registreren/', { displayName: 'Piet Ander', email: 'piet@ander.example', password: PW, password2: PW, website: '' });
+  const otherCookie = [...other.jar].map(([name, value]) => `${name}=${value}`).join('; ');
+  const refused = await fetch(`${base}/bestelling/${order.id}/pakbon`, { method: 'POST', headers: { 'content-type': 'application/pdf', cookie: otherCookie }, body: pdf });
+  assert.strictEqual(refused.status, 404);
+  assert.strictEqual((await other.get(`/bestelling/${order.id}/pakbon.pdf`)).status, 404);
 });
 
 test('shop-API: een onbevestigd adres krijgt nooit een sessiecookie, ook niet als de API er een meestuurt', async () => {

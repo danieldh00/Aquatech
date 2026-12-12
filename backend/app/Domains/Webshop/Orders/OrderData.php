@@ -68,7 +68,33 @@ final class OrderData
             'vat_cents' => $order->vat_cents,
             'note' => $order->note,
             'cancelled_at' => $order->cancelled_at?->toIso8601String(),
+            'dropshipping' => self::dropshipping($order),
             'lines' => $rows,
+        ];
+    }
+
+    /**
+     * Dropshipping (ADR 0083): the address for the proof of delivery and the customer's own packing slip (without the
+     * PDF), or null for an ordinary order.
+     *
+     * @return array{proof_email: string|null, slip: array{name: string, pages: int, uploaded_at: string|null, printed_at: string|null}|null}|null
+     */
+    private static function dropshipping(WebOrder $order): ?array
+    {
+        if (! $order->dropshipping) {
+            return null;
+        }
+        if (! $order->relationLoaded('slip')) {
+            $order->setRelation('slip', WebOrderSlip::query()->select(WebOrderSlip::COLUMNS)->where('web_order_id', $order->id)->first());
+        }
+        $slip = $order->slip;
+
+        return [
+            'proof_email' => $order->dropship_proof_email,
+            'slip' => $slip === null ? null : [
+                'name' => $slip->name, 'pages' => $slip->pages,
+                'uploaded_at' => $slip->created_at?->toIso8601String(), 'printed_at' => $slip->printed_at?->toIso8601String(),
+            ],
         ];
     }
 

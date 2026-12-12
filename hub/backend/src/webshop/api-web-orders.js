@@ -10,7 +10,8 @@ const { parseCookies } = require('../beveiliging/auth');
 const { ShopApiError } = require('./shop-api');
 const { readGrants } = require('./guest-orders');
 const Shipping = require('./shipping');
-const { sanitizeCheckout, deliverySameOf, totalsOf, STATUSES, stockQtyOf } = require('./web-orders');
+const { sanitizeCheckout, deliverySameOf, dropshippingOf, totalsOf, STATUSES, stockQtyOf } = require('./web-orders');
+const { rulesFromApi } = require('./api-storefront-data');
 const DeliveryRules = require('./delivery-rules');
 
 /** Naam van de cookie met de gasttokens van bestellingen in de API (eigen naam: de tokens hebben een andere vorm dan de oude). */
@@ -38,6 +39,9 @@ const REFUSALS = {
   guest_limit: 'Je hebt het afgelopen uur al veel bestellingen geplaatst. Probeer het later opnieuw of neem contact met ons op.',
   guest_open_orders: 'Je hebt nog bestellingen openstaan die niet betaald zijn. Reken die eerst af (via de bestelpagina of de link in je mail) of probeer het later opnieuw.',
   idempotency_conflict: 'Deze bestelling is al geplaatst met andere gegevens. Vernieuw de pagina en probeer het opnieuw.',
+  shipping_method_not_allowed: 'Deze bezorgmethode kan niet voor (het aantal van) een artikel in je winkelwagen. Kies een andere methode.',
+  dropshipping_needs_account: 'Dropshipping kan alleen met een account. Log in en probeer het opnieuw.',
+  dropshipping_no_pickup: 'Dropshipping kan alleen met bezorgen; kies een andere verzendmethode of schakel dropshipping uit.',
 };
 
 /**
@@ -123,7 +127,22 @@ function orderFromApi(order, { shippingLabel = '' } = {}) {
     note: order.note || '', totals, history: [], shipping: { method: order.shipping_method, label: shippingLabel, price: Math.round((shippingExcl + shippingVat) * 100) / 100, priceExcl: shippingExcl, tracking: null, eta: null },
     customerGroup: order.customer_group || '', vat: null, payment: online ? 'online' : 'op rekening',
     pay: online ? { status: order.pay_status || 'open', paidAt: order.paid_at || null, id: order.pay_status === 'open' ? 'api' : null } : null,
-    guest: Boolean(order.guest), packingSlip: null, dropshipping: null,
+    guest: Boolean(order.guest), ...dropshippingFromApi(order.dropshipping),
+  };
+}
+
+/**
+ * Dropshipping uit de API (ADR 0083) in de vorm van de bestelpagina's: het adres voor het afleverbewijs, de eigen pakbon van de
+ * klant (zonder de PDF) en `packingSlip` = de pakbon is al afgedrukt (dan kan de klant hem niet meer wijzigen).
+ * @param {?{ proof_email: ?string, slip: ?{ name: string, pages: number, printed_at: ?string } }} drop Het blok `dropshipping` van de bestelling.
+ * @returns {{ dropshipping: ?{ proofEmail: string, slip: ?{ name: string, pages: number } }, packingSlip: ?{ printedAt: string } }} De velden.
+ */
+function dropshippingFromApi(drop) {
+  if (!drop || typeof drop !== 'object') return { dropshipping: null, packingSlip: null };
+  const slip = drop.slip && typeof drop.slip === 'object' ? drop.slip : null;
+  return {
+    dropshipping: { proofEmail: String(drop.proof_email || ''), slip: slip ? { name: String(slip.name || ''), pages: Number(slip.pages) || 1 } : null },
+    packingSlip: slip && slip.printed_at ? { printedAt: String(slip.printed_at) } : null,
   };
 }
 
@@ -199,13 +218,13 @@ function rememberApiGrant(req, res, orderId, token) {
 
 /**
  * Maakt de bestelfuncties van de shop op de API.
- * @param {{ api: { request: Function }, local: object, deliveryRulesFor?: Function }} deps De verbinding met de API (shop-api.js), de oude bestelopslag (alleen voor shippingQuote en orderTotals: verzendkosten rekent de shop zelf) en deliveryRulesFor(tenantId, codes) = per artikelcode de levermethoderegels uit de eigen database (zonder: geen beperking).
+ * @param {{ api: { request: Function }, local: object }} deps De verbinding met de API (shop-api.js) en de oude bestelopslag (alleen voor shippingQuote en orderTotals: verzendkosten rekent de shop zelf).
  * @returns {object} Dezelfde functies als web-orders.js die de shop gebruikt (async waar de API wordt gevraagd).
  */
-function createApiOrders({ api, local, deliveryRulesFor = () => new Map() }) {
+function createApiOrders({ api, local }) {
   /**
-   * Prijst een winkelwagen via de API, in de vorm van priceCart in web-orders.js. Levermethoderegels per artikel kent de API nog
-   * niet: die komen uit de eigen database van de shop (deliveryRulesFor, op artikelcode); een eigen levertijd per artikel ontbreekt.
+   * Prijst een winkelwagen via de API, in de vorm van priceCart in web-orders.js. Elke regel draagt de levermethoderegels die voor
+   * zijn artikel gelden (artikel > artikelgroep > categorie, ADR 0083); daaruit volgen de geblokkeerde bezorgmethodes.
    * @param {string} tenantId Id van de omgeving (niet gebruikt: de shopsleutel bepaalt de organisatie).
    * @param {{ code: string, qty: number }[]} wanted De winkelwagen.
    * @param {{ customerId?: ?string }} [options] De ingelogde klant (zijn klantgroep en kortingen bepaalt de API).
@@ -217,11 +236,11 @@ function createApiOrders({ api, local, deliveryRulesFor = () => new Map() }) {
     const { status, data } = await api.request('POST', 'shop/prices', { body: { customer_id: customerId && UUID.test(String(customerId)) ? customerId : null, lines } });
     if (status !== 200) throw new Error(`Prijzen ophalen bij de webshop-API mislukt (status ${status}).`);
     const business = Boolean(data.totals && data.totals.prices_excl);
-    const priced = (data.lines || []).map((line) => lineFromApi(line, business));
+    const apiLines = data.lines || [];
+    const priced = apiLines.map((line) => lineFromApi(line, business));
     const byRate = ((data.totals && data.totals.by_rate) || []).map((row) => ({ rate: Number(row.rate), excl: euros(row.excl_cents), vat: euros(row.vat_cents), incl: euros(row.incl_cents) }));
-    // Levermethoderegels (artikel > artikelgroep > categorie) uit de eigen database, zoals web-orders.js: zonder blijft een pallet-artikel met DPD bestelbaar.
-    const rulesByCode = priced.length ? deliveryRulesFor(tenantId, [...new Set(priced.map((line) => line.baseCode))]) : new Map();
-    const blocked = DeliveryRules.blockedMethods(priced.map((line) => ({ name: line.itemName || line.name, qty: stockQtyOf(line), rules: rulesByCode.get(line.baseCode) || [] })));
+    // Levermethoderegels per regel uit de API (ADR 0083), zoals web-orders.js: de zwaarste methode neemt de hele bestelling mee.
+    const blocked = DeliveryRules.blockedMethods(priced.map((line, index) => ({ name: line.itemName || line.name, qty: stockQtyOf(line), rules: rulesFromApi(apiLines[index].delivery_rules) })));
     return {
       lines: priced, missing: data.missing || [], delivery: { blocked, overrides: priced.map(() => null) },
       totals: { total: euros(data.totals && data.totals.incl_cents), byRate }, ok: Boolean(data.ok), pricesExcl: business,
@@ -274,7 +293,9 @@ function createApiOrders({ api, local, deliveryRulesFor = () => new Map() }) {
     if (method !== 'ophalen' && billingCountry !== country && !Shipping.countriesOf(shippingConfig).some((entry) => entry.code === billingCountry)) return { error: 'Kies een land voor het factuuradres.', field: 'billingCountry', status: 400 };
     const checked = sanitizeCheckout(input, { method, country, billingCountry, group });
     if (checked.error) return { error: checked.error, field: checked.field, status: 400 };
-    if (input.dropshipping === 'ja') return { error: 'Dropshipping met een eigen pakbon kan op dit moment niet in de webshop. Neem contact met ons op.', field: 'dropshipping', status: 400 };
+    // Dropshipping met een eigen pakbon (ADR 0083) vraagt een account; de pakbon uploadt de klant na het bestellen.
+    const dropshipping = guest ? { value: null } : dropshippingOf(input, method);
+    if (dropshipping.error) return { error: dropshipping.error, field: dropshipping.field, status: 400 };
     if (input.terms !== 'ja') return { error: 'Ga akkoord met de algemene voorwaarden om te bestellen.', field: 'terms', status: 400 };
     const asked = String(input.paymentMethod || '');
     const paymentMethod = paymentOptions.length === 1 && !asked ? paymentOptions[0] : asked;
@@ -298,6 +319,7 @@ function createApiOrders({ api, local, deliveryRulesFor = () => new Map() }) {
       address: method === 'ophalen' ? null : delivery, billing_address: method === 'ophalen' || fields.deliverySame ? null : billing,
       shipping_method: method, shipping_excl_cents: method === 'ophalen' ? 0 : cents(calculated.shipping.priceExcl),
       payment_method: paymentMethod === 'online' ? 'online' : 'rekening', note: fields.note || null,
+      ...(dropshipping.value ? { dropshipping: true, dropship_proof_email: dropshipping.value.proofEmail } : {}),
       lines: (wanted || []).map((line) => ({ code: String(line.code), qty: Math.floor(Number(line.qty)) })),
     };
     // Eén sleutel per afrekenpoging (ADR 0080): na een time-out vraagt de shop één keer opnieuw met dezelfde sleutel, en een
@@ -338,7 +360,7 @@ function createApiOrders({ api, local, deliveryRulesFor = () => new Map() }) {
      */
     shippingQuote: (cart, config, country) => local.shippingQuote(cart, config, country),
     /**
-     * Levermethoderegels per artikel kent de API nog niet.
+     * Levermethoderegels per categorie los opvragen hoeft niet: de API rekent ze al mee in de regels van elk artikel (catalogus en prijzen, ADR 0083).
      * @returns {Map<string, object>} Altijd leeg.
      */
     deliveryRulesOf: () => new Map(),

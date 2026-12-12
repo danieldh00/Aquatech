@@ -65,7 +65,7 @@ function visitorOf(req) {
 /**
  * Maakt de verbinding met de webshop-API.
  * @param {{ url: string, key: string, fetchImpl?: typeof fetch, timeoutMs?: number }} options Adres en shopsleutel (zie shopApiConfig); fetchImpl voor tests.
- * @returns {{ request: (method: string, path: string, options?: { req?: object, body?: unknown, session?: string, guestToken?: string }) => Promise<{ status: number, data: any }>, binary: (path: string, options?: { req?: object, etag?: string }) => Promise<{ status: number, body: Buffer, type: string, etag: string, disposition: string }> }} request = JSON-aanroep, binary = bestand (foto of PDF).
+ * @returns {{ request: (method: string, path: string, options?: { req?: object, body?: unknown, session?: string, guestToken?: string }) => Promise<{ status: number, data: any }>, upload: (path: string, options: { req?: object, bytes: Buffer, contentType: string }) => Promise<{ status: number, data: any }>, binary: (path: string, options?: { req?: object, etag?: string }) => Promise<{ status: number, body: Buffer, type: string, etag: string, disposition: string }> }} request = JSON-aanroep, upload = bestand versturen (pakbon), binary = bestand ophalen (foto of PDF).
  */
 function createShopApi({ url, key, fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOUT_MS }) {
   /**
@@ -86,10 +86,10 @@ function createShopApi({ url, key, fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOU
 
   /**
    * Doet één aanroep met een tijdslimiet.
-   * @param {string} method GET of POST.
+   * @param {string} method GET, POST of PUT.
    * @param {string} path Het pad na /api/ (zonder slash vooraan).
    * @param {Record<string, string>} headers De koppen.
-   * @param {string|undefined} body De body (JSON) of niets.
+   * @param {BodyInit|undefined} body De body (JSON-tekst of de bytes van een bestand) of niets.
    * @returns {Promise<Response>} Het antwoord.
    */
   const call = async (method, path, headers, body) => {
@@ -117,6 +117,23 @@ function createShopApi({ url, key, fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOU
       let data = {};
       if (text) {
         try { data = JSON.parse(text); } catch (error) { throw new ShopApiError(`Onleesbaar antwoord van de webshop-API (${method} ${path.split('?')[0]}, status ${response.status}).`, error); }
+      }
+      return { status: response.status, data };
+    },
+    /**
+     * Stuurt een bestand (de pakbon van een klant, ADR 0083) met PUT als inhoud van het verzoek; het antwoord is JSON.
+     * @param {string} path Het pad na /api/ (met de klant in de query).
+     * @param {{ req?: object, bytes: Buffer, contentType: string }} options De bezoeker, de bytes en het soort bestand.
+     * @returns {Promise<{ status: number, data: any }>} Status en het gelezen antwoord.
+     */
+    async upload(path, { req, bytes, contentType }) {
+      const headers = headersOf({ req });
+      headers['Content-Type'] = contentType;
+      const response = await call('PUT', path, headers, new Uint8Array(bytes));
+      const text = await response.text();
+      let data = {};
+      if (text) {
+        try { data = JSON.parse(text); } catch (error) { throw new ShopApiError(`Onleesbaar antwoord van de webshop-API (PUT ${path.split('?')[0]}, status ${response.status}).`, error); }
       }
       return { status: response.status, data };
     },

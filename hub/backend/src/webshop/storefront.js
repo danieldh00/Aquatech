@@ -1547,7 +1547,8 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           try {
             const viewer = accounts.viewer(req);
             res.setHeader('Cache-Control', 'no-store');
-            const order = orders.getForUser(tenantId, viewer.id, req.params.id);
+            // Met await werkt het ook als de bestellingen en pakbonnen in de webshop-API staan (ADR 0083); de bestelling gaat mee voor de toegang.
+            const order = await orders.getForUser(tenantId, viewer.id, req.params.id);
             if (!order) return res.status(404).json({ message: 'Bestelling niet gevonden.' });
             if (!order.dropshipping) return res.status(409).json({ message: 'Dit is geen dropshippingbestelling.' });
             if (order.status !== 'nieuw' || order.packingSlip) return res.status(409).json({ message: 'Deze bestelling is al in behandeling of de pakbon is al afgedrukt; de pakbon kan niet meer worden gewijzigd.' });
@@ -1555,23 +1556,25 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
             const checked = await inspectSlip(req.body);
             if (checked.busy) { res.setHeader('Retry-After', '10'); return res.status(429).json({ message: checked.error }); }
             if (checked.error) return res.status(400).json({ message: checked.error });
-            const saved = orderSlips.save(tenantId, order.id, { bytes: checked.bytes, pages: checked.pages, fileName: `Pakbon ${order.number}.pdf` });
+            const saved = await orderSlips.save(tenantId, order.id, { bytes: checked.bytes, pages: checked.pages, fileName: `Pakbon ${order.number}.pdf` }, order);
             if (saved.error) return res.status(saved.status || 409).json({ message: saved.error });
             try { onSlip(req, order, 'geupload'); } catch (failure) { console.error(`Audit van pakbon bij ${order.number} mislukt: ${failure.message}`); }
             res.json({ ok: true, pages: checked.pages });
           } catch (error) { next(error); }
         });
         // De eigen geüploade pakbon bekijken.
-        router.get('/bestelling/:id/pakbon.pdf', (req, res) => {
-          if (!orderingOn()) return orderingOff(req, res);
-          res.setHeader('Cache-Control', 'private, no-store');
-          const viewer = accounts.viewer(req);
-          if (!viewer) return res.redirect(302, '../../inloggen/');
-          const order = orders.getForUser(tenantId, viewer.id, req.params.id);
-          const slip = order && order.dropshipping ? orderSlips.read(tenantId, order.id) : null;
-          if (!slip) return res.status(404).type('text').send('Geen pakbon gevonden.');
-          res.setHeader('Content-Disposition', `inline; filename="${slip.fileName.replace(/[^A-Za-z0-9._ -]/g, '_')}"`);
-          res.type('application/pdf').send(slip.bytes);
+        router.get('/bestelling/:id/pakbon.pdf', async (req, res, next) => {
+          try {
+            if (!orderingOn()) return orderingOff(req, res);
+            res.setHeader('Cache-Control', 'private, no-store');
+            const viewer = accounts.viewer(req);
+            if (!viewer) return res.redirect(302, '../../inloggen/');
+            const order = await orders.getForUser(tenantId, viewer.id, req.params.id);
+            const slip = order && order.dropshipping ? await orderSlips.read(tenantId, order.id, order) : null;
+            if (!slip) return res.status(404).type('text').send('Geen pakbon gevonden.');
+            res.setHeader('Content-Disposition', `inline; filename="${slip.fileName.replace(/[^A-Za-z0-9._ -]/g, '_')}"`);
+            res.type('application/pdf').send(slip.bytes);
+          } catch (error) { next(error); }
         });
       }
       // De factuur van een eigen bestelling als PDF (alleen als hij definitief is).

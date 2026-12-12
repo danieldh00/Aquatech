@@ -39,6 +39,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $unit_content
  * @property bool $stock_managed
  * @property list<array{name: string, value: string}> $specifications
+ * @property list<array{method: string, min_qty: int, max_qty: int|null}> $delivery_rules
+ * @property int|null $lead_days_min
+ * @property int|null $lead_days_max
  * @property CarbonImmutable|null $archived_at
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
@@ -82,6 +85,9 @@ final class Article extends Model
             'unit_content' => 'decimal:4',
             'stock_managed' => 'boolean',
             'specifications' => 'array',
+            'delivery_rules' => 'array',
+            'lead_days_min' => 'integer',
+            'lead_days_max' => 'integer',
             'archived_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',

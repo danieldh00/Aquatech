@@ -26,6 +26,18 @@ return [
     'paid_needs_refund' => 'Deze bestelling is betaald: annuleren kan alleen met een terugbetaling.',
     'not_cancellable' => 'Deze bestelling kan niet meer worden geannuleerd.',
     'payment_provider_error' => 'De betaalpagina kon niet worden geopend. Probeer het later opnieuw.',
+    'shipping_method_not_allowed' => 'Deze bezorgmethode kan niet voor (het aantal van) een artikel in de winkelwagen. Kies een andere methode.',
+
+    // Dropshipping with an own packing slip (ADR 0083).
+    'dropshipping_needs_account' => 'Dropshipping kan alleen met een account.',
+    'dropshipping_no_pickup' => 'Dropshipping kan alleen met bezorgen, niet met afhalen.',
+    'not_dropshipping' => 'Dit is geen dropshippingbestelling.',
+    'slip_locked' => 'Deze bestelling is al in behandeling of de pakbon is al afgedrukt; de pakbon kan niet meer worden gewijzigd.',
+    'slip_not_found' => 'Er is geen pakbon geüpload.',
+    'slip_size' => 'De pakbon is leeg of te groot (hoogstens 2 MB).',
+    'slip_invalid' => 'Dit is geen bruikbaar PDF-bestand.',
+    'slip_active' => 'De pakbon bevat onderdelen die niet zijn toegestaan (scripts, links of bijlagen). Sla hem opnieuw op als gewone PDF.',
+    'slip_pages' => 'De pakbon heeft te veel pagina\'s (hoogstens 10).',
 
     // Shop accounts (ADR 0048).
     'login_failed' => 'Onjuist e-mailadres of wachtwoord.',

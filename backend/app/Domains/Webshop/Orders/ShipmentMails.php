@@ -12,7 +12,8 @@ use Throwable;
  * Sends the shipping mail of each shipment once (ADR 0059; every few minutes from the scheduler). A DPD shipment waits
  * for its label and track & trace code (at most two hours); other carriers and pickup go at once. Each mail is claimed
  * before it is queued, so two rounds never send it twice. Without mail settings nothing is claimed: the mail goes once
- * mail works, as long as the shipment is at most three days old.
+ * mail works, as long as the shipment is at most three days old. A dropshipping order also gets a short proof of
+ * delivery at the address the customer gave for it (ADR 0083), never for pickup.
  */
 final class ShipmentMails
 {
@@ -57,7 +58,7 @@ final class ShipmentMails
      */
     private function queue(array $shipment): bool
     {
-        $order = WebOrder::query()->select(['id', 'number', 'name', 'email', 'status', 'shipping_method'])->find($shipment['web_order_id']);
+        $order = WebOrder::query()->select(['id', 'number', 'name', 'email', 'status', 'shipping_method', 'dropshipping', 'dropship_proof_email'])->find($shipment['web_order_id']);
         if ($order === null || ! Shipments::claimMail($shipment['id'])) {
             return false;
         }
@@ -91,6 +92,11 @@ final class ShipmentMails
             trackingCode: $shipment['carrier'] === 'dpd' ? $shipment['tracking_code'] : null,
             trackingUrl: self::trackingUrl($shipment['carrier'], $shipment['tracking_code']),
         ));
+        $proof = $order->dropship_proof_email;
+        if ($order->dropshipping && $shipment['carrier'] !== 'ophalen' && is_string($proof) && $proof !== '' && strcasecmp($proof, $order->email) !== 0) {
+            $code = $shipment['carrier'] === 'dpd' ? $shipment['tracking_code'] : null;
+            Mail::to($proof)->queue(new ShipmentProofMail($order->number, $code, self::trackingUrl($shipment['carrier'], $code)));
+        }
     }
 
     /** Pieces of the order not shipped yet. */

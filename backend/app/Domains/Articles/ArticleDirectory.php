@@ -171,6 +171,52 @@ final class ArticleDirectory
     }
 
     /**
+     * Delivery terms of these articles for the webshop (ADR 0083): the rules that apply (the article's own, otherwise
+     * those of its article group; empty = none, the category may still have rules), the own lead time and the lead time
+     * of the supplier (preferred supplier first, then the shortest), and the category for the category rules (the
+     * article's own, otherwise that of its group). Three queries, whatever the number of articles.
+     *
+     * @param  list<string>  $articleIds
+     * @return array<string, array{category_id: string|null, rules: list<array{method: string, min_qty: int, max_qty: int|null}>, lead_days: array{min: int, max: int}|null, supplier_lead_days: int|null}>
+     */
+    public function deliveryTerms(array $articleIds): array
+    {
+        if ($articleIds === []) {
+            return [];
+        }
+        $articles = Article::query()->select(['id', 'group_id', 'category_id', 'delivery_rules', 'lead_days_min', 'lead_days_max'])->whereIn('id', $articleIds)->get();
+        $groupIds = array_values(array_unique(array_filter($articles->pluck('group_id')->all(), 'is_string')));
+        $groupRules = [];
+        $groupCategory = [];
+        if ($groupIds !== []) {
+            foreach (Article::query()->select(['id', 'category_id', 'delivery_rules'])->whereIn('id', $groupIds)->get() as $group) {
+                $groupRules[$group->id] = DeliveryRules::clean($group->delivery_rules);
+                $groupCategory[$group->id] = $group->category_id;
+            }
+        }
+        $supplierDays = [];
+        $links = ArticleSupplier::query()->select(['article_id', 'lead_days', 'preferred'])
+            ->whereIn('article_id', $articleIds)->whereNotNull('lead_days')
+            ->orderByDesc('preferred')->orderBy('lead_days')->get();
+        foreach ($links as $link) {
+            $supplierDays[$link->article_id] ??= $link->lead_days;
+        }
+
+        $terms = [];
+        foreach ($articles as $article) {
+            $own = DeliveryRules::clean($article->delivery_rules);
+            $terms[$article->id] = [
+                'category_id' => $article->category_id ?? ($groupCategory[$article->group_id ?? ''] ?? null),
+                'rules' => $own !== [] ? $own : ($groupRules[$article->group_id ?? ''] ?? []),
+                'lead_days' => $article->lead_days_min === null || $article->lead_days_max === null ? null : ['min' => $article->lead_days_min, 'max' => $article->lead_days_max],
+                'supplier_lead_days' => $supplierDays[$article->id] ?? null,
+            ];
+        }
+
+        return $terms;
+    }
+
+    /**
      * Old numbers and EANs of suppliers, per article id (for searching in the shop).
      *
      * @param  list<string>  $articleIds

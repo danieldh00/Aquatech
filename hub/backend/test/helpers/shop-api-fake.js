@@ -1,5 +1,5 @@
 // Nagebootste webshop-API van de nieuwe stack (ADR 0045-0048, 0060) voor de tests van de shop op de API (ADR 0061):
-// catalogus, prijzen, bestellingen, betalen en shopaccounts, alles in het geheugen. Geeft een fetch-functie voor
+// catalogus (met levermethoden en levertijd, ADR 0083), prijzen, bestellingen (met dropshipping en pakbon), betalen en shopaccounts, alles in het geheugen. Geeft een fetch-functie voor
 // createApp({ shopApiFetch }) en legt elke aanroep vast (methode, pad, koppen, body), zodat tests de koppen kunnen controleren.
 const crypto = require('crypto');
 
@@ -23,7 +23,7 @@ const withVat = (exclCents) => Math.round(exclCents * 1.21);
 /**
  * Maakt de nagebootste API.
  * @param {{ online?: boolean }} [options] online = online betalen werkt in de API.
- * @returns {{ fetchImpl: Function, calls: object[], orders: Map<string, object>, accounts: Map<string, object>, verifications: object[], resets: object[], state: { online: boolean, priceCents: number } }} De API.
+ * @returns {{ fetchImpl: Function, calls: object[], orders: Map<string, object>, accounts: Map<string, object>, verifications: object[], resets: object[], state: object, slips: Map<string, object> }} De API (state: online, priceCents, customerGroup, deliveryRules, leadDays, supplierLeadDays, expectedOn en testschakelaars).
  */
 function createShopApiFake({ online = true } = {}) {
   const calls = [];
@@ -34,7 +34,9 @@ function createShopApiFake({ online = true } = {}) {
   const sessions = new Map();
   const verifications = [];
   const resets = [];
-  const state = { online, priceCents: 1000, pendingWithSession: false, timeoutAfterPlace: false };
+  const state = { online, priceCents: 1000, pendingWithSession: false, timeoutAfterPlace: false, customerGroup: '', deliveryRules: [], leadDays: null, supplierLeadDays: null, expectedOn: null };
+  /** Geüploade pakbonnen per bestelling (ADR 0083). */
+  const slips = new Map();
   let orderCounter = 0;
 
   /**
@@ -47,6 +49,7 @@ function createShopApiFake({ online = true } = {}) {
     price: { excl_cents: state.priceCents, incl_cents: withVat(state.priceCents), regular_incl_cents: null },
     business: { excl_cents: state.priceCents, incl_cents: withVat(state.priceCents), list_excl_cents: state.priceCents, category_discount_bp: 0 },
     packagings: [], documents: [{ id: DOCUMENT_ID, name: 'Handleiding.pdf', size_bytes: 9 }],
+    delivery: { rules: state.deliveryRules, lead_days: state.leadDays, supplier_lead_days: state.supplierLeadDays, expected_on: state.expectedOn },
   });
 
   /**
@@ -70,11 +73,11 @@ function createShopApiFake({ online = true } = {}) {
       if (String(line.code).toUpperCase() !== 'SPR.1') { missing.push(line.code); continue; }
       const qty = Number(line.qty);
       priced.push({ article_id: ARTICLE_ID, code: 'SPR.1', name: 'Sproeier Pro', unit: 'st', qty, available: 50, vat_rate: 21, unit_excl_cents: state.priceCents, unit_incl_cents: withVat(state.priceCents),
-        line_excl_cents: state.priceCents * qty, line_incl_cents: withVat(state.priceCents) * qty, enough: qty <= 50, weight_grams: 400 });
+        line_excl_cents: state.priceCents * qty, line_incl_cents: withVat(state.priceCents) * qty, enough: qty <= 50, weight_grams: 400, delivery_rules: state.deliveryRules });
     }
     const excl = priced.reduce((sum, line) => sum + line.line_excl_cents, 0);
     const incl = priced.reduce((sum, line) => sum + line.line_incl_cents, 0);
-    return { lines: priced, missing, ok: priced.length > 0 && priced.every((line) => line.enough), totals: { incl_cents: incl, prices_excl: false, by_rate: [{ rate: 21, excl_cents: excl, vat_cents: incl - excl, incl_cents: incl }] } };
+    return { lines: priced, missing, ok: priced.length > 0 && priced.every((line) => line.enough), totals: { incl_cents: incl, prices_excl: state.customerGroup === 'zakelijk', by_rate: [{ rate: 21, excl_cents: excl, vat_cents: incl - excl, incl_cents: incl }] } };
   };
 
   /**
@@ -92,7 +95,7 @@ function createShopApiFake({ online = true } = {}) {
    * @param {object} account Het opgeslagen account.
    * @returns {object} Het account.
    */
-  const accountData = (account) => ({ id: account.id, name: account.name, email: account.email, email_verified: true, staff: false, customer: { id: account.customerId, group: '', company_name: '' } });
+  const accountData = (account) => ({ id: account.id, name: account.name, email: account.email, email_verified: true, staff: false, customer: { id: account.customerId, group: state.customerGroup, company_name: '' } });
 
   /**
    * Een nieuwe sessie voor een account.
@@ -114,10 +117,12 @@ function createShopApiFake({ online = true } = {}) {
   async function fetchImpl(url, init = {}) {
     const method = init.method || 'GET';
     const headers = new Headers(init.headers || {});
-    const body = init.body ? JSON.parse(String(init.body)) : null;
+    // Een pakbon gaat als PDF mee (PUT …/packing-slip), de rest als JSON.
+    const binary = Buffer.isBuffer(init.body) || init.body instanceof Uint8Array;
+    const body = init.body && !binary ? JSON.parse(String(init.body)) : null;
     const parsed = new URL(url);
     const path = parsed.pathname.replace(/^\/api\//, '');
-    calls.push({ method, path, query: parsed.search, headers, body });
+    calls.push({ method, path, query: parsed.search, headers, body, bytes: binary ? Buffer.from(init.body) : null });
     if (headers.get('authorization') !== `Bearer ${SHOP_KEY}`) return json(401, { code: 'shop_key_invalid' });
 
     if (method === 'GET' && path === 'shop/catalogue') return json(200, { categories: [], groups: [], articles: [article()], payments: { online: state.online } });
@@ -159,12 +164,15 @@ function createShopApiFake({ online = true } = {}) {
       const priced = priceLines(body.lines || []);
       const shippingVat = Math.round(body.shipping_excl_cents * 0.21);
       const guestToken = body.customer_id ? null : `gst_${'b'.repeat(39)}${orderCounter}`;
+      if (body.dropshipping && !body.customer_id) return json(422, { code: 'dropshipping_needs_account', message: 'Dropshipping vraagt een account.' });
+      if (body.dropshipping && body.shipping_method === 'ophalen') return json(422, { code: 'dropshipping_no_pickup', message: 'Dropshipping kan niet bij ophalen.' });
       const order = {
         id: crypto.randomUUID(), number: `W2026-${String(orderCounter).padStart(4, '0')}`, customer_id: body.customer_id, customer_group: '', status: 'nieuw',
         payment_method: body.payment_method, pay_status: body.payment_method === 'online' ? 'open' : null, name: body.name, email: body.email, phone: body.phone,
         shipping_method: body.shipping_method, address: body.address, billing_address: body.billing_address, shipping_excl_cents: body.shipping_excl_cents, shipping_vat_cents: shippingVat,
         total_incl_cents: priced.totals.incl_cents + body.shipping_excl_cents + shippingVat, paid_at: null, created_at: new Date().toISOString(), guest: !body.customer_id, note: body.note,
         lines: priced.lines.map((line) => ({ ...line })), guestToken,
+        dropshipping: body.dropshipping ? { proof_email: body.dropship_proof_email, slip: null } : null,
       };
       orders.set(order.id, order);
       if (key) byKey.set(key, order);
@@ -181,6 +189,23 @@ function createShopApiFake({ online = true } = {}) {
       if (method === 'POST' && orderMatch[2] === '/payment') return json(200, { checkout_url: `https://pay.example/${order.id}` });
       if (method === 'POST' && orderMatch[3]) return json(200, { order });
     }
+    const slipMatch = /^shop\/orders\/([0-9a-f-]{36})\/packing-slip$/.exec(path);
+    if (slipMatch) {
+      const order = orders.get(slipMatch[1]);
+      if (!order || !order.customer_id || order.customer_id !== parsed.searchParams.get('customer_id')) return json(404, { code: 'not_found' });
+      if (!order.dropshipping) return json(409, { code: 'not_dropshipping' });
+      if (method === 'PUT') {
+        if (headers.get('content-type') !== 'application/pdf' || !binary) return json(422, { code: 'slip_invalid' });
+        const pages = Number(parsed.searchParams.get('pages'));
+        slips.set(order.id, { bytes: Buffer.from(init.body), pages });
+        order.dropshipping.slip = { name: `Pakbon ${order.number}.pdf`, pages, uploaded_at: new Date().toISOString(), printed_at: null };
+        return json(200, { slip: order.dropshipping.slip });
+      }
+      const slip = slips.get(order.id);
+      if (method === 'GET') {
+        return slip ? new Response(slip.bytes, { status: 200, headers: { 'content-type': 'application/pdf', 'content-disposition': `attachment; filename="Pakbon ${order.number}.pdf"` } }) : json(404, { code: 'slip_not_found' });
+      }
+    }
     const listMatch = /^shop\/customers\/([0-9a-f-]{36})\/orders$/.exec(path);
     if (method === 'GET' && listMatch) {
       const all = [...orders.values()].filter((order) => order.customer_id === listMatch[1]).reverse();
@@ -191,7 +216,7 @@ function createShopApiFake({ online = true } = {}) {
     return json(404, { code: 'not_found' });
   }
 
-  return { fetchImpl, calls, orders, accounts, verifications, resets, state };
+  return { fetchImpl, calls, orders, accounts, verifications, resets, state, slips };
 }
 
 module.exports = { createShopApiFake, SHOP_KEY, SHOP_API_URL, ARTICLE_ID, IMAGE_HASH, DOCUMENT_ID };
