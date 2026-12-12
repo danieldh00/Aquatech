@@ -2,14 +2,14 @@
 
 namespace App\Domains\Webshop;
 
+use App\Domains\Stock\ShopStockAvailability;
 use Illuminate\Container\Attributes\Bind;
 
 /**
  * Free stock per article for the webshop: on hand minus reservations, in the base unit. The domain Voorraad provides
- * the real implementation by pointing the Bind attribute at its own class; until then nothing is known and the shop
- * does not limit ordering (ADR 0045).
+ * the implementation (ADR 0030, 0045); `NoStockInformation` stays for tests that want unknown stock.
  */
-#[Bind(NoStockInformation::class)]
+#[Bind(ShopStockAvailability::class)]
 interface StockAvailability
 {
     /**

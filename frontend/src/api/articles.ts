@@ -157,9 +157,9 @@ export type CodeProposal = z.infer<typeof codeProposalSchema>
 
 /**
  * The "Toon" choice of the list: which articles show. `alle` includes the archive; `zonder-categorie` only the active
- * articles and groups without a category. Stock-based choices follow with the Voorraad domain.
+ * articles and groups without a category; `met-voorraad` and `onder-minimum` filter on stock (domain Stock, ADR 0030).
  */
-export type ArticleShow = 'actief' | 'alle' | 'archief' | 'zonder-categorie'
+export type ArticleShow = 'actief' | 'alle' | 'archief' | 'zonder-categorie' | 'met-voorraad' | 'onder-minimum'
 
 export interface ArticleQuery {
   search?: string
@@ -180,6 +180,7 @@ export function articlesPath(query: ArticleQuery = {}): string {
   if (query.supplier !== undefined && query.supplier !== '') params.set('supplier', query.supplier)
   if (query.show === 'alle' || query.show === 'archief') params.set('status', query.show)
   if (query.show === 'zonder-categorie') params.set('without_category', '1')
+  if (query.show === 'met-voorraad' || query.show === 'onder-minimum') params.set('stock', query.show)
   params.set('page', String(query.page ?? 1))
   params.set('per_page', String(query.perPage ?? ARTICLES_PER_PAGE))
   return `/api/articles?${params.toString()}`

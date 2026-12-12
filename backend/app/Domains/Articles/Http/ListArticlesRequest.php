@@ -6,7 +6,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * Query of the article list: search text (code, name, EAN, old number), category, supplier, kind, status and the page.
+ * Query of the article list: search text (code, name, EAN, old number), category, supplier, kind, status, stock and the page.
  */
 final class ListArticlesRequest extends FormRequest
 {
@@ -16,6 +16,12 @@ final class ListArticlesRequest extends FormRequest
 
     /** Active and archived together (the "Toon" choice "Inclusief gearchiveerd"). */
     public const string ALL = 'alle';
+
+    /** "Toon" choice: only articles with stock on hand (ADR 0030). */
+    public const string WITH_STOCK = 'met-voorraad';
+
+    /** "Toon" choice: only articles whose available stock is below the minimum (ADR 0030). */
+    public const string BELOW_MINIMUM = 'onder-minimum';
 
     /**
      * @return array<string, list<mixed>>
@@ -29,6 +35,7 @@ final class ListArticlesRequest extends FormRequest
             'supplier' => ['nullable', 'uuid'],
             'status' => ['nullable', 'string', Rule::in([self::ACTIVE, self::ARCHIVED, self::ALL])],
             'without_category' => ['nullable', 'boolean'],
+            'stock' => ['nullable', 'string', Rule::in([self::WITH_STOCK, self::BELOW_MINIMUM])],
             'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
         ];
@@ -60,6 +67,12 @@ final class ListArticlesRequest extends FormRequest
         $status = $this->string('status')->toString();
 
         return $status === '' ? self::ACTIVE : $status;
+    }
+
+    /** WITH_STOCK, BELOW_MINIMUM or '' (no stock filter). */
+    public function stock(): string
+    {
+        return $this->string('stock')->toString();
     }
 
     public function pageNumber(): int

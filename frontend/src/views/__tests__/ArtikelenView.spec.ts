@@ -104,7 +104,7 @@ describe('ArtikelenView', () => {
     expect(texts.some((text) => text.includes('import') || text.includes('export'))).toBe(false)
     expect(wrapper.findAll('.ui-card input[type="checkbox"]')).toHaveLength(0)
     const show = wrapper.findAll('select')[2]
-    expect(show?.findAll('option').map((option) => option.text())).toEqual(['Alle actieve', 'Zonder categorie', 'Inclusief gearchiveerd', 'Alleen gearchiveerd'])
+    expect(show?.findAll('option').map((option) => option.text())).toEqual(['Alle actieve', 'Zonder categorie', 'Met voorraad', 'Onder minimum', 'Inclusief gearchiveerd', 'Alleen gearchiveerd'])
   })
 
   it('asks the server for archived articles too with "Inclusief gearchiveerd"', async () => {

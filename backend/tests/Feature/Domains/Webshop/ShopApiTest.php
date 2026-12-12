@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
+use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\ShopClient;
 use App\Domains\Webshop\StockAvailability;
 use App\Support\Tenancy\Tenant;
@@ -15,6 +16,13 @@ use Tests\TestCase;
 final class ShopApiTest extends TestCase
 {
     use RefreshDatabase, WebshopTestHelpers;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // These tests price without stock; the test on stock sets its own stock (the real one comes from Voorraad).
+        $this->app->instance(StockAvailability::class, new NoStockInformation);
+    }
 
     public function test_only_a_valid_shop_token_gets_in(): void
     {

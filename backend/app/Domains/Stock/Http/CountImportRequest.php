@@ -1,0 +1,70 @@
+<?php
+
+namespace App\Domains\Stock\Http;
+
+use App\Domains\Stock\CountImport;
+use Illuminate\Foundation\Http\FormRequest;
+
+/**
+ * A stock count from Excel, as cell texts per row: code, counted quantity, purchase price, purchase date and note.
+ * Without apply only the check comes back; with apply the changed articles are booked (skip_errors = book the good
+ * articles even when others have errors).
+ *
+ * @phpstan-import-type ImportRow from CountImport
+ */
+final class CountImportRequest extends FormRequest
+{
+    /**
+     * @return array<string, list<mixed>>
+     */
+    public function rules(): array
+    {
+        return [
+            'rows' => ['required', 'array', 'min:1', 'max:'.CountImport::MAX_ROWS],
+            'rows.*' => ['array'],
+            'rows.*.code' => ['nullable', 'string', 'max:60'],
+            'rows.*.counted' => ['nullable', 'max:40'],
+            'rows.*.cost_price' => ['nullable', 'max:40'],
+            'rows.*.date' => ['nullable', 'string', 'max:40'],
+            'rows.*.note' => ['nullable', 'string', 'max:300'],
+            'apply' => ['nullable', 'boolean'],
+            'skip_errors' => ['nullable', 'boolean'],
+        ];
+    }
+
+    /**
+     * @return list<ImportRow>
+     */
+    public function rows(): array
+    {
+        $rows = [];
+        $input = $this->input('rows');
+        foreach (is_array($input) ? $input : [] as $row) {
+            $cells = is_array($row) ? $row : [];
+            $rows[] = [
+                'code' => self::text($cells['code'] ?? null),
+                'counted' => self::text($cells['counted'] ?? null),
+                'cost_price' => self::text($cells['cost_price'] ?? null),
+                'date' => self::text($cells['date'] ?? null),
+                'note' => self::text($cells['note'] ?? null),
+            ];
+        }
+
+        return $rows;
+    }
+
+    public function applies(): bool
+    {
+        return $this->boolean('apply');
+    }
+
+    public function skipErrors(): bool
+    {
+        return $this->boolean('skip_errors');
+    }
+
+    private static function text(mixed $value): string
+    {
+        return is_string($value) || is_int($value) || is_float($value) ? trim((string) $value) : '';
+    }
+}

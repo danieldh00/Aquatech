@@ -12,14 +12,43 @@ export type FieldErrors = Record<string, string[]>
  * another shape. Checked by hand, not with Zod: this file is in the main bundle (ADR 0014).
  */
 function fieldErrorsOf(body: unknown): FieldErrors | null {
-  if (typeof body !== 'object' || body === null || !('message' in body) || typeof body.message !== 'string') return null
-  if (!('errors' in body) || typeof body.errors !== 'object' || body.errors === null || Array.isArray(body.errors)) return null
+  if (
+    typeof body !== 'object' ||
+    body === null ||
+    !('message' in body) ||
+    typeof body.message !== 'string'
+  )
+    return null
+  if (
+    !('errors' in body) ||
+    typeof body.errors !== 'object' ||
+    body.errors === null ||
+    Array.isArray(body.errors)
+  )
+    return null
   const errors: FieldErrors = {}
   for (const [field, messages] of Object.entries(body.errors)) {
-    if (!Array.isArray(messages) || !messages.every((message) => typeof message === 'string')) return null
+    if (!Array.isArray(messages) || !messages.every((message) => typeof message === 'string'))
+      return null
     errors[field] = messages
   }
   return errors
+}
+
+/**
+ * A conflict body (HTTP 409: `{ message, code }`, such as a stock count that is still open), or null for another shape.
+ * Checked by hand, like the validation body.
+ */
+function conflictOf(body: unknown): { message: string; code: string } | null {
+  if (typeof body !== 'object' || body === null) return null
+  if (
+    !('message' in body) ||
+    typeof body.message !== 'string' ||
+    !('code' in body) ||
+    typeof body.code !== 'string'
+  )
+    return null
+  return { message: body.message, code: body.code }
 }
 
 /** `status` is the HTTP status, or 0 only for a network failure (no response at all). */
@@ -28,6 +57,8 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly userMessage: string,
+    /** Fixed code of a conflict (HTTP 409), such as `count_open`; null otherwise. */
+    readonly code: string | null = null,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -52,7 +83,11 @@ export class ApiContractError extends ApiError {
     status: number,
     readonly issues: z.core.$ZodIssue[],
   ) {
-    super(`Response of ${path} has an unexpected shape`, status, 'De server gaf een onverwacht antwoord.')
+    super(
+      `Response of ${path} has an unexpected shape`,
+      status,
+      'De server gaf een onverwacht antwoord.',
+    )
     this.name = 'ApiContractError'
   }
 }
@@ -72,6 +107,17 @@ export function errorFromResponse(path: string, status: number, body: unknown): 
     if (fieldErrors !== null) {
       // Laravel's summary message may be English until backend translations exist; field messages go via fieldErrors.
       return new ApiValidationError(fieldErrors, 'Controleer de invoer.')
+    }
+  }
+  if (status === 409) {
+    const conflict = conflictOf(body)
+    if (conflict !== null) {
+      return new ApiError(
+        `Request to ${path} failed with HTTP 409`,
+        status,
+        conflict.message,
+        conflict.code,
+      )
     }
   }
   const userMessage = userMessages[status] ?? 'Er ging iets mis. Probeer het later opnieuw.'

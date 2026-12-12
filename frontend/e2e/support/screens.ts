@@ -35,6 +35,11 @@ export const screens: Screen[] = [
   { name: 'article', path: './artikelen/artikel/0193a1c2-7d4e-7f00-8a00-0000000e0006', view: 'src/views/ArtikelView.vue' },
   { name: 'classification', path: './artikelen/indeling', view: 'src/views/IndelingView.vue' },
   { name: 'price-factor', path: './artikelen/prijsfactor', view: 'src/views/PrijsfactorView.vue' },
+  { name: 'stock', path: './artikelen/voorraad', view: 'src/views/voorraad/VoorraadView.vue' },
+  { name: 'stock-movements', path: './artikelen/mutaties', view: 'src/views/voorraad/MutatiesView.vue' },
+  { name: 'stock-reservations', path: './artikelen/gereserveerd', view: 'src/views/voorraad/GereserveerdView.vue' },
+  { name: 'stock-counts', path: './artikelen/telling', view: 'src/views/voorraad/TellingenView.vue' },
+  { name: 'stock-count', path: './artikelen/telling/0193a1c2-7d4e-7f00-8a00-0000000f0001', view: 'src/views/voorraad/TellingView.vue' },
   { name: 'suppliers', path: './leveranciers', view: 'src/views/LeveranciersView.vue' },
   {
     name: 'set-password',
