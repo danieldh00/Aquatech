@@ -48,7 +48,7 @@ Bij een conflict in `docs/adr/README.md` beide regels houden; nooit je eigen num
 | 0010-0021 | Fundament en golf 1 (al uitgegeven) | 0010-0021 |
 | 0022 | Klanten en debiteuren | 0022 |
 | 0023 | Leveranciers en artikelen | 0023 |
-| 0024 | Klanten-rest | |
+| 0024 | Klanten-rest | 0024 |
 | 0025-0029 | Golf 1 (instellingen, zijbalk, AI-koppeling) | 0025 |
 | 0030-0034 | Voorraad en telling | |
 | 0035-0039 | Inkoop | |

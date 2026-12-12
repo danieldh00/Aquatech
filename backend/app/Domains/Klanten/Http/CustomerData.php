@@ -21,7 +21,7 @@ final class CustomerData
     public const string LOGIN_DISABLED = 'uitgeschakeld';
 
     /**
-     * @return array{id: string, name: string, company_name: string|null, email: string|null, phone: string|null, address: string|null, customer_group: string, kvk_number: string|null, vat_number: string|null, vat_check: array{status: string, checked_at: string|null, name: string|null}|null, business_requested: bool, wholesale: bool, wholesale_discount_bp: int, payment_days: int|null, document_language: string, reminders_off: bool, login: string, archived: bool, archived_at: string|null, created_at: string|null}
+     * @return array{id: string, name: string, company_name: string|null, email: string|null, phone: string|null, address: string|null, customer_group: string, kvk_number: string|null, vat_number: string|null, vat_check: array{status: string, checked_at: string|null, name: string|null}|null, business_requested: bool, wholesale: bool, wholesale_discount_bp: int, payment_days: int|null, document_language: string, reminders_off: bool, login: string, archived: bool, anonymized: bool, archived_at: string|null, created_at: string|null}
      */
     public static function from(Customer $customer): array
     {
@@ -48,6 +48,7 @@ final class CustomerData
             'reminders_off' => $customer->reminders_off,
             'login' => self::loginOf($customer),
             'archived' => $customer->isArchived(),
+            'anonymized' => $customer->isAnonymized(),
             'archived_at' => $customer->archived_at?->toIso8601ZuluString(),
             'created_at' => $customer->created_at?->toIso8601ZuluString(),
         ];

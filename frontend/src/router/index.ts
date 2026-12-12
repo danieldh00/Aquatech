@@ -14,6 +14,7 @@ const router = createRouter({
     { path: '/beveiliging', name: 'security', component: screens.security.load },
     { path: '/nieuws', name: 'news', component: screens.news.load },
     { path: '/klanten', name: 'customers', component: screens.customers.load, meta: { right: 'klanten' } },
+    { path: '/klanten/importeren', name: 'customer-import', component: screens.customerImport.load, meta: { right: 'klanten' } },
     { path: '/klanten/:id', name: 'customer', component: screens.customer.load, meta: { right: 'klanten' } },
     { path: '/debiteuren', name: 'debtors', component: screens.debtors.load, meta: { right: 'facturen' } },
     { path: '/beheer/gebruikers', name: 'users', component: screens.users.load, meta: { right: 'beheer' } },

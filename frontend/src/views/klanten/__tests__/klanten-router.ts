@@ -8,6 +8,7 @@ export async function klantenRouter(path: string): Promise<Router> {
     routes: [
       { path: '/', name: 'home', component: empty },
       { path: '/klanten', name: 'customers', component: empty },
+      { path: '/klanten/importeren', name: 'customer-import', component: empty },
       { path: '/klanten/:id', name: 'customer', component: empty },
       { path: '/debiteuren', name: 'debtors', component: empty },
     ],

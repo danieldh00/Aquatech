@@ -34,6 +34,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property bool $reminders_off
  * @property string|null $user_id
  * @property CarbonImmutable|null $archived_at
+ * @property CarbonImmutable|null $anonymized_at
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property-read User|null $account
@@ -57,7 +58,7 @@ final class Customer extends Model
     public const array COLUMNS = [
         'id', 'name', 'company_name', 'email', 'phone', 'address', 'customer_group', 'kvk_number', 'vat_number', 'vat_status',
         'vat_checked_at', 'vat_name', 'business_requested_at', 'wholesale', 'wholesale_discount_bp', 'payment_days',
-        'document_language', 'reminders_off', 'user_id', 'archived_at', 'created_at', 'updated_at',
+        'document_language', 'reminders_off', 'user_id', 'archived_at', 'anonymized_at', 'created_at', 'updated_at',
     ];
 
     /** Columns of the linked account that the customer card and the invitation mail need. */
@@ -87,6 +88,7 @@ final class Customer extends Model
         'reminders_off' => false,
         'user_id' => null,
         'archived_at' => null,
+        'anonymized_at' => null,
     ];
 
     /**
@@ -113,6 +115,7 @@ final class Customer extends Model
             'payment_days' => 'integer',
             'reminders_off' => 'boolean',
             'archived_at' => 'immutable_datetime',
+            'anonymized_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',
         ];
@@ -131,6 +134,11 @@ final class Customer extends Model
     public function isBusiness(): bool
     {
         return $this->customer_group === self::BUSINESS;
+    }
+
+    public function isAnonymized(): bool
+    {
+        return $this->anonymized_at !== null;
     }
 
     public function isArchived(): bool
