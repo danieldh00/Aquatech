@@ -24,8 +24,8 @@ Alleen voor `backend/` (Laravel). Een migratie voor de bestaande app in `hub/` (
    - een werkende `down()`
    - achterwaarts compatibel met de vorige versie (eerst toevoegen, later pas verwijderen): een kolom of tabel
      weghalen of hernoemen gaat in twee PR's; een nieuwe kolom is nullable of heeft een default
-4. Werk `backend/database/laatste-migratie.txt` bij als jouw nummer het hoogste is, en vink het nummer af in
-   `docs/omzetting/migratienummers.md`.
+4. Werk `backend/database/laatste-migratie.txt` bij als jouw nummer het hoogste is. `docs/omzetting/migratienummers.md`
+   bevat alleen de blokken en wordt niet per migratie bijgewerkt.
 5. Draai `cd backend && php artisan test --filter='MigrationNumberingTest|DatabaseConventionsTest'` en daarna
    de tests van je domein.
 6. Rond af met `/pr-afronden` (fragment in `changes/`, standbestand in `docs/stand/`).
