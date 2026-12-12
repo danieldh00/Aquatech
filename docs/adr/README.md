@@ -34,3 +34,4 @@ Eén korte notitie per besluit, zodat een besluit niet opnieuw ter sprake komt. 
 | 0042 | Artikelen in en uit Excel, en uit de oude database | 2026-12-12 |
 | 0045 | Webshop-API: catalogus en prijsregels in de nieuwe stack | 2026-12-12 |
 | 0046 | Webshop-API: bestellingen en online betalen in de nieuwe stack | 2026-12-12 |
+| 0050 | Facturen in de nieuwe stack | 2026-12-12 |

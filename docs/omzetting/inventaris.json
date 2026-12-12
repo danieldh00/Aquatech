@@ -1223,14 +1223,14 @@
       "pad": "/api/invoices",
       "bestand": "hub/backend/src/verkoop/invoices.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/invoices",
       "bestand": "hub/backend/src/verkoop/invoices.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "USE",
@@ -1244,63 +1244,63 @@
       "pad": "/api/invoices/:id",
       "bestand": "hub/backend/src/verkoop/invoices.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/invoices/:id",
       "bestand": "hub/backend/src/verkoop/invoices.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/invoices/:id",
       "bestand": "hub/backend/src/verkoop/invoices.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/invoices/:id/credit",
       "bestand": "hub/backend/src/verkoop/invoices.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/invoices/:id/finalize",
       "bestand": "hub/backend/src/verkoop/invoices.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/invoices/:id/mail",
       "bestand": "hub/backend/src/verkoop/invoices.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/invoices/:id/paid",
       "bestand": "hub/backend/src/verkoop/invoices.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/invoices/:id/pdf",
       "bestand": "hub/backend/src/verkoop/invoices.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/invoices/:id/send",
       "bestand": "hub/backend/src/verkoop/invoices.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -1314,35 +1314,35 @@
       "pad": "/api/invoices/export",
       "bestand": "hub/backend/src/verkoop/invoices.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/invoices/export/mark",
       "bestand": "hub/backend/src/verkoop/invoices.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/invoices/settings",
       "bestand": "hub/backend/src/verkoop/invoices.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/invoices/settings",
       "bestand": "hub/backend/src/verkoop/invoices.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/invoices/shop-orders/sync",
       "bestand": "hub/backend/src/verkoop/invoices.js",
       "domein": "verkoop",
-      "status": "open"
+      "status": "vervalt"
     },
     {
       "methode": "GET",
@@ -4302,7 +4302,7 @@
     {
       "naam": "invoices",
       "domein": "verkoop",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "item_aliases",
