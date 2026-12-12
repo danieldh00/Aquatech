@@ -30,7 +30,7 @@ COPY --from=build /build/dist /srv/app
 # nginx's own $variables are never touched. Defaults: the old app and PHP-FPM by their service names.
 ENV NGINX_ENVSUBST_FILTER="^(OLD_APP_UPSTREAM|APP_UPSTREAM)$" \
     OLD_APP_UPSTREAM=aquatech:3300 \
-    APP_UPSTREAM=app:9000
+    APP_UPSTREAM=hub-php:9000
 # Unprivileged on a high port (TLS is done by the tunnel); writable paths are /tmp and conf.d only.
 USER nginx
 EXPOSE 8080
