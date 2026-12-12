@@ -50,12 +50,18 @@ function termsText(product) {
  * @returns {string} HTML van de cel.
  */
 function priceCell(product, customerDiscount) {
+  /**
+   * Begrenst de groothandelsprijs op de particuliere actieprijs (een zakelijke klant betaalt nooit meer).
+   * @param {{unitExcl: number}} priced De berekende prijs.
+   * @returns {number} De prijs excl. btw na begrenzing.
+   */
+  const capped = (priced) => (product.promoCapExcl == null ? priced.unitExcl : Math.min(priced.unitExcl, Math.round(product.promoCapExcl * 100) / 100));
   const first = Wholesale.wholesalePrice(product.priceBusinessList, product.minimum, product.tiers, customerDiscount, product.categoryDiscountPct);
   const tiers = product.tiers.filter((tier) => tier.minQty > product.minimum).map((tier) => {
     const priced = Wholesale.wholesalePrice(product.priceBusinessList, tier.minQty, product.tiers, customerDiscount, product.categoryDiscountPct);
-    return `<small class="tier">vanaf ${tier.minQty}: ${escapeHtml(formatPrice(priced.unitExcl))}</small>`;
+    return `<small class="tier">vanaf ${tier.minQty}: ${escapeHtml(formatPrice(capped(priced)))}</small>`;
   }).join('');
-  return `<strong>${escapeHtml(formatPrice(first.unitExcl))}</strong> <small class="muted">per ${escapeHtml(product.unit)}</small>${tiers}`;
+  return `<strong>${escapeHtml(formatPrice(capped(first)))}</strong> <small class="muted">per ${escapeHtml(product.unit)}</small>${tiers}`;
 }
 
 /**

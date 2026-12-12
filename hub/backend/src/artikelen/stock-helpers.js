@@ -8,6 +8,7 @@ const path = require('path');
 const { FRONTEND_DIR } = require('../paths');
 const Barcode = require(path.join(FRONTEND_DIR, 'shared', 'barcode.js'));
 const PriceFactor = require('./price-factor');
+const ItemPromo = require('./item-promo');
 const DeliveryRules = require('../webshop/delivery-rules');
 const DeliveryTimes = require('../webshop/delivery-times');
 const StockDisplay = require('../webshop/stock-display');
@@ -299,6 +300,12 @@ function sanitizeItem(raw, { partial = false } = {}) {
     const priceFactor = input.priceFactor === '' || input.priceFactor == null ? null : PriceFactor.cleanFactor(input.priceFactor);
     if (priceFactor === null && input.priceFactor !== '' && input.priceFactor != null) return { error: `De factor is een getal van ${PriceFactor.MIN_FACTOR} tot en met ${PriceFactor.MAX_FACTOR}.`, field: 'priceFactor' };
     out.priceFactor = priceFactor;
+  }
+  // Tijdelijke prijsaanpassing (item-promo.js): null of een lege waarde haalt hem weg.
+  if (input.promo !== undefined) {
+    const cleaned = ItemPromo.sanitizePromo(input.promo);
+    if (cleaned.error) return { error: cleaned.error, field: cleaned.field };
+    out.promo = cleaned.promo;
   }
   // Omschrijving en specificaties voor de productpagina en de feed (12); los opgeslagen, niet in de overzichten.
   if (!partial || input.description !== undefined) out.description = ItemDetails.sanitizeDescription(input.description);
