@@ -4,6 +4,8 @@ import type { RouteLocationRaw } from 'vue-router'
 export interface NavItem {
   readonly label: string
   readonly to: RouteLocationRaw
+  /** Only shown to a user whose role has this right (the route checks it too). */
+  readonly right?: string
 }
 
 /** A titled block of entries in the sidebar; a group without a title sits at the top. */
@@ -14,9 +16,23 @@ export interface NavGroup {
 
 /**
  * The sidebar of the app. A converted domain adds its screens here, in the group it had in the old app.
- * Rights per item follow with the roles (phase 1).
+ * An item with `right` is only shown with that right; a group without visible items is hidden.
  */
 export const navigation: readonly NavGroup[] = [
   { title: null, items: [{ label: 'Overzicht', to: { name: 'home' } }] },
   { title: 'Account', items: [{ label: 'Beveiliging', to: { name: 'security' } }] },
+  {
+    title: 'Beheer',
+    items: [
+      { label: 'Gebruikers', to: { name: 'users' }, right: 'beheer' },
+      { label: 'Rollen', to: { name: 'roles' }, right: 'beheer' },
+    ],
+  },
 ]
+
+/** The sidebar as this user may see it: items without the needed right and then empty groups are left out. */
+export function visibleNavigation(groups: readonly NavGroup[], can: (right: string) => boolean): NavGroup[] {
+  return groups
+    .map((group) => ({ ...group, items: group.items.filter((item) => item.right === undefined || can(item.right)) }))
+    .filter((group) => group.items.length > 0)
+}

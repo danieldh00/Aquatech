@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { useSubmit } from '@/composables/useSubmit'
-import { navigation } from '@/navigation'
-import { session, signOut } from '@/session'
+import { navigation, visibleNavigation } from '@/navigation'
+import { can, session, signOut } from '@/session'
 
 const router = useRouter()
 const route = useRoute()
@@ -19,6 +19,9 @@ watch(
 )
 
 const { busy, error, run } = useSubmit()
+
+/** Recomputed when the session changes, so another user never sees the previous user's entries. */
+const groups = computed(() => (session.user === null ? [] : visibleNavigation(navigation, can)))
 
 /** Only leaves the page once the server ended the session; otherwise says so (no false sense of safety). */
 async function onSignOut(): Promise<void> {
@@ -65,7 +68,7 @@ async function onSignOut(): Promise<void> {
     aria-label="Hoofdmenu"
   >
     <section
-      v-for="group in navigation"
+      v-for="group in groups"
       :key="group.title ?? 'top'"
       class="group"
     >

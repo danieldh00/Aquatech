@@ -38,9 +38,11 @@ function cellText(row: Row, key: string): string {
     :aria-label="caption"
   >
     <table class="ui-table">
+      <!-- Visually hidden on purpose (1px box), so the layout check skips it. -->
       <caption
         v-if="caption"
         class="ui-table__caption"
+        data-layout-ignore
       >
         {{ caption }}
       </caption>

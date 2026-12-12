@@ -6,8 +6,8 @@ import { refreshSession, resetSessionForTests } from '@/session'
 
 import { authGuard, onAuthFailure } from '../guard'
 
-function route(name: string, fullPath: string, isPublic = false): RouteLocationNormalized {
-  return { name, fullPath, meta: isPublic ? { public: true } : {} } as unknown as RouteLocationNormalized
+function route(name: string, fullPath: string, isPublic = false, meta: Record<string, unknown> = {}): RouteLocationNormalized {
+  return { name, fullPath, meta: { ...(isPublic ? { public: true } : {}), ...meta } } as unknown as RouteLocationNormalized
 }
 
 describe('authGuard', () => {
@@ -47,6 +47,29 @@ describe('authGuard', () => {
     await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, two_factor_enabled: false }] }))
     expect(await authGuard(route('home', '/'))).toEqual({ name: 'security' })
     expect(await authGuard(route('security', '/beveiliging'))).toBe(true)
+  })
+
+  it('sends a user without the needed right home before the screen renders', async () => {
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: ['plannen'] }] }))
+    expect(await authGuard(route('users', '/beheer/gebruikers', false, { right: 'beheer' }))).toEqual({ name: 'home' })
+  })
+
+  it('lets a user with the needed right through', async () => {
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
+    expect(await authGuard(route('users', '/beheer/gebruikers', false, { right: 'beheer' }))).toBe(true)
+  })
+
+  it('still asks for 2FA first on a screen with a right', async () => {
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, two_factor_enabled: false }] }))
+    expect(await authGuard(route('users', '/beheer/gebruikers', false, { right: 'beheer' }))).toEqual({ name: 'security' })
+  })
+
+  it('opens a screen for anyone to guests and signed-in users alike', async () => {
+    const page = route('set-password', '/wachtwoord-instellen', true, { anyone: true })
+    await refreshSession(fakeApi({ 'GET /api/me': [401, {}] }))
+    expect(await authGuard(page)).toBe(true)
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, two_factor_enabled: false }] }))
+    expect(await authGuard(page)).toBe(true)
   })
 
   it('lets a fully signed-in user through', async () => {

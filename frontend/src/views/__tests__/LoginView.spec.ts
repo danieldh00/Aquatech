@@ -42,6 +42,11 @@ describe('LoginView', () => {
     document.body.innerHTML = ''
   })
 
+  it('confirms a password that was just set with an invitation', async () => {
+    const { wrapper } = await mountAt('/inloggen?wachtwoord=ingesteld', {})
+    expect(wrapper.get('[role="status"]').text()).toContain('Je wachtwoord is ingesteld.')
+  })
+
   it('asks for the code, then returns to the requested page', async () => {
     const { router, wrapper } = await mountAt('/inloggen?terug=/projecten', {
       'POST /api/auth/login': [200, { two_factor: true }],

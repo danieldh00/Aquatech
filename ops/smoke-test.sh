@@ -51,7 +51,8 @@ has "$out" 'x-robots-tag: noindex' || fail "noindex missing on the API"
 ok "/api/status from Laravel, with noindex"
 
 CSP="content-security-policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
-for path in /app/inloggen /app/inloggen/ /app/beveiliging /app/beveiliging/tweestaps '/app/inloggen?terug=%2Fapp%2F'; do
+for path in /app/inloggen /app/inloggen/ /app/beveiliging /app/beveiliging/tweestaps '/app/inloggen?terug=%2Fapp%2F' \
+  /app/beheer/gebruikers /app/beheer/rollen '/app/wachtwoord-instellen?token=abc&email=a%40example.com'; do
   out="$(get "$path")" || fail "$path"
   has "$out" '<div id="app"' || fail "$path does not give the SPA: $out"
   if has "$out" 'nep-oude-app'; then fail "$path reached the old app"; fi
@@ -80,7 +81,7 @@ if get /app/spa-assets/bestaat-niet.js >/dev/null; then fail "missing asset must
 ok "hashed assets immutable, css short, fonts long, missing asset is 404"
 
 # Everything else goes to the old app, with Host and X-Forwarded-* kept, and without our headers.
-for path in / /app/ '/app/klanten/?id=1' /app/inloggenx /app/api/me /api/health /winkelwagen; do
+for path in / /app/ '/app/klanten/?id=1' /app/beheer/ /app/inloggenx /app/api/me /api/health /winkelwagen; do
   out="$(get "$path" --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "$path"
   has "$out" "nep-oude-app uri=$path host=hub.example.test proto=https " || fail "$path did not reach the old app unchanged: $out"
   if has "$out" 'content-security-policy'; then fail "$path: old-app answer got our CSP"; fi

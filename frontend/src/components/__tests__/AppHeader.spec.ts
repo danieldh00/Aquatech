@@ -15,6 +15,8 @@ function makeRouter() {
       { path: '/', name: 'home', component: { template: '<div />' } },
       { path: '/beveiliging', name: 'security', component: { template: '<div />' } },
       { path: '/inloggen', name: 'login', component: { template: '<div />' } },
+      { path: '/beheer/gebruikers', name: 'users', component: { template: '<div />' } },
+      { path: '/beheer/rollen', name: 'roles', component: { template: '<div />' } },
     ],
   })
 }
@@ -106,5 +108,26 @@ describe('AppHeader menu on a narrow screen', () => {
     await router.push('/')
     const wrapper = mount(AppHeader, { global: { plugins: [router] } })
     expect(wrapper.get('h2').text()).toBe('Account')
+  })
+})
+
+describe('AppHeader rights', () => {
+  beforeEach(() => {
+    resetSessionForTests()
+  })
+
+  it('shows the group Beheer only with the right beheer', async () => {
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
+    const router = makeRouter()
+    await router.push('/')
+    const wrapper = mount(AppHeader, { global: { plugins: [router] } })
+    expect(wrapper.findAll('h2').map((title) => title.text())).toEqual(['Account', 'Beheer'])
+    expect(wrapper.text()).toContain('Gebruikers')
+    expect(wrapper.text()).toContain('Rollen')
+
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: ['plannen'] }] }))
+    await flushPromises()
+    expect(wrapper.findAll('h2').map((title) => title.text())).toEqual(['Account'])
+    expect(wrapper.text()).not.toContain('Gebruikers')
   })
 })

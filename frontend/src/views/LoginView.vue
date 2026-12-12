@@ -3,6 +3,7 @@ import { nextTick, ref, useTemplateRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { completeTwoFactorChallenge, login, type Me } from '@/api/auth'
+import UiAlert from '@/components/ui/UiAlert.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { refreshSession, safeRedirect } from '@/session'
 
@@ -18,6 +19,8 @@ const password = ref('')
 const remember = ref(false)
 const code = ref('')
 const codeInput = useTemplateRef<HTMLInputElement>('codeInput')
+/** Coming from the set-password screen of an invitation. */
+const passwordSet = route.query.wachtwoord === 'ingesteld'
 
 /**
  * The server session exists now; load it inside `run` so a failing /api/me shows a message instead
@@ -72,6 +75,12 @@ function toggleRecovery(): void {
       @submit.prevent="submitPassword"
     >
       <h1>Inloggen</h1>
+      <UiAlert
+        v-if="passwordSet"
+        tone="success"
+      >
+        Je wachtwoord is ingesteld. Log nu in met je e-mailadres en het nieuwe wachtwoord.
+      </UiAlert>
       <label for="email">E-mailadres</label>
       <input
         id="email"

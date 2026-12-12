@@ -71,6 +71,11 @@ export function markTwoFactorMissing(): void {
   }
 }
 
+/** Whether the signed-in user's role has this right. Only for showing and hiding: the API enforces rights itself. */
+export function can(right: string): boolean {
+  return session.user?.rights.includes(right) === true
+}
+
 function isUnauthenticated(error: unknown): boolean {
   return error instanceof ApiError && error.status === 401
 }

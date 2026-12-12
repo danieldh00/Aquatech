@@ -34,6 +34,8 @@ withDefaults(defineProps<{ tone?: 'neutral' | 'success' | 'warning' | 'danger' |
 
 .ui-pill--warning {
   --tone: var(--color-warning);
+  /* Orange on its own tint stays under 4.5:1 (WCAG AA for small text); a touch of the text colour fixes that. */
+  color: color-mix(in srgb, var(--tone) 75%, var(--color-text));
 }
 
 .ui-pill--danger {

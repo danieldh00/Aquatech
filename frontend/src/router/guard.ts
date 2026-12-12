@@ -2,13 +2,15 @@ import type { RouteLocationNormalizedLoaded, RouteLocationNormalized, RouteLocat
 
 import type { AuthFailure } from '@/api/http'
 
-import { primeSession, session } from '@/session'
+import { can, primeSession, session } from '@/session'
 
 /**
  * Navigation guard (ADR 0013):
  * - routes are private unless `meta.public`; guests go to the sign-in page with a return path;
  * - a signed-in user without confirmed 2FA can only reach the security page (2FA is mandatory);
- * - a signed-in user who opens the sign-in page goes home.
+ * - a signed-in user who opens the sign-in page goes home;
+ * - `meta.anyone` is reachable with and without a session (the set-password link from a mail);
+ * - `meta.right` needs that right; without it the user goes home before anything of the screen renders.
  * The backend enforces the same rules; this guard only keeps the UI consistent.
  */
 export async function authGuard(to: RouteLocationNormalized): Promise<true | RouteLocationRaw> {
@@ -21,6 +23,9 @@ export async function authGuard(to: RouteLocationNormalized): Promise<true | Rou
     }
   }
   const user = session.user
+  if (to.meta.anyone === true) {
+    return true
+  }
   if (user === null) {
     return to.meta.public === true ? true : { name: 'login', query: { terug: to.fullPath } }
   }
@@ -29,6 +34,9 @@ export async function authGuard(to: RouteLocationNormalized): Promise<true | Rou
   }
   if (!user.two_factor_enabled && to.name !== 'security') {
     return { name: 'security' }
+  }
+  if (to.meta.right !== undefined && !can(to.meta.right)) {
+    return { name: 'home' }
   }
   return true
 }
@@ -55,5 +63,9 @@ declare module 'vue-router' {
   interface RouteMeta {
     /** Reachable without signing in. */
     public?: boolean
+    /** Reachable with and without a session; also no 2FA redirect. Use together with `public` (no data warm-up). */
+    anyone?: boolean
+    /** Right the user's role needs for this screen (ADR 0020). */
+    right?: string
   }
 }

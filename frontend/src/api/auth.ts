@@ -12,6 +12,10 @@ export const meSchema = z.object({
   name: z.string(),
   email: z.email(),
   two_factor_enabled: z.boolean(),
+  /** The role of the user (ADR 0020); null for an account without a role. */
+  role: z.nullable(z.object({ key: z.string(), name: z.string(), kind: z.string() })),
+  /** Rights of the role, for showing and hiding only: the API checks them itself (`right:<key>`). */
+  rights: z.array(z.string()),
 })
 export type Me = z.infer<typeof meSchema>
 
