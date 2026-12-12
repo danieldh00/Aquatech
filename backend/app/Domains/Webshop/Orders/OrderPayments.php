@@ -62,7 +62,7 @@ final class OrderPayments
 
         // After an expired payment the stock was freed: hold it again before the provider is asked (ADR 0046). An
         // exception of the stock domain (not enough stock) undoes this, and then no payment exists anywhere.
-        DB::transaction(function () use ($order): void {
+        $reopened = DB::transaction(function () use ($order): bool {
             $reopened = DB::table('web_orders')
                 ->where('id', $order->id)
                 ->where('tenant_id', $order->tenant_id)
@@ -72,16 +72,21 @@ final class OrderPayments
             if ($reopened === 1) {
                 $this->stock->reserve($order, $this->stockLines($order));
             }
+
+            return $reopened === 1;
         });
 
         try {
             $payment = $this->gateway->create($order, $redirectUrl, $webhookUrl);
         } catch (PaymentProviderError $error) {
             Log::warning('Webshop payment could not start', ['order' => $order->number, 'error' => $error->getMessage()]);
+            $this->undoReopen($order, $reopened);
 
             throw new OrderRefused(502, 'payment_provider_error');
         }
         if ($payment->checkoutUrl === null) {
+            $this->undoReopen($order, $reopened);
+
             throw new OrderRefused(502, 'payment_provider_error');
         }
 
@@ -109,6 +114,32 @@ final class OrderPayments
         });
 
         return $payment->checkoutUrl;
+    }
+
+    /**
+     * The provider gave no payment after the stock of an expired order was held again: free it and go back to
+     * expired, so a visitor who gives up never keeps stock from others. Only when nothing else changed meanwhile.
+     */
+    private function undoReopen(WebOrder $order, bool $reopened): void
+    {
+        if (! $reopened) {
+            return;
+        }
+        DB::transaction(function () use ($order): void {
+            WebOrder::query()->whereKey($order->id)->lockForUpdate()->value('id');
+            if ($this->running($order)) {
+                return;
+            }
+            $changed = DB::table('web_orders')
+                ->where('id', $order->id)
+                ->where('tenant_id', $order->tenant_id)
+                ->where('status', WebOrder::NEW)
+                ->where('pay_status', WebOrder::PAY_OPEN)
+                ->update(['pay_status' => WebOrder::PAY_EXPIRED, 'updated_at' => now()]);
+            if ($changed === 1) {
+                $this->stock->release($order);
+            }
+        });
     }
 
     /**

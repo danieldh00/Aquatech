@@ -42,6 +42,9 @@ final class ShopOrdersTest extends TestCase
     /** Runs while Mollie creates a payment: to put a concurrent change between the provider call and saving. */
     private ?\Closure $duringCreate = null;
 
+    /** When true, Mollie answers a POST with a server error. */
+    private bool $mollieDown = false;
+
     /** Payments created so far: each POST gets its own id (tr_test1234, tr_test1235, ...). */
     private int $molliePayments = 0;
 
@@ -53,6 +56,9 @@ final class ShopOrdersTest extends TestCase
         $this->app->instance(PaymentGateway::class, new MollieGateway('test_key'));
         app(Settings::class)->set('shopPublicUrl', 'https://shop.test/');
         Http::fake(function (ClientRequest $request) {
+            if ($request->method() === 'POST' && $this->mollieDown) {
+                return Http::response(['status' => 503, 'title' => 'Service Unavailable'], 503);
+            }
             if ($request->method() === 'POST') {
                 $amount = data_get($request->data(), 'amount.value');
                 $orderId = data_get($request->data(), 'metadata.order_id');
@@ -338,7 +344,7 @@ final class ShopOrdersTest extends TestCase
         $this->assertSame(2, $stock->reserved[1][0]['qty'] ?? null);
     }
 
-    public function test_no_stock_after_an_expired_payment_creates_no_payment_at_mollie(): void
+    public function test_after_an_expired_payment_a_failed_restart_never_keeps_stock_or_a_lost_payment(): void
     {
         $stock = $this->stockSpy();
         $this->shopArticle('SPR-1', 1000);
@@ -352,6 +358,14 @@ final class ShopOrdersTest extends TestCase
         $this->postJson('/api/shop/orders/'.$id.'/payment', [], $guest)->assertOk();
         $this->mollieStatus = 'expired';
         $this->postJson('/api/shop/orders/'.$id.'/payment/sync', [], $guest)->assertOk()->assertJsonPath('pay_status', 'verlopen');
+
+        // Mollie fails after the stock was held again: the stock is freed again and the order stays expired.
+        $this->mollieDown = true;
+        $this->postJson('/api/shop/orders/'.$id.'/payment', [], $guest)->assertStatus(502)->assertJsonPath('code', 'payment_provider_error');
+        $this->assertCount(2, $stock->reserved);
+        $this->assertSame(2, $stock->released);
+        $this->assertSame('verlopen', WebOrder::query()->whereKey($id)->value('pay_status'));
+        $this->mollieDown = false;
 
         $stock->failReserve = true;
         $this->postJson('/api/shop/orders/'.$id.'/payment', [], $guest)->assertServerError();
