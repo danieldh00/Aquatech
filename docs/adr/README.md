@@ -32,13 +32,18 @@ Eén korte notitie per besluit, zodat een besluit niet opnieuw ter sprake komt. 
 | 0030 | Voorraad en voorraadtelling in de nieuwe stack | 2026-12-12 |
 | 0031 | PDF-documenten met een eigen kleine schrijver | 2026-12-12 |
 | 0032 | Reserveren voor de webshop | 2026-12-12 |
+| 0035 | Inkoop in de nieuwe stack | 2026-12-12 |
+| 0036 | Inkoop overnemen uit de oude app | 2026-12-12 |
+| 0037 | Voorraad overnemen uit de oude app | 2026-12-12 |
 | 0041 | Afbeelding en PDF's bij artikelen | 2026-12-12 |
 | 0042 | Artikelen in en uit Excel, en uit de oude database | 2026-12-12 |
 | 0045 | Webshop-API: catalogus en prijsregels in de nieuwe stack | 2026-12-12 |
 | 0046 | Webshop-API: bestellingen en online betalen in de nieuwe stack | 2026-12-12 |
 | 0047 | Mailinstellingen in de app en overname uit de oude app | 2026-12-12 |
+| 0048 | Shopaccounts, bestelmails en gastlimieten op de webshop-API | 2026-12-12 |
 | 0055 | Orderpick, zendingen en afboeken in de nieuwe stack | 2026-12-12 |
 | 0056 | DPD-verzendlabels in de nieuwe stack | 2026-12-12 |
 | 0057 | Retouren van webshopbestellingen in de nieuwe stack | 2026-12-12 |
 | 0058 | Terugbetalen via Mollie in de nieuwe stack | 2026-12-12 |
 | 0059 | Achtergrondrondes webshop: vervallen, verzendmail, labels opruimen | 2026-12-12 |
+| 0060 | De bestaande webshop op de webshop-API | 2026-12-12 |

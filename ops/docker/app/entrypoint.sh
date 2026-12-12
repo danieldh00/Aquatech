@@ -45,6 +45,10 @@ case "${1:-app}" in
     # First start after the switch-over: take what the old app had over by itself, without commands on the server
     # (ADR 0047). Runs once, only while nothing is set here, and never stops the start.
     php artisan mail:import-oud --auto --no-interaction || true
+    # Stock and purchasing follow the articles and suppliers (they wait until those are here) and come before the
+    # orders of the webshop. Each runs once and never stops the start (ADR 0036, 0037).
+    php artisan voorraad:import-oud --auto --no-interaction || true
+    php artisan inkoop:import-oud --auto --no-interaction || true
     exit 0 ;;
   *) exec "$@" ;;
 esac

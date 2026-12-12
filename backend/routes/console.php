@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Orderpick\ShippingLabels;
+use App\Domains\Webshop\Accounts\ShopSessions;
 use App\Domains\Webshop\Orders\ShipmentMails;
 use App\Domains\Webshop\Orders\UnpaidOrders;
 use App\Domains\Webshop\Refunds\Refunds;
@@ -11,6 +12,13 @@ use Illuminate\Support\Facades\Schedule;
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+// Expired shop sessions (ADR 0048, ADR 0060): once a day, at night (Europe/Amsterdam).
+Schedule::call(fn () => app(ShopSessions::class)->prune())
+    ->name('webshop:sessies-opruimen')
+    ->dailyAt('03:40')
+    ->timezone('Europe/Amsterdam')
+    ->withoutOverlapping();
 
 /*
  * Background rounds of the nieuwe stack. The `scheduler` container runs `schedule:work` (ops/compose.yaml); it may call

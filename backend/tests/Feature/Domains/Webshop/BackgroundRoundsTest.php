@@ -61,6 +61,8 @@ final class BackgroundRoundsTest extends TestCase
         return $this->providerStatus;
     }
 
+    private int $guests = 0;
+
     private function stocked(string $code, string $quantity): void
     {
         $article = $this->shopArticle($code, 1000);
@@ -70,7 +72,10 @@ final class BackgroundRoundsTest extends TestCase
 
     private function onlineOrder(): string
     {
-        return $this->placeOrder([['code' => 'SPR-1', 'qty' => 2]], ['payment_method' => 'online', 'customer_id' => null]);
+        // A different guest each time: guests may only keep two unpaid orders open per address.
+        $this->guests++;
+
+        return $this->placeOrder([['code' => 'SPR-1', 'qty' => 2]], ['payment_method' => 'online', 'customer_id' => null, 'email' => 'gast'.$this->guests.'@example.nl']);
     }
 
     public function test_unpaid_online_orders_lapse_after_a_day_and_free_their_stock(): void
@@ -127,7 +132,7 @@ final class BackgroundRoundsTest extends TestCase
         $this->travel(3)->hours();
         $this->assertSame(1, app(ShipmentMails::class)->send());
         Mail::assertQueued(ShipmentMail::class, fn (ShipmentMail $mail): bool => $mail->complete && $mail->trackingCode === null);
-        Mail::assertQueuedCount(2);
+        Mail::assertQueued(ShipmentMail::class, 2);
     }
 
     public function test_pickup_is_mailed_at_once_and_nothing_goes_without_mail_settings(): void

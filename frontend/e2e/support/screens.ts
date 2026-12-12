@@ -45,6 +45,10 @@ export const screens: Screen[] = [
   { name: 'orderpick-order', path: './orderpick/0193a1c2-7d4e-7f00-8a00-000000100001', view: 'src/views/orderpick/OrderpickOrderView.vue' },
   { name: 'dpd', path: './beheer/koppelingen/dpd', view: 'src/views/koppelingen/DpdView.vue' },
   { name: 'suppliers', path: './leveranciers', view: 'src/views/LeveranciersView.vue' },
+  { name: 'purchase-orders', path: './inkooporders', view: 'src/views/inkoop/InkoopordersView.vue' },
+  { name: 'purchase-order', path: './inkooporders/0193a1c2-7d4e-7f00-8a00-0000000f0001', view: 'src/views/inkoop/InkooporderView.vue' },
+  { name: 'purchase-order-new', path: './inkooporders/nieuw?direct=1', view: 'src/views/inkoop/InkooporderView.vue' },
+  { name: 'purchase-proposal', path: './bestelvoorstel', view: 'src/views/inkoop/BestelvoorstelView.vue' },
   {
     name: 'set-password',
     path: './wachtwoord-instellen?token=e2e-token&email=nieuw%40example.com',

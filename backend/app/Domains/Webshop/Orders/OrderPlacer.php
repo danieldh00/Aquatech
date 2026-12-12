@@ -8,6 +8,7 @@ use App\Domains\Webshop\ShopPricer;
 use App\Support\Money;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -20,12 +21,19 @@ use Illuminate\Support\Str;
  */
 final class OrderPlacer
 {
+    /** Guest orders per e-mail address per hour. */
+    public const int GUEST_PER_HOUR = 3;
+
+    /** Unpaid guest orders per e-mail address at a time. */
+    public const int GUEST_OPEN = 2;
+
     public function __construct(
         private readonly ShopPricer $pricer,
         private readonly CustomerDirectory $customers,
         private readonly PaymentGateway $payments,
         private readonly OrderStock $stock,
         private readonly Tenancy $tenancy,
+        private readonly OrderConfirmations $confirmations,
     ) {}
 
     /**
@@ -67,6 +75,9 @@ final class OrderPlacer
         $guestToken = $input['customer_id'] === null ? 'gst_'.Str::random(40) : null;
 
         $order = DB::transaction(function () use ($input, $buyer, $cart, $totals, $shippingExcl, $shippingVat, $guestToken, $method): WebOrder {
+            if ($input['customer_id'] === null) {
+                $this->guardGuest($input['email']);
+            }
             $order = new WebOrder;
             $order->forceFill([
                 'number' => $this->nextNumber(CarbonImmutable::now('Europe/Amsterdam')->year),
@@ -90,6 +101,8 @@ final class OrderPlacer
                 'total_incl_cents' => $totals['incl_cents'] + $shippingExcl + $shippingVat,
                 'note' => $input['note'],
                 'guest_token_hash' => $guestToken === null ? null : WebOrder::hashToken($guestToken),
+                // Only for the link in the confirmation mail (ADR 0048); lookups use the hash.
+                'guest_token_sealed' => $guestToken === null ? null : Crypt::encryptString($guestToken),
             ])->save();
 
             $now = now();
@@ -125,7 +138,32 @@ final class OrderPlacer
             return $order;
         });
 
+        // An order on account is confirmed now; an online order once it is paid (OrderPayments).
+        if ($method !== WebOrder::ONLINE) {
+            $this->confirmations->send($order->id, false);
+        }
+
         return ['order' => $order, 'guest_token' => $guestToken];
+    }
+
+    /**
+     * Limits per e-mail address for guests (ADR 0048, as in the old shop): at most GUEST_PER_HOUR orders an hour, and
+     * at most GUEST_OPEN unpaid ones at a time (they hold stock). Accounts have no such limit.
+     *
+     * @throws OrderRefused
+     */
+    private function guardGuest(string $email): void
+    {
+        // Inside the order transaction, serialised per address: parallel requests cannot all see zero orders.
+        DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['web_orders:guest:'.$this->tenancy->id().':'.$email]);
+        $guestOrders = WebOrder::query()->whereNull('customer_id')->where('email', $email);
+        if ((clone $guestOrders)->where('created_at', '>', now()->subHour())->count() >= self::GUEST_PER_HOUR) {
+            throw new OrderRefused(429, 'guest_limit');
+        }
+        $open = (clone $guestOrders)->where('status', WebOrder::NEW)->where('pay_status', WebOrder::PAY_OPEN)->count();
+        if ($open >= self::GUEST_OPEN) {
+            throw new OrderRefused(409, 'guest_open_orders');
+        }
     }
 
     /**

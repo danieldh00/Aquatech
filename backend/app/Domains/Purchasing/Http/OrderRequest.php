@@ -1,0 +1,68 @@
+<?php
+
+namespace App\Domains\Purchasing\Http;
+
+use App\Domains\Purchasing\PurchaseOrders;
+use Illuminate\Foundation\Http\FormRequest;
+
+/**
+ * A new or changed purchase order with its lines (the list replaces the old one). Quantities in the base unit with at
+ * most four decimals, prices in whole cents excluding VAT; an empty price is taken from the supplier link or the article.
+ */
+final class OrderRequest extends FormRequest
+{
+    /** A quantity above zero with at most four decimals. */
+    public const string QUANTITY = '/^\d{1,9}(\.\d{1,4})?$/';
+
+    /**
+     * @return array<string, list<mixed>>
+     */
+    public function rules(): array
+    {
+        return [
+            'supplier_id' => ['required', 'uuid'],
+            'expected_on' => ['nullable', 'date_format:Y-m-d'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+            'supplier_reference' => ['nullable', 'string', 'max:60'],
+            'lines' => ['present', 'array', 'max:'.PurchaseOrders::MAX_LINES],
+            'lines.*' => ['array:article_id,quantity,unit_cost_cents,supplier_sku'],
+            'lines.*.article_id' => ['required', 'uuid', 'distinct'],
+            'lines.*.quantity' => ['required', 'regex:'.self::QUANTITY, 'not_regex:/^0+(\.0+)?$/'],
+            'lines.*.unit_cost_cents' => ['nullable', 'integer', 'min:0', 'max:100000000'],
+            'lines.*.supplier_sku' => ['nullable', 'string', 'max:60'],
+        ];
+    }
+
+    /**
+     * @return array{supplier_id: string, expected_on: string|null, notes: string, supplier_reference: string, lines: list<array{article_id: string, quantity: string, unit_cost_cents: int|null, supplier_sku: string}>}
+     */
+    public function order(): array
+    {
+        $lines = [];
+        foreach ((array) $this->input('lines', []) as $line) {
+            $line = is_array($line) ? $line : [];
+            $cost = $line['unit_cost_cents'] ?? null;
+            $lines[] = [
+                'article_id' => self::text($line['article_id'] ?? ''),
+                'quantity' => self::text($line['quantity'] ?? '0'),
+                'unit_cost_cents' => is_numeric($cost) ? (int) $cost : null,
+                'supplier_sku' => trim(self::text($line['supplier_sku'] ?? '')),
+            ];
+        }
+        $expected = $this->string('expected_on')->toString();
+
+        return [
+            'supplier_id' => $this->string('supplier_id')->toString(),
+            'expected_on' => $expected === '' ? null : $expected,
+            'notes' => $this->string('notes')->trim()->toString(),
+            'supplier_reference' => $this->string('supplier_reference')->trim()->toString(),
+            'lines' => $lines,
+        ];
+    }
+
+    /** A validated scalar as text; anything else is empty. */
+    public static function text(mixed $value): string
+    {
+        return is_scalar($value) ? (string) $value : '';
+    }
+}

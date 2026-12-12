@@ -2007,14 +2007,14 @@
       "pad": "/api/purchase-orders",
       "bestand": "hub/backend/src/artikelen/purchase-orders.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/purchase-orders",
       "bestand": "hub/backend/src/artikelen/purchase-orders.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "USE",
@@ -2028,21 +2028,21 @@
       "pad": "/api/purchase-orders/:id",
       "bestand": "hub/backend/src/artikelen/purchase-orders.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/purchase-orders/:id",
       "bestand": "hub/backend/src/artikelen/purchase-orders.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/purchase-orders/:id",
       "bestand": "hub/backend/src/artikelen/purchase-orders.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -2063,14 +2063,14 @@
       "pad": "/api/purchase-orders/:id/cancel",
       "bestand": "hub/backend/src/artikelen/purchase-orders.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/purchase-orders/:id/close",
       "bestand": "hub/backend/src/artikelen/purchase-orders.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -2119,7 +2119,7 @@
       "pad": "/api/purchase-orders/:id/place",
       "bestand": "hub/backend/src/artikelen/purchase-orders.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -2140,7 +2140,7 @@
       "pad": "/api/purchase-orders/:id/receive",
       "bestand": "hub/backend/src/artikelen/purchase-orders.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -2189,35 +2189,35 @@
       "pad": "/api/purchase-orders/proposals",
       "bestand": "hub/backend/src/artikelen/purchase-orders.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/purchase-orders/proposals/approve",
       "bestand": "hub/backend/src/artikelen/purchase-orders.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/purchase-orders/proposals/dismiss",
       "bestand": "hub/backend/src/artikelen/purchase-orders.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/purchase-orders/proposals/refresh",
       "bestand": "hub/backend/src/artikelen/purchase-orders.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/purchase-orders/proposals/restore",
       "bestand": "hub/backend/src/artikelen/purchase-orders.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -3218,14 +3218,14 @@
       "pad": "/api/stock/price-lists/:supplierId",
       "bestand": "hub/backend/src/artikelen/supplier-price-list.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/stock/price-lists/fields",
       "bestand": "hub/backend/src/artikelen/supplier-price-list.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -3323,7 +3323,7 @@
       "pad": "/api/stock/reorder",
       "bestand": "hub/backend/src/artikelen/stock-routes.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -4402,17 +4402,17 @@
     {
       "naam": "purchase_order_lines",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "purchase_orders",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "purchase_proposal_dismissals",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "quotes",
@@ -4567,7 +4567,7 @@
     {
       "naam": "supplier_price_lists",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "suppliers",

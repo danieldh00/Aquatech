@@ -13,6 +13,53 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.60.3',
+      date: '2026-12-12',
+      title: 'Webshop-API levert foto\'s en PDF\'s',
+      items: [],
+    },
+    {
+      version: '1.60.2',
+      date: '2026-12-12',
+      title: 'Inkoop en voorraad overnemen uit de oude app',
+      items: [
+        { text: 'Bij de overstap naar de nieuwe app komen de voorraadstanden, minimumvoorraad, locaties, inkooporders en prijslijsten vanzelf mee uit de oude app.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.60.1',
+      date: '2026-12-12',
+      title: 'Klantaccounts en bevestigingsmails op de nieuwe webshop-API',
+      items: [
+        { text: 'De nieuwe app kan klantaccounts van de webshop aan: inloggen, registreren, wachtwoord vergeten en e-mail bevestigen. Klanten krijgen een bevestigingsmail van hun bestelling.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.60.0',
+      date: '2026-12-12',
+      title: 'Mailinstellingen in de nieuwe app en overnemen uit de oude',
+      items: [
+        { text: 'In de nieuwe app staan de gegevens van de mail (Microsoft Graph) bij Instellingen, met een knop om een testmail naar jezelf te sturen.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.59.9',
+      date: '2026-12-12',
+      title: 'Inkoop in de nieuwe app',
+      items: [
+        { text: 'In de nieuwe app staan nu Inkooporders en het Bestelvoorstel. Ontvangen en het bestelvoorstel werken zodra de voorraad ook is overgezet.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.59.8',
+      date: '2026-12-12',
+      title: 'Orderpick en DPD-labels in de nieuwe app',
+      items: [
+        { text: 'Nieuw scherm Orderpick in de nieuwe app: bestellingen picken met scanner of camera, ook op de telefoon, met pakbon en DPD-label per zending.', for: ['orderpick'] },
+        { text: 'De DPD-koppeling voor verzendlabels staat in de nieuwe app onder Beheer > Koppelingen.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.59.7',
       date: '2026-12-12',
       title: 'Mailinstellingen in de nieuwe app en overnemen uit de oude',

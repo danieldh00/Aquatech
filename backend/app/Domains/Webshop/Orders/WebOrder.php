@@ -34,6 +34,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $total_incl_cents
  * @property string|null $note
  * @property string|null $guest_token_hash
+ * @property string|null $guest_token_sealed
  * @property CarbonImmutable|null $paid_at
  * @property CarbonImmutable|null $cancelled_at
  * @property CarbonImmutable|null $created_at
