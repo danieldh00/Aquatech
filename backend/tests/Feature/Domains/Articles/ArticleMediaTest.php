@@ -78,7 +78,6 @@ final class ArticleMediaTest extends TestCase
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $article = $this->article();
         $jpeg = base64_decode(self::JPEG, true);
-        $this->assertIsString($jpeg);
         $this->assertStringContainsString('CREATOR', $jpeg);
         // An EXIF segment right after the start of the file.
         $payload = "Exif\x00\x00GPS-secret";
@@ -108,7 +107,6 @@ final class ArticleMediaTest extends TestCase
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $article = $this->article();
         $png = base64_decode(self::PNG, true);
-        $this->assertIsString($png);
         $text = 'Comment'."\x00".'verborgen';
         $chunk = pack('N', strlen($text)).'tEXt'.$text.pack('N', crc32('tEXt'.$text));
         $withText = substr($png, 0, -12).$chunk.substr($png, -12);
@@ -120,7 +118,6 @@ final class ArticleMediaTest extends TestCase
 
         // A second upload replaces the first: still one picture.
         $webp = base64_decode(self::WEBP, true);
-        $this->assertIsString($webp);
         $this->postJson("/api/articles/{$article->id}/image", ['image' => $this->upload('b.webp', $webp)])->assertOk()->assertJsonPath('image.mime', 'image/webp');
         $this->assertSame(1, ArticleImage::query()->where('article_id', $article->id)->count());
     }
@@ -143,7 +140,6 @@ final class ArticleMediaTest extends TestCase
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $article = $this->article();
         $jpeg = base64_decode(self::JPEG, true);
-        $this->assertIsString($jpeg);
         $this->postJson("/api/articles/{$article->id}/image", ['image' => $this->upload('foto.jpg', $jpeg)])->assertOk();
 
         $this->deleteJson("/api/articles/{$article->id}/image")->assertNoContent();
@@ -218,7 +214,6 @@ final class ArticleMediaTest extends TestCase
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $article = $this->article();
         $jpeg = base64_decode(self::JPEG, true);
-        $this->assertIsString($jpeg);
         $this->postJson("/api/articles/{$article->id}/image", ['image' => $this->upload('foto.jpg', $jpeg)])->assertOk();
         $this->postJson("/api/articles/{$article->id}/documents", ['document' => $this->upload('a.pdf', $this->pdf())])->assertCreated();
 

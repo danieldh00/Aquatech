@@ -61,6 +61,7 @@ final class LegacyArticleImportTest extends TestCase
             '{c1}' => '0193a1c2-0000-7000-8000-0000000000c1', '{c2}' => '0193a1c2-0000-7000-8000-0000000000c2',
             '{d1}' => '0193a1c2-0000-7000-8000-0000000000d1', '{d2}' => '0193a1c2-0000-7000-8000-0000000000d2',
         ];
+        // @phpstan-ignore argument.type (the statement is built from fixed test constants)
         DB::unprepared(strtr(<<<'SQL'
             INSERT INTO legacy_hub.tenants VALUES ('{t}', NULL, 'live', now());
             INSERT INTO legacy_hub.item_categories VALUES

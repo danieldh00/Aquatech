@@ -73,13 +73,14 @@ final class ImageCleaner
                 return $output."\xFF\xD9";
             }
             $segment = unpack('nlength', substr($bytes, $position + 2, 2));
-            if ($segment === false || $segment['length'] < 2 || $position + 2 + $segment['length'] > $length) {
+            $segmentLength = $segment === false ? 0 : (int) $segment['length'];
+            if ($segmentLength < 2 || $position + 2 + $segmentLength > $length) {
                 return null;
             }
             if (! in_array($marker, [0xE1, 0xED, 0xFE], true)) {
-                $output .= substr($bytes, $position, 2 + $segment['length']);
+                $output .= substr($bytes, $position, 2 + $segmentLength);
             }
-            $position += 2 + $segment['length'];
+            $position += 2 + $segmentLength;
         }
 
         return null;
@@ -98,13 +99,14 @@ final class ImageCleaner
         $ended = false;
         while ($position + 12 <= $length) {
             $header = unpack('Nsize/a4type', substr($bytes, $position, 8));
-            if ($header === false || $position + 12 + $header['size'] > $length) {
+            $size = $header === false ? 0 : (int) $header['size'];
+            if ($header === false || $position + 12 + $size > $length) {
                 return null;
             }
             if (in_array($header['type'], self::PNG_KEEP, true)) {
-                $output .= substr($bytes, $position, 12 + $header['size']);
+                $output .= substr($bytes, $position, 12 + $size);
             }
-            $position += 12 + $header['size'];
+            $position += 12 + $size;
             if ($header['type'] === 'IEND') {
                 $ended = true;
                 break;
@@ -128,13 +130,14 @@ final class ImageCleaner
             if ($header === false) {
                 return null;
             }
-            $padded = $header['size'] + ($header['size'] % 2);
-            if ($position + 8 + $header['size'] > $length) {
+            $size = (int) $header['size'];
+            $padded = $size + ($size % 2);
+            if ($position + 8 + $size > $length) {
                 return null;
             }
             if (! in_array($header['type'], ['EXIF', 'XMP '], true)) {
                 $chunk = substr($bytes, $position, 8 + $padded);
-                if ($header['type'] === 'VP8X' && $header['size'] >= 1) {
+                if ($header['type'] === 'VP8X' && $size >= 1) {
                     // Flags byte: bit 3 = EXIF present, bit 2 = XMP present.
                     $chunk[8] = chr(ord($chunk[8]) & ~0x0C);
                 }

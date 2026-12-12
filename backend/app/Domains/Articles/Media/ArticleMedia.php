@@ -27,7 +27,7 @@ final class ArticleMedia
 
         return [
             'image' => $image === null ? null : $this->imageData($image),
-            'documents' => $documents->map(fn (ArticleDocument $document): array => $this->documentData($document))->values()->all(),
+            'documents' => array_values($documents->map(fn (ArticleDocument $document): array => $this->documentData($document))->all()),
         ];
     }
 

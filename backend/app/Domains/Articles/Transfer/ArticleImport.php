@@ -138,7 +138,8 @@ final class ArticleImport
             try {
                 DB::transaction(fn () => $this->write($row, $actorId));
                 $row['status'] === ArticleImportPlan::NEW ? $created++ : $updated++;
-            } catch (Throwable) {
+            } catch (Throwable $exception) {
+                report($exception);
                 $failed[] = ['line' => $row['line'], 'message' => ArticleText::get('import_row_failed')];
             }
         }
@@ -270,7 +271,7 @@ final class ArticleImport
         $key = Str::lower($code);
         $article = $existing[$key] ?? null;
         $problems = [];
-        $row = ['line' => $line, 'status' => ArticleImportPlan::WRONG, 'code' => $code, 'name' => $values['name'] ?? ($article?->name ?? ''), 'problems' => [], 'changes' => [], 'existing' => $article, 'input' => [], 'aliases' => []];
+        $row = ['line' => $line, 'status' => ArticleImportPlan::WRONG, 'code' => $code, 'name' => $values['name'] ?? ($article->name ?? ''), 'problems' => [], 'changes' => [], 'existing' => $article, 'input' => [], 'aliases' => []];
 
         if ($code === '') {
             $row['problems'] = [ArticleText::get('import_code_missing')];
@@ -302,7 +303,7 @@ final class ArticleImport
         $row['aliases'] = $this->newAliases($values['aliases'] ?? '', $code, $article, $problems);
         $row['input'] = $input;
         if ($article === null) {
-            $row['name'] = (string) ($input['name'] ?? '');
+            $row['name'] = is_string($input['name'] ?? null) ? $input['name'] : '';
         }
         if ($problems === []) {
             $problems = $this->validate($input, $article);
@@ -560,11 +561,12 @@ final class ArticleImport
         $show = static function (string $field, mixed $value) use ($names): string {
             return match (true) {
                 $value === null => '',
+                ! is_scalar($value) => '',
                 str_ends_with($field, '_cents') => number_format((int) $value / 100, 2, ',', ''),
                 $field === 'category_id' => (string) ($names[(string) $value] ?? ''),
                 $field === 'stock_managed' => $value ? 'ja' : 'nee',
                 in_array($field, ['price_factor', 'unit_content'], true) => rtrim(rtrim((string) $value, '0'), '.'),
-                default => is_scalar($value) ? (string) $value : '',
+                default => (string) $value,
             };
         };
         $changes = [];

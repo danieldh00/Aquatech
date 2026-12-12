@@ -118,7 +118,7 @@ final class TenantIsolationTest extends TestCase
         $this->foreign(new Unit, ['name' => 'vreemd']);
         $this->foreign(new Supplier, ['name' => 'Vreemde leverancier']);
 
-        $codes = collect($this->getJson('/api/articles')->assertOk()->json('data'))->pluck('code')->all();
+        $codes = array_column((array) $this->getJson('/api/articles')->assertOk()->json('data'), 'code');
         $this->assertSame(['OWN.1'], $codes);
         $catalogue = $this->getJson('/api/articles/catalogue')->assertOk()->getContent();
         $this->assertIsString($catalogue);

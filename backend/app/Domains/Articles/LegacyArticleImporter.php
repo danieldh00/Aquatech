@@ -105,6 +105,7 @@ final class LegacyArticleImporter
      */
     private function importCategories(ConnectionInterface $legacy, string $schema, string $tenant, array &$counts): array
     {
+        /** @var array<string, true> $present */
         $present = Category::query()->pluck('id')->flip()->map(static fn (): bool => true)->all();
         $rows = [];
         foreach ($legacy->table($schema.'.item_categories')->where('tenant_id', $tenant)->orderBy('sort')->orderBy('created_at')->get(['id', 'parent_id', 'name', 'sort', 'archived', 'created_at']) as $row) {
@@ -324,7 +325,7 @@ final class LegacyArticleImporter
             $record = new ArticleAlias;
             $record->forceFill(['article_id' => $articleId, 'alias' => $alias, 'kind' => 'oud', 'created_at' => $this->moment($row->created_at)])->save();
             $taken[Str::lower($alias)] = true;
-            $perArticle[$articleId] = ($perArticle[$articleId] ?? 0) + 1;
+            $perArticle[$articleId] = (int) ($perArticle[$articleId] ?? 0) + 1;
             $counts['aliases']++;
         }
     }

@@ -35,6 +35,7 @@ final class ArticleExport
         $groups = Article::query()->where('is_group', true)->pluck('code', 'id')->all();
 
         $header = [...array_map(static fn (TransferField $field): string => $field->label, ArticleImport::fields()), ...ArticleImport::INFO_HEADINGS];
+        /** @var list<list<bool|float|int|string|null>> $rows */
         $rows = [];
         foreach (Article::query()->select(self::SELECT)->orderBy('code')->lazyById(500) as $article) {
             $supplier = $suppliers[$article->id] ?? ['name' => '', 'sku' => ''];

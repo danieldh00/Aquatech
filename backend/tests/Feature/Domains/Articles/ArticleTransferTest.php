@@ -93,7 +93,7 @@ final class ArticleTransferTest extends TestCase
         ])])->assertOk();
 
         $response->assertJsonPath('counts', ['nieuw' => 1, 'wijzigt' => 1, 'ongewijzigd' => 1, 'fout' => 3]);
-        $this->assertSame(['nieuw', 'wijzigt', 'ongewijzigd', 'fout', 'fout', 'fout'], array_column($response->json('rows'), 'status'));
+        $this->assertSame(['nieuw', 'wijzigt', 'ongewijzigd', 'fout', 'fout', 'fout'], array_column((array) $response->json('rows'), 'status'));
         $this->assertSame('Naam', $response->json('rows.1.changes.0.label'));
         $this->assertSame(0, Article::query()->where('code', 'NIEUW.1')->count());
         $this->assertSame('Oude naam', Article::query()->where('code', 'OUD.1')->value('name'));
@@ -147,8 +147,9 @@ final class ArticleTransferTest extends TestCase
         ])])->assertOk();
 
         $this->assertSame(8, $response->json('counts.fout'));
-        foreach ($response->json('rows') as $row) {
-            $this->assertNotSame([], $row['problems'], 'line '.$row['line']);
+        foreach ((array) $response->json('rows') as $row) {
+            $row = (array) $row;
+            $this->assertNotSame([], $row['problems'], 'line '.(int) $row['line']);
         }
     }
 
@@ -166,7 +167,7 @@ final class ArticleTransferTest extends TestCase
             ['Code' => 'GRP.1.1', 'Naam' => 'Sub nogmaals'],
         ])])->assertOk();
 
-        $this->assertSame(['fout', 'fout', 'fout'], array_column($response->json('rows'), 'status'));
+        $this->assertSame(['fout', 'fout', 'fout'], array_column((array) $response->json('rows'), 'status'));
 
         $this->postJson('/api/articles/import', ['file' => $this->file([['Code' => 'GRP.1', 'Naam' => 'Groep nieuw', 'Btw %' => '9']]), 'apply' => true])->assertOk();
         $this->assertSame(9, $sub->refresh()->vat_rate);
