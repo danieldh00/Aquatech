@@ -22,10 +22,15 @@ final class CatalogueFeed
         private readonly StockAvailability $stock,
         private readonly ArticleMedia $media,
         private readonly DeliveryTerms $delivery,
+        private readonly ShippingSettings $shipping,
+        private readonly SeoSettings $seo,
     ) {}
 
     /**
-     * @return array{generated_at: string, categories: list<CategoryRow>, groups: list<array<string, mixed>>, articles: list<array<string, mixed>>}
+     * The shipping settings (ADR 0123) come along, so the shop computes the shipping costs with the values from Beheer, and
+     * whether search engines may index the shop.
+     *
+     * @return array{generated_at: string, categories: list<CategoryRow>, groups: list<array<string, mixed>>, articles: list<array<string, mixed>>, shipping: array<string, mixed>, seo: array{indexing: bool}}
      */
     public function build(?string $today = null): array
     {
@@ -110,6 +115,8 @@ final class CatalogueFeed
             'categories' => array_values($categories),
             'groups' => $groupRows,
             'articles' => $articles,
+            'shipping' => $this->shipping->config(),
+            'seo' => ['indexing' => $this->seo->indexing()],
         ];
     }
 }

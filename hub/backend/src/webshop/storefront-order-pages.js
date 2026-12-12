@@ -121,16 +121,23 @@ function shippingBlock(hint, business) {
   return `<div class="shipping-hint" data-shipping-hint><p><strong>Verzending${hint.countryName ? ` naar ${escapeHtml(hint.countryName)}` : ''}</strong> (${escapeHtml(hint.label)}): ${escapeHtml(cost)} · ${escapeHtml(hint.leadText)}</p>${bar}<p class="muted"><small>Definitieve kosten en levertijd zie je bij het afrekenen; levertijden zijn indicatief.</small></p></div>`;
 }
 
+/** Vaste meldingen bij een mislukte offerteaanvraag vanuit de winkelwagen (`?offerte=niet|limiet|fout`). */
+const QUOTE_ERRORS = {
+  niet: 'Een offerte aanvragen kan niet bij deze winkelwagen. Controleer of alles te bestellen is en of het bedrag hoog genoeg is.',
+  limiet: 'Je hebt vandaag al veel offertes aangevraagd. Probeer het morgen opnieuw of neem contact met ons op.',
+  fout: 'Je offerteaanvraag is niet gelukt. Probeer het later opnieuw of neem contact met ons op.',
+};
+
 /**
  * De winkelwagen met aantallen die de klant kan aanpassen.
  * @param {{ lines: object[], missing: string[], totals: object, ok: boolean }} cart De geprijsde winkelwagen (zie web-orders.js, priceCart).
  * @param {object[]} groups Alle hoofdcategorieën.
  * @param {string} [notice] Een melding bovenaan, bijvoorbeeld dat een wijziging niet meer in de wagen paste.
  * @param {?{ added: number, notOrderable: string[], otherUnit?: string[] }} [fromPlan] Uitkomst van "in winkelwagen" vanuit de planner: aantal toegevoegde artikelen, de codes die niet te bestellen zijn en de codes die de shop in een andere eenheid verkoopt.
- * @param {{ shipping?: ?object, paymentOptions?: string[], continueHref?: string, quoteRequest?: boolean, quoteSent?: boolean, reordered?: ?{ added: number, notOrderable: string[] } }} [extras] De verzendgegevens (shippingHint), de betaalwijzen van deze klant en waar Verder winkelen heen gaat (de laatst bekeken categorie of zoekopdracht; standaard de startpagina).
+ * @param {{ shipping?: ?object, paymentOptions?: string[], continueHref?: string, quoteRequest?: boolean, quoteSent?: boolean, quoteError?: string, reordered?: ?{ added: number, notOrderable: string[] } }} [extras] De verzendgegevens (shippingHint), de betaalwijzen van deze klant, waar Verder winkelen heen gaat (de laatst bekeken categorie of zoekopdracht; standaard de startpagina) en bij een mislukte offerteaanvraag de soort fout (niet, limiet of fout).
  * @returns {string} De HTML-pagina.
  */
-function cartPage(cart, groups = [], notice = '', fromPlan = null, { shipping = null, paymentOptions = ['rekening'], continueHref = ROOT, quoteRequest = false, quoteSent = false, reordered = null } = {}) {
+function cartPage(cart, groups = [], notice = '', fromPlan = null, { shipping = null, paymentOptions = ['rekening'], continueHref = ROOT, quoteRequest = false, quoteSent = false, quoteError = '', reordered = null } = {}) {
   const leadText = shipping ? `${shipping.leadText[0].toUpperCase()}${shipping.leadText.slice(1)}` : '';
   const planInfo = fromPlan ? `${fromPlan.added > 0 ? `<div class="form-info" role="status"><p>Het materiaal uit je plan staat in je winkelwagen (${fromPlan.added} ${fromPlan.added === 1 ? 'artikel' : 'artikelen'}). Controleer de aantallen en reken af.</p></div>` : ''}${fromPlan.notOrderable.length ? `<div class="form-error" role="alert"><p>Deze onderdelen uit je plan zijn niet in de webshop te bestellen: ${fromPlan.notOrderable.map(escapeHtml).join(', ')}.</p></div>` : ''}${fromPlan.otherUnit && fromPlan.otherUnit.length ? `<div class="form-error" role="alert"><p>Deze onderdelen verkopen we in een andere eenheid dan je plan (bijvoorbeeld per rol in plaats van per meter) en staan daarom niet in je winkelwagen: ${fromPlan.otherUnit.map(escapeHtml).join(', ')}. Kies zelf het aantal dat je nodig hebt.</p></div>` : ''}` : '';
   if (!cart.lines.length && !cart.missing.length) {
@@ -149,7 +156,7 @@ function cartPage(cart, groups = [], notice = '', fromPlan = null, { shipping = 
   const missing = cart.missing.length ? `<div class="form-error" role="alert"><p>Niet meer te koop: ${cart.missing.map(escapeHtml).join(', ')}.</p>${cart.missing.map((code) => `<form class="inline" method="post" action="./"><input type="hidden" name="action" value="remove"><input type="hidden" name="code" value="${escapeHtml(code)}"><button class="button secondary" type="submit">Verwijder ${escapeHtml(code)}</button></form>`).join('')}</div>` : '';
   const full = notice ? `<div class="form-error" role="alert"><p>${escapeHtml(notice)}</p></div>` : '';
   const body = `<section class="cart cart-page"><h1>Winkelwagen</h1>
-${planInfo}${reordered ? `<div class="form-info" role="status"><p>${reordered.added > 0 ? `De artikelen van je eerdere bestelling staan in je winkelwagen (${reordered.added}). Controleer de aantallen en prijzen.` : 'Er kon niets uit je eerdere bestelling in de winkelwagen.'}${reordered.notOrderable.length ? ` Niet meer te bestellen: ${reordered.notOrderable.map(escapeHtml).join(', ')}.` : ''}</p></div>` : ''}${quoteSent ? '<div class="form-info" role="status"><p>Je offerteaanvraag is ontvangen. We controleren de prijzen en sturen je de offerte. Je winkelwagen blijft bewaard.</p></div>' : ''}${full}${missing}
+${planInfo}${reordered ? `<div class="form-info" role="status"><p>${reordered.added > 0 ? `De artikelen van je eerdere bestelling staan in je winkelwagen (${reordered.added}). Controleer de aantallen en prijzen.` : 'Er kon niets uit je eerdere bestelling in de winkelwagen.'}${reordered.notOrderable.length ? ` Niet meer te bestellen: ${reordered.notOrderable.map(escapeHtml).join(', ')}.` : ''}</p></div>` : ''}${quoteSent ? '<div class="form-info" role="status"><p>Je offerteaanvraag is ontvangen. We controleren de prijzen en sturen je de offerte. Je winkelwagen blijft bewaard.</p></div>' : ''}${QUOTE_ERRORS[quoteError] ? `<div class="form-error" role="alert"><p>${QUOTE_ERRORS[quoteError]}</p></div>` : ''}${full}${missing}
 <div class="tablewrap"><table class="cart-table"><thead><tr><th>Artikel</th><th class="num">Prijs${vatSuffix(showExcl, cart.pricesExcl)}</th><th>Aantal</th><th class="num">Totaal${vatSuffix(showExcl, cart.pricesExcl)}</th><th></th></tr></thead>
 <tbody>${rows}</tbody><tfoot>${totalRows(cart.totals, cart.pricesExcl)}</tfoot></table></div>
 ${shippingBlock(shipping, Boolean(cart.pricesExcl))}

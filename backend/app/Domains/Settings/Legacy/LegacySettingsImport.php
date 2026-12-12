@@ -20,10 +20,15 @@ use App\Domains\Settings\PublicUrl;
 use App\Domains\Settings\Settings;
 use App\Domains\Settings\SettingsRegistry;
 use App\Domains\Settings\SettingType;
+use App\Domains\Settings\Spam\CaptchaSettings;
 use App\Domains\Settings\Theme;
+use App\Domains\Webshop\CategoryDiscount;
 use App\Domains\Webshop\DeliveryTerms;
+use App\Domains\Webshop\SeoSettings;
+use App\Domains\Webshop\ShippingSettings;
 use App\Support\Legacy\LegacySchema;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -122,6 +127,7 @@ final class LegacySettingsImport
         $this->mailLayout();
         $this->theme();
         $this->dpd();
+        $this->captcha();
         $this->deliveryRules();
         $this->labelTemplates();
         $this->backups();
@@ -129,6 +135,9 @@ final class LegacySettingsImport
             $this->outcomes[$key] = $outcome;
         }
         $this->dashboardKpis();
+        $this->categoryDiscounts();
+        $this->shipping();
+        $this->seo();
 
         foreach (LegacySettingsMap::MAP as $key => $entry) {
             if (isset($this->outcomes[$key])) {
@@ -441,6 +450,44 @@ final class LegacySettingsImport
     }
 
     /**
+     * The invisible captcha (ADR 0121): the old app only had Google reCAPTCHA v3, so the provider is that; the secret
+     * comes from the old secret. As with DPD nothing is stored without the master key, so the next start takes the set over.
+     */
+    private function captcha(): void
+    {
+        $old = $this->old['captcha'] ?? null;
+        if (! is_array($old)) {
+            return;
+        }
+        if (($this->outcomes['captchaSecret'] ?? null) === self::NO_KEY) {
+            $this->outcomes['captcha'] = self::NO_KEY;
+
+            return;
+        }
+        if ($this->settings->isStored(CaptchaSettings::KEY)) {
+            $this->outcomes['captcha'] = self::ALREADY_SET;
+            $this->outcomes['captchaSecret'] = self::ALREADY_SET;
+
+            return;
+        }
+        $secret = $this->old['captchaSecret'] ?? null;
+        $config = CaptchaSettings::clean([
+            'enabled' => ($old['enabled'] ?? false) === true,
+            'provider' => CaptchaSettings::RECAPTCHA,
+            'site_key' => $old['siteKey'] ?? '',
+            'min_score' => $old['minScore'] ?? 0.5,
+            'on_unreachable' => $old['onUnreachable'] ?? 'allow',
+        ]);
+        if (! $this->dryRun) {
+            (new CaptchaSettings($this->settings))->save($config, is_string($secret) && $secret !== '' ? $secret : null);
+        }
+        $this->outcomes['captcha'] = self::TAKEN;
+        if (is_string($secret) && $secret !== '') {
+            $this->outcomes['captchaSecret'] = self::TAKEN;
+        }
+    }
+
+    /**
      * Delivery methods per category (ADR 0093). The old app hung them on the slug of a webshop menu category; here they hang
      * on an own article category. A slug counts when exactly one active category has that name as slug; the rest is left out.
      */
@@ -451,24 +498,90 @@ final class LegacySettingsImport
         if ($entries === []) {
             return;
         }
-        $bySlug = [];
-        foreach (Category::query()->whereNull('archived_at')->get(['id', 'name']) as $category) {
-            $bySlug[Str::slug($category->name)][] = $category->id;
-        }
+        $bySlug = self::categoriesBySlug();
         $categories = [];
         foreach ($entries as $entry) {
-            $slug = is_array($entry) && is_string($entry['categorySlug'] ?? null) ? Str::slug($entry['categorySlug']) : '';
-            $ids = $bySlug[$slug] ?? [];
+            $categoryId = self::categoryOf($bySlug, is_array($entry) ? ($entry['categorySlug'] ?? null) : null);
             $rules = DeliveryRules::clean(is_array($entry) ? ($entry['rules'] ?? null) : null);
-            if (count($ids) !== 1 || $rules === [] || isset($categories[$ids[0]])) {
+            if ($categoryId === null || $rules === [] || isset($categories[$categoryId])) {
                 continue;
             }
-            $categories[$ids[0]] = ['category_id' => $ids[0], 'rules' => $rules];
+            $categories[$categoryId] = ['category_id' => $categoryId, 'rules' => $rules];
             if (count($categories) >= DeliveryTerms::MAX_CATEGORIES) {
                 break;
             }
         }
         $this->write('deliveryRules', DeliveryTerms::SETTING, $categories === [] ? null : ['categories' => array_values($categories)]);
+    }
+
+    /**
+     * Discounts per category for business customers (ADR 0122). The old app hung them on the slug of a webshop menu
+     * category; here they are rows of `shop_category_discounts` on an own article category, matched on the slug of its
+     * name like the delivery rules. Only when there are no discounts here yet; an unknown or double name is left out.
+     */
+    private function categoryDiscounts(): void
+    {
+        $old = $this->old['categoryDiscounts'] ?? null;
+        $entries = is_array($old) && is_array($old['rules'] ?? null) ? $old['rules'] : [];
+        if ($entries === []) {
+            return;
+        }
+        if (CategoryDiscount::query()->exists()) {
+            $this->outcomes['categoryDiscounts'] = self::ALREADY_SET;
+
+            return;
+        }
+        $bySlug = self::categoriesBySlug();
+        $discounts = [];
+        foreach ($entries as $entry) {
+            $categoryId = self::categoryOf($bySlug, is_array($entry) ? ($entry['categorySlug'] ?? null) : null);
+            $percent = is_array($entry) && is_numeric($entry['discountPct'] ?? null) ? (float) $entry['discountPct'] : 0.0;
+            $basisPoints = (int) round($percent * 100);
+            if ($categoryId === null || $basisPoints < 1 || $basisPoints > CategoryDiscount::MAX_BP || isset($discounts[$categoryId])) {
+                continue;
+            }
+            $discounts[$categoryId] = $basisPoints;
+        }
+        if ($discounts === []) {
+            $this->outcomes['categoryDiscounts'] = self::INVALID;
+
+            return;
+        }
+        if (! $this->dryRun) {
+            DB::transaction(function () use ($discounts): void {
+                foreach ($discounts as $categoryId => $basisPoints) {
+                    (new CategoryDiscount)->forceFill(['category_id' => $categoryId, 'discount_bp' => $basisPoints])->save();
+                }
+            });
+        }
+        $this->outcomes['categoryDiscounts'] = self::TAKEN;
+    }
+
+    /**
+     * The active article categories by the slug of their name (a list: two categories can have the same name).
+     *
+     * @return array<string, list<string>>
+     */
+    private static function categoriesBySlug(): array
+    {
+        $bySlug = [];
+        foreach (Category::query()->whereNull('archived_at')->get(['id', 'name']) as $category) {
+            $bySlug[Str::slug($category->name)][] = $category->id;
+        }
+
+        return $bySlug;
+    }
+
+    /**
+     * The one category for an old webshop slug, or null when none or more than one category fits.
+     *
+     * @param  array<string, list<string>>  $bySlug
+     */
+    private static function categoryOf(array $bySlug, mixed $slug): ?string
+    {
+        $ids = is_string($slug) ? ($bySlug[Str::slug($slug)] ?? []) : [];
+
+        return count($ids) === 1 ? $ids[0] : null;
     }
 
     /**
@@ -485,6 +598,30 @@ final class LegacySettingsImport
         if ($euros >= 1 && $euros <= 1000000 && ! $this->dryRun) {
             $this->settings->set('shopQuoteRequestMinEuro', $euros);
         }
+    }
+
+    /**
+     * Shipping methods, rates and lead times of the shop (ADR 0123): the old value converted (amounts from euros to
+     * cents, camelCase to the names here) and cleaned with the same rules as the old shipping.js.
+     */
+    private function shipping(): void
+    {
+        if (! array_key_exists('shopShipping', $this->old)) {
+            return;
+        }
+        $this->write('shopShipping', ShippingSettings::KEY, ShippingSettings::fromLegacy($this->old['shopShipping']));
+    }
+
+    /**
+     * Findability of the shop (ADR 0123): only `indexing`, and only when it was switched on on purpose (true).
+     */
+    private function seo(): void
+    {
+        if (! array_key_exists('shopSeo', $this->old)) {
+            return;
+        }
+        $old = $this->old['shopSeo'];
+        $this->write('shopSeo', SeoSettings::KEY, is_array($old) ? ['indexing' => ($old['indexing'] ?? false) === true] : null);
     }
 
     /** Stores one value when the setting here is still empty; null means the old value does not fit here. */

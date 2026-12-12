@@ -1,10 +1,12 @@
 <?php
 
+use App\Domains\Settings\Http\ShowCaptchaController;
 use App\Domains\Settings\Http\ShowDocumentLayoutController;
 use App\Domains\Settings\Http\ShowModulesController;
 use App\Domains\Settings\Http\ShowSettingsController;
 use App\Domains\Settings\Http\ShowThemeController;
 use App\Domains\Settings\Http\ThemeCssController;
+use App\Domains\Settings\Http\UpdateCaptchaController;
 use App\Domains\Settings\Http\UpdateDocumentLayoutController;
 use App\Domains\Settings\Http\UpdateModulesController;
 use App\Domains\Settings\Http\UpdateSettingsController;
@@ -12,13 +14,14 @@ use App\Domains\Settings\Http\UpdateThemeController;
 use Illuminate\Support\Facades\Route;
 
 /*
- * Beheer > Instellingen, Modules, Kleuren and Documentopmaak: only with the right `beheer` (2FA mandatory with it).
+ * Beheer > Instellingen, Modules, Kleuren, Documentopmaak and Captcha en spam: only with the right `beheer` (2FA mandatory with it).
  */
 Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('admin')->group(function (): void {
     Route::get('/settings', ShowSettingsController::class)->name('settings.index');
     Route::get('/modules', ShowModulesController::class)->name('settings.modules.index');
     Route::get('/theme', ShowThemeController::class)->name('settings.theme.show');
     Route::get('/document-layout', ShowDocumentLayoutController::class)->name('settings.document-layout.show');
+    Route::get('/captcha', ShowCaptchaController::class)->name('settings.captcha.show');
 });
 
 Route::middleware(['auth:sanctum', 'throttle:20,1,settings-write', 'right:beheer'])->prefix('admin')->group(function (): void {
@@ -26,6 +29,7 @@ Route::middleware(['auth:sanctum', 'throttle:20,1,settings-write', 'right:beheer
     Route::put('/modules', UpdateModulesController::class)->name('settings.modules.update');
     Route::put('/theme', UpdateThemeController::class)->name('settings.theme.update');
     Route::put('/document-layout', UpdateDocumentLayoutController::class)->name('settings.document-layout.update');
+    Route::put('/captcha', UpdateCaptchaController::class)->name('settings.captcha.update');
 });
 
 // Public on purpose: the sign-in page uses the colours too. Only colours, nothing secret.

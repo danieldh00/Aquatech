@@ -152,6 +152,8 @@ export function install(window) {
       $('#submit-title').textContent = ANON ? 'Tekening indienen' : 'Ter controle aanbieden';
       $('.err', form).textContent = '';
       $('#submit-dlg').classList.add('open');
+      // Invultijd tegen spam: de server weigert een formulier dat binnen een paar seconden na openen wordt verstuurd.
+      this._submitOpenedAt = Date.now();
       (ANON ? form.name : form.question).focus();
     },
     /**
@@ -222,7 +224,7 @@ export function install(window) {
           res = await fetch('api/public/drawing', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              org: this.org, captchaToken, name: form.name.value, email: form.email.value, phone: form.phone.value, address: form.address.value,
+              org: this.org, captcha_token: captchaToken, form_ms: Math.max(0, Date.now() - (this._submitOpenedAt || Date.now())), name: form.name.value, email: form.email.value, phone: form.phone.value, address: form.address.value,
               question: form.question.value, consent: form.consent.checked, website: form.website.value, data,
             }),
           });

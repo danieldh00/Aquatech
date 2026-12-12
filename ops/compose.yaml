@@ -167,6 +167,8 @@ services:
           - www.googleapis.com
           - hooks.slack.com
           - hc-ping.com
+          - www.google.com
+          - challenges.cloudflare.com
       egress:
     mem_limit: 64m
     healthcheck:

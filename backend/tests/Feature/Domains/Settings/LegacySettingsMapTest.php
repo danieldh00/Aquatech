@@ -42,13 +42,11 @@ final class LegacySettingsMapTest extends TestCase
         }
     }
 
-    public function test_a_parked_setting_that_now_exists_here_must_be_taken_over(): void
+    public function test_nothing_is_parked_any_more(): void
     {
-        foreach (LegacySettingsMap::MAP as $key => $entry) {
-            if ($entry['status'] === LegacySettingsMap::PARKED) {
-                $this->assertFalse(SettingsRegistry::has($key), "{$key} bestaat nu in deze app: neem hem over in LegacySettingsImport en zet hem op overgenomen.");
-            }
-        }
+        // Every old setting has a place in the new stack (ADR 0085); a new parked key must be taken over before it merges.
+        $statuses = array_count_values(array_column(LegacySettingsMap::MAP, 'status'));
+        $this->assertArrayNotHasKey(LegacySettingsMap::PARKED, $statuses, 'neem geparkeerde sleutels over in LegacySettingsImport en zet ze op overgenomen');
     }
 
     public function test_the_targets_exist_here(): void

@@ -132,12 +132,22 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     return cleanPublicUrl(payment && payment.publicUrl);
   };
   /**
+   * De instelling `shopShipping`: uit de API als de shop daarop draait en de API hem meestuurt (ADR 0123), anders de eigen instelling.
+   * @returns {*} De (nog niet gesaneerde) instelling.
+   */
+  const shippingSetting = () => (data.shippingSetting && data.shippingSetting(tenantId)) || settingsFor(tenantId).get('shopShipping');
+  /**
+   * De instelling `shopSeo`: uit de API als de shop daarop draait en de API hem meestuurt (ADR 0123), anders de eigen instelling.
+   * @returns {*} De (nog niet gesaneerde) instelling.
+   */
+  const seoSetting = () => (data.seoSetting && data.seoSetting(tenantId)) || settingsFor(tenantId).get('shopSeo');
+  /**
    * Staat de shop open voor zoekmachines? Alleen met de vrijgaveschakelaar (Beheer > Webshop > Zoekmachines) én een ingevuld webadres.
    * Zolang dat niet zo is: noindex op elke pagina, robots.txt blokkeert alles en sitemap en feeds bestaan niet.
    * @param {object} req Het verzoek.
    * @returns {boolean} true als zoekmachines de shop mogen opnemen.
    */
-  const indexingOpen = (req) => Seo.indexingOn(settingsFor(tenantId).get('shopSeo'), publicBaseUrl(req));
+  const indexingOpen = (req) => Seo.indexingOn(seoSetting(), publicBaseUrl(req));
   /**
    * De vaste pagina's van de shop (Over ons, de pagina's uit Beheer en de juridische pagina's) met slug en titel.
    * @param {object} req Het verzoek.
@@ -916,7 +926,8 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
           const cart = await orders.priceCart(tenantId, readCart(req), priceOptionsOf(req));
           if (!quoteRequests.offered(tenantId, cart)) return res.redirect(303, '../');
           const made = await quoteRequests.request(tenantId, viewer, accounts.businessProfile(viewer), cart, req);
-          if (made.error) return res.redirect(303, '../');
+          // Een mislukte aanvraag krijgt een vaste melding op de winkelwagen (nooit de tekst van de API in het adres).
+          if (made.error) return res.redirect(303, `../?offerte=${made.status === 409 ? 'niet' : made.status === 429 ? 'limiet' : 'fout'}`);
           // In de API-stand legt de API de aanvraag zelf vast (`audited`); het account bestaat dan niet in deze database.
           if (made.quote && !made.duplicate && !made.audited) onQuoteRequest(req, made.quote, viewer, made.mailed);
           res.redirect(303, '../?offerte=ja');
@@ -951,7 +962,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
         const fromPlan = req.query.plan === undefined ? null : { added: Math.max(0, Math.floor(Number(req.query.plan)) || 0), notOrderable: codesOf(req.query.niet), otherUnit: codesOf(req.query.eenheid) };
         const continuePath = lastListPath(req);
         const shipping = cart.lines.length ? shippingHintOf(cart) : null;
-        sendWithGroups(req, res, 200, (groups) => cartPage(cart, groups, req.query.vol === '1' ? 'Je winkelwagen is vol: deze wijziging paste er niet meer bij. Plaats eerst deze bestelling en bestel de rest daarna.' : '', fromPlan, { shipping, paymentOptions: paymentOptionsOf(accounts.viewer(req)), continueHref: continuePath ? `../${continuePath}` : '../', quoteRequest: quoteOffered(req, cart), quoteSent: req.query.offerte === 'ja', reordered: req.query.opnieuw === undefined ? null : { added: Math.max(0, Math.floor(Number(req.query.opnieuw)) || 0), notOrderable: codesOf(req.query.niet) } }));
+        sendWithGroups(req, res, 200, (groups) => cartPage(cart, groups, req.query.vol === '1' ? 'Je winkelwagen is vol: deze wijziging paste er niet meer bij. Plaats eerst deze bestelling en bestel de rest daarna.' : '', fromPlan, { shipping, paymentOptions: paymentOptionsOf(accounts.viewer(req)), continueHref: continuePath ? `../${continuePath}` : '../', quoteRequest: quoteOffered(req, cart), quoteSent: req.query.offerte === 'ja', quoteError: ['niet', 'limiet', 'fout'].includes(req.query.offerte) ? req.query.offerte : '', reordered: req.query.opnieuw === undefined ? null : { added: Math.max(0, Math.floor(Number(req.query.opnieuw)) || 0), notOrderable: codesOf(req.query.niet) } }));
       });
       // Het materiaal uit de stuklijst van de planner in één keer in de winkelwagen (formulier uit de planner, velden q:<code>).
       // "Alles in winkelwagen" bij Vaak samen besteld: het artikel met zijn partners in één keer (één stuk elk). Alleen wat bestaat, leverbaar is en de gewone prijsregels van deze bezoeker volgt.
@@ -1116,7 +1127,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
        * De verzendinstelling van deze winkel (de instelling `shopShipping`, gesaneerd).
        * @returns {object} De instelling met ophalen en DPD.
        */
-      const shippingConfig = () => Shipping.sanitizeShipping(settingsFor(tenantId).get('shopShipping'));
+      const shippingConfig = () => Shipping.sanitizeShipping(shippingSetting());
       /**
        * De verzendgegevens voor de winkelwagenpagina: kosten, levertijd en wat er aan gratis bezorgen ontbreekt, voor het eerste bezorgbare land.
        * @param {object} cart De geprijsde winkelwagen.
@@ -1756,7 +1767,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
     }
     // De indicatieve levertijd bij een artikel: met de eerste bezorgmethode die aan staat (anders afhalen), zie delivery-times.js.
     const leadInfo = data.leadInfoOf ? data.leadInfoOf(tenantId, [product.code, ...(product.subItems || []).map((entry) => entry.code)]) : new Map();
-    const shipping = Shipping.sanitizeShipping(settingsFor(tenantId).get('shopShipping'));
+    const shipping = Shipping.sanitizeShipping(shippingSetting());
     const leadMethod = Shipping.CARRIERS.map((carrier) => shipping[carrier]).find((carrier) => carrier.enabled && carrier.zones.some((zone) => zone.tiers.length || (zone.qtyTiers || []).length)) || (shipping.pickup.enabled ? shipping.pickup : null);
     /**
      * De tekst met de levertijd van een artikel.

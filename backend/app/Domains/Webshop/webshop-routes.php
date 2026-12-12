@@ -36,11 +36,15 @@ use App\Domains\Webshop\Http\ShopArticleImageController;
 use App\Domains\Webshop\Http\ShowArticleTermsController;
 use App\Domains\Webshop\Http\ShowCategoryDiscountsController;
 use App\Domains\Webshop\Http\ShowDeliveryRulesController;
+use App\Domains\Webshop\Http\ShowSeoController;
+use App\Domains\Webshop\Http\ShowShippingController;
 use App\Domains\Webshop\Http\StoreShopClientController;
 use App\Domains\Webshop\Http\ThrottleShopVisitors;
 use App\Domains\Webshop\Http\UpdateArticleTermsController;
 use App\Domains\Webshop\Http\UpdateCategoryDiscountsController;
 use App\Domains\Webshop\Http\UpdateDeliveryRulesController;
+use App\Domains\Webshop\Http\UpdateSeoController;
+use App\Domains\Webshop\Http\UpdateShippingController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -117,6 +121,10 @@ Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('we
     Route::put('/category-discounts', UpdateCategoryDiscountsController::class)->name('webshop.category-discounts.update');
     Route::get('/delivery-rules', ShowDeliveryRulesController::class)->name('webshop.delivery-rules.show');
     Route::put('/delivery-rules', UpdateDeliveryRulesController::class)->name('webshop.delivery-rules.update');
+    Route::get('/shipping', ShowShippingController::class)->name('webshop.shipping.show');
+    Route::put('/shipping', UpdateShippingController::class)->name('webshop.shipping.update');
+    Route::get('/seo', ShowSeoController::class)->name('webshop.seo.show');
+    Route::put('/seo', UpdateSeoController::class)->name('webshop.seo.update');
     Route::get('/orders', ListOrdersController::class)->name('webshop.orders.index');
     Route::get('/orders/{order}', ShowOrderController::class)->whereUuid('order')->name('webshop.orders.show');
     Route::post('/orders/{order}/cancel', CancelOrderController::class)->whereUuid('order')->name('webshop.orders.cancel');

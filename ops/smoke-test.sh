@@ -109,7 +109,7 @@ if get /app/spa-assets/bestaat-niet.js >/dev/null; then fail "missing asset must
 ok "hashed assets immutable, css short, fonts long, missing asset is 404"
 
 # Beregeningsplanner (ADR 0077): own page with its own CSP, also with ?tekenen; vendor files below it.
-PLANNER_CSP="content-security-policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' data: blob:; worker-src 'self' blob:"
+PLANNER_CSP="content-security-policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' data: blob: https://www.google.com/recaptcha/; worker-src 'self' blob:; frame-src https://challenges.cloudflare.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/"
 for path in /app/beregening/ '/app/beregening/?tekenen=1' '/app/beregening/?plan=0193a1c2-7d4e-7f00-8a00-000000000001'; do
   out="$(get "$path")" || fail "$path"
   has "$out" 'id="btn-menu"' || fail "$path does not give the planner page: $out"

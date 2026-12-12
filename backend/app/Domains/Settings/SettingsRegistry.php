@@ -50,6 +50,9 @@ final class SettingsRegistry
             'mollieApiKey' => SettingDefinition::secret(30, 60, hint: true),
             // Delivery rules per article category (ADR 0093): {categories: [{category_id, rules}]}; only via /api/webshop/delivery-rules.
             'deliveryRules' => SettingDefinition::internal(),
+            // Shipping methods and findability of the shop (ADR 0123): only via /api/webshop/shipping and /api/webshop/seo.
+            'shopShipping' => SettingDefinition::internal(),
+            'shopSeo' => SettingDefinition::internal(),
             // Quote request from the cart of a business customer (ADR 0094): from which amount excl. VAT (whole euros); on/off is
             // the module webshop-offerte.
             'shopQuoteRequestMinEuro' => SettingDefinition::int(500, 1, 1000000),
@@ -99,6 +102,8 @@ final class SettingsRegistry
             'quoteProfile' => SettingDefinition::internal(),
             // DPD connection for labels (Beheer > Koppelingen, ADR 0056); the password is stored encrypted inside it.
             'dpd' => SettingDefinition::internal(),
+            // Invisible captcha of the public forms (ADR 0121); the secret is stored encrypted inside it (CaptchaSettings).
+            'captcha' => SettingDefinition::internal(),
 
             // Which KPIs show on the dashboard of administrators, in which order and over which period (ADR 0119).
             'dashboardKpis' => SettingDefinition::internal(),

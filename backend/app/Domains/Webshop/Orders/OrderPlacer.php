@@ -5,6 +5,7 @@ namespace App\Domains\Webshop\Orders;
 use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Webshop\Buyer;
 use App\Domains\Webshop\DeliveryTerms;
+use App\Domains\Webshop\ShippingSettings;
 use App\Domains\Webshop\ShopPricer;
 use App\Support\Money;
 use App\Support\Tenancy\Tenancy;
@@ -37,6 +38,7 @@ final class OrderPlacer
         private readonly OrderConfirmations $confirmations,
         private readonly VatShift $vatShift,
         private readonly DeliveryTerms $delivery,
+        private readonly ShippingSettings $shipping,
     ) {}
 
     /**
@@ -74,6 +76,10 @@ final class OrderPlacer
         }
         if ($method === WebOrder::ONLINE && ! $this->payments->available()) {
             throw new OrderRefused(409, 'payment_unavailable');
+        }
+        // A method switched off in Beheer > Webshop > Verzenden (ADR 0123) is never accepted.
+        if (! $this->shipping->offers($input['shipping_method'])) {
+            throw new OrderRefused(409, 'shipping_method_off');
         }
         if ($input['shipping_method'] === 'ophalen' && $input['shipping_excl_cents'] !== 0) {
             throw new OrderRefused(422, 'pickup_is_free');
@@ -199,6 +205,12 @@ final class OrderPlacer
         }
 
         return ['order' => $order, 'guest_token' => $guestToken, 'replayed' => false];
+    }
+
+    /** Whether an order was already placed with this Idempotency-Key (a retry; the spam limits do not count it again). */
+    public function isReplay(string $idempotencyKey): bool
+    {
+        return WebOrder::query()->where('idempotency_key_hash', hash('sha256', $idempotencyKey))->exists();
     }
 
     /**

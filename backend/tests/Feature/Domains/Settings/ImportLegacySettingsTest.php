@@ -16,8 +16,12 @@ use App\Domains\Settings\DocumentLayout;
 use App\Domains\Settings\Legacy\ParkedSettings;
 use App\Domains\Settings\Modules;
 use App\Domains\Settings\Settings;
+use App\Domains\Settings\Spam\CaptchaSettings;
 use App\Domains\Settings\Theme;
 use App\Domains\Team\Role;
+use App\Domains\Webshop\CategoryDiscount;
+use App\Domains\Webshop\SeoSettings;
+use App\Domains\Webshop\ShippingSettings;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -42,6 +46,16 @@ final class ImportLegacySettingsTest extends TestCase
     private const string AI_KEY = 'sk-ant-api03-voorbeeldsleutel-0123456789';
 
     private const string TOTP_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+
+    private const string SITE_KEY = '6LcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+
+    /** An old shipping setting as the old shipping.js stored it (amounts in euros). */
+    private const array OLD_SHIPPING = [
+        'pickup' => ['enabled' => false, 'label' => 'Ophalen'],
+        'defaultWeightGrams' => 2500,
+        'dpd' => ['enabled' => true, 'zones' => [['country' => 'be', 'freeFrom' => 200, 'tiers' => [['upToGrams' => 5000, 'price' => 12.95]]]]],
+        'pallet' => ['enabled' => true, 'leadDays' => null, 'zones' => [['country' => 'NL', 'name' => 'Nederland', 'freeFrom' => 0, 'tiers' => [], 'qtyTiers' => [['upToQty' => 50, 'price' => 75]]]]],
+    ];
 
     private string $keyFile;
 
@@ -78,7 +92,9 @@ final class ImportLegacySettingsTest extends TestCase
         $this->old('invoicing', ['prefix' => 'AT', 'paymentDays' => 30, 'autoSend' => true, 'webOrders' => ['enabled' => false, 'finalize' => true], 'debtorStart' => 2000]);
         $this->old('dpd', ['enabled' => true, 'test' => false, 'delisId' => 'ab123', 'depot' => '0522', 'sender' => ['name' => 'AquaTech', 'postcode' => '8071 AB']]);
         $this->old('labelTemplates', ['templates' => [['key' => 'zebra', 'name' => 'Zebra', 'widthMm' => 57, 'heightMm' => 32, 'showPrice' => false]], 'defaultKey' => 'zebra']);
-        $this->old('shopShipping', ['carriers' => ['dpd' => ['enabled' => true]]]);
+        $this->old('shopShipping', self::OLD_SHIPPING);
+        $this->old('shopSeo', ['indexing' => false]);
+        $this->old('captcha', ['enabled' => true, 'siteKey' => self::SITE_KEY, 'minScore' => 0.7, 'onUnreachable' => 'block']);
         $this->old('shopSource', ['url' => 'https://oud.example.nl']);
         $this->old('quoteTemplates', ['templates' => [
             ['id' => 'tpl-aanleg-gazon', 'name' => 'Aanleg gazon', 'intro' => 'Intro', 'terms' => '', 'lines' => [
@@ -185,9 +201,22 @@ final class ImportLegacySettingsTest extends TestCase
         $labels = $settings->array('labelTemplates');
         $this->assertSame('zebra', $labels['default_key'] ?? null);
         $this->assertEquals([false], array_column(is_array($labels['templates'] ?? null) ? $labels['templates'] : [], 'show_price'));
+        $captcha = new CaptchaSettings($settings);
+        $this->assertSame(['enabled' => true, 'provider' => 'recaptcha', 'site_key' => self::SITE_KEY, 'min_score' => 0.7, 'on_unreachable' => 'block'], $captcha->config());
+        $this->assertSame('captcha-geheim-van-twintig-tekens', $captcha->secret());
+        $this->assertTrue($captcha->active());
+
+        $shipping = (new ShippingSettings($settings))->config();
+        $this->assertSame(['country' => 'BE', 'name' => 'België', 'free_from_cents' => 20000, 'tiers' => [['up_to_grams' => 5000, 'price_cents' => 1295]], 'qty_tiers' => []], $shipping['carriers']['dpd']['zones'][0]);
+        $this->assertTrue($shipping['carriers']['pallet']['enabled']);
+        $this->assertSame([['up_to_qty' => 50, 'price_cents' => 7500]], $shipping['carriers']['pallet']['zones'][0]['qty_tiers']);
+        $this->assertNull($shipping['carriers']['pallet']['lead_days']);
+        $this->assertSame(['enabled' => false, 'label' => 'Ophalen', 'note' => '', 'lead_days' => ['min' => 0, 'max' => 0], 'day_type' => 'calendar'], $shipping['pickup']);
+        $this->assertSame(2500, $shipping['default_weight_grams']);
+        $this->assertFalse((new SeoSettings($settings))->indexing());
 
         $parked = new ParkedSettings($settings);
-        $this->assertSame(['carriers' => ['dpd' => ['enabled' => true]]], $parked->value('shopShipping'));
+        $this->assertEquals(self::OLD_SHIPPING, $parked->value('shopShipping'));
         $invoicingArchive = $parked->value('invoicing');
         $this->assertIsArray($invoicingArchive);
         $this->assertSame(2000, $invoicingArchive['debtorStart'] ?? null);
@@ -350,6 +379,7 @@ final class ImportLegacySettingsTest extends TestCase
         $this->assertFalse($settings->isStored('settingsImport'), 'not remembered: the next start tries again with the key');
         $this->assertNull(User::query()->where('email', 'piet@example.nl')->value('two_factor_secret'));
         $this->assertFalse($settings->isStored(DpdSettings::KEY), 'DPD waits for the key, so its password is not lost');
+        $this->assertFalse($settings->isStored(CaptchaSettings::KEY));
 
         config(['database.legacy_master_key_file' => $this->keyFile]);
         $this->import(['--auto' => true])->assertSuccessful();
@@ -362,7 +392,32 @@ final class ImportLegacySettingsTest extends TestCase
         $this->assertSame(1, $settings->array('settingsImport')['customers_existing'] ?? null);
         $this->assertSame(1, $settings->array('settingsImport')['two_factor_taken'] ?? null);
         $this->assertSame('dpd-wachtwoord', (new DpdSettings($settings))->password());
+        $this->assertSame('captcha-geheim-van-twintig-tekens', (new CaptchaSettings($settings))->secret(), 'the captcha waits for the key too');
         $this->assertNotNull(User::query()->where('email', 'piet@example.nl')->value('two_factor_confirmed_at'));
+    }
+
+    public function test_category_discounts_follow_the_category_with_the_same_name_once(): void
+    {
+        $sprinklers = new Category;
+        $sprinklers->forceFill(['name' => 'Pop-up sproeiers', 'level' => 1])->save();
+        foreach (['Leidingen', 'Tuin'] as $name) {
+            $parent = new Category;
+            $parent->forceFill(['name' => $name, 'level' => 1])->save();
+            (new Category)->forceFill(['name' => 'Buizen', 'level' => 2, 'parent_id' => $parent->id])->save();
+        }
+        $this->old('categoryDiscounts', ['rules' => [
+            ['categorySlug' => 'pop-up-sproeiers', 'discountPct' => 12.5],
+            ['categorySlug' => 'buizen', 'discountPct' => 5],
+            ['categorySlug' => 'bestaat-niet', 'discountPct' => 5],
+        ]]);
+
+        $this->import(['--sleutelbestand' => $this->keyFile])->assertSuccessful();
+        $this->assertSame([$sprinklers->id => 1250], CategoryDiscount::byCategory());
+
+        // A discount changed here is never overwritten by a later run.
+        CategoryDiscount::query()->update(['discount_bp' => 700]);
+        $this->import(['--sleutelbestand' => $this->keyFile])->assertSuccessful();
+        $this->assertSame([$sprinklers->id => 700], CategoryDiscount::byCategory());
     }
 
     public function test_delivery_rules_follow_the_category_with_the_same_name(): void

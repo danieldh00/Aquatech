@@ -9,6 +9,7 @@ import './ui/brand.css'
 import './ui/app.css'
 
 import { readCookie } from '@/api/http'
+import { token as captchaToken } from '@/planner/captcha'
 import { loadExcel } from '@/planner/excel'
 import { install as installBom } from '@/planner/kern/bom.js'
 import { install as installCatalog } from '@/planner/kern/catalog.js'
@@ -162,7 +163,7 @@ async function start(): Promise<void> {
   if (drawingWithoutAccount) document.body.classList.add('anon')
   const corpus = loadCorpusFlag(me)
   window.AquatechEnv = { storageSuffix: () => '' }
-  window.AquatechCaptcha = { token: () => Promise.resolve('') }
+  window.AquatechCaptcha = { token: captchaToken }
   window.AquatechCommon = {
     /** Same request once per page, as in the old app. */
     getJson: (path: string): Promise<unknown> => Promise.resolve(path === 'api/me' ? me : path === 'api/config' ? corpus.then((planCorpus) => ({ shop: me?.shop ?? null, planCorpus })) : null),

@@ -4,6 +4,7 @@ namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Klanten\Customer;
 use App\Domains\Settings\Settings;
+use App\Domains\Webshop\Http\Accounts\QuoteRequestController;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\QuoteRequests\QuoteRequestMail;
 use App\Domains\Webshop\StockAvailability;
@@ -83,6 +84,20 @@ final class QuoteRequestTest extends TestCase
             ->assertJsonPath('duplicate', true)->assertJsonPath('quote.id', $quoteId);
         $this->assertSame(1, DB::table('quotes')->count());
         Mail::assertQueued(QuoteRequestMail::class, 1);
+    }
+
+    public function test_a_daily_limit_per_account_with_a_clear_message(): void
+    {
+        $this->shopArticle('SPR-1', 30000);
+        [$headers] = $this->account('zakelijk');
+        for ($qty = 2; $qty < 2 + QuoteRequestController::PER_DAY; $qty++) {
+            $this->postJson('/api/shop/account/quote-requests', ['lines' => [['code' => 'SPR-1', 'qty' => $qty]]], $headers)->assertCreated();
+            $this->travel(11)->minutes();
+        }
+        $this->postJson('/api/shop/account/quote-requests', ['lines' => [['code' => 'SPR-1', 'qty' => 50]]], $headers)
+            ->assertStatus(429)->assertJsonPath('code', 'quote_request_daily_limit')
+            ->assertJsonPath('message', __('webshop.quote_request_daily_limit'));
+        $this->assertSame(QuoteRequestController::PER_DAY, DB::table('quotes')->count());
     }
 
     public function test_only_a_business_cart_from_the_minimum_amount_qualifies(): void

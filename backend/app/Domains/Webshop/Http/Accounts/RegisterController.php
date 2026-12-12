@@ -4,6 +4,7 @@ namespace App\Domains\Webshop\Http\Accounts;
 
 use App\Domains\Audit\AuditLog;
 use App\Domains\Klanten\ShopCustomers;
+use App\Domains\Settings\Spam\SpamGuard;
 use App\Domains\Webshop\Accounts\AccountData;
 use App\Domains\Webshop\Accounts\AccountLimit;
 use App\Domains\Webshop\Accounts\AccountLinks;
@@ -15,15 +16,20 @@ use Illuminate\Http\JsonResponse;
  * Registers a shop account: a user with the role klant and a linked customer (ADR 0048). When the shop can mail, the
  * address has to be confirmed first (no session yet, `pending_verification`); otherwise the account is signed in at
  * once, as in the old shop before go-live. An address that already has an account gets 409, as in the old shop.
+ * SpamGuard (ADR 0121) adds a limit per address and checks the honeypot, fill time and captcha the shop relays.
  */
 final class RegisterController
 {
-    public function __invoke(RegisterRequest $request, ShopCustomers $customers, ShopSessions $sessions, AccountLinks $links, AuditLog $audit): JsonResponse
+    public function __invoke(RegisterRequest $request, ShopCustomers $customers, ShopSessions $sessions, AccountLinks $links, AuditLog $audit, SpamGuard $spam): JsonResponse
     {
         if (AccountLimit::exceeded('shop-register:'.ThrottleShopVisitors::visitorOf($request), 5, 3600)) {
             return AccountLimit::refused();
         }
         $input = $request->account();
+        $refusal = $spam->check($request, 'register', ThrottleShopVisitors::visitorOf($request), $input['email'], false);
+        if ($refusal !== null) {
+            return SpamGuard::response($refusal);
+        }
         $pending = $links->verificationRequired();
         $user = $customers->register($input, ! $pending);
         if ($user === null) {

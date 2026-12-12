@@ -59,6 +59,7 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   await mockStock(page)
   await mockFreight(page)
   await mockOrderpick(page)
+  await mockWebshopSettings(page)
   await mockSettings(page)
   await mockAiConnector(page)
   await mockInvoices(page)
@@ -617,6 +618,22 @@ async function mockMonitoring(page: Page): Promise<void> {
         history: { incidents: [open, resolved], next: null },
       },
     }),
+  )
+}
+
+/** Beheer > Webshop (levermethodes, zakelijke kortingen, verzenden, zoekmachines) and Beheer > Captcha en spam. */
+async function mockWebshopSettings(page: Page): Promise<void> {
+  const carrier = (enabled: boolean, label: string) => ({ enabled, label, lead_days: { min: 1, max: 2 }, day_type: 'calendar', zones: [{ country: 'NL', name: 'Nederland', free_from_cents: 15000, tiers: [{ up_to_grams: 2000, price_cents: 695 }], qty_tiers: [] }] })
+  await page.route((url) => url.pathname.endsWith('/api/webshop/shipping'), (route) =>
+    route.fulfill({ json: { shipping: { pickup: { enabled: true, label: 'Afhalen in Nunspeet', note: '', lead_days: { min: 0, max: 0 }, day_type: 'calendar' }, default_weight_grams: 1000, carriers: { dpd: carrier(true, 'Bezorging door DPD'), pallet: carrier(false, 'Bezorging per pallet'), eigen: carrier(false, 'Eigen transport') } } } }),
+  )
+  await page.route((url) => url.pathname.endsWith('/api/webshop/seo'), (route) => route.fulfill({ json: { seo: { indexing: false } } }))
+  await page.route((url) => url.pathname.endsWith('/api/webshop/delivery-rules'), (route) =>
+    route.fulfill({ json: { categories: [{ category_id: categoryId, rules: [{ method: 'dpd', min_qty: 1, max_qty: 99 }, { method: 'pallet', min_qty: 100, max_qty: null }] }] } }),
+  )
+  await page.route((url) => url.pathname.endsWith('/api/webshop/category-discounts'), (route) => route.fulfill({ json: { rules: [{ category_id: subCategoryId, discount_bp: 1250 }] } }))
+  await page.route((url) => url.pathname.endsWith('/api/admin/captcha'), (route) =>
+    route.fulfill({ json: { captcha: { enabled: false, provider: 'turnstile', site_key: '', min_score: 0.5, on_unreachable: 'allow', secret_set: false, active: false, switched_off: false } } }),
   )
 }
 
