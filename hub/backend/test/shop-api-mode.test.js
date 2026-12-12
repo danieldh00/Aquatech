@@ -219,3 +219,98 @@ test('shop-API: een time-out na plaatsen geeft met dezelfde sleutel geen tweede 
   const list = api.calls.filter((call) => call.method === 'GET' && /^shop\/customers\/[0-9a-f-]{36}\/orders$/.test(call.path)).pop();
   assert.ok(list && /page=1/.test(list.query) && /per_page=\d+/.test(list.query), 'de shop vraagt één pagina aan de API');
 });
+
+/**
+ * Maakt via de shop een account, maakt het in de nagebootste API zakelijk (met de gegeven velden) en logt opnieuw in met een
+ * nieuwe browser, zodat de shop het account vers bij de API ophaalt.
+ * @param {string} base Het adres van de app.
+ * @param {object} api De nagebootste API.
+ * @param {object} fields De velden van het account in de API (group, vatNumber, wholesale, wholesaleDiscountBp).
+ * @returns {Promise<object>} De ingelogde client.
+ */
+async function businessShopper(base, api, fields) {
+  await postForm(base, createClient(base), '/registreren/', { displayName: 'Jean Jardin', email: 'jean@jardin.example', password: PW, password2: PW, website: '' });
+  Object.assign(api.accounts.get('jean@jardin.example'), { group: 'zakelijk', ...fields });
+  const shopper = createClient(base);
+  const login = await postForm(base, shopper, '/inloggen/', { login: 'jean@jardin.example', password: PW });
+  assert.strictEqual(login.status, 303, login.text.slice(0, 300));
+  return shopper;
+}
+
+test('shop-API: btw verlegd voor een zakelijke klant met goedgekeurd nummer in het buitenland; de API beslist en VIES ongeldig weigert', async () => {
+  const { base, api, admin } = await setup();
+  const zones = ['NL', 'BE'].map((country) => ({ country, tiers: [{ upToGrams: 2000, price: 12.1 }] }));
+  const saved = await admin.put('/app/api/admin/settings', { shopShipping: { pickup: { enabled: true }, dpd: { enabled: true, defaultWeightGrams: 1000, zones } } });
+  assert.strictEqual(saved.status, 200, JSON.stringify(saved.body));
+  const shopper = await businessShopper(base, api, { vatNumber: 'BE0123456789' });
+  await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '2' });
+  const belgian = { ...PERSON, email: 'jean@jardin.example', company: 'Jardin SA', street: 'Rue Haute 1', postcode: '1000', city: 'Brussel', country: 'BE', vatNumber: 'BE0123456789', paymentMethod: 'rekening' };
+
+  const page = await shopper.get('/afrekenen/?country=BE');
+  assert.match(page.text, /btw verlegd/i, 'het afrekenscherm toont btw verlegd');
+  const placed = await postCheckout(base, shopper, belgian);
+  assert.strictEqual(placed.status, 303, placed.text.slice(0, 500));
+  const sent = api.calls.filter((call) => call.method === 'POST' && call.path === 'shop/orders').pop();
+  assert.strictEqual(sent.body.vat_shift, true, 'de shop vraagt verleggen aan de API');
+  const [order] = [...api.orders.values()];
+  assert.strictEqual(order.vat_shifted, true);
+  // 2 x 10,00 + 10,00 verzending, zonder btw.
+  assert.strictEqual(order.total_incl_cents, 3000);
+  const detail = await shopper.get(placed.location.replace(/^\.\./, ''));
+  assert.match(detail.text, /Btw verlegd naar de afnemer \(btw-nummer BE0123456789\)/);
+
+  // In Nederland nooit verlegd.
+  await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '1' });
+  const dutch = await postCheckout(base, shopper, { ...PERSON, email: 'jean@jardin.example', company: 'Jardin SA', vatNumber: 'BE0123456789', paymentMethod: 'rekening' });
+  assert.strictEqual(dutch.status, 303, dutch.text.slice(0, 500));
+  assert.strictEqual(api.calls.filter((call) => call.method === 'POST' && call.path === 'shop/orders').pop().body.vat_shift, undefined);
+
+  // VIES noemt het nummer ongeldig: de API weigert en de klant krijgt een melding, er komt geen bestelling.
+  api.state.vies = 'ongeldig';
+  await postForm(base, shopper, '/winkelwagen/', { action: 'add', code: 'SPR.1', qty: '1' });
+  const refused = await postCheckout(base, shopper, belgian);
+  assert.strictEqual(refused.status, 409);
+  assert.match(refused.text, /niet geldig/);
+  assert.strictEqual(api.orders.size, 2);
+});
+
+test('shop-API: groothandelsvenster met vlag en korting uit de API; opnieuw bestellen haalt de regels uit de API', async () => {
+  const { base, api } = await setup();
+  const plain = await businessShopper(base, api, {});
+  assert.strictEqual((await plain.get('/groothandel/')).status, 404, 'zonder groothandelsvlag geen venster');
+  Object.assign(api.accounts.get('jean@jardin.example'), { wholesale: true, wholesaleDiscountBp: 1000 });
+  const shopper = createClient(base);
+  await postForm(base, shopper, '/inloggen/', { login: 'jean@jardin.example', password: PW });
+
+  const window = await shopper.get('/groothandel/');
+  assert.strictEqual(window.status, 200);
+  assert.match(window.text, /Sproeier Pro/);
+  // Vaste korting 10% op 10,00 en de staffel uit de API (15% vanaf 20).
+  assert.match(window.text, /9,00/);
+  assert.match(window.text, /vanaf 20/);
+  const ordered = await postForm(base, shopper, '/groothandel/', { action: 'bestellen', 'q:SPR.1': '5' });
+  assert.strictEqual(ordered.status, 303);
+  assert.match(ordered.location, /winkelwagen/);
+  const placed = await postCheckout(base, shopper, { ...PERSON, email: 'jean@jardin.example', company: 'Jardin SA', paymentMethod: 'rekening' });
+  assert.strictEqual(placed.status, 303, placed.text.slice(0, 500));
+  const [order] = [...api.orders.values()];
+  assert.strictEqual(order.lines[0].unit_excl_cents, 900, 'de API rekent de groothandelsprijs');
+
+  const again = await postForm(base, shopper, '/groothandel/', { action: 'opnieuw', orderId: order.id });
+  assert.strictEqual(again.status, 303, again.text.slice(0, 300));
+  assert.match((await shopper.get('/winkelwagen/')).text, /Sproeier Pro/);
+  assert.match((await shopper.get('/groothandel/')).text, new RegExp(order.number), 'recente bestellingen uit de API');
+});
+
+test('shop-API: een particuliere klant vraagt een zakelijk account aan via de API', async () => {
+  const { base, api } = await setup();
+  const shopper = createClient(base);
+  await postForm(base, shopper, '/registreren/', { displayName: 'Els Bakker', email: 'els@bakker.example', password: PW, password2: PW, website: '' });
+  const wrong = await postForm(base, shopper, '/account/zakelijk/', { companyName: 'Bakker BV', kvkNumber: '12', vatNumber: '', viesChoice: 'keep' });
+  assert.strictEqual(wrong.status, 422);
+  const asked = await postForm(base, shopper, '/account/zakelijk/', { companyName: 'Bakker BV', kvkNumber: '12345678', vatNumber: '', viesChoice: 'keep' });
+  assert.strictEqual(asked.status, 303, asked.text.slice(0, 300));
+  assert.strictEqual(api.accounts.get('els@bakker.example').businessRequested, true);
+  assert.ok(api.calls.some((call) => call.path === 'shop/account/business-request' && /^sps_/.test(call.headers.get('x-shop-session') || '')), 'met de sessie van de klant');
+  assert.match((await shopper.get('/account/')).text, /aanvraag voor een zakelijk account wordt beoordeeld/i);
+});

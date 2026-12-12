@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
  * is always a private customer and always pays online; an order of a customer may be on account.
  *
  * @phpstan-type Address array{name: string, company?: string|null, street: string, house_number: string, postcode: string, city: string, country: string}
- * @phpstan-type NewOrder array{customer_id: string|null, name: string, email: string, phone: string|null, address: Address, billing_address: Address|null, shipping_method: string, shipping_excl_cents: int, payment_method: string, note: string|null, lines: list<array{code: string, qty: int}>}
+ * @phpstan-type NewOrder array{customer_id: string|null, name: string, email: string, phone: string|null, address: Address, billing_address: Address|null, shipping_method: string, shipping_excl_cents: int, payment_method: string, note: string|null, lines: list<array{code: string, qty: int}>, vat_shift?: bool}
  */
 final class OrderPlacer
 {
@@ -34,6 +34,7 @@ final class OrderPlacer
         private readonly OrderStock $stock,
         private readonly Tenancy $tenancy,
         private readonly OrderConfirmations $confirmations,
+        private readonly VatShift $vatShift,
     ) {}
 
     /**
@@ -80,13 +81,23 @@ final class OrderPlacer
             throw new OrderRefused(409, 'cart_not_orderable', ['cart' => $cart]);
         }
 
+        // VAT shifted to the buyer (ADR 0082): asked by the shop, decided here (approved number, country, VIES).
+        $shift = null;
+        if ($input['vat_shift'] ?? false) {
+            if ($input['customer_id'] === null) {
+                throw new OrderRefused(422, 'vat_shift_guest');
+            }
+            $shift = $this->vatShift->decide($input['customer_id'], $buyer, $input['address']['country'], $input['shipping_method']);
+        }
+
         $shippingExcl = $input['shipping_excl_cents'];
-        $shippingVat = Money::vatOf($shippingExcl, WebOrder::SHIPPING_VAT_RATE);
+        $shippingVat = $shift === null ? Money::vatOf($shippingExcl, WebOrder::SHIPPING_VAT_RATE) : 0;
         $totals = $cart['totals'];
+        $vatCents = $shift === null ? $totals['vat_cents'] + $shippingVat : 0;
         $guestToken = $input['customer_id'] === null ? 'gst_'.Str::random(40) : null;
 
         $replayed = null;
-        $order = DB::transaction(function () use ($input, $buyer, $cart, $totals, $shippingExcl, $shippingVat, $guestToken, $method, $keyHash, &$replayed): WebOrder {
+        $order = DB::transaction(function () use ($input, $buyer, $cart, $totals, $shippingExcl, $shippingVat, $vatCents, $shift, $guestToken, $method, $keyHash, &$replayed): WebOrder {
             if ($keyHash !== null) {
                 // Serialised per key: a parallel retry waits here and then finds the first order.
                 DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['web_orders:idempotency:'.$this->tenancy->id().':'.$keyHash]);
@@ -117,9 +128,12 @@ final class OrderPlacer
                 'shipping_vat_cents' => $shippingVat,
                 'prices_excl' => $totals['prices_excl'],
                 'excl_cents' => $totals['excl_cents'] + $shippingExcl,
-                'vat_cents' => $totals['vat_cents'] + $shippingVat,
-                'total_incl_cents' => $totals['incl_cents'] + $shippingExcl + $shippingVat,
+                'vat_cents' => $vatCents,
+                'total_incl_cents' => $totals['excl_cents'] + $shippingExcl + $vatCents,
                 'note' => $input['note'],
+                'vat_shifted' => $shift !== null,
+                'vat_number' => $shift['number'] ?? null,
+                'vat_check' => $shift['check'] ?? null,
                 'guest_token_hash' => $guestToken === null ? null : WebOrder::hashToken($guestToken),
                 // Only for the link in the confirmation mail (ADR 0048); lookups use the hash.
                 'guest_token_sealed' => $guestToken === null ? null : Crypt::encryptString($guestToken),
@@ -143,11 +157,12 @@ final class OrderPlacer
                     'unit' => $line['unit'],
                     'qty' => $line['qty'],
                     'stock_per' => $stockPer,
-                    'vat_rate' => $line['vat_rate'],
+                    // With VAT shifted every line is 0% and incl. equals excl. (ADR 0082).
+                    'vat_rate' => $shift === null ? $line['vat_rate'] : 0,
                     'unit_excl_cents' => $line['unit_excl_cents'],
-                    'unit_incl_cents' => $line['unit_incl_cents'],
+                    'unit_incl_cents' => $shift === null ? $line['unit_incl_cents'] : $line['unit_excl_cents'],
                     'line_excl_cents' => $line['line_excl_cents'],
-                    'line_incl_cents' => $line['line_incl_cents'],
+                    'line_incl_cents' => $shift === null ? $line['line_incl_cents'] : $line['line_excl_cents'],
                     'created_at' => $now,
                     'updated_at' => $now,
                 ];

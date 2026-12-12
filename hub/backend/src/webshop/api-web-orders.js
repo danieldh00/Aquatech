@@ -38,6 +38,10 @@ const REFUSALS = {
   guest_limit: 'Je hebt het afgelopen uur al veel bestellingen geplaatst. Probeer het later opnieuw of neem contact met ons op.',
   guest_open_orders: 'Je hebt nog bestellingen openstaan die niet betaald zijn. Reken die eerst af (via de bestelpagina of de link in je mail) of probeer het later opnieuw.',
   idempotency_conflict: 'Deze bestelling is al geplaatst met andere gegevens. Vernieuw de pagina en probeer het opnieuw.',
+  vat_invalid: 'Het btw-nummer van je account is volgens VIES (de btw-database van de EU) op dit moment niet geldig, dus de btw kan niet worden verlegd. Neem contact met ons op.',
+  vat_unverified: 'VIES (de btw-database van de EU) is nu niet bereikbaar, dus de btw kan niet worden verlegd. Probeer het later opnieuw of neem contact met ons op.',
+  vat_shift_not_allowed: 'De btw kan voor deze bestelling niet worden verlegd. Vernieuw de pagina en controleer het land en de verzendmethode.',
+  vat_shift_guest: 'Btw verleggen kan alleen met een zakelijk account.',
 };
 
 /**
@@ -109,7 +113,8 @@ function orderFromApi(order, { shippingLabel = '' } = {}) {
   }));
   const shippingExcl = euros(order.shipping_excl_cents);
   const shippingVat = euros(order.shipping_vat_cents);
-  const shippingLines = shippingExcl > 0 ? [{ vatRate: Shipping.SHIPPING_VAT_RATE, lineTotal: Math.round((shippingExcl + shippingVat) * 100) / 100, ...(business ? { lineExcl: shippingExcl } : {}) }] : [];
+  const shifted = Boolean(order.vat_shifted);
+  const shippingLines = shippingExcl > 0 ? [{ vatRate: shifted ? 0 : Shipping.SHIPPING_VAT_RATE, lineTotal: Math.round((shippingExcl + shippingVat) * 100) / 100, ...(business ? { lineExcl: shippingExcl } : {}) }] : [];
   const totals = { ...totalsOf([...lines, ...shippingLines]), total: euros(order.total_incl_cents) };
   const pickup = order.shipping_method === 'ophalen';
   const address = pickup ? { street: '', postcode: '', city: '', country: '' } : addressFromApi(order.address);
@@ -121,7 +126,8 @@ function orderFromApi(order, { shippingLabel = '' } = {}) {
     lines, customer: { name: order.name, company: String(order.address && order.address.company || ''), email: order.email, phone: order.phone || '' },
     address, billingAddress: pickup ? null : billing || address, deliverySame: pickup || !billing || JSON.stringify(billing) === JSON.stringify(address),
     note: order.note || '', totals, history: [], shipping: { method: order.shipping_method, label: shippingLabel, price: Math.round((shippingExcl + shippingVat) * 100) / 100, priceExcl: shippingExcl, tracking: null, eta: null },
-    customerGroup: order.customer_group || '', vat: null, payment: online ? 'online' : 'op rekening',
+    // Btw verlegd (ADR 0082): het goedgekeurde nummer en de vlag, zoals de bestelpagina en de mail ze kennen.
+    customerGroup: order.customer_group || '', vat: business ? { number: String(order.vat_number || ''), shifted } : null, payment: online ? 'online' : 'op rekening',
     pay: online ? { status: order.pay_status || 'open', paidAt: order.paid_at || null, id: order.pay_status === 'open' ? 'api' : null } : null,
     guest: Boolean(order.guest), packingSlip: null, dropshipping: null,
   };
@@ -229,13 +235,14 @@ function createApiOrders({ api, local, deliveryRulesFor = () => new Map() }) {
   }
 
   /**
-   * Rekent de totalen bij een verzendoptie (zoals web-orders.js), zonder btw verleggen: dat kent de API nog niet.
+   * Rekent de totalen bij een verzendoptie zoals web-orders.js, met btw verleggen als dat van toepassing is (vat.js). Dat is
+   * alleen de weergave en de vraag aan de API: de API beslist zelf (goedgekeurd nummer, land, VIES) en weigert anders.
    * @param {object} cart De geprijsde winkelwagen.
    * @param {object} option De verzendoptie.
-   * @param {{ group: string, country: string }} customer Klantgroep en land.
+   * @param {{ group: string, country: string, vatNumber?: string, approvedVatNumber?: string }} customer Klantgroep, land, ingevuld en goedgekeurd btw-nummer.
    * @returns {object} De totalen (zie orderTotals in web-orders.js).
    */
-  const orderTotals = (cart, option, customer) => local.orderTotals(cart, option, { ...customer, vatNumber: '', approvedVatNumber: '' });
+  const orderTotals = (cart, option, customer) => local.orderTotals(cart, option, { vatNumber: '', approvedVatNumber: '', ...customer });
 
   /**
    * Haalt één bestelling op met de toegang van de bezoeker.
@@ -255,7 +262,7 @@ function createApiOrders({ api, local, deliveryRulesFor = () => new Map() }) {
   /**
    * Plaatst een bestelling via de API, met dezelfde controles van het formulier als web-orders.js (place).
    * @param {string} tenantId Id van de omgeving.
-   * @param {{ id: ?string, group?: string, guest?: { token: string } }} user De klant (id = klant-id in de API) of een gast (`guest`: het token komt erin na het plaatsen).
+   * @param {{ id: ?string, group?: string, vatNumber?: string, guest?: { token: string } }} user De klant (id = klant-id in de API) met het goedgekeurde btw-nummer van zijn account, of een gast (`guest`: het token komt erin na het plaatsen).
    * @param {object} rawFields De gegevens van het afrekenformulier.
    * @param {{ code: string, qty: number }[]} wanted De winkelwagen.
    * @param {object} shippingConfig De verzendinstelling (shipping.js).
@@ -288,7 +295,7 @@ function createApiOrders({ api, local, deliveryRulesFor = () => new Map() }) {
     const quote = local.shippingQuote(cart, shippingConfig, country);
     const option = quote.options.find((candidate) => candidate.method === method);
     if (!option || !option.available) return { error: option ? option.reason : 'Deze verzendmethode is niet beschikbaar.', field: 'shippingMethod', status: 400 };
-    const calculated = orderTotals(cart, option, { group, country });
+    const calculated = orderTotals(cart, option, { group, country, vatNumber: checked.value.vatNumber || '', approvedVatNumber: guest ? '' : String(user.vatNumber || '') });
     if (expectedTotal !== null && !(Math.abs(expectedTotal - calculated.totals.total) <= 0.005)) return { error: 'Het totaal is bijgewerkt voor je invoer. Controleer het bedrag en plaats je bestelling opnieuw.', status: 409 };
     const fields = checked.value;
     const billing = { name: fields.name, company: fields.company, ...splitStreet(fields.street), postcode: fields.postcode, city: fields.city, country: billingCountry };
@@ -299,6 +306,8 @@ function createApiOrders({ api, local, deliveryRulesFor = () => new Map() }) {
       shipping_method: method, shipping_excl_cents: method === 'ophalen' ? 0 : cents(calculated.shipping.priceExcl),
       payment_method: paymentMethod === 'online' ? 'online' : 'rekening', note: fields.note || null,
       lines: (wanted || []).map((line) => ({ code: String(line.code), qty: Math.floor(Number(line.qty)) })),
+      // Btw verleggen (ADR 0082): de shop vraagt het alleen als zijn eigen berekening het zegt; de API controleert alles opnieuw.
+      ...(calculated.shifted ? { vat_shift: true } : {}),
     };
     // Eén sleutel per afrekenpoging (ADR 0080): na een time-out vraagt de shop één keer opnieuw met dezelfde sleutel, en een
     // tweede klik op het formulier stuurt hem ook mee; de API geeft dan de eerste bestelling terug in plaats van een tweede.
@@ -329,6 +338,8 @@ function createApiOrders({ api, local, deliveryRulesFor = () => new Map() }) {
     priceCart,
     orderTotals,
     place,
+    /** De API controleert het btw-nummer zelf bij VIES bij het plaatsen (ADR 0082); de shop doet dat dan niet nog eens. */
+    checksVies: true,
     /**
      * Verzendopties en -kosten rekent de shop zelf (shipping.js, via de oude bestelopslag).
      * @param {object} cart De geprijsde winkelwagen.

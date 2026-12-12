@@ -58,4 +58,11 @@ return [
     'mail_order_received' => 'Bedankt voor je bestelling. We gaan ermee aan de slag.',
     'mail_order_paid' => 'Bedankt voor je bestelling en je betaling. We gaan ermee aan de slag.',
     'mail_order_button' => 'Bestelling bekijken',
+    'mail_order_total' => 'Totaal (incl. btw)',
+    'mail_order_total_shifted' => 'Totaal (btw verlegd naar de afnemer, btw-nummer :vat)',
+    'vat_shift_guest' => 'Btw verleggen kan alleen met een zakelijk account.',
+    'vat_shift_not_allowed' => 'Btw verleggen kan alleen voor een zakelijke klant met een goedgekeurd btw-nummer, bij bezorging in het EU-land van dat nummer (niet Nederland).',
+    'vat_invalid' => 'Het btw-nummer is volgens VIES op dit moment niet geldig, dus de btw kan niet worden verlegd.',
+    'vat_unverified' => 'VIES (de btw-database van de EU) is nu niet bereikbaar en het btw-nummer is nog niet eerder als geldig gecontroleerd. Probeer het later opnieuw.',
+    'business_already' => 'Dit account is al zakelijk.',
 ];

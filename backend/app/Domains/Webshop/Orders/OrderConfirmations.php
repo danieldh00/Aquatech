@@ -49,6 +49,7 @@ final class OrderConfirmations
             shippingInclCents: $order->shipping_excl_cents + $order->shipping_vat_cents,
             totalInclCents: $order->total_incl_cents,
             url: $this->link($order),
+            vatShiftedNumber: $order->vat_shifted ? (string) $order->vat_number : null,
         ));
     }
 

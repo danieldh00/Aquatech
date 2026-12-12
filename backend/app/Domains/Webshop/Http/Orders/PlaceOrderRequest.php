@@ -34,6 +34,8 @@ final class PlaceOrderRequest extends FormRequest
             'shipping_excl_cents' => ['required', 'integer', 'min:0', 'max:100000'],
             'payment_method' => ['required', 'string', Rule::in(WebOrder::PAYMENT_METHODS)],
             'note' => ['sometimes', 'nullable', 'string', 'max:1000'],
+            // The shop asks to shift the VAT to the buyer; the API decides (ADR 0082).
+            'vat_shift' => ['sometimes', 'boolean'],
             'lines' => ['required', 'array', 'min:1', 'max:'.ShopPricer::MAX_LINES],
             'lines.*' => ['array:code,qty'],
             'lines.*.code' => ['required', 'string', 'max:60'],
@@ -111,6 +113,7 @@ final class PlaceOrderRequest extends FormRequest
             'payment_method' => $this->string('payment_method')->value(),
             'note' => $this->filled('note') ? $this->string('note')->trim()->value() : null,
             'lines' => $lines,
+            'vat_shift' => $this->boolean('vat_shift'),
         ];
     }
 

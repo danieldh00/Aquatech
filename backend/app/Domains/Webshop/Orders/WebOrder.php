@@ -35,6 +35,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $note
  * @property string|null $guest_token_hash
  * @property string|null $guest_token_sealed
+ * @property bool $vat_shifted
+ * @property string|null $vat_number
+ * @property array{status: string, checked_at: string, request_id: string|null, name: string|null}|null $vat_check
  * @property CarbonImmutable|null $paid_at
  * @property CarbonImmutable|null $cancelled_at
  * @property CarbonImmutable|null $created_at
@@ -76,7 +79,8 @@ final class WebOrder extends Model
     public const array COLUMNS = [
         'id', 'number', 'customer_id', 'customer_group', 'wholesale', 'status', 'payment_method', 'pay_status', 'name', 'email',
         'phone', 'address', 'billing_address', 'shipping_method', 'shipping_excl_cents', 'shipping_vat_cents', 'prices_excl',
-        'excl_cents', 'vat_cents', 'total_incl_cents', 'note', 'paid_at', 'cancelled_at', 'created_at', 'updated_at',
+        'excl_cents', 'vat_cents', 'total_incl_cents', 'note', 'vat_shifted', 'vat_number', 'vat_check', 'paid_at', 'cancelled_at',
+        'created_at', 'updated_at',
     ];
 
     /** The columns of an order list. */
@@ -93,6 +97,8 @@ final class WebOrder extends Model
         return [
             'wholesale' => 'boolean',
             'prices_excl' => 'boolean',
+            'vat_shifted' => 'boolean',
+            'vat_check' => 'array',
             'address' => 'array',
             'billing_address' => 'array',
             'shipping_excl_cents' => 'integer',
