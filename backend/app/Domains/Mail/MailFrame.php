@@ -1,0 +1,97 @@
+<?php
+
+namespace App\Domains\Mail;
+
+use App\Domains\Settings\CompanyProfile;
+
+/**
+ * Puts the body of a mail in the house style of the organisation (ADR 0113): a header with the logo (or the company
+ * name), the body, an optional button and a footer with the company details. E-mail safe HTML (tables and inline
+ * styles), as the old app drew it (hub/backend/src/platform/mail-layout.js, `renderMail`). Every mail that leaves
+ * through the transport `graph` is framed here, so a new mail needs nothing of its own; a body that already is a
+ * whole document is left alone.
+ *
+ * @phpstan-import-type Style from MailLayout
+ * @phpstan-import-type Layout from MailLayout
+ */
+final class MailFrame
+{
+    public function __construct(private readonly MailLayout $layout, private readonly CompanyProfile $company) {}
+
+    /** Whether the body is already a whole HTML document (then it keeps its own look). */
+    public static function isDocument(string $html): bool
+    {
+        return preg_match('/^\s*(<!doctype|<html)/i', $html) === 1;
+    }
+
+    /**
+     * The mail in the stored layout; a body that is a whole document stays as it is.
+     */
+    public function wrap(string $bodyHtml): string
+    {
+        return self::isDocument($bodyHtml) ? $bodyHtml : $this->render($bodyHtml);
+    }
+
+    /**
+     * The mail as a whole document.
+     *
+     * @param  string  $bodyHtml  HTML of the paragraphs (already safe)
+     * @param  array{label: string, href: string}|null  $button
+     * @param  Style|null  $style  a style that is not saved yet (for the preview)
+     */
+    public function render(string $bodyHtml, ?array $button = null, ?array $style = null): string
+    {
+        $look = $style ?? $this->layout->style();
+        $company = $this->company->get();
+        $band = $look['headerStyle'] === 'band';
+        $align = $look['logoPosition'] === 'center' ? 'center' : 'left';
+        $ink = $band ? '#ffffff' : $look['headerColor'];
+        $name = self::e($company['name']);
+        $logo = $look['logo'];
+        $brand = $logo !== null
+            ? '<img src="'.self::e($logo['data_url']).'" width="'.$logo['width'].'" height="'.$logo['height'].'" alt="'.$name.'" style="display:block;border:0;height:'.$logo['height'].'px;width:'.$logo['width'].'px;max-width:100%'.($align === 'center' ? ';margin:0 auto' : '').'">'
+            : '<span style="font-size:18px;font-weight:700;color:'.$ink.'">'.$name.'</span>';
+        $headerBackground = $band ? $look['headerColor'] : '#ffffff';
+        $headerBorder = $band ? '' : 'border-bottom:3px solid '.$look['accentColor'].';';
+        $buttonHtml = $button === null || preg_match('#^https?://#', $button['href']) !== 1 ? '' : '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:22px 0"><tr><td bgcolor="'.$look['buttonColor'].'" style="background:'.$look['buttonColor'].';border-radius:6px"><a href="'.self::e($button['href']).'" style="color:#ffffff;text-decoration:none;padding:12px 20px;font-weight:600;display:inline-block">'.self::e($button['label']).'</a></td></tr></table>';
+
+        $sign = $look['showCompanyInFooter'] ? array_values(array_filter([$company['name'], $company['phone'], $company['email'], $company['website']], static fn (string $part): bool => $part !== '')) : [];
+        $footerLines = array_values(array_filter([
+            $sign === [] ? '' : self::e(implode(' · ', $sign)),
+            $look['footerText'] === '' ? '' : nl2br(self::e($look['footerText']), false),
+        ], static fn (string $line): bool => $line !== ''));
+        $footer = $footerLines === []
+            ? '<tr><td style="font-size:0;line-height:0;border-top:3px solid '.$look['accentColor'].'">&nbsp;</td></tr>'
+            : '<tr><td style="padding:14px 24px;border-top:3px solid '.$look['accentColor'].';font-size:12px;line-height:1.5;color:#6b7785">'.implode('<br>', $footerLines).'</td></tr>';
+
+        return '<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>'.$name.'</title></head>'."\n"
+            .'<body style="margin:0;background:#f4f6f9;font-family:Montserrat,Arial,sans-serif;color:#1d2733">'."\n"
+            .'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6f9"><tr><td align="center" style="padding:24px 12px">'."\n"
+            .'<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff;border-radius:8px;overflow:hidden">'."\n"
+            .'<tr><td align="'.$align.'" bgcolor="'.$headerBackground.'" style="background:'.$headerBackground.';padding:18px 24px;'.$headerBorder.'color:'.$ink.'">'.$brand.'</td></tr>'."\n"
+            .'<tr><td style="padding:24px;font-size:15px;line-height:1.5">'."\n".$bodyHtml.$buttonHtml."\n".'</td></tr>'."\n"
+            .$footer."\n"
+            .'</table></td></tr></table></body></html>';
+    }
+
+    /**
+     * The preview of the mail with the sample text, in a layout that is not saved yet.
+     *
+     * @param  Layout  $draft
+     */
+    public function preview(array $draft): string
+    {
+        $style = $this->layout->style($draft);
+        $paragraphs = '';
+        foreach (preg_split("/\n{2,}/", MailSample::TEXT) ?: [] as $paragraph) {
+            $paragraphs .= '<p style="margin:0 0 14px">'.nl2br(self::e($paragraph), false).'</p>';
+        }
+
+        return $this->render($paragraphs, ['label' => MailSample::BUTTON, 'href' => 'https://voorbeeld.nl/app/offerte'], $style);
+    }
+
+    private static function e(string $value): string
+    {
+        return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+}

@@ -351,6 +351,69 @@ export function saveQuoteSettings(input: QuoteSettings, client: ApiClient = api)
 }
 
 /** First data of the Offertes screen: the first page without filters. */
+const templateSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  intro: z.string(),
+  terms: z.string(),
+  lines: z.array(z.object({
+    code: z.nullable(z.string()),
+    description: z.string(),
+    quantity: z.string(),
+    unit: z.nullable(z.string()),
+    unit_price_cents: z.int(),
+    vat_rate: z.int(),
+    section: z.enum(SECTIONS),
+    optional: z.boolean(),
+  })),
+})
+export type QuoteTemplate = z.infer<typeof templateSchema>
+
+/** Limits of a template, the same as on the server (ADR 0112). */
+export const TEMPLATE_MAX_LINES = 60
+export const TEMPLATE_NAME_MAX = 80
+
+const templatesSchema = z.object({ templates: z.array(templateSchema) })
+
+/** The templates of the organisation (right `offertes`; choosing needs nothing more). */
+export async function fetchQuoteTemplates(client: ApiClient = api): Promise<QuoteTemplate[]> {
+  return (await client.request(`${base}/templates`, { schema: templatesSchema })).templates
+}
+
+/** Saves a template (right `beheer`); the same name replaces the old one. Answers the new list. */
+export async function saveQuoteTemplate(
+  template: { name: string; intro: string; terms: string; lines: DraftLine[] },
+  client: ApiClient = api,
+): Promise<QuoteTemplate[]> {
+  return (await client.request(`${base}/templates`, { method: 'PUT', body: { template }, schema: templatesSchema })).templates
+}
+
+export async function deleteQuoteTemplate(id: string, client: ApiClient = api): Promise<QuoteTemplate[]> {
+  return (await client.request(`${base}/templates/${encodeURIComponent(id)}`, { method: 'DELETE', schema: templatesSchema })).templates
+}
+
+const marginLineSchema = z.object({
+  counted: z.boolean(),
+  margin: z.nullable(z.object({ cost_cents: z.int(), margin_cents: z.int(), margin_bp: z.nullable(z.int()), low: z.boolean() })),
+})
+const marginSchema = z.object({
+  lines: z.array(marginLineSchema),
+  unknown: z.array(z.string()),
+  revenue_cents: z.int(),
+  cost_cents: z.int(),
+  margin_cents: z.int(),
+  margin_bp: z.nullable(z.int()),
+  min_margin_bp: z.int(),
+  low: z.boolean(),
+  known_lines: z.int(),
+})
+export type QuoteMargin = z.infer<typeof marginSchema>
+
+/** The margin of the editor content (right `nacalculatie`, module Nacalculatie): internal, never part of a quote. */
+export function fetchQuoteMargin(draft: Draft, client: ApiClient = api): Promise<QuoteMargin> {
+  return client.request(`${base}/margin`, { method: 'POST', body: draft, schema: marginSchema })
+}
+
 export const quotesPreload = preloaded(() => fetchQuotes())
 
 export const STATUS_FILTERS: { value: QuoteStatus | ''; label: string }[] = [

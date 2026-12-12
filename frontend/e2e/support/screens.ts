@@ -54,6 +54,7 @@ export const screens: Screen[] = [
   { name: 'theme', path: './beheer/kleuren', view: 'src/views/KleurenView.vue' },
   { name: 'document-layout', path: './beheer/documentopmaak', view: 'src/views/DocumentopmaakView.vue' },
   { name: 'label-templates', path: './beheer/etiketten', view: 'src/views/EtikettenView.vue' },
+  { name: 'mail-layout', path: './beheer/mailopmaak', view: 'src/views/MailOpmaakView.vue' },
   { name: 'visma', path: './beheer/koppelingen/visma', view: 'src/views/koppelingen/VismaKoppelingView.vue' },
   { name: 'connect', path: './koppelen?aanvraag=e2e-aanvraag-000000000000000000', view: 'src/views/KoppelenView.vue' },
   { name: 'ai-connector', path: './ai-koppeling', view: 'src/views/AiKoppelingView.vue' },
