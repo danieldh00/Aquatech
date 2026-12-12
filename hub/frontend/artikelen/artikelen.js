@@ -861,6 +861,7 @@
     $('#move-form').hidden = item.archived || item.isGroup;
     $('#d-articleGroup-note').hidden = !item.isGroup;
     $('#d-labels').hidden = item.isGroup || item.archived;
+    $('#d-promo').hidden = item.isGroup;
     if (!$('#d-labels').hidden) window.ItemLabels.attach($('#labels-form'), $('#l-preview'), $('#l-err'), () => state.item);
     $('#d-publish').hidden = Boolean(item.shop.productId || !item.shopSync || item.groupId || item.archived);
     $('#d-res-card').hidden = item.isGroup;
