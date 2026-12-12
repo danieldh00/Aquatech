@@ -101,6 +101,13 @@ final class Shipments
             ->whereNull('mail_sent_at')->update(['mail_sent_at' => now()]) === 1;
     }
 
+    /** Gives a claimed mail back when queueing it failed, so the next round tries again. */
+    public static function releaseMail(string $shipmentId): void
+    {
+        DB::table('web_order_shipments')->where('id', $shipmentId)->where('tenant_id', app(Tenancy::class)->id())
+            ->update(['mail_sent_at' => null]);
+    }
+
     /**
      * The shipments of an order, oldest first, with their lines (order line id and pieces), never the label itself.
      *

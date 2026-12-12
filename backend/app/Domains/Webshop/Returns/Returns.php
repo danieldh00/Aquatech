@@ -216,7 +216,11 @@ final class Returns
                         $pieces[$orderLine->article_id] = ($pieces[$orderLine->article_id] ?? 0) + $line->qty * $orderLine->stock_per;
                     }
                 }
-                $this->stock->restock($return->number, $pieces, $actor);
+                $skipped = $this->stock->restock($return->number, $pieces, $actor);
+                if ($skipped !== []) {
+                    // Articles that keep no stock (or are gone) are left out; the beheerder sees it in the audit log.
+                    $this->audit->record('webshop.return_restock_skipped', $actor->id, ['return' => $return->number, 'articles' => count($skipped)]);
+                }
             }
             if ($refundCents > 0) {
                 $order = WebOrder::query()->select(['id', 'tenant_id', 'number'])->findOrFail($return->web_order_id);

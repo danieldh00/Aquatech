@@ -61,6 +61,22 @@ final class ShipmentMails
         if ($order === null || ! Shipments::claimMail($shipment['id'])) {
             return false;
         }
+        try {
+            $this->deliver($order, $shipment);
+        } catch (Throwable $error) {
+            Shipments::releaseMail($shipment['id']);
+
+            throw $error;
+        }
+
+        return true;
+    }
+
+    /**
+     * @param  array{id: string, web_order_id: string, number: int, carrier: string, tracking_code: ?string, lines: array<string, int>}  $shipment
+     */
+    private function deliver(WebOrder $order, array $shipment): void
+    {
         $lines = [];
         foreach (WebOrderLine::query()->select(['id', 'name', 'unit'])->whereIn('id', array_keys($shipment['lines']))->orderBy('position')->get() as $line) {
             $lines[] = ['name' => $line->name, 'qty' => $shipment['lines'][$line->id], 'unit' => $line->unit];
@@ -75,8 +91,6 @@ final class ShipmentMails
             trackingCode: $shipment['carrier'] === 'dpd' ? $shipment['tracking_code'] : null,
             trackingUrl: self::trackingUrl($shipment['carrier'], $shipment['tracking_code']),
         ));
-
-        return true;
     }
 
     /** Pieces of the order not shipped yet. */
