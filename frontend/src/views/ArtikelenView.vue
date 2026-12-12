@@ -271,10 +271,11 @@ async function onCategoryCreated(id: string): Promise<void> {
 async function submitNew(): Promise<void> {
   const form = newForm.value
   newPriceErrors.value = {}
-  const cost = inputToCents(form.cost)
-  const sale = inputToCents(form.sale)
-  const business = inputToCents(form.business)
-  const weight = inputToInt(form.weight)
+  // Bij een artikelgroep zijn prijs en gewicht verborgen: dan niet controleren.
+  const cost = form.isGroup ? null : inputToCents(form.cost)
+  const sale = form.isGroup ? null : inputToCents(form.sale)
+  const business = form.isGroup ? null : inputToCents(form.business)
+  const weight = form.isGroup ? null : inputToInt(form.weight)
   if (cost === undefined) newPriceErrors.value.cost = 'Geen geldig bedrag'
   if (sale === undefined) newPriceErrors.value.sale = 'Geen geldig bedrag'
   if (business === undefined) newPriceErrors.value.business = 'Geen geldig bedrag'

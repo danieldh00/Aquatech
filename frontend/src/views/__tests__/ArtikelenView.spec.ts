@@ -174,7 +174,7 @@ describe('ArtikelenView', () => {
     await flushPromises()
     expect(calls).not.toContain('POST /api/articles')
     expect(form.text()).toContain('Geen geldig bedrag')
-    await cost.setValue('12,50')
+    await form.find('input[type="checkbox"]').setValue(true)
     await form.trigger('submit')
     await flushPromises()
     expect(calls).toContain('POST /api/articles')
