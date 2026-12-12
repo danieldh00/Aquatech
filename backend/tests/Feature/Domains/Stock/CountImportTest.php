@@ -3,10 +3,13 @@
 namespace Tests\Feature\Domains\Stock;
 
 use App\Domains\Audit\AuditEntry;
+use App\Domains\Stock\CountSheet;
 use App\Domains\Stock\StockLayer;
 use App\Domains\Stock\StockMovement;
 use App\Models\User;
+use App\Support\Spreadsheet\XlsxWriter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
 
 final class CountImportTest extends TestCase
@@ -103,5 +106,52 @@ final class CountImportTest extends TestCase
         $this->postJson('/api/stock/count-import', ['rows' => [
             ['code' => 'A.1', 'counted' => '1', 'cost_price' => '1.234'],
         ]])->assertOk()->assertJsonPath('rows.0.status', 'wijzigt')->assertJsonCount(1, 'rows.0.warnings');
+    }
+
+    public function test_xlsx_file_is_checked_and_booked(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->article('A.1');
+        $this->article('B.1');
+
+        $file = $this->sheet([['A.1', 'Artikel', '4', '1,25', '46000'], ['B.1', 'Artikel', '', '', '']]);
+        $this->post('/api/stock/count-import', ['file' => $file], ['Accept' => 'application/json'])->assertOk()
+            ->assertJsonPath('counts.wijzigt', 1)->assertJsonPath('counts.overgeslagen', 1)->assertJsonPath('rows.0.code', 'A.1');
+        $this->assertSame(0, StockMovement::query()->count());
+
+        $this->post('/api/stock/count-import', ['file' => $this->sheet([['A.1', 'Artikel', '4', '1,25', '46000']]), 'apply' => '1'], ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('updated', 1);
+        $this->assertSame(1, StockMovement::query()->where('article_id', $article->id)->count());
+    }
+
+    public function test_xlsx_without_the_columns_or_not_an_xlsx_is_422(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+
+        $other = (new XlsxWriter)->build([['name' => 'Blad', 'header' => ['Naam'], 'rows' => [['x']]]]);
+        $this->post('/api/stock/count-import', ['file' => UploadedFile::fake()->createWithContent('a.xlsx', $other)], ['Accept' => 'application/json'])
+            ->assertUnprocessable()->assertJsonValidationErrors('file');
+        $this->post('/api/stock/count-import', ['file' => UploadedFile::fake()->createWithContent('a.xlsx', 'geen zip')], ['Accept' => 'application/json'])
+            ->assertUnprocessable()->assertJsonValidationErrors('file');
+    }
+
+    public function test_excel_date_serial_becomes_a_date(): void
+    {
+        $bytes = (new XlsxWriter)->build([['name' => 'V', 'header' => ['Artikelcode', 'Geteld aantal', 'Inkoopdatum'], 'rows' => [['A.1', '2', '46000'], ['A.2', '3', '12-03-2026']]]]);
+
+        $rows = app(CountSheet::class)->rows($bytes);
+
+        $this->assertSame('2025-12-09', $rows[0]['date']);
+        $this->assertSame('12-03-2026', $rows[1]['date']);
+    }
+
+    /**
+     * @param  list<list<string>>  $rows  Artikelcode, Omschrijving, Geteld aantal, Inkoopprijs, Inkoopdatum
+     */
+    private function sheet(array $rows): UploadedFile
+    {
+        $bytes = (new XlsxWriter)->build([['name' => 'Voorraad', 'header' => ['Artikelcode', 'Omschrijving', 'Geteld aantal', 'Inkoopprijs', 'Inkoopdatum'], 'rows' => $rows]]);
+
+        return UploadedFile::fake()->createWithContent('telling.xlsx', $bytes);
     }
 }

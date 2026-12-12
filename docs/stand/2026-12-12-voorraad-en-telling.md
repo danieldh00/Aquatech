@@ -8,10 +8,8 @@
 - **Besluit:** ADR 0030.
 
 ## Wat nog niet
-- Telstaat en telformulier als PDF en het telrapport.
 - Bestelvoorstel, vracht en ontvangst op inkooporders (thread Inkoop).
 - Reserveren en afboeken op werkorders (golf 4) en tellen in de orderpick-app (golf 4).
-- De knop voor de Excel-telling op de pagina Import/export (thread Artikelen-rest).
 - De import van de gegevens uit de oude database.
 
 ## Handwerk voor de eigenaar

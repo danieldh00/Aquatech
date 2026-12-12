@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.59.5
+
+Nieuwe stack: `StockOrderStock` (ADR 0032) reserveert in de transactie van de bestelling met een lock per organisatie en weigert bij te weinig vrije voorraad (409 `cart_not_orderable`).
+
+## 1.59.4
+
+Nieuwe stack: eigen PDF-schrijver (ADR 0031), `statement.pdf`, `form.pdf`, `report` en `report.xlsx` bij een telling, en het telbestand (xlsx) direct uploaden bij `POST /api/stock/count-import`.
+
+## 1.59.3
+
+Nieuwe stack, domein Webshop (ADR 0046): bestellingen plaatsen, tonen en online betalen via de webshop-API (`/api/shop/orders`, Mollie-webhook `/api/public/webshop/payments/{id}`), tabellen `web_orders`, `web_order_lines`, `web_order_payments` (migraties 0471-0473), koppelpunten `OrderStock`, `PaymentGateway` en event `WebOrderPaid`. Beheer-API `/api/webshop/orders` (lijst, detail, annuleren; recht `beheer`) en scherm Bestellingen in de SPA. Limiet per bezoeker van de shop (kop `X-Shop-Visitor`) met plafond per shopsleutel, foute sleutels begrensd per adres; annuleren wacht op een lopende betaling en een late betaling maakt een geannuleerde bestelling nooit betaald; webshopvoorwaarden zonder 500 bij gelijktijdig opslaan. Geen nieuwe dependencies.
+
 ## 1.59.2
 
 Nieuwe stack: `Articles/Transfer` (export, sjabloon en import via `App\Support\Spreadsheet`), `Articles/Media` (afbeelding en PDF's, migratie 0163, ADR 0041), pagina `/app/artikelen/import-export`, tenant-testen per routegroep en het Artisan-commando `artikelen:import-oud` (ADR 0042).

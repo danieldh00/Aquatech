@@ -7,6 +7,7 @@ use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Http\AuthenticateShopClient;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\Orders\MollieGateway;
+use App\Domains\Webshop\Orders\NoOrderStock;
 use App\Domains\Webshop\Orders\OrderStock;
 use App\Domains\Webshop\Orders\PaymentGateway;
 use App\Domains\Webshop\Orders\WebOrder;
@@ -53,6 +54,7 @@ final class ShopOrdersTest extends TestCase
         parent::setUp();
         // Orders are about pricing and payment here; stock levels have their own tests (domain Stock).
         $this->app->instance(StockAvailability::class, new NoStockInformation);
+        $this->app->instance(OrderStock::class, new NoOrderStock);
         $this->app->instance(PaymentGateway::class, new MollieGateway('test_key'));
         app(Settings::class)->set('shopPublicUrl', 'https://shop.test/');
         Http::fake(function (ClientRequest $request) {

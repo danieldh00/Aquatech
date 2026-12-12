@@ -3,7 +3,7 @@
 namespace App\Domains\Webshop\Orders;
 
 /**
- * Default of OrderStock until the domain Voorraad binds its reservations: nothing is reserved or freed.
+ * OrderStock that reserves and frees nothing, for tests about pricing and payment (ADR 0032).
  */
 final class NoOrderStock implements OrderStock
 {
