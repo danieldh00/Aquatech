@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
  * @phpstan-type DraftLine array{article_id?: string|null, code?: string|null, description: string, quantity_hundredths: int, unit?: string|null, unit_price_cents: int, vat_rate: int, revenue_group?: string, is_deposit?: bool}
  * @phpstan-type DraftCustomer array{name?: string|null, contact?: string|null, address?: string|null, email?: string|null, phone?: string|null, vat_number?: string|null}
  * @phpstan-type Draft array{customer_id?: string|null, invoice_date?: string|null, due_date?: string|null, payment_days?: int|null, language?: string|null, reference?: string|null, customer?: DraftCustomer, intro?: string|null, notes?: string|null, prices_incl?: bool, vat_reverse_charge?: bool, discount_type?: string|null, discount_bp?: int|null, discount_cents?: int|null, discount_note?: string|null, lines?: list<DraftLine>}
- * @phpstan-type Links array{source?: string, kind?: string, credit_of_id?: string|null, debtor_id?: string|null, web_order_id?: string|null, quote_id?: string|null, work_order_id?: string|null, deposit?: array{quote_number: string, amount_cents: int}|null}
+ * @phpstan-type Links array{source?: string, kind?: string, credit_of_id?: string|null, debtor_id?: string|null, web_order_id?: string|null, web_return_id?: string|null, quote_id?: string|null, work_order_id?: string|null, deposit?: array{quote_number: string, amount_cents: int}|null}
  */
 final class InvoiceBook
 {
@@ -46,6 +46,7 @@ final class InvoiceBook
                 'credit_of_id' => $links['credit_of_id'] ?? null,
                 'debtor_id' => $links['debtor_id'] ?? null,
                 'web_order_id' => $links['web_order_id'] ?? null,
+                'web_return_id' => $links['web_return_id'] ?? null,
                 'quote_id' => $links['quote_id'] ?? null,
                 'work_order_id' => $links['work_order_id'] ?? null,
                 'deposit' => $links['deposit'] ?? null,
