@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.63.7',
+      date: '2026-12-12',
+      title: 'Alle blokken op het artikelscherm inklapbaar',
+      items: [
+        { text: 'Op het artikelscherm en bij een nieuw artikel zijn alle blokken los van elkaar in- en uit te klappen met het pijltje bij de kop. Bij het openen staat alles dicht; een blok met een foutmelding klapt vanzelf open.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.63.6',
       date: '2026-12-12',
       title: 'Meldingen, installatiedossier en seizoensherinneringen in de nieuwe versie',

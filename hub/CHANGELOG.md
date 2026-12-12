@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.63.7
+
+Melding: TAK-0031. `artikelen/collapsible.js` maakt nu elk blok van het artikelscherm inklapbaar (kaarten met een `h3` en de groepen velden bovenaan), met samenvatting in de kop waar zinvol. De keuze wordt niet meer onthouden en een blok zonder melding staat standaard dicht; een melding of, na een mislukt opslaan, een leeg verplicht veld klapt het blok open. Groter pijltje in `artikelen.css`.
+
 ## 1.63.6
 
 Nieuwe stack: meldingen (ADR 0100, migraties 0390/0391, `/api/portal/requests`, `/api/service-requests`), installatiedossier per locatie (ADR 0101, `/api/locations`, `/api/portal/locations/{key}`), seizoensherinneringen (ADR 0102, migratie 0392, `/api/admin/season-reminders`, `/api/portal/season`, uurronde). Overname via `meldingen:import-oud --auto`. SPA: betaalknop, meldingen, installatiedossier en seizoensonderhoud in Mijn portaal; schermen Meldingen en Seizoensherinneringen.
