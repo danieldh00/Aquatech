@@ -43,7 +43,17 @@
 
   /** Samenvattingen per blok-id (waar zinvol); een blok zonder samenvatting toont alleen zijn kop. */
   const SUMMARIES = {
+    /**
+    * Samenvatting van de producttekst: ingevuld of leeg.
+    * @param {HTMLElement} section Het blok.
+    * @returns {string} De samenvatting.
+    */
     'tx-detail': (section) => { const live = section.querySelector('#tx-live-description'); return live && live.value.trim() ? 'tekst ingevuld' : 'tekst leeg'; },
+    /**
+    * Samenvatting van de PDF's: het aantal.
+    * @param {HTMLElement} section Het blok.
+    * @returns {string} De samenvatting.
+    */
     'd-documents': (section) => {
       // Bij een nieuw artikel staan de gekozen PDF's nog niet in de database.
       const creating = Boolean(section.closest('.is-new'));
@@ -54,8 +64,20 @@
     'd-packagings': countOf('#d-pk-table', 'verpakking', 'verpakkingen'),
     'd-res-card': countOf('#d-res', 'reservering', 'reserveringen'),
     'd-moves-card': countOf('#d-moves', 'mutatie', 'mutaties'),
+    /**
+    * Samenvatting van de inkoopprijs.
+    * @returns {string} De samenvatting.
+    */
     'd-costs': () => (fieldValue('costPrice') ? `inkoopprijs € ${fieldValue('costPrice')}` : 'geen inkoopprijs'),
+    /**
+    * Samenvatting van de basisgegevens: code en omschrijving.
+    * @returns {string} De samenvatting.
+    */
     'b-basis': () => [fieldValue('code'), fieldValue('name')].filter(Boolean).join(' – ') || 'leeg',
+    /**
+    * Samenvatting van de verkoopprijs.
+    * @returns {string} De samenvatting.
+    */
     'b-prijzen': () => (fieldValue('salePrice') ? `verkoopprijs € ${fieldValue('salePrice')}` : 'geen verkoopprijs'),
   };
 
