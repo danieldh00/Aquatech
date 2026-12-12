@@ -112,7 +112,7 @@ final class QuoteFlow
      * version the customer saw: when the quote changed in between, the answer is refused (`changed`).
      *
      * @param  array{answer: string, name: string|null, terms: bool, signature: string|null, options: list<string>, reason: string|null, version: string|null}  $input
-     * @param  array{ip: string, user_agent: string}  $who
+     * @param  array{ip: string, user_agent: string, via?: string, user_id?: string|null}  $who  `via` is `link` (public link, default) or `portaal` (signed in)
      *
      * @throws QuoteRefused
      */
@@ -161,7 +161,8 @@ final class QuoteFlow
             $locked->forceFill([
                 'status' => $answer,
                 'responded_at' => $now,
-                'acceptance' => $this->evidence($full, $answer, $name, 'link', [
+                'acceptance' => $this->evidence($full, $answer, $name, $who['via'] ?? 'link', [
+                    'user_id' => $who['user_id'] ?? null,
                     'ip' => mb_substr($who['ip'], 0, 64), 'user_agent' => mb_substr($who['user_agent'], 0, 300),
                     'signature' => $answer === Quote::ACCEPTED ? $input['signature'] : null, 'terms_accepted' => $answer === Quote::ACCEPTED,
                     'reason' => $answer === Quote::REJECTED ? trim(mb_substr((string) $input['reason'], 0, 1000)) : null,

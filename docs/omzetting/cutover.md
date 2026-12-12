@@ -15,6 +15,7 @@ De migrate-container (`ops/docker/app/entrypoint.sh`, case `migrate`) draait na 
 - `werkorders:import-oud --auto` (ADR 0080): werkorders (zelfde id en nummer), geboekte uren en materiaalverbruik; wacht tot klanten en voorraad er zijn (`workOrdersImport`). Materiaal dat de oude app al afboekte telt als afgeboekt, zodat niets dubbel van de voorraad gaat.
   Sinds ADR 0081 neemt dezelfde stap ook de afspraaklinks (token opnieuw versleuteld, oude links blijven werken) en de foto's van werkorders over. Daarvoor is de hoofdsleutel van de oude app nodig (`LEGACY_MASTER_KEY_FILE`, dezelfde als bij mail); zonder sleutel wacht de stap (`photos_waiting`) en probeert hij het bij de volgende start opnieuw.
 - SPA-paden bij de overstap (ADR 0081): `/app/werkorders`, `/app/planning`, `/app/afspraak` en `/app/openbaar/afspraak.html` (stuurt door naar `/app/afspraak` met het token in het fragment) in `ops/docker/web/spa-routes.conf` zetten, zodat links in eerder verstuurde mails blijven werken.
+- SPA-pad klantportaal (ADR 0083): `/app/portaal` in `spa-routes.conf` zetten.
 - Elke volgende `*:import-oud` (bestellingen, ...) komt hier ook bij met `--auto`, in de volgorde van de afhankelijkheden. Een import zonder `--auto` blijft alleen de terugval met de hand.
 - Voortgang per stap: `GET /api/admin/overname` (recht `beheer`; alleen aantallen). Scherm: Beheer > Systeem > *Overname oude app* (`/beheer/systeem/overname`, alleen lezen).
 

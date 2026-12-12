@@ -1,0 +1,162 @@
+<?php
+
+namespace App\Domains\Portal;
+
+use App\Domains\Invoices\Invoice;
+use App\Domains\Klanten\Customer;
+use App\Domains\Planner\Plan;
+use App\Domains\Quotes\Quote;
+use App\Domains\WorkOrders\Appointments;
+use App\Domains\WorkOrders\WorkOrder;
+use App\Domains\WorkOrders\WorkOrderPhotos;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+
+/**
+ * Mijn portaal (ADR 0083): what a customer with an account sees of their own business. The customer is the customer
+ * card linked to the signed-in account (`customers.user_id`); everything is looked up by that customer and the tenant
+ * (global scope), never by an id from the browser alone. Internal fields (internal notes, hours, crew, instructions,
+ * material, prices of a draft) never leave this class.
+ */
+final class CustomerPortal
+{
+    public function __construct(private readonly WorkOrderPhotos $photos) {}
+
+    /** The customer card of this account, or null (a staff member, or an anonymised customer). */
+    public function customerOf(User $user): ?Customer
+    {
+        return Customer::query()->select(['id', 'name', 'user_id'])->where('user_id', $user->id)->whereNull('anonymized_at')->first();
+    }
+
+    /** Like customerOf, but a 404 when the account has no customer card. */
+    public function requireCustomer(User $user): Customer
+    {
+        return $this->customerOf($user) ?? throw new NotFoundHttpException;
+    }
+
+    /**
+     * The overview: quotes (not drafts), work orders, invoices (final and paid) and plans of this customer.
+     *
+     * @return array{quotes: array<int, array<string, mixed>>, work_orders: array<int, array<string, mixed>>, invoices: array<int, array<string, mixed>>, plans: array<int, array<string, mixed>>}
+     */
+    public function overview(Customer $customer): array
+    {
+        $quotes = Quote::query()->select(['id', 'number', 'status', 'title', 'quote_date', 'valid_until', 'total_cents', 'responded_at'])
+            ->where('customer_id', $customer->id)->where('status', '<>', Quote::DRAFT)->whereNull('deleted_at')
+            ->orderByDesc('quote_date')->orderByDesc('number')->limit(200)->get();
+        $workOrders = $this->workOrders($customer)->orderByDesc('planned_date')->orderByDesc('number')->limit(200)->get(WorkOrder::COLUMNS);
+        $invoices = Invoice::query()->select(['id', 'number', 'status', 'kind', 'invoice_date', 'due_date', 'total_cents', 'paid_at'])
+            ->where('customer_id', $customer->id)->whereIn('status', [Invoice::FINAL, Invoice::PAID])
+            ->orderByDesc('invoice_date')->orderByDesc('number')->limit(200)->get();
+        $plans = Plan::query()->select(['id', 'title', 'review_status', 'updated_at'])
+            ->where('customer_id', $customer->id)->whereNull('deleted_at')->whereNull('archived_at')
+            ->orderByDesc('updated_at')->limit(200)->get();
+
+        return [
+            'quotes' => $quotes->map(fn (Quote $quote): array => [
+                'id' => $quote->id, 'number' => $quote->number, 'status' => $quote->status, 'title' => $quote->title,
+                'quote_date' => $quote->quote_date->toDateString(), 'valid_until' => $quote->valid_until->toDateString(),
+                'total_cents' => $quote->total_cents, 'open' => $quote->status === Quote::SENT && ! $quote->isExpired(),
+            ])->values()->all(),
+            'work_orders' => $workOrders->map(fn (WorkOrder $workOrder): array => $this->workOrderItem($workOrder))->values()->all(),
+            'invoices' => $invoices->map(fn (Invoice $invoice): array => [
+                'id' => $invoice->id, 'number' => $invoice->number, 'status' => $invoice->status, 'kind' => $invoice->kind,
+                'invoice_date' => $invoice->invoice_date->toDateString(), 'due_date' => $invoice->due_date->toDateString(),
+                'total_cents' => $invoice->total_cents,
+            ])->values()->all(),
+            'plans' => $plans->map(fn (Plan $plan): array => [
+                'id' => $plan->id, 'title' => $plan->title, 'review_status' => $plan->review_status, 'updated_at' => $plan->updated_at?->toIso8601String(),
+            ])->values()->all(),
+        ];
+    }
+
+    /**
+     * One work order of this customer as a delivery file: the appointment, the steps and whether they are done, the
+     * delivery report and the photos the company shares with the customer.
+     *
+     * @return array<string, mixed>
+     */
+    public function workOrder(Customer $customer, string $id): array
+    {
+        $workOrder = $this->ownWorkOrder($customer, $id);
+        /** @var array{steps?: list<array{title?: string, phase?: string, done?: bool}>, report?: array{notes?: string, completed_on?: string, signed_by?: string}} $data */
+        $data = $workOrder->data;
+
+        return [
+            ...$this->workOrderItem($workOrder),
+            'appointment' => $this->appointmentOf($workOrder),
+            'steps' => array_map(fn (array $step): array => ['title' => (string) ($step['title'] ?? ''), 'phase' => (string) ($step['phase'] ?? ''), 'done' => ($step['done'] ?? false) === true], $data['steps'] ?? []),
+            'report' => [
+                'notes' => (string) ($data['report']['notes'] ?? ''),
+                'completed_on' => (string) ($data['report']['completed_on'] ?? ''),
+                'signed_by' => (string) ($data['report']['signed_by'] ?? ''),
+            ],
+            'photos' => array_map(fn (array $photo): array => [
+                'id' => $photo['id'], 'kind' => $photo['kind'], 'caption' => $photo['caption'], 'taken_at' => $photo['taken_at'], 'created_at' => $photo['created_at'],
+            ], $this->photos->list($workOrder->id, true)),
+        ];
+    }
+
+    /**
+     * The appointment as the public page shows it; an unshared link counts as waiting, because the customer answers here.
+     *
+     * @return array<string, mixed>
+     */
+    public function appointmentOf(WorkOrder $workOrder): array
+    {
+        $view = Appointments::publicView($workOrder);
+        if (is_array($view['appointment']) && ($view['appointment']['state'] ?? null) === 'niet_gedeeld') {
+            $view['appointment']['state'] = 'wacht';
+        }
+
+        return $view;
+    }
+
+    /** A work order of this customer (not deleted), or a 404. */
+    public function ownWorkOrder(Customer $customer, string $id): WorkOrder
+    {
+        return $this->workOrders($customer)->whereKey($id)->first(WorkOrder::COLUMNS) ?? throw new NotFoundHttpException;
+    }
+
+    /** A quote of this customer that is not a draft, or a 404. */
+    public function ownQuote(Customer $customer, string $id): Quote
+    {
+        $quote = Quote::query()->select(['id'])->where('customer_id', $customer->id)->where('status', '<>', Quote::DRAFT)->whereNull('deleted_at')->whereKey($id)->first();
+
+        return $quote ?? throw new NotFoundHttpException;
+    }
+
+    /** A final or paid invoice of this customer, or a 404. */
+    public function ownInvoice(Customer $customer, string $id): Invoice
+    {
+        $invoice = Invoice::query()->select(['id'])->where('customer_id', $customer->id)->whereIn('status', [Invoice::FINAL, Invoice::PAID])->whereKey($id)->first();
+
+        return $invoice ?? throw new NotFoundHttpException;
+    }
+
+    /**
+     * @return Builder<WorkOrder>
+     */
+    private function workOrders(Customer $customer): Builder
+    {
+        return WorkOrder::query()->where('customer_id', $customer->id)->whereNull('deleted_at');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function workOrderItem(WorkOrder $workOrder): array
+    {
+        $state = Appointments::stateOf($workOrder)['state'];
+
+        return [
+            'id' => $workOrder->id, 'number' => $workOrder->number, 'title' => $workOrder->title, 'status' => $workOrder->status,
+            'status_label' => WorkOrder::STATUSES[$workOrder->status] ?? $workOrder->status,
+            'planned_date' => $workOrder->planned_date?->toDateString(), 'start_time' => $workOrder->start_time, 'end_time' => $workOrder->end_time,
+            'days' => $workOrder->days,
+            // Whether the link was shared does not matter here: a planned appointment without an answer waits for the customer.
+            'appointment_state' => $state === 'niet_gedeeld' ? 'wacht' : $state,
+        ];
+    }
+}
