@@ -6,7 +6,7 @@
 # 1. Alle bestanden van de PR ten opzichte van de basis, zonder .md. Dit is de standaard.
 # 2. Bij een volgende push (synchronize) wordt alleen gekeken naar wat nieuw is sinds de vorige geteste kop: een
 #    samenvoeging van master in de branch telt alleen voor de bestanden die van beide kanten afwijken (de
-#    conflictoplossing), want de rest was al getest (op de branch) of komt van master (daar draait de CI zelf).
+#    conflictoplossing; de tweede ouder moet de huidige kop van de basisbranch zijn), want de rest was al getest (op de branch) of komt van master (daar draait de CI zelf).
 #    Voorwaarde: de vorige kop heeft geen mislukte of nog lopende controles (de Claude-reviews tellen niet mee).
 # MD_TELT_MEE='<regex>' laat .md-bestanden die daarop passen toch meetellen.
 # Bij elke twijfel (API-fout, meer dan 300 bestanden in een vergelijking) komt het resultaat van regel 1.
@@ -18,6 +18,7 @@ number=$(jq -r '.pull_request.number // empty' "$GITHUB_EVENT_PATH")
 action=$(jq -r '.action // empty' "$GITHUB_EVENT_PATH")
 before=$(jq -r '.before // empty' "$GITHUB_EVENT_PATH")
 head=$(jq -r '.pull_request.head.sha // empty' "$GITHUB_EVENT_PATH")
+base=$(jq -r '.pull_request.base.sha // empty' "$GITHUB_EVENT_PATH")
 
 # Optioneel: MD_TELT_MEE='<regex>' houdt .md-bestanden die daarop passen toch in de lijst (bv. documentatie die tests lezen).
 zonder_markdown() { awk -v keep="${MD_TELT_MEE:-}" '$0 !~ /\.md$/ || (keep != "" && $0 ~ keep)'; }
@@ -47,7 +48,9 @@ if [ "$action" = synchronize ] && [ -n "$before" ] && [ -n "$head" ]; then
     if [ "$sinds" != ALLES ]; then
       parents=$(gh api "repos/$repo/commits/$head" --jq '.parents | map(.sha) | join(" ")' 2>/dev/null || echo "")
       read -r ouder1 ouder2 extra <<<"$parents"
-      if [ -n "${ouder2:-}" ] && [ -z "${extra:-}" ] && [ "$ouder1" = "$before" ]; then
+      if [ -n "${ouder2:-}" ] && [ -z "${extra:-}" ] && [ "$ouder1" = "$before" ] && [ "$ouder2" = "$base" ]; then
+        # Alleen een samenvoeging van de huidige kop van de basisbranch telt; een andere tweede ouder kan elke
+        # commit zijn (ook een ongescande), dan valt het terug op alle PR-bestanden.
         # Samenvoeging van master: alleen bestanden die van beide ouders afwijken zijn nieuw werk.
         van_master=$(vergelijk "$ouder2" "$head") || van_master=ALLES
         if [ "$van_master" != ALLES ]; then

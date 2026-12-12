@@ -11,6 +11,8 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
+  checks: read
 
 concurrency:
   group: nieuw-guards-${{ github.event.pull_request.number || github.ref }}
@@ -32,6 +34,13 @@ jobs:
         with:
           fetch-depth: 2 # de merge-commit van de PR en zijn ouders
           persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          # Het script komt uit de basis, niet uit de PR: een PR kan zijn eigen scope-controle niet aanpassen.
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: basis
+          sparse-checkout: .github/scripts
+          persist-credentials: false
       - name: Welke delen zijn geraakt?
         id: delen
         env:
@@ -39,7 +48,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [ "$EVENT" = pull_request ] && files=$(.github/scripts/eigen-wijzigingen.sh); then
+          if [ "$EVENT" = pull_request ] && [ -f basis/.github/scripts/eigen-wijzigingen.sh ] && files=$(bash basis/.github/scripts/eigen-wijzigingen.sh); then
             echo "Te controleren (zonder .md, alleen eigen wijzigingen):"; echo "$files"
           else
             files=ALLES

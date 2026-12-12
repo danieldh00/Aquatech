@@ -16,6 +16,8 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read
+  checks: read
 
 jobs:
   # Bepaalt of de PR code raakt (zelfde regel als ci.yml); een overgeslagen job telt als geslaagd.
@@ -27,6 +29,9 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          # Het script komt uit de basis, niet uit de PR: een PR kan zijn eigen scope-controle niet aanpassen.
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: basis
           sparse-checkout: .github/scripts
           persist-credentials: false
       - name: Raakt deze wijziging code?
@@ -40,7 +45,8 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          files=$(.github/scripts/eigen-wijzigingen.sh)
+          # Zonder script in de basis (de eerste PR die het toevoegt) draait alles.
+          if [ -f basis/.github/scripts/eigen-wijzigingen.sh ]; then files=$(bash basis/.github/scripts/eigen-wijzigingen.sh); else files=ALLES; fi
           echo "$files"
           if [ "$files" = ALLES ]; then
             echo "code=true" >> "$GITHUB_OUTPUT"
