@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Settings;
 
+use App\Domains\Auth\LegacyPassword;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Mail\LegacyMailImport;
 use App\Domains\Orderpick\Dpd\DpdSettings;
@@ -16,6 +17,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\PendingCommand;
 use Laravel\Fortify\Fortify;
+use PragmaRX\Google2FA\Google2FA;
+use Tests\Feature\Domains\Auth\LegacyPasswordTest;
 use Tests\TestCase;
 
 /** instellingen:import-oud reads a fake old schema in the same transaction as the test, so nothing is left behind. */
@@ -43,7 +46,7 @@ final class ImportLegacySettingsTest extends TestCase
         DB::statement('create table oude_app_test.tenants (id uuid primary key, slug text, environment text, parent_id uuid, created_at timestamptz)');
         DB::statement('create table oude_app_test.settings (tenant_id uuid, key text, value text)');
         DB::statement('create table oude_app_test.roles (tenant_id uuid, role_key text, label text, description text, kind text, rights text, created_at timestamptz)');
-        DB::statement('create table oude_app_test.users (id uuid, tenant_id uuid, username text, display_name text, email text, phone text, role text, kind text, disabled bigint, totp_secret text, totp_enabled_at text, preferences text, created_at timestamptz)');
+        DB::statement('create table oude_app_test.users (id uuid, tenant_id uuid, username text, display_name text, email text, phone text, role text, kind text, disabled bigint, password_hash text, email_verified_at text, totp_secret text, totp_enabled_at text, preferences text, created_at timestamptz)');
         DB::table('oude_app_test.tenants')->insert(['id' => self::OLD_TENANT, 'slug' => 'aquatech', 'environment' => 'live', 'parent_id' => null, 'created_at' => '2026-01-01T00:00:00Z']);
 
         $master = (string) hex2bin(self::MASTER_HEX);
@@ -77,7 +80,7 @@ final class ImportLegacySettingsTest extends TestCase
         ]);
         $user = static fn (string $id, string $email, string $role, int $disabled = 0, string $kind = 'account'): array => [
             'id' => $id, 'tenant_id' => self::OLD_TENANT, 'username' => explode('@', $email)[0], 'display_name' => ucfirst(explode('@', $email)[0]),
-            'email' => $email, 'phone' => '0612345678', 'role' => $role, 'kind' => $kind, 'disabled' => $disabled, 'totp_secret' => null, 'totp_enabled_at' => null, 'preferences' => null, 'created_at' => '2026-01-05T00:00:00Z',
+            'email' => $email, 'phone' => '0612345678', 'role' => $role, 'kind' => $kind, 'disabled' => $disabled, 'password_hash' => null, 'email_verified_at' => null, 'totp_secret' => null, 'totp_enabled_at' => null, 'preferences' => null, 'created_at' => '2026-01-05T00:00:00Z',
         ];
         DB::table('oude_app_test.users')->insert([
             $user('0193a1c2-7d4e-7f00-8a00-0000000000a1', 'piet@example.nl', 'installateur'),
@@ -97,6 +100,10 @@ final class ImportLegacySettingsTest extends TestCase
             ->update(['preferences' => json_encode(['startPage' => 'werkorders', 'mailCopy' => true, 'newsSeenAt' => '2026-03-01T00:00:00Z', 'evil' => '<x>'])]);
         DB::table('oude_app_test.users')->where('id', '0193a1c2-7d4e-7f00-8a00-0000000000a4')
             ->update(['preferences' => json_encode(['startPage' => '../../etc', 'seenRelease' => '1.58.5'])]);
+        // Old passwords (ADR 0085): Piet and the shop customer sign in as before; Kees has no usable hash.
+        DB::table('oude_app_test.users')->whereIn('id', ['0193a1c2-7d4e-7f00-8a00-0000000000a1', '0193a1c2-7d4e-7f00-8a00-0000000000a3'])
+            ->update(['password_hash' => LegacyPasswordTest::HASH, 'email_verified_at' => '2026-01-06T00:00:00Z']);
+        DB::table('oude_app_test.users')->where('id', '0193a1c2-7d4e-7f00-8a00-0000000000a2')->update(['password_hash' => 'bcrypt-iets-anders']);
 
         $this->keyFile = (string) tempnam(sys_get_temp_dir(), 'sleutel');
         file_put_contents($this->keyFile, self::MASTER_HEX."\n");
@@ -189,13 +196,18 @@ final class ImportLegacySettingsTest extends TestCase
 
         $piet = User::query()->where('email', 'piet@example.nl')->firstOrFail();
         $this->assertSame('0193a1c2-7d4e-7f00-8a00-0000000000a1', $piet->id);
-        $this->assertTrue($piet->must_change_password);
+        $this->assertFalse($piet->must_change_password, 'signs in with the old password, no invitation');
+        $this->assertSame('piet', $piet->username);
         $this->assertNull($piet->disabled_at);
         $this->assertSame($installer->id, $piet->role_id);
         $kees = User::query()->where('email', 'kees@example.nl')->firstOrFail();
         $this->assertNotNull($kees->disabled_at);
+        $this->assertTrue($kees->must_change_password, 'no usable old hash: invited');
         $this->assertSame($warehouse->id, $kees->role_id);
-        $this->assertFalse(User::query()->where('email', 'klant@example.nl')->exists(), 'customers come with the customer import');
+        $customer = User::query()->where('email', 'klant@example.nl')->firstOrFail();
+        $this->assertSame(Role::query()->where('key', 'klant')->value('id'), $customer->role_id, 'a shop account with a login comes along');
+        $this->assertFalse($customer->must_change_password);
+        $this->assertNotNull($customer->email_verified_at);
         $this->assertFalse(User::query()->where('email', 'gast@example.nl')->exists());
         $this->assertSame('Hier al', User::query()->where('email', 'bestaat@example.nl')->value('name'));
 
@@ -204,7 +216,7 @@ final class ImportLegacySettingsTest extends TestCase
 
         // A second run changes nothing.
         $this->import([])->assertSuccessful();
-        $this->assertSame(3, User::query()->count());
+        $this->assertSame(4, User::query()->count());
         $this->assertSame(1, Role::query()->where('key', 'magazijn')->count());
     }
 
@@ -228,6 +240,29 @@ final class ImportLegacySettingsTest extends TestCase
         $this->import(['--sleutelbestand' => $this->keyFile])->assertSuccessful();
 
         $this->assertNull($other->fresh()?->two_factor_secret);
+    }
+
+    public function test_an_administrator_with_2fa_signs_in_as_if_nothing_changed(): void
+    {
+        DB::table('oude_app_test.users')->insert([
+            'id' => '0193a1c2-7d4e-7f00-8a00-0000000000b1', 'tenant_id' => self::OLD_TENANT, 'username' => 'Daniel', 'display_name' => 'Eigenaar',
+            'email' => 'eigenaar@example.nl', 'phone' => null, 'role' => 'beheerder', 'kind' => 'account', 'disabled' => 0,
+            'password_hash' => LegacyPasswordTest::HASH, 'email_verified_at' => null, 'preferences' => null, 'created_at' => '2026-01-01T00:00:00Z',
+            'totp_secret' => LegacyMailImport::seal(self::TOTP_SECRET, (string) hex2bin(self::MASTER_HEX), self::OLD_TENANT.':totp:0193a1c2-7d4e-7f00-8a00-0000000000b1'),
+            'totp_enabled_at' => '2026-02-01T00:00:00Z',
+        ]);
+        config(['database.legacy_master_key_file' => $this->keyFile]);
+        $this->import(['--auto' => true])->assertSuccessful();
+
+        // Same user name, same password, same authenticator app; no password change, no extra step.
+        $this->postJson('/api/auth/login', ['email' => 'daniel', 'password' => LegacyPasswordTest::PASSWORD])->assertOk()->assertJson(['two_factor' => true]);
+        $this->postJson('/api/auth/two-factor-challenge', ['code' => (new Google2FA)->getCurrentOtp(self::TOTP_SECRET)])->assertNoContent();
+        $owner = User::query()->where('email', 'eigenaar@example.nl')->firstOrFail();
+        $this->assertAuthenticatedAs($owner);
+        $this->getJson('/api/me')->assertOk();
+        $this->getJson('/api/team/users')->assertOk();
+        $this->assertFalse($owner->must_change_password);
+        $this->assertFalse(LegacyPassword::isLegacy(User::query()->findOrFail($owner->id)->password), 'hashed again at this sign-in');
     }
 
     public function test_dry_run_stores_nothing(): void
@@ -260,6 +295,7 @@ final class ImportLegacySettingsTest extends TestCase
         $this->assertSame('captcha-geheim-van-twintig-tekens', (new ParkedSettings($settings))->secret('captchaSecret'));
         $this->assertTrue($settings->isStored('settingsImport'));
         $this->assertSame(3, $settings->array('settingsImport')['staff_existing'] ?? null);
+        $this->assertSame(1, $settings->array('settingsImport')['customers_existing'] ?? null);
         $this->assertSame(1, $settings->array('settingsImport')['two_factor_taken'] ?? null);
         $this->assertSame('dpd-wachtwoord', (new DpdSettings($settings))->password());
         $this->assertNotNull(User::query()->where('email', 'piet@example.nl')->value('two_factor_confirmed_at'));

@@ -28,6 +28,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property CarbonImmutable|null $disabled_at
  * @property bool $must_change_password
  * @property array<string, mixed>|null $preferences
+ * @property string|null $username
  * @property-read Role|null $role
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes

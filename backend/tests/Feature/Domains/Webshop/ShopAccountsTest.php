@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
+use App\Domains\Auth\LegacyPassword;
 use App\Domains\Klanten\Customer;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Accounts\AccountMail;
@@ -20,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
+use Tests\Feature\Domains\Auth\LegacyPasswordTest;
 use Tests\TestCase;
 
 /**
@@ -188,6 +190,16 @@ final class ShopAccountsTest extends TestCase
 
         $this->getJson('/api/shop/account', $this->sessionHeaders($session))->assertUnauthorized();
         $this->postJson('/api/shop/account/login', ['email' => 'jan@example.nl', 'password' => $new], $this->shopHeaders())->assertOk();
+    }
+
+    public function test_an_account_from_the_old_app_signs_in_with_its_old_password(): void
+    {
+        $this->postJson('/api/shop/account/register', $this->registration(), $this->shopHeaders())->assertCreated();
+        $id = User::query()->where('email', 'jan@example.nl')->value('id');
+        DB::table('users')->where('id', $id)->update(['password' => LegacyPasswordTest::HASH]);
+
+        $this->postJson('/api/shop/account/login', ['email' => 'jan@example.nl', 'password' => LegacyPasswordTest::PASSWORD], $this->shopHeaders())->assertOk();
+        $this->assertFalse(LegacyPassword::isLegacy(User::query()->where('email', 'jan@example.nl')->firstOrFail()->password), 'replaced by a hash of this app');
     }
 
     public function test_a_signed_in_customer_orders_for_itself_and_sees_only_own_orders(): void
