@@ -72,6 +72,7 @@ final class WorkOrderToolsTest extends TestCase
         $this->callTool($token, 'boek_uren', ['werkorderNummer' => $number, 'uren' => 1, 'datum' => '2026-13-45'])->assertOk()->assertJsonPath('result.isError', true);
         $this->callTool($token, 'boek_uren', ['werkorderNummer' => $number, 'begintijd' => '8 uur', 'eindtijd' => '12:00'])->assertOk()->assertJsonPath('result.isError', true);
         $this->callTool($token, 'boek_materiaal', ['werkorderNummer' => $number, 'artikelcode' => 'KBI.20.12', 'aantal' => 1, 'datum' => 'morgen'])->assertOk()->assertJsonPath('result.isError', true);
+        $this->callTool($token, 'boek_uren', ['werkorderNummer' => $number, 'uren' => 1, 'datum' => 'morgen'])->assertOk()->assertJsonPath('result.isError', true)->assertJsonPath('result.content.0.text', '{"fout":"Geef de datum als JJJJ-MM-DD."}');
         $this->callTool($token, 'boek_uren', ['werkorderNummer' => $number, 'uren' => 2.5, 'datum' => '2026-01-05'])->assertOk()
             ->assertJsonPath('result.structuredContent.geboekt', true)->assertJsonPath('result.structuredContent.uren', 2.5);
         $this->callTool($token, 'boek_uren', ['werkorderNummer' => $number, 'uren' => 2.5, 'datum' => '2026-01-05'])->assertOk()

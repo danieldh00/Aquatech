@@ -52,9 +52,12 @@ final class WorkOrderTarget
         if ($date === '') {
             return McpLookups::today();
         }
-        $parsed = CarbonImmutable::createFromFormat('!Y-m-d', $date);
+        // A plain check instead of Carbon: createFromFormat throws on text like "morgen" instead of returning null.
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $date, $parts) !== 1) {
+            return null;
+        }
 
-        return $parsed !== null && $parsed->format('Y-m-d') === $date ? $date : null;
+        return checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]) ? $date : null;
     }
 
     /** Whether a time is a valid HH:MM. */
