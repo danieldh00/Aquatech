@@ -16,6 +16,6 @@
 Passport brengt een eigen datamodel (clients, tokens, codes in vijf tabellen), sleutelparen en een tweede authenticatiepad mee voor wat in de oude app 800 regels was, zonder dynamische registratie met ondertekend client-id en zonder de controle per verzoek die we nodig hebben. Dezelfde adressen houden voorkomt dat gebruikers hun AI-app na de cutover anders moeten instellen.
 
 ## Gevolg
-- Bij de cutover moeten gebruikers hun AI-app opnieuw koppelen: de oude client-id's zijn met een ander geheim ondertekend en de nieuwe wachtwoord-hashes geven een andere vingerafdruk. Bestaande toestemmingen worden niet geïmporteerd.
+- *Vervangen door ADR 0065: bestaande toestemmingen worden wel overgenomen.* Oorspronkelijk: bij de cutover moeten gebruikers hun AI-app opnieuw koppelen: de oude client-id's zijn met een ander geheim ondertekend en de nieuwe wachtwoord-hashes geven een andere vingerafdruk. Bestaande toestemmingen worden niet geïmporteerd.
 - Het MCP-eindpunt en de tools komen per domein; ze gebruiken de middleware `AuthenticateConnectorToken` (met scopes als parameter).
 - Opruimen van verlopen toestemmingen: `php artisan model:prune` (het model is `MassPrunable`); inplannen gebeurt in de kernthread.

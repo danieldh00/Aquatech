@@ -71,7 +71,7 @@ for path in /app/inloggen /app/inloggen/ /app/beveiliging /app/beveiliging/twees
   /app/nieuws /app/klanten '/app/klanten/?id=1' /app/klanten/0193a1c2-7d4e-7f00-8a00-000000000001 /app/debiteuren /app/facturen /app/facturen/instellingen /app/beheer/koppelingen/visma \
   /app/artikelen/overzicht /app/artikelen/artikel/0193a1c2-7d4e-7f00-8a00-000000000001 /app/artikelen/indeling /app/artikelen/prijsfactor /app/artikelen/import-export /app/leveranciers \
   /app/inkooporders /app/inkooporders/nieuw /app/bestelvoorstel \
-  /app/beheer/gebruikers /app/beheer/rollen /app/beheer/instellingen /app/beheer/modules /app/beheer/kleuren /app/beheer/documentopmaak /app/koppelen /app/ai-koppeling \
+  /app/beheer/gebruikers /app/beheer/rollen /app/beheer/instellingen /app/beheer/modules /app/beheer/kleuren /app/beheer/documentopmaak /app/koppelen /app/ai-koppeling /app/ai-rapport/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
   '/app/wachtwoord-instellen?token=abc&email=a%40example.com'; do
   out="$(get "$path")" || fail "$path"
   has "$out" '<div id="app"' || fail "$path does not give the SPA: $out"

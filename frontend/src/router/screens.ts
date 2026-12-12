@@ -51,6 +51,7 @@ export const screens = {
     warm: () => void import('@/api/settings').then((settings) => { settings.documentLayoutPreload.warm() }),
   },
   connect: { load: () => import('../views/KoppelenView.vue') },
+  aiReport: { load: () => import('../views/AiRapportView.vue') },
   aiConnector: {
     load: () => import('../views/AiKoppelingView.vue'), data: ['/api/ai-connector/connections'],
     warm: () => void import('@/api/ai-connector').then((connector) => { connector.connectionsPreload.warm() }),

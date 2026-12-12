@@ -17,6 +17,11 @@ final class TokenController
     public function __invoke(TokenRequest $request, Grants $grants, GrantUser $grantUser, ConnectorSwitch $switch): JsonResponse
     {
         $client = ClientIds::verify($request->text('client_id'));
+        // A consent taken over from the old application keeps its client_id, signed with the old secret (ADR 0065).
+        $signed = $client !== null;
+        if ($client === null && $request->text('grant_type') === 'refresh_token') {
+            $client = ClientIds::unsigned($request->text('client_id'));
+        }
         if ($client === null) {
             return OAuthError::json(401, 'invalid_client', 'Onbekende app (client_id).');
         }
@@ -28,7 +33,7 @@ final class TokenController
 
         $result = match ($request->text('grant_type')) {
             'authorization_code' => $grants->exchangeCode($request->text('code'), $client, $request->text('redirect_uri'), $request->text('code_verifier'), $resource),
-            'refresh_token' => $grants->refresh($request->text('refresh_token'), $client, $resource),
+            'refresh_token' => $grants->refresh($request->text('refresh_token'), $client, $resource, $signed),
             default => null,
         };
         if ($result === null) {

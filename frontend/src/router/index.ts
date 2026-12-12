@@ -36,6 +36,7 @@ const router = createRouter({
     { path: '/beheer/documentopmaak', name: 'document-layout', component: screens['document-layout'].load, meta: { right: 'beheer' } },
     { path: '/koppelen', name: 'connect', component: screens.connect.load },
     { path: '/ai-koppeling', name: 'ai-connector', component: screens.aiConnector.load },
+    { path: '/ai-rapport/:token', name: 'ai-report', component: screens.aiReport.load },
     { path: '/artikelen/overzicht', name: 'articles', component: screens.articles.load, meta: { right: 'voorraad' } },
     { path: '/artikelen/artikel/:id', name: 'article', component: screens.article.load, meta: { right: 'voorraad' } },
     { path: '/artikelen/indeling', name: 'classification', component: screens.classification.load, meta: { right: 'voorraad' } },
