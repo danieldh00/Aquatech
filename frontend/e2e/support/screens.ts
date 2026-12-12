@@ -18,6 +18,7 @@ export const screens: Screen[] = [
   { name: 'login', path: './inloggen', view: 'src/views/LoginView.vue', visitor: 'guest' },
   { name: 'security', path: './beveiliging', view: 'src/views/SecurityView.vue' },
   { name: 'security-setup', path: './beveiliging', view: 'src/views/SecurityView.vue', visitor: 'owner-without-2fa' },
+  { name: 'news', path: './nieuws', view: 'src/views/NieuwsView.vue' },
   { name: 'users', path: './beheer/gebruikers', view: 'src/views/GebruikersView.vue' },
   { name: 'roles', path: './beheer/rollen', view: 'src/views/RollenView.vue' },
   {

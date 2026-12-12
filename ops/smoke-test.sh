@@ -52,7 +52,7 @@ ok "/api/status from Laravel, with noindex"
 
 CSP="content-security-policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 for path in /app/inloggen /app/inloggen/ /app/beveiliging /app/beveiliging/tweestaps '/app/inloggen?terug=%2Fapp%2F' \
-  /app/beheer/gebruikers /app/beheer/rollen '/app/wachtwoord-instellen?token=abc&email=a%40example.com'; do
+  /app/nieuws /app/beheer/gebruikers /app/beheer/rollen '/app/wachtwoord-instellen?token=abc&email=a%40example.com'; do
   out="$(get "$path")" || fail "$path"
   has "$out" '<div id="app"' || fail "$path does not give the SPA: $out"
   if has "$out" 'nep-oude-app'; then fail "$path reached the old app"; fi

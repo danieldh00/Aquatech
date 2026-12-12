@@ -22,6 +22,7 @@ export const screens = {
   users: { load: () => import('../views/GebruikersView.vue'), warm: () => void import('@/api/team').then((team) => { team.usersPreload.warm() }) },
   roles: { load: () => import('../views/RollenView.vue'), warm: () => void import('@/api/team').then((team) => { team.rolesPreload.warm() }) },
   setPassword: { load: () => import('../views/WachtwoordInstellenView.vue') },
+  news: { load: () => import('../views/NieuwsView.vue'), warm: () => void import('@/api/news').then((news) => { news.newsPreload.warm() }) },
 } satisfies Record<string, Screen>
 
 export type ScreenName = keyof typeof screens
