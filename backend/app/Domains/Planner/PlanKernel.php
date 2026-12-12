@@ -41,6 +41,22 @@ final class PlanKernel
     }
 
     /**
+     * Quote lines from a stored plan with the same core as the planner (material from the bill of materials, labour by the
+     * fixed norms, call-out fee): `['lines' => [...], 'summary' => [...], 'warnings' => [...]]` with amounts in euros, or
+     * `['problems' => [...]]`. Offertes turns the amounts into cents (QuoteFromPlan).
+     *
+     * @param  array<string, mixed>  $planData
+     * @param  array{hourlyRate: float, markupPct: float, vatRate: int, callOutFee: float}  $profile
+     * @return array<string, mixed>
+     */
+    public function quoteLines(array $planData, PlannerData $data, array $profile): array
+    {
+        unset($planData['background']);
+
+        return $this->run('quoteLinesFromPlan', [$planData, $data->forKernel(), $profile]);
+    }
+
+    /**
      * Checks an uploaded sprinkler library with the rules of the planner core and keeps only what differs from the
      * standard. `['problems' => [...]]` when the core could not run.
      *

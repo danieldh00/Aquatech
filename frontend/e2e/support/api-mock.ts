@@ -737,8 +737,14 @@ function workOrder() {
     materials: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000b0201', user_id: owner.id, user_name: 'Eigenaar', used_on: '2026-12-12', article_id: null, code: 'UD.KBI.20.12', description: 'Koppeling binnendraad 20 mm', unit: 'st', quantity_hundredths: 250, note: '', editable: true }],
     invoices: [],
     created_at: '2026-12-10T09:00:00Z',
+    appointment_state: 'ander_moment',
+    appointment: { state: 'ander_moment', response: { answer: 'ander_moment', name: 'Familie Van den Tuinbouwer', at: '2026-12-12T10:00:00Z', reason: 'Liever een week later, dan zijn we thuis.', current: true } },
+    share: { active: true, url: 'https://example.com/app/afspraak#t=e2e-afspraak-token-123456', shared_at: '2026-12-11T09:00:00Z', viewed_at: '2026-12-12T09:30:00Z', sent_at: '2026-12-11T09:00:00Z', sent_to: 'klant@example.com' },
+    photo_count: 1,
   }
 }
+
+const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAFklEQVQImWM0TpvJwMDAxMDAwMDAAAAOHAE29GR5owAAAABJRU5ErkJggg==', 'base64')
 
 /** Werkorders: list, one work order, staff and the timesheet. */
 async function mockWorkOrders(page: Page): Promise<void> {
@@ -746,6 +752,34 @@ async function mockWorkOrders(page: Page): Promise<void> {
   await page.route((url) => url.pathname.endsWith('/api/workorders'), (route) => route.fulfill({ json: { data: [one], total: 1, page: 1, per_page: 50 } }))
   await page.route((url) => /\/api\/workorders\/[0-9a-f-]{36}$/.test(url.pathname), (route) => route.fulfill({ json: one }))
   await page.route('**/api/workorder-staff', (route) => route.fulfill({ json: { data: [{ id: owner.id, name: 'Eigenaar' }] } }))
+  await page.route((url) => /\/api\/workorders\/[0-9a-f-]{36}\/photos$/.test(url.pathname), (route) =>
+    route.fulfill({
+      json: {
+        data: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000b0301', work_order_id: one.id, kind: 'voor', caption: 'Achtertuin', customer_visible: true, width: 2, height: 2, taken_at: null, created_at: '2026-12-12T09:00:00Z', uploaded_by: { id: owner.id, name: 'Eigenaar' } }],
+        max: 100, kinds: { voor: 'Voor', tijdens: 'Tijdens', oplevering: 'Oplevering' },
+      },
+    }),
+  )
+  await page.route((url) => /\/api\/workorders\/[0-9a-f-]{36}\/photos\/[0-9a-f-]{36}$/.test(url.pathname), (route) => route.fulfill({ body: tinyPng, contentType: 'image/png' }))
+  await page.route((url) => url.pathname.endsWith('/api/my-day'), (route) =>
+    route.fulfill({
+      json: {
+        date: '2026-12-14', today: '2026-12-14', all: false, next: null,
+        items: [{ ...one, day_number: 1, total_days: 2, contact: 'Mevrouw Van den Tuinbouwer', phone: '0612345678', instructions: one.instructions, site_notes: null, photos: 1 }],
+      },
+    }),
+  )
+  await page.route((url) => url.pathname.endsWith('/api/public/appointment'), (route) =>
+    route.fulfill({
+      json: {
+        appointment: {
+          number: one.number, status: 'gepland', title: one.title, customer: one.customer_name, address: one.address, planned_date: '2099-12-14', start_time: '08:00', end_time: '16:00',
+          days: 2, dates: ['2099-12-14', '2099-12-15'], quote_number: one.quote_number, appointment: { state: 'wacht', response: null }, today: '2026-12-12',
+        },
+        profile: { company_name: 'AquaTech Service', phone: '0341-000000', email: 'info@example.com', website: '' },
+      },
+    }),
+  )
   await page.route((url) => url.pathname.endsWith('/api/worklog'), (route) =>
     route.fulfill({
       json: {

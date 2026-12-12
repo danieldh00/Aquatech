@@ -23,10 +23,11 @@ final class QuoteDrafts
      *
      * @param  array{name?: string, email?: string, phone?: string}  $loose
      * @param  list<DraftLine>  $lines
+     * @param  array{plan_id?: string, plan_title?: string, internal_note?: string}  $extra  link to a plan and a note for the employee
      *
      * @throws QuoteRefused
      */
-    public function concept(?Customer $customer, array $loose, string $title, ?string $intro, array $lines, User $user, string $via): Quote
+    public function concept(?Customer $customer, array $loose, string $title, ?string $intro, array $lines, User $user, string $via, array $extra = []): Quote
     {
         $draft = [
             'customer_id' => $customer?->id,
@@ -39,13 +40,14 @@ final class QuoteDrafts
                     'address' => $customer->address, 'email' => $customer->email, 'phone' => $customer->phone,
                 ],
             'lines' => $lines,
+            ...$extra,
         ];
         if ($intro !== null) {
             $draft['intro'] = $intro;
         }
         $quote = $this->book->create($draft, $user->id);
         $notes = count(array_filter($lines, static fn (array $line): bool => ($line['note'] ?? null) !== null));
-        $this->audit->record('offerte_concept_via_ai', $user->id, ['quote' => $quote->id, 'number' => $quote->number, 'lines' => count($lines), 'notes' => $notes, 'via' => $via]);
+        $this->audit->record('offerte_concept_via_ai', $user->id, ['quote' => $quote->id, 'number' => $quote->number, 'lines' => count($lines), 'notes' => $notes, 'via' => $via, ...(isset($extra['plan_id']) ? ['plan' => $extra['plan_id']] : [])]);
 
         return $quote;
     }

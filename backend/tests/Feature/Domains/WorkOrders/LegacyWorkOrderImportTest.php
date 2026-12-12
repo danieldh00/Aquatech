@@ -2,12 +2,17 @@
 
 namespace Tests\Feature\Domains\WorkOrders;
 
+use App\Domains\Mail\LegacyMailImport;
 use App\Domains\Settings\Settings;
+use App\Domains\WorkOrders\LegacyWorkOrderImport;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Domains\WorkOrders\WorkOrderHour;
 use App\Domains\WorkOrders\WorkOrderMaterial;
+use App\Domains\WorkOrders\WorkOrderPhoto;
+use App\Domains\WorkOrders\WorkOrderPhotos;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\PendingCommand;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
@@ -24,6 +29,8 @@ final class LegacyWorkOrderImportTest extends TestCase
     private const string WORK_ORDER = '0193a1c2-7d4e-7f00-8a00-00000000aa01';
 
     private const string LOST_ORDER = '0193a1c2-7d4e-7f00-8a00-00000000aa09';
+
+    private const string PHOTO = '0193a1c2-7d4e-7f00-8a00-00000000e001';
 
     private const string GONE_USER = '0193a1c2-7d4e-7f00-8a00-0000000099ee';
 
@@ -128,6 +135,79 @@ final class LegacyWorkOrderImportTest extends TestCase
         WorkOrder::query()->delete();
         $this->import(['--auto' => true])->assertSuccessful();
         $this->assertSame(0, WorkOrder::query()->count());
+    }
+
+    public function test_appointment_link_and_photos_come_along_with_the_old_key(): void
+    {
+        $key = random_bytes(32);
+        $token = 'oudeAfspraakLinkToken_0123456789abcd';
+        $this->oldAppointmentAndPhoto($key, $token);
+        $keyFile = tempnam(sys_get_temp_dir(), 'sleutel');
+        file_put_contents($keyFile, bin2hex($key));
+
+        $this->import(['--sleutelbestand' => $keyFile])->assertSuccessful();
+
+        $workOrder = WorkOrder::query()->whereKey(self::WORK_ORDER)->sole();
+        $this->assertSame(hash('sha256', $token), $workOrder->share_hash);
+        $this->assertSame($token, Crypt::decryptString((string) $workOrder->share_token));
+        $this->assertSame('klant@example.test', $workOrder->sent_to);
+        $this->assertCount(1, $workOrder->appointment);
+        $this->assertSame('bevestigd', $workOrder->appointment[0]['answer'] ?? null);
+
+        $file = app(WorkOrderPhotos::class)->file(self::PHOTO, false, self::WORK_ORDER);
+        $this->assertSame('beeld-bytes', $file['bytes'] ?? null);
+        $this->assertSame('mini-bytes', app(WorkOrderPhotos::class)->file(self::PHOTO, true)['bytes'] ?? null);
+        unlink($keyFile);
+    }
+
+    public function test_auto_without_the_key_keeps_the_link_and_waits_for_the_photos(): void
+    {
+        $key = random_bytes(32);
+        $this->oldAppointmentAndPhoto($key, 'oudeAfspraakLinkToken_0123456789abcd');
+        $settings = new Settings;
+        $settings->set('customersImport', ['at' => now()->toIso8601String()]);
+        $settings->set('stockImport', ['at' => now()->toIso8601String()]);
+        config(['database.legacy_master_key_file' => '']);
+
+        $this->import(['--auto' => true])->assertSuccessful()->expectsOutputToContain('hoofdsleutel');
+
+        $workOrder = WorkOrder::query()->whereKey(self::WORK_ORDER)->sole();
+        $this->assertNotNull($workOrder->share_hash, 'the customer link keeps working without the key');
+        $this->assertNull($workOrder->share_token);
+        $this->assertSame(0, WorkOrderPhoto::query()->count());
+        $this->assertFalse((new Settings)->isStored('workOrdersImport'), 'runs again at the next start');
+
+        $keyFile = tempnam(sys_get_temp_dir(), 'sleutel');
+        file_put_contents($keyFile, base64_encode($key));
+        config(['database.legacy_master_key_file' => $keyFile]);
+        $this->import(['--auto' => true])->assertSuccessful();
+
+        $this->assertSame(1, WorkOrderPhoto::query()->count());
+        $this->assertNotNull(WorkOrder::query()->whereKey(self::WORK_ORDER)->sole()->share_token, 'the token follows once the key is there');
+        $this->assertTrue((new Settings)->isStored('workOrdersImport'));
+        unlink($keyFile);
+    }
+
+    private function oldAppointmentAndPhoto(string $key, string $token): void
+    {
+        DB::unprepared(<<<'SQL'
+            ALTER TABLE oude_app_test.work_orders ADD COLUMN share_hash text, ADD COLUMN share_token text, ADD COLUMN shared_at timestamptz,
+                ADD COLUMN viewed_at timestamptz, ADD COLUMN sent_at timestamptz, ADD COLUMN sent_to text, ADD COLUMN appointment text;
+            CREATE TABLE oude_app_test.work_order_photos (id uuid, tenant_id uuid, work_order_id uuid, uploaded_by uuid, kind text, caption text, customer_visible bigint,
+                mime text, width bigint, height bigint, size bigint, taken_at timestamptz, image text, thumb text, created_at timestamptz);
+            SQL);
+        $log = [['answer' => 'bevestigd', 'name' => 'Klant', 'reason' => '', 'at' => '2026-10-25T10:00:00Z', 'moment' => ['date' => '2026-11-02', 'startTime' => '08:00', 'endTime' => '', 'days' => 2], 'via' => 'link']];
+        DB::table('oude_app_test.work_orders')->where('id', self::WORK_ORDER)->update([
+            'share_hash' => hash('sha256', $token), 'share_token' => LegacyMailImport::seal($token, $key, self::OLD_TENANT.':afspraaklink:'.self::WORK_ORDER),
+            'shared_at' => '2026-10-21T09:00:00Z', 'sent_at' => '2026-10-21T09:00:00Z', 'sent_to' => 'klant@example.test', 'appointment' => json_encode($log),
+        ]);
+        $context = self::OLD_TENANT.':foto:'.self::PHOTO.':';
+        DB::table('oude_app_test.work_order_photos')->insert([
+            'id' => self::PHOTO, 'tenant_id' => self::OLD_TENANT, 'work_order_id' => self::WORK_ORDER, 'uploaded_by' => $this->userId, 'kind' => 'voor',
+            'caption' => 'Achtertuin', 'customer_visible' => 1, 'mime' => 'image/jpeg', 'width' => 800, 'height' => 600, 'size' => 11, 'taken_at' => null,
+            'image' => LegacyWorkOrderImport::sealFile('beeld-bytes', $key, $context.'beeld'), 'thumb' => LegacyWorkOrderImport::sealFile('mini-bytes', $key, $context.'mini'),
+            'created_at' => '2026-11-02T12:00:00Z',
+        ]);
     }
 
     /**

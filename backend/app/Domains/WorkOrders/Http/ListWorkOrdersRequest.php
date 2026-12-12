@@ -8,7 +8,7 @@ use Illuminate\Validation\Rule;
 
 /**
  * Query of the work order list: search text, status (or "open" for everything not closed), only mine, a period of
- * planned dates (agenda), the quote, and the page.
+ * planned dates (agenda), only the unplanned open ones (agenda: In te plannen), the quote, and the page.
  */
 final class ListWorkOrdersRequest extends FormRequest
 {
@@ -24,6 +24,7 @@ final class ListWorkOrdersRequest extends FormRequest
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
             'quote_id' => ['nullable', 'uuid'],
+            'unplanned' => ['nullable', 'boolean'],
             'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:500'],
         ];

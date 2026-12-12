@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.62.1
+
+Nieuwe stack: luisteraar `WorkOrderOnAcceptance` op `QuoteAccepted` maakt één werkorder per geaccepteerde offerte (open, niet ingepland, eigenaar van de offerte), nooit een tweede; module `werkorder-automatisch` (ADR 0080).
+
+## 1.62.0
+
+Nieuwe stack: domein `Quotes` (ADR 0070, migratie 0320 `quotes`/`quote_lines`) met `/api/quotes` (lijst, CRUD, voorbeeld, status, kopiëren, archiveren, PDF, delen, mail via de queue, factuur en aanbetalingsfactuur, instellingen, klant- en artikelkeuze) en `/api/public/quote` (token alleen via kop `X-Offerte-Token`). Totalen via `InvoiceMath`. Aanbetalingsfactuur bij akkoord via luisteraar op `QuoteAccepted`. SPA-schermen `/app/offertes`, `/app/offertes/:id`, `/app/offertes/instellingen` en openbare pagina `/app/offerte`. Import oude offertes met `offertes:import-oud --auto` (eerste-start-keten, na facturen). MCP-tool `maak_concept_offerte` via `QuoteDrafts`. Geen nieuwe dependencies.
+
 ## 1.61.9
 
 Nieuwe stack: de plannerpagina leidt `shop` af uit de modulevlaggen van `/api/me` (`webshop`; bestellen alleen met `webshop-bestellen`), zoals `/api/config` van de oude app. `/api/public/planner-catalog` geeft `ordering` mee, zodat de planner zonder account *Materiaal bestellen* toont. Het formulier gaat naar `/winkelwagen/planner/` van de webshop (draait op de nieuwe API).
