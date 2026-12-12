@@ -33,6 +33,11 @@ async function finish(): Promise<void> {
   })
   if (!ok) return
   const target = result.user?.two_factor_enabled === false ? '/beveiliging' : safeRedirect(route.query.terug)
+  // The planner is its own page next to the SPA (ADR 0077): a full page load, not a route.
+  if (target === '/beregening' || target.startsWith('/beregening/')) {
+    window.location.assign(`/app${target}`)
+    return
+  }
   await router.replace(target)
 }
 

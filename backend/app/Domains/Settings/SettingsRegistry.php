@@ -53,6 +53,8 @@ final class SettingsRegistry
             'mailGraphSecret' => SettingDefinition::secret(8, 300),
             // Outcome of the automatic take-over at the first start (`mail:import-oud --auto`): moment and what was found.
             'mailImport' => SettingDefinition::internal(),
+            // Outcome of the automatic take-over of the old webshop orders (`webshop:import-oud --auto`): moment and counts.
+            'webshopImport' => SettingDefinition::internal(),
             // Outcome of the automatic take-over of stock and purchasing (`voorraad:import-oud --auto`, `inkoop:import-oud --auto`).
             'stockImport' => SettingDefinition::internal(),
             'customersImport' => SettingDefinition::internal(),
@@ -63,6 +65,7 @@ final class SettingsRegistry
             'quotesImport' => SettingDefinition::internal(),
             'aiConnectorImport' => SettingDefinition::internal(),
             'plannerImport' => SettingDefinition::internal(),
+            'workOrdersImport' => SettingDefinition::internal(),
             // Steps of that take-over that failed at the last start: step key => moment (never the error itself).
             'takeoverFailures' => SettingDefinition::internal(),
 

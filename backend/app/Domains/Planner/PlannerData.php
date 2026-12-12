@@ -23,11 +23,11 @@ final class PlannerData
     ) {}
 
     /**
-     * @return array{catalog: array{articles: array<string, array{name: string, price: float, inStock: bool}>, assortment: list<string>}, library: array{bodies: list<mixed>, nozzles: list<mixed>}|null}
+     * @return array{catalog: array{articles: array<string, array{name: string, price: float, vatRate: float, inStock: bool}>, assortment: list<string>}, library: array{bodies: list<mixed>, nozzles: list<mixed>}|null}
      */
     public function forKernel(): array
     {
-        /** @var array{catalog: array{articles: array<string, array{name: string, price: float, inStock: bool}>, assortment: list<string>}, library: array{bodies: list<mixed>, nozzles: list<mixed>}|null} $data */
+        /** @var array{catalog: array{articles: array<string, array{name: string, price: float, vatRate: float, inStock: bool}>, assortment: list<string>}, library: array{bodies: list<mixed>, nozzles: list<mixed>}|null} $data */
         $data = Cache::remember('planner:data:'.$this->tenancy->id(), self::CACHE_SECONDS, fn (): array => [
             'catalog' => $this->catalog(),
             'library' => $this->library(),
@@ -37,7 +37,7 @@ final class PlannerData
     }
 
     /**
-     * @return array{articles: array<string, array{name: string, price: float, inStock: bool}>, assortment: list<string>}
+     * @return array{articles: array<string, array{name: string, price: float, vatRate: float, inStock: bool}>, assortment: list<string>}
      */
     private function catalog(): array
     {
@@ -50,6 +50,7 @@ final class PlannerData
             $articles[$row['code']] = [
                 'name' => $row['name'],
                 'price' => $row['sale_price_cents'] / 100,
+                'vatRate' => (float) $row['vat_rate'],
                 'inStock' => ! $row['stock_managed'] || ($available !== null && $available > 0),
             ];
             $codes[] = $row['code'];

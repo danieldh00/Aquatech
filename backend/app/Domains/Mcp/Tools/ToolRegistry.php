@@ -27,11 +27,14 @@ final class ToolRegistry
         CreateQuoteTool::class,
         PlanMakenTool::class,
         PlanDetailsTool::class,
+        CreateWorkOrderTool::class,
+        BookHoursTool::class,
+        BookMaterialTool::class,
     ];
 
-    /** Tools of the old application that come with their domain (work orders, hours; plan_omzetten with work orders). */
+    /** Tools of the old application that come with their domain (plan_omzetten: plan to quote or work order). */
     public const array WAITING = [
-        'maak_concept_werkorder', 'boek_uren', 'boek_materiaal', 'plan_omzetten',
+        'plan_omzetten',
     ];
 
     public const string WAITING_MESSAGE = 'Deze functie is tijdelijk niet beschikbaar via de AI-koppeling: AquaTech is overgezet en dit onderdeel volgt later. Doe het nu in AquaTech zelf.';

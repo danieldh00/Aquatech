@@ -41,10 +41,13 @@ final class Plan extends Model
 
     public const string APPROVED = 'goedgekeurd';
 
+    /** Defaults of the table, also on a model that was just created (strict mode reads them). */
+    protected $attributes = ['customer_name' => '', 'address' => '', 'review_status' => self::CONCEPT, 'review_question' => '', 'submitted_via' => ''];
+
     /** Everything a reader needs, without the background image. */
     public const array COLUMNS = [
         'id', 'tenant_id', 'owner_id', 'customer_id', 'title', 'customer_name', 'address', 'data', 'review_status',
-        'submitted_via', 'archived_at', 'deleted_at', 'created_at', 'updated_at',
+        'review_question', 'review_requested_at', 'reviewed_by', 'reviewed_at', 'submitted_via', 'archived_at', 'deleted_at', 'created_at', 'updated_at',
     ];
 
     /**

@@ -23,6 +23,9 @@ const router = createRouter({
     // Links of the old app (ADR 0070): same token in the fragment, new page.
     { path: '/openbaar/offerte.html', redirect: (to) => ({ path: '/offerte', hash: to.hash }) },
     { path: '/debiteuren', name: 'debtors', component: screens.debtors.load, meta: { right: 'facturen' } },
+    { path: '/werkorders', name: 'workorders', component: screens.workOrders.load, meta: { right: 'werkorders' } },
+    { path: '/werkorders/urenstaat', name: 'timesheet', component: screens.timesheet.load, meta: { right: 'werkorders' } },
+    { path: '/werkorders/:id', name: 'workorder', component: screens.workOrder.load, meta: { right: 'werkorders' } },
     { path: '/facturen', name: 'invoices', component: screens.invoices.load, meta: { right: 'facturen' } },
     { path: '/facturen/instellingen', name: 'invoice-settings', component: screens.invoiceSettings.load, meta: { right: 'facturen' } },
     { path: '/facturen/:id', name: 'invoice', component: screens.invoice.load, meta: { right: 'facturen' } },
@@ -32,6 +35,8 @@ const router = createRouter({
     { path: '/bestellingen/:id', name: 'order', component: screens.order.load, meta: { right: 'beheer' } },
     { path: '/orderpick', name: 'orderpick', component: screens.orderpick.load, meta: { right: 'orderpick' } },
     { path: '/orderpick/:id', name: 'orderpick-order', component: screens['orderpick-order'].load, meta: { right: 'orderpick' } },
+    { path: '/plannen', name: 'plans', component: screens.plans.load, meta: { right: 'plannen' } },
+    { path: '/beheer/sproeiers', name: 'sprinklers', component: screens.sprinklers.load, meta: { right: 'beheer' } },
     { path: '/beheer/koppelingen/dpd', name: 'dpd', component: screens.dpd.load, meta: { right: 'beheer' } },
     { path: '/beheer/systeem/overname', name: 'takeover', component: screens.takeover.load, meta: { right: 'beheer' } },
     { path: '/beheer/gebruikers', name: 'users', component: screens.users.load, meta: { right: 'beheer' } },

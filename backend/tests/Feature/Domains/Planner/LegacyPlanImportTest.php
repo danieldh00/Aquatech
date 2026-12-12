@@ -10,6 +10,7 @@ use App\Domains\Settings\Settings;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\PendingCommand;
 use Tests\TestCase;
@@ -119,5 +120,21 @@ final class LegacyPlanImportTest extends TestCase
         assert($command instanceof PendingCommand);
         $command->assertSuccessful();
         $this->assertSame(0, Plan::query()->count());
+    }
+
+    public function test_a_second_import_while_one_runs_skips_instead_of_taking_plans_over_twice(): void
+    {
+        $lock = Cache::lock('planner:import-oud', 60);
+        $this->assertTrue($lock->get());
+        try {
+            $command = $this->artisan('planner:import-oud', ['--auto' => true]);
+            assert($command instanceof PendingCommand);
+            $command->expectsOutputToContain('al overgenomen')->assertSuccessful()->run();
+            $this->assertSame(0, Plan::query()->count());
+        } finally {
+            $lock->release();
+        }
+        $this->assertSame(0, Artisan::call('planner:import-oud', ['--auto' => true]));
+        $this->assertSame(2, Plan::query()->count());
     }
 }

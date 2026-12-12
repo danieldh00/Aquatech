@@ -50,6 +50,8 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   await mockInvoices(page)
   await mockQuotes(page)
   await mockVisma(page)
+  await mockPlanner(page)
+  await mockWorkOrders(page)
   return state
 }
 
@@ -688,6 +690,68 @@ async function mockVisma(page: Page): Promise<void> {
   )
 }
 
+async function mockPlanner(page: Page): Promise<void> {
+  const review = { status: 'ter_controle', question: 'Kan de haag mee in zone 2?', requestedAt: '2026-12-11T09:00:00Z', reviewedAt: null, reviewedBy: null, via: 'account' }
+  const plan = (index: number, title: string, extra: Record<string, unknown> = {}) => ({
+    id: `0193a1c2-7d4e-7f00-8a00-0000001100${String(index).padStart(2, '0')}`,
+    title, customer: 'Familie Jansen', address: 'Dorpsstraat 12, 8071 AB Nunspeet',
+    createdAt: '2026-12-10T09:00:00Z', updatedAt: '2026-12-11T09:00:00Z',
+    owner: { id: '0193a1c2-7d4e-7f00-8a00-000000000001', displayName: 'Eigenaar' }, review,
+    summary: { areas: 3, totalM2: 182.4, m2ByType: { lawn: 150, bed: 32.4 }, sprinklers: 14, zones: 3, elements: 2 },
+    deletedAt: null, archivedAt: null, historyCount: 4, ...extra,
+  })
+  const plans = [
+    plan(1, 'Achtertuin Jansen met een heel lange naam die netjes moet afbreken'),
+    plan(2, 'Voortuin Pietersen', { customer: '', owner: null, review: { ...review, status: 'concept', question: '' } }),
+  ]
+  await page.route((url) => url.pathname.endsWith('/api/plans'), (route) => route.fulfill({ json: { items: plans, truncated: false } }))
+  await page.route('**/api/plans/*/history', (route) => route.fulfill({ json: { items: [] } }))
+  await page.route('**/api/sprinkler-library', (route) => route.fulfill({ json: { own: null, updatedAt: null } }))
+}
+
 function url(route: { request: () => { url: () => string } }): string {
   return new URL(route.request().url()).pathname
+}
+
+/** A work order as /api/workorders/{id} returns it: planned, two steps, booked hours and material. */
+function workOrder() {
+  const id = '0193a1c2-7d4e-7f00-8a00-0000000b0001'
+  return {
+    id, number: 'WO-2026-0001', status: 'gepland', status_label: 'Gepland', title: 'Aanleg beregening achtertuin met druppelleiding langs de borders',
+    customer_name: 'Familie Van den Tuinbouwer-Groenewoud', address: 'Dorpsstraat 1, 8071 AA Nunspeet', customer_id: null, quote_id: null, quote_number: 'O2026-0004',
+    assignee_id: owner.id, assignee_name: 'Eigenaar', planned_date: '2026-12-14', start_time: '08:00', end_time: '16:00', days: 2, summary: 'Sleuven graven',
+    progress: { steps: 2, done: 1, pct: 50, hours: 6, actual_hours: 0, materials: 1, picked: 0 }, logged: { minutes: 90, materials: 1 }, revision: 3,
+    updated_at: '2026-12-12T09:00:00Z', deleted_at: null, owner_id: owner.id, plan_id: null, plan_title: null,
+    customer: { name: 'Familie Van den Tuinbouwer-Groenewoud', address: 'Dorpsstraat 1, 8071 AA Nunspeet', phone: '0612345678' },
+    crew: null, instructions: 'Eerst de sleuven, dan de leidingen.', site_notes: null, internal_note: null,
+    data: {
+      steps: [
+        { id: 's1', phase: 'uitvoering', title: 'Sleuven graven', details: 'Diepte 30 cm', hours: 4, actual_hours: null, done: true },
+        { id: 's2', phase: 'uitvoering', title: 'Leidingen leggen', details: '', hours: 2, actual_hours: null, done: false },
+      ],
+      materials: [{ id: 'm1', article_id: null, code: 'UD.KBI.20.12', description: 'Koppeling binnendraad 20 mm', quantity_hundredths: 400, unit: 'st', picked: false }],
+      report: { notes: '', completed_on: null, signed_by: '' },
+    },
+    locked: false, work_days: ['2026-12-14', '2026-12-15'],
+    hours: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000b0101', user_id: owner.id, user_name: 'Eigenaar', work_date: '2026-12-12', start_time: '08:00', end_time: '09:30', break_minutes: 0, minutes: 90, kind: 'werk', step_id: '', note: '', editable: true }],
+    materials: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000b0201', user_id: owner.id, user_name: 'Eigenaar', used_on: '2026-12-12', article_id: null, code: 'UD.KBI.20.12', description: 'Koppeling binnendraad 20 mm', unit: 'st', quantity_hundredths: 250, note: '', editable: true }],
+    invoices: [],
+    created_at: '2026-12-10T09:00:00Z',
+  }
+}
+
+/** Werkorders: list, one work order, staff and the timesheet. */
+async function mockWorkOrders(page: Page): Promise<void> {
+  const one = workOrder()
+  await page.route((url) => url.pathname.endsWith('/api/workorders'), (route) => route.fulfill({ json: { data: [one], total: 1, page: 1, per_page: 50 } }))
+  await page.route((url) => /\/api\/workorders\/[0-9a-f-]{36}$/.test(url.pathname), (route) => route.fulfill({ json: one }))
+  await page.route('**/api/workorder-staff', (route) => route.fulfill({ json: { data: [{ id: owner.id, name: 'Eigenaar' }] } }))
+  await page.route((url) => url.pathname.endsWith('/api/worklog'), (route) =>
+    route.fulfill({
+      json: {
+        from: '2026-12-01', to: '2026-12-12', hours: 1.5, hour_lines: 1, material_lines: 1, truncated: false,
+        sheets: [{ name: 'Per medewerker', header: ['Medewerker', 'Uren'], rows: [['Eigenaar', 1.5]] }],
+      },
+    }),
+  )
 }

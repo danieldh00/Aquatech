@@ -246,6 +246,25 @@ final class QuotesTest extends TestCase
         $this->deleteJson('/api/quotes/'.$id.'?confirm=x')->assertConflict()->assertJsonPath('code', 'has_invoice');
     }
 
+    public function test_work_order_from_an_accepted_quote_and_its_final_invoice(): void
+    {
+        Mail::fake();
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+        $this->postJson('/api/workorders', ['quote_id' => $id])->assertConflict()->assertJsonPath('code', 'not_accepted');
+
+        $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk();
+        $made = $this->postJson('/api/workorders', ['quote_id' => $id])->assertCreated();
+        $made->assertJsonPath('quote_id', $id);
+        $workOrderId = $made->json('id');
+        $this->assertIsString($workOrderId);
+
+        // The invoice of the work order starts from the final invoice of the quote.
+        $invoice = $this->postJson('/api/workorders/'.$workOrderId.'/invoice')->assertSuccessful()->json('invoice_id');
+        $this->assertIsString($invoice);
+        $this->getJson('/api/invoices/'.$invoice)->assertOk()->assertJsonPath('total_cents', 13008);
+    }
+
     public function test_settings_and_lookups(): void
     {
         $this->actingAs(User::factory()->admin()->create());

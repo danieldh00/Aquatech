@@ -69,6 +69,19 @@ export const navigation: readonly NavGroup[] = [
     ],
   },
   {
+    title: 'Planner',
+    items: [
+      { label: 'Plannen', to: { name: 'plans' }, right: 'plannen', module: 'plannen' },
+    ],
+  },
+  {
+    title: 'Werk',
+    items: [
+      { label: 'Werkorders', to: { name: 'workorders' }, right: 'werkorders', module: 'werkorders' },
+      { label: 'Urenstaat', to: { name: 'timesheet' }, right: 'werkorders', module: 'werkorders' },
+    ],
+  },
+  {
     title: 'Magazijn',
     items: [{ label: 'Orderpick', to: { name: 'orderpick' }, right: 'orderpick', module: 'orderpick' }],
   },
@@ -87,6 +100,7 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Instellingen', to: { name: 'settings' }, right: 'beheer', section: 'Instellingen' },
       { label: 'Modules', to: { name: 'modules' }, right: 'beheer', section: 'Instellingen' },
       { label: 'Kleuren', to: { name: 'theme' }, right: 'beheer', section: 'Instellingen' },
+      { label: 'Sproeiers', to: { name: 'sprinklers' }, right: 'beheer', module: 'beregening', section: 'Instellingen' },
       { label: 'Documentopmaak', to: { name: 'document-layout' }, right: 'beheer', section: 'Instellingen' },
       { label: 'DPD verzendlabels', to: { name: 'dpd' }, right: 'beheer', section: 'Koppelingen' },
       { label: 'Visma', to: { name: 'visma' }, right: 'facturen', module: 'visma', section: 'Koppelingen' },

@@ -70,9 +70,14 @@ const { createWebOrderInvoices } = require('./verkoop/web-order-invoices');
 const { createOrderMailer } = require('./webshop/web-orders-mail');
 const { createGuestOrders } = require('./webshop/guest-orders');
 const { createStockAlerts } = require('./webshop/stock-alerts');
-const { createMollie, validPaymentId } = require('./webshop/mollie');
+const { createMollie, validPaymentId, sanitizePayment } = require('./webshop/mollie');
 const { appBaseOf } = require('./platform/app-address');
 const { createWebPayments } = require('./webshop/web-payments');
+const { shopApiConfig, createShopApi } = require('./webshop/shop-api');
+const { createApiStorefrontData } = require('./webshop/api-storefront-data');
+const { createApiOrders, createApiGuestOrders, createApiPayments } = require('./webshop/api-web-orders');
+const { createApiShopAccounts } = require('./webshop/api-shop-accounts');
+const { createApiMedia } = require('./webshop/api-media');
 const { createWebReturnStore, registerWebReturnRoutes } = require('./webshop/web-returns');
 const { createWebSalesStore, registerWebSalesRoutes } = require('./webshop/web-sales');
 const { createSearchMisses, registerSearchMissRoutes } = require('./webshop/search-misses');
@@ -102,7 +107,7 @@ const { createOrderDocumentStore, registerOrderDocumentRoutes } = require('./art
 const { registerLabelRoutes } = require('./artikelen/labels');
 const { sanitizeCategoryDiscounts, registerCategoryDiscountRoutes, flatten: flattenCategories } = require('./webshop/category-discounts');
 const { registerDeliveryPreviewRoutes } = require('./webshop/delivery-preview');
-const { sanitizeCategoryRules, registerDeliveryRuleRoutes, resolverFor: resolveDeliveryRules } = require('./webshop/delivery-rules');
+const { sanitizeCategoryRules, registerDeliveryRuleRoutes, resolverFor: resolveDeliveryRules, effectiveRules: effectiveDeliveryRules } = require('./webshop/delivery-rules');
 const { createSupplierStore, registerSupplierRoutes } = require('./artikelen/suppliers');
 const { applyDueChanges: applyDueSupplierPrices } = require('./artikelen/supplier-price-list');
 const { createCodeGroupStore, registerCodeGroupRoutes } = require('./artikelen/code-groups');
@@ -405,10 +410,10 @@ function staticHeaders(version) {
 
 /**
  * Bouwt de Express-app met alle routes en opslag.
- * @param {object} options accessCode, anthropicApiKey en aiDailyLimit (alleen startwaarden, net als env; de actuele waarden komen uit de instellingen), secret, analyzer, db, env, createAnalyzer, vault, setupCode, backupDir, graphFetch (Microsoft Graph, ook de automatische inrichting), graphSetup, mailerFor, shopFetch, vismaFetch, mollieFetch, addressFetch, viesFetch, captchaFetch (reCAPTCHA), googleFetch (Google Drive), shippingLabelProviders (koppelingen voor verzendlabels per vervoerder, overschrijft de eigen DPD-koppeling), dpdFetch (DPD) en wanIp (tests vervangen hiermee de buitenwereld).
+ * @param {object} options accessCode, anthropicApiKey en aiDailyLimit (alleen startwaarden, net als env; de actuele waarden komen uit de instellingen), secret, analyzer, db, env, createAnalyzer, vault, setupCode, backupDir, graphFetch (Microsoft Graph, ook de automatische inrichting), graphSetup, mailerFor, shopFetch, vismaFetch, mollieFetch, shopApiFetch (webshop-API van de nieuwe stack), addressFetch, viesFetch, captchaFetch (reCAPTCHA), googleFetch (Google Drive), shippingLabelProviders (koppelingen voor verzendlabels per vervoerder, overschrijft de eigen DPD-koppeling), dpdFetch (DPD) en wanIp (tests vervangen hiermee de buitenwereld).
  * @returns {object} De app; app.locals bevat settings, onderhoud en synchronisatie.
  */
-function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit, analyzer, db, env = {}, createAnalyzer = createPlanAnalyzer, createOrderReader = createDefaultOrderReader, createItemTextWriter = createDefaultItemTextWriter, createSpecResearcher = createDefaultSpecResearcher, vault = createVault(), setupCode, backupDir = null, graphFetch, graphSetup = createGraphSetup(graphFetch ? { fetchImpl: graphFetch } : {}), mailerFor = (settings) => createMailer(settings, graphFetch ? { fetchImpl: graphFetch } : {}), shopFetch, vismaFetch, mollieFetch, addressFetch, imageFetch, viesFetch, captchaFetch, googleFetch, shippingLabelProviders = {}, dpdFetch, wanIp = createWanIp(), loginDelayMs = 1000, backupInChild = false }) {
+function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit, analyzer, db, env = {}, createAnalyzer = createPlanAnalyzer, createOrderReader = createDefaultOrderReader, createItemTextWriter = createDefaultItemTextWriter, createSpecResearcher = createDefaultSpecResearcher, vault = createVault(), setupCode, backupDir = null, graphFetch, graphSetup = createGraphSetup(graphFetch ? { fetchImpl: graphFetch } : {}), mailerFor = (settings) => createMailer(settings, graphFetch ? { fetchImpl: graphFetch } : {}), shopFetch, vismaFetch, mollieFetch, shopApiFetch, addressFetch, imageFetch, viesFetch, captchaFetch, googleFetch, shippingLabelProviders = {}, dpdFetch, wanIp = createWanIp(), loginDelayMs = 1000, backupInChild = false }) {
   const version = readVersion();
   const database = db || openDb();
   const store = createStore(database);
@@ -3323,9 +3328,42 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   const shopAccounts = createShopAccounts({ store, auth, tenant, audit, clearEnvironment, impersonation, loginGuard, twoFactor, tokens: accountTokens, mailerFor, settingsFor: (id) => settingsFor(id), mailBody,
     // Noodschakelaar SHOP_EMAIL_VERIFICATION=0: registreren en inloggen zonder bevestigd e-mailadres (zoals vóór AV-02).
     verificationRequired: env.SHOP_EMAIL_VERIFICATION !== '0' && process.env.SHOP_EMAIL_VERIFICATION !== '0' });
+  // Schakelaar ADR 0061: met SHOP_API_URL + shopsleutel haalt de shop catalogus, prijzen, bestellingen, betalingen en accounts bij de
+  // webshop-API van de nieuwe stack. Bestelmail, factuur, retour, pakbon en offerteaanvraag doet de API zelf (of nog niet): die vallen
+  // in de shop weg. Zonder schakelaar blijft alles zoals het was.
+  const shopApiSettings = shopApiConfig(env.SHOP_API_URL ? env : process.env);
+  const shopApi = shopApiSettings ? createShopApi({ ...shopApiSettings, ...(shopApiFetch ? { fetchImpl: shopApiFetch } : {}) }) : null;
+  const shopApiData = shopApi ? createApiStorefrontData({ api: shopApi, local: storefrontData, treeOf: (tenantId, preview) => shopContentStore.publicContent(tenantId, { preview }).tree, relatedWarmOf: (tenantId) => relatedStore.forShopAsync(tenantId) }) : null;
+  /**
+   * Houdt de catalogus uit de API vers, ook zonder bezoekers: anders wacht de eerste bezoeker na een stille periode op de API.
+   * @returns {Promise<void>}
+   */
+  app.locals.shopApiWarm = () => (shopApiData && settingsFor(tenant.id).get('storefront') ? shopApiData.warm(tenant.id) : Promise.resolve());
+  /**
+   * Levermethoderegels per artikelcode uit de eigen database (artikel > artikelgroep > categorie), zolang de API ze niet levert (ADR 0061).
+   * @param {string} tenantId De omgeving.
+   * @param {string[]} codes Artikelcodes.
+   * @returns {Map<string, object[]>} Per code de geldende regels.
+   */
+  const shopDeliveryRulesFor = (tenantId, codes) => {
+    const categoryRules = webOrders.deliveryRulesOf(tenantId);
+    const rows = database.prepare(`SELECT i.code, i.delivery_rules, p.delivery_rules AS parent_delivery_rules FROM stock_items i
+      LEFT JOIN stock_items p ON p.tenant_id = i.tenant_id AND p.id = i.group_id WHERE i.tenant_id = ? AND i.code = ANY(?::text[])`).all(tenantId, codes);
+    return new Map(rows.map((row) => [row.code, effectiveDeliveryRules(row.delivery_rules, row.parent_delivery_rules, categoryRules.get(row.code))]));
+  };
+  const shopApiOrders = shopApi ? createApiOrders({ api: shopApi, local: webOrders, deliveryRulesFor: shopDeliveryRulesFor }) : null;
+  const shopApiMedia = shopApi ? createApiMedia({ api: shopApi }) : null;
   storefrontRouter = createStorefront({
-    addressLookup, addressGuard, db: database, tenantId: tenant.id, settingsFor: (id) => settingsFor(id), accounts: shopAccounts, content: shopContentStore, data: storefrontData, itemImages: itemImageStore, itemDocuments: itemDocumentStore,
-    orders: webOrders, orderMail: webOrderMail, orderInvoices: webOrderInvoices, orderSlips, returns: webReturns, guestOrders, stockAlerts, searchMisses, funnel, quoteRequests, payments: webPayments,
+    addressLookup, addressGuard, db: database, tenantId: tenant.id, settingsFor: (id) => settingsFor(id), content: shopContentStore,
+    ...(shopApi ? {
+      accounts: createApiShopAccounts({ api: shopApi }), data: shopApiData, itemImages: shopApiMedia.itemImages, itemDocuments: shopApiMedia.itemDocuments,
+      orders: shopApiOrders, orderMail: null, orderInvoices: null, orderSlips: null, returns: null, guestOrders: createApiGuestOrders({ orders: shopApiOrders }), quoteRequests: null,
+      payments: createApiPayments({ api: shopApi, onlineOf: (tenantId) => shopApiData.onlinePayment(tenantId), local: webPayments, guestCheckoutOn: (tenantId) => sanitizePayment(settingsFor(tenantId).get('shopPayment')).guestCheckout }),
+    } : {
+      accounts: shopAccounts, data: storefrontData, itemImages: itemImageStore, itemDocuments: itemDocumentStore,
+      orders: webOrders, orderMail: webOrderMail, orderInvoices: webOrderInvoices, orderSlips, returns: webReturns, guestOrders, quoteRequests, payments: webPayments,
+    }),
+    stockAlerts, searchMisses, funnel,
     featureOn: (id) => ModuleTools.isOn(moduleFlagsOf(tenant.id), id),
     vies, captcha, captchaGate,
     onOrder: (req, order) => audit(req, 'webshop_bestelling_geplaatst', { number: order.number, total: order.total, ...(order.guest ? { gast: true } : {}) }, order.userId, tenant.id),
@@ -3803,6 +3841,8 @@ if (require.main === module) {
   };
   runMaintenance();
   setInterval(runMaintenance, 60 * 60 * 1000).unref();
+  app.locals.shopApiWarm();
+  setInterval(() => { app.locals.shopApiWarm(); }, 20 * 1000).unref();
   setInterval(() => {
     if (app.locals.systemUpdate.maintenance().active) return;
     slowLog.trackTask('uitgaande mail opnieuw proberen', () => app.locals.mailOutboxRun())

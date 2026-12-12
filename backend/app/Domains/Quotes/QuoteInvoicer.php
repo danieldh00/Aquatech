@@ -15,6 +15,10 @@ use Illuminate\Support\Facades\DB;
  * Invoices from an accepted quote (ADR 0070), through the invoice service of ADR 0050 (InvoiceBook::create with
  * `links`): the deposit invoice (the deposit incl. VAT spread over the VAT rates of the quote) and the final invoice
  * (the counting lines of the quote, minus every deposit invoice that is not credited, per VAT rate).
+ *
+ * @phpstan-import-type Draft from InvoiceBook
+ * @phpstan-import-type Links from InvoiceBook
+ * @phpstan-import-type QuoteInvoice from QuoteInvoices
  */
 final class QuoteInvoicer
 {
@@ -46,38 +50,66 @@ final class QuoteInvoicer
                     throw QuoteRefused::text('already_invoiced');
                 }
             }
-            $full = $this->book->fresh($locked->id);
-            $english = $full->language === 'en';
-            $lines = [];
-            foreach ($full->lines as $line) {
-                if (! $line->counts()) {
-                    continue;
-                }
+            $final = $this->finalDraft($this->book->fresh($locked->id), $existing);
+
+            return $this->invoices->create($final['draft'], $final['links'], $userId)->id;
+        });
+    }
+
+    /**
+     * The final invoice of a quote as a draft with its links, without making it: for the work order that invoices the
+     * quote with the extra material (WorkOrders\QuoteSource). Null when the quote does not exist here.
+     *
+     * @return array{draft: Draft, links: Links}|null
+     */
+    public function finalInvoiceDraft(string $quoteId): ?array
+    {
+        if (preg_match('/^[0-9a-fA-F-]{36}$/', $quoteId) !== 1) {
+            return null;
+        }
+        $quote = Quote::query()->select(Quote::COLUMNS)->whereKey($quoteId)->first();
+
+        return $quote === null ? null : $this->finalDraft($this->book->fresh($quote->id), $this->quoteInvoices->forQuote($quote->id));
+    }
+
+    /**
+     * The counting lines of the quote, minus every final deposit invoice that is not credited (per VAT rate).
+     *
+     * @param  list<QuoteInvoice>  $existing
+     * @return array{draft: Draft, links: Links}
+     */
+    private function finalDraft(Quote $full, array $existing): array
+    {
+        $english = $full->language === 'en';
+        $lines = [];
+        foreach ($full->lines as $line) {
+            if (! $line->counts()) {
+                continue;
+            }
+            $lines[] = [
+                'article_id' => $line->article_id, 'code' => $line->code, 'description' => $line->description,
+                'quantity_hundredths' => $line->quantity_hundredths, 'unit' => $line->unit, 'unit_price_cents' => $line->unit_price_cents,
+                'vat_rate' => $line->vat_rate, 'revenue_group' => QuoteMath::GROUP_OF[$line->section] ?? 'overig',
+            ];
+        }
+        foreach ($existing as $invoice) {
+            if (! $invoice['deposit'] || $invoice['credited'] || $invoice['kind'] !== 'factuur' || $invoice['status'] === 'concept') {
+                continue;
+            }
+            foreach ($invoice['lines'] as $depositLine) {
                 $lines[] = [
-                    'article_id' => $line->article_id, 'code' => $line->code, 'description' => $line->description,
-                    'quantity_hundredths' => $line->quantity_hundredths, 'unit' => $line->unit, 'unit_price_cents' => $line->unit_price_cents,
-                    'vat_rate' => $line->vat_rate, 'revenue_group' => QuoteMath::GROUP_OF[$line->section] ?? 'overig',
+                    'description' => QuoteText::get($english ? 'deposit_minus_en' : 'deposit_minus', ['number' => $full->number, 'rate' => $depositLine['vat_rate']]),
+                    'quantity_hundredths' => 100, 'unit_price_cents' => -$depositLine['amount_cents'], 'vat_rate' => $depositLine['vat_rate'],
+                    'revenue_group' => 'producten', 'is_deposit' => true,
                 ];
             }
-            foreach ($existing as $invoice) {
-                if (! $invoice['deposit'] || $invoice['credited'] || $invoice['kind'] !== 'factuur' || $invoice['status'] === 'concept') {
-                    continue;
-                }
-                foreach ($invoice['lines'] as $depositLine) {
-                    $lines[] = [
-                        'description' => QuoteText::get($english ? 'deposit_minus_en' : 'deposit_minus', ['number' => $full->number, 'rate' => $depositLine['vat_rate']]),
-                        'quantity_hundredths' => 100, 'unit_price_cents' => -$depositLine['amount_cents'], 'vat_rate' => $depositLine['vat_rate'],
-                        'revenue_group' => 'producten', 'is_deposit' => true,
-                    ];
-                }
-            }
+        }
 
-            return $this->invoices->create([
-                ...$this->head($full),
-                'discount_type' => $full->discount_type, 'discount_bp' => $full->discount_bp, 'discount_cents' => $full->discount_cents,
-                'discount_note' => $full->discount_note, 'lines' => $lines,
-            ], ['source' => 'offerte', 'quote_id' => $full->id], $userId)->id;
-        });
+        return ['draft' => [
+            ...$this->head($full),
+            'discount_type' => $full->discount_type, 'discount_bp' => $full->discount_bp, 'discount_cents' => $full->discount_cents,
+            'discount_note' => $full->discount_note, 'lines' => $lines,
+        ], 'links' => ['source' => 'offerte', 'quote_id' => $full->id]];
     }
 
     /**

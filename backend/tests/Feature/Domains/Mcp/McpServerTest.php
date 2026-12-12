@@ -73,7 +73,7 @@ final class McpServerTest extends TestCase
         $token = $this->tokensFor(User::factory()->withRole('installateur')->create())['access'];
 
         $this->callTool($token, 'openstaande_debiteuren')->assertOk()->assertJsonPath('result.isError', true);
-        $this->callTool($token, 'boek_uren', ['werkorder' => 'x'])->assertOk()
+        $this->callTool($token, 'plan_omzetten', ['planId' => 'x'])->assertOk()
             ->assertJsonPath('result.isError', true)->assertJsonPath('result.structuredContent.fout', ToolRegistry::WAITING_MESSAGE);
         $this->callTool($token, 'bestaat_niet')->assertOk()->assertJsonPath('error.code', -32602);
     }
@@ -142,7 +142,9 @@ final class McpServerTest extends TestCase
         $this->assertStringStartsWith('PK', (string) $download->getContent());
         $this->assertStringContainsString('openstaande-facturen-', (string) $download->headers->get('Content-Disposition'));
 
-        $this->callTool($token, 'maak_rapport_excel', ['soort' => 'urenstaat'])->assertOk()->assertJsonPath('result.isError', true);
+        $this->callTool($token, 'maak_rapport_excel', ['soort' => 'urenstaat', 'van' => '2026-01-01', 'tot' => '2026-01-31'])->assertOk()
+            ->assertJsonPath('result.isError', false)->assertJsonPath('result.structuredContent.soort', 'urenstaat');
+        $this->callTool($token, 'maak_rapport_excel', ['soort' => 'urenstaat', 'van' => '2024-01-01', 'tot' => '2026-01-31'])->assertOk()->assertJsonPath('result.isError', true);
     }
 
     public function test_concept_quote_asks_back_when_unclear_and_makes_a_concept_with_prices_from_aquatech(): void
@@ -194,6 +196,7 @@ final class McpServerTest extends TestCase
         $available = array_column($tools, 'available', 'name');
         $this->assertTrue($available['zoek_klant']);
         $this->assertTrue($available['plan_maken']);
+        $this->assertTrue($available['boek_uren']);
         $this->assertFalse($available['plan_omzetten']);
     }
 

@@ -21,6 +21,9 @@ final class ToolLimits
         'offerte' => ['max' => 30, 'seconds' => 3600],
         'offerte-dag' => ['max' => 150, 'seconds' => 86400],
         'plan' => ['max' => self::PLANS_PER_HOUR, 'seconds' => 3600],
+        'werkorder' => ['max' => 20, 'seconds' => 3600],
+        'werkorder-dag' => ['max' => 100, 'seconds' => 86400],
+        'boeken' => ['max' => 60, 'seconds' => 3600],
     ];
 
     /** Plans built per user per hour (plan_maken). */

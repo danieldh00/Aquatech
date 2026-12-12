@@ -38,6 +38,9 @@ export const screens = {
   publicQuote: { load: () => import('../views/offertes/OpenbareOfferteView.vue') },
   invoices: { load: () => import('../views/facturen/FacturenView.vue'), warm: () => void import('@/api/invoices').then((invoices) => { invoices.invoicesPreload.warm() }) },
   invoice: { load: () => import('../views/facturen/FactuurView.vue') },
+  workOrders: { load: () => import('../views/werkorders/WerkordersView.vue'), warm: () => void import('@/api/workorders').then((workorders) => { workorders.workOrdersPreload.warm() }) },
+  workOrder: { load: () => import('../views/werkorders/WerkorderView.vue') },
+  timesheet: { load: () => import('../views/werkorders/UrenstaatView.vue') },
   invoiceSettings: { load: () => import('../views/facturen/FactuurInstellingenView.vue') },
   orderpick: { load: () => import('../views/orderpick/OrderpickView.vue'), warm: () => void import('@/api/orderpick').then((orderpick) => { orderpick.pickListPreload.warm() }) },
   'orderpick-order': { load: () => import('../views/orderpick/OrderpickOrderView.vue') },
@@ -74,6 +77,8 @@ export const screens = {
   'purchase-orders': { load: () => import('../views/inkoop/InkoopordersView.vue') },
   'purchase-order': { load: () => import('../views/inkoop/InkooporderView.vue') },
   'purchase-proposal': { load: () => import('../views/inkoop/BestelvoorstelView.vue') },
+  plans: { load: () => import('../views/planner/PlannenView.vue'), data: ['/api/plans?all=1'], warm: () => void import('@/api/plans').then((plans) => { plans.plansPreload.warm() }) },
+  sprinklers: { load: () => import('../views/planner/SproeiersView.vue') },
 } satisfies Record<string, Screen>
 
 export type ScreenName = keyof typeof screens

@@ -12,6 +12,7 @@ De migrate-container (`ops/docker/app/entrypoint.sh`, case `migrate`) draait na 
 - `visma:import-oud --auto` (ADR 0051): welke facturen en klanten al in Visma staan, keuzes, app-gegevens, clientgeheim en verbinding; wacht tot de facturen er zijn (`vismaImport`), zonder sleutel probeert de volgende start het opnieuw.
 - `ai-koppeling:import-oud --auto` (ADR 0065): gekoppelde AI-apps (alleen de SHA-256 van codes en tokens). Een koppeling waarvan de gebruiker hier nog niet bestaat, wacht tot de volgende start (`aiConnectorImport`).
 - `offertes:import-oud --auto` (ADR 0070): offertes met nummer, status, akkoord met handtekening en regels; na de facturen (`invoicesImport`). De SHA-256 van een klantlink blijft, dus links die klanten al hebben blijven werken (oude pagina `/app/openbaar/offerte.html` stuurt door naar `/app/offerte`). Neemt ook het bedrijfsprofiel (`quoteProfile`) en de offerte-instellingen over als die hier nog leeg zijn. Klaar = `quotesImport`.
+- `werkorders:import-oud --auto` (ADR 0080): werkorders (zelfde id en nummer), geboekte uren en materiaalverbruik; wacht tot klanten en voorraad er zijn (`workOrdersImport`). Materiaal dat de oude app al afboekte telt als afgeboekt, zodat niets dubbel van de voorraad gaat.
 - Elke volgende `*:import-oud` (bestellingen, ...) komt hier ook bij met `--auto`, in de volgorde van de afhankelijkheden. Een import zonder `--auto` blijft alleen de terugval met de hand.
 - Voortgang per stap: `GET /api/admin/overname` (recht `beheer`; alleen aantallen). Scherm: Beheer > Systeem > *Overname oude app* (`/beheer/systeem/overname`, alleen lezen).
 
@@ -19,7 +20,7 @@ De migrate-container (`ops/docker/app/entrypoint.sh`, case `migrate`) draait na 
 - `LEGACY_DB_SCHEMA` wijst naar het oude schema en de rol `app_migrate` mag daarin `SELECT`.
 - Het sleutelbestand van de oude app (`AQUATECH_MASTER_KEY_FILE`) is **alleen-lezen gemount in de migrate-container** en `LEGACY_MASTER_KEY_FILE` wijst ernaar. Zonder sleutel komen tenant, client en afzender wel mee, maar het clientgeheim niet (Beheer toont dan "niet gelezen"), en de volgende start probeert het opnieuw.
 
-Volgorde: mail, klanten, artikelen en leveranciers, voorraad, inkoop, bestellingen, facturen, Visma, AI-koppelingen (`Status\Takeover::STEPS` en `entrypoint.sh` houden dezelfde lijst). Voorraad en inkoop slaan stil over zolang de artikelen ontbreken en proberen het bij de volgende start opnieuw; daarna nooit meer. Terugval met de hand: `php artisan voorraad:import-oud --dry-run` en `php artisan inkoop:import-oud --dry-run`, daarna zonder `--dry-run`.
+Volgorde: mail, klanten, artikelen en leveranciers, voorraad, inkoop, bestellingen, facturen, Visma, AI-koppelingen, planner, werkorders (`Status\Takeover::STEPS` en `entrypoint.sh` houden dezelfde lijst). Voorraad en inkoop slaan stil over zolang de artikelen ontbreken en proberen het bij de volgende start opnieuw; daarna nooit meer. Terugval met de hand: `php artisan voorraad:import-oud --dry-run` en `php artisan inkoop:import-oud --dry-run`, daarna zonder `--dry-run`.
 
 ## Mail en inloggen (ADR 0013, 0019, 0047)
 1. Controleer in Beheer > Instellingen > *E-mail* dat de overname "compleet" meldt en het geheim is overgenomen.
@@ -47,3 +48,9 @@ Volgorde: mail, klanten, artikelen en leveranciers, voorraad, inkoop, bestelling
 - Het volume hoort in de back-up van de server mee te gaan (klein: alleen geparkeerde labels en logs; geen andere bestanden).
 - Uitgaand verkeer (ADR 0059): geen Laravel-container heeft zelf een uitgang. `app`, `queue` en `scheduler` zitten op het interne netwerk `uitgang`; alleen de service `uitgang` (zelfde nginx-image als `web`) zit in `egress` en laat TLS door naar de hosts op de lijst (Mollie, DPD live en test, Microsoft-inlog en Graph, PDOK, VIES, Visma API en inlog, live en sandbox). Komt met servertaak 0002 vanzelf mee (`docker compose up`), geen eigen servertaak. Na de overstap: één testbetaling, één DPD-label in testmodus, een adres opzoeken, een testmail en in Beheer > Koppelingen > Visma de verbinding testen; lukt er één niet, kijk dan in het log van `uitgang` (`sni=<host>`). De DNS van `uitgang` gaat naar publieke resolvers (staat in `egress.conf`): uitgaand UDP/TCP 53 moet op de server open staan.
 - Rondes die vanzelf draaien zodra `scheduler` loopt (geen servertaak nodig): onbetaalde bestellingen laten vervallen (elk uur), terugbetalingen afstemmen (15 min), verzendmails (5 min), geparkeerde labels opruimen (elk uur).
+
+## Webshopbestellingen (ADR 0049)
+Stap van de automatische eerste-start-keten, na inkoop en vóór facturen (mail, klanten, artikelen, voorraad, inkoop, webshop, facturen, …; `php artisan webshop:import-oud --auto` in de entrypoint van de migrate-container). De uitslag staat in Beheer > Systeem > Overname oude app.
+1. De stap wacht zelf tot er klanten en artikelen zijn en draait één keer; de aantallen staan in de instelling `webshopImport`.
+2. Handmatig als terugval: `php artisan webshop:import-oud --dry-run` en daarna zonder `--dry-run`. Opnieuw draaien is veilig en koppelt klanten en artikelen die eerder ontbraken.
+3. Controle: het aantal bestellingen in Beheer > Webshop-bestellingen is gelijk aan dat in de oude app, min `orders_unreadable` en `number_clashes` uit het rapport.

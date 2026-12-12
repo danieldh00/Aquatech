@@ -100,6 +100,20 @@ has "$out" 'cache-control: public, max-age=2592000' || fail "fonts must be cache
 if get /app/spa-assets/bestaat-niet.js >/dev/null; then fail "missing asset must be 404, not the old app or the SPA"; fi
 ok "hashed assets immutable, css short, fonts long, missing asset is 404"
 
+# Beregeningsplanner (ADR 0077): own page with its own CSP, also with ?tekenen; vendor files below it.
+PLANNER_CSP="content-security-policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' data: blob:; worker-src 'self' blob:"
+for path in /app/beregening/ '/app/beregening/?tekenen=1' '/app/beregening/?plan=0193a1c2-7d4e-7f00-8a00-000000000001'; do
+  out="$(get "$path")" || fail "$path"
+  has "$out" 'id="btn-menu"' || fail "$path does not give the planner page: $out"
+  has "$out" "$PLANNER_CSP" || fail "$path: planner CSP missing or different"
+  has "$out" 'cache-control: no-cache' || fail "$path: planner page must be no-cache"
+done
+out="$(get /app/beregening -O /dev/null)" || true
+has "$out" 'location: /app/beregening/' || fail "/app/beregening must redirect to /app/beregening/"
+out="$(get /app/beregening/vendor/pdf.min.js -O /dev/null)" || fail "planner vendor file"
+has "$out" 'cache-control: public, max-age=604800' || fail "planner vendor files must be cached a week"
+ok "planner page with its own CSP, redirect without slash, vendor files below it"
+
 # Everything else goes to the old app, with Host and X-Forwarded-* kept, and without our headers.
 for path in / /app/ '/app/werkorders/?id=1' /app/beheer/ /app/inloggenx /app/api/me /api/health /winkelwagen; do
   out="$(get "$path" --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "$path"
