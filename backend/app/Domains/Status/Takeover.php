@@ -21,6 +21,7 @@ final class Takeover
         ['key' => 'voorraad', 'label' => 'Voorraad', 'setting' => 'stockImport'],
         ['key' => 'inkoop', 'label' => 'Inkoop', 'setting' => 'purchasingImport'],
         ['key' => 'facturen', 'label' => 'Facturen', 'setting' => 'invoicesImport'],
+        ['key' => 'visma', 'label' => 'Visma-koppeling', 'setting' => 'vismaImport'],
     ];
 
     /**

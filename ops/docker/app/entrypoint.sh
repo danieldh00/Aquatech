@@ -56,6 +56,8 @@ case "${1:-app}" in
     php artisan inkoop:import-oud --auto --no-interaction || true
     # Invoices wait until the customers are here (ADR 0050); the orders of the webshop come before them when they land.
     php artisan facturen:import-oud --auto --no-interaction || true
+    # Visma after the invoices: which invoices already are in Visma (ADR 0051), so none goes there twice.
+    php artisan visma:import-oud --auto --no-interaction || true
     exit 0 ;;
   *) exec "$@" ;;
 esac

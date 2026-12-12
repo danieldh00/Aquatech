@@ -20,6 +20,8 @@ const router = createRouter({
     { path: '/facturen', name: 'invoices', component: screens.invoices.load, meta: { right: 'facturen' } },
     { path: '/facturen/instellingen', name: 'invoice-settings', component: screens.invoiceSettings.load, meta: { right: 'facturen' } },
     { path: '/facturen/:id', name: 'invoice', component: screens.invoice.load, meta: { right: 'facturen' } },
+    { path: '/beheer/koppelingen/visma', name: 'visma', component: screens.visma.load, meta: { right: 'facturen' } },
+    { path: '/beheer/koppelingen/visma/terug', name: 'visma-return', component: screens.vismaReturn.load, meta: { right: 'facturen' } },
     { path: '/bestellingen', name: 'orders', component: screens.orders.load, meta: { right: 'beheer' } },
     { path: '/bestellingen/:id', name: 'order', component: screens.order.load, meta: { right: 'beheer' } },
     { path: '/orderpick', name: 'orderpick', component: screens.orderpick.load, meta: { right: 'orderpick' } },

@@ -90,6 +90,8 @@ final class InvoiceLifecycle
             return $row;
         });
 
+        InvoiceFinalized::dispatch($done->id);
+
         return $this->book->fresh($done->id);
     }
 
