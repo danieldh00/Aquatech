@@ -403,7 +403,7 @@ function priceText(product) {
  * @returns {string} HTML, leeg zonder aanbieding.
  */
 function promoNote(item) {
-  if (activeShop.business || !item.promo) return '';
+  if (activeShop.business || !item.promo || item.promo.percent < 1) return '';
   return ` <s class="price-old">${escapeHtml(formatPrice(item.promo.regularIncl))}</s> <span class="badge-promo">Aanbieding -${item.promo.percent}% (${escapeHtml(formatPrice(item.promo.saveIncl))})</span>`;
 }
 
