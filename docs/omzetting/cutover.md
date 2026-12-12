@@ -20,6 +20,9 @@ De migrate-container (`ops/docker/app/entrypoint.sh`, case `migrate`) draait na 
 
 **Voorwaarden in de opstelling (onderdeel van de VPS-verhuizing, servertaak):**
 - `LEGACY_DB_SCHEMA` wijst naar het oude schema en de rol `app_migrate` mag daarin `SELECT`.
+  Let op RLS: het oude schema heeft policies alleen voor `aquatech_app`/`aquatech_runtime`, dus `app_migrate` ziet met alleen `SELECT` nul rijen. De proefomgeving (ADR 0095) geeft `app_migrate` daarom `BYPASSRLS`; de overstap-servertaak doet hetzelfde of voegt een leespolicy toe.
+- `MAIL_ALWAYS_TO` (vangadres van de proefomgeving) staat nooit in `hub-prod`.
+- Generale repetitie: de proefomgeving (ADR 0095) draait precies deze keten op een verse kopie; *Proefomgeving verversen* in de oude app doet het opnieuw.
 - Het sleutelbestand van de oude app (`AQUATECH_MASTER_KEY_FILE`) is **alleen-lezen gemount in de migrate-container** en `LEGACY_MASTER_KEY_FILE` wijst ernaar. Zonder sleutel komen tenant, client en afzender wel mee, maar het clientgeheim niet (Beheer toont dan "niet gelezen"), en de volgende start probeert het opnieuw.
 
 Volgorde: mail, klanten, artikelen en leveranciers, voorraad, inkoop, bestellingen, facturen, Visma, AI-koppelingen, planner, werkorders (`Status\Takeover::STEPS` en `entrypoint.sh` houden dezelfde lijst). Voorraad en inkoop slaan stil over zolang de artikelen ontbreken en proberen het bij de volgende start opnieuw; daarna nooit meer. Terugval met de hand: `php artisan voorraad:import-oud --dry-run` en `php artisan inkoop:import-oud --dry-run`, daarna zonder `--dry-run`.

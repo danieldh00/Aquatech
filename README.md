@@ -68,6 +68,10 @@ webserver in Docker (poort 3300) met PostgreSQL als enige database (een eigen co
   Proxmox-host nog moet gebeuren, met één vast commando (kopieerknop; dat installeert eenmalig een vaste starter die de taken alleen op apps01 uitvoert, nooit op de host zelf); de server vinkt gelukte taken zelf af, handmatig
   afvinken kan ook, en het dashboard toont de open taken. Het image wordt bij het bouwen met cosign ondertekend en `update.sh`
   controleert die handtekening vóór een uitrol (zodra cosign op de server staat, servertaak 011; `IMAGE_SIGNATURE` in `.env`).
+- **Proefomgeving nieuwe app** (Beheer > Systeem > Updates, alleen zichtbaar zodra servertaak 025 hem heeft ingericht): de
+  nieuwe app draait op een eigen subdomein achter Cloudflare Access met een kopie van de productiedatabase; mail gaat alleen
+  naar één vangadres en koppelingen naar buiten staan uit. *Proefomgeving verversen* zet een verse kopie terug en laat de
+  overname opnieuw draaien (ADR 0095, `ops/servertaken/0003-proef-verversen.sh`).
 - **Logboek** (Beheer > Systeem > Logboek): één plek voor fouten, trage verzoeken, stilstand van de server, mislukte taken en
   bewakingsmeldingen. Elke foutmelding in de app noemt een foutcode en verzoek-id; zoek die in het logboek (filters op niveau,
   bron, periode en tekst, Excel-export). Gebufferd en begrensd opgeslagen in de database (`app_logs`), bewaartermijn instelbaar
