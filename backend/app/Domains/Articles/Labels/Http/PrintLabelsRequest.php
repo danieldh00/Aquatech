@@ -62,7 +62,8 @@ final class PrintLabelsRequest extends FormRequest
         $quantities = [];
         foreach ($this->array('items') as $item) {
             if (is_array($item) && is_string($item['id'] ?? null) && is_numeric($item['qty'] ?? null)) {
-                $quantities[$item['id']] = (int) $item['qty'];
+                // PostgreSQL returns uuids in lower case; the rule also lets upper case through.
+                $quantities[strtolower($item['id'])] = (int) $item['qty'];
             }
         }
 

@@ -2,10 +2,12 @@
 
 namespace Tests\Feature\Domains\Articles;
 
+use App\Domains\Articles\Article;
 use App\Domains\Articles\Labels\LabelTemplates;
 use App\Domains\Audit\AuditEntry;
 use App\Domains\Settings\Settings;
 use App\Models\User;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -73,6 +75,18 @@ final class LabelsTest extends TestCase
         $this->putJson('/api/articles/label-templates', ['templates' => [$this->template(), $this->template(['name' => 'Nieuw'])], 'default_key' => null, 'default_index' => 1])
             ->assertOk()->assertJsonPath('default_key', 'nieuw');
         $this->putJson('/api/articles/label-templates', ['templates' => [$this->template()], 'default_index' => 99])->assertUnprocessable();
+    }
+
+    public function test_an_article_of_another_tenant_is_not_found(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $other = Tenant::query()->create(['name' => 'Andere organisatie']);
+        $foreign = (new Article)->forceFill(['tenant_id' => $other->id, 'code' => 'ANDERS.1', 'name' => 'Artikel van een ander', 'unit' => 'st', 'vat_rate' => 21]);
+        $foreign->save();
+        $own = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'KBI.20'])));
+
+        $this->postJson('/api/articles/labels', ['items' => [['id' => $foreign->id, 'qty' => 1]]])->assertNotFound();
+        $this->postJson('/api/articles/labels', ['items' => [['id' => strtoupper($own), 'qty' => 1]]])->assertOk();
     }
 
     public function test_a_pdf_has_one_page_per_label_on_the_label_size(): void
