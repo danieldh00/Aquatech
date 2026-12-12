@@ -395,6 +395,17 @@ async function mockArticles(page: Page): Promise<void> {
       },
     }),
   )
+  await page.route('**/api/articles/label-templates', (route) =>
+    route.fulfill({
+      json: {
+        templates: [
+          { key: 'zebra-57x32', name: 'Zebra 57 × 32 mm', width_mm: 57, height_mm: 32, barcode: 'auto', show_name: true, show_code: true, show_price: true, price: 'incl' },
+          { key: 'zebra-102x51', name: 'Zebra 102 × 51 mm', width_mm: 102, height_mm: 51, barcode: 'ean', show_name: true, show_code: false, show_price: false, price: 'excl' },
+        ],
+        default_key: 'zebra-57x32',
+      },
+    }),
+  )
   await page.route((url) => url.pathname.endsWith(`/api/articles/${articleId}/media`), (route) =>
     route.fulfill({ json: { image: null, documents: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0099', name: 'handleiding', size_bytes: 250000, public: true }] } }),
   )

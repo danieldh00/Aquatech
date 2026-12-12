@@ -23,19 +23,20 @@ final class PdfDocument
     /** @var list<array{name: string, image: PngImage, source: string}> */
     private array $images = [];
 
-    public function __construct(private readonly string $title = '', private readonly string $author = '', bool $serif = false)
+    /** The page is A4 unless another size (in points) is given, for instance a label. */
+    public function __construct(private readonly string $title = '', private readonly string $author = '', bool $serif = false, private readonly float $pageWidth = self::A4_WIDTH, private readonly float $pageHeight = self::A4_HEIGHT)
     {
         $this->font = new PdfFont($serif);
     }
 
     public function width(): float
     {
-        return self::A4_WIDTH;
+        return $this->pageWidth;
     }
 
     public function height(): float
     {
-        return self::A4_HEIGHT;
+        return $this->pageHeight;
     }
 
     public function pageCount(): int
@@ -92,7 +93,7 @@ final class PdfDocument
             self::number($size),
             self::rgb($color),
             self::number($startX),
-            self::number(self::A4_HEIGHT - ($top + $size * 0.8)),
+            self::number($this->pageHeight - ($top + $size * 0.8)),
             self::escape($codes),
         ));
     }
@@ -108,7 +109,7 @@ final class PdfDocument
             $operations[] = self::rgb($stroke).' RG '.self::number($lineWidth).' w';
         }
         $paint = $fill !== null && $stroke !== null ? 'B' : ($fill !== null ? 'f' : 'S');
-        $operations[] = sprintf('%s %s %s %s re %s', self::number($x), self::number(self::A4_HEIGHT - ($top + $height)), self::number($width), self::number($height), $paint);
+        $operations[] = sprintf('%s %s %s %s re %s', self::number($x), self::number($this->pageHeight - ($top + $height)), self::number($width), self::number($height), $paint);
         $this->draw('q '.implode(' ', $operations).' Q');
     }
 
@@ -120,9 +121,9 @@ final class PdfDocument
             self::rgb($color),
             self::number($width),
             self::number($x1),
-            self::number(self::A4_HEIGHT - $top1),
+            self::number($this->pageHeight - $top1),
             self::number($x2),
-            self::number(self::A4_HEIGHT - $top2),
+            self::number($this->pageHeight - $top2),
         ));
     }
 
@@ -148,7 +149,7 @@ final class PdfDocument
             self::number($width),
             self::number($height),
             self::number($x),
-            self::number(self::A4_HEIGHT - ($top + $height)),
+            self::number($this->pageHeight - ($top + $height)),
             $found['name'],
         ));
 
@@ -189,8 +190,8 @@ final class PdfDocument
             $content = $add($stream('<< /Filter /FlateDecode', (string) gzcompress(implode("\n", $operations))));
             $kids[] = $add(sprintf(
                 '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %s %s] /Contents %d 0 R /Resources << /Font << /F1 %d 0 R /F2 %d 0 R >>%s >> >>',
-                self::number(self::A4_WIDTH),
-                self::number(self::A4_HEIGHT),
+                self::number($this->pageWidth),
+                self::number($this->pageHeight),
                 $content,
                 $fontRegular,
                 $fontBold,

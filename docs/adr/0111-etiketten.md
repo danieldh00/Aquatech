@@ -1,0 +1,11 @@
+# ADR 0111: Etiketten met streepjescode
+
+**Status:** geldig · **Besluit van:** de bouwer (nabouw van de oude functie, ADR 0017) · **Vult aan:** ADR 0023 (artikelen), ADR 0085 (instellingen overnemen)
+
+## Besluit
+- **Sjablonen** staan in de interne instelling `labelTemplates` (geen migratie): naam, maat (15 tot 150 mm, halve mm), soort streepjescode (`auto`, `ean`, `code128`) en wat erop staat (omschrijving, code, prijs incl. of excl. btw). Hoogstens 10; zonder sjablonen gelden de twee Zebra-rollen van de oude app (57 × 32 en 102 × 51 mm). `LabelTemplates::clean` is de enige plek die bepaalt wat geldig is, ook voor de overname van de oude waarde (camelCase of snake_case).
+- **Routes** (module *Etiketten* moet aan, `module:etiketten`): `GET /api/articles/label-templates` en `POST /api/articles/labels` met recht `voorraad`; `PUT /api/articles/label-templates` met recht `beheer` (audit `articles.label_templates_updated`). Het afdrukken schrijft audit `articles.labels_printed`.
+- **PDF:** één etiket per pagina op het formaat van het sjabloon, zodat een labelprinter via het gewone afdrukvenster print (geen ZPL). `PdfDocument` kreeg daarvoor een optioneel paginaformaat (standaard A4). Alles of niets: kan één etiket niet (geen geldige EAN bij `ean`, code niet te coderen, te smal onder 0,19 mm per streep, te laag), dan komt er geen PDF en meldt het antwoord per artikel waarom (422). Artikelgroepen hebben geen etiket (per subartikel). Hoogstens 500 etiketten en 200 artikelen per keer. De prijs op het etiket wordt op de server uit de verkoopprijs in centen en het btw-percentage berekend.
+- **Streepjescode:** kleine PHP-encoder zonder dependency (`Labels\Barcode`): EAN-13 en EAN-8 (UPC-A wordt EAN-13), Code 128 (set B, vier of meer cijfers achter elkaar in set C, hoogstens 40 tekens). Zelfde regels als `hub/frontend/shared/barcode.js`; tests op bekende controlecijfers en patronen.
+- **Schermen:** Beheer > Etiketten (sjablonen, recht `beheer`) en de kaart *Etiketten* op de artikelpagina (sjabloon en aantal, opent de PDF in een nieuw tabblad). De streepjescodevoorbeeld-SVG van de oude kaart komt niet mee: de server meldt een code die niet past.
+- **Overname:** `LegacySettingsImport::labelTemplates()` zet de oude `labelTemplates` bij de instellingenstap over, alleen als hier nog niets is opgeslagen. Status in `LegacySettingsMap`: `overgenomen`.

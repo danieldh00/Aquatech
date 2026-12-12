@@ -30,6 +30,7 @@ function makeRouter() {
       { path: '/beheer/kleuren', name: 'theme', component: { template: '<div />' } },
       { path: '/beheer/documentopmaak', name: 'document-layout', component: { template: '<div />' } },
       { path: '/beheer/koppelingen/dpd', name: 'dpd', component: { template: '<div />' } },
+      { path: '/beheer/etiketten', name: 'label-templates', component: { template: '<div />' } },
       { path: '/beheer/systeem/overname', name: 'takeover', component: { template: '<div />' } },
       { path: '/werkorders', name: 'workorders', component: { template: '<div />' } },
       { path: '/planning', name: 'planning', component: { template: '<div />' } },

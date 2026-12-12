@@ -18,6 +18,7 @@ import {
   type Catalogue,
 } from '@/api/articles'
 import ArticleAliases from '@/components/articles/ArticleAliases.vue'
+import ArticleLabels from '@/components/articles/ArticleLabels.vue'
 import ArticlePackagings from '@/components/articles/ArticlePackagings.vue'
 import ArticleSubItems from '@/components/articles/ArticleSubItems.vue'
 import ArticleSuppliers from '@/components/articles/ArticleSuppliers.vue'
@@ -33,6 +34,7 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { moduleOn } from '@/session'
 import { centsToInput, formatCents, formatFactor, inputToCents, inputToFactor } from '@/utils/money'
 
 // The picture and PDF card is only needed once the article is open, so it is its own chunk. It is loaded by hand
@@ -599,6 +601,10 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         :is="mediaCard"
         v-if="mediaCard"
         :article-id="article.id"
+      />
+      <ArticleLabels
+        v-if="!isGroup && moduleOn('etiketten')"
+        :article="article"
       />
       <ArticleSuppliers
         v-if="!isGroup"

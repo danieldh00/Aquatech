@@ -72,6 +72,7 @@ final class ImportLegacySettingsTest extends TestCase
         $this->old('quoteProfile', ['companyName' => 'AquaTech Service', 'vatNumber' => 'NL001234567B01', 'iban' => 'NL00BANK0123456789', 'hourlyRate' => 55]);
         $this->old('invoicing', ['prefix' => 'AT', 'paymentDays' => 30, 'autoSend' => true, 'webOrders' => ['enabled' => false, 'finalize' => true], 'debtorStart' => 2000]);
         $this->old('dpd', ['enabled' => true, 'test' => false, 'delisId' => 'ab123', 'depot' => '0522', 'sender' => ['name' => 'AquaTech', 'postcode' => '8071 AB']]);
+        $this->old('labelTemplates', ['templates' => [['key' => 'zebra', 'name' => 'Zebra', 'widthMm' => 57, 'heightMm' => 32, 'showPrice' => false]], 'defaultKey' => 'zebra']);
         $this->old('shopShipping', ['carriers' => ['dpd' => ['enabled' => true]]]);
         $this->old('shopSource', ['url' => 'https://oud.example.nl']);
 
@@ -153,6 +154,10 @@ final class ImportLegacySettingsTest extends TestCase
         $this->assertSame(['enabled' => true, 'test' => false, 'delis_id' => 'ab123', 'depot' => '0522'], array_intersect_key($dpd->config(), array_flip(['enabled', 'test', 'delis_id', 'depot'])));
         $this->assertSame('8071AB', $dpd->config()['sender']['postcode']);
         $this->assertSame('dpd-wachtwoord', $dpd->password());
+
+        $labels = $settings->array('labelTemplates');
+        $this->assertSame('zebra', $labels['default_key'] ?? null);
+        $this->assertEquals([false], array_column(is_array($labels['templates'] ?? null) ? $labels['templates'] : [], 'show_price'));
 
         $parked = new ParkedSettings($settings);
         $this->assertSame(['carriers' => ['dpd' => ['enabled' => true]]], $parked->value('shopShipping'));

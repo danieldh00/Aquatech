@@ -31,6 +31,9 @@ use App\Domains\Articles\Http\UpdateCategoryController;
 use App\Domains\Articles\Http\UpdateKindController;
 use App\Domains\Articles\Http\UpdatePackagingsController;
 use App\Domains\Articles\Http\UpdatePriceSettingsController;
+use App\Domains\Articles\Labels\Http\PrintLabelsController;
+use App\Domains\Articles\Labels\Http\ShowLabelTemplatesController;
+use App\Domains\Articles\Labels\Http\UpdateLabelTemplatesController;
 use App\Domains\Articles\Media\Http\DeleteDocumentController;
 use App\Domains\Articles\Media\Http\DeleteImageController;
 use App\Domains\Articles\Media\Http\ShowDocumentController;
@@ -97,6 +100,15 @@ Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:voorraad'])->prefix('
 
 Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:beheer'])->prefix('articles')->group(function (): void {
     Route::put('/price-settings', UpdatePriceSettingsController::class)->name('articles.price-settings.update');
+});
+
+// Labels (ADR 0111): templates are read and labels printed with `voorraad`, the templates are changed with `beheer`.
+Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:voorraad', 'module:etiketten'])->prefix('articles')->group(function (): void {
+    Route::get('/label-templates', ShowLabelTemplatesController::class)->name('articles.label-templates.show');
+    Route::post('/labels', PrintLabelsController::class)->name('articles.labels.print');
+});
+Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:beheer', 'module:etiketten'])->prefix('articles')->group(function (): void {
+    Route::put('/label-templates', UpdateLabelTemplatesController::class)->name('articles.label-templates.update');
 });
 
 // Excel in and out: the whole catalogue is read or written, so these have a limit of their own.
