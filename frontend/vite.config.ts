@@ -21,6 +21,11 @@ export default defineConfig({
   build: {
     assetsDir: 'spa-assets',
     rolldownOptions: {
+      // Two pages: the SPA and the Beregeningsplanner, a full-screen page outside the SPA shell (ADR 0077).
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        beregening: fileURLToPath(new URL('./beregening/index.html', import.meta.url)),
+      },
       output: {
         // The base components travel as one chunk with one stylesheet: as separate files every screen waited for
         // some 26 small requests (measured 2026-12-12, ADR 0014). They stay out of the main bundle.

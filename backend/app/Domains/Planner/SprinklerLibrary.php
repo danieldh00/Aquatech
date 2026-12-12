@@ -46,12 +46,37 @@ final class SprinklerLibrary
         if (! is_array($own)) {
             return ['error' => $problems[0] ?? 'De bibliotheek kon niet gecontroleerd worden.'];
         }
-        /** @var array{bodies: int, nozzles: int, own: int} $counts */
-        $counts = $checked['counts'];
+        $counts = $checked['counts'] ?? null;
+        if (! is_array($counts) || ! is_int($counts['bodies'] ?? null) || ! is_int($counts['nozzles'] ?? null) || ! is_int($counts['own'] ?? null)) {
+            return ['error' => 'De bibliotheek kon niet gecontroleerd worden.'];
+        }
+        $counts = ['bodies' => $counts['bodies'], 'nozzles' => $counts['nozzles'], 'own' => $counts['own']];
         if ($counts['bodies'] === 0 && $counts['nozzles'] === 0) {
             return ['error' => $problems === [] ? 'Het bestand bevat geen behuizingen of nozzles.'
                 : 'Geen bruikbare regels gevonden. '.implode(' ', array_slice($problems, 0, 3))];
         }
+        // One upload at a time per organisation: two at once would trip over the unique key of each other's rows.
+        $lock = Cache::lock('planner:library:'.$this->tenancy->id(), 30);
+        if (! $lock->get()) {
+            return ['error' => 'Er wordt al een sproeierbibliotheek ingelezen. Probeer het zo opnieuw.'];
+        }
+        try {
+            $this->store($own, $userId);
+        } finally {
+            $lock->release();
+        }
+        $this->forget();
+
+        return ['counts' => $counts, 'problems' => array_slice($problems, 0, 50)];
+    }
+
+    /**
+     * Writes the own rows in one transaction (all or nothing).
+     *
+     * @param  array<mixed>  $own
+     */
+    private function store(array $own, string $userId): void
+    {
         DB::transaction(function () use ($own, $userId): void {
             SprinklerEntry::query()->delete();
             foreach (['body' => $own['bodies'] ?? [], 'nozzle' => $own['nozzles'] ?? []] as $kind => $list) {
@@ -64,9 +89,6 @@ final class SprinklerLibrary
                 }
             }
         });
-        $this->forget();
-
-        return ['counts' => $counts, 'problems' => array_slice($problems, 0, 50)];
     }
 
     /** Back to the standard library: removes every own row. Returns how many rows went. */

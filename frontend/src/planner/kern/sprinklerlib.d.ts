@@ -49,4 +49,4 @@ export interface SprinklerLibApi {
 }
 
 /** Zet een nieuwe kopie van de bibliotheek op het meegegeven object (window.SprinklerLib). */
-export function install(window: { SprinklerLib?: SprinklerLibApi }): void
+export function install(window: object & { SprinklerLib?: SprinklerLibApi }): void

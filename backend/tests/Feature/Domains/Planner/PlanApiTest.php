@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Planner;
 
+use App\Domains\Articles\Article;
 use App\Domains\Planner\Plan;
 use App\Domains\Planner\PlanHistory;
 use App\Domains\Planner\SprinklerEntry;
@@ -98,6 +99,7 @@ final class PlanApiTest extends TestCase
         $this->postJson('/api/plans', ['data' => $this->drawing()])->assertForbidden();
         $this->getJson("/api/plans/{$plan->id}")->assertForbidden();
         $this->getJson('/api/sprinkler-library')->assertForbidden();
+        $this->getJson('/api/catalog')->assertForbidden();
         $this->deleteJson("/api/plans/{$plan->id}/purge")->assertForbidden();
     }
 
@@ -116,8 +118,17 @@ final class PlanApiTest extends TestCase
         $this->putJson("/api/plans/{$other->id}", ['data' => $this->drawing()])->assertNotFound();
         $this->deleteJson("/api/plans/{$other->id}")->assertNotFound();
 
+        // plannen.alle may open and change another's plan, but deleting stays with the owner or a beheerder.
+        $role = new Role;
+        $role->forceFill(['key' => 'teamtekenaar', 'name' => 'Teamtekenaar', 'kind' => 'medewerker', 'rights' => ['plannen', 'plannen.alle'], 'locked' => false, 'is_default' => false])->save();
+        $this->actingAs(User::factory()->withRole('teamtekenaar')->create());
+        $this->getJson("/api/plans/{$other->id}")->assertOk();
+        $this->deleteJson("/api/plans/{$other->id}")->assertNotFound();
+        $this->assertNull(Plan::query()->whereKey($other->id)->value('deleted_at'));
+
         $this->actingAs(User::factory()->admin()->create());
-        $this->getJson('/api/plans?all=1')->assertOk()->assertJsonCount(2, 'items')->assertJsonPath('items.0.historyCount', 0);
+        $this->getJson('/api/plans?all=1')->assertOk()->assertJsonCount(2, 'items')->assertJsonPath('items.0.historyCount', 0)
+            ->assertJsonPath('truncated', false);
         $this->getJson("/api/plans/{$other->id}")->assertOk();
         $this->getJson("/api/plans/{$foreign->id}")->assertNotFound();
         $this->putJson("/api/plans/{$foreign->id}", ['data' => $this->drawing()])->assertNotFound();
@@ -174,6 +185,20 @@ final class PlanApiTest extends TestCase
         $this->assertSame(0, PlanHistory::query()->whereNotNull('snapshot')->count());
         $this->getJson("/api/plans/{$id}/history/{$entry}")->assertNotFound();
         $this->deleteJson('/api/plans/00000000-0000-4000-8000-000000000000/purge')->assertNotFound();
+    }
+
+    public function test_the_planner_catalog_gives_the_own_assortment_with_sale_prices(): void
+    {
+        $article = new Article;
+        $article->forceFill(['code' => 'PE-25', 'name' => 'PE-buis 25 mm', 'unit' => 'm', 'vat_rate' => 21, 'sale_price_cents' => 120])->save();
+        $this->actingAs($this->drawer());
+
+        $this->getJson('/api/catalog')->assertOk()
+            ->assertJsonPath('assortment', ['PE-25'])
+            ->assertJsonPath('articles.PE-25.name', 'PE-buis 25 mm')
+            ->assertJsonPath('articles.PE-25.price', 1.2)
+            ->assertJsonPath('articles.PE-25.vatRate', 21)
+            ->assertJsonPath('articles.PE-25.inStock', false);
     }
 
     public function test_sprinkler_library_upload_keeps_only_own_rows_and_resets(): void

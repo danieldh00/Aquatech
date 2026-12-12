@@ -57,7 +57,7 @@ Bij een conflict in `docs/adr/README.md` beide regels houden; nooit je eigen num
 | 0050-0054 | Facturen en Visma | 0050-0052 |
 | 0055-0059 | Orderpick en verzenden; retour en terugbetalen | 0055-0059 |
 | 0065-0069 | MCP-server (AI-koppeling, tools) | 0065 |
-| 0075-0079 | Beregeningsplanner | 0075-0076 |
+| 0075-0079 | Beregeningsplanner | 0075-0077 |
 | 0060 en hoger | Nieuwe threads: blok van 5 reserveren in dezelfde PR als de eerste ADR | |
 
 `laatste-migratie.txt` bij een conflict: altijd de hoogste waarde van beide kanten.

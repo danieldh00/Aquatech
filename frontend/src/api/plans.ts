@@ -54,7 +54,8 @@ export const planRowSchema = z.object({
 })
 export type PlanRow = z.infer<typeof planRowSchema>
 
-const listSchema = z.object({ items: z.array(planRowSchema) })
+const listSchema = z.object({ items: z.array(planRowSchema), truncated: z.boolean() })
+export type PlanList = z.infer<typeof listSchema>
 const reviewAnswerSchema = z.object({ review: reviewSchema })
 
 export const historyEntrySchema = z.object({
@@ -103,8 +104,9 @@ function listPath(query: PlanQuery): string {
   return text === '' ? '/api/plans' : `/api/plans?${text}`
 }
 
-export async function fetchPlans(query: PlanQuery, client: ApiClient = api): Promise<PlanRow[]> {
-  return (await client.request(listPath(query), { schema: listSchema })).items
+/** The plans with `truncated` when the server left older plans out (more than 2000). */
+export async function fetchPlans(query: PlanQuery, client: ApiClient = api): Promise<PlanList> {
+  return client.request(listPath(query), { schema: listSchema })
 }
 
 /** One plan with its drawing (for a copy). */

@@ -640,7 +640,7 @@ async function mockPlanner(page: Page): Promise<void> {
     plan(1, 'Achtertuin Jansen met een heel lange naam die netjes moet afbreken'),
     plan(2, 'Voortuin Pietersen', { customer: '', owner: null, review: { ...review, status: 'concept', question: '' } }),
   ]
-  await page.route((url) => url.pathname.endsWith('/api/plans'), (route) => route.fulfill({ json: { items: plans } }))
+  await page.route((url) => url.pathname.endsWith('/api/plans'), (route) => route.fulfill({ json: { items: plans, truncated: false } }))
   await page.route('**/api/plans/*/history', (route) => route.fulfill({ json: { items: [] } }))
   await page.route('**/api/sprinkler-library', (route) => route.fulfill({ json: { own: null, updatedAt: null } }))
 }

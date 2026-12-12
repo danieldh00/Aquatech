@@ -52,6 +52,7 @@ const quotes = can('offertes')
 const plans = ref<PlanRow[]>([])
 const loading = ref(true)
 const loadError = ref<string | null>(null)
+const truncated = ref(false)
 const notice = ref<string | null>(null)
 
 const search = ref('')
@@ -146,7 +147,8 @@ async function load(first = false): Promise<void> {
     const query = { all: team, review: review.value, archive: archive.value, deleted: admin && withDeleted.value }
     const result = first && team && review.value === '' && archive.value === 'verberg' ? await plansPreload.take() : await fetchPlans(query)
     if (current !== requestNumber) return
-    plans.value = result
+    plans.value = result.items
+    truncated.value = result.truncated
   } catch (error) {
     if (current === requestNumber) loadError.value = errorText(error)
   } finally {
@@ -314,6 +316,12 @@ async function exportExcel(): Promise<void> {
       tone="error"
     >
       De plannen konden niet worden geladen: {{ loadError }}
+    </UiAlert>
+    <UiAlert
+      v-if="truncated"
+      tone="warning"
+    >
+      Alleen de 2000 laatst gewijzigde plannen staan in de lijst. Filter op status of archief om oudere plannen te vinden.
     </UiAlert>
 
     <dl

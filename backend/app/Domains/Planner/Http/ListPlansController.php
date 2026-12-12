@@ -22,7 +22,7 @@ final class ListPlansController
         $review = $request->query('review');
         $archive = $request->query('archief');
 
-        $items = PlanView::list(
+        $list = PlanView::list(
             $user,
             all: $request->query('all') === '1' && $user->hasRight('plannen.alle'),
             review: is_string($review) ? $review : null,
@@ -31,6 +31,6 @@ final class ListPlansController
             admin: $admin,
         );
 
-        return new JsonResponse(['items' => $items], 200, ['Cache-Control' => 'no-store']);
+        return new JsonResponse($list, 200, ['Cache-Control' => 'no-store']);
     }
 }

@@ -79,7 +79,8 @@ final class PlanStore
     public function delete(User $user, string $id): bool
     {
         $plan = $this->find($user, $id);
-        if ($plan === null) {
+        // Deleting stays with the owner or a beheerder (as in the old app): plannen.alle may see and edit, not delete.
+        if ($plan === null || ($plan->owner_id !== $user->id && ! $user->hasRight('beheer'))) {
             return false;
         }
         DB::transaction(function () use ($plan, $user): void {

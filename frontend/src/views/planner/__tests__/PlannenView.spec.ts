@@ -22,7 +22,7 @@ const other = { ...plan, id: otherId, title: 'Voortuin Pietersen', customer: 'Pi
 
 async function mountWith(routes: Routes = {}) {
   const calls = stubFetch({
-    'GET /api/plans?all=1': [200, { items: [plan, other] }],
+    'GET /api/plans?all=1': [200, { items: [plan, other], truncated: false }],
     [`GET /api/plans/${planId}/history`]: [200, { items: [{ id: historyId, action: 'bijgewerkt', title: 'Tuin Jansen', user: null, summary: { areas: 2, sprinklers: 8 }, hasSnapshot: true, createdAt: '2026-12-01T10:00:00Z', updatedAt: '2026-12-01T10:00:00Z' }] }],
     ...routes,
   })
