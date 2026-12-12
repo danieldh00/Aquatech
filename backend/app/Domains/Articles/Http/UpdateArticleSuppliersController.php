@@ -24,7 +24,12 @@ final class UpdateArticleSuppliersController
         DB::transaction(function () use ($request, $article, $prices, $actor): void {
             $article->supplierLinks()->delete();
             foreach ($request->links() as $link) {
-                $article->supplierLinks()->create($link);
+                $packs = $link['packs'];
+                unset($link['packs']);
+                $saved = $article->supplierLinks()->create($link);
+                foreach ($packs as $position => $pack) {
+                    $saved->packs()->create([...$pack, 'sort' => $position]);
+                }
             }
             $prices->reprice($actor->id, 'voorkeursleverancier', [$article->id]);
         });

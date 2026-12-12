@@ -30,6 +30,34 @@ final class ArticleLinksTest extends TestCase
         $this->putJson("/api/articles/{$first}/aliases", ['aliases' => []])->assertOk()->assertJsonCount(0, 'aliases');
     }
 
+    public function test_supplier_product_name_note_and_purchase_packs_are_saved_and_replaced(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->idOf($this->postJson('/api/articles', $this->articleInput()));
+        $bosta = $this->supplier('Bosta');
+
+        $this->putJson("/api/articles/{$article}/suppliers", ['suppliers' => [[
+            'supplier_id' => $bosta->id,
+            'supplier_product_name' => ' PGP Ultra ',
+            'supplier_note' => 'Graag Engels etiket',
+            'packs' => [
+                ['name' => 'Doos', 'qty' => 40, 'supplier_sku' => 'D-40', 'cost_price_cents' => 8000],
+                ['name' => 'Zak', 'qty' => 10],
+            ],
+        ]]])->assertOk()
+            ->assertJsonPath('suppliers.0.supplier_product_name', 'PGP Ultra')
+            ->assertJsonPath('suppliers.0.supplier_note', 'Graag Engels etiket')
+            ->assertJsonPath('suppliers.0.packs.0.name', 'Doos')
+            ->assertJsonPath('suppliers.0.packs.0.cost_price_cents', 8000)
+            ->assertJsonPath('suppliers.0.packs.1.supplier_sku', '')
+            ->assertJsonPath('suppliers.0.packs.1.cost_price_cents', null);
+
+        $this->putJson("/api/articles/{$article}/suppliers", ['suppliers' => [['supplier_id' => $bosta->id, 'packs' => [['name' => 'Een', 'qty' => 1]]]]])
+            ->assertUnprocessable()->assertJsonValidationErrors('suppliers.0.packs.0.qty');
+        $this->putJson("/api/articles/{$article}/suppliers", ['suppliers' => [['supplier_id' => $bosta->id]]])
+            ->assertOk()->assertJsonPath('suppliers.0.supplier_product_name', '')->assertJsonCount(0, 'suppliers.0.packs');
+    }
+
     public function test_suppliers_with_one_preferred(): void
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());

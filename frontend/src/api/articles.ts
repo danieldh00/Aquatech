@@ -66,6 +66,9 @@ export const articleSchema = z.extend(articleSummarySchema, {
     order_qty: z.nullable(z.int()),
     lead_days: z.nullable(z.int()),
     preferred: z.boolean(),
+    supplier_product_name: z.string(),
+    supplier_note: z.string(),
+    packs: z.array(z.object({ name: z.string(), qty: z.int(), supplier_sku: z.string(), cost_price_cents: z.nullable(z.int()) })),
   })),
   packagings: z.array(z.object({
     id: z.uuid(),
@@ -224,6 +227,9 @@ export interface SupplierLinkInput {
   order_qty: number | null
   lead_days: number | null
   preferred: boolean
+  supplier_product_name: string
+  supplier_note: string
+  packs: { name: string; qty: number; supplier_sku: string; cost_price_cents: number | null }[]
 }
 
 export interface PackagingInput {

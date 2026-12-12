@@ -84,6 +84,14 @@ final class ArticleData
                 'order_qty' => $link->order_qty,
                 'lead_days' => $link->lead_days,
                 'preferred' => $link->preferred,
+                'supplier_product_name' => $link->supplier_product_name,
+                'supplier_note' => $link->supplier_note,
+                'packs' => $link->packs->map(fn ($pack): array => [
+                    'name' => $pack->name,
+                    'qty' => $pack->qty,
+                    'supplier_sku' => $pack->supplier_sku,
+                    'cost_price_cents' => $pack->cost_price_cents,
+                ])->values()->all(),
             ])->values()->all(),
             'packagings' => $article->packagings->map(fn ($packaging): array => [
                 'id' => $packaging->id,

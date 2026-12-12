@@ -5,6 +5,7 @@ namespace App\Domains\Articles;
 use App\Support\Tenancy\BelongsToTenant;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A supplier of an article: its article number there, purchase price (empty = that of the article), order multiple
@@ -19,13 +20,15 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $order_qty
  * @property int|null $lead_days
  * @property bool $preferred
+ * @property string $supplier_product_name
+ * @property string $supplier_note
  */
 final class ArticleSupplier extends Model
 {
     use BelongsToTenant, HasUuids;
 
     /** @var list<string> */
-    protected $fillable = ['supplier_id', 'supplier_sku', 'cost_price_cents', 'order_qty', 'lead_days', 'preferred'];
+    protected $fillable = ['supplier_id', 'supplier_sku', 'cost_price_cents', 'order_qty', 'lead_days', 'preferred', 'supplier_product_name', 'supplier_note'];
 
     /**
      * @return array<string, string>
@@ -38,5 +41,13 @@ final class ArticleSupplier extends Model
             'lead_days' => 'integer',
             'preferred' => 'boolean',
         ];
+    }
+
+    /**
+     * @return HasMany<ArticleSupplierPack, $this>
+     */
+    public function packs(): HasMany
+    {
+        return $this->hasMany(ArticleSupplierPack::class)->orderBy('sort')->orderBy('qty');
     }
 }
