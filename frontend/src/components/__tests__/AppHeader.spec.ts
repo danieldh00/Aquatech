@@ -155,12 +155,12 @@ describe('AppHeader sub-headings and badges', () => {
     const wrapper = mount(AppHeader, { global: { plugins: [router] } })
 
     const sections = wrapper.findAll('details')
-    expect(sections.map((section) => section.get('summary').text())).toEqual(['Organisatie & gebruikers', 'Instellingen'])
-    expect(sections.map((section) => section.attributes('open') !== undefined)).toEqual([false, true])
+    expect(sections.map((section) => section.get('summary').text())).toEqual(['Organisatie & gebruikers', 'Instellingen', 'Koppelingen'])
+    expect(sections.map((section) => section.attributes('open') !== undefined)).toEqual([false, true, false])
 
     await router.push('/beheer/gebruikers')
     await flushPromises()
-    expect(wrapper.findAll('details').map((section) => section.attributes('open') !== undefined)).toEqual([true, false])
+    expect(wrapper.findAll('details').map((section) => section.attributes('open') !== undefined)).toEqual([true, false, false])
   })
 
   it('shows the number of unread news next to Nieuws, and nothing at 0', async () => {
