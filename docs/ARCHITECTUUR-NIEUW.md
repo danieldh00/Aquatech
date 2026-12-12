@@ -44,7 +44,6 @@ backend/
     Providers/
   routes/api.php                laadt alleen de routebestanden van de domeinen
   database/migrations/          NNNN_<omschrijving>.php
-  database/laatste-migratie.txt hoogste nummer
   tests/Feature/Domains/<Onderwerp>/
   tests/Feature/Fundament/      conventietests
 ```
@@ -61,7 +60,7 @@ Regels:
 
 ### Datamodel
 - Id's als uuid, tijden als timestamptz in UTC, geld in centen als integer.
-- Migraties zijn positioneel genummerd (`NNNN_...`); `database/laatste-migratie.txt` gaat mee omhoog. Een migratie die op `master` staat wordt niet meer gewijzigd.
+- Migraties zijn positioneel genummerd (`NNNN_...`). Een migratie die op `master` staat wordt niet meer gewijzigd.
 - Uitbreiden, dan inkrimpen: eerst toevoegen, de code omzetten, en pas in een latere migratie verwijderen.
 - Het auditlog is alleen-toevoegen, afgedwongen met een databasetrigger (ADR 0013).
 
@@ -105,6 +104,6 @@ Regels:
 Alleen de kernthread wijzigt deze (ADR 0018):
 
 - `backend/bootstrap/app.php`, `backend/routes/api.php`, `backend/config/*`, `backend/app/Providers/*`
-- `backend/database/migrations/*`, `backend/database/laatste-migratie.txt`
+- `backend/database/migrations/*`
 - `frontend/vite.config.ts`, `frontend/src/main.ts`, `frontend/src/router/index.ts`
 - `.github/workflows/*`

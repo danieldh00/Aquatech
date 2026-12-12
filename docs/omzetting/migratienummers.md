@@ -5,7 +5,7 @@ Migraties van de nieuwe stack zijn positioneel genummerd (`0001_...`). Omdat er 
 ## Regels
 - Neem het eerstvolgende vrije nummer **binnen het blok van je domein**. Wat al gebruikt is zie je aan `backend/database/migrations/`; dit bestand wordt daarom niet per PR bijgewerkt (geen mergeconflicten).
 - Nummers hoeven niet aaneengesloten te zijn; ze moeten wel uniek zijn (`MigrationNumberingTest`).
-- `backend/database/laatste-migratie.txt` bevat het hoogste nummer dat bestaat. Werk het alleen bij als jouw nummer hoger is.
+- Er is geen markerfile met het hoogste nummer meer (die gaf een conflict bij elke migratie-PR); `MigrationNumberingTest` controleert de nummers uit de map.
 - Een migratie verwijst alleen naar tabellen uit een lager blok, of uit het eigen blok. Heeft een domein een tabel uit een hoger blok nodig, dan komt de foreign key in het hogere blok.
 - Blok vol: reserveer onderaan een vervolgblok in de reeks 2000 en hoger.
 
@@ -64,5 +64,3 @@ Zelfde regels als bij migraties: alleen nummers uit het eigen blok, gaten mogen,
 | 0090-0094 | Webshop-restpunten vóór de overstap |
 | 0095-0099 | Proefomgeving naast de oude app |
 | 0060 en hoger | Nieuwe threads: blok van 5 reserveren in dezelfde PR als de eerste ADR |
-
-`laatste-migratie.txt` bij een conflict: altijd de hoogste waarde van beide kanten.
