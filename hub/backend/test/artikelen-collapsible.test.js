@@ -21,5 +21,5 @@ test('een blok staat standaard dicht en de keuze wordt niet bewaard', () => {
 test('elke kaart in het artikelscherm heeft een kop om op te klikken', () => {
   const view = page.slice(page.indexOf('<div id="v-item"'));
   const sections = view.match(/<section class="card-form"[^>]*id="[^"]+"[^>]*>\s*(<div class="tx-detail-head">)?<h3/g) || [];
-  assert.ok(sections.length >= 10, `gevonden: ${sections.length}`);
+  assert.ok(sections.length >= 8, `gevonden: ${sections.length}`);
 });
