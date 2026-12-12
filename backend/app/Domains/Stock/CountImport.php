@@ -54,8 +54,10 @@ final class CountImport
             if ($code === '') {
                 continue;
             }
-            $groups[$code] ??= ['line' => $line, 'code' => $code, 'name' => '', 'status' => self::SKIPPED, 'problems' => [], 'warnings' => [], 'changes' => [], 'article' => $found[$code] ?? null, 'lines' => [], 'note' => ''];
-            $group = &$groups[$code];
+            // Group on the article, not on the typed code: a code and an old number of the same article are one article.
+            $key = isset($found[$code]) ? 'article:'.$found[$code]['id'] : 'code:'.$code;
+            $groups[$key] ??= ['line' => $line, 'code' => $code, 'name' => '', 'status' => self::SKIPPED, 'problems' => [], 'warnings' => [], 'changes' => [], 'article' => $found[$code] ?? null, 'lines' => [], 'note' => ''];
+            $group = &$groups[$key];
             $quantity = null;
             $counted = trim($row['counted']);
             if ($counted !== '') {

@@ -74,4 +74,24 @@ final class CountImportTest extends TestCase
         $this->assertSame(2, StockLayer::query()->where('article_id', $article->id)->where('remaining', '>', 0)->count());
         $this->assertSame(100, $article->refresh()->cost_price_cents);
     }
+
+    public function test_a_code_and_an_old_number_of_one_article_are_one_article(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->article('A.1', 100);
+        $article->aliases()->create(['alias' => 'OUD-1', 'kind' => 'oud']);
+
+        $this->postJson('/api/stock/count-import', ['rows' => [
+            ['code' => 'A.1', 'counted' => '2'],
+            ['code' => 'oud-1', 'counted' => '3'],
+        ]])->assertOk()->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.code', 'A.1');
+
+        $this->postJson('/api/stock/count-import', ['rows' => [
+            ['code' => 'A.1', 'counted' => '2'],
+            ['code' => 'oud-1', 'counted' => '3'],
+        ], 'apply' => true])->assertOk()->assertJsonPath('updated', 1);
+
+        $this->assertSame(1, StockMovement::query()->where('article_id', $article->id)->count());
+        $this->getJson("/api/stock/articles/{$article->id}")->assertOk()->assertJsonPath('on_hand', '5');
+    }
 }
