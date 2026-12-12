@@ -51,7 +51,9 @@ final class Locations
      */
     public function list(): array
     {
-        $workOrders = $this->workOrderQuery()->get(['id', 'status', 'customer_name', 'address', 'data', 'updated_at']);
+        // Only the completion date from `data`, read in SQL: the overview never loads the whole jsonb.
+        $workOrders = $this->workOrderQuery()->select(['id', 'status', 'customer_name', 'address', 'updated_at'])
+            ->selectRaw("data #>> '{report,completed_on}' as report_completed_on")->get();
         $requests = ServiceRequest::query()->where('status', '<>', 'ingetrokken')
             ->get(['id', 'address', 'status', 'customer_name', 'installation_id', 'work_order_id', 'updated_at']);
         $photoCounts = $this->photos->counts(array_values(array_map(static fn (WorkOrder $workOrder): string => $workOrder->id, $workOrders->all())));
@@ -71,7 +73,8 @@ final class Locations
                 $location['completed']++;
             }
             $location['photos'] += $photoCounts[$workOrder->id] ?? 0;
-            $done = self::completedOn($workOrder);
+            $reported = $workOrder->getAttribute('report_completed_on');
+            $done = self::doneOn(is_string($reported) ? $reported : '', $workOrder);
             if ($done > $location['last_completed_on']) {
                 $location['last_completed_on'] = $done;
             }
@@ -331,9 +334,15 @@ final class Locations
     {
         $data = $workOrder->data;
         $report = is_array($data['report'] ?? null) ? $data['report'] : [];
-        $completed = is_string($report['completed_on'] ?? null) ? $report['completed_on'] : '';
-        if ($completed !== '') {
-            return $completed;
+
+        return self::doneOn(is_string($report['completed_on'] ?? null) ? $report['completed_on'] : '', $workOrder);
+    }
+
+    /** The reported completion date, else the last change of a finished work order, else empty. */
+    private static function doneOn(string $reported, WorkOrder $workOrder): string
+    {
+        if ($reported !== '') {
+            return $reported;
         }
 
         return $workOrder->status === WorkOrder::DONE ? ($workOrder->updated_at?->toDateString() ?? '') : '';
