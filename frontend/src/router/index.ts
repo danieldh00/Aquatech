@@ -22,6 +22,7 @@ const router = createRouter({
     { path: '/orderpick', name: 'orderpick', component: screens.orderpick.load, meta: { right: 'orderpick' } },
     { path: '/orderpick/:id', name: 'orderpick-order', component: screens['orderpick-order'].load, meta: { right: 'orderpick' } },
     { path: '/beheer/koppelingen/dpd', name: 'dpd', component: screens.dpd.load, meta: { right: 'beheer' } },
+    { path: '/beheer/systeem/overname', name: 'takeover', component: screens.takeover.load, meta: { right: 'beheer' } },
     { path: '/beheer/gebruikers', name: 'users', component: screens.users.load, meta: { right: 'beheer' } },
     { path: '/beheer/rollen', name: 'roles', component: screens.roles.load, meta: { right: 'beheer' } },
     { path: '/beheer/instellingen', name: 'settings', component: screens.settings.load, meta: { right: 'beheer' } },
