@@ -58,9 +58,6 @@ import { formatCents } from '@/utils/money'
 
 import WerkorderAfspraak from './WerkorderAfspraak.vue'
 import WerkorderFotos from './WerkorderFotos.vue'
-
-// Costing has its own data and is only for the right `nacalculatie`: its own chunk, loaded when shown.
-const WerkorderNacalculatie = defineAsyncComponent(() => import('./WerkorderNacalculatie.vue'))
 import './workorders.css'
 
 /**
@@ -77,6 +74,17 @@ const isNew = computed(() => id.value === 'nieuw')
 const canPlan = can('planning')
 const canInvoice = can('facturen') && moduleOn('facturen')
 const canCost = can('nacalculatie') && moduleOn('nacalculatie')
+// Costing has its own data and is only for the right `nacalculatie`: its own chunk, loaded when shown.
+const WerkorderNacalculatie = defineAsyncComponent(() => import('./WerkorderNacalculatie.vue'))
+// Reload the costing when anything it counts changes: the work order, a booking (also an edited one) or an invoice.
+const costingKey = computed(() => {
+  const current = workOrder.value
+  if (current === null) return ''
+  const hours = current.hours.map((hour) => `${hour.id}:${String(hour.minutes)}`).join(',')
+  const materials = current.materials.map((material) => `${material.id}:${String(material.quantity_hundredths)}`).join(',')
+  const invoices = (current.invoices ?? []).map((invoice) => `${invoice.id}:${invoice.status}`).join(',')
+  return `${String(current.revision)}|${hours}|${materials}|${invoices}`
+})
 
 const workOrder = ref<WorkOrder | null>(null)
 const staff = ref<StaffMember[]>([])
@@ -999,7 +1007,7 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
 
         <WerkorderNacalculatie
           v-if="canCost && offlineSince === null && workOrder.id"
-          :key="`${String(workOrder.revision)}-${String(workOrder.hours.length)}-${String(workOrder.materials.length)}`"
+          :key="costingKey"
           :work-order-id="workOrder.id"
         />
 
