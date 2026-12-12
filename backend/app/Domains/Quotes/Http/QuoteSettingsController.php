@@ -29,5 +29,4 @@ final class QuoteSettingsController
 
         return new JsonResponse($saved);
     }
-
 }

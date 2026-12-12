@@ -113,6 +113,18 @@
       ],
       "sinds": "2026-12-12",
       "reden": "in omzetting naar de nieuwe stack (ADR 0057, 0058)"
+    },
+    {
+      "naam": "offertes",
+      "paden": [
+        "hub/backend/src/verkoop/quotes.js",
+        "hub/backend/src/verkoop/deposit-invoices.js",
+        "hub/frontend/offertes/",
+        "hub/frontend/openbaar/offerte.html",
+        "hub/frontend/openbaar/offerte.js"
+      ],
+      "sinds": "2026-12-12",
+      "reden": "in omzetting naar de nieuwe stack (ADR 0070)"
     }
   ]
 }

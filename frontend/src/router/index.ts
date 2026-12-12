@@ -20,6 +20,8 @@ const router = createRouter({
     { path: '/offertes/instellingen', name: 'quote-settings', component: screens.quoteSettings.load, meta: { right: 'offertes' } },
     { path: '/offertes/:id', name: 'quote', component: screens.quote.load, meta: { right: 'offertes' } },
     { path: '/offerte', name: 'public-quote', component: screens.publicQuote.load, meta: { public: true, anyone: true } },
+    // Links of the old app (ADR 0070): same token in the fragment, new page.
+    { path: '/openbaar/offerte.html', redirect: (to) => ({ path: '/offerte', hash: to.hash }) },
     { path: '/debiteuren', name: 'debtors', component: screens.debtors.load, meta: { right: 'facturen' } },
     { path: '/facturen', name: 'invoices', component: screens.invoices.load, meta: { right: 'facturen' } },
     { path: '/facturen/instellingen', name: 'invoice-settings', component: screens.invoiceSettings.load, meta: { right: 'facturen' } },
