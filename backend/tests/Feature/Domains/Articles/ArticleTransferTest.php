@@ -1,0 +1,213 @@
+<?php
+
+namespace Tests\Feature\Domains\Articles;
+
+use App\Domains\Articles\Article;
+use App\Domains\Articles\Transfer\ArticleImport;
+use App\Models\User;
+use App\Support\Spreadsheet\XlsxReader;
+use App\Support\Spreadsheet\XlsxWriter;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Tests\TestCase;
+
+/**
+ * Excel export and import of articles (ADR 0042): rights, file errors, preview, writing, and a round trip.
+ */
+final class ArticleTransferTest extends TestCase
+{
+    use ArticleTestHelpers, RefreshDatabase;
+
+    /**
+     * @param  list<array<string, string>>  $rows
+     */
+    private function file(array $rows): UploadedFile
+    {
+        $header = [];
+        foreach ($rows as $row) {
+            foreach (array_keys($row) as $key) {
+                $header[$key] = $key;
+            }
+        }
+        $header = array_values($header);
+        $table = array_map(static fn (array $row): array => array_map(static fn (string $key): string => $row[$key] ?? '', $header), $rows);
+
+        return UploadedFile::fake()->createWithContent('artikelen.xlsx', (new XlsxWriter)->build([['name' => 'Artikelen', 'header' => $header, 'rows' => $table]]));
+    }
+
+    private function article(string $code, string $name = 'Artikel'): Article
+    {
+        $article = new Article;
+        $article->forceFill(['code' => $code, 'name' => $name, 'unit' => 'st', 'vat_rate' => 21, 'cost_price_cents' => 1000, 'sale_price_cents' => 1500])->save();
+
+        return $article;
+    }
+
+    public function test_guest_gets_401_and_user_without_voorraad_gets_403(): void
+    {
+        $this->getJson('/api/articles/export')->assertUnauthorized();
+        $this->getJson('/api/articles/import/template')->assertUnauthorized();
+        $this->postJson('/api/articles/import')->assertUnauthorized();
+
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->getJson('/api/articles/export')->assertForbidden();
+        $this->getJson('/api/articles/import/template')->assertForbidden();
+        $this->postJson('/api/articles/import', ['file' => $this->file([['Code' => 'A']])])->assertForbidden();
+    }
+
+    public function test_template_is_an_excel_file_with_headings_only(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+
+        $response = $this->get('/api/articles/import/template')->assertOk();
+
+        $this->assertStringContainsString('spreadsheetml', (string) $response->headers->get('content-type'));
+        $this->assertStringStartsWith('PK', (string) $response->getContent());
+        $this->assertStringContainsString('artikelen-voorbeeld.xlsx', (string) $response->headers->get('content-disposition'));
+    }
+
+    public function test_missing_wrong_or_headless_file_gives_422(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+
+        $this->postJson('/api/articles/import', [])->assertUnprocessable()->assertJsonValidationErrors('file');
+        $this->postJson('/api/articles/import', ['file' => UploadedFile::fake()->createWithContent('a.xlsx', 'code;naam')])
+            ->assertUnprocessable()->assertJsonValidationErrors('file');
+        $this->postJson('/api/articles/import', ['file' => $this->file([['Naam' => 'Zonder code']])])
+            ->assertUnprocessable()->assertJsonValidationErrors('file');
+    }
+
+    public function test_preview_shows_new_changed_unchanged_and_wrong_rows_and_writes_nothing(): void
+    {
+        $this->article('OUD.1', 'Oude naam');
+        $this->article('GELIJK.1', 'Gelijk');
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+
+        $response = $this->postJson('/api/articles/import', ['file' => $this->file([
+            ['Code' => 'NIEUW.1', 'Naam' => 'Nieuw', 'Eenheid' => 'st', 'Verkoopprijs (€)' => '12,50'],
+            ['Code' => 'oud.1', 'Naam' => 'Nieuwe naam'],
+            ['Code' => 'GELIJK.1', 'Naam' => 'Gelijk'],
+            ['Code' => 'FOUT.1', 'Naam' => 'Zonder eenheid'],
+            ['Code' => 'NIEUW.1', 'Naam' => 'Dubbel', 'Eenheid' => 'st'],
+            ['Code' => '', 'Naam' => 'Zonder code'],
+        ])])->assertOk();
+
+        $response->assertJsonPath('counts', ['nieuw' => 1, 'wijzigt' => 1, 'ongewijzigd' => 1, 'fout' => 3]);
+        $this->assertSame(['nieuw', 'wijzigt', 'ongewijzigd', 'fout', 'fout', 'fout'], array_column($response->json('rows'), 'status'));
+        $this->assertSame('Naam', $response->json('rows.1.changes.0.label'));
+        $this->assertSame(0, Article::query()->where('code', 'NIEUW.1')->count());
+        $this->assertSame('Oude naam', Article::query()->where('code', 'OUD.1')->value('name'));
+    }
+
+    public function test_apply_writes_good_rows_and_refuses_wrong_ones_unless_skipped(): void
+    {
+        $existing = $this->article('OUD.1', 'Oude naam');
+        $category = $this->category();
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $rows = [
+            ['Code' => 'NIEUW.1', 'Naam' => 'Nieuw', 'Eenheid' => 'st', 'Verkoopprijs (€)' => '12,50', 'Inkoopprijs (€)' => '€ 8.25', 'Categorie' => 'Beregening > Sproeiers', 'Oude nummers' => '123;ABC', 'Voorraadbeheer' => 'nee'],
+            ['Code' => 'OUD.1', 'Naam' => 'Nieuwe naam', 'Btw %' => '9'],
+            ['Code' => 'FOUT.1', 'Naam' => 'Zonder eenheid'],
+        ];
+
+        $this->postJson('/api/articles/import', ['file' => $this->file($rows), 'apply' => true])
+            ->assertStatus(409)->assertJsonPath('counts.fout', 1);
+        $this->assertSame(0, Article::query()->where('code', 'NIEUW.1')->count());
+
+        $this->postJson('/api/articles/import', ['file' => $this->file($rows), 'apply' => true, 'skip_errors' => true])
+            ->assertOk()->assertJsonPath('created', 1)->assertJsonPath('updated', 1)->assertJsonPath('skipped', 1);
+
+        $new = Article::query()->where('code', 'NIEUW.1')->firstOrFail();
+        $this->assertSame(1250, $new->sale_price_cents);
+        $this->assertSame(825, $new->cost_price_cents);
+        $this->assertSame($category->id, $new->category_id);
+        $this->assertFalse($new->stock_managed);
+        $this->assertEqualsCanonicalizing(['123', 'ABC'], $new->aliases()->pluck('alias')->all());
+        $existing->refresh();
+        $this->assertSame('Nieuwe naam', $existing->name);
+        $this->assertSame(9, $existing->vat_rate);
+        $this->assertSame(1000, $existing->cost_price_cents);
+    }
+
+    public function test_row_problems_are_reported_per_row(): void
+    {
+        $this->article('TAKEN.1');
+        $this->article('OTHER.1');
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+
+        $response = $this->postJson('/api/articles/import', ['file' => $this->file([
+            ['Code' => 'A B', 'Naam' => 'Spatie', 'Eenheid' => 'st'],
+            ['Code' => 'TAKEN.2', 'Naam' => 'Prijs', 'Eenheid' => 'st', 'Verkoopprijs (€)' => '1,234'],
+            ['Code' => 'TAKEN.3', 'Naam' => 'Eenheid', 'Eenheid' => 'bestaatniet'],
+            ['Code' => 'TAKEN.4', 'Naam' => 'Categorie', 'Eenheid' => 'st', 'Categorie' => 'Bestaat > Niet'],
+            ['Code' => 'TAKEN.5', 'Naam' => 'Oud nummer', 'Eenheid' => 'st', 'Oude nummers' => 'OTHER.1'],
+            ['Code' => 'TAKEN.6', 'Naam' => 'Factor', 'Eenheid' => 'st', 'Prijsmodus' => 'factor'],
+            ['Code' => 'TAKEN.7', 'Naam' => 'Btw', 'Eenheid' => 'st', 'Btw %' => '19'],
+            ['Code' => 'TAKEN.1', 'Naam' => 'Bestaat al, andere hoofdletters', 'Verkoopprijs (€)' => 'abc'],
+        ])])->assertOk();
+
+        $this->assertSame(8, $response->json('counts.fout'));
+        foreach ($response->json('rows') as $row) {
+            $this->assertNotSame([], $row['problems'], 'line '.$row['line']);
+        }
+    }
+
+    public function test_group_and_sub_article_rules(): void
+    {
+        $group = new Article;
+        $group->forceFill(['code' => 'GRP.1', 'name' => 'Groep', 'unit' => 'st', 'vat_rate' => 21, 'is_group' => true, 'options' => [['name' => 'Maat', 'values' => ['1', '2']]]])->save();
+        $sub = new Article;
+        $sub->forceFill(['code' => 'GRP.1.1', 'name' => 'Sub', 'unit' => 'st', 'vat_rate' => 21, 'group_id' => $group->id, 'sub_values' => ['1']])->save();
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+
+        $response = $this->postJson('/api/articles/import', ['file' => $this->file([
+            ['Code' => 'GRP.1', 'Naam' => 'Groep nieuw', 'Verkoopprijs (€)' => '5'],
+            ['Code' => 'GRP.1.1', 'Naam' => 'Sub nieuw', 'Btw %' => '9'],
+            ['Code' => 'GRP.1.1', 'Naam' => 'Sub nogmaals'],
+        ])])->assertOk();
+
+        $this->assertSame(['fout', 'fout', 'fout'], array_column($response->json('rows'), 'status'));
+
+        $this->postJson('/api/articles/import', ['file' => $this->file([['Code' => 'GRP.1', 'Naam' => 'Groep nieuw', 'Btw %' => '9']]), 'apply' => true])->assertOk();
+        $this->assertSame(9, $sub->refresh()->vat_rate);
+    }
+
+    public function test_export_and_import_round_trip_changes_nothing(): void
+    {
+        $this->category();
+        $article = $this->article('RT.1', 'Rondje');
+        $article->forceFill(['sale_price_cents' => 1495, 'business_price_cents' => 1300, 'weight_grams' => 250, 'price_factor' => '1.2500', 'unit_content' => '2.5000', 'description' => 'Tekst'])->save();
+        $article->aliases()->create(['alias' => 'OUD-9', 'kind' => 'oud']);
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+
+        $export = $this->get('/api/articles/export')->assertOk();
+        $this->assertStringContainsString('artikelen-', (string) $export->headers->get('content-disposition'));
+        $content = (string) $export->getContent();
+        $table = (new XlsxReader)->read($content);
+        $this->assertContains('Code', $table['headers']);
+        $this->assertSame('RT.1', $table['rows'][0]['cells'][0]);
+
+        $preview = $this->postJson('/api/articles/import', ['file' => UploadedFile::fake()->createWithContent('artikelen.xlsx', $content)])->assertOk();
+        $preview->assertJsonPath('counts', ['nieuw' => 0, 'wijzigt' => 0, 'ongewijzigd' => 1, 'fout' => 0]);
+        $this->assertSame([], $preview->json('unknown'));
+    }
+
+    public function test_unknown_columns_are_reported_not_used(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+
+        $this->postJson('/api/articles/import', ['file' => $this->file([['Code' => 'X.1', 'Naam' => 'X', 'Eenheid' => 'st', 'Kleur' => 'rood']])])
+            ->assertOk()->assertJsonPath('unknown', ['Kleur']);
+    }
+
+    public function test_cents_parse_without_float_errors(): void
+    {
+        $this->assertSame(1250, ArticleImport::cents('12,50'));
+        $this->assertSame(1250, ArticleImport::cents('12.5'));
+        $this->assertSame(123456, ArticleImport::cents('€ 1.234,56'));
+        $this->assertSame(1, ArticleImport::cents('0,01'));
+        $this->assertNull(ArticleImport::cents('1,234'));
+        $this->assertNull(ArticleImport::cents('-1'));
+        $this->assertNull(ArticleImport::cents('abc'));
+    }
+}

@@ -1,0 +1,584 @@
+<?php
+
+namespace App\Domains\Articles\Transfer;
+
+use App\Domains\Articles\Article;
+use App\Domains\Articles\ArticleCode;
+use App\Domains\Articles\ArticleText;
+use App\Domains\Articles\Category;
+use App\Domains\Articles\CodeRegistry;
+use App\Domains\Articles\Http\ArticleFields;
+use App\Domains\Articles\PriceFactors;
+use App\Support\Spreadsheet\SpreadsheetException;
+use App\Support\Spreadsheet\XlsxReader;
+use App\Support\Spreadsheet\XlsxWriter;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Throwable;
+
+/**
+ * Articles from an Excel file (.xlsx, never CSV). An article is found by its code (without capitals); an empty cell
+ * leaves an existing article alone and old numbers are only added, never removed. The same rules as the article form
+ * apply (ArticleFields). The file makes simple articles and changes existing ones; article groups and their
+ * sub-articles keep to the screen (a group has no price of its own, a sub-article follows its group). First `plan`
+ * checks everything and writes nothing; the same file with apply writes the good rows.
+ *
+ * @phpstan-import-type ImportRow from ArticleImportPlan
+ */
+final class ArticleImport
+{
+    /** Headings of the export that only inform: they are not read, and not reported as unknown. */
+    public const array INFO_HEADINGS = ['Merk', 'Soort', 'Artikelgroep', 'Voorkeursleverancier', 'Artikelnr. leverancier', 'Status'];
+
+    /** Fields a sub-article takes over from its group; the file may not change them there. */
+    private const array FOLLOWS_GROUP = ['unit', 'vat_rate', 'revenue_group', 'category'];
+
+    /** Fields a group has no value for. */
+    private const array NOT_FOR_GROUP = ['ean', 'cost_price', 'sale_price', 'business_price', 'price_mode', 'price_factor', 'weight_grams', 'unit_content', 'stock_managed'];
+
+    private const int MAX_ALIASES = 50;
+
+    public function __construct(
+        private readonly XlsxReader $reader,
+        private readonly XlsxWriter $writer,
+        private readonly PriceFactors $prices,
+    ) {}
+
+    /**
+     * @return list<TransferField>
+     */
+    public static function fields(): array
+    {
+        return [
+            new TransferField('code', 'Code', ['artikelcode', 'artikelnummer'], 'UD.KBI.20.12', 'Verplicht. Hiermee wordt een bestaand artikel herkend; een nieuwe code bestaat uit letters, cijfers en . - _ /.', true),
+            new TransferField('name', 'Naam', ['omschrijving kort', 'artikelnaam'], 'Kogelkraan 3/4" binnendraad', 'Verplicht voor een nieuw artikel, hoogstens 200 tekens.'),
+            new TransferField('unit', 'Eenheid', ['eenh'], 'stuk', 'Verplicht voor een nieuw artikel; moet bestaan (Beheer > Eenheden).'),
+            new TransferField('ean', 'EAN', ['ean code', 'barcode'], '', '8, 12, 13 of 14 cijfers met een kloppend controlecijfer.'),
+            new TransferField('category', 'Categorie', ['categoriepad'], 'Beregening > Kranen', 'Het hele pad met > ertussen, vanaf het tweede niveau.'),
+            new TransferField('vat_rate', 'Btw %', ['btw', 'btwtarief'], '21', '21, 9 of 0.'),
+            new TransferField('revenue_group', 'Omzetgroep', [], 'producten', 'Leeg bij een nieuw artikel = producten.'),
+            new TransferField('cost_price', 'Inkoopprijs (€)', ['inkoopprijs', 'kostprijs'], '8,50', 'Excl. btw, hoogstens twee decimalen.'),
+            new TransferField('sale_price', 'Verkoopprijs (€)', ['verkoopprijs'], '14,95', 'Excl. btw. Bij prijsmodus factor rekent het systeem hem zelf uit.'),
+            new TransferField('business_price', 'Zakelijke prijs (€)', ['zakelijke prijs'], '', 'Excl. btw; leeg = geen eigen zakelijke prijs.'),
+            new TransferField('price_mode', 'Prijsmodus', ['modus'], 'vast', 'vast of factor (dan is een inkoopprijs nodig).'),
+            new TransferField('price_factor', 'Prijsfactor', ['factor'], '', 'Eigen factor tussen 0,01 en 1000; leeg = de factor van de categorie of de standaard.'),
+            new TransferField('weight_grams', 'Gewicht (g)', ['gewicht'], '250', 'Hele grammen.'),
+            new TransferField('unit_content', 'Inhoud per eenheid', ['inhoud'], '', 'Een getal groter dan 0.'),
+            new TransferField('stock_managed', 'Voorraadbeheer', ['voorraad bijhouden'], 'ja', 'ja of nee.'),
+            new TransferField('aliases', 'Oude nummers', ['oude nummers aliassen', 'aliassen'], '', 'Gescheiden door ; . Worden toegevoegd, nooit verwijderd.'),
+            new TransferField('description', 'Omschrijving', ['beschrijving'], '', 'Vrije tekst.'),
+            new TransferField('notes', 'Notities', ['interne notitie'], '', 'Intern, hoogstens 2000 tekens.'),
+        ];
+    }
+
+    /**
+     * The example file: only the headings (so nothing in it can be imported by accident) and a sheet that explains
+     * every column.
+     */
+    public function template(): string
+    {
+        $fields = self::fields();
+        $explain = [];
+        foreach ($fields as $field) {
+            $explain[] = [$field->label, $field->required ? 'ja' : 'nee', $field->example, $field->hint];
+        }
+        $explain[] = ['', '', '', ''];
+        $explain[] = ['Let op', '', '', ArticleText::get('import_note')];
+
+        return $this->writer->build([
+            ['name' => 'Artikelen', 'header' => array_map(static fn (TransferField $field): string => $field->label, $fields), 'rows' => []],
+            ['name' => 'Uitleg', 'header' => ['Kolom', 'Verplicht', 'Voorbeeld', 'Uitleg'], 'rows' => $explain],
+        ]);
+    }
+
+    /**
+     * Checks a file against the articles that exist. Writes nothing.
+     *
+     * @throws SpreadsheetException when the file cannot be read
+     */
+    public function plan(string $bytes): ArticleImportPlan
+    {
+        $table = $this->reader->read($bytes);
+        [$columns, $unknown, $missing] = $this->mapColumns($table['headers']);
+        if ($missing !== []) {
+            throw new SpreadsheetException(ArticleText::get('import_missing_columns', ['columns' => implode(', ', $missing)]));
+        }
+
+        $existing = $this->existing(array_map(static fn (array $line): string => Str::lower(trim($line['cells'][$columns['code']] ?? '')), $table['rows']));
+        $categories = $this->categoryPaths();
+        $seen = [];
+        $rows = [];
+        foreach ($table['rows'] as $line) {
+            $values = [];
+            foreach ($columns as $field => $index) {
+                $values[$field] = trim($line['cells'][$index] ?? '');
+            }
+            $rows[] = $this->checkRow($line['line'], $values, $existing, $categories, $seen);
+        }
+
+        return new ArticleImportPlan($unknown, $rows);
+    }
+
+    /**
+     * Writes the new and changed rows without problems; every row on its own, so one failure stops no other.
+     *
+     * @return array{created: int, updated: int, failed: list<array{line: int, message: string}>}
+     */
+    public function apply(ArticleImportPlan $plan, string $actorId): array
+    {
+        $created = 0;
+        $updated = 0;
+        $failed = [];
+        foreach ($plan->rows as $row) {
+            if (! in_array($row['status'], [ArticleImportPlan::NEW, ArticleImportPlan::CHANGED], true)) {
+                continue;
+            }
+            try {
+                DB::transaction(fn () => $this->write($row, $actorId));
+                $row['status'] === ArticleImportPlan::NEW ? $created++ : $updated++;
+            } catch (Throwable) {
+                $failed[] = ['line' => $row['line'], 'message' => ArticleText::get('import_row_failed')];
+            }
+        }
+
+        return ['created' => $created, 'updated' => $updated, 'failed' => $failed];
+    }
+
+    /**
+     * @param  ImportRow  $row
+     */
+    private function write(array $row, string $actorId): void
+    {
+        $request = FormRequest::create('/', 'POST', $row['input']);
+        $article = $row['existing'] ?? new Article;
+        $isGroup = (bool) $article->is_group;
+        $article->fill(ArticleFields::values($request, $isGroup));
+        if ($row['existing'] === null) {
+            $article->forceFill(['code' => $row['code'], 'is_group' => false, 'sub_values' => []]);
+        }
+        $article->save();
+
+        $ids = [$article->id];
+        if ($isGroup) {
+            $inherited = [];
+            foreach (['unit', 'vat_rate', 'revenue_group', 'category_id'] as $field) {
+                $inherited[$field] = $article->getAttribute($field);
+            }
+            Article::query()->where('group_id', $article->id)->update($inherited);
+            $ids = [];
+            foreach (Article::query()->where('group_id', $article->id)->get(['id']) as $subItem) {
+                $ids[] = $subItem->id;
+            }
+        }
+        foreach ($row['aliases'] as $alias) {
+            $article->aliases()->create(['alias' => $alias, 'kind' => 'oud']);
+        }
+        $this->prices->reprice($actorId, 'import', $ids);
+    }
+
+    /**
+     * @param  list<string>  $headers
+     * @return array{0: array<string, int>, 1: list<string>, 2: list<string>} column per field, unknown headings, missing required fields
+     */
+    private function mapColumns(array $headers): array
+    {
+        $byKey = [];
+        foreach (self::fields() as $field) {
+            $byKey[TransferField::headerKey($field->label)] = $field->key;
+            foreach ($field->aliases as $alias) {
+                $byKey[TransferField::headerKey($alias)] = $field->key;
+            }
+        }
+        $info = array_map(TransferField::headerKey(...), self::INFO_HEADINGS);
+        $columns = [];
+        $unknown = [];
+        foreach ($headers as $index => $heading) {
+            $key = TransferField::headerKey($heading);
+            if ($key === '' || in_array($key, $info, true)) {
+                continue;
+            }
+            $field = $byKey[$key] ?? null;
+            if ($field === null || isset($columns[$field])) {
+                $unknown[] = $heading;
+
+                continue;
+            }
+            $columns[$field] = $index;
+        }
+        $missing = isset($columns['code']) ? [] : ['Code'];
+
+        return [$columns, $unknown, $missing];
+    }
+
+    /**
+     * The existing articles of the file by lower case code.
+     *
+     * @param  list<string>  $codes
+     * @return array<string, Article>
+     */
+    private function existing(array $codes): array
+    {
+        $found = [];
+        $codes = array_values(array_unique(array_filter($codes, static fn (string $code): bool => $code !== '')));
+        foreach (array_chunk($codes, 500) as $chunk) {
+            foreach (Article::query()->whereIn(DB::raw('lower(code)'), $chunk)->get() as $article) {
+                $found[Str::lower($article->code)] = $article;
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * Active categories from the second level on, by lower case path ("beregening > kranen").
+     *
+     * @return array<string, string> path to id
+     */
+    private function categoryPaths(): array
+    {
+        $all = [];
+        foreach (Category::query()->whereNull('archived_at')->get(['id', 'parent_id', 'name', 'level']) as $category) {
+            $all[$category->id] = $category;
+        }
+        $paths = [];
+        foreach ($all as $category) {
+            if ($category->level < Category::MIN_ARTICLE_LEVEL) {
+                continue;
+            }
+            $names = [];
+            for ($step = $category, $guard = 0; $step !== null && $guard < Category::MAX_LEVEL; $step = $all[$step->parent_id ?? ''] ?? null, $guard++) {
+                array_unshift($names, Str::lower(trim($step->name)));
+            }
+            $paths[implode(' > ', $names)] = $category->id;
+        }
+
+        return $paths;
+    }
+
+    /**
+     * @param  array<string, string>  $values
+     * @param  array<string, Article>  $existing
+     * @param  array<string, string>  $categories
+     * @param  array<string, int>  $seen
+     * @return ImportRow
+     */
+    private function checkRow(int $line, array $values, array $existing, array $categories, array &$seen): array
+    {
+        $code = $values['code'] ?? '';
+        $key = Str::lower($code);
+        $article = $existing[$key] ?? null;
+        $problems = [];
+        $row = ['line' => $line, 'status' => ArticleImportPlan::WRONG, 'code' => $code, 'name' => $values['name'] ?? ($article?->name ?? ''), 'problems' => [], 'changes' => [], 'existing' => $article, 'input' => [], 'aliases' => []];
+
+        if ($code === '') {
+            $row['problems'] = [ArticleText::get('import_code_missing')];
+
+            return $row;
+        }
+        if (isset($seen[$key])) {
+            $row['problems'] = [ArticleText::get('import_code_double', ['line' => $seen[$key]])];
+
+            return $row;
+        }
+        $seen[$key] = $line;
+        if ($article === null && preg_match(ArticleCode::FREE_CODE_PATTERN, $code) !== 1) {
+            $problems[] = ArticleText::get('code_invalid');
+        } elseif ($article === null && CodeRegistry::taken($code)) {
+            $problems[] = ArticleText::get('code_taken', ['code' => $code]);
+        }
+        if ($article?->archived_at !== null) {
+            $problems[] = ArticleText::get('import_archived');
+        }
+
+        $current = $article === null ? $this->defaults() : $this->currentInput($article);
+        $input = $current;
+        foreach ($this->parse($values, $categories, $problems) as $field => $value) {
+            $input[$field] = $value;
+        }
+        $problems = [...$problems, ...$this->restrictions($article, $values, $input, $current)];
+
+        $row['aliases'] = $this->newAliases($values['aliases'] ?? '', $code, $article, $problems);
+        $row['input'] = $input;
+        if ($article === null) {
+            $row['name'] = (string) ($input['name'] ?? '');
+        }
+        if ($problems === []) {
+            $problems = $this->validate($input, $article);
+        }
+        $row['problems'] = $problems;
+        $row['changes'] = $article === null || $problems !== [] ? [] : $this->changes($current, $input, $row['aliases'], $categories);
+        $row['status'] = match (true) {
+            $problems !== [] => ArticleImportPlan::WRONG,
+            $article === null => ArticleImportPlan::NEW,
+            $row['changes'] !== [] => ArticleImportPlan::CHANGED,
+            default => ArticleImportPlan::UNCHANGED,
+        };
+
+        return $row;
+    }
+
+    /**
+     * The values of a new article before the file fills them.
+     *
+     * @return array<string, mixed>
+     */
+    private function defaults(): array
+    {
+        return [
+            'name' => '', 'unit' => '', 'ean' => '', 'description' => '', 'notes' => '', 'category_id' => null, 'options' => [],
+            'vat_rate' => 21, 'revenue_group' => 'producten', 'cost_price_cents' => null, 'sale_price_cents' => null,
+            'business_price_cents' => null, 'price_mode' => Article::PRICE_FIXED, 'price_factor' => null, 'weight_grams' => null,
+            'unit_content' => null, 'stock_managed' => true, 'specifications' => [],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function currentInput(Article $article): array
+    {
+        $input = [];
+        foreach (Article::EDITABLE as $field) {
+            $input[$field] = $article->getAttribute($field);
+        }
+        $input['ean'] = $article->ean ?? '';
+        $input['options'] = $article->options ?? [];
+        $input['specifications'] = $article->specifications ?? [];
+
+        return $input;
+    }
+
+    /**
+     * The cells that are filled, as the fields of the article form. A wrong cell becomes a problem.
+     *
+     * @param  array<string, string>  $values
+     * @param  array<string, string>  $categories
+     * @param  list<string>  $problems
+     * @return array<string, mixed>
+     */
+    private function parse(array $values, array $categories, array &$problems): array
+    {
+        $out = [];
+        foreach (['name', 'unit', 'description', 'notes', 'revenue_group', 'ean'] as $field) {
+            if (($values[$field] ?? '') !== '') {
+                $out[$field] = $values[$field];
+            }
+        }
+        if (($values['category'] ?? '') !== '') {
+            $path = implode(' > ', array_map(static fn (string $part): string => Str::lower(trim($part)), explode('>', $values['category'])));
+            if (isset($categories[$path])) {
+                $out['category_id'] = $categories[$path];
+            } else {
+                $problems[] = ArticleText::get('import_category_unknown', ['value' => $values['category']]);
+            }
+        }
+        foreach (['cost_price' => 'cost_price_cents', 'sale_price' => 'sale_price_cents', 'business_price' => 'business_price_cents'] as $field => $target) {
+            if (($values[$field] ?? '') === '') {
+                continue;
+            }
+            $cents = self::cents($values[$field]);
+            if ($cents === null) {
+                $problems[] = ArticleText::get('import_number_invalid', ['column' => $this->label($field), 'value' => $values[$field]]);
+            } else {
+                $out[$target] = $cents;
+            }
+        }
+        $whole = ['vat_rate' => 'vat_rate', 'weight_grams' => 'weight_grams'];
+        foreach ($whole as $field => $target) {
+            if (($values[$field] ?? '') === '') {
+                continue;
+            }
+            $number = trim(str_replace('%', '', $values[$field]));
+            if (preg_match('/^\d{1,9}$/', $number) === 1) {
+                $out[$target] = (int) $number;
+            } else {
+                $problems[] = ArticleText::get('import_number_invalid', ['column' => $this->label($field), 'value' => $values[$field]]);
+            }
+        }
+        foreach (['price_factor', 'unit_content'] as $field) {
+            if (($values[$field] ?? '') === '') {
+                continue;
+            }
+            $number = str_replace(',', '.', $values[$field]);
+            if (preg_match('/^\d{1,7}(\.\d{1,4})?$/', $number) === 1) {
+                $out[$field] = $number;
+            } else {
+                $problems[] = ArticleText::get('import_number_invalid', ['column' => $this->label($field), 'value' => $values[$field]]);
+            }
+        }
+        if (($values['price_mode'] ?? '') !== '') {
+            $mode = Str::lower($values['price_mode']);
+            in_array($mode, [Article::PRICE_FIXED, Article::PRICE_FACTOR], true)
+                ? $out['price_mode'] = $mode
+                : $problems[] = ArticleText::get('import_number_invalid', ['column' => $this->label('price_mode'), 'value' => $values['price_mode']]);
+        }
+        if (($values['stock_managed'] ?? '') !== '') {
+            $answer = Str::lower($values['stock_managed']);
+            if (in_array($answer, ['ja', 'j', '1', 'waar', 'true', 'yes'], true)) {
+                $out['stock_managed'] = true;
+            } elseif (in_array($answer, ['nee', 'n', '0', 'onwaar', 'false', 'no'], true)) {
+                $out['stock_managed'] = false;
+            } else {
+                $problems[] = ArticleText::get('import_number_invalid', ['column' => $this->label('stock_managed'), 'value' => $values['stock_managed']]);
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Amounts as the file may have them: 12,50 and 12.50, with or without a euro sign; never more than two decimals.
+     */
+    public static function cents(string $text): ?int
+    {
+        $number = trim(str_replace(['€', ' '], '', $text));
+        $number = str_contains($number, ',') ? str_replace(',', '.', str_replace('.', '', $number)) : $number;
+        if (preg_match('/^(\d{1,9})(?:\.(\d{1,2}))?$/', $number, $match) !== 1) {
+            return null;
+        }
+
+        return (int) $match[1] * 100 + (int) str_pad($match[2] ?? '', 2, '0');
+    }
+
+    private function label(string $key): string
+    {
+        foreach (self::fields() as $field) {
+            if ($field->key === $key) {
+                return preg_replace('/\s*\([^)]*\)/', '', $field->label) ?? $field->label;
+            }
+        }
+
+        return $key;
+    }
+
+    /**
+     * What the file may not do to a group or a sub-article.
+     *
+     * @param  array<string, string>  $values
+     * @param  array<string, mixed>  $input
+     * @param  array<string, mixed>  $current
+     * @return list<string>
+     */
+    private function restrictions(?Article $article, array $values, array $input, array $current): array
+    {
+        if ($article === null) {
+            return [];
+        }
+        $problems = [];
+        if ($article->is_group) {
+            foreach (self::NOT_FOR_GROUP as $field) {
+                if (($values[$field] ?? '') !== '') {
+                    $problems[] = ArticleText::get('import_group_field', ['column' => $this->label($field)]);
+                }
+            }
+        }
+        if ($article->group_id !== null) {
+            $map = ['unit' => 'unit', 'vat_rate' => 'vat_rate', 'revenue_group' => 'revenue_group', 'category' => 'category_id'];
+            foreach (self::FOLLOWS_GROUP as $field) {
+                $target = $map[$field];
+                if (($values[$field] ?? '') !== '' && $input[$target] !== $current[$target]) {
+                    $problems[] = ArticleText::get('import_follows_group', ['column' => $this->label($field)]);
+                }
+            }
+        }
+
+        return $problems;
+    }
+
+    /**
+     * @param  list<string>  $problems
+     * @return list<string>
+     */
+    private function newAliases(string $cell, string $code, ?Article $article, array &$problems): array
+    {
+        if ($cell === '') {
+            return [];
+        }
+        $aliases = [];
+        foreach (explode(';', $cell) as $alias) {
+            $alias = trim($alias);
+            if ($alias === '' || Str::lower($alias) === Str::lower($code)) {
+                continue;
+            }
+            $own = $article !== null && $article->aliases()->whereRaw('lower(alias) = ?', [Str::lower($alias)])->exists();
+            if ($own || in_array(Str::lower($alias), array_map(Str::lower(...), $aliases), true)) {
+                continue;
+            }
+            if (mb_strlen($alias) > 40 || CodeRegistry::taken($alias, $article?->id)) {
+                $problems[] = ArticleText::get('import_alias_taken', ['alias' => $alias]);
+
+                continue;
+            }
+            $aliases[] = $alias;
+        }
+        if (count($aliases) + ($article === null ? 0 : $article->aliases()->count()) > self::MAX_ALIASES) {
+            $problems[] = ArticleText::get('import_alias_many', ['max' => self::MAX_ALIASES]);
+        }
+
+        return $aliases;
+    }
+
+    /**
+     * The rules of the article form on the merged values.
+     *
+     * @param  array<string, mixed>  $input
+     * @return list<string>
+     */
+    private function validate(array $input, ?Article $article): array
+    {
+        $validator = Validator::make($input, ArticleFields::rules());
+        if ($validator->fails()) {
+            return array_values(array_unique($validator->errors()->all()));
+        }
+        $validator = Validator::make($input, []);
+        ArticleFields::check(FormRequest::create('/', 'POST', $input), $validator, $article !== null && $article->is_group, $article?->id);
+
+        return array_values(array_unique($validator->errors()->all()));
+    }
+
+    /**
+     * What changes in an existing article, as text.
+     *
+     * @param  array<string, mixed>  $current
+     * @param  array<string, mixed>  $input
+     * @param  list<string>  $aliases
+     * @param  array<string, string>  $categories
+     * @return list<array{field: string, label: string, from: string, to: string}>
+     */
+    private function changes(array $current, array $input, array $aliases, array $categories): array
+    {
+        $columns = [
+            'name' => 'Naam', 'unit' => 'Eenheid', 'ean' => 'EAN', 'category_id' => 'Categorie', 'vat_rate' => 'Btw %',
+            'revenue_group' => 'Omzetgroep', 'cost_price_cents' => 'Inkoopprijs', 'sale_price_cents' => 'Verkoopprijs',
+            'business_price_cents' => 'Zakelijke prijs', 'price_mode' => 'Prijsmodus', 'price_factor' => 'Prijsfactor',
+            'weight_grams' => 'Gewicht', 'unit_content' => 'Inhoud per eenheid', 'stock_managed' => 'Voorraadbeheer',
+            'description' => 'Omschrijving', 'notes' => 'Notities',
+        ];
+        $names = array_flip($categories);
+        $show = static function (string $field, mixed $value) use ($names): string {
+            return match (true) {
+                $value === null => '',
+                str_ends_with($field, '_cents') => number_format((int) $value / 100, 2, ',', ''),
+                $field === 'category_id' => (string) ($names[(string) $value] ?? ''),
+                $field === 'stock_managed' => $value ? 'ja' : 'nee',
+                in_array($field, ['price_factor', 'unit_content'], true) => rtrim(rtrim((string) $value, '0'), '.'),
+                default => is_scalar($value) ? (string) $value : '',
+            };
+        };
+        $changes = [];
+        foreach ($columns as $field => $label) {
+            $from = $show($field, $current[$field] ?? null);
+            $to = $show($field, $input[$field] ?? null);
+            if ($from !== $to) {
+                $changes[] = ['field' => $field, 'label' => $label, 'from' => $from, 'to' => $to];
+            }
+        }
+        if ($aliases !== []) {
+            $changes[] = ['field' => 'aliases', 'label' => 'Oude nummers', 'from' => '', 'to' => implode('; ', $aliases)];
+        }
+
+        return $changes;
+    }
+}
