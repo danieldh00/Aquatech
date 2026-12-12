@@ -191,6 +191,24 @@ final class ShopPricer
     }
 
     /**
+     * The price of one piece of a packaging for a buyer, as shown in the catalogue (ADR 0060); null when the buyer
+     * may not see that packaging. Same rules as a cart line of quantity 1, without stock.
+     *
+     * @param  OrderableArticle  $article
+     * @param  PackagingRow  $packaging
+     * @return array{excl_cents: int, incl_cents: int}|null
+     */
+    public function packagingPrice(array $article, ShopArticleTerms $terms, array $packaging, Buyer $buyer, CategoryDiscounts $discounts, string $today): ?array
+    {
+        if (! $buyer->sees($packaging['audience'])) {
+            return null;
+        }
+        $line = $this->line($article['code'].'@'.$packaging['code'], 1, $article, $terms, $packaging, $buyer, $discounts, [], $today);
+
+        return ['excl_cents' => $line['unit_excl_cents'], 'incl_cents' => $line['unit_incl_cents']];
+    }
+
+    /**
      * @param  OrderableArticle  $article
      * @param  PackagingRow|null  $packaging
      * @param  array<string, int>  $stock
