@@ -26,7 +26,7 @@ Migraties van de nieuwe stack zijn positioneel genummerd (`0001_...`). Omdat er 
 | 0300-0319 | 2 | Voorraadtelling | 0300 |
 | 0320-0349 | 3 | Offertes | 0320 |
 | 0350-0389 | 3 | Werkorders, planning, uren en materiaal, foto's | 0350-0352 |
-| 0390-0409 | 3 | Meldingen en seizoensherinneringen | 0390, 0391 |
+| 0390-0409 | 3 | Meldingen en seizoensherinneringen | 0390, 0391, 0392 |
 | 0410-0449 | 3 | Facturen, betalingen, Visma | 0410, 0411, 0412, 0413, 0420 |
 | 0450-0469 | 3 | Klantportaal | |
 | 0470-0519 | 4 | Webshop: bestellingen, betalingen, retouren, verzending | 0470-0475, 0480-0481 |
@@ -61,7 +61,7 @@ Bij een conflict in `docs/adr/README.md` beide regels houden; nooit je eigen num
 | 0075-0079 | Beregeningsplanner | 0075-0078 |
 | 0080-0084 | Werkorders en uren | 0080-0084 |
 | 0085-0089 | Alle instellingen uit de oude app overnemen | 0085 |
-| 0090-0094 | Meldingen, installatiedossier en seizoensherinneringen (portaal) | 0090 |
+| 0090-0094 | Meldingen, installatiedossier en seizoensherinneringen (portaal) | 0090-0092 |
 | 0095-0099 | Proefomgeving naast de oude app | 0095 |
 | 0060 en hoger | Nieuwe threads: blok van 5 reserveren in dezelfde PR als de eerste ADR | |
 
