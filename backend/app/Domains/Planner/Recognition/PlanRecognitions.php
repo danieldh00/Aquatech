@@ -2,6 +2,7 @@
 
 namespace App\Domains\Planner\Recognition;
 
+use App\Domains\Planner\Plan;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -81,6 +82,8 @@ final class PlanRecognitions
     public function savePlanSamples(string $planId, array $samples, string $userId): void
     {
         DB::transaction(function () use ($planId, $samples, $userId): void {
+            // The plan row exists (approved): locking it lets two approvals at once update one row instead of both inserting.
+            Plan::query()->select(['id'])->whereKey($planId)->lockForUpdate()->first();
             $row = PlanRecognition::query()->select(['id'])->where('source', 'plan')->where('plan_id', $planId)->lockForUpdate()->first() ?? new PlanRecognition;
             $row->forceFill(['source' => 'plan', 'plan_id' => $planId, 'user_id' => $userId, 'samples' => $samples])->save();
         });

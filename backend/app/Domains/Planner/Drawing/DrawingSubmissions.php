@@ -59,7 +59,8 @@ final class DrawingSubmissions
         $background = $drawing['background'] ?? null;
         unset($drawing['background'], $drawing['serverId'], $drawing['calc']);
         $meta = is_array($drawing['meta'] ?? null) ? $drawing['meta'] : [];
-        $name = is_string($meta['name'] ?? null) ? trim($meta['name']) : '';
+        // Same cleaning as the contact fields: the title becomes the subject of the mail.
+        $name = is_string($meta['name'] ?? null) ? trim((string) preg_replace('/[\x00-\x1F\x7F]/u', ' ', $meta['name'])) : '';
 
         $plan = DB::transaction(function () use ($contact, $drawing, $background, $name): Plan {
             $plan = new Plan;

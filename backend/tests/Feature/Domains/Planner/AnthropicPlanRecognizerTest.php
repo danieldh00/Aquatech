@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Planner;
 use App\Domains\Planner\Recognition\AnthropicPlanRecognizer;
 use App\Domains\Planner\Recognition\RecognitionFailed;
 use GuzzleHttp\Promise\PromiseInterface;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -111,6 +112,19 @@ final class AnthropicPlanRecognizerTest extends TestCase
         Http::assertSentCount(2);
 
         $this->assertSame('not_found', $this->failure()->errorCode);
+    }
+
+    public function test_a_time_out_is_not_sent_again(): void
+    {
+        Http::preventStrayRequests();
+        $tries = 0;
+        Http::fake([AnthropicPlanRecognizer::URL => static function () use (&$tries): never {
+            $tries++;
+            throw new ConnectionException('cURL error 28: Operation timed out');
+        }]);
+
+        $this->assertSame('unreachable', $this->failure()->errorCode);
+        $this->assertSame(1, $tries);
     }
 
     public function test_an_overloaded_service_gets_one_more_try(): void

@@ -28,7 +28,10 @@ final class AnthropicPlanRecognizer implements PlanRecognizer
     /** Within the 240 s that nginx gives /api/plan/analyze (ADR 0078). */
     private const int TIMEOUT_SECONDS = 230;
 
-    /** Statuses worth one more try: overloaded or a passing server error. */
+    /**
+     * Statuses worth one more try: overloaded or a passing server error. A lost connection or a time-out is never
+     * tried again: the service may still be reading (and billing) the first request, and nginx stops at 240 s.
+     */
     private const array RETRY_STATUSES = [500, 502, 503, 504, 529];
 
     public function recognize(string $apiKey, string $model, string $mediaType, string $base64, int $width, int $height): array
@@ -109,8 +112,8 @@ final class AnthropicPlanRecognizer implements PlanRecognizer
     {
         return Http::withHeaders($headers)->acceptJson()->asJson()
             ->timeout(self::TIMEOUT_SECONDS)->connectTimeout(10)->withoutRedirecting()
-            ->retry(2, 1000, static fn (\Throwable $error): bool => $error instanceof ConnectionException
-                || ($error instanceof RequestException && in_array($error->response->status(), self::RETRY_STATUSES, true)), throw: false);
+            ->retry(2, 1000, static fn (\Throwable $error): bool => $error instanceof RequestException
+                && in_array($error->response->status(), self::RETRY_STATUSES, true), throw: false);
     }
 
     /** Whether the answer says the credit at Anthropic is used up. */
