@@ -10,7 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * Closes a partly received order
+ * Closes a partly received order: the rest will not come.
  */
 final class CloseOrderController
 {
@@ -19,7 +19,7 @@ final class CloseOrderController
         /** @var User $actor */
         $actor = $request->user();
         $order = $orders->close($order);
-        $audit->record('purchasing. the rest will not come.:order_closed', $actor->id, ['order' => $order->number]);
+        $audit->record('purchasing.order_closed', $actor->id, ['order' => $order->number]);
 
         return new JsonResponse($data->detail($order));
     }

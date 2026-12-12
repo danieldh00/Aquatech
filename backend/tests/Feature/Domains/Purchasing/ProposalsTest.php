@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Purchasing;
 use App\Domains\Purchasing\ProposalDismissal;
 use App\Domains\Purchasing\PurchaseOrder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
@@ -128,5 +129,35 @@ final class ProposalsTest extends TestCase
             ->assertOk()->assertJsonPath('origin', 'handmatig');
         $this->postJson('/api/purchasing/proposals/refresh')->assertOk()->assertJsonPath('created', 0);
         $this->getJson('/api/purchasing/proposals')->assertOk()->assertJsonCount(0, 'orders');
+    }
+
+    public function test_listing_proposals_takes_the_same_queries_for_one_or_many_suppliers(): void
+    {
+        $this->stockUser();
+        $levels = [];
+        foreach (['Bosta', 'Rain', 'Hunter'] as $index => $name) {
+            $article = $this->article('A-'.$index);
+            $this->link($article, [[$this->supplier($name), 100]]);
+            $levels[$article] = $this->level('0', '2');
+        }
+        $stock = $this->fakeStock(array_slice($levels, 0, 1, true));
+        $this->postJson('/api/purchasing/proposals/refresh')->assertOk()->assertJsonPath('created', 1);
+        $one = $this->countQueries(fn () => $this->getJson('/api/purchasing/proposals')->assertOk()->assertJsonCount(1, 'orders'));
+
+        $stock->levels = $levels;
+        $this->postJson('/api/purchasing/proposals/refresh')->assertOk()->assertJsonPath('created', 2);
+        $three = $this->countQueries(fn () => $this->getJson('/api/purchasing/proposals')->assertOk()->assertJsonCount(3, 'orders'));
+
+        $this->assertSame($one, $three);
+    }
+
+    private function countQueries(callable $action): int
+    {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $action();
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
     }
 }

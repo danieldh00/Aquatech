@@ -57,34 +57,66 @@ final class OrderData
      */
     public function detail(PurchaseOrder $order): array
     {
-        $lines = PurchaseOrderLine::query()->where('order_id', $order->id)->orderBy('position')->orderBy('id')->get();
-        $backups = $this->orders->backups($order->supplier_id, $lines->pluck('article_id')->map(fn (mixed $id): string => (string) $id)->unique()->values()->all());
-        $names = $this->suppliers->names(array_values(array_unique([$order->supplier_id, ...array_column($backups, 'supplier_id')])));
+        return $this->details(new Collection([$order]))[0];
+    }
 
-        $rows = [];
-        foreach ($lines as $line) {
-            $backup = $backups[$line->article_id] ?? null;
-            $extra = $backup === null || $backup['cost_price_cents'] === null || $line->unit_cost_cents === null ? null : $line->unit_cost_cents - $backup['cost_price_cents'];
-            $rows[] = [
-                'id' => $line->id,
-                'article_id' => $line->article_id,
-                'code' => $line->code,
-                'name' => $line->name,
-                'unit' => $line->unit,
-                'supplier_sku' => $line->supplier_sku,
-                'quantity' => Quantity::format($line->quantityUnits()),
-                'received_quantity' => Quantity::format($line->receivedUnits()),
-                'open_quantity' => Quantity::format($line->openUnits()),
-                'unit_cost_cents' => $line->unit_cost_cents,
-                'amount_cents' => $line->unit_cost_cents === null ? null : Quantity::amountCents($line->quantityUnits(), $line->unit_cost_cents),
-                'backup' => $backup === null ? null : [
-                    'preferred_supplier_name' => $names[$backup['supplier_id']] ?? '',
-                    'extra_per_unit_cents' => $extra,
-                    'extra_cents' => $extra === null ? null : Quantity::amountCents($line->quantityUnits(), $extra),
-                ],
-            ];
+    /**
+     * The detail of several orders with a fixed number of queries, however many orders there are.
+     *
+     * @param  Collection<int, PurchaseOrder>  $orders
+     * @return list<array<string, mixed>>
+     */
+    public function details(Collection $orders): array
+    {
+        if ($orders->isEmpty()) {
+            return [];
+        }
+        $linesByOrder = PurchaseOrderLine::query()->whereIn('order_id', $orders->pluck('id')->all())->orderBy('position')->orderBy('id')->get()->groupBy('order_id');
+        $articleIds = [];
+        foreach ($orders as $order) {
+            $ids = $linesByOrder->get($order->id, new Collection)->pluck('article_id')->map(fn (mixed $id): string => (string) $id)->all();
+            $articleIds[$order->supplier_id] = array_values(array_unique([...($articleIds[$order->supplier_id] ?? []), ...$ids]));
+        }
+        $backups = $this->orders->backupsBySupplier($articleIds);
+        $supplierIds = $orders->pluck('supplier_id')->map(fn (mixed $id): string => (string) $id)->all();
+        foreach ($backups as $perArticle) {
+            foreach ($perArticle as $backup) {
+                $supplierIds[] = $backup['supplier_id'];
+            }
+        }
+        $names = $this->suppliers->names(array_values(array_unique($supplierIds)));
+
+        $details = [];
+        foreach ($orders as $order) {
+            /** @var Collection<int, PurchaseOrderLine> $lines */
+            $lines = $linesByOrder->get($order->id, new Collection);
+            $orderBackups = $backups[$order->supplier_id] ?? [];
+            $rows = [];
+            foreach ($lines as $line) {
+                $backup = $orderBackups[$line->article_id] ?? null;
+                $extra = $backup === null || $backup['cost_price_cents'] === null || $line->unit_cost_cents === null ? null : $line->unit_cost_cents - $backup['cost_price_cents'];
+                $rows[] = [
+                    'id' => $line->id,
+                    'article_id' => $line->article_id,
+                    'code' => $line->code,
+                    'name' => $line->name,
+                    'unit' => $line->unit,
+                    'supplier_sku' => $line->supplier_sku,
+                    'quantity' => Quantity::format($line->quantityUnits()),
+                    'received_quantity' => Quantity::format($line->receivedUnits()),
+                    'open_quantity' => Quantity::format($line->openUnits()),
+                    'unit_cost_cents' => $line->unit_cost_cents,
+                    'amount_cents' => $line->unit_cost_cents === null ? null : Quantity::amountCents($line->quantityUnits(), $line->unit_cost_cents),
+                    'backup' => $backup === null ? null : [
+                        'preferred_supplier_name' => $names[$backup['supplier_id']] ?? '',
+                        'extra_per_unit_cents' => $extra,
+                        'extra_cents' => $extra === null ? null : Quantity::amountCents($line->quantityUnits(), $extra),
+                    ],
+                ];
+            }
+            $details[] = [...$this->summary($order, $lines, $names), 'notes' => $order->notes, 'lines' => $rows];
         }
 
-        return [...$this->summary($order, $lines, $names), 'notes' => $order->notes, 'lines' => $rows];
+        return $details;
     }
 }

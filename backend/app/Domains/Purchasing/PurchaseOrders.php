@@ -289,19 +289,34 @@ final class PurchaseOrders
      */
     public function backups(string $supplierId, array $articleIds): array
     {
-        $backups = [];
+        return $this->backupsBySupplier([$supplierId => $articleIds])[$supplierId] ?? [];
+    }
+
+    /**
+     * The same for several orders at once, with one query for the links (and one for the articles when needed).
+     *
+     * @param  array<string, list<string>>  $articleIdsBySupplier  supplier id to the article ids on its order
+     * @return array<string, array<string, array{supplier_id: string, cost_price_cents: int|null}>>
+     */
+    public function backupsBySupplier(array $articleIdsBySupplier): array
+    {
+        $allIds = array_values(array_unique(array_merge([], ...array_values($articleIdsBySupplier))));
+        $links = $this->articles->supplierLinks($allIds);
         $articles = null;
-        foreach ($this->articles->supplierLinks($articleIds) as $articleId => $links) {
-            $preferred = $links[0];
-            $linked = in_array($supplierId, array_column($links, 'supplier_id'), true);
-            if (! $linked || $preferred['supplier_id'] === $supplierId) {
-                continue;
+        $backups = [];
+        foreach ($articleIdsBySupplier as $supplierId => $articleIds) {
+            foreach ($articleIds as $articleId) {
+                $articleLinks = $links[$articleId] ?? [];
+                if ($articleLinks === [] || $articleLinks[0]['supplier_id'] === $supplierId
+                    || ! in_array($supplierId, array_column($articleLinks, 'supplier_id'), true)) {
+                    continue;
+                }
+                $articles ??= $this->articles->articles($allIds);
+                $backups[$supplierId][$articleId] = [
+                    'supplier_id' => $articleLinks[0]['supplier_id'],
+                    'cost_price_cents' => $articleLinks[0]['cost_price_cents'] ?? ($articles[$articleId]['cost_price_cents'] ?? null),
+                ];
             }
-            $articles ??= $this->articles->articles($articleIds);
-            $backups[$articleId] = [
-                'supplier_id' => $preferred['supplier_id'],
-                'cost_price_cents' => $preferred['cost_price_cents'] ?? ($articles[$articleId]['cost_price_cents'] ?? null),
-            ];
         }
 
         return $backups;

@@ -14,10 +14,7 @@ final class ListProposalsController
 {
     public function __invoke(OrderData $data, PurchasePrices $articles): JsonResponse
     {
-        $orders = [];
-        foreach (PurchaseOrder::query()->where('status', PurchaseOrder::CONCEPT)->where('origin', PurchaseOrder::PROPOSAL)->orderBy('created_at')->orderBy('number')->get() as $order) {
-            $orders[] = $data->detail($order);
-        }
+        $orders = $data->details(PurchaseOrder::query()->where('status', PurchaseOrder::CONCEPT)->where('origin', PurchaseOrder::PROPOSAL)->orderBy('created_at')->orderBy('number')->get());
         $dismissals = ProposalDismissal::query()->select(['article_id', 'dismissed_at'])->get();
         $facts = $articles->articles($dismissals->pluck('article_id')->map(fn (mixed $id): string => (string) $id)->all());
         $dismissed = [];
