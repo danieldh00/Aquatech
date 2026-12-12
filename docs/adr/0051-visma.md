@@ -21,5 +21,5 @@ Golf 3 zet de koppeling met Visma eAccounting om (ADR 0010). Oude bron: `hub/bac
 - Bij opnieuw verbinden na de overstap moet in het ontwikkelaarsportaal van Visma de nieuwe redirect URI (`…/app/beheer/koppelingen/visma/terug`) bij de app staan. Zolang het overgenomen refresh token werkt is dat niet nodig.
 - `visma:import-oud` moet ná de facturen-import draaien: een factuur die er nog niet is wordt overgeslagen en zou later opnieuw naar Visma gaan. Het commando waarschuwt daarvoor. Met `--auto` wacht hij daarom op `invoicesImport`.
 - Automatisch versturen vraagt een draaiende queue en scheduler (containers `queue` en `scheduler`).
-- Verbinden, opties ophalen, verbreken en *Nu versturen* roepen Visma aan vanuit de container `app`, die geen uitgaand netwerk heeft (zelfde open punt als Mollie en DPD, `docs/omzetting/cutover.md`). Automatisch versturen loopt via `queue` en `scheduler` en werkt wel.
+- Alle Visma-aanroepen (verbinden, opties, verbreken, *Nu versturen* en automatisch) gaan via de service `uitgang` (ADR 0059); de Visma-hosts (API en inlog, live en sandbox) staan op de lijst in `ops/docker/web/egress.conf` en als alias in `ops/compose.yaml`.
 - Het oude logboek komt niet mee (staat in de oude database en de back-ups).
