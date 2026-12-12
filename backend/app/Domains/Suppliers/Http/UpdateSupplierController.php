@@ -3,6 +3,7 @@
 namespace App\Domains\Suppliers\Http;
 
 use App\Domains\Audit\AuditLog;
+use App\Domains\Klanten\VatNumber;
 use App\Domains\Suppliers\Supplier;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -20,8 +21,9 @@ final class UpdateSupplierController
 
         DB::transaction(function () use ($request, $supplier): void {
             $supplier->fill($request->values());
+            $before = $supplier->getOriginal('vat_no');
             // A changed VAT number was not checked yet: the earlier VIES result no longer applies.
-            if ($supplier->isDirty('vat_no')) {
+            if (VatNumber::normalize(is_string($before) ? $before : null) !== VatNumber::normalize($supplier->vat_no)) {
                 $supplier->forceFill(['vat_status' => null, 'vat_checked_at' => null, 'vat_name' => null]);
             }
             $supplier->save();
