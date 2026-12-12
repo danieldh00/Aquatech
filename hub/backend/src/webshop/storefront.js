@@ -587,7 +587,9 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
       res.setHeader('Referrer-Policy', 'no-referrer');
       sendWithGroups(req, res, 200, (groups) => resetPage({ link: linkOf(req.query, ['token', 'email']) }, groups));
     });
-    router.post('/wachtwoord-herstellen', form, async (req, res, next) => {
+    // Eigen limiet voor de links uit de mail (wachtwoord herstellen, e-mail bevestigen): elke poging is een aanroep naar de server.
+    const accountLinkLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 20, keyFn: (req) => `accountlink:${clientKey(req)}` });
+    router.post('/wachtwoord-herstellen', form, accountLinkLimiter, async (req, res, next) => {
       if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
       try {
         const out = await accounts.resetPassword(req, res, req.body || {});
@@ -603,7 +605,7 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
       res.setHeader('Referrer-Policy', 'no-referrer');
       sendWithGroups(req, res, 200, (groups) => verifyPage({ link: linkOf(req.query, ['id', 'exp', 'sig']) }, groups));
     });
-    router.post('/e-mail-bevestigen', form, async (req, res) => {
+    router.post('/e-mail-bevestigen', form, accountLinkLimiter, async (req, res) => {
       if (crossSite(req)) return res.status(403).type('text').send('Verzoek van een andere site geweigerd.');
       const out = await accounts.verifyEmail(req, res, apiMode ? { id: req.body?.id, exp: req.body?.exp, sig: req.body?.sig } : req.body?.token);
       res.setHeader('Cache-Control', 'no-store');
