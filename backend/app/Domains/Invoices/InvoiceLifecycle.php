@@ -102,6 +102,16 @@ final class InvoiceLifecycle
      */
     public function credit(Invoice $invoice, ?User $actor): Invoice
     {
+        // One credit at a time per invoice: two requests at once would otherwise both make a draft credit.
+        return DB::transaction(function () use ($invoice, $actor): Invoice {
+            Invoice::query()->select(['id'])->whereKey($invoice->id)->lockForUpdate()->first();
+
+            return $this->makeCredit($invoice, $actor);
+        });
+    }
+
+    private function makeCredit(Invoice $invoice, ?User $actor): Invoice
+    {
         if ($invoice->isDraft()) {
             throw InvoiceRefused::text('draft_credit');
         }
