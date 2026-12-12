@@ -56,6 +56,9 @@ export const supplierSchema = z.object({
   default_discount_pct: z.nullable(z.string()),
   notes: z.nullable(z.string()),
   price_factor: z.nullable(z.string()),
+  vat_status: z.nullable(z.string()),
+  vat_checked_at: z.nullable(z.string()),
+  vat_name: z.nullable(z.string()),
   archived: z.boolean(),
   contacts: z.array(contactSchema),
 })
@@ -131,6 +134,11 @@ export function createSupplier(input: SupplierInput, client: ApiClient = api): P
 
 export function updateSupplier(id: string, input: SupplierInput, client: ApiClient = api): Promise<Supplier> {
   return client.request(path(id), { method: 'PUT', body: input, schema: supplierSchema })
+}
+
+/** Checks the stored VAT number with VIES and keeps the result on the supplier. */
+export function checkSupplierVat(id: string, client: ApiClient = api): Promise<Supplier> {
+  return client.request(`/api/suppliers/${encodeURIComponent(id)}/vat-check`, { method: 'POST', schema: supplierSchema })
 }
 
 export function archiveSupplier(id: string, client: ApiClient = api): Promise<Supplier> {

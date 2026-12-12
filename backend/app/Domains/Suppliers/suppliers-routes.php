@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Suppliers\Http\ArchiveSupplierController;
+use App\Domains\Suppliers\Http\CheckSupplierVatController;
 use App\Domains\Suppliers\Http\DeleteSupplierController;
 use App\Domains\Suppliers\Http\ListSuppliersController;
 use App\Domains\Suppliers\Http\RestoreSupplierController;
@@ -17,6 +18,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix(
     Route::post('/', StoreSupplierController::class)->name('suppliers.store');
     Route::get('/{supplier}', ShowSupplierController::class)->whereUuid('supplier')->name('suppliers.show');
     Route::put('/{supplier}', UpdateSupplierController::class)->whereUuid('supplier')->name('suppliers.update');
+    Route::post('/{supplier}/vat-check', CheckSupplierVatController::class)->whereUuid('supplier')->name('suppliers.vat-check');
     Route::post('/{supplier}/archive', ArchiveSupplierController::class)->whereUuid('supplier')->name('suppliers.archive');
     Route::post('/{supplier}/restore', RestoreSupplierController::class)->whereUuid('supplier')->name('suppliers.restore');
     Route::delete('/{supplier}', DeleteSupplierController::class)->whereUuid('supplier')->name('suppliers.destroy');

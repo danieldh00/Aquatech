@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ApiError } from '@/api/errors'
 import {
   archiveSupplier,
+  checkSupplierVat,
   createSupplier,
   deleteSupplier,
   fetchSupplier,
@@ -188,6 +189,34 @@ const form = ref<SupplierForm>(emptyForm())
 const saving = useSubmit()
 const localErrors = ref<Record<string, string>>({})
 const confirmDelete = ref(false)
+const vatBusy = ref(false)
+const vatError = ref<string | null>(null)
+
+/** The VIES check works on the saved number: not on a new supplier and not while the field has an unsaved change. */
+const canCheckVat = computed(() => editing.value !== null && editing.value.vat_no !== null && editing.value.vat_no.trim() !== '' && form.value.text.vat_no.trim() === editing.value.vat_no.trim())
+
+/** The last result of the check as one sentence, with the name VIES knows next to the supplier's own name. */
+const vatNote = computed(() => {
+  const supplier = editing.value
+  if (supplier === null || supplier.vat_status === null) return null
+  const when = supplier.vat_checked_at === null ? '' : ` (${new Date(supplier.vat_checked_at).toLocaleDateString('nl-NL', { timeZone: 'Europe/Amsterdam' })})`
+  if (supplier.vat_status === 'geldig') return `VIES${when}: geldig${supplier.vat_name === null ? '' : `, op naam van ${supplier.vat_name}`}. Eigen naam: ${supplier.name}.`
+  if (supplier.vat_status === 'ongeldig') return `VIES${when}: dit btw-nummer bestaat niet.`
+  return `VIES${when} was niet bereikbaar. Probeer het later opnieuw.`
+})
+
+async function checkVat(): Promise<void> {
+  if (editing.value === null) return
+  vatBusy.value = true
+  vatError.value = null
+  try {
+    editing.value = await checkSupplierVat(editing.value.id)
+  } catch (error) {
+    vatError.value = errorText(error)
+  } finally {
+    vatBusy.value = false
+  }
+}
 
 /** A field error from the server or from reading an amount in the browser. */
 function errorOf(field: string): string | undefined {
@@ -203,6 +232,7 @@ const generalError = computed(() => {
 
 function openNew(): void {
   editing.value = null
+  vatError.value = null
   form.value = emptyForm()
   resetErrors()
   dialogOpen.value = true
@@ -219,6 +249,7 @@ async function openEdit(summary: SupplierSummary): Promise<void> {
     return
   }
   editing.value = result.supplier
+  vatError.value = null
   form.value = formOf(result.supplier)
   dialogOpen.value = true
 }
@@ -458,6 +489,32 @@ async function onDelete(): Promise<void> {
             autocomplete="off"
           />
         </UiField>
+        <div
+          v-if="editing"
+          class="full vat-check"
+        >
+          <UiButton
+            variant="secondary"
+            :busy="vatBusy"
+            :disabled="!canCheckVat"
+            @click="checkVat"
+          >
+            Btw-nummer controleren (VIES)
+          </UiButton>
+          <p
+            v-if="vatError"
+            class="vat-note"
+            role="alert"
+          >
+            {{ vatError }}
+          </p>
+          <p
+            v-else-if="vatNote"
+            class="vat-note"
+          >
+            {{ vatNote }}
+          </p>
+        </div>
         <UiField
           v-slot="{ id, describedBy, invalid }"
           label="Betaaltermijn (dagen)"
@@ -678,5 +735,15 @@ async function onDelete(): Promise<void> {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+.vat-check {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+
+.vat-note {
+  margin: 0;
+  font-size: 0.875rem;
 }
 </style>

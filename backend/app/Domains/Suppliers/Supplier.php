@@ -27,6 +27,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $country
  * @property string $customer_no
  * @property string $vat_no
+ * @property string|null $vat_status
+ * @property CarbonImmutable|null $vat_checked_at
+ * @property string|null $vat_name
  * @property string $chamber_no
  * @property string $iban
  * @property int|null $payment_days
@@ -64,6 +67,7 @@ final class Supplier extends Model
             'franco_amount_cents' => 'integer',
             'default_discount_pct' => 'decimal:2',
             'price_factor' => 'decimal:4',
+            'vat_checked_at' => 'immutable_datetime',
             'archived_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',

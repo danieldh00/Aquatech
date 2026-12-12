@@ -33,7 +33,7 @@ const supplier = {
   franco_amount_cents: null,
   default_discount_pct: null,
   notes: null,
-  price_factor: null,
+  price_factor: null, vat_status: null, vat_checked_at: null, vat_name: null,
   contacts: [{ id, name: 'Piet', role: 'inkoop', email: null, phone: null }],
 }
 

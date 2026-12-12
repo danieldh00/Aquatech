@@ -13,7 +13,7 @@ const summary = { id: supplierId, name: 'Groothandel Noord', code: 'GN', contact
 const detail = {
   ...summary,
   order_email: null, website: null, address: null, postal_code: null, country: 'Nederland', customer_no: null, vat_no: null, chamber_no: null, iban: null,
-  payment_days: 30, min_order_amount_cents: 15000, franco_amount_cents: null, default_discount_pct: '5.00', notes: '', price_factor: null,
+  payment_days: 30, min_order_amount_cents: 15000, franco_amount_cents: null, default_discount_pct: '5.00', notes: '', price_factor: null, vat_status: null, vat_checked_at: null, vat_name: null,
   contacts: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000000d2', name: 'Piet', role: 'inkoop', email: null, phone: null }],
 }
 const page = (data: unknown[]) => ({ data, total: data.length, page: 1, per_page: 25 })
@@ -73,6 +73,22 @@ describe('LeveranciersView', () => {
     await flushPromises()
     expect(calls).toContain(`PUT /api/suppliers/${supplierId}`)
     expect(wrapper.text()).toContain('De gegevens van Groothandel Noord zijn opgeslagen.')
+  })
+
+  it('checks the saved VAT number with VIES and shows the result with the date', async () => {
+    const withVat = { ...detail, vat_no: 'NL123456789B01' }
+    const checked = { ...withVat, vat_status: 'geldig', vat_checked_at: '2026-12-12T10:00:00Z', vat_name: 'GROOTHANDEL NOORD BV' }
+    const { wrapper, calls } = await mountWith({
+      [`GET /api/suppliers/${supplierId}`]: [200, withVat],
+      [`POST /api/suppliers/${supplierId}/vat-check`]: [200, checked],
+    })
+    await button(wrapper, 'Bewerken').trigger('click')
+    await flushPromises()
+    await button(wrapper, 'Btw-nummer controleren (VIES)').trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`POST /api/suppliers/${supplierId}/vat-check`)
+    expect(wrapper.text()).toContain('geldig, op naam van GROOTHANDEL NOORD BV')
+    expect(wrapper.text()).toContain('Eigen naam: Groothandel Noord')
   })
 
   it('refuses an amount it cannot read without asking the server', async () => {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 
-import { connectionsPreload, fetchConnections, revokeConnection, type Connection } from '@/api/ai-connector'
+import { connectionsPreload, fetchConnections, fetchTools, revokeConnection, type Connection, type ConnectorTool } from '@/api/ai-connector'
 import { ApiError } from '@/api/errors'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -29,6 +29,15 @@ const notice = ref<string | null>(null)
 const revokeError = ref<string | null>(null)
 const confirming = ref<string | null>(null)
 const busy = ref(false)
+const tools = ref<ConnectorTool[]>([])
+const toolsError = ref<string | null>(null)
+
+const toolColumns = [
+  { key: 'title', label: 'Tool', width: 'large' as const },
+  { key: 'kind', label: 'Soort' },
+  { key: 'rights', label: 'Vereist recht' },
+  { key: 'available', label: 'Beschikbaar' },
+]
 
 const scopeOptions = [
   { value: 'own', label: 'Mijn koppelingen' },
@@ -65,10 +74,21 @@ async function load(take = false): Promise<void> {
     url.value = page.url
     canManageAll.value = page.can_manage_all
     loadError.value = null
+    if (page.can_manage_all && tools.value.length === 0) await loadTools()
   } catch (error) {
     loadError.value = errorText(error)
   } finally {
     loading.value = false
+  }
+}
+
+/** The overview of tools is extra: a failure shows its own message and leaves the connections alone. */
+async function loadTools(): Promise<void> {
+  try {
+    tools.value = await fetchTools()
+    toolsError.value = null
+  } catch (error) {
+    toolsError.value = errorText(error)
   }
 }
 
@@ -200,6 +220,36 @@ async function revoke(connection: Connection): Promise<void> {
           >
             {{ confirming === row.id ? 'Ja, intrekken' : 'Intrekken' }}
           </UiButton>
+        </template>
+      </UiTable>
+    </UiCard>
+
+    <UiCard
+      v-if="canManageAll"
+      title="Wat een AI-app kan"
+    >
+      <UiAlert
+        v-if="toolsError"
+        tone="error"
+      >
+        Het overzicht kon niet worden geladen: {{ toolsError }}
+      </UiAlert>
+      <UiTable
+        v-else
+        :columns="toolColumns"
+        :rows="tools"
+        :row-key="(tool) => tool.name"
+        caption="Tools van de AI-koppeling"
+        empty="Geen tools."
+      >
+        <template #cell-title="{ row }">
+          {{ row.title }}<span class="host">{{ row.summary }}</span>
+        </template>
+        <template #cell-rights="{ row }">
+          {{ row.rights.length === 0 ? 'Geen' : row.rights.join(', ') }}
+        </template>
+        <template #cell-available="{ row }">
+          {{ row.available ? 'Ja' : 'Nee' }}
         </template>
       </UiTable>
     </UiCard>

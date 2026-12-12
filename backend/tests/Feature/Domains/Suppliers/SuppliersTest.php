@@ -7,6 +7,7 @@ use App\Domains\Suppliers\Supplier;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -139,6 +140,21 @@ final class SuppliersTest extends TestCase
 
         $this->deleteJson("/api/suppliers/{$id}")->assertNoContent();
         $this->assertSame(0, Supplier::query()->count());
+    }
+
+    public function test_vat_check_keeps_status_name_and_moment(): void
+    {
+        Http::fake(['ec.europa.eu/*' => Http::response(['valid' => true, 'name' => 'BOSTA BV'])]);
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $without = $this->idOf($this->postJson('/api/suppliers', self::SUPPLIER));
+        $with = $this->idOf($this->postJson('/api/suppliers', ['name' => 'Met btw', 'vat_no' => 'be 0123.456.789']));
+
+        $this->postJson("/api/suppliers/{$without}/vat-check")->assertUnprocessable()->assertJsonValidationErrors('vat_no');
+        $this->postJson('/api/suppliers/'.(string) Str::uuid7().'/vat-check')->assertNotFound();
+        $this->postJson("/api/suppliers/{$with}/vat-check")->assertOk()
+            ->assertJsonPath('vat_status', 'geldig')
+            ->assertJsonPath('vat_name', 'BOSTA BV');
+        $this->getJson("/api/suppliers/{$with}")->assertJsonPath('vat_status', 'geldig')->assertJsonPath('vat_checked_at', fn ($value) => is_string($value));
     }
 
     /**

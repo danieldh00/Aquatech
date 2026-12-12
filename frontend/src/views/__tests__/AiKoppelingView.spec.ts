@@ -74,4 +74,21 @@ describe('AiKoppelingView', () => {
     expect(wrapper.text()).toContain('Ina Installateur')
     expect(wrapper.text()).toContain('Gebruiker')
   })
+
+  it('shows the tool overview to beheer and keeps the rest when it fails', async () => {
+    const tool = { name: 'zoek_klant', title: 'Klant zoeken', summary: 'Zoekt een klant', kind: 'lezen', scopes: ['klanten.lezen'], rights: ['klanten'], available: true }
+    const { wrapper } = await mountWith({
+      'GET /api/ai-connector/connections': [200, page({ can_manage_all: true })],
+      'GET /api/admin/ai-connector/tools': [200, { tools: [tool] }],
+    })
+    expect(wrapper.text()).toContain('Wat een AI-app kan')
+    expect(wrapper.text()).toContain('Klant zoeken')
+    expect(wrapper.text()).toContain('klanten')
+    const failing = await mountWith({
+      'GET /api/ai-connector/connections': [200, page({ can_manage_all: true })],
+      'GET /api/admin/ai-connector/tools': [500, { message: 'Kapot' }],
+    })
+    expect(failing.wrapper.text()).toContain('Het overzicht kon niet worden geladen')
+    expect(failing.wrapper.text()).toContain('Claude')
+  })
 })
