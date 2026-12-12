@@ -6,51 +6,47 @@ use App\Domains\Invoices\Http\InvoiceData;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Invoices\InvoiceText;
-use App\Domains\Settings\DocumentLayout;
+use App\Domains\Settings\DocumentFrames;
+use App\Domains\Settings\FramedDocument;
 use App\Support\Pdf\PdfDocument;
 
 /**
- * The PDF of an invoice or credit note in the house style (ADR 0050): a coloured band with logo or company name, the
- * address block and invoice details, the lines, the totals per VAT rate and the payment text, a footer with the
- * company details on every page. Colours, font and logo follow Beheer > Documentopmaak.
+ * The PDF of an invoice or credit note in the house style (ADR 0050): the address block and invoice details, the
+ * lines, the totals per VAT rate and the payment text. Header and footer (logo, colours, font, company details, page
+ * numbers) come from the shared frame of Beheer > Documentopmaak (`DocumentFrames`).
  */
 final class InvoicePdf
 {
-    private const string NAVY = '#1B3768';
-
-    private const string TEAL = '#37BAC8';
-
-    private const string GREEN = '#1A9F5B';
-
     private const string SOFT = '#EAF6F8';
 
     private const string MUTED = '#5b6675';
 
     private const string LINE = '#d0d6de';
 
-    private const float LEFT = 42;
+    private const float LEFT = FramedDocument::MARGIN;
 
-    private const float RIGHT = PdfDocument::A4_WIDTH - 42;
+    private const float RIGHT = PdfDocument::A4_WIDTH - FramedDocument::MARGIN;
 
-    private const float BOTTOM = PdfDocument::A4_HEIGHT - 64;
+    private FramedDocument $frame;
 
     private PdfDocument $pdf;
 
     private float $top = 0;
 
-    private string $primary = self::NAVY;
+    private float $bottom = 0;
 
-    private string $accent = self::TEAL;
+    private string $primary = '';
 
-    /** @var array<string, bool|int|string> */
-    private array $layout = [];
+    private string $accent = '';
+
+    private string $green = '';
 
     /** @var array<string, string> */
     private array $company = [];
 
     private string $language = 'nl';
 
-    public function __construct(private readonly InvoiceSettings $settings, private readonly DocumentLayout $documentLayout) {}
+    public function __construct(private readonly InvoiceSettings $settings, private readonly DocumentFrames $frames) {}
 
     public static function fileName(Invoice $invoice): string
     {
@@ -64,16 +60,17 @@ final class InvoicePdf
     {
         $settings = $this->settings->get();
         $this->company = $this->settings->profile();
-        $this->layout = $this->documentLayout->get();
-        $this->primary = self::color($this->layout['headerColor'] ?? '', self::NAVY);
-        $this->accent = self::color($this->layout['accentColor'] ?? '', self::TEAL);
         $this->language = $invoice->language === 'en' ? 'en' : 'nl';
         $credit = $invoice->isCredit();
         $kind = $this->t($credit ? 'credit' : 'invoice');
         $title = $kind.' '.($invoice->number ?? '('.$this->t('draft').')');
-        $this->pdf = new PdfDocument($title, $this->company['company_name'], (string) ($this->layout['font'] ?? 'sans'));
-
-        $this->header($title, true);
+        $this->frame = $this->frames->make($title);
+        $this->pdf = $this->frame->pdf;
+        $this->primary = $this->frame->palette['navy'];
+        $this->accent = $this->frame->palette['teal'];
+        $this->green = $this->frame->palette['green'];
+        $this->bottom = $this->frame->bottom();
+        $this->newPage();
 
         // Address block and invoice details.
         $customer = $invoice->customer;
@@ -138,11 +135,11 @@ final class InvoicePdf
         if ($payment !== '') {
             $payLines = $this->pdf->wrap($payment, self::RIGHT - self::LEFT - 24, 9.5);
             $height = count($payLines) * 13 + 14;
-            if ($this->top + $height > self::BOTTOM) {
-                $this->header($title, false);
+            if ($this->top + $height > $this->bottom) {
+                $this->newPage();
             }
             $this->pdf->rect(self::LEFT, $this->top, self::RIGHT - self::LEFT, $height, self::SOFT);
-            $this->pdf->rect(self::LEFT, $this->top, 3, $height, self::GREEN);
+            $this->pdf->rect(self::LEFT, $this->top, 3, $height, $this->green);
             foreach ($payLines as $index => $payLine) {
                 $this->pdf->text($payLine, self::LEFT + 14, $this->top + 8 + $index * 13, 9.5);
             }
@@ -152,9 +149,7 @@ final class InvoicePdf
             $this->paragraph($settings['footer'], 8, self::MUTED);
         }
 
-        $this->footers();
-
-        return $this->pdf->output();
+        return $this->frame->output();
     }
 
     /**
@@ -183,8 +178,8 @@ final class InvoicePdf
         foreach ($invoice->lines as $line) {
             $description = $this->pdf->wrap($line->description.($line->code !== null ? ' ('.$line->code.')' : ''), 290, 9);
             $height = count($description) * 11.5 + 5;
-            if ($this->top + $height > self::BOTTOM) {
-                $this->header('', false);
+            if ($this->top + $height > $this->bottom) {
+                $this->newPage();
                 $this->tableHead();
             }
             foreach ($description as $index => $descriptionLine) {
@@ -227,8 +222,8 @@ final class InvoicePdf
         foreach ($invoice->vat_breakdown['vat'] ?? [] as $row) {
             $rows[] = [$this->t('vat_over', ['rate' => (string) $row['rate'], 'base' => self::money($row['excl_cents'])]), self::money($row['vat_cents'])];
         }
-        if ($this->top + count($rows) * 14 + 30 > self::BOTTOM) {
-            $this->header('', false);
+        if ($this->top + count($rows) * 14 + 30 > $this->bottom) {
+            $this->newPage();
         }
         foreach ($rows as [$label, $amount]) {
             $this->pdf->text($label, 330, $this->top, 9.5);
@@ -242,96 +237,22 @@ final class InvoicePdf
         $this->top += 28;
     }
 
-    private function header(string $title, bool $first): void
+    /** Starts a page with the shared header; the content continues below it. */
+    private function newPage(): void
     {
-        $this->pdf->addPage();
-        $band = ($this->layout['headerStyle'] ?? 'band') === 'band';
-        $height = $first ? 78 : 44;
-        if ($band) {
-            $this->pdf->rect(0, 0, PdfDocument::A4_WIDTH, $height, $this->primary);
-        } else {
-            $this->pdf->line(self::LEFT, $height, self::RIGHT, $height, $this->primary, 1.4);
-        }
-        $textColor = $band ? '#ffffff' : $this->primary;
-        $logo = $this->logo();
-        $logoHeight = $first ? min(60, max(20, (int) ($this->layout['logoHeight'] ?? 40))) : 24;
-        $right = ($this->layout['logoPosition'] ?? 'left') === 'right';
-        $drawn = false;
-        if ($logo !== null) {
-            $width = $logoHeight * $logo['ratio'];
-            $drawn = $this->pdf->image($logo['png'], $right ? self::RIGHT - $width : self::LEFT, ($height - $logoHeight) / 2, $width, $logoHeight);
-        }
-        if (! $drawn && ($this->layout['logoMode'] ?? 'default') !== 'none') {
-            $this->pdf->text($this->company['company_name'] !== '' ? $this->company['company_name'] : 'AquaTech Service', $right ? self::RIGHT : self::LEFT, $height / 2 - 9, $first ? 16 : 12, true, $textColor, $right ? 'right' : 'left');
-        }
-        if ($first && ($this->layout['showCompanyInHeader'] ?? true) === true) {
-            $details = array_values(array_filter([...preg_split('/\r?\n/', $this->company['address']) ?: [], $this->company['phone'], $this->company['email'], $this->company['website']], static fn (string $detail): bool => trim($detail) !== ''));
-            $x = $right ? self::LEFT : self::RIGHT;
-            foreach (array_slice($details, 0, 5) as $index => $detail) {
-                $this->pdf->text($detail, $x, 14 + $index * 10.5, 8, false, $textColor, $right ? 'left' : 'right');
-            }
-        }
-        if (! $first && $title !== '') {
-            $this->pdf->text($title.' ('.$this->t('continued').')', $right ? self::LEFT : self::RIGHT, $height / 2 - 5, 9, false, $textColor, $right ? 'left' : 'right');
-        }
-        $this->top = $height + 24;
-    }
-
-    private function footers(): void
-    {
-        $count = $this->pdf->pageCount();
-        $companyLine = implode(' · ', array_filter([
-            ($this->layout['footerCompanyInfo'] ?? true) === true ? $this->company['company_name'] : '',
-            ($this->layout['footerCompanyInfo'] ?? true) === true && $this->company['kvk'] !== '' ? 'KvK '.$this->company['kvk'] : '',
-            ($this->layout['footerCompanyInfo'] ?? true) === true && $this->company['vat_number'] !== '' ? $this->t('col_vat').' '.$this->company['vat_number'] : '',
-            ($this->layout['footerCompanyInfo'] ?? true) === true && $this->company['iban'] !== '' ? 'IBAN '.$this->company['iban'] : '',
-            (string) ($this->layout['footerText'] ?? ''),
-        ]));
-        for ($index = 0; $index < $count; $index++) {
-            $this->pdf->setPage($index);
-            $this->pdf->line(self::LEFT, PdfDocument::A4_HEIGHT - 44, self::RIGHT, PdfDocument::A4_HEIGHT - 44, $this->accent, 0.8);
-            $this->pdf->text($companyLine, self::LEFT, PdfDocument::A4_HEIGHT - 36, 7.5, false, self::MUTED);
-            if ($count > 1 && ($this->layout['pageNumbers'] ?? true) === true) {
-                $this->pdf->text($this->t('page', ['page' => (string) ($index + 1), 'count' => (string) $count]), self::RIGHT, PdfDocument::A4_HEIGHT - 36, 7.5, false, self::MUTED, 'right');
-            }
-        }
+        $this->top = $this->frame->newPage();
     }
 
     private function paragraph(string $text, float $size = 9.5, string $color = '#1d2733'): void
     {
         foreach ($this->pdf->wrap($text, self::RIGHT - self::LEFT, $size) as $line) {
-            if ($this->top + $size * 1.4 > self::BOTTOM) {
-                $this->header('', false);
+            if ($this->top + $size * 1.4 > $this->bottom) {
+                $this->newPage();
             }
             $this->pdf->text($line, self::LEFT, $this->top, $size, false, $color);
             $this->top += $size * 1.4;
         }
         $this->top += 6;
-    }
-
-    /**
-     * The own logo of Documentopmaak (a PNG data address), with its width/height ratio.
-     *
-     * @return array{png: string, ratio: float}|null
-     */
-    private function logo(): ?array
-    {
-        if (($this->layout['logoMode'] ?? '') !== 'custom') {
-            return null;
-        }
-        $logo = (string) ($this->layout['logo'] ?? '');
-        if (! str_starts_with($logo, 'data:image/png;base64,')) {
-            return null;
-        }
-        $png = base64_decode(substr($logo, 22), true);
-        if (! is_string($png) || strlen($png) < 24) {
-            return null;
-        }
-        $size = unpack('Nwidth/Nheight', substr($png, 16, 8));
-        $width = is_array($size) && is_int($size['width'] ?? null) ? $size['width'] : 0;
-        $height = is_array($size) && is_int($size['height'] ?? null) ? $size['height'] : 0;
-
-        return $width > 0 && $height > 0 ? ['png' => $png, 'ratio' => min(6, $width / $height)] : null;
     }
 
     public static function money(int $cents): string
@@ -346,11 +267,6 @@ final class InvoicePdf
         [$year, $month, $day] = array_map('intval', explode('-', $isoDate));
 
         return $this->language === 'en' ? sprintf('%02d/%02d/%d', $day, $month, $year) : sprintf('%d-%d-%d', $day, $month, $year);
-    }
-
-    private static function color(bool|int|string $value, string $fallback): string
-    {
-        return is_string($value) && preg_match('/^#[0-9a-fA-F]{6}$/', $value) === 1 ? $value : $fallback;
     }
 
     /**

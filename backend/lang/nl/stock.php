@@ -19,6 +19,8 @@ return [
     'import_cost' => 'Regel :line: Inkoopprijs ":value" is geen geldig bedrag.',
     'import_cost_point' => 'Regel :line: Inkoopprijs ":value" is gelezen met een punt als decimaalteken; bedoel je een duizendtal, gebruik dan een komma voor de centen.',
     'import_date' => 'Regel :line: Inkoopdatum ":value" is geen geldige datum.',
+    'import_missing_columns' => 'In het bestand ontbreken de kolommen: :columns.',
+    'import_too_many' => 'Hoogstens :max regels per keer; splits het bestand.',
     'import_has_errors' => 'Het bestand bevat artikelen met fouten. Herstel ze, of verwerk alleen de goede artikelen.',
     'import_not_counted' => 'Niet geteld: Geteld aantal is leeg.',
     'import_date_single' => 'Inkoopdatum wordt bij één regel niet gebruikt; zet de regel meerdere keren voor aparte lagen.',

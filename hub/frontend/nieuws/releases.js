@@ -13,6 +13,39 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.59.6',
+      date: '2026-12-12',
+      title: 'Mollie-sleutel en webadres van de webshop in de instellingen',
+      items: [
+        { text: 'In de nieuwe app staan het webadres van de webshop en de Mollie-sleutel bij Instellingen; daarmee werkt online betalen.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.59.5',
+      date: '2026-12-12',
+      title: 'Voorraad reserveren voor webshopbestellingen',
+      items: [
+        { text: 'Een webshopbestelling houdt nu de voorraad vast; bij annuleren of een verlopen betaling komt die weer vrij.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.59.4',
+      date: '2026-12-12',
+      title: 'Telstaat, telformulier en telrapport',
+      items: [
+        { text: 'Bij een telling kun je nu de telstaat en het blanco telformulier als PDF downloaden en het telrapport als Excel-bestand.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.59.3',
+      date: '2026-12-12',
+      title: 'Webshopbestellingen in de nieuwe app',
+      items: [
+        { text: 'De nieuwe app kan webshopbestellingen aannemen en online betalingen via Mollie controleren.', for: ['beheer'] },
+        { text: 'Nieuw scherm Bestellingen in de nieuwe app: zoeken, bekijken en een onbetaalde bestelling annuleren.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.59.2',
       date: '2026-12-12',
       title: 'Artikelen in en uit Excel, afbeelding en PDF\'s per artikel',

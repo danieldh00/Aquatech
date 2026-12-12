@@ -6,7 +6,7 @@ use App\Domains\Settings\Settings;
 
 /**
  * The invoice settings of the organisation (setting `invoicing`, Facturen > Instellingen) and the company details on
- * the documents (setting `companyProfile`). Stored values are completed with the defaults; unknown fields fall away.
+ * the documents (setting `quoteProfile`, shared with Offertes as in the old app; keys in camelCase there). Stored values are completed with the defaults; unknown fields fall away.
  * Defaults follow the old app (hub/frontend/facturen/invoice-core.js).
  *
  * @phpstan-type Category array{name: string, account: string}
@@ -33,6 +33,9 @@ final class InvoiceSettings
         'iban' => 40, 'bic' => 20,
     ];
 
+    /** Field names in the stored setting `quoteProfile` where they differ from the API. */
+    private const array STORED_KEYS = ['company_name' => 'companyName', 'vat_number' => 'vatNumber'];
+
     public function __construct(private readonly Settings $settings) {}
 
     /**
@@ -56,7 +59,13 @@ final class InvoiceSettings
      */
     public function profile(): array
     {
-        return self::cleanProfile($this->settings->array('companyProfile'));
+        $stored = $this->settings->array('quoteProfile');
+        $profile = [];
+        foreach (array_keys(self::PROFILE_FIELDS) as $field) {
+            $profile[$field] = $stored[self::STORED_KEYS[$field] ?? $field] ?? null;
+        }
+
+        return self::cleanProfile($profile);
     }
 
     /**
@@ -64,7 +73,12 @@ final class InvoiceSettings
      */
     public function saveProfile(array $input): void
     {
-        $this->settings->set('companyProfile', self::cleanProfile($input));
+        // Merge: the old app keeps more in this setting (hourly cost, minimum margin) that must stay.
+        $stored = $this->settings->array('quoteProfile');
+        foreach (self::cleanProfile($input) as $field => $value) {
+            $stored[self::STORED_KEYS[$field] ?? $field] = $value;
+        }
+        $this->settings->set('quoteProfile', $stored);
     }
 
     /**

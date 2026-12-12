@@ -3,13 +3,18 @@
 namespace App\Support\Pdf;
 
 /**
- * A PNG (8 bit RGB or RGBA, not interlaced) unpacked into deflated colour and alpha planes for PdfDocument.
- * Unpacking never grows beyond what the header promises, so a PNG bomb gives null.
+ * A PNG (8 bits, RGB or RGBA, not interlaced) turned into what a PDF image needs: the colours and, apart, the alpha
+ * channel as a soft mask. Anything else gives null. Unpacking never goes beyond what the header promises, so a small
+ * file that unpacks to gigabytes is refused.
  */
 final class PngImage
 {
     private const int MAX_PIXELS = 4_000_000;
 
+    /**
+     * @param  string  $color  zlib-compressed RGB bytes
+     * @param  string|null  $alpha  zlib-compressed alpha bytes
+     */
     private function __construct(
         public readonly int $width,
         public readonly int $height,
@@ -17,78 +22,103 @@ final class PngImage
         public readonly ?string $alpha,
     ) {}
 
-    public static function parse(string $bytes): ?self
+    /**
+     * The width and height from the header, or null when this is not a PNG.
+     *
+     * @return array{width: int, height: int}|null
+     */
+    public static function size(string $png): ?array
     {
-        if (strlen($bytes) < 33 || substr($bytes, 0, 8) !== "\x89PNG\r\n\x1a\n") {
+        if (strlen($png) < 33 || ! str_starts_with($png, "\x89PNG\r\n\x1a\n")) {
+            return null;
+        }
+        /** @var array{w: int, h: int}|false $header */
+        $header = unpack('Nw/Nh', substr($png, 16, 8));
+
+        return $header === false || $header['w'] < 1 || $header['h'] < 1 ? null : ['width' => $header['w'], 'height' => $header['h']];
+    }
+
+    public static function parse(string $png): ?self
+    {
+        if (self::size($png) === null) {
             return null;
         }
         $position = 8;
         $width = $height = $depth = $type = $interlace = 0;
-        $data = '';
-        while ($position + 8 <= strlen($bytes)) {
-            $header = unpack('Nlength', substr($bytes, $position, 4));
-            $length = is_array($header) && is_int($header['length'] ?? null) ? $header['length'] : 0;
-            $kind = substr($bytes, $position + 4, 4);
-            $chunk = substr($bytes, $position + 8, $length);
-            if ($kind === 'IHDR' && strlen($chunk) >= 13) {
-                $fields = unpack('Nwidth/Nheight/Cdepth/Ctype/Ccompression/Cfilter/Cinterlace', $chunk);
-                if (! is_array($fields)) {
-                    return null;
-                }
-                $width = is_int($fields['width'] ?? null) ? $fields['width'] : 0;
-                $height = is_int($fields['height'] ?? null) ? $fields['height'] : 0;
-                $depth = is_int($fields['depth'] ?? null) ? $fields['depth'] : 0;
-                $type = is_int($fields['type'] ?? null) ? $fields['type'] : 0;
-                $interlace = is_int($fields['interlace'] ?? null) ? $fields['interlace'] : 0;
+        $compressed = '';
+        $length = strlen($png);
+        while ($position + 8 <= $length) {
+            /** @var array{n: int}|false $chunk */
+            $chunk = unpack('Nn', substr($png, $position, 4));
+            if ($chunk === false) {
+                return null;
+            }
+            $kind = substr($png, $position + 4, 4);
+            $data = substr($png, $position + 8, $chunk['n']);
+            if ($kind === 'IHDR' && strlen($data) >= 13) {
+                /** @var array{w: int, h: int, d: int, t: int, i: int} $fields */
+                $fields = unpack('Nw/Nh/Cd/Ct/x2/Ci', $data);
+                [$width, $height, $depth, $type, $interlace] = [$fields['w'], $fields['h'], $fields['d'], $fields['t'], $fields['i']];
             } elseif ($kind === 'IDAT') {
-                $data .= $chunk;
+                $compressed .= $data;
             } elseif ($kind === 'IEND') {
                 break;
             }
-            $position += 12 + $length;
+            $position += 12 + $chunk['n'];
         }
-        if ($depth !== 8 || $interlace !== 0 || ($type !== 2 && $type !== 6) || $width < 1 || $height < 1 || $width * $height > self::MAX_PIXELS) {
+        if ($depth !== 8 || $interlace !== 0 || ($type !== 2 && $type !== 6) || $width * $height > self::MAX_PIXELS) {
             return null;
         }
-        $perPixel = $type === 6 ? 4 : 3;
-        $stride = $width * $perPixel;
-        $expected = ($stride + 1) * $height;
-        $raw = @zlib_decode($data, $expected);
-        if (! is_string($raw) || strlen($raw) < $expected) {
+        $bytesPerPixel = $type === 6 ? 4 : 3;
+        $stride = $width * $bytesPerPixel;
+        $raw = @gzuncompress($compressed, ($stride + 1) * $height);
+        if ($raw === false || strlen($raw) < ($stride + 1) * $height) {
             return null;
         }
-
-        $pixels = str_repeat("\0", $stride * $height);
-        for ($y = 0; $y < $height; $y++) {
-            $filter = ord($raw[$y * ($stride + 1)]);
-            $source = $y * ($stride + 1) + 1;
-            $row = $y * $stride;
-            for ($x = 0; $x < $stride; $x++) {
-                $left = $x >= $perPixel ? ord($pixels[$row + $x - $perPixel]) : 0;
-                $up = $y > 0 ? ord($pixels[$row - $stride + $x]) : 0;
-                $upLeft = $x >= $perPixel && $y > 0 ? ord($pixels[$row - $stride + $x - $perPixel]) : 0;
-                $value = ord($raw[$source + $x]);
-                $value += match ($filter) {
-                    1 => $left,
-                    2 => $up,
-                    3 => ($left + $up) >> 1,
-                    4 => self::paeth($left, $up, $upLeft),
-                    default => 0,
-                };
-                $pixels[$row + $x] = chr($value & 255);
-            }
-        }
-
         $color = '';
-        $alpha = $type === 6 ? '' : null;
-        for ($i = 0, $count = $width * $height; $i < $count; $i++) {
-            $color .= substr($pixels, $i * $perPixel, 3);
-            if ($alpha !== null) {
-                $alpha .= $pixels[$i * $perPixel + 3];
+        $alpha = '';
+        $previous = array_fill(0, $stride, 0);
+        for ($row = 0; $row < $height; $row++) {
+            $filter = ord($raw[$row * ($stride + 1)]);
+            /** @var list<int> $bytes */
+            $bytes = array_values(unpack('C*', substr($raw, $row * ($stride + 1) + 1, $stride)) ?: []);
+            $current = self::unfilter($filter, $bytes, $previous, $bytesPerPixel);
+            for ($offset = 0; $offset < $stride; $offset += $bytesPerPixel) {
+                $color .= pack('C3', $current[$offset], $current[$offset + 1], $current[$offset + 2]);
+                if ($type === 6) {
+                    $alpha .= pack('C', $current[$offset + 3]);
+                }
             }
+            $previous = $current;
         }
 
-        return new self($width, $height, (string) gzcompress($color), $alpha === null ? null : (string) gzcompress($alpha));
+        return new self($width, $height, (string) gzcompress($color), $type === 6 ? (string) gzcompress($alpha) : null);
+    }
+
+    /**
+     * Reverses the filter of one PNG row.
+     *
+     * @param  list<int>  $bytes
+     * @param  list<int>  $previous  the row above (zeros for the first row)
+     * @return list<int>
+     */
+    private static function unfilter(int $filter, array $bytes, array $previous, int $bytesPerPixel): array
+    {
+        $row = [];
+        foreach ($bytes as $index => $byte) {
+            $left = $index >= $bytesPerPixel ? $row[$index - $bytesPerPixel] : 0;
+            $up = $previous[$index] ?? 0;
+            $upLeft = $index >= $bytesPerPixel ? ($previous[$index - $bytesPerPixel] ?? 0) : 0;
+            $row[] = ($byte + match ($filter) {
+                1 => $left,
+                2 => $up,
+                3 => ($left + $up) >> 1,
+                4 => self::paeth($left, $up, $upLeft),
+                default => 0,
+            }) & 255;
+        }
+
+        return $row;
     }
 
     private static function paeth(int $left, int $up, int $upLeft): int

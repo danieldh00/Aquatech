@@ -41,6 +41,13 @@ const sections: { title: string; fields: Field[] }[] = [
     ],
   },
   {
+    title: 'Webshop: online betalen',
+    fields: [
+      { key: 'shopPublicUrl', label: 'Webadres van de webshop', hint: 'Klanten keren na het betalen hierheen terug, bijv. https://shop.example.nl/.' },
+      { key: 'mollieApiKey', label: 'API-sleutel van Mollie', hint: 'live_… of test_…; wordt versleuteld bewaard. Zonder sleutel en webadres geen online betalen.' },
+    ],
+  },
+  {
     title: 'AI',
     fields: [
       { key: 'anthropicApiKey', label: 'API-sleutel van Anthropic', hint: 'De eigen sleutel van de organisatie; wordt versleuteld bewaard.' },

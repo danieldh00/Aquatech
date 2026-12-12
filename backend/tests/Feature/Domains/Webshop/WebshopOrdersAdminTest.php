@@ -3,6 +3,8 @@
 namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Webshop\NoStockInformation;
+use App\Domains\Webshop\Orders\NoOrderStock;
+use App\Domains\Webshop\Orders\OrderStock;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\StockAvailability;
 use App\Models\User;
@@ -23,6 +25,7 @@ final class WebshopOrdersAdminTest extends TestCase
         parent::setUp();
         // Orders are about pricing and status here; stock levels have their own tests (domain Stock).
         $this->app->instance(StockAvailability::class, new NoStockInformation);
+        $this->app->instance(OrderStock::class, new NoOrderStock);
     }
 
     private function placeOrder(string $name = 'Jan Tuin'): string

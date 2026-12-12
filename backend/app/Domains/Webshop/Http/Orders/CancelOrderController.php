@@ -39,7 +39,13 @@ final class CancelOrderController
             return new JsonResponse(['message' => __('webshop.paid_needs_refund'), 'code' => 'paid_needs_refund'], 409);
         }
 
-        $cancelled = DB::transaction(function () use ($found, $stock): bool {
+        $outcome = DB::transaction(function () use ($found, $stock, $payments): string {
+            // Locked, so a payment that starts at the same moment either is stored before (then: running) or sees
+            // the cancelled order and is not stored (OrderPayments::start).
+            WebOrder::query()->whereKey($found->id)->lockForUpdate()->value('id');
+            if ($payments->running($found)) {
+                return 'running';
+            }
             $update = fn () => DB::table('web_orders')
                 ->where('id', $found->id)
                 ->where('tenant_id', $found->tenant_id)
@@ -51,16 +57,19 @@ final class CancelOrderController
             if ($holding === 1) {
                 $stock->release($found);
 
-                return true;
+                return 'cancelled';
             }
             // The expired payment already freed the stock.
             $expired = $update()
                 ->where('pay_status', WebOrder::PAY_EXPIRED)
                 ->update(['status' => WebOrder::CANCELLED, 'cancelled_at' => now(), 'updated_at' => now()]);
 
-            return $expired === 1;
+            return $expired === 1 ? 'cancelled' : 'refused';
         });
-        if (! $cancelled) {
+        if ($outcome === 'running') {
+            return new JsonResponse(['message' => __('webshop.payment_running'), 'code' => 'payment_running'], 409);
+        }
+        if ($outcome !== 'cancelled') {
             return new JsonResponse(['message' => __('webshop.not_cancellable'), 'code' => 'not_cancellable'], 409);
         }
 
