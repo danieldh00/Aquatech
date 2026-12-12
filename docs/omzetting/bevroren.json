@@ -142,9 +142,23 @@
         "hub/frontend/plannen/",
         "hub/frontend/beheer/sproeiers.js",
         "hub/backend/src/platform/plan-store.js",
-        "hub/backend/src/platform/plan-summary.js"
+        "hub/backend/src/platform/plan-summary.js",
+        "hub/backend/src/beregening/drawings.js",
+        "hub/backend/src/beregening/plan-analyzer.js",
+        "hub/backend/src/beregening/recognitions.js",
+        "hub/frontend/beregening/js/app.js",
+        "hub/frontend/beregening/js/editor.js",
+        "hub/frontend/beregening/js/localrecog.js",
+        "hub/frontend/beregening/js/planimport.js",
+        "hub/frontend/beregening/js/autotrace.js",
+        "hub/frontend/beregening/js/simulation.js",
+        "hub/frontend/beregening/js/walkthrough.js",
+        "hub/frontend/beregening/js/app-controle.js"
       ],
       "sinds": "2026-12-12",
+<<<<<<< HEAD
+      "reden": "in omzetting naar de nieuwe stack (ADR 0075-0078); rekenkern en schermcode staan nu in frontend/src/planner, herkennen en tekening indienen in backend/app/Domains/Planner"
+=======
       "reden": "in omzetting naar de nieuwe stack (ADR 0075, ADR 0076); de rekenkern staat nu in frontend/src/planner/kern"
     },
     {
@@ -158,6 +172,7 @@
       ],
       "sinds": "2026-12-12",
       "reden": "in omzetting naar de nieuwe stack (ADR 0080)"
+>>>>>>> origin/master
     }
   ]
 }
