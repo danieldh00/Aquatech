@@ -31,7 +31,7 @@ final class AutoProposals
             DB::select('select pg_advisory_xact_lock(hashtext(?))', ['purchase-proposals']);
             $outcome = ['created' => 0, 'updated' => 0, 'removed' => 0, 'skipped' => 0, 'dismissed_skipped' => 0];
 
-            $dismissedIds = ProposalDismissal::query()->pluck('article_id')->map(fn (mixed $id): string => (string) $id)->all();
+            $dismissedIds = Ids::list(ProposalDismissal::query()->pluck('article_id'));
             $lapsed = $this->proposal->recovered($dismissedIds);
             if ($lapsed !== []) {
                 ProposalDismissal::query()->whereIn('article_id', $lapsed)->delete();
@@ -147,7 +147,7 @@ final class AutoProposals
             if ($order->status !== PurchaseOrder::CONCEPT || $order->origin !== PurchaseOrder::PROPOSAL) {
                 throw new PurchasingConflict('status', PurchasingText::get('not_a_proposal'));
             }
-            $onOrder = PurchaseOrderLine::query()->where('order_id', $order->id)->pluck('article_id')->map(fn (mixed $id): string => (string) $id)->all();
+            $onOrder = Ids::list(PurchaseOrderLine::query()->where('order_id', $order->id)->pluck('article_id'));
             if ($articleIds !== null && array_diff($articleIds, $onOrder) !== []) {
                 throw ValidationException::withMessages(['article_ids' => [PurchasingText::get('article_not_on_proposal')]]);
             }
@@ -175,7 +175,9 @@ final class AutoProposals
      */
     public function restore(array $articleIds): int
     {
-        return ProposalDismissal::query()->whereIn('article_id', $articleIds)->delete();
+        $removed = ProposalDismissal::query()->whereIn('article_id', $articleIds)->delete();
+
+        return is_int($removed) ? $removed : 0;
     }
 
     /**

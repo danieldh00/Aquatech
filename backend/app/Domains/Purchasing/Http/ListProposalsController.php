@@ -3,6 +3,7 @@
 namespace App\Domains\Purchasing\Http;
 
 use App\Domains\Articles\PurchasePrices;
+use App\Domains\Purchasing\Ids;
 use App\Domains\Purchasing\ProposalDismissal;
 use App\Domains\Purchasing\PurchaseOrder;
 use Illuminate\Http\JsonResponse;
@@ -16,7 +17,7 @@ final class ListProposalsController
     {
         $orders = $data->details(PurchaseOrder::query()->where('status', PurchaseOrder::CONCEPT)->where('origin', PurchaseOrder::PROPOSAL)->orderBy('created_at')->orderBy('number')->get());
         $dismissals = ProposalDismissal::query()->select(['article_id', 'dismissed_at'])->get();
-        $facts = $articles->articles($dismissals->pluck('article_id')->map(fn (mixed $id): string => (string) $id)->all());
+        $facts = $articles->articles(Ids::list($dismissals->pluck('article_id')));
         $dismissed = [];
         foreach ($dismissals as $dismissal) {
             $dismissed[] = [

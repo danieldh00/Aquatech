@@ -48,7 +48,7 @@ final class PurchaseOrdersTest extends TestCase
         $supplier = $this->supplier();
         $article = $this->article('A-1');
         $order = $this->order($supplier, [['article_id' => $article, 'quantity' => '2']]);
-        $foreign = (string) $order['id'];
+        $foreign = $this->text($order, 'id');
         $other = Tenant::query()->create(['name' => 'Andere organisatie']);
         DB::table('purchase_order_lines')->where('order_id', $foreign)->update(['tenant_id' => $other->id]);
         DB::table('purchase_orders')->where('id', $foreign)->update(['tenant_id' => $other->id]);
@@ -100,12 +100,11 @@ final class PurchaseOrdersTest extends TestCase
         $this->link($article, [[$bosta, 1100]]);
 
         $order = $this->order($bosta, [['article_id' => $article, 'quantity' => '10']]);
-        $this->assertSame('concept', $order['status']);
-        $this->assertMatchesRegularExpression('/^IO\d{4}-0001$/', (string) $order['number']);
-        $this->assertSame(1100, $order['lines'][0]['unit_cost_cents']);
-        $this->assertSame(11000, $order['total_cents']);
-        $id = (string) $order['id'];
-        $line = (string) $order['lines'][0]['id'];
+        $order->assertJsonPath('status', 'concept')->assertJsonPath('lines.0.unit_cost_cents', 1100)->assertJsonPath('total_cents', 11000);
+        $number = $this->text($order, 'number');
+        $this->assertMatchesRegularExpression('/^IO\d{4}-0001$/', $number);
+        $id = $this->text($order, 'id');
+        $line = $this->text($order, 'lines.0.id');
 
         // Receiving a concept is refused; placing makes it ordered and no longer changeable.
         $this->postJson("/api/purchasing/orders/{$id}/receive", ['lines' => [['line_id' => $line, 'quantity' => '1', 'seen' => '0']]])
@@ -125,7 +124,7 @@ final class PurchaseOrdersTest extends TestCase
             ->assertOk()->assertJsonPath('status', 'ontvangen')->assertJsonPath('open_quantity', '0');
 
         $this->assertCount(2, $stock->receipts);
-        $this->assertSame('inkoop:'.$order['number'], $stock->receipts[0]['source']);
+        $this->assertSame('inkoop:'.$number, $stock->receipts[0]['source']);
         $this->assertSame([['article_id' => $article, 'quantity' => '4', 'unit_cost_cents' => 1100]], $stock->receipts[0]['lines']);
 
         // The preferred supplier's price becomes the article cost price and the sale price follows the factor.
@@ -144,13 +143,14 @@ final class PurchaseOrdersTest extends TestCase
         $this->link($article, [[$bosta, 1000], [$rain, 1300]]);
 
         $order = $this->order($rain, [['article_id' => $article, 'quantity' => '2']]);
-        $this->assertSame(1300, $order['lines'][0]['unit_cost_cents']);
-        $this->assertSame('Bosta', $order['lines'][0]['backup']['preferred_supplier_name']);
-        $this->assertSame(300, $order['lines'][0]['backup']['extra_per_unit_cents']);
-        $this->assertSame(600, $order['lines'][0]['backup']['extra_cents']);
+        $order->assertJsonPath('lines.0.unit_cost_cents', 1300)
+            ->assertJsonPath('lines.0.backup.preferred_supplier_name', 'Bosta')
+            ->assertJsonPath('lines.0.backup.extra_per_unit_cents', 300)
+            ->assertJsonPath('lines.0.backup.extra_cents', 600);
+        $id = $this->text($order, 'id');
 
-        $this->postJson("/api/purchasing/orders/{$order['id']}/place")->assertOk();
-        $this->postJson("/api/purchasing/orders/{$order['id']}/receive", ['lines' => [['line_id' => $order['lines'][0]['id'], 'quantity' => '2', 'seen' => '0']]])->assertOk();
+        $this->postJson("/api/purchasing/orders/{$id}/place")->assertOk();
+        $this->postJson("/api/purchasing/orders/{$id}/receive", ['lines' => [['line_id' => $this->text($order, 'lines.0.id'), 'quantity' => '2', 'seen' => '0']]])->assertOk();
 
         $fresh = Article::query()->findOrFail($article);
         $this->assertSame(1000, $fresh->cost_price_cents);
@@ -190,23 +190,24 @@ final class PurchaseOrdersTest extends TestCase
         $first = $this->article('A-1');
         $second = $this->article('B-2');
 
-        $order = $this->order($supplier, [['article_id' => $first, 'quantity' => '1']]);
-        $this->putJson("/api/purchasing/orders/{$order['id']}", ['supplier_id' => $supplier->id, 'notes' => 'Spoed', 'lines' => [
+        $order = $this->text($this->order($supplier, [['article_id' => $first, 'quantity' => '1']]), 'id');
+        $this->putJson("/api/purchasing/orders/{$order}", ['supplier_id' => $supplier->id, 'notes' => 'Spoed', 'lines' => [
             ['article_id' => $second, 'quantity' => '3', 'unit_cost_cents' => 250],
         ]])->assertOk()->assertJsonPath('notes', 'Spoed')->assertJsonPath('lines.0.code', 'B-2')->assertJsonPath('total_cents', 750);
-        $this->getJson("/api/purchasing/orders/{$order['id']}")->assertOk()->assertJsonCount(1, 'lines');
-        $this->deleteJson("/api/purchasing/orders/{$order['id']}")->assertNoContent();
+        $this->getJson("/api/purchasing/orders/{$order}")->assertOk()->assertJsonCount(1, 'lines');
+        $this->deleteJson("/api/purchasing/orders/{$order}")->assertNoContent();
 
-        $cancelled = $this->order($supplier, [['article_id' => $first, 'quantity' => '1']]);
-        $this->postJson("/api/purchasing/orders/{$cancelled['id']}/place")->assertOk();
-        $this->postJson("/api/purchasing/orders/{$cancelled['id']}/cancel")->assertOk()->assertJsonPath('status', 'geannuleerd');
+        $cancelled = $this->text($this->order($supplier, [['article_id' => $first, 'quantity' => '1']]), 'id');
+        $this->postJson("/api/purchasing/orders/{$cancelled}/place")->assertOk();
+        $this->postJson("/api/purchasing/orders/{$cancelled}/cancel")->assertOk()->assertJsonPath('status', 'geannuleerd');
 
-        $closed = $this->order($supplier, [['article_id' => $first, 'quantity' => '5']]);
-        $this->postJson("/api/purchasing/orders/{$closed['id']}/place")->assertOk();
-        $this->postJson("/api/purchasing/orders/{$closed['id']}/close")->assertConflict();
-        $this->postJson("/api/purchasing/orders/{$closed['id']}/receive", ['lines' => [['line_id' => $closed['lines'][0]['id'], 'quantity' => '2', 'seen' => '0']]])->assertOk();
-        $this->postJson("/api/purchasing/orders/{$closed['id']}/cancel")->assertConflict();
-        $this->postJson("/api/purchasing/orders/{$closed['id']}/close")->assertOk()->assertJsonPath('status', 'ontvangen');
+        $closedOrder = $this->order($supplier, [['article_id' => $first, 'quantity' => '5']]);
+        $closed = $this->text($closedOrder, 'id');
+        $this->postJson("/api/purchasing/orders/{$closed}/place")->assertOk();
+        $this->postJson("/api/purchasing/orders/{$closed}/close")->assertConflict();
+        $this->postJson("/api/purchasing/orders/{$closed}/receive", ['lines' => [['line_id' => $this->text($closedOrder, 'lines.0.id'), 'quantity' => '2', 'seen' => '0']]])->assertOk();
+        $this->postJson("/api/purchasing/orders/{$closed}/cancel")->assertConflict();
+        $this->postJson("/api/purchasing/orders/{$closed}/close")->assertOk()->assertJsonPath('status', 'ontvangen');
         $this->assertCount(1, $stock->receipts);
 
         $this->getJson('/api/purchasing/orders?status=geannuleerd')->assertOk()->assertJsonPath('total', 1);

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Purchasing\Http;
 
+use App\Domains\Purchasing\Ids;
 use App\Domains\Purchasing\PurchaseOrder;
 use App\Domains\Purchasing\PurchaseOrderLine;
 use App\Domains\Purchasing\PurchaseOrders;
@@ -71,25 +72,28 @@ final class OrderData
         if ($orders->isEmpty()) {
             return [];
         }
-        $linesByOrder = PurchaseOrderLine::query()->whereIn('order_id', $orders->pluck('id')->all())->orderBy('position')->orderBy('id')->get()->groupBy('order_id');
+        $linesByOrder = [];
+        $orderIds = $orders->map(fn (PurchaseOrder $order): string => $order->id)->all();
+        foreach (PurchaseOrderLine::query()->whereIn('order_id', $orderIds)->orderBy('position')->orderBy('id')->get() as $line) {
+            $linesByOrder[$line->order_id][] = $line;
+        }
         $articleIds = [];
         foreach ($orders as $order) {
-            $ids = $linesByOrder->get($order->id, new Collection)->pluck('article_id')->map(fn (mixed $id): string => (string) $id)->all();
-            $articleIds[$order->supplier_id] = array_values(array_unique([...($articleIds[$order->supplier_id] ?? []), ...$ids]));
+            $ids = array_map(fn (PurchaseOrderLine $line): string => $line->article_id, $linesByOrder[$order->id] ?? []);
+            $articleIds[$order->supplier_id] = Ids::list([...($articleIds[$order->supplier_id] ?? []), ...$ids]);
         }
         $backups = $this->orders->backupsBySupplier($articleIds);
-        $supplierIds = $orders->pluck('supplier_id')->map(fn (mixed $id): string => (string) $id)->all();
+        $supplierIds = $orders->map(fn (PurchaseOrder $order): string => $order->supplier_id)->all();
         foreach ($backups as $perArticle) {
             foreach ($perArticle as $backup) {
                 $supplierIds[] = $backup['supplier_id'];
             }
         }
-        $names = $this->suppliers->names(array_values(array_unique($supplierIds)));
+        $names = $this->suppliers->names(Ids::list($supplierIds));
 
         $details = [];
         foreach ($orders as $order) {
-            /** @var Collection<int, PurchaseOrderLine> $lines */
-            $lines = $linesByOrder->get($order->id, new Collection);
+            $lines = new Collection($linesByOrder[$order->id] ?? []);
             $orderBackups = $backups[$order->supplier_id] ?? [];
             $rows = [];
             foreach ($lines as $line) {

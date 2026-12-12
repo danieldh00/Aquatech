@@ -2,10 +2,12 @@
 
 namespace App\Domains\Purchasing\Http;
 
+use App\Domains\Purchasing\Ids;
 use App\Domains\Purchasing\PurchaseOrder;
 use App\Domains\Purchasing\PurchaseOrderLine;
 use App\Domains\Suppliers\SupplierDirectory;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Collection;
 
 /**
  * The purchase orders, newest first, filtered on status (or `open`), supplier, origin or number and paged on the server.
@@ -34,14 +36,18 @@ final class ListOrdersController
         }
 
         $page = $query->orderByDesc('created_at')->orderByDesc('number')->paginate(perPage: $request->perPage(), page: $request->pageNumber());
-        $orders = collect($page->items());
-        $lines = PurchaseOrderLine::query()->select(['order_id', 'quantity', 'received_quantity', 'unit_cost_cents'])
-            ->whereIn('order_id', $orders->modelKeys())->get()->groupBy('order_id');
-        $names = $suppliers->names($orders->pluck('supplier_id')->map(fn (mixed $id): string => (string) $id)->unique()->values()->all());
+        /** @var list<PurchaseOrder> $orders */
+        $orders = array_values(array_filter($page->items(), fn (mixed $order): bool => $order instanceof PurchaseOrder));
+        $linesByOrder = [];
+        $orderIds = array_map(fn (PurchaseOrder $order): string => $order->id, $orders);
+        foreach (PurchaseOrderLine::query()->select(['order_id', 'quantity', 'received_quantity', 'unit_cost_cents'])->whereIn('order_id', $orderIds)->get() as $line) {
+            $linesByOrder[$line->order_id][] = $line;
+        }
+        $names = $suppliers->names(Ids::list(array_map(fn (PurchaseOrder $order): string => $order->supplier_id, $orders)));
 
         $rows = [];
         foreach ($orders as $order) {
-            $rows[] = $data->summary($order, $lines->get($order->id, collect()), $names);
+            $rows[] = $data->summary($order, new Collection($linesByOrder[$order->id] ?? []), $names);
         }
 
         return new JsonResponse(['data' => $rows, 'total' => $page->total(), 'page' => $page->currentPage(), 'per_page' => $page->perPage()]);

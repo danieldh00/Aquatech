@@ -73,7 +73,7 @@ final class ProposalsTest extends TestCase
         // A second round changes nothing and never makes a second proposal for the same supplier.
         $this->postJson('/api/purchasing/proposals/refresh')->assertOk()->assertJsonPath('created', 0)->assertJsonPath('updated', 0);
         $list = $this->getJson('/api/purchasing/proposals')->assertOk()->assertJsonCount(1, 'orders')->assertJsonCount(2, 'orders.0.lines');
-        $proposal = (string) $list->json('orders.0.id');
+        $proposal = $this->text($list, 'orders.0.id');
         $this->assertSame('voorstel', $list->json('orders.0.origin'));
 
         // Dismissing one article keeps it out of the next round.
@@ -106,7 +106,7 @@ final class ProposalsTest extends TestCase
         $stock = $this->fakeStock([$article => $this->level('0', '2')]);
 
         $this->postJson('/api/purchasing/proposals/refresh')->assertOk()->assertJsonPath('created', 1);
-        $proposal = (string) $this->getJson('/api/purchasing/proposals')->json('orders.0.id');
+        $proposal = $this->text($this->getJson('/api/purchasing/proposals'), 'orders.0.id');
         $this->postJson("/api/purchasing/proposals/{$proposal}/dismiss")->assertOk()->assertJsonPath('removed', true)->assertJsonPath('order', null);
         $this->assertSame(1, ProposalDismissal::query()->count());
 
@@ -124,7 +124,7 @@ final class ProposalsTest extends TestCase
         $this->fakeStock([$article => $this->level('0', '2')]);
 
         $this->postJson('/api/purchasing/proposals/refresh')->assertOk();
-        $proposal = (string) $this->getJson('/api/purchasing/proposals')->json('orders.0.id');
+        $proposal = $this->text($this->getJson('/api/purchasing/proposals'), 'orders.0.id');
         $this->putJson("/api/purchasing/orders/{$proposal}", ['supplier_id' => $bosta->id, 'lines' => [['article_id' => $article, 'quantity' => '7']]])
             ->assertOk()->assertJsonPath('origin', 'handmatig');
         $this->postJson('/api/purchasing/proposals/refresh')->assertOk()->assertJsonPath('created', 0);

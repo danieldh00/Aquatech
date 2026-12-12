@@ -75,7 +75,7 @@ final class PriceListImport
         ]);
 
         foreach ($plan['results'] as $result) {
-            $line = $result['line'];
+            $line = is_int($result['line']) ? $result['line'] : 0;
             if ($result['status'] === 'ongewijzigd') {
                 $outcome['unchanged']++;
 
@@ -86,7 +86,12 @@ final class PriceListImport
 
                 continue;
             }
-            $values = $result['plan'];
+            $values = $this->actionOf($result['plan']);
+            if ($values === null) {
+                $outcome['skipped']++;
+
+                continue;
+            }
             try {
                 DB::transaction(function () use ($supplierId, $values, $list, $actorId): void {
                     $follows = $this->articles->saveSupplierPrice($values['article_id'], $supplierId, $values['sku'], $values['price'], $values['order_qty'], $values['lead_days']);
@@ -101,7 +106,7 @@ final class PriceListImport
                 $outcome[$result['status'] === 'nieuw' ? 'added' : 'changed']++;
             } catch (\Throwable $error) {
                 report($error);
-                $outcome['failed'][] = ['line' => $line, 'message' => $result['code'].': niet verwerkt.'];
+                $outcome['failed'][] = ['line' => $line, 'message' => (is_string($result['code']) ? $result['code'] : '').': niet verwerkt.'];
             }
         }
         $list->forceFill(['changed' => $outcome['changed'], 'added' => $outcome['added'], 'skipped' => $outcome['skipped'] + count($outcome['failed'])])->save();
@@ -334,6 +339,37 @@ final class PriceListImport
     }
 
     /**
+     * The write action of a checked row, read back with its types (the results also go to the screen as loose arrays).
+     *
+     * @return array{article_id: string, sku: string, price: int, gross: int|null, discount: string|null, order_qty: int|null, lead_days: int|null, follows: bool}|null
+     */
+    private function actionOf(mixed $plan): ?array
+    {
+        if (! is_array($plan)) {
+            return null;
+        }
+        $articleId = $plan['article_id'] ?? null;
+        $price = $plan['price'] ?? null;
+        if (! is_string($articleId) || ! is_int($price)) {
+            return null;
+        }
+        $optionalInt = static fn (mixed $value): ?int => is_int($value) ? $value : null;
+        $sku = $plan['sku'] ?? null;
+        $discount = $plan['discount'] ?? null;
+
+        return [
+            'article_id' => $articleId,
+            'sku' => is_string($sku) ? $sku : '',
+            'price' => $price,
+            'gross' => $optionalInt($plan['gross'] ?? null),
+            'discount' => is_string($discount) ? $discount : null,
+            'order_qty' => $optionalInt($plan['order_qty'] ?? null),
+            'lead_days' => $optionalInt($plan['lead_days'] ?? null),
+            'follows' => ($plan['follows'] ?? false) === true,
+        ];
+    }
+
+    /**
      * The numbers of a row: net price wins, else gross minus the discount.
      *
      * @return array{price: int, gross: int|null, discount: string|null, order_qty: int|null, lead_days: int|null, problems: list<string>}
@@ -360,7 +396,7 @@ final class PriceListImport
         if ($leadDays === false) {
             $problems[] = PurchasingText::get('price_list.bad_lead_days');
         }
-        if ($problems !== [] || $gross === false || $net === false || $orderQty === false || $leadDays === false) {
+        if ($problems !== []) {
             return ['price' => 0, 'gross' => null, 'discount' => null, 'order_qty' => null, 'lead_days' => null, 'problems' => $problems];
         }
         if ($net !== null) {

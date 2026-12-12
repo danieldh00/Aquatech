@@ -5,6 +5,8 @@ namespace Tests\Feature\Domains\Purchasing;
 use App\Domains\Purchasing\StockGateway;
 use App\Domains\Suppliers\Supplier;
 use App\Models\User;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\Feature\Domains\Articles\ArticleTestHelpers;
 
 /**
@@ -62,16 +64,26 @@ trait PurchasingTestHelpers
     }
 
     /**
-     * A new concept order; returns the JSON answer.
+     * A new concept order; returns the answer.
      *
      * @param  list<array<string, mixed>>  $lines
-     * @return array<string, mixed>
+     * @return TestResponse<Response>
      */
-    private function order(Supplier $supplier, array $lines): array
+    private function order(Supplier $supplier, array $lines): TestResponse
     {
-        $json = $this->postJson('/api/purchasing/orders', ['supplier_id' => $supplier->id, 'lines' => $lines])->assertCreated()->json();
-        $this->assertIsArray($json);
+        return $this->postJson('/api/purchasing/orders', ['supplier_id' => $supplier->id, 'lines' => $lines])->assertCreated();
+    }
 
-        return $json;
+    /**
+     * A text value in a JSON answer.
+     *
+     * @param  TestResponse<Response>  $response
+     */
+    private function text(TestResponse $response, string $path): string
+    {
+        $value = $response->json($path);
+        $this->assertIsString($value);
+
+        return $value;
     }
 }

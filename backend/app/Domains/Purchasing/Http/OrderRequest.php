@@ -43,10 +43,10 @@ final class OrderRequest extends FormRequest
             $line = is_array($line) ? $line : [];
             $cost = $line['unit_cost_cents'] ?? null;
             $lines[] = [
-                'article_id' => (string) ($line['article_id'] ?? ''),
-                'quantity' => (string) ($line['quantity'] ?? '0'),
+                'article_id' => self::text($line['article_id'] ?? ''),
+                'quantity' => self::text($line['quantity'] ?? '0'),
                 'unit_cost_cents' => is_numeric($cost) ? (int) $cost : null,
-                'supplier_sku' => trim((string) ($line['supplier_sku'] ?? '')),
+                'supplier_sku' => trim(self::text($line['supplier_sku'] ?? '')),
             ];
         }
         $expected = $this->string('expected_on')->toString();
@@ -58,5 +58,11 @@ final class OrderRequest extends FormRequest
             'supplier_reference' => $this->string('supplier_reference')->trim()->toString(),
             'lines' => $lines,
         ];
+    }
+
+    /** A validated scalar as text; anything else is empty. */
+    public static function text(mixed $value): string
+    {
+        return is_scalar($value) ? (string) $value : '';
     }
 }

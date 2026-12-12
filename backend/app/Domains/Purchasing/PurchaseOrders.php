@@ -4,6 +4,7 @@ namespace App\Domains\Purchasing;
 
 use App\Domains\Articles\PurchasePrices;
 use App\Domains\Suppliers\SupplierDirectory;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -188,7 +189,7 @@ final class PurchaseOrders
             return [];
         }
         $query = PurchaseOrderLine::query()
-            ->join('purchase_orders', function ($join): void {
+            ->join('purchase_orders', function (JoinClause $join): void {
                 $join->on('purchase_orders.id', '=', 'purchase_order_lines.order_id')
                     ->on('purchase_orders.tenant_id', '=', 'purchase_order_lines.tenant_id');
             })

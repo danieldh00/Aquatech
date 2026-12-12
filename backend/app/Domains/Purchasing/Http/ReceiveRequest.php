@@ -33,7 +33,7 @@ final class ReceiveRequest extends FormRequest
         $entries = [];
         foreach ((array) $this->input('lines', []) as $line) {
             $line = is_array($line) ? $line : [];
-            $entries[] = ['line_id' => (string) ($line['line_id'] ?? ''), 'quantity' => (string) ($line['quantity'] ?? '0'), 'seen' => (string) ($line['seen'] ?? '0')];
+            $entries[] = ['line_id' => OrderRequest::text($line['line_id'] ?? ''), 'quantity' => OrderRequest::text($line['quantity'] ?? '0'), 'seen' => OrderRequest::text($line['seen'] ?? '0')];
         }
 
         return $entries;
