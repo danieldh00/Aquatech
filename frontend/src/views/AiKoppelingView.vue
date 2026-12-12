@@ -31,6 +31,7 @@ const confirming = ref<string | null>(null)
 const busy = ref(false)
 const tools = ref<ConnectorTool[]>([])
 const toolsError = ref<string | null>(null)
+let toolsLoaded = false
 
 const toolColumns = [
   { key: 'title', label: 'Tool', width: 'large' as const },
@@ -74,7 +75,10 @@ async function load(take = false): Promise<void> {
     url.value = page.url
     canManageAll.value = page.can_manage_all
     loadError.value = null
-    if (page.can_manage_all && tools.value.length === 0) await loadTools()
+    if (page.can_manage_all && !toolsLoaded) {
+      toolsLoaded = true
+      void loadTools()
+    }
   } catch (error) {
     loadError.value = errorText(error)
   } finally {
