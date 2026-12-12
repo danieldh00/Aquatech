@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.61.5',
+      date: '2026-12-12',
+      title: 'Beregeningsplanner in de nieuwe versie',
+      items: [
+        { text: 'De beregeningsplanner draait in de nieuwe versie op de nieuwe server. Hij werkt en ziet eruit zoals je gewend bent; plannen, je eigen artikelen en prijzen komen uit de nieuwe versie.', for: ['plannen'] },
+      ],
+    },
+    {
       version: '1.61.4',
       date: '2026-12-12',
       title: 'Plannenoverzicht en sproeierbeheer in de nieuwe versie',
