@@ -874,4 +874,35 @@ async function mockPortal(page: Page): Promise<void> {
     }),
   )
   await page.route((url) => /\/api\/portal\/workorders\/[0-9a-f-]{36}\/photos\/[0-9a-f-]{36}$/.test(url.pathname), (route) => route.fulfill({ body: tinyPng, contentType: 'image/png' }))
+  await page.route((url) => url.pathname.endsWith('/api/portal/invoices'), (route) =>
+    route.fulfill({
+      json: {
+        online: true,
+        invoices: [{
+          id: '0193a1c2-7d4e-7f00-8a00-0000000e0001', number: 'F2026-0003', invoice_date: '2026-12-02', due_date: '2026-12-16', total_cents: 12100,
+          outstanding_cents: 12100, status: 'definitief', overdue: false, paid_at: null, credited: false, payable: true,
+        }],
+      },
+    }),
+  )
+  await mockMeldingen(page)
+}
+
+/** Meldingen (ADR 0090): one urgent melding with a photo, for the portal and for staff. */
+async function mockMeldingen(page: Page): Promise<void> {
+  const summary = {
+    id: '0193a1c2-7d4e-7f00-8a00-000000100001', number: 'M-2026-0001', customer_id: '0193a1c2-7d4e-7f00-8a00-000000000010', customer_name: 'Jan Tuin',
+    kind: 'storing', kind_label: 'Storing', urgent: true, subject: 'Sproeier bij het terras blijft lekken na het uitzetten van de beregening',
+    status: 'nieuw', status_label: 'Nieuw', work_order_id: null, created_at: '2026-12-12T09:00:00+01:00', updated_at: '2026-12-12T09:00:00+01:00',
+  }
+  const detail = {
+    ...summary, description: 'De sproeier bij het terras lekt al twee dagen.\nOok als de beregening uit staat.', address: 'Dorpsstraat 1, 8071 AA Nunspeet',
+    phone: '0612345678', email: 'jan@example.com', preferred: 'Liefst dinsdag in de ochtend', installation_id: null, reply: '', handled_by_name: '', open: true,
+    photos: [{ id: '0193a1c2-7d4e-7f00-8a00-000000100101', mime: 'image/jpeg', width: 800, height: 600, size_bytes: 1000, created_at: '2026-12-12T09:01:00+01:00' }],
+  }
+  await page.route((url) => url.pathname.endsWith('/api/portal/requests'), (route) => route.fulfill({ json: { items: [summary] } }))
+  await page.route((url) => /\/api\/portal\/requests\/[0-9a-f-]{36}$/.test(url.pathname), (route) => route.fulfill({ json: detail }))
+  await page.route((url) => url.pathname.endsWith('/api/service-requests'), (route) => route.fulfill({ json: { items: [summary], kinds: {}, statuses: {} } }))
+  await page.route((url) => /\/api\/service-requests\/[0-9a-f-]{36}$/.test(url.pathname), (route) => route.fulfill({ json: { ...detail, note: 'Klant belt liever dan mailen.' } }))
+  await page.route((url) => /\/api\/(portal\/requests|service-requests)\/[0-9a-f-]{36}\/photos\/[0-9a-f-]{36}$/.test(url.pathname), (route) => route.fulfill({ body: tinyPng, contentType: 'image/png' }))
 }

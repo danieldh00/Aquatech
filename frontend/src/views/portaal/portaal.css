@@ -77,3 +77,27 @@
   color: var(--color-text-muted);
   text-decoration: line-through;
 }
+
+.pt-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.pt-check input {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+
+.pt-photo {
+  display: grid;
+  gap: 6px;
+}
+
+.pt-text {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

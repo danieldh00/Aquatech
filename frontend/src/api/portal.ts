@@ -83,3 +83,30 @@ export const PORTAL_APPOINTMENT_LABELS: Record<string, string> = {
   bevestigd: 'Afspraak bevestigd',
   ander_moment: 'Ander moment gevraagd',
 }
+
+const payableSchema = z.object({
+  invoices: z.array(z.object({
+    id: z.string(), number: z.nullable(z.string()), invoice_date: z.string(), due_date: z.string(), total_cents: z.int(),
+    outstanding_cents: z.int(), status: z.string(), overdue: z.boolean(), paid_at: z.nullable(z.string()), credited: z.boolean(),
+    payable: z.boolean(),
+  })),
+  online: z.boolean(),
+})
+export type PortalPayableInvoices = z.infer<typeof payableSchema>
+
+/** Which invoices the customer can pay online (ADR 0053); `online` is false when online payment is not set up. */
+export function fetchPortalPayable(client: ApiClient = api): Promise<PortalPayableInvoices> {
+  return client.request(`${base}/invoices`, { schema: payableSchema })
+}
+
+/** Starts (or reuses) a Mollie payment; the caller sends the browser to `checkout_url`. */
+export function payPortalInvoice(id: string, client: ApiClient = api): Promise<{ checkout_url: string | null; paid: boolean }> {
+  return client.request(`${base}/invoices/${encodeURIComponent(id)}/pay`, {
+    method: 'POST', body: {}, schema: z.object({ checkout_url: z.nullable(z.string()), paid: z.boolean() }),
+  })
+}
+
+/** After the return from Mollie: asks the server to look the payment up. */
+export function checkPortalInvoice(id: string, client: ApiClient = api): Promise<{ status: string }> {
+  return client.request(`${base}/invoices/${encodeURIComponent(id)}/check`, { method: 'POST', body: {}, schema: z.object({ status: z.string() }) })
+}
