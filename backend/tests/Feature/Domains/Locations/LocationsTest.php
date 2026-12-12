@@ -51,7 +51,7 @@ final class LocationsTest extends TestCase
         $second = $this->workOrder($customer, 'dorpsstraat 1, 8071AA Nunspeet', 'gepland');
         $this->workOrder($customer, 'Kerkstraat 9, 8071 AB Nunspeet', 'gepland');
         $this->photo($first, false);
-        DB::table('work_orders')->where('id', $first)->update(['data' => json_encode(['report' => ['completed_on' => '2026-11-20']])]);
+        DB::table('work_orders')->where('id', $first)->update(['data' => DB::raw("jsonb_set(data, '{report}', '{\"completed_on\": \"2026-11-20\"}')")]);
         $key = Locations::keyOf(self::ADDRESS);
         $this->assertIsString($key);
 
