@@ -29,8 +29,8 @@ Migraties van de nieuwe stack zijn positioneel genummerd (`0001_...`). Omdat er 
 | 0390-0409 | 3 | Meldingen en seizoensherinneringen | |
 | 0410-0449 | 3 | Facturen, betalingen, Visma | |
 | 0450-0469 | 3 | Klantportaal | |
-| 0470-0519 | 4 | Webshop: bestellingen, betalingen, retouren, verzending | 0470-0475 |
-| 0520-0539 | 4 | Orderpick en goederenontvangst | 0520 |
+| 0470-0519 | 4 | Webshop: bestellingen, betalingen, retouren, verzending | 0470-0475, 0480-0481 |
+| 0520-0539 | 4 | Orderpick en goederenontvangst | 0520-0521 |
 | 0540-0569 | 4 | Webshop: inhoud, menu, kortingen, rapportage | 0540-0541 |
 | 0570-0599 | 4 | Beregeningsplanner (plannen, historie, sproeiers, herkenning) | |
 | 0600-0619 | 4 | Beheer: bewaking, back-ups, servertaken | |
@@ -54,7 +54,7 @@ Bij een conflict in `docs/adr/README.md` beide regels houden; nooit je eigen num
 | 0035-0039 | Inkoop | |
 | 0040-0044 | Artikelen-rest (import/export) | |
 | 0045-0049 | Webshop-API | 0045, 0047, 0048 |
-| 0055-0059 | Orderpick en verzenden | 0055-0056 |
+| 0055-0059 | Orderpick en verzenden; retour en terugbetalen | 0055-0059 |
 | 0050 en hoger | Nieuwe threads: blok van 5 reserveren in dezelfde PR als de eerste ADR | |
 
 `laatste-migratie.txt` bij een conflict: altijd de hoogste waarde van beide kanten.

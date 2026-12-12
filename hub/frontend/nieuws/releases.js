@@ -13,6 +13,23 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.60.5',
+      date: '2026-12-12',
+      title: 'Retouren, terugbetalen en verzendmail in de nieuwe app',
+      items: [
+        { text: 'De nieuwe app kan retouren van webshopbestellingen afhandelen en online betalingen via Mollie terugbetalen.', for: ['beheer'] },
+        { text: 'Klanten krijgen per zending een verzendmail met de track & trace-link.' },
+      ],
+    },
+    {
+      version: '1.60.4',
+      date: '2026-12-12',
+      title: 'Eerste-start-overname uit de oude app compleet',
+      items: [
+        { text: 'Klanten en artikelen komen bij de overstap ook vanzelf mee uit de oude app, in vaste volgorde, en de voortgang per stap is op te vragen.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.60.3',
       date: '2026-12-12',
       title: 'Webshop-API levert foto\'s en PDF\'s',
