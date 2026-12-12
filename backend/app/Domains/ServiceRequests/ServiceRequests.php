@@ -5,6 +5,7 @@ namespace App\Domains\ServiceRequests;
 use App\Domains\Articles\Media\ImageCleaner;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Klanten\Customer;
+use App\Domains\Locations\Locations;
 use App\Domains\Mail\MailAccount;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Domains\WorkOrders\WorkOrderBook;
@@ -302,6 +303,7 @@ final class ServiceRequests
             'handled_by_name' => $request->handled_by_name,
             'photos' => array_values($photos),
             'open' => $request->isOpen(),
+            'location' => Locations::keyOf($request->address),
         ];
         if ($staff) {
             $item['note'] = $request->note;
