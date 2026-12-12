@@ -82,6 +82,40 @@
     help.columns = [{ header: 'Kolom', key: 'label', width: 26 }, { header: 'Verplicht', key: 'required', width: 12 }, { header: 'Uitleg', key: 'hint', width: 80 }];
     for (const field of spec.fields) help.addRow({ label: field.label, required: field.required ? 'ja' : 'nee', hint: field.hint });
     help.getRow(1).font = { bold: true };
+    if (spec.lists) {
+      // Toegestane waarden per lijstkolom, naast elkaar, zodat de beheerder ze kan kopiëren of laten opzoeken door een AI.
+      const allowed = workbook.addWorksheet('Toegestane waarden');
+      const names = Object.keys(spec.lists);
+      allowed.columns = names.map((name) => ({ header: name, key: name, width: 30 }));
+      const longest = Math.max(0, ...names.map((name) => spec.lists[name].length));
+      for (let index = 0; index < longest; index++) allowed.addRow(names.map((name) => spec.lists[name][index] || ''));
+      allowed.getRow(1).font = { bold: true };
+    }
+    const buffer = await workbook.xlsx.writeBuffer();
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([buffer], { type: SHEET_TYPE }));
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+  }
+
+  /**
+   * Downloadt de regels met fouten als Excel (regel, code, reden), zodat ze verbeterd en opnieuw geïmporteerd kunnen worden.
+   * @param {object[]} rows De regels uit de controle.
+   * @param {string} name Bestandsnaam.
+   * @returns {Promise<void>}
+   */
+  async function downloadErrors(rows, name) {
+    const ExcelJS = root.ExcelJS || (root.AquatechCommon && await root.AquatechCommon.excel());
+    if (!ExcelJS) throw new Error('Excel kan nu niet worden geladen.');
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Fouten');
+    sheet.columns = [{ header: 'Regel', key: 'line', width: 8 }, { header: 'Code', key: 'code', width: 22 }, { header: 'Omschrijving', key: 'name', width: 40 }, { header: 'Reden', key: 'reason', width: 90 }];
+    for (const row of rows.filter((candidate) => candidate.status === 'fout')) sheet.addRow({ line: row.line, code: row.code, name: row.name, reason: (row.problems || []).join(' ') });
+    sheet.getRow(1).font = { bold: true };
+    sheet.views = [{ state: 'frozen', ySplit: 1 }];
     const buffer = await workbook.xlsx.writeBuffer();
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob([buffer], { type: SHEET_TYPE }));
@@ -107,7 +141,7 @@
 
   /**
    * Opent het importvenster.
-   * @param {{ title: string, intro?: string, subject: string, keyLabel?: string, cards?: string[][], templateName: string, api: Function, fieldsPath: string, importPath: string, extraBody?: object, onDone?: Function }} options Titel, uitleg, wat er geïmporteerd wordt (meervoud, bijv. "klanten"), bestandsnaam van het voorbeeld, de api-functie van de pagina (path, { method, body }) en de paden van de velden en de import; keyLabel is de kop van de eerste kolom, cards de tellers bovenaan ([status, label]), extraBody gaat mee in elk verzoek; onDone wordt na het verwerken aangeroepen.
+   * @param {{ title: string, intro?: string, subject: string, keyLabel?: string, cards?: string[][], templateName: string, api: Function, fieldsPath: string, importPath: string, extraBody?: object, onDone?: Function }} options Titel, uitleg, wat er geïmporteerd wordt (meervoud, bijv. "klanten"), bestandsnaam van het voorbeeld, de api-functie van de pagina (path, { method, body }) en de paden van de velden en de import; keyLabel is de kop van de eerste kolom, errorsName (optioneel) de bestandsnaam van het foutenoverzicht als Excel (de knop verschijnt dan bij fouten), cards de tellers bovenaan ([status, label]), extraBody gaat mee in elk verzoek; onDone wordt na het verwerken aangeroepen.
    * @returns {void}
    */
   function open(options) {
@@ -123,6 +157,7 @@
       <div data-xi="status" class="xi-note"></div>
       <div data-xi="review" hidden></div>
       <div class="xi-actions">
+        <button type="button" class="btn" data-xi="errors" hidden>Fouten als Excel</button>
         <label data-xi="skip-label" hidden><input type="checkbox" data-xi="skip"> Regels met fouten overslaan</label>
         <span class="spacer"></span>
         <button type="button" class="btn primary" data-xi="apply" disabled>Verwerken</button>
@@ -216,6 +251,7 @@
       box.querySelector('[data-xi="filter"]').onchange = fill;
       fill();
       $('skip-label').hidden = !counts.fout;
+      $('errors').hidden = !(counts.fout && options.errorsName);
       $('skip').checked = false;
       updateApply();
     }
@@ -229,6 +265,13 @@
       $('apply').disabled = done || !preview || !(counts.nieuw + counts.wijzigt) || (counts.fout > 0 && !$('skip').checked);
     }
     $('skip').onchange = updateApply;
+    /**
+     * Downloadt het foutenoverzicht van de controle.
+     * @returns {Promise<void>}
+     */
+    $('errors').onclick = async () => {
+      try { await downloadErrors(preview.rows, options.errorsName); } catch (error) { say(error.message, true); }
+    };
 
     /**
      * Leest het gekozen bestand en toont de controle.

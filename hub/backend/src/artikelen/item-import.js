@@ -256,4 +256,4 @@ function registerItemImportRoutes(app, ctx) {
   });
 }
 
-module.exports = { FIELDS, MAX_ITEMS, planItemImport, applyItemImport, previewOf, registerItemImportRoutes };
+module.exports = { categoryByNames, FIELDS, MAX_ITEMS, planItemImport, applyItemImport, previewOf, registerItemImportRoutes };
