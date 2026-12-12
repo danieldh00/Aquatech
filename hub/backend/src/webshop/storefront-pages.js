@@ -57,7 +57,7 @@ function formatFileSize(bytes) {
 /** De inhoud (blokken en pagina's uit Beheer) waarmee de pagina's die nu worden opgebouwd, worden getekend. */
 let activeContent = { site: DEFAULT_SITE, pages: [] };
 /** Of bestellen aan staat, hoeveel regels er in de winkelwagen van de bezoeker zitten en of hij een groothandelsklant is, met het kopje Groothandel (voor de pagina's die nu worden opgebouwd). */
-let activeShop = { indexing: false, ordering: false, cartCount: 0, business: false, staff: false, canStock: false, wholesale: false, baseUrl: '', analytics: '', clarity: '', captcha: '', footerMethods: null };
+let activeShop = { indexing: false, ordering: false, cartCount: 0, business: false, exclVat: false, staff: false, canStock: false, wholesale: false, baseUrl: '', analytics: '', clarity: '', captcha: '', footerMethods: null };
 
 /**
  * De velden die een formulier nodig heeft voor de onzichtbare captcha: het verborgen veld waar het script een token in zet en de
@@ -92,7 +92,7 @@ function footerPayments(root) {
  * @param {{ ordering: boolean, cartCount: number, business?: boolean, wholesale?: boolean, baseUrl?: string }} [shop] Het volledige webadres van de shop (met slash achteraan; leeg = geen canonical-link en OpenGraph), of bestellen aan staat, het aantal regels in de winkelwagen, of de bezoeker een zakelijke klant is (prijzen excl. btw) en of hij groothandelsklant is (kopje Groothandel).
  * @returns {*} Wat `render` teruggeeft.
  */
-function renderWith(content, render, shop = { indexing: false, ordering: false, cartCount: 0, business: false, staff: false, wholesale: false, baseUrl: '', analytics: '', clarity: '', captcha: '', footerMethods: null }) {
+function renderWith(content, render, shop = { indexing: false, ordering: false, cartCount: 0, business: false, exclVat: false, staff: false, wholesale: false, baseUrl: '', analytics: '', clarity: '', captcha: '', footerMethods: null }) {
   const previous = activeContent;
   const previousShop = activeShop;
   activeContent = content;
@@ -300,7 +300,7 @@ ${Seo.jsonLdBlock(jsonLd)}`;
  */
 function listEventsOf(listName, products, search = {}) {
   if (!activeShop.analytics) return [];
-  const items = products.map((product, index) => Analytics.itemOfProduct(product, shownPrice((product.subItems && product.subItems[0]) || product), { listName, index: index + 1 }));
+  const items = products.map((product, index) => Analytics.itemOfProduct(product, analyticsPrice((product.subItems && product.subItems[0]) || product), { listName, index: index + 1 }));
   return Analytics.listEvents({ listName, items, ...search });
 }
 
@@ -321,6 +321,16 @@ function analyticsAttributes(root, events, privatePage = false) {
   // Pagina's zonder canonicalPath (account, bestelling, afrekenen, retour, winkelwagen, zoeken) kunnen persoonsgegevens als tekst tonen: die gaan niet naar Clarity.
   const mask = privatePage ? ' data-clarity-mask="True"' : '';
   return `${tools}${mask} data-customer-group="${group}" data-privacy-url="${escapeHtml(root)}pagina/privacyverklaring/"${activeShop.staff ? ' data-internal="1"' : ''}${json ? ` data-shop-events="${escapeHtml(json)}"` : ''}`;
+}
+
+/**
+ * De schakelaar in de kop om prijzen incl. of excl. btw te tonen (TAK-0028). Gewone links zonder script: ze onthouden de keuze en keren terug naar de pagina.
+ * @param {string} root Relatief pad naar de shop-startpagina.
+ * @returns {string} HTML van de schakelaar.
+ */
+function vatSwitch(root) {
+  const excl = Boolean(activeShop.exclVat);
+  return `<nav class="vat-switch" aria-label="Prijzen tonen" title="Prijzen tonen inclusief of exclusief 21% btw"><a href="${root}btw/incl/"${excl ? '' : ' aria-current="true"'} rel="nofollow">Incl.<span class="vat-word"> btw</span></a><a href="${root}btw/excl/"${excl ? ' aria-current="true"' : ''} rel="nofollow">Excl.<span class="vat-word"> btw</span></a></nav>`;
 }
 
 /**
@@ -360,6 +370,7 @@ ${site.notice.enabled && site.notice.text ? `<div class="shop-notice kleur-${esc
     </form>
     ${phone ? `<a class="shop-phone" href="${phoneHref}" aria-label="Klantenservice ${escapeHtml(phone)}">${ICONS.phone}<span><small>Klantenservice</small><strong>${escapeHtml(phone)}</strong></span></a>` : ''}
     <div class="shop-actions">
+      ${vatSwitch(root)}
       ${activeShop.staff ? `<a class="shop-action shop-admin" href="${root}app/" title="Naar het beheer">${ICONS.admin}<span>Beheer</span></a>\n      ` : ''}<a class="shop-action" href="${root}account/" title="Inloggen of mijn account" aria-label="Account">${ICONS.user}<span>Account</span></a>
       ${activeShop.ordering
     ? `<a class="shop-action cart" href="${root}winkelwagen/" title="Naar je winkelwagen" aria-label="Winkelwagen, ${activeShop.cartCount} ${activeShop.cartCount === 1 ? 'artikel' : 'artikelen'}">${ICONS.cart}<span>Winkelwagen</span><b>${activeShop.cartCount}</b></a>`
@@ -379,7 +390,7 @@ ${body}
     <div><strong>Over ons</strong><p>${escapeHtml(site.footer.about)}</p><p><a href="${root}over-ons/">Lees ons verhaal</a></p>${footerPages.length ? `<ul>${footerPages.map((page) => `<li><a href="${root}pagina/${escapeHtml(page.slug)}/">${escapeHtml(page.title)}</a></li>`).join('')}</ul>` : ''}</div>
   </div>
   <nav class="foot-legal" aria-label="Voorwaarden">${legalLinks}${activeShop.analytics || activeShop.clarity ? '<button type="button" class="link-button" data-consent-settings>Cookie-instellingen</button>' : ''}</nav>
-  <div class="foot-note"><span>${activeShop.business ? 'Je ziet zakelijke prijzen: alle prijzen zijn exclusief btw.' : 'Alle prijzen zijn inclusief btw.'}</span>${footerPayments(root)}</div>
+  <div class="foot-note"><span>${activeShop.business ? `Je ziet zakelijke prijzen: alle prijzen zijn ${activeShop.exclVat ? 'exclusief' : 'inclusief'} btw.` : `Alle prijzen zijn ${activeShop.exclVat ? 'exclusief' : 'inclusief'} btw.`}</span>${footerPayments(root)}</div>
 </footer>
 </body>
 </html>
@@ -392,28 +403,48 @@ ${body}
  * @returns {string} De opgemaakte en ontsnapte prijs.
  */
 function priceText(product) {
-  const business = activeShop.business ? ` <small class="price-vat">excl. btw</small> <small class="price-incl">(incl. btw ${escapeHtml(formatPrice(product.priceBusinessIncl))})</small>` : '';
-  return `${product.subItems && product.subItems.length > 1 ? 'Vanaf ' : ''}${escapeHtml(formatPrice(shownPrice(product)))}${business}${promoNote(product)}`;
+  const incl = activeShop.business && activeShop.exclVat ? ` <small class="price-incl">(incl. btw ${escapeHtml(formatPrice(product.priceBusinessIncl))})</small>` : '';
+  const label = activeShop.business || activeShop.exclVat ? ` <small class="price-vat">${activeShop.exclVat ? 'excl.' : 'incl.'} btw</small>` : '';
+  return `${product.subItems && product.subItems.length > 1 ? 'Vanaf ' : ''}${escapeHtml(formatPrice(shownPrice(product)))}${label}${incl}${promoNote(product)}`;
 }
 
 /**
- * De aanbieding bij een verlaagde prijs (TAK-0013): de oude prijs doorgestreept en een badge met het percentage en het bedrag incl. btw.
+ * De aanbieding bij een verlaagde prijs (TAK-0013): de oude prijs doorgestreept en een badge met het percentage en het bedrag, incl. of excl. btw naar de weergave.
  * Alleen voor een particulier; een zakelijke klant en een verhoging krijgen niets.
  * @param {{ promo?: ?{ percent: number, regularIncl: number, saveIncl: number } }} item Een product of subartikel uit de catalogus.
  * @returns {string} HTML, leeg zonder aanbieding.
  */
 function promoNote(item) {
   if (activeShop.business || !item.promo || item.promo.percent < 1) return '';
-  return ` <s class="price-old">${escapeHtml(formatPrice(item.promo.regularIncl))}</s> <span class="badge-promo">Aanbieding -${item.promo.percent}% (${escapeHtml(formatPrice(item.promo.saveIncl))})</span>`;
+  const excl = activeShop.exclVat;
+  return ` <s class="price-old">${escapeHtml(formatPrice(excl ? item.promo.regularExcl : item.promo.regularIncl))}</s> <span class="badge-promo">Aanbieding -${item.promo.percent}% (${escapeHtml(formatPrice(excl ? item.promo.saveExcl : item.promo.saveIncl))})</span>`;
 }
 
 /**
- * De prijs die de bezoeker te zien krijgt: voor een zakelijke klant de zakelijke prijs excl. btw, anders de prijs incl. btw.
- * @param {{ priceIncl: number, priceBusiness: number }} item Een product of subartikel uit de catalogus.
+ * De prijs die de bezoeker te zien krijgt: de zakelijke prijs voor een zakelijke klant, anders de gewone prijs; excl. of incl. btw naar de keuze van de bezoeker.
+ * @param {{ priceIncl: number, priceExcl: number, priceBusiness: number, priceBusinessIncl: number }} item Een product of subartikel uit de catalogus.
  * @returns {number} De te tonen prijs.
  */
 function shownPrice(item) {
+  if (activeShop.business) return activeShop.exclVat ? item.priceBusiness : item.priceBusinessIncl;
+  return activeShop.exclVat ? item.priceExcl : item.priceIncl;
+}
+
+/**
+ * De prijs voor de meting (GA4): altijd zoals voor de klantgroep gebruikelijk, dus los van de gekozen weergave.
+ * @param {{ priceIncl: number, priceBusiness: number }} item Een product of subartikel uit de catalogus.
+ * @returns {number} De prijs voor de meting.
+ */
+function analyticsPrice(item) {
   return activeShop.business ? item.priceBusiness : item.priceIncl;
+}
+
+/**
+ * Of de huidige bezoeker prijzen excl. btw ziet (voor pagina's in andere bestanden).
+ * @returns {boolean} true bij prijzen excl. btw.
+ */
+function showsExclVat() {
+  return Boolean(activeShop.exclVat);
 }
 
 /**
@@ -422,7 +453,8 @@ function shownPrice(item) {
  * @returns {string} HTML: "incl. btw" of "excl. btw" met bij een zakelijke klant de regel "incl. btw € …".
  */
 function vatLabel(item) {
-  if (!activeShop.business) return 'incl. btw';
+  if (!activeShop.exclVat) return 'incl. btw';
+  if (!activeShop.business) return 'excl. btw';
   return `excl. btw<br><small class="price-incl" data-sub-item-incl>incl. btw ${escapeHtml(formatPrice(item.priceBusinessIncl))}</small>`;
 }
 
@@ -534,7 +566,7 @@ function productCard(product, root, packagings = []) {
   const selected = subItems.length ? (subItems.find((subItem) => subItem.inStock) || subItems[0]) : product;
   const href = productHref(root, product, subItems.length ? selected : null);
   const image = product.image ? `<img src="${productImageSrc(root, product.image, { small: true })}" alt="" loading="lazy">` : '<span class="no-image" aria-hidden="true"></span>';
-  const options = subItems.map((subItem) => `<option value="${escapeHtml(subItem.code)}" data-code="${escapeHtml(subItem.code)}" data-meta="${escapeHtml(subItem.meta)}" data-price="${escapeHtml(formatPrice(shownPrice(subItem)))}" ${activeShop.business ? ` data-price-incl="${escapeHtml(formatPrice(subItem.priceBusinessIncl))}"` : ''} data-stock="${subItem.inStock ? 'in' : 'out'}" data-value="${escapeHtml(String(shownPrice(subItem)))}" data-label="${escapeHtml(subItem.label)}" data-href="${productHref(root, product, subItem)}"${subItem === selected ? ' selected' : ''}>${escapeHtml(subItem.label)}</option>`).join('');
+  const options = subItems.map((subItem) => `<option value="${escapeHtml(subItem.code)}" data-code="${escapeHtml(subItem.code)}" data-meta="${escapeHtml(subItem.meta)}" data-price="${escapeHtml(formatPrice(shownPrice(subItem)))}" ${activeShop.business && activeShop.exclVat ? ` data-price-incl="${escapeHtml(formatPrice(subItem.priceBusinessIncl))}"` : ''} data-stock="${subItem.inStock ? 'in' : 'out'}" data-value="${escapeHtml(String(shownPrice(subItem)))}" data-label="${escapeHtml(subItem.label)}" data-href="${productHref(root, product, subItem)}"${subItem === selected ? ' selected' : ''}>${escapeHtml(subItem.label)}</option>`).join('');
   const picker = subItems.length ? `<form class="sub-item-pick" method="get" action="${root}product/${escapeHtml(product.slug)}/">
     <label>${escapeHtml(product.attributeName)}<select name="v" data-sub-item-select>${options}</select></label>
     <span class="sub-item-count">${subItems.length} subartikelen</span>
@@ -558,7 +590,7 @@ function productCard(product, root, packagings = []) {
   <div class="product-foot">
     <p class="product-price"><strong data-sub-item-price data-pack-price>${escapeHtml(formatPrice(shownPrice(selected)))}</strong> <small>${vatLabel(selected)}</small></p>
     ${packagingPicker ? '<p class="pack-note" data-pack-note hidden><span data-pack-per></span> <span class="pack-benefit" data-pack-benefit></span></p>' : ''}
-    ${orderForm(root, selected.code, selected.inStock, 'card-order', Analytics.itemOfProduct({ code: selected.code, name: product.name, categoryName: product.categoryName }, shownPrice(selected), { subItem: subItems.length ? selected.label : '' }))}
+    ${orderForm(root, selected.code, selected.inStock, 'card-order', Analytics.itemOfProduct({ code: selected.code, name: product.name, categoryName: product.categoryName }, analyticsPrice(selected), { subItem: subItems.length ? selected.label : '' }))}
   </div>
 </article>`;
 }
@@ -990,7 +1022,7 @@ function productPage(product, groups, chosenCode = '', details = new Map(), { pa
   const parentLink = product.articleGroupSlug ? `<p class="note"><a href="${root}product/${escapeHtml(product.articleGroupSlug)}/?v=${encodeURIComponent(shown.code)}">Alle uitvoeringen van ${escapeHtml(product.parentName)}</a></p>` : '';
   // De gekozen voorraadweergave van het artikel (beheer); bij automatisch volgt de tekst de voorraad. Een verpakking houdt de eigen voorraad.
   const ownStock = pack ? null : StockDisplay.displayOf(shown.stockDisplay, shown.stockDisplayDays, shown.stockQty === undefined ? null : shown.stockQty);
-  const viewedItem = activeShop.analytics ? Analytics.itemOfProduct({ code: pack ? pack.cartCode : shown.code, name: product.name, categoryName: product.categoryName }, pack ? pack.price : shownPrice(shown), { subItem: chosen ? chosen.label : '' }) : null;
+  const viewedItem = activeShop.analytics ? Analytics.itemOfProduct({ code: pack ? pack.cartCode : shown.code, name: product.name, categoryName: product.categoryName }, pack ? pack.price : analyticsPrice(shown), { subItem: chosen ? chosen.label : '' }) : null;
   const body = `<nav class="crumbs" aria-label="Kruimelpad"><a href="${root}">Shop</a>${group ? ` › <a href="${root}groep/${escapeHtml(group.slug)}/">${escapeHtml(group.name)}</a>` : ''} › <a href="${root}categorie/${escapeHtml(product.categorySlug)}/">${escapeHtml(product.categoryName)}</a> › <span>${escapeHtml(shownName)}</span></nav>
 <article class="product-detail">
   <div class="product-image large">${image}</div>
@@ -1001,7 +1033,7 @@ function productPage(product, groups, chosenCode = '', details = new Map(), { pa
     ${activeShop.canStock && shown.itemId ? `<p class="product-edit"><a class="button secondary" href="${root}app/artikelen/?id=${encodeURIComponent(shown.itemId)}" title="Dit artikel bewerken in het beheer">Bewerken in beheer</a></p>` : ''}
     ${packagingPicker}
     <p class="stock ${(ownStock ? ownStock.available : (pack ? pack.inStock : shown.inStock)) ? 'in' : 'out'}">${ownStock ? escapeHtml(ownStock.text) : stockText(pack ? pack.inStock : shown.inStock, pack ? null : (shown.stockQty === undefined ? null : shown.stockQty))}</p>
-    <p class="price">${escapeHtml(formatPrice(pack ? pack.price : shownPrice(shown)))}${pack ? '' : promoNote(shown)} <small>${activeShop.business ? `excl. ${shown.vatRate}% btw · per ${escapeHtml(pack ? `${pack.name} (${pack.factor} ${product.unit})` : product.unit)}<br><span class="price-incl">incl. btw ${escapeHtml(formatPrice(pack ? pack.priceIncl : shown.priceBusinessIncl))}</span>` : `incl. ${shown.vatRate}% btw · per ${escapeHtml(pack ? `${pack.name} (${pack.factor} ${product.unit})` : product.unit)}`}</small></p>
+    <p class="price">${escapeHtml(formatPrice(pack ? pack.price : shownPrice(shown)))}${pack ? '' : promoNote(shown)} <small>${activeShop.exclVat ? 'excl.' : 'incl.'} ${shown.vatRate}% btw · per ${escapeHtml(pack ? `${pack.name} (${pack.factor} ${product.unit})` : product.unit)}${activeShop.business && activeShop.exclVat ? `<br><span class="price-incl">incl. btw ${escapeHtml(formatPrice(pack ? pack.priceIncl : shown.priceBusinessIncl))}</span>` : ''}</small></p>
     ${packNote}
     ${!(ownStock && ownStock.ownLead) && leadTextFor(shown.code, pack ? pack.inStock : shown.inStock) ? `<p class="lead-time">${escapeHtml(leadTextFor(shown.code, pack ? pack.inStock : shown.inStock))}</p>` : ''}
     ${deliveryNoteFor(shown.code) ? `<p class="delivery-note note">Bezorging: ${escapeHtml(deliveryNoteFor(shown.code))}</p>` : ''}
@@ -1020,7 +1052,7 @@ ${related ? relatedSections(related, root, shown, product) : ''}`;
   const jsonProduct = pack ? { ...subItemProduct, name: `${variantName} – ${packLabel}`, code: pack.cartCode, priceIncl: pack.priceIncl, inStock: pack.inStock, subItems: [] } : subItemProduct;
   const productDescription = shownDetails.description ? shortText(DescriptionFormat.toPlain(shownDetails.description), 500) : `${product.name}, artikelnummer ${product.code}${product.categoryName ? `, uit de categorie ${product.categoryName}` : ''} bij ${SHOP_NAME}.`;
   const breadcrumbSteps = [{ name: 'Shop', path: '' }, ...(group ? [{ name: group.name, path: `groep/${group.slug}/` }] : []), { name: product.categoryName, path: `categorie/${product.categorySlug}/` }, { name: variantName, path: `product/${product.slug}/` }, ...(pack ? [{ name: pack.name, path: productPath }] : [])];
-  return layout({ root, events: viewedItem ? Analytics.viewItemEvents(viewedItem, { inStock: pack ? pack.inStock : shown.inStock }) : [], canonicalPath: productPath, ogType: 'product', ogImage: Seo.imageUrlOf(activeShop.baseUrl, imageUrl), subItemScript: Boolean(chosen || packagings.length), jsonLd: [Seo.productJsonLd({ product: jsonProduct, baseUrl: activeShop.baseUrl, canonicalPath: productPath, shopName: SHOP_NAME, description: productDescription, brand: shownDetails.brand, ean: shownDetails.ean, specifications: shownDetails.specifications }), Seo.breadcrumbJsonLd(breadcrumbSteps, activeShop.baseUrl)], title: pack ? `${shownName} (${pack.factor} ${product.unit}) – ${SHOP_NAME}` : Seo.pageTitleOf(shownDetails.seoTitle, `${shownName} – ${SHOP_NAME}`), description: pack ? `${product.name} per ${packLabel}: ${formatPrice(pack.price)} ${activeShop.business ? 'excl.' : 'incl.'} btw bij ${SHOP_NAME}.` : shownDetails.seoDescription || (shownDetails.description ? shortText(DescriptionFormat.toPlain(shownDetails.description), 155) : `${product.name} (${formatPrice(shownPrice(shown))} ${activeShop.business ? 'excl.' : 'incl.'} btw) bij AquaTech Service.`), body, groups });
+  return layout({ root, events: viewedItem ? Analytics.viewItemEvents(viewedItem, { inStock: pack ? pack.inStock : shown.inStock }) : [], canonicalPath: productPath, ogType: 'product', ogImage: Seo.imageUrlOf(activeShop.baseUrl, imageUrl), subItemScript: Boolean(chosen || packagings.length), jsonLd: [Seo.productJsonLd({ product: jsonProduct, baseUrl: activeShop.baseUrl, canonicalPath: productPath, shopName: SHOP_NAME, description: productDescription, brand: shownDetails.brand, ean: shownDetails.ean, specifications: shownDetails.specifications }), Seo.breadcrumbJsonLd(breadcrumbSteps, activeShop.baseUrl)], title: pack ? `${shownName} (${pack.factor} ${product.unit}) – ${SHOP_NAME}` : Seo.pageTitleOf(shownDetails.seoTitle, `${shownName} – ${SHOP_NAME}`), description: pack ? `${product.name} per ${packLabel}: ${formatPrice(pack.price)} ${activeShop.exclVat ? 'excl.' : 'incl.'} btw bij ${SHOP_NAME}.` : shownDetails.seoDescription || (shownDetails.description ? shortText(DescriptionFormat.toPlain(shownDetails.description), 155) : `${product.name} (${formatPrice(shownPrice(shown))} ${activeShop.exclVat ? 'excl.' : 'incl.'} btw) bij AquaTech Service.`), body, groups });
 }
 
 /** Hoeveel gerelateerde artikelen direct zichtbaar zijn; de rest staat achter *Bekijk meer*. */
@@ -1080,7 +1112,7 @@ function relatedSections(related, root, shown, product) {
   const bundleHtml = bundle.length ? `<form class="related-bundle" method="post" action="${root}winkelwagen/samen/">
     ${bundle.map((entry) => `<input type="hidden" name="code" value="${escapeHtml(entry.code)}">`).join('')}
     <p class="related-bundle-names">${bundle.map((entry, index) => `${index ? '<span aria-hidden="true"> + </span>' : ''}${escapeHtml(index ? entry.name : product.name)}`).join('')}</p>
-    <p class="related-bundle-total">Samen <strong>${escapeHtml(formatPrice(bundle.reduce((total, entry) => total + shownPrice(entry), 0)))}</strong> <small>${activeShop.business ? 'excl.' : 'incl.'} btw</small></p>
+    <p class="related-bundle-total">Samen <strong>${escapeHtml(formatPrice(bundle.reduce((total, entry) => total + shownPrice(entry), 0)))}</strong> <small>${activeShop.exclVat ? 'excl.' : 'incl.'} btw</small></p>
     <button class="button" type="submit">Alles in winkelwagen</button>
   </form>` : '';
   return `${fits.length ? `<section class="related" aria-labelledby="related-fits"><h2 id="related-fits">Past bij</h2><p class="related-sub">Aanvullend bij dit artikel</p>${grid(fits)}</section>` : ''}
@@ -1273,4 +1305,4 @@ function notFoundPage(root, groups) {
   return layout({ root, groups, title: `Pagina niet gevonden – ${SHOP_NAME}`, description: 'Deze pagina bestaat niet.', body: `<h1>Pagina niet gevonden</h1><p><a href="${root || './'}">Terug naar de shop</a></p>` });
 }
 
-module.exports = { layout, renderWith, captchaFields, trustStrip, stockText, contentPage, homePage, aboutPage, groupPage, categoryPage, searchPage, productPage, notFoundPage, escapeHtml, formatPrice };
+module.exports = { showsExclVat, layout, renderWith, captchaFields, trustStrip, stockText, contentPage, homePage, aboutPage, groupPage, categoryPage, searchPage, productPage, notFoundPage, escapeHtml, formatPrice };

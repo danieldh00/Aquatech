@@ -345,7 +345,7 @@ function buildCatalog(rows, soldByCode = new Map(), tree = DEFAULT_TREE, discoun
     const priceIncl = Math.round(priceExcl * (1 + vatRate / 100) * 100) / 100;
     return {
       // Alleen een verlaging toont de bezoeker als aanbieding (doorgestreepte prijs, percentage en bedrag incl. btw); een verhoging is onzichtbaar.
-      promo: applied.lowered ? { percent: applied.percent, regularIncl, saveIncl: Math.round((regularIncl - priceIncl) * 100) / 100 } : null,
+      promo: applied.lowered ? { percent: applied.percent, regularIncl, saveIncl: Math.round((regularIncl - priceIncl) * 100) / 100, regularExcl: Math.round(regularExcl * 100) / 100, saveExcl: Math.round((regularExcl - priceExcl) * 100) / 100 } : null,
       promoCapExcl: applied.lowered ? applied.priceExcl : null,
       slug: uniqueSlug(row.name, row.code), itemId: String(row.id), code: String(row.code), aliases: String(row.aliases || ''), name: decodeHtmlEntities(row.name), unit: String(row.unit || 'st'),
       ...placementOf(row.categories), priceExcl, vatRate,
@@ -408,7 +408,7 @@ function buildCatalog(rows, soldByCode = new Map(), tree = DEFAULT_TREE, discoun
       subItems: subItems.map((subItem) => ({
         slug: subItem.slug, itemId: subItem.itemId, code: subItem.code, name: subItem.name, aliases: subItem.aliases, label: Object.values(subItem.values).join(' / ') || subItem.code,
         meta: Object.entries(subItem.values).map(([name, value]) => `${name}: ${value}`).join(' | '),
-        priceIncl: subItem.priceIncl, promo: subItem.promo, priceBusiness: subItem.priceBusiness, priceBusinessIncl: subItem.priceBusinessIncl, vatRate: subItem.vatRate, inStock: subItem.inStock, stockQty: subItem.stockQty, stockDisplay: subItem.stockDisplay, stockDisplayDays: subItem.stockDisplayDays, image: subItem.image || imageOf(articleGroup),
+        priceIncl: subItem.priceIncl, priceExcl: subItem.priceExcl, promo: subItem.promo, priceBusiness: subItem.priceBusiness, priceBusinessIncl: subItem.priceBusinessIncl, vatRate: subItem.vatRate, inStock: subItem.inStock, stockQty: subItem.stockQty, stockDisplay: subItem.stockDisplay, stockDisplayDays: subItem.stockDisplayDays, image: subItem.image || imageOf(articleGroup),
       })),
     };
     for (const subItem of subItems) {
