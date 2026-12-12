@@ -26,19 +26,22 @@ final class LegacyTeamImport
     private const string KEY_PATTERN = '/^[a-z][a-z0-9-]{1,29}$/';
 
     /**
-     * @return array{roles_updated: int, roles_created: int, roles_kept: int, roles_skipped: int, staff_created: int, staff_existing: int, staff_without_email: int, staff_unknown_role: int, two_factor_taken: int, two_factor_unreadable: int}
+     * @return array{roles_updated: int, roles_created: int, roles_kept: int, roles_skipped: int, staff_created: int, staff_existing: int, staff_without_email: int, staff_unknown_role: int, two_factor_taken: int, two_factor_unreadable: int, preferences_taken: int}
      */
     public function run(LegacySchema $legacy, string $tenantId, bool $dryRun, ?string $masterKey = null): array
     {
         $counts = ['roles_updated' => 0, 'roles_created' => 0, 'roles_kept' => 0, 'roles_skipped' => 0,
             'staff_created' => 0, 'staff_existing' => 0, 'staff_without_email' => 0, 'staff_unknown_role' => 0,
-            'two_factor_taken' => 0, 'two_factor_unreadable' => 0];
+            'two_factor_taken' => 0, 'two_factor_unreadable' => 0, 'preferences_taken' => 0];
 
         DB::transaction(function () use ($legacy, $tenantId, $dryRun, $masterKey, &$counts): void {
             if ($legacy->has('roles')) {
                 $this->roles($legacy, $tenantId, $dryRun, $counts);
             }
             $this->staff($legacy, $tenantId, $dryRun, $masterKey, $counts);
+            if (! $dryRun && $legacy->hasColumn('users', 'preferences')) {
+                $this->preferences($legacy, $tenantId, $counts);
+            }
         });
 
         return [
@@ -46,6 +49,7 @@ final class LegacyTeamImport
             'roles_skipped' => $counts['roles_skipped'], 'staff_created' => $counts['staff_created'], 'staff_existing' => $counts['staff_existing'],
             'staff_without_email' => $counts['staff_without_email'], 'staff_unknown_role' => $counts['staff_unknown_role'],
             'two_factor_taken' => $counts['two_factor_taken'], 'two_factor_unreadable' => $counts['two_factor_unreadable'],
+            'preferences_taken' => $counts['preferences_taken'],
         ];
     }
 
@@ -200,5 +204,59 @@ final class LegacyTeamImport
             'two_factor_confirmed_at' => now(),
         ])->save();
         $counts['two_factor_taken']++;
+    }
+
+    /**
+     * Copies the personal preferences of every old account (staff and customers) to the account here with the same
+     * e-mail address, once (only while `preferences` is still empty). Only the known keys, cleaned like the old app
+     * did; `newsSeenAt` already came along with the news import (ADR 0021).
+     *
+     * @param  array<string, int>  $counts
+     */
+    private function preferences(LegacySchema $legacy, string $tenantId, array &$counts): void
+    {
+        $rows = $legacy->table('users')->where('tenant_id', $tenantId)->whereNotNull('preferences')->whereNotNull('email')
+            ->get(['email', 'preferences']);
+        $byEmail = [];
+        foreach ($rows as $row) {
+            $decoded = is_string($row->preferences) ? json_decode($row->preferences, true) : null;
+            $clean = is_array($decoded) ? self::cleanPreferences($decoded) : [];
+            $email = Str::lower(LegacyValue::text($row->email, 255));
+            if ($clean !== [] && $email !== '') {
+                $byEmail[$email] = $clean;
+            }
+        }
+        if ($byEmail === []) {
+            return;
+        }
+        foreach (User::query()->whereNull('preferences')->whereIn(DB::raw('lower(email)'), array_keys($byEmail))->get(['id', 'email']) as $user) {
+            $user->forceFill(['preferences' => $byEmail[Str::lower($user->email)]])->save();
+            $counts['preferences_taken']++;
+        }
+    }
+
+    /**
+     * The old preference keys with the checks of hub/backend/src/platform/user-preferences.js; unknown keys are dropped.
+     *
+     * @param  array<mixed>  $input
+     * @return array<string, string|bool>
+     */
+    public static function cleanPreferences(array $input): array
+    {
+        $out = [];
+        if (isset($input['startPage']) && is_string($input['startPage']) && preg_match('/^[a-z0-9-]{1,40}$/', $input['startPage']) === 1) {
+            $out['startPage'] = $input['startPage'];
+        }
+        if (array_key_exists('mailCopy', $input)) {
+            $out['mailCopy'] = $input['mailCopy'] === true;
+        }
+        if (array_key_exists('seasonReminders', $input)) {
+            $out['seasonReminders'] = $input['seasonReminders'] !== false;
+        }
+        if (isset($input['seenRelease']) && is_string($input['seenRelease']) && preg_match('/^\d{1,4}\.\d{1,4}\.\d{1,4}$/', $input['seenRelease']) === 1) {
+            $out['seenRelease'] = $input['seenRelease'];
+        }
+
+        return $out;
     }
 }

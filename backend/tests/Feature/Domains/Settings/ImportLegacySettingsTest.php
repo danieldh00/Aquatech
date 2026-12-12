@@ -43,7 +43,7 @@ final class ImportLegacySettingsTest extends TestCase
         DB::statement('create table oude_app_test.tenants (id uuid primary key, slug text, environment text, parent_id uuid, created_at timestamptz)');
         DB::statement('create table oude_app_test.settings (tenant_id uuid, key text, value text)');
         DB::statement('create table oude_app_test.roles (tenant_id uuid, role_key text, label text, description text, kind text, rights text, created_at timestamptz)');
-        DB::statement('create table oude_app_test.users (id uuid, tenant_id uuid, username text, display_name text, email text, phone text, role text, kind text, disabled bigint, totp_secret text, totp_enabled_at text, created_at timestamptz)');
+        DB::statement('create table oude_app_test.users (id uuid, tenant_id uuid, username text, display_name text, email text, phone text, role text, kind text, disabled bigint, totp_secret text, totp_enabled_at text, preferences text, created_at timestamptz)');
         DB::table('oude_app_test.tenants')->insert(['id' => self::OLD_TENANT, 'slug' => 'aquatech', 'environment' => 'live', 'parent_id' => null, 'created_at' => '2026-01-01T00:00:00Z']);
 
         $master = (string) hex2bin(self::MASTER_HEX);
@@ -77,7 +77,7 @@ final class ImportLegacySettingsTest extends TestCase
         ]);
         $user = static fn (string $id, string $email, string $role, int $disabled = 0, string $kind = 'account'): array => [
             'id' => $id, 'tenant_id' => self::OLD_TENANT, 'username' => explode('@', $email)[0], 'display_name' => ucfirst(explode('@', $email)[0]),
-            'email' => $email, 'phone' => '0612345678', 'role' => $role, 'kind' => $kind, 'disabled' => $disabled, 'totp_secret' => null, 'totp_enabled_at' => null, 'created_at' => '2026-01-05T00:00:00Z',
+            'email' => $email, 'phone' => '0612345678', 'role' => $role, 'kind' => $kind, 'disabled' => $disabled, 'totp_secret' => null, 'totp_enabled_at' => null, 'preferences' => null, 'created_at' => '2026-01-05T00:00:00Z',
         ];
         DB::table('oude_app_test.users')->insert([
             $user('0193a1c2-7d4e-7f00-8a00-0000000000a1', 'piet@example.nl', 'installateur'),
@@ -93,6 +93,10 @@ final class ImportLegacySettingsTest extends TestCase
             ->update(['totp_secret' => $seal('0193a1c2-7d4e-7f00-8a00-0000000000a1'), 'totp_enabled_at' => '2026-02-01T00:00:00Z']);
         DB::table('oude_app_test.users')->where('id', '0193a1c2-7d4e-7f00-8a00-0000000000a2')
             ->update(['totp_secret' => $seal('0193a1c2-7d4e-7f00-8a00-0000000000a2')]);
+        DB::table('oude_app_test.users')->where('id', '0193a1c2-7d4e-7f00-8a00-0000000000a1')
+            ->update(['preferences' => json_encode(['startPage' => 'werkorders', 'mailCopy' => true, 'newsSeenAt' => '2026-03-01T00:00:00Z', 'evil' => '<x>'])]);
+        DB::table('oude_app_test.users')->where('id', '0193a1c2-7d4e-7f00-8a00-0000000000a4')
+            ->update(['preferences' => json_encode(['startPage' => '../../etc', 'seenRelease' => '1.58.5'])]);
 
         $this->keyFile = (string) tempnam(sys_get_temp_dir(), 'sleutel');
         file_put_contents($this->keyFile, self::MASTER_HEX."\n");
@@ -194,6 +198,9 @@ final class ImportLegacySettingsTest extends TestCase
         $this->assertFalse(User::query()->where('email', 'klant@example.nl')->exists(), 'customers come with the customer import');
         $this->assertFalse(User::query()->where('email', 'gast@example.nl')->exists());
         $this->assertSame('Hier al', User::query()->where('email', 'bestaat@example.nl')->value('name'));
+
+        $this->assertEquals(['startPage' => 'werkorders', 'mailCopy' => true], $piet->preferences);
+        $this->assertSame(['seenRelease' => '1.58.5'], User::query()->where('email', 'bestaat@example.nl')->firstOrFail()->preferences, 'an account that was already here gets its preferences too; a bad start page is dropped');
 
         // A second run changes nothing.
         $this->import([])->assertSuccessful();

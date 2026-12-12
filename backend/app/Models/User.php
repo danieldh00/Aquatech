@@ -27,6 +27,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string|null $role_id
  * @property CarbonImmutable|null $disabled_at
  * @property bool $must_change_password
+ * @property array<string, mixed>|null $preferences
  * @property-read Role|null $role
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
@@ -70,6 +71,7 @@ class User extends Authenticatable
             'two_factor_confirmed_at' => 'immutable_datetime',
             'disabled_at' => 'immutable_datetime',
             'must_change_password' => 'boolean',
+            'preferences' => 'array',
         ];
     }
 
