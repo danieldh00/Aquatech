@@ -4,7 +4,7 @@
 import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 
-const METHODS = new Set(['buildPlan', 'summarizePlan', 'sanitizeLibrary']);
+const METHODS = new Set(['buildPlan', 'summarizePlan', 'sanitizeLibrary', 'quoteLinesFromPlan']);
 
 /**
  * Leest alles van stdin.

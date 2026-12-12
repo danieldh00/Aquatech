@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Domains\Klanten;
+
+/**
+ * Customer search for other domains (Offertes): active customers with every search word in name, company, e-mail,
+ * phone or address, as plain arrays (ADR 0022, modulegrenzen). The VAT number only counts as checked when the last
+ * VIES check called it valid.
+ *
+ * @phpstan-type FoundCustomer array{id: string, name: string, company_name: string|null, email: string|null, phone: string|null, address: string|null, payment_days: int|null, language: string, vat_number: string|null, vat_valid: bool}
+ */
+final class CustomerFinder
+{
+    private const array SEARCHED = ['name', 'company_name', 'email', 'phone', 'address'];
+
+    /**
+     * @return list<FoundCustomer>
+     */
+    public function search(string $search, int $limit): array
+    {
+        $query = Customer::query()
+            ->select(['id', 'name', 'company_name', 'email', 'phone', 'address', 'payment_days', 'document_language', 'vat_number', 'vat_status'])
+            ->whereNull('archived_at')
+            ->whereNull('anonymized_at');
+        foreach (array_slice(preg_split('/\s+/u', trim($search), -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 8) as $word) {
+            $pattern = '%'.addcslashes($word, '%_\\').'%';
+            $query->where(static function ($match) use ($pattern): void {
+                foreach (self::SEARCHED as $column) {
+                    $match->orWhereLike($column, $pattern);
+                }
+            });
+        }
+        $found = [];
+        foreach ($query->orderByRaw('lower(name)')->orderBy('id')->limit($limit)->get() as $customer) {
+            $found[] = [
+                'id' => $customer->id,
+                'name' => $customer->name,
+                'company_name' => $customer->company_name,
+                'email' => $customer->email,
+                'phone' => $customer->phone,
+                'address' => $customer->address,
+                'payment_days' => $customer->payment_days,
+                'language' => $customer->document_language,
+                'vat_number' => $customer->vat_number,
+                'vat_valid' => $customer->vat_number !== null && $customer->vat_status === VatCheckResult::VALID,
+            ];
+        }
+
+        return $found;
+    }
+}

@@ -1,0 +1,177 @@
+/* Styles of the quote screens (list, quote, settings, public page), one file for their lazy chunks. */
+.qt-stack {
+  display: grid;
+  gap: 16px;
+}
+
+.qt-list {
+  margin-top: 16px;
+}
+
+.qt-name {
+  display: block;
+  min-height: 24px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.qt-sub {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.qt-back {
+  margin: 0 0 16px;
+}
+
+.qt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.qt-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  overflow-wrap: anywhere;
+}
+
+.qt-check input {
+  flex-shrink: 0;
+}
+
+.qt-lines {
+  display: grid;
+  gap: 12px;
+}
+
+.qt-line {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.qt-line-main {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.qt-line-extra {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 16px;
+  align-items: center;
+}
+
+@media (max-width: 900px) {
+  .qt-line-main {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .qt-line-main > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .qt-line-extra {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.qt-totals {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 16px;
+  margin: 16px 0 0 auto;
+  max-width: 360px;
+}
+
+.qt-totals dt {
+  overflow-wrap: anywhere;
+}
+
+.qt-totals dd {
+  margin: 0;
+  text-align: right;
+}
+
+.qt-strong {
+  font-weight: 600;
+}
+
+.qt-results {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qt-pre {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.qt-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.qt-link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.qt-link code {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.qt-signature {
+  display: block;
+  width: 100%;
+  max-width: 480px;
+  height: 160px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  touch-action: none;
+}
+
+.qt-public {
+  display: grid;
+  gap: 16px;
+  max-width: 860px;
+  margin: 0 auto;
+}
+
+.qt-image {
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.qt-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 16px;
+}
+
+.qt-section-title {
+  margin: 0;
+  font-size: 1rem;
+}

@@ -3,18 +3,20 @@
 namespace App\Domains\WorkOrders;
 
 use App\Domains\Invoices\InvoiceBook;
+use App\Domains\Quotes\QuoteWorkOrderSource;
 use Illuminate\Container\Attributes\Bind;
 
 /**
  * What Werkorders needs from Offertes (ADR 0080): an accepted quote to plan as a work order, and the final invoice of
  * that quote as a draft (the counting lines minus the deposits), to which the work order adds the extra material.
- * Werkorders never reads the quote tables itself. Until the domain Offertes lands, NoQuotes answers "no quote".
+ * Werkorders never reads the quote tables itself; Offertes answers through QuoteWorkOrderSource (NoQuotes stays for tests
+ * without quotes).
  *
  * @phpstan-import-type QuoteForWorkOrder from WorkOrderBook
  * @phpstan-import-type Draft from InvoiceBook
  * @phpstan-import-type Links from InvoiceBook
  */
-#[Bind(NoQuotes::class)]
+#[Bind(QuoteWorkOrderSource::class)]
 interface QuoteSource
 {
     /**

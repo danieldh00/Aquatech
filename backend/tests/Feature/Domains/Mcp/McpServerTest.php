@@ -5,7 +5,8 @@ namespace Tests\Feature\Domains\Mcp;
 use App\Domains\Articles\Article;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Klanten\Customer;
-use App\Domains\Mcp\Tools\ToolRegistry;
+use App\Domains\Quotes\Quote;
+use App\Domains\Quotes\QuoteLine;
 use App\Domains\Webshop\ShopArticleTerms;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -61,18 +62,16 @@ final class McpServerTest extends TestCase
         $this->assertNotContains('openstaande_debiteuren', $installer);
 
         $admin = $this->toolNames($this->tokensFor(User::factory()->admin()->create())['access']);
-        foreach (['zoek_klant', 'maak_klant', 'klant_details', 'zoek_artikelen', 'prijs_voor_klant', 'status_opvragen', 'openstaande_debiteuren', 'maak_rapport_excel'] as $name) {
+        foreach (['zoek_klant', 'maak_klant', 'klant_details', 'zoek_artikelen', 'prijs_voor_klant', 'status_opvragen', 'openstaande_debiteuren', 'maak_rapport_excel', 'maak_concept_offerte'] as $name) {
             $this->assertContains($name, $admin);
         }
     }
 
-    public function test_installer_cannot_call_a_tool_outside_the_role_and_waiting_tools_say_so(): void
+    public function test_installer_cannot_call_a_tool_outside_the_role(): void
     {
         $token = $this->tokensFor(User::factory()->withRole('installateur')->create())['access'];
 
         $this->callTool($token, 'openstaande_debiteuren')->assertOk()->assertJsonPath('result.isError', true);
-        $this->callTool($token, 'maak_concept_offerte', ['klantId' => 'x'])->assertOk()
-            ->assertJsonPath('result.isError', true)->assertJsonPath('result.structuredContent.fout', ToolRegistry::WAITING_MESSAGE);
         $this->callTool($token, 'bestaat_niet')->assertOk()->assertJsonPath('error.code', -32602);
     }
 
@@ -145,7 +144,46 @@ final class McpServerTest extends TestCase
         $this->callTool($token, 'maak_rapport_excel', ['soort' => 'urenstaat', 'van' => '2024-01-01', 'tot' => '2026-01-31'])->assertOk()->assertJsonPath('result.isError', true);
     }
 
-    public function test_catalogue_for_beheer_lists_the_waiting_tools(): void
+    public function test_concept_quote_asks_back_when_unclear_and_makes_a_concept_with_prices_from_aquatech(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $token = $this->tokensFor($admin)['access'];
+        $customer = new Customer;
+        $customer->forceFill(['name' => 'Jansen', 'customer_group' => 'particulier', 'address' => 'Dorpsstraat 1, 8071 AB Nunspeet'])->save();
+        $this->article('UD.KBI.20.12', 'Koppeling 20 mm', 250);
+
+        // Unknown code and no customer: nothing made, questions back.
+        $this->callTool($token, 'maak_concept_offerte', ['regels' => [['artikelcode' => 'BESTAAT.NIET', 'aantal' => 2]]])->assertOk()
+            ->assertJsonPath('result.isError', false)->assertJsonPath('result.structuredContent.status', 'terugvragen')
+            ->assertJsonPath('result.structuredContent.aangemaakt', false);
+        $this->assertSame(0, Quote::query()->count());
+
+        $response = $this->callTool($token, 'maak_concept_offerte', [
+            'klantId' => $customer->id, 'titel' => 'Beregening voortuin',
+            'regels' => [
+                ['artikelcode' => 'ud.kbi.20.12', 'aantal' => 4, 'prijsExclBtw' => 99],
+                ['omschrijving' => 'Sleuf graven', 'aantal' => 3.5, 'soort' => 'arbeid', 'twijfel' => true, 'notitie' => 'Lengte geschat'],
+            ],
+            'ookMetOpenPunten' => true,
+        ])->assertOk()->assertJsonPath('result.isError', false)->assertJsonPath('result.structuredContent.status', 'concept');
+        $id = $response->json('result.structuredContent.offerteId');
+        $this->assertIsString($id);
+        $quote = Quote::query()->findOrFail($id);
+        $this->assertSame(Quote::DRAFT, $quote->status);
+        $this->assertSame($customer->id, $quote->customer_id);
+        $this->assertSame($admin->id, $quote->owner_id);
+        $lines = QuoteLine::query()->where('quote_id', $id)->orderBy('position')->get();
+        // The article price comes from AquaTech (2.50), not from the AI (99); the labour line gets the hourly rate.
+        $this->assertSame(250, $lines[0]->unit_price_cents);
+        $this->assertStringContainsString('wijkt af', (string) $lines[0]->note);
+        $this->assertSame(350, $lines[1]->quantity_hundredths);
+        $this->assertSame('arbeid', $lines[1]->section);
+        $this->assertSame(5500, $lines[1]->unit_price_cents);
+        $this->assertStringContainsString('Lengte geschat', (string) $lines[1]->note);
+        $response->assertJsonPath('result.structuredContent.link', fn (mixed $link): bool => is_string($link) && str_ends_with($link, '/app/offertes/'.$id));
+    }
+
+    public function test_catalogue_for_beheer_lists_the_tools(): void
     {
         $this->getJson('/api/admin/ai-connector/tools')->assertUnauthorized();
         $this->actingAs(User::factory()->withRole('installateur')->create())->getJson('/api/admin/ai-connector/tools')->assertForbidden();
@@ -156,7 +194,7 @@ final class McpServerTest extends TestCase
         $this->assertTrue($available['zoek_klant']);
         $this->assertTrue($available['plan_maken']);
         $this->assertTrue($available['boek_uren']);
-        $this->assertFalse($available['plan_omzetten']);
+        $this->assertTrue($available['plan_omzetten']);
     }
 
     private function article(string $code, string $name, int $priceCents): Article

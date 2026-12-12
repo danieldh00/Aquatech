@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.62.1
+
+Nieuwe stack: luisteraar `WorkOrderOnAcceptance` op `QuoteAccepted` maakt één werkorder per geaccepteerde offerte (open, niet ingepland, eigenaar van de offerte), nooit een tweede; module `werkorder-automatisch` (ADR 0080).
+
+## 1.62.0
+
+Nieuwe stack: domein `Quotes` (ADR 0070, migratie 0320 `quotes`/`quote_lines`) met `/api/quotes` (lijst, CRUD, voorbeeld, status, kopiëren, archiveren, PDF, delen, mail via de queue, factuur en aanbetalingsfactuur, instellingen, klant- en artikelkeuze) en `/api/public/quote` (token alleen via kop `X-Offerte-Token`). Totalen via `InvoiceMath`. Aanbetalingsfactuur bij akkoord via luisteraar op `QuoteAccepted`. SPA-schermen `/app/offertes`, `/app/offertes/:id`, `/app/offertes/instellingen` en openbare pagina `/app/offerte`. Import oude offertes met `offertes:import-oud --auto` (eerste-start-keten, na facturen). MCP-tool `maak_concept_offerte` via `QuoteDrafts`. Geen nieuwe dependencies.
+
+## 1.61.9
+
+Nieuwe stack: de plannerpagina leidt `shop` af uit de modulevlaggen van `/api/me` (`webshop`; bestellen alleen met `webshop-bestellen`), zoals `/api/config` van de oude app. `/api/public/planner-catalog` geeft `ordering` mee, zodat de planner zonder account *Materiaal bestellen* toont. Het formulier gaat naar `/winkelwagen/planner/` van de webshop (draait op de nieuwe API).
+
+## 1.61.8
+
+Nieuwe stack (ADR 0078): `/api/plan/status|analyze|learned|learn` met de eigen sleutel `anthropicApiKey`, daglimiet `aiDailyLimit`, vaste uitkomst per afbeelding (`plan_recognitions`, migratie 0573) en leren van kleurvakjes. Aanroep van de Messages API via de Laravel-HTTP-client (geen nieuwe dependency), met fallback bij weigering. `api.anthropic.com` in de uitgang; 240 s nginx-timeout alleen voor `/api/plan/analyze`. Tekening indienen zonder account: `/api/public/drawing` en `/api/public/planner-catalog`, contactgegevens apart (`plan_drawing_contacts`, migratie 0574), mail aan het bedrijf, honingpot en plafonds, wissen na 60 dagen.
+
 ## 1.61.7
 
 Nieuwe stack, MCP `boek_uren` en `boek_materiaal` (ADR 0080): datum (JJJJ-MM-DD) en tijden (UU:MM) worden gecontroleerd vóór de duplicaatquery (geen 500 meer bij een ongeldige datum); een afgeleide `client_id` per venster van 10 minuten maakt een gelijktijdige of herhaalde aanroep idempotent (niet bij `ookAlsHetDubbelLijkt`).

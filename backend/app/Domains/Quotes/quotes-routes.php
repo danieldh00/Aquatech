@@ -1,0 +1,66 @@
+<?php
+
+use App\Domains\Quotes\Http\ArchiveQuoteController;
+use App\Domains\Quotes\Http\CopyQuoteController;
+use App\Domains\Quotes\Http\DeleteQuoteController;
+use App\Domains\Quotes\Http\InvoiceQuoteController;
+use App\Domains\Quotes\Http\ListQuotesController;
+use App\Domains\Quotes\Http\PreviewQuoteController;
+use App\Domains\Quotes\Http\PublicQuoteController;
+use App\Domains\Quotes\Http\QuoteLookupController;
+use App\Domains\Quotes\Http\QuoteMailDraftController;
+use App\Domains\Quotes\Http\QuotePdfController;
+use App\Domains\Quotes\Http\QuoteSettingsController;
+use App\Domains\Quotes\Http\QuoteStatusController;
+use App\Domains\Quotes\Http\SendQuoteController;
+use App\Domains\Quotes\Http\ShareQuoteController;
+use App\Domains\Quotes\Http\ShowQuoteController;
+use App\Domains\Quotes\Http\StoreQuoteController;
+use App\Domains\Quotes\Http\StoreQuoteFromPlanController;
+use App\Domains\Quotes\Http\UpdateQuoteController;
+use Illuminate\Support\Facades\Route;
+
+/*
+ * Quotes (ADR 0070). Everything needs the right `offertes`; writing is refused while the module Offertes is off.
+ * Without `offertes.alle` a staff member only reaches own quotes (others are 404, QuoteAccess).
+ */
+Route::middleware(['auth:sanctum', 'throttle:120,1,offertes', 'right:offertes', 'module:offertes'])->prefix('quotes')->group(function (): void {
+    Route::get('/', ListQuotesController::class)->name('quotes.index');
+    Route::post('/', StoreQuoteController::class)->name('quotes.store');
+    Route::post('/preview', PreviewQuoteController::class)->name('quotes.preview');
+    Route::post('/from-plan', StoreQuoteFromPlanController::class)->name('quotes.from-plan');
+    Route::get('/settings', [QuoteSettingsController::class, 'show'])->name('quotes.settings');
+    Route::put('/settings', [QuoteSettingsController::class, 'update'])->name('quotes.settings.update');
+    Route::get('/customers', [QuoteLookupController::class, 'customers'])->name('quotes.customers');
+    Route::get('/articles', [QuoteLookupController::class, 'articles'])->name('quotes.articles');
+    Route::get('/{quote}', ShowQuoteController::class)->whereUuid('quote')->name('quotes.show');
+    Route::put('/{quote}', UpdateQuoteController::class)->whereUuid('quote')->name('quotes.update');
+    Route::delete('/{quote}', DeleteQuoteController::class)->whereUuid('quote')->name('quotes.destroy');
+    Route::post('/{quote}/status', QuoteStatusController::class)->whereUuid('quote')->name('quotes.status');
+    Route::post('/{quote}/copy', CopyQuoteController::class)->whereUuid('quote')->name('quotes.copy');
+    Route::post('/{quote}/archive', ArchiveQuoteController::class)->whereUuid('quote')->name('quotes.archive');
+    Route::get('/{quote}/pdf', QuotePdfController::class)->whereUuid('quote')->name('quotes.pdf');
+    Route::post('/{quote}/share', ShareQuoteController::class)->whereUuid('quote')->name('quotes.share');
+    Route::delete('/{quote}/share', ShareQuoteController::class)->whereUuid('quote')->name('quotes.unshare');
+    Route::get('/{quote}/mail', QuoteMailDraftController::class)->whereUuid('quote')->name('quotes.mail');
+    Route::post('/{quote}/invoice', InvoiceQuoteController::class)->whereUuid('quote')->name('quotes.invoice');
+    Route::post('/{quote}/deposit-invoice', InvoiceQuoteController::class)->whereUuid('quote')->name('quotes.deposit-invoice');
+});
+
+// Mail to a customer: a tight limit of its own, so the company address cannot be used to flood a mailbox.
+Route::middleware(['auth:sanctum', 'throttle:10,1,offertes-mail', 'right:offertes', 'module:offertes'])->prefix('quotes')->group(function (): void {
+    Route::post('/{quote}/send', SendQuoteController::class)->whereUuid('quote')->name('quotes.send');
+});
+
+/*
+ * The public quote of the customer: no session, the token only in the header X-Offerte-Token. Limited per visitor;
+ * answering has a tighter limit of its own.
+ */
+Route::middleware(['throttle:60,1,offerte-openbaar', 'module:offertes'])->prefix('public/quote')->group(function (): void {
+    Route::get('/', [PublicQuoteController::class, 'show'])->name('public-quote.show');
+    Route::post('/preview', [PublicQuoteController::class, 'preview'])->name('public-quote.preview');
+    Route::get('/pdf', [PublicQuoteController::class, 'pdf'])->name('public-quote.pdf');
+});
+Route::middleware(['throttle:10,1,offerte-reactie', 'module:offertes'])->prefix('public/quote')->group(function (): void {
+    Route::post('/respond', [PublicQuoteController::class, 'respond'])->name('public-quote.respond');
+});

@@ -9,6 +9,7 @@ import { install as installPlanner } from './planner.js';
 import { install as installHydraulics } from './hydraulics.js';
 import { install as installBom } from './bom.js';
 import { install as installConcept } from './concept.js';
+import { fromPlan } from './quote-from-plan.js';
 
 /** In deze volgorde: elke bibliotheek leest de vorige van het venster. */
 const INSTALLERS = [installGeometry, installSprinklerLib, installCatalog, installPlanner, installHydraulics, installBom, installConcept];
@@ -268,4 +269,20 @@ export function sanitizeLibrary(raw) {
     counts: { bodies: lib.bodies.length, nozzles: lib.nozzles.length, own: own.bodies.length + own.nozzles.length },
     problems: lib.problems,
   });
+}
+
+/**
+ * Offerteregels uit een bewaard plan (materiaal uit de stuklijst met de prijzen van de organisatie, arbeid en voorrijkosten
+ * volgens het bedrijfsprofiel), met dezelfde kern als de knop in de planner. Vlakken met kapotte hoekpunten worden overgeslagen.
+ * @param {object} planData Het bewaarde plan.
+ * @param {{ catalog?: object|null, library?: object|null }} tenantData Assortiment, prijzen en eigen sproeiers van de organisatie.
+ * @param {object} profile Het bedrijfsprofiel in euro's (hourlyRate, markupPct, vatRate, callOutFee).
+ * @returns {{ lines: object[], summary: object, warnings: string[] }} De regels, een samenvatting en waarschuwingen.
+ */
+export function quoteLinesFromPlan(planData, tenantData = {}, profile = {}) {
+  const lab = loadLab(tenantData);
+  const state = plain(planData);
+  for (const key of ['areas', 'elements', 'sprinklers', 'zones']) if (!Array.isArray(state[key])) state[key] = [];
+  state.areas = state.areas.filter((area) => area && Array.isArray(area.pts) && area.pts.length >= 3 && area.pts.every((point) => point && Number.isFinite(point.x) && Number.isFinite(point.y)));
+  return plain(fromPlan(state, lab, profile));
 }

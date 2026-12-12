@@ -1,0 +1,523 @@
+import * as z from 'zod/mini'
+
+import { preloaded } from '@/preload'
+
+import { api, type ApiClient } from './http'
+
+/**
+ * Quotes (ADR 0070): list, draft, share link, mail, status, copy, archive, invoices and settings, plus the public
+ * page of a customer. Every amount and total comes from the API in cents; the screen never calculates money itself,
+ * it asks `/api/quotes/preview` (or `/api/public/quote/preview`).
+ */
+
+export const QUOTE_STATUSES = ['concept', 'verzonden', 'akkoord', 'afgewezen'] as const
+export type QuoteStatus = (typeof QUOTE_STATUSES)[number]
+
+export const SECTIONS = ['materiaal', 'arbeid', 'overig'] as const
+export type QuoteSection = (typeof SECTIONS)[number]
+export const SECTION_LABELS: Record<QuoteSection, string> = { materiaal: 'Materiaal', arbeid: 'Arbeid', overig: 'Overig' }
+
+export const VAT_RATES = [21, 9, 0] as const
+export const PER_PAGE = 50
+
+const summarySchema = z.object({
+  id: z.uuid(),
+  number: z.string(),
+  status: z.enum(QUOTE_STATUSES),
+  status_label: z.string(),
+  title: z.nullable(z.string()),
+  customer_id: z.nullable(z.uuid()),
+  customer_name: z.string(),
+  quote_date: z.string(),
+  valid_until: z.nullable(z.string()),
+  expired: z.boolean(),
+  excl_cents: z.int(),
+  total_cents: z.int(),
+  owner: z.nullable(z.object({ id: z.uuid(), name: z.string() })),
+  sent_at: z.nullable(z.string()),
+  viewed_at: z.nullable(z.string()),
+  responded_at: z.nullable(z.string()),
+  archived_at: z.nullable(z.string()),
+  invoiced: z.boolean(),
+  created_at: z.nullable(z.string()),
+  updated_at: z.nullable(z.string()),
+})
+export type QuoteSummary = z.infer<typeof summarySchema>
+
+const customerSchema = z.object({
+  name: z.optional(z.nullable(z.string())),
+  contact: z.optional(z.nullable(z.string())),
+  address: z.optional(z.nullable(z.string())),
+  email: z.optional(z.nullable(z.string())),
+  phone: z.optional(z.nullable(z.string())),
+  vat_number: z.optional(z.nullable(z.string())),
+})
+export type QuoteCustomer = z.infer<typeof customerSchema>
+
+const lineSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  section: z.enum(SECTIONS),
+  section_label: z.string(),
+  article_id: z.nullable(z.string()),
+  code: z.nullable(z.string()),
+  description: z.string(),
+  quantity: z.string(),
+  unit: z.nullable(z.string()),
+  unit_price_cents: z.int(),
+  amount_cents: z.int(),
+  vat_rate: z.int(),
+  optional: z.boolean(),
+  selected: z.boolean(),
+  note: z.nullable(z.string()),
+  note_checked: z.boolean(),
+})
+export type QuoteLine = z.infer<typeof lineSchema>
+
+const vatRowSchema = z.object({ rate: z.int(), excl_cents: z.int(), vat_cents: z.int() })
+const sectionTotalSchema = z.object({ section: z.string(), label: z.string(), amount_cents: z.int() })
+
+const depositSchema = z.object({ on: z.boolean(), type: z.enum(['pct', 'amount']), bp: z.int(), cents: z.int() })
+
+const shareSchema = z.object({
+  active: z.boolean(),
+  url: z.nullable(z.string()),
+  shared_at: z.nullable(z.string()),
+  viewed_at: z.nullable(z.string()),
+  last_viewed_at: z.nullable(z.string()),
+  view_count: z.int(),
+})
+
+const acceptanceSchema = z.object({
+  answer: z.enum(['akkoord', 'afgewezen']),
+  name: z.string(),
+  at: z.string(),
+  via: z.string(),
+  signature: z.nullable(z.string()),
+  reason: z.nullable(z.string()),
+  total_cents: z.int(),
+  options: z.array(z.string()),
+})
+
+export const quoteSchema = z.extend(summarySchema, {
+  reference: z.nullable(z.string()),
+  customer: customerSchema,
+  delivery_same: z.boolean(),
+  delivery_address: z.nullable(z.string()),
+  intro: z.nullable(z.string()),
+  terms: z.nullable(z.string()),
+  internal_note: z.nullable(z.string()),
+  discount_type: z.enum(['pct', 'amount']),
+  discount_bp: z.int(),
+  discount_cents: z.int(),
+  discount_note: z.nullable(z.string()),
+  payment_days: z.nullable(z.int()),
+  language: z.string(),
+  vat_reverse_charge: z.boolean(),
+  layout: z.enum(['specificatie', 'totaal']),
+  deposit: depositSchema,
+  deposit_amount_cents: z.int(),
+  plan_id: z.nullable(z.string()),
+  plan_title: z.nullable(z.string()),
+  subtotal_cents: z.int(),
+  discount_total_cents: z.int(),
+  vat_cents: z.int(),
+  vat: z.array(vatRowSchema),
+  sections: z.array(sectionTotalSchema),
+  lines: z.array(lineSchema),
+  share: shareSchema,
+  sent_to: z.nullable(z.string()),
+  send_error: z.nullable(z.string()),
+  acceptance: z.nullable(acceptanceSchema),
+  locked: z.boolean(),
+  invoices: z.array(z.object({ id: z.uuid(), number: z.nullable(z.string()), status: z.string(), kind: z.string(), total_cents: z.int(), deposit: z.boolean() })),
+  can_invoice: z.boolean(),
+  can_deposit_invoice: z.boolean(),
+})
+export type Quote = z.infer<typeof quoteSchema>
+
+const pageSchema = z.object({
+  data: z.array(summarySchema),
+  total: z.int().check(z.nonnegative()),
+  page: z.int().check(z.positive()),
+  per_page: z.int().check(z.positive()),
+})
+export type QuotePage = z.infer<typeof pageSchema>
+
+const previewSchema = z.object({
+  subtotal_cents: z.int(),
+  discount_total_cents: z.int(),
+  excl_cents: z.int(),
+  vat_cents: z.int(),
+  total_cents: z.int(),
+  vat: z.array(vatRowSchema),
+  sections: z.array(sectionTotalSchema),
+  deposit_amount_cents: z.int(),
+  lines: z.array(z.object({ amount_cents: z.int() })),
+})
+export type QuotePreview = z.infer<typeof previewSchema>
+
+const mailDraftSchema = z.object({ to: z.nullable(z.string()), subject: z.string(), text: z.string() })
+export type MailDraft = z.infer<typeof mailDraftSchema>
+
+const customerHitSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  company_name: z.nullable(z.string()),
+  contact: z.nullable(z.string()),
+  email: z.nullable(z.string()),
+  phone: z.nullable(z.string()),
+  address: z.nullable(z.string()),
+  payment_days: z.nullable(z.int()),
+  language: z.nullable(z.string()),
+  vat_number: z.nullable(z.string()),
+  vat_valid: z.boolean(),
+})
+export type CustomerHit = z.infer<typeof customerHitSchema>
+
+const articleHitSchema = z.object({
+  id: z.string(),
+  code: z.nullable(z.string()),
+  name: z.string(),
+  unit: z.nullable(z.string()),
+  unit_price_cents: z.int(),
+  vat_rate: z.int(),
+})
+export type ArticleHit = z.infer<typeof articleHitSchema>
+
+export const settingsSchema = z.object({
+  number_prefix: z.string(),
+  valid_days: z.int(),
+  hourly_rate_cents: z.int(),
+  hourly_cost_cents: z.nullable(z.int()),
+  min_margin_bp: z.nullable(z.int()),
+  markup_bp: z.int(),
+  vat_rate: z.int(),
+  call_out_cents: z.int(),
+  intro: z.nullable(z.string()),
+  terms: z.nullable(z.string()),
+  mail_subject: z.nullable(z.string()),
+  mail_text: z.nullable(z.string()),
+  deposit_invoice: z.boolean(),
+})
+export type QuoteSettings = z.infer<typeof settingsSchema>
+
+export interface DraftLine {
+  key?: string
+  article_id?: string | null
+  code?: string | null
+  description: string
+  quantity: string
+  unit?: string | null
+  unit_price_cents: number
+  vat_rate: number
+  section: QuoteSection
+  optional?: boolean
+  selected?: boolean
+  note?: string | null
+  note_checked?: boolean
+}
+
+export interface Draft {
+  customer_id?: string | null
+  title?: string | null
+  quote_date?: string | null
+  valid_until?: string | null
+  reference?: string | null
+  customer?: QuoteCustomer
+  delivery_same?: boolean
+  delivery_address?: string | null
+  intro?: string | null
+  terms?: string | null
+  internal_note?: string | null
+  discount_type?: 'pct' | 'amount'
+  discount_bp?: number
+  discount_cents?: number
+  discount_note?: string | null
+  payment_days?: number | null
+  language?: 'nl' | 'en'
+  vat_reverse_charge?: boolean
+  layout?: 'specificatie' | 'totaal'
+  deposit?: { on: boolean; type: 'pct' | 'amount'; bp: number; cents: number }
+  lines: DraftLine[]
+}
+
+export interface QuoteQuery {
+  search?: string
+  status?: QuoteStatus | ''
+  archived?: boolean
+  page?: number
+}
+
+const base = '/api/quotes'
+const one = (id: string): string => `${base}/${encodeURIComponent(id)}`
+
+export function quotesPath(query: QuoteQuery = {}): string {
+  const params = new URLSearchParams()
+  const search = query.search?.trim() ?? ''
+  if (search !== '') params.set('search', search)
+  if (query.status) params.set('status', query.status)
+  params.set('archived', query.archived === true ? '1' : '0')
+  params.set('page', String(query.page ?? 1))
+  return `${base}?${params.toString()}`
+}
+
+export function fetchQuotes(query: QuoteQuery = {}, client: ApiClient = api): Promise<QuotePage> {
+  return client.request(quotesPath(query), { schema: pageSchema })
+}
+
+export function fetchQuote(id: string, client: ApiClient = api): Promise<Quote> {
+  return client.request(one(id), { schema: quoteSchema })
+}
+
+export function createQuote(draft: Draft, client: ApiClient = api): Promise<Quote> {
+  return client.request(base, { method: 'POST', body: draft, schema: quoteSchema })
+}
+
+export function updateQuote(id: string, draft: Draft, client: ApiClient = api): Promise<Quote> {
+  return client.request(one(id), { method: 'PUT', body: draft, schema: quoteSchema })
+}
+
+/** Deleting an accepted quote needs its number as confirmation (409 `confirm_required` otherwise). */
+export function deleteQuote(id: string, confirm?: string, client: ApiClient = api): Promise<void> {
+  const query = confirm === undefined ? '' : `?confirm=${encodeURIComponent(confirm)}`
+  return client.request(`${one(id)}${query}`, { method: 'DELETE' })
+}
+
+export function previewQuote(draft: Draft, client: ApiClient = api): Promise<QuotePreview> {
+  return client.request(`${base}/preview`, { method: 'POST', body: draft, schema: previewSchema })
+}
+
+export function setQuoteStatus(id: string, status: QuoteStatus, reason?: string, client: ApiClient = api): Promise<Quote> {
+  return client.request(`${one(id)}/status`, { method: 'POST', body: { status, reason: reason ?? null }, schema: quoteSchema })
+}
+
+export function copyQuote(id: string, client: ApiClient = api): Promise<Quote> {
+  return client.request(`${one(id)}/copy`, { method: 'POST', schema: quoteSchema })
+}
+
+export function archiveQuote(id: string, archived: boolean, client: ApiClient = api): Promise<Quote> {
+  return client.request(`${one(id)}/archive`, { method: 'POST', body: { archived }, schema: quoteSchema })
+}
+
+export function shareQuote(id: string, client: ApiClient = api): Promise<Quote> {
+  return client.request(`${one(id)}/share`, { method: 'POST', schema: quoteSchema })
+}
+
+export function revokeQuoteShare(id: string, client: ApiClient = api): Promise<Quote> {
+  return client.request(`${one(id)}/share`, { method: 'DELETE', schema: quoteSchema })
+}
+
+export function fetchMailDraft(id: string, client: ApiClient = api): Promise<MailDraft> {
+  return client.request(`${one(id)}/mail`, { schema: mailDraftSchema })
+}
+
+export function sendQuote(id: string, mail: { to: string; subject?: string; text?: string }, client: ApiClient = api): Promise<Quote> {
+  return client.request(`${one(id)}/send`, { method: 'POST', body: mail, schema: quoteSchema })
+}
+
+export function downloadQuotePdf(id: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download(`${one(id)}/pdf`)
+}
+
+const invoiceMadeSchema = z.object({ invoice_id: z.uuid() })
+
+export function makeInvoice(id: string, client: ApiClient = api): Promise<{ invoice_id: string }> {
+  return client.request(`${one(id)}/invoice`, { method: 'POST', schema: invoiceMadeSchema })
+}
+
+export function makeDepositInvoice(id: string, client: ApiClient = api): Promise<{ invoice_id: string }> {
+  return client.request(`${one(id)}/deposit-invoice`, { method: 'POST', schema: invoiceMadeSchema })
+}
+
+export function searchQuoteCustomers(search: string, client: ApiClient = api): Promise<CustomerHit[]> {
+  return client
+    .request(`${base}/customers?q=${encodeURIComponent(search)}`, { schema: z.object({ data: z.array(customerHitSchema) }) })
+    .then((result) => result.data)
+}
+
+export function searchQuoteArticles(search: string, client: ApiClient = api): Promise<ArticleHit[]> {
+  return client
+    .request(`${base}/articles?q=${encodeURIComponent(search)}`, { schema: z.object({ data: z.array(articleHitSchema) }) })
+    .then((result) => result.data)
+}
+
+export function fetchQuoteSettings(client: ApiClient = api): Promise<QuoteSettings> {
+  return client.request(`${base}/settings`, { schema: settingsSchema })
+}
+
+export function saveQuoteSettings(input: QuoteSettings, client: ApiClient = api): Promise<QuoteSettings> {
+  return client.request(`${base}/settings`, { method: 'PUT', body: input, schema: settingsSchema })
+}
+
+/** First data of the Offertes screen: the first page without filters. */
+export const quotesPreload = preloaded(() => fetchQuotes())
+
+export const STATUS_FILTERS: { value: QuoteStatus | ''; label: string }[] = [
+  { value: '', label: 'Alle statussen' },
+  { value: 'concept', label: 'Concept' },
+  { value: 'verzonden', label: 'Verzonden' },
+  { value: 'akkoord', label: 'Akkoord' },
+  { value: 'afgewezen', label: 'Afgewezen' },
+]
+
+/** Tone of the status pill. */
+export function statusTone(quote: Pick<QuoteSummary, 'status' | 'expired'>): 'neutral' | 'success' | 'danger' | 'info' | 'warning' {
+  if (quote.status === 'akkoord') return 'success'
+  if (quote.status === 'afgewezen') return 'danger'
+  if (quote.status === 'verzonden') return quote.expired ? 'warning' : 'info'
+  return 'neutral'
+}
+
+const dateFormat = new Intl.DateTimeFormat('nl-NL', { timeZone: 'UTC', dateStyle: 'medium' })
+const momentFormat = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', dateStyle: 'medium', timeStyle: 'short' })
+
+/** A date of the API ("2026-03-01") as Dutch text ("1 mrt 2026"). */
+export function quoteDate(value: string | null | undefined): string {
+  if (value === null || value === undefined || value === '') return ''
+  const date = new Date(`${value.slice(0, 10)}T00:00:00Z`)
+  return Number.isNaN(date.getTime()) ? '' : dateFormat.format(date)
+}
+
+/** A moment of the API (ISO time) as Dutch text in Europe/Amsterdam. */
+export function quoteMoment(value: string | null | undefined): string {
+  if (value === null || value === undefined || value === '') return ''
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '' : momentFormat.format(date)
+}
+
+/** The draft to send for an existing quote, so an edit starts from what the server has. */
+export function draftOf(quote: Quote): Draft {
+  return {
+    customer_id: quote.customer_id,
+    title: quote.title,
+    quote_date: quote.quote_date,
+    valid_until: quote.valid_until,
+    reference: quote.reference,
+    customer: { ...quote.customer },
+    delivery_same: quote.delivery_same,
+    delivery_address: quote.delivery_address,
+    intro: quote.intro,
+    terms: quote.terms,
+    internal_note: quote.internal_note,
+    discount_type: quote.discount_type,
+    discount_bp: quote.discount_bp,
+    discount_cents: quote.discount_cents,
+    discount_note: quote.discount_note,
+    payment_days: quote.payment_days,
+    language: quote.language === 'en' ? 'en' : 'nl',
+    vat_reverse_charge: quote.vat_reverse_charge,
+    layout: quote.layout,
+    deposit: { ...quote.deposit },
+    lines: quote.lines.map((line) => ({
+      key: line.key,
+      article_id: line.article_id,
+      code: line.code,
+      description: line.description,
+      quantity: line.quantity,
+      unit: line.unit,
+      unit_price_cents: line.unit_price_cents,
+      vat_rate: line.vat_rate,
+      section: line.section,
+      optional: line.optional,
+      selected: line.selected,
+      note: line.note,
+      note_checked: line.note_checked,
+    })),
+  }
+}
+
+// --- Public page of the customer (no sign-in; the token travels only in the header X-Offerte-Token) ---
+
+const publicLineSchema = z.object({
+  key: z.string(),
+  section: z.string(),
+  section_label: z.string(),
+  code: z.nullable(z.string()),
+  description: z.string(),
+  quantity: z.string(),
+  unit: z.nullable(z.string()),
+  unit_price_cents: z.nullable(z.int()),
+  amount_cents: z.nullable(z.int()),
+  vat_rate: z.int(),
+  optional: z.boolean(),
+  selected: z.boolean(),
+})
+export type PublicLine = z.infer<typeof publicLineSchema>
+
+export const publicQuoteSchema = z.object({
+  number: z.string(),
+  title: z.nullable(z.string()),
+  status: z.string(),
+  status_label: z.string(),
+  quote_date: z.string(),
+  valid_until: z.nullable(z.string()),
+  expired: z.boolean(),
+  language: z.string(),
+  company: z.object({
+    name: z.nullable(z.string()),
+    address: z.nullable(z.string()),
+    email: z.nullable(z.string()),
+    phone: z.nullable(z.string()),
+    website: z.nullable(z.string()),
+    kvk: z.nullable(z.string()),
+    vat_number: z.nullable(z.string()),
+    iban: z.nullable(z.string()),
+  }),
+  customer: customerSchema,
+  delivery_address: z.nullable(z.string()),
+  intro: z.nullable(z.string()),
+  terms: z.nullable(z.string()),
+  layout: z.enum(['specificatie', 'totaal']),
+  lines: z.array(publicLineSchema),
+  sections: z.array(sectionTotalSchema),
+  discount_type: z.string(),
+  discount_bp: z.int(),
+  discount_note: z.nullable(z.string()),
+  subtotal_cents: z.int(),
+  discount_total_cents: z.int(),
+  excl_cents: z.int(),
+  vat_cents: z.int(),
+  total_cents: z.int(),
+  vat: z.array(vatRowSchema),
+  vat_reverse_charge: z.boolean(),
+  deposit_amount_cents: z.int(),
+  payment_days: z.nullable(z.int()),
+  version: z.string(),
+  can_respond: z.boolean(),
+  acceptance: z.nullable(z.object({ answer: z.string(), name: z.string(), at: z.string(), reason: z.nullable(z.string()), total_cents: z.int() })),
+})
+export type PublicQuote = z.infer<typeof publicQuoteSchema>
+
+export interface RespondInput {
+  answer: 'akkoord' | 'afgewezen'
+  name: string
+  terms: boolean
+  signature: string | null
+  options: string[]
+  reason: string | null
+  version: string
+}
+
+const tokenHeader = (token: string): Record<string, string> => ({ 'X-Offerte-Token': token })
+
+/** The offer token from the address fragment ("#t=..."); empty when absent. */
+export function tokenFromHash(hash: string): string {
+  return new URLSearchParams(hash.replace(/^#/, '')).get('t') ?? ''
+}
+
+export function fetchPublicQuote(token: string, client: ApiClient = api): Promise<PublicQuote> {
+  return client.request('/api/public/quote', { schema: publicQuoteSchema, headers: tokenHeader(token) })
+}
+
+export function previewPublicQuote(token: string, options: string[], client: ApiClient = api): Promise<QuotePreview> {
+  return client.request('/api/public/quote/preview', { method: 'POST', body: { options }, schema: previewSchema, headers: tokenHeader(token) })
+}
+
+export function respondPublicQuote(token: string, input: RespondInput, client: ApiClient = api): Promise<PublicQuote> {
+  return client.request('/api/public/quote/respond', { method: 'POST', body: input, schema: publicQuoteSchema, headers: tokenHeader(token) })
+}
+
+export function downloadPublicQuotePdf(token: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download('/api/public/quote/pdf', undefined, 'GET', tokenHeader(token))
+}

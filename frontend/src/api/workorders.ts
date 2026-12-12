@@ -9,7 +9,7 @@ import { api, type ApiClient } from './http'
  * and the timesheet (Excel). Quantities of material travel as hundredths, never as floating-point numbers.
  */
 
-export const WORK_ORDER_STATUSES = ['nieuw', 'gepland', 'onderweg', 'in_uitvoering', 'gereed', 'gesloten'] as const
+export const WORK_ORDER_STATUSES = ['open', 'gepland', 'bezig', 'gereed', 'geannuleerd'] as const
 export type WorkOrderStatus = (typeof WORK_ORDER_STATUSES)[number]
 export type StatusFilter = WorkOrderStatus | 'open_all' | ''
 
@@ -51,6 +51,7 @@ const itemSchema = z.object({
   revision: z.int(),
   updated_at: z.nullable(z.string()),
   deleted_at: z.nullable(z.string()),
+  appointment_state: z.optional(z.string()),
 })
 export type WorkOrderItem = z.infer<typeof itemSchema>
 
@@ -109,6 +110,25 @@ export type WorkOrderMaterial = z.infer<typeof materialSchema>
 
 const textOrEmpty = z.optional(z.nullable(z.string()))
 
+/** The appointment with the customer (ADR 0081): geen, niet_gedeeld, wacht, bevestigd or ander_moment, with the last answer. */
+export const appointmentSchema = z.object({
+  state: z.string(),
+  response: z.nullable(
+    z.object({ answer: z.string(), name: z.string(), at: z.string(), reason: z.string(), current: z.boolean() }),
+  ),
+})
+export type AppointmentState = z.infer<typeof appointmentSchema>
+
+const shareSchema = z.object({
+  active: z.boolean(),
+  url: z.nullable(z.string()),
+  shared_at: z.nullable(z.string()),
+  viewed_at: z.nullable(z.string()),
+  sent_at: z.nullable(z.string()),
+  sent_to: z.nullable(z.string()),
+})
+export type AppointmentShare = z.infer<typeof shareSchema>
+
 export const workOrderSchema = z.extend(itemSchema, {
   owner_id: z.nullable(z.uuid()),
   plan_id: z.nullable(z.uuid()),
@@ -129,6 +149,9 @@ export const workOrderSchema = z.extend(itemSchema, {
   materials: z.array(materialSchema),
   invoices: z.nullable(z.array(z.object({ id: z.uuid(), number: z.nullable(z.string()), status: z.string(), kind: z.string(), total_cents: z.int(), credited: z.boolean() }))),
   created_at: z.nullable(z.string()),
+  appointment: z.optional(appointmentSchema),
+  share: z.optional(shareSchema),
+  photo_count: z.optional(z.int()),
 })
 export type WorkOrder = z.infer<typeof workOrderSchema>
 
@@ -200,6 +223,11 @@ export interface WorkOrderQuery {
   search?: string
   status?: StatusFilter
   mine?: boolean
+  /** A period of planned dates (agenda); a work order of more days counts on every day it covers. */
+  from?: string
+  to?: string
+  /** Only open work orders without a date (agenda: In te plannen). */
+  unplanned?: boolean
   page?: number
   perPage?: number
 }
@@ -213,6 +241,9 @@ export function workOrdersPath(query: WorkOrderQuery = {}): string {
   if (search !== '') params.set('q', search)
   if (query.status) params.set('status', query.status)
   if (query.mine) params.set('mine', '1')
+  if (query.from) params.set('from', query.from)
+  if (query.to) params.set('to', query.to)
+  if (query.unplanned) params.set('unplanned', '1')
   params.set('page', String(query.page ?? 1))
   params.set('per_page', String(query.perPage ?? PER_PAGE))
   return `${base}?${params.toString()}`
@@ -273,6 +304,142 @@ export function removeMaterial(id: string, entryId: string, client: ApiClient = 
   return client.request(`${one(id)}/materials/${encodeURIComponent(entryId)}`, { method: 'DELETE' })
 }
 
+/** What the agenda sends when a work order is dragged or planned: the date (null = unplan) and optionally time and who. */
+export interface ScheduleInput {
+  planned_date: string | null
+  start_time?: string | null
+  end_time?: string | null
+  days?: number
+  assignee_id?: string | null
+}
+
+export function scheduleWorkOrder(id: string, input: ScheduleInput, client: ApiClient = api): Promise<WorkOrderItem> {
+  return client.request(`${one(id)}/schedule`, { method: 'POST', body: input, schema: itemSchema })
+}
+
+export function shareAppointment(id: string, client: ApiClient = api): Promise<WorkOrder> {
+  return client.request(`${one(id)}/share`, { method: 'POST', schema: workOrderSchema })
+}
+
+export function unshareAppointment(id: string, client: ApiClient = api): Promise<WorkOrder> {
+  return client.request(`${one(id)}/share`, { method: 'DELETE', schema: workOrderSchema })
+}
+
+const draftSchema = z.object({ to: z.string(), subject: z.string(), text: z.string() })
+export type AppointmentDraft = z.infer<typeof draftSchema>
+
+export function fetchAppointmentDraft(id: string, client: ApiClient = api): Promise<AppointmentDraft> {
+  return client.request(`${one(id)}/appointment-mail`, { schema: draftSchema })
+}
+
+export function sendAppointment(id: string, input: { to: string; subject: string; message: string }, client: ApiClient = api): Promise<WorkOrder> {
+  return client.request(`${one(id)}/send`, { method: 'POST', body: input, schema: workOrderSchema })
+}
+
+const photoSchema = z.object({
+  id: z.uuid(),
+  work_order_id: z.uuid(),
+  kind: z.string(),
+  caption: z.string(),
+  customer_visible: z.boolean(),
+  width: z.nullable(z.int()),
+  height: z.nullable(z.int()),
+  taken_at: z.nullable(z.string()),
+  created_at: z.nullable(z.string()),
+  uploaded_by: z.optional(z.nullable(z.object({ id: z.uuid(), name: z.string() }))),
+})
+export type WorkOrderPhoto = z.infer<typeof photoSchema>
+
+const photoListSchema = z.object({ data: z.array(photoSchema), max: z.int(), kinds: z.record(z.string(), z.string()) })
+export type PhotoList = z.infer<typeof photoListSchema>
+
+export const PHOTO_KINDS = { voor: 'Voor', tijdens: 'Tijdens', oplevering: 'Oplevering' } as const
+export type PhotoKind = keyof typeof PHOTO_KINDS
+
+export function fetchPhotos(id: string, client: ApiClient = api): Promise<PhotoList> {
+  return client.request(`${one(id)}/photos`, { schema: photoListSchema })
+}
+
+/** Uploads a photo the browser already made smaller, with its thumbnail. */
+export function uploadPhoto(
+  id: string,
+  photo: { image: Blob; thumb: Blob | null; kind: PhotoKind; caption: string; customerVisible: boolean; takenAt: string | null },
+  client: ApiClient = api,
+): Promise<WorkOrderPhoto> {
+  const form = new FormData()
+  form.append('photo', photo.image, 'foto.jpg')
+  if (photo.thumb !== null) form.append('thumb', photo.thumb, 'mini.jpg')
+  form.append('kind', photo.kind)
+  if (photo.caption !== '') form.append('caption', photo.caption)
+  form.append('customer_visible', photo.customerVisible ? '1' : '0')
+  if (photo.takenAt !== null) form.append('taken_at', photo.takenAt)
+  return client.request(`${one(id)}/photos`, { method: 'POST', body: form, schema: photoSchema })
+}
+
+export function updatePhoto(id: string, photoId: string, input: { kind?: PhotoKind; caption?: string; customer_visible?: boolean }, client: ApiClient = api): Promise<WorkOrderPhoto> {
+  return client.request(`${one(id)}/photos/${encodeURIComponent(photoId)}`, { method: 'PATCH', body: input, schema: photoSchema })
+}
+
+export function deletePhoto(id: string, photoId: string, client: ApiClient = api): Promise<void> {
+  return client.request(`${one(id)}/photos/${encodeURIComponent(photoId)}`, { method: 'DELETE' })
+}
+
+/** Address of the picture (the session cookie goes along, so an <img> can show it). */
+export function photoUrl(id: string, photoId: string, thumb: boolean): string {
+  return `${one(id)}/photos/${encodeURIComponent(photoId)}${thumb ? '?thumb=1' : ''}`
+}
+
+const myDayItemSchema = z.extend(itemSchema, {
+  day_number: z.int(),
+  total_days: z.int(),
+  contact: z.string(),
+  phone: z.string(),
+  instructions: z.nullable(z.string()),
+  site_notes: z.nullable(z.string()),
+  photos: z.int(),
+})
+export type MyDayItem = z.infer<typeof myDayItemSchema>
+
+const myDaySchema = z.object({ date: z.string(), today: z.string(), all: z.boolean(), items: z.array(myDayItemSchema), next: z.nullable(itemSchema) })
+export type MyDay = z.infer<typeof myDaySchema>
+
+export function fetchMyDay(query: { date?: string; all?: boolean } = {}, client: ApiClient = api): Promise<MyDay> {
+  const params = new URLSearchParams()
+  if (query.date) params.set('date', query.date)
+  if (query.all) params.set('all', '1')
+  const text = params.toString()
+  return client.request(`/api/my-day${text === '' ? '' : `?${text}`}`, { schema: myDaySchema })
+}
+
+export const APPOINTMENT_LABELS: Record<string, string> = {
+  geen: 'Nog geen datum',
+  niet_gedeeld: 'Niet gedeeld',
+  wacht: 'Wacht op klant',
+  bevestigd: 'Bevestigd',
+  ander_moment: 'Ander moment gevraagd',
+}
+
+/** Tone of the appointment pill. */
+export function appointmentTone(state: string): 'neutral' | 'success' | 'info' | 'warning' {
+  if (state === 'bevestigd') return 'success'
+  if (state === 'ander_moment') return 'warning'
+  if (state === 'wacht') return 'info'
+  return 'neutral'
+}
+
+/** The work days of a planned period: the start day and then weekdays only (as the server counts them). */
+export function workDays(date: string, days: number): string[] {
+  const out = [date]
+  const current = new Date(`${date}T00:00:00Z`)
+  if (Number.isNaN(current.getTime())) return []
+  while (out.length < Math.max(1, Math.min(20, days))) {
+    current.setUTCDate(current.getUTCDate() + 1)
+    const weekday = current.getUTCDay()
+    if (weekday !== 0 && weekday !== 6) out.push(current.toISOString().slice(0, 10))
+  }
+  return out
+}
+
 function periodQuery(period: { from: string; to: string; userId?: string }): string {
   const params = new URLSearchParams({ from: period.from, to: period.to })
   if (period.userId) params.set('user_id', period.userId)
@@ -291,12 +458,11 @@ export function downloadTimesheet(period: { from: string; to: string; userId?: s
 export const workOrdersPreload = preloaded(() => fetchWorkOrders({ status: 'open_all' }))
 
 export const STATUS_LABELS: Record<WorkOrderStatus, string> = {
-  nieuw: 'Nieuw',
+  open: 'Nieuw',
   gepland: 'Gepland',
-  onderweg: 'Onderweg',
-  in_uitvoering: 'In uitvoering',
+  bezig: 'In uitvoering',
   gereed: 'Gereed',
-  gesloten: 'Gesloten',
+  geannuleerd: 'Geannuleerd',
 }
 
 export const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
@@ -309,8 +475,8 @@ export const KIND_LABELS: Record<HourKind, string> = { werk: 'Werk', reistijd: '
 
 /** Tone of the status pill: done green, busy blue, the rest neutral. */
 export function statusTone(status: string): 'neutral' | 'success' | 'info' | 'warning' {
-  if (status === 'gereed' || status === 'gesloten') return 'success'
-  if (status === 'in_uitvoering' || status === 'onderweg') return 'info'
+  if (status === 'gereed') return 'success'
+  if (status === 'bezig') return 'info'
   if (status === 'gepland') return 'warning'
   return 'neutral'
 }

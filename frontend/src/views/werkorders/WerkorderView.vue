@@ -46,6 +46,8 @@ import { useSubmit } from '@/composables/useSubmit'
 import { can, moduleOn } from '@/session'
 import { formatCents } from '@/utils/money'
 
+import WerkorderAfspraak from './WerkorderAfspraak.vue'
+import WerkorderFotos from './WerkorderFotos.vue'
 import './workorders.css'
 
 /**
@@ -74,7 +76,7 @@ const form = reactive({
   customerName: '',
   customerAddress: '',
   customerPhone: '',
-  status: 'nieuw',
+  status: 'open',
   plannedDate: '',
   startTime: '',
   endTime: '',
@@ -130,7 +132,7 @@ function fill(current: WorkOrder): void {
   form.customerName = current.customer.name ?? ''
   form.customerAddress = current.customer.address ?? current.address ?? ''
   form.customerPhone = current.customer.phone ?? ''
-  form.status = (WORK_ORDER_STATUSES as readonly string[]).includes(current.status) ? (current.status) : 'nieuw'
+  form.status = (WORK_ORDER_STATUSES as readonly string[]).includes(current.status) ? (current.status) : 'open'
   form.plannedDate = current.planned_date ?? ''
   form.startTime = current.start_time ?? ''
   form.endTime = current.end_time ?? ''
@@ -167,7 +169,7 @@ function input(): WorkOrderInput {
   const result: WorkOrderInput = {
     title: form.title,
     customer: { name: form.customerName, address: form.customerAddress, phone: form.customerPhone },
-    status: WORK_ORDER_STATUSES.find((status) => status === form.status) ?? 'nieuw',
+    status: WORK_ORDER_STATUSES.find((status) => status === form.status) ?? 'open',
     crew: form.crew,
     instructions: form.instructions,
     site_notes: form.siteNotes,
@@ -559,6 +561,12 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
       </UiCard>
 
       <template v-if="workOrder">
+        <WerkorderAfspraak
+          :work-order="workOrder"
+          :can-plan="canPlan"
+          @updated="fill"
+        />
+
         <UiCard title="Werkstappen">
           <p
             v-if="workOrder.data.steps.length === 0"
@@ -869,6 +877,8 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
             </UiButton>
           </div>
         </UiCard>
+
+        <WerkorderFotos :work-order-id="workOrder.id" />
 
         <UiCard
           v-if="canInvoice && workOrder.invoices !== null"

@@ -62,6 +62,7 @@ export const navigation: readonly NavGroup[] = [
     title: 'Verkoop',
     items: [
       { label: 'Klanten', to: { name: 'customers' }, right: 'klanten' },
+      { label: 'Offertes', to: { name: 'quotes' }, right: 'offertes', module: 'offertes' },
       { label: 'Facturen', to: { name: 'invoices' }, right: 'facturen', module: 'facturen' },
       { label: 'Debiteuren', to: { name: 'debtors' }, right: 'facturen' },
       { label: 'Bestellingen', to: { name: 'orders' }, right: 'beheer' },
@@ -77,6 +78,7 @@ export const navigation: readonly NavGroup[] = [
     title: 'Werk',
     items: [
       { label: 'Werkorders', to: { name: 'workorders' }, right: 'werkorders', module: 'werkorders' },
+      { label: 'Planning', to: { name: 'planning' }, right: 'planning', module: 'werkorders' },
       { label: 'Urenstaat', to: { name: 'timesheet' }, right: 'werkorders', module: 'werkorders' },
     ],
   },

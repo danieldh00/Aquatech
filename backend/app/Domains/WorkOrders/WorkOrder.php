@@ -37,6 +37,13 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $site_notes
  * @property string $internal_note
  * @property array<string, mixed> $data
+ * @property string|null $share_hash
+ * @property string|null $share_token
+ * @property CarbonImmutable|null $shared_at
+ * @property CarbonImmutable|null $viewed_at
+ * @property CarbonImmutable|null $sent_at
+ * @property string|null $sent_to
+ * @property list<array<array-key, mixed>> $appointment
  * @property CarbonImmutable|null $archived_at
  * @property CarbonImmutable|null $deleted_at
  * @property CarbonImmutable|null $created_at
@@ -70,12 +77,14 @@ final class WorkOrder extends Model
         'id', 'number', 'status', 'title', 'owner_id', 'assignee_id', 'customer_id', 'quote_id', 'quote_number', 'plan_id', 'plan_title',
         'customer', 'customer_name', 'address', 'planned_date', 'start_time', 'end_time', 'days', 'crew', 'instructions', 'site_notes',
         'internal_note', 'data', 'revision', 'archived_at', 'deleted_at', 'created_at', 'updated_at',
+        'share_hash', 'share_token', 'shared_at', 'viewed_at', 'sent_at', 'sent_to', 'appointment',
     ];
 
     /** The columns of the lists (the document `data` only for the summary and progress). */
     public const array LIST_COLUMNS = [
         'id', 'number', 'status', 'title', 'owner_id', 'assignee_id', 'customer_id', 'quote_id', 'quote_number', 'customer_name', 'address',
         'planned_date', 'start_time', 'end_time', 'days', 'instructions', 'data', 'revision', 'archived_at', 'created_at', 'updated_at',
+        'share_hash', 'appointment',
     ];
 
     /**
@@ -91,6 +100,7 @@ final class WorkOrder extends Model
         'customer_name' => '',
         'address' => '',
         'title' => '',
+        'appointment' => '[]',
     ];
 
     /**
@@ -112,10 +122,14 @@ final class WorkOrder extends Model
         return [
             'customer' => 'array',
             'data' => 'array',
+            'appointment' => 'array',
             'days' => 'integer',
             'revision' => 'integer',
             'planned_date' => 'immutable_date',
             'archived_at' => 'immutable_datetime',
+            'shared_at' => 'immutable_datetime',
+            'viewed_at' => 'immutable_datetime',
+            'sent_at' => 'immutable_datetime',
             'deleted_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',

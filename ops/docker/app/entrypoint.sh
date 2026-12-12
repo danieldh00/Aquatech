@@ -63,6 +63,8 @@ case "${1:-app}" in
     php artisan visma:import-oud --auto --no-interaction || true
     # Connected AI apps (ADR 0065): matched to their user on e-mail; one whose user is not here yet comes at a later start.
     php artisan ai-koppeling:import-oud --auto --no-interaction || true
+    # Quotes after the invoices (ADR 0070): ids, answers and the links the customers already have stay the same.
+    php artisan offertes:import-oud --auto --no-interaction || true
     # Plans after the customers (owner by id) and the staff (owner by e-mail); a plan whose owner is not here yet waits (ADR 0075).
     php artisan planner:import-oud --auto --no-interaction || true
     # Werkorders en uren na klanten en voorraad (ADR 0080).
