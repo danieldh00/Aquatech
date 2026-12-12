@@ -43,3 +43,4 @@ Eén korte notitie per besluit, zodat een besluit niet opnieuw ter sprake komt. 
 | 0048 | Shopaccounts, bestelmails en gastlimieten op de webshop-API | 2026-12-12 |
 | 0055 | Orderpick, zendingen en afboeken in de nieuwe stack | 2026-12-12 |
 | 0056 | DPD-verzendlabels in de nieuwe stack | 2026-12-12 |
+| 0060 | De bestaande webshop op de webshop-API | 2026-12-12 |

@@ -71,6 +71,20 @@ final class ShopSessions
         ShopSession::query()->where('user_id', $userId)->delete();
     }
 
+    /**
+     * Removes every expired or long unused session (scheduled daily, routes/console.php). Sign-in only clears the
+     * sessions of the account that signs in; this catches accounts that never come back.
+     *
+     * @return int the number of removed sessions
+     */
+    public function prune(): int
+    {
+        return ShopSession::query()
+            ->where(fn ($query) => $query->where('expires_at', '<', now())->orWhere('last_used_at', '<', now()->subDays(self::IDLE_DAYS)))
+            ->toBase()
+            ->delete();
+    }
+
     private function sessionOf(Request $request): ?ShopSession
     {
         $token = $request->header(self::HEADER);
