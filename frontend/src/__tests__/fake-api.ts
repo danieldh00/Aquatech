@@ -37,4 +37,7 @@ export const owner = {
   name: 'Eigenaar',
   email: 'eigenaar@example.com',
   two_factor_enabled: true,
+  role: { key: 'beheerder', name: 'Beheerder', kind: 'medewerker' },
+  // The fixed role beheerder has every right, including `beheer` (ADR 0020).
+  rights: ['plannen', 'plannen.alle', 'offertes', 'klanten', 'werkorders', 'planning', 'facturen', 'beheer'],
 }

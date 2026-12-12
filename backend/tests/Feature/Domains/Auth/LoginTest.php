@@ -43,6 +43,17 @@ final class LoginTest extends TestCase
         $this->assertTrue(AuditEntry::query()->where('event', 'auth.failed')->exists());
     }
 
+    public function test_a_disabled_account_cannot_sign_in_and_gets_the_same_answer_as_a_wrong_password(): void
+    {
+        User::factory()->withRole('installateur')->disabled()->create(['email' => 'weg@example.com']);
+
+        $this->postJson('/api/auth/login', ['email' => 'weg@example.com', 'password' => 'password'])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.email.0', 'Deze combinatie van e-mailadres en wachtwoord is onbekend.');
+
+        $this->assertGuest();
+    }
+
     public function test_missing_fields_give_422(): void
     {
         $this->postJson('/api/auth/login', [])

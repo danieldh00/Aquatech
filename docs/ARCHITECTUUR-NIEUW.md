@@ -49,7 +49,7 @@ backend/
   tests/Feature/Fundament/      conventietests
 ```
 
-Domeinen in het fundament: `Account` (`/api/me`, overal elders uitloggen), `Auth` (Fortify-acties, 2FA-eis, noodopdrachten), `Audit` (auditlog), `Mail` (Graph-mailer, `mail:test`) en `Status`.
+Domeinen in het fundament: `Account` (`/api/me`, overal elders uitloggen), `Auth` (Fortify-acties, 2FA-eis, noodopdrachten), `Audit` (auditlog), `Mail` (Graph-mailer, `mail:test`) en `Status`. Fase 1 voegt `Team` toe (rechten, rollen, gebruikersbeheer, uitnodiging; ADR 0020).
 
 Regels:
 - `routes/api.php` laadt elk `app/Domains/*/*-routes.php`; het bestand groeit niet mee met nieuwe functies. Alles krijgt het voorvoegsel `/api`.

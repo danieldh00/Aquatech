@@ -13,10 +13,15 @@ export interface Screen {
   warm?: () => void
 }
 
+// The Beheer screens warm their data through a dynamic import, so the team API client stays out of the main bundle;
+// it travels in parallel with the screen's own chunk.
 export const screens = {
   home: { load: () => import('../views/HomeView.vue'), warm: statusPreload.warm },
   login: { load: () => import('../views/LoginView.vue') },
   security: { load: () => import('../views/SecurityView.vue') },
+  users: { load: () => import('../views/GebruikersView.vue'), warm: () => void import('@/api/team').then((team) => { team.usersPreload.warm() }) },
+  roles: { load: () => import('../views/RollenView.vue'), warm: () => void import('@/api/team').then((team) => { team.rolesPreload.warm() }) },
+  setPassword: { load: () => import('../views/WachtwoordInstellenView.vue') },
 } satisfies Record<string, Screen>
 
 export type ScreenName = keyof typeof screens

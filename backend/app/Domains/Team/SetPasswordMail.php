@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Domains\Team;
+
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Mail\Mailable;
+use Illuminate\Mail\Mailables\Content;
+use Illuminate\Mail\Mailables\Envelope;
+
+/**
+ * "Wachtwoord instellen": the invitation for a new user, also used to send a new link (ADR 0020).
+ * Queued (ADR 0019) and encrypted in the queue, because the job carries the one-time link.
+ */
+final class SetPasswordMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
+{
+    use Queueable;
+
+    public int $tries = 5;
+
+    /** @var list<int> */
+    public array $backoff = [60, 300, 900, 3600];
+
+    public function __construct(
+        public readonly string $recipientName,
+        public readonly string $url,
+        public readonly int $validDays,
+    ) {
+        $this->afterCommit();
+    }
+
+    public function envelope(): Envelope
+    {
+        return new Envelope(subject: 'AquaTech Hub: stel je wachtwoord in');
+    }
+
+    public function content(): Content
+    {
+        $name = e($this->recipientName);
+        $url = e($this->url);
+        $days = $this->validDays === 1 ? '1 dag' : $this->validDays.' dagen';
+
+        return new Content(htmlString: <<<HTML
+            <p>Hallo {$name},</p>
+            <p>Er is een account voor je klaargezet in AquaTech Hub. Stel via de link hieronder je wachtwoord in; daarna kun je inloggen.</p>
+            <p><a href="{$url}">Wachtwoord instellen</a></p>
+            <p>De link is {$days} geldig en werkt één keer. Verwachtte je deze mail niet? Dan hoef je niets te doen.</p>
+            HTML);
+    }
+}

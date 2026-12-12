@@ -7,7 +7,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * Returns the signed-in user. Only the columns the SPA needs, never the full model.
+ * Returns the signed-in user with role and rights (ADR 0020). Only the fields the SPA needs, never the full model.
+ * The rights are for showing and hiding in the SPA; the API checks them itself (`right:<key>`).
  */
 final class MeController
 {
@@ -15,13 +16,17 @@ final class MeController
     {
         /** @var User $user */
         $user = $request->user();
+        // One query for the role; rights() and the fields below read the loaded relation.
+        $role = $user->loadMissing('role')->role;
 
         return new JsonResponse([
             'id' => $user->id,
             'name' => $user->name,
             'email' => $user->email,
-            // The SPA sends the owner to 2FA setup while this is false (RequireConfirmedTwoFactor).
+            // The SPA sends a user with the right `beheer` to 2FA setup while this is false (RequireConfirmedTwoFactor).
             'two_factor_enabled' => $user->two_factor_confirmed_at !== null,
+            'role' => $role === null ? null : ['key' => $role->key, 'name' => $role->name, 'kind' => $role->kind],
+            'rights' => $user->rights(),
         ]);
     }
 }

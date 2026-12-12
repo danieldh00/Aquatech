@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { markTwoFactorMissing, primeSession, refreshSession, resetSessionForTests, safeRedirect, session, signOut } from '../session'
+import { can, markTwoFactorMissing, primeSession, refreshSession, resetSessionForTests, safeRedirect, session, signOut } from '../session'
 import { fakeApi, owner, stubFetch } from './fake-api'
 
 describe('session', () => {
@@ -41,6 +41,19 @@ describe('session', () => {
     await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
     await expect(signOut(fakeApi({ 'POST /api/auth/logout': [500, {}] }))).rejects.toThrow()
     expect(session.user).toEqual(owner)
+  })
+})
+
+describe('can', () => {
+  beforeEach(() => {
+    resetSessionForTests()
+  })
+
+  it('answers from the rights of the signed-in user, and no for a guest', async () => {
+    expect(can('beheer')).toBe(false)
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: ['plannen'] }] }))
+    expect(can('plannen')).toBe(true)
+    expect(can('beheer')).toBe(false)
   })
 })
 

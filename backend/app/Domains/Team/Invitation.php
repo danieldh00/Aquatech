@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Domains\Team;
+
+use App\Models\User;
+use Illuminate\Auth\Passwords\PasswordBroker;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Password;
+use RuntimeException;
+
+/**
+ * Invites a user: a "wachtwoord instellen" mail with a one-time link to the SPA (ADR 0020). There are no
+ * temporary passwords; an administrator never knows a user's password.
+ */
+final class Invitation
+{
+    /** Password broker with the longer validity for invitations (config/auth.php). */
+    public const string BROKER = 'invitations';
+
+    /** Path of the set-password screen in the SPA. */
+    private const string PATH = '/app/wachtwoord-instellen';
+
+    public function send(User $user): void
+    {
+        $token = self::broker()->createToken($user);
+
+        // Always from the configured address of the application, never from the Host header of the request.
+        $url = rtrim(config()->string('app.url'), '/').self::PATH.'?'.http_build_query(['token' => $token, 'email' => $user->email]);
+
+        Mail::to($user->email)->queue(new SetPasswordMail($user->name, $url, self::validDays()));
+    }
+
+    public static function broker(): PasswordBroker
+    {
+        $broker = Password::broker(self::BROKER);
+        if (! $broker instanceof PasswordBroker) {
+            throw new RuntimeException('Password broker "invitations" is not configured.');
+        }
+
+        return $broker;
+    }
+
+    public static function validDays(): int
+    {
+        return max(1, intdiv(config()->integer('auth.passwords.'.self::BROKER.'.expire'), 60 * 24));
+    }
+}

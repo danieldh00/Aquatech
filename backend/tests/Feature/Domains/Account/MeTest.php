@@ -4,6 +4,7 @@ namespace Tests\Feature\Domains\Account;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 final class MeTest extends TestCase
@@ -27,7 +28,45 @@ final class MeTest extends TestCase
                 'name' => 'Eigenaar',
                 'email' => 'eigenaar@example.com',
                 'two_factor_enabled' => false,
+                'role' => null,
+                'rights' => [],
             ]);
+    }
+
+    public function test_role_and_rights_of_the_signed_in_user(): void
+    {
+        $this->actingAs(User::factory()->withRole('planner')->create())
+            ->getJson('/api/me')
+            ->assertOk()
+            ->assertJsonPath('role', ['key' => 'planner', 'name' => 'Planner', 'kind' => 'medewerker'])
+            ->assertJsonPath('rights', ['werkorders', 'planning']);
+    }
+
+    public function test_a_beheerder_has_the_right_beheer_and_still_reaches_me_without_2fa(): void
+    {
+        $response = $this->actingAs(User::factory()->withRole('beheerder')->create())
+            ->getJson('/api/me')
+            ->assertOk()
+            ->assertJsonPath('role.key', 'beheerder');
+
+        $rights = $response->json('rights');
+        $this->assertIsArray($rights);
+        $this->assertContains('beheer', $rights);
+        $this->assertNotContains('uitbesteden', $rights);
+        $this->assertNotContains('hoofdbeheer', $rights);
+    }
+
+    public function test_me_reads_the_role_in_one_query(): void
+    {
+        $user = User::factory()->withRole('installateur')->create();
+        $queries = 0;
+        DB::listen(function () use (&$queries): void {
+            $queries++;
+        });
+
+        $this->actingAs($user)->getJson('/api/me')->assertOk();
+
+        $this->assertSame(1, $queries);
     }
 
     public function test_two_factor_enabled_is_true_after_confirmation(): void

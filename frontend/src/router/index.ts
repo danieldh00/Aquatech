@@ -12,6 +12,9 @@ const router = createRouter({
     { path: '/', name: 'home', component: screens.home.load },
     { path: '/inloggen', name: 'login', component: screens.login.load, meta: { public: true } },
     { path: '/beveiliging', name: 'security', component: screens.security.load },
+    { path: '/beheer/gebruikers', name: 'users', component: screens.users.load, meta: { right: 'beheer' } },
+    { path: '/beheer/rollen', name: 'roles', component: screens.roles.load, meta: { right: 'beheer' } },
+    { path: '/wachtwoord-instellen', name: 'set-password', component: screens.setPassword.load, meta: { public: true, anyone: true } },
   ],
 })
 
