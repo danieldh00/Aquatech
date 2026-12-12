@@ -216,8 +216,12 @@ final class VismaSync
             $out = $this->client->api('POST', '/customerinvoices', [...($built['body'] ?? []), 'CustomerId' => $customerId]);
             $id = $out['Id'] ?? null;
             $number = $out['InvoiceNumber'] ?? null;
+            if (! is_scalar($id) || (string) $id === '') {
+                // Never store an empty id: the invoice would count as sent. Logged as an error, tried again next round.
+                throw new VismaError('api_error', 'Visma gaf geen factuur-id terug; controleer in Visma of de factuur er staat.');
+            }
             $record->forceFill([
-                'visma_invoice_id' => is_scalar($id) ? mb_substr((string) $id, 0, 64) : '',
+                'visma_invoice_id' => mb_substr((string) $id, 0, 64),
                 'visma_number' => is_scalar($number) ? mb_substr((string) $number, 0, 40) : null,
                 'synced_at' => CarbonImmutable::now(),
                 'error' => null,

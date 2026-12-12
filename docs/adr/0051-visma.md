@@ -23,3 +23,4 @@ Golf 3 zet de koppeling met Visma eAccounting om (ADR 0010). Oude bron: `hub/bac
 - Automatisch versturen vraagt een draaiende queue en scheduler (containers `queue` en `scheduler`).
 - Alle Visma-aanroepen (verbinden, opties, verbreken, *Nu versturen* en automatisch) gaan via de service `uitgang` (ADR 0059); de Visma-hosts (API en inlog, live en sandbox) staan op de lijst in `ops/docker/web/egress.conf` en als alias in `ops/compose.yaml`.
 - Het oude logboek komt niet mee (staat in de oude database en de back-ups).
+- Versturen is niet atomair met Visma: een timeout na een geslaagde POST of een databasefout bij het opslaan kan in de volgende ronde een dubbele factuur in Visma geven. Bewust zo gelaten (de oude app deed hetzelfde); het logboek toont de fout. Een lege factuur-id van Visma wordt nooit opgeslagen (fout, volgende ronde opnieuw).
