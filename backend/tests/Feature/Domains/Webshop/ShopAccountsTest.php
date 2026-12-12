@@ -14,10 +14,12 @@ use App\Domains\Webshop\Orders\OrderStock;
 use App\Domains\Webshop\Orders\PaymentGateway;
 use App\Domains\Webshop\StockAvailability;
 use App\Models\User;
+use Illuminate\Auth\Passwords\PasswordBroker;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Password;
 use Tests\TestCase;
 
 /**
@@ -174,6 +176,12 @@ final class ShopAccountsTest extends TestCase
         parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
 
         $new = 'Nieuw-Tuinpad-2027!';
+        // A staff token from the app never works through the shop.
+        $broker = Password::broker('users');
+        $this->assertInstanceOf(PasswordBroker::class, $broker);
+        $staffToken = $broker->createToken($admin);
+        $this->postJson('/api/shop/account/password/reset', ['token' => $staffToken, 'email' => $admin->email, 'password' => $new, 'password_confirmation' => $new], $this->shopHeaders())
+            ->assertUnprocessable()->assertJsonPath('code', 'reset_invalid');
         $this->postJson('/api/shop/account/password/reset', ['token' => 'fout', 'email' => 'jan@example.nl', 'password' => $new, 'password_confirmation' => $new], $this->shopHeaders())
             ->assertUnprocessable()->assertJsonPath('code', 'reset_invalid');
         $this->postJson('/api/shop/account/password/reset', [...$query, 'password' => $new, 'password_confirmation' => $new], $this->shopHeaders())->assertOk();

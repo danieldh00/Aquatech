@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\Http\Accounts;
 
 use App\Domains\Audit\AuditLog;
+use App\Domains\Klanten\ShopCustomers;
 use App\Domains\Webshop\Accounts\AccountLimit;
 use App\Domains\Webshop\Accounts\ShopSessions;
 use App\Domains\Webshop\Http\ThrottleShopVisitors;
@@ -17,13 +18,15 @@ use Illuminate\Support\Str;
  */
 final class ResetPasswordController
 {
-    public function __invoke(ResetPasswordRequest $request, ShopSessions $sessions, AuditLog $audit): JsonResponse
+    public function __invoke(ResetPasswordRequest $request, ShopSessions $sessions, ShopCustomers $customers, AuditLog $audit): JsonResponse
     {
         if (AccountLimit::exceeded('shop-recovery:'.ThrottleShopVisitors::visitorOf($request), 10, 3600)) {
             return AccountLimit::refused();
         }
-        $disabled = User::query()->where('email', $request->email())->whereNotNull('disabled_at')->exists();
-        $status = $disabled ? Password::INVALID_TOKEN : Password::broker('users')->reset(
+        // Only customer accounts, like the request for a link: staff reset their password in the app.
+        $user = User::query()->select(['id', 'role_id', 'disabled_at'])->where('email', $request->email())->first();
+        $refused = $user === null || $user->isDisabled() || ! $customers->isCustomerAccount($user);
+        $status = $refused ? Password::INVALID_TOKEN : Password::broker('users')->reset(
             ['email' => $request->email(), 'token' => $request->token(), 'password' => $request->password()],
             static function (User $user, string $password) use ($sessions, $audit): void {
                 $user->forceFill([

@@ -21,6 +21,10 @@ final class ShopSessions
     /** Starts a session; the token comes back once. */
     public function start(User $user): string
     {
+        // Clears this account's expired sessions, so every sign-in does not leave one more row behind.
+        ShopSession::query()->where('user_id', $user->id)
+            ->where(fn ($query) => $query->where('expires_at', '<', now())->orWhere('last_used_at', '<', now()->subDays(self::IDLE_DAYS)))
+            ->delete();
         $token = ShopSession::PREFIX.Str::random(48);
         $session = new ShopSession;
         $session->forceFill([

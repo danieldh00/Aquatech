@@ -7,6 +7,7 @@ use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Throwable;
 
 /**
  * The confirmation mail of a webshop order (ADR 0048): on account at placing, online once it is paid. Through the
@@ -17,6 +18,16 @@ final class OrderConfirmations
     public function __construct(private readonly ShopAddress $shop, private readonly MailAccount $mail) {}
 
     public function send(string $orderId, bool $paid): void
+    {
+        // A confirmation never blocks an order or a payment: a failure here is logged and the order stands.
+        try {
+            $this->queue($orderId, $paid);
+        } catch (Throwable $exception) {
+            Log::error('Webshop confirmation not queued', ['order' => $orderId, 'error' => $exception::class]);
+        }
+    }
+
+    private function queue(string $orderId, bool $paid): void
     {
         if ($this->mail->source() === 'none') {
             Log::warning('Webshop confirmation not sent: mail is not set up', ['order' => $orderId]);
