@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.63.6
+
+Nieuwe stack: meldingen (ADR 0100, migraties 0390/0391, `/api/portal/requests`, `/api/service-requests`), installatiedossier per locatie (ADR 0101, `/api/locations`, `/api/portal/locations/{key}`), seizoensherinneringen (ADR 0102, migratie 0392, `/api/admin/season-reminders`, `/api/portal/season`, uurronde). Overname via `meldingen:import-oud --auto`. SPA: betaalknop, meldingen, installatiedossier en seizoensonderhoud in Mijn portaal; schermen Meldingen en Seizoensherinneringen.
+
+## 1.63.5
+
+- Servertaak 0002 bewaart bij een mislukte start de containerstanden en de laatste 60 logregels per dienst in `laatste-fout.log`; 0003 zet die (zonder wachtwoorden, tokens en sleutels) als `update/status/proef-fout.log` neer en zet de eerste foutregel in de statusmelding.
+- `platform/proefomgeving.js`: `log` in `GET /api/admin/proefomgeving` (alleen bij `mislukt`, laatste 80 regels, gewone bestanden, zonder stuurtekens); uitklapblok in de proefkaart.
+- Nieuwe stack: `web` bereikt PHP-FPM via de eigen alias `hub-php` op het interne netwerk `web`, niet via de dienstnaam `app`. `web` zit ook in het gedeelde netwerk van de tunnel, waar `app` naar een andere container wees; daardoor mislukte de eerste proefstart (`connect() failed (111)`). Test `ops/servertaken/tests/compose-namen.test.sh` bewaakt dit.
+
+## 1.63.4
+
+Nieuwe stack (ADR 0053): `invoice_payments` (migratie 0412) en `invoice_reminders` (0413). `Invoices\Payments`: Mollie-poort met Idempotency-Key, ondertekende betaallink `GET /api/public/invoices/{id}/pay/{sig}` (HMAC uit `APP_KEY`, verloopt), webhook `POST /api/public/invoices/{id}/payments` (uitkomst altijd uit Mollie, betaald onder rijslot, betaling na credit gemeld), portaal-API `/api/portal/invoices`. `Invoices\Reminders`: instelling `paymentReminders`, module `betalingsherinneringen`, uurronde in `routes/console.php`, mail met PDF via de queue, instellingen-API `/api/invoices/reminders/settings`. Overname `factuurbetalingen:import-oud --auto` als stap `factuurbetalingen` in de eerste-start-keten. SPA: kaart Betalingsherinneringen in Factuurinstellingen, online betalingen en herinneringen op de factuur.
+
 ## 1.63.3
 
 - Webshop in API-stand: btw verleggen bij levering binnen de EU buiten Nederland voor een zakelijke klant met een goedgekeurd btw-nummer. De API beslist (VIES-controle, bewijs op de bestelling) en de factuur krijgt 0% met de vermelding (ADR 0092).

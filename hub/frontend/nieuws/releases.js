@@ -13,6 +13,34 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.63.6',
+      date: '2026-12-12',
+      title: 'Meldingen, installatiedossier en seizoensherinneringen in de nieuwe versie',
+      items: [
+        { text: 'In de nieuwe versie betaalt een klant een open factuur direct online vanuit Mijn portaal.', for: ['portaal'] },
+        { text: 'Klanten melden een storing, vragen onderhoud aan of stellen een vraag in Mijn portaal, met foto\'s. Ze zien per adres hun installatiedossier.', for: ['portaal'] },
+        { text: 'Onder Werk > Meldingen behandel je de meldingen: status, antwoord aan de klant, interne notitie en met één knop een werkorder met de foto\'s.', for: ['werkorders'] },
+        { text: 'Seizoensherinneringen (voorjaar en najaar) stel je in onder Meldingen > Seizoensherinneringen; klanten kunnen de mails in Mijn portaal uitzetten.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.63.5',
+      date: '2026-12-12',
+      title: 'Oorzaak van een mislukte proefverversing zichtbaar',
+      items: [
+        { text: 'Mislukt het verversen van de proefomgeving, dan toont Beheer > Systeem > Updates de oorzaak en de laatste logregels. Wachtwoorden en sleutels staan daar niet in.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.63.4',
+      date: '2026-12-12',
+      title: 'Facturen online betalen en automatische betalingsherinneringen in de nieuwe versie',
+      items: [
+        { text: 'In de nieuwe versie staat in de factuurmail een betaallink: de klant betaalt direct online en de factuur gaat vanzelf op betaald.', for: ['facturen'] },
+        { text: 'Betalingsherinneringen en aanmaningen gaan vanzelf uit als een factuur na de vervaldatum open staat. Dagen, onderwerp en tekst stel je in onder Facturen > Instellingen. Op de factuur zie je welke herinneringen en online betalingen er waren.', for: ['facturen'] },
+      ],
+    },
+    {
       version: '1.63.3',
       date: '2026-12-12',
       title: 'Webshop: zakelijk bestellen in de API-stand',
