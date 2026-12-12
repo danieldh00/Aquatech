@@ -24,7 +24,8 @@ final class UpdatePriceSettingsController
         $categories = $request->factors('categories');
         $supplierFactors = $request->factors('suppliers');
 
-        DB::transaction(function () use ($request, $categories, $supplierFactors, $suppliers): void {
+        // Settings and the sale prices that follow them change together, or not at all.
+        $repriced = DB::transaction(function () use ($request, $categories, $supplierFactors, $suppliers, $prices, $actor): int {
             PriceSettings::current()->fill([
                 'default_factor' => $request->defaultFactor(),
                 'rounding_mode' => $request->string('rounding_mode')->toString(),
@@ -35,9 +36,9 @@ final class UpdatePriceSettingsController
                 Category::query()->whereKey($id)->update(['price_factor' => $factor]);
             }
             $suppliers->setFactors($supplierFactors);
-        });
 
-        $repriced = $prices->reprice($actor->id, 'factorinstelling');
+            return $prices->reprice($actor->id, 'factorinstelling');
+        });
         $audit->record('articles.price_settings_updated', $actor->id, [
             'default' => $request->defaultFactor(),
             'rounding' => $request->string('rounding_mode')->toString(),

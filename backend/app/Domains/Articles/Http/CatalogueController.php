@@ -6,7 +6,6 @@ use App\Domains\Articles\Article;
 use App\Domains\Articles\Brand;
 use App\Domains\Articles\Category;
 use App\Domains\Articles\Kind;
-use App\Domains\Articles\PriceRounding;
 use App\Domains\Articles\PriceSettings;
 use App\Domains\Articles\Unit;
 use App\Domains\Suppliers\SupplierDirectory;

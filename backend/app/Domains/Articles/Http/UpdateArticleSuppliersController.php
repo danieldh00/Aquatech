@@ -20,14 +20,15 @@ final class UpdateArticleSuppliersController
         $actor = $request->user();
         $article = $request->article();
 
-        DB::transaction(function () use ($request, $article): void {
+        // Links and the sale price that follows the preferred supplier change together, or not at all.
+        DB::transaction(function () use ($request, $article, $prices, $actor): void {
             $article->supplierLinks()->delete();
             foreach ($request->links() as $link) {
                 $article->supplierLinks()->create($link);
             }
+            $prices->reprice($actor->id, 'voorkeursleverancier', [$article->id]);
         });
         $audit->record('articles.suppliers_updated', $actor->id, ['article' => $article->code, 'count' => count($request->links())]);
-        $prices->reprice($actor->id, 'voorkeursleverancier', [$article->id]);
 
         return $response->make($article->refresh());
     }

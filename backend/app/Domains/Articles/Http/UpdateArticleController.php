@@ -23,7 +23,8 @@ final class UpdateArticleController
         /** @var User $actor */
         $actor = $request->user();
 
-        DB::transaction(function () use ($request, $article): void {
+        // The new sale prices are written in the same transaction: an article is never saved with a price of the old factor.
+        DB::transaction(function () use ($request, $article, $prices, $actor): void {
             $article->fill(ArticleFields::values($request, $article->is_group))->save();
             if ($article->is_group) {
                 $inherited = [];
@@ -32,11 +33,11 @@ final class UpdateArticleController
                 }
                 Article::query()->where('group_id', $article->id)->update($inherited);
             }
+            $ids = $article->is_group ? Article::query()->where('group_id', $article->id)->pluck('id')->filter(is_string(...))->values()->all() : [$article->id];
+            $prices->reprice($actor->id, 'artikel', $ids);
         });
 
         $audit->record('articles.updated', $actor->id, ['article' => $article->code]);
-        $ids = $article->is_group ? Article::query()->where('group_id', $article->id)->pluck('id')->filter(is_string(...))->values()->all() : [$article->id];
-        $prices->reprice($actor->id, 'artikel', $ids);
 
         return $response->make($article->refresh());
     }

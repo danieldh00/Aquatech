@@ -7,6 +7,7 @@ use App\Domains\Articles\PriceFactors;
 use App\Domains\Audit\AuditLog;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Adds a sub-article to an article group. It takes over unit, VAT, revenue group, category, kind and price mode of the
@@ -38,10 +39,14 @@ final class StoreSubItemController
             'cost_price_cents' => $request->filled('cost_price_cents') ? $request->integer('cost_price_cents') : null,
             'sale_price_cents' => $request->filled('sale_price_cents') ? $request->integer('sale_price_cents') : null,
             'archived_at' => $group->archived_at,
-        ])->save();
+        ]);
+        // The sub-article and its factor price are saved together.
+        DB::transaction(function () use ($sub, $prices, $actor): void {
+            $sub->save();
+            $prices->reprice($actor->id, 'artikel', [$sub->id]);
+        });
 
         $audit->record('articles.sub_item_created', $actor->id, ['article' => $sub->code, 'group' => $group->code]);
-        $prices->reprice($actor->id, 'artikel', [$sub->id]);
 
         return $response->make($group->refresh(), 201);
     }

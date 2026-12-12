@@ -7,6 +7,7 @@ use App\Domains\Articles\PriceFactors;
 use App\Domains\Audit\AuditLog;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Adds an article or article group. With price mode `factor` the sale price follows at once.
@@ -27,10 +28,14 @@ final class StoreArticleController
             'sub_group_id' => $kind?->id,
             'main_group_id' => $kind?->main_group_id,
             'sub_values' => [],
-        ])->save();
+        ]);
+        // The article and its factor price are saved together.
+        DB::transaction(function () use ($article, $prices, $actor): void {
+            $article->save();
+            $prices->reprice($actor->id, 'artikel', [$article->id]);
+        });
 
         $audit->record('articles.created', $actor->id, ['article' => $article->code, 'group' => $article->is_group]);
-        $prices->reprice($actor->id, 'artikel', [$article->id]);
 
         return $response->make($article->refresh(), 201);
     }
