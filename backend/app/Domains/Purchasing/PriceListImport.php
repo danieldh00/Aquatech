@@ -409,9 +409,13 @@ final class PriceListImport
             return ['price' => $net, 'gross' => $gross, 'discount' => $discount, 'order_qty' => $orderQty, 'lead_days' => $leadDays, 'problems' => []];
         }
         $gross ??= 0;
+        $price = Money::share($gross, 10000 - $discountBasisPoints, 10000);
+        if ($price <= 0) {
+            return ['price' => 0, 'gross' => null, 'discount' => null, 'order_qty' => null, 'lead_days' => null, 'problems' => [PurchasingText::get('price_list.zero_price')]];
+        }
 
         return [
-            'price' => Money::share($gross, 10000 - $discountBasisPoints, 10000),
+            'price' => $price,
             'gross' => $gross,
             'discount' => number_format($discountBasisPoints / 100, 2, '.', ''),
             'order_qty' => $orderQty,

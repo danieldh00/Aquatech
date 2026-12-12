@@ -85,6 +85,10 @@ final class PriceListTest extends TestCase
             ->assertJsonPath('results.1.new_cost_price_cents', 500)
             ->assertJsonPath('results.1.new_sale_price_cents', null);
         $this->assertNotEmpty($preview->json('results.1.warnings'));
+        // A gross price that becomes zero after the discount is refused as well.
+        $this->postJson("/api/purchasing/price-lists/{$bosta->id}/preview", ['headers' => ['Artikelcode', 'Brutoprijs'], 'rows' => [['A-1', '0,01']], 'discount_pct' => 99.99])->assertOk()
+            ->assertJsonPath('results.0.status', 'fout')
+            ->assertJsonPath('results.0.problems.0', 'Een prijs van 0 of lager wordt niet overgenomen.');
         $this->assertSame(1000, Article::query()->findOrFail($preferred)->cost_price_cents);
 
         // Leave the fixed-price article out.
