@@ -90,6 +90,8 @@ final class InvoiceLifecycle
             return $row;
         });
 
+        InvoiceFinalized::dispatch($done->id);
+
         return $this->book->fresh($done->id);
     }
 
@@ -100,18 +102,54 @@ final class InvoiceLifecycle
      */
     public function credit(Invoice $invoice, ?User $actor): Invoice
     {
+        // One credit at a time per invoice: two requests at once would otherwise both make a draft credit.
+        return DB::transaction(function () use ($invoice, $actor): Invoice {
+            Invoice::query()->select(['id'])->whereKey($invoice->id)->lockForUpdate()->first();
+
+            return $this->makeCredit($invoice, $actor) ?? throw InvoiceRefused::text('fully_credited', ['number' => (string) $invoice->number]);
+        });
+    }
+
+    /**
+     * A credit note for part of an invoice: `pick` says per line, in order, how much of what is left (in hundredths,
+     * positive) to credit. Null when nothing is picked. Same lock and limits as a full credit; an open draft credit of
+     * the invoice is not reused. `links` and `intro` go on the credit note (a webshop return links itself, ADR 0052).
+     *
+     * @param  callable(InvoiceLine, int): int  $pick
+     * @param  array{web_return_id?: string}  $links
+     *
+     * @throws InvoiceRefused
+     */
+    public function creditPart(Invoice $invoice, callable $pick, array $links, string $intro, ?User $actor): ?Invoice
+    {
+        return DB::transaction(function () use ($invoice, $pick, $links, $intro, $actor): ?Invoice {
+            Invoice::query()->select(['id'])->whereKey($invoice->id)->lockForUpdate()->first();
+
+            return $this->makeCredit($invoice, $actor, $pick, $links, $intro);
+        });
+    }
+
+    /**
+     * @param  (callable(InvoiceLine, int): int)|null  $pick
+     * @param  array{web_return_id?: string}  $links
+     */
+    private function makeCredit(Invoice $invoice, ?User $actor, ?callable $pick = null, array $links = [], ?string $intro = null): ?Invoice
+    {
         if ($invoice->isDraft()) {
             throw InvoiceRefused::text('draft_credit');
         }
         if ($invoice->isCredit()) {
             throw InvoiceRefused::text('credit_credit');
         }
-        $open = Invoice::query()->where('credit_of_id', $invoice->id)->where('status', Invoice::DRAFT)->value('id');
+        $open = $pick === null ? Invoice::query()->where('credit_of_id', $invoice->id)->where('status', Invoice::DRAFT)->value('id') : null;
         if (is_string($open)) {
             return $this->book->fresh($open);
         }
         $original = $this->book->fresh($invoice->id);
         if ($this->creditedSoFar($original->id) >= $original->total_cents) {
+            if ($pick !== null) {
+                return null;
+            }
             throw InvoiceRefused::text('fully_credited', ['number' => (string) $original->number]);
         }
         $used = $this->creditedQuantities($original->id);
@@ -121,6 +159,9 @@ final class InvoiceLifecycle
             $already = min($used[$key] ?? 0, $line->quantity_hundredths);
             $used[$key] = ($used[$key] ?? 0) - $already;
             $left = $line->quantity_hundredths - $already;
+            if ($pick !== null && $left > 0) {
+                $left = max(0, min($left, $pick($line, $left)));
+            }
             if ($left === 0) {
                 continue;
             }
@@ -131,6 +172,9 @@ final class InvoiceLifecycle
             ];
         }
         if ($lines === []) {
+            if ($pick !== null) {
+                return null;
+            }
             throw InvoiceRefused::text('fully_credited', ['number' => (string) $original->number]);
         }
         $english = $original->language === 'en';
@@ -141,7 +185,7 @@ final class InvoiceLifecycle
             'language' => $original->language,
             'reference' => $original->reference,
             'customer' => $original->customer,
-            'intro' => ($english ? 'Credit note for invoice ' : 'Creditering van factuur ').$original->number,
+            'intro' => $intro ?? ($english ? 'Credit note for invoice ' : 'Creditering van factuur ').$original->number,
             'notes' => $original->notes,
             'prices_incl' => $original->prices_incl,
             'vat_reverse_charge' => $original->vat_reverse_charge,
@@ -153,6 +197,7 @@ final class InvoiceLifecycle
         ], [
             'kind' => Invoice::CREDIT, 'credit_of_id' => $original->id, 'debtor_id' => $original->debtor_id, 'source' => $original->source,
             'web_order_id' => $original->web_order_id, 'quote_id' => $original->quote_id, 'work_order_id' => $original->work_order_id,
+            'web_return_id' => $links['web_return_id'] ?? null,
         ], $actor?->id);
         $this->audit->record('factuur_credit_klaargezet', $actor?->id, ['invoice' => $original->id, 'credit' => $credit->id]);
 

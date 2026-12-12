@@ -48,6 +48,7 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   await mockSettings(page)
   await mockAiConnector(page)
   await mockInvoices(page)
+  await mockVisma(page)
   return state
 }
 
@@ -579,6 +580,46 @@ async function mockInvoices(page: Page): Promise<void> {
         profile: { company_name: 'AquaTech Service', address: 'Industrieweg 1, Nunspeet', email: 'info@example.com', phone: null, website: null, kvk: '12345678', vat_number: 'NL000000000B01', iban: 'NL00BANK0123456789', bic: null },
         groups: { producten: 'Producten', arbeid: 'Arbeid', overig: 'Overig' },
         vat_rates: [21, 9, 0],
+      },
+    }),
+  )
+}
+
+/** Visma: connected in the sandbox, two revenue categories, one held invoice and two log lines. */
+async function mockVisma(page: Page): Promise<void> {
+  const status = {
+    configured: true,
+    environment: 'sandbox',
+    connected: true,
+    settings: {
+      articles: { 'producten:21': 'a1' }, terms_of_payment_id: '', auto_sync: false, since: '', company_name: 'Testbedrijf',
+      environment: 'sandbox', connected_at: '2026-12-12T09:00:00Z', connected_by: 'Eigenaar', paused: false,
+      parts: { invoices: true, credits: true, customers: true }, scopes: 'ea:api offline_access ea:sales',
+    },
+    pending: 1,
+    held: 1,
+    failed: 0,
+    categories: [
+      { key: 'producten:21', name: 'Omzet producten hoog tarief', rate: 21, group: 'Producten' },
+      { key: 'arbeid:21', name: 'Omzet diensten hoog tarief', rate: 21, group: 'Arbeid' },
+    ],
+    parts: [{ key: 'invoices', label: 'Facturen' }, { key: 'credits', label: 'Creditfacturen' }, { key: 'customers', label: 'Klanten aanmaken' }],
+    app: { client_id: 'aquatech-test', environment: 'sandbox', redirect_uri: '', secret_set: true, default_redirect: 'https://example.com/app/beheer/koppelingen/visma/terug' },
+    overview: {
+      scopes: [{ key: 'ea:sales', title: 'Verkoop', text: 'Klanten en verkoopfacturen lezen en schrijven.' }],
+      parts: [{ key: 'invoices', title: 'Facturen', direction: 'naar Visma', text: 'Definitieve facturen gaan als verkoopfactuur naar Visma.' }],
+      not_done: 'Betalingen komen niet terug uit Visma.',
+    },
+  }
+  await page.route((url) => url.pathname.endsWith('/api/visma'), (route) => route.fulfill({ json: status }))
+  await page.route('**/api/visma/log**', (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          { id: '0193a1c2-7d4e-7f00-8a00-0000000b0001', at: '2026-12-12T10:00:00Z', last_at: '2026-12-12T10:00:00Z', kind: 'factuur', direction: 'uit', ok: true, source: 'handmatig', actor: 'Eigenaar', reference: 'F2026-0001', message: 'Factuur F2026-0001 naar Visma gestuurd.', count: 1 },
+          { id: '0193a1c2-7d4e-7f00-8a00-0000000b0002', at: '2026-12-12T10:05:00Z', last_at: '2026-12-12T10:20:00Z', kind: 'factuur', direction: 'uit', ok: false, source: 'automatisch', actor: 'Systeem', reference: 'F2026-0002', message: 'Geen Visma-artikel gekozen voor Omzet diensten hoog tarief.', count: 3 },
+        ],
+        next: null,
       },
     }),
   )

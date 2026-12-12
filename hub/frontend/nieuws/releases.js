@@ -13,6 +13,37 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.60.9',
+      date: '2026-12-12',
+      title: 'Visma-koppeling in de nieuwe app',
+      items: [
+        { text: 'De koppeling met Visma eAccounting staat in de nieuwe app onder Beheer > Koppelingen > Visma: verbinden, artikel per omzetcategorie kiezen, facturen doorsturen en het logboek bekijken.', for: ['facturen'] },
+      ],
+    },
+    {
+      version: '1.60.8',
+      date: '2026-12-12',
+      title: 'Nieuwe stack: begrensde uitgang naar internet',
+      items: [],
+    },
+    {
+      version: '1.60.7',
+      date: '2026-12-12',
+      title: 'Facturen in de nieuwe app',
+      items: [
+        { text: 'Facturen maken, definitief maken, crediteren, als betaald markeren, als PDF bekijken en mailen kan nu ook in de nieuwe app.', for: ['facturen'] },
+        { text: 'Een betaalde webshopbestelling krijgt in de nieuwe app vanzelf een factuur.', for: ['facturen'] },
+      ],
+    },
+    {
+      version: '1.60.6',
+      date: '2026-12-12',
+      title: 'Scherm Overname oude app in Beheer',
+      items: [
+        { text: 'Onder Beheer > Systeem staat nu "Overname oude app": per onderdeel zie je of het is overgenomen, wanneer en hoeveel, en of een poging mislukte.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.60.5',
       date: '2026-12-12',
       title: 'Retouren, terugbetalen en verzendmail in de nieuwe app',
