@@ -15,9 +15,12 @@ final class RecognitionFailed extends RuntimeException
         parent::__construct($message);
     }
 
-    /** Whether the AI did read the image (and the organisation pays for it): a refusal, a cut-off or unreadable answer. */
+    /**
+     * Whether the AI may have read the image (and the organisation pays for it): a refusal, a cut-off or unreadable
+     * answer, or a time-out (the service may still be reading).
+     */
     public function billed(): bool
     {
-        return in_array($this->errorCode, ['refusal', 'too_long', 'invalid_output'], true);
+        return in_array($this->errorCode, ['refusal', 'too_long', 'invalid_output', 'unreachable'], true);
     }
 }
