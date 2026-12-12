@@ -6,7 +6,7 @@
 - **Adres uit het BAG** (domein `Adres`, `GET /api/address-lookup`): het klantformulier zoekt een adres op postcode en huisnummer, de server accepteert alleen de BAG-tekst.
 - **Privacy** op de klantkaart: gegevens exporteren (Excel) en persoonsgegevens wissen (beheerder, naam en wachtwoord), met `PersonDataSource` als uitbreidingspunt voor andere domeinen. Migratie 0112 (`anonymized_at`).
 - **Overname uit de oude database**: `php artisan klanten:import-oud` (proefrun met `--dry-run`).
-- Besluiten in ADR 0023. Zeven routes staan op `omgezet` in de omzetlijst.
+- Besluiten in ADR 0024. Zeven routes staan op `omgezet` in de omzetlijst.
 
 ## Wat nog niet
 - De klantkeuze in offertes en werkorders en "bekijken als klant" (nawerk golf 4).
@@ -15,7 +15,7 @@
 - De backendtests en PHPStan zijn lokaal niet gedraaid (composer kan hier geen pakketten ophalen); CI is de beoordeling.
 
 ## Keuzes van de bouwer
-- Geen spreadsheetbibliotheek maar een eigen zlib-zip en xlsx-lezer, omdat `ext-zip` ontbreekt in de image (ADR 0023).
+- Geen spreadsheetbibliotheek maar een eigen zlib-zip en xlsx-lezer, omdat `ext-zip` ontbreekt in de image (ADR 0024).
 - Bulk zonder verwijderen; import zonder VIES-controle per regel.
 - Buitenlands adres alleen voor zakelijk met geldig buitenlands btw-nummer.
 

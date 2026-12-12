@@ -1,0 +1,42 @@
+<?php
+
+namespace App\Domains\Articles;
+
+use App\Support\Tenancy\BelongsToTenant;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * A supplier of an article: its article number there, purchase price (empty = that of the article), order multiple
+ * and lead time. At most one link per article is preferred.
+ *
+ * @property string $id
+ * @property string $tenant_id
+ * @property string $article_id
+ * @property string $supplier_id
+ * @property string $supplier_sku
+ * @property int|null $cost_price_cents
+ * @property int $order_qty
+ * @property int|null $lead_days
+ * @property bool $preferred
+ */
+final class ArticleSupplier extends Model
+{
+    use BelongsToTenant, HasUuids;
+
+    /** @var list<string> */
+    protected $fillable = ['supplier_id', 'supplier_sku', 'cost_price_cents', 'order_qty', 'lead_days', 'preferred'];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'cost_price_cents' => 'integer',
+            'order_qty' => 'integer',
+            'lead_days' => 'integer',
+            'preferred' => 'boolean',
+        ];
+    }
+}

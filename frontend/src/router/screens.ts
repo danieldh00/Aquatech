@@ -27,6 +27,11 @@ export const screens = {
   debtors: { load: () => import('../views/klanten/DebiteurenView.vue'), warm: () => void import('@/api/klanten').then((klanten) => { klanten.debtorsPreload.warm() }) },
   setPassword: { load: () => import('../views/WachtwoordInstellenView.vue') },
   news: { load: () => import('../views/NieuwsView.vue'), warm: () => void import('@/api/news').then((news) => { news.newsPreload.warm() }) },
+  articles: { load: () => import('../views/ArtikelenView.vue'), warm: () => void import('@/api/articles').then((articles) => { articles.articlesPreload.warm() }) },
+  article: { load: () => import('../views/ArtikelView.vue'), warm: () => void import('@/api/articles').then((articles) => { articles.cataloguePreload.warm() }) },
+  classification: { load: () => import('../views/IndelingView.vue'), warm: () => void import('@/api/articles').then((articles) => { articles.cataloguePreload.warm() }) },
+  'price-factor': { load: () => import('../views/PrijsfactorView.vue'), warm: () => void import('@/api/articles').then((articles) => { articles.priceSettingsPreload.warm() }) },
+  suppliers: { load: () => import('../views/LeveranciersView.vue'), warm: () => void import('@/api/suppliers').then((suppliers) => { suppliers.suppliersPreload.warm() }) },
 } satisfies Record<string, Screen>
 
 export type ScreenName = keyof typeof screens

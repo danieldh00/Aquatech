@@ -1,0 +1,130 @@
+<?php
+
+namespace App\Domains\Articles;
+
+use App\Support\Tenancy\BelongsToTenant;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * An article of the catalogue (ADR 0023). An article group (is_group) has options and sub-articles; a sub-article
+ * (group_id) is an ordinary orderable article. Amounts in whole cents excluding VAT. The code never changes.
+ *
+ * @property string $id
+ * @property string $tenant_id
+ * @property string $code
+ * @property string $name
+ * @property string $unit
+ * @property string|null $ean
+ * @property string $description
+ * @property string $notes
+ * @property string|null $category_id
+ * @property string|null $main_group_id
+ * @property string|null $sub_group_id
+ * @property bool $is_group
+ * @property string|null $group_id
+ * @property list<array{name: string, values: list<string>}> $options
+ * @property array<string, string> $sub_values
+ * @property int $vat_rate
+ * @property string $revenue_group
+ * @property int|null $cost_price_cents
+ * @property int|null $sale_price_cents
+ * @property int|null $business_price_cents
+ * @property string $price_mode
+ * @property string|null $price_factor
+ * @property int|null $weight_grams
+ * @property string|null $unit_content
+ * @property bool $stock_managed
+ * @property list<array{name: string, value: string}> $specifications
+ * @property CarbonImmutable|null $archived_at
+ * @property CarbonImmutable|null $created_at
+ * @property CarbonImmutable|null $updated_at
+ */
+final class Article extends Model
+{
+    use BelongsToTenant, HasUuids;
+
+    public const string PRICE_FIXED = 'vast';
+
+    public const string PRICE_FACTOR = 'factor';
+
+    /** VAT rates an article can have. */
+    public const array VAT_RATES = [21, 9, 0];
+
+    /** The fields that can be changed after creation (the code, kind and group type stay). */
+    public const array EDITABLE = [
+        'name', 'unit', 'ean', 'description', 'notes', 'category_id', 'options', 'vat_rate', 'revenue_group',
+        'cost_price_cents', 'sale_price_cents', 'business_price_cents', 'price_mode', 'price_factor', 'weight_grams',
+        'unit_content', 'stock_managed', 'specifications',
+    ];
+
+    /** @var list<string> */
+    protected $fillable = self::EDITABLE;
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'is_group' => 'boolean',
+            'options' => 'array',
+            'sub_values' => 'array',
+            'vat_rate' => 'integer',
+            'cost_price_cents' => 'integer',
+            'sale_price_cents' => 'integer',
+            'business_price_cents' => 'integer',
+            'price_factor' => 'decimal:4',
+            'weight_grams' => 'integer',
+            'unit_content' => 'decimal:4',
+            'stock_managed' => 'boolean',
+            'specifications' => 'array',
+            'archived_at' => 'immutable_datetime',
+            'created_at' => 'immutable_datetime',
+            'updated_at' => 'immutable_datetime',
+        ];
+    }
+
+    /**
+     * @return HasMany<Article, $this>
+     */
+    public function subItems(): HasMany
+    {
+        return $this->hasMany(Article::class, 'group_id');
+    }
+
+    /**
+     * @return BelongsTo<Article, $this>
+     */
+    public function articleGroup(): BelongsTo
+    {
+        return $this->belongsTo(Article::class, 'group_id');
+    }
+
+    /**
+     * @return HasMany<ArticleAlias, $this>
+     */
+    public function aliases(): HasMany
+    {
+        return $this->hasMany(ArticleAlias::class)->orderBy('alias');
+    }
+
+    /**
+     * @return HasMany<ArticleSupplier, $this>
+     */
+    public function supplierLinks(): HasMany
+    {
+        return $this->hasMany(ArticleSupplier::class)->orderByDesc('preferred')->orderBy('created_at');
+    }
+
+    /**
+     * @return HasMany<ArticlePackaging, $this>
+     */
+    public function packagings(): HasMany
+    {
+        return $this->hasMany(ArticlePackaging::class)->orderBy('sort')->orderBy('factor');
+    }
+}

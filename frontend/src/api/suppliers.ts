@@ -1,0 +1,150 @@
+import * as z from 'zod/mini'
+
+import { preloaded } from '@/preload'
+
+import { api, type ApiClient } from './http'
+
+/** Client for the suppliers (domain Suppliers), under /api/suppliers. Every route needs the right `voorraad`. */
+
+export const supplierSummarySchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  code: z.nullable(z.string()),
+  contact_name: z.nullable(z.string()),
+  email: z.nullable(z.string()),
+  phone: z.nullable(z.string()),
+  city: z.nullable(z.string()),
+  archived: z.boolean(),
+})
+export type SupplierSummary = z.infer<typeof supplierSummarySchema>
+
+export const SUPPLIER_CONTACT_ROLES = [
+  { value: 'inkoop', label: 'Inkoop' },
+  { value: 'verkoop', label: 'Verkoop' },
+  { value: 'administratie', label: 'Administratie' },
+  { value: 'overig', label: 'Overig' },
+] as const
+
+const contactSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  role: z.string(),
+  email: z.nullable(z.string()),
+  phone: z.nullable(z.string()),
+})
+
+export const supplierSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  code: z.nullable(z.string()),
+  contact_name: z.nullable(z.string()),
+  email: z.nullable(z.string()),
+  order_email: z.nullable(z.string()),
+  phone: z.nullable(z.string()),
+  website: z.nullable(z.string()),
+  address: z.nullable(z.string()),
+  postal_code: z.nullable(z.string()),
+  city: z.nullable(z.string()),
+  country: z.nullable(z.string()),
+  customer_no: z.nullable(z.string()),
+  vat_no: z.nullable(z.string()),
+  chamber_no: z.nullable(z.string()),
+  iban: z.nullable(z.string()),
+  payment_days: z.nullable(z.int()),
+  min_order_amount_cents: z.nullable(z.int()),
+  franco_amount_cents: z.nullable(z.int()),
+  default_discount_pct: z.nullable(z.string()),
+  notes: z.nullable(z.string()),
+  price_factor: z.nullable(z.string()),
+  archived: z.boolean(),
+  contacts: z.array(contactSchema),
+})
+export type Supplier = z.infer<typeof supplierSchema>
+
+const supplierPageSchema = z.object({
+  data: z.array(supplierSummarySchema),
+  total: z.int().check(z.nonnegative()),
+  page: z.int().check(z.positive()),
+  per_page: z.int().check(z.positive()),
+})
+export type SupplierPage = z.infer<typeof supplierPageSchema>
+
+export type SupplierStatus = 'actief' | 'archief'
+
+export interface SupplierQuery {
+  search?: string
+  status?: SupplierStatus
+  page?: number
+  perPage?: number
+}
+
+export const SUPPLIERS_PER_PAGE = 25
+
+export function suppliersPath(query: SupplierQuery = {}): string {
+  const params = new URLSearchParams()
+  const search = query.search?.trim() ?? ''
+  if (search !== '') params.set('q', search)
+  if (query.status === 'archief') params.set('status', 'archief')
+  params.set('page', String(query.page ?? 1))
+  params.set('per_page', String(query.perPage ?? SUPPLIERS_PER_PAGE))
+  return `/api/suppliers?${params.toString()}`
+}
+
+/** What the form sends: every field, empty ones as null; contacts replace the old list. */
+export interface SupplierInput {
+  name: string
+  code: string | null
+  contact_name: string | null
+  email: string | null
+  order_email: string | null
+  phone: string | null
+  website: string | null
+  address: string | null
+  postal_code: string | null
+  city: string | null
+  country: string | null
+  customer_no: string | null
+  vat_no: string | null
+  chamber_no: string | null
+  iban: string | null
+  payment_days: number | null
+  min_order_amount_cents: number | null
+  franco_amount_cents: number | null
+  default_discount_pct: string | null
+  notes: string | null
+  contacts: { name: string; role: string; email: string | null; phone: string | null }[]
+}
+
+const path = (id: string): string => `/api/suppliers/${encodeURIComponent(id)}`
+
+export function fetchSuppliers(query: SupplierQuery = {}, client: ApiClient = api): Promise<SupplierPage> {
+  return client.request(suppliersPath(query), { schema: supplierPageSchema })
+}
+
+export function fetchSupplier(id: string, client: ApiClient = api): Promise<Supplier> {
+  return client.request(path(id), { schema: supplierSchema })
+}
+
+export function createSupplier(input: SupplierInput, client: ApiClient = api): Promise<Supplier> {
+  return client.request('/api/suppliers', { method: 'POST', body: input, schema: supplierSchema })
+}
+
+export function updateSupplier(id: string, input: SupplierInput, client: ApiClient = api): Promise<Supplier> {
+  return client.request(path(id), { method: 'PUT', body: input, schema: supplierSchema })
+}
+
+export function archiveSupplier(id: string, client: ApiClient = api): Promise<Supplier> {
+  return client.request(`${path(id)}/archive`, { method: 'POST', schema: supplierSchema })
+}
+
+export function restoreSupplier(id: string, client: ApiClient = api): Promise<Supplier> {
+  return client.request(`${path(id)}/restore`, { method: 'POST', schema: supplierSchema })
+}
+
+/** Only for a supplier no article or order uses; otherwise the server answers 422 and archiving is the way. */
+export function deleteSupplier(id: string, client: ApiClient = api): Promise<void> {
+  return client.request(path(id), { method: 'DELETE' })
+}
+
+/** First data of the Leveranciers screen: the first page of active suppliers. */
+export const suppliersPreload = preloaded(() => fetchSuppliers())

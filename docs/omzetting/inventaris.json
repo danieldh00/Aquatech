@@ -2623,28 +2623,28 @@
       "pad": "/api/stock/categories",
       "bestand": "hub/backend/src/artikelen/item-categories.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/stock/categories",
       "bestand": "hub/backend/src/artikelen/item-categories.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "DELETE",
       "pad": "/api/stock/categories/:id",
       "bestand": "hub/backend/src/artikelen/item-categories.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PATCH",
       "pad": "/api/stock/categories/:id",
       "bestand": "hub/backend/src/artikelen/item-categories.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -2679,14 +2679,14 @@
       "pad": "/api/stock/code-groups",
       "bestand": "hub/backend/src/artikelen/code-groups.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/stock/code-proposal",
       "bestand": "hub/backend/src/artikelen/code-groups.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "DELETE",
@@ -2987,42 +2987,42 @@
       "pad": "/api/stock/items",
       "bestand": "hub/backend/src/artikelen/stock-routes.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "DELETE",
       "pad": "/api/stock/items/:id",
       "bestand": "hub/backend/src/artikelen/stock-routes.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/stock/items/:id",
       "bestand": "hub/backend/src/artikelen/stock-routes.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/stock/items/:id",
       "bestand": "hub/backend/src/artikelen/stock-routes.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
       "pad": "/api/stock/items/:id/aliases",
       "bestand": "hub/backend/src/artikelen/code-groups.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/stock/items/:id/aliases",
       "bestand": "hub/backend/src/artikelen/code-groups.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -3092,14 +3092,14 @@
       "pad": "/api/stock/items/:id/packagings",
       "bestand": "hub/backend/src/artikelen/packagings.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/stock/items/:id/packagings",
       "bestand": "hub/backend/src/artikelen/packagings.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
@@ -3120,7 +3120,7 @@
       "pad": "/api/stock/items/:id/sub-items",
       "bestand": "hub/backend/src/artikelen/stock-routes.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
@@ -3134,14 +3134,14 @@
       "pad": "/api/stock/items/:id/suppliers",
       "bestand": "hub/backend/src/artikelen/suppliers.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/stock/items/:id/suppliers",
       "bestand": "hub/backend/src/artikelen/suppliers.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -3197,14 +3197,14 @@
       "pad": "/api/stock/price-factors",
       "bestand": "hub/backend/src/artikelen/price-factor.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PUT",
       "pad": "/api/stock/price-factors",
       "bestand": "hub/backend/src/artikelen/price-factor.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "USE",
@@ -3365,21 +3365,21 @@
       "pad": "/api/stock/units",
       "bestand": "hub/backend/src/artikelen/stock-routes.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/stock/units",
       "bestand": "hub/backend/src/artikelen/stock-routes.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "DELETE",
       "pad": "/api/stock/units/:id",
       "bestand": "hub/backend/src/artikelen/stock-routes.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -3407,14 +3407,14 @@
       "pad": "/api/suppliers",
       "bestand": "hub/backend/src/artikelen/suppliers.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "POST",
       "pad": "/api/suppliers",
       "bestand": "hub/backend/src/artikelen/suppliers.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "USE",
@@ -3428,14 +3428,14 @@
       "pad": "/api/suppliers/:id",
       "bestand": "hub/backend/src/artikelen/suppliers.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "PATCH",
       "pad": "/api/suppliers/:id",
       "bestand": "hub/backend/src/artikelen/suppliers.js",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "methode": "GET",
@@ -4307,12 +4307,12 @@
     {
       "naam": "item_aliases",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "item_categories",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "item_documents",
@@ -4327,7 +4327,7 @@
     {
       "naam": "item_packagings",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "item_related",
@@ -4342,7 +4342,7 @@
     {
       "naam": "item_suppliers",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "item_text_drafts",
@@ -4362,7 +4362,7 @@
     {
       "naam": "main_groups",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "monitor_incidents",
@@ -4547,7 +4547,7 @@
     {
       "naam": "sub_groups",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "supplier_contacts",
@@ -4572,7 +4572,7 @@
     {
       "naam": "suppliers",
       "domein": "artikelen",
-      "status": "open"
+      "status": "omgezet"
     },
     {
       "naam": "support_grants",

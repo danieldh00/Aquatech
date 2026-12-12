@@ -1,4 +1,4 @@
-# ADR 0023: Klanten afronden: bulk, Excel-import, privacy, BAG-adres en overname
+# ADR 0024: Klanten afronden: bulk, Excel-import, privacy, BAG-adres en overname
 
 **Status:** geldig · **Besluit van:** de bouwer (adviesopties, ADR 0018), 2026-12-12 · **Vult aan:** ADR 0022
 
