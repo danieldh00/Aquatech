@@ -184,6 +184,11 @@ export function movementsExportPath(query: MovementQuery = {}): string {
   return params === '' ? '/api/stock/movements/export' : `/api/stock/movements/export?${params}`
 }
 
+/** The movement log as an Excel file with the same filters as the list (all matching rows, not one page). */
+export function downloadMovements(query: MovementQuery = {}, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download(movementsExportPath(query))
+}
+
 export function reservationsPath(page = 1, perPage = STOCK_PER_PAGE): string {
   const params = new URLSearchParams()
   if (page > 1) params.set('page', String(page))
