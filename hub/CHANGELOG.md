@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.68.0
+
+- Webshop in API-stand (`SHOP_API_URL`): een artikel zonder eigen categorie krijgt in de shop de oude webshopcategorie (`legacy_category_names` uit de catalogus van de nieuwe stack), zoals de shop zonder API al deed. Alleen weergave: de artikelcategorie blijft leeg (TAK-0005).
+
+## 1.67.9
+
+- Frontend: blok Uren en materiaalverbruik met `UiStats` en tabbladen; `step_id` wordt bij het boeken van uren meegestuurd.
+
+## 1.67.8
+
+- Frontend: kaart "Link voor de klant" is "Digitale offerte" met knop Versturen per e-mail, en staat boven Status.
+
 ## 1.67.7
 
 - Frontend: werkstappen en gepland materiaal zijn bewerkbaar en worden met Opslaan (of bij afvinken) in `data` bewaard.

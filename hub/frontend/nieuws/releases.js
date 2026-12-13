@@ -13,6 +13,28 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.68.0',
+      date: '2026-12-13',
+      title: 'Webshop op de nieuwe API toont artikelen zonder categorie onder hun oude webshopcategorie',
+      items: [],
+    },
+    {
+      version: '1.67.9',
+      date: '2026-12-13',
+      title: 'Werkorder-scherm: uren en materiaal in één blok met tabbladen',
+      items: [
+        { text: 'Uren en materiaalverbruik staan op het werkorderscherm in één blok met kentallen (uren geboekt van gepland, materiaalregels) en tabbladen Uren en Materiaal. Bij uren boeken kies je optioneel de werkstap; die staat daarna in de lijst.', for: ['werkorders'] },
+      ],
+    },
+    {
+      version: '1.67.8',
+      date: '2026-12-13',
+      title: 'Offerte: blok Digitale offerte bovenaan',
+      items: [
+        { text: 'De offerte-editor opent met het blok Digitale offerte: uitleg, Versturen per e-mail en Link maken, zoals in de oude app.' },
+      ],
+    },
+    {
       version: '1.67.7',
       date: '2026-12-13',
       title: 'Werkorder-scherm: werkstappen en materialen bewerkbaar per fase',
