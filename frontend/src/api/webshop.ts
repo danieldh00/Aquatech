@@ -139,6 +139,23 @@ export async function cancelOrder(id: string, client: ApiClient = api): Promise<
 }
 
 /** Turns "deellevering toestaan" of a new order on or off (off: shipped in one go or not at all). */
+const orderInvoiceSchema = z.object({
+  invoice: z.nullable(z.object({ id: z.uuid(), number: z.nullable(z.string()), status: z.string(), status_label: z.string(), total_cents: z.int() })),
+})
+export type OrderInvoice = NonNullable<z.infer<typeof orderInvoiceSchema>['invoice']>
+
+/** The invoice of an order, or null while there is none (an order on account gets it at shipping). */
+export async function fetchOrderInvoice(id: string, client: ApiClient = api): Promise<OrderInvoice | null> {
+  const result = await client.request(`/api/webshop/orders/${encodeURIComponent(id)}/invoice`, { schema: orderInvoiceSchema })
+  return result.invoice
+}
+
+/** Makes the invoice of an order by hand (when it is paid or shipped and none exists yet). */
+export async function makeOrderInvoice(id: string, client: ApiClient = api): Promise<OrderInvoice | null> {
+  const result = await client.request(`/api/webshop/orders/${encodeURIComponent(id)}/invoice`, { method: 'POST', body: {}, schema: orderInvoiceSchema })
+  return result.invoice
+}
+
 /** Checks the VAT number of the order with VIES again; only the evidence changes. */
 export async function recheckOrderVat(id: string, client: ApiClient = api): Promise<Order> {
   const result = await client.request(`/api/webshop/orders/${encodeURIComponent(id)}/vat-check`, { method: 'POST', body: {}, schema: z.object({ order: orderSchema }) })

@@ -33,3 +33,8 @@ Verzenden staat nu als één kaart "Verzending" met de oude introtekst, Afhalen 
 - Voorraadmelding: `POST /api/shop/stock-alerts` (de Node-shop moet die vanaf een uitverkochte productpagina aanroepen), ronde elke 15 min, mail zodra er voorraad is.
 - Zakelijke aanvraag: Goedkeuren/Afwijzen op de klantkaart, mail naar het bedrijfsadres bij een nieuwe aanvraag.
 - Btw per bestelling: nummer en VIES-uitkomst in het orderdetail, knop Opnieuw controleren.
+
+## Deel 2: bulk-pakbonnen en factuur bij verzenden (ADR 0140)
+- Te picken: selectievakjes, "Alle klare kiezen", "Pakbonnen maken (n)" geeft één PDF en zet het label "Pakbon afgedrukt". Dropshipping-bestellingen en bestellingen die op voorraad wachten doen niet mee (geen PDF-samenvoeger; de eigen pakbon van de klant print je in Orderpick). Bekend verschil met oud: geen kolommen backorder/verwacht op de bulk-pakbon.
+- Factuur: een bestelling op rekening krijgt zijn factuur bij het volledig verzenden; het orderdetail toont hem en heeft "Factuur maken".
+- Handmatig status: bewust niet gebouwd, de status afgerond bestaat niet meer (ADR 0046); verzenden, volgcode per zending en annuleren zijn er.

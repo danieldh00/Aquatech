@@ -5,7 +5,10 @@ import { RouterLink, useRoute } from 'vue-router'
 import { ApiError } from '@/api/errors'
 import {
   cancelOrder,
+  fetchOrderInvoice,
+  makeOrderInvoice,
   recheckOrderVat,
+  type OrderInvoice,
   setAllowPartial,
   fetchOrder,
   orderMoment,
@@ -81,11 +84,34 @@ async function loadRefunds(id: string): Promise<void> {
   }
 }
 
+// The invoice of the order: shown when there is one, made by hand when the order is paid or shipped and has none.
+const invoice = ref<OrderInvoice | null>(null)
+const invoiceMaking = useSubmit()
+
+async function loadInvoice(id: string): Promise<void> {
+  invoice.value = null
+  if (!can('facturen')) return
+  try {
+    invoice.value = await fetchOrderInvoice(id)
+  } catch {
+    invoice.value = null
+  }
+}
+
+async function makeInvoice(): Promise<void> {
+  const current = order.value
+  if (current === null) return
+  await invoiceMaking.run(async () => {
+    invoice.value = await makeOrderInvoice(current.id)
+  })
+}
+
 async function load(id: string): Promise<void> {
   loading.value = true
   refunds.value = null
   void loadRefunds(id)
   void loadPick(id)
+  void loadInvoice(id)
   try {
     detail.value = await fetchOrder(id)
     loadError.value = null
@@ -369,6 +395,30 @@ async function confirmRefund(): Promise<void> {
             Voorraad gereserveerd tot {{ orderMoment((order.stock_hold_until ?? order.reserved_until) as string) }}.
           </template>
         </p>
+        <p
+          v-if="invoice"
+          class="wo-muted"
+        >
+          Factuur
+          <RouterLink :to="{ name: 'invoice', params: { id: invoice.id } }">
+            {{ invoice.number ?? 'concept' }}
+          </RouterLink>
+          · {{ invoice.status_label }} · {{ formatCents(invoice.total_cents) }}
+        </p>
+        <template v-else-if="can('facturen') && order.status !== 'geannuleerd' && (order.paid_at || order.status === 'verzonden')">
+          <UiButton
+            :busy="invoiceMaking.busy.value"
+            @click="makeInvoice"
+          >
+            Factuur maken
+          </UiButton>
+          <UiAlert
+            v-if="invoiceMaking.error.value"
+            tone="error"
+          >
+            {{ invoiceMaking.error.value }}
+          </UiAlert>
+        </template>
         <p
           v-if="order.cancelled_at"
           class="wo-muted"

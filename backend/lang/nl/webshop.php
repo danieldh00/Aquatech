@@ -80,6 +80,7 @@ return [
     'mail_stock_alert_button' => 'Bekijk het artikel',
     'mail_business_request_subject' => 'Aanvraag zakelijk account: :company',
     'mail_business_request_text' => 'Nieuwe aanvraag voor een zakelijk account via de webshop. Keur hem goed of af op de klantkaart.',
+    'invoice_not_possible' => 'Een factuur kan pas als de bestelling is betaald of verzonden, en alleen als facturen voor webshopbestellingen aan staan (Facturen > Instellingen).',
     'vat_recheck_not_possible' => 'Deze bestelling heeft geen btw-nummer om opnieuw te controleren.',
     'mail_reminder_subject' => 'Je bestelling :number is nog niet betaald',
     'mail_reminder_text' => 'Je online bestelling is nog niet afgerond. We houden de artikelen :hours uur voor je vast; daarna vervalt de bestelling. Via de knop kun je de betaling alsnog afronden. Wil je niet meer bestellen? Dan hoef je niets te doen.',
