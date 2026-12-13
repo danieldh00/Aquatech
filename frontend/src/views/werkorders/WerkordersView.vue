@@ -215,6 +215,7 @@ async function linkByName(): Promise<void> {
   }
 }
 
+/** Ticks or unticks one row for archiving. */
 function toggleSelected(id: string): void {
   const next = new Set(selected.value)
   if (next.has(id)) next.delete(id)
@@ -222,6 +223,7 @@ function toggleSelected(id: string): void {
   selected.value = next
 }
 
+/** Archives (or restores) the ticked work orders and reloads the list. */
 async function archiveSelected(restore: boolean): Promise<void> {
   try {
     const result = await archiveWorkOrders([...selected.value], restore)
