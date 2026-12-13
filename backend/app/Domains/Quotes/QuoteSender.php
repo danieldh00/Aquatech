@@ -2,6 +2,7 @@
 
 namespace App\Domains\Quotes;
 
+use App\Domains\Account\ProfileData;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Models\User;
@@ -75,7 +76,11 @@ final class QuoteSender
             // An own text without the link still gives the customer the way to accept online.
             $body .= "\n\n".$link;
         }
-        Mail::to($to)->queue(new QuoteMail($shared->id, $subject ?? $draft['subject'], $body));
+        $pending = Mail::to($to);
+        if (ProfileData::wantsCopy($actor) && $actor->email !== '') {
+            $pending->bcc($actor->email);
+        }
+        $pending->queue(new QuoteMail($shared->id, $subject ?? $draft['subject'], $body));
         $this->flow->markSent($shared, $to);
         $this->audit->record('offerte_verstuurd', $actor->id, ['quote' => $shared->id, 'number' => $shared->number]);
 

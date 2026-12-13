@@ -56,7 +56,7 @@ final class AppointmentController
     public function send(SendAppointmentRequest $request, WorkOrder $workOrder, AppointmentMailer $mailer): JsonResponse
     {
         $to = $request->recipients();
-        $sent = $mailer->send($workOrder, $to, $request->optionalText('subject'), $request->optionalText('message'));
+        $sent = $mailer->send($workOrder, $to, $request->optionalText('subject'), $request->optionalText('message'), $request->user());
         $this->audit->record('afspraak_verstuurd', $this->actor($request)->id, ['work_order' => $sent->id, 'number' => $sent->number, 'recipients' => count($to)]);
 
         return $this->answer($request, $sent);
