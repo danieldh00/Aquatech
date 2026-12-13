@@ -97,3 +97,84 @@ describe('SupplierOrdersBlock', () => {
     expect(wrapper.text()).toContain('1 bestond al.')
   })
 })
+
+describe('SupplierOrderPanel: address, tracking and mailing again', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    document.body.innerHTML = ''
+  })
+
+  const ordered = orderSchema.parse(orderDetail({
+    status: 'besteld', origin: 'klantorder', web_order_id: webOrderId,
+    delivery: { kind: 'klant', address, lines: ['Klant', 'Dorpsstraat 1', '1234 AB Nunspeet'] },
+    tracking_code: '', tracking_mailed_at: null, mail_sent_at: '2026-12-13T10:00:00Z', mail_sent_to: 'inkoop@leverancier.nl',
+  }))
+
+  it('saves the delivery address of a concept and shows a refusal', async () => {
+    const calls = stubFetch({
+      [`PUT /api/purchasing/orders/${orderId}/delivery`]: [200, { ...customerConcept, delivery: { kind: 'magazijn', address: null, lines: ['Eigen magazijn'] } }],
+    })
+    const wrapper = mount(SupplierOrderPanel, { props: { order: customerConcept }, attachTo: document.body })
+    await flushPromises()
+
+    await wrapper.get('input[type="text"], input:not([type])').setValue('Andere naam')
+    const save = wrapper.findAll('button').find((button) => button.text() === 'Afleveradres opslaan')
+    expect(save).toBeDefined()
+    await save?.trigger('click')
+    await flushPromises()
+
+    expect(calls).toContain(`PUT /api/purchasing/orders/${orderId}/delivery`)
+    expect(wrapper.text()).toContain('Het afleveradres is opgeslagen.')
+    expect(wrapper.emitted('changed')).toHaveLength(1)
+
+    vi.unstubAllGlobals()
+    stubFetch({ [`PUT /api/purchasing/orders/${orderId}/delivery`]: [409, { message: 'Alleen een concept heeft een ander afleveradres.', code: 'not_concept' }] })
+    await save?.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Alleen een concept heeft een ander afleveradres.')
+  })
+
+  it('saves the tracking code and says when the customer got it', async () => {
+    const calls = stubFetch({
+      [`POST /api/purchasing/orders/${orderId}/tracking`]: [200, { ...ordered, tracking_code: '05212345678', tracking_mailed_at: '2026-12-13T11:00:00Z', tracking_mailed: true }],
+    })
+    const wrapper = mount(SupplierOrderPanel, { props: { order: ordered }, attachTo: document.body })
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('Afleveradres opslaan')
+    expect(wrapper.text()).toContain('Gemaild')
+    const inputs = wrapper.findAll('input')
+    const field = inputs[inputs.length - 1]
+    await field?.setValue(' 05212345678 ')
+    await wrapper.findAll('button').find((button) => button.text() === 'Volgcode opslaan')?.trigger('click')
+    await flushPromises()
+
+    expect(calls).toContain(`POST /api/purchasing/orders/${orderId}/tracking`)
+    expect(wrapper.text()).toContain('De volgcode is opgeslagen en naar de klant gemaild.')
+  })
+
+  it('mails an ordered order again after a check', async () => {
+    HTMLDialogElement.prototype.showModal = vi.fn()
+    HTMLDialogElement.prototype.close = vi.fn()
+    const calls = stubFetch({
+      [`GET /api/purchasing/orders/${orderId}/mail`]: [200, { to: 'inkoop@leverancier.nl', subject: 'Inkooporder', text: 'Beste,', sent_at: '2026-12-13T10:00:00Z', sent_to: 'inkoop@leverancier.nl' }],
+      [`POST /api/purchasing/orders/${orderId}/send`]: [200, ordered],
+    })
+    const wrapper = mount(SupplierOrderPanel, { props: { order: ordered }, attachTo: document.body })
+    await flushPromises()
+
+    await wrapper.findAll('button').find((button) => button.text() === 'Mailen naar leverancier')?.trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain('opnieuw versturen')
+
+    const resend = document.body.querySelector<HTMLInputElement>('input[type="checkbox"]')
+    resend?.click()
+    await flushPromises()
+    const send = [...document.body.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Versturen')
+    send?.click()
+    await flushPromises()
+
+    expect(calls).toContain(`POST /api/purchasing/orders/${orderId}/send`)
+    expect(wrapper.text()).toContain('De order is naar de leverancier gemaild.')
+  })
+})
