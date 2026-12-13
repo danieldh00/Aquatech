@@ -404,6 +404,7 @@ HOST_TASK_IDS=(
   023-uitrolvenster-en-migratie-proefrun
   024-wal-archivering-inrichten
   025-proefomgeving-nieuwe-stack
+  026-proefomgeving-oude-app-bijwerken
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Functienaam van een taak (streepjes worden underscores).
@@ -590,6 +591,21 @@ hosttask_025_proefomgeving_nieuwe_stack() {
   rm -rf "$dir"
   [[ "$rc" -eq 0 ]] || return "$rc"
   OLD_APP_DIR="$APP_DIR" bash "${HUB_ROOT:-/opt/aquatech-hub}/hub-proef/repo/ops/servertaken/0003-proef-verversen.sh" hub-proef --installeren
+}
+# Taak 026: de servertaken van de proefomgeving op de vaste commit zetten (0001 zet alleen de repo-checkout, .env en
+# geheimen blijven) en de proef meteen bijwerken. Daarna haalt de bijwerk-timer ook nieuwe versies van de oude app
+# (service oudeapp) op; tot nu toe bleef die op het image van de eerste start staan.
+hosttask_026_proefomgeving_oude_app_bijwerken() {
+  local dir rc=0 stack_dir="${HUB_ROOT:-/opt/aquatech-hub}/hub-proef"
+  [[ -f "$stack_dir/.env" ]] || { echo "FOUT: geen proefomgeving gevonden; draai eerst taak 025." >&2; return 1; }
+  dir="$(mktemp -d)"
+  fetch_task_file "$dir/lib.sh" ops/servertaken/lib.sh && fetch_task_file "$dir/0001-stack-aanmaken.sh" ops/servertaken/0001-stack-aanmaken.sh \
+    || { rm -rf "$dir"; return 1; }
+  bash "$dir/0001-stack-aanmaken.sh" hub-proef "$TASKS_REF" || rc=$?
+  rm -rf "$dir"
+  [[ "$rc" -eq 0 ]] || return "$rc"
+  # Wait for a running timer update instead of skipping it, so "done" means the test stack really was updated.
+  HUB_UPDATE_WAIT=900 bash "$stack_dir/repo/ops/servertaken/0002-stack-bijwerken.sh" hub-proef
 }
 # Taak 020: de hersteltestscripts vernieuwen (de wegwerp-app zet de verplichte tweestapsverificatie uit, zelfde inrichting als taak 002)
 # en compose.yml vernieuwen (taak 001), zodat de noodschakelaar ADMIN_TOTP_REQUIRED uit .env de app bereikt.

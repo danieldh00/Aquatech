@@ -1,4 +1,6 @@
 # Stand 2026-12-13: Inkoop 1-op-1 met de oude app
 
-- Inkooporders: vinkje "Alleen ontvangstbonnen" (filter origin=ontvangst), knop "+ Inkooporder".
-- Nog open t.o.v. oud: datumfilters Van/Tot en met, Excel-export van orders, knop "Inlezen uit document" in de lijst (het inlezen zit nu in het orderscherm), Bestelvoorstel als platte secties met "Nu vernieuwen" en "Concept-orders maken".
+- Inkooporders: vinkje "Alleen ontvangstbonnen" (filter origin=ontvangst), knop "+ Inkooporder", datumfilters Van / Tot en met (aanmaakdatum) en een Excel-knop met dezelfde filters (`GET /api/purchasing/orders/export`, meer dan 5000 orders = melding).
+- Bestelvoorstel: platte secties (Automatische voorstellen met "Nu vernieuwen", Onder de minimumvoorraad met "Excel-export" via `GET /api/purchasing/proposal/export`).
+- "Concept-orders maken" ververst de automatische voorstellen (concepten per voorkeursleverancier) en springt ernaartoe.
+- Nog open t.o.v. oud: knop "Inlezen uit document" in de lijst (het inlezen zit nu in het orderscherm); Inkooporder-detail nog niet naast de oude gelegd.
