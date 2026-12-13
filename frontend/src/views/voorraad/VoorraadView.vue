@@ -570,9 +570,6 @@ function dateTime(value: string): string {
   width: auto;
 }
 
-
-
-
 .muted {
   color: var(--color-text-muted);
 }

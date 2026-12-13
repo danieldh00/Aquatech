@@ -773,9 +773,6 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
   width: auto;
 }
 
-
-
-
 .muted {
   color: var(--color-text-muted);
 }

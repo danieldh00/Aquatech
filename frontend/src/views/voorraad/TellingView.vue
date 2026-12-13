@@ -576,10 +576,6 @@ function differenceTone(line: CountLine): 'danger' | 'warning' | 'neutral' {
   margin-top: 16px;
 }
 
-
-
-
-.kpi__label,
 .muted {
   color: var(--color-text-muted);
 }
