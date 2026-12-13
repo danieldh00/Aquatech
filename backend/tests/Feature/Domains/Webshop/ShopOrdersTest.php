@@ -14,6 +14,7 @@ use App\Domains\Webshop\Orders\PaymentGateway;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderPaid;
 use App\Domains\Webshop\Orders\WebOrderPlaced;
+use App\Domains\Webshop\PaymentOptions;
 use App\Domains\Webshop\StockAvailability;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
@@ -163,6 +164,30 @@ final class ShopOrdersTest extends TestCase
 
         $this->postJson('/api/shop/orders', $this->order(), $headers)->assertCreated()
             ->assertJsonPath('order.number', 'WEB-'.now('Europe/Amsterdam')->year.'-0002');
+    }
+
+    public function test_the_payment_options_decide_who_pays_how(): void
+    {
+        $this->shopArticle('SPR-1', 1000);
+        $headers = $this->shopHeaders();
+        $private = $this->customer('particulier');
+        $business = $this->customer('zakelijk', ['company_name' => 'Jardin BV', 'email' => 'jardin@example.nl']);
+        $options = app(PaymentOptions::class);
+
+        $options->save(['online' => true, 'on_account' => 'zakelijk', 'hold_hours' => 24]);
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id, 'payment_method' => 'rekening']), $headers)
+            ->assertUnprocessable()->assertJsonPath('code', 'on_account_not_allowed');
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $business->id, 'payment_method' => 'rekening']), $headers)->assertCreated();
+
+        $options->save(['online' => true, 'on_account' => 'nooit', 'hold_hours' => 24]);
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $business->id, 'payment_method' => 'rekening']), $headers)
+            ->assertUnprocessable()->assertJsonPath('code', 'on_account_not_allowed');
+
+        // Online payment switched off: no online order, and on account works again for the customer the setting allows.
+        $options->save(['online' => false, 'on_account' => 'iedereen', 'hold_hours' => 24]);
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id]), $headers)
+            ->assertConflict()->assertJsonPath('code', 'payment_unavailable');
+        $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id, 'payment_method' => 'rekening']), $headers)->assertCreated();
     }
 
     public function test_guest_pays_online_and_online_needs_a_provider(): void

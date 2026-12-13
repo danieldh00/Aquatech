@@ -10,6 +10,7 @@ use App\Domains\Webshop\Orders\ShipmentMails;
 use App\Domains\Webshop\Orders\UnpaidOrders;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderPayment;
+use App\Domains\Webshop\PaymentOptions;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -76,6 +77,19 @@ final class BackgroundRoundsTest extends TestCase
         $this->guests++;
 
         return $this->placeOrder([['code' => 'SPR-1', 'qty' => 2]], ['payment_method' => 'online', 'customer_id' => null, 'email' => 'gast'.$this->guests.'@example.nl']);
+    }
+
+    public function test_the_hold_hours_of_the_payment_options_decide_when_an_unpaid_order_lapses(): void
+    {
+        $this->stocked('SPR-1', '10');
+        $order = $this->onlineOrder();
+        app(PaymentOptions::class)->save(['online' => true, 'on_account' => 'iedereen', 'hold_hours' => 2]);
+
+        $this->travel(1)->hours();
+        $this->assertSame(0, app(UnpaidOrders::class)->expire());
+        $this->travel(2)->hours();
+        $this->assertSame(1, app(UnpaidOrders::class)->expire());
+        $this->assertSame(WebOrder::CANCELLED, WebOrder::query()->whereKey($order)->value('status'));
     }
 
     public function test_unpaid_online_orders_lapse_after_a_day_and_free_their_stock(): void

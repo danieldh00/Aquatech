@@ -91,10 +91,12 @@ export const screens: Screen[] = [
   { name: 'plans', path: './plannen', view: 'src/views/planner/PlannenView.vue' },
   { name: 'sprinklers', path: './beheer/sproeiers', view: 'src/views/planner/SproeiersView.vue' },
   { name: 'purchase-proposal', path: './bestelvoorstel', view: 'src/views/inkoop/BestelvoorstelView.vue' },
+  { name: 'quote-follow-up', path: './beheer/instellingen/offerte-opvolging', view: 'src/views/OfferteOpvolgingView.vue' },
   { name: 'captcha', path: './beheer/captcha', view: 'src/views/CaptchaView.vue' },
   { name: 'webshop-delivery-rules', path: './beheer/webshop/levermethodes', view: 'src/views/webshop/LevermethodesView.vue' },
   { name: 'webshop-category-discounts', path: './beheer/webshop/zakelijke-kortingen', view: 'src/views/webshop/ZakelijkeKortingenView.vue' },
   { name: 'webshop-shipping', path: './beheer/webshop/verzenden', view: 'src/views/webshop/VerzendenView.vue' },
+  { name: 'webshop-payment', path: './beheer/webshop/betalen', view: 'src/views/webshop/BetalenView.vue' },
   { name: 'webshop-seo', path: './beheer/webshop/zoekmachines', view: 'src/views/webshop/ZoekmachinesView.vue' },
   {
     name: 'set-password',

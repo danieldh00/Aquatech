@@ -59,6 +59,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable|null $sent_at
  * @property string|null $sent_to
  * @property string|null $send_error
+ * @property int $followup_count
+ * @property CarbonImmutable|null $followup_at
  * @property CarbonImmutable|null $responded_at
  * @property array<string, mixed>|null $acceptance
  * @property CarbonImmutable|null $archived_at
@@ -89,7 +91,7 @@ final class Quote extends Model
         'discount_note', 'payment_days', 'language', 'vat_reverse_charge', 'layout', 'deposit_on', 'deposit_type', 'deposit_bp',
         'deposit_cents', 'plan_id', 'plan_title', 'subtotal_cents', 'discount_total_cents', 'excl_cents', 'vat_cents', 'total_cents',
         'vat_breakdown', 'share_hash', 'share_token_sealed', 'shared_at', 'viewed_at', 'last_viewed_at', 'view_count', 'sent_at',
-        'sent_to', 'send_error', 'responded_at', 'acceptance', 'archived_at', 'deleted_at', 'created_at', 'updated_at',
+        'sent_to', 'send_error', 'followup_count', 'followup_at', 'responded_at', 'acceptance', 'archived_at', 'deleted_at', 'created_at', 'updated_at',
     ];
 
     /** The columns of the list. */
@@ -156,6 +158,8 @@ final class Quote extends Model
             'last_viewed_at' => 'immutable_datetime',
             'view_count' => 'integer',
             'sent_at' => 'immutable_datetime',
+            'followup_count' => 'integer',
+            'followup_at' => 'immutable_datetime',
             'responded_at' => 'immutable_datetime',
             'acceptance' => 'array',
             'archived_at' => 'immutable_datetime',
