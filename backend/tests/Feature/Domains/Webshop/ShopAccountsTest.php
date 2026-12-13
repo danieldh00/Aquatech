@@ -12,6 +12,7 @@ use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\Orders\MollieGateway;
 use App\Domains\Webshop\Orders\NoOrderStock;
 use App\Domains\Webshop\Orders\OrderConfirmationMail;
+use App\Domains\Webshop\Orders\OrderNoticeMail;
 use App\Domains\Webshop\Orders\OrderStock;
 use App\Domains\Webshop\Orders\PaymentGateway;
 use App\Domains\Webshop\StockAvailability;
@@ -259,8 +260,18 @@ final class ShopAccountsTest extends TestCase
         // An order on account is confirmed at once (once the mail is set up).
         Mail::assertNotQueued(OrderConfirmationMail::class);
         $this->withMail();
+        app(Settings::class)->set('quoteProfile', ['companyName' => 'AquaTech Service', 'email' => 'info@aquatech.test']);
         $this->postJson('/api/shop/orders', $order, $this->sessionHeaders($session))->assertCreated();
-        Mail::assertQueued(OrderConfirmationMail::class, fn (OrderConfirmationMail $mail): bool => $mail->hasTo('jan@example.nl') && ! $mail->paid);
+        // The text of the old shop: on account, the legal withdrawal text at the bottom, no personal link for an
+        // account, replies to the company; and a notice of the new order to the company address.
+        Mail::assertQueued(OrderConfirmationMail::class, fn (OrderConfirmationMail $mail): bool => $mail->hasTo('jan@example.nl') && ! $mail->paid
+            && $mail->url === null && $mail->hasReplyTo('info@aquatech.test')
+            && str_starts_with($mail->mailSubject, 'Bevestiging van je bestelling ')
+            && str_contains(implode("\n", $mail->paragraphs), 'Je bestelling gaat op rekening')
+            && str_starts_with((string) array_last($mail->paragraphs), 'Als consument kun je binnen 14 dagen na ontvangst herroepen: log in'));
+        Mail::assertQueued(OrderNoticeMail::class, fn (OrderNoticeMail $mail): bool => $mail->hasTo('info@aquatech.test')
+            && str_starts_with($mail->mailSubject, 'Nieuwe webshopbestelling ')
+            && str_contains($mail->paragraphs[0], '(jan@example.nl).'));
     }
 
     public function test_guests_are_limited_per_address(): void
@@ -293,8 +304,8 @@ final class ShopAccountsTest extends TestCase
 
     public function test_the_mails_render_with_escaped_values(): void
     {
-        $order = (new OrderConfirmationMail('WEB-2026-0001', '<b>Jan</b>', true, [['name' => 'Sproeier', 'qty' => 2, 'unit' => 'st', 'incl_cents' => 2420]], 720, 3140, 'https://shop.test/bestelling/x/?k=a&b'))->render();
-        $this->assertStringContainsString('WEB-2026-0001', $order);
+        $order = (new OrderConfirmationMail('WEB-2026-0001', true, 'Bevestiging van je bestelling WEB-2026-0001', ['Beste <b>Jan</b>,', "Bekijk je bestelling:\nhttps://shop.test/bestelling/x/?k=a&b"]))->render();
+        $this->assertStringContainsString('Bekijk je bestelling:<br>https://shop.test', $order);
         $this->assertStringContainsString('&lt;b&gt;Jan&lt;/b&gt;', $order);
         $this->assertStringContainsString('?k=a&amp;b', $order);
 
