@@ -163,8 +163,8 @@ final class ArticlesTest extends TestCase
             $queries++;
         });
         $this->getJson('/api/articles?per_page=1')->assertOk();
-        // Role of the user, count and page (with the sub-item counts).
-        $this->assertLessThanOrEqual(3, $queries);
+        // Role of the user, count and page (with the sub-item counts), stock levels and reservations: a fixed number per page.
+        $this->assertLessThanOrEqual(5, $queries);
     }
 
     public function test_catalogue_gives_the_lists_and_kpis(): void
