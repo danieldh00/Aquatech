@@ -51,13 +51,15 @@ function article(overrides: Record<string, unknown> = {}) {
     price_factor: null,
     weight_grams: null,
     unit_content: null,
-    stock_managed: true,
+    stock_managed: true, stock_display: 'auto', stock_display_days: null,
     specifications: null,
     price: { factor: '1.8000', source: 'standaard', factor_price_cents: 180, margin_pct: 60 },
     group: null,
     aliases: [],
     suppliers: [],
     packagings: [],
+    stock_split: [],
+    stock_loose: null,
     sub_items: [],
     ...overrides,
   }
@@ -121,6 +123,20 @@ describe('ArtikelView', () => {
     expect(calls).toContain(`PUT /api/articles/${articleId}`)
     expect(wrapper.text()).toContain('De gegevens zijn opgeslagen.')
     expect(wrapper.get('h1').text()).toBe('UD.KBI.20.12 Nieuwe naam')
+  })
+
+  it('shows the days field only for nalevering and rejects invalid days', async () => {
+    const { wrapper, calls } = await mountWith({ [`GET /api/articles/${articleId}`]: [200, article()] })
+    expect(wrapper.text()).not.toContain('Levertijd bij nalevering')
+    const select = wrapper.findAll('select').find((candidate) => candidate.findAll('option').some((option) => option.text() === 'In nalevering'))
+    await select?.setValue('nalevering')
+    expect(wrapper.text()).toContain('Levertijd bij nalevering')
+    const label = wrapper.findAll('label').find((candidate) => candidate.text().includes('Levertijd bij nalevering'))
+    await wrapper.get(`#${label?.attributes('for') ?? 'none'}`).setValue('x')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Geen geldig aantal dagen')
+    expect(calls.some((call) => call.startsWith('PUT'))).toBe(false)
   })
 
   it('rejects an invalid amount before sending', async () => {

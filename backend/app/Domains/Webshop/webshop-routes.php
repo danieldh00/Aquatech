@@ -30,6 +30,7 @@ use App\Domains\Webshop\Http\Orders\ShowShopOrderInvoiceController;
 use App\Domains\Webshop\Http\Orders\StartPaymentController;
 use App\Domains\Webshop\Http\Orders\StoreOrderSlipController;
 use App\Domains\Webshop\Http\Orders\SyncPaymentController;
+use App\Domains\Webshop\Http\Orders\UpdateOrderPartialController;
 use App\Domains\Webshop\Http\PriceCartController;
 use App\Domains\Webshop\Http\RevokeShopClientController;
 use App\Domains\Webshop\Http\ShopArticleDocumentController;
@@ -134,6 +135,7 @@ Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('we
     Route::get('/orders', ListOrdersController::class)->name('webshop.orders.index');
     Route::get('/orders/{order}', ShowOrderController::class)->whereUuid('order')->name('webshop.orders.show');
     Route::post('/orders/{order}/cancel', CancelOrderController::class)->whereUuid('order')->name('webshop.orders.cancel');
+    Route::put('/orders/{order}/allow-partial', UpdateOrderPartialController::class)->whereUuid('order')->name('webshop.orders.allow-partial');
 });
 
 Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix('webshop')->group(function (): void {

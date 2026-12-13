@@ -171,6 +171,7 @@ final class Picking
             'shipping_method' => $order->shippingMethod,
             'pickup' => $order->pickup(),
             'pickable' => $order->pickable,
+            'allow_partial' => $order->allowPartial,
             'shipment_count' => count($shipments),
             'lines' => $lines,
             'shipments' => $shipments,
@@ -234,6 +235,9 @@ final class Picking
                 }
                 $out[$line->articleId] = ($out[$line->articleId] ?? 0) + ($wanted[$line->id] ?? 0) * $line->stockPer;
                 $left[$line->articleId] = ($left[$line->articleId] ?? 0) + max(0, $after) * $line->stockPer;
+            }
+            if (! $order->allowPartial && ! $complete) {
+                throw new ShipmentRefused(409, 'partial_not_allowed');
             }
             $this->logBackorder($order, $wanted, $shipped, $reasons, $actor);
             $shipment = Shipments::create($order, $count + 1, $wanted, $actor);

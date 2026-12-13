@@ -129,7 +129,7 @@ describe('ArtikelenView', () => {
   })
 
   it('creates an article with a kind and opens it', async () => {
-    const created = { ...summary({ id: newId }), description: null, notes: null, main_group_id: null, options: null, sub_values: {}, vat_rate: 21, revenue_group: null, business_price_cents: null, price_factor: null, weight_grams: null, unit_content: null, stock_managed: true, specifications: null, price: { factor: null, source: null, factor_price_cents: null, margin_pct: null }, group: null, aliases: [], suppliers: [], packagings: [], sub_items: [] }
+    const created = { ...summary({ id: newId }), description: null, notes: null, main_group_id: null, options: null, sub_values: {}, vat_rate: 21, revenue_group: null, business_price_cents: null, price_factor: null, weight_grams: null, unit_content: null, stock_managed: true, stock_display: 'auto', stock_display_days: null, specifications: null, price: { factor: null, source: null, factor_price_cents: null, margin_pct: null }, group: null, aliases: [], suppliers: [], packagings: [], stock_split: [], stock_loose: null, sub_items: [] }
     const { wrapper, calls, router } = await mountWith({
       'POST /api/articles': [201, created],
       [`GET /api/articles/code-proposal?sub_group_id=${kindId}&diameter=20&thread=12&is_group=0`]: [200, { code: 'UD.KBI.20.12', taken: false, error: null }],
@@ -161,7 +161,7 @@ describe('ArtikelenView', () => {
   })
 
   it('blocks a new article with an invalid price and sends valid extra fields', async () => {
-    const created = { ...summary({ id: newId }), description: null, notes: null, main_group_id: null, options: null, sub_values: {}, vat_rate: 21, revenue_group: null, business_price_cents: null, price_factor: null, weight_grams: null, unit_content: null, stock_managed: true, specifications: null, price: { factor: null, source: null, factor_price_cents: null, margin_pct: null }, group: null, aliases: [], suppliers: [], packagings: [], sub_items: [] }
+    const created = { ...summary({ id: newId }), description: null, notes: null, main_group_id: null, options: null, sub_values: {}, vat_rate: 21, revenue_group: null, business_price_cents: null, price_factor: null, weight_grams: null, unit_content: null, stock_managed: true, stock_display: 'auto', stock_display_days: null, specifications: null, price: { factor: null, source: null, factor_price_cents: null, margin_pct: null }, group: null, aliases: [], suppliers: [], packagings: [], stock_split: [], stock_loose: null, sub_items: [] }
     const { wrapper, calls } = await mountWith({ 'POST /api/articles': [201, created] })
     await button(wrapper, '+ Artikel').trigger('click')
     const form = wrapper.get('#new-article-form')

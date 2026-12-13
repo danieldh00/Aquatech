@@ -16,6 +16,7 @@ return [
     'minimum' => 'Minimaal :minimum stuks',
     'minimum_per_pack' => 'Minimaal :minimum stuks, en alleen per :pack',
     'per_pack' => 'Alleen per :pack stuks',
+    'not_open_for_partial' => 'Alleen bij een nieuwe bestelling kun je deellevering aan- of uitzetten.',
     'order_not_found' => 'Deze bestelling bestaat niet.',
     'invoice_not_found' => 'Er is (nog) geen factuur bij deze bestelling.',
     'guest_account_unpaid' => 'Een account bij deze bestelling kan pas als hij online betaald is.',

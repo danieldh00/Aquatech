@@ -4,7 +4,9 @@ namespace App\Domains\Articles\Http;
 
 use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleCode;
+use App\Domains\Articles\ArticlePackaging;
 use App\Domains\Articles\PriceRounding;
+use App\Domains\Stock\Quantity;
 
 /**
  * The fields of an article the API returns. Never the whole model.
@@ -45,9 +47,10 @@ final class ArticleData
      *
      * @param  array{factor: string|null, source: string|null, price_cents: int|null}  $price
      * @param  array<string, string>  $supplierNames
+     * @param  int|null  $onHand  Stock on hand in ten-thousandths of the base unit; null when the article has no stock
      * @return array<string, mixed>
      */
-    public static function detail(Article $article, array $price, array $supplierNames): array
+    public static function detail(Article $article, array $price, array $supplierNames, ?int $onHand = null): array
     {
         $subItems = $article->is_group ? $article->subItems->all() : [];
         usort($subItems, static fn (Article $left, Article $right): int => ArticleCode::compare($left->code, $right->code));
@@ -68,6 +71,8 @@ final class ArticleData
             'weight_grams' => $article->weight_grams,
             'unit_content' => $article->unit_content,
             'stock_managed' => $article->stock_managed,
+            'stock_display' => $article->stock_display,
+            'stock_display_days' => $article->stock_display_days,
             'specifications' => $article->specifications,
             'price' => [
                 'factor' => $price['factor'],
@@ -106,7 +111,9 @@ final class ArticleData
                 'ean' => $packaging->ean,
                 'audience' => $packaging->audience,
                 'active' => $packaging->active,
+                ...self::derived($packaging, $article->cost_price_cents, $onHand),
             ])->values()->all(),
+            ...self::stockSplit($article, $onHand),
             'sub_items' => array_map(static fn (Article $sub): array => [
                 'id' => $sub->id,
                 'code' => $sub->code,
@@ -116,5 +123,43 @@ final class ArticleData
                 'archived' => $sub->archived_at !== null,
             ], $subItems),
         ];
+    }
+
+    /**
+     * Display-only figures of a packaging, derived from the base article (Melding: TAK-0010): the stock is the base
+     * stock divided by the factor, rounded down, and the cost price is the base cost times the factor. A packaging has
+     * no stock or value of its own.
+     *
+     * @return array{stock: int|null, cost_price_cents: int|null}
+     */
+    private static function derived(ArticlePackaging $packaging, ?int $costCents, ?int $onHand): array
+    {
+        return [
+            'stock' => $onHand === null ? null : max(0, intdiv($onHand, $packaging->factor * Quantity::SCALE)),
+            'cost_price_cents' => $costCents === null ? null : $costCents * $packaging->factor,
+        ];
+    }
+
+    /**
+     * The stock split over the packagings, largest first, e.g. 12 boxes + 4 bags + 3 loose.
+     *
+     * @return array{stock_split: list<array{code: string, name: string, qty: int}>, stock_loose: int|null}
+     */
+    private static function stockSplit(Article $article, ?int $onHand): array
+    {
+        if ($onHand === null) {
+            return ['stock_split' => [], 'stock_loose' => null];
+        }
+        $left = max(0, intdiv($onHand, Quantity::SCALE));
+        $packagings = $article->packagings->where('active', true)->sortByDesc('factor')->all();
+        $split = [];
+        foreach ($packagings as $packaging) {
+            if ($packaging->factor <= $left) {
+                $split[] = ['code' => $packaging->code, 'name' => $packaging->name, 'qty' => intdiv($left, $packaging->factor)];
+                $left %= $packaging->factor;
+            }
+        }
+
+        return ['stock_split' => $split, 'stock_loose' => $left];
     }
 }

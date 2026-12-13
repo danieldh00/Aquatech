@@ -72,6 +72,7 @@ final class OrderData
             'vat_number' => $order->vat_number,
             'vat_check' => $order->vat_check,
             'cancelled_at' => $order->cancelled_at?->toIso8601String(),
+            'allow_partial' => $order->allow_partial,
             'dropshipping' => self::dropshipping($order),
             'lines' => $rows,
         ];
