@@ -9,7 +9,8 @@ use App\Domains\Purchasing\Quantity;
 /**
  * Compares an invoice (or other document) read later with what a receipt booked (Melding: TAK-0021): per order line
  * the difference in quantity and price, document lines with an article that is not on the order, lines without an
- * article and order lines the document does not have. Writes nothing.
+ * article and order lines the document does not have. Writes nothing. A document line counted in packs of a pack line
+ * (Melding: TAK-0030) is converted to pieces first: quantity times the pieces per pack, price divided by them.
  */
 final class InvoiceComparison
 {
@@ -42,7 +43,14 @@ final class InvoiceComparison
                 continue;
             }
             $seen[$booked->id] = true;
-            $bookedUnits = $booked->receivedUnits() > 0 ? $booked->receivedUnits() : $booked->quantityUnits();
+            $bookedUnits = self::bookedUnits($booked);
+            $documentPack = null;
+            $packQty = self::packCounted($booked, $read['unit'], $read['quantity']);
+            if ($packQty !== null) {
+                $documentPack = ['name' => $booked->pack_name, 'qty' => $packQty, 'quantity' => $read['quantity'], 'unit_cost_cents' => $read['unit_cost_cents']];
+                $read['quantity'] = $read['quantity'] === null ? null : Quantity::format(Quantity::toUnits($read['quantity']) * $packQty);
+                $read['unit_cost_cents'] = $read['unit_cost_cents'] === null ? null : (int) round($read['unit_cost_cents'] / $packQty);
+            }
             $rows[] = [
                 'line_id' => $booked->id,
                 'article_id' => $articleId,
@@ -57,6 +65,8 @@ final class InvoiceComparison
                 'booked_cost_cents' => $booked->unit_cost_cents,
                 'document_cost_cents' => $read['unit_cost_cents'],
                 'cost_diff_cents' => $booked->unit_cost_cents === null || $read['unit_cost_cents'] === null ? null : $read['unit_cost_cents'] - $booked->unit_cost_cents,
+                // Set when the document counted in packs: what it said, before the conversion to pieces above.
+                'document_pack' => $documentPack,
             ];
         }
         $missing = [];
@@ -106,9 +116,10 @@ final class InvoiceComparison
         if ($quantity !== null) {
             $units = Quantity::toUnits($quantity);
             $byQuantity = array_values(array_filter($free, function (PurchaseOrderLine $line) use ($units): bool {
-                $booked = $line->receivedUnits() > 0 ? $line->receivedUnits() : $line->quantityUnits();
+                $booked = self::bookedUnits($line);
+                $packQty = self::packQty($line);
 
-                return $booked === $units;
+                return $booked === $units || ($packQty !== null && $units * $packQty === $booked);
             }));
             if (count($byQuantity) === 1) {
                 return [$byQuantity[0], true];
@@ -116,5 +127,40 @@ final class InvoiceComparison
         }
 
         return [$free[0] ?? null, false];
+    }
+
+    /** The quantity of an order line the invoice is about: what was received, or the ordered quantity before a receipt. */
+    private static function bookedUnits(PurchaseOrderLine $line): int
+    {
+        return $line->receivedUnits() > 0 ? $line->receivedUnits() : $line->quantityUnits();
+    }
+
+    /** The pieces per pack of a pack line, or null for a plain line. */
+    private static function packQty(PurchaseOrderLine $line): ?int
+    {
+        return $line->pack_name !== '' && $line->pack_qty !== null && $line->pack_qty >= 2 ? $line->pack_qty : null;
+    }
+
+    /**
+     * The pieces per pack when a document line counts in packs of this order line, else null. In packs when the unit on
+     * the document is the pack name, or when its quantity times the pieces per pack is what was booked (and the plain
+     * quantity is not). Otherwise the line is taken as pieces, as the order is.
+     */
+    private static function packCounted(PurchaseOrderLine $line, string $unit, ?string $quantity): ?int
+    {
+        $packQty = self::packQty($line);
+        if ($packQty === null) {
+            return null;
+        }
+        if (mb_strtolower(trim($unit)) === mb_strtolower(trim($line->pack_name))) {
+            return $packQty;
+        }
+        if ($quantity === null) {
+            return null;
+        }
+        $units = Quantity::toUnits($quantity);
+        $booked = self::bookedUnits($line);
+
+        return $units !== $booked && $units * $packQty === $booked ? $packQty : null;
     }
 }

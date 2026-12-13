@@ -95,6 +95,14 @@ async function onApply(): Promise<void> {
 function quantityText(row: ComparisonRow): string {
   return `${row.booked_quantity} / ${row.document_quantity ?? '–'}`
 }
+
+/** "Factuur: 2 × zak van 10 à € 11,00" for an invoice line counted in packs; the price field holds the piece price. */
+function packText(row: ComparisonRow): string {
+  const pack = row.document_pack
+  if (pack === null) return ''
+  const price = pack.unit_cost_cents === null ? '' : ` à ${formatCents(pack.unit_cost_cents)}`
+  return `Factuur: ${pack.quantity ?? '–'} × ${pack.name} van ${String(pack.qty)}${price}, omgerekend per stuk`
+}
 </script>
 
 <template>
@@ -172,6 +180,10 @@ function quantityText(row: ComparisonRow): string {
           >
             {{ row.quantity_diff.startsWith('-') ? row.quantity_diff : `+${row.quantity_diff}` }}
           </UiPill>
+          <span
+            v-if="row.document_pack !== null"
+            class="pack"
+          >{{ packText(row) }}</span>
         </template>
         <template #cell-booked="{ row }">
           {{ formatCents(row.booked_cost_cents) }}
@@ -253,6 +265,12 @@ function quantityText(row: ComparisonRow): string {
 
 .code {
   font-weight: 600;
+}
+
+.pack {
+  display: block;
+  font-size: 0.875em;
+  color: var(--color-text-muted);
 }
 
 .cell-input {
