@@ -228,12 +228,13 @@ final class Locations
             'status_label' => WorkOrder::STATUSES[$workOrder->status] ?? $workOrder->status, 'title' => $workOrder->title, 'address' => $workOrder->address,
             'planned_date' => $workOrder->planned_date?->toDateString(), 'completed_on' => self::completedOn($workOrder),
             'quote_id' => $workOrder->quote_id, 'quote_number' => $workOrder->quote_number ?? '', 'plan_title' => $workOrder->plan_title ?? '',
+            'installer' => $workOrder->crew ?? '',
             'report' => [
                 'notes' => is_string($report['notes'] ?? null) ? $report['notes'] : '',
                 'completed_on' => is_string($report['completed_on'] ?? null) ? $report['completed_on'] : '',
                 'signed_by' => is_string($report['signed_by'] ?? null) ? $report['signed_by'] : '',
             ],
-            'design' => is_array($data['design'] ?? null) ? $data['design'] : null,
+            'design' => $forCustomer ? self::designOf($data['design'] ?? null) : (is_array($data['design'] ?? null) ? $data['design'] : null),
             'zones' => array_values(array_map(static fn (mixed $zone): array => [
                 'name' => is_array($zone) && is_string($zone['name'] ?? null) ? $zone['name'] : '',
                 'kind' => is_array($zone) && is_string($zone['kind'] ?? null) ? $zone['kind'] : '',
@@ -379,5 +380,19 @@ final class Locations
         }
 
         return $location;
+    }
+
+    /**
+     * The design figures a customer may see, field by field: an internal field added to the design later never reaches the portal.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function designOf(mixed $design): ?array
+    {
+        if (! is_array($design)) {
+            return null;
+        }
+
+        return array_intersect_key($design, array_flip(['lawn_m2', 'sprinklers', 'zones', 'pressure_bar', 'flow_m3h', 'main_pipe', 'level']));
     }
 }
