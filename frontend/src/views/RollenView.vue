@@ -131,6 +131,39 @@ function setKind(kind: string): void {
   chosen.value = chosen.value.filter((key) => catalogue.value.data.find((right) => right.key === key)?.kinds.includes(kind) === true)
 }
 
+/** Whether this role can hold the right: a locked right only the fixed role has, and the kind must fit. */
+function fits(role: Role, right: Right): boolean {
+  return right.kinds.includes(role.kind) || (right.locked && role.rights.includes(right.key))
+}
+
+/** Whether a role has the right now, including the rights the stored ones need. */
+function has(role: Role, right: Right): boolean {
+  return role.locked || role.rights.includes(right.key)
+}
+
+/** Whether the box cannot be changed: the fixed role, a locked right, or a right another ticked right needs. */
+function matrixLocked(role: Role, right: Right): boolean {
+  return role.locked || right.locked || neededBy(right.key, role.rights, catalogue.value.data).length > 0
+}
+
+const matrixError = ref<string | null>(null)
+
+/** A tick in the matrix is saved at once, with the rights it needs (the server stores the same). */
+async function toggleCell(role: Role, right: Right, on: boolean): Promise<void> {
+  matrixError.value = null
+  const wanted = on ? [...role.rights, right.key] : role.rights.filter((key) => key !== right.key)
+  const rights = rightsWithNeeds(wanted, catalogue.value.data).filter(
+    (key) => catalogue.value.data.find((item) => item.key === key)?.locked !== true,
+  )
+  try {
+    await updateRole(role.id, { name: role.name, description: role.description, rights })
+    notice.value = null
+  } catch (error) {
+    matrixError.value = errorText(error)
+  }
+  await reload()
+}
+
 async function submit(): Promise<void> {
   const role = editing.value
   const description = form.value.description.trim() === '' ? null : form.value.description
@@ -194,6 +227,70 @@ async function remove(): Promise<void> {
     >
       De rollen konden niet worden geladen: {{ loadError }}
     </UiAlert>
+
+    <UiAlert
+      v-if="matrixError"
+      tone="error"
+    >
+      {{ matrixError }}
+    </UiAlert>
+    <UiCard v-if="roles.length > 0">
+      <p class="hint matrix-intro">
+        Wat elke rol mag. Een vinkje slaat direct op en geldt bij het volgende verzoek van de gebruikers met die rol.
+        De beheerder heeft vaste rechten, zodat er altijd iemand kan beheren.
+      </p>
+      <div class="matrix-wrap">
+        <table class="matrix">
+          <caption class="visually-hidden">
+            Rechten per rol
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">
+                Recht
+              </th>
+              <th
+                v-for="role in roles"
+                :key="role.id"
+                scope="col"
+              >
+                {{ role.name }}
+                <span class="matrix-kind">{{ kindLabel(role.kind) }}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="right in catalogue.data"
+              :key="right.key"
+            >
+              <th scope="row">
+                <span class="right-label">{{ right.label }}</span>
+                <span class="hint">{{ right.description }}</span>
+              </th>
+              <td
+                v-for="role in roles"
+                :key="role.id"
+              >
+                <input
+                  v-if="fits(role, right)"
+                  type="checkbox"
+                  :checked="has(role, right)"
+                  :disabled="matrixLocked(role, right)"
+                  :aria-label="`${right.label} voor ${role.name}`"
+                  @change="toggleCell(role, right, ($event.target as HTMLInputElement).checked)"
+                >
+                <span
+                  v-else
+                  class="muted"
+                  aria-hidden="true"
+                >–</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </UiCard>
 
     <UiCard>
       <UiTable
@@ -364,6 +461,63 @@ async function remove(): Promise<void> {
 </template>
 
 <style scoped>
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.matrix-intro {
+  margin: 0 0 12px;
+}
+
+.matrix-wrap {
+  overflow-x: auto;
+}
+
+.matrix {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.matrix th,
+.matrix td {
+  padding: 8px 10px;
+  border-top: 1px solid var(--color-border);
+  vertical-align: top;
+  text-align: center;
+}
+
+.matrix thead th {
+  border-top: 0;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.matrix tbody th {
+  min-width: 14rem;
+  text-align: left;
+  font-weight: 400;
+}
+
+.matrix-kind {
+  display: block;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.matrix input {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
 .stack {
   display: grid;
   gap: 16px;

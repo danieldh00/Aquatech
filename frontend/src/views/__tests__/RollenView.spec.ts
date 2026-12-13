@@ -54,7 +54,7 @@ describe('RollenView', () => {
 
   it('lists the roles with kind, user count and the fixed and default marks', async () => {
     const { wrapper } = await mountWith()
-    const rows = wrapper.findAll('tbody tr')
+    const rows = wrapper.findAll('table:not(.matrix) tbody tr')
     expect(rows).toHaveLength(4)
     expect(rows[0]?.text()).toContain('Vast')
     expect(rows[0]?.text()).toContain('Niet te wijzigen')
@@ -109,6 +109,14 @@ describe('RollenView', () => {
     expect(sentBody(fetchSpy, 'PUT')).toEqual({ name: 'Installateur', description: null, rights: ['plannen'] })
   })
 
+  it('saves a tick in the rights matrix at once', async () => {
+    const { wrapper, fetchSpy } = await mountWith({ [`PUT /api/team/roles/${roleInstallateur.id}`]: [200, roleInstallateur] })
+    await wrapper.get(`input[aria-label="Werkorders en klantdossiers voor Installateur"]`).setValue(false)
+    await flushPromises()
+    expect(sentBody(fetchSpy, 'PUT')).toEqual({ name: 'Installateur', description: null, rights: ['plannen'] })
+    expect(wrapper.get(`input[aria-label="Beregeningsplanner voor Beheerder"]`).attributes('disabled')).toBeDefined()
+  })
+
   it('deletes an own role after a second click and shows a refusal', async () => {
     const { wrapper, calls } = await mountWith({
       [`DELETE /api/team/roles/${roleOwn.id}`]: [422, { message: 'x', errors: { role: ['Deze rol heeft nog 1 gebruiker.'] } }],
@@ -129,7 +137,7 @@ describe('RollenView', () => {
     await button(wrapper, 'Ja, verwijderen').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('De rol Werkvoorbereider is verwijderd.')
-    expect(wrapper.findAll('tbody tr')).toHaveLength(3)
+    expect(wrapper.findAll('table:not(.matrix) tbody tr')).toHaveLength(3)
   })
 
   it('says when the roles cannot be loaded', async () => {
