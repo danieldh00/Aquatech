@@ -90,8 +90,9 @@ final class ArchiveController
             'data' => $page->getCollection()->map(static function (Model $row) use ($kind): array {
                 [$title, $subtitle] = ArchiveKind::describe($kind, $row);
                 $archivedAt = $row->getAttribute('archived_at');
+                $key = $row->getKey();
 
-                return ['id' => (string) $row->getKey(), 'title' => $title, 'subtitle' => $subtitle, 'archived_at' => $archivedAt instanceof CarbonInterface ? $archivedAt->toIso8601String() : null];
+                return ['id' => is_string($key) ? $key : '', 'title' => $title, 'subtitle' => $subtitle, 'archived_at' => $archivedAt instanceof CarbonInterface ? $archivedAt->toIso8601String() : null];
             })->all(),
             'total' => $page->total(),
             'page' => $page->currentPage(),
