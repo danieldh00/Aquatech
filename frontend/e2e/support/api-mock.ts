@@ -725,7 +725,20 @@ async function mockInvoices(page: Page): Promise<void> {
   const final = invoice('definitief')
   await page.route(
     (url) => url.pathname.endsWith('/api/invoices'),
-    (route) => route.fulfill({ json: { data: [final, { ...invoice('concept'), id: '0193a1c2-7d4e-7f00-8a00-0000000a0002' }], total: 2, page: 1, per_page: 50, open_cents: 65340 } }),
+    (route) =>
+      route.fulfill({
+        json: {
+          data: [
+            { ...final, send_error: null, reminder: { title: 'Betalingsherinnering', sent_at: '2026-12-22T08:00:00Z' }, visma: { number: '1042', synced: true, error: null } },
+            { ...invoice('concept'), id: '0193a1c2-7d4e-7f00-8a00-0000000a0002', send_error: null, reminder: null, visma: null },
+          ],
+          total: 2,
+          page: 1,
+          per_page: 50,
+          open_cents: 65340,
+          stats: { open_cents: 65340, open_count: 1, overdue_cents: 0, overdue_count: 0, month_excl_cents: 54000, draft_count: 1 },
+        },
+      }),
   )
   await page.route(
     (url) => /\/api\/invoices\/[0-9a-f-]{36}$/.test(url.pathname),

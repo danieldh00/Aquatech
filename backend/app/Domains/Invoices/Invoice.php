@@ -97,7 +97,7 @@ final class Invoice extends Model
     /** The columns of the invoice list. */
     public const array LIST_COLUMNS = [
         'id', 'number', 'status', 'kind', 'credit_of_id', 'customer_id', 'debtor_id', 'source', 'invoice_date', 'due_date', 'customer_name',
-        'reference', 'excl_cents', 'vat_cents', 'total_cents', 'paid_at', 'credited_at', 'sent_at', 'exported_at', 'created_at',
+        'reference', 'excl_cents', 'vat_cents', 'total_cents', 'paid_at', 'credited_at', 'sent_at', 'exported_at', 'send_error', 'created_at',
     ];
 
     /**
