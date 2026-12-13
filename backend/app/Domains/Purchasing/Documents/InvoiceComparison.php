@@ -35,7 +35,7 @@ final class InvoiceComparison
 
                 continue;
             }
-            $booked = self::pick($linesByArticle[$articleId] ?? [], $seen, $read['quantity']);
+            [$booked, $sure] = self::pick($linesByArticle[$articleId] ?? [], $seen, $read['supplier_sku'], $read['quantity']);
             if ($booked === null) {
                 $extra[] = ['article_id' => $articleId, 'code' => $read['article_code'], 'name' => $read['article_name'], 'quantity' => $read['quantity'], 'unit_cost_cents' => $read['unit_cost_cents'], 'match' => $read['match']];
 
@@ -49,7 +49,8 @@ final class InvoiceComparison
                 'code' => $booked->code,
                 'name' => $booked->name,
                 'unit' => $booked->unit,
-                'match' => $read['match'],
+                // More lines of the article (packs) without a clear choice: never preselected as a sure match.
+                'match' => $sure ? $read['match'] : ($read['match'] === 'sure' ? 'suggestion' : $read['match']),
                 'booked_quantity' => Quantity::format($bookedUnits),
                 'document_quantity' => $read['quantity'],
                 'quantity_diff' => $read['quantity'] === null ? null : Quantity::format(Quantity::toUnits($read['quantity']) - $bookedUnits),
@@ -81,25 +82,39 @@ final class InvoiceComparison
     }
 
     /**
-     * The order line a document line belongs to: an unused line of the article, preferably the one with the same
-     * quantity (one article can be on the order in more packs).
+     * The order line a document line belongs to, with whether that choice is clear. One article can be on the order in
+     * more packs: then the line with the same supplier number wins, else the one with the same quantity; otherwise the
+     * first unused line, but not as a clear choice.
      *
      * @param  list<PurchaseOrderLine>  $candidates
      * @param  array<string, true>  $seen
+     * @return array{0: PurchaseOrderLine|null, 1: bool}
      */
-    private static function pick(array $candidates, array $seen, ?string $quantity): ?PurchaseOrderLine
+    private static function pick(array $candidates, array $seen, string $supplierSku, ?string $quantity): array
     {
         $free = array_values(array_filter($candidates, fn (PurchaseOrderLine $line): bool => ! isset($seen[$line->id])));
+        if (count($candidates) <= 1) {
+            return [$free[0] ?? null, true];
+        }
+        $sku = mb_strtolower(trim($supplierSku));
+        if ($sku !== '') {
+            $bySku = array_values(array_filter($free, fn (PurchaseOrderLine $line): bool => mb_strtolower(trim($line->supplier_sku)) === $sku));
+            if (count($bySku) === 1) {
+                return [$bySku[0], true];
+            }
+        }
         if ($quantity !== null) {
             $units = Quantity::toUnits($quantity);
-            foreach ($free as $line) {
+            $byQuantity = array_values(array_filter($free, function (PurchaseOrderLine $line) use ($units): bool {
                 $booked = $line->receivedUnits() > 0 ? $line->receivedUnits() : $line->quantityUnits();
-                if ($booked === $units) {
-                    return $line;
-                }
+
+                return $booked === $units;
+            }));
+            if (count($byQuantity) === 1) {
+                return [$byQuantity[0], true];
             }
         }
 
-        return $free[0] ?? null;
+        return [$free[0] ?? null, false];
     }
 }

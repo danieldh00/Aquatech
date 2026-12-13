@@ -238,7 +238,9 @@ final class PurchaseOrders
         $ids = array_values(array_unique(array_column($lines, 'article_id')));
         $keys = [];
         foreach ($lines as $line) {
-            $keys[$line['article_id'].'|'.mb_strtolower($line['pack_name'] ?? '')] = true;
+            // One line per article and pack; two packs may share a name (box of 10 and box of 40), so the content counts too.
+            $name = mb_strtolower($line['pack_name'] ?? '');
+            $keys[$line['article_id'].'|'.$name.'|'.($name === '' ? '' : (string) ($line['pack_qty'] ?? ''))] = true;
         }
         if (count($keys) !== count($lines)) {
             throw ValidationException::withMessages(['lines' => [PurchasingText::get('article_twice')]]);
@@ -272,7 +274,7 @@ final class PurchaseOrders
             }
             $pack = null;
             foreach ($packs[$article['id']] ?? [] as $candidate) {
-                if ($packName !== '' && mb_strtolower($candidate['name']) === mb_strtolower($packName)) {
+                if ($packName !== '' && $candidate['qty'] === $packQty && mb_strtolower($candidate['name']) === mb_strtolower($packName)) {
                     $pack = $candidate;
                 }
             }

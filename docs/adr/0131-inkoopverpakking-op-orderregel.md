@@ -7,13 +7,13 @@ Een leverancier levert een artikel vaak in een eigen verpakking (doos van 40, za
 
 ## Besluit
 Zoals in de oude app.
-- **Opslag**: `purchase_order_lines.pack_name` (leeg = losse stuks) en `pack_qty` (inhoud in stuks, minstens 2), migratie 0278. De unieke index wordt (omgeving, order, artikel, verpakking): hetzelfde artikel mag in verschillende verpakkingen op één order staan, niet twee keer in dezelfde.
+- **Opslag**: `purchase_order_lines.pack_name` (leeg = losse stuks) en `pack_qty` (inhoud in stuks, minstens 2), migratie 0278. De unieke index wordt (omgeving, order, artikel, verpakkingsnaam, inhoud) met `NULLS NOT DISTINCT`: hetzelfde artikel mag in verschillende verpakkingen op één order staan, niet twee keer in dezelfde. De inhoud hoort bij de sleutel omdat verpakkingsnamen per leveranciersartikel niet uniek zijn (doos van 10 en doos van 40).
 - **Aantal en prijs blijven per stuk** (basiseenheid). Ontvangen, voorraadlagen, kostprijs, backorders en de vergelijking met een factuur werken dus ongewijzigd. Een verpakking is alleen een beschrijving op de regel; `packCountUnits()` leidt het aantal verpakkingen af (alleen bij hele verpakkingen).
 - **Bestelvoorstel** (`AutoProposals::linesOf`): per verpakking uit het voorstel één regel met aantal = verpakkingen × inhoud, prijs per stuk = verpakkingsprijs / inhoud (afgerond op centen) en het artikelnummer van de verpakking bij de leverancier; het losse deel wordt een gewone regel.
 - **Handmatig**: `pack_name` + `pack_qty` in de invoer van een orderregel. Zonder artikelnummer of prijs vult de server die uit de verpakking bij de leverancier (`PurchasePrices::supplierPacks`).
 - **Bestel-PDF**: een regel met verpakking toont het aantal verpakkingen, de verpakkingsnaam en de prijs per verpakking (prijs per stuk × inhoud), en in de omschrijving de inhoud.
 - **Scherm**: de inkooporder toont de verpakking onder het artikel ("1 × doos van 40 st") en stuurt hem mee bij opslaan. Bij een met de hand toegevoegd artikel staat een keuze *Los* of een verpakking van de gekozen leverancier (`GET /api/purchasing/suppliers/{supplier}/packs?article_id=`); bij een verpakking begint het aantal op één verpakking en vult de server artikelnummer en prijs per stuk in.
-- **Factuur inlezen** (ADR 0130): staat een artikel in meer verpakkingen op de order, dan koppelt een factuurregel aan de regel met hetzelfde aantal en volgen bij doorzetten alleen de lagen die tegen de oude prijs van die regel geboekt zijn (een laag kent zijn orderregel niet).
+- **Factuur inlezen** (ADR 0130): staat een artikel in meer verpakkingen op de order, dan koppelt een factuurregel aan de regel met hetzelfde leveranciersnummer, anders aan die met hetzelfde aantal; is dat niet eenduidig, dan geldt de koppeling als voorstel (niet vooraf aangevinkt) en volgen bij doorzetten alleen de lagen die tegen de oude prijs van die regel geboekt zijn (een laag kent zijn orderregel niet).
 
 ## Gevolgen
 - Een verpakkingsprijs die niet deelbaar is door de inhoud wijkt na afronden per stuk hoogstens een halve cent per stuk af; het orderbedrag rekent altijd met de prijs per stuk.

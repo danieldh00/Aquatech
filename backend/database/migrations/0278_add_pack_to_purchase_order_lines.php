@@ -16,16 +16,17 @@ return new class extends Migration
         Schema::table('purchase_order_lines', function (Blueprint $table) {
             $table->string('pack_name', 40)->default('');
             $table->integer('pack_qty')->nullable();
-            // The same article can be on an order once per pack (bag of 10 and box of 40).
+            // The same article can be on an order once per pack (bag of 10 and box of 40). Pack names are not unique per
+            // supplier link (box of 10 and box of 40), so the content is part of the key; loose pieces (null) count as one.
             $table->dropUnique(['tenant_id', 'order_id', 'article_id']);
-            $table->unique(['tenant_id', 'order_id', 'article_id', 'pack_name']);
+            $table->unique(['tenant_id', 'order_id', 'article_id', 'pack_name', 'pack_qty'])->nullsNotDistinct();
         });
     }
 
     public function down(): void
     {
         Schema::table('purchase_order_lines', function (Blueprint $table) {
-            $table->dropUnique(['tenant_id', 'order_id', 'article_id', 'pack_name']);
+            $table->dropUnique(['tenant_id', 'order_id', 'article_id', 'pack_name', 'pack_qty']);
             $table->unique(['tenant_id', 'order_id', 'article_id']);
             $table->dropColumn(['pack_name', 'pack_qty']);
         });

@@ -175,7 +175,7 @@ final class LegacyPurchasingImport
             $packName = LegacyValue::text($line->pack_name ?? '', 40);
             $packQty = is_numeric($line->pack_qty ?? null) && (int) $line->pack_qty >= 2 ? (int) $line->pack_qty : null;
             $packName = $packQty === null ? '' : $packName;
-            $key = $articleId.'|'.mb_strtolower($packName);
+            $key = $articleId.'|'.mb_strtolower($packName).'|'.($packQty ?? '');
             if ($quantity <= 0 || isset($seen[$key])) {
                 $counts['lines_invalid']++;
 

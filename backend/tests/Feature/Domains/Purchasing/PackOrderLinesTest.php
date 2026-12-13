@@ -120,4 +120,29 @@ final class PackOrderLinesTest extends TestCase
         DB::table('suppliers')->where('id', $bosta->id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
         $this->getJson("/api/purchasing/suppliers/{$bosta->id}/packs?article_id={$article}")->assertNotFound();
     }
+
+    public function test_two_packs_with_the_same_name_can_both_be_on_an_order(): void
+    {
+        $this->stockUser();
+        $bosta = $this->supplier('Bosta');
+        $article = $this->article('A-1', ['cost_price_cents' => 200]);
+        $this->putJson("/api/articles/{$article}/suppliers", ['suppliers' => [[
+            'supplier_id' => $bosta->id, 'cost_price_cents' => 150, 'order_qty' => 1, 'preferred' => true,
+            'packs' => [
+                ['name' => 'Doos', 'qty' => 10, 'supplier_sku' => 'D-10', 'cost_price_cents' => 1200],
+                ['name' => 'Doos', 'qty' => 40, 'supplier_sku' => 'D-40', 'cost_price_cents' => 4000],
+            ],
+        ]]])->assertOk();
+
+        $this->postJson('/api/purchasing/orders', ['supplier_id' => $bosta->id, 'lines' => [
+            ['article_id' => $article, 'quantity' => '10', 'pack_name' => 'Doos', 'pack_qty' => 10],
+            ['article_id' => $article, 'quantity' => '40', 'pack_name' => 'Doos', 'pack_qty' => 40],
+        ]])->assertCreated()
+            ->assertJsonPath('lines.0.supplier_sku', 'D-10')->assertJsonPath('lines.0.unit_cost_cents', 120)
+            ->assertJsonPath('lines.1.supplier_sku', 'D-40')->assertJsonPath('lines.1.unit_cost_cents', 100);
+        $this->postJson('/api/purchasing/orders', ['supplier_id' => $bosta->id, 'lines' => [
+            ['article_id' => $article, 'quantity' => '10', 'pack_name' => 'Doos', 'pack_qty' => 10],
+            ['article_id' => $article, 'quantity' => '20', 'pack_name' => 'doos', 'pack_qty' => 10],
+        ]])->assertUnprocessable()->assertJsonValidationErrors(['lines']);
+    }
 }

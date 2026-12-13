@@ -352,9 +352,9 @@ async function onDocument(event: Event): Promise<void> {
       price: centsToInput(line.unit_cost_cents),
       line: null,
       receiveNow: '',
-    pack: null,
-    packChoices: [],
-    packChoice: '',
+      pack: null,
+      packChoices: [],
+      packChoice: '',
     })
     added++
   }
