@@ -13,6 +13,24 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.73.6',
+      date: '2026-12-13',
+      title: 'Offertemail in het Engels zonder Nederlands woord',
+      items: [
+        { text: 'De bevestigingsmail van een Engelstalige offerte zegt nu "at" in plaats van "om" bij de tijd.', for: ['offertes'] },
+        { text: 'Artikelen > Prijsfactor meldt het als het overzicht niet laadt, in plaats van "geen artikelen" te tonen.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.73.5',
+      date: '2026-12-13',
+      title: 'Mail bij akkoord of afwijzing van een offerte',
+      items: [
+        { text: 'Zodra een klant een offerte accepteert, krijgt de klant een bevestiging (in de taal van de offerte) en krijgt het bedrijf een melding. Bij een afwijzing krijgt het bedrijf een melding met de reden.', for: ['offertes'] },
+        { text: 'Op Artikelen > Prijsfactor blijft het overzicht laden ook als de instellingen een fout geven, en het ververst na opslaan.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.73.4',
       date: '2026-12-13',
       title: 'Prijsfactor-overzicht met Excel-export',

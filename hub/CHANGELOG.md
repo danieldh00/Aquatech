@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.73.6
+
+QuoteDecisionNotifier: tijdformaat per taal. Prijsfactor-overzicht: aparte foutmelding bij laadfout.
+
+## 1.73.5
+
+Offertes: `QuoteAccepted` (zonder medewerker) en het nieuwe `QuoteDeclined` sturen via queue-listeners `QuoteDecisionMail` (klant: bevestiging nl/en; bedrijf: akkoord of afwijzing met reden, adres uit het offerteprofiel). Antwoorden door een medewerker sturen niets. Prijsfactor-overzicht laadt apart en ververst na opslaan.
+
 ## 1.73.4
 
 Voorraad: GET /api/articles/price-overview en /export (nieuwe stack), recht voorraad, hoogstens 5000 artikelen.
