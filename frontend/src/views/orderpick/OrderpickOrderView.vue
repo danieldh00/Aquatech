@@ -304,12 +304,17 @@ function stopCamera(): void {
 
 /** Key of the pick being sent: a repeat of the same pick (lost answer, queue retry) carries the same key. */
 let pickKey: string | null = null
+let pickSignature = ''
 
 async function finish(): Promise<void> {
   const current = order.value
   if (current === null || !canFinish.value || sending.value) return
   sending.value = true
   sendError.value = null
+  // Other pieces or choices than the earlier attempt are another pick: they get their own key.
+  const signature = JSON.stringify([pickedLines.value, backorderChoices.value])
+  if (signature !== pickSignature) pickKey = null
+  pickSignature = signature
   pickKey ??= newClientId()
   const clientId = pickKey
   try {
