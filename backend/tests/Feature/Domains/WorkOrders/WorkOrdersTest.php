@@ -40,6 +40,7 @@ final class WorkOrdersTest extends TestCase
         $this->actingAs(User::factory()->withRole('picker')->create());
         $this->getJson('/api/workorders')->assertForbidden();
         $this->getJson('/api/workorders/'.$id)->assertForbidden();
+        $this->get('/api/workorders/'.$id.'.xlsx')->assertForbidden();
         $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-01', 'minutes' => 60])->assertForbidden();
         $this->getJson('/api/worklog?from=2026-01-01&to=2026-01-31')->assertForbidden();
 
