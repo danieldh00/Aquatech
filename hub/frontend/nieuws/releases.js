@@ -13,6 +13,22 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.73.4',
+      date: '2026-12-13',
+      title: 'Prijsfactor-overzicht met Excel-export',
+      items: [
+        { text: 'Artikelen > Prijsfactor toont een overzicht van alle artikelen die de factor volgen, met inkoop, factor, nieuwe verkoopprijs en marge. Artikelen met een opmerking staan bovenaan. Het overzicht is ook als Excel te downloaden.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.73.3',
+      date: '2026-12-13',
+      title: 'Orderpick ziet er weer uit als voorheen',
+      items: [
+        { text: 'Orderpick heeft weer dezelfde smalle kolom, een scanveld zonder kader en compacte regels met een vinkje of rondje als in de oude app.', for: ['orderpick'] },
+      ],
+    },
+    {
       version: '1.73.2',
       date: '2026-12-13',
       title: 'Mutaties als Excel downloaden',

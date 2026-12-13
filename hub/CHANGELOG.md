@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.73.4
+
+Voorraad: GET /api/articles/price-overview en /export (nieuwe stack), recht voorraad, hoogstens 5000 artikelen.
+
+## 1.73.3
+
+Orderpick (picken, ontvangen, tellen): smalle gecentreerde kolom, scanveld zonder kaart, regelrijen met status en aantal.
+
 ## 1.73.2
 
 Voorraad: GET /api/stock/movements/export met dezelfde filters als de lijst (artikel, soort, periode), recht voorraad.
