@@ -12,7 +12,7 @@ final class ListDeletedWorkOrdersController
 {
     public function __invoke(): JsonResponse
     {
-        $rows = WorkOrder::query()->select(WorkOrder::COLUMNS)->whereNotNull('deleted_at')->orderByDesc('deleted_at')->limit(200)->get();
+        $rows = WorkOrder::query()->select(WorkOrder::COLUMNS)->whereNotNull('deleted_at')->whereRaw("coalesce(data->>'purged', '') <> 'true'")->orderByDesc('deleted_at')->limit(200)->get();
 
         return new JsonResponse(['data' => array_values(array_map(static fn (WorkOrder $workOrder): array => WorkOrderJson::item($workOrder), $rows->all()))]);
     }

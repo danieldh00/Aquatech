@@ -16,6 +16,8 @@ use App\Domains\WorkOrders\Http\MaterialsController;
 use App\Domains\WorkOrders\Http\MyDayController;
 use App\Domains\WorkOrders\Http\PhotosController;
 use App\Domains\WorkOrders\Http\PublicAppointmentController;
+use App\Domains\WorkOrders\Http\PurgeWorkOrderController;
+use App\Domains\WorkOrders\Http\RefreshWorkOrderController;
 use App\Domains\WorkOrders\Http\RestoreWorkOrderController;
 use App\Domains\WorkOrders\Http\ScheduleWorkOrderController;
 use App\Domains\WorkOrders\Http\ShowWorkOrderController;
@@ -43,6 +45,8 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,werkorders', 'right:werkorder
     Route::put('/workorders/{workOrder}', UpdateWorkOrderController::class)->whereUuid('workOrder')->name('workorders.update');
     Route::delete('/workorders/{workOrder}', DeleteWorkOrderController::class)->whereUuid('workOrder')->name('workorders.destroy');
     Route::get('/workorders/{workOrder}.xlsx', ExportWorkOrderController::class)->whereUuid('workOrder')->name('workorders.export-one');
+    Route::post('/workorders/{workOrder}/rezones', [RefreshWorkOrderController::class, 'zones'])->whereUuid('workOrder')->middleware('throttle:10,1,werkorders-opnieuw')->name('workorders.rezones');
+    Route::post('/workorders/{workOrder}/rematerials', [RefreshWorkOrderController::class, 'materials'])->whereUuid('workOrder')->middleware('throttle:10,1,werkorders-opnieuw')->name('workorders.rematerials');
     Route::get('/workorders/{workOrder}/stock', StockPanelController::class)->whereUuid('workOrder')->name('workorders.stock');
     Route::get('/workorder-staff', WorkOrderStaffController::class)->name('workorders.staff');
 
@@ -77,6 +81,11 @@ Route::middleware(['auth:sanctum', 'throttle:60,1,werkorders-planning', 'right:p
     Route::post('/workorders/{workOrder}/share', [AppointmentController::class, 'share'])->whereUuid('workOrder')->name('workorders.share');
     Route::delete('/workorders/{workOrder}/share', [AppointmentController::class, 'unshare'])->whereUuid('workOrder')->name('workorders.unshare');
     Route::get('/workorders/{workOrder}/appointment-mail', [AppointmentController::class, 'draft'])->whereUuid('workOrder')->name('workorders.appointment-mail');
+});
+
+// Wiping for good (a request under the privacy law): only the administrator.
+Route::middleware(['auth:sanctum', 'throttle:20,1,werkorders-wissen', 'right:beheer', 'module:werkorders'])->group(function (): void {
+    Route::delete('/admin/workorders/{workOrderId}', PurgeWorkOrderController::class)->whereUuid('workOrderId')->name('workorders.purge');
 });
 
 // Uploading photos: a phone sends at most 30 a minute per user.
