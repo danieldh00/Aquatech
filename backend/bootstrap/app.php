@@ -50,6 +50,6 @@ return Application::configure(basePath: dirname(__DIR__))
             $errorId = AppLog::newErrorId();
             Log::error('[fout '.$errorId.'] '.$error->getMessage(), ['exception' => $error]);
             $request = request();
-            app(AppLog::class)->record('error', 'fout', class_basename($error).': '.$error->getMessage(), $errorId, $request->header('X-Request-Id'), data: ['pad' => LogRequests::normalize($request->path())]);
+            app(AppLog::class)->record('error', 'fout', AppLog::describe($error), $errorId, $request->header('X-Request-Id'), data: ['pad' => LogRequests::normalize($request->path())]);
         })->stop();
     })->create();

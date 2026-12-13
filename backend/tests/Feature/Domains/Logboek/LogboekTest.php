@@ -8,6 +8,7 @@ use App\Domains\Logboek\LogRequests;
 use App\Domains\Monitoring\ErrorRetention;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -68,6 +69,18 @@ final class LogboekTest extends TestCase
         app(AppLog::class)->record('error', 'taak', 'Taak mislukt');
 
         $this->assertSame(1, AppLogEntry::query()->where('source', 'taak')->count());
+    }
+
+    public function test_a_database_error_leaves_its_values_out_of_the_line(): void
+    {
+        $error = new QueryException('pgsql', 'insert into customers (name) values (?)', ['Jan Jansen'], new \RuntimeException('boom'));
+
+        $text = AppLog::describe($error);
+
+        $this->assertStringNotContainsString('Jan Jansen', $text);
+        $this->assertStringNotContainsString('insert into', $text);
+        $this->assertStringStartsWith('QueryException: databasefout (SQLSTATE', $text);
+        $this->assertSame('RuntimeException: boom', AppLog::describe(new \RuntimeException('boom')));
     }
 
     public function test_it_filters_on_level_source_period_and_code(): void

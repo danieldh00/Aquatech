@@ -4,6 +4,7 @@ namespace App\Domains\Logboek;
 
 use App\Domains\Monitoring\MonitoringText;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -43,6 +44,14 @@ final class AppLog
         } catch (Throwable $error) {
             Log::warning('[logboek] Regel niet vast te leggen.', ['fout' => MonitoringText::redact($error->getMessage(), 200)]);
         }
+    }
+
+    /** Text for an error line: a database error only gives its code, because its message holds the SQL with the filled-in values (personal data). */
+    public static function describe(Throwable $error): string
+    {
+        $detail = $error instanceof QueryException ? 'databasefout (SQLSTATE '.$error->getCode().')' : $error->getMessage();
+
+        return class_basename($error).': '.$detail;
     }
 
     /** A cleaned, shortened text without secrets, e-mail addresses or IBANs. */
