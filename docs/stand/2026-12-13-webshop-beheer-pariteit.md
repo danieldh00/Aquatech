@@ -12,3 +12,6 @@ De shop meldt na toestemming van de bezoeker `POST /api/shop/events` (stap uit `
 - Eigen webshop (startpagina, bestellen, Planner-kopje), Google Analytics, Microsoft Clarity: horen bij de Node-shop.
 - Te picken: klantnaam, gecombineerde pakbon, pillen voor dropshipping en opmerking. Backorders: kolommen Klant en Verwacht, blok Bestellingen bij leveranciers. Bestellingen: archiefkeuze. Retouren: Excel en introtekst.
 - Orderdetail, Verzenden (opbouw in één kaart zoals oud) en Zoekmachines zijn niet beeld voor beeld vergeleken.
+
+## Verzenden (volgende PR)
+Verzenden staat nu als één kaart "Verzending" met de oude introtekst, Afhalen eerst (met het standaardgewicht), daarna DPD, Pallet en Eigen transport als omlijnde blokken, en de knop "Verzending opslaan" links, zoals in de oude app.
