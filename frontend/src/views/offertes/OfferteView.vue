@@ -71,6 +71,7 @@ import './quotes.css'
 
 /** Wait after the last change before asking the server for the totals. */
 const PREVIEW_DELAY_MS = 400
+const AUTOSAVE_DELAY_MS = 1500
 
 interface LineForm {
   id: number
@@ -274,6 +275,7 @@ async function load(id: string): Promise<void> {
     quote.value = null
     loadError.value = null
     lines.value = [blankLine()]
+    savedDraft = ''
     form.quote_date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Amsterdam' }).format(new Date())
     loading.value = false
     schedulePreview()
@@ -283,6 +285,7 @@ async function load(id: string): Promise<void> {
   try {
     quote.value = await fetchQuote(id)
     fill(quote.value)
+    savedDraft = JSON.stringify(draft())
     loadError.value = null
   } catch (error) {
     quote.value = null
@@ -417,9 +420,49 @@ function schedulePreview(): void {
 
 watch([form, lines], schedulePreview, { deep: true })
 
+// Autosave like the old app: an existing, unlocked quote is saved a moment after the last change.
+let autosaveTimer: ReturnType<typeof setTimeout> | undefined
+/** The draft as last loaded or saved; a different draft means unsaved changes. */
+let savedDraft = ''
+const saveState = ref('')
+
+function hasUnsavedChanges(): boolean {
+  return quote.value !== null && !locked.value && savedDraft !== '' && JSON.stringify(draft()) !== savedDraft
+}
+
+function scheduleAutosave(): void {
+  clearTimeout(autosaveTimer)
+  if (!hasUnsavedChanges()) return
+  saveState.value = ''
+  autosaveTimer = setTimeout(() => void autosave(), AUTOSAVE_DELAY_MS)
+}
+
+async function autosave(): Promise<void> {
+  const current = quote.value
+  if (current === null || !hasUnsavedChanges()) return
+  if (saving.busy.value) { scheduleAutosave(); return; }
+  const sent = JSON.stringify(draft())
+  const holder: { saved: Quote | null } = { saved: null }
+  const ok = await saving.run(async () => {
+    holder.saved = await updateQuote(current.id, draft())
+  })
+  if (!ok || holder.saved === null) return
+  // The form keeps what the user typed meanwhile; only the server's version and totals are taken over.
+  quote.value = holder.saved
+  savedDraft = sent
+  saveState.value = 'Opgeslagen'
+  scheduleAutosave()
+}
+
+watch([form, lines], scheduleAutosave, { deep: true })
+
 let customerTimer: ReturnType<typeof setTimeout> | undefined
 let articleTimer: ReturnType<typeof setTimeout> | undefined
 onBeforeUnmount(() => {
+  clearTimeout(autosaveTimer)
+  const current = quote.value
+  // Changes still waiting for the autosave are sent before the screen goes away.
+  if (current !== null && hasUnsavedChanges()) void updateQuote(current.id, draft()).catch(() => undefined)
   clearTimeout(previewTimer)
   clearTimeout(customerTimer)
   clearTimeout(articleTimer)
@@ -541,6 +584,8 @@ async function save(): Promise<Quote | null> {
   quote.value = result
   if (isNew.value) await router.replace({ name: 'quote', params: { id: result.id } })
   else fill(result)
+  savedDraft = JSON.stringify(draft())
+  saveState.value = 'Opgeslagen'
   notice.value = 'Opgeslagen.'
   return result
 }
@@ -556,6 +601,7 @@ async function change(action: (current: Quote) => Promise<Quote>, message: strin
   if (ok && holder.next !== null) {
     quote.value = holder.next
     fill(holder.next)
+    savedDraft = JSON.stringify(draft())
     notice.value = message
   }
   return ok
@@ -727,8 +773,13 @@ async function send(): Promise<void> {
           >{{ STATUS_NAMES[action.target] }}</option>
         </select>
       </label>
+      <span
+        v-if="saveState && !isNew"
+        class="qt-saved"
+        role="status"
+      >{{ saveState }}</span>
       <UiButton
-        v-if="isNew || (quote && !locked)"
+        v-if="isNew"
         :busy="saving.busy.value"
         variant="primary"
         @click="save"

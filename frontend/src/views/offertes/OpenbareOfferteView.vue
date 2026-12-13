@@ -373,9 +373,9 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
                 </template>
               </td>
               <td class="qt-num">
-                {{ showPrices || line.optional ? formatQuantity(line.quantity) : '' }}
+                {{ formatQuantity(line.quantity) }}
               </td>
-              <td>{{ showPrices || line.optional ? (line.unit ?? '') : '' }}</td>
+              <td>{{ line.unit ?? '' }}</td>
               <td class="qt-num">
                 {{ (showPrices || line.optional) && line.unit_price_cents !== null ? formatCents(line.unit_price_cents) : '' }}
               </td>
@@ -387,7 +387,7 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
               </td>
             </tr>
             <tr
-              v-if="showPrices && group.total !== null"
+              v-if="group.total !== null"
               class="qt-doc-subtotal"
             >
               <td>Totaal {{ group.label.toLowerCase() }}</td>

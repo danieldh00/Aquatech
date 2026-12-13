@@ -105,10 +105,12 @@ describe('Offertes', () => {
     await flushPromises()
     expect(calls).toContain('POST /api/quotes/preview')
     expect(wrapper.text()).toContain('121,00')
-    await wrapper.findAll('button').find((button) => button.text() === 'Opslaan')?.trigger('click')
+    // No Opslaan button for an existing quote: it saves itself a moment after the last change.
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Opslaan')).toBe(false)
+    await vi.advanceTimersByTimeAsync(2000)
     await flushPromises()
     expect(calls).toContain(`PUT /api/quotes/${ID}`)
-    expect(wrapper.text()).toContain('Opgeslagen.')
+    expect(wrapper.find('.qt-saved').text()).toBe('Opgeslagen')
   })
 
   it('lists the header actions of the old app: status select, PDF / afdrukken, Excel and the menu', async () => {
@@ -246,7 +248,7 @@ describe('OpenbareOfferteView', () => {
     expect(wrapper.text()).toContain('Zet je handtekening.')
   })
 
-  it('groups lines per section with a section total, and hides prices with the layout totaal', async () => {
+  it('groups lines per section with a section total, and hides line prices with the layout totaal', async () => {
     history.replaceState(null, '', '/offerte#t=geheim')
     let body: unknown = publicQuote
     vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify(body), { status: 200 })))
@@ -261,7 +263,8 @@ describe('OpenbareOfferteView', () => {
     body = { ...publicQuote, layout: 'totaal' }
     const totalOnly = mount(OpenbareOfferteView, { attachTo: document.body })
     await flushPromises()
-    expect(totalOnly.find('.qt-doc-subtotal').exists()).toBe(false)
+    // "Totaal per onderdeel" (as in the old app): the section total stays, the line prices go.
+    expect(totalOnly.find('.qt-doc-subtotal').text()).toContain('100,00')
     expect(totalOnly.text()).not.toContain('50,00')
   })
 

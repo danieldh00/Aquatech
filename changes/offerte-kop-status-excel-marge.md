@@ -7,4 +7,4 @@ titel: Offerte-editor: kopknoppen en marge zoals in de oude app
 - De marge staat als drie kaarten (Opbrengst, Kosten, Marge) met een gele waarschuwing voor regels zonder kostprijs.
 
 ## Changelog
-- Frontend: OfferteView kop met statusselect (bevestigingsdialoog blijft), Excel-export (`quote-excel.ts`, bedragen uit de server), menu ⋯; kaart Status verdwijnt zonder verstuurd/fout/archief; margekaarten.
+- Frontend: autosave van een bestaande offerte (geen Opslaan-knop meer, "Opgeslagen" in de kop). OfferteView kop met statusselect (bevestigingsdialoog blijft), Excel-export (`quote-excel.ts`, bedragen uit de server), menu ⋯; kaart Status verdwijnt zonder verstuurd/fout/archief; margekaarten.
