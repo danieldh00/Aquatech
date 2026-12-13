@@ -67,5 +67,7 @@ declare module 'vue-router' {
     anyone?: boolean
     /** Right the user's role needs for this screen (ADR 0020). */
     right?: string
+    /** Key of a Beheer screen; its code is in the lazy Beheer chunk (screens-beheer.ts). */
+    screen?: string
   }
 }

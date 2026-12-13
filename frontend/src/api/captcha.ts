@@ -47,4 +47,9 @@ export function saveCaptcha(input: CaptchaInput, client: ApiClient = api): Promi
   return client.request('/api/admin/captcha', { method: 'PUT', body: { ...input, secret: input.secret === '' ? null : input.secret }, schema: saveSchema })
 }
 
+/** Asks the provider whether it knows the stored secret: ok, invalid, unreachable or not_set. */
+export async function testCaptchaSecret(client: ApiClient = api): Promise<string> {
+  return (await client.request('/api/admin/captcha/test', { method: 'POST', schema: z.object({ result: z.string() }) })).result
+}
+
 export const captchaPreload = preloaded(() => fetchCaptcha())

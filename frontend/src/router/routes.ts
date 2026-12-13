@@ -1,6 +1,7 @@
 import type { RouteRecordRaw } from 'vue-router'
 
-import { screens } from './screens'
+import { loadBeheerScreens, screens } from './screens'
+import type { BeheerScreenName } from './screens-beheer'
 
 /** Meta of the screens that need the beheer right. */
 const beheerMeta = { right: 'beheer' } as const
@@ -10,7 +11,7 @@ const facturenMeta = { right: 'facturen' } as const
 const portaalMeta = { right: 'portaal' } as const
 
 /** Beheer screens as [path, route name, screen key]; all need the beheer right. */
-const beheerScreens: [string, string, keyof typeof screens][] = [
+const beheerScreens: [string, string, BeheerScreenName][] = [
   ['/meldingen/seizoensherinneringen', 'season-reminders', 'seasonReminders'],
   ['/bestellingen', 'orders', 'orders'],
   ['/bestellingen/te-picken', 'to-pick', 'to-pick'],
@@ -49,7 +50,12 @@ const beheerScreens: [string, string, keyof typeof screens][] = [
   ['/beheer/webshop/betalen', 'webshop-payment', 'webshop-payment'],
   ['/beheer/webshop/zoekmachines', 'webshop-seo', 'webshop-seo'],
 ]
-const beheerRoutes: RouteRecordRaw[] = beheerScreens.map(([path, name, screen]) => ({ path, name, component: screens[screen].load, meta: beheerMeta }))
+const beheerRoutes: RouteRecordRaw[] = beheerScreens.map(([path, name, screen]) => ({
+  path,
+  name,
+  component: () => loadBeheerScreens().then((all) => all[screen].load()),
+  meta: { ...beheerMeta, screen },
+}))
 
 const voorraadScreens: [string, string, keyof typeof screens][] = [
   ['/artikelen/overzicht', 'articles', 'articles'],

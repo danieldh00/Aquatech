@@ -21,4 +21,10 @@ return [
     'logo_invalid' => 'Het logo moet een PNG zijn van hoogstens 300 kB en 2400 pixels per zijde.',
     'logo_missing' => 'Kies een logo of een andere logokeuze.',
     'header_too_light' => 'De kopkleur is te licht: witte tekst moet er goed op leesbaar blijven.',
+
+    'ai_test_no_key' => 'Er is nog geen API-sleutel ingesteld. Vul een sleutel in en sla hem op.',
+    'ai_test_refused' => 'De API-sleutel wordt geweigerd. Controleer of je de hele sleutel hebt gekopieerd.',
+    'ai_test_forbidden' => 'Deze API-sleutel heeft geen toegang tot de AI-dienst.',
+    'ai_test_model' => 'Het gekozen model is niet beschikbaar voor deze sleutel. Kies een ander model.',
+    'ai_test_unreachable' => 'De AI-dienst is nu niet bereikbaar. Probeer het straks opnieuw.',
 ];

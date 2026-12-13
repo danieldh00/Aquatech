@@ -51,6 +51,21 @@ describe('CaptchaView', () => {
     expect(wrapper.text()).toContain('kent deze geheime sleutel niet')
   })
 
+  it('tests the stored secret at the provider', async () => {
+    const { wrapper } = await mountWith({
+      'GET /api/admin/captcha': [200, { captcha: setting }],
+      'POST /api/admin/captcha/test': [200, { result: 'ok' }],
+    })
+    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Sleutel testen')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('De dienst kent de geheime sleutel.')
+
+    stubFetch({ 'GET /api/admin/captcha': [200, { captcha: setting }], 'POST /api/admin/captcha/test': [200, { result: 'invalid' }] })
+    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Sleutel testen')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('kent deze geheime sleutel niet')
+  })
+
   it('shows a field error from the server', async () => {
     const { wrapper } = await mountWith({
       'GET /api/admin/captcha': [200, { captcha: { ...setting, secret_set: false, enabled: false, active: false } }],

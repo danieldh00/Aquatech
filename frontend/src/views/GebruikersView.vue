@@ -4,10 +4,12 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ApiError } from '@/api/errors'
 import {
   createUser,
+  deleteUser,
   disableUser,
   enableUser,
   fetchUsers,
   inviteUser,
+  logoutUser,
   resetUserTwoFactor,
   updateUser,
   usersPreload,
@@ -165,7 +167,9 @@ const editForm = ref({ name: '', phone: '', role: '' })
 const saving = useSubmit()
 const editNotice = ref<string | null>(null)
 /** An action that loses something waits for a second click: disabling, or removing the 2FA. */
-const confirming = ref<'disable' | 'two-factor' | null>(null)
+const confirming = ref<'disable' | 'two-factor' | 'logout' | 'delete' | null>(null)
+/** The own password that confirms deleting an account. */
+const deletePassword = ref('')
 
 const isSelf = computed(() => editing.value !== null && editing.value.id === session.user?.id)
 const editGeneralError = computed(() => {
@@ -182,6 +186,7 @@ function openEdit(user: TeamUser): void {
   saving.fieldErrors.value = {}
   editNotice.value = null
   confirming.value = null
+  deletePassword.value = ''
   editOpen.value = true
 }
 
@@ -230,6 +235,33 @@ function onDisable(): void {
     return
   }
   void act(disableUser, 'Het account is uitgeschakeld. Openstaande sessies zijn beëindigd.')
+}
+
+function onLogout(): void {
+  const user = editing.value
+  if (user === null) return
+  void (async () => {
+    const result = { ended: 0 }
+    const ok = await saving.run(async () => {
+      result.ended = await logoutUser(user.id)
+    })
+    if (ok) editNotice.value = `${user.name} is overal uitgelogd (${String(result.ended)} sessies beëindigd).`
+  })()
+}
+
+async function onDelete(): Promise<void> {
+  const user = editing.value
+  if (user === null) return
+  if (confirming.value !== 'delete') {
+    confirming.value = 'delete'
+    return
+  }
+  const ok = await saving.run(() => deleteUser(user.id, deletePassword.value))
+  deletePassword.value = ''
+  if (!ok) return
+  editOpen.value = false
+  notice.value = `Het account van ${user.name} is verwijderd.`
+  await load()
 }
 
 function onResetTwoFactor(): void {
@@ -534,6 +566,25 @@ function onResetTwoFactor(): void {
         >
           De gekoppelde authenticator-app en herstelcodes vervallen; {{ editing.name }} moet de tweestapsverificatie opnieuw instellen. Klik nogmaals om te bevestigen.
         </UiAlert>
+        <template v-if="confirming === 'delete'">
+          <UiAlert tone="warning">
+            Het account van {{ editing.name }} verdwijnt definitief. Offertes, werkorders en plannen blijven bestaan, zonder eigenaar. Typ je eigen wachtwoord en klik nogmaals om te bevestigen.
+          </UiAlert>
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            label="Jouw wachtwoord"
+            :error="saving.fieldError('password')"
+          >
+            <UiInput
+              :id="id"
+              v-model="deletePassword"
+              type="password"
+              :described-by="describedBy"
+              :invalid="invalid"
+              autocomplete="current-password"
+            />
+          </UiField>
+        </template>
         <p
           v-if="isSelf"
           class="hint"
@@ -570,6 +621,21 @@ function onResetTwoFactor(): void {
             @click="onDisable"
           >
             {{ confirming === 'disable' ? 'Ja, uitschakelen' : 'Uitschakelen' }}
+          </UiButton>
+          <UiButton
+            v-if="!isSelf"
+            :busy="saving.busy.value"
+            @click="onLogout"
+          >
+            Overal uitloggen
+          </UiButton>
+          <UiButton
+            v-if="!isSelf"
+            :variant="confirming === 'delete' ? 'danger' : 'secondary'"
+            :busy="saving.busy.value"
+            @click="onDelete"
+          >
+            {{ confirming === 'delete' ? 'Ja, verwijderen' : 'Verwijderen…' }}
           </UiButton>
         </div>
       </section>

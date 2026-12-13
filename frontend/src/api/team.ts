@@ -156,6 +156,17 @@ export async function inviteUser(id: string, client: ApiClient = api): Promise<s
   return (await client.request(`/api/team/users/${encodeURIComponent(id)}/invite`, { method: 'POST', schema: messageSchema })).message
 }
 
+/** Signs a user out on every device; the account stays enabled. Returns how many sessions ended. */
+export async function logoutUser(id: string, client: ApiClient = api): Promise<number> {
+  const result = await client.request(`/api/team/users/${encodeURIComponent(id)}/logout`, { method: 'POST', schema: z.object({ ended_sessions: z.number() }) })
+  return result.ended_sessions
+}
+
+/** Deletes an account for good; the administrator's own password confirms it. */
+export function deleteUser(id: string, password: string, client: ApiClient = api): Promise<void> {
+  return client.request(`/api/team/users/${encodeURIComponent(id)}`, { method: 'DELETE', body: { password } })
+}
+
 /** Removes the 2FA of another user (lost authenticator); that user's sessions end. */
 export function resetUserTwoFactor(id: string, client: ApiClient = api): Promise<TeamUser> {
   return client.request(`/api/team/users/${encodeURIComponent(id)}/two-factor`, { method: 'DELETE', schema: teamUserSchema })
