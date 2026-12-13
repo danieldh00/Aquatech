@@ -10,17 +10,24 @@ use App\Domains\Klanten\VatChecker;
 use App\Domains\Klanten\VatCheckResult;
 use App\Domains\Klanten\VatNumber;
 use App\Domains\Quotes\Quote;
+use App\Models\User;
 use Closure;
+use Illuminate\Support\Facades\RateLimiter;
 
 /**
  * Saving a quote (new or changed): the content rules of QuoteRequest plus the address check. The server never trusts
  * an address from the browser: customer and delivery address must be exactly what the BAG gives for the postcode and
  * house number. Not checked: an address that did not change since it was stored, or the address of the chosen customer
  * as it is on the customer card. A foreign address is accepted when the customer's foreign VAT number is valid at VIES
- * (the same rule as on the customer card). The preview and margin calls do not save and skip this check.
+ * (the same rule as on the customer card), with at most 20 VIES questions a minute per user. The preview and margin calls do not save and skip this check.
  */
 final class SaveQuoteRequest extends QuoteRequest
 {
+    private const int VIES_PER_MINUTE = 20;
+
+    /** The VIES answer of this request, so customer and delivery address cost one question together. */
+    private ?bool $foreignVatAnswer = null;
+
     /**
      * @return array<string, list<mixed>>
      */
@@ -68,11 +75,27 @@ final class SaveQuoteRequest extends QuoteRequest
      */
     private function foreignVatAllowsAddress(): bool
     {
+        return $this->foreignVatAnswer ??= $this->askVies();
+    }
+
+    /**
+     * The VIES question itself, limited per user.
+     */
+    private function askVies(): bool
+    {
         $customer = $this->input('customer');
         $number = is_array($customer) && is_string($customer['vat_number'] ?? null) ? VatNumber::normalize($customer['vat_number']) : '';
         if ($number === '' || str_starts_with($number, 'NL') || ! VatNumber::isValid($number)) {
             return false;
         }
+
+        // A VIES question costs a call to an outside service: at most 20 a minute per user; over that the address stays under the BAG rule.
+        $user = $this->user();
+        $key = 'quote-vies:'.($user instanceof User ? $user->id : (string) $this->ip());
+        if (RateLimiter::tooManyAttempts($key, self::VIES_PER_MINUTE)) {
+            return false;
+        }
+        RateLimiter::hit($key, 60);
 
         return app(VatChecker::class)->check($number)->status === VatCheckResult::VALID;
     }

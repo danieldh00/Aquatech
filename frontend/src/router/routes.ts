@@ -80,6 +80,7 @@ export const routes: RouteRecordRaw[] = [
   { path: '/beheer/mailopmaak', name: 'mail-layout', component: screens['mail-layout'].load, meta: beheerMeta },
   { path: '/beheer/documentopmaak', name: 'document-layout', component: screens['document-layout'].load, meta: beheerMeta },
   { path: '/beheer/etiketten', name: 'label-templates', component: screens['label-templates'].load, meta: beheerMeta },
+  { path: '/beheer/instellingen/offerte-opvolging', name: 'quote-follow-up', component: screens['quote-follow-up'].load, meta: beheerMeta },
   { path: '/beheer/captcha', name: 'captcha', component: screens.captcha.load, meta: beheerMeta },
   { path: '/beheer/webshop/levermethodes', name: 'webshop-delivery-rules', component: screens['webshop-delivery-rules'].load, meta: beheerMeta },
   { path: '/beheer/webshop/zakelijke-kortingen', name: 'webshop-category-discounts', component: screens['webshop-category-discounts'].load, meta: beheerMeta },

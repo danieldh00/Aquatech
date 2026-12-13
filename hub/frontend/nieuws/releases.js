@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.71.0',
+      date: '2026-12-13',
+      title: 'Aanvragen-historie in Beheer',
+      items: [
+        { text: 'Beheer > Organisatie & gebruikers > Aanvragen toont de historie van alle plannen en aanvragen met filters op actie, gebruiker, periode en tekst; open een kopie in de planner of exporteer naar Excel.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.70.9',
       date: '2026-12-13',
       title: 'Debiteuren, Visma-status en offerteadres gelijk aan de oude app',

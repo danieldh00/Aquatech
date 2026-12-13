@@ -5,9 +5,12 @@ import { stubDialogMethods } from '@/__tests__/dialog-stub'
 import { fakeApi, owner, stubFetch, type Routes } from '@/__tests__/fake-api'
 import { customerPrivate, debtor, debtorPage } from '@/__tests__/klanten-fixtures'
 import { refreshSession, resetSessionForTests } from '@/session'
+import { saveFile } from '@/utils/save-file'
 
 import DebiteurenView from '../DebiteurenView.vue'
 import { klantenRouter } from './klanten-router'
+
+vi.mock('@/utils/save-file', () => ({ saveFile: vi.fn() }))
 
 const linked = debtor(1, 'Jan de Boer', { customer_id: customerPrivate.id, contact: 'Jan' })
 const loose = debtor(2, 'Losse koper')
@@ -44,6 +47,14 @@ describe('DebiteurenView', () => {
     expect(rows[0]?.text()).toContain('1000')
     expect(rows[0]?.get('a').attributes('href')).toBe(`/klanten/${customerPrivate.id}`)
     expect(rows[1]?.find('a').exists()).toBe(false)
+  })
+
+  it('exports the debtors of the current search to Excel', async () => {
+    const { calls, wrapper } = await mountWith({ 'GET /api/debtors/export': [200, 'PK'] })
+    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Exporteer naar Excel')?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain('GET /api/debtors/export')
+    expect(saveFile).toHaveBeenCalledTimes(1)
   })
 
   it('starts with the search from the customer card', async () => {

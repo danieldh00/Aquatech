@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
-import { debtorsPreload, fetchDebtors, PER_PAGE, updateDebtor, type Debtor } from '@/api/klanten'
+import { debtorsPreload, downloadDebtorExport, fetchDebtors, PER_PAGE, updateDebtor, type Debtor } from '@/api/klanten'
 import { invoiceDate } from '@/api/invoices'
 import { formatCents } from '@/utils/money'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -19,6 +19,7 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPager from '@/components/ui/UiPager.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
+import { saveFile } from '@/utils/save-file'
 import { useSubmit } from '@/composables/useSubmit'
 import { can } from '@/session'
 
@@ -46,6 +47,21 @@ const pageSize = ref(PER_PAGE)
 function placeOf(address: string | null): string {
   const lastLine = (address ?? '').split('\n').pop() ?? ''
   return lastLine.replace(/^\d{4}\s?[A-Z]{2}\s+/, '').trim()
+}
+
+const exporting = ref(false)
+
+/** Downloads the debtors of the current search as an Excel file. */
+async function exportExcel(): Promise<void> {
+  exporting.value = true
+  try {
+    const file = await downloadDebtorExport(search.value)
+    saveFile(file.blob, file.filename)
+  } catch (error) {
+    loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+  } finally {
+    exporting.value = false
+  }
 }
 
 const mayOpenCustomer = computed(() => can('klanten'))
@@ -212,6 +228,14 @@ async function submitEdit(): Promise<void> {
             autocomplete="off"
           />
         </UiField>
+        <div class="export">
+          <UiButton
+            :disabled="exporting"
+            @click="exportExcel"
+          >
+            Exporteer naar Excel
+          </UiButton>
+        </div>
       </UiFormGrid>
 
       <div
@@ -406,6 +430,10 @@ async function submitEdit(): Promise<void> {
 .stack {
   display: grid;
   gap: 16px;
+}
+
+.export {
+  align-self: end;
 }
 
 .list {

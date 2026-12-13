@@ -8,7 +8,9 @@ use App\Domains\Klanten\Customer;
 use App\Domains\Klanten\Debtor;
 use App\Domains\Klanten\DebtorRegistry;
 use App\Models\User;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -70,6 +72,26 @@ final class DebtorsTest extends TestCase
         $this->assertSame('2026-04-02', data_get($rows, $debtor->id.'.last_invoice'));
         $this->assertSame(0, data_get($rows, $empty->id.'.invoice_count'));
         $this->assertNull(data_get($rows, $empty->id.'.last_invoice'));
+    }
+
+    public function test_export_is_an_excel_file_for_facturen_only_and_never_shows_another_organisation(): void
+    {
+        $this->debtor(['number' => 1000, 'name' => 'Jan Jansen']);
+        $foreign = $this->debtor(['number' => 1001, 'name' => 'Vreemd']);
+        DB::table('debtors')->where('id', $foreign->id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
+
+        $this->getJson('/api/debtors/export')->assertUnauthorized();
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->getJson('/api/debtors/export')->assertForbidden();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $response = $this->get('/api/debtors/export?q=jan')->assertOk()->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $this->assertStringContainsString('debiteuren.xlsx', (string) $response->headers->get('Content-Disposition'));
+        $this->assertStringStartsWith('PK', (string) $response->getContent());
+
+        $this->getJson('/api/debtors')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.name', 'Jan Jansen');
+        $this->getJson('/api/debtors/'.$foreign->id)->assertNotFound();
+        $this->getJson('/api/debtors/export?q='.str_repeat('a', 101))->assertUnprocessable();
     }
 
     public function test_show_and_update(): void

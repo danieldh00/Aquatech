@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.71.0
+
+Aanvragen (nieuwe app): `GET /api/admin/plan-requests` en `/api/admin/plan-requests.xlsx` (recht `beheer`) lezen `plan_history` samen met `plans` (geen migratie). Filters: actie, gebruiker, dag van/tot (Europe/Amsterdam), zoeken op titel, klant en adres. Export is begrensd op 5000 rijen en wordt in het auditlog vastgelegd (`aanvragen_export`). Scherm Beheer > Aanvragen.
+
 ## 1.70.9
 
 Debiteurenlijst met `invoice_count`, `open_cents` en `last_invoice`; Visma-scherm met `view` status of settings (routes `visma` en `visma-settings`); indexen op de sorteerkolommen van facturen en offertes (migraties 0414 en 0321); offerteadressen worden bij opslaan tegen de BAG gecontroleerd (`SaveQuoteRequest`).

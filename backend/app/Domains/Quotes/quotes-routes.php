@@ -7,6 +7,7 @@ use App\Domains\Quotes\Http\InvoiceQuoteController;
 use App\Domains\Quotes\Http\ListQuotesController;
 use App\Domains\Quotes\Http\PreviewQuoteController;
 use App\Domains\Quotes\Http\PublicQuoteController;
+use App\Domains\Quotes\Http\QuoteFollowUpController;
 use App\Domains\Quotes\Http\QuoteLookupController;
 use App\Domains\Quotes\Http\QuoteMailDraftController;
 use App\Domains\Quotes\Http\QuoteMarginController;
@@ -54,6 +55,12 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,offertes', 'right:offertes', 
     // Offerte omzetten naar bestelling (ADR 0129): reading with offertes, converting (POST) also needs beheer.
     Route::get('/{quote}/order', [QuoteOrderController::class, 'show'])->whereUuid('quote')->name('quotes.order.show');
     Route::post('/{quote}/order', [QuoteOrderController::class, 'store'])->whereUuid('quote')->name('quotes.order');
+});
+
+// The follow-up of quotes without an answer (ADR 0133): Beheer > Instellingen, so the right `beheer`.
+Route::middleware(['auth:sanctum', 'throttle:60,1,offerte-opvolging', 'right:beheer'])->prefix('admin/quote-follow-up')->group(function (): void {
+    Route::get('/', [QuoteFollowUpController::class, 'show'])->name('quotes.follow-up');
+    Route::put('/', [QuoteFollowUpController::class, 'update'])->name('quotes.follow-up.update');
 });
 
 // The margin of the editor (ADR 0112): internal, so it needs `nacalculatie` as well and the module Nacalculatie.
