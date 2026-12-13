@@ -81,10 +81,7 @@ async function save(): Promise<void> {
     </RouterLink>
   </p>
 
-  <UiPageHeader
-    title="Seizoensherinneringen"
-    subtitle="Klanten met een installatie krijgen op deze data een mail en zien de herinnering 60 dagen in Mijn portaal, met een knop om onderhoud aan te vragen."
-  />
+  <UiPageHeader title="Seizoensherinneringen" />
 
   <div class="ml-stack">
     <UiAlert
@@ -92,12 +89,6 @@ async function save(): Promise<void> {
       tone="error"
     >
       De herinneringen konden niet worden geladen: {{ loadError }}
-    </UiAlert>
-    <UiAlert
-      v-if="enabled === false"
-      tone="warning"
-    >
-      Er gaan nog geen herinneringen uit: de module Seizoensherinneringen staat uit (Beheer > Modules).
     </UiAlert>
     <UiAlert
       v-if="submit.error.value"
@@ -109,98 +100,108 @@ async function save(): Promise<void> {
       v-if="saved"
       tone="success"
     >
-      Herinneringen opgeslagen.
+      Seizoensherinneringen opgeslagen.
     </UiAlert>
 
-    <UiCard
-      v-for="(item, index) in items"
-      :key="item.key"
-      :title="item.title || 'Nieuwe herinnering'"
-    >
-      <template #actions>
+    <UiCard title="Seizoensherinneringen">
+      <p class="sr-intro">
+        Klanten met een installatie (een werkorder) en een e-mailadres krijgen op de gekozen datum één keer per jaar een mail via de mailserver, en zien de herinnering twee maanden lang in hun portaal met een knop om onderhoud aan te vragen. Klanten kunnen de mails zelf uitzetten in hun portaal.
+      </p>
+      <UiAlert
+        v-if="enabled === false"
+        tone="warning"
+      >
+        Er gaan nog geen herinneringen uit: de module Seizoensherinneringen staat uit (Beheer &gt; Modules).
+      </UiAlert>
+
+      <div
+        v-for="(item, index) in items"
+        :key="item.key"
+        class="sr-item"
+      >
+        <UiFormGrid :columns="3">
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            label="Onderwerp"
+            :error="submit.fieldError(`items.${index}.title`)"
+            required
+          >
+            <UiInput
+              :id="id"
+              v-model="item.title"
+              :described-by="describedBy"
+              :invalid="invalid"
+              :maxlength="100"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            label="Dag"
+            :error="submit.fieldError(`items.${index}.day`)"
+          >
+            <UiInput
+              :id="id"
+              v-model="item.day"
+              inputmode="numeric"
+              :described-by="describedBy"
+              :invalid="invalid"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            label="Maand"
+            :error="submit.fieldError(`items.${index}.month`)"
+          >
+            <UiSelect
+              :id="id"
+              v-model="item.month"
+              :options="MONTHS"
+              :described-by="describedBy"
+              :invalid="invalid"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            class="full"
+            label="Tekst in de mail en het portaal"
+            :error="submit.fieldError(`items.${index}.text`)"
+          >
+            <UiTextarea
+              :id="id"
+              v-model="item.text"
+              :described-by="describedBy"
+              :invalid="invalid"
+              :maxlength="1000"
+            />
+          </UiField>
+        </UiFormGrid>
         <UiButton
+          class="sr-remove"
           :disabled="items.length <= 1"
           @click="remove(index)"
         >
           Verwijderen
         </UiButton>
-      </template>
-      <UiFormGrid :columns="2">
-        <UiField
-          v-slot="{ id, describedBy, invalid }"
-          label="Titel"
-          :error="submit.fieldError(`items.${index}.title`)"
-          required
-        >
-          <UiInput
-            :id="id"
-            v-model="item.title"
-            :described-by="describedBy"
-            :invalid="invalid"
-            :maxlength="100"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy, invalid }"
-          label="Maand"
-          :error="submit.fieldError(`items.${index}.month`)"
-        >
-          <UiSelect
-            :id="id"
-            v-model="item.month"
-            :options="MONTHS"
-            :described-by="describedBy"
-            :invalid="invalid"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy, invalid }"
-          label="Dag"
-          hint="De mail gaat op deze dag uit, of tot 21 dagen later als hij gemist is."
-          :error="submit.fieldError(`items.${index}.day`)"
-        >
-          <UiInput
-            :id="id"
-            v-model="item.day"
-            inputmode="numeric"
-            :described-by="describedBy"
-            :invalid="invalid"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy, invalid }"
-          class="full"
-          label="Tekst"
-          :error="submit.fieldError(`items.${index}.text`)"
-        >
-          <UiTextarea
-            :id="id"
-            v-model="item.text"
-            :described-by="describedBy"
-            :invalid="invalid"
-            :maxlength="1000"
-          />
-        </UiField>
-      </UiFormGrid>
-    </UiCard>
+      </div>
 
-    <div
-      v-if="enabled !== null"
-      class="ml-actions"
-    >
-      <UiButton
-        :disabled="items.length >= MAX_ITEMS"
-        @click="add"
+      <div
+        v-if="enabled !== null"
+        class="ml-actions"
       >
-        Herinnering toevoegen
-      </UiButton>
-      <UiButton
-        variant="primary"
-        :busy="submit.busy.value"
-        @click="save"
-      >
-        Herinneringen opslaan
-      </UiButton>
-    </div>
+        <UiButton
+          variant="primary"
+          :busy="submit.busy.value"
+          @click="save"
+        >
+          Opslaan
+        </UiButton>
+        <UiButton
+          :disabled="items.length >= MAX_ITEMS"
+          @click="add"
+        >
+          Herinnering toevoegen
+        </UiButton>
+      </div>
+    </UiCard>
   </div>
 </template>

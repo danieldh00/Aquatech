@@ -8,6 +8,7 @@ import { blocksOf, navigation, visibleNavigation, type NavGroup, type NavItem } 
 import { can, moduleOn, session, signOut } from '@/session'
 
 import NavIcon from './NavIcon.vue'
+import NavLink from './NavLink.vue'
 import SidebarSearch from './SidebarSearch.vue'
 
 /*
@@ -89,6 +90,7 @@ const sections = computed(() => groups.value.filter((group) => group.place === u
 
 /** Whether this entry points at the page that is open now. */
 function isCurrent(item: NavItem): boolean {
+  if (item.to === undefined) return false
   try {
     return router.resolve(item.to).path === route.path
   } catch {
@@ -415,10 +417,10 @@ async function onSignOut(): Promise<void> {
       :key="group.place"
       class="at-nav-list at-nav-top"
     >
-      <RouterLink
+      <NavLink
         v-for="item in group.items"
         :key="item.label"
-        :to="item.to"
+        :item="item"
         class="at-nav-item"
         :title="item.label"
         :aria-current="isCurrent(item) ? 'page' : undefined"
@@ -428,7 +430,7 @@ async function onSignOut(): Promise<void> {
           class="news-count"
         >{{ countOf(item) }}<span class="hidden-label"> nieuw</span></span></span>
         <span class="at-nav-label">{{ item.label }}</span>
-      </RouterLink>
+      </NavLink>
     </div>
 
     <div
@@ -472,17 +474,17 @@ async function onSignOut(): Promise<void> {
             >
               {{ block.section }}
             </div>
-            <RouterLink
+            <NavLink
               v-for="item in block.items"
               :key="item.label"
-              :to="item.to"
+              :item="item"
               class="at-nav-item"
               :title="item.label"
               :aria-current="isCurrent(item) ? 'page' : undefined"
             >
               <span class="at-nav-ico"><NavIcon :name="item.icon" /></span>
               <span class="at-nav-label">{{ item.label }}</span>
-            </RouterLink>
+            </NavLink>
           </template>
         </div>
       </div>
@@ -493,17 +495,17 @@ async function onSignOut(): Promise<void> {
         v-for="group in footerGroups"
         :key="group.place"
       >
-        <RouterLink
+        <NavLink
           v-for="item in group.items"
           :key="item.label"
-          :to="item.to"
+          :item="item"
           class="at-nav-item"
           :title="item.label"
           :aria-current="isCurrent(item) ? 'page' : undefined"
         >
           <span class="at-nav-ico"><NavIcon :name="item.icon" /></span>
           <span class="at-nav-label">{{ item.label }}</span>
-        </RouterLink>
+        </NavLink>
       </template>
     </div>
     <button

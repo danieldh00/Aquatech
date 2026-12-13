@@ -5,7 +5,10 @@ import { moduleOn } from './session'
 /** One entry in the sidebar. */
 export interface NavItem {
   readonly label: string
-  readonly to: RouteLocationRaw
+  /** The screen in the app; an entry that leaves the app (the planner is its own page) has `href` instead. */
+  readonly to?: RouteLocationRaw
+  /** Address of a page outside the app, opened with a full page load. */
+  readonly href?: string
   /** Icon name from `components/nav-icons.ts`; without one the module icon shows. */
   readonly icon?: string
   /** Only shown to a user whose role has this right (the route checks it too). */
@@ -98,6 +101,7 @@ export const navigation: readonly NavGroup[] = [
     title: 'Planner & werk',
     icon: 'sprinkler',
     items: [
+      { label: 'Beregeningsplanner', href: '/app/beregening/', icon: 'sprinkler', right: 'plannen', module: 'beregening' },
       { label: 'Plannen', to: { name: 'plans' }, icon: 'table', right: 'plannen', module: 'plannen' },
       { label: 'Werkorders', to: { name: 'workorders' }, icon: 'clipboard', right: 'werkorders', module: 'werkorders' },
       { label: 'Planning', to: { name: 'planning' }, icon: 'calendar', right: 'planning', module: 'werkorders' },

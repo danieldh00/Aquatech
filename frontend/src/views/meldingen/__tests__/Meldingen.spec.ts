@@ -243,12 +243,12 @@ describe('Meldingen', () => {
     expect(wrapper.text()).toContain('module Seizoensherinneringen staat uit')
     await wrapper.findAll('button').find((button) => button.text() === 'Herinnering toevoegen')?.trigger('click')
     await wrapper.findAll('input')[2]?.setValue('Zomer')
-    await wrapper.findAll('button').find((button) => button.text() === 'Herinneringen opslaan')?.trigger('click')
+    await wrapper.findAll('button').find((button) => button.text() === 'Opslaan')?.trigger('click')
     await flushPromises()
     expect(bodyOf(fetchSpy, 'PUT')).toEqual({ items: [
       { key: 'voorjaar', title: 'Opstarten', month: 3, day: 15, text: 'Tekst' },
       { key: 'herinnering-2', title: 'Zomer', month: 1, day: 1, text: '' },
     ] })
-    expect(wrapper.text()).toContain('Herinneringen opgeslagen.')
+    expect(wrapper.text()).toContain('Seizoensherinneringen opgeslagen.')
   })
 })
