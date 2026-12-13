@@ -1,0 +1,27 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { stubFetch } from '@/__tests__/fake-api'
+
+import AddressLookupFields from '../AddressLookupFields.vue'
+
+describe('AddressLookupFields', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('fills the address by itself once postcode and house number are complete', async () => {
+    vi.useFakeTimers()
+    const calls = stubFetch({ 'GET /api/address-lookup?postcode=8071AB&house_number=1': [200, { found: true, text: 'Hoofdstraat 1\n8071 AB Nunspeet' }] })
+    const wrapper = mount(AddressLookupFields, { props: { modelValue: '', label: 'Adres', 'onUpdate:modelValue': (value: string) => wrapper.setProps({ modelValue: value }) } })
+    const [postcode, houseNumber] = wrapper.findAll('input')
+    await postcode?.setValue('8071 AB')
+    expect(calls).toEqual([])
+    await houseNumber?.setValue('1')
+    await vi.advanceTimersByTimeAsync(600)
+    await flushPromises()
+    expect(calls).toEqual(['GET /api/address-lookup?postcode=8071AB&house_number=1'])
+    expect(wrapper.find('textarea').element.value).toBe('Hoofdstraat 1\n8071 AB Nunspeet')
+  })
+})

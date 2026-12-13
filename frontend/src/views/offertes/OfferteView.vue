@@ -44,6 +44,7 @@ import {
   type QuoteStatus,
 } from '@/api/quotes'
 import QuoteOrderCard from '@/components/quotes/QuoteOrderCard.vue'
+import AddressLookupFields from '@/components/AddressLookupFields.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -1010,17 +1011,10 @@ async function send(): Promise<void> {
                 :described-by="describedBy"
               />
             </UiField>
-            <UiField
-              v-slot="{ id, describedBy }"
+            <AddressLookupFields
+              v-model="form.address"
               label="Adres"
-            >
-              <UiTextarea
-                :id="id"
-                v-model="form.address"
-                :described-by="describedBy"
-                :rows="3"
-              />
-            </UiField>
+            />
             <div class="qt-stack">
               <UiField
                 v-slot="{ id, describedBy, invalid }"
@@ -1055,20 +1049,12 @@ async function send(): Promise<void> {
             >
             Afleveradres is gelijk aan het adres van de klant
           </label>
-          <UiField
+          <AddressLookupFields
             v-if="!form.delivery_same"
-            v-slot="{ id, describedBy, invalid }"
+            v-model="form.delivery_address"
             label="Afleveradres"
             :error="saving.fieldError('delivery_address')"
-          >
-            <UiTextarea
-              :id="id"
-              v-model="form.delivery_address"
-              :described-by="describedBy"
-              :invalid="invalid"
-              :rows="3"
-            />
-          </UiField>
+          />
         </UiCard>
 
         <UiCard title="Gegevens">
