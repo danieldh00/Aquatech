@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.76.5
+
+Modules-schakelaars worden op de server afgedwongen via één lijst (`Settings\ModuleRoutes`, middleware `EnforceModuleRoutes`); menu en schermroutes volgen de module. Test bewaakt dat elke ingelogde route een recht heeft (`RouteRightsTest`).
+Bewaartermijnen (AVG): dagelijkse ronde `Audit\Retention`, databasefunctie `audit_log_apply_retention` (auditlog blijft verder alleen-toevoegen), `model:prune` en `auth:clear-resets invitations` ingepland.
+Foutopsporing (`debugMode`, middleware `Logboek\AddDebugDetails`), uurlimiet `aiHourlyPerIp` bij plan herkennen, webshop-schakelaars planner/Analytics/Clarity als `features` in `GET /api/shop/content`.
+
 ## 1.76.4
 
 - De afhandelmail van een retour gaat niet meer direct na het afronden, maar uit `CreditCompletedWebReturn` nadat de creditnota is gemaakt (of niet nodig is); zo staat het nummer erin. Lukt crediteren na alle pogingen niet, dan gaat de mail toch (`failed`), zonder nummer.

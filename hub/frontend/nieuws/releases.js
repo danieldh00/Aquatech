@@ -13,6 +13,18 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.76.5',
+      date: '2026-12-13',
+      title: 'Modules aan/uit werkt nu overal, bewaartermijnen worden toegepast',
+      items: [
+        { text: 'Zet je in Beheer > Modules een module uit, dan verdwijnen de bijbehorende menu\'s en weigert de app ook het opslaan daarin: Artikelen en voorraad, inkoop, voorraadtelling, planning, afspraaklink, plan herkennen met AI, nieuws, KPI\'s en de webshop (bestellen, bestellen als gast, voorraadmelding).', for: ['beheer'] },
+        { text: 'Automatische bestelvoorstellen worden weer elk uur bijgewerkt zolang die module aan staat.', for: ['beheer'] },
+        { text: 'De bewaartermijnen uit Beheer > Instellingen worden nu elke nacht toegepast: IP-adressen in het auditlog en bij inlogsessies na de IP-bewaartermijn, auditregels en AI-kostenregels na de auditbewaartermijn.', for: ['beheer'] },
+        { text: 'Foutopsporing in Beheer > Instellingen werkt weer: beheerders zien bij een fout de oorzaak en plek in de foutmelding.', for: ['beheer'] },
+        { text: 'De limiet "AI-aanvragen per uur per bezoeker" geldt weer voor plan herkennen met AI.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.76.4',
       date: '2026-12-13',
       title: 'Retourmail noemt weer het nummer van de creditnota',
