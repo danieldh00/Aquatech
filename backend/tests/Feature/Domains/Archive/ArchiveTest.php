@@ -1,0 +1,144 @@
+<?php
+
+namespace Tests\Feature\Domains\Archive;
+
+use App\Domains\Klanten\Customer;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use PragmaRX\Google2FA\Google2FA;
+use Tests\TestCase;
+
+/** Beheer > Archief: counts, bulk archiving by filter, restoring and removing for good with password and code. */
+final class ArchiveTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function customer(string $name, ?string $archivedAt = null): string
+    {
+        $customer = new Customer;
+        $customer->forceFill(['name' => $name, 'customer_group' => Customer::PRIVATE, 'archived_at' => $archivedAt])->save();
+
+        return $customer->id;
+    }
+
+    private function plan(string $title, string $customer = 'Jansen'): string
+    {
+        /** @var string $id */
+        $id = $this->postJson('/api/plans', ['data' => ['meta' => ['name' => $title, 'customer' => $customer, 'address' => 'Dorpsstraat 1'], 'areas' => [], 'elements' => [], 'sprinklers' => [], 'zones' => []]])->assertCreated()->json('id');
+
+        return $id;
+    }
+
+    public function test_it_needs_beheer(): void
+    {
+        $this->getJson('/api/admin/archive')->assertUnauthorized();
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->getJson('/api/admin/archive')->assertForbidden();
+        $this->getJson('/api/admin/archive/list?kind=plannen')->assertForbidden();
+        $this->postJson('/api/admin/archive/preview', ['kinds' => ['plannen']])->assertForbidden();
+        $this->postJson('/api/admin/archive/apply', ['kinds' => ['plannen']])->assertForbidden();
+        $this->postJson('/api/admin/archive/restore', ['kind' => 'plannen', 'ids' => [(string) Str::uuid()]])->assertForbidden();
+        $this->postJson('/api/admin/archive/purge', ['kind' => 'plannen'])->assertForbidden();
+    }
+
+    public function test_it_counts_previews_archives_and_restores(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->plan('Tuin Jansen');
+        $this->plan('Tuin Pieters', 'Pieters');
+        $this->customer('Klant zonder login');
+
+        /** @var list<array{kind: string, active: int, archived: int}> $counts */
+        $counts = $this->getJson('/api/admin/archive')->assertOk()->json('kinds');
+        $this->assertSame(['plannen', 'offertes', 'werkorders', 'klanten'], array_column($counts, 'kind'));
+        $this->assertSame([2, 0], [$counts[0]['active'], $counts[0]['archived']]);
+
+        $this->postJson('/api/admin/archive/preview', ['kinds' => ['plannen', 'klanten'], 'q' => 'jansen'])->assertOk()->assertJsonPath('total', 1);
+        $this->postJson('/api/admin/archive/preview', ['kinds' => ['plannen'], 'before' => '2000-01-01'])->assertOk()->assertJsonPath('total', 0);
+        $this->postJson('/api/admin/archive/preview', ['kinds' => ['nonsens']])->assertUnprocessable();
+
+        $this->postJson('/api/admin/archive/apply', ['kinds' => ['plannen', 'klanten'], 'q' => 'jansen'])->assertOk()->assertJsonPath('total', 1);
+        $this->postJson('/api/admin/archive/apply', ['kinds' => ['plannen', 'klanten']])->assertOk()->assertJsonPath('total', 2);
+
+        $list = $this->getJson('/api/admin/archive/list?kind=plannen')->assertOk();
+        $this->assertSame(2, $list->json('total'));
+        $this->assertSame(1, $this->getJson('/api/admin/archive/list?kind=plannen&q=pieters')->json('total'));
+        /** @var string $id */
+        $id = $list->json('data.0.id');
+        $this->postJson('/api/admin/archive/restore', ['kind' => 'plannen', 'ids' => [$id]])->assertOk()->assertJsonPath('changed', 1);
+        $this->assertSame(1, $this->getJson('/api/admin/archive/list?kind=plannen')->json('total'));
+    }
+
+    public function test_a_customer_with_a_login_or_a_record_of_another_organisation_stays_out(): void
+    {
+        $other = (string) Str::uuid();
+        DB::table('tenants')->insert(['id' => $other, 'name' => 'Andere', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('customers')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $other, 'name' => 'Vreemde klant', 'customer_group' => Customer::PRIVATE, 'archived_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+        $withLogin = new Customer;
+        $withLogin->forceFill(['name' => 'Met login', 'customer_group' => Customer::PRIVATE, 'user_id' => $admin->id])->save();
+
+        $this->postJson('/api/admin/archive/apply', ['kinds' => ['klanten']])->assertOk()->assertJsonPath('total', 0);
+        $list = $this->getJson('/api/admin/archive/list?kind=klanten')->assertOk();
+        $this->assertSame(0, $list->json('total'));
+        $this->assertStringNotContainsString('Vreemde', (string) $list->getContent());
+    }
+
+    public function test_purge_needs_the_word_the_password_and_the_code(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+        $gone = $this->customer('Weg', now()->toIso8601String());
+        $stays = $this->customer('Blijft');
+        $code = app(Google2FA::class)->getCurrentOtp('JBSWY3DPEHPK3PXP');
+        $body = ['kind' => 'klanten', 'ids' => [$gone, $stays], 'confirm' => 'VERWIJDEREN', 'password' => 'password', 'code' => $code];
+
+        $this->postJson('/api/admin/archive/purge', [...$body, 'confirm' => 'nee'])->assertUnprocessable()->assertJsonValidationErrors('confirm');
+        $this->postJson('/api/admin/archive/purge', [...$body, 'password' => 'fout'])->assertUnprocessable()->assertJsonValidationErrors('password');
+        $this->postJson('/api/admin/archive/purge', [...$body, 'code' => '000000'])->assertUnprocessable()->assertJsonValidationErrors('code');
+        $this->assertDatabaseHas('customers', ['id' => $gone]);
+
+        $this->postJson('/api/admin/archive/purge', $body)->assertOk()->assertJsonPath('removed', 1)->assertJsonPath('blocked', 0);
+        $this->assertDatabaseMissing('customers', ['id' => $gone]);
+        $this->assertDatabaseHas('customers', ['id' => $stays]);
+    }
+
+    public function test_a_customer_with_a_quote_or_plan_is_never_removed(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $kept = $this->customer('Heeft plan', now()->toIso8601String());
+        $planId = $this->plan('Tuin');
+        DB::table('plans')->where('id', $planId)->update(['customer_id' => $kept]);
+
+        $this->postJson('/api/admin/archive/purge', ['kind' => 'klanten', 'ids' => [$kept], 'confirm' => 'VERWIJDEREN', 'password' => 'password', 'code' => app(Google2FA::class)->getCurrentOtp('JBSWY3DPEHPK3PXP')])
+            ->assertOk()->assertJsonPath('removed', 0)->assertJsonPath('blocked', 1);
+        $this->assertDatabaseHas('customers', ['id' => $kept]);
+        $this->assertSame($kept, DB::table('plans')->where('id', $planId)->value('customer_id'));
+    }
+
+    public function test_a_plan_or_quote_that_a_work_order_points_to_is_never_removed(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $planId = $this->plan('Tuin');
+        /** @var string $quoteId */
+        $quoteId = $this->postJson('/api/quotes', ['title' => 'Offerte', 'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com'], 'lines' => [['description' => 'Sproeier', 'quantity' => '2', 'unit' => 'st', 'unit_price_cents' => 1250, 'vat_rate' => 21, 'section' => 'materiaal']]])->assertCreated()->json('id');
+        /** @var string $workOrderId */
+        $workOrderId = $this->postJson('/api/workorders', ['title' => 'Aanleg', 'customer' => ['name' => 'Jan Tuin']])->assertCreated()->json('id');
+        DB::table('work_orders')->where('id', $workOrderId)->update(['plan_id' => $planId, 'quote_id' => $quoteId]);
+        DB::table('plans')->where('id', $planId)->update(['archived_at' => now()]);
+        DB::table('quotes')->where('id', $quoteId)->update(['archived_at' => now()]);
+        $code = app(Google2FA::class)->getCurrentOtp('JBSWY3DPEHPK3PXP');
+
+        foreach ([['plannen', $planId, 'plans'], ['offertes', $quoteId, 'quotes']] as [$kind, $id, $table]) {
+            // Fortify refuses a code it already accepted; forget it so the second call may reuse it.
+            Cache::forget('fortify.2fa_codes.'.md5($code));
+            $this->postJson('/api/admin/archive/purge', ['kind' => $kind, 'ids' => [$id], 'confirm' => 'VERWIJDEREN', 'password' => 'password', 'code' => $code])
+                ->assertOk()->assertJsonPath('removed', 0)->assertJsonPath('blocked', 1);
+            $this->assertDatabaseHas($table, ['id' => $id]);
+        }
+    }
+}
