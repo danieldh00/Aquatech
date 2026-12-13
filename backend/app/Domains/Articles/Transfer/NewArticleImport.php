@@ -337,6 +337,9 @@ final class NewArticleImport
         if ($article !== null) {
             // A known article keeps all its fields; only the purchase price is read, so the other columns are not judged.
             $row['name'] = $article->name;
+            if ($article->archived_at !== null) {
+                $problems[] = ArticleText::get('import_archived');
+            }
             $row['problems'] = $problems;
             if ($problems === []) {
                 $row['changes'] = $article->cost_price_cents === $row['costCents']

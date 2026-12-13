@@ -9,8 +9,8 @@ use App\Models\User;
 use App\Support\Spreadsheet\XlsxReader;
 use App\Support\Spreadsheet\XlsxWriter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
@@ -72,6 +72,8 @@ final class NewArticleImportTest extends TestCase
         $this->category();
         $article = new Article;
         $article->forceFill(['code' => 'BEST.1', 'name' => 'Bestaand', 'unit' => 'st', 'vat_rate' => 21, 'cost_price_cents' => 1000, 'sale_price_cents' => 1500])->save();
+        $archived = new Article;
+        $archived->forceFill(['code' => 'ARCH.1', 'name' => 'Archief', 'unit' => 'st', 'vat_rate' => 21, 'cost_price_cents' => 100, 'archived_at' => now()])->save();
         $this->actingAs(User::factory()->withRole('installateur')->create());
 
         $response = $this->postJson('/api/articles/import-new', ['file' => $this->file([
@@ -84,9 +86,10 @@ final class NewArticleImportTest extends TestCase
             $this->good('FOUT.4', ['Leveranciersnummer' => '99']),
             $this->good('FOUT.5', ['Voorraadstatus' => 'op voorraad']),
             $this->good('FOUT.6', ['Prijsbepaling' => 'Anders']),
+            $this->good('ARCH.1', ['Inkoopprijs excl. btw' => '5,00']),
         ])])->assertOk();
 
-        $response->assertJsonPath('counts', ['nieuw' => 1, 'wijzigt' => 1, 'ongewijzigd' => 0, 'fout' => 7]);
+        $response->assertJsonPath('counts', ['nieuw' => 1, 'wijzigt' => 1, 'ongewijzigd' => 0, 'fout' => 8]);
         $this->assertSame('10,00', $response->json('rows.1.changes.0.from'));
         $this->assertSame('12,00', $response->json('rows.1.changes.0.to'));
         $this->assertSame(0, Article::query()->where('code', 'NIEUW.1')->count());
