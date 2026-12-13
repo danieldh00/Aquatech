@@ -1,0 +1,245 @@
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref } from 'vue'
+
+import { applyConversion, fetchConversion, type ConversionItem, type ConversionOutcome, type ConversionProposals } from '@/api/articleConversion'
+import { ApiError, ApiValidationError } from '@/api/errors'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+
+/**
+ * Artikelen omzetten: existing articles get a speaking code (BRAND.KIND.DIAMETER.THREAD). Kind, diameter and thread
+ * are read from the name; each line can be corrected before it is converted. The old code stays searchable as an old
+ * number. A line that does not hold is reported and skipped; the rest goes through. An issued code never changes again.
+ */
+
+interface Line {
+  item: ConversionItem
+  chosen: boolean
+  kind: string
+  diameter: string
+  thread: string
+  result: ConversionOutcome['results'][number] | null
+}
+
+const proposals = ref<ConversionProposals | null>(null)
+const lines = ref<Line[]>([])
+const loading = ref(true)
+const loadError = ref<string | null>(null)
+const busy = ref(false)
+const applyError = ref<string | null>(null)
+const notice = ref<string | null>(null)
+
+const chosen = computed(() => lines.value.filter((line) => line.chosen && line.result?.ok !== true))
+const allChosen = computed(() => lines.value.length > 0 && lines.value.every((line) => line.chosen))
+
+/** Ready lines are ticked in advance; the rest need a look first. */
+function toLine(item: ConversionItem): Line {
+  return reactive({ item, chosen: item.status === 'klaar', kind: item.sub_group_id, diameter: item.diameter, thread: item.thread, result: null })
+}
+
+async function load(): Promise<void> {
+  loading.value = true
+  loadError.value = null
+  try {
+    proposals.value = await fetchConversion()
+    lines.value = proposals.value.items.map(toLine)
+  } catch (error) {
+    loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(load)
+
+function toggleAll(on: boolean): void {
+  for (const line of lines.value) line.chosen = on
+}
+
+/** Sends the ticked lines; the answer says per line whether it was converted. */
+async function apply(): Promise<void> {
+  busy.value = true
+  applyError.value = null
+  notice.value = null
+  try {
+    const outcome = await applyConversion(chosen.value.map((line) => ({ id: line.item.id, sub_group_id: line.kind, diameter: line.diameter, thread: line.thread })))
+    const byId = new Map(outcome.results.map((result) => [result.id, result]))
+    for (const line of lines.value) line.result = byId.get(line.item.id) ?? line.result
+    notice.value = `${String(outcome.converted)} van ${String(outcome.results.length)} artikelen omgezet.`
+  } catch (error) {
+    applyError.value = error instanceof ApiValidationError ? Object.values(error.fieldErrors).flat().join(' ') : error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+
+<template>
+  <UiPageHeader title="Artikelen omzetten" />
+  <p class="intro">
+    Bestaande artikelen krijgen een sprekende code (merk.soort.diameter.draadmaat). Soort, diameter en draadmaat worden uit de omschrijving gelezen;
+    controleer ze en zet de regels om. De oude code blijft als oud nummer vindbaar, dus offertes en werkorders blijven werken. Een uitgegeven code verandert daarna nooit meer.
+  </p>
+  <UiAlert
+    v-if="loadError"
+    tone="error"
+  >
+    De voorstellen konden niet worden geladen: {{ loadError }}
+  </UiAlert>
+  <p v-else-if="loading">
+    Voorstellen laden…
+  </p>
+  <p
+    v-else-if="lines.length === 0"
+    class="intro"
+  >
+    Geen artikelen om om te zetten.
+  </p>
+  <UiCard
+    v-if="proposals && lines.length > 0"
+    :title="`${String(proposals.open)} artikelen zonder soort, ${String(proposals.converted)} al omgezet`"
+  >
+    <UiAlert
+      v-if="proposals.open > lines.length"
+      tone="info"
+    >
+      Eerst de eerste {{ lines.length }} artikelen; zet ze om en open dit scherm opnieuw voor de volgende.
+    </UiAlert>
+    <UiAlert
+      v-if="notice"
+      tone="success"
+    >
+      {{ notice }}
+    </UiAlert>
+    <UiAlert
+      v-if="applyError"
+      tone="error"
+    >
+      {{ applyError }}
+    </UiAlert>
+    <table class="grid">
+      <thead>
+        <tr>
+          <th>
+            <input
+              type="checkbox"
+              aria-label="Alles kiezen"
+              :checked="allChosen"
+              @change="toggleAll(($event.target as HTMLInputElement).checked)"
+            >
+          </th>
+          <th>Code nu</th>
+          <th>Omschrijving</th>
+          <th>Soort</th>
+          <th>Diameter</th>
+          <th>Draadmaat</th>
+          <th>Nieuwe code / uitkomst</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr
+          v-for="line in lines"
+          :key="line.item.id"
+        >
+          <td>
+            <input
+              v-model="line.chosen"
+              type="checkbox"
+              :aria-label="`${line.item.code} omzetten`"
+              :disabled="line.result?.ok === true"
+            >
+          </td>
+          <td>{{ line.item.code }}</td>
+          <td>{{ line.item.name }}</td>
+          <td>
+            <select
+              v-model="line.kind"
+              class="input"
+              :aria-label="`Soort van ${line.item.code}`"
+              :disabled="line.result?.ok === true"
+            >
+              <option value="">
+                Kies een soort
+              </option>
+              <option
+                v-for="kind in proposals.kinds"
+                :key="kind.id"
+                :value="kind.id"
+              >
+                {{ kind.label }}
+              </option>
+            </select>
+          </td>
+          <td>
+            <input
+              v-model="line.diameter"
+              class="input narrow"
+              inputmode="numeric"
+              maxlength="4"
+              :aria-label="`Diameter van ${line.item.code}`"
+              :disabled="line.item.is_group || line.result?.ok === true"
+            >
+          </td>
+          <td>
+            <input
+              v-model="line.thread"
+              class="input narrow"
+              maxlength="20"
+              :aria-label="`Draadmaat van ${line.item.code}`"
+              :disabled="line.item.is_group || line.result?.ok === true"
+            >
+          </td>
+          <td>
+            <template v-if="line.result">
+              <strong v-if="line.result.ok">{{ line.result.code }}</strong>
+              <span v-else>{{ line.result.error }}</span>
+              <small
+                v-if="line.result.warning"
+                class="note"
+              >{{ line.result.warning }}</small>
+            </template>
+            <template v-else>
+              <strong v-if="line.item.new_code">{{ line.item.new_code }}</strong>
+              <small
+                v-if="line.item.note"
+                class="note"
+              >{{ line.item.note }}</small>
+            </template>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="actions">
+      <UiButton
+        variant="primary"
+        :busy="busy"
+        :disabled="chosen.length === 0"
+        @click="apply"
+      >
+        {{ chosen.length }} omzetten
+      </UiButton>
+    </div>
+  </UiCard>
+</template>
+
+<style scoped>
+.intro {
+  color: var(--color-text-muted);
+  max-width: 70ch;
+}
+
+.narrow {
+  width: 6em;
+}
+
+.note {
+  display: block;
+  color: var(--color-text-muted);
+}
+
+.actions {
+  margin-top: 12px;
+}
+</style>
