@@ -51,6 +51,10 @@ const final = {
   subtotal_cents: 10000,
   discount_total_cents: 0,
   vat: [{ rate: 21, excl_cents: 10000, vat_cents: 2100 }],
+  categories: [
+    { group: 'producten', rate: 21, excl_cents: 6000, vat_cents: 1260 },
+    { group: 'arbeid', rate: 21, excl_cents: 4000, vat_cents: 840 },
+  ],
   paid_via: null,
   sent_to: null,
   send_error: null,
@@ -138,6 +142,8 @@ describe('Facturen', () => {
     expect(wrapper.text()).toContain('Factuur F2026-0001')
     expect(wrapper.get('tbody tr').text()).toContain('1,5')
     expect(wrapper.text()).toContain('121,00')
+    expect(wrapper.text()).toContain('Omzet per categorie')
+    expect(wrapper.text()).toContain('Arbeid (21%)')
     await wrapper.findAll('button').find((button) => button.text() === 'Betaald')?.trigger('click')
     await flushPromises()
     expect(calls).toContain(`POST /api/invoices/${ID}/paid`)
