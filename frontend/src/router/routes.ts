@@ -29,6 +29,7 @@ const beheerScreens: [string, string, BeheerScreenName][] = [
   ['/beheer/systeem/back-ups', 'backups', 'backups'],
   ['/beheer/systeem/ai-kosten', 'ai-usage', 'ai-usage'],
   ['/beheer/beveiliging/auditlog', 'audit', 'audit'],
+  ['/beheer/systeem/archief', 'archive', 'archive'],
   ['/beheer/systeem/logboek', 'logboek', 'logboek'],
   ['/beheer/systeem/bewaking', 'monitoring', 'monitoring'],
   ['/beheer/systeem/overname', 'takeover', 'takeover'],

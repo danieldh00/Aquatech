@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.72.9',
+      date: '2026-12-13',
+      title: 'Archief in Beheer',
+      items: [
+        { text: 'Beheer > Systeem > Archief: oude plannen, offertes, werkorders en klanten naar het archief, terughalen en (met wachtwoord en code) definitief verwijderen.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.72.8',
       date: '2026-12-13',
       title: 'Orderpick: Tellen',

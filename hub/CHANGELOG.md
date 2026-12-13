@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.72.9
+
+Archief (nieuwe app, ADR 0134): `ArchiveKind`-register en routes `/api/admin/archive[...]` (recht `beheer`, zonder migratie) en scherm Beheer > Systeem > Archief.
+
 ## 1.72.8
 
 Blind tellen in de orderpick-app; de blinde telregels geven verpakkingen (naam en factor, geen prijzen) en per locatie het aantal te hertellen regels.
