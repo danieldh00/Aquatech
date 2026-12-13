@@ -11,6 +11,7 @@ import {
   createReceivedOrder,
   deleteOrder,
   fetchOrder,
+  takeHandedDocument,
   formatDate,
   fetchSupplierPacks,
   formatQuantity,
@@ -323,7 +324,11 @@ async function onDocument(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (file === undefined) return
+  if (file !== undefined) await readDocument(file)
+}
+
+/** Reads one supplier document into the form (also the document picked on the order list). */
+async function readDocument(file: File): Promise<void> {
   documentNotice.value = null
   const result: { proposal: Awaited<ReturnType<typeof readOrderDocument>> | null } = { proposal: null }
   const ok = await reading.run(async () => {
@@ -547,7 +552,10 @@ const messages = computed(() => allMessages(saving.error.value, saving.fieldErro
 
 onMounted(() => {
   loadSuppliers().catch(() => undefined)
-  void load()
+  void load().then(() => {
+    const handed = isNew.value ? takeHandedDocument() : null
+    if (handed !== null) void readDocument(handed)
+  })
 })
 onBeforeUnmount(() => {
   clearTimeout(searchTimer)

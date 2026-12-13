@@ -8,6 +8,7 @@ import {
   fetchOrders,
   formatDate,
   formatQuantity,
+  handDocumentToNewOrder,
   ORDER_STATUSES,
   ORDERS_PER_PAGE,
   ordersPreload,
@@ -160,25 +161,25 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   clearTimeout(searchTimer)
 })
+
+const documentInput = ref<HTMLInputElement | null>(null)
+
+/** A picked supplier document starts a new order that reads it. */
+function onDocumentPicked(event: Event): void {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file === undefined) return
+  handDocumentToNewOrder(file)
+  void router.push({ name: 'purchase-order', params: { id: 'nieuw' } })
+}
 </script>
 
 <template>
   <UiPageHeader
     title="Inkooporders"
     subtitle="Bestellingen bij leveranciers, van concept tot ontvangst."
-  >
-    <template #actions>
-      <UiButton @click="router.push({ name: 'purchase-order', params: { id: 'nieuw' }, query: { direct: '1' } })">
-        Ontvangst zonder order
-      </UiButton>
-      <UiButton
-        variant="primary"
-        @click="router.push({ name: 'purchase-order', params: { id: 'nieuw' } })"
-      >
-        + Inkooporder
-      </UiButton>
-    </template>
-  </UiPageHeader>
+  />
 
   <div class="stack">
     <UiAlert
@@ -227,18 +228,45 @@ onBeforeUnmount(() => {
         type="date"
         aria-label="Tot en met"
       />
-      <label class="check">
+      <label class="chk">
         <input
           v-model="receiptsOnly"
           type="checkbox"
         >
         Alleen ontvangstbonnen
       </label>
+      <span class="spacer" />
       <UiButton
         :busy="exporting"
+        title="Excel met de getoonde orders en een overzicht per leverancier"
         @click="exportExcel"
       >
         Excel
+      </UiButton>
+      <UiButton
+        data-feature="inkoop-inlezen"
+        title="Leest een PDF of foto van een offerte, orderbevestiging, pakbon of factuur van een leverancier met AI"
+        @click="documentInput?.click()"
+      >
+        Inlezen uit document
+      </UiButton>
+      <input
+        ref="documentInput"
+        type="file"
+        accept="application/pdf,image/jpeg,image/png,image/webp"
+        hidden
+        @change="onDocumentPicked"
+      >
+      <UiButton
+        @click="router.push({ name: 'purchase-order', params: { id: 'nieuw' }, query: { direct: '1' } })"
+      >
+        Ontvangst zonder order
+      </UiButton>
+      <UiButton
+        variant="primary"
+        @click="router.push({ name: 'purchase-order', params: { id: 'nieuw' } })"
+      >
+        + Inkooporder
       </UiButton>
     </div>
 
