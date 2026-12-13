@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\StockAlerts;
 
+use App\Domains\Mail\MailTemplate;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
@@ -9,7 +10,8 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 
 /**
- * The one mail of a stock alert: the article can be ordered again, with a link to the shop when it has a web address.
+ * The one mail of a stock alert: the article can be ordered again, with a link to the shop when it has a web address,
+ * in the words of the old shop (StockAlertText).
  */
 final class StockAlertMail extends Mailable implements ShouldQueue
 {
@@ -30,14 +32,11 @@ final class StockAlertMail extends Mailable implements ShouldQueue
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: __('webshop.mail_stock_alert_subject', ['name' => $this->name]));
+        return new Envelope(subject: StockAlertText::mail($this->name, $this->code, $this->url)['subject']);
     }
 
     public function content(): Content
     {
-        $text = e(__('webshop.mail_stock_alert_text', ['name' => $this->name, 'code' => $this->code]));
-        $link = $this->url === null ? '' : '<p><a href="'.e($this->url).'">'.e(__('webshop.mail_stock_alert_button')).'</a></p>';
-
-        return new Content(htmlString: "<p>{$text}</p>{$link}");
+        return new Content(htmlString: MailTemplate::html(StockAlertText::mail($this->name, $this->code, $this->url)['paragraphs']));
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Accounts;
 
+use App\Domains\Mail\MailTemplate;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -10,48 +11,53 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 
 /**
- * A mail of a shop account with one link: confirm the e-mail address or choose a new password (ADR 0048).
- * Queued (ADR 0019) and encrypted in the queue, because the job carries the one-time link.
+ * A mail of a shop account with one link: confirm the e-mail address, choose a new password (ADR 0048) or the customer
+ * account an employee set up, with the texts of the old app (AccountMailText). Queued (ADR 0019) and encrypted in the
+ * queue, because the job carries the one-time link.
  */
 final class AccountMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 
-    public const string VERIFY = 'verify';
+    public const string VERIFY = AccountMailText::VERIFY;
 
-    public const string RESET = 'reset';
+    public const string RESET = AccountMailText::RESET;
+
+    public const string INVITE = AccountMailText::INVITE;
 
     public int $tries = 5;
 
     /** @var list<int> */
     public array $backoff = [60, 300, 900, 3600];
 
+    /**
+     * @param  self::VERIFY|self::RESET|self::INVITE  $kind
+     * @param  string  $company  name of the company, for the invitation
+     */
     public function __construct(
         public readonly string $kind,
         public readonly string $recipientName,
         public readonly string $url,
+        public readonly string $company = '',
     ) {
         $this->afterCommit();
     }
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: __('webshop.mail_'.$this->kind.'_subject'));
+        return new Envelope(subject: $this->texts()['subject']);
     }
 
     public function content(): Content
     {
-        $name = e($this->recipientName);
-        $url = e($this->url);
-        $intro = e(__('webshop.mail_'.$this->kind.'_intro'));
-        $button = e(__('webshop.mail_'.$this->kind.'_button'));
-        $outro = e(__('webshop.mail_'.$this->kind.'_outro'));
+        return new Content(htmlString: MailTemplate::html($this->texts()['paragraphs']));
+    }
 
-        return new Content(htmlString: <<<HTML
-            <p>Hallo {$name},</p>
-            <p>{$intro}</p>
-            <p><a href="{$url}">{$button}</a></p>
-            <p>{$outro}</p>
-            HTML);
+    /**
+     * @return array{subject: string, paragraphs: list<string>}
+     */
+    private function texts(): array
+    {
+        return AccountMailText::mail($this->kind, $this->recipientName, $this->company, $this->url);
     }
 }
