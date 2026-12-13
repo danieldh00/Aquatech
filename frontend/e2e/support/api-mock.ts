@@ -615,6 +615,19 @@ const receiptOrder = {
 
 /** Orderpick (list and one order), goods receipt and the DPD connection in Beheer > Koppelingen. */
 async function mockOrderpick(page: Page): Promise<void> {
+  await page.route((url) => url.pathname.endsWith('/api/stock-counts/open'), (route) =>
+    route.fulfill({ json: { data: { id: countId, number: 'T2026-0003', kind: 'tussentijds', reference_date: '2026-12-13', locations: [{ location: 'A-01', lines: 2, open: 1, recount: 0 }, { location: '', lines: 1, open: 1, recount: 1 }] } } }),
+  )
+  await page.route((url) => url.pathname.endsWith(`/api/stock-counts/${countId}/blind-lines`), (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          { id: '0193a1c2-7d4e-7f00-8a00-000000100021', code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', ean: '8712345678906', location: 'A-01', status: 'geteld', counted_qty: '12', packagings: [] },
+          { id: '0193a1c2-7d4e-7f00-8a00-000000100022', code: 'SL.16', name: 'Slang 16 mm', unit: 'm', ean: '', location: 'A-01', status: 'open', counted_qty: null, packagings: [{ name: 'Rol', factor: 50 }] },
+        ],
+      },
+    }),
+  )
   await page.route((url) => url.pathname.endsWith('/api/orderpick/receipts'), (route) => route.fulfill({ json: { data: [receiptSummary] } }))
   await page.route((url) => url.pathname.endsWith(`/api/orderpick/receipts/${receiptId}`), (route) => route.fulfill({ json: { order: receiptOrder } }))
   await page.route((url) => url.pathname.endsWith('/api/orderpick/orders'), (route) =>
