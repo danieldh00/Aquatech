@@ -6,7 +6,9 @@ use App\Domains\Settings\AiModels;
 use App\Domains\Settings\AiUsage;
 use App\Domains\Settings\AiUsageRecorder;
 use App\Models\User;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /** Beheer > AI-kosten: requests are logged with their cost, the screen sums them per function, model and user. */
@@ -51,5 +53,23 @@ final class AiUsageTest extends TestCase
         $this->getJson('/api/admin/ai-usage?from=morgen')->assertUnprocessable();
         $this->get('/api/admin/ai-usage/export')->assertOk()->assertHeader('Content-Disposition', 'attachment; filename="ai-kosten.xlsx"');
         $this->assertSame(2, AiUsage::query()->count());
+    }
+
+    public function test_another_organisation_does_not_show_up_and_a_period_follows_amsterdam_days(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+        $recorder = app(AiUsageRecorder::class);
+        $recorder->record('plan_analyse', 'claude-opus-5-5', ['input' => 1_000_000, 'output' => 0], $admin->id);
+        $recorder->record('plan_analyse', 'claude-opus-5-5', ['input' => 1_000_000, 'output' => 0], $admin->id);
+        $foreign = AiUsage::query()->latest('created_at')->firstOrFail();
+        $other = Tenant::query()->create(['name' => 'Andere organisatie']);
+        DB::table('ai_usage')->where('id', $foreign->id)->update(['tenant_id' => $other->id]);
+        // The other one is 23:30 UTC on 4 March = 00:30 on 5 March in Amsterdam.
+        $mine = AiUsage::query()->sole();
+        DB::table('ai_usage')->where('id', $mine->id)->update(['created_at' => '2026-03-04 23:30:00+00']);
+
+        $this->assertSame(1, $this->getJson('/api/admin/ai-usage?from=2026-03-05&to=2026-03-05')->json('total.requests'));
+        $this->assertSame(0, $this->getJson('/api/admin/ai-usage?from=2026-03-01&to=2026-03-04')->json('total.requests'));
     }
 }

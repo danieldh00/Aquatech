@@ -63,6 +63,9 @@ function groupKey(row: AiUsageGroup): string {
   return row.key
 }
 
+let serverFrom = ''
+let serverTo = ''
+
 async function load(): Promise<void> {
   const current = ++requestNumber
   try {
@@ -71,6 +74,8 @@ async function load(): Promise<void> {
     usage.value = result
     if (from.value === '') from.value = result.from
     if (to.value === '') to.value = result.to
+    serverFrom = result.from
+    serverTo = result.to
     loadError.value = null
   } catch (error) {
     if (current !== requestNumber) return
@@ -86,7 +91,8 @@ async function exportExcel(): Promise<void> {
 }
 
 watch([from, to], () => {
-  if (usage.value === null) return
+  // The dates the server fills in after the first load are no change of the user.
+  if (usage.value === null || (from.value === serverFrom && to.value === serverTo)) return
   page.value = 1
   void load()
 })
