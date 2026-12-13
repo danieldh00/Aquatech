@@ -16,7 +16,7 @@ final class PaymentOptionsTest extends TestCase
 
     public function test_the_payment_options_need_beheer_and_are_checked(): void
     {
-        $valid = ['online' => true, 'on_account' => 'zakelijk', 'hold_hours' => 48, 'payment_reminder' => false];
+        $valid = ['online' => true, 'on_account' => 'zakelijk', 'hold_hours' => 48, 'payment_reminder' => false, 'account_hold_days' => 14];
 
         $this->getJson('/api/webshop/payment')->assertUnauthorized();
         $this->actingAs(User::factory()->withRole('installateur')->create());

@@ -22,6 +22,7 @@ import { useSubmit } from '@/composables/useSubmit'
 const online = ref(true)
 const onAccount = ref<PaymentOptions['on_account']>('iedereen')
 const holdHours = ref('24')
+const accountDays = ref('14')
 const paymentReminder = ref(true)
 const loading = ref(true)
 const loadError = ref<string | null>(null)
@@ -40,6 +41,7 @@ function fill(options: PaymentOptions): void {
   onAccount.value = options.on_account
   holdHours.value = String(options.hold_hours)
   paymentReminder.value = options.payment_reminder
+  accountDays.value = String(options.account_hold_days)
 }
 
 onMounted(async () => {
@@ -72,8 +74,13 @@ async function submit(): Promise<void> {
     formError.value = 'Vasthouden is een heel aantal uren van 1 tot 168.'
     return
   }
+  const days = Number(accountDays.value)
+  if (!Number.isInteger(days) || days < 0 || days > 90) {
+    formError.value = 'Reserveren op rekening is een heel aantal dagen van 0 tot 90.'
+    return
+  }
   const ok = await saving.run(async () => {
-    fill(await savePaymentOptions({ online: online.value, on_account: onAccount.value, hold_hours: hours, payment_reminder: paymentReminder.value }))
+    fill(await savePaymentOptions({ online: online.value, on_account: onAccount.value, hold_hours: hours, payment_reminder: paymentReminder.value, account_hold_days: days }))
   })
   if (ok) notice.value = 'De betaalinstellingen zijn opgeslagen.'
 }
@@ -149,6 +156,20 @@ async function submit(): Promise<void> {
               :described-by="describedBy"
               inputmode="numeric"
               autocomplete="off"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy }"
+            label="Voorraad reserveren bij bestelling op rekening (dagen)"
+            hint="Daarna komt de voorraad vrij; de bestelling blijft staan. 0 = tot verzenden of annuleren (0 tot 90). Een onbetaalde online bestelling houdt de voorraad 30 minuten vast, tot de klant naar de betaalpagina gaat."
+          >
+            <UiInput
+              :id="id"
+              v-model="accountDays"
+              :described-by="describedBy"
+              inputmode="numeric"
+              autocomplete="off"
+              name="account_hold_days"
             />
           </UiField>
         </div>
