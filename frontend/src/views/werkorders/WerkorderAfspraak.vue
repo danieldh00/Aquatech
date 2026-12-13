@@ -140,6 +140,7 @@ async function copy(url: string): Promise<void> {
           class="wo-link"
         >
           <a
+            class="tap-link"
             :href="share.url.replace('#', '?voorbeeld=1#')"
             target="_blank"
             rel="noopener"

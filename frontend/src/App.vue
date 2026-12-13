@@ -2,17 +2,11 @@
 import { RouterView } from 'vue-router'
 
 import { LazyAppHeader } from './components/LazyAppHeader'
-import DevBanner from './components/DevBanner.vue'
-import { session } from './session'
 </script>
 
 <template>
-  <DevBanner />
   <LazyAppHeader />
-  <main
-    class="app-main"
-    :class="{ 'with-sidebar': session.user }"
-  >
+  <main class="app-main">
     <div class="app-content">
       <RouterView />
     </div>
@@ -29,9 +23,9 @@ import { session } from './session'
   padding: 20px var(--space-page) 32px;
 }
 
-@media (min-width: 901px) {
-  .with-sidebar {
-    margin-left: var(--sidebar-width);
+@media (max-width: 600px) {
+  .app-content {
+    padding-top: 16px;
   }
 }
 </style>

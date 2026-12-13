@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { defineAsyncComponent, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 
-import { ApiError } from '@/api/errors'
-import { statusPreload, type ApiStatus } from '@/api/status'
-import { can, moduleOn } from '@/session'
+import { can, moduleOn, session } from '@/session'
+
+import NieuwsMelding from './dashboard/NieuwsMelding.vue'
+
+import './dashboard/dashboard.css'
 
 // Block Vandaag (ADR 0081) in its own chunk: only installers and planners with module Werkorders load it.
 const TodayBlock = defineAsyncComponent(() => import('./werkorders/VandaagBlok.vue'))
@@ -13,45 +15,25 @@ const showToday = can('werkorders') && moduleOn('werkorders')
 const KpiBlock = defineAsyncComponent(() => import('./dashboard/KpiBlok.vue'))
 const showKpis = can('beheer') && moduleOn('dashboard-cijfers')
 
-const apiStatus = ref<ApiStatus | null>(null)
-const error = ref<string | null>(null)
-
-onMounted(async () => {
-  try {
-    apiStatus.value = await statusPreload.take()
-  } catch (e) {
-    error.value = e instanceof ApiError ? e.userMessage : 'Onbekende fout'
-  }
+/** "Goedemorgen, Bea" for those who see their day (like the old app); others get "Overzicht". */
+const title = computed(() => {
+  if (!showToday) return 'Overzicht'
+  const hour = Number(new Date().toLocaleString('nl-NL', { hour: 'numeric', hour12: false, timeZone: 'Europe/Amsterdam' }))
+  const part = hour < 12 ? 'Goedemorgen' : hour < 18 ? 'Goedemiddag' : 'Goedenavond'
+  const name = (session.user?.name ?? '').split(' ')[0] ?? ''
+  return name === '' ? part : `${part}, ${name}`
 })
+const intro = computed(() => (showToday ? 'Dit staat er gepland. Kies links een onderdeel om mee te werken.' : 'Kies links een onderdeel om mee te werken.'))
 </script>
 
 <template>
-  <h1>Overzicht</h1>
-  <div class="home-blocks">
-    <KpiBlock v-if="showKpis" />
+  <div class="dash">
+    <section class="intro">
+      <h1>{{ title }}</h1>
+      <p>{{ intro }}</p>
+    </section>
+    <NieuwsMelding />
     <TodayBlock v-if="showToday" />
+    <KpiBlock v-if="showKpis" />
   </div>
-  <p v-if="apiStatus">
-    API bereikbaar, versie {{ apiStatus.version }}.
-  </p>
-  <p
-    v-else-if="error"
-    role="alert"
-  >
-    API niet bereikbaar: {{ error }}
-  </p>
-  <p v-else>
-    API controleren…
-  </p>
 </template>
-
-<style scoped>
-.home-blocks {
-  display: grid;
-  gap: 16px;
-}
-
-.home-blocks:not(:empty) {
-  margin-bottom: 16px;
-}
-</style>

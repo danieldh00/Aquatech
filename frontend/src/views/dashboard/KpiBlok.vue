@@ -3,7 +3,8 @@ import { onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { fetchKpis, kpiValue, type KpiTile } from '@/api/kpis'
-import UiCard from '@/components/ui/UiCard.vue'
+
+import './dashboard.css'
 
 /**
  * Block KPI's on the start screen of administrators (ADR 0119): a tile per KPI with its value, an explanation and a link
@@ -23,10 +24,11 @@ onMounted(async () => {
 </script>
 
 <template>
-  <UiCard
+  <section
     v-if="tiles.length > 0"
-    title="KPI's"
+    class="kpis"
   >
+    <h2>KPI's</h2>
     <ul class="kpi-grid">
       <li
         v-for="tile in tiles"
@@ -43,55 +45,5 @@ onMounted(async () => {
         </RouterLink>
       </li>
     </ul>
-  </UiCard>
+  </section>
 </template>
-
-<style scoped>
-.kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.kpi-grid li {
-  display: flex;
-}
-
-.kpi {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px 14px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  color: inherit;
-  text-decoration: none;
-}
-
-.kpi:hover,
-.kpi:focus-visible {
-  border-color: var(--color-accent);
-}
-
-.kpi-title {
-  font-size: 0.875rem;
-  color: var(--color-text-muted);
-}
-
-.kpi-value {
-  font-size: 1.5rem;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
-.kpi-detail {
-  margin-top: auto;
-  font-size: 0.8125rem;
-  color: var(--color-text-muted);
-  overflow-wrap: anywhere;
-}
-</style>

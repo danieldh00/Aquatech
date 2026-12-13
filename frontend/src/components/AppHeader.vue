@@ -1,13 +1,26 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { useSubmit } from '@/composables/useSubmit'
-import { blocksOf, navigation, visibleNavigation, type NavBlock, type NavItem } from '@/navigation'
+import { blocksOf, navigation, visibleNavigation, type NavGroup, type NavItem } from '@/navigation'
 import { can, session, signOut } from '@/session'
 
+import NavIcon from './NavIcon.vue'
+
+/*
+ * Top bar and sidebar of the app, built like the old app (hub/frontend/shared/sidebar.js): logo in the sidebar,
+ * accordion groups with an icon, compact links at the bottom and a collapsible rail. Classes and measures live in
+ * /app-shell.css, which is also what index.html shows before this chunk is in (ADR 0014).
+ */
 const router = useRouter()
 const route = useRoute()
+
+/** Fixed addresses in public/ (not bundled), so the static shell in index.html shows the same picture. */
+const LOGO = '/app/logo-white.png'
+const LOGO_MARK = '/app/logo-icon.png'
+const COMPACT_KEY = 'aquatech_nav_compact'
+const GROUP_KEY = 'aquatech_nav_groups'
 
 /** On a narrow screen the sidebar is a drawer; it closes again after every navigation. */
 const menuOpen = ref(false)
@@ -15,28 +28,128 @@ watch(
   () => route.fullPath,
   () => {
     menuOpen.value = false
+    userMenuOpen.value = false
   },
 )
 
+/** Reads a remembered choice; storage can be blocked, which counts as "nothing remembered". */
+function remembered(key: string): string | null {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+/** Remembers a choice for the next visit. */
+function remember(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // No storage: the choice just does not survive a reload.
+  }
+}
+
+const compact = ref(remembered(COMPACT_KEY) === '1')
+const userMenuOpen = ref(false)
 const { busy, error, run } = useSubmit()
 
+const signedIn = computed(() => session.user !== null)
+
+// The old app marks the page with these classes on <body>; the shell stylesheet keys its layout on them.
+watchEffect(() => {
+  const body = document.body
+  body.classList.toggle('has-nav', signedIn.value)
+  body.classList.toggle('nav-compact', signedIn.value && compact.value)
+  body.classList.toggle('nav-open', signedIn.value && menuOpen.value)
+})
+onBeforeUnmount(() => {
+  document.body.classList.remove('has-nav', 'nav-compact', 'nav-open')
+})
+
 /** Recomputed when the session changes, so another user never sees the previous user's entries. */
-const groups = computed(() => (session.user === null ? [] : visibleNavigation(navigation, can)))
+const groups = computed<NavGroup[]>(() => (session.user === null ? [] : visibleNavigation(navigation, can)))
+const topGroups = computed(() => groups.value.filter((group) => group.place === 'top'))
+const footerGroups = computed(() => groups.value.filter((group) => group.place === 'footer'))
+const sections = computed(() => groups.value.filter((group) => group.place === undefined))
 
 /** Whether this entry points at the page that is open now. */
 function isCurrent(item: NavItem): boolean {
   return router.resolve(item.to).path === route.path
 }
 
-/** A sub-heading is open while it holds the current page; otherwise it stays as the user left it. */
-function holdsCurrent(block: NavBlock): boolean {
-  return block.items.some(isCurrent)
-}
-
 /** The badge of an entry, 0 when it has none. */
 function countOf(item: NavItem): number {
   return item.count === undefined ? 0 : (session.user?.[item.count] ?? 0)
 }
+
+/** News and other counts of a whole group (shown on the head while the group is closed). */
+function groupCount(group: NavGroup): number {
+  return group.items.reduce((sum, item) => sum + countOf(item), 0)
+}
+
+/** The group that holds the open page, or the one the user opened last. Only one group is open at a time. */
+const chosenGroup = ref<string | null>(remembered(GROUP_KEY))
+const activeGroup = computed(() => sections.value.find((group) => group.items.some(isCurrent))?.title ?? null)
+const openGroup = ref<string | null>(null)
+watch(
+  [activeGroup, sections],
+  () => {
+    openGroup.value = activeGroup.value ?? chosenGroup.value
+  },
+  { immediate: true },
+)
+
+/** Opens or closes a group; the choice counts on pages that belong to no group. */
+function toggleGroup(group: NavGroup): void {
+  const title = group.title ?? ''
+  openGroup.value = openGroup.value === title ? null : title
+  if (activeGroup.value === null) {
+    chosenGroup.value = openGroup.value
+    remember(GROUP_KEY, openGroup.value ?? '')
+  }
+}
+
+/** Folds the rail in or out and remembers it, like the old app. */
+function toggleCompact(): void {
+  compact.value = !compact.value
+  remember(COMPACT_KEY, compact.value ? '1' : '0')
+  window.dispatchEvent(new Event('resize'))
+}
+
+/** Escape closes the drawer and the user menu. */
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') {
+    menuOpen.value = false
+    userMenuOpen.value = false
+  }
+}
+
+/** A click outside the user menu closes it. */
+function onDocumentClick(event: MouseEvent): void {
+  if (event.target instanceof Element && event.target.closest('.user-menu') === null) userMenuOpen.value = false
+}
+
+onMounted(() => {
+  document.addEventListener('keydown', onKeydown)
+  document.addEventListener('click', onDocumentClick)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', onKeydown)
+  document.removeEventListener('click', onDocumentClick)
+})
+
+/** First letter of the first and last word of the name ("Bea Beheer" gives "BB"). */
+const initials = computed(() => {
+  const words = (session.user?.name ?? '').split(/\s+/).filter((word) => word !== '')
+  if (words.length === 0) return '?'
+  const first = words[0]?.charAt(0) ?? ''
+  const last = words.length > 1 ? (words[words.length - 1]?.charAt(0) ?? '') : ''
+  return (first + last).toUpperCase()
+})
+
+const roleLabel = computed(() => (session.user?.role?.name ?? '').toLowerCase())
+const newsUnread = computed(() => session.user?.news_unread ?? 0)
 
 /** Only leaves the page once the server ended the session; otherwise says so (no false sense of safety). */
 async function onSignOut(): Promise<void> {
@@ -48,25 +161,90 @@ async function onSignOut(): Promise<void> {
 <template>
   <header class="topbar">
     <button
-      v-if="session.user"
-      class="menu-toggle"
+      v-if="signedIn"
+      class="at-nav-toggle"
       type="button"
+      title="Modules"
+      aria-label="Modules"
       aria-controls="app-sidebar"
       :aria-expanded="menuOpen"
       @click="menuOpen = !menuOpen"
     >
-      Menu
+      <svg
+        class="ico"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        data-layout-ignore
+      >
+        <path d="M4 6h16M4 12h16M4 18h16" />
+      </svg>
     </button>
-    <span class="brand">AquaTech Hub</span>
-    <button
-      v-if="session.user"
-      class="sign-out"
-      type="button"
-      :disabled="busy"
-      @click="onSignOut"
-    >
-      Uitloggen
-    </button>
+    <div class="brand">
+      <img
+        class="brand-logo"
+        :src="LOGO"
+        alt="AquaTech Service"
+      >
+    </div>
+    <div class="topbar-right">
+      <span
+        v-if="signedIn"
+        class="account"
+      >
+        <div class="user-menu">
+          <button
+            type="button"
+            class="user-btn"
+            aria-haspopup="true"
+            :aria-expanded="userMenuOpen"
+            :title="`${session.user?.name ?? ''} · ${roleLabel}`"
+            @click="userMenuOpen = !userMenuOpen"
+          >
+            <span
+              class="avatar"
+              aria-hidden="true"
+            >{{ initials }}<span
+              v-if="newsUnread > 0"
+              class="news-dot"
+            /></span>
+            <span class="user-name">{{ session.user?.name }}</span>
+          </button>
+          <div
+            class="user-pop"
+            role="menu"
+            :hidden="!userMenuOpen"
+          >
+            <div class="user-head">
+              <strong>{{ session.user?.name }}</strong>
+              <span>{{ roleLabel }}<template v-if="session.user?.email"> · {{ session.user.email }}</template></span>
+            </div>
+            <RouterLink
+              role="menuitem"
+              :to="{ name: 'news' }"
+            >
+              Nieuws <span
+                v-if="newsUnread > 0"
+                class="at-count"
+              >{{ newsUnread }}<span class="hidden-label"> nieuw</span></span>
+            </RouterLink>
+            <RouterLink
+              role="menuitem"
+              :to="{ name: 'security' }"
+            >
+              Mijn profiel
+            </RouterLink>
+            <button
+              type="button"
+              role="menuitem"
+              :disabled="busy"
+              @click="onSignOut"
+            >
+              Uitloggen
+            </button>
+          </div>
+        </div>
+      </span>
+    </div>
   </header>
   <p
     v-if="error"
@@ -76,282 +254,155 @@ async function onSignOut(): Promise<void> {
     Uitloggen mislukt: {{ error }}
   </p>
   <nav
-    v-if="session.user"
+    v-if="signedIn"
     id="app-sidebar"
-    class="sidebar"
+    class="at-nav"
     :class="{ open: menuOpen }"
     aria-label="Hoofdmenu"
   >
-    <section
-      v-for="group in groups"
-      :key="group.title ?? 'top'"
-      class="group"
-    >
-      <h2
-        v-if="group.title"
-        class="group-title"
+    <div class="at-nav-head">
+      <RouterLink
+        class="at-nav-brand"
+        :to="{ name: 'home' }"
+        title="Overzicht"
+        aria-current-value="false"
       >
-        {{ group.title }}
-      </h2>
-      <template
-        v-for="block in blocksOf(group.items)"
-        :key="block.section ?? block.items[0]?.label"
-      >
-        <details
-          v-if="block.section"
-          class="section"
-          :open="holdsCurrent(block)"
+        <img
+          class="at-nav-logo"
+          :src="LOGO"
+          alt="AquaTech Service"
         >
-          <summary class="section-title">
-            {{ block.section }}
-          </summary>
-          <ul>
-            <li
+        <img
+          class="at-nav-mark"
+          :src="LOGO_MARK"
+          alt="AquaTech Service"
+        >
+      </RouterLink>
+      <button
+        type="button"
+        class="at-nav-close"
+        aria-label="Menu sluiten"
+        title="Menu sluiten"
+        @click="menuOpen = false"
+      >
+        ✕
+      </button>
+    </div>
+
+    <div
+      v-for="group in topGroups"
+      :key="group.place"
+      class="at-nav-list at-nav-top"
+    >
+      <RouterLink
+        v-for="item in group.items"
+        :key="item.label"
+        :to="item.to"
+        class="at-nav-item"
+        :title="item.label"
+        :aria-current="isCurrent(item) ? 'page' : undefined"
+      >
+        <span class="at-nav-ico"><NavIcon :name="item.icon" /><span
+          v-if="countOf(item) > 0"
+          class="news-count"
+        >{{ countOf(item) }}<span class="hidden-label"> nieuw</span></span></span>
+        <span class="at-nav-label">{{ item.label }}</span>
+      </RouterLink>
+    </div>
+
+    <div
+      v-for="group in sections"
+      :key="group.title ?? ''"
+      class="at-nav-list"
+    >
+      <div
+        class="at-nav-sec"
+        :class="{ open: openGroup === group.title, 'has-active': activeGroup === group.title }"
+      >
+        <button
+          type="button"
+          class="at-nav-sec-head"
+          :aria-expanded="openGroup === group.title"
+          @click="toggleGroup(group)"
+        >
+          <span class="at-nav-ico"><NavIcon :name="group.icon" /></span>
+          <span class="at-nav-label">{{ group.title }}</span>
+          <span
+            v-if="groupCount(group) > 0"
+            class="at-nav-sec-count"
+          >{{ groupCount(group) > 9 ? '9+' : groupCount(group) }}</span>
+          <svg
+            class="ico at-nav-chevron"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            data-layout-ignore
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+        <div class="at-nav-list at-nav-sec-body">
+          <template
+            v-for="block in blocksOf(group.items)"
+            :key="block.section ?? block.items[0]?.label"
+          >
+            <div
+              v-if="block.section"
+              class="at-nav-subhead"
+            >
+              {{ block.section }}
+            </div>
+            <RouterLink
               v-for="item in block.items"
               :key="item.label"
-            >
-              <RouterLink
-                :to="item.to"
-                class="nav-link"
-              >
-                {{ item.label }}
-                <span
-                  v-if="countOf(item) > 0"
-                  class="count"
-                >{{ countOf(item) }}<span class="hidden-label"> nieuw</span></span>
-              </RouterLink>
-            </li>
-          </ul>
-        </details>
-        <ul v-else>
-          <li
-            v-for="item in block.items"
-            :key="item.label"
-          >
-            <RouterLink
               :to="item.to"
-              class="nav-link"
+              class="at-nav-item"
+              :title="item.label"
+              :aria-current="isCurrent(item) ? 'page' : undefined"
             >
-              {{ item.label }}
-              <span
-                v-if="countOf(item) > 0"
-                class="count"
-              >{{ countOf(item) }}<span class="hidden-label"> nieuw</span></span>
+              <span class="at-nav-ico"><NavIcon :name="item.icon" /></span>
+              <span class="at-nav-label">{{ item.label }}</span>
             </RouterLink>
-          </li>
-        </ul>
+          </template>
+        </div>
+      </div>
+    </div>
+
+    <div class="at-nav-list at-nav-foot">
+      <template
+        v-for="group in footerGroups"
+        :key="group.place"
+      >
+        <RouterLink
+          v-for="item in group.items"
+          :key="item.label"
+          :to="item.to"
+          class="at-nav-item"
+          :title="item.label"
+          :aria-current="isCurrent(item) ? 'page' : undefined"
+        >
+          <span class="at-nav-ico"><NavIcon :name="item.icon" /></span>
+          <span class="at-nav-label">{{ item.label }}</span>
+        </RouterLink>
       </template>
-    </section>
+    </div>
+    <button
+      type="button"
+      class="at-nav-collapse"
+      title="Zijbalk in- of uitklappen"
+      aria-label="Inklappen"
+      @click="toggleCompact"
+    >
+      <span class="at-nav-ico"><svg
+        class="ico"
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        data-layout-ignore
+      ><path d="m15 6-6 6 6 6" /></svg></span><span class="at-nav-label">Inklappen</span>
+    </button>
   </nav>
-  <button
-    v-if="session.user && menuOpen"
-    class="backdrop"
-    type="button"
-    aria-label="Menu sluiten"
+  <div
+    v-if="signedIn"
+    class="at-nav-backdrop"
     @click="menuOpen = false"
   />
 </template>
-
-<style scoped>
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: var(--topbar-height);
-  padding: 0 var(--space-page);
-  background: var(--color-inverse-bg);
-  color: var(--color-inverse-text);
-}
-
-.brand {
-  flex: 1 1 auto;
-  font-weight: 700;
-  font-size: 1.125rem;
-}
-
-.menu-toggle,
-.sign-out {
-  min-height: var(--target-min);
-  padding: 0 14px;
-  border: 1px solid var(--color-inverse-border);
-  border-radius: var(--radius-sm);
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.menu-toggle:focus-visible,
-.sign-out:focus-visible,
-.nav-link:focus-visible {
-  outline-color: var(--color-inverse-text);
-}
-
-.sign-out-error {
-  margin: 0;
-  padding: 8px var(--space-page);
-}
-
-.sidebar {
-  position: fixed;
-  top: var(--topbar-height);
-  bottom: 0;
-  left: 0;
-  z-index: 20;
-  width: var(--sidebar-width);
-  padding: 12px 10px 24px;
-  overflow-y: auto;
-  background: var(--color-inverse-bg);
-  color: var(--color-inverse-text);
-  border-top: 1px solid var(--color-inverse-border);
-}
-
-.group + .group {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--color-inverse-border);
-}
-
-.group-title {
-  margin: 0 0 4px;
-  padding: 0 10px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--color-inverse-muted);
-}
-
-ul {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.nav-link {
-  display: flex;
-  align-items: center;
-  min-height: var(--target-min);
-  padding: 0 10px;
-  border-radius: var(--radius-sm);
-  color: inherit;
-  text-decoration: none;
-}
-
-.nav-link:hover {
-  background: var(--color-inverse-hover);
-}
-
-.nav-link.router-link-exact-active {
-  background: var(--color-inverse-active);
-  font-weight: 600;
-}
-
-.section {
-  margin-top: 4px;
-}
-
-.section-title {
-  display: flex;
-  align-items: center;
-  min-height: var(--target-min);
-  padding: 0 10px;
-  border-radius: var(--radius-sm);
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--color-inverse-muted);
-  cursor: pointer;
-  list-style: none;
-}
-
-.section-title::-webkit-details-marker {
-  display: none;
-}
-
-.section-title::after {
-  content: '';
-  width: 7px;
-  height: 7px;
-  margin-left: auto;
-  border-right: 2px solid currentcolor;
-  border-bottom: 2px solid currentcolor;
-  transform: rotate(-45deg);
-  transition: transform 0.15s;
-}
-
-.section[open] > .section-title::after {
-  transform: rotate(45deg);
-}
-
-.section-title:hover {
-  background: var(--color-inverse-hover);
-}
-
-.section-title:focus-visible {
-  outline-color: var(--color-inverse-text);
-}
-
-.section .nav-link {
-  padding-left: 22px;
-}
-
-.count {
-  margin-left: auto;
-  min-width: 22px;
-  padding: 1px 7px;
-  border-radius: var(--radius-pill);
-  background: var(--at-green);
-  color: var(--color-inverse-text);
-  font-size: 0.75rem;
-  font-weight: 700;
-  text-align: center;
-}
-
-.hidden-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.backdrop {
-  display: none;
-}
-
-@media (min-width: 901px) {
-  .menu-toggle {
-    display: none;
-  }
-}
-
-@media (max-width: 900px) {
-  .sidebar {
-    width: min(var(--sidebar-width), 85vw);
-    transform: translateX(-100%);
-    visibility: hidden;
-  }
-
-  .sidebar.open {
-    transform: none;
-    visibility: visible;
-  }
-
-  .backdrop {
-    display: block;
-    position: fixed;
-    inset: var(--topbar-height) 0 0 0;
-    z-index: 10;
-    border: 0;
-    background: var(--color-backdrop);
-  }
-}
-</style>

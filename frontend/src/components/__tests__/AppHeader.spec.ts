@@ -140,7 +140,7 @@ describe('AppHeader menu on a narrow screen', () => {
     const router = makeRouter()
     await router.push('/')
     const wrapper = mount(AppHeader, { global: { plugins: [router] } })
-    expect(wrapper.get('h2').text()).toBe('Verkoop')
+    expect(wrapper.get('.at-nav-sec-head').text()).toBe('Verkoop')
   })
 })
 
@@ -154,13 +154,13 @@ describe('AppHeader rights', () => {
     const router = makeRouter()
     await router.push('/')
     const wrapper = mount(AppHeader, { global: { plugins: [router] } })
-    expect(wrapper.findAll('h2').map((title) => title.text())).toEqual(['Verkoop', 'Planner', 'Werk', 'Account', 'Beheer'])
+    expect(wrapper.findAll('.at-nav-sec-head').map((title) => title.text())).toEqual(['Verkoop', 'Planner & werk', 'Beheer'])
     expect(wrapper.text()).toContain('Gebruikers')
     expect(wrapper.text()).toContain('Rollen')
 
     await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: ['plannen'] }] }))
     await flushPromises()
-    expect(wrapper.findAll('h2').map((title) => title.text())).toEqual(['Planner', 'Account'])
+    expect(wrapper.findAll('.at-nav-sec-head').map((title) => title.text())).toEqual(['Planner & werk'])
     expect(wrapper.text()).not.toContain('Gebruikers')
   })
 })
@@ -170,19 +170,23 @@ describe('AppHeader sub-headings and badges', () => {
     resetSessionForTests()
   })
 
-  it('folds sub-headings shut and opens the one that holds the current page', async () => {
+  it('opens only the group that holds the current page and keeps the sub-headings of Beheer', async () => {
     await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
     const router = makeRouter()
     await router.push('/beheer/kleuren')
     const wrapper = mount(AppHeader, { global: { plugins: [router] } })
 
-    const sections = wrapper.findAll('details')
-    expect(sections.map((section) => section.get('summary').text())).toEqual(['Organisatie & gebruikers', 'Instellingen', 'Webshop', 'Koppelingen', 'Systeem'])
-    expect(sections.map((section) => section.attributes('open') !== undefined)).toEqual([false, true, false, false, false])
+    expect(wrapper.findAll('.at-nav-subhead').map((heading) => heading.text())).toEqual(['Organisatie & gebruikers', 'Instellingen', 'Webshop', 'Koppelingen', 'Systeem'])
+    const open = () => wrapper.findAll('.at-nav-sec').filter((group) => group.classes().includes('open')).map((group) => group.get('.at-nav-sec-head').text())
+    expect(open()).toEqual(['Beheer'])
 
-    await router.push('/beheer/gebruikers')
+    await router.push('/offertes')
     await flushPromises()
-    expect(wrapper.findAll('details').map((section) => section.attributes('open') !== undefined)).toEqual([true, false, false, false, false])
+    expect(open()).toEqual(['Verkoop'])
+
+    await router.push('/')
+    await flushPromises()
+    expect(open()).toEqual([])
   })
 
   it('shows the number of unread news next to Nieuws, and nothing at 0', async () => {
@@ -190,11 +194,13 @@ describe('AppHeader sub-headings and badges', () => {
     const router = makeRouter()
     await router.push('/')
     const wrapper = mount(AppHeader, { global: { plugins: [router] } })
-    const news = wrapper.findAll('a').find((link) => link.text().startsWith('Nieuws'))
-    expect(news?.get('.count').text()).toBe('3 nieuw')
+    const news = wrapper.findAll('a').find((link) => link.text().startsWith('Nieuws') && link.attributes('role') === 'menuitem')
+    expect(wrapper.get('.news-count').text()).toBe('3 nieuw')
+    expect(news?.get('.at-count').text()).toBe('3 nieuw')
 
     await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, news_unread: 0 }] }))
     await flushPromises()
-    expect(wrapper.find('.count').exists()).toBe(false)
+    expect(wrapper.find('.news-count').exists()).toBe(false)
+    expect(wrapper.find('.at-count').exists()).toBe(false)
   })
 })

@@ -8,7 +8,7 @@ test('opens Gebruikers from the menu and invites a new colleague', async ({ page
   await mockApi(page)
   await page.goto('./')
   await openMenu(page)
-  await openSection(page, 'Organisatie & gebruikers')
+  await openSection(page, 'Beheer')
   await page.getByRole('link', { name: 'Gebruikers' }).click()
 
   await expect(page.getByRole('heading', { level: 1, name: 'Gebruikers' })).toBeVisible()

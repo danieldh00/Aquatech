@@ -15,8 +15,12 @@ const ShellHeader = {
   /** Renders the top bar, plus the empty sidebar rail for a signed-in user. */
   render() {
     return [
-      h('header', { class: 'shell-header' }, 'AquaTech Hub'),
-      session.user === null ? null : h('div', { class: 'shell-sidebar', 'aria-hidden': 'true' }),
+      h('header', { class: 'shell-header' }, [h('img', { class: 'brand-logo', src: '/app/logo-white.png', alt: '' })]),
+      session.user === null
+        ? null
+        : h('div', { class: 'shell-sidebar', 'aria-hidden': 'true' }, [
+            h('div', { class: 'at-nav-head' }, [h('img', { class: 'at-nav-logo', src: '/app/logo-white.png', alt: '' })]),
+          ]),
     ]
   },
 }
