@@ -821,7 +821,7 @@ const publicQuote = {
 async function mockQuotes(page: Page): Promise<void> {
   await page.route(
     (url) => url.pathname.endsWith('/api/quotes'),
-    (route) => route.fulfill({ json: { data: [quote('verzonden'), { ...quote('concept'), id: '0193a1c2-7d4e-7f00-8a00-0000000b0002' }], total: 2, page: 1, per_page: 50 } }),
+    (route) => route.fulfill({ json: { data: [quote('verzonden'), { ...quote('concept'), id: '0193a1c2-7d4e-7f00-8a00-0000000b0002' }], total: 2, page: 1, per_page: 50, stats: { open_cents: 21780, open_count: 1, won_cents: 0, won_count: 0 } } }),
   )
   await page.route(
     (url) => /\/api\/quotes\/[0-9a-f-]{36}$/.test(url.pathname),
