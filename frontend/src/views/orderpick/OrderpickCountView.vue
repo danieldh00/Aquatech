@@ -233,7 +233,10 @@ onBeforeUnmount(() => { camera.stop() })
 </script>
 
 <template>
-  <OrderpickModes active="count" />
+  <OrderpickModes
+    v-if="location === null"
+    active="count"
+  />
 
   <UiAlert
     v-if="loadError"
@@ -370,8 +373,8 @@ onBeforeUnmount(() => { camera.stop() })
       <UiCard
         v-if="current"
         class="op-current"
-        title="Nu tellen"
       >
+        <span class="op-location">{{ locationName(location) }}</span>
         <span class="op-strong">{{ current.name }}</span>
         <span class="op-sub">{{ current.code }}{{ current.ean ? ` · ${current.ean}` : '' }}</span>
         <p
@@ -424,7 +427,7 @@ onBeforeUnmount(() => { camera.stop() })
         >
           Totaal: {{ entered }}{{ current.unit ? ` ${current.unit}` : '' }}
         </p>
-        <div class="op-line-actions">
+        <div class="op-actions-block">
           <UiButton
             variant="primary"
             :busy="saving"

@@ -7,3 +7,6 @@
 
 ## Wat nog niet
 - Tellen zonder verbinding (volgt met offline picken).
+
+## Old/new comparison (1440 + 375)
+Shots: /mnt/project-files/design-pariteit/orderpick/{old,new}. Done: segmented mode bar, location chip, full-width OK/Niet geleverd/Opslaan actions, no mode bar inside a location. Still different: old uses a narrow centered column and a chrome-less scan input; new keeps the shared card style of the pick screens; line list rows are cards with a status mark in old, pills in new.
