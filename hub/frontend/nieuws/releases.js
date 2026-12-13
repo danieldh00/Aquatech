@@ -13,6 +13,29 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.76.4',
+      date: '2026-12-13',
+      title: 'Retourmail noemt weer het nummer van de creditnota',
+      items: [
+        { text: 'Als een retour is afgehandeld, noemt de mail aan de klant weer het nummer van de creditnota ("Je creditnota … is aangemaakt"), net als in de oude webshop.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.76.3',
+      date: '2026-12-13',
+      title: 'Verwachte levertijd weer in de bestelbevestiging',
+      items: [
+        { text: 'De bestelbevestiging noemt weer de verwachte levertijd die de klant bij het afrekenen zag (bijvoorbeeld "ca. 1-2 dagen", of "op aanvraag"), net als in de oude webshop. De melding aan het bedrijf zegt wat aan de klant is doorgegeven.', for: ['beheer'] },
+        { text: 'Ook de bestelpagina in de webshop toont de verwachte levertijd weer.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.76.2',
+      date: '2026-12-13',
+      title: 'Review-cache: volgorde van checkouts hersteld',
+      items: [],
+    },
+    {
       version: '1.76.1',
       date: '2026-12-13',
       title: 'Kenmerken in bulk blijft niet hangen op een mislukt artikel',
