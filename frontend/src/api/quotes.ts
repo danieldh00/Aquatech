@@ -136,11 +136,16 @@ export const quoteSchema = z.extend(summarySchema, {
 })
 export type Quote = z.infer<typeof quoteSchema>
 
+/** The figures above the overview, over everything the filters select. */
+const statsSchema = z.object({ open_cents: z.int(), open_count: z.int(), won_cents: z.int(), won_count: z.int() })
+export type QuoteStats = z.infer<typeof statsSchema>
+
 const pageSchema = z.object({
   data: z.array(summarySchema),
   total: z.int().check(z.nonnegative()),
   page: z.int().check(z.positive()),
   per_page: z.int().check(z.positive()),
+  stats: statsSchema,
 })
 export type QuotePage = z.infer<typeof pageSchema>
 
@@ -242,10 +247,16 @@ export interface Draft {
   lines: DraftLine[]
 }
 
+export type ArchiveMode = 'verberg' | 'toon' | 'alleen'
+
 export interface QuoteQuery {
   search?: string
   status?: QuoteStatus | ''
   archived?: boolean
+  /** Hide, also show or only show the archive (default hide). */
+  archive?: ArchiveMode
+  /** Quotes of all users (default for a user who may see them) or only the own ones. */
+  all?: boolean
   page?: number
 }
 
@@ -258,12 +269,19 @@ export function quotesPath(query: QuoteQuery = {}): string {
   if (search !== '') params.set('search', search)
   if (query.status) params.set('status', query.status)
   params.set('archived', query.archived === true ? '1' : '0')
+  if (query.archive !== undefined) params.set('archive', query.archive)
+  if (query.all !== undefined) params.set('all', query.all ? '1' : '0')
   params.set('page', String(query.page ?? 1))
   return `${base}?${params.toString()}`
 }
 
 export function fetchQuotes(query: QuoteQuery = {}, client: ApiClient = api): Promise<QuotePage> {
   return client.request(quotesPath(query), { schema: pageSchema })
+}
+
+/** A concept quote from an approved plan (the planner's "Offerte maken" and the plan picker of the overview). */
+export function createQuoteFromPlan(planId: string, client: ApiClient = api): Promise<Quote> {
+  return client.request(`${base}/from-plan`, { method: 'POST', body: { plan_id: planId }, schema: quoteSchema })
 }
 
 export function fetchQuote(id: string, client: ApiClient = api): Promise<Quote> {
@@ -414,7 +432,7 @@ export function fetchQuoteMargin(draft: Draft, client: ApiClient = api): Promise
   return client.request(`${base}/margin`, { method: 'POST', body: draft, schema: marginSchema })
 }
 
-export const quotesPreload = preloaded(() => fetchQuotes())
+export const quotesPreload = preloaded(() => fetchQuotes({ all: false }))
 
 export const STATUS_FILTERS: { value: QuoteStatus | ''; label: string }[] = [
   { value: '', label: 'Alle statussen' },

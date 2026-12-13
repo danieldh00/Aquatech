@@ -70,6 +70,25 @@ final class QuotesTest extends TestCase
         $this->getJson('/api/quotes/'.$own)->assertOk();
     }
 
+    public function test_list_has_stats_and_can_be_limited_to_own_quotes_and_the_archive(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $mine = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+        $this->postJson('/api/quotes/'.$mine.'/archive', ['archived' => true])->assertOk();
+        $this->postJson('/api/quotes', $this->draft())->assertCreated();
+
+        $this->getJson('/api/quotes')->assertOk()->assertJsonPath('total', 1)
+            ->assertJsonPath('stats.open_count', 1)->assertJsonPath('stats.won_count', 0)->assertJsonPath('stats.open_cents', 10750);
+        $this->getJson('/api/quotes?archive=toon')->assertJsonPath('total', 2)->assertJsonPath('stats.open_count', 2);
+        $this->getJson('/api/quotes?archive=alleen')->assertJsonPath('total', 1);
+        $this->getJson('/api/quotes?archived=1')->assertJsonPath('total', 1);
+
+        // Another user's quote is only in the list while "all users" is on.
+        DB::table('quotes')->where('id', $mine)->update(['owner_id' => User::factory()->admin()->create()->id]);
+        $this->getJson('/api/quotes?archive=toon&all=0')->assertJsonPath('total', 1);
+        $this->getJson('/api/quotes?archive=toon&all=1')->assertJsonPath('total', 2);
+    }
+
     public function test_unknown_or_foreign_quote_gives_404(): void
     {
         $this->actingAs(User::factory()->admin()->create());

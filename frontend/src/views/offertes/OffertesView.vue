@@ -1,48 +1,141 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
-import { fetchQuotes, PER_PAGE, quoteDate, quotesPreload, STATUS_FILTERS, statusTone, type QuoteStatus, type QuoteSummary } from '@/api/quotes'
+import { fetchPlans, type PlanRow } from '@/api/plans'
+import {
+  createQuoteFromPlan,
+  fetchMailDraft,
+  fetchQuotes,
+  PER_PAGE,
+  quoteDate,
+  quotesPreload,
+  sendQuote,
+  setQuoteStatus,
+  STATUS_FILTERS,
+  statusTone,
+  type ArchiveMode,
+  type QuoteStats,
+  type QuoteStatus,
+  type QuoteSummary,
+} from '@/api/quotes'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
-import UiCard from '@/components/ui/UiCard.vue'
-import UiField from '@/components/ui/UiField.vue'
-import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiDialog from '@/components/ui/UiDialog.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPager from '@/components/ui/UiPager.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import { useSubmit } from '@/composables/useSubmit'
+import { loadExcel, XLSX_TYPE } from '@/planner/excel'
+import { can } from '@/session'
 import { formatCents } from '@/utils/money'
+import { saveFile } from '@/utils/save-file'
 
+import SalesStats from '../sales/SalesStats.vue'
+
+import '../sales/sales.css'
 import './quotes.css'
 
-/** Offertes (ADR 0070): all quotes, newest first, with search, status filter and the archive. */
+/**
+ * Offertes (ADR 0070): the quotes, newest first, with the figures above them, search, status filter, archive, bulk
+ * actions on a selection, an Excel list and the plan picker for a new quote.
+ */
 
 /** Wait after the last keystroke before searching, so typing a name costs one request. */
 const SEARCH_DELAY_MS = 300
+/** How many quotes may be mailed in one go (the same limit as the mail throttle of the server). */
+const MAX_BULK_MAIL = 10
+
+const ARCHIVE_OPTIONS: { value: ArchiveMode; label: string }[] = [
+  { value: 'verberg', label: 'Archief verbergen' },
+  { value: 'toon', label: 'Archief ook tonen' },
+  { value: 'alleen', label: 'Alleen archief' },
+]
 
 const router = useRouter()
+const route = useRoute()
+const seesAll = can('offertes.alle')
 
 const quotes = ref<QuoteSummary[]>([])
+const stats = ref<QuoteStats | null>(null)
 const total = ref(0)
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 const search = ref('')
 const status = ref<QuoteStatus | ''>('')
-const archived = ref(false)
+const archive = ref<ArchiveMode>('verberg')
+const allUsers = ref(false)
 const page = ref(1)
 const pageSize = ref(PER_PAGE)
+const selected = ref<string[]>([])
+const bulkBusy = ref(false)
+const bulkResult = ref<string | null>(null)
+const mailOpen = ref(false)
+const exporting = useSubmit()
+const startingPlan = useSubmit()
 
-const columns = [
+const planOpen = ref(false)
+const plans = ref<PlanRow[]>([])
+const plansError = ref<string | null>(null)
+const plansLoading = ref(false)
+const planSearch = ref('')
+
+const columns = computed(() => [
+  { key: 'select', label: '' },
   { key: 'number', label: 'Nummer' },
-  { key: 'customer', label: 'Klant' },
+  { key: 'title', label: 'Omschrijving' },
+  ...(allUsers.value ? [{ key: 'owner', label: 'Gebruiker' }] : []),
   { key: 'status', label: 'Status' },
+  { key: 'excl', label: 'Excl. btw', align: 'right' as const },
+  { key: 'incl', label: 'Incl. btw', align: 'right' as const },
   { key: 'valid', label: 'Geldig tot' },
-  { key: 'total', label: 'Totaal', align: 'right' as const },
-]
+  { key: 'updated', label: 'Laatst gewijzigd' },
+])
+
+const cards = computed(() => {
+  const figures = stats.value
+  if (figures === null) return []
+  return [
+    { value: String(total.value), label: total.value === 1 ? 'offerte' : 'offertes' },
+    { value: formatCents(figures.open_cents), label: `openstaand (${String(figures.open_count)}), excl. btw` },
+    { value: formatCents(figures.won_cents), label: `akkoord (${String(figures.won_count)}), excl. btw` },
+  ]
+})
+
+const allSelected = computed(() => quotes.value.length > 0 && quotes.value.every((quote) => selected.value.includes(quote.id)))
+const chosen = computed(() => quotes.value.filter((quote) => selected.value.includes(quote.id)))
+/** Still open: a draft or a sent quote that is not turned into an order or invoice. */
+const isOpen = (quote: QuoteSummary): boolean => (quote.status === 'concept' || quote.status === 'verzonden') && !quote.invoiced
+const closable = computed(() => chosen.value.filter(isOpen))
+const filteredPlans = computed(() => {
+  const term = planSearch.value.trim().toLowerCase()
+  return plans.value.filter((plan) => term === '' || [plan.title, plan.customer, plan.address, plan.owner?.displayName ?? ''].some((value) => value.toLowerCase().includes(term)))
+})
+
+const momentFormat = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', dateStyle: 'medium', timeStyle: 'short' })
+
+/** A timestamp of the API as Dutch date and time. */
+function moment(value: string | null): string {
+  return value === null ? '' : momentFormat.format(new Date(value))
+}
+
+/** The pill text: an unanswered quote past its date reads "Verlopen". */
+function statusText(quote: QuoteSummary): string {
+  if (quote.invoiced) return 'Omgezet'
+  return quote.status === 'verzonden' && quote.expired ? 'Verlopen' : quote.status_label
+}
+
+function toggleAll(on: boolean): void {
+  selected.value = on ? quotes.value.map((quote) => quote.id) : []
+}
+
+function toggle(id: string, on: boolean): void {
+  selected.value = on ? [...selected.value, id] : selected.value.filter((other) => other !== id)
+}
 
 // Only the answer of the newest request counts: an older, slower answer never overwrites a newer search.
 let requestNumber = 0
@@ -51,10 +144,12 @@ async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const result = await fetchQuotes({ search: search.value, status: status.value, archived: archived.value, page: page.value })
+    const result = await fetchQuotes({ search: search.value, status: status.value, archive: archive.value, all: allUsers.value, page: page.value })
     if (current !== requestNumber) return
     quotes.value = result.data
     total.value = result.total
+    stats.value = result.stats
+    selected.value = []
     loadError.value = null
   } catch (error) {
     if (current !== requestNumber) return
@@ -73,7 +168,7 @@ watch(search, () => {
     void load()
   }, SEARCH_DELAY_MS)
 })
-watch([status, archived], () => {
+watch([status, archive, allUsers], () => {
   if (page.value === 1) void load()
   else page.value = 1
 })
@@ -82,12 +177,18 @@ watch(page, () => {
 })
 
 onMounted(async () => {
+  const planId = route.query.plan
+  if (typeof planId === 'string' && planId !== '') {
+    await startFromPlan(planId)
+    return
+  }
   const current = ++requestNumber
   try {
     const firstPage = await quotesPreload.take()
     if (current !== requestNumber) return
     quotes.value = firstPage.data
     total.value = firstPage.total
+    stats.value = firstPage.stats
   } catch (error) {
     loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
   } finally {
@@ -97,115 +198,393 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   clearTimeout(searchTimer)
 })
+
+/** Makes a concept quote from a plan and opens it (the planner's "Offerte maken" lands here with `?plan=`). */
+async function startFromPlan(planId: string): Promise<void> {
+  const created: { id?: string } = {}
+  await startingPlan.run(async () => {
+    created.id = (await createQuoteFromPlan(planId)).id
+  })
+  if (created.id) {
+    await router.replace({ name: 'quote', params: { id: created.id } })
+    return
+  }
+  loading.value = false
+  await router.replace({ name: 'quotes' })
+  await load()
+}
+
+async function openPlanPicker(): Promise<void> {
+  planOpen.value = true
+  planSearch.value = ''
+  plansError.value = null
+  plansLoading.value = true
+  try {
+    plans.value = (await fetchPlans({ all: allUsers.value })).items
+  } catch (error) {
+    plansError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+  } finally {
+    plansLoading.value = false
+  }
+}
+
+async function pickPlan(plan: PlanRow): Promise<void> {
+  planOpen.value = false
+  await startFromPlan(plan.id)
+}
+
+/** The selected quotes, or without a selection all rows on this page, as an Excel file. */
+async function exportList(): Promise<void> {
+  const rows = chosen.value.length > 0 ? chosen.value : quotes.value
+  await exporting.run(async () => {
+    const ExcelJS = await loadExcel()
+    const workbook = new ExcelJS.Workbook()
+    const sheet = workbook.addWorksheet('Offertes')
+    sheet.columns = [
+      { header: 'Nummer', width: 16 }, { header: 'Omschrijving', width: 40 }, { header: 'Klant', width: 28 },
+      ...(allUsers.value ? [{ header: 'Gebruiker', width: 20 }] : []),
+      { header: 'Status', width: 12 }, { header: 'Excl. btw', width: 14 }, { header: 'Incl. btw', width: 14 },
+      { header: 'Geldig tot', width: 13 }, { header: 'Aangemaakt', width: 18 }, { header: 'Laatst gewijzigd', width: 18 },
+    ]
+    sheet.getRow(1).font = { bold: true }
+    sheet.views = [{ state: 'frozen', ySplit: 1 }]
+    for (const quote of rows) {
+      sheet.addRow([
+        quote.number, quote.title ?? '', quote.customer_name, ...(allUsers.value ? [quote.owner?.name ?? ''] : []), statusText(quote),
+        quote.excl_cents / 100, quote.total_cents / 100, quote.valid_until ?? '', moment(quote.created_at), moment(quote.updated_at),
+      ])
+    }
+    saveFile(new Blob([await workbook.xlsx.writeBuffer()], { type: XLSX_TYPE }), `offertes_${new Date().toISOString().slice(0, 10)}.xlsx`)
+  })
+}
+
+/** Mails every open selected quote with the proposal for the mail; a quote without address is skipped. */
+async function mailSelected(): Promise<void> {
+  mailOpen.value = false
+  bulkBusy.value = true
+  bulkResult.value = null
+  let done = 0
+  const skipped: string[] = []
+  for (const quote of closable.value) {
+    try {
+      const draft = await fetchMailDraft(quote.id)
+      if (draft.to === null || draft.to === '') {
+        skipped.push(`${quote.number}: geen e-mailadres`)
+        continue
+      }
+      await sendQuote(quote.id, { to: draft.to, subject: draft.subject, text: draft.text })
+      done += 1
+    } catch (error) {
+      skipped.push(`${quote.number}: ${error instanceof ApiError ? error.userMessage : 'mislukt'}`)
+    }
+  }
+  bulkBusy.value = false
+  bulkResult.value = `${String(done)} ${done === 1 ? 'offerte' : 'offertes'} verstuurd${skipped.length > 0 ? `; overgeslagen: ${skipped.join('; ')}` : ''}`
+  await load()
+}
+
+/** Closes every open selected quote as rejected. */
+async function closeSelected(): Promise<void> {
+  bulkBusy.value = true
+  bulkResult.value = null
+  let done = 0
+  const skipped: string[] = []
+  for (const quote of closable.value) {
+    try {
+      await setQuoteStatus(quote.id, 'afgewezen')
+      done += 1
+    } catch (error) {
+      skipped.push(`${quote.number}: ${error instanceof ApiError ? error.userMessage : 'mislukt'}`)
+    }
+  }
+  bulkBusy.value = false
+  bulkResult.value = `${String(done)} ${done === 1 ? 'offerte' : 'offertes'} afgesloten als afgewezen${skipped.length > 0 ? `; overgeslagen: ${skipped.join('; ')}` : ''}`
+  await load()
+}
 </script>
 
 <template>
   <UiPageHeader
     title="Offertes"
-    subtitle="Offertes voor klanten. Totalen en btw rekent de server."
+    subtitle="Bouw een offerte op uit een beregeningsplan: de stuklijst en de arbeid worden overgenomen, daarna pas je prijzen, teksten en klantgegevens aan."
+  />
+
+  <UiAlert
+    v-if="loadError"
+    tone="error"
   >
+    De offertes konden niet worden geladen: {{ loadError }}
+  </UiAlert>
+  <UiAlert
+    v-if="startingPlan.error.value"
+    tone="error"
+  >
+    {{ startingPlan.error.value }}
+  </UiAlert>
+
+  <SalesStats :items="cards" />
+
+  <div class="sl-filters">
+    <UiInput
+      id="q-search"
+      v-model="search"
+      class="grow"
+      type="search"
+      aria-label="Zoeken"
+      placeholder="Zoek op nummer, klant of omschrijving"
+      autocomplete="off"
+    />
+    <UiSelect
+      id="q-status"
+      v-model="status"
+      class="auto"
+      aria-label="Status"
+      :options="STATUS_FILTERS"
+    />
+    <label
+      v-if="seesAll"
+      class="qt-check"
+    >
+      <input
+        v-model="allUsers"
+        class="sl-check"
+        type="checkbox"
+      >
+      Van alle gebruikers
+    </label>
+    <UiButton
+      variant="primary"
+      :busy="startingPlan.busy.value"
+      @click="openPlanPicker"
+    >
+      Nieuwe offerte uit plan
+    </UiButton>
+    <UiButton @click="router.push({ name: 'quote', params: { id: 'nieuw' } })">
+      Lege offerte
+    </UiButton>
+    <UiButton @click="router.push({ name: 'quote-settings' })">
+      Bedrijfsgegevens
+    </UiButton>
+    <UiButton
+      :busy="exporting.busy.value"
+      @click="exportList"
+    >
+      {{ chosen.length > 0 ? `Exporteer selectie (${String(chosen.length)}) naar Excel` : 'Exporteer naar Excel' }}
+    </UiButton>
+    <UiSelect
+      id="q-archive"
+      v-model="archive"
+      class="auto"
+      aria-label="Archief"
+      :options="ARCHIVE_OPTIONS"
+    />
+  </div>
+
+  <div
+    v-if="selected.length > 0"
+    class="sl-bulk"
+  >
+    <b>{{ selected.length }} geselecteerd</b>
+    <UiButton
+      class="small"
+      variant="primary"
+      :disabled="closable.length === 0 || closable.length > MAX_BULK_MAIL"
+      :busy="bulkBusy"
+      @click="mailOpen = true"
+    >
+      {{ closable.length > MAX_BULK_MAIL ? `Versturen per e-mail (max. ${String(MAX_BULK_MAIL)})` : `Versturen per e-mail (${String(closable.length)})` }}
+    </UiButton>
+    <UiButton
+      class="small"
+      :disabled="closable.length === 0"
+      :busy="bulkBusy"
+      @click="closeSelected"
+    >
+      Afsluiten als afgewezen ({{ closable.length }})
+    </UiButton>
+    <UiButton
+      class="small"
+      variant="ghost"
+      :disabled="bulkBusy"
+      @click="selected = []"
+    >
+      Selectie wissen
+    </UiButton>
+    <span class="sl-bulk-hint">Exporteren naar Excel gebruikt dan alleen de selectie.</span>
+  </div>
+  <UiAlert
+    v-if="bulkResult"
+    tone="info"
+  >
+    {{ bulkResult }}
+  </UiAlert>
+  <UiAlert
+    v-if="exporting.error.value"
+    tone="error"
+  >
+    {{ exporting.error.value }}
+  </UiAlert>
+
+  <div :aria-busy="loading ? 'true' : 'false'">
+    <UiTable
+      :columns="columns"
+      :rows="quotes"
+      :row-key="(quote) => quote.id"
+      caption="Offertes"
+      :empty="loading ? 'Offertes laden…' : 'Nog geen offertes. Kies Nieuwe offerte uit plan om de stuklijst van een beregeningsplan over te nemen.'"
+    >
+      <template #head-select>
+        <input
+          class="sl-check"
+          type="checkbox"
+          aria-label="Alle zichtbare offertes selecteren"
+          :checked="allSelected"
+          @change="toggleAll(($event.target as HTMLInputElement).checked)"
+        >
+      </template>
+      <template #cell-select="{ row }">
+        <input
+          class="sl-check"
+          type="checkbox"
+          :aria-label="`Offerte ${row.number} selecteren`"
+          :checked="selected.includes(row.id)"
+          @change="toggle(row.id, ($event.target as HTMLInputElement).checked)"
+        >
+      </template>
+      <template #cell-number="{ row }">
+        <RouterLink
+          class="sl-name"
+          :to="{ name: 'quote', params: { id: row.id } }"
+        >
+          {{ row.number }}
+        </RouterLink>
+      </template>
+      <template #cell-title="{ row }">
+        <span class="sl-wrap">{{ row.title ?? '' }}</span>
+        <span
+          v-if="row.customer_name"
+          class="qt-sub sl-wrap"
+        >{{ row.customer_name }}</span>
+      </template>
+      <template #cell-owner="{ row }">
+        {{ row.owner?.name ?? '–' }}
+      </template>
+      <template #cell-status="{ row }">
+        <UiPill :tone="statusTone(row)">
+          {{ statusText(row) }}
+        </UiPill>
+        <span
+          v-if="row.status === 'verzonden' && row.viewed_at"
+          class="qt-sub"
+        >bekeken</span>
+        <span
+          v-if="row.archived_at"
+          class="qt-sub"
+        >Gearchiveerd</span>
+      </template>
+      <template #cell-excl="{ row }">
+        {{ formatCents(row.excl_cents) }}
+      </template>
+      <template #cell-incl="{ row }">
+        {{ formatCents(row.total_cents) }}
+      </template>
+      <template #cell-valid="{ row }">
+        {{ quoteDate(row.valid_until) }}
+      </template>
+      <template #cell-updated="{ row }">
+        {{ moment(row.updated_at) }}
+      </template>
+    </UiTable>
+    <UiPager
+      v-model:page="page"
+      v-model:page-size="pageSize"
+      :total="total"
+      :page-sizes="[PER_PAGE]"
+      unit="offertes"
+      simple
+    />
+  </div>
+
+  <UiDialog
+    v-model:open="mailOpen"
+    title="Offertes versturen"
+  >
+    <p>
+      {{ closable.length }} {{ closable.length === 1 ? 'offerte' : 'offertes' }} nu per e-mail versturen aan de klant? Elke klant krijgt het standaardbericht met de link om de offerte te bekijken en akkoord te geven.
+      Offertes zonder geldig e-mailadres worden overgeslagen.
+    </p>
     <template #actions>
-      <UiButton @click="router.push({ name: 'quote-settings' })">
-        Instellingen
+      <UiButton @click="mailOpen = false">
+        Annuleren
       </UiButton>
       <UiButton
         variant="primary"
-        @click="router.push({ name: 'quote', params: { id: 'nieuw' } })"
+        @click="mailSelected"
       >
-        Nieuwe offerte
+        Versturen
       </UiButton>
     </template>
-  </UiPageHeader>
+  </UiDialog>
 
-  <div class="qt-stack">
+  <UiDialog
+    v-model:open="planOpen"
+    title="Offerte uit een plan"
+  >
+    <p class="qt-sub">
+      Kies het beregeningsplan. De stuklijst (materialen) en een schatting van de arbeid worden als regels overgenomen; alles is daarna aan te passen.
+    </p>
+    <UiInput
+      id="pp-search"
+      v-model="planSearch"
+      type="search"
+      aria-label="Zoek op projectnaam of klant"
+      placeholder="Zoek op projectnaam of klant"
+      autocomplete="off"
+    />
     <UiAlert
-      v-if="loadError"
+      v-if="plansError"
       tone="error"
     >
-      De offertes konden niet worden geladen: {{ loadError }}
+      {{ plansError }}
     </UiAlert>
-
-    <UiCard>
-      <UiFormGrid :columns="3">
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Zoeken"
-        >
-          <UiInput
-            :id="id"
-            v-model="search"
-            type="search"
-            :described-by="describedBy"
-            placeholder="Nummer, klant of titel"
-            autocomplete="off"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Status"
-        >
-          <UiSelect
-            :id="id"
-            v-model="status"
-            :described-by="describedBy"
-            :options="STATUS_FILTERS"
-          />
-        </UiField>
-        <label class="qt-check">
-          <input
-            v-model="archived"
-            type="checkbox"
-          >
-          Archief tonen
-        </label>
-      </UiFormGrid>
-
-      <div
-        class="qt-list"
-        :aria-busy="loading ? 'true' : 'false'"
+    <p
+      v-if="plansLoading"
+      class="qt-sub"
+    >
+      Laden…
+    </p>
+    <p
+      v-else-if="filteredPlans.length === 0"
+      class="qt-sub"
+    >
+      {{ plans.length > 0 ? 'Geen plannen gevonden.' : 'Nog geen plannen. Teken eerst een tuin in de beregeningsplanner.' }}
+    </p>
+    <ul class="qt-picks">
+      <li
+        v-for="plan in filteredPlans"
+        :key="plan.id"
       >
-        <UiTable
-          :columns="columns"
-          :rows="quotes"
-          :row-key="(quote) => quote.id"
-          caption="Offertes"
-          :empty="loading ? 'Offertes laden…' : 'Geen offertes gevonden.'"
+        <button
+          type="button"
+          class="qt-pick"
+          :disabled="plan.review.status !== 'goedgekeurd'"
+          :title="plan.review.status === 'goedgekeurd' ? undefined : 'Nog niet goedgekeurd'"
+          @click="pickPlan(plan)"
         >
-          <template #cell-number="{ row }">
-            <RouterLink
-              class="qt-name"
-              :to="{ name: 'quote', params: { id: row.id } }"
-            >
-              {{ row.number }}
-            </RouterLink>
-            <span class="qt-sub">{{ row.title ?? '' }} {{ quoteDate(row.quote_date) }}</span>
-          </template>
-          <template #cell-customer="{ row }">
-            <span class="qt-name">{{ row.customer_name || '–' }}</span>
-          </template>
-          <template #cell-status="{ row }">
-            <UiPill :tone="statusTone(row)">
-              {{ row.status === 'verzonden' && row.expired ? 'Verlopen' : row.status_label }}
-            </UiPill>
-            <span
-              v-if="row.archived_at"
-              class="qt-sub"
-            >Gearchiveerd</span>
-          </template>
-          <template #cell-valid="{ row }">
-            {{ quoteDate(row.valid_until) }}
-          </template>
-          <template #cell-total="{ row }">
-            {{ formatCents(row.total_cents) }}
-          </template>
-        </UiTable>
-        <UiPager
-          v-model:page="page"
-          v-model:page-size="pageSize"
-          :total="total"
-          :page-sizes="[PER_PAGE]"
-        />
-      </div>
-    </UiCard>
-  </div>
+          <b>{{ plan.title }}</b>
+          <span
+            v-if="plan.review.status !== 'goedgekeurd'"
+            class="qt-sub"
+          >{{ plan.review.status === 'ter_controle' ? 'Ter controle' : 'Concept' }}: eerst goedkeuren</span>
+          <span class="qt-sub">{{ [plan.customer, plan.address].filter(Boolean).join(' · ') || 'Geen klant ingevuld' }}</span>
+          <span class="qt-sub">{{ plan.summary.sprinklers }} sproeiers · {{ plan.summary.zones }} zones · {{ Math.round(plan.summary.totalM2) }} m²</span>
+        </button>
+      </li>
+    </ul>
+    <template #actions>
+      <UiButton @click="planOpen = false">
+        Sluiten
+      </UiButton>
+    </template>
+  </UiDialog>
 </template>
