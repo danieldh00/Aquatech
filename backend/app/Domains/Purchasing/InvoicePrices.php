@@ -58,7 +58,8 @@ final class InvoicePrices
             $linesPerArticle = $lines->countBy('article_id')->all();
             $layerRows = $layerIds === [] ? [] : array_values(StockLayer::query()->whereIn('id', $layerIds)
                 ->orderBy('received_at')->orderBy('id')->get(['id', 'article_id', 'unit_cost_cents', 'quantity'])->all());
-            $claimed = [];
+            $shared = array_values($lines->filter(fn (PurchaseOrderLine $line): bool => ($linesPerArticle[$line->article_id] ?? 0) > 1)->all());
+            $layersOfLines = $this->assignLayers($shared, $layerRows);
             $changed = 0;
             foreach ($checked as $entry) {
                 $line = $entry['line'];
@@ -69,19 +70,17 @@ final class InvoicePrices
                 $changed++;
                 $line->unit_cost_cents = $entry['cents'];
                 $line->save();
-                $shared = ($linesPerArticle[$line->article_id] ?? 0) > 1;
                 $targets = [];
                 foreach ($layerArticles as $layerId => $articleId) {
                     if ($articleId === $line->article_id) {
                         $targets[] = (string) $layerId;
                     }
                 }
-                if ($shared) {
-                    $targets = $this->layersOfLine($layerRows, $claimed, $line, $oldCents);
+                if (($linesPerArticle[$line->article_id] ?? 0) > 1) {
+                    $targets = $layersOfLines[$line->id] ?? [];
                 }
                 $newest = false;
                 foreach ($targets as $layerId) {
-                    $claimed[$layerId] = true;
                     $newest = ($this->layers->reviseUnitCost($layerId, $entry['cents']) === true) || $newest;
                 }
                 if ($newest && ! isset($backups[$line->article_id])) {
@@ -98,37 +97,48 @@ final class InvoicePrices
     }
 
     /**
-     * With more lines of one article on the order (packs, TAK-0030) a layer does not know its line: the layers of this
-     * line are the unclaimed layers of the article booked at its old price, preferably one with exactly its received
-     * quantity, otherwise the oldest ones until its received quantity is covered.
+     * With more lines of one article on the order (packs, TAK-0030) a layer does not know its line, so the layers are
+     * divided over the lines before any price changes: a layer belongs to a line of the same article booked at the
+     * same price. First every line takes a layer with exactly its received quantity; only then the lines without such
+     * a layer take the oldest remaining layers until their received quantity is covered.
      *
-     * @param  list<StockLayer>  $layerRows  only layers of this order
-     * @param  array<string, true>  $claimed  layers an earlier line already took
-     * @return list<string>
+     * @param  list<PurchaseOrderLine>  $lines  the lines of articles that are on the order more than once
+     * @param  list<StockLayer>  $layerRows  only layers of this order, oldest first
+     * @return array<string, list<string>> layer ids per line id
      */
-    private function layersOfLine(array $layerRows, array $claimed, PurchaseOrderLine $line, ?int $oldCents): array
+    private function assignLayers(array $lines, array $layerRows): array
     {
-        $received = $line->receivedUnits();
-        $free = [];
-        foreach ($layerRows as $layer) {
-            if (isset($claimed[$layer->id]) || $layer->article_id !== $line->article_id || $layer->unit_cost_cents !== $oldCents) {
+        $claimed = [];
+        $assigned = [];
+        foreach ($lines as $line) {
+            foreach ($layerRows as $layer) {
+                if (! isset($claimed[$layer->id]) && $layer->article_id === $line->article_id && $layer->unit_cost_cents === $line->unit_cost_cents
+                    && Quantity::toUnits($layer->quantity) === $line->receivedUnits()) {
+                    $claimed[$layer->id] = true;
+                    $assigned[$line->id] = [$layer->id];
+                    break;
+                }
+            }
+        }
+        foreach ($lines as $line) {
+            if (isset($assigned[$line->id])) {
                 continue;
             }
-            if (Quantity::toUnits($layer->quantity) === $received) {
-                return [$layer->id];
+            $assigned[$line->id] = [];
+            $covered = 0;
+            foreach ($layerRows as $layer) {
+                if ($covered >= $line->receivedUnits()) {
+                    break;
+                }
+                if (isset($claimed[$layer->id]) || $layer->article_id !== $line->article_id || $layer->unit_cost_cents !== $line->unit_cost_cents) {
+                    continue;
+                }
+                $claimed[$layer->id] = true;
+                $assigned[$line->id][] = $layer->id;
+                $covered += Quantity::toUnits($layer->quantity);
             }
-            $free[] = $layer;
-        }
-        $taken = [];
-        $covered = 0;
-        foreach ($free as $layer) {
-            if ($covered >= $received) {
-                break;
-            }
-            $taken[] = $layer->id;
-            $covered += Quantity::toUnits($layer->quantity);
         }
 
-        return $taken;
+        return $assigned;
     }
 }
