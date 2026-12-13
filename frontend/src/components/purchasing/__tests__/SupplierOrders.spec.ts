@@ -66,6 +66,7 @@ describe('SupplierOrderPanel', () => {
 
     expect(wrapper.text()).toContain('Mailen naar leverancier')
     expect(wrapper.text()).toContain('PDF downloaden')
+    expect(wrapper.text()).toContain('Excel voor de leverancier')
     expect(wrapper.text()).not.toContain('Goedkeuren en versturen')
   })
 })

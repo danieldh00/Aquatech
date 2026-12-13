@@ -77,6 +77,20 @@ final class PurchaseOrdersTest extends TestCase
         $this->postJson("/api/purchasing/price-lists/{$supplier->id}/preview", ['headers' => ['Artikelcode', 'Inkoopprijs'], 'rows' => [['A-1', '1,00']]])->assertNotFound();
     }
 
+    public function test_an_order_exports_to_excel_for_the_supplier(): void
+    {
+        $this->getJson('/api/purchasing/orders/'.Str::uuid7().'/excel')->assertUnauthorized();
+        $this->stockUser();
+        $supplier = $this->supplier();
+        $order = $this->order($supplier, [['article_id' => $this->article('A-1'), 'quantity' => '2']]);
+        $id = $this->text($order, 'id');
+
+        $response = $this->get("/api/purchasing/orders/{$id}/excel")->assertOk();
+        $this->assertStringContainsString('.xlsx', (string) $response->headers->get('Content-Disposition'));
+        $this->assertStringStartsWith('PK', (string) $response->getContent());
+        $this->getJson('/api/purchasing/orders/'.Str::uuid7().'/excel')->assertNotFound();
+    }
+
     public function test_wrong_input_is_refused_with_422(): void
     {
         $this->stockUser();
