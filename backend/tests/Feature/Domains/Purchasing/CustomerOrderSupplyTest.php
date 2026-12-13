@@ -225,6 +225,29 @@ final class CustomerOrderSupplyTest extends TestCase
         $this->postJson("/api/purchasing/orders/{$other}/send")->assertConflict()->assertJsonPath('code', 'no_address');
     }
 
+    public function test_mail_and_pdf_follow_the_language_of_the_supplier(): void
+    {
+        $this->stockUser();
+        $bosta = $this->supplier('Bosta');
+        $bosta->forceFill(['contact_name' => 'Hans', 'email' => 'info@bosta.test', 'language' => 'de'])->save();
+        $article = $this->article('A-1');
+        $this->link($article, [[$bosta, 250]]);
+        $order = $this->text($this->order($bosta, [['article_id' => $article, 'quantity' => '2']]), 'id');
+
+        $mail = $this->getJson("/api/purchasing/orders/{$order}/mail")->assertOk();
+        $this->assertStringStartsWith('Bestellung ', $this->text($mail, 'subject'));
+        $this->assertStringStartsWith('Guten Tag Hans,', $this->text($mail, 'text'));
+        $this->get("/api/purchasing/orders/{$order}/pdf")->assertOk()->assertHeader('Content-Disposition', 'inline; filename="Bestellung-'.PurchaseOrder::query()->findOrFail($order)->number.'.pdf"');
+
+        // Dutch (the default) outside the Netherlands becomes English.
+        $bosta->forceFill(['language' => 'nl', 'country' => 'Belgium'])->save();
+        $this->assertStringStartsWith('Purchase order ', $this->text($this->getJson("/api/purchasing/orders/{$order}/mail"), 'subject'));
+
+        // The supplier form keeps the language; another value is refused.
+        $this->putJson("/api/suppliers/{$bosta->id}", ['name' => 'Bosta', 'language' => 'fr'])->assertUnprocessable()->assertJsonValidationErrors('language');
+        $this->putJson("/api/suppliers/{$bosta->id}", ['name' => 'Bosta', 'language' => 'en'])->assertOk()->assertJsonPath('language', 'en');
+    }
+
     public function test_tracking_code_goes_to_the_customer_once_and_only_for_delivery_at_the_customer(): void
     {
         $this->stockUser();

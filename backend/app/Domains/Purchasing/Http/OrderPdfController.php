@@ -15,7 +15,7 @@ final class OrderPdfController
     {
         return new Response($pdf->render($order), 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="'.PurchaseOrderPdf::fileName($order).'"',
+            'Content-Disposition' => 'inline; filename="'.$pdf->fileName($order).'"',
             'Cache-Control' => 'no-store',
         ]);
     }

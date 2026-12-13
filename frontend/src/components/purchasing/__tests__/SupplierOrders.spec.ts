@@ -4,6 +4,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { stubFetch } from '@/__tests__/fake-api'
 import { orderDetail, orderId } from '@/__tests__/purchasing-fixtures'
+import { orderSchema } from '@/api/purchasing'
 
 import SupplierOrderPanel from '../SupplierOrderPanel.vue'
 import SupplierOrdersBlock from '../SupplierOrdersBlock.vue'
@@ -12,11 +13,11 @@ import SupplierOrdersBlock from '../SupplierOrdersBlock.vue'
 
 const webOrderId = '0193a1c2-7d4e-7f00-8a00-0000000f0101'
 const address = { name: 'Klant', street: 'Dorpsstraat 1', postcode: '1234 AB', city: 'Nunspeet', country: 'NL' }
-const customerConcept = orderDetail({
+const customerConcept = orderSchema.parse(orderDetail({
   status: 'concept', origin: 'klantorder', web_order_id: webOrderId,
   delivery: { kind: 'klant', address, lines: ['Klant', 'Dorpsstraat 1', '1234 AB Nunspeet'] },
   tracking_code: '', tracking_mailed_at: null, mail_sent_at: null, mail_sent_to: '',
-})
+}))
 
 function router() {
   return createRouter({
@@ -60,7 +61,7 @@ describe('SupplierOrderPanel', () => {
 
   it('offers only mailing and the PDF for an ordinary order', async () => {
     stubFetch({})
-    const wrapper = mount(SupplierOrderPanel, { props: { order: orderDetail() }, attachTo: document.body })
+    const wrapper = mount(SupplierOrderPanel, { props: { order: orderSchema.parse(orderDetail()) }, attachTo: document.body })
     await flushPromises()
 
     expect(wrapper.text()).toContain('Mailen naar leverancier')

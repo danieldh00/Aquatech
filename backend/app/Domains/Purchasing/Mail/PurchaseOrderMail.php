@@ -50,6 +50,8 @@ final class PurchaseOrderMail extends Mailable implements ShouldQueue
     {
         $order = PurchaseOrder::query()->findOrFail($this->orderId);
 
-        return [Attachment::fromData(fn (): string => app(PurchaseOrderPdf::class)->render($order), PurchaseOrderPdf::fileName($order))->withMime('application/pdf')];
+        $pdf = app(PurchaseOrderPdf::class);
+
+        return [Attachment::fromData(fn (): string => $pdf->render($order), $pdf->fileName($order))->withMime('application/pdf')];
     }
 }

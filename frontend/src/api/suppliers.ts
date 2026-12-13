@@ -46,6 +46,8 @@ export const supplierSchema = z.object({
   postal_code: z.nullable(z.string()),
   city: z.nullable(z.string()),
   country: z.nullable(z.string()),
+  /** Language of the purchase order: nl, en or de (Melding: TAK-0022). */
+  language: z.optional(z.string()),
   customer_no: z.nullable(z.string()),
   vat_no: z.nullable(z.string()),
   chamber_no: z.nullable(z.string()),
@@ -106,6 +108,7 @@ export interface SupplierInput {
   postal_code: string | null
   city: string | null
   country: string | null
+  language?: string
   customer_no: string | null
   vat_no: string | null
   chamber_no: string | null

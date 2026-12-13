@@ -51,22 +51,23 @@ final class PurchaseOrderMailer
     {
         $supplier = $this->suppliers->contact($order->supplier_id);
         $company = $this->profile->get()['name'];
-        $reference = $order->supplier_reference !== '' ? PurchasingText::get('mail.reference', ['reference' => $order->supplier_reference]) : '';
+        $language = PurchaseOrderLanguage::of($supplier['language'] ?? null, $supplier['country'] ?? null);
+        $reference = $order->supplier_reference !== '' ? PurchaseOrderLanguage::text($language, 'reference', ['reference' => $order->supplier_reference]) : '';
         $contact = $supplier['contact_name'] ?? '';
         $paragraphs = [
-            $contact !== '' ? PurchasingText::get('mail.greeting', ['name' => $contact]) : PurchasingText::get('mail.greeting_fallback'),
-            PurchasingText::get('mail.body', ['number' => $order->number, 'reference' => $reference]),
+            $contact !== '' ? PurchaseOrderLanguage::text($language, 'greeting', ['name' => $contact]) : PurchaseOrderLanguage::text($language, 'greeting_fallback'),
+            PurchaseOrderLanguage::text($language, 'body', ['number' => $order->number, 'reference' => $reference]),
         ];
         $delivery = DeliveryAddress::lines($order->delivery_to);
         if ($delivery !== []) {
-            $paragraphs[] = PurchasingText::get('mail.delivery')."\n".implode("\n", $delivery);
+            $paragraphs[] = PurchaseOrderLanguage::text($language, 'delivery')."\n".implode("\n", $delivery);
         }
-        $paragraphs[] = PurchasingText::get('mail.closing')."\n".$company;
+        $paragraphs[] = PurchaseOrderLanguage::text($language, 'closing')."\n".$company;
         $address = ($supplier['order_email'] ?? '') !== '' ? $supplier['order_email'] : ($supplier['email'] ?? '');
 
         return [
             'to' => (string) $address,
-            'subject' => mb_substr(PurchasingText::get('mail.subject', ['number' => $order->number, 'company' => $company, 'reference' => $reference]), 0, self::MAX_SUBJECT),
+            'subject' => mb_substr(PurchaseOrderLanguage::text($language, 'subject', ['number' => $order->number, 'company' => $company, 'reference' => $reference]), 0, self::MAX_SUBJECT),
             'text' => implode("\n\n", $paragraphs),
             'sent_at' => $order->mail_sent_at?->toIso8601String(),
             'sent_to' => $order->mail_sent_to,

@@ -148,6 +148,13 @@ const TEXT_FIELDS = [
 
 type TextKey = (typeof TEXT_FIELDS)[number]['key']
 
+/** The languages of a purchase order (Melding: TAK-0022). */
+const languageOptions = [
+  { value: 'nl', label: 'Nederlands' },
+  { value: 'en', label: 'Engels' },
+  { value: 'de', label: 'Duits' },
+]
+
 interface ContactRow {
   name: string
   role: string
@@ -157,6 +164,7 @@ interface ContactRow {
 
 interface SupplierForm {
   text: Record<TextKey, string>
+  language: string
   paymentDays: string
   minOrder: string
   franco: string
@@ -168,13 +176,14 @@ interface SupplierForm {
 function emptyForm(): SupplierForm {
   const text = Object.fromEntries(TEXT_FIELDS.map((field) => [field.key, ''])) as Record<TextKey, string>
   text.country = 'Nederland'
-  return { text, paymentDays: '', minOrder: '', franco: '', discount: '', notes: '', contacts: [] }
+  return { text, language: 'nl', paymentDays: '', minOrder: '', franco: '', discount: '', notes: '', contacts: [] }
 }
 
 function formOf(supplier: Supplier): SupplierForm {
   const text = Object.fromEntries(TEXT_FIELDS.map((field) => [field.key, supplier[field.key] ?? ''])) as Record<TextKey, string>
   return {
     text,
+    language: supplier.language ?? 'nl',
     paymentDays: supplier.payment_days === null ? '' : String(supplier.payment_days),
     minOrder: centsToInput(supplier.min_order_amount_cents),
     franco: centsToInput(supplier.franco_amount_cents),
@@ -224,7 +233,7 @@ function errorOf(field: string): string | undefined {
   return localErrors.value[field] ?? saving.fieldError(field)
 }
 
-const fieldKeys = [...TEXT_FIELDS.map((field) => field.key), 'payment_days', 'min_order_amount_cents', 'franco_amount_cents', 'default_discount_pct', 'notes']
+const fieldKeys = [...TEXT_FIELDS.map((field) => field.key), 'language', 'payment_days', 'min_order_amount_cents', 'franco_amount_cents', 'default_discount_pct', 'notes']
 const generalError = computed(() => {
   const supplierError = saving.fieldError('supplier')
   if (supplierError !== undefined) return supplierError
@@ -289,6 +298,7 @@ function inputOf(current: SupplierForm): SupplierInput | null {
   return {
     ...text,
     name: current.text.name.trim(),
+    language: current.language,
     payment_days: days === '' ? null : Number(days),
     min_order_amount_cents: minOrder,
     franco_amount_cents: franco,
@@ -516,6 +526,19 @@ async function onDelete(): Promise<void> {
             {{ vatNote }}
           </p>
         </div>
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Taal van de inkooporder"
+          hint="PDF en mail aan de leverancier. Nederlands buiten Nederland wordt Engels."
+          :error="errorOf('language')"
+        >
+          <UiSelect
+            :id="id"
+            v-model="form.language"
+            :described-by="describedBy"
+            :options="languageOptions"
+          />
+        </UiField>
         <UiField
           v-slot="{ id, describedBy, invalid }"
           label="Betaaltermijn (dagen)"

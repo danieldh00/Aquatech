@@ -54,8 +54,12 @@ final class FramedDocument
         return $top;
     }
 
-    /** Puts the footer with page numbers on every page and returns the PDF file. */
-    public function output(): string
+    /**
+     * Puts the footer with page numbers on every page and returns the PDF file.
+     *
+     * @param  (\Closure(int, int): string)|null  $pageText  The page number in another language (page, pages); default Dutch.
+     */
+    public function output(?\Closure $pageText = null): string
     {
         $pages = $this->pdf->pageCount();
         $details = array_filter([
@@ -65,7 +69,7 @@ final class FramedDocument
         ]);
         for ($index = 0; $index < $pages; $index++) {
             $this->pdf->setPage($index);
-            $this->drawFooter(implode(' · ', $details), $pages > 1 ? 'Pagina '.($index + 1).' van '.$pages : '');
+            $this->drawFooter(implode(' · ', $details), $pages > 1 ? ($pageText !== null ? $pageText($index + 1, $pages) : 'Pagina '.($index + 1).' van '.$pages) : '');
         }
 
         return $this->pdf->output();
