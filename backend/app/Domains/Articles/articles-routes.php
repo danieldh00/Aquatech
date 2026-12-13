@@ -26,6 +26,7 @@ use App\Domains\Articles\Http\RestoreArticleController;
 use App\Domains\Articles\Http\ShowArticleController;
 use App\Domains\Articles\Http\ShowArticleDeliveryController;
 use App\Domains\Articles\Http\ShowPriceSettingsController;
+use App\Domains\Articles\Http\ShowRelatedController;
 use App\Domains\Articles\Http\StoreArticleController;
 use App\Domains\Articles\Http\StoreBrandController;
 use App\Domains\Articles\Http\StoreCategoryController;
@@ -42,6 +43,7 @@ use App\Domains\Articles\Http\UpdateCategoryController;
 use App\Domains\Articles\Http\UpdateKindController;
 use App\Domains\Articles\Http\UpdatePackagingsController;
 use App\Domains\Articles\Http\UpdatePriceSettingsController;
+use App\Domains\Articles\Http\UpdateRelatedController;
 use App\Domains\Articles\Labels\Http\PrintLabelsController;
 use App\Domains\Articles\Labels\Http\ShowLabelTemplatesController;
 use App\Domains\Articles\Labels\Http\UpdateLabelTemplatesController;
@@ -140,4 +142,10 @@ Route::middleware(['auth:sanctum', 'throttle:20,1,articles-transfer', 'right:voo
     Route::post('/import', ImportArticlesController::class)->name('articles.import');
     Route::get('/import-new/template', NewImportTemplateController::class)->name('articles.import-new.template');
     Route::post('/import-new', ImportNewArticlesController::class)->name('articles.import-new');
+});
+
+/** "Past bij" links between articles: only with the module on (Beheer > Modules). */
+Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad', 'module:gerelateerde-artikelen'])->prefix('articles')->group(function (): void {
+    Route::get('/{article}/related', ShowRelatedController::class)->whereUuid('article')->name('articles.related.show');
+    Route::put('/{article}/related', UpdateRelatedController::class)->whereUuid('article')->name('articles.related.update');
 });

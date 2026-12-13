@@ -129,6 +129,14 @@ final class Article extends Model
     }
 
     /**
+     * @return HasMany<ArticleRelated, $this>
+     */
+    public function related(): HasMany
+    {
+        return $this->hasMany(ArticleRelated::class)->orderBy('sort');
+    }
+
+    /**
      * @return HasMany<ArticleSupplier, $this>
      */
     public function supplierLinks(): HasMany

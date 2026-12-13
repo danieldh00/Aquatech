@@ -86,4 +86,7 @@ return [
     'bulkprice_zero' => 'De nieuwe prijs zou nul of lager worden.',
     'bulkprice_both' => 'Kies óf een verkoopprijs óf een factor: de verkoopprijs wordt dan uit de factor berekend.',
     'bulkprice_none' => 'Kies minstens één wijziging.',
+    'related_sub_item' => 'Een subartikel heeft geen eigen Past bij-lijst: gebruik de artikelgroep.',
+    'related_self' => 'Een artikel past niet bij zichzelf.',
+    'related_unknown' => 'Een van de gekozen artikelen bestaat niet of is een subartikel.',
 ];

@@ -19,6 +19,7 @@ import {
   type Catalogue,
 } from '@/api/articles'
 import ArticleAliases from '@/components/articles/ArticleAliases.vue'
+import ArticleRelated from '@/components/articles/ArticleRelated.vue'
 import ArticleLabels from '@/components/articles/ArticleLabels.vue'
 import ArticlePackagings from '@/components/articles/ArticlePackagings.vue'
 import ArticleShopTerms from '@/components/articles/ArticleShopTerms.vue'
@@ -800,6 +801,10 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
       <ArticleAliases
         :article="article"
         @saved="replaceArticle($event, 'De oude nummers zijn opgeslagen.')"
+      />
+      <ArticleRelated
+        v-if="article.group_id === null && moduleOn('gerelateerde-artikelen')"
+        :article-id="article.id"
       />
       <ArticleLabels
         v-if="!isGroup && moduleOn('etiketten')"
