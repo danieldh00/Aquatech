@@ -1,0 +1,95 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { stubFetch } from '@/__tests__/fake-api'
+
+import WebshopInhoudView from '../webshop/WebshopInhoudView.vue'
+import { bodyForEditor, bodyForServer, pageForServer, partStatus, startFields } from '../webshop/inhoud/content-model'
+
+const defaults = JSON.parse(readFileSync(resolve(process.cwd(), '../backend/resources/webshop/shop-content-defaults.json'), 'utf8')) as {
+  site: Record<string, unknown>, menu: { roots: unknown[] }, aboutBody: string, legal: Record<string, { slug: string, title: string, description: string, body: string }>,
+  assets: string[], noticeColors: Record<string, string>, groups: Record<string, string>
+}
+const imageId = '0193a1c2-7d4e-7f00-8a00-0000000c0001'
+
+/** A part of the content as the API returns it. */
+function part(published: Record<string, unknown> | null) {
+  return { draft: null, published, has_draft: false, can_revert: false, is_default: published === null, updated_at: null, published_at: published === null ? null : '2026-12-01T09:00:00Z' }
+}
+
+/** The content view with the real defaults, one own page and one picture. */
+function contentView() {
+  return {
+    site: part(null),
+    menu: part(null),
+    pages: [{ slug: 'klantenservice', ...part({ title: 'Klantenservice', description: '', seoTitle: '', menu: true, footer: true, order: 10, blocks: [{ type: 'text', html: '<p>Bel ons.</p>' }] }) }],
+    images: [{ id: imageId, name: 'voorjaar.webp', mime: 'image/webp', width: 1600, height: 900, size: 182000, created_at: '2026-12-01T09:00:00Z' }],
+    notice_colors: defaults.noticeColors,
+    groups: defaults.groups,
+    defaults: { site: defaults.site, menu: defaults.menu, about_body: defaults.aboutBody, legal: defaults.legal },
+    assets: defaults.assets,
+    limits: { pages: 30, images: 100, image_bytes: 4194304 },
+  }
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  document.body.innerHTML = ''
+})
+
+describe('content model', () => {
+  it('turns media references into addresses and back', () => {
+    const stored = `<p>Tuin</p><img src="media:${imageId}" alt="">`
+    const shown = bodyForEditor(stored)
+    expect(shown).toContain(`/api/webshop/content/images/${imageId}`)
+    expect(bodyForServer(shown)).toBe(stored)
+    const page = pageForServer({ ...startFields(contentView(), 'nieuw'), blocks: [{ type: 'text', html: shown }] })
+    expect(page.blocks).toEqual([{ type: 'text', html: stored }])
+  })
+
+  it('starts Over ons and the legal pages from the shop texts', () => {
+    const view = contentView() as never
+    expect(startFields(view, 'over-ons').title).toBe('Over ons')
+    const legalSlug = Object.keys(defaults.legal)[0] ?? ''
+    expect(startFields(view, legalSlug).title).toBe(defaults.legal[legalSlug]?.title)
+  })
+
+  it('describes the state of a part', () => {
+    expect(partStatus({ has_draft: false, published_at: null, is_default: true })).toEqual({ live: true, text: 'Nog niet aangepast: de shop toont de standaardtekst' })
+    expect(partStatus({ has_draft: true, published_at: '2026-12-01T09:00:00Z', is_default: false }).live).toBe(false)
+  })
+})
+
+describe('WebshopInhoudView', () => {
+  it('shows the shop texts and saves the site as a draft', async () => {
+    const view = contentView()
+    stubFetch({ 'GET /api/webshop/content': [200, view], 'PUT /api/webshop/content/site': [200, view] })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const wrapper = mount(WebshopInhoudView, { attachTo: document.body })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Webshop-inhoud')
+    const hero = (defaults.site.hero as { title: string }).title
+    expect(wrapper.findAll('input').map((input) => input.element.value)).toContain(hero)
+    const save = wrapper.findAll('button').find((button) => button.text() === 'Concept opslaan')
+    await save?.trigger('click')
+    await flushPromises()
+
+    const call = (fetchSpy.mock.calls as [string, RequestInit | undefined][]).find(([url, init]) => url.endsWith('/api/webshop/content/site') && init?.method === 'PUT')
+    expect(call).toBeDefined()
+    expect((JSON.parse(call?.[1]?.body as string) as { hero: { title: string } }).hero.title).toBe(hero)
+  })
+
+  it('lists the own pages', async () => {
+    stubFetch({ 'GET /api/webshop/content': [200, contentView()] })
+    const wrapper = mount(WebshopInhoudView, { attachTo: document.body })
+    await flushPromises()
+    const tab = wrapper.findAll('[role="tab"]').find((button) => button.text() === "Pagina's")
+    await tab?.trigger('click')
+    expect(wrapper.text()).toContain('Klantenservice')
+  })
+})

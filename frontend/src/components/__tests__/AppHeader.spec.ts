@@ -43,6 +43,7 @@ function makeRouter() {
       { path: '/beheer/systeem/bewaking', name: 'monitoring', component: { template: '<div />' } },
       { path: '/beheer/instellingen/offerte-opvolging', name: 'quote-follow-up', component: { template: '<div />' } },
       { path: '/beheer/captcha', name: 'captcha', component: { template: '<div />' } },
+      { path: '/beheer/webshop/inhoud', name: 'webshop-content', component: { template: '<div />' } },
       { path: '/beheer/webshop/levermethodes', name: 'webshop-delivery-rules', component: { template: '<div />' } },
       { path: '/beheer/webshop/zakelijke-kortingen', name: 'webshop-category-discounts', component: { template: '<div />' } },
       { path: '/beheer/webshop/verzenden', name: 'webshop-shipping', component: { template: '<div />' } },

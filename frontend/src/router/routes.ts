@@ -44,6 +44,7 @@ const beheerScreens: [string, string, BeheerScreenName][] = [
   ['/beheer/etiketten', 'label-templates', 'label-templates'],
   ['/beheer/instellingen/offerte-opvolging', 'quote-follow-up', 'quote-follow-up'],
   ['/beheer/captcha', 'captcha', 'captcha'],
+  ['/beheer/webshop/inhoud', 'webshop-content', 'webshop-content'],
   ['/beheer/webshop/levermethodes', 'webshop-delivery-rules', 'webshop-delivery-rules'],
   ['/beheer/webshop/zakelijke-kortingen', 'webshop-category-discounts', 'webshop-category-discounts'],
   ['/beheer/webshop/verzenden', 'webshop-shipping', 'webshop-shipping'],

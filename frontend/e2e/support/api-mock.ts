@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { mockFreight } from './freight-mock'
 
@@ -683,6 +684,10 @@ async function mockWebshopSettings(page: Page): Promise<void> {
     route.fulfill({ json: { shipping: { pickup: { enabled: true, label: 'Afhalen in Nunspeet', note: '', lead_days: { min: 0, max: 0 }, day_type: 'calendar' }, default_weight_grams: 1000, carriers: { dpd: carrier(true, 'Bezorging door DPD'), pallet: carrier(false, 'Bezorging per pallet'), eigen: carrier(false, 'Eigen transport') } } } }),
   )
   await page.route((url) => url.pathname.endsWith('/api/webshop/payment'), (route) => route.fulfill({ json: { payment: { online: true, on_account: 'iedereen', hold_hours: 24, payment_reminder: true } } }))
+  await page.route((url) => url.pathname.endsWith('/api/webshop/content'), (route) => route.fulfill({ json: webshopContentView() }))
+  await page.route((url) => /^\/assets\/[\w.-]+$/.test(url.pathname) || /\/api\/webshop\/content\/images\/[0-9a-f-]{36}$/.test(url.pathname), (route) =>
+    route.fulfill({ body: tinyPng, contentType: 'image/png' }),
+  )
   await page.route((url) => url.pathname.endsWith('/api/webshop/seo'), (route) => route.fulfill({ json: { seo: { indexing: false } } }))
   await page.route((url) => url.pathname.endsWith('/api/webshop/delivery-rules'), (route) =>
     route.fulfill({ json: { categories: [{ category_id: categoryId, rules: [{ method: 'dpd', min_qty: 1, max_qty: 99 }, { method: 'pallet', min_qty: 100, max_qty: null }] }] } }),
@@ -694,6 +699,25 @@ async function mockWebshopSettings(page: Page): Promise<void> {
   await page.route((url) => url.pathname.endsWith('/api/admin/captcha'), (route) =>
     route.fulfill({ json: { captcha: { enabled: false, provider: 'turnstile', site_key: '', min_score: 0.5, on_unreachable: 'allow', secret_set: false, active: false, switched_off: false } } }),
   )
+}
+
+/** Beheer > Webshop-inhoud: the real defaults of the shop (generated from the old app), one own page and one picture. */
+function webshopContentView(): Record<string, unknown> {
+  const defaults = JSON.parse(readFileSync(new URL('../../../backend/resources/webshop/shop-content-defaults.json', import.meta.url), 'utf8')) as {
+    site: Record<string, unknown>, menu: { roots: unknown[] }, aboutBody: string, legal: Record<string, unknown>, assets: string[], noticeColors: Record<string, string>, groups: Record<string, string>
+  }
+  const part = (published: Record<string, unknown> | null) => ({ draft: null, published, has_draft: false, can_revert: false, is_default: published === null, updated_at: null, published_at: published === null ? null : '2026-12-01T09:00:00Z' })
+  return {
+    site: part(null),
+    menu: part(null),
+    pages: [{ slug: 'klantenservice', ...part({ title: 'Klantenservice', description: '', seoTitle: '', menu: true, footer: true, order: 10, blocks: [{ type: 'text', html: '<h2>Hulp nodig?</h2><p>Bel of mail ons.</p>' }] }) }],
+    images: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000c0001', name: 'voorjaar.webp', mime: 'image/webp', width: 1600, height: 900, size: 182000, created_at: '2026-12-01T09:00:00Z' }],
+    notice_colors: defaults.noticeColors,
+    groups: defaults.groups,
+    defaults: { site: defaults.site, menu: defaults.menu, about_body: defaults.aboutBody, legal: defaults.legal },
+    assets: defaults.assets,
+    limits: { pages: 30, images: 100, image_bytes: 4194304 },
+  }
 }
 
 const invoiceId = '0193a1c2-7d4e-7f00-8a00-0000000a0001'
