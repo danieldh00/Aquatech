@@ -129,6 +129,7 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Mail-opmaak', to: { name: 'mail-layout' }, icon: 'news', right: 'beheer', section: 'Instellingen' },
       { label: 'Offerte-opvolging', to: { name: 'quote-follow-up' }, icon: 'quote', right: 'beheer', module: 'offertes', section: 'Instellingen' },
       { label: 'Captcha en spam', to: { name: 'captcha' }, icon: 'shield', right: 'beheer', section: 'Instellingen' },
+      { label: 'Webshop-inhoud', to: { name: 'webshop-content' }, icon: 'globe', right: 'beheer', section: 'Webshop' },
       { label: 'Levermethodes', to: { name: 'webshop-delivery-rules' }, icon: 'truck', right: 'beheer', section: 'Webshop' },
       { label: 'Zakelijke kortingen', to: { name: 'webshop-category-discounts' }, icon: 'tag', right: 'beheer', section: 'Webshop' },
       { label: 'Verzenden', to: { name: 'webshop-shipping' }, icon: 'truck', right: 'beheer', section: 'Webshop' },
