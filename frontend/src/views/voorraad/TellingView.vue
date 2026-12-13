@@ -27,6 +27,7 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPager from '@/components/ui/UiPager.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
+import UiStats from '@/components/ui/UiStats.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { formatCents } from '@/utils/money'
@@ -326,20 +327,10 @@ function differenceTone(line: CountLine): 'danger' | 'warning' | 'neutral' {
       De telling stopt zonder iets te boeken. Klik nogmaals om te bevestigen.
     </UiAlert>
 
-    <ul
+    <UiStats
       v-if="kpis.length > 0"
-      class="kpis"
-      aria-label="KPI's"
-    >
-      <li
-        v-for="kpi in kpis"
-        :key="kpi.label"
-        class="kpi"
-      >
-        <span class="kpi__value">{{ kpi.value }}</span>
-        <span class="kpi__label">{{ kpi.label }}</span>
-      </li>
-    </ul>
+      :items="kpis"
+    />
 
     <UiCard>
       <UiFormGrid :columns="3">
@@ -585,29 +576,8 @@ function differenceTone(line: CountLine): 'danger' | 'warning' | 'neutral' {
   margin-top: 16px;
 }
 
-.kpis {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
 
-.kpi {
-  display: grid;
-  gap: 2px;
-  padding: 12px 16px;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-surface);
-}
 
-.kpi__value {
-  font-size: 1.5rem;
-  font-weight: 600;
-  color: var(--color-text);
-}
 
 .kpi__label,
 .muted {

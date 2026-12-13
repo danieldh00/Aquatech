@@ -20,7 +20,6 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import ArticleBulkBar from '@/components/articles/ArticleBulkBar.vue'
 import CategoryQuickAdd from '@/components/articles/CategoryQuickAdd.vue'
-import UiCard from '@/components/ui/UiCard.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
@@ -29,6 +28,7 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPager from '@/components/ui/UiPager.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
+import UiStats from '@/components/ui/UiStats.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import ArticleTextarea from '@/components/articles/ArticleTextarea.vue'
@@ -344,71 +344,44 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
       De artikelen konden niet worden geladen: {{ loadError }}
     </UiAlert>
 
-    <ul
+    <UiStats
       v-if="kpis.length > 0"
-      class="kpis"
-      aria-label="KPI's"
-    >
-      <li
-        v-for="kpi in kpis"
-        :key="kpi.label"
-        class="kpi"
-      >
-        <span class="kpi__value">{{ kpi.value }}</span>
-        <span class="kpi__label">{{ kpi.label }}</span>
-      </li>
-    </ul>
+      :items="kpis"
+    />
 
-    <UiCard>
-      <UiFormGrid :columns="4">
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Zoeken"
-        >
-          <UiInput
-            :id="id"
-            v-model="search"
-            type="search"
-            :described-by="describedBy"
-            placeholder="Code, naam, EAN of oud nummer"
-            autocomplete="off"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Categorie"
-        >
-          <UiSelect
-            :id="id"
-            v-model="categoryFilter"
-            :described-by="describedBy"
-            :options="categoryOptions"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Leverancier"
-        >
-          <UiSelect
-            :id="id"
-            v-model="supplierFilter"
-            :described-by="describedBy"
-            :options="supplierOptions"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Toon"
-        >
-          <UiSelect
-            :id="id"
-            :model-value="show"
-            :described-by="describedBy"
-            :options="showOptions"
-            @update:model-value="show = $event as ArticleShow"
-          />
-        </UiField>
-      </UiFormGrid>
+    <div class="art-filters">
+      <UiInput
+        id="a-search"
+        v-model="search"
+        class="grow"
+        type="search"
+        aria-label="Zoeken"
+        placeholder="Code, naam, EAN of oud nummer"
+        autocomplete="off"
+      />
+      <UiSelect
+        id="a-category"
+        v-model="categoryFilter"
+        class="auto"
+        aria-label="Categorie"
+        :options="categoryOptions"
+      />
+      <UiSelect
+        id="a-supplier"
+        v-model="supplierFilter"
+        class="auto"
+        aria-label="Leverancier"
+        :options="supplierOptions"
+      />
+      <UiSelect
+        id="a-show"
+        class="auto"
+        aria-label="Toon"
+        :model-value="show"
+        :options="showOptions"
+        @update:model-value="show = $event as ArticleShow"
+      />
+    </div>
 
       <div
         class="list"
@@ -499,7 +472,6 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
           :total="total"
         />
       </div>
-    </UiCard>
   </div>
 
   <UiDialog
@@ -780,35 +752,30 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
   gap: 16px;
 }
 
-.list {
-  margin-top: 16px;
+.stack > * {
+  min-width: 0;
 }
 
-.kpis {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.art-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-start;
 }
 
-.kpi {
-  display: grid;
-  gap: 2px;
-  padding: 12px 16px;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-surface);
+.art-filters .grow {
+  flex: 1 1 260px;
+  width: auto;
 }
 
-.kpi__value {
-  font-size: 1.5rem;
-  font-weight: 600;
-  color: var(--color-text);
+.art-filters .auto {
+  flex: 0 0 auto;
+  width: auto;
 }
 
-.kpi__label,
+
+
+
 .muted {
   color: var(--color-text-muted);
 }

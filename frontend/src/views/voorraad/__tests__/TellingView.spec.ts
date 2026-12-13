@@ -66,7 +66,7 @@ describe('TellingView', () => {
   it('shows the totals and the lines of a running count', async () => {
     const { wrapper } = await mountWith()
     expect(wrapper.text()).toContain('Telling VT2026-01')
-    expect(wrapper.findAll('.kpi')[0]?.text()).toContain('1 van 2')
+    expect(wrapper.findAll('.ui-stat')[0]?.text()).toContain('1 van 2')
     expect(wrapper.findAll('tbody tr')[0]?.text()).toContain('KBI.20.12')
   })
 

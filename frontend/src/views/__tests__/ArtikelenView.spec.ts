@@ -103,7 +103,7 @@ describe('ArtikelenView', () => {
     const texts = wrapper.findAll('button').map((candidate) => candidate.text().toLowerCase())
     expect(texts.some((text) => text.includes('import') || text.includes('export'))).toBe(false)
     // Only the selection checkboxes (one per row and "alles kiezen"), no filter checkboxes.
-    expect(wrapper.findAll('.ui-card input[type="checkbox"]')).toHaveLength(3)
+    expect(wrapper.findAll('.list input[type="checkbox"]')).toHaveLength(3)
     const show = wrapper.findAll('select')[2]
     expect(show?.findAll('option').map((option) => option.text())).toEqual(['Alle actieve', 'Zonder categorie', 'Met voorraad', 'Onder minimum', 'Inclusief gearchiveerd', 'Alleen gearchiveerd'])
   })
