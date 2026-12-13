@@ -53,7 +53,7 @@ describe('Te picken packing slips', () => {
 
     await wrapper.findAll('button').find((button) => button.text() === 'Alle klare kiezen')?.trigger('click')
     expect((boxes[0]?.element as HTMLInputElement).checked).toBe(true)
-    expect(wrapper.text()).toContain('Pakbonnen maken (1)')
+    expect(wrapper.text()).toContain('Afdrukken (1)')
     expect(calls).not.toContain('POST /api/orderpick/packing-slips')
   })
 })
