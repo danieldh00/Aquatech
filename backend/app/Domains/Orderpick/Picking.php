@@ -73,11 +73,10 @@ final class Picking
      */
     public function backorders(): array
     {
-        $orders = $this->orders->pickable(self::LIST_LIMIT + 1);
+        $orders = $this->orders->withBackorders(self::LIST_LIMIT + 1);
         $truncated = count($orders) > self::LIST_LIMIT;
         $orders = array_slice($orders, 0, self::LIST_LIMIT);
         $shipped = Shipments::shippedPerLine(self::lineIds($orders));
-        $counts = Shipments::countPerOrder(array_map(static fn (PickOrder $order): string => $order->id, $orders));
         $logged = [];
         foreach (BackorderEntry::query()->whereIn('web_order_id', array_map(static fn (PickOrder $order): string => $order->id, $orders))->orderBy('created_at')->get() as $entry) {
             $logged[$entry->web_order_id][$entry->web_order_line_id] = ['reason' => $entry->reason, 'since' => $entry->created_at?->toIso8601String()];
@@ -86,9 +85,6 @@ final class Picking
 
         $data = [];
         foreach ($orders as $order) {
-            if (($counts[$order->id] ?? 0) === 0 && ! isset($logged[$order->id])) {
-                continue;
-            }
             foreach (self::progress($order, $shipped, $stock) as $index => $progress) {
                 if ($progress['remaining'] <= 0) {
                     continue;

@@ -64,7 +64,7 @@ onMounted(async () => {
       v-if="truncated"
       tone="info"
     >
-      Alleen de oudste bestellingen staan in de lijst.
+      Alleen de oudste backorders staan in de lijst.
     </UiAlert>
 
     <UiCard>

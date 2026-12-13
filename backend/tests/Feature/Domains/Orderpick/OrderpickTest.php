@@ -136,6 +136,21 @@ final class OrderpickTest extends TestCase
         $this->assertSame('onvoldoende_voorraad', $rows[0]['reason']);
     }
 
+    public function test_the_backorder_list_finds_a_backorder_behind_many_pickable_orders(): void
+    {
+        $this->stocked('SPR-1', '10');
+        $first = $this->placeOrder([['code' => 'SPR-1', 'qty' => 5]]);
+        for ($index = 0; $index < 200; $index++) {
+            $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]]);
+        }
+        DB::table('web_orders')->where('id', $first)->update(['created_at' => now()->addDay()]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->postJson('/api/orderpick/orders/'.$first.'/pick', ['lines' => [['line_id' => $this->lineId($first, 'SPR-1'), 'qty' => 2]], 'shipment_count' => 0])->assertCreated();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/orderpick/backorders')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.order_id', $first);
+    }
+
     public function test_a_line_left_on_backorder_is_logged_with_its_reason(): void
     {
         $article = $this->stocked('SPR-1', '10');
@@ -237,6 +252,11 @@ final class OrderpickTest extends TestCase
             public function pickable(int $limit): array
             {
                 return $this->real->pickable($limit);
+            }
+
+            public function withBackorders(int $limit): array
+            {
+                return $this->real->withBackorders($limit);
             }
 
             public function find(string $id): ?PickOrder
