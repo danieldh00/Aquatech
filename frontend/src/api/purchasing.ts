@@ -73,8 +73,12 @@ export const orderLineSchema = z.object({
 })
 export type OrderLine = z.infer<typeof orderLineSchema>
 
+export const orderDocumentSchema = z.object({ name: z.string(), size: z.int(), created_at: z.nullable(z.string()) })
+export type OrderDocument = z.infer<typeof orderDocumentSchema>
+
 export const orderSchema = z.extend(orderSummarySchema, {
   notes: z.nullable(z.string()),
+  document: z.nullable(orderDocumentSchema),
   lines: z.array(orderLineSchema),
 })
 export type Order = z.infer<typeof orderSchema>
@@ -466,4 +470,17 @@ export async function readOrderDocument(file: File, client: ApiClient = api): Pr
   form.set('file', file)
   const answer = await client.request('/api/purchasing/documents/read', { method: 'POST', body: form, schema: documentProposalSchema })
   return answer.proposal
+}
+
+/** The address of the supplier PDF kept with an order (opens in the browser). */
+export function orderDocumentPath(orderId: string): string {
+  return `/api/purchasing/orders/${orderId}/document`
+}
+
+/** Keeps a supplier PDF with the order; a new one replaces the old. */
+export async function uploadOrderDocument(orderId: string, file: File, client: ApiClient = api): Promise<OrderDocument> {
+  const form = new FormData()
+  form.set('file', file)
+  const answer = await client.request(orderDocumentPath(orderId), { method: 'POST', body: form, schema: z.object({ document: orderDocumentSchema }) })
+  return answer.document
 }

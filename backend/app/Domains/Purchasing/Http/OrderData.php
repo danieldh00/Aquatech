@@ -4,6 +4,7 @@ namespace App\Domains\Purchasing\Http;
 
 use App\Domains\Purchasing\Ids;
 use App\Domains\Purchasing\PurchaseOrder;
+use App\Domains\Purchasing\PurchaseOrderDocument;
 use App\Domains\Purchasing\PurchaseOrderLine;
 use App\Domains\Purchasing\PurchaseOrders;
 use App\Domains\Purchasing\Quantity;
@@ -53,6 +54,16 @@ final class OrderData
     }
 
     /**
+     * The supplier PDF kept with an order, without the PDF itself.
+     *
+     * @return array{name: string, size: int, created_at: string|null}
+     */
+    public static function documentView(PurchaseOrderDocument $document): array
+    {
+        return ['name' => $document->name, 'size' => $document->size, 'created_at' => $document->created_at?->toIso8601String()];
+    }
+
+    /**
      * The order with its lines; a line at a backup supplier tells the preferred supplier and the extra cost.
      *
      * @return array<string, mixed>
@@ -98,6 +109,11 @@ final class OrderData
         }
         $names = $this->suppliers->names(Ids::list($supplierIds));
 
+        $documents = [];
+        foreach (PurchaseOrderDocument::query()->select(PurchaseOrderDocument::COLUMNS)->whereIn('order_id', $orderIds)->get() as $document) {
+            $documents[$document->order_id] = self::documentView($document);
+        }
+
         $details = [];
         foreach ($orders as $order) {
             $lines = new Collection($linesByOrder[$order->id] ?? []);
@@ -125,7 +141,7 @@ final class OrderData
                     ],
                 ];
             }
-            $details[] = [...$this->summary($order, $lines, $names), 'notes' => $order->notes, 'lines' => $rows];
+            $details[] = [...$this->summary($order, $lines, $names), 'notes' => $order->notes, 'document' => $documents[$order->id] ?? null, 'lines' => $rows];
         }
 
         return $details;

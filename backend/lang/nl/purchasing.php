@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'document_not_pdf' => 'Alleen een PDF-bestand kan bij de order worden bewaard.',
+    'document_missing' => 'Bij deze order is geen document bewaard.',
     'supplier_missing' => 'Leverancier niet gevonden.',
     'supplier_archived' => 'Deze leverancier is gearchiveerd.',
     'article_missing' => 'Een artikel op deze order bestaat niet.',
