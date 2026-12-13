@@ -43,11 +43,21 @@ final class ArticleRelatedTest extends TestCase
     {
         $this->actingAs(User::factory()->withRole('klant')->create());
         $this->getJson('/api/articles/3b1f0c2e-0000-4000-8000-000000000000/related')->assertForbidden();
+        $this->putJson('/api/articles/3b1f0c2e-0000-4000-8000-000000000000/related', ['related' => []])->assertForbidden();
 
         $this->actingAs(User::factory()->admin()->create());
         $article = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'A-1'])));
         $this->putJson('/api/admin/modules', ['flags' => ['gerelateerde-artikelen' => false]])->assertOk();
         $this->getJson("/api/articles/{$article}/related")->assertOk();
         $this->putJson("/api/articles/{$article}/related", ['related' => []])->assertStatus(409)->assertJsonPath('code', 'module_off');
+    }
+
+    public function test_an_unknown_article_is_not_found(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $missing = '3b1f0c2e-0000-4000-8000-000000000000';
+
+        $this->getJson("/api/articles/{$missing}/related")->assertNotFound();
+        $this->putJson("/api/articles/{$missing}/related", ['related' => []])->assertNotFound();
     }
 }

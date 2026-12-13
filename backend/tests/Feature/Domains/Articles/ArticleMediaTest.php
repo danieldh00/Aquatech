@@ -134,6 +134,7 @@ final class ArticleMediaTest extends TestCase
         $this->postJson("/api/articles/{$article->id}/image", ['image' => $this->upload('foto.jpg', $jpeg)])->assertOk()->assertJsonPath('image.has_thumb', false);
         $this->getJson('/api/articles/image-thumbs')->assertOk()->assertJsonPath('pending', 1)->assertJsonPath('ids.0', $article->id)->assertJsonPath('next', null);
         $this->getJson('/api/articles/image-thumbs?after='.$article->id)->assertOk()->assertJsonCount(0, 'ids');
+        $this->getJson('/api/articles/image-thumbs?after=abc')->assertOk();
 
         // The browser delivers it afterwards; PNG is no small picture.
         $this->putJson("/api/articles/{$article->id}/image/thumb", ['thumb' => $this->upload('t.png', base64_decode(self::PNG, true))])->assertUnprocessable()->assertJsonValidationErrors('thumb');
