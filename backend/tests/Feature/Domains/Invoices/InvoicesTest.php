@@ -222,6 +222,26 @@ final class InvoicesTest extends TestCase
         $this->getJson('/api/invoices?status=concept')->assertJsonPath('stats.open_count', 1);
     }
 
+    public function test_the_list_sorts_on_a_chosen_column_with_drafts_last_and_refuses_an_unknown_one(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $finalId = $this->id($this->postJson('/api/invoices', $this->draft()));
+        $this->postJson('/api/invoices/'.$finalId.'/finalize')->assertOk();
+        $draftId = $this->id($this->postJson('/api/invoices', $this->draft())->assertCreated());
+
+        foreach (['asc', 'desc'] as $direction) {
+            $this->getJson('/api/invoices?sort=number&dir='.$direction)->assertOk()
+                ->assertJsonPath('data.0.id', $finalId)->assertJsonPath('data.1.id', $draftId);
+        }
+        // The number counts per year: an invoice of last year comes before one of this year, whatever its sequence.
+        $older = $this->id($this->postJson('/api/invoices', $this->draft()));
+        $this->postJson('/api/invoices/'.$older.'/finalize')->assertOk();
+        DB::table('invoices')->where('id', $older)->update(['number_year' => 2020, 'number_sequence' => 900]);
+        $this->getJson('/api/invoices?sort=number&dir=asc')->assertOk()->assertJsonPath('data.0.id', $older)->assertJsonPath('data.1.id', $finalId);
+        $this->getJson('/api/invoices?sort=number&dir=desc')->assertOk()->assertJsonPath('data.0.id', $finalId)->assertJsonPath('data.1.id', $older);
+        $this->getJson('/api/invoices?sort=password')->assertUnprocessable();
+    }
+
     public function test_finalize_books_stock_for_a_loose_sale_and_the_credit_books_it_back(): void
     {
         $this->actingAs(User::factory()->admin()->create());

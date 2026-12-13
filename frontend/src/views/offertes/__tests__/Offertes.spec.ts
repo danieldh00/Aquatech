@@ -89,6 +89,23 @@ describe('Offertes', () => {
     expect(wrapper.text()).toContain('Nog geen offertes.')
   })
 
+  it('sorts the list on the server when a column header is clicked', async () => {
+    const calls = stubFetch({
+      [`GET ${quotesPath({ all: false })}`]: [200, { data: [summary], total: 1, page: 1, per_page: 50, stats }],
+      [`GET ${quotesPath({ archive: 'verberg', all: false, sort: { key: 'excl', direction: 'asc' } })}`]: [200, { data: [summary], total: 1, page: 1, per_page: 50, stats }],
+      [`GET ${quotesPath({ archive: 'verberg', all: false, sort: { key: 'excl', direction: 'desc' } })}`]: [200, { data: [summary], total: 1, page: 1, per_page: 50, stats }],
+    })
+    const wrapper = mount(OffertesView, { attachTo: document.body, global: { plugins: [await router('/offertes')] } })
+    await flushPromises()
+    const header = wrapper.findAll('thead button').find((button) => button.text().startsWith('Excl. btw'))
+    await header?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`GET ${quotesPath({ archive: 'verberg', all: false, sort: { key: 'excl', direction: 'asc' } })}`)
+    await header?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`GET ${quotesPath({ archive: 'verberg', all: false, sort: { key: 'excl', direction: 'desc' } })}`)
+  })
+
   it('edits a quote with totals from the server', async () => {
     vi.useFakeTimers()
     const calls = stubFetch({
@@ -146,6 +163,21 @@ describe('Offertes', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Offerte O2026-0002')
     expect(calls).not.toContain(`PUT /api/quotes/${other}`)
+  })
+
+  it('chooses the kind of a line like the old app: fixed, option or option ticked', async () => {
+    stubFetch({ [`GET /api/quotes/${ID}`]: [200, full], 'POST /api/quotes/preview': [200, preview] })
+    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })
+    await flushPromises()
+    const kind = wrapper.findAll('select').find((select) => select.findAll('option').map((option) => option.text()).join() === 'Vast,Optie,Optie (aan)')
+    expect(kind).toBeDefined()
+    expect((kind?.element as HTMLSelectElement).value).toBe('vast')
+    await kind?.setValue('optie')
+    expect((kind?.element as HTMLSelectElement).value).toBe('optie')
+    await kind?.setValue('aan')
+    expect((kind?.element as HTMLSelectElement).value).toBe('aan')
+    await kind?.setValue('vast')
+    expect((kind?.element as HTMLSelectElement).value).toBe('vast')
   })
 
   it('lists the header actions of the old app: status select, PDF / afdrukken, Excel and the menu', async () => {

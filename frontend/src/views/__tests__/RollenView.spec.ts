@@ -117,6 +117,17 @@ describe('RollenView', () => {
     expect(wrapper.get(`input[aria-label="Beregeningsplanner voor Beheerder"]`).attributes('disabled')).toBeDefined()
   })
 
+  it('keeps the boxes of a role off while its tick is saved, and of other roles on', async () => {
+    const { wrapper } = await mountWith({ [`PUT /api/team/roles/${roleInstallateur.id}`]: [200, roleInstallateur] })
+    const own = 'input[aria-label="Werkorders en klantdossiers voor Installateur"]'
+    const other = 'input[aria-label="Werkorders en klantdossiers voor Werkvoorbereider"]'
+    await wrapper.get(own).setValue(false)
+    expect(wrapper.get(own).attributes('disabled')).toBeDefined()
+    expect(wrapper.get(other).attributes('disabled')).toBeUndefined()
+    await flushPromises()
+    expect(wrapper.get(own).attributes('disabled')).toBeUndefined()
+  })
+
   it('deletes an own role after a second click and shows a refusal', async () => {
     const { wrapper, calls } = await mountWith({
       [`DELETE /api/team/roles/${roleOwn.id}`]: [422, { message: 'x', errors: { role: ['Deze rol heeft nog 1 gebruiker.'] } }],

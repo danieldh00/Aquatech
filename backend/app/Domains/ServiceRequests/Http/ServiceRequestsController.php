@@ -4,6 +4,7 @@ namespace App\Domains\ServiceRequests\Http;
 
 use App\Domains\Audit\AuditLog;
 use App\Domains\ServiceRequests\ServiceRequest;
+use App\Domains\ServiceRequests\ServiceRequestPhoto;
 use App\Domains\ServiceRequests\ServiceRequestRefused;
 use App\Domains\ServiceRequests\ServiceRequests;
 use App\Models\User;
@@ -23,10 +24,18 @@ final class ServiceRequestsController
 
     public function index(Request $request): JsonResponse
     {
-        $items = ServiceRequest::query()->select(ServiceRequest::COLUMNS)
+        $rows = ServiceRequest::query()->select(ServiceRequest::COLUMNS)
             ->when($request->boolean('open'), fn ($query) => $query->whereIn('status', ServiceRequest::OPEN))
-            ->orderByDesc('created_at')->limit(500)->get()
-            ->map(static fn (ServiceRequest $item): array => ServiceRequests::summary($item))->values()->all();
+            ->orderByDesc('created_at')->limit(500)->get();
+        $photoCounts = ServiceRequestPhoto::query()->whereIn('request_id', $rows->pluck('id')->all())
+            ->selectRaw('request_id, count(*) as total')->groupBy('request_id')->pluck('total', 'request_id')
+            ->map(static fn (mixed $total): int => is_numeric($total) ? (int) $total : 0)->all();
+        // The list shows the address and the photo count without opening the melding.
+        $items = $rows->map(static fn (ServiceRequest $item): array => [
+            ...ServiceRequests::summary($item),
+            'address' => $item->address,
+            'photo_count' => $photoCounts[$item->id] ?? 0,
+        ])->values()->all();
 
         return new JsonResponse(['items' => $items, 'kinds' => ServiceRequest::KINDS, 'statuses' => ServiceRequest::STATUSES], 200, ['Cache-Control' => 'no-store']);
     }

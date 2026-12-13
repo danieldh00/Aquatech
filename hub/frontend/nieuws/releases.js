@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.70.0',
+      date: '2026-12-13',
+      title: 'Nieuwe app: Inkooporders met datumfilter en Excel, Bestelvoorstel als platte secties',
+      items: [
+        { text: 'Inkooporders: filter op datum (Van / Tot en met) en een Excel-knop met dezelfde filters.' },
+        { text: 'Bestelvoorstel: platte secties zoals in de oude app, met Nu vernieuwen en Excel-export van het voorstel.' },
+      ],
+    },
+    {
       version: '1.69.9',
       date: '2026-12-13',
       title: 'Proefomgeving volgt nieuwe versies van de huidige app',

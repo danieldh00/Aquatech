@@ -5,12 +5,8 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import { fakeApi, owner, stubFetch } from '@/__tests__/fake-api'
 import { refreshSession, resetSessionForTests } from '@/session'
 
-import PortaalLocatieView from '../../portaal/PortaalLocatieView.vue'
-import PortaalMeldingView from '../../portaal/PortaalMeldingView.vue'
-import PortaalNieuweMeldingView from '../../portaal/PortaalNieuweMeldingView.vue'
 import PortaalView from '../../portaal/PortaalView.vue'
 import MeldingenView from '../MeldingenView.vue'
-import MeldingView from '../MeldingView.vue'
 import SeizoensherinneringenView from '../SeizoensherinneringenView.vue'
 
 const ID = '0193a1c2-7d4e-7f00-8a00-0000000c0001'
@@ -83,15 +79,15 @@ describe('Meldingen', () => {
     const wrapper = mount(MeldingenView, { attachTo: document.body, global: { plugins: [await router('/meldingen')] } })
     await flushPromises()
     const row = wrapper.get('tbody tr')
-    expect(row.get('a').attributes('href')).toBe(`/meldingen/${ID}`)
-    expect(row.text()).toContain('spoed')
+    expect(row.get('a').attributes('href')).toBe(`/meldingen#melding=${ID}`)
+    expect(row.text()).toContain('Spoed')
     expect(row.text()).toContain('Nieuw')
   })
 
   it('saves the answer and note, and sends the status only when it changed', async () => {
     stubFetch({ [`GET /api/service-requests/${ID}`]: [200, { ...detail, note: '' }], [`PUT /api/service-requests/${ID}`]: [200, { ...detail, note: 'Intern', reply: 'We komen dinsdag.' }] })
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
-    const wrapper = mount(MeldingView, { attachTo: document.body, global: { plugins: [await router(`/meldingen/${ID}`)] } })
+    const wrapper = mount(MeldingenView, { attachTo: document.body, global: { plugins: [await router(`/meldingen#melding=${ID}`)] } })
     await flushPromises()
     const textareas = wrapper.findAll('textarea')
     await textareas[0]?.setValue('We komen dinsdag.')
@@ -108,8 +104,8 @@ describe('Meldingen', () => {
       [`GET /api/service-requests/${ID}`]: [200, { ...detail, note: '' }],
       [`POST /api/service-requests/${ID}/workorder`]: [201, { request: { ...detail, note: '', status: 'ingepland', status_label: 'Werkorder gemaakt', work_order_id: WORK_ORDER }, work_order_id: WORK_ORDER, photos_copied: 1 }],
     })
-    const instance = await router(`/meldingen/${ID}`)
-    const wrapper = mount(MeldingView, { attachTo: document.body, global: { plugins: [instance] } })
+    const instance = await router(`/meldingen#melding=${ID}`)
+    const wrapper = mount(MeldingenView, { attachTo: document.body, global: { plugins: [instance] } })
     await flushPromises()
     await wrapper.findAll('button').find((button) => button.text() === 'Werkorder maken')?.trigger('click')
     await flushPromises()
@@ -127,8 +123,8 @@ describe('Meldingen', () => {
     vi.stubGlobal('location', { assign })
     const wrapper = mount(PortaalView, { attachTo: document.body, global: { plugins: [await router('/portaal')] } })
     await flushPromises()
-    expect(wrapper.text()).toContain('M-2026-0001 · Sproeier lekt')
-    await wrapper.findAll('button').find((button) => button.text() === 'Betaal F2026-0001')?.trigger('click')
+    expect(wrapper.text()).toContain('Sproeier lekt')
+    await wrapper.findAll('button').find((button) => button.text() === 'Nu betalen')?.trigger('click')
     await flushPromises()
     expect(assign).toHaveBeenCalledWith('https://www.mollie.com/checkout/test')
   })
@@ -146,34 +142,38 @@ describe('Meldingen', () => {
     expect(calls).toContain(`POST /api/portal/invoices/${INVOICE}/check`)
     expect(wrapper.text()).toContain('de betaling is ontvangen')
     expect(instance.currentRoute.value.fullPath).toBe('/portaal')
-    expect(wrapper.text()).not.toContain('Betaal F2026-0001')
+    expect(wrapper.text()).not.toContain('Nu betalen')
   })
 
-  it('sends a new melding and opens it', async () => {
-    stubFetch({ 'POST /api/portal/requests': [201, detail] })
+  it('sends a new melding from the window and opens it', async () => {
+    stubFetch({ 'GET /api/portal': [200, overview], 'GET /api/portal/invoices': [200, { online: false, invoices: [] }], 'GET /api/portal/requests': [200, { items: [] }], 'POST /api/portal/requests': [201, detail], [`GET /api/portal/requests/${ID}`]: [200, detail] })
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
-    const instance = await router('/portaal/meldingen/nieuw')
-    const wrapper = mount(PortaalNieuweMeldingView, { attachTo: document.body, global: { plugins: [instance] } })
-    await wrapper.findAll('input')[0]?.setValue('Sproeier lekt')
+    const instance = await router('/portaal#melden')
+    const wrapper = mount(PortaalView, { attachTo: document.body, global: { plugins: [instance] } })
+    await flushPromises()
+    await wrapper.get('form input[maxlength="200"]').setValue('Sproeier lekt')
     await wrapper.get('textarea').setValue('De sproeier bij het terras lekt al twee dagen.')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(bodyOf(fetchSpy, 'POST')).toMatchObject({ kind: 'storing', subject: 'Sproeier lekt', urgent: false })
-    expect(instance.currentRoute.value.name).toBe('portal-melding')
+    expect(instance.currentRoute.value.hash).toBe('')
+    expect(wrapper.text()).toContain('is verstuurd')
   })
 
   it('lets the customer withdraw an open melding', async () => {
     stubFetch({
+      'GET /api/portal': [200, overview], 'GET /api/portal/invoices': [200, { online: false, invoices: [] }], 'GET /api/portal/requests': [200, { items: [summary] }],
       [`GET /api/portal/requests/${ID}`]: [200, detail],
       [`POST /api/portal/requests/${ID}/withdraw`]: [200, { ...detail, status: 'ingetrokken', status_label: 'Ingetrokken door klant', open: false }],
     })
-    const wrapper = mount(PortaalMeldingView, { attachTo: document.body, global: { plugins: [await router(`/portaal/meldingen/${ID}`)] } })
+    const wrapper = mount(PortaalView, { attachTo: document.body, global: { plugins: [await router(`/portaal#melding=${ID}`)] } })
     await flushPromises()
-    expect(wrapper.text()).toContain('Foto\'s toevoegen')
+    expect(wrapper.text()).toContain('Foto toevoegen')
     await wrapper.findAll('button').find((button) => button.text() === 'Melding intrekken')?.trigger('click')
+    await wrapper.findAll('button').find((button) => button.text() === 'Ja, intrekken')?.trigger('click')
     await flushPromises()
-    expect(wrapper.text()).toContain('Ingetrokken door klant')
-    expect(wrapper.text()).not.toContain('Foto\'s toevoegen')
+    expect(wrapper.text()).toContain('Ingetrokken')
+    expect(wrapper.text()).not.toContain('Foto toevoegen')
   })
 
   it('shows the installatiedossier of an address with photos, meldingen and placed material', async () => {
@@ -192,26 +192,27 @@ describe('Meldingen', () => {
         materials: [{ code: 'KBI.20.12', description: 'Koppeling', unit: 'st', placed_hundredths: 400 }],
       }],
     })
-    const wrapper = mount(PortaalLocatieView, { attachTo: document.body, global: { plugins: [await router(`/portaal/locaties/${KEY}`)] } })
+    const wrapper = mount(PortaalView, { attachTo: document.body, global: { plugins: [await router(`/portaal#locatie=${KEY}`)] } })
     await flushPromises()
-    expect(wrapper.text()).toContain('Opgeleverd op')
-    expect(wrapper.text()).toContain('120 m²')
-    expect(wrapper.text()).toContain('M-2026-0001 · Sproeier lekt')
-    expect(wrapper.text()).toContain('4 st')
+    expect(wrapper.text()).toContain('Opgeleverd')
+    expect(wrapper.text()).toContain('120 m² gazon')
+    expect(wrapper.text()).toContain('Sproeier lekt')
+    expect(wrapper.text()).toContain('Koppeling')
     expect(wrapper.find(`img[src="/api/portal/workorders/${WORK_ORDER}/photos/${PHOTO}?thumb=1"]`).exists()).toBe(true)
   })
   it('shows a due seizoensherinnering in Mijn portaal and turns the mails off', async () => {
     const season = { reminders: [{ key: 'voorjaar', title: 'Beregening weer opstarten', text: 'Tijd om op te starten.', date: '2026-03-15' }], subscribed: true }
     const calls = stubFetch({
       'GET /api/portal': [200, overview],
+      'GET /api/portal/requests': [200, { items: [] }],
       'GET /api/portal/season': [200, season],
       'PUT /api/portal/season': [200, { ...season, subscribed: false }],
     })
     const wrapper = mount(PortaalView, { attachTo: document.body, global: { plugins: [await router('/portaal')] } })
     await flushPromises()
     expect(wrapper.text()).toContain('Beregening weer opstarten')
-    expect(wrapper.find('a[href="/portaal/meldingen/nieuw?herinnering=voorjaar"]').exists()).toBe(true)
-    const box = wrapper.get<HTMLInputElement>('.pt-check input')
+    expect(wrapper.find('a[href="/portaal?herinnering=voorjaar"]').exists()).toBe(true)
+    const box = wrapper.get<HTMLInputElement>('.pt-season-mail input')
     expect(box.element.checked).toBe(true)
     await box.setValue(false)
     await flushPromises()
@@ -220,11 +221,14 @@ describe('Meldingen', () => {
   })
 
   it('fills a maintenance request from a seizoensherinnering', async () => {
-    stubFetch({ 'GET /api/portal/season': [200, { reminders: [{ key: 'najaar', title: 'Winterklaar maken', text: '', date: '2026-10-01' }], subscribed: true }] })
-    const wrapper = mount(PortaalNieuweMeldingView, { attachTo: document.body, global: { plugins: [await router('/portaal/meldingen/nieuw?herinnering=najaar')] } })
+    stubFetch({
+      'GET /api/portal': [200, overview], 'GET /api/portal/invoices': [200, { online: false, invoices: [] }], 'GET /api/portal/requests': [200, { items: [] }],
+      'GET /api/portal/season': [200, { reminders: [{ key: 'najaar', title: 'Winterklaar maken', text: '', date: '2026-10-01' }], subscribed: true }],
+    })
+    const wrapper = mount(PortaalView, { attachTo: document.body, global: { plugins: [await router('/portaal?herinnering=najaar')] } })
     await flushPromises()
-    expect(wrapper.get<HTMLSelectElement>('select').element.value).toBe('onderhoud')
-    expect(wrapper.findAll<HTMLInputElement>('input')[0]?.element.value).toBe('Winterklaar maken')
+    expect(wrapper.find<HTMLInputElement>('form input[type="radio"][value="onderhoud"]').element.checked).toBe(true)
+    expect(wrapper.get<HTMLInputElement>('form input[maxlength="200"]').element.value).toBe('Winterklaar maken')
   })
 
   it('edits the seizoensherinneringen and warns while the module is off', async () => {

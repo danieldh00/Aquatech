@@ -143,14 +143,19 @@ function has(role: Role, right: Right): boolean {
 
 /** Whether the box cannot be changed: the fixed role, a locked right, or a right another ticked right needs. */
 function matrixLocked(role: Role, right: Right): boolean {
-  return role.locked || right.locked || neededBy(right.key, role.rights, catalogue.value.data).length > 0
+  return savingRoles.value.has(role.id) || role.locked || right.locked || neededBy(right.key, role.rights, catalogue.value.data).length > 0
 }
 
 const matrixError = ref<string | null>(null)
+/** The roles whose tick is being saved: their boxes stay off, so two quick ticks cannot overwrite each other. */
+const savingRoles = ref<ReadonlySet<string>>(new Set())
+/** Raised after every save so the boxes are drawn again from the stored rights (also after a refusal). */
+const matrixVersion = ref(0)
 
 /** A tick in the matrix is saved at once, with the rights it needs (the server stores the same). */
 async function toggleCell(role: Role, right: Right, on: boolean): Promise<void> {
   matrixError.value = null
+  savingRoles.value = new Set([...savingRoles.value, role.id])
   const wanted = on ? [...role.rights, right.key] : role.rights.filter((key) => key !== right.key)
   const rights = rightsWithNeeds(wanted, catalogue.value.data).filter(
     (key) => catalogue.value.data.find((item) => item.key === key)?.locked !== true,
@@ -162,6 +167,8 @@ async function toggleCell(role: Role, right: Right, on: boolean): Promise<void> 
     matrixError.value = errorText(error)
   }
   await reload()
+  savingRoles.value = new Set([...savingRoles.value].filter((id) => id !== role.id))
+  matrixVersion.value += 1
 }
 
 async function submit(): Promise<void> {
@@ -240,10 +247,11 @@ async function remove(): Promise<void> {
         De beheerder heeft vaste rechten, zodat er altijd iemand kan beheren.
       </p>
       <div class="matrix-wrap">
-        <table class="matrix">
-          <caption class="visually-hidden">
-            Rechten per rol
-          </caption>
+        <table
+          :key="matrixVersion"
+          class="matrix"
+          aria-label="Rechten per rol"
+        >
           <thead>
             <tr>
               <th scope="col">
@@ -461,14 +469,6 @@ async function remove(): Promise<void> {
 </template>
 
 <style scoped>
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
 .matrix-intro {
   margin: 0 0 12px;
 }
@@ -516,6 +516,32 @@ async function remove(): Promise<void> {
   height: 24px;
   margin: 0;
   accent-color: var(--color-accent);
+}
+
+.matrix thead th {
+  overflow-wrap: anywhere;
+}
+
+@media (width <= 640px) {
+  .matrix th,
+  .matrix td {
+    padding: 6px 2px;
+  }
+
+  .matrix thead th {
+    font-size: 0.625rem;
+  }
+
+  .matrix tbody th {
+    min-width: 0;
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+  }
+
+  .matrix .hint,
+  .matrix-kind {
+    display: none;
+  }
 }
 
 .stack {

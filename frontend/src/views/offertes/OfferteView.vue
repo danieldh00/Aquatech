@@ -141,6 +141,11 @@ const locked = computed(() => quote.value?.locked === true)
 const title = computed(() => (isNew.value ? 'Nieuwe offerte' : `Offerte ${quote.value?.number ?? ''}`))
 
 const vatOptions = VAT_RATES.map((rate) => ({ value: String(rate), label: `${String(rate)}%` }))
+const kindOptions = [
+  { value: 'vast', label: 'Vast' },
+  { value: 'optie', label: 'Optie' },
+  { value: 'aan', label: 'Optie (aan)' },
+]
 const sectionOptions = SECTIONS.map((section) => ({ value: section, label: SECTION_LABELS[section] }))
 const languageOptions = [{ value: 'nl', label: 'Nederlands' }, { value: 'en', label: 'Engels' }]
 const discountOptions = [{ value: 'pct', label: 'Percentage' }, { value: 'amount', label: 'Bedrag excl. btw' }]
@@ -620,6 +625,17 @@ function pickArticle(hit: ArticleHit): void {
 
 function addLine(section: QuoteSection): void {
   lines.value.push(blankLine(section))
+}
+
+/** The kind of a line as the old app shows it: fixed, an option the customer ticks, or an option that starts ticked. */
+function kindOf(line: LineForm): string {
+  if (!line.optional) return 'vast'
+  return line.selected ? 'aan' : 'optie'
+}
+
+function setKind(line: LineForm, kind: string): void {
+  line.optional = kind !== 'vast'
+  line.selected = kind !== 'optie'
 }
 
 function removeLine(id: number): void {
@@ -1419,23 +1435,19 @@ async function send(): Promise<void> {
                   </UiButton>
                 </div>
                 <div class="qt-line-extra">
-                  <label class="qt-check">
-                    <input
-                      v-model="line.optional"
-                      type="checkbox"
-                    >
-                    Optie
-                  </label>
-                  <label
-                    v-if="line.optional"
-                    class="qt-check"
+                  <UiField
+                    v-slot="{ id, describedBy }"
+                    label="Soort regel"
+                    hint="Een optie kiest de klant zelf; Optie (aan) staat standaard aangevinkt."
                   >
-                    <input
-                      v-model="line.selected"
-                      type="checkbox"
-                    >
-                    Standaard geselecteerd
-                  </label>
+                    <UiSelect
+                      :id="id"
+                      :model-value="kindOf(line)"
+                      :described-by="describedBy"
+                      :options="kindOptions"
+                      @update:model-value="setKind(line, $event)"
+                    />
+                  </UiField>
                   <UiField
                     v-slot="{ id, describedBy }"
                     label="Interne notitie bij de regel"

@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 
 /**
- * The quotes, newest first: search on number, title and customer, filter on status and archive. Without the right
+ * The quotes, newest first unless a column is chosen: search on number, title and customer, filter on status and archive. Without the right
  * `offertes.alle` only the own quotes.
  */
 final class ListQuotesController
@@ -38,8 +38,16 @@ final class ListQuotesController
         };
         $stats = $this->stats($query);
 
-        $page = $query->select(Quote::LIST_COLUMNS)->orderByDesc('quote_date')->orderByDesc('number')
-            ->paginate(perPage: ListQuotesRequest::PER_PAGE, page: $request->pageNumber());
+        $query->select(Quote::LIST_COLUMNS);
+        $column = $request->sortColumn();
+        if ($column === null) {
+            $query->orderByDesc('quote_date')->orderByDesc('number');
+        } else {
+            // The column comes from the fixed list in the request; empty values go last either way.
+            // @phpstan-ignore argument.type (the column is one of the fixed names in the request, never user text)
+            $query->orderByRaw($column.($request->sortDescending() ? ' desc' : ' asc').' nulls last')->orderByDesc('number');
+        }
+        $page = $query->paginate(perPage: ListQuotesRequest::PER_PAGE, page: $request->pageNumber());
         /** @var list<Quote> $items */
         $items = array_values($page->items());
         $ids = array_map(static fn (Quote $quote): string => $quote->id, $items);

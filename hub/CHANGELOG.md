@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.70.0
+
+- API: `GET /api/purchasing/orders` kent `from` en `to` (aanmaakdatum); `GET /api/purchasing/orders/export` en `GET /api/purchasing/proposal/export` geven Excel. Meer dan 5000 orders geeft een melding in plaats van een afgekapt bestand.
+- Filterrij: invoervelden en keuzelijsten houden hun breedte (specificiteit in `main.css`).
+
 ## 1.69.9
 
 - Servertaak 026 zet de servertaken van de proefomgeving op de vaste commit en werkt de proef bij; `0002-stack-bijwerken.sh` pint bij `DB_MODE=proef` ook de oude app (`OLD_APP_IMAGE`) op de digest van `:latest`, zodat een nieuwe release van de oude app de proef bijwerkt.
