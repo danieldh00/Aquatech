@@ -7,6 +7,7 @@ use App\Domains\Monitoring\ErrorRetention;
 use App\Domains\Monitoring\Monitor;
 use App\Domains\Orderpick\ShippingLabels;
 use App\Domains\Planner\Drawing\DrawingSubmissions;
+use App\Domains\Purchasing\PriceListImport;
 use App\Domains\ServiceRequests\Season\SeasonReminders;
 use App\Domains\Webshop\Accounts\ShopSessions;
 use App\Domains\Webshop\Orders\ShipmentMails;
@@ -74,3 +75,7 @@ Schedule::call(fn () => app(Monitor::class)->runRound())
 // Retention of error lines (ADR 0117): failed background jobs and resolved incidents after logErrorRetentionDays.
 Schedule::call(fn () => app(ErrorRetention::class)->prune())
     ->dailyAt('03:55')->timezone('Europe/Amsterdam')->name('foutregels-opruimen')->withoutOverlapping(30);
+
+// Prices from supplier price lists with an effective date (ADR 0127): every hour the prices that are due take effect.
+Schedule::call(fn () => app(PriceListImport::class)->applyDueChanges())
+    ->hourly()->name('inkoop-prijswijzigingen')->withoutOverlapping(60);

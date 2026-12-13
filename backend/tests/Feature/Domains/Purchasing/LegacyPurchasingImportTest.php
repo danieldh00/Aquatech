@@ -6,7 +6,9 @@ use App\Domains\Articles\Article;
 use App\Domains\Purchasing\ProposalDismissal;
 use App\Domains\Purchasing\PurchaseOrder;
 use App\Domains\Purchasing\PurchaseOrderLine;
+use App\Domains\Purchasing\SupplierDiscountRule;
 use App\Domains\Purchasing\SupplierPrice;
+use App\Domains\Purchasing\SupplierPriceChange;
 use App\Domains\Settings\Settings;
 use App\Domains\Suppliers\Supplier;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -44,7 +46,9 @@ final class LegacyPurchasingImportTest extends TestCase
                 supplier_sku text, qty numeric, unit_cost numeric, received_qty numeric);
             CREATE TABLE oude_app_test.purchase_proposal_dismissals (tenant_id uuid, item_id uuid, dismissed_at timestamptz);
             CREATE TABLE oude_app_test.supplier_price_lists (id uuid, tenant_id uuid, supplier_id uuid, file_name text, changed bigint, added bigint, skipped bigint, created_at timestamptz);
-            CREATE TABLE oude_app_test.supplier_price_changes (id uuid, tenant_id uuid);
+            CREATE TABLE oude_app_test.supplier_price_changes (id uuid, tenant_id uuid, supplier_id uuid, item_id uuid, list_id uuid, effective_on text, supplier_sku text,
+                gross_price numeric, discount_pct numeric, cost_price numeric, created_at timestamptz);
+            CREATE TABLE oude_app_test.supplier_discount_rules (id uuid, tenant_id uuid, supplier_id uuid, category_id uuid, item_id uuid, discount_pct numeric, created_at timestamptz);
             CREATE TABLE oude_app_test.item_suppliers (id uuid, tenant_id uuid, item_id uuid, supplier_id uuid, cost_price numeric, gross_price numeric, discount_pct numeric, price_list_at timestamptz);
             SQL);
         DB::table('oude_app_test.tenants')->insert(['id' => self::OLD_TENANT, 'slug' => 'aquatech', 'environment' => 'live', 'parent_id' => null, 'created_at' => '2026-01-01T00:00:00Z']);
@@ -120,7 +124,12 @@ final class LegacyPurchasingImportTest extends TestCase
         DB::table('oude_app_test.purchase_proposal_dismissals')->insert(['tenant_id' => self::OLD_TENANT, 'item_id' => $this->articleId, 'dismissed_at' => '2026-11-01T10:00:00Z']);
         DB::table('oude_app_test.supplier_price_lists')->insert(['id' => '0193a1c2-7d4e-7f00-8a00-00000000b001', 'tenant_id' => self::OLD_TENANT, 'supplier_id' => self::SUPPLIER,
             'file_name' => 'prijslijst.xlsx', 'changed' => 4, 'added' => 1, 'skipped' => 2, 'created_at' => '2026-11-02T10:00:00Z']);
-        DB::table('oude_app_test.supplier_price_changes')->insert(['id' => '0193a1c2-7d4e-7f00-8a00-00000000b101', 'tenant_id' => self::OLD_TENANT]);
+        DB::table('oude_app_test.supplier_price_changes')->insert(['id' => '0193a1c2-7d4e-7f00-8a00-00000000b101', 'tenant_id' => self::OLD_TENANT, 'supplier_id' => self::SUPPLIER,
+            'item_id' => $this->articleId, 'effective_on' => '2027-01-01', 'supplier_sku' => 'B-20', 'gross_price' => 12, 'discount_pct' => 15, 'cost_price' => 10.2, 'created_at' => '2026-11-02T10:00:00Z']);
+        DB::table('oude_app_test.supplier_discount_rules')->insert([
+            ['id' => '0193a1c2-7d4e-7f00-8a00-00000000b201', 'tenant_id' => self::OLD_TENANT, 'supplier_id' => self::SUPPLIER, 'category_id' => null, 'item_id' => $this->otherArticleId, 'discount_pct' => 22.5, 'created_at' => '2026-11-02T10:00:00Z'],
+            ['id' => '0193a1c2-7d4e-7f00-8a00-00000000b202', 'tenant_id' => self::OLD_TENANT, 'supplier_id' => self::SUPPLIER, 'category_id' => '0193a1c2-7d4e-7f00-8a00-00000000b2ff', 'item_id' => null, 'discount_pct' => 10, 'created_at' => '2026-11-02T10:00:00Z'],
+        ]);
         DB::table('oude_app_test.item_suppliers')->insert([
             ['id' => '0193a1c2-7d4e-7f00-8a00-00000000a001', 'tenant_id' => self::OLD_TENANT, 'item_id' => $this->articleId, 'supplier_id' => self::SUPPLIER, 'cost_price' => 8.5, 'gross_price' => 10, 'discount_pct' => 15, 'price_list_at' => '2026-11-02T10:00:00Z'],
             ['id' => '0193a1c2-7d4e-7f00-8a00-00000000a002', 'tenant_id' => self::OLD_TENANT, 'item_id' => $this->otherArticleId, 'supplier_id' => self::SUPPLIER, 'cost_price' => 5, 'gross_price' => null, 'discount_pct' => null, 'price_list_at' => null],
@@ -134,6 +143,13 @@ final class LegacyPurchasingImportTest extends TestCase
         $this->assertSame(1000, $price->gross_price_cents);
         $this->assertSame('15.00', $price->discount_pct);
         $this->assertSame(1, DB::table('supplier_price_lists')->where('file_name', 'prijslijst.xlsx')->count());
+        $change = SupplierPriceChange::query()->sole();
+        $this->assertSame(1020, $change->cost_price_cents);
+        $this->assertSame('2027-01-01', $change->effective_on->toDateString());
+        // The rule for the article comes along; the one for a category that is not here is left out.
+        $rule = SupplierDiscountRule::query()->sole();
+        $this->assertSame($this->otherArticleId, $rule->article_id);
+        $this->assertSame('22.50', $rule->discount_pct);
     }
 
     public function test_auto_runs_once_and_waits_for_the_articles(): void

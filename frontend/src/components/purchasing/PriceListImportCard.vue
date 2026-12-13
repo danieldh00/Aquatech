@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 
 import { ApiError, ApiValidationError } from '@/api/errors'
 import {
@@ -12,16 +12,21 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
+import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { formatCents } from '@/utils/money'
 import { useSupplierOptions } from '@/views/inkoop/supplier-options'
 
+import PendingPriceChanges from './PendingPriceChanges.vue'
+
 /**
  * Price list of a supplier from Excel (ADR 0035), on the page Import en export. The file goes up twice: first to check
  * it (nothing is written), then to write it. Only the preferred supplier moves the article prices; a backup supplier
  * only gets its own purchase price. A price changed by hand is kept unless the user ticks "overschrijven".
+ * ADR 0127: an effective date in the future puts the prices aside; an unknown row is skipped unless the user links it
+ * to an article (suggestions on the name) or adds it as a new article; vanished articles can be archived.
  */
 
 type Status = PriceListPreview['results'][number]['status']
@@ -35,6 +40,13 @@ const done = ref<PriceListApplyResult | null>(null)
 const error = ref<string | null>(null)
 const busy = ref(false)
 const overwriteManual = ref(false)
+const effectiveOn = ref('')
+/** Per unknown line: '' = skip, 'nieuw' = add as new article, else the id of the article to link. */
+const unknownChoice = ref<Record<number, string>>({})
+const archive = ref<string[]>([])
+const pendingVersion = ref(0)
+
+const SOURCES: Record<string, string> = { artikel: 'artikel', categorie: 'categorie', lijst: 'deze lijst', leverancier: 'leverancier' }
 
 const columns = [
   { key: 'line', label: 'Regel', width: 'small' as const },
@@ -55,7 +67,15 @@ const statusLabel: Record<Status, { label: string; tone: 'success' | 'info' | 'n
 
 const writableRows = computed(() => (preview.value?.results ?? []).filter((row) => row.status === 'nieuw' || row.status === 'wijzigt'))
 const manualLines = computed(() => writableRows.value.filter((row) => row.manual).map((row) => row.line))
-const toWrite = computed(() => writableRows.value.length - (overwriteManual.value ? 0 : manualLines.value.length))
+const chosenUnknown = computed(() => Object.entries(unknownChoice.value).filter(([, choice]) => choice !== ''))
+const toWrite = computed(() => writableRows.value.length - (overwriteManual.value ? 0 : manualLines.value.length) + chosenUnknown.value.length)
+const archivable = computed(() => (preview.value?.vanished ?? []).filter((item) => item.can_archive))
+const writeLabel = computed(() => (preview.value?.deferred === true ? `${String(toWrite.value)} prijzen klaarzetten` : `${String(toWrite.value)} prijzen opslaan`))
+const canWrite = computed(() => toWrite.value > 0 || archive.value.length > 0)
+
+watch(effectiveOn, () => {
+  preview.value = null
+})
 
 onMounted(() => {
   void loadSuppliers().catch(() => {
@@ -81,6 +101,8 @@ function reset(): void {
   done.value = null
   error.value = null
   overwriteManual.value = false
+  unknownChoice.value = {}
+  archive.value = []
 }
 
 function pick(event: Event): void {
@@ -93,7 +115,9 @@ function check(): Promise<void> | undefined {
   if (chosen === null || supplierId.value === '') return undefined
   return run(async () => {
     done.value = null
-    preview.value = await previewPriceListFile(supplierId.value, chosen)
+    preview.value = await previewPriceListFile(supplierId.value, chosen, effectiveOn.value)
+    unknownChoice.value = {}
+    archive.value = []
   })
 }
 
@@ -101,8 +125,17 @@ function apply(): Promise<void> | undefined {
   const chosen = file.value
   if (chosen === null || supplierId.value === '') return undefined
   return run(async () => {
-    done.value = await applyPriceListFile(supplierId.value, chosen, { overwrite: overwriteManual.value ? manualLines.value : [] })
+    const links = chosenUnknown.value.filter(([, choice]) => choice !== 'nieuw').map(([line, articleId]) => ({ line: Number(line), articleId }))
+    const creates = chosenUnknown.value.filter(([, choice]) => choice === 'nieuw').map(([line]) => Number(line))
+    done.value = await applyPriceListFile(supplierId.value, chosen, {
+      overwrite: overwriteManual.value ? manualLines.value : [],
+      effectiveOn: effectiveOn.value,
+      links,
+      creates,
+      archive: archive.value,
+    })
     preview.value = null
+    pendingVersion.value++
   })
 }
 
@@ -114,6 +147,30 @@ function priceChange(from: number | null, to: number | null): string {
 
 function articleOf(row: Row): string {
   return row.article_code ?? row.code ?? ''
+}
+
+/** "korting 20,00% (categorie)" under the purchase price, only when a discount was applied to a gross price. */
+function discountNote(row: Row): string {
+  if (row.discount_source === undefined || row.discount_source === null || row.discount_pct === undefined || row.discount_pct === null) return ''
+  return `korting ${row.discount_pct.replace('.', ',')}% (${SOURCES[row.discount_source] ?? row.discount_source})`
+}
+
+/** The choices for an unknown row: skip, add, or link to one of the suggested articles. */
+function unknownOptions(row: Row): { value: string; label: string }[] {
+  return [
+    { value: '', label: 'Overslaan' },
+    { value: 'nieuw', label: 'Toevoegen als nieuw artikel' },
+    ...(row.suggestions ?? []).map((suggestion) => ({ value: suggestion.article_id, label: `Koppelen aan ${suggestion.code} (${suggestion.name})` })),
+  ]
+}
+
+function chooseUnknown(line: number, choice: string): void {
+  unknownChoice.value = { ...unknownChoice.value, [line]: choice }
+}
+
+/** "1 april 2027" for the effective date of a list. */
+function formatDay(day: string): string {
+  return new Date(`${day}T12:00:00`).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' })
 }
 </script>
 
@@ -160,6 +217,18 @@ function articleOf(row: Row): string {
           @change="pick"
         >
       </UiField>
+      <UiField
+        v-slot="{ id, describedBy }"
+        label="Ingangsdatum"
+        hint="Leeg of vandaag: meteen. Later: de prijzen gaan op die dag in."
+      >
+        <UiInput
+          :id="id"
+          v-model="effectiveOn"
+          type="date"
+          :described-by="describedBy"
+        />
+      </UiField>
     </div>
     <div class="row">
       <UiButton
@@ -176,7 +245,13 @@ function articleOf(row: Row): string {
       v-if="done"
       :tone="done.failed.length > 0 ? 'warning' : 'success'"
     >
+      <template v-if="(done.scheduled ?? 0) > 0">
+        {{ done.scheduled }} prijzen klaargezet voor {{ formatDay(done.effective_on ?? '') }}.
+      </template>
       {{ done.added }} nieuw, {{ done.changed }} bijgewerkt, {{ done.unchanged }} ongewijzigd, {{ done.skipped }} overgeslagen.
+      <template v-if="(done.linked ?? 0) + (done.created ?? 0) + (done.archived ?? 0) > 0">
+        {{ done.linked ?? 0 }} gekoppeld, {{ done.created ?? 0 }} artikelen toegevoegd, {{ done.archived ?? 0 }} gearchiveerd.
+      </template>
       <ul v-if="done.failed.length > 0">
         <li
           v-for="item in done.failed"
@@ -188,6 +263,12 @@ function articleOf(row: Row): string {
     </UiAlert>
 
     <template v-if="preview">
+      <UiAlert
+        v-if="preview.deferred"
+        tone="info"
+      >
+        Ingangsdatum {{ formatDay(preview.effective_on ?? '') }}: de prijzen worden klaargezet en gaan op die dag vanzelf in.
+      </UiAlert>
       <div class="counts">
         <UiPill tone="success">
           {{ preview.counts.nieuw }} nieuw
@@ -224,6 +305,10 @@ function articleOf(row: Row): string {
         </template>
         <template #cell-cost="{ row }">
           {{ priceChange(row.old_cost_price_cents, row.new_cost_price_cents) }}
+          <span
+            v-if="discountNote(row)"
+            class="sub"
+          >{{ discountNote(row) }}</span>
         </template>
         <template #cell-sale="{ row }">
           {{ priceChange(row.old_sale_price_cents, row.new_sale_price_cents) }}
@@ -249,6 +334,14 @@ function articleOf(row: Row): string {
               Prijs is met de hand aangepast.
             </li>
           </ul>
+          <UiSelect
+            v-if="row.status === 'onbekend'"
+            :model-value="unknownChoice[row.line] ?? ''"
+            :options="unknownOptions(row)"
+            :aria-label="`Keuze voor regel ${String(row.line)}`"
+            class="choice"
+            @update:model-value="chooseUnknown(row.line, String($event))"
+          />
         </template>
       </UiTable>
 
@@ -266,13 +359,57 @@ function articleOf(row: Row): string {
         <UiButton
           variant="primary"
           :busy="busy"
-          :disabled="toWrite === 0"
+          :disabled="!canWrite"
           @click="apply"
         >
-          {{ toWrite }} prijzen opslaan
+          {{ writeLabel }}
         </UiButton>
       </div>
+
+      <section
+        v-if="(preview.vanished ?? []).length > 0"
+        class="vanished"
+      >
+        <h3 class="subtitle">
+          Niet meer in deze lijst ({{ (preview.vanished ?? []).length }})
+        </h3>
+        <p class="muted">
+          Deze artikelen stonden in een eerdere prijslijst van deze leverancier. Archiveer ze als de leverancier ze niet
+          meer levert; een artikel met nog een andere leverancier blijft staan.
+        </p>
+        <ul class="vanished-list">
+          <li
+            v-for="item in preview.vanished"
+            :key="item.article_id"
+          >
+            <label
+              v-if="item.can_archive"
+              class="archive"
+            >
+              <input
+                v-model="archive"
+                type="checkbox"
+                :value="item.article_id"
+              >
+              {{ item.code }} {{ item.name }}: archiveren
+            </label>
+            <span v-else>{{ item.code }} {{ item.name }}: heeft nog {{ item.other_suppliers }} andere leverancier(s), blijft staan</span>
+          </li>
+        </ul>
+        <p
+          v-if="archivable.length > 0"
+          class="muted"
+        >
+          Archiveren gebeurt samen met het opslaan van de prijzen.
+        </p>
+      </section>
     </template>
+
+    <PendingPriceChanges
+      v-if="supplierId !== ''"
+      :key="`${supplierId}-${String(pendingVersion)}`"
+      :supplier-id="supplierId"
+    />
   </UiCard>
 </template>
 
@@ -331,5 +468,32 @@ function articleOf(row: Row): string {
 .details {
   margin: 0;
   padding-left: 16px;
+}
+
+.choice {
+  margin-top: 8px;
+  max-width: 100%;
+}
+
+.subtitle {
+  margin: 16px 0 8px;
+  font-size: 1rem;
+}
+
+.muted {
+  color: var(--color-text-muted);
+}
+
+.vanished-list {
+  margin: 0;
+  padding-left: 16px;
+  overflow-wrap: anywhere;
+}
+
+.archive {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
 }
 </style>

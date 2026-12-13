@@ -3,6 +3,7 @@
 namespace App\Domains\Articles;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * What the domain Purchasing may read and change of articles (ADR 0035), never through the models: the article facts
@@ -18,7 +19,7 @@ final class PurchasePrices
      * Article facts by id, also archived ones and groups (the caller refuses those).
      *
      * @param  list<string>  $articleIds
-     * @return array<string, array{id: string, code: string, name: string, unit: string, ean: string|null, is_group: bool, archived: bool, cost_price_cents: int|null, sale_price_cents: int|null, price_mode: string}>
+     * @return array<string, array{id: string, code: string, name: string, unit: string, ean: string|null, category_id: string|null, is_group: bool, archived: bool, cost_price_cents: int|null, sale_price_cents: int|null, price_mode: string}>
      */
     public function articles(array $articleIds): array
     {
@@ -32,7 +33,7 @@ final class PurchasePrices
     /**
      * Every article of the organisation, for matching a price list on code and EAN.
      *
-     * @return array<string, array{id: string, code: string, name: string, unit: string, ean: string|null, is_group: bool, archived: bool, cost_price_cents: int|null, sale_price_cents: int|null, price_mode: string}>
+     * @return array<string, array{id: string, code: string, name: string, unit: string, ean: string|null, category_id: string|null, is_group: bool, archived: bool, cost_price_cents: int|null, sale_price_cents: int|null, price_mode: string}>
      */
     public function allArticles(): array
     {
@@ -130,19 +131,121 @@ final class PurchasePrices
     }
 
     /**
+     * Active, non-group article ids by code (compared without capitals), for codes typed by the user.
+     *
+     * @param  list<string>  $codes
+     * @return array<string, string> upper-case code to id
+     */
+    public function idsByCode(array $codes): array
+    {
+        if ($codes === []) {
+            return [];
+        }
+        $ids = [];
+        $query = Article::query()->select(['id', 'code'])->whereNull('archived_at')->where('is_group', false)
+            ->whereIn(DB::raw('upper(code)'), array_values(array_unique(array_map(static fn (string $code): string => mb_strtoupper($code), $codes))));
+        foreach ($query->get() as $article) {
+            $ids[mb_strtoupper($article->code)] = $article->id;
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Parent category per category id (null for a top category), to walk up from the category of an article.
+     *
+     * @return array<string, string|null>
+     */
+    public function categoryParents(): array
+    {
+        $parents = [];
+        foreach (Category::query()->select(['id', 'parent_id'])->get() as $category) {
+            $parents[$category->id] = $category->parent_id;
+        }
+
+        return $parents;
+    }
+
+    /**
+     * Adds an article for an unknown row of a price list (ADR 0127): code = the supplier's article number, unit `st`,
+     * price mode `factor` (the sale price follows at once when a purchase price is given), not in the webshop (no shop
+     * terms). Gives the id, or an error text when the code is not usable or already taken. Call inside the caller's
+     * transaction.
+     *
+     * @return array{id?: string, error?: string}
+     */
+    public function createForPriceList(string $code, string $name, ?string $ean, ?int $costPriceCents, ?string $actorId, string $note): array
+    {
+        if (preg_match(ArticleCode::FREE_CODE_PATTERN, $code) !== 1) {
+            return ['error' => ArticleText::get('code_invalid')];
+        }
+        if (CodeRegistry::taken($code)) {
+            return ['error' => ArticleText::get('code_taken', ['code' => $code])];
+        }
+        // A barcode that is not valid or already in use (article or packaging) is left out, never a refusal.
+        $ean = $ean === null ? null : Ean::clean($ean);
+        if ($ean !== null && Http\ArticleFields::eanTaken($ean, null)) {
+            $ean = null;
+        }
+        $article = new Article;
+        $article->forceFill([
+            'code' => $code,
+            'name' => mb_substr($name !== '' ? $name : $code, 0, 200),
+            'unit' => 'st',
+            'ean' => $ean,
+            'notes' => mb_substr($note, 0, 500),
+            'price_mode' => Article::PRICE_FACTOR,
+            'cost_price_cents' => $costPriceCents,
+            'is_group' => false,
+            'sub_values' => [],
+        ])->save();
+        $this->factors->reprice($actorId, 'prijslijst', [$article->id]);
+
+        return ['id' => $article->id];
+    }
+
+    /**
+     * Archives an article that vanished from a price list; never an article group.
+     */
+    public function archive(string $articleId): bool
+    {
+        return Article::query()->whereKey($articleId)->where('is_group', false)->whereNull('archived_at')->update(['archived_at' => now()]) === 1;
+    }
+
+    /**
+     * The number of suppliers per article, for the articles given.
+     *
+     * @param  list<string>  $articleIds
+     * @return array<string, int>
+     */
+    public function supplierCounts(array $articleIds): array
+    {
+        if ($articleIds === []) {
+            return [];
+        }
+        $counts = [];
+        foreach (ArticleSupplier::query()->select(['article_id'])->whereIn('article_id', $articleIds)->get() as $link) {
+            $counts[$link->article_id] = ($counts[$link->article_id] ?? 0) + 1;
+        }
+
+        return $counts;
+    }
+
+    /**
      * @param  Builder<Article>  $query
-     * @return array<string, array{id: string, code: string, name: string, unit: string, ean: string|null, is_group: bool, archived: bool, cost_price_cents: int|null, sale_price_cents: int|null, price_mode: string}>
+     * @return array<string, array{id: string, code: string, name: string, unit: string, ean: string|null, category_id: string|null, is_group: bool, archived: bool, cost_price_cents: int|null, sale_price_cents: int|null, price_mode: string}>
      */
     private function read(Builder $query): array
     {
         $articles = [];
-        foreach ($query->select(['id', 'code', 'name', 'unit', 'ean', 'is_group', 'archived_at', 'cost_price_cents', 'sale_price_cents', 'price_mode'])->get() as $article) {
+        foreach ($query->select(['id', 'code', 'name', 'unit', 'ean', 'category_id', 'is_group', 'archived_at', 'cost_price_cents', 'sale_price_cents', 'price_mode'])->get() as $article) {
             $articles[$article->id] = [
                 'id' => $article->id,
                 'code' => $article->code,
                 'name' => $article->name,
                 'unit' => $article->unit,
                 'ean' => $article->ean,
+                'category_id' => $article->category_id,
                 'is_group' => $article->is_group,
                 'archived' => $article->archived_at !== null,
                 'cost_price_cents' => $article->cost_price_cents,

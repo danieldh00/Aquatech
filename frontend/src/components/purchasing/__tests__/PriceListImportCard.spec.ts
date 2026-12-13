@@ -73,7 +73,8 @@ describe('PriceListImportCard', () => {
     await wrapper.get('.check input').setValue(true)
 
     vi.stubGlobal('fetch', (_input: unknown, init?: RequestInit) => {
-      sent = init?.body instanceof FormData ? init.body : null
+      if (init?.method !== 'POST') return Promise.resolve(new Response(JSON.stringify({ changes: [] }), { status: 200 }))
+      sent = init.body instanceof FormData ? init.body : null
       return Promise.resolve(new Response(JSON.stringify({ changed: 2, added: 0, unchanged: 0, skipped: 1, failed: [] }), { status: 200 }))
     })
     await button(wrapper, '2 prijzen opslaan').trigger('click')
@@ -82,5 +83,63 @@ describe('PriceListImportCard', () => {
     expect((sent as FormData | null)?.getAll('overwrite[]')).toEqual(['3'])
     expect((sent as FormData | null)?.get('file')).toBeInstanceOf(File)
     expect(wrapper.text()).toContain('0 nieuw, 2 bijgewerkt, 0 ongewijzigd, 1 overgeslagen.')
+  })
+
+  it('sends the effective date, the choices for unknown rows and the articles to archive', async () => {
+    const linked = '0193a1c2-7d4e-7f00-8a00-0000000e0101'
+    const vanished = '0193a1c2-7d4e-7f00-8a00-0000000e0102'
+    const unknownPreview = {
+      ...preview,
+      effective_on: '2027-04-01',
+      deferred: true,
+      results: [
+        { ...result(2, 'onbekend'), suggestions: [{ article_id: linked, code: 'KBI.20.12', name: 'Koppeling 20' }] },
+        result(3, 'onbekend'),
+        { ...result(4, 'wijzigt'), discount_pct: '30.00', discount_source: 'categorie' },
+      ],
+      counts: { nieuw: 0, wijzigt: 1, ongewijzigd: 0, onbekend: 2, fout: 0 },
+      vanished: [
+        { article_id: vanished, code: 'OUD-1', name: 'Oud artikel', supplier_sku: 'X', other_suppliers: 0, can_archive: true },
+        { article_id: '0193a1c2-7d4e-7f00-8a00-0000000e0103', code: 'OUD-2', name: 'Gedeeld', supplier_sku: 'Y', other_suppliers: 1, can_archive: false },
+      ],
+    }
+    const calls = stubFetch({
+      [suppliers]: [200, supplierPage],
+      [`POST /api/purchasing/price-lists/${supplierId}/preview`]: [200, unknownPreview],
+      [`GET /api/purchasing/price-changes?supplier_id=${supplierId}`]: [200, { changes: [] }],
+    })
+    const wrapper = mount(PriceListImportCard, { attachTo: document.body })
+    await flushPromises()
+    await chooseFile(wrapper)
+    await wrapper.get('input[type="date"]').setValue('2027-04-01')
+    await button(wrapper, 'Prijslijst controleren').trigger('click')
+    await flushPromises()
+
+    expect(calls).toContain(`GET /api/purchasing/price-changes?supplier_id=${supplierId}`)
+    expect(wrapper.text()).toContain('de prijzen worden klaargezet')
+    expect(wrapper.text()).toContain('korting 30,00% (categorie)')
+    expect(wrapper.text()).toContain('heeft nog 1 andere leverancier(s)')
+    await wrapper.get('select[aria-label="Keuze voor regel 2"]').setValue(linked)
+    await wrapper.get('select[aria-label="Keuze voor regel 3"]').setValue('nieuw')
+    await wrapper.get('.archive input').setValue(true)
+
+    let sent: FormData | null = null
+    vi.stubGlobal('fetch', (_input: unknown, init?: RequestInit) => {
+      if (init?.method !== 'POST') return Promise.resolve(new Response(JSON.stringify({ changes: [] }), { status: 200 }))
+      sent = init.body instanceof FormData ? init.body : null
+      const body = { changed: 0, added: 0, unchanged: 0, skipped: 0, scheduled: 2, linked: 1, created: 1, archived: 1, effective_on: '2027-04-01', failed: [] }
+      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }))
+    })
+    await button(wrapper, '3 prijzen klaarzetten').trigger('click')
+    await flushPromises()
+
+    const form = sent as FormData | null
+    expect(form?.get('effective_on')).toBe('2027-04-01')
+    expect(form?.get('links[0][line]')).toBe('2')
+    expect(form?.get('links[0][article_id]')).toBe(linked)
+    expect(form?.getAll('creates[]')).toEqual(['3'])
+    expect(form?.getAll('archive[]')).toEqual([vanished])
+    expect(wrapper.text()).toContain('2 prijzen klaargezet voor 1 april 2027.')
+    expect(wrapper.text()).toContain('1 gekoppeld, 1 artikelen toegevoegd, 1 gearchiveerd.')
   })
 })
