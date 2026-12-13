@@ -7,6 +7,8 @@ use App\Domains\Settings\Http\ShowDocumentLayoutController;
 use App\Domains\Settings\Http\ShowModulesController;
 use App\Domains\Settings\Http\ShowSettingsController;
 use App\Domains\Settings\Http\ShowThemeController;
+use App\Domains\Settings\Http\TestAiKeyController;
+use App\Domains\Settings\Http\TestCaptchaSecretController;
 use App\Domains\Settings\Http\ThemeCssController;
 use App\Domains\Settings\Http\UpdateCaptchaController;
 use App\Domains\Settings\Http\UpdateDocumentLayoutController;
@@ -32,6 +34,12 @@ Route::middleware(['auth:sanctum', 'throttle:20,1,settings-write', 'right:beheer
     Route::put('/theme', UpdateThemeController::class)->name('settings.theme.update');
     Route::put('/document-layout', UpdateDocumentLayoutController::class)->name('settings.document-layout.update');
     Route::put('/captcha', UpdateCaptchaController::class)->name('settings.captcha.update');
+});
+
+// Testing a key calls an outside service: a tight limit of its own.
+Route::middleware(['auth:sanctum', 'throttle:10,1,settings-test-key', 'right:beheer'])->prefix('admin')->group(function (): void {
+    Route::post('/settings/test-ai', TestAiKeyController::class)->name('settings.test-ai');
+    Route::post('/captcha/test', TestCaptchaSecretController::class)->name('settings.captcha.test');
 });
 
 // Public on purpose: the sign-in page uses the colours too. Only colours, nothing secret.

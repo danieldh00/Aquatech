@@ -78,6 +78,24 @@ describe('InstellingenView', () => {
     expect(sentBody(fetchSpy)).toEqual({ anthropicApiKey: '' })
   })
 
+  it('tests the AI key and shows the model it answered for, or the readable refusal', async () => {
+    const { wrapper } = await mountWith({
+      'GET /api/admin/settings': [200, { data: settingsMap }],
+      'POST /api/admin/settings/test-ai': [200, { model: 'claude-opus-5-5' }],
+    })
+    await button(wrapper, 'Sleutel testen').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('De sleutel werkt (model claude-opus-5-5).')
+
+    stubFetch({
+      'GET /api/admin/settings': [200, { data: settingsMap }],
+      'POST /api/admin/settings/test-ai': [422, { message: 'Ongeldig', errors: { anthropicApiKey: ['De API-sleutel wordt geweigerd.'] } }],
+    })
+    await button(wrapper, 'Sleutel testen').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('De API-sleutel wordt geweigerd.')
+  })
+
   it('shows a field error from the server', async () => {
     const { wrapper } = await mountWith({
       'GET /api/admin/settings': [200, { data: settingsMap }],

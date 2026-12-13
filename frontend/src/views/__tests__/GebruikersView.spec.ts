@@ -125,6 +125,27 @@ describe('GebruikersView', () => {
     expect(wrapper.text()).toContain('De mail om een wachtwoord in te stellen is verstuurd.')
   })
 
+  it('logs a user out everywhere and says how many sessions ended', async () => {
+    const { wrapper, calls } = await mountWith({ [`POST /api/team/users/${userActive.id}/logout`]: [200, { ended_sessions: 3 }] })
+    await wrapper.get(`button[aria-label="${userActive.name} bewerken"]`).trigger('click')
+    await button(wrapper, 'Overal uitloggen').trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`POST /api/team/users/${userActive.id}/logout`)
+    expect(wrapper.text()).toContain('is overal uitgelogd (3 sessies beëindigd)')
+  })
+
+  it('deletes an account only after a second click with the own password', async () => {
+    const { wrapper, calls } = await mountWith({ [`DELETE /api/team/users/${userActive.id}`]: [200, { deleted: true }] })
+    await wrapper.get(`button[aria-label="${userActive.name} bewerken"]`).trigger('click')
+    await button(wrapper, 'Verwijderen…').trigger('click')
+    expect(calls.some((call) => call.startsWith('DELETE'))).toBe(false)
+    await wrapper.get('input[type="password"]').setValue('Tuin-Plan-2026!')
+    await button(wrapper, 'Ja, verwijderen').trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`DELETE /api/team/users/${userActive.id}`)
+    expect(wrapper.text()).toContain(`Het account van ${userActive.name} is verwijderd.`)
+  })
+
   it('saves name, phone and role and shows a refused role at the field', async () => {
     const { wrapper } = await mountWith({
       [`PUT /api/team/users/${userActive.id}`]: [422, { message: 'x', errors: { role: ['Dit is de laatste actieve beheerder.'] } }],
@@ -142,6 +163,8 @@ describe('GebruikersView', () => {
     const texts = wrapper.findAll('button').map((candidate) => candidate.text())
     expect(texts).not.toContain('Uitschakelen')
     expect(texts).not.toContain('2FA resetten')
+    expect(texts).not.toContain('Verwijderen…')
+    expect(texts).not.toContain('Overal uitloggen')
   })
 
   it('says when the list cannot be loaded', async () => {

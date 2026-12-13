@@ -40,6 +40,11 @@ export async function updateSettings(patch: SettingsPatch, client: ApiClient = a
   return (await client.request('/api/admin/settings', { method: 'PUT', body: patch, schema: settingsSchema })).data
 }
 
+/** Tests the stored AI key with a read-only call (costs nothing). Returns the key of the model it answered for. */
+export async function testAiKey(client: ApiClient = api): Promise<string> {
+  return (await client.request('/api/admin/settings/test-ai', { method: 'POST', schema: z.object({ model: z.string() }) })).model
+}
+
 export const moduleSchema = z.object({
   key: z.string(),
   label: z.string(),
