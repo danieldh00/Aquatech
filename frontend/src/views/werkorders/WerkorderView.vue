@@ -52,7 +52,9 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiStats from '@/components/ui/UiStats.vue'
+import UiPager from '@/components/ui/UiPager.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import type { SortState } from '@/components/ui/sort'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import {
@@ -258,11 +260,11 @@ const zoneColumns = [
   { key: 'state', label: 'Status' },
 ]
 const stockColumns = [
-  { key: 'article', label: 'Artikel' },
-  { key: 'planned', label: 'Gepland', align: 'right' as const },
-  { key: 'used', label: 'Afgeboekt', align: 'right' as const },
-  { key: 'reserved', label: 'Gereserveerd', align: 'right' as const },
-  { key: 'free', label: 'Voorraad', align: 'right' as const },
+  { key: 'article', label: 'Artikel', sortable: true },
+  { key: 'planned', label: 'Gepland', align: 'right' as const, sortable: true },
+  { key: 'used', label: 'Afgeboekt', align: 'right' as const, sortable: true },
+  { key: 'reserved', label: 'Gereserveerd', align: 'right' as const, sortable: true },
+  { key: 'free', label: 'Voorraad', align: 'right' as const, sortable: true },
   { key: 'state', label: 'Status' },
   { key: 'book', label: 'Boeken' },
 ]
@@ -274,6 +276,24 @@ const loggedMinutes = computed(() => (workOrder.value?.hours ?? []).reduce((sum,
 /** Puts the work order in the form; one from the server is also kept for offline reading (`remember`). */
 const stockRows = ref<StockRow[]>([])
 const stockQuantity = reactive<Record<string, string>>({})
+const stockSort = ref<SortState | undefined>(undefined)
+const stockPage = ref(1)
+const stockPageSize = ref(25)
+
+/** The stock lines in the chosen order (by code when nothing is chosen), cut to the current page. */
+const stockShown = computed(() => {
+  const sort = stockSort.value
+  const key = sort === undefined || sort.key === 'article' ? 'code' : sort.key === 'free' ? 'on_hand' : sort.key
+  const numeric = key !== 'code'
+  const sorted = [...stockRows.value].sort((left, right) => {
+    const a = left[key as keyof StockRow]
+    const b = right[key as keyof StockRow]
+    const order = numeric ? (parseHundredths(String(a)) ?? 0) - (parseHundredths(String(b)) ?? 0) : String(a).localeCompare(String(b), 'nl')
+    return sort?.direction === 'desc' ? -order : order
+  })
+  const from = (stockPage.value - 1) * stockPageSize.value
+  return sorted.slice(from, from + stockPageSize.value)
+})
 const stepList = ref<WorkOrderStep[]>([])
 const materialList = ref<PlannedMaterial[]>([])
 const PHASES = [
@@ -1461,8 +1481,9 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
             {{ stockSummary }}
           </p>
           <UiTable
+            v-model:sort="stockSort"
             :columns="stockColumns"
-            :rows="stockRows"
+            :rows="stockShown"
             :row-key="(row) => row.article_id"
             caption="Voorraad bij deze werkorder"
           >
@@ -1501,6 +1522,11 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
               </div>
             </template>
           </UiTable>
+          <UiPager
+            v-model:page="stockPage"
+            v-model:page-size="stockPageSize"
+            :total="stockRows.length"
+          />
           <div
             v-if="stockRows.some((row) => Number(row.reserved) > 0)"
             class="wo-actions"
