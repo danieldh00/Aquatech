@@ -187,9 +187,9 @@ final class InvoicePdf
             }
             $this->pdf->text(str_replace('.', ',', InvoiceData::quantity($line->quantity_hundredths)), 352, $this->top, 9, align: 'right');
             $this->pdf->text((string) $line->unit, 358, $this->top, 9);
-            $this->pdf->text(self::money($line->unit_price_cents), 448, $this->top, 9, align: 'right');
+            $this->pdf->text($this->amount($line->unit_price_cents), 448, $this->top, 9, align: 'right');
             $this->pdf->text($line->vat_rate.'%', 488, $this->top, 9, align: 'right');
-            $this->pdf->text(self::money($line->amount_cents), self::RIGHT - 4, $this->top, 9, align: 'right');
+            $this->pdf->text($this->amount($line->amount_cents), self::RIGHT - 4, $this->top, 9, align: 'right');
             $this->top += $height;
             $this->pdf->line(self::LEFT, $this->top - 3, self::RIGHT, $this->top - 3, self::LINE, 0.4);
         }
@@ -211,16 +211,16 @@ final class InvoicePdf
     private function totals(Invoice $invoice): void
     {
         $priceWord = $invoice->prices_incl ? $this->t('incl') : $this->t('excl');
-        $rows = [[$this->t('subtotal').' ('.$priceWord.')', self::money($invoice->subtotal_cents)]];
+        $rows = [[$this->t('subtotal').' ('.$priceWord.')', $this->amount($invoice->subtotal_cents)]];
         if ($invoice->discount_total_cents !== 0) {
             $label = $this->t('discount').($invoice->discount_type === 'pct' ? ' '.str_replace('.', ',', rtrim(rtrim(number_format($invoice->discount_bp / 100, 2, '.', ''), '0'), '.')).'%' : '');
-            $rows[] = [$label.($invoice->discount_note !== null ? ' – '.$invoice->discount_note : ''), '- '.self::money($invoice->discount_total_cents)];
+            $rows[] = [$label.($invoice->discount_note !== null ? ' – '.$invoice->discount_note : ''), '- '.$this->amount($invoice->discount_total_cents)];
         }
         if ($invoice->prices_incl) {
-            $rows[] = [$this->t('total_excl'), self::money($invoice->excl_cents)];
+            $rows[] = [$this->t('total_excl'), $this->amount($invoice->excl_cents)];
         }
         foreach ($invoice->vat_breakdown['vat'] ?? [] as $row) {
-            $rows[] = [$this->t('vat_over', ['rate' => (string) $row['rate'], 'base' => self::money($row['excl_cents'])]), self::money($row['vat_cents'])];
+            $rows[] = [$this->t('vat_over', ['rate' => (string) $row['rate'], 'base' => $this->amount($row['excl_cents'])]), $this->amount($row['vat_cents'])];
         }
         if ($this->top + count($rows) * 14 + 30 > $this->bottom) {
             $this->newPage();
@@ -233,7 +233,7 @@ final class InvoicePdf
         $this->pdf->line(330, $this->top, self::RIGHT, $this->top, $this->primary, 1.4);
         $this->top += 6;
         $this->pdf->text($this->t('total'), 330, $this->top, 11, true);
-        $this->pdf->text(self::money($invoice->total_cents), self::RIGHT - 4, $this->top, 11, true, align: 'right');
+        $this->pdf->text($this->amount($invoice->total_cents), self::RIGHT - 4, $this->top, 11, true, align: 'right');
         $this->top += 28;
     }
 
@@ -255,18 +255,36 @@ final class InvoicePdf
         $this->top += 6;
     }
 
-    public static function money(int $cents): string
+    /**
+     * An amount in the notation of the document language, as the old app wrote it: "€ -1.234,50" (nl) or
+     * "-€1,234.50" (en).
+     */
+    public static function money(int $cents, string $language = 'nl'): string
     {
         $sign = $cents < 0 ? '-' : '';
+        if ($language === 'en') {
+            return $sign.'€'.number_format(abs($cents) / 100, 2, '.', ',');
+        }
 
         return '€ '.$sign.number_format(abs($cents) / 100, 2, ',', '.');
     }
 
+    /** A date in the notation of the document language, as the old app wrote it: "5-3-2026" (nl) or "05/03/2026" (en). */
+    public static function date(string $isoDate, string $language = 'nl'): string
+    {
+        [$year, $month, $day] = array_map('intval', explode('-', substr($isoDate, 0, 10)));
+
+        return $language === 'en' ? sprintf('%02d/%02d/%d', $day, $month, $year) : sprintf('%d-%d-%d', $day, $month, $year);
+    }
+
+    private function amount(int $cents): string
+    {
+        return self::money($cents, $this->language);
+    }
+
     private function day(string $isoDate): string
     {
-        [$year, $month, $day] = array_map('intval', explode('-', $isoDate));
-
-        return $this->language === 'en' ? sprintf('%02d/%02d/%d', $day, $month, $year) : sprintf('%d-%d-%d', $day, $month, $year);
+        return self::date($isoDate, $this->language);
     }
 
     /**
