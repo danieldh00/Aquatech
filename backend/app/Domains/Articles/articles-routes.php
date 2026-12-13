@@ -11,6 +11,7 @@ use App\Domains\Articles\Http\DeleteCategoryController;
 use App\Domains\Articles\Http\DeleteKindController;
 use App\Domains\Articles\Http\DeleteUnitController;
 use App\Domains\Articles\Http\ExportArticlesController;
+use App\Domains\Articles\Http\ExportPriceOverviewController;
 use App\Domains\Articles\Http\ImportArticlesController;
 use App\Domains\Articles\Http\ImportNewArticlesController;
 use App\Domains\Articles\Http\ImportTemplateController;
@@ -18,6 +19,7 @@ use App\Domains\Articles\Http\ListArticlesController;
 use App\Domains\Articles\Http\MergeArticlesController;
 use App\Domains\Articles\Http\NewImportTemplateController;
 use App\Domains\Articles\Http\PreviewBulkPricesController;
+use App\Domains\Articles\Http\PriceOverviewController;
 use App\Domains\Articles\Http\RestoreArticleController;
 use App\Domains\Articles\Http\ShowArticleController;
 use App\Domains\Articles\Http\ShowArticleDeliveryController;
@@ -103,6 +105,8 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix(
     Route::delete('/units/{unit}', DeleteUnitController::class)->whereUuid('unit')->name('articles.units.destroy');
 
     Route::get('/price-settings', ShowPriceSettingsController::class)->name('articles.price-settings.show');
+    Route::get('/price-overview', PriceOverviewController::class)->name('articles.price-overview');
+    Route::get('/price-overview/export', ExportPriceOverviewController::class)->name('articles.price-overview.export');
 });
 
 // Uploads are heavier than other calls and get a lower limit.

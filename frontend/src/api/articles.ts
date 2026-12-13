@@ -498,3 +498,30 @@ export interface BulkArticleChanges {
 export function bulkArticles(action: BulkArticleAction, ids: readonly string[], changes: BulkArticleChanges = {}, client: ApiClient = api): Promise<BulkArticlesResult> {
   return client.request('/api/articles/bulk', { method: 'POST', body: { action, ids, ...changes }, schema: bulkArticlesResultSchema })
 }
+
+const priceOverviewRowSchema = z.object({
+  id: z.string(),
+  code: z.string(),
+  name: z.string(),
+  unit: z.string(),
+  cost_price_cents: z.nullable(z.number()),
+  factor: z.nullable(z.string()),
+  source: z.nullable(z.string()),
+  sale_price_cents: z.nullable(z.number()),
+  new_price_cents: z.nullable(z.number()),
+  margin_pct: z.nullable(z.number()),
+  new_margin_pct: z.nullable(z.number()),
+  problem: z.string(),
+})
+export type PriceOverviewRow = z.infer<typeof priceOverviewRowSchema>
+
+/** Every article that follows the factor, with the price it gets and its margin; remarks first. */
+export async function fetchPriceOverview(client: ApiClient = api): Promise<PriceOverviewRow[]> {
+  const result = await client.request('/api/articles/price-overview', { schema: z.object({ data: z.array(priceOverviewRowSchema) }) })
+  return result.data
+}
+
+/** The same overview as an Excel file. */
+export function downloadPriceOverview(client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download('/api/articles/price-overview/export')
+}
