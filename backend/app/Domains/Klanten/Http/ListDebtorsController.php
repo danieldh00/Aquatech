@@ -20,7 +20,7 @@ final class ListDebtorsController
     {
         $page = self::filtered($request)->orderByDesc('number')->paginate(perPage: $request->perPage(), page: $request->pageNumber());
 
-        $totals = self::totalsOf(array_map(static fn (Debtor $debtor): string => $debtor->id, $page->items()));
+        $totals = self::totalsOf(array_values(array_map(static fn (Debtor $debtor): string => $debtor->id, $page->items())));
 
         $data = [];
         foreach ($page->items() as $debtor) {

@@ -4,6 +4,7 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
 import { stubDialogMethods } from '@/__tests__/dialog-stub'
 import { fakeApi, owner, stubFetch } from '@/__tests__/fake-api'
+import { customer, customerPage } from '@/__tests__/klanten-fixtures'
 import { draftOf, invoicesPath, invoiceDate, statusTone, today } from '@/api/invoices'
 import { refreshSession, resetSessionForTests } from '@/session'
 
@@ -203,6 +204,25 @@ describe('Facturen', () => {
     expect(dates()).toEqual(['2026-12-01', '2026-12-15'])
     await wrapper.find('input[inputmode="numeric"]').setValue('30')
     expect(dates()).toEqual(['2026-12-01', ''])
+  })
+
+  it('lets a chosen customer with another payment term clear the expiry date', async () => {
+    vi.useFakeTimers()
+    const person = { ...customer(1, 'Piet Tuin'), email: 'piet@example.com' }
+    stubFetch({
+      [`GET /api/invoices/${ID}`]: [200, draft],
+      'POST /api/invoices/preview': [200, preview],
+      'GET /api/customers?q=Piet&page=1&per_page=8': [200, customerPage([person])],
+      [`GET /api/invoices/customer-profile/${person.id}`]: [200, { id: person.id, customer: { name: 'Piet Tuin', contact: null, address: null, email: null, phone: null, vat_number: null }, payment_days: 30, language: 'nl', reverse_charge_allowed: false }],
+    })
+    const wrapper = mount(FactuurView, { attachTo: document.body, global: { plugins: [await router(`/facturen/${ID}`)] } })
+    await flushPromises()
+    await wrapper.find('input[type="search"]').setValue('Piet')
+    await vi.advanceTimersByTimeAsync(400)
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text().includes('Piet Tuin'))?.trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('input[type="date"]').map((input) => (input.element as HTMLInputElement).value)).toEqual(['2026-12-01', ''])
   })
 
   it('loads and saves the settings', async () => {

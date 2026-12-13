@@ -10,6 +10,7 @@ use App\Domains\Klanten\VatChecker;
 use App\Domains\Klanten\VatCheckResult;
 use App\Domains\Klanten\VatNumber;
 use App\Domains\Quotes\Quote;
+use App\Models\User;
 use Closure;
 use Illuminate\Support\Facades\RateLimiter;
 
@@ -23,6 +24,9 @@ use Illuminate\Support\Facades\RateLimiter;
 final class SaveQuoteRequest extends QuoteRequest
 {
     private const int VIES_PER_MINUTE = 20;
+
+    /** The VIES answer of this request, so customer and delivery address cost one question together. */
+    private ?bool $foreignVatAnswer = null;
 
     /**
      * @return array<string, list<mixed>>
@@ -71,6 +75,14 @@ final class SaveQuoteRequest extends QuoteRequest
      */
     private function foreignVatAllowsAddress(): bool
     {
+        return $this->foreignVatAnswer ??= $this->askVies();
+    }
+
+    /**
+     * The VIES question itself, limited per user.
+     */
+    private function askVies(): bool
+    {
         $customer = $this->input('customer');
         $number = is_array($customer) && is_string($customer['vat_number'] ?? null) ? VatNumber::normalize($customer['vat_number']) : '';
         if ($number === '' || str_starts_with($number, 'NL') || ! VatNumber::isValid($number)) {
@@ -78,7 +90,8 @@ final class SaveQuoteRequest extends QuoteRequest
         }
 
         // A VIES question costs a call to an outside service: at most 20 a minute per user; over that the address stays under the BAG rule.
-        $key = 'quote-vies:'.($this->user()?->getAuthIdentifier() ?? $this->ip());
+        $user = $this->user();
+        $key = 'quote-vies:'.($user instanceof User ? $user->id : (string) $this->ip());
         if (RateLimiter::tooManyAttempts($key, self::VIES_PER_MINUTE)) {
             return false;
         }

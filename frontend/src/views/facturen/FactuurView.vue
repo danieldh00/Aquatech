@@ -319,7 +319,7 @@ async function pickCustomer(customer: Customer): Promise<void> {
     form.address = profile.customer.address ?? ''
     form.email = profile.customer.email ?? ''
     form.vat_number = profile.customer.vat_number ?? ''
-    form.payment_days = profile.payment_days === null ? '' : String(profile.payment_days)
+    setPaymentDays(profile.payment_days === null ? '' : String(profile.payment_days))
     form.language = profile.language === 'en' ? 'en' : 'nl'
     reverseChargeAllowed.value = profile.reverse_charge_allowed
     if (!profile.reverse_charge_allowed) form.vat_reverse_charge = false

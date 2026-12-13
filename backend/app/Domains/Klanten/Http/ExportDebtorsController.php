@@ -17,7 +17,7 @@ final class ExportDebtorsController
     public function __invoke(ListDebtorsRequest $request, XlsxWriter $writer): Response
     {
         $debtors = ListDebtorsController::filtered($request)->orderByDesc('number')->limit(self::MAX_ROWS)->get();
-        $totals = ListDebtorsController::totalsOf($debtors->map(static fn (Debtor $debtor): string => $debtor->id)->values()->all());
+        $totals = ListDebtorsController::totalsOf(array_values($debtors->map(static fn (Debtor $debtor): string => $debtor->id)->all()));
 
         $rows = [];
         foreach ($debtors as $debtor) {
