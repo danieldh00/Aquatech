@@ -280,6 +280,9 @@ const stockSort = ref<SortState | undefined>(undefined)
 const stockPage = ref(1)
 const stockPageSize = ref(25)
 
+/** A new order, page size or number of lines starts again at page one, so the page is never out of range. */
+watch([stockSort, stockPageSize, () => stockRows.value.length], () => { stockPage.value = 1 })
+
 /** The stock lines in the chosen order (by code when nothing is chosen), cut to the current page. */
 const stockShown = computed(() => {
   const sort = stockSort.value
