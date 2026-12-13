@@ -1,19 +1,119 @@
 import type { RouteRecordRaw } from 'vue-router'
 
-import { screens } from './screens'
+import { loadBeheerScreens, screens } from './screens'
+import type { BeheerScreenName } from './screens-beheer'
 
-/** A route of an admin screen: the screen is named like the route and needs the right `beheer`. */
-function admin(path: string, name: keyof typeof screens): RouteRecordRaw {
-  return { path, name, component: screens[name].load, meta: { right: 'beheer' } }
-}
+/** Meta of the screens that need the beheer right. */
+const beheerMeta = { right: 'beheer' } as const
+const voorraadMeta = { right: 'voorraad' } as const
+const werkordersMeta = { right: 'werkorders' } as const
+const facturenMeta = { right: 'facturen' } as const
+const portaalMeta = { right: 'portaal' } as const
+
+/** Beheer screens as [path, route name, screen key]; all need the beheer right. */
+const beheerScreens: [string, string, BeheerScreenName][] = [
+  ['/meldingen/seizoensherinneringen', 'season-reminders', 'seasonReminders'],
+  ['/bestellingen', 'orders', 'orders'],
+  ['/bestellingen/te-picken', 'to-pick', 'to-pick'],
+  ['/bestellingen/backorders', 'webshop-backorders', 'webshop-backorders'],
+  ['/bestellingen/rapportage', 'webshop-report', 'webshop-report'],
+  ['/bestellingen/zoektermen', 'webshop-search-misses', 'webshop-search-misses'],
+  ['/bestellingen/funnel', 'webshop-funnel', 'webshop-funnel'],
+  ['/bestellingen/:id', 'order', 'order'],
+  ['/retouren', 'returns', 'returns'],
+  ['/retouren/:id', 'return', 'return'],
+  ['/beheer/sproeiers', 'sprinklers', 'sprinklers'],
+  ['/beheer/koppelingen/dpd', 'dpd', 'dpd'],
+  ['/beheer/koppelingen/google-drive', 'google-drive', 'googleDrive'],
+  ['/beheer/koppelingen/google-drive/terug', 'google-drive-return', 'googleDriveReturn'],
+  ['/beheer/systeem/back-ups', 'backups', 'backups'],
+  ['/beheer/systeem/ai-kosten', 'ai-usage', 'ai-usage'],
+  ['/beheer/beveiliging/auditlog', 'audit', 'audit'],
+  ['/beheer/systeem/archief', 'archive', 'archive'],
+  ['/beheer/systeem/logboek', 'logboek', 'logboek'],
+  ['/beheer/systeem/bewaking', 'monitoring', 'monitoring'],
+  ['/beheer/systeem/overname', 'takeover', 'takeover'],
+  ['/beheer/gebruikers', 'users', 'users'],
+  ['/beheer/rollen', 'roles', 'roles'],
+  ['/beheer/aanvragen', 'plan-requests', 'plan-requests'],
+  ['/beheer/instellingen', 'settings', 'settings'],
+  ['/beheer/modules', 'modules', 'modules'],
+  ['/beheer/kpis', 'kpis', 'kpis'],
+  ['/beheer/kleuren', 'theme', 'theme'],
+  ['/beheer/mailopmaak', 'mail-layout', 'mail-layout'],
+  ['/beheer/documentopmaak', 'document-layout', 'document-layout'],
+  ['/beheer/etiketten', 'label-templates', 'label-templates'],
+  ['/beheer/instellingen/offerte-opvolging', 'quote-follow-up', 'quote-follow-up'],
+  ['/beheer/captcha', 'captcha', 'captcha'],
+  ['/beheer/webshop/inhoud', 'webshop-content', 'webshop-content'],
+  ['/beheer/webshop/levermethodes', 'webshop-delivery-rules', 'webshop-delivery-rules'],
+  ['/beheer/webshop/zakelijke-kortingen', 'webshop-category-discounts', 'webshop-category-discounts'],
+  ['/beheer/webshop/verzenden', 'webshop-shipping', 'webshop-shipping'],
+  ['/beheer/webshop/betalen', 'webshop-payment', 'webshop-payment'],
+  ['/beheer/webshop/zoekmachines', 'webshop-seo', 'webshop-seo'],
+]
+const beheerRoutes: RouteRecordRaw[] = beheerScreens.map(([path, name, screen]) => ({
+  path,
+  name,
+  component: () => loadBeheerScreens().then((all) => all[screen].load()),
+  meta: { ...beheerMeta, screen },
+}))
+
+const voorraadScreens: [string, string, keyof typeof screens][] = [
+  ['/artikelen/overzicht', 'articles', 'articles'],
+  ['/artikelen/artikel/:id', 'article', 'article'],
+  ['/artikelen/indeling', 'classification', 'classification'],
+  ['/artikelen/import-export', 'import-export', 'importExport'],
+  ['/artikelen/samenvoegen', 'merge-articles', 'mergeArticles'],
+  ['/artikelen/prijsfactor', 'price-factor', 'price-factor'],
+  ['/inkoop/vracht', 'freight', 'freight'],
+  ['/artikelen/voorraad', 'stock', 'stock'],
+  ['/artikelen/mutaties', 'stock-movements', 'stock-movements'],
+  ['/artikelen/gereserveerd', 'stock-reservations', 'stock-reservations'],
+  ['/artikelen/backorders', 'backorders', 'backorders'],
+  ['/artikelen/telling', 'stock-counts', 'stock-counts'],
+  ['/artikelen/telling/:id', 'stock-count', 'stock-count'],
+  ['/leveranciers', 'suppliers', 'suppliers'],
+  ['/inkooporders', 'purchase-orders', 'purchase-orders'],
+  ['/inkooporders/:id', 'purchase-order', 'purchase-order'],
+  ['/bestelvoorstel', 'purchase-proposal', 'purchase-proposal'],
+]
+const voorraadRoutes: RouteRecordRaw[] = voorraadScreens.map(([path, name, screen]) => ({ path, name, component: screens[screen].load, meta: voorraadMeta }))
+
+const werkordersScreens: [string, string, keyof typeof screens][] = [
+  ['/klantdossiers', 'klantdossiers', 'klantdossiers'],
+  ['/klantdossiers/:key', 'klantdossier', 'klantdossier'],
+  ['/werkorders', 'workorders', 'workOrders'],
+  ['/werkorders/urenstaat', 'timesheet', 'timesheet'],
+  ['/meldingen', 'meldingen', 'meldingen'],
+  ['/werkorders/:id', 'workorder', 'workOrder'],
+]
+const werkordersRoutes: RouteRecordRaw[] = werkordersScreens.map(([path, name, screen]) => ({ path, name, component: screens[screen].load, meta: werkordersMeta }))
+
+const facturenScreens: [string, string, keyof typeof screens][] = [
+  ['/debiteuren', 'debtors', 'debtors'],
+  ['/facturen', 'invoices', 'invoices'],
+  ['/facturen/instellingen', 'invoice-settings', 'invoiceSettings'],
+  ['/facturen/:id', 'invoice', 'invoice'],
+  ['/beheer/koppelingen/visma/terug', 'visma-return', 'vismaReturn'],
+]
+const facturenRoutes: RouteRecordRaw[] = facturenScreens.map(([path, name, screen]) => ({ path, name, component: screens[screen].load, meta: facturenMeta }))
+
+const portaalScreens: [string, string, keyof typeof screens][] = [
+  ['/portaal', 'portal', 'portal'],
+  ['/portaal/offertes/:id', 'portal-quote', 'portalQuote'],
+]
+const portaalRoutes: RouteRecordRaw[] = portaalScreens.map(([path, name, screen]) => ({ path, name, component: screens[screen].load, meta: portaalMeta }))
 
 /** All routes of the app, apart from the router itself so the planner page can resolve paths without the guards. */
 export const routes: RouteRecordRaw[] = [
   { path: '/', name: 'home', component: screens.home.load },
   { path: '/inloggen', name: 'login', component: screens.login.load, meta: { public: true } },
+  { path: '/eerste-start', name: 'first-start', component: screens.firstStart.load, meta: { public: true } },
   // Address of the old app's sign-in page (bookmarks), so signing in works as before (ADR 0085).
   { path: '/login', redirect: (to) => ({ name: 'login', query: to.query }) },
   { path: '/beveiliging', name: 'security', component: screens.security.load },
+  { path: '/profiel', redirect: { name: 'security' } },
   { path: '/nieuws', name: 'news', component: screens.news.load },
   { path: '/klanten', name: 'customers', component: screens.customers.load, meta: { right: 'klanten' } },
   { path: '/klanten/importeren', name: 'customer-import', component: screens.customerImport.load, meta: { right: 'klanten' } },
@@ -24,89 +124,30 @@ export const routes: RouteRecordRaw[] = [
   { path: '/offerte', name: 'public-quote', component: screens.publicQuote.load, meta: { public: true, anyone: true } },
   // Links of the old app (ADR 0070): same token in the fragment, new page.
   { path: '/openbaar/offerte.html', redirect: (to) => ({ path: '/offerte', hash: to.hash }) },
-  { path: '/debiteuren', name: 'debtors', component: screens.debtors.load, meta: { right: 'facturen' } },
-  { path: '/klantdossiers', name: 'klantdossiers', component: screens.klantdossiers.load, meta: { right: 'werkorders' } },
-  { path: '/klantdossiers/:key', name: 'klantdossier', component: screens.klantdossier.load, meta: { right: 'werkorders' } },
-  { path: '/werkorders', name: 'workorders', component: screens.workOrders.load, meta: { right: 'werkorders' } },
-  { path: '/werkorders/urenstaat', name: 'timesheet', component: screens.timesheet.load, meta: { right: 'werkorders' } },
+  ...facturenRoutes,
+  ...werkordersRoutes,
   { path: '/planning', name: 'planning', component: screens.planning.load, meta: { right: 'planning' } },
   { path: '/afspraak', name: 'appointment', component: screens.appointment.load, meta: { public: true, anyone: true } },
   // Links of the old app (ADR 0081): same token in the fragment, new page.
   { path: '/openbaar/afspraak.html', redirect: (to) => ({ path: '/afspraak', hash: to.hash }) },
-  { path: '/portaal', name: 'portal', component: screens.portal.load, meta: { right: 'portaal' } },
+  ...portaalRoutes,
   // Old app opens these as windows over Mijn portaal: the former pages redirect to that window.
-  { path: '/portaal/werkorders/:id', name: 'portal-workorder', redirect: (to) => ({ name: 'portal', hash: `#wo=${String(to.params.id)}` }), meta: { right: 'portaal' } },
-  { path: '/portaal/offertes/:id', name: 'portal-quote', component: screens.portalQuote.load, meta: { right: 'portaal' } },
-  { path: '/portaal/meldingen/nieuw', name: 'portal-melding-new', redirect: (to) => ({ name: 'portal', query: to.query, hash: '#melden' }), meta: { right: 'portaal' } },
-  { path: '/portaal/meldingen/:id', name: 'portal-melding', redirect: (to) => ({ name: 'portal', hash: `#melding=${String(to.params.id)}` }), meta: { right: 'portaal' } },
-  { path: '/portaal/locaties/:key', name: 'portal-location', redirect: (to) => ({ name: 'portal', hash: `#locatie=${String(to.params.key)}` }), meta: { right: 'portaal' } },
-  { path: '/meldingen', name: 'meldingen', component: screens.meldingen.load, meta: { right: 'werkorders' } },
-  { path: '/meldingen/seizoensherinneringen', name: 'season-reminders', component: screens.seasonReminders.load, meta: { right: 'beheer' } },
-  { path: '/meldingen/:id', name: 'melding', redirect: (to) => ({ name: 'meldingen', hash: `#melding=${String(to.params.id)}` }), meta: { right: 'werkorders' } },
-  { path: '/werkorders/:id', name: 'workorder', component: screens.workOrder.load, meta: { right: 'werkorders' } },
-  { path: '/facturen', name: 'invoices', component: screens.invoices.load, meta: { right: 'facturen' } },
-  { path: '/facturen/instellingen', name: 'invoice-settings', component: screens.invoiceSettings.load, meta: { right: 'facturen' } },
-  { path: '/facturen/:id', name: 'invoice', component: screens.invoice.load, meta: { right: 'facturen' } },
-  { path: '/facturen/visma', name: 'visma', component: screens.visma.load, props: { view: 'status' }, meta: { right: 'facturen' } },
-  { path: '/beheer/koppelingen/visma', name: 'visma-settings', component: screens.visma.load, props: { view: 'settings' }, meta: { right: 'facturen' } },
-  { path: '/beheer/koppelingen/visma/terug', name: 'visma-return', component: screens.vismaReturn.load, meta: { right: 'facturen' } },
-  admin('/bestellingen', 'orders'),
-  admin('/bestellingen/te-picken', 'to-pick'),
-  admin('/bestellingen/backorders', 'webshop-backorders'),
-  admin('/bestellingen/rapportage', 'webshop-report'),
-  admin('/bestellingen/zoektermen', 'webshop-search-misses'),
-  admin('/bestellingen/funnel', 'webshop-funnel'),
-  admin('/bestellingen/:id', 'order'),
-  admin('/retouren', 'returns'),
-  admin('/retouren/:id', 'return'),
+  { path: '/portaal/werkorders/:id', name: 'portal-workorder', redirect: (to) => ({ name: 'portal', hash: `#wo=${String(to.params.id)}` }), meta: portaalMeta },
+  { path: '/portaal/meldingen/nieuw', name: 'portal-melding-new', redirect: (to) => ({ name: 'portal', query: to.query, hash: '#melden' }), meta: portaalMeta },
+  { path: '/portaal/meldingen/:id', name: 'portal-melding', redirect: (to) => ({ name: 'portal', hash: `#melding=${String(to.params.id)}` }), meta: portaalMeta },
+  { path: '/portaal/locaties/:key', name: 'portal-location', redirect: (to) => ({ name: 'portal', hash: `#locatie=${String(to.params.key)}` }), meta: portaalMeta },
+  ...beheerRoutes,
+  { path: '/meldingen/:id', name: 'melding', redirect: (to) => ({ name: 'meldingen', hash: `#melding=${String(to.params.id)}` }), meta: werkordersMeta },
+  { path: '/facturen/visma', name: 'visma', component: screens.visma.load, props: { view: 'status' }, meta: facturenMeta },
+  { path: '/beheer/koppelingen/visma', name: 'visma-settings', component: screens.visma.load, props: { view: 'settings' }, meta: facturenMeta },
   { path: '/orderpick', name: 'orderpick', component: screens.orderpick.load, meta: { right: 'orderpick' } },
+  { path: '/orderpick/ontvangen', name: 'orderpick-receive', component: screens['orderpick-receive'].load, meta: { right: 'orderpick' } },
+  { path: '/orderpick/ontvangen/:id', name: 'orderpick-receive-order', component: screens['orderpick-receive-order'].load, meta: { right: 'orderpick' } },
   { path: '/orderpick/:id', name: 'orderpick-order', component: screens['orderpick-order'].load, meta: { right: 'orderpick' } },
   { path: '/plannen', name: 'plans', component: screens.plans.load, meta: { right: 'plannen' } },
-  admin('/beheer/sproeiers', 'sprinklers'),
-  admin('/beheer/koppelingen/dpd', 'dpd'),
-  { path: '/beheer/koppelingen/google-drive', name: 'google-drive', component: screens.googleDrive.load, meta: { right: 'beheer' } },
-  { path: '/beheer/koppelingen/google-drive/terug', name: 'google-drive-return', component: screens.googleDriveReturn.load, meta: { right: 'beheer' } },
-  admin('/beheer/systeem/back-ups', 'backups'),
-  admin('/beheer/systeem/ai-kosten', 'ai-usage'),
-  admin('/beheer/beveiliging/auditlog', 'audit'),
-  admin('/beheer/systeem/archief', 'archive'),
-  admin('/beheer/systeem/logboek', 'logboek'),
-  admin('/beheer/systeem/bewaking', 'monitoring'),
-  admin('/beheer/systeem/overname', 'takeover'),
-  admin('/beheer/gebruikers', 'users'),
-  admin('/beheer/rollen', 'roles'),
-  admin('/beheer/aanvragen', 'plan-requests'),
-  admin('/beheer/instellingen', 'settings'),
-  admin('/beheer/modules', 'modules'),
-  admin('/beheer/kpis', 'kpis'),
-  admin('/beheer/kleuren', 'theme'),
-  admin('/beheer/mailopmaak', 'mail-layout'),
-  admin('/beheer/documentopmaak', 'document-layout'),
-  admin('/beheer/etiketten', 'label-templates'),
-  admin('/beheer/instellingen/offerte-opvolging', 'quote-follow-up'),
-  admin('/beheer/captcha', 'captcha'),
-  admin('/beheer/webshop/levermethodes', 'webshop-delivery-rules'),
-  admin('/beheer/webshop/zakelijke-kortingen', 'webshop-category-discounts'),
-  admin('/beheer/webshop/verzenden', 'webshop-shipping'),
-  admin('/beheer/webshop/zoekmachines', 'webshop-seo'),
   { path: '/koppelen', name: 'connect', component: screens.connect.load },
   { path: '/ai-koppeling', name: 'ai-connector', component: screens.aiConnector.load },
   { path: '/ai-rapport/:token', name: 'ai-report', component: screens.aiReport.load },
-  { path: '/artikelen/overzicht', name: 'articles', component: screens.articles.load, meta: { right: 'voorraad' } },
-  { path: '/artikelen/artikel/:id', name: 'article', component: screens.article.load, meta: { right: 'voorraad' } },
-  { path: '/artikelen/indeling', name: 'classification', component: screens.classification.load, meta: { right: 'voorraad' } },
-  { path: '/artikelen/import-export', name: 'import-export', component: screens.importExport.load, meta: { right: 'voorraad' } },
-  { path: '/artikelen/prijsfactor', name: 'price-factor', component: screens['price-factor'].load, meta: { right: 'voorraad' } },
-  { path: '/inkoop/vracht', name: 'freight', component: screens.freight.load, meta: { right: 'voorraad' } },
-  { path: '/artikelen/voorraad', name: 'stock', component: screens.stock.load, meta: { right: 'voorraad' } },
-  { path: '/artikelen/mutaties', name: 'stock-movements', component: screens['stock-movements'].load, meta: { right: 'voorraad' } },
-  { path: '/artikelen/gereserveerd', name: 'stock-reservations', component: screens['stock-reservations'].load, meta: { right: 'voorraad' } },
-  { path: '/artikelen/backorders', name: 'backorders', component: screens.backorders.load, meta: { right: 'voorraad' } },
-  { path: '/artikelen/telling', name: 'stock-counts', component: screens['stock-counts'].load, meta: { right: 'voorraad' } },
-  { path: '/artikelen/telling/:id', name: 'stock-count', component: screens['stock-count'].load, meta: { right: 'voorraad' } },
-  { path: '/leveranciers', name: 'suppliers', component: screens.suppliers.load, meta: { right: 'voorraad' } },
-  { path: '/inkooporders', name: 'purchase-orders', component: screens['purchase-orders'].load, meta: { right: 'voorraad' } },
-  { path: '/inkooporders/:id', name: 'purchase-order', component: screens['purchase-order'].load, meta: { right: 'voorraad' } },
-  { path: '/bestelvoorstel', name: 'purchase-proposal', component: screens['purchase-proposal'].load, meta: { right: 'voorraad' } },
+  ...voorraadRoutes,
   { path: '/wachtwoord-instellen', name: 'set-password', component: screens.setPassword.load, meta: { public: true, anyone: true } },
 ]

@@ -13,6 +13,120 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.72.4',
+      date: '2026-12-13',
+      title: 'Artikelen samenvoegen tot een artikelgroep',
+      items: [
+        { text: 'Nieuw onder Artikelen > Beheer: Samenvoegen. De app stelt voor om losse artikelen die alleen in maat of kleur verschillen (bijvoorbeeld PE-buis 16 mm, 20 mm en 25 mm) samen te voegen tot één artikelgroep met subartikelen. Je past code, omschrijving, kenmerk en waarden aan voordat je samenvoegt. Code, voorraad en prijzen van de artikelen blijven gelijk.' },
+      ],
+    },
+    {
+      version: '1.72.3',
+      date: '2026-12-13',
+      title: 'Orderpick: Goederen ontvangen',
+      items: [
+        { text: 'In Orderpick staat nu het tabblad Ontvangen: kies een bestelde inkooporder of scan het ordernummer, de referentie of een artikel, scan de artikelen en boek de ontvangst.', for: ['orderpick'] },
+      ],
+    },
+    {
+      version: '1.72.2',
+      date: '2026-12-13',
+      title: 'Artikelkaart met Voorraad en locatie, kopie van verstuurde mail',
+      items: [
+        { text: 'Op het artikel staat weer het blok "Voorraad en locatie" (locatie, minimumvoorraad, bestellen tot), net als in de oude app.' },
+        { text: 'Heb je bij Mijn profiel "Stuur mij een kopie van verstuurde mail" aan, dan krijg je een blinde kopie van offertes en afspraakmails die je verstuurt.' },
+      ],
+    },
+    {
+      version: '1.72.1',
+      date: '2026-12-13',
+      title: 'Te picken: Afdrukken zoals voorheen',
+      items: [
+        { text: 'Op Te picken staat nu de knop "Afdrukken (n)" met uitleg, zoals in de oude app.' },
+      ],
+    },
+    {
+      version: '1.72.0',
+      date: '2026-12-13',
+      title: 'Webshop-inhoud via de nieuwe app',
+      items: [],
+    },
+    {
+      version: '1.71.9',
+      date: '2026-12-13',
+      title: 'Pakbonnen in bulk afdrukken en factuur bij verzenden van een bestelling op rekening',
+      items: [
+        { text: 'Bij Te picken kies je meerdere bestellingen en maak je er één PDF met pakbonnen van, op volgorde van de magazijnlocatie. Een bestelling waarvan de pakbon al is afgedrukt krijgt het label Pakbon afgedrukt.', for: ['orderpick'] },
+        { text: 'Een bestelling op rekening krijgt vanzelf een factuur zodra hij helemaal is verzonden. In het orderdetail zie je de factuur en kun je hem zo nodig zelf maken.', for: ['facturen'] },
+      ],
+    },
+    {
+      version: '1.71.8',
+      date: '2026-12-13',
+      title: 'Voorraadmelding, zakelijke aanvraag beantwoorden en btw-nummer opnieuw controleren',
+      items: [
+        { text: 'Een zakelijke aanvraag van een klant beantwoord je op de klantkaart met Goedkeuren of Afwijzen. Een nieuwe aanvraag komt ook per mail binnen op het bedrijfsadres.', for: ['beheer'] },
+        { text: 'In het orderdetail zie je het btw-nummer van de klant met de VIES-uitkomst en controleer je het opnieuw. De btw van de bestelling verandert daardoor niet.', for: ['beheer'] },
+        { text: 'In het orderdetail staat tot wanneer de voorraad van een openstaande bestelling vastligt.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.71.7',
+      date: '2026-12-13',
+      title: 'Webshop-inhoud via de nieuwe app',
+      items: [],
+    },
+    {
+      version: '1.71.6',
+      date: '2026-12-13',
+      title: 'Voorraad van onbetaalde en openstaande bestellingen komt vanzelf vrij',
+      items: [
+        { text: 'Een onbetaalde online bestelling houdt de voorraad 30 minuten vast, een bestelling op rekening het aantal dagen dat je bij Beheer > Webshop > Betalen instelt. Daarna komt de voorraad vrij; de bestelling blijft staan en de voorraad wordt opnieuw vastgelegd zodra de klant naar de betaalpagina gaat of betaalt.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.71.5',
+      date: '2026-12-13',
+      title: 'Eerste start in het scherm in plaats van op de server',
+      items: [
+        { text: 'Bij een nieuwe installatie maak je het eerste account nu in een scherm aan, met de setupcode van de server. Daarna stel je bij het eerste inloggen de tweestapsverificatie in.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.71.4',
+      date: '2026-12-13',
+      title: 'Voorbeeld-PDF bij Documentopmaak en juiste AI-prijzen',
+      items: [
+        { text: 'Bij Documentopmaak kun je een voorbeeld-PDF bekijken met de opmaak zoals je hem nu hebt ingevuld, voordat je opslaat.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.71.3',
+      date: '2026-12-13',
+      title: 'Gebruiker verwijderen of uitloggen en sleutels testen',
+      items: [
+        { text: 'Bij Gebruikers kun je een account nu overal uitloggen of definitief verwijderen (met je eigen wachtwoord).', for: ['beheer'] },
+        { text: 'Bij Instellingen en Captcha en spam staat weer een knop Sleutel testen voor de AI-sleutel en de captcha-sleutel.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.71.2',
+      date: '2026-12-13',
+      title: 'Offerte-opvolging in Beheer',
+      items: [
+        { text: 'Beheer > Instellingen > Offerte-opvolging: een gemailde offerte zonder reactie krijgt na het gekozen aantal dagen automatisch een vriendelijke herinnering met de link naar de offerte.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.71.1',
+      date: '2026-12-13',
+      title: 'Debiteuren naar Excel, vervaldatum aanpassen en VIES-limiet bij offertes',
+      items: [
+        { text: 'Debiteuren kunnen naar Excel, met dezelfde zoekopdracht als op het scherm.', for: ['facturen'] },
+        { text: 'Bij een conceptfactuur kun je de vervaldatum zelf kiezen. Leeg betekent factuurdatum plus betaaltermijn.', for: ['facturen'] },
+      ],
+    },
+    {
       version: '1.71.0',
       date: '2026-12-13',
       title: 'Aanvragen-historie in Beheer',

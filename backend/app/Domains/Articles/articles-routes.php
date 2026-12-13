@@ -14,6 +14,7 @@ use App\Domains\Articles\Http\ImportArticlesController;
 use App\Domains\Articles\Http\ImportNewArticlesController;
 use App\Domains\Articles\Http\ImportTemplateController;
 use App\Domains\Articles\Http\ListArticlesController;
+use App\Domains\Articles\Http\MergeArticlesController;
 use App\Domains\Articles\Http\NewImportTemplateController;
 use App\Domains\Articles\Http\RestoreArticleController;
 use App\Domains\Articles\Http\ShowArticleController;
@@ -25,6 +26,7 @@ use App\Domains\Articles\Http\StoreCategoryController;
 use App\Domains\Articles\Http\StoreKindController;
 use App\Domains\Articles\Http\StoreSubItemController;
 use App\Domains\Articles\Http\StoreUnitController;
+use App\Domains\Articles\Http\SuggestMergesController;
 use App\Domains\Articles\Http\UpdateAliasesController;
 use App\Domains\Articles\Http\UpdateArticleController;
 use App\Domains\Articles\Http\UpdateArticleDeliveryController;
@@ -57,6 +59,8 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix(
     Route::post('/bulk', BulkArticlesController::class)->name('articles.bulk');
     Route::post('/', StoreArticleController::class)->name('articles.store');
     Route::get('/catalogue', CatalogueController::class)->name('articles.catalogue');
+    Route::get('/merge-suggestions', SuggestMergesController::class)->name('articles.merge-suggestions');
+    Route::post('/merge', MergeArticlesController::class)->middleware('throttle:20,1,articles-merge')->name('articles.merge');
     Route::get('/code-proposal', CodeProposalController::class)->name('articles.code-proposal');
 
     Route::get('/{article}', ShowArticleController::class)->whereUuid('article')->name('articles.show');

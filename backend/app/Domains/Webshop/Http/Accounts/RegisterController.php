@@ -8,6 +8,7 @@ use App\Domains\Settings\Spam\SpamGuard;
 use App\Domains\Webshop\Accounts\AccountData;
 use App\Domains\Webshop\Accounts\AccountLimit;
 use App\Domains\Webshop\Accounts\AccountLinks;
+use App\Domains\Webshop\Accounts\BusinessRequestNotice;
 use App\Domains\Webshop\Accounts\ShopSessions;
 use App\Domains\Webshop\Http\ThrottleShopVisitors;
 use App\Domains\Webshop\Insights\ShopFunnel;
@@ -21,7 +22,7 @@ use Illuminate\Http\JsonResponse;
  */
 final class RegisterController
 {
-    public function __invoke(RegisterRequest $request, ShopCustomers $customers, ShopSessions $sessions, AccountLinks $links, AuditLog $audit, SpamGuard $spam, ShopFunnel $funnel): JsonResponse
+    public function __invoke(RegisterRequest $request, ShopCustomers $customers, ShopSessions $sessions, AccountLinks $links, AuditLog $audit, SpamGuard $spam, ShopFunnel $funnel, BusinessRequestNotice $notice): JsonResponse
     {
         if (AccountLimit::exceeded('shop-register:'.ThrottleShopVisitors::visitorOf($request), 5, 3600)) {
             return AccountLimit::refused();
@@ -38,6 +39,9 @@ final class RegisterController
         }
         $funnel->count('signup');
         $audit->record('webshop.registered', $user->id, ['business_requested' => $input['company_name'] !== null]);
+        if ($input['company_name'] !== null) {
+            $notice->send($input['company_name'], $input['name'], $input['email'], $input['kvk_number'], $input['vat_number']);
+        }
 
         if ($pending) {
             $links->sendVerification($user);

@@ -32,7 +32,7 @@ final class LegacySettingsMap
         'shopPlanner' => ['status' => self::TAKEN_OVER, 'note' => 'Module "Planner in de webshop".'],
         'shopOrdering' => ['status' => self::TAKEN_OVER, 'note' => 'Module "Bestellen en afrekenen".'],
         'shopShipping' => ['status' => self::TAKEN_OVER, 'note' => 'Verzendmethodes, tarieven per land en levertijden: Beheer > Webshop > Verzenden (bedragen in centen).'],
-        'shopPayment' => ['status' => self::TAKEN_OVER, 'note' => 'Webadres naar shopPublicUrl, gast bestellen en offerte aanvragen naar Modules, drempel offerte aanvragen naar shopQuoteRequestMinEuro; rest (op rekening, reservering, betaalherinnering) in het archief.'],
+        'shopPayment' => ['status' => self::TAKEN_OVER, 'note' => 'Webadres naar shopPublicUrl, gast bestellen en offerte aanvragen naar Modules, drempel offerte aanvragen naar shopQuoteRequestMinEuro; online betalen aan/uit, op rekening, vasthouden (uren) en betalingsherinnering naar Beheer > Webshop > Betalen; rest (reservering op rekening) in het archief.'],
         'shopAnalytics' => ['status' => self::TAKEN_OVER, 'note' => 'Aan/uit naar module "Google Analytics"; meet-ID in het archief tot het analytics-scherm er is.'],
         'shopClarity' => ['status' => self::TAKEN_OVER, 'note' => 'Aan/uit naar module "Microsoft Clarity"; project-ID in het archief tot het scherm er is.'],
         'shopSeo' => ['status' => self::TAKEN_OVER, 'note' => 'Vindbaarheid webshop: Beheer > Webshop > Zoekmachines (standaard dicht tot go-live).'],

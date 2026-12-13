@@ -20,6 +20,10 @@ const props = defineProps<{
   valueLabel: string
   valueHint?: string
   placeholder?: string
+  /** Text when there are no rows. */
+  emptyText?: string
+  /** Label of the button that adds a row. */
+  addLabel?: string
   inputmode?: 'text' | 'decimal'
   /** Error per row (same order as the rows). */
   errors?: readonly (string | undefined)[]
@@ -50,7 +54,7 @@ const options = (): { value: string; label: string }[] => [{ value: '', label: '
       v-if="rows.length === 0"
       class="muted"
     >
-      Nog geen regels.
+      {{ emptyText ?? 'Nog geen regels.' }}
     </p>
     <div
       v-for="(row, index) in rows"
@@ -87,20 +91,20 @@ const options = (): { value: string; label: string }[] => [{ value: '', label: '
       </UiField>
       <div class="category-row__remove">
         <UiButton
-          variant="ghost"
           @click="remove(row.key)"
         >
           Verwijderen
         </UiButton>
       </div>
     </div>
-    <div>
+    <div class="category-rows__actions">
       <UiButton
         :disabled="categories.length === 0"
         @click="add"
       >
-        Regel toevoegen
+        {{ addLabel ?? 'Categorie toevoegen' }}
       </UiButton>
+      <slot />
     </div>
   </div>
 </template>
@@ -129,6 +133,12 @@ const options = (): { value: string; label: string }[] => [{ value: '', label: '
   .category-row__remove {
     padding-top: 1.6rem;
   }
+}
+
+.category-rows__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .muted {

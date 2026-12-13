@@ -40,6 +40,7 @@ final class OrderpickTest extends TestCase
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $this->getJson('/api/orderpick/orders')->assertForbidden();
         $this->postJson('/api/orderpick/orders/00000000-0000-4000-8000-000000000000/pick', [])->assertForbidden();
+        $this->putJson('/api/orderpick/orders/00000000-0000-4000-8000-000000000000/shipments/00000000-0000-4000-8000-000000000000/tracking', ['tracking_code' => 'X1'])->assertForbidden();
         $this->actingAs(User::factory()->withRole('picker')->create());
         $this->getJson('/api/orderpick/orders')->assertOk();
         $this->getJson('/api/orderpick/orders/00000000-0000-4000-8000-000000000000')->assertNotFound();
@@ -117,6 +118,29 @@ final class OrderpickTest extends TestCase
         $this->assertSame(2, DB::table('audit_log')->where('event', 'orderpick.picked')->count());
         $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 1]], 'shipment_count' => 2])
             ->assertConflict()->assertJsonPath('code', 'not_pickable');
+    }
+
+    public function test_the_tracking_code_of_a_shipment_can_be_set_and_cleared(): void
+    {
+        $this->stocked('SPR-1', '10');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $shipment = $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 1]], 'shipment_count' => 0])
+            ->assertCreated()->json('shipment.id');
+        $this->assertIsString($shipment);
+        $url = '/api/orderpick/orders/'.$order.'/shipments/'.$shipment.'/tracking';
+
+        $this->putJson($url, ['tracking_code' => 'JVGL 0603 1234'])->assertOk()->assertJsonPath('shipment.tracking_code', 'JVGL 0603 1234');
+        $this->getJson('/api/orderpick/orders/'.$order)->assertOk()->assertJsonPath('order.shipments.0.tracking_code', 'JVGL 0603 1234');
+        $this->putJson($url, ['tracking_code' => 'bad<code>'])->assertUnprocessable();
+        $this->putJson($url, ['tracking_code' => ''])->assertOk()->assertJsonPath('shipment.tracking_code', null);
+        $this->putJson('/api/orderpick/orders/'.$order.'/shipments/00000000-0000-4000-8000-000000000000/tracking', ['tracking_code' => 'X1'])->assertNotFound();
+        $this->putJson('/api/orderpick/orders/00000000-0000-4000-8000-000000000000/shipments/'.$shipment.'/tracking', ['tracking_code' => 'X1'])->assertNotFound();
+        $this->assertSame(2, DB::table('audit_log')->where('event', 'orderpick.tracking_set')->count());
+        // A shipment with a made label keeps the code of that label.
+        DB::table('web_order_shipments')->where('id', $shipment)->update(['label_at' => now(), 'tracking_code' => 'DPD123']);
+        $this->putJson($url, ['tracking_code' => 'OTHER1'])->assertConflict()->assertJsonPath('code', 'has_label');
+        $this->assertSame('DPD123', DB::table('web_order_shipments')->where('id', $shipment)->value('tracking_code'));
     }
 
     public function test_the_backorder_list_shows_open_lines_of_partly_shipped_orders_to_voorraad_only(): void
@@ -299,6 +323,11 @@ final class OrderpickTest extends TestCase
             {
                 return false;
             }
+
+            public function markSlipsPrinted(array $ids): void
+            {
+                $this->real->markSlipsPrinted($ids);
+            }
         });
 
         $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 2]], 'shipment_count' => 0])
@@ -368,8 +397,12 @@ final class OrderpickTest extends TestCase
         $this->stocked('SPR-1', '5');
         $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]]);
         $line = $this->lineId($order, 'SPR-1');
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $shipment = $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 1]], 'shipment_count' => 0])->assertCreated()->json('shipment.id');
+        $this->assertIsString($shipment);
         $other = Tenant::query()->create(['name' => 'Andere organisatie'])->id;
         DB::table('web_order_lines')->where('web_order_id', $order)->update(['tenant_id' => $other]);
+        DB::table('web_order_shipments')->where('web_order_id', $order)->update(['tenant_id' => $other]);
         DB::table('web_orders')->where('id', $order)->update(['tenant_id' => $other]);
         $this->actingAs(User::factory()->withRole('picker')->create());
 
@@ -377,6 +410,7 @@ final class OrderpickTest extends TestCase
         $this->getJson('/api/orderpick/orders/'.$order)->assertNotFound();
         $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 1]], 'shipment_count' => 0])->assertNotFound();
         $this->getJson('/api/orderpick/orders/'.$order.'/shipments/00000000-0000-4000-8000-000000000000/packing-slip.pdf')->assertNotFound();
+        $this->putJson('/api/orderpick/orders/'.$order.'/shipments/'.$shipment.'/tracking', ['tracking_code' => 'X1'])->assertNotFound();
 
         $this->actingAs(User::factory()->admin()->create());
         $this->putJson("/api/webshop/orders/{$order}/allow-partial", ['allow' => false])->assertNotFound();
@@ -398,6 +432,40 @@ final class OrderpickTest extends TestCase
         $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
         $this->get('/api/orderpick/orders/'.$order.'/shipments/00000000-0000-4000-8000-000000000000/packing-slip.pdf')->assertNotFound();
         $this->assertSame(1, DB::table('audit_log')->where('event', 'orderpick.packing_slip')->count());
+    }
+
+    public function test_pre_pick_slips_of_several_orders_in_one_pdf_and_marked_printed(): void
+    {
+        $this->stocked('SPR-1', '5');
+        $first = $this->placeOrder([['code' => 'SPR-1', 'qty' => 2]]);
+        $second = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]]);
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->postJson('/api/orderpick/packing-slips', ['ids' => [$first]])->assertForbidden();
+        $this->actingAs(User::factory()->withRole('picker')->create());
+
+        $this->getJson('/api/orderpick/orders')->assertOk()->assertJsonPath('data.0.slip_printed_at', null);
+        $response = $this->postJson('/api/orderpick/packing-slips', ['ids' => [$first, $second]])->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', (string) $response->getContent());
+        $this->assertSame(2, DB::table('web_orders')->whereNotNull('packing_slip_printed_at')->count());
+        $this->getJson('/api/orderpick/orders')->assertOk()->assertJsonPath('data.0.slip_printed_at', fn ($value): bool => is_string($value));
+        $this->assertSame(1, DB::table('audit_log')->where('event', 'orderpick.packing_slips')->count());
+
+        $this->postJson('/api/orderpick/packing-slips', ['ids' => []])->assertUnprocessable();
+        $this->postJson('/api/orderpick/packing-slips', ['ids' => ['niet-een-uuid']])->assertUnprocessable();
+    }
+
+    public function test_pre_pick_slips_refuse_an_order_that_cannot_be_picked_and_print_nothing(): void
+    {
+        $this->stocked('SPR-1', '5');
+        $ready = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+
+        $this->postJson('/api/orderpick/packing-slips', ['ids' => [$ready, '00000000-0000-4000-8000-000000000000']])
+            ->assertConflict()->assertJsonPath('code', 'slips_refused');
+        $this->assertSame(0, DB::table('web_orders')->whereNotNull('packing_slip_printed_at')->count());
+
+        DB::table('web_orders')->where('id', $ready)->update(['dropshipping' => true, 'dropship_proof_email' => 'bewijs@example.nl']);
+        $this->postJson('/api/orderpick/packing-slips', ['ids' => [$ready]])->assertConflict()->assertJsonPath('code', 'slips_refused');
     }
 
     public function test_writing_needs_the_module_orderpick(): void

@@ -17,6 +17,7 @@ use App\Domains\Invoices\Http\ShowInvoiceSettingsController;
 use App\Domains\Invoices\Http\StoreInvoiceController;
 use App\Domains\Invoices\Http\UpdateInvoiceController;
 use App\Domains\Invoices\Http\UpdateInvoiceSettingsController;
+use App\Domains\Invoices\Http\WebOrderInvoiceController;
 use App\Domains\Quotes\Http\QuoteLookupController;
 use Illuminate\Support\Facades\Route;
 
@@ -42,6 +43,12 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:facturen', 'module:f
     Route::post('/{invoice}/paid', PaidInvoiceController::class)->whereUuid('invoice')->name('invoices.paid');
     Route::get('/{invoice}/pdf', InvoicePdfController::class)->whereUuid('invoice')->name('invoices.pdf');
     Route::get('/{invoice}/mail', InvoiceMailDraftController::class)->whereUuid('invoice')->name('invoices.mail');
+});
+
+// The invoice of a webshop order, shown in the order detail and made by hand there.
+Route::middleware(['auth:sanctum', 'throttle:60,1,order-invoice', 'right:facturen', 'module:facturen'])->prefix('webshop/orders/{order}/invoice')->whereUuid('order')->group(function (): void {
+    Route::get('/', [WebOrderInvoiceController::class, 'show'])->name('webshop.orders.invoice');
+    Route::post('/', [WebOrderInvoiceController::class, 'store'])->name('webshop.orders.invoice.store');
 });
 
 // Mail to a customer: a tight limit of its own, so the company address cannot be used to flood a mailbox.

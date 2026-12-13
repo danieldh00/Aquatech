@@ -1,28 +1,28 @@
-# AquaTech Hub: projectcontext
+# AquaTech Hub: project context
 
-Productspecifieke kennis. De algemene werkwijze staat in `docs/WERKWIJZE.md`; het volledige technische werkgeheugen in `CLAUDE.md`.
+Product-specific knowledge. The general working method is in `docs/WERKWIJZE.md`; the full technical working memory in `CLAUDE.md`.
 
-## Doel en product
-- Gehoste multitenant SaaS voor beregeningsexperts, ERP-achtig: dashboard met modules (de Beregeningsplanner is een module). Elke tenant gebruikt een eigen AI-API-sleutel.
-- Niet bouwen: eigen boekhouding, CRM of HR. Bedrijfslogica zit in AquaTech Hub; n8n hooguit als optionele lijm.
-- AI-functies in de app nooit via een Claude-abonnement (ToS). Op termijn moeten plannen ook zonder AI te genereren zijn.
-- Webshop nog niet live: noindex tot go-live, geen verborgen tekst voor bots. Afhalen in Nunspeet niet promoten; bezorgen is leidend.
-- Go-live later op een VPS; daarna repo en image privé (geparkeerd tot de VPS er is).
-- Alleen PostgreSQL; SQLite wordt niet meer gebruikt, ook niet in tests.
+## Goal and product
+- Hosted multitenant SaaS for irrigation experts, ERP-like: dashboard with modules (the Beregeningsplanner is a module). Every tenant uses its own AI API key.
+- Do not build: own bookkeeping, CRM or HR. Business logic lives in AquaTech Hub; n8n at most as optional glue.
+- AI functions in the app never via a Claude subscription (ToS). In time, plans must also be generatable without AI.
+- Webshop not live yet: noindex until go-live, no hidden text for bots. Do not promote pickup in Nunspeet; delivery leads.
+- Go-live later on a VPS; after that repo and image private (parked until the VPS exists).
+- PostgreSQL only; SQLite is no longer used, not even in tests.
 
-## Bedrijfsregels
-- Prijsvolgorde: prijsfactor artikel > voorkeursleverancier > diepste categorie > standaard, daarna afronding. Zakelijke categoriekorting komt erbovenop; groothandel = hoogste van staffel, klant en categorie (niet opgeteld); particulieren nooit categoriekorting.
-- De verkoopprijs volgt de factor automatisch: een nieuwe inkoopprijs of een gewijzigde factor zet hem direct goed, zonder goedkeuring (Daniël 2026-11-19); elke wijziging staat met oud, nieuw en bron in het auditlog.
-- Back-ups zijn instelbaar en zichtbaar in de app, met optioneel een kopie op Google Drive.
+## Business rules
+- Price order: price factor article > preferred supplier > deepest category > default, then rounding. Business category discount comes on top; wholesale = highest of tier, customer and category (not summed); consumers never get category discount.
+- The sales price follows the factor automatically: a new purchase price or a changed factor corrects it immediately, without approval (Daniël 2026-11-19); every change is in the audit log with old, new and source.
+- Backups are configurable and visible in the app, with an optional copy on Google Drive.
 
-## Omgeving
-- Repo `danieldh00/Aquatech`, applicatie in `hub/`; shop op `/`, app op `/app/`.
-- Docker en Cloudflare-tunnel op apps01 (Proxmox-VM, 2 vCPU en 6 GB; host 16 GB RAM). `release.yml` bouwt naar GHCR, update-timer elk kwartier (`/opt/apps/aquatech`). PostgreSQL 17 met dagelijkse back-ups.
-- Servertaken: zie AGENTS.md; het vaste commando draait op de PVE-host met `APPS01_SSH=daniel@apps01` + sudo.
-- Beheerder werkt op Windows.
-- Huisstijl AquaTech Service, Nunspeet: navy #1B3768, teal #37BAC8, groen #1A9F5B.
+## Environment
+- Repo `danieldh00/Aquatech`, application in `hub/`; shop at `/`, app at `/app/`.
+- Docker and Cloudflare tunnel on apps01 (Proxmox VM, 2 vCPU and 6 GB; host 16 GB RAM). `release.yml` builds to GHCR, update timer every quarter hour (`/opt/apps/aquatech`). PostgreSQL 17 with daily backups.
+- Server tasks: see AGENTS.md; the fixed command runs on the PVE host with `APPS01_SSH=daniel@apps01` + sudo.
+- The admin works on Windows.
+- House style AquaTech Service, Nunspeet: navy #1B3768, teal #37BAC8, green #1A9F5B.
 
-## Projectspecifieke werkafspraken
-- Migraties: alleen `PG_MIGRATIONS` (pgschema.js), positioneel.
-- Elke PR met wijziging in `hub/` krijgt een fragment `changes/<naam>.md`; nooit `version`, `CHANGELOG.md` of `releases.js` aanraken.
-- Reviews: de verplichte checks zijn *Claude code review* en *Claude security review*; CodeRabbit is uitgeschakeld.
+## Project-specific working agreements
+- Migrations: only `PG_MIGRATIONS` (pgschema.js), positional.
+- Every PR with a change in `hub/` gets a fragment `changes/<name>.md`; never touch `version`, `CHANGELOG.md` or `releases.js`.
+- Reviews: the required checks are *Claude code review* and *Claude security review*; CodeRabbit is disabled.

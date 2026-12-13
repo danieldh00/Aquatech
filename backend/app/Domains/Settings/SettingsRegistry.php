@@ -53,6 +53,8 @@ final class SettingsRegistry
             // Shipping methods and findability of the shop (ADR 0123): only via /api/webshop/shipping and /api/webshop/seo.
             'shopShipping' => SettingDefinition::internal(),
             'shopSeo' => SettingDefinition::internal(),
+            // How customers may pay (online, on account, hold hours): only via /api/webshop/payment.
+            'shopPaymentOptions' => SettingDefinition::internal(),
             // Quote request from the cart of a business customer (ADR 0094): from which amount excl. VAT (whole euros); on/off is
             // the module webshop-offerte.
             'shopQuoteRequestMinEuro' => SettingDefinition::int(500, 1, 1000000),
@@ -91,6 +93,7 @@ final class SettingsRegistry
             'plannerImport' => SettingDefinition::internal(),
             'workOrdersImport' => SettingDefinition::internal(),
             'serviceRequestsImport' => SettingDefinition::internal(),
+            'shopContentImport' => SettingDefinition::internal(),
             // Outcome of `instellingen:import-oud --auto` (ADR 0085) and the archive of every old setting as it was
             // (read by ParkedSettings; secrets encrypted with the key of this app).
             'settingsImport' => SettingDefinition::internal(),

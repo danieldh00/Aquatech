@@ -1,12 +1,12 @@
 # Frontend (hub/frontend)
 
-Alleen de regels voor de frontend; bij tegenspraak geldt de root-`CLAUDE.md`. het volledige geheugen staat in de root-`CLAUDE.md` (zoek op de term).
+Only the rules for the frontend; on conflict the root `CLAUDE.md` wins. The full memory is in the root `CLAUDE.md` (search by term).
 
-- Gewone `<script>`-tags (geen ES-modules), alle URL's relatief, geen CDN's (vendor lokaal in `<module>/vendor/`). Scripts/CSS met `?v=<versie>`.
-- Een module = map met eigen `index.html`; een nieuwe modulepagina laadt `dashboard/modules.js` en daarna `shared/sidebar.js`. Registreer de module in `dashboard/modules.js` (met `right`, eventueel `configuration`).
-- `api/me` en `api/config` alleen via `getJson` uit `shared/common.js` (één verzoek per pagina); onafhankelijke verzoeken parallel; terugknop via `origin()`, verversen na terugkeer met `onReturn()`. Links naar een item direct (`?id=`), nooit via een overzicht.
-- Kleuren via `--at-*`-variabelen, nooit hardcoded. Layout met de klassen uit `shared/layout.css`; netjes uitgelijnd op 1440 en 375 px (controleer via DOM/CSS, geen schermafbeeldingen).
-- Een terugvalmelding bij een status zonder `message` via `AquatechCommon.statusMessage(status)`, nooit `HTTP ${status}`.
-- Een nieuw adresveld: `data-address-lookup` + `shared/address-lookup.js`. Een nieuw afdrukdocument: `AquatechDocLayout`. Excel laden via `excel()` (geen exceljs-scripttag).
-- Rechten verbergen alleen; de server dwingt ze af.
-- Lange lijsten: een `table.grid` krijgt vanzelf paginering (`shared/pager.js` + `pager.css` laden); "alles selecteren" via `AquatechPager.shownIds(table)`; `data-no-pager` alleen voor een lijst die zelf in porties tekent (`AquatechPager.attach`).
+- Plain `<script>` tags (no ES modules), all URLs relative, no CDNs (vendor locally in `<module>/vendor/`). Scripts/CSS with `?v=<version>`.
+- A module = folder with its own `index.html`; a new module page loads `dashboard/modules.js` and then `shared/sidebar.js`. Register the module in `dashboard/modules.js` (with `right`, optionally `configuration`).
+- `api/me` and `api/config` only via `getJson` from `shared/common.js` (one request per page); independent requests in parallel; back button via `origin()`, refresh after return with `onReturn()`. Links to an item direct (`?id=`), never via an overview.
+- Colors via `--at-*` variables, never hardcoded. Layout with the classes from `shared/layout.css`; neatly aligned at 1440 and 375 px (check via DOM/CSS, no screenshots).
+- A fallback message for a status without `message` via `AquatechCommon.statusMessage(status)`, never `HTTP ${status}`.
+- A new address field: `data-address-lookup` + `shared/address-lookup.js`. A new print document: `AquatechDocLayout`. Load Excel via `excel()` (no exceljs script tag).
+- Rights only hide; the server enforces them.
+- Long lists: a `table.grid` gets pagination by itself (load `shared/pager.js` + `pager.css`); "select all" via `AquatechPager.shownIds(table)`; `data-no-pager` only for a list that draws in portions itself (`AquatechPager.attach`).

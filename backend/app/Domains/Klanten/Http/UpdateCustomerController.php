@@ -27,6 +27,12 @@ final class UpdateCustomerController
         }
 
         $fields = $request->customerFields();
+        $decision = $request->businessDecision();
+        if ($decision !== null) {
+            // The answer to a business request is a price change: only for beheer, and it decides the group.
+            AdminOnly::orForbidden($request);
+            $fields['customer_group'] = $decision === 'approve' ? Customer::BUSINESS : Customer::PRIVATE;
+        }
         $pricing = [
             'customer_group' => $fields['customer_group'],
             'wholesale' => $request->wholesale(),
@@ -47,13 +53,13 @@ final class UpdateCustomerController
         }
         $vatChanged = $fields['vat_number'] !== $customer->vat_number;
 
-        DB::transaction(function () use ($customer, $fields, $pricing, $pricingChanged, $request, $account, $emailChanged): void {
+        DB::transaction(function () use ($customer, $fields, $pricing, $pricingChanged, $decision, $request, $account, $emailChanged): void {
             $customer->forceFill([
                 ...$fields,
                 ...$pricing,
                 'reminders_off' => $request->remindersOff(),
                 // A decided group answers an open business request from the webshop.
-                'business_requested_at' => $pricingChanged ? null : $customer->business_requested_at,
+                'business_requested_at' => $pricingChanged || $decision !== null ? null : $customer->business_requested_at,
             ])->save();
             if ($account !== null && $emailChanged) {
                 $account->forceFill(['email' => $fields['email'], 'email_verified_at' => null])->save();

@@ -10,6 +10,8 @@ const SHOP_API_URL = 'http://shop-api.test/api/';
 /** Een artikel-id en de hash van zijn foto. */
 const ARTICLE_ID = '11111111-1111-4111-8111-111111111111';
 const IMAGE_HASH = 'abcdef0123456789abcdef0123456789';
+/** Id van een geüploade afbeelding van de webshop-inhoud in de nagebootste API. */
+const CONTENT_IMAGE_ID = '33333333-3333-4333-8333-333333333333';
 /** Een PDF bij het artikel. */
 const DOCUMENT_ID = '22222222-2222-4222-8222-222222222222';
 
@@ -165,6 +167,8 @@ function createShopApiFake({ online = true } = {}) {
 
     if (method === 'GET' && path === 'shop/catalogue') return json(200, { categories: [], groups: [], articles: [article()], payments: { online: state.online }, ...(state.shipping ? { shipping: state.shipping } : {}), ...(state.seo ? { seo: state.seo } : {}) });
     if (method === 'POST' && path === 'shop/prices') return json(200, priceLines(body.lines || [], body.customer_id));
+    if (method === 'GET' && path === 'shop/content') return json(200, state.content || { site: null, menu: null, pages: [] });
+    if (method === 'GET' && path === `shop/content/images/${CONTENT_IMAGE_ID}`) return new Response(Buffer.from('webp-bytes'), { status: 200, headers: { 'content-type': 'image/webp' } });
     if (method === 'GET' && path === `shop/articles/${ARTICLE_ID}/image`) return new Response(Buffer.from('png-bytes'), { status: 200, headers: { 'content-type': 'image/png', etag: `"${IMAGE_HASH}"` } });
     if (method === 'GET' && path === `shop/articles/${ARTICLE_ID}/documents/${DOCUMENT_ID}`) return new Response(Buffer.from('%PDF-1.4 x'), { status: 200, headers: { 'content-type': 'application/pdf', 'content-disposition': 'attachment; filename="Handleiding.pdf"' } });
 
@@ -326,4 +330,4 @@ function createShopApiFake({ online = true } = {}) {
   return { fetchImpl, calls, orders, accounts, verifications, resets, state, slips, quoteRequests };
 }
 
-module.exports = { createShopApiFake, SHOP_KEY, SHOP_API_URL, ARTICLE_ID, IMAGE_HASH, DOCUMENT_ID };
+module.exports = { createShopApiFake, SHOP_KEY, SHOP_API_URL, ARTICLE_ID, IMAGE_HASH, DOCUMENT_ID, CONTENT_IMAGE_ID };

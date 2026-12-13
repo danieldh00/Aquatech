@@ -4,11 +4,13 @@ use App\Domains\Orderpick\Http\ListBackordersController;
 use App\Domains\Orderpick\Http\ListPickOrdersController;
 use App\Domains\Orderpick\Http\PackingSlipController;
 use App\Domains\Orderpick\Http\PickOrderController;
+use App\Domains\Orderpick\Http\PrePickSlipsController;
 use App\Domains\Orderpick\Http\ShipmentLabelController;
 use App\Domains\Orderpick\Http\ShowDpdController;
 use App\Domains\Orderpick\Http\ShowPickOrderController;
 use App\Domains\Orderpick\Http\TestDpdController;
 use App\Domains\Orderpick\Http\UpdateDpdController;
+use App\Domains\Orderpick\Http\UpdateShipmentTrackingController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -21,11 +23,13 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,orderpick', 'right:orderpick'
     Route::get('/orders', ListPickOrdersController::class)->name('orderpick.orders.index');
     Route::get('/orders/{order}', ShowPickOrderController::class)->whereUuid('order')->name('orderpick.orders.show');
     Route::post('/orders/{order}/pick', PickOrderController::class)->whereUuid('order')->name('orderpick.orders.pick');
+    Route::put('/orders/{order}/shipments/{shipment}/tracking', UpdateShipmentTrackingController::class)->whereUuid(['order', 'shipment'])->name('orderpick.tracking');
 });
 
 // PDFs and labels: a tighter limit (a label is a paid parcel at DPD; the lock and the stored label stop doubles).
 Route::middleware(['auth:sanctum', 'throttle:30,1,orderpick-documents', 'right:orderpick', 'module:orderpick'])->prefix('orderpick')->group(function (): void {
     Route::get('/orders/{order}/shipments/{shipment}/packing-slip.pdf', PackingSlipController::class)->whereUuid(['order', 'shipment'])->name('orderpick.packing-slip');
+    Route::post('/packing-slips', PrePickSlipsController::class)->name('orderpick.packing-slips');
     Route::post('/orders/{order}/shipments/{shipment}/label', ShipmentLabelController::class)->whereUuid(['order', 'shipment'])->name('orderpick.label');
 });
 

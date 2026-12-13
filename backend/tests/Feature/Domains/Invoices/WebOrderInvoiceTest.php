@@ -5,11 +5,15 @@ namespace Tests\Feature\Domains\Invoices;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Invoices\WebOrderInvoicer;
+use App\Domains\Orderpick\OrderShipped;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderLine;
 use App\Domains\Webshop\Orders\WebOrderPaid;
+use App\Models\User;
+use App\Support\Tenancy\Tenant;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
@@ -49,6 +53,46 @@ final class WebOrderInvoiceTest extends TestCase
         $paid = $this->order(number: 'W2026-0002');
         WebOrderPaid::dispatch($paid->id);
         $this->assertSame(0, Invoice::query()->count());
+    }
+
+    public function test_an_order_on_account_is_invoiced_when_it_is_shipped_and_stays_open(): void
+    {
+        $order = $this->order(paid: false);
+        $order->forceFill(['payment_method' => 'rekening', 'pay_status' => null])->save();
+        $this->assertNull(app(WebOrderInvoicer::class)->invoice($order->id));
+
+        $order->forceFill(['status' => WebOrder::SHIPPED])->save();
+        OrderShipped::dispatch($order->id);
+        OrderShipped::dispatch($order->id);
+
+        $invoices = Invoice::query()->where('web_order_id', $order->id)->get();
+        $this->assertCount(1, $invoices);
+        $invoice = $invoices->firstOrFail();
+        $this->assertSame(Invoice::FINAL, $invoice->status);
+        $this->assertNull($invoice->paid_at);
+        $this->assertSame($order->total_incl_cents, $invoice->total_cents);
+    }
+
+    public function test_the_invoice_of_an_order_is_shown_and_made_by_hand_with_the_right_facturen(): void
+    {
+        $order = $this->order(paid: false);
+        $order->forceFill(['payment_method' => 'rekening', 'pay_status' => null])->save();
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->getJson('/api/webshop/orders/'.$order->id.'/invoice')->assertForbidden();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/webshop/orders/'.$order->id.'/invoice')->assertOk()->assertJsonPath('invoice', null);
+        $this->postJson('/api/webshop/orders/'.$order->id.'/invoice')->assertConflict()->assertJsonPath('code', 'invoice_not_possible');
+
+        $order->forceFill(['status' => WebOrder::SHIPPED])->save();
+        $this->postJson('/api/webshop/orders/'.$order->id.'/invoice')->assertCreated()->assertJsonPath('invoice.status', 'definitief');
+        $this->postJson('/api/webshop/orders/'.$order->id.'/invoice')->assertOk();
+        $this->getJson('/api/webshop/orders/'.$order->id.'/invoice')->assertOk()->assertJsonPath('invoice.total_cents', $order->total_incl_cents);
+        $this->getJson('/api/webshop/orders/00000000-0000-4000-8000-000000000000/invoice')->assertNotFound();
+        $this->assertSame(1, Invoice::query()->where('web_order_id', $order->id)->count());
+        DB::table('web_orders')->where('id', $order->id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
+        $this->getJson('/api/webshop/orders/'.$order->id.'/invoice')->assertNotFound();
+        $this->postJson('/api/webshop/orders/'.$order->id.'/invoice')->assertNotFound();
     }
 
     public function test_draft_only_when_finalize_is_off(): void

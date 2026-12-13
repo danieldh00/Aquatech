@@ -28,4 +28,12 @@ interface StockGateway
      * @return array<string, array{on_hand: string, reserved: string, min_qty: string, reorder_qty: string|null}>
      */
     public function levels(?array $articleIds): array;
+
+    /**
+     * Warehouse location per article id (empty text when none), for the goods receipt screen.
+     *
+     * @param  list<string>  $articleIds
+     * @return array<string, string>
+     */
+    public function locations(array $articleIds): array;
 }

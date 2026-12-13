@@ -39,6 +39,26 @@ final class CustomerCardTest extends TestCase
         $this->postJson('/api/customers/'.$customer->id.'/archive')->assertForbidden();
     }
 
+    public function test_the_answer_to_a_business_request_clears_it_and_needs_beheer(): void
+    {
+        $approved = $this->customer(['business_requested_at' => now(), 'company_name' => 'Tuin BV', 'kvk_number' => '12345678']);
+        $rejected = $this->customer(['name' => 'Piet Pieters', 'business_requested_at' => now()]);
+        $request = fn (Customer $customer, string $decision) => $this->putJson('/api/customers/'.$customer->id, $this->input([
+            'name' => $customer->name, 'customer_group' => $decision === 'approve' ? 'zakelijk' : 'particulier',
+            'company_name' => $decision === 'approve' ? 'Tuin BV' : null, 'kvk_number' => $decision === 'approve' ? '12345678' : null,
+            'business_decision' => $decision,
+        ]));
+
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $request($approved, 'approve')->assertForbidden();
+        $request($rejected, 'reject')->assertForbidden();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $request($approved, 'approve')->assertOk()->assertJsonPath('customer.customer_group', 'zakelijk')->assertJsonPath('customer.business_requested', false);
+        $request($rejected, 'reject')->assertOk()->assertJsonPath('customer.customer_group', 'particulier')->assertJsonPath('customer.business_requested', false);
+        $this->assertNull($rejected->fresh()?->business_requested_at);
+    }
+
     public function test_unknown_customer_gives_404(): void
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());

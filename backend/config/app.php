@@ -132,6 +132,13 @@ return [
     |
     */
 
+    /*
+    | One-time code that opens the first-start screen (env SETUP_CODE). Without it the screen stays closed; the
+    | server command auth:create-owner remains the fallback.
+    */
+
+    'setup_code' => env('SETUP_CODE'),
+
     'maintenance' => [
         'driver' => env('APP_MAINTENANCE_DRIVER', 'file'),
         'store' => env('APP_MAINTENANCE_STORE', 'database'),

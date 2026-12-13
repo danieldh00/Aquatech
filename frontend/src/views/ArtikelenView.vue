@@ -10,7 +10,6 @@ import {
   fetchArticles,
   fetchCatalogue,
   proposeCode,
-  type ArticleShow,
   type ArticleSummary,
   type Catalogue,
   type CodeProposal,
@@ -29,11 +28,12 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPager from '@/components/ui/UiPager.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
-import UiStats from '@/components/ui/UiStats.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import ArticleTextarea from '@/components/articles/ArticleTextarea.vue'
+import { downloadArticleExport } from '@/api/articleTransfer'
 import { formatCents, inputToCents } from '@/utils/money'
+import { saveFile } from '@/utils/save-file'
 
 import { inputToInt } from '@/components/articles/submit-errors'
 
@@ -56,7 +56,10 @@ const loadError = ref<string | null>(null)
 const search = ref('')
 const categoryFilter = ref('')
 const supplierFilter = ref('')
-const show = ref<ArticleShow>('actief')
+const archived = ref(false)
+const low = ref(false)
+const inStock = ref(false)
+const withoutCategory = ref(false)
 const page = ref(1)
 const pageSize = ref(ARTICLES_PER_PAGE)
 
@@ -103,26 +106,6 @@ const supplierOptions = computed(() => [
   { value: '', label: 'Alle leveranciers' },
   ...(catalogue.value?.suppliers ?? []).map((supplier) => ({ value: supplier.id, label: supplier.archived ? `${supplier.name} (gearchiveerd)` : supplier.name })),
 ])
-const showOptions = [
-  { value: 'actief', label: 'Alle actieve' },
-  { value: 'zonder-categorie', label: 'Zonder categorie' },
-  { value: 'met-voorraad', label: 'Met voorraad' },
-  { value: 'onder-minimum', label: 'Onder minimum' },
-  { value: 'alle', label: 'Inclusief gearchiveerd' },
-  { value: 'archief', label: 'Alleen gearchiveerd' },
-]
-
-const kpis = computed(() => {
-  const values = catalogue.value?.kpis
-  if (values === undefined) return []
-  return [
-    { label: 'Artikelen', value: values.articles },
-    { label: 'Artikelgroepen', value: values.article_groups },
-    { label: 'Zonder categorie', value: values.without_category },
-    { label: 'Volgen de factor', value: values.following_factor },
-  ]
-})
-
 function errorText(error: unknown): string {
   return error instanceof ApiError ? error.userMessage : 'Onbekende fout'
 }
@@ -134,7 +117,7 @@ async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const result = await fetchArticles({ search: search.value, category: categoryFilter.value, supplier: supplierFilter.value, show: show.value, page: page.value, perPage: pageSize.value })
+    const result = await fetchArticles({ search: search.value, category: categoryFilter.value, supplier: supplierFilter.value, archived: archived.value, low: low.value, inStock: inStock.value, withoutCategory: withoutCategory.value, page: page.value, perPage: pageSize.value })
     if (current !== requestNumber) return
     articles.value = result.data
     total.value = result.total
@@ -158,7 +141,7 @@ watch(search, () => {
   }, SEARCH_DELAY_MS)
 })
 // A filter change resets the page; when the page was already 1 the page watcher does not fire, so load here.
-watch([categoryFilter, supplierFilter, show], () => {
+watch([categoryFilter, supplierFilter, archived, low, inStock, withoutCategory], () => {
   if (page.value !== 1) {
     page.value = 1
     return
@@ -323,6 +306,16 @@ async function submitNew(): Promise<void> {
 }
 
 const newFields = ['is_group', 'sub_group_id', 'diameter', 'thread', 'code', 'name', 'unit', 'vat_rate', 'category_id', 'ean', 'description', 'notes', 'cost_price_cents', 'sale_price_cents', 'business_price_cents', 'weight_grams']
+/** Excel with every article (stock list for a count), like the button of the old list. */
+async function exportExcel(): Promise<void> {
+  try {
+    const result = await downloadArticleExport()
+    saveFile(result.blob, result.filename)
+  } catch (error) {
+    loadError.value = errorText(error)
+  }
+}
+
 const newGeneralError = computed(() => (newFields.some((name) => creating.fieldError(name) !== undefined) ? null : creating.error.value))
 </script>
 
@@ -330,16 +323,7 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
   <UiPageHeader
     title="Artikelen"
     subtitle="Artikelen en artikelgroepen met hun subartikelen."
-  >
-    <template #actions>
-      <UiButton
-        variant="primary"
-        @click="openNew"
-      >
-        + Artikel
-      </UiButton>
-    </template>
-  </UiPageHeader>
+  />
 
   <div class="stack">
     <UiAlert
@@ -348,11 +332,6 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
     >
       De artikelen konden niet worden geladen: {{ loadError }}
     </UiAlert>
-
-    <UiStats
-      v-if="kpis.length > 0"
-      :items="kpis"
-    />
 
     <div class="art-filters">
       <UiInput
@@ -378,14 +357,56 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
         aria-label="Leverancier"
         :options="supplierOptions"
       />
-      <UiSelect
-        id="a-show"
-        class="auto"
-        aria-label="Toon"
-        :model-value="show"
-        :options="showOptions"
-        @update:model-value="show = $event as ArticleShow"
-      />
+      <label class="chk"><input
+        v-model="low"
+        type="checkbox"
+      > Alleen onder minimum</label>
+      <label class="chk"><input
+        v-model="inStock"
+        type="checkbox"
+      > Alleen met voorraad</label>
+      <label class="chk"><input
+        v-model="withoutCategory"
+        type="checkbox"
+      > Alleen zonder categorie</label>
+      <label class="chk"><input
+        v-model="archived"
+        type="checkbox"
+      > Ook gearchiveerd</label>
+      <span class="spacer" />
+      <UiButton
+        variant="primary"
+        @click="openNew"
+      >
+        + Artikel
+      </UiButton>
+      <UiButton
+        title="Voorraadlijst als Excel"
+        @click="exportExcel"
+      >
+        Excel-export
+      </UiButton>
+      <RouterLink
+        class="btn"
+        :to="{ name: 'import-export' }"
+        title="De ingevulde voorraad-export teruglezen als voorraadtelling, met eerst een controle"
+      >
+        Telling importeren (Excel)
+      </RouterLink>
+      <RouterLink
+        class="btn"
+        :to="{ name: 'import-export' }"
+        title="Leeg Excel-sjabloon met de toegestane waarden"
+      >
+        Importsjabloon downloaden
+      </RouterLink>
+      <RouterLink
+        class="btn"
+        :to="{ name: 'import-export' }"
+        title="Nieuwe artikelen uit het sjabloon toevoegen, met eerst een controle"
+      >
+        Artikelen importeren
+      </RouterLink>
     </div>
 
       <div

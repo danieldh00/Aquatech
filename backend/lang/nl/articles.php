@@ -70,4 +70,11 @@ return [
     'import_follows_group' => 'Een subartikel volgt zijn artikelgroep: :column wijzig je bij de groep.',
     'import_alias_taken' => 'Het oude nummer :alias is al in gebruik of ongeldig (hoogstens 40 tekens).',
     'import_alias_many' => 'Een artikel heeft hoogstens :max oude nummers.',
+    'merge_few' => 'Kies minstens twee artikelen om samen te voegen.',
+    'merge_value_missing' => 'Geef elk artikel een waarde voor het kenmerk (bijv. 16 mm).',
+    'merge_value_twice' => 'De waarde :value komt twee keer voor; elk subartikel heeft een eigen waarde.',
+    'merge_archived' => ':code is gearchiveerd.',
+    'merge_in_group' => ':code is al een subartikel van een artikelgroep.',
+    'merge_is_group' => ':code is zelf al een artikelgroep.',
+    'merge_unlike' => 'De artikelen hebben niet dezelfde eenheid, btw en omzetgroep. Een subartikel volgt die van de artikelgroep; pas ze eerst aan.',
 ];

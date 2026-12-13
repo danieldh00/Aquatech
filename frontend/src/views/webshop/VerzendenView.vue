@@ -178,7 +178,7 @@ async function submit(): Promise<void> {
 <template>
   <UiPageHeader
     title="Verzenden"
-    subtitle="Bezorgmethodes, tarieven per land en levertijden van de webshop."
+    subtitle="Verzendmethodes, tarieven per land en levertijden van de webshop."
   />
 
   <div class="stack">
@@ -210,11 +210,99 @@ async function submit(): Promise<void> {
       novalidate
       @submit.prevent="submit"
     >
-      <UiCard
+      <UiCard title="Verzending">
+        <p class="muted">
+          Wat klanten bij het afrekenen in de keuzelijst Verzendmethode zien. Alle bedragen zijn incl. btw (21%) en komen als verzendregel op de bestelling. Afhalen in Nunspeet is gratis en staat nooit vooraf gekozen.
+        </p>
+        <p class="muted">
+          Per bezorgmethode een regel per land: landcode, naam, gratis vanaf (leeg = nooit) en de weegklassen als <code>tot gram=prijs</code>, gescheiden door een puntkomma (bijvoorbeeld <code>2000=6,95; 5000=8,95</code>). Zwaarder dan de hoogste klasse = niet te bezorgen met die methode. Het gewicht per artikel vul je in bij Artikelen.
+        </p>
+        <fieldset class="carrier">
+          <legend>Afhalen</legend>
+        <UiFormGrid :columns="4">
+          <label class="toggle full">
+            <input
+              v-model="form.pickup.enabled"
+              type="checkbox"
+              name="pickup-enabled"
+            >
+            <span class="toggle-label">Afhalen aanbieden</span>
+          </label>
+          <UiField
+            v-slot="{ id, describedBy }"
+            label="Naam bij het afrekenen"
+          >
+            <UiInput
+              :id="id"
+              v-model="form.pickup.label"
+              :described-by="describedBy"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy }"
+            label="Levertijd van (dagen)"
+            hint="Leeg = op aanvraag."
+          >
+            <UiInput
+              :id="id"
+              v-model="form.pickup.leadMin"
+              :described-by="describedBy"
+              inputmode="numeric"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy }"
+            label="Levertijd tot (dagen)"
+          >
+            <UiInput
+              :id="id"
+              v-model="form.pickup.leadMax"
+              :described-by="describedBy"
+              inputmode="numeric"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy }"
+            label="Soort dagen"
+          >
+            <UiSelect
+              :id="id"
+              v-model="form.pickup.dayType"
+              :described-by="describedBy"
+              :options="DAY_TYPES"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy }"
+            label="Toelichting"
+            hint="Bijvoorbeeld openingstijden; staat bij de keuze."
+            class="full"
+          >
+            <UiInput
+              :id="id"
+              v-model="form.pickup.note"
+              :described-by="describedBy"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy }"
+            label="Gewicht per artikel zonder ingevuld gewicht (gram)"
+          >
+            <UiInput
+              :id="id"
+              v-model="form.defaultWeight"
+              :described-by="describedBy"
+              inputmode="numeric"
+            />
+          </UiField>
+        </UiFormGrid>
+        </fieldset>
+      <fieldset
         v-for="key in CARRIERS"
         :key="key"
-        :title="TITLES[key]"
+        class="carrier"
       >
+        <legend>{{ TITLES[key] }}</legend>
         <UiFormGrid :columns="4">
           <label class="toggle full">
             <input
@@ -270,14 +358,11 @@ async function submit(): Promise<void> {
           </UiField>
         </UiFormGrid>
 
-        <h3 class="zones-title">
-          Tarieven per land
-        </h3>
-        <p class="muted">
-          Bedragen incl. btw. Weegklassen als <code>tot gram=prijs</code>, bijvoorbeeld <code>2000=6,95; 5000=8,95</code>.
-          <template v-if="key !== 'dpd'">
-            Een aantalstaffel (<code>tot aantal=prijs</code>, in de basiseenheid) gaat voor de weegklassen.
-          </template>
+        <p
+          v-if="key !== 'dpd'"
+          class="muted"
+        >
+          Een aantalstaffel (<code>tot aantal=prijs</code>, in de basiseenheid) gaat voor de weegklassen.
         </p>
         <p
           v-if="form.carriers[key].zones.length === 0"
@@ -368,95 +453,7 @@ async function submit(): Promise<void> {
             Land toevoegen
           </UiButton>
         </div>
-      </UiCard>
-
-      <UiCard title="Afhalen">
-        <p class="muted">
-          Afhalen staat in de keuzelijst altijd als laatste en wordt nooit vooraf gekozen.
-        </p>
-        <UiFormGrid :columns="4">
-          <label class="toggle full">
-            <input
-              v-model="form.pickup.enabled"
-              type="checkbox"
-              name="pickup-enabled"
-            >
-            <span class="toggle-label">Afhalen aanbieden</span>
-          </label>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Naam bij het afrekenen"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.pickup.label"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Levertijd van (dagen)"
-            hint="Leeg = op aanvraag."
-          >
-            <UiInput
-              :id="id"
-              v-model="form.pickup.leadMin"
-              :described-by="describedBy"
-              inputmode="numeric"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Levertijd tot (dagen)"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.pickup.leadMax"
-              :described-by="describedBy"
-              inputmode="numeric"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Soort dagen"
-          >
-            <UiSelect
-              :id="id"
-              v-model="form.pickup.dayType"
-              :described-by="describedBy"
-              :options="DAY_TYPES"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Toelichting"
-            hint="Bijvoorbeeld openingstijden; staat bij de keuze."
-            class="full"
-          >
-            <UiInput
-              :id="id"
-              v-model="form.pickup.note"
-              :described-by="describedBy"
-            />
-          </UiField>
-        </UiFormGrid>
-      </UiCard>
-
-      <UiCard title="Gewicht">
-        <UiFormGrid :columns="4">
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Standaardgewicht (gram)"
-            hint="Voor een artikel zonder ingevuld gewicht."
-          >
-            <UiInput
-              :id="id"
-              v-model="form.defaultWeight"
-              :described-by="describedBy"
-              inputmode="numeric"
-            />
-          </UiField>
-        </UiFormGrid>
+      </fieldset>
       </UiCard>
 
       <div class="actions">
@@ -465,7 +462,7 @@ async function submit(): Promise<void> {
           variant="primary"
           :busy="saving.busy.value"
         >
-          Opslaan
+          Verzending opslaan
         </UiButton>
       </div>
     </form>
@@ -482,9 +479,17 @@ async function submit(): Promise<void> {
   color: var(--color-text-muted);
 }
 
-.zones-title {
-  margin: 20px 0 4px;
-  font-size: 1rem;
+.carrier {
+  margin: 16px 0 0;
+  padding: 12px 16px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius, 6px);
+  min-width: 0;
+}
+
+.carrier legend {
+  padding: 0 6px;
+  font-weight: 600;
 }
 
 .zone {
@@ -501,7 +506,7 @@ async function submit(): Promise<void> {
 
 .actions {
   display: flex;
-  justify-content: flex-end;
+  justify-content: flex-start;
 }
 
 .toggle {

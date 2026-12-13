@@ -1,0 +1,139 @@
+<?php
+
+namespace App\Domains\Articles\Http;
+
+use App\Domains\Articles\Article;
+use App\Domains\Articles\ArticleText;
+use App\Domains\Articles\CodeRegistry;
+use App\Domains\Articles\Merge\MergeSuggestions;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Validator;
+
+/**
+ * Loose articles that become the sub-articles of a new article group: the code and name of the group, the name of the
+ * option (Maat, Kleur) and a value of that option per article.
+ */
+final class MergeArticlesRequest extends FormRequest
+{
+    /** @var array<string, Article> */
+    private array $articles = [];
+
+    /**
+     * @return array<string, list<mixed>>
+     */
+    public function rules(): array
+    {
+        return [
+            'ids' => ['required', 'array', 'min:2', 'max:'.MergeSuggestions::MAX_GROUP_SIZE],
+            'ids.*' => ['uuid', 'distinct'],
+            'code' => ['required', 'string', 'max:40', 'regex:/^[A-Za-z0-9][A-Za-z0-9._\-\/+ ]*$/'],
+            'name' => ['required', 'string', 'max:200'],
+            'attribute_name' => ['required', 'string', 'max:40'],
+            'values' => ['required', 'array'],
+            'values.*' => ['nullable', 'string', 'max:40'],
+        ];
+    }
+
+    /**
+     * @return list<callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                if ($validator->errors()->isNotEmpty()) {
+                    return;
+                }
+                $ids = $this->ids();
+                foreach (Article::query()->whereIn('id', $ids)->get() as $article) {
+                    $this->articles[$article->id] = $article;
+                }
+                if (count($this->articles) !== count($ids)) {
+                    $validator->errors()->add('ids', ArticleText::get('merge_few'));
+
+                    return;
+                }
+                $seen = [];
+                foreach ($ids as $id) {
+                    $value = $this->valueOf($id);
+                    if ($value === '') {
+                        $validator->errors()->add('values', ArticleText::get('merge_value_missing'));
+
+                        return;
+                    }
+                    if (isset($seen[Str::lower($value)])) {
+                        $validator->errors()->add('values', ArticleText::get('merge_value_twice', ['value' => $value]));
+
+                        return;
+                    }
+                    $seen[Str::lower($value)] = true;
+                }
+                foreach ($this->articles as $article) {
+                    $problem = match (true) {
+                        $article->archived_at !== null => 'merge_archived',
+                        $article->group_id !== null => 'merge_in_group',
+                        $article->is_group => 'merge_is_group',
+                        default => null,
+                    };
+                    if ($problem !== null) {
+                        $validator->errors()->add('ids', ArticleText::get($problem, ['code' => $article->code]));
+
+                        return;
+                    }
+                }
+                $first = $this->articles()[0];
+                foreach ($this->articles as $article) {
+                    if ($article->unit !== $first->unit || $article->vat_rate !== $first->vat_rate || $article->revenue_group !== $first->revenue_group) {
+                        $validator->errors()->add('ids', ArticleText::get('merge_unlike'));
+
+                        return;
+                    }
+                }
+                if (CodeRegistry::taken($this->code())) {
+                    $validator->errors()->add('code', ArticleText::get('code_taken', ['code' => $this->code()]));
+                }
+            },
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function ids(): array
+    {
+        return array_values(array_filter($this->array('ids'), is_string(...)));
+    }
+
+    /**
+     * The articles in the order of the request, loaded while validating.
+     *
+     * @return list<Article>
+     */
+    public function articles(): array
+    {
+        return array_map(fn (string $id): Article => $this->articles[$id], $this->ids());
+    }
+
+    public function code(): string
+    {
+        return Str::upper($this->string('code')->trim()->toString());
+    }
+
+    public function groupName(): string
+    {
+        return $this->string('name')->trim()->toString();
+    }
+
+    public function attributeName(): string
+    {
+        return $this->string('attribute_name')->trim()->toString();
+    }
+
+    public function valueOf(string $id): string
+    {
+        $value = $this->array('values')[$id] ?? '';
+
+        return is_string($value) ? trim($value) : '';
+    }
+}

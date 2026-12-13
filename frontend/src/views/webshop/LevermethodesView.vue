@@ -78,7 +78,7 @@ async function submit(): Promise<void> {
 <template>
   <UiPageHeader
     title="Levermethodes"
-    subtitle="Welke bezorgmethodes per productcategorie mogen, met aantalgrenzen."
+    subtitle="Bepaal per productcategorie welke bezorgmethodes mogen, met een aantalgrens in de basiseenheid. Schrijf de regels als methode:van-tot, gescheiden door komma's: dpd:1-99, pallet:100- betekent tot 99 stuks DPD en vanaf 100 alleen pallet (een leeg “tot” = geen bovengrens). Methodes zijn dpd, eigen en pallet; afhalen kan altijd. Een subcategorie met eigen regels gaat voor haar hoofdcategorie; regels bij het artikel zelf gaan voor de categorie. Een bestelling met artikelen die verschillende methodes vragen gaat met de zwaarste methode (pallet) mee. De tarieven en levertijden per methode staan bij Instellingen > Verzending."
   />
 
   <div class="stack">
@@ -110,29 +110,24 @@ async function submit(): Promise<void> {
       novalidate
       @submit.prevent="submit"
     >
-      <UiCard title="Methodes per categorie">
-        <p class="muted">
-          Schrijf per methode het aantal (in de basiseenheid) van-tot, bijvoorbeeld <code>dpd:1-99, pallet:100-</code>.
-          Een regel van het artikel of de artikelgroep gaat voor; de diepste categorie met regels telt. Afhalen kan altijd.
-          Een gemengde winkelwagen gaat met de zwaarste methode mee.
-        </p>
+      <UiCard title="Regels per categorie">
         <CategoryRows
           v-model="rows"
           :categories="categories"
           value-label="Toegestane methodes"
           placeholder="bijv. dpd:1-99, pallet:100-"
           :errors="rowErrors"
-        />
-      </UiCard>
-      <div class="actions">
-        <UiButton
-          type="submit"
-          variant="primary"
-          :busy="saving.busy.value"
+          empty-text="Nog geen regels: alle methodes zijn toegestaan."
         >
-          Opslaan
-        </UiButton>
-      </div>
+          <UiButton
+            type="submit"
+            variant="primary"
+            :busy="saving.busy.value"
+          >
+            Regels opslaan
+          </UiButton>
+        </CategoryRows>
+      </UiCard>
     </form>
   </div>
 </template>
@@ -141,14 +136,5 @@ async function submit(): Promise<void> {
 .stack {
   display: grid;
   gap: 16px;
-}
-
-.muted {
-  color: var(--color-text-muted);
-}
-
-.actions {
-  display: flex;
-  justify-content: flex-end;
 }
 </style>

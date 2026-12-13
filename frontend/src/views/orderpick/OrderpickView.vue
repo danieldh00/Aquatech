@@ -11,6 +11,7 @@ import UiEmpty from '@/components/ui/UiEmpty.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 
+import OrderpickModes from './OrderpickModes.vue'
 import './orderpick.css'
 
 /**
@@ -50,6 +51,7 @@ onMounted(() => {
 </script>
 
 <template>
+  <OrderpickModes active="pick" />
   <UiPageHeader
     title="Orderpick"
     subtitle="Bestellingen die klaarstaan om te picken, de oudste eerst."

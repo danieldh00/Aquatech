@@ -19,7 +19,16 @@ final class DocumentFrames
     /** A new document with the title in the file properties and as the title of continuation pages. */
     public function make(string $title): FramedDocument
     {
-        $layout = $this->layout->get();
+        return $this->makeWith($title, $this->layout->get());
+    }
+
+    /**
+     * A new document in a layout that is not saved yet (the preview in Beheer > Documentopmaak).
+     *
+     * @param  array<string, bool|int|string>  $layout
+     */
+    public function makeWith(string $title, array $layout): FramedDocument
+    {
         $colors = $this->theme->colors();
         $headerColor = is_string($layout['headerColor']) && $layout['headerColor'] !== '' ? $layout['headerColor'] : $colors['navy'];
         $accentColor = is_string($layout['accentColor']) && $layout['accentColor'] !== '' ? $layout['accentColor'] : $colors['teal'];

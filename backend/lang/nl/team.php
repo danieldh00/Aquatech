@@ -20,6 +20,9 @@ return [
     'last_admin_role' => 'Dit is de laatste actieve beheerder. Geef eerst iemand anders de rol Beheerder.',
     'last_admin_disable' => 'De laatste actieve beheerder is niet uit te schakelen.',
     'disable_self' => 'Je kunt je eigen account niet uitschakelen.',
+    'delete_self' => 'Je kunt je eigen account niet verwijderen.',
+    'last_admin_delete' => 'De laatste actieve beheerder is niet te verwijderen. Maak eerst een andere beheerder aan.',
+    'delete_password_wrong' => 'Je wachtwoord klopt niet.',
     'two_factor_self' => 'Je eigen tweestapsverificatie beheer je bij Beveiliging.',
 
     'invite_disabled' => 'Dit account is uitgeschakeld. Schakel het eerst weer in.',

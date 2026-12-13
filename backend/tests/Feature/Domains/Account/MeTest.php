@@ -29,6 +29,7 @@ final class MeTest extends TestCase
                 'id' => $user->id,
                 'name' => 'Eigenaar',
                 'email' => 'eigenaar@example.com',
+                'start_page' => '',
                 'two_factor_enabled' => false,
                 'role' => null,
                 'rights' => [],

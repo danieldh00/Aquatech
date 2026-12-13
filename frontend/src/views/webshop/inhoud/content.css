@@ -1,0 +1,455 @@
+/*
+ * Beheer > Webshop-inhoud (ADR 0138): the .sc-/.pb- styles of the old screen (hub/frontend/beheer/beheer.css), with the
+ * colours from huisstijl.css. One file for the lazy chunk of the screen and its parts.
+ */
+.sc-intro {
+  margin: 0 0 4px;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.sc-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 14px;
+}
+
+.sc-status {
+  margin: 0 0 12px;
+}
+
+.sc-badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sc-badge.live {
+  border-color: var(--at-green-light);
+  background: var(--at-green-soft);
+  color: var(--at-green-dark);
+}
+
+.sc-badge.draft {
+  border-color: var(--at-teal);
+  background: var(--color-surface);
+  color: var(--at-navy);
+}
+
+.sc-form {
+  min-width: 0;
+}
+
+.sc-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  box-sizing: border-box;
+  margin: 0 0 14px;
+  padding: 10px 14px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.sc-block legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+
+.sc-block label,
+.pb-fields label,
+.sc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sc-block textarea,
+.sc-block input:not([type='checkbox']),
+.sc-block select,
+.pb-fields textarea,
+.pb-fields input:not([type='checkbox']),
+.pb-fields select,
+.sc-field input,
+.sc-field textarea,
+.sc-field select {
+  max-width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.sc-block label.sc-check,
+.sc-check {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+  align-items: center;
+  min-height: 24px;
+}
+
+/* 24px: minimum target size (WCAG 2.5.8), checked by the e2e layout test. */
+.sc-check input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.sc-hint {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+}
+
+.sc-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 8px 14px;
+  align-items: start;
+}
+
+.sc-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+.sc-picker select {
+  flex: 1 1 140px;
+}
+
+.sc-thumb {
+  width: 64px;
+  height: 40px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface);
+  object-fit: cover;
+}
+
+.sc-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+  padding: 8px 0;
+  border-top: 1px dashed var(--color-border);
+}
+
+.sc-row > label,
+.sc-row > .sc-field {
+  flex: 1 1 200px;
+}
+
+/* As in the old screen, the picture choice takes a line of its own; the fields follow below it. */
+.sc-row > .sc-picker {
+  flex: 1 1 100%;
+}
+
+.sc-actions,
+.sc-toolbar,
+.pb-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sc-actions {
+  margin-top: 6px;
+}
+
+.sc-toolbar {
+  margin: 6px 0 12px;
+}
+
+.sc-error {
+  margin-top: 8px;
+}
+
+.sc-row-actions {
+  white-space: nowrap;
+}
+
+.sc-toolbar-rich {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0;
+}
+
+.sc-editor {
+  min-height: 140px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--at-navy);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.sc-editor:focus {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.sc-editor img {
+  max-width: 100%;
+  height: auto;
+}
+
+.sc-editor blockquote {
+  margin: 1em 0;
+  padding: 2px 14px;
+  border-left: 4px solid var(--at-teal);
+}
+
+.sc-editor h2,
+.sc-editor h3 {
+  margin: 1em 0 0.4em;
+  color: var(--at-navy);
+  font-size: 1.3em;
+}
+
+.sc-editor h3 {
+  font-size: 1.1em;
+}
+
+.sc-editor p,
+.sc-editor ul,
+.sc-editor ol {
+  margin: 0 0 1em;
+}
+
+.sc-image-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 4px 0;
+  padding: 8px;
+  border: 1px dashed var(--color-border);
+  border-radius: 6px;
+}
+
+.sc-pick {
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+
+.sc-pick:hover,
+.sc-pick:focus-visible {
+  border-color: var(--color-accent);
+}
+
+.sc-pick img {
+  display: block;
+  width: 80px;
+  height: 60px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.sc-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr));
+  gap: 12px;
+}
+
+.sc-gallery figure {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.sc-gallery img {
+  display: block;
+  width: 100%;
+  height: 120px;
+  background: var(--color-surface);
+  object-fit: cover;
+}
+
+.sc-gallery figcaption {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  padding: 8px 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.sc-muted {
+  color: var(--color-text-muted);
+}
+
+.sc-small {
+  font-size: 0.875rem;
+}
+
+.pb-title {
+  margin: 18px 0 4px;
+  font-size: 1.1rem;
+}
+
+.pb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 8px 0;
+}
+
+.pb-block {
+  min-width: 0;
+  padding: 10px 14px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.pb-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.pb-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pb-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 10px 14px;
+  align-items: start;
+}
+
+.pb-fields > .pb-wide {
+  grid-column: 1 / -1;
+}
+
+.pb-faq {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 8px 14px;
+  padding: 8px 0;
+  border-top: 1px dashed var(--color-border);
+}
+
+.pb-faq > :last-child {
+  justify-self: start;
+}
+
+.pb-add {
+  margin: 8px 0 14px;
+}
+
+.sc-table-wrap {
+  overflow-x: auto;
+}
+
+/* ---------- Menu tab: the category tree (as .mn-* in the old screen) ---------- */
+
+.mn-tree {
+  margin: 0 0 14px;
+}
+
+.mn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 4px 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.mn-row.mn-root {
+  background: var(--color-bg);
+  font-weight: 600;
+}
+
+.mn-name {
+  flex: 1 1 200px;
+  min-width: 140px;
+  padding: 6px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  font: inherit;
+}
+
+.mn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.mn-detail {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 8px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--at-teal);
+  background: var(--color-bg);
+}
+
+.mn-loose {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 0;
+  border-top: 1px dashed var(--color-border);
+}
+
+/* Indentation per level (22px a level; the details move 28px further). No inline style: the CSP allows none. */
+.mn-row.mn-depth-1 { padding-left: 22px; }
+.mn-row.mn-depth-2 { padding-left: 44px; }
+.mn-row.mn-depth-3 { padding-left: 66px; }
+.mn-row.mn-depth-4 { padding-left: 88px; }
+.mn-row.mn-depth-5 { padding-left: 110px; }
+.mn-row.mn-depth-6 { padding-left: 132px; }
+.mn-detail-wrap.mn-depth-0 { padding-left: 28px; }
+.mn-detail-wrap.mn-depth-1 { padding-left: 50px; }
+.mn-detail-wrap.mn-depth-2 { padding-left: 72px; }
+.mn-detail-wrap.mn-depth-3 { padding-left: 94px; }
+.mn-detail-wrap.mn-depth-4 { padding-left: 116px; }
+.mn-detail-wrap.mn-depth-5 { padding-left: 138px; }
+.mn-detail-wrap.mn-depth-6 { padding-left: 160px; }
+
+@media (max-width: 600px) {
+  /* On a phone the indentation halves, so deep levels still fit in 375px. */
+  .mn-row.mn-depth-1 { padding-left: 11px; }
+  .mn-row.mn-depth-2 { padding-left: 22px; }
+  .mn-row.mn-depth-3 { padding-left: 33px; }
+  .mn-row.mn-depth-4 { padding-left: 44px; }
+  .mn-row.mn-depth-5 { padding-left: 55px; }
+  .mn-row.mn-depth-6 { padding-left: 66px; }
+  .mn-detail-wrap[class*="mn-depth-"] { padding-left: 0; }
+}

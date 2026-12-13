@@ -10,7 +10,7 @@ const { shopApiConfig } = require('../src/webshop/shop-api');
 const { splitStreet } = require('../src/webshop/api-web-orders');
 const { createLogin, createClient, listen, postForm, postCheckout } = require('./helpers/http-client');
 const { createPdokFake } = require('./helpers/pdok-fake');
-const { createShopApiFake, SHOP_KEY, SHOP_API_URL, ARTICLE_ID, IMAGE_HASH, DOCUMENT_ID } = require('./helpers/shop-api-fake');
+const { createShopApiFake, SHOP_KEY, SHOP_API_URL, ARTICLE_ID, IMAGE_HASH, DOCUMENT_ID, CONTENT_IMAGE_ID } = require('./helpers/shop-api-fake');
 const { PERSON, PW } = require('./helpers/webshop-world');
 
 const servers = [];
@@ -554,4 +554,33 @@ test('shop-API: artikel zonder eigen categorie staat onder zijn oude webshopcate
   assert.strictEqual(catalog.products[0].categoryName, 'Druppelaars & toebehoren');
   const without = catalogFromFeed({ categories: [], groups: [], payments: { online: false }, articles: [{ ...product, category_id: null }] }, DEFAULT_TREE);
   assert.notStrictEqual(without.products[0].categoryName, 'Druppelaars & toebehoren', 'zonder oude namen blijft het Overig');
+});
+
+test('shop-API: inhoud van de startpagina, pagina\'s en geüploade afbeeldingen komen uit de API (ADR 0138)', async () => {
+  const { base, api } = await setup();
+  api.state.content = {
+    site: { hero: { image: `media:${CONTENT_IMAGE_ID}`, title: 'Voorjaarsactie beregening', text: '', button: '', link: '' } },
+    menu: null,
+    pages: [{ slug: 'over-ons-test', title: 'Over ons test', order: 0, blocks: [{ type: 'text', html: '<p>Welkom<script>alert(1)</script></p>' }] }],
+  };
+  const visitor = createClient(base);
+  const home = await visitor.get('/');
+  assert.strictEqual(home.status, 200);
+  assert.match(home.text, /Voorjaarsactie beregening/, 'hero-titel uit de API');
+  assert.match(home.text, new RegExp(`media/${CONTENT_IMAGE_ID}`), 'afbeelding verwijst naar de eigen media-route');
+  assert.ok(api.calls.some((call) => call.path === 'shop/content'), 'inhoud opgevraagd');
+  const image = await fetch(`${base}/media/${CONTENT_IMAGE_ID}`);
+  assert.strictEqual(image.status, 200);
+  assert.strictEqual(image.headers.get('content-type'), 'image/webp');
+  assert.strictEqual(Buffer.from(await image.arrayBuffer()).toString(), 'webp-bytes');
+  assert.strictEqual((await fetch(`${base}/media/44444444-4444-4444-8444-444444444444`)).status, 404, 'onbekende afbeelding');
+});
+
+test('shop-API: een pagina uit de API wordt opnieuw gesaneerd', async () => {
+  const { base, api } = await setup();
+  api.state.content = { site: null, menu: null, pages: [{ slug: 'over-ons-test', title: 'Over ons test', blocks: [{ type: 'text', html: '<p>Welkom<script>alert(1)</script><img src=x onerror=alert(2)></p>' }] }] };
+  const page = await createClient(base).get('/pagina/over-ons-test/');
+  assert.strictEqual(page.status, 200);
+  assert.match(page.text, /Welkom/);
+  assert.doesNotMatch(page.text, /alert\(1\)|onerror/);
 });

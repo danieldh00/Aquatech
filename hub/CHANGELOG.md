@@ -1,5 +1,68 @@
 # Changelog
 
+## 1.72.4
+
+Artikelen: GET /api/articles/merge-suggestions en POST /api/articles/merge, scherm Artikelen samenvoegen (voorstellen op naam, zelfde eenheid, btw en omzetgroep).
+
+## 1.72.3
+
+Goederenontvangst in de orderpick-app (`/api/orderpick/receipts`), zonder prijzen; boeken via de bestaande inkoopontvangst.
+
+## 1.72.2
+
+Artikelscherm: kaart Voorraad en locatie, kaartvolgorde als oud. Offerte- en afspraakmail: bcc naar de verzender bij voorkeur mailCopy.
+
+## 1.72.1
+
+Te picken: knop Afdrukken primair, Naar Orderpick secundair; pakbon-id's worden hoofdletterongevoelig ontdubbeld.
+
+## 1.72.0
+
+- De webshop haalt in API-stand de blokken van de startpagina, de menuboom, de pagina's en de geüploade afbeeldingen uit de nieuwe app (`GET /api/shop/content`, `GET /api/shop/content/images/{id}`), met een cache van 30 s (voorbeeld 2 s). Zonder gepubliceerde inhoud blijven de vaste standaardteksten staan.
+- Nieuwe app: tabellen `shop_content` en `shop_images`, beheer-API onder `/api/webshop/content` (concept, publiceren, weggooien, terugzetten, pagina's, afbeeldingen) en de overnamestap `webshop-inhoud` (ADR 0138).
+
+## 1.71.9
+
+`POST /api/orderpick/packing-slips` (`PrePickSlips`, `web_orders.packing_slip_printed_at`, migratie 0526), `InvoiceShippedWebOrder` bij `OrderShipped`, `WebOrderInvoicer` maakt ook een factuur voor een verzonden bestelling op rekening, `GET|POST /api/webshop/orders/{order}/invoice`. ADR 0140.
+
+## 1.71.8
+
+Voorraadmelding (`shop_stock_alerts`, migratie 0525, `POST /api/shop/stock-alerts`, ronde `webshop-voorraadmelding` elke 15 min), `business_decision` op `PATCH /api/customers/{id}` plus melding aan het bedrijfsadres (`BusinessRequestNotice`), btw-bewijs op bestellingen zonder verlegging en `POST /api/webshop/orders/{id}/vat-check`. ADR 0139.
+
+## 1.71.7
+
+- De webshop haalt in API-stand de blokken van de startpagina, de menuboom, de pagina's en de geüploade afbeeldingen uit de nieuwe app (`GET /api/shop/content`, `GET /api/shop/content/images/{id}`), met een cache van 30 s (voorbeeld 2 s). Zonder gepubliceerde inhoud blijven de vaste standaardteksten staan.
+- Nieuwe app: tabellen `shop_content` en `shop_images`, beheer-API onder `/api/webshop/content` (concept, publiceren, weggooien, terugzetten, pagina's, afbeeldingen) en de overnamestap `webshop-inhoud` (ADR 0138).
+
+## 1.71.6
+
+Voorraadhold per bestelling (`stock_hold_until`, `reserved_until`, `reservation_released_at`, migratie 0524), ronde `webshop-voorraad-vrijgeven` elke 5 minuten (`OrderReservations`), instelling `account_hold_days` in `shopPaymentOptions` (ook uit de oude `accountHoldDays`), betalingsherinnering controleert bij het claimen opnieuw dat de bestelling onbetaald is. ADR 0138.
+
+## 1.71.5
+
+- `GET /api/setup` (is het scherm open) en `POST /api/setup` (code, naam, e-mail, wachtwoord): alleen zolang er geen account bestaat en de server `SETUP_CODE` heeft; anders 404. Foute code: 422 en audit `owner.setup_refused` (nooit de code zelf); 5 pogingen per 15 minuten.
+- `auth:create-owner` blijft als terugval; beide gebruiken `OwnerSetup` (één transactie met slot).
+- Scherm `/eerste-start`; de inlogpagina stuurt er naartoe zolang het open is.
+
+## 1.71.4
+
+- `POST /api/admin/document-layout/preview` maakt een voorbeeldofferte (verzonnen regels) met de opmaak uit het formulier; er wordt niets opgeslagen.
+- AI-kosten: cache-lezen voor Sonnet 5.5 is 0,10 dollar per miljoen tokens; Fable 5.2 staat in de prijslijst.
+
+## 1.71.3
+
+- `DELETE /api/team/users/{user}` (wachtwoord, nooit het eigen account of de laatste beheerder; verwijzingen worden door de database leeggemaakt) en `POST /api/team/users/{user}/logout`.
+- `POST /api/admin/settings/test-ai` (leest alleen modelgegevens, kost niets) en `POST /api/admin/captcha/test`.
+- Beheer-schermen laden uit een eigen chunk (`screens-beheer.ts`): hoofdbundel van 50,0 naar 47,1 KB.
+
+## 1.71.2
+
+Offerte-opvolging (nieuwe app, ADR 0133): migratie 0603 (`quotes.followup_count`, `followup_at`), uurlijkse ronde `QuoteFollowUps`, instelling via `GET|PUT /api/admin/quote-follow-up` (recht `beheer`, module Automatische opvolging) en scherm Beheer > Instellingen > Offerte-opvolging.
+
+## 1.71.1
+
+`GET /api/debtors/export` (Excel, hoogstens 5000 rijen); veld `due_date` in het conceptfactuurformulier; `SaveQuoteRequest` stelt hoogstens 20 VIES-vragen per minuut per gebruiker; extra tests voor het buitenlandse offerteadres, een andere organisatie bij `invoices/articles` en bij debiteuren.
+
 ## 1.71.0
 
 Aanvragen (nieuwe app): `GET /api/admin/plan-requests` en `/api/admin/plan-requests.xlsx` (recht `beheer`) lezen `plan_history` samen met `plans` (geen migratie). Filters: actie, gebruiker, dag van/tot (Europe/Amsterdam), zoeken op titel, klant en adres. Export is begrensd op 5000 rijen en wordt in het auditlog vastgelegd (`aanvragen_export`). Scherm Beheer > Aanvragen.

@@ -82,13 +82,14 @@ describe('ZoekmachinesView', () => {
     const wrapper = mount(ZoekmachinesView, { attachTo: document.body })
     await flushPromises()
 
-    expect(wrapper.text()).toContain('Gesloten')
+    expect((wrapper.get('input[name="indexing"]').element as HTMLInputElement).checked).toBe(false)
     await wrapper.find('input[name="indexing"]').setValue(true)
     expect(wrapper.text()).toContain('Doe dit alleen bij de livegang')
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
     expect(putBody(fetchSpy)).toEqual({ indexing: true })
-    expect(wrapper.text()).toContain('Vrijgegeven')
+    expect(wrapper.text()).toContain('De webshop is vrijgegeven voor zoekmachines.')
+    expect((wrapper.get('input[name="indexing"]').element as HTMLInputElement).checked).toBe(true)
   })
 })

@@ -20,6 +20,8 @@ const listItemSchema = z.object({
   ready_pieces: z.int(),
   waiting_for_stock: z.boolean(),
   had_shipments: z.boolean(),
+  slip_printed_at: z.nullable(z.string()),
+  dropshipping: z.boolean(),
 })
 export type PickListItem = z.infer<typeof listItemSchema>
 
@@ -119,8 +121,23 @@ export function pickOrder(
   })
 }
 
+/** Sets (or, with an empty code, clears) the tracking code of a shipment. */
+export async function setShipmentTracking(orderId: string, shipmentId: string, code: string, client: ApiClient = api): Promise<Shipment> {
+  const result = await client.request(`/api/orderpick/orders/${encodeURIComponent(orderId)}/shipments/${encodeURIComponent(shipmentId)}/tracking`, {
+    method: 'PUT',
+    body: { tracking_code: code },
+    schema: z.object({ shipment: shipmentSchema }),
+  })
+  return result.shipment
+}
+
 export function downloadPackingSlip(orderId: string, shipmentId: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
   return client.download(`/api/orderpick/orders/${encodeURIComponent(orderId)}/shipments/${encodeURIComponent(shipmentId)}/packing-slip.pdf`)
+}
+
+/** The packing slips of several orders in one PDF (Te picken); the server remembers they were printed. */
+export function downloadPrePickSlips(ids: string[], client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download('/api/orderpick/packing-slips', undefined, 'POST', undefined, { ids })
 }
 
 /** The DPD label: made the first time (a paid parcel), printed again from storage afterwards. */

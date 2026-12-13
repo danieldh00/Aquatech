@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
 import { dpdPreload, saveDpd, testDpd, type DpdConnection, type DpdInput } from '@/api/dpd'
 import { ApiError } from '@/api/errors'
@@ -10,7 +10,6 @@ import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
-import UiPill from '@/components/ui/UiPill.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
 /**
@@ -49,6 +48,18 @@ onMounted(async () => {
   }
 })
 
+const stateText = computed(() => {
+  const connection = status.value
+  if (connection === null) return ''
+  if (connection.ready) {
+    return connection.test
+      ? 'Actief in testmodus: er komen labels uit de testomgeving van DPD. Zet de testmodus uit voor echte pakketten.'
+      : 'Actief: de orderpick-app maakt echte DPD-labels.'
+  }
+  if (connection.enabled) return `Aan, maar nog niet klaar. Vul nog in: ${connection.missing.join(', ')}.`
+  return 'Uit: de orderpick-app kan geen DPD-labels maken.'
+})
+
 function setSwitch(key: 'enabled' | 'test', event: Event): void {
   if (form.value !== null) form.value = { ...form.value, [key]: (event.target as HTMLInputElement).checked }
 }
@@ -75,7 +86,6 @@ async function check(): Promise<void> {
 <template>
   <UiPageHeader
     title="DPD verzendlabels"
-    subtitle="Koppeling met DPD Nederland voor de labels in de orderpick-app."
   />
 
   <div class="stack">
@@ -107,42 +117,34 @@ async function check(): Promise<void> {
       novalidate
       @submit.prevent="submit"
     >
-      <UiCard title="Status">
-        <p>
-          <UiPill :tone="status.ready ? 'success' : 'warning'">
-            {{ status.ready ? 'Klaar voor gebruik' : status.enabled ? 'Nog niet compleet' : 'Uit' }}
-          </UiPill>
+      <UiCard title="Koppeling met DPD">
+        <p class="muted">
+          Met deze koppeling maakt de orderpick-app het verzendlabel voor DPD-zendingen. De picker tikt op de knop voor het
+          label, krijgt het label om af te drukken en de volgcode komt bij de bestelling en in de verzendmail. De
+          inloggegevens en het depotnummer vind je in de DPD-plug-in van de oude webshop, of vraag ze aan bij DPD.
         </p>
-        <p
-          v-if="status.missing.length > 0"
-          class="muted"
-        >
-          Nog in te vullen: {{ status.missing.join(', ') }}.
+        <p :class="['state', { 'state--ok': status.ready && !status.test }]">
+          {{ stateText }}
         </p>
-        <UiFormGrid>
-          <label class="toggle">
+        <UiFormGrid :columns="3">
+          <label class="toggle full">
             <input
               type="checkbox"
               name="enabled"
               :checked="form.enabled"
               @change="setSwitch('enabled', $event)"
             >
-            <span class="toggle-label">Labels maken via DPD</span>
+            <span class="toggle-label">Verzendlabels via DPD aanzetten</span>
           </label>
-          <label class="toggle">
+          <label class="toggle full">
             <input
               type="checkbox"
               name="test"
               :checked="form.test"
               @change="setSwitch('test', $event)"
             >
-            <span class="toggle-label">Testomgeving (labels zijn niet geldig)</span>
+            <span class="toggle-label">Testmodus: labels uit de testomgeving van DPD zijn niet geldig voor echte pakketten</span>
           </label>
-        </UiFormGrid>
-      </UiCard>
-
-      <UiCard title="Inloggen bij DPD">
-        <UiFormGrid :columns="3">
           <UiField
             v-slot="{ id, describedBy }"
             label="Delis ID"
@@ -158,7 +160,7 @@ async function check(): Promise<void> {
           <UiField
             v-slot="{ id, describedBy }"
             label="Wachtwoord"
-            :hint="status.password_set ? 'Ingesteld. Leeg laten om het te houden.' : 'Nog niet ingesteld.'"
+            :hint="status.password_set ? 'Ingesteld. Laat leeg om het te behouden.' : 'Nog niet ingesteld.'"
             :error="saving.fieldError('password')"
           >
             <UiInput
@@ -166,13 +168,13 @@ async function check(): Promise<void> {
               v-model="form.password"
               :described-by="describedBy"
               type="password"
+              placeholder="leeg = ongewijzigd"
               autocomplete="new-password"
             />
           </UiField>
           <UiField
             v-slot="{ id, describedBy }"
-            label="Depot"
-            hint="Vier cijfers."
+            label="Depotnummer (4 cijfers)"
             :error="saving.fieldError('depot')"
           >
             <UiInput
@@ -180,16 +182,16 @@ async function check(): Promise<void> {
               v-model="form.depot"
               :described-by="describedBy"
               inputmode="numeric"
+              placeholder="0522"
               autocomplete="off"
             />
           </UiField>
-        </UiFormGrid>
-      </UiCard>
-
-      <UiCard title="Afzender op het label">
-        <UiFormGrid :columns="3">
+          <h3 class="full sender-title">
+            Afzender op het label
+          </h3>
           <UiField
             v-slot="{ id, describedBy }"
+            class="span-2"
             label="Naam"
             :error="saving.fieldError('sender.name')"
           >
@@ -202,6 +204,7 @@ async function check(): Promise<void> {
           </UiField>
           <UiField
             v-slot="{ id, describedBy }"
+            class="span-2"
             label="Straat en huisnummer"
             :error="saving.fieldError('sender.street')"
           >
@@ -209,6 +212,7 @@ async function check(): Promise<void> {
               :id="id"
               v-model="form.sender.street"
               :described-by="describedBy"
+              placeholder="Industrieweg 12"
               autocomplete="street-address"
             />
           </UiField>
@@ -263,23 +267,22 @@ async function check(): Promise<void> {
             />
           </UiField>
         </UiFormGrid>
+        <div class="actions">
+          <UiButton
+            type="submit"
+            variant="primary"
+            :busy="saving.busy.value"
+          >
+            Opslaan
+          </UiButton>
+          <UiButton
+            :busy="testing.busy.value"
+            @click="check"
+          >
+            Verbinding testen
+          </UiButton>
+        </div>
       </UiCard>
-
-      <div class="actions">
-        <UiButton
-          :busy="testing.busy.value"
-          @click="check"
-        >
-          Verbinding testen
-        </UiButton>
-        <UiButton
-          type="submit"
-          variant="primary"
-          :busy="saving.busy.value"
-        >
-          Opslaan
-        </UiButton>
-      </div>
     </form>
   </div>
 </template>
@@ -298,7 +301,27 @@ async function check(): Promise<void> {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.state {
+  margin-block: 12px;
+  color: var(--color-text-muted);
+}
+
+.state--ok {
+  color: var(--color-success-text, var(--color-text));
+}
+
+.sender-title {
+  margin: 8px 0 0;
+  font-size: 1rem;
+}
+
+@media (min-width: 1000px) {
+  .span-2 {
+    grid-column: span 2;
+  }
 }
 
 .toggle {

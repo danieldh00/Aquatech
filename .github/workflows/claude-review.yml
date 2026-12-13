@@ -99,7 +99,7 @@ jobs:
             - tests: nieuwe routes hebben een test voor andere tenant (404) en ontbrekend recht (403);
             - een bestand changes/<naam>.md met de releasenotes als hub/ is gewijzigd (versienummer, CHANGELOG.md en
               releases.js worden na het mergen automatisch bijgewerkt en horen niet in de PR);
-            - codestijl: duidelijke namen en een commentaarblok per functie in het Nederlands.
+            - codestijl: duidelijke namen en een commentaarblok per functie in het Engels (nieuwe commentaren; bestaande Nederlandse blijven tot het bestand wordt aangeraakt).
             De software is nog in ontwikkeling: meld geen problemen met gegevens van vóór een migratie.
 
             Is EVENT `synchronize`, dan is dit een volgende push op een PR die al is gereviewd: lees met
@@ -114,7 +114,7 @@ jobs:
             `blokkerend` alleen bij een bevinding die vóór het mergen opgelost moet zijn (fout in gedrag, lek of
             gegevensverlies); kleinere punten en smaak zijn `akkoord`.
             Wees specifiek en geef per bevinding het gevolg en een voorstel voor de oplossing. Geen opmerkingen over
-            smaak of dingen die goed zijn. Schrijf in het Nederlands.
+            smaak of dingen die goed zijn. Write your comments in English. Keep the verdict line exactly as specified.
           claude_args: >-
             ${{ steps.scope.outputs.model && format('--model {0}', steps.scope.outputs.model) || '' }}
             --max-turns 40
@@ -218,7 +218,7 @@ jobs:
             voorstel voor de oplossing, en eindig met één korte samenvattende opmerking (`gh pr comment`).
             Geen bevindingen: één regel dat er niets is gevonden. De laatste regel van die opmerking is exact
             `OORDEEL security: akkoord` of `OORDEEL security: blokkerend`; `blokkerend` bij elke bevinding die realistisch
-            uitbuitbaar is en vóór het mergen opgelost moet zijn. Schrijf in het Nederlands.
+            uitbuitbaar is en vóór het mergen opgelost moet zijn. Write your comments in English. Keep the verdict line exactly as specified.
           claude_args: >-
             ${{ steps.scope.outputs.model && format('--model {0}', steps.scope.outputs.model) || '' }}
             --max-turns 40

@@ -112,6 +112,29 @@ describe('ArtikelView', () => {
     expect(text).not.toContain('Subartikelen')
   })
 
+  it('shows Voorraad en locatie and saves it through the stock settings route', async () => {
+    const line = {
+      article_id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling 20 mm', unit: 'stuk', archived: false, stock_managed: true,
+      location: 'A1', on_hand: '5', reserved: '1', available: '4', min_qty: '2', reorder_qty: null, below_minimum: false, shortage: false,
+      value_cents: 0, value_complete: true, layers: [], movements: [], reservations: [],
+    }
+    resetSessionForTests()
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'voorraad'] }] }))
+    const { wrapper, calls } = await mountWith({
+      [`GET /api/articles/${articleId}`]: [200, article()],
+      [`GET /api/stock/articles/${articleId}`]: [200, line],
+      [`PUT /api/stock/articles/${articleId}/settings`]: [200, { article_id: articleId, min_qty: '3', reorder_qty: null, location: 'B2' }],
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Voorraad en locatie')
+    const input = wrapper.findAll('input').find((candidate) => (candidate.element as HTMLInputElement).value === 'A1')
+    await input?.setValue('B2')
+    const form = wrapper.findAll('form').find((candidate) => candidate.text().includes('Voorraadgegevens opslaan'))
+    await form?.trigger('submit')
+    await flushPromises()
+    expect(calls).toContain(`PUT /api/stock/articles/${articleId}/settings`)
+  })
+
   it('saves the data with a PUT and shows a success message', async () => {
     const { wrapper, calls } = await mountWith({
       [`GET /api/articles/${articleId}`]: [200, article()],

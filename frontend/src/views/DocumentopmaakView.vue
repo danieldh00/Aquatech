@@ -2,7 +2,8 @@
 import { onMounted, ref } from 'vue'
 
 import { ApiError } from '@/api/errors'
-import { documentLayoutPreload, updateDocumentLayout, type DocumentLayout, type DocumentLayoutOverview } from '@/api/settings'
+import { saveFile } from '@/utils/save-file'
+import { documentLayoutPreload, previewDocumentLayout, updateDocumentLayout, type DocumentLayout, type DocumentLayoutOverview } from '@/api/settings'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -121,6 +122,23 @@ async function submit(): Promise<void> {
   if (ok) {
     notice.value = 'De documentopmaak is opgeslagen.'
   }
+}
+
+// The sample PDF of the layout in the form, handed to the browser as a download (a frame would need a wider CSP).
+const previewing = useSubmit()
+const previewReady = ref(false)
+
+async function preview(): Promise<void> {
+  const current = layout.value
+  if (current === null) return
+  previewReady.value = false
+  const result: { blob: Blob | null } = { blob: null }
+  const ok = await previewing.run(async () => {
+    result.blob = await previewDocumentLayout(current)
+  })
+  if (!ok || result.blob === null) return
+  saveFile(result.blob, 'voorbeeld-documentopmaak.pdf')
+  previewReady.value = true
 }
 
 function reset(): void {
@@ -336,9 +354,18 @@ function reset(): void {
         </UiFormGrid>
       </UiCard>
 
-      <p class="muted">
-        Een voorbeeld-PDF volgt zodra de documenten in de nieuwe app worden gemaakt.
-      </p>
+      <UiAlert
+        v-if="previewReady"
+        tone="success"
+      >
+        Het voorbeeld is gedownload: een offerte met verzonnen gegevens in de opmaak hierboven, ook als die nog niet is opgeslagen.
+      </UiAlert>
+      <UiAlert
+        v-if="previewing.error.value"
+        tone="error"
+      >
+        {{ previewing.error.value }}
+      </UiAlert>
 
       <UiAlert
         v-if="saving.error.value"
@@ -352,6 +379,12 @@ function reset(): void {
           @click="reset"
         >
           Standaardopmaak
+        </UiButton>
+        <UiButton
+          :busy="previewing.busy.value"
+          @click="preview"
+        >
+          Voorbeeld-PDF
         </UiButton>
         <UiButton
           variant="primary"

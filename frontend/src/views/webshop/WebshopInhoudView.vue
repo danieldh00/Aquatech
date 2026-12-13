@@ -1,0 +1,138 @@
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+
+import { ApiError } from '@/api/errors'
+import { fetchContent, type ContentImage, type ContentView } from '@/api/webshop-content'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+
+import ImagesTab from './inhoud/ImagesTab.vue'
+import MenuEditor from './inhoud/MenuEditor.vue'
+import PagesTab from './inhoud/PagesTab.vue'
+import SiteForm from './inhoud/SiteForm.vue'
+import './inhoud/content.css'
+
+/**
+ * Beheer > Webshop-inhoud (ADR 0138): the texts and pictures of the shop, as in the old screen. Every change stays a
+ * draft until Publiceren; Voorbeeld bekijken shows the draft in the shop. Tabs: home page and details, menu tree, pages,
+ * pictures. The menu editor stays mounted, so unsaved changes to the tree survive a switch of tab (as in the old screen).
+ */
+type Tab = 'site' | 'menu' | 'pages' | 'images'
+
+const TABS: [Tab, string][] = [['site', 'Startpagina en gegevens'], ['menu', 'Menu'], ['pages', "Pagina's"], ['images', 'Afbeeldingen']]
+
+const view = ref<ContentView | null>(null)
+const loadError = ref<string | null>(null)
+const tab = ref<Tab>('site')
+const editingPage = ref(false)
+const notice = ref<{ text: string, error: boolean } | null>(null)
+
+async function load(): Promise<void> {
+  loadError.value = null
+  try {
+    view.value = await fetchContent()
+  } catch (error) {
+    loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+  }
+}
+
+onMounted(load)
+
+function adopt(next: ContentView): void {
+  view.value = next
+}
+
+function setImages(images: ContentImage[]): void {
+  if (view.value) view.value = { ...view.value, images }
+}
+
+function notify(text: string, error = false): void {
+  notice.value = { text, error }
+}
+
+function choose(next: Tab): void {
+  if (editingPage.value && next !== 'pages' && !window.confirm('Je bewerkt een pagina. Niet-opgeslagen wijzigingen gaan verloren. Doorgaan?')) return
+  if (next !== 'pages') editingPage.value = false
+  notice.value = null
+  tab.value = next
+}
+</script>
+
+<template>
+  <UiPageHeader
+    title="Webshop-inhoud"
+  />
+
+  <UiAlert
+    v-if="loadError"
+    tone="error"
+  >
+    Kan de webshop-inhoud niet laden: {{ loadError }}
+    <UiButton @click="load">
+      Opnieuw proberen
+    </UiButton>
+  </UiAlert>
+  <p v-else-if="view === null">
+    Laden…
+  </p>
+  <div
+    v-else
+    class="sc-screen"
+  >
+    <p class="sc-intro">
+      Pas hier de teksten en afbeeldingen van de winkel (<code>/</code>) aan. Wijzigingen blijven een concept totdat je op <b>Publiceren</b> klikt; met <b>Voorbeeld bekijken</b> zie je het concept zoals bezoekers het straks zien.
+    </p>
+    <div
+      class="sc-tabs"
+      role="tablist"
+      aria-label="Onderdelen van de webshop-inhoud"
+    >
+      <UiButton
+        v-for="[id, label] in TABS"
+        :key="id"
+        role="tab"
+        :variant="tab === id ? 'primary' : 'secondary'"
+        :aria-selected="tab === id"
+        @click="choose(id)"
+      >
+        {{ label }}
+      </UiButton>
+    </div>
+    <UiAlert
+      v-if="notice"
+      :tone="notice.error ? 'error' : 'success'"
+    >
+      {{ notice.text }}
+    </UiAlert>
+
+    <MenuEditor
+      v-show="tab === 'menu'"
+      :view="view"
+      @adopt="adopt"
+      @images="setImages"
+      @notify="notify"
+    />
+    <SiteForm
+      v-if="tab === 'site'"
+      :view="view"
+      @adopt="adopt"
+      @images="setImages"
+      @notify="notify"
+    />
+    <PagesTab
+      v-else-if="tab === 'pages'"
+      :view="view"
+      @adopt="adopt"
+      @images="setImages"
+      @notify="notify"
+      @editing="editingPage = $event"
+    />
+    <ImagesTab
+      v-else-if="tab === 'images'"
+      :view="view"
+      @images="setImages"
+      @notify="notify"
+    />
+  </div>
+</template>

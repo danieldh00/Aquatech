@@ -26,4 +26,14 @@ final class LedgerStockGateway implements StockGateway
     {
         return $this->ledger->levels($articleIds);
     }
+
+    public function locations(array $articleIds): array
+    {
+        $locations = [];
+        foreach ($this->ledger->snapshot($articleIds) as $articleId => $row) {
+            $locations[$articleId] = $row['location'];
+        }
+
+        return $locations;
+    }
 }

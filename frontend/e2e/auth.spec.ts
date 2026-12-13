@@ -24,7 +24,7 @@ test('sends a guest to the login screen and back to the requested page afterward
   await page.getByRole('button', { name: 'Bevestigen' }).click()
 
   await expect(page).toHaveURL(/\/beveiliging$/)
-  await expect(page.getByRole('heading', { level: 1, name: 'Beveiliging' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Mijn profiel' })).toBeVisible()
 })
 
 test('shows the server message for a wrong 2FA code', async ({ page }) => {
@@ -92,7 +92,7 @@ test('sets up 2FA and shows the recovery codes once', async ({ page }) => {
 test('sends the owner to the login screen when the session expired elsewhere', async ({ page }) => {
   const state = await mockApi(page)
   await page.goto('./beveiliging')
-  await expect(page.getByRole('heading', { level: 1, name: 'Beveiliging' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Mijn profiel' })).toBeVisible()
 
   // The session ends server-side; the next API call answers 401.
   state.visitor = 'guest'

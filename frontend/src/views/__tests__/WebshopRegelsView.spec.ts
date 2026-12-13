@@ -94,8 +94,8 @@ describe('ZakelijkeKortingenView', () => {
       'GET /api/webshop/category-discounts': [200, { rules: [] }],
       'PUT /api/webshop/category-discounts': [200, { rules: [{ category_id: SPROEIERS, discount_bp: 1250 }] }],
     })
-    expect(wrapper.text()).toContain('Particulieren krijgen nooit een categoriekorting.')
-    await wrapper.findAll('button').find((button) => button.text() === 'Regel toevoegen')?.trigger('click')
+    expect(wrapper.text()).toContain('ze worden niet opgeteld.')
+    await wrapper.findAll('button').find((button) => button.text() === 'Categorie toevoegen')?.trigger('click')
     await wrapper.get('select').setValue(SPROEIERS)
     await wrapper.get('input').setValue('12,5')
     await wrapper.get('form').trigger('submit')
