@@ -15,3 +15,7 @@ The old orderpick app worked without a connection through a service worker (pick
 ## Consequences
 - No service worker: pages themselves must already be loaded (lazy chunks are not precached). Accepted limit.
 - A pick that was refused (409 `changed`) stays visible with Weggooien.
+
+## Known limits
+- A queued pick has no idempotency key. If the first request reached the server but its answer was lost, the flush gets 409 `changed` and the item shows as refused: the order is already picked; the picker discards it. No data is lost.
+- Up to 60 location line sets are cached; a count with more locations drops the oldest.

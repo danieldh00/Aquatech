@@ -136,9 +136,12 @@ async function loadLocation(place: string): Promise<void> {
 async function show(): Promise<void> {
   feedback.value = null
   saveError.value = null
+  if (location.value === null) {
+    await loadCount()
+    return
+  }
   if (count.value === null) await loadCount()
-  if (location.value !== null) await loadLocation(location.value)
-  else await loadCount()
+  await loadLocation(location.value)
 }
 
 watch(() => route.query.locatie, () => { void show() })
