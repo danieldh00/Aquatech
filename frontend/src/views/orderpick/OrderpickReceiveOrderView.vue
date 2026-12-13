@@ -383,7 +383,6 @@ onBeforeUnmount(() => { camera.stop() })
         <UiCard
           v-if="current !== null && currentState !== null"
           class="op-current"
-          title="Nu"
         >
           <span class="op-location">{{ current.location || 'Geen locatie' }}</span>
           <span class="op-strong">{{ current.name }}</span>
@@ -432,7 +431,7 @@ onBeforeUnmount(() => { camera.stop() })
           >
             Let op: {{ overText }} meer dan besteld.
           </UiAlert>
-          <div class="op-line-actions">
+          <div class="op-actions-block">
             <UiButton
               variant="primary"
               :disabled="!canConfirm"

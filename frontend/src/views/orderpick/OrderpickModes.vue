@@ -4,6 +4,8 @@ import { RouterLink, useRouter } from 'vue-router'
 
 import { can, moduleOn } from '@/session'
 
+import OrderpickQueue from './OrderpickQueue.vue'
+
 /**
  * The three things the orderpick app does: Picken, Ontvangen and Tellen (as the old app's mode tabs). Each follows its
  * module switch (Beheer > Modules); counting is blind and never shows an expected quantity.
@@ -47,4 +49,5 @@ const showCount = computed(() => can('orderpick') && moduleOn('voorraadtelling')
       Tellen
     </RouterLink>
   </nav>
+  <OrderpickQueue />
 </template>

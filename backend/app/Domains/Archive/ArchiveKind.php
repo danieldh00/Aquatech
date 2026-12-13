@@ -1,0 +1,135 @@
+<?php
+
+namespace App\Domains\Archive;
+
+use App\Domains\Klanten\Customer;
+use App\Domains\Planner\Plan;
+use App\Domains\Quotes\Quote;
+use App\Domains\WorkOrders\WorkOrder;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+
+/**
+ * The kinds of records the Archief screen can move to the archive and back (ADR 0134): plans, quotes, work orders and
+ * customers. Each kind knows its own model, which rows may be archived and how a row is shown in the archive list.
+ * Invoices and web orders have no archive column in the new schema and are not part of it.
+ */
+final class ArchiveKind
+{
+    public const string PLANS = 'plannen';
+
+    public const string QUOTES = 'offertes';
+
+    public const string WORK_ORDERS = 'werkorders';
+
+    public const string CUSTOMERS = 'klanten';
+
+    public const array KINDS = [self::PLANS, self::QUOTES, self::WORK_ORDERS, self::CUSTOMERS];
+
+    /**
+     * Records that point to a record of a kind, as [table, column]. Most of these are `SET NULL` or have no foreign key at
+     * all, so the database would not refuse: such a record is never removed, the link would be lost silently.
+     */
+    private const array REFERENCES = [
+        self::PLANS => [['quotes', 'plan_id'], ['work_orders', 'plan_id']],
+        self::QUOTES => [['web_orders', 'quote_id'], ['invoices', 'quote_id'], ['work_orders', 'quote_id']],
+        self::WORK_ORDERS => [['service_requests', 'work_order_id'], ['service_requests', 'installation_id'], ['invoices', 'work_order_id'], ['stock_movements', 'work_order_id'], ['stock_reservations', 'work_order_id']],
+        self::CUSTOMERS => [['plans', 'customer_id'], ['quotes', 'customer_id'], ['work_orders', 'customer_id'], ['invoices', 'customer_id'], ['web_orders', 'customer_id'], ['service_requests', 'customer_id'], ['debtors', 'customer_id']],
+    ];
+
+    private const array TABLES = [self::PLANS => 'plans', self::QUOTES => 'quotes', self::WORK_ORDERS => 'work_orders', self::CUSTOMERS => 'customers'];
+
+    public const array LABELS = [self::PLANS => 'Plannen', self::QUOTES => 'Offertes', self::WORK_ORDERS => 'Werkorders', self::CUSTOMERS => 'Klanten'];
+
+    /**
+     * All rows of a kind that are not deleted, archived or not.
+     *
+     * @return Builder<covariant Model>
+     */
+    public static function all(string $kind): Builder
+    {
+        return match ($kind) {
+            self::PLANS => Plan::query()->whereNull('deleted_at'),
+            self::QUOTES => Quote::query()->whereNull('deleted_at'),
+            self::WORK_ORDERS => WorkOrder::query()->whereNull('deleted_at'),
+            default => Customer::query(),
+        };
+    }
+
+    /**
+     * The rows that may go to the archive: a quote that is closed, a work order that is done or cancelled, a customer
+     * without a login or anonymisation. A plan can always go.
+     *
+     * @return Builder<covariant Model>
+     */
+    public static function archivable(string $kind): Builder
+    {
+        $query = self::all($kind)->whereNull('archived_at');
+
+        return match ($kind) {
+            self::QUOTES => $query->whereIn('status', [Quote::ACCEPTED, Quote::REJECTED]),
+            self::WORK_ORDERS => $query->whereIn('status', [WorkOrder::DONE, WorkOrder::CANCELLED]),
+            self::CUSTOMERS => $query->whereNull('user_id')->whereNull('anonymized_at'),
+            default => $query,
+        };
+    }
+
+    /**
+     * The archived rows of a kind. A customer that is anonymised stays archived for good.
+     *
+     * @return Builder<covariant Model>
+     */
+    public static function archived(string $kind): Builder
+    {
+        $query = self::all($kind)->whereNotNull('archived_at');
+
+        return $kind === self::CUSTOMERS ? $query->whereNull('anonymized_at') : $query;
+    }
+
+    /**
+     * The columns the search text looks in.
+     *
+     * @return list<string>
+     */
+    public static function searchColumns(string $kind): array
+    {
+        return match ($kind) {
+            self::PLANS => ['title', 'customer_name'],
+            self::QUOTES, self::WORK_ORDERS => ['number', 'title', 'customer_name'],
+            default => ['name', 'company_name'],
+        };
+    }
+
+    /**
+     * The title and the second line of a row in the archive list.
+     *
+     * @return array{string, string}
+     */
+    public static function describe(string $kind, Model $row): array
+    {
+        $text = static fn (string $column): string => is_string($row->getAttribute($column)) ? (string) $row->getAttribute($column) : '';
+
+        return match ($kind) {
+            self::PLANS => [$text('title'), $text('customer_name')],
+            self::QUOTES, self::WORK_ORDERS => [trim($text('number').' '.$text('title')), $text('customer_name')],
+            default => [$text('name'), $text('company_name')],
+        };
+    }
+
+    /**
+     * Rows of a kind that the purge may remove for good: archived ones, and only when no other record points to them (a customer also needs to be without a login).
+     *
+     * @return Builder<covariant Model>
+     */
+    public static function purgeable(string $kind): Builder
+    {
+        $query = self::archived($kind);
+        $table = self::TABLES[$kind];
+        foreach (self::REFERENCES[$kind] as [$other, $column]) {
+            $query->whereNotExists(static fn (QueryBuilder $inner) => $inner->from($other)->whereColumn($other.'.'.$column, $table.'.id'));
+        }
+
+        return $kind === self::CUSTOMERS ? $query->whereNull('user_id') : $query;
+    }
+}
