@@ -87,7 +87,10 @@ async function submit(): Promise<void> {
 async function onSecurityChanged(): Promise<void> {
   await security.run(async () => {
     await refreshSession()
-    if (twoFactorEnabled.value && original.value === '') await loadProfile()
+    if (twoFactorEnabled.value && original.value === '') {
+      loading.value = true
+      await loadProfile()
+    }
   })
 }
 </script>
