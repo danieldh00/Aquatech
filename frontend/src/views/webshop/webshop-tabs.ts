@@ -6,6 +6,7 @@ export const WEBSHOP_TABS: readonly { key: string; label: string; to: RouteLocat
   { key: 'to-pick', label: 'Te picken', to: { name: 'to-pick' } },
   { key: 'backorders', label: 'Backorders', to: { name: 'webshop-backorders' } },
   { key: 'returns', label: 'Retouren', to: { name: 'returns' } },
+  { key: 'report', label: 'Rapportage', to: { name: 'webshop-report' } },
 ]
 
 /** Title and intro line of the old page, above the tabs on every tab. */

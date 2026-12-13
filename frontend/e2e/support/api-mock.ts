@@ -941,6 +941,24 @@ async function mockReturns(page: Page): Promise<void> {
       },
     }),
   )
+  await page.route((url) => url.pathname.endsWith('/api/webshop/report'), (route) =>
+    route.fulfill({
+      json: {
+        from: '2026-01-01',
+        to: '2026-12-13',
+        interval: 'month',
+        truncated: false,
+        totals: { revenue_cents: 125000, cost_cents: 60000, known_revenue_cents: 110000, qty: 40, unknown_qty: 3, profit_cents: 50000, margin_pct: 45.5, orders: 12, return_lines: 1 },
+        series: [
+          { start: '2026-10-01', revenue_cents: 40000, cost_cents: 20000, known_revenue_cents: 40000, qty: 10, unknown_qty: 0, profit_cents: 20000, margin_pct: 50 },
+          { start: '2026-11-01', revenue_cents: 85000, cost_cents: 40000, known_revenue_cents: 70000, qty: 30, unknown_qty: 3, profit_cents: 30000, margin_pct: 42.9 },
+        ],
+        items: [{ article_id: null, code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', category: 'Koppelingen', revenue_cents: 85000, cost_cents: 40000, known_revenue_cents: 70000, qty: 30, unknown_qty: 3, profit_cents: 30000, margin_pct: 42.9 }],
+        categories: [{ name: 'Koppelingen', revenue_cents: 85000, cost_cents: 40000, known_revenue_cents: 70000, qty: 30, unknown_qty: 3, profit_cents: 30000, margin_pct: 42.9 }],
+        stock: { value_cents: 450000, unknown_items: 2 },
+      },
+    }),
+  )
   await page.route((url) => url.pathname.endsWith('/api/orderpick/backorders'), (route) =>
     route.fulfill({
       json: {

@@ -75,6 +75,7 @@ export const screens: Screen[] = [
   { name: 'orders', path: './bestellingen', view: 'src/views/webshop/BestellingenView.vue' },
   { name: 'to-pick', path: './bestellingen/te-picken', view: 'src/views/webshop/TePickenView.vue' },
   { name: 'webshop-backorders', path: './bestellingen/backorders', view: 'src/views/webshop/WebshopBackordersView.vue' },
+  { name: 'webshop-report', path: './bestellingen/rapportage', view: 'src/views/webshop/RapportageView.vue' },
   { name: 'order', path: './bestellingen/0193a1c2-7d4e-7f00-8a00-000000150001', view: 'src/views/webshop/BestellingView.vue' },
   { name: 'returns', path: './retouren', view: 'src/views/webshop/RetourenView.vue' },
   { name: 'return', path: './retouren/0193a1c2-7d4e-7f00-8a00-000000120001', view: 'src/views/webshop/RetourView.vue' },

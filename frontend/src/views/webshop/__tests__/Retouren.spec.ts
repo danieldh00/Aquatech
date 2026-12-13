@@ -80,6 +80,7 @@ async function router(path: string): Promise<Router> {
       { path: '/bestellingen', name: 'orders', component: empty },
       { path: '/bestellingen/te-picken', name: 'to-pick', component: empty },
       { path: '/bestellingen/backorders', name: 'webshop-backorders', component: empty },
+      { path: '/bestellingen/rapportage', name: 'webshop-report', component: empty },
       { path: '/bestellingen/:id', name: 'order', component: empty },
       { path: '/retouren', name: 'returns', component: empty },
       { path: '/retouren/:id', name: 'return', component: empty },

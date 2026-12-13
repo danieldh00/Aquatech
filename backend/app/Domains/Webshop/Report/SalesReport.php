@@ -1,0 +1,418 @@
+<?php
+
+namespace App\Domains\Webshop\Report;
+
+use App\Domains\Articles\Article;
+use App\Domains\Articles\Category;
+use App\Domains\Orderpick\Shipment;
+use App\Domains\Orderpick\ShipmentLine;
+use App\Domains\Stock\StockCostEntry;
+use App\Domains\Stock\StockLayer;
+use App\Domains\Stock\StockMovement;
+use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\Webshop\Orders\WebOrderLine;
+use App\Domains\Webshop\Returns\WebReturn;
+use App\Domains\Webshop\Returns\WebReturnLine;
+use Carbon\CarbonImmutable;
+use DateTimeZone;
+
+/**
+ * The sales report of the webshop (Verkoop > Webshopbestellingen > Rapportage, as in the old application): revenue of
+ * the articles excl. VAT without shipping costs, the purchase value from the FIFO layers (a sale keeps the price of
+ * the batch it came from, freight included), gross profit and margin, per period, per article and per category.
+ * Revenue comes from the shipments (a line counts when it left, at the moment of the shipment); a completed return
+ * takes its revenue off, and its purchase value too when the goods went back on stock. A sale without a known purchase
+ * price counts as "unknown": it stays out of profit and margin, nothing is guessed. Money in cents.
+ */
+final class SalesReport
+{
+    public const string TIME_ZONE = 'Europe/Amsterdam';
+
+    /** Longest period in days. */
+    public const int MAX_DAYS = 3 * 366;
+
+    /** Most sale lines read in one go. */
+    private const int MAX_LINES = 50000;
+
+    private const int CHUNK = 500;
+
+    public const array INTERVALS = ['day', 'week', 'month'];
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function build(string $from, string $to, ?string $interval): array
+    {
+        $zone = new DateTimeZone(self::TIME_ZONE);
+        $start = CarbonImmutable::parse($from.' 00:00:00', $zone)->startOfDay();
+        $end = CarbonImmutable::parse($to.' 00:00:00', $zone)->addDay()->startOfDay();
+        $days = (int) $start->diffInDays($end);
+        $interval ??= $days <= 62 ? 'day' : ($days <= 182 ? 'week' : 'month');
+
+        $lines = $this->saleLines($start, $end, $truncated);
+        $returns = $this->returnLines($start, $end);
+        $all = [...$lines, ...$returns];
+        $names = $this->articleInfo(array_values(array_filter(array_unique(array_column($all, 'article_id')))));
+
+        $totals = self::bucket();
+        $series = [];
+        foreach (self::bucketStarts($from, $to, $interval) as $periodStart) {
+            $series[$periodStart] = ['start' => $periodStart, ...self::bucket()];
+        }
+        $items = [];
+        $categories = [];
+        $orders = [];
+        $returnLines = 0;
+        foreach ($all as $line) {
+            $date = $line['at']->setTimezone($zone)->format('Y-m-d');
+            $info = $line['article_id'] === null ? null : ($names[$line['article_id']] ?? null);
+            $itemKey = $line['article_id'] ?? 'code:'.$line['code'];
+            $categoryName = $info['category'] ?? 'Zonder categorie';
+            $items[$itemKey] ??= ['article_id' => $line['article_id'], 'code' => $line['code'], 'name' => $info['name'] ?? $line['name'], 'category' => $categoryName, ...self::bucket()];
+            $categories[$categoryName] ??= ['name' => $categoryName, ...self::bucket()];
+            $periodStart = self::bucketOf($date, $interval);
+            $series[$periodStart] ??= ['start' => $periodStart, ...self::bucket()];
+            self::add($totals, $line);
+            self::add($series[$periodStart], $line);
+            self::add($items[$itemKey], $line);
+            self::add($categories[$categoryName], $line);
+            if ($line['return']) {
+                $returnLines++;
+            } else {
+                $orders[$line['order_id']] = true;
+            }
+        }
+
+        $byProfit = static fn (array $left, array $right): int => $right['profit_cents'] <=> $left['profit_cents'] ?: $right['revenue_cents'] <=> $left['revenue_cents'];
+        $items = array_map(self::finish(...), array_values($items));
+        $categories = array_map(self::finish(...), array_values($categories));
+        usort($items, $byProfit);
+        usort($categories, $byProfit);
+        ksort($series);
+
+        return [
+            'from' => $from,
+            'to' => $to,
+            'interval' => $interval,
+            'truncated' => $truncated,
+            'totals' => [...self::finish($totals), 'orders' => count($orders), 'return_lines' => $returnLines],
+            'series' => array_map(self::finish(...), array_values($series)),
+            'items' => $items,
+            'categories' => $categories,
+            'stock' => $this->stockValue(),
+        ];
+    }
+
+    /**
+     * The sold lines of the period.
+     *
+     * @return list<array{at: CarbonImmutable, article_id: string|null, code: string, name: string, order_id: string, qty: float, revenue_cents: int, cost_cents: int, known_revenue_cents: int, unknown_qty: float, return: bool}>
+     */
+    private function saleLines(CarbonImmutable $start, CarbonImmutable $end, ?bool &$truncated): array
+    {
+        $truncated = false;
+        $shipments = Shipment::query()->select(['id', 'web_order_id', 'created_at'])->where('created_at', '>=', $start)->where('created_at', '<', $end)->orderBy('created_at')->limit(self::MAX_LINES + 1)->get();
+        if ($shipments->count() > self::MAX_LINES) {
+            $truncated = true;
+            $shipments = $shipments->take(self::MAX_LINES);
+        }
+        $shipmentById = $shipments->keyBy('id');
+        $shipmentLines = [];
+        foreach (array_chunk($shipmentById->keys()->all(), self::CHUNK) as $ids) {
+            foreach (ShipmentLine::query()->select(['shipment_id', 'web_order_line_id', 'qty'])->whereIn('shipment_id', $ids)->get() as $row) {
+                $shipmentLines[] = $row;
+            }
+        }
+        $orderLines = $this->orderLines(array_values(array_unique(array_map(static fn (ShipmentLine $row): string => $row->web_order_line_id, $shipmentLines))));
+        $orderNumbers = $this->orders(array_values(array_unique($shipments->pluck('web_order_id')->all())));
+        $costs = $this->issueCosts(array_values($orderNumbers));
+
+        $lines = [];
+        foreach ($shipmentLines as $row) {
+            $orderLine = $orderLines[$row->web_order_line_id] ?? null;
+            $shipment = $shipmentById[$row->shipment_id] ?? null;
+            $order = $shipment === null ? null : ($orderNumbers[$shipment->web_order_id] ?? null);
+            if ($orderLine === null || $shipment === null || $order === null || $order === '') {
+                continue;
+            }
+            $revenue = $row->qty * $orderLine->unit_excl_cents;
+            $unit = $orderLine->article_id === null ? null : ($costs[$order.'|'.$orderLine->article_id] ?? null);
+            $baseQty = $row->qty * max(1, $orderLine->stock_per);
+            $lines[] = [
+                'at' => $shipment->created_at ?? $start, 'article_id' => $orderLine->article_id, 'code' => $orderLine->base_code, 'name' => $orderLine->name,
+                'order_id' => $shipment->web_order_id, 'qty' => (float) $baseQty, 'revenue_cents' => $revenue,
+                'cost_cents' => $unit === null ? 0 : (int) round($unit * $baseQty), 'known_revenue_cents' => $unit === null ? 0 : $revenue,
+                'unknown_qty' => $unit === null ? (float) $baseQty : 0.0, 'return' => false,
+            ];
+        }
+
+        return $lines;
+    }
+
+    /**
+     * The completed returns of the period as negative lines: revenue off, and the purchase value too when restocked.
+     *
+     * @return list<array{at: CarbonImmutable, article_id: string|null, code: string, name: string, order_id: string, qty: float, revenue_cents: int, cost_cents: int, known_revenue_cents: int, unknown_qty: float, return: bool}>
+     */
+    private function returnLines(CarbonImmutable $start, CarbonImmutable $end): array
+    {
+        $returns = WebReturn::query()->select(['id', 'web_order_id', 'number', 'restocked', 'completed_at'])
+            ->where('status', WebReturn::COMPLETED)->where('completed_at', '>=', $start)->where('completed_at', '<', $end)->get()->keyBy('id');
+        if ($returns->isEmpty()) {
+            return [];
+        }
+        $rows = WebReturnLine::query()->select(['web_return_id', 'web_order_line_id', 'qty'])->whereIn('web_return_id', $returns->keys()->all())->where('qty', '>', 0)->get();
+        $orderLines = $this->orderLines(array_values(array_unique($rows->pluck('web_order_line_id')->all())));
+        $restock = $this->returnCosts(array_values($returns->filter(static fn (WebReturn $return): bool => $return->restocked === true)->map(static fn (WebReturn $return): string => $return->number)->all()));
+        $lines = [];
+        foreach ($rows as $row) {
+            $orderLine = $orderLines[$row->web_order_line_id] ?? null;
+            $return = $returns[$row->web_return_id] ?? null;
+            if ($orderLine === null || $return === null) {
+                continue;
+            }
+            $revenue = -$row->qty * $orderLine->unit_excl_cents;
+            $baseQty = $row->qty * max(1, $orderLine->stock_per);
+            $unit = $orderLine->article_id === null ? null : ($restock[$return->number.'|'.$orderLine->article_id] ?? null);
+            $lines[] = [
+                'at' => $return->completed_at ?? $start, 'article_id' => $orderLine->article_id, 'code' => $orderLine->base_code, 'name' => $orderLine->name,
+                'order_id' => $return->web_order_id, 'qty' => (float) -$baseQty, 'revenue_cents' => $revenue,
+                'cost_cents' => $unit === null ? 0 : -(int) round($unit * $baseQty), 'known_revenue_cents' => $unit === null ? 0 : $revenue,
+                'unknown_qty' => 0.0, 'return' => true,
+            ];
+        }
+
+        return $lines;
+    }
+
+    /**
+     * @param  list<string>  $ids
+     * @return array<string, WebOrderLine>
+     */
+    private function orderLines(array $ids): array
+    {
+        $found = [];
+        foreach (array_chunk($ids, self::CHUNK) as $chunk) {
+            foreach (WebOrderLine::query()->select(['id', 'article_id', 'base_code', 'name', 'stock_per', 'unit_excl_cents'])->whereIn('id', $chunk)->get() as $line) {
+                $found[$line->id] = $line;
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * The number of each order that is not cancelled.
+     *
+     * @param  list<string>  $ids
+     * @return array<string, string>
+     */
+    private function orders(array $ids): array
+    {
+        $numbers = [];
+        foreach (array_chunk($ids, self::CHUNK) as $chunk) {
+            foreach (WebOrder::query()->select(['id', 'number'])->whereIn('id', $chunk)->where('status', '!=', WebOrder::CANCELLED)->get() as $order) {
+                $numbers[$order->id] = $order->number;
+            }
+        }
+
+        return $numbers;
+    }
+
+    /**
+     * Cost per base unit (purchase price plus freight) of what went out for each order and article, from the FIFO
+     * entries of the issue movements `webshop:<number>`; an article with an entry without a price is left out (unknown).
+     *
+     * @param  list<string>  $numbers
+     * @return array<string, float>
+     */
+    private function issueCosts(array $numbers): array
+    {
+        return $this->unitCosts(array_map(static fn (string $number): string => 'webshop:'.$number, $numbers), StockMovement::ISSUE, 'webshop:');
+    }
+
+    /**
+     * @param  list<string>  $numbers
+     * @return array<string, float>
+     */
+    private function returnCosts(array $numbers): array
+    {
+        if ($numbers === []) {
+            return [];
+        }
+        $movements = [];
+        foreach (array_chunk($numbers, self::CHUNK) as $chunk) {
+            foreach (StockMovement::query()->select(['id', 'article_id', 'source'])->where('kind', StockMovement::RETURN)->whereIn('source', array_map(static fn (string $number): string => 'retour:'.$number, $chunk))->get() as $movement) {
+                $movements[$movement->id] = $movement;
+            }
+        }
+        $costs = [];
+        foreach (array_chunk(array_keys($movements), self::CHUNK) as $chunk) {
+            foreach (StockLayer::query()->select(['movement_id', 'quantity', 'unit_cost_cents', 'freight_cents'])->whereIn('movement_id', $chunk)->get() as $layer) {
+                $movement = $movements[$layer->movement_id] ?? null;
+                if ($movement === null || $layer->unit_cost_cents === null) {
+                    continue;
+                }
+                $quantity = (float) $layer->quantity;
+                $costs[substr($movement->source, 7).'|'.$movement->article_id] = $layer->unit_cost_cents + ($quantity > 0 ? ($layer->freight_cents ?? 0) / $quantity : 0);
+            }
+        }
+
+        return $costs;
+    }
+
+    /**
+     * @param  list<string>  $sources  movement sources
+     * @return array<string, float> `<source without prefix>|<article>` => cents per unit
+     */
+    private function unitCosts(array $sources, string $kind, string $prefix): array
+    {
+        $movements = [];
+        foreach (array_chunk($sources, self::CHUNK) as $chunk) {
+            foreach (StockMovement::query()->select(['id', 'article_id', 'source'])->where('kind', $kind)->whereIn('source', $chunk)->get() as $movement) {
+                $movements[$movement->id] = $movement;
+            }
+        }
+        $quantity = [];
+        $cost = [];
+        $unknown = [];
+        foreach (array_chunk(array_keys($movements), self::CHUNK) as $chunk) {
+            foreach (StockCostEntry::query()->select(['movement_id', 'quantity', 'unit_cost_cents', 'freight_cents'])->whereIn('movement_id', $chunk)->get() as $entry) {
+                $movement = $movements[$entry->movement_id] ?? null;
+                if ($movement === null) {
+                    continue;
+                }
+                $key = substr($movement->source, strlen($prefix)).'|'.$movement->article_id;
+                $taken = abs((float) $entry->quantity);
+                if ($entry->unit_cost_cents === null) {
+                    $unknown[$key] = true;
+                    continue;
+                }
+                $quantity[$key] = ($quantity[$key] ?? 0.0) + $taken;
+                $cost[$key] = ($cost[$key] ?? 0.0) + $taken * $entry->unit_cost_cents + abs($entry->freight_cents ?? 0);
+            }
+        }
+        $units = [];
+        foreach ($quantity as $key => $taken) {
+            if ($taken > 0 && ! isset($unknown[$key])) {
+                $units[$key] = $cost[$key] / $taken;
+            }
+        }
+
+        return $units;
+    }
+
+    /**
+     * Name and deepest category of articles.
+     *
+     * @param  list<string>  $ids
+     * @return array<string, array{name: string, category: string}>
+     */
+    private function articleInfo(array $ids): array
+    {
+        $categories = Category::query()->select(['id', 'name'])->pluck('name', 'id')->all();
+        $info = [];
+        foreach (array_chunk($ids, self::CHUNK) as $chunk) {
+            foreach (Article::query()->select(['id', 'name', 'category_id'])->whereIn('id', $chunk)->get() as $article) {
+                $info[$article->id] = ['name' => $article->name, 'category' => $article->category_id === null ? 'Zonder categorie' : ($categories[$article->category_id] ?? 'Zonder categorie')];
+            }
+        }
+
+        return $info;
+    }
+
+    /**
+     * What the stock is worth now at FIFO purchase price (layers with a price), and the number of articles with stock
+     * left in layers without one.
+     *
+     * @return array{value_cents: int, unknown_items: int}
+     */
+    private function stockValue(): array
+    {
+        $value = 0.0;
+        $unknown = [];
+        foreach (StockLayer::query()->select(['article_id', 'quantity', 'remaining', 'unit_cost_cents', 'freight_cents'])->where('remaining', '>', 0)->cursor() as $layer) {
+            if ($layer->unit_cost_cents === null) {
+                $unknown[$layer->article_id] = true;
+                continue;
+            }
+            $quantity = (float) $layer->quantity;
+            $value += (float) $layer->remaining * $layer->unit_cost_cents + ($quantity > 0 ? ($layer->freight_cents ?? 0) * (float) $layer->remaining / $quantity : 0);
+        }
+
+        return ['value_cents' => (int) round($value), 'unknown_items' => count($unknown)];
+    }
+
+    /**
+     * @return array{revenue_cents: int, cost_cents: int, known_revenue_cents: int, qty: float, unknown_qty: float}
+     */
+    private static function bucket(): array
+    {
+        return ['revenue_cents' => 0, 'cost_cents' => 0, 'known_revenue_cents' => 0, 'qty' => 0.0, 'unknown_qty' => 0.0];
+    }
+
+    /**
+     * @param  array<string, mixed>  $bucket
+     * @param  array<string, mixed>  $line
+     */
+    private static function add(array &$bucket, array $line): void
+    {
+        foreach (['revenue_cents', 'cost_cents', 'known_revenue_cents', 'qty', 'unknown_qty'] as $key) {
+            $bucket[$key] += $line[$key];
+        }
+    }
+
+    /**
+     * Adds profit and margin: profit and margin count only the revenue with a known purchase price.
+     *
+     * @param  array<string, mixed>  $bucket
+     * @return array<string, mixed>
+     */
+    private static function finish(array $bucket): array
+    {
+        $known = $bucket['known_revenue_cents'];
+        $profit = $known - $bucket['cost_cents'];
+        $bucket['profit_cents'] = $profit;
+        $bucket['margin_pct'] = abs($known) > 0 ? round($profit / $known * 100, 1) : null;
+        $bucket['qty'] = round($bucket['qty'], 3);
+        $bucket['unknown_qty'] = round($bucket['unknown_qty'], 3);
+
+        return $bucket;
+    }
+
+    /**
+     * The start (Y-m-d) of the day, week (Monday) or month a date falls in.
+     */
+    private static function bucketOf(string $date, string $interval): string
+    {
+        $day = CarbonImmutable::parse($date);
+
+        return match ($interval) {
+            'month' => $day->startOfMonth()->format('Y-m-d'),
+            'week' => $day->startOfWeek(CarbonImmutable::MONDAY)->format('Y-m-d'),
+            default => $date,
+        };
+    }
+
+    /**
+     * Every period start between two dates, also the periods without sales.
+     *
+     * @return list<string>
+     */
+    private static function bucketStarts(string $from, string $to, string $interval): array
+    {
+        $starts = [];
+        $current = CarbonImmutable::parse(self::bucketOf($from, $interval));
+        $last = CarbonImmutable::parse($to);
+        while ($current <= $last) {
+            $starts[] = $current->format('Y-m-d');
+            $current = match ($interval) {
+                'month' => $current->addMonthNoOverflow(),
+                'week' => $current->addWeek(),
+                default => $current->addDay(),
+            };
+        }
+
+        return $starts;
+    }
+}

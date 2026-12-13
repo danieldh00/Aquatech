@@ -34,6 +34,7 @@ export const screens = {
   order: { load: () => import('../views/webshop/BestellingView.vue') },
   'to-pick': { load: () => import('../views/webshop/TePickenView.vue') },
   'webshop-backorders': { load: () => import('../views/webshop/WebshopBackordersView.vue') },
+  'webshop-report': { load: () => import('../views/webshop/RapportageView.vue') },
   returns: { load: () => import('../views/webshop/RetourenView.vue'), warm: () => void import('@/api/webshop-returns').then((returns) => { returns.returnsPreload.warm() }) },
   return: { load: () => import('../views/webshop/RetourView.vue') },
   quotes: { load: () => import('../views/offertes/OffertesView.vue'), warm: () => void import('@/api/quotes').then((quotes) => { quotes.quotesPreload.warm() }) },

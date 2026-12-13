@@ -1,0 +1,126 @@
+/* Styles of the webshop sales report (Webshopbestellingen > Rapportage). */
+.wr-block {
+  margin: 16px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  min-width: 0;
+}
+
+.wr-block h2 {
+  margin: 0 0 10px;
+  font-size: 1rem;
+}
+
+.wr-split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+}
+
+.wr-split .wr-block {
+  margin: 0 0 16px;
+}
+
+.wr-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.wr-bar--revenue {
+  fill: var(--at-navy);
+}
+
+.wr-bar--cost {
+  fill: var(--color-text-muted);
+}
+
+.wr-bar--profit {
+  fill: var(--at-green);
+}
+
+.wr-axis {
+  font-size: 10px;
+  fill: var(--color-text-muted);
+}
+
+.wr-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.wr-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+}
+
+.wr-dot--revenue {
+  background: var(--at-navy);
+}
+
+.wr-dot--cost {
+  background: var(--color-text-muted);
+}
+
+.wr-dot--profit {
+  background: var(--at-green);
+}
+
+.wr-hbars {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wr-hbars li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.wr-hbar-name {
+  overflow-wrap: anywhere;
+}
+
+.wr-hbar-track {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--color-border);
+  overflow: hidden;
+}
+
+.wr-hbar-fill {
+  display: block;
+  height: 100%;
+  background: var(--at-green);
+}
+
+.wr-hbar-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 600px) {
+  .wr-hbars li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .wr-hbar-track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
