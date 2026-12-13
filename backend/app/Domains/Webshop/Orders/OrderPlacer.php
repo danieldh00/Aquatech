@@ -5,6 +5,7 @@ namespace App\Domains\Webshop\Orders;
 use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Webshop\Buyer;
 use App\Domains\Webshop\DeliveryTerms;
+use App\Domains\Webshop\PaymentOptions;
 use App\Domains\Webshop\ShippingSettings;
 use App\Domains\Webshop\ShopPricer;
 use App\Support\Money;
@@ -39,6 +40,7 @@ final class OrderPlacer
         private readonly VatShift $vatShift,
         private readonly DeliveryTerms $delivery,
         private readonly ShippingSettings $shipping,
+        private readonly PaymentOptions $paymentOptions,
     ) {}
 
     /**
@@ -74,8 +76,12 @@ final class OrderPlacer
         if ($input['customer_id'] === null && $method !== WebOrder::ONLINE) {
             throw new OrderRefused(422, 'guest_online_only');
         }
-        if ($method === WebOrder::ONLINE && ! $this->payments->available()) {
+        if ($method === WebOrder::ONLINE && ! ($this->paymentOptions->onlineOn() && $this->payments->available())) {
             throw new OrderRefused(409, 'payment_unavailable');
+        }
+        // On account only for who Beheer > Webshop > Betalen allows (as in the old shop, only while online payment is on).
+        if ($method === WebOrder::ON_ACCOUNT && $this->paymentOptions->onlineOn() && ! $this->paymentOptions->onAccountFor($buyer->group === Buyer::BUSINESS)) {
+            throw new OrderRefused(422, 'on_account_not_allowed');
         }
         // A method switched off in Beheer > Webshop > Verzenden (ADR 0123) is never accepted.
         if (! $this->shipping->offers($input['shipping_method'])) {

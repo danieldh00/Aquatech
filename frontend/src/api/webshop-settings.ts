@@ -142,3 +142,17 @@ export function parseTiersText(text: string): { bound: number; cents: number }[]
   }
   return tiers
 }
+
+const onAccountSchema = z.enum(['iedereen', 'zakelijk', 'nooit'])
+const paymentSchema = z.object({ payment: z.object({ online: z.boolean(), on_account: onAccountSchema, hold_hours: z.number() }) })
+
+export type PaymentOptions = z.infer<typeof paymentSchema>['payment']
+
+/** How customers may pay in the shop (Beheer > Webshop > Betalen): `/api/webshop/payment`. */
+export async function fetchPaymentOptions(client: ApiClient = api): Promise<PaymentOptions> {
+  return (await client.request('/api/webshop/payment', { schema: paymentSchema })).payment
+}
+
+export async function savePaymentOptions(options: PaymentOptions, client: ApiClient = api): Promise<PaymentOptions> {
+  return (await client.request('/api/webshop/payment', { method: 'PUT', body: options, schema: paymentSchema })).payment
+}

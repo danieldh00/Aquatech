@@ -81,6 +81,7 @@ export const routes: RouteRecordRaw[] = [
   { path: '/beheer/webshop/levermethodes', name: 'webshop-delivery-rules', component: screens['webshop-delivery-rules'].load, meta: { right: 'beheer' } },
   { path: '/beheer/webshop/zakelijke-kortingen', name: 'webshop-category-discounts', component: screens['webshop-category-discounts'].load, meta: { right: 'beheer' } },
   { path: '/beheer/webshop/verzenden', name: 'webshop-shipping', component: screens['webshop-shipping'].load, meta: { right: 'beheer' } },
+  { path: '/beheer/webshop/betalen', name: 'webshop-payment', component: screens['webshop-payment'].load, meta: { right: 'beheer' } },
   { path: '/beheer/webshop/zoekmachines', name: 'webshop-seo', component: screens['webshop-seo'].load, meta: { right: 'beheer' } },
   { path: '/koppelen', name: 'connect', component: screens.connect.load },
   { path: '/ai-koppeling', name: 'ai-connector', component: screens.aiConnector.load },

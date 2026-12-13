@@ -79,7 +79,7 @@ async function submit(): Promise<void> {
 <template>
   <UiPageHeader
     title="Zakelijke kortingen"
-    subtitle="Korting per productcategorie voor zakelijke klanten in de webshop."
+    subtitle="Geef zakelijke klanten een korting op een hele productcategorie. De korting geldt voor de prijzen in de webshop, de winkelwagen en de bestelling, en dus ook voor de factuur die daaruit volgt. Een subcategorie met een eigen korting gaat voor haar hoofdcategorie. Een artikel met een eigen zakelijke prijs (en een verpakking met een eigen prijs) houdt die prijs: de categoriekorting rekent alleen over de verkoopprijs. Bij een groothandelsklant telt de hoogste van staffelkorting, klantkorting en categoriekorting; ze worden niet opgeteld."
   />
 
   <div class="stack">
@@ -112,11 +112,6 @@ async function submit(): Promise<void> {
       @submit.prevent="submit"
     >
       <UiCard title="Kortingen per categorie">
-        <p class="muted">
-          De diepste categorie met een korting telt. Een eigen zakelijke prijs van het artikel en een verpakking met een eigen
-          prijs gaan voor. Groothandelsklanten krijgen de hoogste van staffel-, klant- en categoriekorting (nooit opgeteld).
-          Particulieren krijgen nooit een categoriekorting.
-        </p>
         <CategoryRows
           v-model="rows"
           :categories="categories"
@@ -124,17 +119,17 @@ async function submit(): Promise<void> {
           value-hint="0,01 tot 90."
           inputmode="decimal"
           :errors="rowErrors"
-        />
-      </UiCard>
-      <div class="actions">
-        <UiButton
-          type="submit"
-          variant="primary"
-          :busy="saving.busy.value"
+          empty-text="Nog geen kortingen."
         >
-          Opslaan
-        </UiButton>
-      </div>
+          <UiButton
+            type="submit"
+            variant="primary"
+            :busy="saving.busy.value"
+          >
+            Kortingen opslaan
+          </UiButton>
+        </CategoryRows>
+      </UiCard>
     </form>
   </div>
 </template>
@@ -145,12 +140,4 @@ async function submit(): Promise<void> {
   gap: 16px;
 }
 
-.muted {
-  color: var(--color-text-muted);
-}
-
-.actions {
-  display: flex;
-  justify-content: flex-end;
-}
 </style>

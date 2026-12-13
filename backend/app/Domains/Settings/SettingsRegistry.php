@@ -53,6 +53,8 @@ final class SettingsRegistry
             // Shipping methods and findability of the shop (ADR 0123): only via /api/webshop/shipping and /api/webshop/seo.
             'shopShipping' => SettingDefinition::internal(),
             'shopSeo' => SettingDefinition::internal(),
+            // How customers may pay (online, on account, hold hours): only via /api/webshop/payment.
+            'shopPaymentOptions' => SettingDefinition::internal(),
             // Quote request from the cart of a business customer (ADR 0094): from which amount excl. VAT (whole euros); on/off is
             // the module webshop-offerte.
             'shopQuoteRequestMinEuro' => SettingDefinition::int(500, 1, 1000000),
