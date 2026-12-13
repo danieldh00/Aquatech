@@ -307,6 +307,11 @@ final class InvoicesTest extends TestCase
         ])->assertOk()->assertJsonPath('settings.prefix', 'AT');
         $this->putJson('/api/invoices/settings', ['settings' => [...$settings, 'prefix' => 'A B'], 'profile' => $profile])
             ->assertUnprocessable()->assertJsonValidationErrors('settings.prefix');
+        $this->putJson('/api/invoices/settings', ['settings' => [...$settings, 'debtor_start' => 0], 'profile' => $profile])
+            ->assertUnprocessable()->assertJsonValidationErrors('settings.debtor_start');
+        $this->putJson('/api/invoices/settings', ['settings' => [...$settings, 'debtor_start' => 5000, 'draft_on_done' => false, 'web_credit_on_approval' => true], 'profile' => $profile])
+            ->assertOk()->assertJsonPath('settings.debtor_start', 5000)->assertJsonPath('settings.draft_on_done', false)->assertJsonPath('settings.web_credit_on_approval', true);
+        $this->putJson('/api/invoices/settings', ['settings' => [...$settings, 'prefix' => 'AT', 'payment_days' => 7], 'profile' => $profile])->assertOk();
 
         $id = $this->id($this->postJson('/api/invoices', [...$this->draft(), 'invoice_date' => '2026-06-01'])->assertJsonPath('due_date', '2026-06-08'));
         $this->postJson('/api/invoices/'.$id.'/finalize')->assertJsonPath('number', 'AT2026-0001');
