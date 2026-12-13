@@ -72,8 +72,10 @@ final class ShopApiTest extends TestCase
         $this->shopArticle('SUB-1', 1000, ['group_id' => $group->id]);
 
         $response = $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk();
+        /** @var list<array{code: string, stock: array{display: string, display_days: int|null}}> $articles */
+        $articles = $response->json('articles');
         $byCode = [];
-        foreach ((array) $response->json('articles') as $article) {
+        foreach ($articles as $article) {
             $byCode[$article['code']] = $article['stock'];
         }
         $this->assertSame('niet_leverbaar', $byCode['OWN-1']['display']);

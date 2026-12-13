@@ -125,12 +125,16 @@ final class ArticleDirectory
         }
         $articles = Article::query()->select(['id', 'group_id', 'stock_display', 'stock_display_days'])->whereIn('id', $ids)->get();
         $groupIds = $articles->pluck('group_id')->filter(fn ($groupId): bool => is_string($groupId))->unique()->values()->all();
-        $groups = $groupIds === [] ? collect() : Article::query()->select(['id', 'stock_display', 'stock_display_days'])->whereIn('id', $groupIds)->get()->keyBy('id');
+        /** @var array<string, Article> $groups */
+        $groups = $groupIds === [] ? [] : Article::query()->select(['id', 'stock_display', 'stock_display_days'])->whereIn('id', $groupIds)->get()->keyBy('id')->all();
         $result = [];
         foreach ($articles as $article) {
             $source = $article;
-            if ($article->stock_display === 'auto' && $article->group_id !== null && $groups->has($article->group_id)) {
-                $source = $groups->get($article->group_id) ?? $article;
+            if ($article->stock_display === 'auto' && $article->group_id !== null) {
+                $group = $groups[$article->group_id] ?? null;
+                if ($group instanceof Article) {
+                    $source = $group;
+                }
             }
             $result[$article->id] = ['display' => $source->stock_display, 'days' => $source->stock_display_days];
         }
