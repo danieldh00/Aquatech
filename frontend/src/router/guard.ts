@@ -38,21 +38,7 @@ export async function authGuard(to: RouteLocationNormalized): Promise<true | Rou
   if (to.meta.right !== undefined && !can(to.meta.right)) {
     return { name: 'home' }
   }
-  return startPageOf(to, user.start_page ?? '')
-}
-
-const START_DONE = 'aquatech_start_page_done'
-
-/** The first visit of the overview in a tab goes to the start page of Mijn profiel, once per tab (like the old app). */
-function startPageOf(to: RouteLocationNormalized, startPage: string): true | RouteLocationRaw {
-  if (to.name !== 'home' || startPage === '' || !/^[a-z0-9-]{1,40}$/.test(startPage)) return true
-  try {
-    if (sessionStorage.getItem(START_DONE) !== null) return true
-    sessionStorage.setItem(START_DONE, '1')
-  } catch {
-    return true
-  }
-  return { path: `/${startPage}` }
+  return true
 }
 
 /**

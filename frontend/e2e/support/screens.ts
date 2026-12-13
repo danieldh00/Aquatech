@@ -16,8 +16,8 @@ export interface Screen {
 export const screens: Screen[] = [
   { name: 'home', path: './', view: 'src/views/HomeView.vue' },
   { name: 'login', path: './inloggen', view: 'src/views/LoginView.vue', visitor: 'guest' },
-  { name: 'security', path: './beveiliging', view: 'src/views/SecurityView.vue' },
-  { name: 'security-setup', path: './beveiliging', view: 'src/views/SecurityView.vue', visitor: 'owner-without-2fa' },
+  { name: 'security', path: './beveiliging', view: 'src/views/ProfielView.vue' },
+  { name: 'security-setup', path: './beveiliging', view: 'src/views/ProfielView.vue', visitor: 'owner-without-2fa' },
   { name: 'news', path: './nieuws', view: 'src/views/NieuwsView.vue' },
   { name: 'customers', path: './klanten', view: 'src/views/klanten/KlantenView.vue' },
   { name: 'customer-import', path: './klanten/importeren', view: 'src/views/klanten/KlantenImportView.vue' },
