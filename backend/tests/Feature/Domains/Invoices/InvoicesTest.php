@@ -200,6 +200,28 @@ final class InvoicesTest extends TestCase
         $this->getJson('/api/invoices?status=open')->assertJsonPath('total', 1)->assertJsonPath('open_cents', 12100);
     }
 
+    public function test_list_has_stats_and_per_row_send_and_visma_state(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $finalId = $this->id($this->postJson('/api/invoices', $this->draft()));
+        $this->postJson('/api/invoices/'.$finalId.'/finalize')->assertOk();
+        $this->postJson('/api/invoices', $this->draft())->assertCreated();
+
+        $response = $this->getJson('/api/invoices')->assertOk()
+            ->assertJsonPath('stats.open_cents', 12100)->assertJsonPath('stats.open_count', 1)
+            ->assertJsonPath('stats.overdue_count', 0)->assertJsonPath('stats.draft_count', 1)
+            ->assertJsonPath('stats.month_excl_cents', 10000);
+        $rows = $response->json('data');
+        $this->assertIsArray($rows);
+        $row = array_values(array_filter($rows, static fn (mixed $candidate): bool => is_array($candidate) && $candidate['id'] === $finalId))[0];
+        $this->assertNull($row['reminder']);
+        $this->assertNull($row['visma']);
+        $this->assertNull($row['send_error']);
+
+        // Filtering the list does not change the figures above it.
+        $this->getJson('/api/invoices?status=concept')->assertJsonPath('stats.open_count', 1);
+    }
+
     public function test_finalize_books_stock_for_a_loose_sale_and_the_credit_books_it_back(): void
     {
         $this->actingAs(User::factory()->admin()->create());
