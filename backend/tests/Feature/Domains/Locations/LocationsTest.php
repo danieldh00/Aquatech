@@ -95,6 +95,7 @@ final class LocationsTest extends TestCase
         $shared = $this->photo($own, true);
         $this->photo($own, false);
         $onlyForeign = $this->workOrder($other, 'Kerkstraat 9, 8071 AB Nunspeet', 'gereed');
+        DB::table('work_orders')->where('id', $own)->update(['crew' => 'Ploeg Noord']);
         $key = Locations::keyOf(self::ADDRESS);
         $this->assertIsString($key);
 
@@ -103,6 +104,7 @@ final class LocationsTest extends TestCase
         $portal->assertJsonPath('work_orders.0.location', $key);
         $dossier = $this->getJson('/api/portal/locations/'.$key)->assertOk()
             ->assertJsonMissingPath('customers')->assertJsonMissingPath('installations.0.assignee_name')->assertJsonMissingPath('materials.0.used_hundredths');
+        $dossier->assertJsonPath('installations.0.installer', 'Ploeg Noord')->assertJsonMissingPath('installations.0.instructions')->assertJsonMissingPath('installations.0.internal_note');
         $this->assertSame([$own], array_column($this->rows($dossier, 'installations'), 'id'));
         $this->assertNotContains($foreign, array_column($this->rows($dossier, 'installations'), 'id'));
         $photos = $dossier->json('installations.0.photos');
