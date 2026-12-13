@@ -47,6 +47,7 @@ async function router(path: string): Promise<Router> {
       { path: '/', name: 'home', component: empty },
       { path: '/offertes', name: 'quotes', component: empty },
       { path: '/offertes/instellingen', name: 'quote-settings', component: empty },
+      { path: '/facturen/instellingen', name: 'invoice-settings', component: empty },
       { path: '/offertes/:id', name: 'quote', component: empty },
       { path: '/facturen/:id', name: 'invoice', component: empty },
     ],
@@ -322,7 +323,8 @@ describe('OpenbareOfferteView', () => {
     const headers: (string | null)[] = []
     document.cookie = 'XSRF-TOKEN=test'
     vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
-      headers.push(new Headers(init?.headers).get('X-Offerte-Token'))
+      // Only the public quote calls count: a timer of an earlier test (autosave) can still fire in this window.
+      if (input.includes('/api/public/quote')) headers.push(new Headers(init?.headers).get('X-Offerte-Token'))
       const body = init?.method === 'POST' ? { ...preview, total_cents: 36300 } : publicQuote
       return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }))
     })

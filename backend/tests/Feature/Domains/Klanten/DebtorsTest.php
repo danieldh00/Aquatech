@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Klanten;
 
+use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Klanten\Customer;
 use App\Domains\Klanten\Debtor;
 use App\Domains\Klanten\DebtorRegistry;
@@ -61,6 +62,19 @@ final class DebtorsTest extends TestCase
             ->assertOk()->assertJsonPath('name', 'Nieuw')->assertJsonPath('email', 'nieuw@example.com')->assertJsonPath('number', $debtor->number);
 
         $this->assertSame('e:nieuw@example.com', $debtor->fresh()?->match_key);
+    }
+
+    public function test_the_first_debtor_number_follows_the_invoice_settings(): void
+    {
+        $settings = app(InvoiceSettings::class);
+        $settings->save([...$settings->get(), 'debtor_start' => 5000]);
+        $registry = app(DebtorRegistry::class);
+
+        $first = $registry->ensure(['name' => 'Jan Jansen', 'email' => 'jan@example.com']);
+        $second = $registry->ensure(['name' => 'Piet Gras', 'email' => 'piet@example.com']);
+
+        $this->assertSame(5000, $first?->number);
+        $this->assertSame(5001, $second?->number);
     }
 
     public function test_registry_finds_or_creates_with_the_next_number(): void

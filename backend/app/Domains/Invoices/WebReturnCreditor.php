@@ -26,7 +26,7 @@ final class WebReturnCreditor
 
     /**
      * The credit note of the return, made when it does not exist yet. Null when invoicing webshop orders is off, the
-     * return is not completed, the order has no final invoice, or nothing of the return is still on the invoice.
+     * return is not completed (approved is enough with the setting "credit on approval"), the order has no final invoice, or nothing of the return is still on the invoice.
      *
      * @throws InvoiceRefused
      */
@@ -41,7 +41,8 @@ final class WebReturnCreditor
             return $this->finish($this->book->fresh($existing), $settings['web_orders_finalize']);
         }
         $return = WebReturn::query()->select(['id', 'web_order_id', 'number', 'status'])->whereKey($returnId)->first();
-        if ($return === null || $return->status !== WebReturn::COMPLETED) {
+        $ready = $return !== null && ($return->status === WebReturn::COMPLETED || ($return->status === WebReturn::APPROVED && $settings['web_credit_on_approval']));
+        if ($return === null || ! $ready) {
             return null;
         }
         $originalId = Invoice::query()->where('web_order_id', $return->web_order_id)->where('kind', Invoice::INVOICE)

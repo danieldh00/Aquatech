@@ -31,6 +31,7 @@ final class WorkOrderRefused extends RuntimeException
         'client_conflict' => [409, 'Deze regelsleutel is al in gebruik.'],
         'has_registrations' => [409, 'Deze werkorder heeft geboekte uren, materiaal, een factuur of is gereed: alleen de planner of beheerder kan hem verwijderen.'],
         'already_invoiced' => [409, 'Deze werkorder heeft al een factuur.'],
+        'nothing_to_invoice' => [409, 'Op deze werkorder is niets geboekt om te factureren.'],
         'stock_refused' => [409, 'De voorraad kon niet worden bijgewerkt.'],
         'public_url_missing' => [409, 'Vul eerst het openbare adres van de app in (Beheer > Instellingen).'],
         'not_planned' => [409, 'Plan eerst een datum in.'],
