@@ -1,5 +1,52 @@
 # Changelog
 
+## 1.67.7
+
+- Frontend: werkstappen en gepland materiaal zijn bewerkbaar en worden met Opslaan (of bij afvinken) in `data` bewaard.
+- Nieuw: `GET /api/workorders/{id}/stock` (recht werkorders).
+- Werkorders-overzicht: sorteren op de kolomkop (nummer, klant, gepland, uitvoerder, status, voortgang, uren, laatst gewijzigd) binnen de geladen pagina.
+- Werkorderscherm toont Omzetting en zone-indeling (gazon, sproeiers, zones, druk, per zone debiet, leiding en druk).
+- Opslaan van stappen of materialen wist de zone-indeling uit het plan niet meer.
+
+## 1.67.6
+
+- Frontend: werkorderdetail met kop (status, werkbon afdrukken, menu), klantkoppeling via `customer_id`, adresopzoek en tweekoloms indeling.
+
+## 1.67.5
+
+- Frontend: kaarten van de offerte-editor opnieuw gegroepeerd; Inleiding, Voorwaarden, Betaling in termijnen en Interne notitie als eigen kaart.
+
+## 1.67.4
+
+- API: `GET /api/quotes` geeft `stats`, kent `archive` (verberg|toon|alleen) en `all`.
+- Offertesoverzicht in de nieuwe app: kaarten, filterbalk, plankeuze, bulkacties, kolommen Gebruiker, Incl. btw en Laatst gewijzigd.
+
+## 1.67.3
+
+- Factuurscherm (definitief): toolbar met status en acties, kolommen Code, Eenh. en Omzetgroep, terugknop "← Facturen".
+
+## 1.67.2
+
+- Frontend: `SalesTabs` met `INVOICE_TABS` boven Debiteuren, Visma en Factuurinstellingen.
+
+## 1.67.1
+
+- API: `GET /api/invoices` geeft `stats` (over alle facturen) en per regel `send_error`, `reminder` en `visma`.
+- Facturenoverzicht in de nieuwe app: kaarten, tabbladen, filterbalk, selectie met bulk-mail, kolommen Datum, Excl. btw, Verstuurd en Boekhouding.
+
+## 1.67.0
+
+- Deellevering omzetten gebeurt nu in één voorwaardelijke update op status nieuw; het vinkje springt terug na een mislukte wijziging; tenanttest voor de route. Melding: TAK-0023.
+
+## 1.66.9
+
+- Nieuwe tabel `purchase_order_documents` (versleuteld, één PDF per inkooporder), routes `POST|GET /api/purchasing/orders/{order}/document`, veld `document` in het orderdetail en een veld "Document van de leverancier" op het inkoopordersscherm. Melding: TAK-0021.
+
+## 1.66.8
+
+- `BackorderDemand` (Orderpick) voedt `ReorderProposal`; voorstel is minstens backorder min onderweg; `backorder` en `backorder_orders` in `GET /api/purchasing/proposal`. Melding: TAK-0023.
+- `PackPlan` kiest de goedkoopste combinatie van inkoopverpakkingen (`pack_plan` in het voorstel, bedrag en aantal volgen het plan). Melding: TAK-0030.
+
 ## 1.66.7
 
 - Nieuw: `POST /api/workorders/archive` (recht beheer, hoogstens 500 id's, alleen Gereed of Geannuleerd) en het filter `archief` (verberg, toon, alleen) op `GET /api/workorders`; de lijst verbergt het archief standaard (agenda en offertekoppeling zien alles).

@@ -13,6 +13,88 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.67.7',
+      date: '2026-12-13',
+      title: 'Werkorder-scherm: werkstappen en materialen bewerkbaar per fase',
+      items: [
+        { text: 'In het overzicht sorteer je op de kolomkop. Op het werkorderscherm staan de werkstappen per fase (voorbereiding, uitvoering, oplevering) met toelichting, geplande en werkelijke uren, en de materialen als afvinklijst met aantal en eenheid. Stappen en materialen kun je toevoegen en weghalen. Een blok Voorraad toont per artikel gepland, afgeboekt, gereserveerd en op voorraad, met Afboeken en Retour.', for: ['werkorders'] },
+      ],
+    },
+    {
+      version: '1.67.6',
+      date: '2026-12-13',
+      title: 'Werkorder-scherm: bovenkant gelijk aan de oude app',
+      items: [
+        { text: 'Het werkorderscherm heeft weer de bekende indeling: status bovenin, een kaart Klant en adres (klant zoeken, koppelen en ontkoppelen, adres via postcode, route) naast een kaart Planning met de afspraak met de klant, en een menu met Factuur maken en Verwijderen.', for: ['werkorders'] },
+      ],
+    },
+    {
+      version: '1.67.5',
+      date: '2026-12-13',
+      title: 'Offertescherm in de nieuwe app: opbouw gelijk aan de oude',
+      items: [
+        { text: 'De offerte-editor heeft weer de volgorde van de oude app: Klant en Gegevens naast elkaar, Sjabloon, Inleiding, Regels, Totaal, Marge, Betaling in termijnen, Voorwaarden en Interne notitie.' },
+      ],
+    },
+    {
+      version: '1.67.4',
+      date: '2026-12-13',
+      title: 'Offertes in de nieuwe app: overzicht gelijk aan de oude',
+      items: [
+        { text: 'Het offertesoverzicht heeft weer de kaarten bovenaan (aantal, openstaand, akkoord), de filterbalk met "Van alle gebruikers" en archiefkeuze, en de knop Nieuwe offerte uit plan.' },
+        { text: 'Offertes selecteren, per e-mail versturen, afsluiten als afgewezen en exporteren naar Excel werkt zoals in de oude app.' },
+      ],
+    },
+    {
+      version: '1.67.3',
+      date: '2026-12-13',
+      title: 'Factuurscherm in de nieuwe app gelijk aan de oude',
+      items: [
+        { text: 'Een definitieve factuur toont bovenaan de status met de knoppen PDF, Opnieuw versturen, Betaald en Creditfactuur, zoals in de oude app.' },
+        { text: 'De regels tonen weer code, eenheid en omzetgroep.' },
+      ],
+    },
+    {
+      version: '1.67.2',
+      date: '2026-12-13',
+      title: 'Facturen: tabbalk op Debiteuren, Visma en Instellingen',
+      items: [
+        { text: 'Debiteuren, Visma en Factuurinstellingen tonen dezelfde tabbalk als het facturenoverzicht, zodat je net als in de oude app tussen die schermen schakelt.' },
+      ],
+    },
+    {
+      version: '1.67.1',
+      date: '2026-12-13',
+      title: 'Facturen in de nieuwe app: overzicht gelijk aan de oude',
+      items: [
+        { text: 'Het facturenoverzicht heeft weer dezelfde kaarten bovenaan (openstaand, over de vervaldatum, deze maand, concepten) en dezelfde tabbladen (Facturen, Debiteuren, Visma, Export boekhouding, Instellingen).' },
+        { text: 'Facturen selecteren en in één keer per e-mail versturen, en het overzicht exporteren naar Excel, werkt zoals in de oude app. De tabel toont ook wanneer een factuur is verstuurd en wat er met de boekhouding gebeurd is.' },
+      ],
+    },
+    {
+      version: '1.67.0',
+      date: '2026-12-13',
+      title: 'Opruiming deellevering en verpakkingen',
+      items: [],
+    },
+    {
+      version: '1.66.9',
+      date: '2026-12-13',
+      title: 'Document van de leverancier bewaren bij de ontvangstbon',
+      items: [
+        { text: 'Een ingelezen leveranciersdocument (pakbon of factuur) wordt bij de ontvangstbon bewaard en kan daar weer geopend worden.' },
+      ],
+    },
+    {
+      version: '1.66.8',
+      date: '2026-12-13',
+      title: 'Bestelvoorstel met backorder en inkoopverpakkingen',
+      items: [
+        { text: 'In het bestelvoorstel telt een openstaande backorder van klantbestellingen mee, ook als een artikel boven zijn minimumvoorraad zit. Bij de regel staan de ordernummers.' },
+        { text: 'Heeft de voorkeursleverancier inkoopverpakkingen, dan toont het bestelvoorstel de goedkoopste combinatie, bijvoorbeeld 1 doos van 40 + 2 zakken van 10.' },
+      ],
+    },
+    {
       version: '1.66.7',
       date: '2026-12-13',
       title: 'Werkorders: archief verbergen, tonen en archiveren',
