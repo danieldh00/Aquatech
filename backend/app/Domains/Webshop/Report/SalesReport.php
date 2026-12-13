@@ -150,7 +150,7 @@ final class SalesReport
     }
 
     /**
-     * The completed returns of the period as negative lines: revenue off, and the purchase value too when restocked.
+     * The completed returns of the period as negative lines: revenue off (always off the profit too, the goods are refunded), and the purchase value back only when the goods were restocked; a return that is not restocked therefore lowers the profit by its revenue.
      *
      * @return list<array{at: CarbonImmutable, article_id: string|null, code: string, name: string, order_id: string, qty: float, revenue_cents: int, cost_cents: int, known_revenue_cents: int, unknown_qty: float, return: bool}>
      */
@@ -177,7 +177,7 @@ final class SalesReport
             $lines[] = [
                 'at' => $return->completed_at ?? $start, 'article_id' => $orderLine->article_id, 'code' => $orderLine->base_code, 'name' => $orderLine->name,
                 'order_id' => $return->web_order_id, 'qty' => (float) -$baseQty, 'revenue_cents' => $revenue,
-                'cost_cents' => $unit === null ? 0 : -(int) round($unit * $baseQty), 'known_revenue_cents' => $unit === null ? 0 : $revenue,
+                'cost_cents' => $unit === null ? 0 : -(int) round($unit * $baseQty), 'known_revenue_cents' => $revenue,
                 'unknown_qty' => 0.0, 'return' => true,
             ];
         }
@@ -286,6 +286,7 @@ final class SalesReport
                 $taken = abs((float) $entry->quantity);
                 if ($entry->unit_cost_cents === null) {
                     $unknown[$key] = true;
+
                     continue;
                 }
                 $quantity[$key] = ($quantity[$key] ?? 0.0) + $taken;
@@ -334,6 +335,7 @@ final class SalesReport
         foreach (StockLayer::query()->select(['article_id', 'quantity', 'remaining', 'unit_cost_cents', 'freight_cents'])->where('remaining', '>', 0)->cursor() as $layer) {
             if ($layer->unit_cost_cents === null) {
                 $unknown[$layer->article_id] = true;
+
                 continue;
             }
             $quantity = (float) $layer->quantity;

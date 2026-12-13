@@ -947,6 +947,26 @@ async function mockReturns(page: Page): Promise<void> {
       },
     }),
   )
+  await page.route((url) => url.pathname.endsWith('/api/webshop/search-misses'), (route) =>
+    route.fulfill({ json: { max_age_days: 90, items: [{ term: 'sproeier o20', hits: 7, first_at: '2026-11-02T09:00:00Z', last_at: '2026-12-10T09:00:00Z' }, { term: 'regenmeter', hits: 2, first_at: '2026-12-01T09:00:00Z', last_at: '2026-12-05T09:00:00Z' }] } }),
+  )
+  await page.route((url) => url.pathname.endsWith('/api/webshop/funnel'), (route) =>
+    route.fulfill({
+      json: {
+        days: 30, from: '2026-11-14', to: '2026-12-13',
+        steps: [
+          { key: 'product', label: 'Productpagina bekeken', count: 400, of_previous: null },
+          { key: 'cart_add', label: 'In winkelwagen gelegd', count: 80, of_previous: 20 },
+          { key: 'cart', label: 'Winkelwagen bekeken', count: 60, of_previous: 75 },
+          { key: 'checkout', label: 'Afrekenen geopend', count: 30, of_previous: 50 },
+          { key: 'order', label: 'Bestelling geplaatst', count: 12, of_previous: 40 },
+          { key: 'paid', label: 'Online betaald', count: 9, of_previous: 75 },
+        ],
+        extra: [{ key: 'checkout_login', label: 'Inlogmuur bij afrekenen getoond', count: 5 }, { key: 'signup', label: 'Account aangemaakt', count: 3 }],
+        per_day: [],
+      },
+    }),
+  )
   await page.route((url) => url.pathname.endsWith('/api/webshop/report'), (route) =>
     route.fulfill({
       json: {

@@ -48,6 +48,8 @@ export const routes: RouteRecordRaw[] = [
   { path: '/bestellingen/te-picken', name: 'to-pick', component: screens['to-pick'].load, meta: { right: 'beheer' } },
   { path: '/bestellingen/backorders', name: 'webshop-backorders', component: screens['webshop-backorders'].load, meta: { right: 'beheer' } },
   { path: '/bestellingen/rapportage', name: 'webshop-report', component: screens['webshop-report'].load, meta: { right: 'beheer' } },
+  { path: '/bestellingen/zoektermen', name: 'webshop-search-misses', component: screens['webshop-search-misses'].load, meta: { right: 'beheer' } },
+  { path: '/bestellingen/funnel', name: 'webshop-funnel', component: screens['webshop-funnel'].load, meta: { right: 'beheer' } },
   { path: '/bestellingen/:id', name: 'order', component: screens.order.load, meta: { right: 'beheer' } },
   { path: '/retouren', name: 'returns', component: screens.returns.load, meta: { right: 'beheer' } },
   { path: '/retouren/:id', name: 'return', component: screens.return.load, meta: { right: 'beheer' } },

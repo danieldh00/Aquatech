@@ -20,7 +20,7 @@ const report = {
 
 async function mountView() {
   const empty = { render: () => null }
-  const names = ['orders', 'to-pick', 'webshop-backorders', 'returns', 'webshop-report']
+  const names = ['orders', 'to-pick', 'webshop-backorders', 'returns', 'webshop-report', 'webshop-search-misses', 'webshop-funnel']
   const router = createRouter({ history: createMemoryHistory(), routes: names.map((name) => ({ path: `/${name}`, name, component: empty })) })
   await router.push('/webshop-report')
   await router.isReady()

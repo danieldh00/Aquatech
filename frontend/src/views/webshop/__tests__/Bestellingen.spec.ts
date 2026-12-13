@@ -63,6 +63,8 @@ async function router(path: string): Promise<Router> {
       { path: '/bestellingen/te-picken', name: 'to-pick', component: empty },
       { path: '/bestellingen/backorders', name: 'webshop-backorders', component: empty },
       { path: '/bestellingen/rapportage', name: 'webshop-report', component: empty },
+      { path: '/bestellingen/zoektermen', name: 'webshop-search-misses', component: empty },
+      { path: '/bestellingen/funnel', name: 'webshop-funnel', component: empty },
       { path: '/bestellingen/:id', name: 'order', component: empty },
     ],
   })
@@ -104,7 +106,7 @@ describe('Bestellingen', () => {
     const wrapper = mount(BestellingenView, { attachTo: document.body, global: { plugins: [await router('/bestellingen')] } })
     await flushPromises()
     expect(wrapper.get('.sales-tab--active').text()).toBe('Bestellingen')
-    expect(wrapper.findAll('.sales-tab').map((tab) => tab.text())).toEqual(['Bestellingen', 'Te picken', 'Backorders', 'Retouren', 'Rapportage'])
+    expect(wrapper.findAll('.sales-tab').map((tab) => tab.text())).toEqual(['Bestellingen', 'Te picken', 'Backorders', 'Retouren', 'Rapportage', 'Zoektermen', 'Funnel'])
     expect(wrapper.text()).toContain('Nieuw: 3 · Verzonden: 10 · Geannuleerd: 1')
     expect(calls).not.toContain('GET /api/webshop/orders.xlsx?page=1&per_page=50')
   })
