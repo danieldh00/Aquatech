@@ -2,18 +2,18 @@
 
 namespace App\Domains\Webshop\Returns;
 
+use App\Domains\Invoices\Invoice;
 use App\Domains\Mail\MailAccount;
 use App\Domains\Settings\CompanyProfile;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderLine;
-use App\Domains\Webshop\Refunds\WebOrderRefund;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 /**
  * Mails at each step of a return (ADR 0090), as in the old shop: the customer hears about the request, the decision and
- * the completion; the shop gets a note of a new request (company e-mail address). Through the queue, after the commit.
+ * the completion; the shop gets a note of a new request (company e-mail address). Texts as the old shop: ReturnText. Through the queue, after the commit.
  * A mail never blocks a return: without mail settings, or on a failure, it is logged and the return stands.
  */
 final class ReturnMails
@@ -44,33 +44,41 @@ final class ReturnMails
         if ($order === null) {
             return;
         }
-        $names = WebOrderLine::query()->select(['id', 'name', 'unit'])->whereIn('id', $return->lines->pluck('web_order_line_id')->all())->get()->keyBy('id');
+        $orderLines = WebOrderLine::query()->select(['id', 'code', 'name'])->whereIn('id', $return->lines->pluck('web_order_line_id')->all())->get()->keyBy('id');
         $lines = [];
         foreach ($return->lines as $line) {
-            $orderLine = $names->get($line->web_order_line_id);
-            if ($orderLine !== null && $line->qty > 0) {
-                $lines[] = ['name' => $orderLine->name, 'qty' => $line->qty, 'unit' => $orderLine->unit];
+            $orderLine = $orderLines->get($line->web_order_line_id);
+            if ($orderLine !== null) {
+                $lines[] = ['code' => (string) $orderLine->code, 'name' => (string) $orderLine->name, 'requested_qty' => (int) $line->requested_qty, 'qty' => (int) $line->qty];
             }
         }
         $profile = $this->company->get();
-        $refund = $return->status === WebReturn::COMPLETED
-            ? (int) WebOrderRefund::query()->where('web_return_id', $return->id)->sum('amount_cents')
-            : 0;
-        $mail = fn (string $kind): ReturnStatusMail => new ReturnStatusMail(
-            kind: $kind,
-            number: $return->number,
-            orderNumber: $order->number,
-            name: $order->name,
-            email: $order->email,
-            lines: $lines,
-            note: (string) ($kind === 'melding' ? $return->note : $return->decision_note),
-            returnAddress: $profile['address'],
-            refundCents: $refund,
-        );
+        $credit = $return->status === WebReturn::COMPLETED
+            ? Invoice::query()->select(['number', 'status'])->where('web_return_id', $return->id)->where('kind', Invoice::CREDIT)->latest('created_at')->first()
+            : null;
+        $mailed = [
+            'number' => $return->number,
+            'status' => $return->status,
+            'order_number' => $order->number,
+            'name' => $order->name,
+            'email' => $order->email,
+            'reason' => $return->reason,
+            'note' => $return->note,
+            'decision_note' => $return->decision_note,
+            'lines' => $lines,
+            'return_address' => $profile['address'],
+            'credit' => $credit === null ? null : ['number' => (string) ($credit->number ?? ''), 'status' => $credit->status],
+        ];
+        $replyTo = filter_var($profile['email'], FILTER_VALIDATE_EMAIL) !== false ? $profile['email'] : null;
+        $mail = function (string $kind) use ($mailed, $replyTo): ReturnStatusMail {
+            $text = $kind === 'melding' ? ReturnText::company($mailed) : ReturnText::customer($mailed);
+
+            return new ReturnStatusMail(kind: $kind, number: $mailed['number'], mailSubject: $text['subject'], paragraphs: $text['paragraphs'], replyAddress: $kind === 'melding' ? null : $replyTo);
+        };
 
         Mail::to($order->email)->queue($mail($return->status));
-        if ($return->status === WebReturn::REQUESTED && filter_var($profile['email'], FILTER_VALIDATE_EMAIL) !== false) {
-            Mail::to($profile['email'])->queue($mail('melding'));
+        if ($return->status === WebReturn::REQUESTED && $replyTo !== null) {
+            Mail::to($replyTo)->queue($mail('melding'));
         }
     }
 }
