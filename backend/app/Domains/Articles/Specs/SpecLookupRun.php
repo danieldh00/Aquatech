@@ -50,20 +50,29 @@ final class SpecLookupRun
      */
     public function start(int $limit): ?array
     {
-        $current = $this->run();
-        if ($current !== null && $current['state'] === 'running' && ! $this->isStale()) {
+        /** @var array{ids: list<string>, run: string}|null $started */
+        $started = Cache::lock($this->key().':lock', 5)->block(5, function () use ($limit): ?array {
+            $current = $this->run();
+            if ($current !== null && $current['state'] === 'running' && ! $this->isStale()) {
+                return null;
+            }
+            $ids = $this->candidates()->orderBy('code')->limit(min(max($limit, 1), self::MAX_ARTICLES))->pluck('id')->map(fn (mixed $id): string => is_string($id) ? $id : '')->filter()->values()->all();
+            $ids = array_values($ids);
+            $id = (string) Str::uuid7();
+            Cache::put($this->key(), ['id' => $id, 'state' => $ids === [] ? 'done' : 'running', 'total' => count($ids), 'done' => 0, 'failed' => 0, 'added' => 0, 'reason' => null], now()->addDays(2));
+            Cache::put($this->key().':at', now()->getTimestamp(), now()->addDays(2));
+
+            return ['ids' => $ids, 'run' => $id];
+        });
+        if ($started === null) {
             return null;
         }
-        $ids = $this->candidates()->orderBy('code')->limit(min(max($limit, 1), self::MAX_ARTICLES))->pluck('id')->map(fn (mixed $id): string => is_string($id) ? $id : '')->filter()->values()->all();
-        $ids = array_values($ids);
-        $id = (string) Str::uuid7();
-        Cache::put($this->key(), ['id' => $id, 'state' => $ids === [] ? 'done' : 'running', 'total' => count($ids), 'done' => 0, 'failed' => 0, 'added' => 0, 'reason' => null], now()->addDays(2));
-        Cache::put($this->key().':at', now()->getTimestamp(), now()->addDays(2));
-        foreach ($ids as $articleId) {
-            LookupArticleSpecsJob::dispatch($id, $articleId);
+        // Dispatched after the lock is released: a synchronous queue runs the jobs right here, and they take the lock.
+        foreach ($started['ids'] as $articleId) {
+            LookupArticleSpecsJob::dispatch($started['run'], $articleId);
         }
 
-        return $ids;
+        return $started['ids'];
     }
 
     /** Stops the running round: the jobs that have not started skip their article. */
