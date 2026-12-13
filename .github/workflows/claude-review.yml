@@ -55,6 +55,10 @@ jobs:
             echo "::error::Pull request uit een fork ($HEAD_REPO): handmatige review vereist. Forks krijgen geen secrets, dus geen Claude-review; zo'n PR kan niet automatisch slagen."
             exit 1
           fi
+      # Eerst de volledige checkout: die ruimt onbekende mappen op, dus `basis/` moet erna komen.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           # Het script komt uit de basis, niet uit de PR: een PR kan zijn eigen review-cache niet aanpassen.
@@ -62,9 +66,7 @@ jobs:
           path: basis
           sparse-checkout: .github/scripts
           persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          fetch-depth: 0
+          clean: false
       # Review-cache: dezelfde eigen diff (patch-id, zonder regelnummers) als een eerder akkoord = geen nieuwe review.
       # Een rebase of samenvoeging van master die de diff niet wijzigt hergebruikt het oordeel; elke andere diff krijgt
       # een volledige verse review. In de merge queue moet er een akkoord voor precies deze diff zijn, anders faalt de check.
@@ -215,6 +217,10 @@ jobs:
             echo "::error::Pull request uit een fork ($HEAD_REPO): handmatige review vereist. Forks krijgen geen secrets, dus geen Claude-review; zo'n PR kan niet automatisch slagen."
             exit 1
           fi
+      # Eerst de volledige checkout: die ruimt onbekende mappen op, dus `basis/` moet erna komen.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           # Het script komt uit de basis, niet uit de PR: een PR kan zijn eigen review-cache niet aanpassen.
@@ -222,9 +228,7 @@ jobs:
           path: basis
           sparse-checkout: .github/scripts
           persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          fetch-depth: 0
+          clean: false
       # Review-cache: dezelfde eigen diff (patch-id, zonder regelnummers) als een eerder akkoord = geen nieuwe review.
       # Een rebase of samenvoeging van master die de diff niet wijzigt hergebruikt het oordeel; elke andere diff krijgt
       # een volledige verse review. In de merge queue moet er een akkoord voor precies deze diff zijn, anders faalt de check.

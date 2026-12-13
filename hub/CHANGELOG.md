@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.76.1
+
+- Mislukte artikelen krijgen een opzoekmarkering; het starten van een ronde is vergrendeld.
+
+## 1.76.0
+
+- Achtergrondtaak voor het opzoeken van kenmerken (max. 500 artikelen per run, stopt bij limiet of fout); kolom `specs_looked_up_at` op artikelen.
+
+## 1.75.9
+
+- `StockAlertText`, `OrderPaymentReminderText`, `AccountMailText` (nieuw): onderwerp en alinea's van de mailtypes `weer_op_voorraad`, `betalingsherinnering`/`betalingsherinnering_mislukt` en `account_bevestigen`/`account_wachtwoord`/`account_uitnodiging`, woord voor woord als oud `web-orders-mail.js` en `shop-accounts.js`.
+- `OrderPaymentReminderMail`: tekst uit `OrderPaymentReminderText` (veilige naam, bedrag, reservering tot "13 december 2026 om 21:05" in Amsterdamse tijd, na vrijgeven "zolang de voorraad strekt", mislukte betaling eigen aanhef), reply-to bedrijfsadres. Een online bestelling is afrekenbaar tot plaatsen + bewaartijd, zoals oud `reservedUntilOf`.
+- `AccountMail` heeft soort `invite`; `Invitation::sendCustomer` stuurt die bij Klanten > Uitnodigen. Medewerkers houden de mail "wachtwoord instellen".
+- Ongebruikte vertaalsleutels `webshop.mail_verify_*`, `mail_reset_*`, `mail_stock_alert_*`, `mail_reminder_*` weg.
+- Test: `tests/Unit/Pariteit/WinkelmailsTest.php` met 120 gouden gevallen uit de oude app (`scripts/omzetting/pariteit/winkelmails.mjs`).
+
+## 1.75.8
+
+Fix: de frontend stuurde het bestand in het veld `file`, de server leest `image` of `document`. Nieuw: kolom `article_images.thumb` (migratie 0605, versleuteld), optionele `thumb` bij `POST /api/articles/{article}/image`, `PUT /api/articles/{article}/image/thumb`, `GET /api/articles/image-thumbs`; de shopafbeelding geeft met `?size=klein` de miniatuur. De miniatuur wordt in de browser gemaakt (WebP of JPEG, hoogstens 480 px en 100 kB; de server heeft geen beeldbibliotheek).
+
+## 1.75.7
+
+`POST /api/articles/{article}/specs/lookup` (throttle 20/min, right `voorraad`): `ArticleSpecResearch` zoekt via de Anthropic web search met de sleutel van de organisatie (nooit een abonnement), neemt een verzoek uit het dagmaximum (terug bij een fout van de dienst) en valideert met `SpecValidator` tegen de https-adressen die de zoekopdracht echt teruggaf (bron, bronzin, alle getallen en eenheden in de zin). Gebruiksfeature `kenmerken_zoeken` in AI-kosten. Frontend: knop in `ArticleMedia.vue`.
+
+## 1.75.6
+
+- `ShipmentText`: onderwerp en alinea's van mailtypes `verzonden`, `verzonden_volgcode`, `klaar_ophalen` en de `deel_`-varianten, woord voor woord als oud `web-orders-mail.js` `sendShipment`. Bewust anders: pallet en eigen bezorging noemen geen DPD en beloven geen volgcode.
+- `ShipmentMails`: backorderregels met verwachte datum (`IncomingDeliveries`), ophaaladres uit het bedrijfsprofiel, persoonlijke link alleen voor een gast, antwoorden naar het bedrijfsadres.
+- Test: `tests/Unit/Pariteit/VerzendmailTest.php` met 90 gouden zendingen uit de oude app (`scripts/omzetting/pariteit/verzendmail.mjs`).
+
+## 1.75.5
+
+- `ReturnText`: onderwerp en alinea's van mailtypes `retour_ontvangen`, `retour_goedgekeurd`, `retour_afgewezen`, `retour_afgehandeld` en de melding aan het bedrijf, woord voor woord als oud `web-returns-mail.js`.
+- `ReturnStatusMail` rendert die alinea's (`MailTemplate`), antwoorden gaan naar het bedrijfsadres. De zin over het terugbetaalde bedrag (stond niet in de oude mail) is weg.
+- Test: `tests/Unit/Pariteit/RetourmailTest.php` met 80 gouden retouren uit de oude app (`scripts/omzetting/pariteit/retourmail.mjs`).
+
 ## 1.75.4
 
 Backend: tabel `article_related` (migratie 0604), `GET|PUT /api/articles/{article}/related` (module `gerelateerde-artikelen`: schrijven geeft 409 `module_off` als de module uit staat; subartikelen en zichzelf worden geweigerd). Frontend: kaart `ArticleRelated.vue`, verborgen als de module uit staat.

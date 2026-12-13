@@ -52,6 +52,7 @@ final class ArticleSpecResearch
         }
         $this->usage->record('kenmerken_zoeken', $found['model'], $found['usage'] ?? [], auth()->id() === null ? null : (string) auth()->id());
         $pages = array_values(array_filter($found['urls'], fn (string $url): bool => str_starts_with($url, 'https://')));
+        Article::query()->whereKey($article->id)->update(['specs_looked_up_at' => now()]);
         $result = SpecValidator::validate($found['answer'], $pages, $article->specifications);
         if ($result['added'] !== []) {
             // Validate again on the locked row: a save or a second lookup may have added names meanwhile.

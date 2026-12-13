@@ -6,11 +6,13 @@ use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleSupplier;
 use App\Domains\Articles\Brand;
 use App\Domains\Articles\Specs\ArticleSpecResearcher;
+use App\Domains\Articles\Specs\LookupArticleSpecsJob;
 use App\Domains\Purchasing\Documents\OrderDocumentFailed;
 use App\Domains\Settings\Settings;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -30,6 +32,8 @@ final class ArticleSpecResearchTest extends TestCase
 
     public ?OrderDocumentFailed $failure = null;
 
+    public ?\RuntimeException $crash = null;
+
     /** @var list<array{label: string, value: string}> */
     public array $sent = [];
 
@@ -44,6 +48,9 @@ final class ArticleSpecResearchTest extends TestCase
             public function research(string $apiKey, string $model, array $fields): array
             {
                 $this->test->sent = $fields;
+                if ($this->test->crash !== null) {
+                    throw $this->test->crash;
+                }
                 if ($this->test->failure !== null) {
                     throw $this->test->failure;
                 }
@@ -60,7 +67,7 @@ final class ArticleSpecResearchTest extends TestCase
     private function article(array $extra = []): Article
     {
         $article = new Article;
-        $article->forceFill(['code' => 'ZOEK.1', 'name' => 'Sproeier', 'unit' => 'st', 'vat_rate' => 21] + $extra)->save();
+        $article->forceFill([...['code' => 'ZOEK.1', 'name' => 'Sproeier', 'unit' => 'st', 'vat_rate' => 21], ...$extra])->save();
 
         return $article;
     }
@@ -152,5 +159,84 @@ final class ArticleSpecResearchTest extends TestCase
         $foreign->save();
 
         $this->postJson("/api/articles/{$foreign->id}/specs/lookup")->assertNotFound();
+    }
+
+    public function test_a_bulk_round_looks_up_articles_without_specifications_once(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $first = $this->article(['code' => 'BULK.1']);
+        $second = $this->article(['code' => 'BULK.2']);
+        $this->article(['code' => 'BULK.3', 'specifications' => [['name' => 'Materiaal', 'value' => 'Messing']]]);
+        $this->article(['code' => 'BULK.4', 'archived_at' => now()]);
+        $this->answer = ['specifications' => [['name' => 'Werkdruk', 'value' => '6 bar', 'source' => 'https://www.bosta.com/p/pgp-ultra', 'quote' => 'Werkdruk 6 bar']]];
+
+        $this->getJson('/api/articles/spec-lookup-run')->assertOk()->assertJsonPath('state', 'idle')->assertJsonPath('pending', 2);
+        $this->postJson('/api/articles/spec-lookup-run', ['limit' => 1])->assertStatus(202);
+        $this->getJson('/api/articles/spec-lookup-run')->assertOk()
+            ->assertJsonPath('state', 'done')->assertJsonPath('total', 1)->assertJsonPath('done', 1)->assertJsonPath('added', 1)->assertJsonPath('pending', 1);
+        $this->assertNotNull(Article::query()->findOrFail($first->id)->specs_looked_up_at);
+        $this->assertNull(Article::query()->findOrFail($second->id)->specs_looked_up_at);
+
+        // The next round takes the rest; a finished round can be followed by a new one, an empty one is done at once.
+        $this->postJson('/api/articles/spec-lookup-run')->assertStatus(202);
+        $this->getJson('/api/articles/spec-lookup-run')->assertJsonPath('total', 1)->assertJsonPath('pending', 0);
+        $this->postJson('/api/articles/spec-lookup-run')->assertStatus(202);
+        $this->getJson('/api/articles/spec-lookup-run')->assertJsonPath('state', 'done')->assertJsonPath('total', 0);
+    }
+
+    public function test_a_bulk_round_stops_when_the_ceiling_is_reached_and_leaves_the_rest_for_later(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->article(['code' => 'CAP.1']);
+        $this->article(['code' => 'CAP.2']);
+        app(Settings::class)->set('aiDailyLimit', 1);
+        $this->answer = ['specifications' => []];
+
+        $this->postJson('/api/articles/spec-lookup-run')->assertStatus(202);
+        $status = $this->getJson('/api/articles/spec-lookup-run')->assertOk();
+        $status->assertJsonPath('state', 'stopped')->assertJsonPath('reason', 'daily_limit')->assertJsonPath('failed', 1)->assertJsonPath('pending', 1);
+    }
+
+    public function test_an_article_that_crashes_is_marked_so_it_does_not_come_first_again(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $crashing = $this->article(['code' => 'CRASH.1']);
+        $this->article(['code' => 'CRASH.2']);
+        $this->crash = new \RuntimeException('unexpected payload');
+
+        $this->postJson('/api/articles/spec-lookup-run', ['limit' => 1])->assertStatus(202);
+        $this->getJson('/api/articles/spec-lookup-run')->assertJsonPath('failed', 1)->assertJsonPath('pending', 1);
+        $this->assertNotNull(Article::query()->findOrFail($crashing->id)->specs_looked_up_at);
+    }
+
+    public function test_the_round_can_be_stopped_and_only_one_runs_at_a_time(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->article(['code' => 'ONE.1']);
+        Queue::fake();
+
+        $this->postJson('/api/articles/spec-lookup-run')->assertStatus(202)->assertJsonPath('state', 'running');
+        $this->postJson('/api/articles/spec-lookup-run')->assertStatus(409)->assertJsonPath('code', 'already_running');
+        $this->postJson('/api/articles/spec-lookup-run/stop')->assertOk()->assertJsonPath('state', 'stopped');
+        Queue::assertPushed(LookupArticleSpecsJob::class, 1);
+    }
+
+    public function test_a_round_without_progress_for_half_an_hour_can_be_replaced(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->article(['code' => 'ONE.1']);
+        Queue::fake();
+
+        $this->postJson('/api/articles/spec-lookup-run')->assertStatus(202);
+        $this->travel(31)->minutes();
+        $this->postJson('/api/articles/spec-lookup-run')->assertStatus(202)->assertJsonPath('state', 'running');
+    }
+
+    public function test_bulk_routes_need_the_right(): void
+    {
+        $this->postJson('/api/articles/spec-lookup-run')->assertUnauthorized();
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->getJson('/api/articles/spec-lookup-run')->assertForbidden();
+        $this->postJson('/api/articles/spec-lookup-run/stop')->assertForbidden();
     }
 }
