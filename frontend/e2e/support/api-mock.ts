@@ -478,6 +478,12 @@ const purchaseOrder = {
       id: '0193a1c2-7d4e-7f00-8a00-0000000f0002', article_id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', supplier_sku: 'GN-4711',
       quantity: '10', received_quantity: '4', open_quantity: '6', unit_cost_cents: 120, amount_cents: 1200,
       backup: { preferred_supplier_name: 'Hunter', extra_per_unit_cents: 15, extra_cents: 150 },
+      pack: null,
+    },
+    {
+      id: '0193a1c2-7d4e-7f00-8a00-0000000f0003', article_id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', supplier_sku: 'GN-4711-40',
+      quantity: '40', received_quantity: '0', open_quantity: '40', unit_cost_cents: 90, amount_cents: 3600,
+      backup: null, pack: { name: 'doos', qty: 40, count: '1' },
     },
   ],
 }

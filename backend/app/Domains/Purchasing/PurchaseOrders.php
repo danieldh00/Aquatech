@@ -30,7 +30,7 @@ final class PurchaseOrders
     /**
      * Creates an order with its lines.
      *
-     * @param  array{supplier_id: string, expected_on: string|null, notes: string, supplier_reference: string, lines: list<array{article_id: string, quantity: string, unit_cost_cents: int|null, supplier_sku: string}>}  $input
+     * @param  array{supplier_id: string, expected_on: string|null, notes: string, supplier_reference: string, lines: list<array{article_id: string, quantity: string, unit_cost_cents: int|null, supplier_sku: string, pack_name?: string, pack_qty?: int|null}>}  $input
      */
     public function create(array $input, ?string $actorId, string $origin = PurchaseOrder::MANUAL): PurchaseOrder
     {
@@ -56,7 +56,7 @@ final class PurchaseOrders
      * Changes a concept (supplier, date, notes and lines). An automatic proposal becomes manual: the refresh leaves it
      * alone from then on.
      *
-     * @param  array{supplier_id: string, expected_on: string|null, notes: string, supplier_reference: string, lines: list<array{article_id: string, quantity: string, unit_cost_cents: int|null, supplier_sku: string}>}  $input
+     * @param  array{supplier_id: string, expected_on: string|null, notes: string, supplier_reference: string, lines: list<array{article_id: string, quantity: string, unit_cost_cents: int|null, supplier_sku: string, pack_name?: string, pack_qty?: int|null}>}  $input
      */
     public function update(PurchaseOrder $order, array $input): PurchaseOrder
     {
@@ -160,7 +160,7 @@ final class PurchaseOrders
      * Creates an order and receives all of it at once (a packing slip or invoice of goods that are already here).
      * All or nothing: on any refusal the order is not created either.
      *
-     * @param  array{supplier_id: string, expected_on: string|null, notes: string, supplier_reference: string, lines: list<array{article_id: string, quantity: string, unit_cost_cents: int|null, supplier_sku: string}>}  $input
+     * @param  array{supplier_id: string, expected_on: string|null, notes: string, supplier_reference: string, lines: list<array{article_id: string, quantity: string, unit_cost_cents: int|null, supplier_sku: string, pack_name?: string, pack_qty?: int|null}>}  $input
      */
     public function createReceived(array $input, ?string $actorId): PurchaseOrder
     {
@@ -219,8 +219,11 @@ final class PurchaseOrders
      * Checks supplier and articles of an order and makes the line rows with their snapshot. The unit cost falls back
      * to the price of this supplier at the article, then the purchase price of the article.
      *
-     * @param  list<array{article_id: string, quantity: string, unit_cost_cents: int|null, supplier_sku: string}>  $lines
-     * @return list<array{article_id: string, code: string, name: string, unit: string, supplier_sku: string, quantity: string, unit_cost_cents: int|null}>
+     * A line can be a purchase pack of the supplier (Melding: TAK-0030): `pack_name` with `pack_qty` pieces per pack.
+     * Quantity and unit cost stay per piece; an empty price or supplier number then comes from that pack.
+     *
+     * @param  list<array{article_id: string, quantity: string, unit_cost_cents: int|null, supplier_sku: string, pack_name?: string, pack_qty?: int|null}>  $lines
+     * @return list<array{article_id: string, code: string, name: string, unit: string, supplier_sku: string, quantity: string, unit_cost_cents: int|null, pack_name: string, pack_qty: int|null}>
      */
     public function prepareLines(string $supplierId, array $lines, ?string $currentSupplierId = null): array
     {
@@ -233,15 +236,27 @@ final class PurchaseOrders
         }
 
         $ids = array_values(array_unique(array_column($lines, 'article_id')));
-        if (count($ids) !== count($lines)) {
+        $keys = [];
+        foreach ($lines as $line) {
+            // One line per article and pack; two packs may share a name (box of 10 and box of 40), so the content counts too.
+            $name = mb_strtolower($line['pack_name'] ?? '');
+            $keys[$line['article_id'].'|'.$name.'|'.($name === '' ? '' : (string) ($line['pack_qty'] ?? ''))] = true;
+        }
+        if (count($keys) !== count($lines)) {
             throw ValidationException::withMessages(['lines' => [PurchasingText::get('article_twice')]]);
         }
         $articles = $this->articles->articles($ids);
         $links = $this->articles->supplierLinks($ids);
+        $packs = $this->articles->supplierPacks($supplierId, $ids);
         $rows = [];
         foreach ($lines as $index => $line) {
             $article = $articles[$line['article_id']] ?? null;
             $field = "lines.{$index}.article_id";
+            $packName = $line['pack_name'] ?? '';
+            $packQty = $packName === '' ? null : ($line['pack_qty'] ?? null);
+            if ($packName !== '' && ($packQty === null || $packQty < 2)) {
+                throw ValidationException::withMessages(["lines.{$index}.pack_qty" => [PurchasingText::get('pack_qty')]]);
+            }
             if ($article === null) {
                 throw ValidationException::withMessages([$field => [PurchasingText::get('article_missing')]]);
             }
@@ -257,14 +272,24 @@ final class PurchaseOrders
                     $link = $candidate;
                 }
             }
+            $pack = null;
+            foreach ($packs[$article['id']] ?? [] as $candidate) {
+                if ($packName !== '' && $candidate['qty'] === $packQty && mb_strtolower($candidate['name']) === mb_strtolower($packName)) {
+                    $pack = $candidate;
+                }
+            }
+            $packCost = $pack !== null && $pack['cost_price_cents'] !== null ? (int) round($pack['cost_price_cents'] / $pack['qty']) : null;
+            $packSku = $pack !== null && $pack['supplier_sku'] !== '' ? $pack['supplier_sku'] : null;
             $rows[] = [
                 'article_id' => $article['id'],
                 'code' => $article['code'],
                 'name' => $article['name'],
                 'unit' => $article['unit'],
-                'supplier_sku' => $line['supplier_sku'] !== '' ? $line['supplier_sku'] : ($link['supplier_sku'] ?? ''),
+                'supplier_sku' => $line['supplier_sku'] !== '' ? $line['supplier_sku'] : ($packSku ?? $link['supplier_sku'] ?? ''),
                 'quantity' => Quantity::format(Quantity::toUnits($line['quantity'])),
-                'unit_cost_cents' => $line['unit_cost_cents'] ?? $link['cost_price_cents'] ?? $article['cost_price_cents'],
+                'unit_cost_cents' => $line['unit_cost_cents'] ?? $packCost ?? $link['cost_price_cents'] ?? $article['cost_price_cents'],
+                'pack_name' => $packName,
+                'pack_qty' => $packQty,
             ];
         }
 
@@ -274,7 +299,7 @@ final class PurchaseOrders
     /**
      * Replaces the lines of an order.
      *
-     * @param  list<array{article_id: string, code: string, name: string, unit: string, supplier_sku: string, quantity: string, unit_cost_cents: int|null}>  $rows
+     * @param  list<array{article_id: string, code: string, name: string, unit: string, supplier_sku: string, quantity: string, unit_cost_cents: int|null, pack_name: string, pack_qty: int|null}>  $rows
      */
     public function writeLines(PurchaseOrder $order, array $rows): void
     {
