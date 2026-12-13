@@ -6,6 +6,8 @@ import { moduleOn } from './session'
 export interface NavItem {
   readonly label: string
   readonly to: RouteLocationRaw
+  /** Icon name from `components/nav-icons.ts`; without one the module icon shows. */
+  readonly icon?: string
   /** Only shown to a user whose role has this right (the route checks it too). */
   readonly right?: string
   /** Only shown while this module is switched on (Beheer > Modules); the server checks it too. */
@@ -28,6 +30,10 @@ export interface NavBlock {
 /** A titled block of entries in the sidebar; a group without a title sits at the top. */
 export interface NavGroup {
   readonly title: string | null
+  /** Icon of the collapsible group head (old app: NAV_GROUPS). */
+  readonly icon?: string
+  /** Where the group sits: loose links at the top, collapsible groups, or the compact links at the bottom. */
+  readonly place?: 'top' | 'footer'
   readonly items: readonly NavItem[]
 }
 
@@ -38,95 +44,98 @@ export interface NavGroup {
 export const navigation: readonly NavGroup[] = [
   {
     title: null,
+    place: 'top',
     items: [
-      { label: 'Overzicht', to: { name: 'home' } },
-      { label: 'Mijn portaal', to: { name: 'portal' }, right: 'portaal', module: 'portaal' },
-      { label: 'Nieuws', to: { name: 'news' }, module: 'nieuws', count: 'news_unread' },
-    ],
-  },
-  {
-    title: 'Artikelen',
-    items: [
-      { label: 'Artikelen', to: { name: 'articles' }, right: 'voorraad' },
-      { label: 'Voorraad', to: { name: 'stock' }, right: 'voorraad' },
-      { label: 'Gereserveerd', to: { name: 'stock-reservations' }, right: 'voorraad' },
-      { label: 'Mutaties', to: { name: 'stock-movements' }, right: 'voorraad' },
-      { label: 'Telling', to: { name: 'stock-counts' }, right: 'voorraad' },
-      { label: 'Leveranciers', to: { name: 'suppliers' }, right: 'voorraad' },
-      { label: 'Indeling', to: { name: 'classification' }, right: 'voorraad' },
-      { label: 'Prijsfactor', to: { name: 'price-factor' }, right: 'voorraad' },
-      { label: 'Import en export', to: { name: 'import-export' }, right: 'voorraad' },
-    ],
-  },
-  {
-    title: 'Inkoop',
-    items: [
-      { label: 'Inkooporders', to: { name: 'purchase-orders' }, right: 'voorraad' },
-      { label: 'Bestelvoorstel', to: { name: 'purchase-proposal' }, right: 'voorraad' },
-      { label: 'Vracht', to: { name: 'freight' }, right: 'voorraad' },
+      { label: 'Overzicht', to: { name: 'home' }, icon: 'home' },
+      { label: 'Mijn portaal', to: { name: 'portal' }, icon: 'user', right: 'portaal', module: 'portaal' },
+      { label: 'Nieuws', to: { name: 'news' }, icon: 'news', module: 'nieuws', count: 'news_unread' },
     ],
   },
   {
     title: 'Verkoop',
+    icon: 'tag',
     items: [
-      { label: 'Klanten', to: { name: 'customers' }, right: 'klanten' },
-      { label: 'Offertes', to: { name: 'quotes' }, right: 'offertes', module: 'offertes' },
-      { label: 'Facturen', to: { name: 'invoices' }, right: 'facturen', module: 'facturen' },
-      { label: 'Debiteuren', to: { name: 'debtors' }, right: 'facturen' },
-      { label: 'Bestellingen', to: { name: 'orders' }, right: 'beheer' },
-      { label: 'Retouren', to: { name: 'returns' }, right: 'beheer' },
-    ],
-  },
-  {
-    title: 'Planner',
-    items: [
-      { label: 'Plannen', to: { name: 'plans' }, right: 'plannen', module: 'plannen' },
-    ],
-  },
-  {
-    title: 'Werk',
-    items: [
-      { label: 'Werkorders', to: { name: 'workorders' }, right: 'werkorders', module: 'werkorders' },
-      { label: 'Planning', to: { name: 'planning' }, right: 'planning', module: 'werkorders' },
-      { label: 'Urenstaat', to: { name: 'timesheet' }, right: 'werkorders', module: 'werkorders' },
-      { label: 'Meldingen', to: { name: 'meldingen' }, right: 'werkorders', module: 'meldingen' },
+      { label: 'Offertes', to: { name: 'quotes' }, icon: 'quote', right: 'offertes', module: 'offertes' },
+      { label: 'Bestellingen', to: { name: 'orders' }, icon: 'box', right: 'beheer' },
+      { label: 'Retouren', to: { name: 'returns' }, icon: 'box', right: 'beheer' },
+      { label: 'Klanten', to: { name: 'customers' }, icon: 'user', right: 'klanten' },
+      { label: 'Facturen', to: { name: 'invoices' }, icon: 'invoice', right: 'facturen', module: 'facturen' },
+      { label: 'Debiteuren', to: { name: 'debtors' }, icon: 'invoice', right: 'facturen' },
     ],
   },
   {
     title: 'Magazijn',
-    items: [{ label: 'Orderpick', to: { name: 'orderpick' }, right: 'orderpick', module: 'orderpick' }],
+    icon: 'box',
+    items: [{ label: 'Orderpick', to: { name: 'orderpick' }, icon: 'box', right: 'orderpick', module: 'orderpick' }],
   },
   {
-    title: 'Account',
+    title: 'Artikelen',
+    icon: 'box',
     items: [
-      { label: 'Beveiliging', to: { name: 'security' } },
-      { label: 'AI-koppeling', to: { name: 'ai-connector' }, module: 'ai-koppeling' },
+      { label: 'Artikelen', to: { name: 'articles' }, icon: 'box', right: 'voorraad' },
+      { label: 'Voorraad', to: { name: 'stock' }, icon: 'box', right: 'voorraad' },
+      { label: 'Gereserveerd', to: { name: 'stock-reservations' }, icon: 'clipboard', right: 'voorraad' },
+      { label: 'Mutaties', to: { name: 'stock-movements' }, icon: 'table', right: 'voorraad' },
+      { label: 'Telling', to: { name: 'stock-counts' }, icon: 'table', right: 'voorraad' },
+      { label: 'Leveranciers', to: { name: 'suppliers' }, icon: 'handshake', right: 'voorraad' },
+      { label: 'Indeling', to: { name: 'classification' }, icon: 'tag', right: 'voorraad' },
+      { label: 'Prijsfactor', to: { name: 'price-factor' }, icon: 'tag', right: 'voorraad' },
+      { label: 'Import en export', to: { name: 'import-export' }, icon: 'truck', right: 'voorraad' },
+    ],
+  },
+  {
+    title: 'Inkoop',
+    icon: 'truck',
+    items: [
+      { label: 'Inkooporders', to: { name: 'purchase-orders' }, icon: 'truck', right: 'voorraad' },
+      { label: 'Bestelvoorstel', to: { name: 'purchase-proposal' }, icon: 'clipboard', right: 'voorraad' },
+      { label: 'Vracht', to: { name: 'freight' }, icon: 'tag', right: 'voorraad' },
+    ],
+  },
+  {
+    title: 'Planner & werk',
+    icon: 'sprinkler',
+    items: [
+      { label: 'Plannen', to: { name: 'plans' }, icon: 'table', right: 'plannen', module: 'plannen' },
+      { label: 'Werkorders', to: { name: 'workorders' }, icon: 'clipboard', right: 'werkorders', module: 'werkorders' },
+      { label: 'Planning', to: { name: 'planning' }, icon: 'calendar', right: 'planning', module: 'werkorders' },
+      { label: 'Urenstaat', to: { name: 'timesheet' }, icon: 'table', right: 'werkorders', module: 'werkorders' },
+      { label: 'Meldingen', to: { name: 'meldingen' }, icon: 'alert', right: 'werkorders', module: 'meldingen' },
     ],
   },
   {
     title: 'Beheer',
+    icon: 'shield',
     items: [
-      { label: 'Gebruikers', to: { name: 'users' }, right: 'beheer', section: 'Organisatie & gebruikers' },
-      { label: 'Rollen', to: { name: 'roles' }, right: 'beheer', section: 'Organisatie & gebruikers' },
-      { label: 'Instellingen', to: { name: 'settings' }, right: 'beheer', section: 'Instellingen' },
-      { label: 'Modules', to: { name: 'modules' }, right: 'beheer', section: 'Instellingen' },
-      { label: 'KPI\'s op het dashboard', to: { name: 'kpis' }, right: 'beheer', module: 'dashboard-cijfers', section: 'Instellingen' },
-      { label: 'Kleuren', to: { name: 'theme' }, right: 'beheer', section: 'Instellingen' },
-      { label: 'Sproeiers', to: { name: 'sprinklers' }, right: 'beheer', module: 'beregening', section: 'Instellingen' },
-      { label: 'Documentopmaak', to: { name: 'document-layout' }, right: 'beheer', section: 'Instellingen' },
-      { label: 'Etiketten', to: { name: 'label-templates' }, right: 'beheer', module: 'etiketten', section: 'Instellingen' },
-      { label: 'Mail-opmaak', to: { name: 'mail-layout' }, right: 'beheer', section: 'Instellingen' },
-      { label: 'Captcha en spam', to: { name: 'captcha' }, right: 'beheer', section: 'Instellingen' },
-      { label: 'Levermethodes', to: { name: 'webshop-delivery-rules' }, right: 'beheer', section: 'Webshop' },
-      { label: 'Zakelijke kortingen', to: { name: 'webshop-category-discounts' }, right: 'beheer', section: 'Webshop' },
-      { label: 'Verzenden', to: { name: 'webshop-shipping' }, right: 'beheer', section: 'Webshop' },
-      { label: 'Zoekmachines', to: { name: 'webshop-seo' }, right: 'beheer', section: 'Webshop' },
-      { label: 'DPD verzendlabels', to: { name: 'dpd' }, right: 'beheer', section: 'Koppelingen' },
-      { label: 'Visma', to: { name: 'visma' }, right: 'facturen', module: 'visma', section: 'Koppelingen' },
-      { label: 'Google Drive', to: { name: 'google-drive' }, right: 'beheer', section: 'Koppelingen' },
-      { label: 'Back-ups', to: { name: 'backups' }, right: 'beheer', section: 'Systeem' },
-      { label: 'Bewaking', to: { name: 'monitoring' }, right: 'beheer', section: 'Systeem' },
-      { label: 'Overname oude app', to: { name: 'takeover' }, right: 'beheer', section: 'Systeem' },
+      { label: 'Gebruikers', to: { name: 'users' }, icon: 'user', right: 'beheer', section: 'Organisatie & gebruikers' },
+      { label: 'Rollen', to: { name: 'roles' }, icon: 'shield', right: 'beheer', section: 'Organisatie & gebruikers' },
+      { label: 'Instellingen', to: { name: 'settings' }, icon: 'shield', right: 'beheer', section: 'Instellingen' },
+      { label: 'Modules', to: { name: 'modules' }, icon: 'module', right: 'beheer', section: 'Instellingen' },
+      { label: 'KPI\'s op het dashboard', to: { name: 'kpis' }, icon: 'chart', right: 'beheer', module: 'dashboard-cijfers', section: 'Instellingen' },
+      { label: 'Kleuren', to: { name: 'theme' }, icon: 'shield', right: 'beheer', section: 'Instellingen' },
+      { label: 'Sproeiers', to: { name: 'sprinklers' }, icon: 'sprinkler', right: 'beheer', module: 'beregening', section: 'Instellingen' },
+      { label: 'Documentopmaak', to: { name: 'document-layout' }, icon: 'quote', right: 'beheer', section: 'Instellingen' },
+      { label: 'Etiketten', to: { name: 'label-templates' }, icon: 'tag', right: 'beheer', module: 'etiketten', section: 'Instellingen' },
+      { label: 'Mail-opmaak', to: { name: 'mail-layout' }, icon: 'news', right: 'beheer', section: 'Instellingen' },
+      { label: 'Captcha en spam', to: { name: 'captcha' }, icon: 'shield', right: 'beheer', section: 'Instellingen' },
+      { label: 'Levermethodes', to: { name: 'webshop-delivery-rules' }, icon: 'truck', right: 'beheer', section: 'Webshop' },
+      { label: 'Zakelijke kortingen', to: { name: 'webshop-category-discounts' }, icon: 'tag', right: 'beheer', section: 'Webshop' },
+      { label: 'Verzenden', to: { name: 'webshop-shipping' }, icon: 'truck', right: 'beheer', section: 'Webshop' },
+      { label: 'Zoekmachines', to: { name: 'webshop-seo' }, icon: 'globe', right: 'beheer', section: 'Webshop' },
+      { label: 'DPD verzendlabels', to: { name: 'dpd' }, icon: 'truck', right: 'beheer', section: 'Koppelingen' },
+      { label: 'Visma', to: { name: 'visma' }, icon: 'invoice', right: 'facturen', module: 'visma', section: 'Koppelingen' },
+      { label: 'Google Drive', to: { name: 'google-drive' }, icon: 'folder', right: 'beheer', section: 'Koppelingen' },
+      { label: 'Back-ups', to: { name: 'backups' }, icon: 'shield', right: 'beheer', section: 'Systeem' },
+      { label: 'Bewaking', to: { name: 'monitoring' }, icon: 'alert', right: 'beheer', section: 'Systeem' },
+      { label: 'Overname oude app', to: { name: 'takeover' }, icon: 'folder', right: 'beheer', section: 'Systeem' },
+    ],
+  },
+  {
+    title: null,
+    place: 'footer',
+    items: [
+      { label: 'Beveiliging', to: { name: 'security' }, icon: 'user' },
+      { label: 'AI-koppeling', to: { name: 'ai-connector' }, icon: 'module', module: 'ai-koppeling' },
     ],
   },
 ]

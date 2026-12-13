@@ -55,7 +55,8 @@ test('forces an owner without 2FA to the security screen', async ({ page }) => {
 test('signs out and returns to the login screen', async ({ page }) => {
   await mockApi(page)
   await page.goto('./')
-  await page.getByRole('button', { name: 'Uitloggen' }).click()
+  await page.locator('.user-btn').click()
+  await page.getByRole('menuitem', { name: 'Uitloggen' }).click()
   await expect(page).toHaveURL(/\/inloggen$/)
   await expect(page.getByRole('navigation')).toHaveCount(0)
 })

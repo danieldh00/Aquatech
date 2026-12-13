@@ -281,6 +281,7 @@ async function makeWorkOrder(): Promise<void> {
             :key="photo.id"
           >
             <a
+              class="photo-link"
               :href="meldingPhotoUrl(melding.id, photo.id, false)"
               target="_blank"
               rel="noopener"

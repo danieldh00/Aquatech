@@ -1,15 +1,196 @@
 /*
- * Schil die direct in index.html staat: kopbalk en een lege zijbalk zijn in beeld vóór de code geladen is
- * (ADR 0014). Vue vervangt de inhoud van #app zodra de app start; tot AppHeader.vue (eigen chunk) binnen is,
- * tekent LazyAppHeader.ts dezelfde klassen. Houd maten en kleuren gelijk aan AppHeader.vue.
+ * Schil van de app: kopbalk en zijbalk in de huisstijl van de oude app (hub/frontend/shared/sidebar.css en
+ * dashboard/dashboard.css), zodat gebruikers geen verschil zien. Staat in dit vaste bestand (ADR 0014): de schil is in
+ * beeld vóór de code geladen is, en AppHeader.vue gebruikt dezelfde klassen. Kleuren en maten komen uit huisstijl.css.
  */
-body { margin: 0; font-family: var(--font-sans); background: var(--color-bg); color: var(--color-text); }
-.shell-header { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; min-height: var(--topbar-height); padding: 0 var(--space-page); background: var(--color-inverse-bg); color: var(--color-inverse-text); font-size: 1.125rem; font-weight: 700; }
-.shell-sidebar { display: none; }
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font: 15px/1.45 var(--font-sans); color: var(--color-text); background: var(--color-bg); min-height: 100vh; }
+button { font-family: inherit; }
+
+.ico { width: 24px; height: 24px; fill: none; stroke: currentcolor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Kopbalk. */
+.topbar {
+  position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 60px; padding: 10px 16px; background: var(--at-navy); color: #fff;
+}
+.brand { display: flex; align-items: center; gap: 8px; }
+.brand-logo { display: block; height: 30px; width: auto; }
+.topbar-right { display: flex; align-items: center; gap: 14px; }
+.shell-header { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; min-height: 60px; padding: 10px 16px; background: var(--at-navy); }
+.shell-header .brand-logo { height: 30px; }
+
+/* Inhoud. */
 .shell-main { max-width: var(--content-max); margin: 0 auto; padding: 20px var(--space-page); color: var(--color-text-muted); }
 
-/* Brede schermen: de zijbalk staat vast in beeld (smal is hij een lade en dus dicht). */
-@media (min-width: 901px) {
-  .shell-sidebar { display: block; position: fixed; top: var(--topbar-height); bottom: 0; left: 0; z-index: 20; width: var(--sidebar-width); background: var(--color-inverse-bg); border-top: 1px solid var(--color-inverse-border); }
-  .shell-sidebar + .shell-main { margin-left: var(--sidebar-width); }
+/* Zijbalk (ook als lege balk in de schil). */
+.shell-sidebar, .at-nav {
+  position: fixed; top: 0; left: 0; bottom: 0; z-index: 40; width: var(--sidebar-width);
+  display: flex; flex-direction: column; gap: 2px; overflow-x: hidden; overflow-y: auto;
+  padding: 10px 8px; padding-bottom: max(10px, env(safe-area-inset-bottom));
+  background: var(--at-navy); color: #fff; font: 13px/1.3 var(--font-sans);
+  border-right: 1px solid var(--color-nav-hover);
 }
+.shell-sidebar { display: none; }
+.shell-sidebar .at-nav-head { margin-bottom: 0; }
+.at-nav .ico { width: 18px; height: 18px; }
+.at-nav-head {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  height: 60px; margin: -10px -8px 6px; padding: 0 14px; border-bottom: 1px solid var(--color-nav-line);
+}
+
+.at-nav-brand { display: flex; align-items: center; min-width: 0; }
+.at-nav-logo { display: block; height: 28px; width: auto; max-width: 100%; }
+.at-nav-mark { display: none; height: 32px; width: auto; }
+.at-nav-close { display: none; }
+.at-nav-list { display: flex; flex-direction: column; gap: 1px; }
+.at-nav-top { padding-bottom: 6px; margin-bottom: 4px; border-bottom: 1px solid var(--color-nav-line); }
+.at-nav-item, .at-nav-collapse {
+  display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 5px 10px;
+  border-radius: 6px; color: var(--color-nav-text); text-decoration: none; white-space: nowrap;
+  font: inherit; font-weight: 500; background: none; border: 0; text-align: left; cursor: pointer;
+}
+a.at-nav-item:hover, .at-nav-collapse:hover { background: var(--color-nav-hover); color: #fff; }
+a.at-nav-item:focus-visible, .at-nav-collapse:focus-visible, .at-nav-toggle:focus-visible, .at-nav-sec-head:focus-visible, .at-search-input:focus-visible { outline: 2px solid var(--at-teal); outline-offset: 1px; }
+.at-nav-item[aria-current='page'] { background: var(--color-nav-active); color: #fff; font-weight: 700; box-shadow: inset 3px 0 0 var(--at-green); }
+.at-nav-item[aria-current='page'] .at-nav-ico { color: var(--at-green-light); }
+.at-nav-ico { position: relative; flex: none; display: grid; place-items: center; width: 20px; }
+.at-nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.at-nav-collapse { margin-top: auto; width: 100%; font-weight: 400; color: var(--color-nav-text-dim); }
+.at-nav-collapse .ico { transition: transform 0.15s; }
+.at-nav-foot { margin-top: auto; padding-top: 6px; border-top: 1px solid var(--color-nav-line); }
+.at-nav-foot + .at-nav-collapse { margin-top: 2px; }
+.at-nav-sec { display: flex; flex-direction: column; gap: 1px; }
+.at-nav-sec-head {
+  display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 5px 10px; border: 0; border-radius: 6px;
+  background: none; color: rgba(255, 255, 255, 0.9); font: inherit; font-weight: 700; text-align: left; cursor: pointer;
+}
+.at-nav-sec-head:hover { background: var(--color-nav-hover); color: #fff; }
+.at-nav-sec-head .at-nav-label { flex: 1; }
+.at-nav-sec.has-active > .at-nav-sec-head { color: #fff; }
+.at-nav-sec.has-active > .at-nav-sec-head .at-nav-ico { color: var(--at-green-light); }
+.at-nav-chevron { width: 14px; height: 14px; flex: none; opacity: 0.7; transition: transform 0.15s; }
+.at-nav-sec.open .at-nav-chevron { transform: rotate(180deg); }
+.at-nav-sec-body { display: none; margin: 1px 0 3px 19px; padding-left: 6px; border-left: 1px solid rgba(255, 255, 255, 0.15); }
+.at-nav-sec.open .at-nav-sec-body { display: flex; }
+.at-nav-sec-body .at-nav-item { min-height: 30px; gap: 8px; padding: 4px 8px; }
+.at-nav-sec-body .ico { width: 16px; height: 16px; }
+.at-nav-sec-body .at-nav-ico { width: 18px; }
+.at-nav-sec-count, .at-count { flex: none; min-width: 16px; padding: 1px 5px; border-radius: 999px; background: var(--at-green); color: #fff; font-size: 10px; font-weight: 700; text-align: center; }
+.at-nav-sec.open .at-nav-sec-count { display: none; }
+.at-nav-ico .news-count {
+  position: absolute; top: -6px; right: -8px; display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px;
+  border-radius: 999px; background: var(--at-green); color: #fff; font: 700 11px/1 var(--font-sans); box-shadow: 0 0 0 2px var(--at-navy);
+}
+.at-nav-subhead { padding: 8px 8px 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--color-nav-subhead); }
+.at-nav-toggle, .at-nav-backdrop { display: none; }
+
+/* Zoekveld bovenaan de zijbalk. */
+.at-nav-search { position: relative; flex: none; display: flex; align-items: center; margin: 2px 0 6px; }
+.at-nav-search > .ico { position: absolute; left: 10px; width: 16px; height: 16px; opacity: 0.7; pointer-events: none; }
+.at-search-input {
+  width: 100%; min-height: 32px; padding: 5px 10px 5px 32px; font: inherit; color: #fff;
+  background: var(--color-nav-search); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 6px;
+}
+.at-search-input::placeholder { color: rgba(255, 255, 255, 0.6); }
+
+/* Kleine, hoge schermen: de balk en de inhoud naast elkaar. */
+@media (min-width: 900px) {
+  .topbar-right { margin-left: auto; }
+  body.has-nav { padding-left: var(--sidebar-width); }
+  body.nav-compact { padding-left: var(--sidebar-width-compact); }
+  body.has-nav .topbar .brand { display: none; }
+  .shell-sidebar { display: flex; }
+  body:has(.shell-sidebar) { padding-left: var(--sidebar-width); }
+}
+
+/* Ingeklapt: alleen iconen. */
+body.nav-compact .at-nav { width: var(--sidebar-width-compact); }
+body.nav-compact .at-nav-label, body.nav-compact .at-nav-logo, body.nav-compact .at-nav-search { display: none; }
+body.nav-compact .at-nav-sec-head { display: none; }
+body.nav-compact .at-nav-sec { margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.15); }
+body.nav-compact .at-nav-sec-body { display: flex; margin: 0; padding-left: 0; border-left: 0; }
+body.nav-compact .at-nav-sec-body .at-nav-item { padding: 5px 0; }
+body.nav-compact .at-nav-mark { display: block; }
+body.nav-compact .at-nav-head { justify-content: center; padding-left: 0; padding-right: 0; }
+body.nav-compact .at-nav-item, body.nav-compact .at-nav-collapse { justify-content: center; padding-left: 0; padding-right: 0; }
+body.nav-compact .at-nav-collapse .ico { transform: rotate(180deg); }
+body.nav-compact .at-nav-subhead { display: none; }
+
+/* Smal scherm: lade van links via de menuknop in de kopbalk. */
+@media (max-width: 899px) {
+  .topbar { min-height: 56px; padding: 8px 12px; gap: 8px; padding-top: max(8px, env(safe-area-inset-top)); }
+  .shell-header { min-height: 56px; }
+  .brand { min-width: 0; flex: none; }
+  .brand-logo { height: 24px; }
+  .topbar-right { gap: 8px; }
+  .at-nav, body.nav-compact .at-nav {
+    width: min(280px, 85vw); box-shadow: 6px 0 24px var(--color-shadow);
+    transform: translateX(-105%); visibility: hidden; transition: transform 0.2s ease, visibility 0s 0.2s;
+  }
+  body.nav-open .at-nav { transform: none; visibility: visible; transition: transform 0.2s ease; }
+  body.nav-compact .at-nav-label, body.nav-compact .at-nav-logo { display: revert; }
+  body.nav-compact .at-nav-sec-head { display: flex; }
+  body.nav-compact .at-nav-sec { margin-top: 0; padding-top: 0; border-top: 0; }
+  body.nav-compact .at-nav-sec:not(.open) .at-nav-sec-body { display: none; }
+  body.nav-compact .at-nav-sec-body { margin: 1px 0 3px 19px; padding-left: 6px; border-left: 1px solid rgba(255, 255, 255, 0.15); }
+  body.nav-compact .at-nav-sec-body .at-nav-item { padding: 4px 8px; }
+  body.nav-compact .at-nav-search { display: flex; }
+  body.nav-compact .at-nav-mark { display: none; }
+  body.nav-compact .at-nav-head { justify-content: space-between; padding: 0 14px; }
+  body.nav-compact .at-nav-subhead { display: block; }
+  .at-nav { padding-top: max(10px, env(safe-area-inset-top)); }
+  .at-nav-head { height: 56px; margin-top: 0; margin-bottom: 6px; }
+  body.nav-compact .at-nav-item { justify-content: flex-start; padding: 5px 10px; }
+  .at-nav-item, .at-nav-sec-head, .at-nav-sec-body .at-nav-item { min-height: 44px; font-size: 15px; }
+  .at-nav-collapse { display: none; }
+  .at-search-input { min-height: 44px; font-size: 16px; }
+  .at-nav-close {
+    display: inline-flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px;
+    font: inherit; font-size: 16px; color: #fff; background: none; border: 1px solid var(--color-nav-outline); border-radius: 6px; cursor: pointer;
+  }
+  .at-nav-backdrop { position: fixed; inset: 0; z-index: 39; background: rgba(0, 0, 0, 0.35); }
+  body.nav-open .at-nav-backdrop { display: block; }
+  .at-nav-toggle {
+    display: inline-flex; align-items: center; justify-content: center; flex: none; width: 38px; height: 36px; padding: 0;
+    color: #fff; background: transparent; border: 1px solid var(--color-nav-outline); border-radius: 6px; cursor: pointer;
+  }
+  .at-nav-toggle:hover { background: rgba(255, 255, 255, 0.12); }
+  .at-nav-toggle .ico { width: 20px; height: 20px; stroke-width: 2; }
+}
+@media (max-width: 360px) { .brand-logo { height: 20px; } }
+@media print { .at-nav, .at-nav-backdrop, .at-nav-toggle, .topbar { display: none !important; } body.has-nav, body.nav-compact { padding-left: 0 !important; } }
+
+/* Gebruikersmenu rechtsboven: rondje met initialen + naam, met daaronder Nieuws, Mijn profiel en Uitloggen. */
+.account { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.account a, .account button { color: #fff; font: inherit; background: none; border: 1px solid var(--color-nav-outline); border-radius: 6px; padding: 3px 10px; cursor: pointer; text-decoration: none; }
+.account a:hover, .account button:hover { background: rgba(255, 255, 255, 0.12); }
+.user-menu { position: relative; min-width: 0; flex: none; }
+.account .user-btn { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 260px; padding: 3px 10px 3px 3px; border-radius: 999px; }
+.user-btn .avatar { position: relative; flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--at-teal); color: var(--at-navy); font-weight: 700; font-size: 11px; letter-spacing: 0.02em; }
+.user-btn .user-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.news-dot { position: absolute; top: -2px; right: -2px; width: 10px; height: 10px; border-radius: 50%; background: var(--at-green); box-shadow: 0 0 0 2px var(--at-navy); }
+.user-pop {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 60; min-width: 220px; max-width: 300px;
+  background: #fff; color: var(--color-text); border-radius: 10px; box-shadow: 0 10px 30px var(--color-popup-shadow); padding: 6px; font-size: 14px;
+}
+.user-pop[hidden] { display: none; }
+.user-head { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px 10px; border-bottom: 1px solid var(--color-line-soft); margin-bottom: 4px; }
+.user-head strong { color: var(--at-navy); overflow-wrap: anywhere; }
+.user-head span { color: var(--color-text-muted); font-size: 12px; overflow-wrap: anywhere; }
+.account .user-pop a, .account .user-pop button {
+  display: block; width: 100%; text-align: left; color: var(--at-navy); border: 0; border-radius: 6px; padding: 8px 10px; background: none;
+}
+.account .user-pop a:hover, .account .user-pop button:hover { background: var(--color-popup-hover); }
+@media (max-width: 600px) {
+  .account { min-width: 0; gap: 8px; font-size: 12px; }
+  .account .user-btn { padding: 3px; }
+  .user-btn .user-name { display: none; }
+  .user-btn .avatar { width: 30px; height: 30px; font-size: 12px; }
+}
+.form-error.sign-out-error { margin: 0; padding: 8px var(--space-page); }
+.hidden-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Klikdoel van minstens 24 px (WCAG 2.2) voor losse tekstlinks. */
+a.back, a.tap-link, .app-main a:not([class]) { display: inline-block; min-height: 24px; line-height: 24px; }

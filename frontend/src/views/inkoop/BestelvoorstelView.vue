@@ -218,7 +218,10 @@ onMounted(async () => {
       :title="`${proposal.supplier.name} (${proposal.number})`"
     >
       <template #actions>
-        <RouterLink :to="{ name: 'purchase-order', params: { id: proposal.id } }">
+        <RouterLink
+          class="tap-link"
+          :to="{ name: 'purchase-order', params: { id: proposal.id } }"
+        >
           Openen
         </RouterLink>
       </template>

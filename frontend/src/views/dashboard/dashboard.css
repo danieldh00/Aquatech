@@ -1,0 +1,94 @@
+/*
+ * Startscherm (Overzicht) in de opmaak van de oude app (hub/frontend/dashboard/dashboard.css), zodat gebruikers geen
+ * verschil zien. Alleen variabelen uit huisstijl.css; gedeeld door de onderdelen van het startscherm.
+ */
+.dash { width: 100%; max-width: 1008px; margin: 0 auto; padding: 4px 0 28px; }
+.dash .intro h1 { margin: 0 0 4px; font-size: 26px; font-weight: 700; color: var(--at-navy); }
+.dash .intro p { margin: 0 0 20px; color: var(--color-text-muted); }
+.dash .btn { text-decoration: none; }
+
+/* Melding: nieuws sinds het vorige bezoek. */
+.news-banner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 18px; padding: 12px 16px; background: var(--color-surface); border: 1px solid var(--at-green); border-radius: var(--radius-md); box-shadow: inset 4px 0 0 var(--at-green); }
+.news-banner-ico { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; background: var(--at-green-soft); color: var(--at-green); }
+.news-banner-text { flex: 1 1 240px; min-width: 0; }
+.news-banner .btn { flex: none; display: inline-flex; align-items: center; min-height: 0; padding: 7px 14px; border: 0; border-radius: 6px; background: var(--at-green); color: #fff; font-weight: 600; }
+.news-banner .btn:hover { background: var(--at-navy); }
+
+/* Vandaag. */
+.today { margin-bottom: 8px; }
+.today-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.today-head h2 { margin: 0; font-size: 18px; font-weight: 700; color: var(--at-navy); }
+.today-date { font-size: 13px; font-weight: 500; color: var(--color-text-muted); margin-left: 6px; }
+.today-nav { display: flex; gap: 6px; }
+.today .btn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 8px 14px;
+  font: inherit; font-weight: 600; font-size: 14px; border-radius: 8px; border: 1px solid var(--color-border);
+  background: var(--color-surface); color: var(--at-navy); text-decoration: none; cursor: pointer;
+}
+.today .btn.primary { background: var(--at-green); border-color: var(--at-green); color: #fff; }
+.today .btn:disabled { opacity: 0.5; cursor: default; }
+.today-nav .btn[data-day='-1'], .today-nav .btn[data-day='1'] { min-width: 44px; font-size: 20px; padding: 4px 10px; }
+.today-tools { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 10px 0 12px; font-size: 14px; }
+.today-tools .chk { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.today-tools .chk input { width: 24px; height: 24px; margin: 0 3px 0 4px; accent-color: var(--at-green); }
+.today-tools .muted, .today .muted { color: var(--color-text-muted); }
+.today-link { margin-left: auto; display: inline-block; min-height: 24px; line-height: 24px; color: var(--at-green); font-weight: 600; text-decoration: none; }
+.jobs { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+.job { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; background: var(--color-surface); border: 1px solid var(--color-border); border-left: 5px solid var(--at-green); border-radius: var(--radius-md); }
+.job.st-bezig { border-left-color: var(--at-warn); }
+.job.st-gereed { border-left-color: var(--color-ok); opacity: 0.85; }
+.job.st-open { border-left-color: var(--color-neutral-mark); }
+.job-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.job-time { font-size: 20px; font-weight: 700; color: var(--at-navy); font-variant-numeric: tabular-nums; }
+.job-title { font-size: 17px; font-weight: 700; color: var(--at-navy); }
+.job-sub { font-size: 13px; color: var(--color-text-muted); }
+.job-addr { display: inline-block; min-height: 24px; line-height: 24px; color: var(--color-text); font-weight: 600; text-decoration: underline; text-decoration-color: var(--color-border); text-underline-offset: 3px; }
+.job-contact { font-size: 14px; }
+.job-contact a { display: inline-block; min-height: 24px; line-height: 24px; color: var(--at-green); font-weight: 600; }
+.job-note { margin: 0; padding: 8px 10px; font-size: 14px; background: var(--color-note-soft); border-radius: 6px; white-space: pre-line; }
+.job-progress { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--color-text-muted); }
+.job-progress .bar { flex: 1; height: 6px; border-radius: 999px; background: var(--color-neutral-soft); overflow: hidden; }
+.job-progress .bar > progress { display: block; width: 100%; height: 100%; appearance: none; border: 0; background: none; }
+.job-progress .bar > progress::-webkit-progress-bar { background: none; }
+.job-progress .bar > progress::-webkit-progress-value { background: var(--at-green); }
+.job-progress .bar > progress::-moz-progress-bar { background: var(--at-green); }
+.job-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.job-actions .btn.primary { flex: 1 1 100%; }
+.job-actions .btn:not(.primary) { flex: 1 1 0; }
+.job-empty { padding: 16px; background: var(--color-surface); border: 1px dashed var(--color-border); border-radius: var(--radius-md); }
+.job-empty p { margin: 0 0 10px; color: var(--color-text-muted); }
+.job-empty p:last-child { margin: 0; }
+.tile { display: flex; gap: 14px; align-items: flex-start; padding: 18px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); color: inherit; text-decoration: none; transition: border-color 0.15s, box-shadow 0.15s; }
+a.tile:hover, a.tile:focus-visible { border-color: var(--at-green); box-shadow: 0 4px 16px rgba(25, 146, 79, 0.15); outline: none; }
+.tile-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tile-title { font-weight: 700; color: var(--at-navy); font-size: 16px; }
+.tile-desc { color: var(--color-text-muted); font-size: 14px; }
+.job-next { max-width: 520px; }
+.today .pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.pill.wo-open { background: var(--color-neutral-soft); color: var(--color-neutral-text); }
+.pill.wo-gepland { background: var(--at-green-soft); color: var(--at-navy); }
+.pill.wo-bezig { background: var(--color-warn-soft); color: var(--at-warn); }
+.pill.wo-gereed { background: var(--color-ok-soft); color: var(--color-ok); }
+.pill.appt-wacht { background: var(--color-warn-soft); color: var(--at-warn); }
+.pill.appt-bevestigd { background: var(--color-ok-soft); color: var(--color-ok); }
+.pill.appt-ander_moment { background: var(--color-danger-soft); color: var(--at-danger); }
+
+/* KPI's. */
+.kpis { margin-bottom: 16px; }
+.kpis h2 { margin: 0 0 10px; font-size: 18px; font-weight: 700; color: var(--at-navy); }
+.kpi-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); margin: 0; padding: 0; list-style: none; }
+.kpi { display: flex; flex-direction: column; gap: 4px; height: 100%; padding: 14px 16px; background: var(--color-surface); border: 1px solid var(--color-border); border-top: 4px solid var(--at-green); border-radius: var(--radius-md); color: inherit; text-decoration: none; }
+.kpi:hover { border-color: var(--at-green); }
+.kpi-title { font-size: 13px; font-weight: 600; color: var(--color-text-muted); }
+.kpi-value { font-size: 26px; font-weight: 700; line-height: 1.2; color: var(--at-navy); overflow-wrap: anywhere; }
+.kpi-detail { font-size: 13px; color: var(--color-text-muted); }
+.kpi[data-kpi='vervallen'] { border-top-color: var(--at-danger); }
+
+@media (max-width: 600px) {
+  .jobs { grid-template-columns: 1fr; }
+  .today-head h2 { font-size: 17px; }
+  .today-date { display: block; margin: 2px 0 0; }
+}
+@media (max-width: 600px) {
+  .dash { padding-top: 0; }
+}
