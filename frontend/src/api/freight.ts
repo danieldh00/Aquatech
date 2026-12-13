@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { orderSchema, type Order } from './purchasing'
 
 /**
  * Client for freight in the cost price (ADR 0120), under /api/stock/freight and /api/stock/{articles|categories}/{id}/freight.
@@ -157,8 +158,9 @@ export function bookFreightInvoice(input: FreightInvoiceInput, client: ApiClient
 }
 
 /** Books a freight invoice on everything a purchase order received. */
-export function bookOrderFreightInvoice(orderId: string, input: Omit<FreightInvoiceInput, 'layer_ids'>, client: ApiClient = api): Promise<void> {
-  return client.request(`/api/purchasing/orders/${encodeURIComponent(orderId)}/freight-invoices`, { method: 'POST', body: input })
+export async function bookOrderFreightInvoice(orderId: string, input: Omit<FreightInvoiceInput, 'layer_ids'>, client: ApiClient = api): Promise<Order> {
+  const result = await client.request(`/api/purchasing/orders/${encodeURIComponent(orderId)}/freight-invoices`, { method: 'POST', body: input, schema: z.object({ order: orderSchema }) })
+  return result.order
 }
 
 export function fetchFreightRule(subject: FreightSubject, id: string, client: ApiClient = api): Promise<FreightRule> {
