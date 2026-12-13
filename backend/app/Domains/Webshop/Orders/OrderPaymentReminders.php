@@ -4,6 +4,7 @@ namespace App\Domains\Webshop\Orders;
 
 use App\Domains\Mail\MailAccount;
 use App\Domains\Webshop\PaymentOptions;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -70,6 +71,9 @@ final class OrderPaymentReminders
         $claimed = DB::table('web_orders')
             ->where('id', $order->id)
             ->where('tenant_id', $order->tenant_id)
+            // Same conditions as the selection: a payment or expiry between select and claim must win.
+            ->where('status', WebOrder::NEW)
+            ->where(fn (Builder $query) => $query->whereNull('pay_status')->orWhereIn('pay_status', [WebOrder::PAY_OPEN, WebOrder::PAY_FAILED]))
             ->whereNull('payment_reminder_sent_at')
             ->update(['payment_reminder_sent_at' => now()]);
         if ($claimed !== 1) {

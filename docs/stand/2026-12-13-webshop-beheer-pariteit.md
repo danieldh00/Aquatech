@@ -24,3 +24,7 @@ Verzenden staat nu als één kaart "Verzending" met de oude introtekst, Afhalen 
 ## Betalingsherinnering (PR 5)
 - Betalen heeft het vinkje "Eén herinnering sturen bij een niet afgeronde betaling" (standaard aan, `payment_reminder` in `shopPaymentOptions`; de overname neemt `shopPayment.paymentReminder` mee).
 - Ronde `OrderPaymentReminders` (elke 10 min): online bestelling nog onbetaald, ouder dan een uur en nog binnen het vasthouden, één mail (`OrderPaymentReminderMail`) met de bestellink; eenmalig via `web_orders.payment_reminder_sent_at` (migratie 0489). Zonder mailinstelling of webadres gaat er niets uit.
+
+## Deel 2: voorraad vasthouden (ADR 0138)
+- Betalen heeft het veld "Voorraad reserveren bij bestelling op rekening (dagen)". Een ronde van 5 minuten geeft de voorraad van onbetaalde online bestellingen (na 30 min) en bestellingen op rekening (na de dagen) vrij; naar de betaalpagina gaan of betalen legt hem opnieuw vast.
+- Nog niet getoond in het orderdetail: tot wanneer de voorraad vastligt (de API geeft `reserved_until`, `stock_hold_until`, `reservation_released_at` al mee).

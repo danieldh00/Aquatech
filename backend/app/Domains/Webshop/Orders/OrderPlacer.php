@@ -163,6 +163,8 @@ final class OrderPlacer
                 'guest_token_hash' => $guestToken === null ? null : WebOrder::hashToken($guestToken),
                 // Only for the link in the confirmation mail (ADR 0048); lookups use the hash.
                 'guest_token_sealed' => $guestToken === null ? null : Crypt::encryptString($guestToken),
+                'stock_hold_until' => $method === WebOrder::ONLINE ? now()->addMinutes(OrderReservations::PAY_HOLD_MINUTES) : null,
+                'reserved_until' => $method === WebOrder::ONLINE || $this->paymentOptions->accountHoldDays() === 0 ? null : now()->addDays($this->paymentOptions->accountHoldDays()),
                 'idempotency_key_hash' => $keyHash,
                 'idempotency_request_hash' => $keyHash === null ? null : $requestHash,
             ])->save();
