@@ -12,8 +12,9 @@ Zoals in de oude app.
 - **Bestelvoorstel** (`AutoProposals::linesOf`): per verpakking uit het voorstel één regel met aantal = verpakkingen × inhoud, prijs per stuk = verpakkingsprijs / inhoud (afgerond op centen) en het artikelnummer van de verpakking bij de leverancier; het losse deel wordt een gewone regel.
 - **Handmatig**: `pack_name` + `pack_qty` in de invoer van een orderregel. Zonder artikelnummer of prijs vult de server die uit de verpakking bij de leverancier (`PurchasePrices::supplierPacks`).
 - **Bestel-PDF**: een regel met verpakking toont het aantal verpakkingen, de verpakkingsnaam en de prijs per verpakking (prijs per stuk × inhoud), en in de omschrijving de inhoud.
-- **Scherm**: de inkooporder toont de verpakking onder het artikel ("1 × doos van 40 st") en stuurt hem mee bij opslaan.
+- **Scherm**: de inkooporder toont de verpakking onder het artikel ("1 × doos van 40 st") en stuurt hem mee bij opslaan. Bij een met de hand toegevoegd artikel staat een keuze *Los* of een verpakking van de gekozen leverancier (`GET /api/purchasing/suppliers/{supplier}/packs?article_id=`); bij een verpakking begint het aantal op één verpakking en vult de server artikelnummer en prijs per stuk in.
+- **Factuur inlezen** (ADR 0130): staat een artikel in meer verpakkingen op de order, dan koppelt een factuurregel aan de regel met hetzelfde aantal en volgen bij doorzetten alleen de lagen die tegen de oude prijs van die regel geboekt zijn (een laag kent zijn orderregel niet).
 
 ## Gevolgen
 - Een verpakkingsprijs die niet deelbaar is door de inhoud wijkt na afronden per stuk hoogstens een halve cent per stuk af; het orderbedrag rekent altijd met de prijs per stuk.
-- Een verpakking kiezen bij het handmatig toevoegen van een artikel kan nog niet in het scherm; regels met verpakking komen uit het bestelvoorstel of de API.
+- Hebben twee regels van één artikel dezelfde oude prijs, dan volgen bij factuur doorzetten de lagen van beide regels de laatst bevestigde prijs.

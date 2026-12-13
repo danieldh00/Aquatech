@@ -159,6 +159,39 @@ describe('InkooporderView', () => {
     expect(router.currentRoute.value.params.id).toBe(orderId)
   })
 
+  it('offers the packs of the supplier for an article added by hand', async () => {
+    const article = {
+      id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling', unit: 'st', ean: null, category_id: null, sub_group_id: null, is_group: false, group_id: null,
+      sub_items_count: 0, cost_price_cents: 120, sale_price_cents: 228, price_mode: 'factor', archived: false,
+    }
+    const created = orderDetail({ id: orderId, status: 'ontvangen', origin: 'ontvangst' })
+    const { wrapper, bodies } = await mountAt('nieuw', {
+      'GET /api/articles?q=kop&page=1&per_page=20': [200, { data: [article], total: 1, page: 1, per_page: 20 }],
+      [`GET /api/purchasing/suppliers/${supplierId}/packs?article_id=${articleId}`]: [200, { packs: [{ name: 'doos', qty: 40, supplier_sku: 'X-40', cost_price_cents: 3600 }] }],
+      'POST /api/purchasing/orders/received': [201, created],
+      [show]: [200, created],
+    }, { direct: '1' })
+    await wrapper.get('select').setValue(supplierId)
+    await wrapper.get('input[type="search"]').setValue('kop')
+    await new Promise((resolve) => setTimeout(resolve, 350))
+    await flushPromises()
+    await button(wrapper, 'Toevoegen').trigger('click')
+    await flushPromises()
+    const choice = wrapper.get('select[aria-label="Verpakking UD.KBI.20.12"]')
+    expect(choice.text()).toContain('doos van 40 st')
+    await choice.setValue('0')
+    expect(wrapper.text()).toContain('Prijs per stuk en artikelnummer volgen uit de verpakking.')
+    expect((wrapper.get('input[aria-label="Aantal UD.KBI.20.12"]').element as HTMLInputElement).value).toBe('40')
+    await choice.setValue('')
+    expect(wrapper.text()).not.toContain('volgen uit de verpakking')
+    await choice.setValue('0')
+    await button(wrapper, 'Ontvangst boeken').trigger('click')
+    await flushPromises()
+    expect(bodies[bodies.length - 1]).toMatchObject({
+      lines: [{ article_id: articleId, quantity: '40', unit_cost_cents: null, supplier_sku: '', pack_name: 'doos', pack_qty: 40 }],
+    })
+  })
+
   it('fills a receipt from a supplier document and sends the freight', async () => {
     const proposal = {
       kind: 'orderbevestiging', supplier_id: supplierId, supplier_name: 'Groothandel Noord', document_number: '2026-4411', document_date: '2026-12-01', freight_cents: 8500,

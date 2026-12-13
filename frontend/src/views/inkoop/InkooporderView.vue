@@ -12,6 +12,7 @@ import {
   deleteOrder,
   fetchOrder,
   formatDate,
+  fetchSupplierPacks,
   formatQuantity,
   inputToQuantity,
   ORIGIN_LABELS,
@@ -25,6 +26,7 @@ import {
   type OrderInput,
   type OrderLine,
   type ReceiveLineInput,
+  type SupplierPack,
   uploadOrderDocument,
 } from '@/api/purchasing'
 import { allMessages } from '@/components/articles/submit-errors'
@@ -72,6 +74,9 @@ interface LineRow {
   receiveNow: string
   /** Purchase pack of the line (quantity and price stay per piece); null = loose pieces. */
   pack: { name: string; qty: number } | null
+  /** Packs of the supplier to choose from, only for a line added by hand; packChoice '' = loose pieces. */
+  packChoices: SupplierPack[]
+  packChoice: string
 }
 
 const order = ref<Order | null>(null)
@@ -168,6 +173,8 @@ function rowOf(line: OrderLine): LineRow {
     line,
     receiveNow: open ? formatQuantity(line.open_quantity) : '',
     pack: line.pack ? { name: line.pack.name, qty: line.pack.qty } : null,
+    packChoices: [],
+    packChoice: '',
   }
 }
 
@@ -267,9 +274,47 @@ function addArticle(article: ArticleSummary): void {
     line: null,
     receiveNow: '',
     pack: null,
+    packChoices: [],
+    packChoice: '',
   })
   articleSearch.value = ''
   articleResults.value = []
+  void loadPacks(lines.value[lines.value.length - 1])
+}
+
+/** Offers the purchase packs of the chosen supplier for a line added by hand; without packs nothing changes. */
+async function loadPacks(row: LineRow | undefined): Promise<void> {
+  if (row === undefined || supplierId.value === '') return
+  try {
+    row.packChoices = await fetchSupplierPacks(supplierId.value, row.articleId)
+  } catch {
+    row.packChoices = []
+  }
+}
+
+/** The options of the pack choice: loose pieces and every pack of the supplier. */
+function packOptions(row: LineRow): { value: string; label: string }[] {
+  return [
+    { value: '', label: `Los (per ${row.unit})` },
+    ...row.packChoices.map((pack, index) => ({ value: String(index), label: `${pack.name} van ${String(pack.qty)} ${row.unit}` })),
+  ]
+}
+
+/**
+ * Puts a line in a pack or back to loose pieces. In a pack the supplier number and the price per piece come from the
+ * pack (the server fills them in), and the quantity starts at one pack.
+ */
+function choosePack(row: LineRow, value: string): void {
+  row.packChoice = value
+  const pack = value === '' ? undefined : row.packChoices[Number(value)]
+  if (pack === undefined) {
+    row.pack = null
+    return
+  }
+  row.pack = { name: pack.name, qty: pack.qty }
+  row.sku = ''
+  row.price = ''
+  row.quantity = String(pack.qty)
 }
 
 /** Fills the receipt form from a supplier PDF; the user checks everything before booking. */
@@ -308,6 +353,8 @@ async function onDocument(event: Event): Promise<void> {
       line: null,
       receiveNow: '',
     pack: null,
+    packChoices: [],
+    packChoice: '',
     })
     added++
   }
@@ -702,8 +749,25 @@ onBeforeUnmount(() => {
             <template #cell-article="{ row }">
               <span class="code">{{ row.code }}</span> {{ row.name }}
               <span class="muted">({{ row.unit }})</span>
+              <div
+                v-if="row.line === null && row.packChoices.length > 0"
+                class="pack-choice"
+              >
+                <UiSelect
+                  :model-value="row.packChoice"
+                  :options="packOptions(row)"
+                  :aria-label="`Verpakking ${row.code}`"
+                  @update:model-value="choosePack(row, $event)"
+                />
+              </div>
               <p
-                v-if="row.pack"
+                v-if="row.pack && row.line === null && row.price === ''"
+                class="pack muted"
+              >
+                Prijs per stuk en artikelnummer volgen uit de verpakking.
+              </p>
+              <p
+                v-else-if="row.pack"
                 class="pack"
               >
                 {{ packText(row) }}
@@ -988,6 +1052,11 @@ onBeforeUnmount(() => {
 
 .muted {
   color: var(--color-text-muted);
+}
+
+.pack-choice {
+  max-width: 260px;
+  margin: 4px 0 0;
 }
 
 .pack,

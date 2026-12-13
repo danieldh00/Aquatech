@@ -259,6 +259,16 @@ export function ordersPath(query: OrderQuery = {}): string {
   return `/api/purchasing/orders?${params.toString()}`
 }
 
+const supplierPackSchema = z.object({ name: z.string(), qty: z.int(), supplier_sku: z.string(), cost_price_cents: z.nullable(centsSchema) })
+export type SupplierPack = z.infer<typeof supplierPackSchema>
+
+/** The purchase packs of one article at a supplier, to offer when a line is added by hand (Melding: TAK-0030). */
+export async function fetchSupplierPacks(supplierId: string, articleId: string, client: ApiClient = api): Promise<SupplierPack[]> {
+  const path = `/api/purchasing/suppliers/${encodeURIComponent(supplierId)}/packs?article_id=${encodeURIComponent(articleId)}`
+  const answer = await client.request(path, { schema: z.object({ packs: z.array(supplierPackSchema) }) })
+  return answer.packs
+}
+
 export interface OrderLineInput {
   article_id: string
   /** Decimal with a dot, at most 4 decimals, more than 0. */

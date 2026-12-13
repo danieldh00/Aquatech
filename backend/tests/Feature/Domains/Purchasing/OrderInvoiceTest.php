@@ -165,4 +165,60 @@ final class OrderInvoiceTest extends TestCase
         $this->assertSame(550, Article::query()->findOrFail($made['first'])->cost_price_cents);
         $this->assertSame([480, 550], StockLayer::query()->where('article_id', $made['first'])->orderBy('received_at')->pluck('unit_cost_cents')->all());
     }
+
+    public function test_one_article_in_two_packs_matches_per_quantity_and_revises_only_its_own_layers(): void
+    {
+        $this->stockUser();
+        $supplier = $this->supplier();
+        $article = $this->article('A-1');
+        $this->link($article, [[$supplier, 100]]);
+        ArticleSupplier::query()->where('article_id', $article)->update(['supplier_sku' => 'A-SKU']);
+        $order = $this->text($this->postJson('/api/purchasing/orders/received', ['supplier_id' => $supplier->id, 'lines' => [
+            ['article_id' => $article, 'quantity' => '40', 'unit_cost_cents' => 90, 'pack_name' => 'doos', 'pack_qty' => 40],
+            ['article_id' => $article, 'quantity' => '20', 'unit_cost_cents' => 100, 'pack_name' => 'zak', 'pack_qty' => 10],
+        ]])->assertCreated(), 'id');
+        $box = PurchaseOrderLine::query()->where('order_id', $order)->where('pack_name', 'doos')->sole();
+        $bag = PurchaseOrderLine::query()->where('order_id', $order)->where('pack_name', 'zak')->sole();
+        $this->answer = [
+            'kind' => 'factuur', 'supplier_name' => null, 'document_number' => 'F-1', 'document_date' => null, 'freight_amount' => null,
+            'lines' => [
+                ['supplier_sku' => 'A-SKU', 'ean' => null, 'description' => 'A per zak', 'quantity' => 20, 'unit' => 'st', 'unit_price' => 1.1, 'discount_pct' => null],
+                ['supplier_sku' => 'A-SKU', 'ean' => null, 'description' => 'A per doos', 'quantity' => 40, 'unit' => 'st', 'unit_price' => 0.9, 'discount_pct' => null],
+            ],
+        ];
+
+        /** @var array{rows: list<array{line_id: string}>, missing: list<mixed>, extra: list<mixed>} $comparison */
+        $comparison = $this->readInvoice($order)->assertOk()->json('comparison');
+        $this->assertSame([$bag->id, $box->id], array_column($comparison['rows'], 'line_id'));
+        $this->assertSame([[], []], [$comparison['missing'], $comparison['extra']]);
+
+        $this->postJson("/api/purchasing/orders/{$order}/invoice/apply", ['lines' => [
+            ['line_id' => $bag->id, 'unit_cost_cents' => 110],
+            ['line_id' => $box->id, 'unit_cost_cents' => 90],
+        ]])->assertOk()->assertJsonPath('changed', 1);
+        $this->assertSame([90, 110], StockLayer::query()->where('article_id', $article)->where('source', StockMovement::RECEIPT)->orderBy('unit_cost_cents')->pluck('unit_cost_cents')->all());
+    }
+
+    public function test_a_line_not_received_yet_is_not_missing_from_the_invoice(): void
+    {
+        $this->stockUser();
+        $supplier = $this->supplier();
+        $first = $this->article('A-1');
+        $second = $this->article('B-2');
+        $this->link($first, [[$supplier, 500]]);
+        ArticleSupplier::query()->where('article_id', $first)->update(['supplier_sku' => 'A-SKU']);
+        $order = $this->text($this->postJson('/api/purchasing/orders', ['supplier_id' => $supplier->id, 'lines' => [
+            ['article_id' => $first, 'quantity' => '10', 'unit_cost_cents' => 500],
+            ['article_id' => $second, 'quantity' => '2', 'unit_cost_cents' => 300],
+        ]])->assertCreated(), 'id');
+        $this->postJson("/api/purchasing/orders/{$order}/place")->assertOk();
+        $line = PurchaseOrderLine::query()->where('order_id', $order)->where('article_id', $first)->sole();
+        $this->postJson("/api/purchasing/orders/{$order}/receive", ['lines' => [['line_id' => $line->id, 'quantity' => '10', 'seen' => '0']]])->assertOk();
+        $this->answer = [
+            'kind' => 'factuur', 'supplier_name' => null, 'document_number' => 'F-2', 'document_date' => null, 'freight_amount' => null,
+            'lines' => [['supplier_sku' => 'A-SKU', 'ean' => null, 'description' => 'A', 'quantity' => 10, 'unit' => 'st', 'unit_price' => 5.0, 'discount_pct' => null]],
+        ];
+
+        $this->readInvoice($order)->assertOk()->assertJsonPath('comparison.missing', [])->assertJsonCount(1, 'comparison.rows');
+    }
 }

@@ -6,7 +6,10 @@ use App\Domains\Purchasing\Mail\PurchaseOrderPdf;
 use App\Domains\Purchasing\PurchaseOrder;
 use App\Domains\Purchasing\PurchaseOrderLine;
 use App\Domains\Suppliers\Supplier;
+use App\Models\User;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
@@ -93,5 +96,28 @@ final class PackOrderLinesTest extends TestCase
         $this->assertNull($line->packCountUnits());
         $line->quantity = '80';
         $this->assertSame(20000, $line->packCountUnits());
+    }
+
+    public function test_the_packs_of_an_article_at_a_supplier_can_be_listed(): void
+    {
+        $id = '00000000-0000-4000-8000-000000000001';
+        $this->getJson("/api/purchasing/suppliers/{$id}/packs?article_id={$id}")->assertUnauthorized();
+        $this->actingAs(User::factory()->create());
+        $this->getJson("/api/purchasing/suppliers/{$id}/packs?article_id={$id}")->assertForbidden();
+
+        $this->stockUser();
+        $bosta = $this->supplier('Bosta');
+        $article = $this->packedArticle($bosta);
+        $this->getJson("/api/purchasing/suppliers/{$bosta->id}/packs")->assertUnprocessable()->assertJsonValidationErrors(['article_id']);
+        $this->getJson("/api/purchasing/suppliers/{$bosta->id}/packs?article_id={$id}")->assertNotFound();
+        $this->getJson("/api/purchasing/suppliers/{$bosta->id}/packs?article_id={$article}")->assertOk()->assertJsonPath('packs', [
+            ['name' => 'zak', 'qty' => 10, 'supplier_sku' => 'X-10', 'cost_price_cents' => 1000],
+            ['name' => 'doos', 'qty' => 40, 'supplier_sku' => 'X-40', 'cost_price_cents' => 3600],
+        ]);
+        $other = $this->supplier('Ander');
+        $this->getJson("/api/purchasing/suppliers/{$other->id}/packs?article_id={$article}")->assertOk()->assertJsonPath('packs', []);
+
+        DB::table('suppliers')->where('id', $bosta->id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
+        $this->getJson("/api/purchasing/suppliers/{$bosta->id}/packs?article_id={$article}")->assertNotFound();
     }
 }

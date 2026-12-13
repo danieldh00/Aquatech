@@ -11,6 +11,7 @@ use App\Domains\Purchasing\Http\GenerateCustomerOrdersController;
 use App\Domains\Purchasing\Http\ListCustomerOrdersController;
 use App\Domains\Purchasing\Http\ListOrdersController;
 use App\Domains\Purchasing\Http\ListProposalsController;
+use App\Domains\Purchasing\Http\ListSupplierPacksController;
 use App\Domains\Purchasing\Http\OrderPdfController;
 use App\Domains\Purchasing\Http\PlaceOrderController;
 use App\Domains\Purchasing\Http\PreviewPriceListController;
@@ -56,6 +57,8 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,purchasing', 'right:voorraad'
     Route::get('/orders/{order}/mail', ShowOrderMailController::class)->whereUuid('order')->name('purchasing.orders.mail');
     Route::put('/orders/{order}/delivery', UpdateOrderDeliveryController::class)->whereUuid('order')->name('purchasing.orders.delivery');
     Route::post('/orders/{order}/tracking', UpdateOrderTrackingController::class)->whereUuid('order')->name('purchasing.orders.tracking');
+    // Purchase packs of an article at a supplier, for adding a line by hand (Melding: TAK-0030).
+    Route::get('/suppliers/{supplier}/packs', ListSupplierPacksController::class)->whereUuid('supplier')->name('purchasing.suppliers.packs');
     // Prices of a later invoice on a received order (Melding: TAK-0021).
     Route::post('/orders/{order}/invoice/apply', ApplyOrderInvoiceController::class)->whereUuid('order')->name('purchasing.orders.invoice.apply');
 

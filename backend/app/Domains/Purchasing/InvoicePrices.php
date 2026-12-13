@@ -2,6 +2,7 @@
 
 namespace App\Domains\Purchasing;
 
+use App\Domains\Articles\Article;
 use App\Domains\Articles\PurchasePrices;
 use App\Domains\Stock\CostLayers;
 use App\Domains\Stock\Freight\FreightInvoices;
@@ -25,7 +26,7 @@ final class InvoicePrices
 
     /**
      * @param  list<array{line_id: string, unit_cost_cents: int}>  $entries
-     * @return int the number of lines updated
+     * @return int the number of lines whose price changed
      */
     public function apply(PurchaseOrder $order, array $entries, string $documentNumber, ?string $actorId): int
     {
@@ -48,16 +49,33 @@ final class InvoicePrices
             $layerIds = $this->freight->layerIdsForSource($source);
             $layerArticles = $layerIds === [] ? [] : DB::table('stock_layers')->where('tenant_id', $order->tenant_id)
                 ->whereIn('id', $layerIds)->pluck('article_id', 'id')->all();
-            $backups = $this->orders->backups($order->supplier_id, array_values(array_unique(array_map(fn (array $entry): string => $entry['line']->article_id, $checked))));
+            $articleIds = array_values(array_unique(array_map(fn (array $entry): string => $entry['line']->article_id, $checked)));
+            $backups = $this->orders->backups($order->supplier_id, $articleIds);
+            // Lock the articles first, so a receipt of a newer order cannot slip in between the "newest receipt" check
+            // and writing the article price.
+            Article::query()->whereIn('id', $articleIds)->orderBy('id')->lockForUpdate()->pluck('id');
+            $linesPerArticle = $lines->countBy('article_id')->all();
+            $layerCosts = $layerIds === [] ? [] : DB::table('stock_layers')->where('tenant_id', $order->tenant_id)
+                ->whereIn('id', $layerIds)->pluck('unit_cost_cents', 'id')->all();
+            $changed = 0;
             foreach ($checked as $entry) {
                 $line = $entry['line'];
+                $oldCents = $line->unit_cost_cents;
+                if ($oldCents === $entry['cents']) {
+                    continue;
+                }
+                $changed++;
                 $line->unit_cost_cents = $entry['cents'];
                 $line->save();
+                // With more lines of one article (packs, TAK-0030) a layer is not linked to its line: only the layers
+                // booked at the old price of this line follow.
+                $shared = ($linesPerArticle[$line->article_id] ?? 0) > 1;
                 $newest = false;
                 foreach ($layerArticles as $layerId => $articleId) {
-                    if ($articleId === $line->article_id) {
-                        $newest = ($this->layers->reviseUnitCost((string) $layerId, $entry['cents']) === true) || $newest;
+                    if ($articleId !== $line->article_id || ($shared && ($layerCosts[$layerId] ?? null) !== $oldCents)) {
+                        continue;
                     }
+                    $newest = ($this->layers->reviseUnitCost((string) $layerId, $entry['cents']) === true) || $newest;
                 }
                 if ($newest && ! isset($backups[$line->article_id])) {
                     $this->articles->recordCostPrice($line->article_id, $entry['cents'], $actorId, $source);
@@ -68,7 +86,7 @@ final class InvoicePrices
             }
             $order->touch();
 
-            return count($checked);
+            return $changed;
         });
     }
 }

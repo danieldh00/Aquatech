@@ -20,9 +20,9 @@ final class InvoiceComparison
      */
     public static function compare(PurchaseOrder $order, array $orderLines, array $proposal, int $bookedFreightCents): array
     {
-        $lineByArticle = [];
+        $linesByArticle = [];
         foreach ($orderLines as $line) {
-            $lineByArticle[$line->article_id] ??= $line;
+            $linesByArticle[$line->article_id][] = $line;
         }
         $rows = [];
         $extra = [];
@@ -35,8 +35,8 @@ final class InvoiceComparison
 
                 continue;
             }
-            $booked = $lineByArticle[$articleId] ?? null;
-            if ($booked === null || isset($seen[$booked->id])) {
+            $booked = self::pick($linesByArticle[$articleId] ?? [], $seen, $read['quantity']);
+            if ($booked === null) {
                 $extra[] = ['article_id' => $articleId, 'code' => $read['article_code'], 'name' => $read['article_name'], 'quantity' => $read['quantity'], 'unit_cost_cents' => $read['unit_cost_cents'], 'match' => $read['match']];
 
                 continue;
@@ -60,7 +60,8 @@ final class InvoiceComparison
         }
         $missing = [];
         foreach ($orderLines as $line) {
-            if (! isset($seen[$line->id])) {
+            // A line that was not received yet (partly received order) is not expected on the invoice.
+            if (! isset($seen[$line->id]) && $line->receivedUnits() > 0) {
                 $missing[] = ['line_id' => $line->id, 'code' => $line->code, 'name' => $line->name];
             }
         }
@@ -77,5 +78,28 @@ final class InvoiceComparison
             'unmatched' => $unmatched,
             'missing' => $missing,
         ];
+    }
+
+    /**
+     * The order line a document line belongs to: an unused line of the article, preferably the one with the same
+     * quantity (one article can be on the order in more packs).
+     *
+     * @param  list<PurchaseOrderLine>  $candidates
+     * @param  array<string, true>  $seen
+     */
+    private static function pick(array $candidates, array $seen, ?string $quantity): ?PurchaseOrderLine
+    {
+        $free = array_values(array_filter($candidates, fn (PurchaseOrderLine $line): bool => ! isset($seen[$line->id])));
+        if ($quantity !== null) {
+            $units = Quantity::toUnits($quantity);
+            foreach ($free as $line) {
+                $booked = $line->receivedUnits() > 0 ? $line->receivedUnits() : $line->quantityUnits();
+                if ($booked === $units) {
+                    return $line;
+                }
+            }
+        }
+
+        return $free[0] ?? null;
     }
 }
