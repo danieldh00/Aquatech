@@ -64,6 +64,7 @@ export const routes: RouteRecordRaw[] = [
   { path: '/beheer/systeem/overname', name: 'takeover', component: screens.takeover.load, meta: { right: 'beheer' } },
   { path: '/beheer/gebruikers', name: 'users', component: screens.users.load, meta: { right: 'beheer' } },
   { path: '/beheer/rollen', name: 'roles', component: screens.roles.load, meta: { right: 'beheer' } },
+  { path: '/beheer/aanvragen', name: 'plan-requests', component: screens['plan-requests'].load, meta: { right: 'beheer' } },
   { path: '/beheer/instellingen', name: 'settings', component: screens.settings.load, meta: { right: 'beheer' } },
   { path: '/beheer/modules', name: 'modules', component: screens.modules.load, meta: { right: 'beheer' } },
   { path: '/beheer/kpis', name: 'kpis', component: screens.kpis.load, meta: { right: 'beheer' } },

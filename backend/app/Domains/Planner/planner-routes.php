@@ -4,6 +4,8 @@ use App\Domains\Planner\Http\DeletePlanController;
 use App\Domains\Planner\Http\Drawing\ShowDrawingFormController;
 use App\Domains\Planner\Http\Drawing\ShowPublicPlannerCatalogController;
 use App\Domains\Planner\Http\Drawing\SubmitDrawingController;
+use App\Domains\Planner\Http\ExportPlanRequestsController;
+use App\Domains\Planner\Http\ListPlanRequestsController;
 use App\Domains\Planner\Http\ListPlansController;
 use App\Domains\Planner\Http\PlanHistoryController;
 use App\Domains\Planner\Http\PlanSnapshotController;
@@ -48,6 +50,8 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,plans-review', 'right:plannen
 });
 
 Route::middleware(['auth:sanctum', 'throttle:60,1,plans-admin', 'right:beheer', 'module:beregening'])->group(function (): void {
+    Route::get('/admin/plan-requests', ListPlanRequestsController::class)->name('plan-requests.index');
+    Route::get('/admin/plan-requests.xlsx', ExportPlanRequestsController::class)->middleware('throttle:20,1,plan-requests-export')->name('plan-requests.export');
     Route::get('/plans/{plan}/history', PlanHistoryController::class)->whereUuid('plan')->name('plans.history');
     Route::get('/plans/{plan}/history/{entry}', PlanSnapshotController::class)->whereUuid(['plan', 'entry'])->name('plans.snapshot');
     Route::delete('/plans/{plan}/purge', PurgePlanController::class)->whereUuid('plan')->name('plans.purge');
