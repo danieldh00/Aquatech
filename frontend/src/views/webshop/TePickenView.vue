@@ -122,23 +122,18 @@ onMounted(async () => {
 
   <div class="sl-filters">
     <UiButton
-      variant="primary"
-      @click="router.push({ name: 'orderpick' })"
-    >
-      Naar Orderpick
-    </UiButton>
-    <UiButton
       :disabled="items.every((item) => !slipAllowed(item))"
       @click="selectAllReady"
     >
       Alle klare kiezen
     </UiButton>
     <UiButton
+      variant="primary"
       :disabled="selected.length === 0"
       :busy="slipBusy"
       @click="makeSlips"
     >
-      Pakbonnen maken ({{ selected.length }})
+      Afdrukken ({{ selected.length }})
     </UiButton>
     <a
       v-if="slipLink"
@@ -148,6 +143,11 @@ onMounted(async () => {
       target="_blank"
       rel="noopener"
     >Pakbonnen openen</a>
+    <UiButton
+      @click="router.push({ name: 'orderpick' })"
+    >
+      Naar Orderpick
+    </UiButton>
     <span class="wo-note">{{ countLine }}</span>
   </div>
   <UiAlert
@@ -157,7 +157,7 @@ onMounted(async () => {
     {{ slipError }}
   </UiAlert>
   <p class="wo-note">
-    Nieuwe bestellingen die klaarstaan om te picken (online betaalde alleen als ze betaald zijn), oudste eerst. In Orderpick scan je de artikelen en maak je de pakbon en het label per zending; daarna staat de bestelling op <i>Verzonden</i>.
+    Nieuwe bestellingen die klaarstaan om te picken (online betaalde alleen als ze betaald zijn), oudste eerst. <i>Afdrukken</i> maakt één PDF met een pakbon per bestelling, met de artikelen gesorteerd op magazijnlocatie. In Orderpick scan je de artikelen en maak je het label per zending; daarna staat de bestelling op <i>Verzonden</i>.
   </p>
   <p
     v-if="waitingNumbers.length > 0"

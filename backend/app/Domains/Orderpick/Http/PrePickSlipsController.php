@@ -22,8 +22,8 @@ final class PrePickSlipsController
     public function __invoke(Request $request, Picking $picking, DocumentFrames $frames, AuditLog $audit): Response
     {
         /** @var array{ids: list<string>} $data */
-        $data = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:'.self::MAX_ORDERS], 'ids.*' => ['required', 'uuid', 'distinct']]);
-        $ids = array_map(strtolower(...), $data['ids']);
+        $data = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:'.self::MAX_ORDERS], 'ids.*' => ['required', 'uuid']]);
+        $ids = array_values(array_unique(array_map(strtolower(...), $data['ids'])));
         $entries = $picking->slipEntries($ids);
         $pdf = PrePickSlips::make($frames->make('Pakbonnen'), $entries);
         $picking->slipsPrinted($ids);
