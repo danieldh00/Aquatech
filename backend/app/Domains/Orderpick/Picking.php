@@ -252,8 +252,10 @@ final class Picking
             if ($clientId !== null && ($earlier = Shipments::byClientId($order->id, $clientId)) !== null) {
                 // The same pick again (lost answer): hand back the first shipment, book nothing. A key reused for other
                 // pieces is not the same pick: refuse it so the picker never sees quantities that were not shipped.
+                /** @var list<array{line_id: string, qty: int}> $earlierLines */
+                $earlierLines = $earlier['lines'];
                 $first = [];
-                foreach ($earlier['lines'] as $line) {
+                foreach ($earlierLines as $line) {
                     $first[$line['line_id']] = $line['qty'];
                 }
                 $again = [];
