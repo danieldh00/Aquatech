@@ -4,6 +4,7 @@ namespace App\Domains\Stock\Http;
 
 use App\Domains\Stock\StockMovement;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -25,6 +26,32 @@ final class ListMovementsRequest extends FormRequest
             'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
         ];
+    }
+
+    /**
+     * Narrows a movement query to the article, kind and period of this request (shared by the list and the export).
+     *
+     * @param  Builder<StockMovement>  $query
+     * @return Builder<StockMovement>
+     */
+    public function filter(Builder $query): Builder
+    {
+        if ($this->article() !== '') {
+            $query->where('article_id', $this->article());
+        }
+        if ($this->kind() !== '') {
+            $query->where('kind', $this->kind());
+        }
+        $from = $this->from();
+        if ($from !== null) {
+            $query->where('created_at', '>=', $from);
+        }
+        $until = $this->until();
+        if ($until !== null) {
+            $query->where('created_at', '<', $until);
+        }
+
+        return $query;
     }
 
     public function article(): string

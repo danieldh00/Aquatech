@@ -2,7 +2,8 @@
 import { onMounted, ref, watch } from 'vue'
 
 import { ApiError } from '@/api/errors'
-import { fetchMovements, MOVEMENT_KINDS, movementsPreload, STOCK_PER_PAGE, type Movement } from '@/api/stock'
+import { downloadMovements, fetchMovements, MOVEMENT_KINDS, movementsPreload, STOCK_PER_PAGE, type Movement } from '@/api/stock'
+import UiButton from '@/components/ui/UiButton.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
@@ -13,6 +14,7 @@ import UiPager from '@/components/ui/UiPager.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { formatQuantity } from '@/utils/quantity'
+import { saveFile } from '@/utils/save-file'
 
 /**
  * Artikelen > Mutaties: the stock log, newest first, filtered on kind and period and paged on the server.
@@ -90,6 +92,16 @@ onMounted(async () => {
   }
 })
 
+/** Excel with every movement of the current filters, like the export of the old screen. */
+async function exportExcel(): Promise<void> {
+  try {
+    const result = await downloadMovements({ kind: kind.value, from: from.value, to: to.value })
+    saveFile(result.blob, result.filename)
+  } catch (error) {
+    loadError.value = errorText(error)
+  }
+}
+
 function dateTime(value: string): string {
   return new Date(value).toLocaleString('nl-NL', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Amsterdam' })
 }
@@ -145,6 +157,11 @@ function dateTime(value: string): string {
           />
         </UiField>
       </UiFormGrid>
+      <div class="actions">
+        <UiButton @click="exportExcel">
+          Excel-export
+        </UiButton>
+      </div>
 
       <div
         class="list"
@@ -197,6 +214,10 @@ function dateTime(value: string): string {
 .stack {
   display: grid;
   gap: 16px;
+}
+
+.actions {
+  margin-top: 16px;
 }
 
 .list {
