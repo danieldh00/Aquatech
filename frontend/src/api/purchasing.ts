@@ -103,6 +103,14 @@ export const orderSchema = z.extend(orderSummarySchema, {
   /** The last mail of the order to the supplier. */
   mail_sent_at: z.optional(z.nullable(z.string())),
   mail_sent_to: z.optional(z.string()),
+  /** What an order that was (partly) received carries in freight (ADR 0120); null before anything came in. */
+  freight: z.optional(z.nullable(z.object({
+    declared_cents: z.nullable(z.int()),
+    note: z.nullable(z.string()),
+    amount_cents: z.int(),
+    sources: z.array(z.string()),
+    invoices: z.array(z.string()),
+  }))),
 })
 export type Order = z.infer<typeof orderSchema>
 

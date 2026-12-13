@@ -30,6 +30,7 @@ import {
   uploadOrderDocument,
 } from '@/api/purchasing'
 import { allMessages } from '@/components/articles/submit-errors'
+import OrderFreightPanel from '@/components/purchasing/OrderFreightPanel.vue'
 import OrderInvoiceCard from '@/components/purchasing/OrderInvoiceCard.vue'
 import SupplierOrderPanel from '@/components/purchasing/SupplierOrderPanel.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -1012,6 +1013,12 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </UiCard>
+
+      <OrderFreightPanel
+        v-if="order && !isNew"
+        :order="order"
+        @changed="show"
+      />
 
       <SupplierOrderPanel
         v-if="order && !isNew"

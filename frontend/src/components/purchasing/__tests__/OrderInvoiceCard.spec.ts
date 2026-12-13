@@ -18,9 +18,11 @@ function comparison(extra: Record<string, unknown> = {}) {
       order_id: orderId, kind: 'factuur', document_number: 'F-9001', document_date: '2026-12-10', freight_cents: 1250, booked_freight_cents: 0,
       rows: [
         { line_id: lineId, article_id: '0193a1c2-7d4e-7f00-8a00-0000000f0003', code: 'UD.KBI.20.12', name: 'Koppeling', unit: 'st', match: 'sure',
-          booked_quantity: '10', document_quantity: '12', quantity_diff: '2', booked_cost_cents: 120, document_cost_cents: 150, cost_diff_cents: 30 },
+          booked_quantity: '10', document_quantity: '12', quantity_diff: '2', booked_cost_cents: 120, document_cost_cents: 150, cost_diff_cents: 30,
+          document_pack: null },
         { line_id: otherLine, article_id: '0193a1c2-7d4e-7f00-8a00-0000000f0008', code: 'B-2', name: 'Bocht', unit: 'st', match: 'suggestion',
-          booked_quantity: '2', document_quantity: '2', quantity_diff: '0', booked_cost_cents: 300, document_cost_cents: 280, cost_diff_cents: -20 },
+          booked_quantity: '2', document_quantity: '2', quantity_diff: '0', booked_cost_cents: 300, document_cost_cents: 280, cost_diff_cents: -20,
+          document_pack: { name: 'set', qty: 2, quantity: '1', unit_cost_cents: 560 } },
       ],
       extra: [{ code: 'X-1', name: 'Extra', quantity: '1', unit_cost_cents: 100 }],
       unmatched: [{ description: 'Iets', supplier_sku: 'ONBEKEND', quantity: '1', unit_cost_cents: 100 }],
@@ -59,6 +61,7 @@ describe('OrderInvoiceCard', () => {
     expect(text).toContain('Vracht op de factuur')
     expect(text).toContain('Niet op deze order: X-1, ONBEKEND.')
     expect(text).toContain('Niet op de factuur: C-3.')
+    expect(text).toMatch(/Factuur: 1 × set van 2 à €\s5,60, omgerekend per stuk/)
     const boxes = wrapper.findAll<HTMLInputElement>('input[type="checkbox"]')
     expect(boxes.map((box) => box.element.checked)).toEqual([true, false])
     expect(text).toContain('Prijzen bijwerken (1)')
