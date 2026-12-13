@@ -45,4 +45,22 @@ final class GlobalSearchTest extends TestCase
         $this->getJson('/api/search?q=j')->assertOk()->assertJson(['groups' => []]);
         $this->getJson('/api/search?q=%25%25')->assertOk()->assertJson(['groups' => []]);
     }
+
+    public function test_a_customer_of_another_tenant_is_not_found(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $other = (string) Str::uuid();
+        DB::table('tenants')->insert(['id' => $other, 'name' => 'Andere', 'created_at' => now(), 'updated_at' => now()]);
+        $this->customer('Jan Vreemd', $other);
+
+        $this->getJson('/api/search?q=vreemd')->assertOk()->assertJson(['groups' => []]);
+    }
+
+    public function test_a_user_without_the_rights_gets_no_groups(): void
+    {
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->customer('Jan Jansen');
+
+        $this->getJson('/api/search?q=jansen')->assertOk()->assertJson(['groups' => []]);
+    }
 }

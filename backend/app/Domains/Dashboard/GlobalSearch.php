@@ -52,7 +52,7 @@ final class GlobalSearch
             }
         };
 
-        if ($this->allowed($user, 'klanten', 'klanten')) {
+        if ($this->allowed($user, 'klanten', null)) {
             $rows = $this->base('customers')->whereNull('archived_at')->tap(fn ($q) => $this->match($q, $words, ['name', 'company_name', 'email', 'phone']))
                 ->orderBy('name')->limit(self::PER_GROUP)->get(['id', 'name', 'company_name', 'email', 'phone']);
             $add('klanten', 'Klanten', $this->items($rows, '/klanten/', static fn (object $row): array => [$row->name, [$row->company_name, $row->email, $row->phone]]));
@@ -89,9 +89,9 @@ final class GlobalSearch
     }
 
     /** The user needs the right and the module of that screen must be on. */
-    private function allowed(User $user, string $right, string $module): bool
+    private function allowed(User $user, string $right, ?string $module): bool
     {
-        return $user->hasRight($right) && $this->modules->isOn($module);
+        return $user->hasRight($right) && ($module === null || $this->modules->isOn($module));
     }
 
     private function base(string $table): Builder

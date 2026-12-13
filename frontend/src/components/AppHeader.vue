@@ -261,7 +261,6 @@ async function onSignOut(): Promise<void> {
           <button
             type="button"
             class="bell-btn"
-            aria-haspopup="true"
             :aria-expanded="bellOpen"
             :title="bellTitle"
             :aria-label="bellTotal > 0 ? bellTitle : 'Openstaande taken'"
@@ -291,13 +290,12 @@ async function onSignOut(): Promise<void> {
           <div
             v-show="bellOpen"
             class="bell-pop"
-            role="menu"
           >
             <RouterLink
               v-for="task in openTasks.tasks"
               :key="task.key"
-              role="menuitem"
               :to="taskRoute(task)"
+              @click="bellOpen = false"
             >
               <span>{{ task.title }}</span><span class="bell-num">{{ task.count }}</span>
             </RouterLink>
