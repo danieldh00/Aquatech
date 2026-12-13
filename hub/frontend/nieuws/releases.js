@@ -13,6 +13,30 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.65.4',
+      date: '2026-12-13',
+      title: 'Opmaak in de webshoptekst van een artikel',
+      items: [
+        { text: 'Boven het veld Omschrijving van een artikel staan knoppen voor vet, kop en opsomming, met een voorbeeld eronder. Regels met een *, - of • worden een lijstpunt, ## maakt een tussenkop.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.65.3',
+      date: '2026-12-13',
+      title: 'Overzicht van backorders',
+      items: [
+        { text: 'Nieuw scherm Artikelen > Backorders: alle regels van gedeeltelijk geleverde bestellingen met besteld, geleverd, nog te leveren, nu leverbaar en de reden.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.65.2',
+      date: '2026-12-13',
+      title: 'Leveranciersdocument inlezen bij ontvangst zonder order',
+      items: [
+        { text: 'Bij Ontvangst zonder order kun je een PDF van de leverancier inlezen (orderbevestiging, proforma of factuur). Leverancier, nummer, regels met prijs na korting en vracht worden ingevuld; jij controleert en boekt. Artikelen koppel je automatisch alleen op artikelnummer, code of EAN; een omschrijving is een voorstel dat je zelf controleert. Vrachtkosten vul je ook met de hand in.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.65.1',
       date: '2026-12-13',
       title: 'Actieprijs en transportkosten invullen bij een artikel',

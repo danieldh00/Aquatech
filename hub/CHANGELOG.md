@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.65.4
+
+Nieuwe stack: `DescriptionEditor` met knoppenbalk en voorbeeld (geen v-html), parser `utils/description-format.ts` met dezelfde regels als de shop. Melding: TAK-0003.
+
+## 1.65.3
+
+Nieuwe stack: `GET /api/orderpick/backorders` (recht `voorraad`, zonder prijzen), `Picking::backorders`, scherm `/artikelen/backorders`. Pakbon met Besteld/Eerder/Nu/Volgt en "Nalevering bij bestelling" bestond al; het bestelvoorstel telt backorders mee via de reservering. Melding: TAK-0023.
+
+## 1.65.2
+
+Nieuwe stack: `POST /api/purchasing/documents/read` (recht `voorraad`, eigen AI-sleutel, deelt het dagplafond), `OrderDocumentReader`/`OrderDocumentMatcher`, vracht en document inlezen in het ontvangstformulier. Melding: TAK-0021, TAK-0020.
+
 ## 1.65.1
 
 - Nieuwe stack, Melding: TAK-0013: invoerblok Webshop op het artikel voor `PUT /api/webshop/articles/{id}/terms` (`ArticleShopTerms.vue`); `GET /api/articles` geeft per regel `promo` {lowered, status} (`Webshop\ArticlePromos`).
