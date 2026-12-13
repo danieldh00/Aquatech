@@ -682,7 +682,7 @@ async function send(): Promise<void> {
 <template>
   <p class="qt-back">
     <RouterLink :to="{ name: 'quotes' }">
-      Terug naar offertes
+      ← Overzicht
     </RouterLink>
   </p>
 
@@ -852,6 +852,7 @@ async function send(): Promise<void> {
         class="qt-fieldset"
         :disabled="locked"
       >
+        <div class="qt-two">
         <UiCard title="Klant">
           <div class="qt-stack">
             <UiField
@@ -983,7 +984,7 @@ async function send(): Promise<void> {
         </UiCard>
 
         <UiCard title="Gegevens">
-          <UiFormGrid :columns="4">
+          <UiFormGrid :columns="2">
             <UiField
               v-slot="{ id, describedBy, invalid }"
               label="Titel"
@@ -1079,31 +1080,8 @@ async function send(): Promise<void> {
             >
             Btw verlegd (klant met goedgekeurd buitenlands btw-nummer)
           </label>
-          <UiFormGrid :columns="2">
-            <UiField
-              v-slot="{ id, describedBy }"
-              label="Inleiding"
-            >
-              <UiTextarea
-                :id="id"
-                v-model="form.intro"
-                :described-by="describedBy"
-                :rows="3"
-              />
-            </UiField>
-            <UiField
-              v-slot="{ id, describedBy }"
-              label="Voorwaarden"
-            >
-              <UiTextarea
-                :id="id"
-                v-model="form.terms"
-                :described-by="describedBy"
-                :rows="3"
-              />
-            </UiField>
-          </UiFormGrid>
         </UiCard>
+        </div>
 
         <UiCard
           v-if="templatesOn && (templates.length > 0 || canManageTemplates)"
@@ -1153,6 +1131,20 @@ async function send(): Promise<void> {
               Deze offerte bewaren als sjabloon
             </UiButton>
           </div>
+        </UiCard>
+
+        <UiCard title="Inleiding">
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Inleiding"
+        >
+          <UiTextarea
+            :id="id"
+            v-model="form.intro"
+            :described-by="describedBy"
+            :rows="3"
+          />
+        </UiField>
         </UiCard>
 
         <UiCard title="Regels">
@@ -1381,56 +1373,6 @@ async function send(): Promise<void> {
           </UiFormGrid>
         </UiCard>
 
-        <UiCard title="Aanbetaling en interne notitie">
-          <label class="qt-check">
-            <input
-              v-model="form.deposit_on"
-              type="checkbox"
-            >
-            Aanbetaling vragen bij akkoord
-          </label>
-          <UiFormGrid
-            v-if="form.deposit_on"
-            :columns="2"
-          >
-            <UiField
-              v-slot="{ id, describedBy }"
-              label="Soort"
-            >
-              <UiSelect
-                :id="id"
-                v-model="form.deposit_type"
-                :described-by="describedBy"
-                :options="depositOptions"
-              />
-            </UiField>
-            <UiField
-              v-slot="{ id, describedBy, invalid }"
-              :label="form.deposit_type === 'amount' ? 'Bedrag incl. btw' : 'Percentage'"
-              :error="saving.fieldError('deposit')"
-            >
-              <UiInput
-                :id="id"
-                v-model="form.deposit_value"
-                inputmode="decimal"
-                :described-by="describedBy"
-                :invalid="invalid"
-              />
-            </UiField>
-          </UiFormGrid>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Interne notitie"
-            hint="Nooit zichtbaar voor de klant."
-          >
-            <UiTextarea
-              :id="id"
-              v-model="form.internal_note"
-              :described-by="describedBy"
-              :rows="3"
-            />
-          </UiField>
-        </UiCard>
       </fieldset>
 
       <UiCard
@@ -1507,6 +1449,79 @@ async function send(): Promise<void> {
           Zonder kostprijs (niet meegeteld): {{ margin.unknown.join(', ') }}
         </p>
       </UiCard>
+
+      <fieldset
+        class="qt-fieldset"
+        :disabled="locked"
+      >
+        <UiCard title="Betaling in termijnen">
+          <label class="qt-check">
+            <input
+              v-model="form.deposit_on"
+              type="checkbox"
+            >
+            Aanbetaling vragen bij akkoord
+          </label>
+          <UiFormGrid
+            v-if="form.deposit_on"
+            :columns="2"
+          >
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Soort"
+            >
+              <UiSelect
+                :id="id"
+                v-model="form.deposit_type"
+                :described-by="describedBy"
+                :options="depositOptions"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              :label="form.deposit_type === 'amount' ? 'Bedrag incl. btw' : 'Percentage'"
+              :error="saving.fieldError('deposit')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.deposit_value"
+                inputmode="decimal"
+                :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
+          </UiFormGrid>
+        </UiCard>
+
+        <UiCard title="Voorwaarden">
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Voorwaarden"
+        >
+          <UiTextarea
+            :id="id"
+            v-model="form.terms"
+            :described-by="describedBy"
+            :rows="3"
+          />
+        </UiField>
+        </UiCard>
+
+        <UiCard title="Interne notitie">
+          <UiField
+            v-slot="{ id, describedBy }"
+            label="Interne notitie"
+            hint="Nooit zichtbaar voor de klant."
+          >
+            <UiTextarea
+              :id="id"
+              v-model="form.internal_note"
+              :described-by="describedBy"
+              :rows="3"
+            />
+          </UiField>
+        </UiCard>
+      </fieldset>
 
       <UiCard
         v-if="quote?.acceptance"
