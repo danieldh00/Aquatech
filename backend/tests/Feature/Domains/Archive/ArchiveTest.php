@@ -117,4 +117,22 @@ final class ArchiveTest extends TestCase
         $this->assertDatabaseHas('customers', ['id' => $kept]);
         $this->assertSame($kept, DB::table('plans')->where('id', $planId)->value('customer_id'));
     }
+
+    public function test_a_plan_or_quote_that_a_work_order_points_to_is_never_removed(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $planId = $this->plan('Tuin');
+        $quoteId = (string) $this->postJson('/api/quotes', ['title' => 'Offerte', 'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com', 'address' => "Hoofdstraat 1\n8071 AB Nunspeet"], 'lines' => [['description' => 'Sproeier', 'quantity' => '2', 'unit' => 'st', 'unit_price_cents' => 1250, 'vat_rate' => 21, 'section' => 'materiaal']]])->assertCreated()->json('id');
+        $workOrderId = (string) $this->postJson('/api/workorders', ['title' => 'Aanleg', 'customer' => ['name' => 'Jan Tuin']])->assertCreated()->json('id');
+        DB::table('work_orders')->where('id', $workOrderId)->update(['plan_id' => $planId, 'quote_id' => $quoteId]);
+        DB::table('plans')->where('id', $planId)->update(['archived_at' => now()]);
+        DB::table('quotes')->where('id', $quoteId)->update(['archived_at' => now()]);
+        $code = app(Google2FA::class)->getCurrentOtp('JBSWY3DPEHPK3PXP');
+
+        foreach ([['plannen', $planId, 'plans'], ['offertes', $quoteId, 'quotes']] as [$kind, $id, $table]) {
+            $this->postJson('/api/admin/archive/purge', ['kind' => $kind, 'ids' => [$id], 'confirm' => 'VERWIJDEREN', 'password' => 'password', 'code' => $code])
+                ->assertOk()->assertJsonPath('removed', 0)->assertJsonPath('blocked', 1);
+            $this->assertDatabaseHas($table, ['id' => $id]);
+        }
+    }
 }

@@ -26,8 +26,18 @@ final class ArchiveKind
 
     public const array KINDS = [self::PLANS, self::QUOTES, self::WORK_ORDERS, self::CUSTOMERS];
 
-    /** Tables that point to a customer with `ON DELETE SET NULL`: a customer with any of these is never removed, the link would be lost. */
-    private const array CUSTOMER_REFERENCES = ['plans', 'quotes', 'work_orders', 'invoices', 'web_orders', 'service_requests', 'debtors'];
+    /**
+     * Records that point to a record of a kind, as [table, column]. Most of these are `SET NULL` or have no foreign key at
+     * all, so the database would not refuse: such a record is never removed, the link would be lost silently.
+     */
+    private const array REFERENCES = [
+        self::PLANS => [['quotes', 'plan_id'], ['work_orders', 'plan_id']],
+        self::QUOTES => [['web_orders', 'quote_id'], ['invoices', 'quote_id'], ['work_orders', 'quote_id']],
+        self::WORK_ORDERS => [['service_requests', 'work_order_id'], ['service_requests', 'installation_id'], ['invoices', 'work_order_id'], ['stock_movements', 'work_order_id'], ['stock_reservations', 'work_order_id']],
+        self::CUSTOMERS => [['plans', 'customer_id'], ['quotes', 'customer_id'], ['work_orders', 'customer_id'], ['invoices', 'customer_id'], ['web_orders', 'customer_id'], ['service_requests', 'customer_id'], ['debtors', 'customer_id']],
+    ];
+
+    private const array TABLES = [self::PLANS => 'plans', self::QUOTES => 'quotes', self::WORK_ORDERS => 'work_orders', self::CUSTOMERS => 'customers'];
 
     public const array LABELS = [self::PLANS => 'Plannen', self::QUOTES => 'Offertes', self::WORK_ORDERS => 'Werkorders', self::CUSTOMERS => 'Klanten'];
 
@@ -107,22 +117,18 @@ final class ArchiveKind
     }
 
     /**
-     * Rows of a kind that the purge may remove for good: archived ones, a customer only without a login or any record that points to them.
+     * Rows of a kind that the purge may remove for good: archived ones, and only when no other record points to them (a customer also needs to be without a login).
      *
      * @return Builder<Model>
      */
     public static function purgeable(string $kind): Builder
     {
         $query = self::archived($kind);
-
-        if ($kind !== self::CUSTOMERS) {
-            return $query;
-        }
-        $query->whereNull('user_id');
-        foreach (self::CUSTOMER_REFERENCES as $table) {
-            $query->whereNotExists(static fn ($inner) => $inner->from($table)->whereColumn($table.'.customer_id', 'customers.id'));
+        $table = self::TABLES[$kind];
+        foreach (self::REFERENCES[$kind] as [$other, $column]) {
+            $query->whereNotExists(static fn ($inner) => $inner->from($other)->whereColumn($other.'.'.$column, $table.'.id'));
         }
 
-        return $query;
+        return $kind === self::CUSTOMERS ? $query->whereNull('user_id') : $query;
     }
 }
