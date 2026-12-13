@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\WorkOrders;
 
 use App\Domains\Invoices\Invoice;
+use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Klanten\Customer;
 use App\Domains\Settings\Settings;
 use App\Domains\Stock\StockLevel;
@@ -127,6 +128,24 @@ final class WorkOrdersTest extends TestCase
         $this->assertSame(11000, (int) $invoice->excl_cents);
         $this->postJson('/api/workorders/'.$id.'/invoice')->assertConflict()->assertJsonPath('code', 'already_invoiced');
         $this->getJson('/api/workorders/'.$id)->assertJsonPath('invoices.0.id', $invoice->id);
+    }
+
+    public function test_no_draft_invoice_at_done_when_the_setting_is_off(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+        $settings = app(InvoiceSettings::class);
+        $settings->save([...$settings->get(), 'draft_on_done' => false]);
+        app(Settings::class)->set('quoting', ['hourly_rate_cents' => 5500]);
+        $created = $this->postJson('/api/workorders', [
+            'title' => 'Onderhoud', 'customer' => ['name' => 'Fam. Jansen', 'address' => 'Dorpsstraat 1, Nunspeet'],
+            'data' => ['steps' => [['title' => 'Afstellen', 'hours' => 2]]],
+        ])->assertCreated();
+        $id = $this->id($created);
+
+        $this->putJson('/api/workorders/'.$id, ['status' => 'gereed'])->assertOk()->assertJsonPath('status', 'gereed');
+
+        $this->assertSame(0, Invoice::query()->where('work_order_id', $id)->count());
     }
 
     public function test_hours_own_lines_idempotent_and_closed_after_done(): void

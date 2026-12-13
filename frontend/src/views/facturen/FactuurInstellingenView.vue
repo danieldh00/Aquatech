@@ -50,6 +50,9 @@ const form = reactive({
   mail_text: '',
   web_orders: true,
   web_orders_finalize: true,
+  web_credit_on_approval: false,
+  debtor_start: '1000',
+  draft_on_done: true,
 })
 const categories = ref<{ key: string; label: string; name: string; account: string }[]>([])
 const profile = reactive<Record<string, string>>({})
@@ -69,6 +72,9 @@ function fill(source: InvoiceSettings): void {
   form.mail_text = settings.mail_text
   form.web_orders = settings.web_orders
   form.web_orders_finalize = settings.web_orders_finalize
+  form.web_credit_on_approval = settings.web_credit_on_approval
+  form.debtor_start = String(settings.debtor_start)
+  form.draft_on_done = settings.draft_on_done
   categories.value = Object.entries(settings.categories).map(([key, category]) => {
     const [group = '', rate = ''] = key.split(':')
     return { key, label: `${source.groups[group] ?? group} ${rate}%`, name: category.name, account: category.account }
@@ -87,12 +93,14 @@ onMounted(async () => {
 async function save(): Promise<void> {
   saved.value = false
   const days = Number.parseInt(form.payment_days, 10)
+  const debtorStart = Number.parseInt(form.debtor_start, 10)
   const ok = await submit.run(async () => {
     fill(
       await saveInvoiceSettings({
         settings: {
           ...form,
           payment_days: Number.isInteger(days) ? days : -1,
+          debtor_start: Number.isInteger(debtorStart) ? debtorStart : 0,
           categories: Object.fromEntries(categories.value.map((category) => [category.key, { name: category.name, account: category.account }])),
         },
         profile: Object.fromEntries(PROFILE_FIELDS.map((field) => [field.key, profile[field.key] === '' ? null : (profile[field.key] ?? null)])),
@@ -182,6 +190,20 @@ async function save(): Promise<void> {
             />
           </UiField>
           <UiField
+            v-slot="{ id, describedBy, invalid }"
+            label="Eerste debiteurnummer"
+            hint="Nieuwe debiteuren krijgen het hoogste nummer plus één, maar minstens dit nummer."
+            :error="submit.fieldError('settings.debtor_start')"
+          >
+            <UiInput
+              :id="id"
+              v-model="form.debtor_start"
+              inputmode="numeric"
+              :described-by="describedBy"
+              :invalid="invalid"
+            />
+          </UiField>
+          <UiField
             v-slot="{ id, describedBy }"
             label="Betaaltekst op de factuur"
             hint="Invulvelden: {dagen}, {iban}, {nummer}."
@@ -214,6 +236,13 @@ async function save(): Promise<void> {
             type="checkbox"
           >
           Factuur automatisch mailen zodra hij definitief is
+        </label>
+        <label class="iv-check">
+          <input
+            v-model="form.draft_on_done"
+            type="checkbox"
+          >
+          Conceptfactuur klaarzetten zodra een werkorder op Gereed gaat (uren en materiaal; je controleert hem zelf)
         </label>
         <UiFormGrid :columns="2">
           <UiField
@@ -257,6 +286,14 @@ async function save(): Promise<void> {
             :disabled="!form.web_orders"
           >
           Die factuur meteen definitief en betaald maken (anders een concept)
+        </label>
+        <label class="iv-check">
+          <input
+            v-model="form.web_credit_on_approval"
+            type="checkbox"
+            :disabled="!form.web_orders"
+          >
+          Creditfactuur van een retour direct bij goedkeuren maken (anders pas bij Afronden)
         </label>
       </UiCard>
 

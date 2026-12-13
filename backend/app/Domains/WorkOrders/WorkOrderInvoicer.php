@@ -6,6 +6,7 @@ use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceBook;
 use App\Domains\Invoices\InvoiceRefused;
+use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Quotes\QuoteSettings;
 use App\Domains\Settings\Modules;
@@ -31,6 +32,7 @@ final class WorkOrderInvoicer
         private readonly CustomerDirectory $customers,
         private readonly QuoteSettings $quoting,
         private readonly Modules $modules,
+        private readonly InvoiceSettings $invoiceSettings,
     ) {}
 
     /**
@@ -40,9 +42,9 @@ final class WorkOrderInvoicer
      *
      * @throws WorkOrderRefused|InvoiceRefused
      */
-    public function invoice(WorkOrder $workOrder, ?User $actor): array
+    public function invoice(WorkOrder $workOrder, ?User $actor, bool $skipEmpty = false): array
     {
-        return DB::transaction(function () use ($workOrder, $actor): array {
+        return DB::transaction(function () use ($workOrder, $actor, $skipEmpty): array {
             DB::select('select pg_advisory_xact_lock(hashtext(?))', ['work-order-invoice:'.$workOrder->id]);
             if ($this->hasInvoice($workOrder->id)) {
                 throw WorkOrderRefused::because('already_invoiced');
@@ -59,6 +61,9 @@ final class WorkOrderInvoicer
             }
             $reference = trim((string) ($draft['reference'] ?? ''));
             $draft['reference'] = mb_substr($reference !== '' ? $reference.' · '.$workOrder->number : 'Werkorder '.$workOrder->number, 0, 200);
+            if (($draft['lines'] ?? []) === [] && $skipEmpty) {
+                throw WorkOrderRefused::because('nothing_to_invoice');
+            }
             if (($draft['lines'] ?? []) === []) {
                 $warnings[] = 'Op deze werkorder is niets geboekt: vul de regels zelf in.';
             }
@@ -69,15 +74,16 @@ final class WorkOrderInvoicer
     }
 
     /**
-     * After Gereed: a draft invoice when the module Facturen is on and the work order has none yet. Never refuses.
+     * After Gereed: a draft invoice when the module Facturen is on, the setting "conceptfactuur bij Gereed" is on (default),
+     * the work order has none yet and something is booked. Never refuses.
      */
     public function draftOnDone(WorkOrder $workOrder, ?User $actor): ?string
     {
-        if (! $this->modules->isOn('facturen') || $this->hasInvoice($workOrder->id)) {
+        if (! $this->modules->isOn('facturen') || ! $this->invoiceSettings->get()['draft_on_done'] || $this->hasInvoice($workOrder->id)) {
             return null;
         }
         try {
-            return $this->invoice($workOrder, $actor)['invoice_id'];
+            return $this->invoice($workOrder, $actor, true)['invoice_id'];
         } catch (WorkOrderRefused|InvoiceRefused) {
             return null;
         }
