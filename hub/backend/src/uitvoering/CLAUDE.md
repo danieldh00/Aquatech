@@ -1,10 +1,10 @@
 # Uitvoering: werkorders, planning, portaal, foto's (backend/src/uitvoering)
 
-Alleen de regels voor deze map; bij tegenspraak geldt de root-`CLAUDE.md`. het volledige geheugen staat in de root-`CLAUDE.md` (zoek op de term).
+Only the rules for this folder; on conflict the root `CLAUDE.md` wins. The full memory is in the root `CLAUDE.md` (search by term).
 
-- Een klant ziet alleen eigen gegevens (`quotes.customer_id` of `service_requests.customer_id`) en nooit uren, notities, instructies, kostprijs of interne velden; `customerWorkOrder` en `handoverOf` zijn whitelists.
-- Een schrijfactie die offline moet kunnen: kop via `AquatechOffline.headers`, 202 `{ queued }` afhandelen, server met `Idempotency-Key`/`ifBaseOf`, en in `QUEUEABLE`. Een nieuwe offline GET komt in `CACHEABLE`, een nieuwe offline pagina in `PRECACHE_PAGES`.
-- Foto's: type op inhoud controleren, EXIF strippen, opslaan via `vault.sealBytes` (AAD `<tenant>:foto:<id>:…`).
-- Uren en materiaal boeken via `workLogStore` (idempotent met `client_id`); voorraad volgt via `workLogStore.hook`.
-- Uitbesteden: vóór aannemen alleen `previewOf` (geen klantgegevens), daarna `handoverOf`.
-- Openbare klantlinks: token alleen als SHA-256 opslaan, via een kop versturen en laten verlopen (`public-links.js`).
+- A customer sees only own data (`quotes.customer_id` or `service_requests.customer_id`) and never hours, notes, instructions, cost price or internal fields; `customerWorkOrder` and `handoverOf` are whitelists.
+- A write that must work offline: header via `AquatechOffline.headers`, handle 202 `{ queued }`, server with `Idempotency-Key`/`ifBaseOf`, and in `QUEUEABLE`. A new offline GET goes in `CACHEABLE`, a new offline page in `PRECACHE_PAGES`.
+- Photos: check type on content, strip EXIF, store via `vault.sealBytes` (AAD `<tenant>:foto:<id>:…`).
+- Book hours and materials via `workLogStore` (idempotent with `client_id`); stock follows via `workLogStore.hook`.
+- Outsourcing: before accepting only `previewOf` (no customer data), after that `handoverOf`.
+- Public customer links: store the token only as SHA-256, send via a header and let it expire (`public-links.js`).

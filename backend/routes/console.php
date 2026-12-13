@@ -13,6 +13,7 @@ use App\Domains\ServiceRequests\Season\SeasonReminders;
 use App\Domains\Webshop\Accounts\ShopSessions;
 use App\Domains\Webshop\Insights\SearchMisses;
 use App\Domains\Webshop\Insights\ShopFunnel;
+use App\Domains\Webshop\Orders\OrderPaymentReminders;
 use App\Domains\Webshop\Orders\ShipmentMails;
 use App\Domains\Webshop\Orders\UnpaidOrders;
 use App\Domains\Webshop\Refunds\Refunds;
@@ -44,6 +45,9 @@ Schedule::call(function (): void {
  */
 Schedule::call(fn () => app(UnpaidOrders::class)->expire())
     ->hourly()->name('webshop-onbetaald-vervallen')->withoutOverlapping(30);
+
+Schedule::call(fn () => app(OrderPaymentReminders::class)->send())
+    ->everyTenMinutes()->name('webshop-betalingsherinnering')->withoutOverlapping(10);
 
 Schedule::call(fn () => app(Refunds::class)->reconcile())
     ->everyFifteenMinutes()->name('webshop-terugbetalingen-afstemmen')->withoutOverlapping(15);

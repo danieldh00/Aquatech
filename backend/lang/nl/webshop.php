@@ -75,6 +75,8 @@ return [
     'mail_order_received' => 'Bedankt voor je bestelling. We gaan ermee aan de slag.',
     'mail_order_paid' => 'Bedankt voor je bestelling en je betaling. We gaan ermee aan de slag.',
     'mail_order_button' => 'Bestelling bekijken',
+    'mail_reminder_subject' => 'Je bestelling :number is nog niet betaald',
+    'mail_reminder_text' => 'Je online bestelling is nog niet afgerond. We houden de artikelen :hours uur voor je vast; daarna vervalt de bestelling. Via de knop kun je de betaling alsnog afronden. Wil je niet meer bestellen? Dan hoef je niets te doen.',
     'mail_order_total' => 'Totaal (incl. btw)',
     'mail_order_total_shifted' => 'Totaal (btw verlegd naar de afnemer, btw-nummer :vat)',
     'vat_shift_guest' => 'Btw verleggen kan alleen met een zakelijk account.',

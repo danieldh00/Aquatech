@@ -1,910 +1,906 @@
-# AquaTech Hub — werkgeheugen
+# AquaTech Hub — working memory
 
-> Korte ingang voor agents: zie `AGENTS.md` (kaart, commando's, kernregels). Dit bestand is het volledige werkgeheugen; bij tegenspraak geldt dit bestand. Vaste werkwijze om verbruik te besparen (gerichte opdrachten, draft-PR tot het werk klaar is, lokaal eerst geraakte tests, kleine PR's, na de merge stoppen): sectie *Zuinig werken* in `AGENTS.md`.
+> Short entry point for agents: see `AGENTS.md` (map, commands, core rules). This file is the full working memory; on conflict this file wins. Fixed workflow to save usage (targeted tasks, draft PR until the work is done, run touched tests locally first, small PRs, stop after the merge): section *Zuinig werken* in `AGENTS.md`.
 
-> **Besluiten en draaiboeken:** korte beslissingsdossiers in `docs/adr/`; sleutelbeleid, incidentdraaiboek, schaalgrens, PostgreSQL-versiewissel en afhankelijkheden in `docs/`. Een nieuw besluit krijgt een ADR.
+> **Decisions and runbooks:** short decision dossiers in `docs/adr/`; key policy, incident runbook, scale limit, PostgreSQL version switch and dependencies in `docs/`. A new decision gets an ADR.
 
-> **Werkwijze en context:** de algemene werkwijze (projectonafhankelijk, meeneembaar naar andere projecten) staat in `docs/WERKWIJZE.md`; de AquaTech-specifieke context (product, prijsregels, omgeving) in `docs/AQUATECH-CONTEXT.md`. Bij tegenspraak geldt dit bestand.
+> **Workflow and context:** the general workflow (project-independent, portable to other projects) is in `docs/WERKWIJZE.md`; the AquaTech-specific context (product, price rules, environment) in `docs/AQUATECH-CONTEXT.md`. On conflict this file wins.
 
-**Productnaam AquaTech Hub** (map `hub/`; GHCR-image blijft `ghcr.io/danieldh00/aquatech`; webshopklanten zien "AquaTech Shop"; bedrijfsnaam in documenten blijft AquaTech Service). De planner is de module *Beregeningsplanner* (`frontend/beregening/`, opslagsleutel `aquatech-beregeningsplanner-v1` blijft, anders raakt lokaal werk kwijt). PWA-schilcache heet `aquatech-hub-shell-<versie>` (oude `aquatech-shell-*` wordt opgeruimd; IndexedDB-wachtrij en datacache zijn niet hernoemd, zodat niets onverzonden verloren gaat).
-Webapp om tuinberegening te ontwerpen (in de lijn van de DVS Beregnungsplaner).
-Groeit uit tot een modulair ERP-achtig pakket: startpagina = **dashboard**
-(`frontend/index.html`, moduleregister `frontend/dashboard/modules.js`), de
-planner is module `frontend/beregening/` (URL `beregening/`). Gepland:
-planning, voorraadbeheer. Beheerders/hoofdbeheerders (`usesSidebar` in
-modules.js) krijgen op elke pagina een zijbalk (`shared/sidebar.js|.css`,
-0.35.0) i.p.v. de tegels; een nieuwe modulepagina laadt `dashboard/modules.js`
-en daarna `shared/sidebar.js` (test bewaakt dat). Een module = map onder `frontend/` met eigen
-`index.html`; de server serveert die generiek (relatieve redirect
-`<id>` → `<id>/`, express.static met `redirect: false` i.v.m. een padprefix achter een proxy).
-Huisstijl AquaTech Service (aquatechservice.nl) in `frontend/shared/brand.css`:
-navy `#172f5e`, groen `#19924f` (knoppen), teal `#2cb0c0`, Montserrat (lokaal),
-wit logo `shared/logo-white.png` op navy. Inlogpagina heeft het logo inline
-(data-URI), want die wordt zonder toegang tot bestanden geserveerd.
-Draait als gewone webserver in Docker (`docker-compose.yml` in de root,
-poort 3300). **Niets in de app mag van Home Assistant afhangen** (besluit
-Daniël 2026-10-18): geen ingress, geen HA-opties, geen Supervisor-detectie.
+## Language policy (Daniël 2026-12-13, token efficiency)
 
-**Adresindeling**: de webshop is de hoofdmap `/`; de hele app (dashboard, modules, `/app/api`,
-inloggen, openbare offerte-/afspraaklinks, `sw.js`/`manifest.json`) staat onder `/app/`. `server.js` haalt het
-voorvoegsel eraf (`req.inApp`), dus binnen de app blijven alle paden en relatieve URL's zoals ze waren; de shop-router
-(`webshop/storefront.js`) staat op `/`. Oude adressen worden doorgestuurd (`legacyAppRedirect`: modules, `/login`,
-`/openbaar/…`, `/admin`, `/winkel/…`); `/api/health` werkt op beide plekken, andere `/api/…` buiten `/app` is 404.
-Webshop uit (standaard) → `/` stuurt naar `app/`. Tests: app-paden met `/app/…`, shop-paden zonder `/winkel`.
+- Work internally in English: reasoning, plans, task lists, tool calls, subagent prompts, thread briefs, handoffs, summaries, memory/notes, code comments, commit messages, runbooks and project knowledge files.
+- Reply to Daniël in English, tersely, even when he writes Dutch.
+- Client-facing output stays Dutch: app UI text, TAK-melding and dashboard-task comments, emails/Teams messages to clients or colleagues, user-facing script output.
+- Never translate proper nouns, product names, paths, UI labels, menu paths (e.g. "Beheer > Koppelingen"), terms like ARTIKELGROEP/SUBARTIKELEN, or quoted error messages.
+- Translate an internal Dutch file to English whenever you touch it. Existing Dutch code comments stay until their file is touched; new comments are English (`codestyle` checks presence of the doc block, not its language).
 
-Zusterprojecten: `danieldh00/Hardlooptool` (poort 3200), `danieldh00/Lijstjes`
-(3100), `danieldh00/Russianlanguageapp` (3000). Deze app gebruikt **poort 3300**.
+**Product name AquaTech Hub** (folder `hub/`; GHCR image stays `ghcr.io/danieldh00/aquatech`; webshop customers see "AquaTech Shop"; company name in documents stays AquaTech Service). The planner is the module *Beregeningsplanner* (`frontend/beregening/`, storage key `aquatech-beregeningsplanner-v1` stays, otherwise local work is lost). PWA shell cache is named `aquatech-hub-shell-<version>` (old `aquatech-shell-*` is cleaned up; IndexedDB queue and data cache are not renamed, so nothing unsent is lost).
+Web app to design garden irrigation (in the line of the DVS Beregnungsplaner).
+Grows into a modular ERP-like package: start page = **dashboard**
+(`frontend/index.html`, module registry `frontend/dashboard/modules.js`), the
+planner is module `frontend/beregening/` (URL `beregening/`). Planned:
+planning, stock management. Admins/main admins (`usesSidebar` in
+modules.js) get a sidebar on every page (`shared/sidebar.js|.css`,
+0.35.0) instead of the tiles; a new module page loads `dashboard/modules.js`
+and then `shared/sidebar.js` (a test guards that). A module = folder under `frontend/` with its own
+`index.html`; the server serves it generically (relative redirect
+`<id>` → `<id>/`, express.static with `redirect: false` because of a path prefix behind a proxy).
+House style AquaTech Service (aquatechservice.nl) in `frontend/shared/brand.css`:
+navy `#172f5e`, green `#19924f` (buttons), teal `#2cb0c0`, Montserrat (local),
+white logo `shared/logo-white.png` on navy. The login page has the logo inline
+(data URI), because it is served without access to files.
+Runs as a plain web server in Docker (`docker-compose.yml` in the root,
+port 3300). **Nothing in the app may depend on Home Assistant** (decision
+Daniël 2026-10-18): no ingress, no HA options, no Supervisor detection.
 
-## Branchmodel
+**Address layout**: the webshop is the root `/`; the whole app (dashboard, modules, `/app/api`,
+login, public quote/appointment links, `sw.js`/`manifest.json`) lives under `/app/`. `server.js` strips the
+prefix (`req.inApp`), so inside the app all paths and relative URLs stay as they were; the shop router
+(`webshop/storefront.js`) is on `/`. Old addresses are redirected (`legacyAppRedirect`: modules, `/login`,
+`/openbaar/…`, `/admin`, `/winkel/…`); `/api/health` works in both places, other `/api/…` outside `/app` is 404.
+Webshop off (default) → `/` redirects to `app/`. Tests: app paths with `/app/…`, shop paths without `/winkel`.
 
-- **`master`** is de productie- en GitHub-default branch; `release.yml` bouwt
-  daaruit het image. `feature/beregeningsplanner` is de oude startbranch en
-  wordt niet meer gebruikt (mag weg).
-- **Nooit rechtstreeks op `master` werken.** Elke taak in een eigen branch
-  `feature/<naam>` of `claude/<naam>` (de door de sessie toegewezen
-  `claude/...`-branch telt als zodanig), altijd vers vanaf `master`:
+Sister projects: `danieldh00/Hardlooptool` (port 3200), `danieldh00/Lijstjes`
+(3100), `danieldh00/Russianlanguageapp` (3000). This app uses **port 3300**.
+
+## Branch model
+
+- **`master`** is the production and GitHub default branch; `release.yml` builds the image
+  from it. `feature/beregeningsplanner` is the old start branch and
+  is no longer used (may go).
+- **Never work directly on `master`.** Every task in its own branch
+  `feature/<name>` or `claude/<name>` (the `claude/...` branch assigned by the session counts as such), always fresh from `master`:
   ```sh
   git fetch origin master
-  git checkout -B claude/<naam> origin/master
+  git checkout -B claude/<name> origin/master
   ```
-- Werkwijze per taak: wijzigen → `npm test` → releasenotes-bestand `changes/<naam>.md` (als
-  `hub/` is gewijzigd; **geen** versie-bump, geen CHANGELOG/releases.js) → README.md bijwerken (bij features/setup) → `git push -u origin <branch>` → PR naar
-  `master` → CI groen (`ci.yml` + `version.yml`) → **Claude-review**
-  (`claude-review.yml`: jobs *Claude code review* en *Claude security review*, de
-  verplichte controles; opmerkingen oplossen of met reden beantwoorden). **CodeRabbit wordt niet gebruikt** (besluit Daniël 2026-11-11). **Vóór go-live** laat Daniël de code één keer handmatig een deep scan geven met CodeRabbit; bevindingen daarvan lossen we dan op. De Claude-reviews draaien op het Claude-abonnement van Daniël (secret `CLAUDE_CODE_OAUTH_TOKEN`, aan te maken met `claude setup-token`), niet op API-tegoed; de securityreview draait via dezelfde `claude-code-action`. **Kosten van de Claude-review** zijn begrensd: elke PR krijgt een echte code- en securityreview (geen skip meer, besluit Daniël 2026-11-19: nooit mergen zonder de Claude code review; een check zonder oordeel van claude[bot] is rood) en een volgende push wordt alleen beoordeeld op wat nieuw is; het model komt uit de repository-variabelen `CLAUDE_REVIEW_MODEL` (eerste volledige review) en `CLAUDE_REVIEW_MODEL_PUSH` (lichtere review per push). Na het mergen de branch verwijderen. Een volgende taak begint opnieuw vanaf
-  `origin/master`, niet vanaf een oude featurebranch.
-- Loopt `master` voor op je branch (andere sessie heeft gemerged): eerst
-  `git merge origin/master` in je branch, conflicten oplossen, en de versie
-  zo nodig opnieuw verhogen (moet hoger zijn dan die op `master`).
-- **Versie en releasenotes zijn automatisch** : een PR verandert `version` in
-  `hub/backend/package.json`, `CHANGELOG.md` en `frontend/nieuws/releases.js` **niet**. Elke PR die
-  `hub/` wijzigt voegt één bestand `changes/<korte-naam>.md` toe (formaat en voorbeeld: `changes/README.md`:
-  `titel:`, `## Nieuws` met punten en optioneel `[rechten]`, `## Changelog`). Na de merge geeft `release.yml` (job *prepare*,
-  `backend/tools/release-notes.js`) elk bestand het volgende versienummer (patch + 1, na x.y.9 de volgende minor, `bump: minor`
-  in de kop kan; major alleen op Daniëls woord), werkt de drie bestanden bij, verwijdert het fragment en commit naar master
-  met `[skip ci]`. De PR-check `version-must-increase` (`version.yml`) faalt bij een eigen versie-/releases.js-/CHANGELOG-wijziging
-  of een ontbrekend fragment; alleen docs/CI zonder effect: label `geen-releasenotes`. Enige uitzondering: een vergeten doelgroep (`for: [...]`) toevoegen aan een bestaand punt in `releases.js` mag in een PR (`audienceOnlyChange`); bestaande doelgroepen, tekst, versies en nieuwe punten blijven geweigerd. Het versienummer in een PR staat dus
-  altijd op het oude; tests die de versie nodig hebben lezen `package.json`. Voor de push naar de beschermde master is
-  het secret `RELEASE_PUSH_TOKEN` nodig (fijnmazige token met Contents: lezen en schrijven op deze repo; de eigenaar staat als bypass in de ruleset).
-  Wijzigingen buiten `hub/` (zoals deze `CLAUDE.md`) hebben
-  geen bump nodig.
+- Workflow per task: change → `npm test` → release-notes file `changes/<name>.md` (if
+  `hub/` changed; **no** version bump, no CHANGELOG/releases.js) → update README.md (for features/setup) → `git push -u origin <branch>` → PR to
+  `master` → CI green (`ci.yml` + `version.yml`) → **Claude review**
+  (`claude-review.yml`: jobs *Claude code review* and *Claude security review*, the
+  required checks; resolve comments or answer them with a reason). **CodeRabbit is not used** (decision Daniël 2026-11-11). **Before go-live** Daniël has the code run through a deep scan with CodeRabbit once, manually; we then fix its findings. The Claude reviews run on Daniël's Claude subscription (secret `CLAUDE_CODE_OAUTH_TOKEN`, created with `claude setup-token`), not on API credit; the security review runs via the same `claude-code-action`. **Cost of the Claude review** is bounded: every PR gets a real code and security review (no skip anymore, decision Daniël 2026-11-19: never merge without the Claude code review; a check without a verdict from claude[bot] is red) and a following push is only judged on what is new; the model comes from the repository variables `CLAUDE_REVIEW_MODEL` (first full review) and `CLAUDE_REVIEW_MODEL_PUSH` (lighter review per push). Delete the branch after merging. A next task starts again from
+  `origin/master`, not from an old feature branch.
+- If `master` is ahead of your branch (another session merged): first
+  `git merge origin/master` in your branch, resolve conflicts, and raise the version
+  again if needed (must be higher than the one on `master`).
+- **Version and release notes are automatic**: a PR does **not** change `version` in
+  `hub/backend/package.json`, `CHANGELOG.md` and `frontend/nieuws/releases.js`. Every PR that
+  changes `hub/` adds one file `changes/<short-name>.md` (format and example: `changes/README.md`:
+  `titel:`, `## Nieuws` with items and optional `[rechten]`, `## Changelog`). After the merge `release.yml` (job *prepare*,
+  `backend/tools/release-notes.js`) gives each file the next version number (patch + 1, after x.y.9 the next minor, `bump: minor`
+  in the header is possible; major only on Daniël's word), updates the three files, removes the fragment and commits to master
+  with `[skip ci]`. The PR check `version-must-increase` (`version.yml`) fails on an own version/releases.js/CHANGELOG change
+  or a missing fragment; docs/CI with no effect only: label `geen-releasenotes`. Only exception: adding a forgotten audience (`for: [...]`) to an existing item in `releases.js` is allowed in a PR (`audienceOnlyChange`); existing audiences, text, versions and new items stay refused. The version number in a PR is thus
+  always the old one; tests that need the version read `package.json`. For the push to the protected master the
+  secret `RELEASE_PUSH_TOKEN` is needed (fine-grained token with Contents: read and write on this repo; the owner is a bypass in the ruleset).
+  Changes outside `hub/` (like this `CLAUDE.md`) need
+  no bump.
 
-## Server, inloggen en opslag
+## Server, login and storage
 
-- Publieke URL **https://aquatech.den-hollander.com** via Cloudflare-tunnel
-  `apps01` naar de Docker-server (Proxmox-VM `apps01`, `/opt/apps/aquatech`,
-  zie `deploy/apps01/README.md`).
-- **CI/CD**: `release.yml` bouwt bij een nieuwe versie op `master` (automatisch na een merge met fragment) na tests en
-  smoketest het image `ghcr.io/danieldh00/aquatech:<versie>` + `:latest`; de
-  server rolt dat binnen 15 min uit (`deploy/apps01/update.sh`, met rollback).
-  Zonder fragment geen nieuwe versie, geen nieuw image en dus geen uitrol.
-- **Uitrolvenster en proefrun van migraties** (structurele hiaten H-02/H-03, geen migratie, servertaak `023`): `policy.json` in `update/request/` heeft naast `auto` de velden `windowEnabled`, `windowStart`, `windowEnd` (HH:MM, Europe/Amsterdam; standaard uit; begin gelijk aan eind = altijd open; over middernacht kan). `update.sh` (`window_open`) installeert een *automatische* uitrol alleen binnen het venster (de beschikbare versie wordt wel gemeld); een aanvraag *Nu updaten* gaat altijd meteen. De app leest/schrijft het via `systemUpdate.rolloutWindow()/setWindow()` (`PUT /api/admin/system-update/window`, audit `update_uitrolvenster`, `inWindow` is dezelfde regel als in het script) en toont het in Beheer > Systeem > Updates. Vóór de onderhoudsmodus draait `update.sh` `migration-dry-run.sh <image>`: nieuwste dump → wegwerp-postgres op een intern netwerk → het nieuwe image migreert één keer op die kopie (`openDatabase` als eigenaar). Exit 0 = geslaagd, 1 = migratie faalde of duurde langer dan `MIGRATION_DRYRUN_MAX_SECONDS` (600): update stopt, versie in `.failed-version`, huidige versie blijft draaien; 2 = niet uitvoerbaar (geen dump, docker-fout): waarschuwing en doorgaan. `MIGRATION_DRYRUN=off` in `.env` zet het uit. Tests: `update-script.test.js`, `migration-dry-run-script.test.js`. **Migratiebeleid**: een nieuwe migratie moet door de vorige app-versie te lezen zijn (eerst toevoegen, later pas verwijderen); `DROP TABLE|COLUMN`, `RENAME` of `SET NOT NULL`/`TYPE` na migratie 96 vraagt een regel `-- contract: <reden>` (`test/migration-policy.test.js`); migraties draaien met `lock_timeout` 300 s en `statement_timeout` 0.
-- **WAL-archivering en herstel tot op een moment** (structurele hiaten H-04, geen migratie, servertaak `024`, `deploy/apps01/wal/`, `compose.wal.yml`, `platform/wal-archive.js`): PostgreSQL archiveert elk WAL-segment gecomprimeerd naar `wal-archive/` (`archive_timeout=300`, dus herstelpunt ~5 min; instellingen via `ALTER SYSTEM`, niet in de compose-command), `wal-backup.sh base` (03:15) maakt een versleutelde basisback-up (`backups/basebackup`, `.hmac` + `.startwal`, 7 dagen) en ruimt WAL op, `wal-backup.sh status` (10 min) schrijft `update/status/wal-archive.json`; `pitr-restore.sh test` (zondag 05:00) herstelt in een wegwerpdatabase zonder netwerk (`pitr-test.json`), `pitr-restore.sh apply --yes [--target]` (via `pve/db-local.sh restore-pitr`) vervangt `pgdata` en bewaart de oude als `pgdata.voor-pitr-<tijd>`. De app leest alleen (`createWalArchive().view()`), bewaking `wal-archivering` (fout bij falend archiveren of mislukte proef, waarschuwing bij oude basisback-up/status). Het archief staat op dezelfde schijf (geen bescherming tegen verlies van de server; kopie buiten de server hoort bij de VPS-verhuizing). **Een nieuwe databasetaak die de pgdata raakt houdt rekening met `archive_mode` en `compose.wal.yml`.** Tests: `wal-archive`, `wal-backup-script`, `wal-setup-script`, `pitr-restore-script`.
-- **Servertaken / hosttaken** (geen migratie, `platform/host-tasks.js` + `host-tasks-routes.js`, afvinklijst in Beheer > Systeem > Updates (`beheer/updates.js`) en in het dashboardblok Openstaande taken, `/api/admin/host-tasks`, alleen `canUpdate`): `HOST_TASKS` (id `NNN-naam`, titel, uitleg, `addedAt`) is de lijst; `deploy/apps01/pve/servertaken.sh openstaand` voert de openstaande taken uit (`HOST_TASK_IDS` + functie `hosttask_NNN_naam`, bestanden op `TASKS_REF`) en schrijft `update/status/host-tasks.json` (de app saneert dat); met de hand afvinken staat in instelling `hostTasks` (`internal`, `liveOnly`). Het ene vaste commando (`HOST_COMMAND`, PVE-host als root, `APPS01_SSH=daniel@apps01`) vraagt de nieuwste master-commit op via de GitHub-API en pint de run daarop (`TASKS_REF`): de lijst hoeft dus nooit te veranderen en het root-script loopt toch niet mee met een branch. **Een PR die een hosttaak vereist voegt een taak toe (zie AGENTS.md), nooit een los commando in de chat.** Test: `test/host-tasks.test.js`.
-- **Stagingomgeving verwijderd** (besluit Daniël 2026-11-25, geen migratie): de tweede opstelling op apps01 (`aquatech-staging`, `deploy/staging/`, `docs/STAGING.md`, servertaken 012/014/015) is weggehaald met servertaak `016-staging-verwijderen` (`deploy/apps01/remove-staging.sh`: timer, units, containers, netwerk, images en `/opt/apps/aquatech-staging`; de testomgeving blijft ongemoeid). De taken 012/014/015 blijven als vervallen id's staan. Leidende les uit de storing: in een gedeeld Docker-netwerk is elke servicenaam ook een netwerkalias; een nieuwe service in het tunnelnetwerk krijgt dus nooit de naam `aquatech` of `postgres`. De stagingbalk/noindex-code (`AQUATECH_STAGING`), het Dockerfile-argument `VUE_MODULES`, de branch `develop` en `develop-sync.yml` zijn ook weg (besluit Daniël 2026-11-25).
-- **Updaten vanuit de app** (`platform/system-update.js` + `system-update-routes.js`, Beheer > Systeem > Updates
-  `beheer/updates.js`, geen migratie): de app rolt niets zelf uit (geen Docker-socket/root). Hostscript
-  `deploy/apps01/update.sh` schrijft `update/status/` (in de container `:ro`, env `UPDATE_STATUS_DIR`: `status.json`,
-  `run.json`, `releases.json` uit het nieuwe image via `tools/release-info.js`, `maintenance.json`); de app schrijft
-  alleen `update/request/` (`UPDATE_REQUEST_DIR`: `request.json` = Nu updaten, `policy.json` = automatisch aan/uit,
-  `audited.json`). `aquatech-update.path` start het script meteen. Het script vertrouwt de aanvraag niet (geen symlinks,
-  versie moet gelijk zijn aan `:latest`), de app saneert de statusbestanden. Wie: `canUpdate` in server.js (eigen
-  account in de live hoofdtenant met `beheer`, bij multitenancy alleen `platform_admin`), wachtwoord opnieuw, 5 per
-  kwartier, audit `update_*`. **Handtekening** (audit B-03, geen migratie): `release.yml` tekent het gepushte image met cosign (keyless, op digest, `id-token: write` alleen in de job `publish`); `update.sh` (`verify_signature`) controleert na het ophalen de digest tegen de identiteit van `release.yml@refs/heads/master` (alleen als cosign op de server staat, servertaak 011; `.env` `IMAGE_SIGNATURE=auto|required|off`); een mislukte controle stopt vóór de onderhoudsmodus en slaat die versie over. Basisimage en cloudflared staan op digest vast (Renovate werkt die bij). **Onderhoudsmodus**: zolang `maintenance.json` bestaat (max. 30 min) geeft
-  `maintenanceGuard` 503 `maintenance` op schrijfverzoeken (behalve in- en uitloggen en de Mollie-webhook), kop
-  `X-Aquatech-Maintenance` (balk via `shared/common.js`), achtergrondtaken in `main` slaan over, `/api/health` meldt
-  `maintenance`. Tests: `system-update.test.js`, `update-script.test.js` (nep-docker). Inrichten op de server:
+- Public URL **https://aquatech.den-hollander.com** via Cloudflare tunnel
+  `apps01` to the Docker server (Proxmox VM `apps01`, `/opt/apps/aquatech`,
+  see `deploy/apps01/README.md`).
+- **CI/CD**: `release.yml` builds on a new version on `master` (automatically after a merge with a fragment) after tests and
+  smoke test the image `ghcr.io/danieldh00/aquatech:<version>` + `:latest`; the
+  server rolls that out within 15 min (`deploy/apps01/update.sh`, with rollback).
+  Without a fragment no new version, no new image and thus no rollout.
+- **Rollout window and dry run of migrations** (structural gaps H-02/H-03, no migration, server task `023`): `policy.json` in `update/request/` has next to `auto` the fields `windowEnabled`, `windowStart`, `windowEnd` (HH:MM, Europe/Amsterdam; default off; start equal to end = always open; across midnight is possible). `update.sh` (`window_open`) installs an *automatic* rollout only inside the window (the available version is still reported); a request *Nu updaten* always goes immediately. The app reads/writes it via `systemUpdate.rolloutWindow()/setWindow()` (`PUT /api/admin/system-update/window`, audit `update_uitrolvenster`, `inWindow` is the same rule as in the script) and shows it in Beheer > Systeem > Updates. Before maintenance mode `update.sh` runs `migration-dry-run.sh <image>`: newest dump → throwaway postgres on an internal network → the new image migrates once on that copy (`openDatabase` as owner). Exit 0 = succeeded, 1 = migration failed or took longer than `MIGRATION_DRYRUN_MAX_SECONDS` (600): update stops, version in `.failed-version`, current version keeps running; 2 = not executable (no dump, docker error): warning and continue. `MIGRATION_DRYRUN=off` in `.env` turns it off. Tests: `update-script.test.js`, `migration-dry-run-script.test.js`. **Migratiebeleid (migration policy)**: a new migration must be readable by the previous app version (add first, remove later); `DROP TABLE|COLUMN`, `RENAME` or `SET NOT NULL`/`TYPE` after migration 96 needs a line `-- contract: <reason>` (`test/migration-policy.test.js`); migrations run with `lock_timeout` 300 s and `statement_timeout` 0.
+- **WAL archiving and point-in-time recovery** (structural gaps H-04, no migration, server task `024`, `deploy/apps01/wal/`, `compose.wal.yml`, `platform/wal-archive.js`): PostgreSQL archives every WAL segment compressed to `wal-archive/` (`archive_timeout=300`, so recovery point ~5 min; settings via `ALTER SYSTEM`, not in the compose command), `wal-backup.sh base` (03:15) makes an encrypted base backup (`backups/basebackup`, `.hmac` + `.startwal`, 7 days) and cleans up WAL, `wal-backup.sh status` (10 min) writes `update/status/wal-archive.json`; `pitr-restore.sh test` (Sunday 05:00) restores into a throwaway database without network (`pitr-test.json`), `pitr-restore.sh apply --yes [--target]` (via `pve/db-local.sh restore-pitr`) replaces `pgdata` and keeps the old one as `pgdata.voor-pitr-<time>`. The app only reads (`createWalArchive().view()`), monitoring `wal-archivering` (error on failing archiving or failed test, warning on old base backup/status). The archive is on the same disk (no protection against loss of the server; a copy outside the server belongs to the VPS move). **A new database task that touches pgdata takes `archive_mode` and `compose.wal.yml` into account.** Tests: `wal-archive`, `wal-backup-script`, `wal-setup-script`, `pitr-restore-script`.
+- **Server tasks / host tasks** (no migration, `platform/host-tasks.js` + `host-tasks-routes.js`, checklist in Beheer > Systeem > Updates (`beheer/updates.js`) and in the dashboard block Openstaande taken, `/api/admin/host-tasks`, only `canUpdate`): `HOST_TASKS` (id `NNN-name`, title, explanation, `addedAt`) is the list; `deploy/apps01/pve/servertaken.sh openstaand` runs the open tasks (`HOST_TASK_IDS` + function `hosttask_NNN_name`, files at `TASKS_REF`) and writes `update/status/host-tasks.json` (the app sanitizes that); ticking off by hand is in setting `hostTasks` (`internal`, `liveOnly`). The one fixed command (`HOST_COMMAND`, PVE host as root, `APPS01_SSH=daniel@apps01`) fetches the newest master commit via the GitHub API and pins the run to it (`TASKS_REF`): the list never has to change and the root script still does not follow a branch. **A PR that requires a host task adds a task (see AGENTS.md), never a loose command in chat.** Test: `test/host-tasks.test.js`.
+- **Staging environment removed** (decision Daniël 2026-11-25, no migration): the second setup on apps01 (`aquatech-staging`, `deploy/staging/`, `docs/STAGING.md`, server tasks 012/014/015) was removed with server task `016-staging-verwijderen` (`deploy/apps01/remove-staging.sh`: timer, units, containers, network, images and `/opt/apps/aquatech-staging`; the test environment is left alone). Tasks 012/014/015 stay as lapsed ids. Leading lesson from the outage: in a shared Docker network every service name is also a network alias; a new service in the tunnel network therefore never gets the name `aquatech` or `postgres`. The staging bar/noindex code (`AQUATECH_STAGING`), the Dockerfile argument `VUE_MODULES`, the branch `develop` and `develop-sync.yml` are gone too (decision Daniël 2026-11-25).
+- **Updating from the app** (`platform/system-update.js` + `system-update-routes.js`, Beheer > Systeem > Updates
+  `beheer/updates.js`, no migration): the app rolls out nothing itself (no Docker socket/root). Host script
+  `deploy/apps01/update.sh` writes `update/status/` (in the container `:ro`, env `UPDATE_STATUS_DIR`: `status.json`,
+  `run.json`, `releases.json` from the new image via `tools/release-info.js`, `maintenance.json`); the app writes
+  only `update/request/` (`UPDATE_REQUEST_DIR`: `request.json` = Nu updaten, `policy.json` = automatic on/off,
+  `audited.json`). `aquatech-update.path` starts the script immediately. The script does not trust the request (no symlinks,
+  version must equal `:latest`), the app sanitizes the status files. Who: `canUpdate` in server.js (own
+  account in the live main tenant with `beheer`, with multitenancy only `platform_admin`), password again, 5 per
+  quarter hour, audit `update_*`. **Signature** (audit B-03, no migration): `release.yml` signs the pushed image with cosign (keyless, on digest, `id-token: write` only in the job `publish`); `update.sh` (`verify_signature`) checks after fetching the digest against the identity of `release.yml@refs/heads/master` (only if cosign is on the server, server task 011; `.env` `IMAGE_SIGNATURE=auto|required|off`); a failed check stops before maintenance mode and skips that version. Base image and cloudflared are pinned by digest (Renovate updates them). **Maintenance mode**: as long as `maintenance.json` exists (max 30 min) `maintenanceGuard` gives 503 `maintenance` on write requests (except login/logout and the Mollie webhook), header
+  `X-Aquatech-Maintenance` (bar via `shared/common.js`), background tasks in `main` skip, `/api/health` reports
+  `maintenance`. Tests: `system-update.test.js`, `update-script.test.js` (fake docker). Setting up on the server:
   `deploy/apps01/setup-app-update.sh`.
-- **Eerste start**: zolang er geen actieve beheerder met een eigen account is
-  (`store.countAdmins`), krijgt elke niet-ingelogde bezoeker
-  `backend/src/paginas/setup.html` (POST `/api/setup`; met een toegangscode is die
-  code nodig). De laatste actieve beheerder kan niet worden uitgeschakeld of
-  gedegradeerd. Daarna is inloggen verplicht (`login.html`), tenzij de
-  instelling `guestAccess` aan staat en er geen toegangscode is.
-- **Nooit secrets in de repo of in chat**: toegangscode en API-sleutel alleen
-  in **Beheer → Instellingen** (tabel `settings` in de database,
-  `backend/src/platform/settings.js`). Volgorde: database → env → standaard; env is
-  alleen een startwaarde. Geheimen gaan nooit volledig naar de
-  frontend (`view()` geeft `set` + laatste 4 tekens van de sleutel).
-- **Beveiliging opslag** (ASVS L2 + AVG; overzicht in DOCS.md >
-  *Beveiliging en privacy*): geheimen (`type: 'secret'` in settings.js)
-  versleuteld met `vault.js` (AES-256-GCM, AAD `<tenant>:<veld>`, hoofdsleutel
+- **First start**: as long as there is no active admin with an own account
+  (`store.countAdmins`), every not-logged-in visitor gets
+  `backend/src/paginas/setup.html` (POST `/api/setup`; with an access code that
+  code is needed). The last active admin cannot be disabled or
+  demoted. After that login is required (`login.html`), unless
+  setting `guestAccess` is on and there is no access code.
+- **Never secrets in the repo or in chat**: access code and API key only
+  in **Beheer → Instellingen** (table `settings` in the database,
+  `backend/src/platform/settings.js`). Order: database → env → default; env is
+  only a start value. Secrets never go fully to the
+  frontend (`view()` gives `set` + last 4 characters of the key).
+- **Storage security** (ASVS L2 + GDPR; overview in DOCS.md >
+  *Beveiliging en privacy*): secrets (`type: 'secret'` in settings.js)
+  encrypted with `vault.js` (AES-256-GCM, AAD `<tenant>:<field>`, master key
   `AQUATECH_MASTER_KEY_FILE` → `AQUATECH_MASTER_KEY` → `/data/master-key`).
-  Sessies in tabel `sessions` (alleen SHA-256 van het token, vingerafdruk van
-  wachtwoord-hash/toegangscode, `sessionIdleDays`/`sessionMaxDays`).
-  Wachtwoorden: async scrypt N=2^17 + `passwordProblem` (min. 12),
-  rehash bij inloggen. Eerste beheerder vereist installatiecode (log,
-  `SETUP_CODE`) of toegangscode. Tabel `audit` (`store.audit`, nooit geheimen
-  in `detail`), bewaartermijnen via `app.locals.maintenance` (elk uur).
-  Back-ups (`backup.js`, 0.19.0; sinds SQLite weg is formaatversie 2): alle rijen uit één leestransactie als gzip-regels JSON (`database/table-rows.js` `exportLines`) + AES-GCM (`vault.derive('back-ups')`; bestandsnaam blijft `.db.enc`; versie 1 = SQLite wordt geweigerd),
-  ook via `node src/backup.js create` (update.sh doet dat vóór elke update),
-  `/data/backups` of `BACKUP_DIR`, dagelijks via `app.locals.backupIfDue`,
-  `backupKeepDays`; `store.purgePlan` wist plan + historie-inhoud (AVG). **Vingerafdruk hoofdsleutel** (geen migratie): `vault.fingerprint()` (SHA-256 over een eigen HKDF-sleutel, 96 bit) staat als `keyFingerprint` in `GET /api/admin/backups` en in Beheer > Back-ups, om een kopie in de wachtwoordkluis mee te vergelijken; de sleutel zelf gaat nooit naar de frontend.
-  **Back-ups naar Google Drive** (geen migratie, `platform/drive-backup.js`, Beheer > Systeem > *Back-ups naar Google Drive* in
-  `beheer/drive-backup.js`; wens Daniël 2026-11-13: instelbaar en inzichtelijk in de app, geen hostscripts): OAuth2 (`drive.file`,
-  offline, `prompt=consent`) met een eigen Google-app per installatie (`backupDrive` + geheimen `backupDriveClientSecret`/
-  `backupDriveRefreshToken`, status in `backupDriveState`; allemaal `internal` + `liveOnly`, alleen via `/api/admin/backups/drive*`,
-  hoofdbeheerders). `runBackup` en het uurlijkse onderhoud (`app.locals.driveBackupSync`) roepen `sync()` aan: alleen de nieuwste
-  `keepCount` lokale back-ups, resumable upload als stroom, opruimen op bestandsnaam (niet uploadtijd), één ronde tegelijk, na een fout
-  15 min wachten (handmatig *Nu uploaden* meteen), 401 = één keer vers token, daarna `needsReconnect`. Google-app-gegevens wijzigen kan
-  pas na verbreken. Tests: `createApp({ googleFetch })` + `test/helpers/google-fake.js` (echte HTTP-server). **Een nieuwe externe opslag
-  voor back-ups volgt dit patroon (instelling in de app, status + logboek, nooit tokens in de uitvoer).**
-  **Wekelijkse hersteltest** (geen migratie, `platform/restore-test.js` + `restore-test-routes.js`, hostscript `deploy/apps01/restore-test.sh` + systemd `aquatech-restore-test.{service,timer,path}`, servertaak `002-hersteltest-back-up-inrichten`, Beheer > Systeem > *Hersteltest van de back-up* in `beheer/hersteltest.js`): het script zet de nieuwste `pg_dump`-back-up (`backups/postgres`) terug in een wegwerp-postgres-container (zelfde image als productie, `--memory 768m`, `--network none`, anonieme opslag die met de container verdwijnt, altijd opgeruimd), controleert tabellen, schemaversie (back-up mag niet nieuwer zijn dan productie), rijtellingen per tabel tegen productie (marge 25% of 20 rijen) en sanity-queries (organisaties, actieve beheerder, schemaversie) en schrijft `update/status/restore-test.json` (lopende run + 12 runs historie). De app leest dat alleen-lezen en saneert (`sanitizeRun`); instelling (aan/uit, dag, tijd; standaard zondag 03:30) en *Nu testen* gaan via `update/request/restore-test.json` en `restore-test-now.json` (alleen `canUpdate`, audit `hersteltest_*`; het script vertrouwt de aanvraagmap niet, geen symlinks). De timer loopt elk half uur en het script beslist zelf (een gemiste week wordt ingehaald, de eerste keer direct). Uitslag `geslaagd`/`waarschuwing` (oudere schemaversie, afwijkende tellingen, ontbrekende tabellen)/`mislukt`; bewakingscontrole `hersteltest` (fout bij mislukt, waarschuwing bij opmerkingen of meer dan 9 dagen geleden). Getest met een nagebootste docker: `test/restore-test-script.test.js`. **Een controle op `pg_restore -l` (pg-backup.sh, restore-test.sh, db-local restore) vangt de uitvoer eerst in een variabele op en ontsleutelt het bestand apart: `pg_restore -l` stopt na de inhoudsopgave, openssl krijgt een gesloten pijp en `pipefail` keurde daardoor elke back-up groter dan de pijpbuffer af (servertaak 004).** **App-controle op de teruggezette gegevens** (servertaak `005-hersteltest-app-controle`): na de database-controles start het script een wegwerp-app (`docker run`, zelfde image als de draaiende `aquatech`-container, 512 MB, `--read-only`, tmpfs-datamap, alleen het interne netwerk `aquatech-restorenet-<pid>` (`--internal`, geen uitgang: dus geen mail, koppelingen of syncs), hoofdsleutel alleen-lezen, `CAPTCHA_DISABLED=1`, `RUN_AS_ROOT=1`) tegen de wegwerpdatabase en draait er een node-script in (heredoc in restore-test.sh): `/app/api/auth/status` (geen eerste start), een wegwerpwachtwoord op een actieve beheerder zetten **in de wegwerpdatabase**, echt inloggen, `api/me`, `api/plans`, `api/quotes`, `api/admin/users`. De uitkomsten staan als extra regels in `sanity` (zelfde lijst in het scherm); één mislukte regel = `mislukt`. Container en netwerk worden altijd opgeruimd. Een nieuwe controle op de teruggezette app = een regel `say(…)` in dat script. De Drive-test draait in de app (geen docker) en start geen app. De Drive-kopie heeft een eigen, aparte test (hieronder).
-  **Hersteltest van de Google Drive-back-up** (geen migratie, `platform/drive-restore-test.js` + `drive-restore-test-routes.js`, Beheer > Systeem > *Hersteltest Google Drive*; `beheer/hersteltest.js` is één fabriek (`createPanel`) voor beide schermen, ids `rt-` en `rtd-`): de Drive-kopieën zijn app-back-ups (`backup.js`) die alleen de app kan ophalen (OAuth `drive.file`), dus deze test draait in de app: `driveBackup.download` (stroom naar een tijdelijke map in `backupDir`, `.drive-restore-test-*`, altijd opgeruimd) → `openBackup` (tijdelijk schema, binnen `asSystem`) → vergelijking met de actieve database (tabellen, schemaversie, rijtellingen met marge max(20, 25%), sanity: organisaties/accounts/schemaversie > 0; back-up nieuwer dan de server = mislukt; Drive-back-up ouder dan 36 uur = waarschuwing). Instelling `driveRestoreTest` {enabled, day, time (standaard zondag 04:30), runs (12)} (`internal`, `liveOnly`, alleen via `/api/admin/restore-test-drive`, `canUpdate`, audit `hersteltest_drive_*`); `tick()` in de uurlijkse `runMaintenance` draait hem als hij aan de beurt is (de eerste keer meteen, gemiste week wordt ingehaald), *Nu testen* = `POST …/run` (202, één tegelijk). Bewakingscontrole `hersteltest-drive`. Tests: `test/drive-restore-test.test.js` (`google-fake.js` kent `alt=media`, `createdNow`, `failDownloads`). **Een volgende bron voor terugzetten (zoals Drive) volgt dit patroon: ophalen naar een tijdelijke map, `openBackup`, altijd opruimen.** **App-controle op de Drive-back-up** (servertaak `007-hersteltest-drive-app-controle`, geen migratie): de app kan geen docker starten, dus na de vergelijking zet `platform/drive-restore-app-check.js` de gedownloade back-up klaar in `UPDATE_REQUEST_DIR/drive-restore/` (`backup.db.enc`, daarna `request.json` {id, name}) en wacht ze op `UPDATE_STATUS_DIR/drive-restore-app.json` (zelfde id; 90 s om opgepakt te worden, 25 min totaal; zonder reactie = waarschuwing met verwijzing naar taak 007, geen mislukking). `aquatech-restore-test-drive.path` start `deploy/apps01/restore-test-drive.sh` (vertrouwt de map niet: geen symlinks, id in uuid-vorm, hoogstens 4 GB): wegwerp-postgres op een intern netwerk, daarna een eenmalige container van het app-image met `node src/backup.js restore-into` (`platform/backup-restore-all.js`: migreert, leegt alle tabellen, `importLines(…, { deferForeignKeys: true })`; weigert zonder `AQUATECH_RESTORE_TEST=1`, dus nooit tegen een echte database) en dan dezelfde `run_app_check` als de lokale hersteltest. **Die app-controle staat in `restore-app-check.sh`, dat `restore-test.sh` en `restore-test-drive.sh` met `source` laden (taak 002 installeert alle drie): een nieuwe controle op de teruggezette app = één regel in het node-script daar.** `mergeAppCheck` (drive-restore-test.js) voegt de uitslag toe: mislukte app = `mislukt`. Tests: `restore-test-drive-script.test.js` (nagebootste docker), `drive-restore-app-check.test.js`, `backup-restore-all.test.js`. **Noodherstel na verlies van apps01** (audit 1.33.0 T-01, geen migratie): `node src/backup.js noodherstel <back-up.db.enc>` = `restoreAll({ emergency: true })` (schakelaar `AQUATECH_EMERGENCY_RESTORE=1`, weigert als in een tabel buiten de hoofdtenant-rij al rijen staan, dus nooit over echte gegevens heen; zelfde import, alles of niets). `db-local.sh restore-app <bestand>` (host-wrapper kopieert het bestand uit Google Drive naar `backups/noodherstel/`; `local-db.sh cmd_restore_app`) richt de eigen PostgreSQL in (`provision_local_db`, gedeeld met migrate), zet COMPOSE_FILE, draait het terugzetten in een eenmalige app-container en start de app pas na succes. Draaiboek: `deploy/apps01/README.md` (*Noodherstel na verlies van apps01*); hoofdsleutel uit de wachtwoordkluis, de Drive-koppeling zelf is niet beschikbaar (staat in de verloren database). Tests: `backup-restore-all.test.js`, `deploy-localdb.test.js`.
-  **Terugzetten uit back-up** (1.14.x, geen migratie, `platform/backup-restore.js` + `backup-restore-routes.js`, Beheer > Systeem > *Terugzetten uit back-up* in `beheer/backup-restore.js`): back-up alleen-lezen openen (`openBackup`), per record of per veld (`column` of `column.key`) terugzetten binnen `req.tenantId`; register `ENTITIES` bepaalt tabel, kinderen, overschrijfbeleid (`columns`|`never`, `lockedWhen`) en wat nooit terugkomt. Voorbeeld → wachtwoord → veiligheidsback-up (`runBackup`) → één transactie, audit `backup_teruggezet`. **Bron Google Drive** (geen migratie, `platform/drive-restore-source.js`): de back-up-keuze `drive:<bestandsnaam>` (in alle restore-routes het veld `backup`) haalt de back-up via `driveBackup.download` op naar `.drive-restore-cache-*` in de back-upmap, bewaart hem 15 minuten (`use` met teller, `sweep` elke minuut, resten bij de start gewist) en opent hem daarna met dezelfde `openBackup`; `DriveError` wordt een leesbare melding. Het scherm toont Drive-back-ups als aparte groep in de keuzelijst; audit noemt de bron. Test: `test/drive-restore-source.test.js`. **Een nieuwe bron voor terugzetten gebruikt `driveRestoreSource`-patroon (ophalen, `openBackup`, opruimen), nooit een eigen leesroute.** **Een nieuw soort record = één regel in `ENTITIES`; nooit rechtstreeks SQL buiten dat register. Volledig terugzetten blijft `pve/db-local.sh restore`.** **Regels afzonderlijk** (`platform/backup-restore-lines.js`, routes `…/restore/lines/preview|apply`, geen migratie): offerteregels op `id` (totalen `QuoteCore.totals`), bestelregels op `code` (totalen `totalsOf` + verzendregel, reservering via `stock.releaseOrder`/`reserveOrder`); alleen een nieuwe, niet-geleverde, niet-online bestelling met totalen die bij de regels passen en genoeg voorraad. Een nieuwe soort met regels = één regel in `LINE_KINDS`.
-  CSP in server.js: inline scripts alleen in login/setup.html (op hash);
-  nieuwe inline scripts elders werken niet. Proces zakt van root naar uid 1000
-  (`dropPrivileges`, `RUN_AS_ROOT=1` slaat over). Test-wachtwoorden moeten
-  aan het beleid voldoen (bijv. `Tuin-Plan-2026!`).
-- **Plan herkennen** (`backend/src/beregening/plan-analyzer.js`): één Claude API-aanroep
-  (vision, gestructureerde JSON-uitvoer, fallback "default") die schaal
-  (referentiemaat in pixels + lengte in m), vlakken en elementen teruggeeft. De
-  frontend (`js/concept.js`) rekent om naar meters en bouwt het concept. Kosten
-  begrensd met de instellingen `aiDailyLimit` en `aiHourlyPerIp`; de route valt
-  achter de login (behalve met gasten aan). Tests bootsen de API na (geen echte aanroepen).
-- **Beregeningsmethode** per vlak: `Hydraulics.methodOf(state, area)` =
+  Sessions in table `sessions` (only SHA-256 of the token, fingerprint of
+  password hash/access code, `sessionIdleDays`/`sessionMaxDays`).
+  Passwords: async scrypt N=2^17 + `passwordProblem` (min. 12),
+  rehash on login. First admin requires install code (log,
+  `SETUP_CODE`) or access code. Table `audit` (`store.audit`, never secrets
+  in `detail`), retention via `app.locals.maintenance` (every hour).
+  Backups (`backup.js`, 0.19.0; since SQLite is gone format version 2): all rows from one read transaction as gzip JSON lines (`database/table-rows.js` `exportLines`) + AES-GCM (`vault.derive('back-ups')`; file name stays `.db.enc`; version 1 = SQLite is refused),
+  also via `node src/backup.js create` (update.sh does that before every update),
+  `/data/backups` or `BACKUP_DIR`, daily via `app.locals.backupIfDue`,
+  `backupKeepDays`; `store.purgePlan` wipes plan + history content (GDPR). **Master key fingerprint** (no migration): `vault.fingerprint()` (SHA-256 over an own HKDF key, 96 bit) is in `GET /api/admin/backups` as `keyFingerprint` and in Beheer > Back-ups, to compare a copy in the password vault with; the key itself never goes to the frontend.
+  **Backups to Google Drive** (no migration, `platform/drive-backup.js`, Beheer > Systeem > *Back-ups naar Google Drive* in
+  `beheer/drive-backup.js`; wish Daniël 2026-11-13: configurable and visible in the app, no host scripts): OAuth2 (`drive.file`,
+  offline, `prompt=consent`) with an own Google app per installation (`backupDrive` + secrets `backupDriveClientSecret`/
+  `backupDriveRefreshToken`, status in `backupDriveState`; all `internal` + `liveOnly`, only via `/api/admin/backups/drive*`,
+  main admins). `runBackup` and the hourly maintenance (`app.locals.driveBackupSync`) call `sync()`: only the newest
+  `keepCount` local backups, resumable upload as stream, cleanup by file name (not upload time), one round at a time, after an error
+  wait 15 min (manual *Nu uploaden* immediately), 401 = one fresh token, then `needsReconnect`. Changing Google app data is possible
+  only after disconnecting. Tests: `createApp({ googleFetch })` + `test/helpers/google-fake.js` (real HTTP server). **A new external storage
+  for backups follows this pattern (setting in the app, status + log, never tokens in the output).**
+  **Weekly restore test** (no migration, `platform/restore-test.js` + `restore-test-routes.js`, host script `deploy/apps01/restore-test.sh` + systemd `aquatech-restore-test.{service,timer,path}`, server task `002-hersteltest-back-up-inrichten`, Beheer > Systeem > *Hersteltest van de back-up* in `beheer/hersteltest.js`): the script restores the newest `pg_dump` backup (`backups/postgres`) into a throwaway postgres container (same image as production, `--memory 768m`, `--network none`, anonymous storage that disappears with the container, always cleaned up), checks tables, schema version (backup may not be newer than production), row counts per table against production (margin 25% or 20 rows) and sanity queries (organizations, active admin, schema version) and writes `update/status/restore-test.json` (running run + 12 runs history). The app reads that read-only and sanitizes (`sanitizeRun`); setting (on/off, day, time; default Sunday 03:30) and *Nu testen* go via `update/request/restore-test.json` and `restore-test-now.json` (only `canUpdate`, audit `hersteltest_*`; the script does not trust the request folder, no symlinks). The timer runs every half hour and the script decides itself (a missed week is caught up, the first time immediately). Result `geslaagd`/`waarschuwing` (older schema version, deviating counts, missing tables)/`mislukt`; monitoring check `hersteltest` (error on failed, warning on remarks or more than 9 days ago). Tested with a mocked docker: `test/restore-test-script.test.js`. **A check on `pg_restore -l` (pg-backup.sh, restore-test.sh, db-local restore) first captures the output in a variable and decrypts the file separately: `pg_restore -l` stops after the table of contents, openssl gets a closed pipe and `pipefail` therefore rejected every backup larger than the pipe buffer (server task 004).** **App check on the restored data** (server task `005-hersteltest-app-controle`): after the database checks the script starts a throwaway app (`docker run`, same image as the running `aquatech` container, 512 MB, `--read-only`, tmpfs data folder, only the internal network `aquatech-restorenet-<pid>` (`--internal`, no outbound: so no mail, integrations or syncs), master key read-only, `CAPTCHA_DISABLED=1`, `RUN_AS_ROOT=1`) against the throwaway database and runs a node script in it (heredoc in restore-test.sh): `/app/api/auth/status` (not first start), set a throwaway password on an active admin **in the throwaway database**, real login, `api/me`, `api/plans`, `api/quotes`, `api/admin/users`. The outcomes are extra lines in `sanity` (same list in the screen); one failed line = `mislukt`. Container and network are always cleaned up. A new check on the restored app = a line `say(…)` in that script. The Drive test runs in the app (no docker) and starts no app. The Drive copy has its own, separate test (below).
+  **Restore test of the Google Drive backup** (no migration, `platform/drive-restore-test.js` + `drive-restore-test-routes.js`, Beheer > Systeem > *Hersteltest Google Drive*; `beheer/hersteltest.js` is one factory (`createPanel`) for both screens, ids `rt-` and `rtd-`): the Drive copies are app backups (`backup.js`) that only the app can fetch (OAuth `drive.file`), so this test runs in the app: `driveBackup.download` (stream to a temp folder in `backupDir`, `.drive-restore-test-*`, always cleaned up) → `openBackup` (temporary schema, inside `asSystem`) → comparison with the active database (tables, schema version, row counts with margin max(20, 25%), sanity: organizations/accounts/schema version > 0; backup newer than the server = failed; Drive backup older than 36 hours = warning). Setting `driveRestoreTest` {enabled, day, time (default Sunday 04:30), runs (12)} (`internal`, `liveOnly`, only via `/api/admin/restore-test-drive`, `canUpdate`, audit `hersteltest_drive_*`); `tick()` in the hourly `runMaintenance` runs it when it is due (the first time immediately, a missed week is caught up), *Nu testen* = `POST …/run` (202, one at a time). Monitoring check `hersteltest-drive`. Tests: `test/drive-restore-test.test.js` (`google-fake.js` knows `alt=media`, `createdNow`, `failDownloads`). **A next source for restoring (like Drive) follows this pattern: fetch to a temp folder, `openBackup`, always clean up.** **App check on the Drive backup** (server task `007-hersteltest-drive-app-controle`, no migration): the app cannot start docker, so after the comparison `platform/drive-restore-app-check.js` puts the downloaded backup ready in `UPDATE_REQUEST_DIR/drive-restore/` (`backup.db.enc`, then `request.json` {id, name}) and waits for `UPDATE_STATUS_DIR/drive-restore-app.json` (same id; 90 s to be picked up, 25 min total; no reaction = warning referring to task 007, not a failure). `aquatech-restore-test-drive.path` starts `deploy/apps01/restore-test-drive.sh` (does not trust the folder: no symlinks, id in uuid form, at most 4 GB): throwaway postgres on an internal network, then a one-off container of the app image with `node src/backup.js restore-into` (`platform/backup-restore-all.js`: migrates, empties all tables, `importLines(…, { deferForeignKeys: true })`; refuses without `AQUATECH_RESTORE_TEST=1`, so never against a real database) and then the same `run_app_check` as the local restore test. **That app check is in `restore-app-check.sh`, which `restore-test.sh` and `restore-test-drive.sh` load with `source` (task 002 installs all three): a new check on the restored app = one line in the node script there.** `mergeAppCheck` (drive-restore-test.js) adds the result: failed app = `mislukt`. Tests: `restore-test-drive-script.test.js` (mocked docker), `drive-restore-app-check.test.js`, `backup-restore-all.test.js`. **Emergency recovery after loss of apps01** (audit 1.33.0 T-01, no migration): `node src/backup.js noodherstel <backup.db.enc>` = `restoreAll({ emergency: true })` (switch `AQUATECH_EMERGENCY_RESTORE=1`, refuses if rows already exist in a table outside the main-tenant row, so never over real data; same import, all or nothing). `db-local.sh restore-app <file>` (host wrapper copies the file from Google Drive to `backups/noodherstel/`; `local-db.sh cmd_restore_app`) sets up the own PostgreSQL (`provision_local_db`, shared with migrate), sets COMPOSE_FILE, runs the restore in a one-off app container and starts the app only after success. Runbook: `deploy/apps01/README.md` (*Noodherstel na verlies van apps01*); master key from the password vault, the Drive connection itself is not available (it was in the lost database). Tests: `backup-restore-all.test.js`, `deploy-localdb.test.js`.
+  **Restoring from backup** (1.14.x, no migration, `platform/backup-restore.js` + `backup-restore-routes.js`, Beheer > Systeem > *Terugzetten uit back-up* in `beheer/backup-restore.js`): open the backup read-only (`openBackup`), restore per record or per field (`column` or `column.key`) within `req.tenantId`; register `ENTITIES` determines table, children, overwrite policy (`columns`|`never`, `lockedWhen`) and what never comes back. Preview → password → safety backup (`runBackup`) → one transaction, audit `backup_teruggezet`. **Source Google Drive** (no migration, `platform/drive-restore-source.js`): the backup choice `drive:<file name>` (in all restore routes the field `backup`) fetches the backup via `driveBackup.download` to `.drive-restore-cache-*` in the backup folder, keeps it 15 minutes (`use` with counter, `sweep` every minute, leftovers wiped at start) and then opens it with the same `openBackup`; `DriveError` becomes a readable message. The screen shows Drive backups as a separate group in the choice list; audit names the source. Test: `test/drive-restore-source.test.js`. **A new source for restoring uses the `driveRestoreSource` pattern (fetch, `openBackup`, clean up), never an own read route.** **A new kind of record = one line in `ENTITIES`; never SQL directly outside that register. Full restore stays `pve/db-local.sh restore`.** **Lines separately** (`platform/backup-restore-lines.js`, routes `…/restore/lines/preview|apply`, no migration): quote lines on `id` (totals `QuoteCore.totals`), order lines on `code` (totals `totalsOf` + shipping line, reservation via `stock.releaseOrder`/`reserveOrder`); only a new, not-delivered, not-online order with totals that match the lines and enough stock. A new kind with lines = one line in `LINE_KINDS`.
+  CSP in server.js: inline scripts only in login/setup.html (on hash);
+  new inline scripts elsewhere do not work. Process drops from root
+  to uid 1000 (`dropPrivileges`, `RUN_AS_ROOT=1` skips). Test passwords must
+  meet the policy (e.g. `Tuin-Plan-2026!`).
+- **Plan recognition** (`backend/src/beregening/plan-analyzer.js`): one Claude API call
+  (vision, structured JSON output, fallback "default") that returns scale
+  (reference measure in pixels + length in m), areas and elements. The
+  frontend (`js/concept.js`) converts to meters and builds the concept. Cost
+  bounded with the settings `aiDailyLimit` and `aiHourlyPerIp`; the route is
+  behind the login (except with guests on). Tests mock the API (no real calls).
+- **Irrigation method** per area: `Hydraulics.methodOf(state, area)` =
   `area.method` → `settings.methods[type]` → `areaTypes[type].defaultMethod`
-  (`dripline` | `drippers` | `sprinklers` | `none`). Sproeiers in beplanting
-  hebben `areaId` en eigen zonegroepen (`bed-spray`, `bed-rotator`); druppelslang
-  en druppelaars zijn de groepen `drip` en `drippers`. `App._syncBedSprinklers`
-  plaatst/verwijdert ze bij een wijziging van de methode.
-- **Lokale herkenning** (`js/localrecog.js`, standaard): papiermodel
-  (`paperModel`: lichtste neutrale pixels per cel, 3e-graads veelterm, iteratief
-  zonder donkere cellen; niet bij egaal wit/digitaal of als >4% lichter dan het
-  papier wordt) → delen door papier → middelen zonder inktpixels
-  (`inkFreeBlur`) → kleurclassificatie (HSV + chroma in `classify`, werkt op
-  bleek potlood) → meerderheidsfilter → sluiten → componenten (beeldrand bij
-  foto's, titelblok/los grijs zonder contact met de tuin eruit) → contour met
-  sleutelgatsnede voor grote gaten. Pixelpijplijn `areasFromPixels` is zonder
-  canvas testbaar. Schaal via Tesseract.js 5.1.1 (lokaal in `vendor/tesseract/`,
-  `nld+eng`, absolute URL's) + `measureLine` (maatlijn moet aan beide
-  kanten voorbij het tekenkader `textBox` lopen); lezingen sterk/zwak
-  (`lengthReadings`), keuze in `pickScale`. Geen maat → `Concept.build` geeft
-  `gardenWidthPx` en de app vraagt de tuinbreedte; PDF: `paper` {widthM, ratio
-  "1:N"} uit `planimport.js`. Labels (`VOCAB` + `matchLabel`, Levenshtein-speling)
-  uit 6 OCR-rondes (`readText`: cijfers recht/gedraaid, tekst normaal/zwart-wit
-  recht/gedraaid, taal `nld+eng`) typeren gekleurde vlakken of halen omsloten
-  lijnvlakken uit (`enclosedRegions`). Referentie: potloodfoto "De Groenblijver" (geen
-  maatlijn, schaal 1:50). Zelfde uitvoerformaat als de AI; bij een AI-fout valt
-  `makeConcept` terug op lokaal. Unittests in `backend/test/localrecog.test.js`
-  laden de frontendcode in een vm-sandbox.
-- **Database** (`backend/src/database/db.js`): PostgreSQL is de enige database; zonder `DATABASE_URL`/`DATABASE_URL_FILE` start de app niet
-  (`openDatabase` geeft een duidelijke fout; SQLite is volledig verwijderd, besluit Daniël 2026-11-19). Migraties alleen in `PG_MIGRATIONS`
-  (pgschema.js, `schema_version`). Tenant-klaar: elke tabel heeft `tenant_id`, id's zijn UUID's.
-  `store.js`: users (rol `beheerder`|`installateur`|`klant`, soort `account`|`gast`|
-  `systeem`), plans (alleen eigenaar of beheerder) en `history` (append-only
-  historie van aanvragen, snapshot zonder achtergrond, wijzigingen binnen 30
-  min samengevoegd). Identiteit in `server.js` `identify()`: toegangscode =
-  systeembeheerder, sessie-cookie met user-id = account, met gasten aan
-  anders gast per browser (`aquatech_guest`). Module **Beheer**
-  (`frontend/beheer/`, `role: 'beheerder'` in modules.js) toont historie,
-  plannen en gebruikers. De API is ook onder `<module>/api/...` bereikbaar
-  (modules gebruiken relatieve `api/...`).
-- **Productie draait op een eigen PostgreSQL-container naast de app** (Supabase was eerst in gebruik; de overstap kwam door de egress-limiet
-  van het gratis plan; `deploy/apps01/compose.localdb.yml`, `localdb/local-db.sh`, bediening vanaf de Proxmox-host met `pve/db-local.sh`:
-  `migrate`, `rollback`, `status`, `backup`, `restore`; dagelijkse versleutelde `pg_dump` via `aquatech-pg-backup.timer`; **elk script dat
-  Daniël draait, draait vanaf de Proxmox-host**; Supabase-gegevens: schema `aquatech`,
-  Session pooler, secret `secrets/database-url` op apps01, blijft als terugvaloptie staan). Opslag in de database
-  telt mee voor de Supabase-limiet (gratis: 500 MB), denk aan grote blobs.
-- **PostgreSQL** (0.34.0; SQLite eruit 2026-11-19): `DATABASE_URL`/`DATABASE_URL_FILE` →
-  `pgdb.js` (synchrone interface `prepare().get/all/run` en `exec` via werkthread +
-  `Atomics.wait`, `?` → `$n`), schema in `pgschema.js` (eigen schema
-  `aquatech`, RLS aan, `COLLATE "C"`, BIGINT, DEFERRABLE FK's). SQL schrijf je voor PostgreSQL; kleine verschillen via helpers in db.js
+  (`dripline` | `drippers` | `sprinklers` | `none`). Sprinklers in planting
+  have `areaId` and own zone groups (`bed-spray`, `bed-rotator`); drip line
+  and drippers are the groups `drip` and `drippers`. `App._syncBedSprinklers`
+  places/removes them when the method changes.
+- **Local recognition** (`js/localrecog.js`, default): paper model
+  (`paperModel`: lightest neutral pixels per cell, 3rd-degree polynomial, iterative
+  without dark cells; not for plain white/digital or if >4% lighter than the
+  paper) → divide by paper → average without ink pixels
+  (`inkFreeBlur`) → color classification (HSV + chroma in `classify`, works on
+  pale pencil) → majority filter → closing → components (image edge for
+  photos, title block/loose gray without contact with the garden removed) → contour with
+  keyhole cut for large holes. Pixel pipeline `areasFromPixels` is testable without
+  canvas. Scale via Tesseract.js 5.1.1 (local in `vendor/tesseract/`,
+  `nld+eng`, absolute URLs) + `measureLine` (the dimension line must run past the drawing frame `textBox` on both
+  sides); readings strong/weak
+  (`lengthReadings`), choice in `pickScale`. No measure → `Concept.build` gives
+  `gardenWidthPx` and the app asks for the garden width; PDF: `paper` {widthM, ratio
+  "1:N"} from `planimport.js`. Labels (`VOCAB` + `matchLabel`, Levenshtein tolerance)
+  from 6 OCR rounds (`readText`: digits straight/rotated, text normal/black-white
+  straight/rotated, language `nld+eng`) type colored areas or extract enclosed
+  line areas (`enclosedRegions`). Reference: pencil photo "De Groenblijver" (no
+  dimension line, scale 1:50). Same output format as the AI; on an AI error
+  `makeConcept` falls back to local. Unit tests in `backend/test/localrecog.test.js`
+  load the frontend code in a vm sandbox.
+- **Database** (`backend/src/database/db.js`): PostgreSQL is the only database; without `DATABASE_URL`/`DATABASE_URL_FILE` the app does not start
+  (`openDatabase` gives a clear error; SQLite is fully removed, decision Daniël 2026-11-19). Migrations only in `PG_MIGRATIONS`
+  (pgschema.js, `schema_version`). Tenant-ready: every table has `tenant_id`, ids are UUIDs.
+  `store.js`: users (role `beheerder`|`installateur`|`klant`, kind `account`|`gast`|
+  `systeem`), plans (only owner or admin) and `history` (append-only
+  history of requests, snapshot without background, changes within 30
+  min merged). Identity in `server.js` `identify()`: access code =
+  system admin, session cookie with user id = account, with guests on
+  otherwise guest per browser (`aquatech_guest`). Module **Beheer**
+  (`frontend/beheer/`, `role: 'beheerder'` in modules.js) shows history,
+  plans and users. The API is also reachable under `<module>/api/...`
+  (modules use relative `api/...`).
+- **Production runs on its own PostgreSQL container next to the app** (Supabase was in use first; the switch came from the egress limit
+  of the free plan; `deploy/apps01/compose.localdb.yml`, `localdb/local-db.sh`, operated from the Proxmox host with `pve/db-local.sh`:
+  `migrate`, `rollback`, `status`, `backup`, `restore`; daily encrypted `pg_dump` via `aquatech-pg-backup.timer`; **every script that
+  Daniël runs, runs from the Proxmox host**; Supabase data: schema `aquatech`,
+  Session pooler, secret `secrets/database-url` on apps01, stays as fallback). Storage in the database
+  counts towards the Supabase limit (free: 500 MB), mind large blobs.
+- **PostgreSQL** (0.34.0; SQLite removed 2026-11-19): `DATABASE_URL`/`DATABASE_URL_FILE` →
+  `pgdb.js` (synchronous interface `prepare().get/all/run` and `exec` via worker thread +
+  `Atomics.wait`, `?` → `$n`), schema in `pgschema.js` (own schema
+  `aquatech`, RLS on, `COLLATE "C"`, BIGINT, DEFERRABLE FKs). You write SQL for PostgreSQL; small differences via helpers in db.js
   (`jsonField`, `jsonWithout`, `listTables`, `tableColumns`, `foreignKeys`,
-  `deferForeignKeys`, `schemaVersion`). **Nieuwe migratie: alleen in `PG_MIGRATIONS` (pgschema.js)**; `test/postgres.test.js`
-  controleert schemaversie en RLS. Testsuite: `TEST_DATABASE_URL` is verplicht (`openDb()` zonder gooit een duidelijke fout; elke
-  `openDb()` een eigen schema `aqt_test_*`; een nieuw testschema is een kopie van één gemigreerd sjabloonschema `aqt_sjabloon_<hash van de migraties>` (`database/test-template.js`, ruim zes keer sneller dan alle migraties draaien; `test/test-template.test.js` eist dat de kopie exact gelijk is aan een gemigreerd schema; `TEST_DB_TEMPLATE=0` migreert weer echt; de app zelf migreert altijd echt); CI-job `test-postgres`; de job `test` doet alleen `npm audit` en blijft bestaan als verplichte controle).
-  **Terugzetten uit back-up** leest het bestand in een tijdelijk schema `aqt_scratch_*` op dezelfde verbinding (`openScratch`/`dropScratch` in pgdb.js,
-  `importLines` in table-rows.js) en ruimt dat altijd op. Lokaal: `/usr/lib/postgresql/16/bin` staat in de sandbox (`pg_ctlcluster 16 main start`,
-  wachtwoord van `postgres` zetten, poort 5432). Smoketests in CI starten een `postgres:17`-container op een eigen netwerk (`?sslmode=disable`).
+  `deferForeignKeys`, `schemaVersion`). **New migration: only in `PG_MIGRATIONS` (pgschema.js)**; `test/postgres.test.js`
+  checks schema version and RLS. Test suite: `TEST_DATABASE_URL` is required (`openDb()` without it throws a clear error; every
+  `openDb()` its own schema `aqt_test_*`; a new test schema is a copy of one migrated template schema `aqt_sjabloon_<hash of the migrations>` (`database/test-template.js`, well over six times faster than running all migrations; `test/test-template.test.js` requires the copy to be exactly equal to a migrated schema; `TEST_DB_TEMPLATE=0` migrates for real again; the app itself always migrates for real); CI job `test-postgres`; the job `test` only does `npm audit` and stays as a required check).
+  **Restoring from backup** reads the file in a temporary schema `aqt_scratch_*` on the same connection (`openScratch`/`dropScratch` in pgdb.js,
+  `importLines` in table-rows.js) and always cleans that up. Locally: `/usr/lib/postgresql/16/bin` is in the sandbox (`pg_ctlcluster 16 main start`,
+  set the password of `postgres`, port 5432). Smoke tests in CI start a `postgres:17` container on its own network (`?sslmode=disable`).
 - **Multitenant**: tenants in `tenants` (`environment` `live`|`test`,
-  `parent_id`, `disabled`); een testomgeving is een eigen tenant onder een
-  live-tenant (eigen plannen/historie/instellingen, gebruikers van de
-  live-tenant). Gebruikersnamen zijn uniek per organisatie (live-tenant +
-  testomgevingen, `familyIds` in store.js), niet globaal; inloggen
-  met organisatiecode = tenant-slug (`store.loginTenant`, leeg = hoofdtenant,
-  testcode → live-tenant), onthouden in localStorage `aquatech_org`,
-  `login?org=` vult hem in. `users.platform_admin` = hoofdbeheerder (alleen in de
-  hoofdtenant, aan/uit via `platformAdmin` op `/api/platform/tenants/:id/users`,
-  alleen door een hoofdbeheerder te wijzigen; module
-  `frontend/hoofdbeheer/`, API `/api/platform/*`); de hoofdtenant kan niet uit.
-  In `server.js` zet `identify()` `req.user` (met `tenant_id` = actieve
-  omgeving, `home_tenant_id` = eigen tenant) en `req.tenantId`: gegevens via
-  `req.tenantId`, gebruikersbeheer via `homeOf()`. Instellingen per tenant via
-  `settingsFor()`. Wisselen: `POST /api/environment` zet de ondertekende
-  cookie `aquatech_env` (`<user>:<tenant>`, elke keer opnieuw gecontroleerd)
-  en de leesbare `aquatech_env_hint` voor `shared/env.js` (testlabel,
-  localStorage-achtervoegsel). Wisselaar in `dashboard/account.js`.
-- **Testomgeving zonder koppelingen**: bij het aanmaken van een testomgeving gaan geheimen en instellingen met
-  `liveOnly` in settings.js (webshop, Mollie, mail, Visma, seizoensherinneringen) niet mee; `invoicing` wel, met `autoSend` en
-  `shopOrders.enabled` uit (`valueForTest`). **Een nieuwe instelling die een extern systeem aanstuurt krijgt `liveOnly: true`.**
-- **Audit 1.7.3 opgelost** (Excel in de projectbestanden `audit-fable/`):
-  - *Wachtwoord vergeten / e-mail bevestigen* (migratie 48, `platform/account-tokens.js`, `shop-accounts.js`): eenmalige links,
-    alleen SHA-256 in `account_tokens`, token in `#t=`; `users.email_verified_at`. Bestelmail naar het accountadres. **Bevestigen verplicht** (aanvalsanalyse 1.50.4, AV-02, geen migratie): `register` start geen sessie (`pendingVerification`, `checkMailPage`), zonder mailserver of `shopPayment.publicUrl` werkt registreren als voorheen (meteen ingelogd; besluit Daniël 2026-11-30, shop nog niet live: bij go-live controleren dat mail en webadres staan); `needsVerification` weigert inloggen in winkel én app (403 `email_unverified`, `refuseUnverified` stuurt een nieuwe link). Noodschakelaar `SHOP_EMAIL_VERIFICATION=0` (testhulp zet hem uit, `test/shop-email-verification.test.js` aan). **Een nieuwe plek die een klant inlogt of een sessie geeft controleert `shopAccounts.needsVerification`.**
-  - *VIES* (`webshop/vies.js`, tests `createApp({ viesFetch })` + `test/helpers/vies-fake.js`): btw verleggen alleen met het
-    goedgekeurde nummer van het account en niet als VIES het ongeldig noemt; bewijs in `data.vat.vies`.
-  - *Terugbetalen* (`webPayments.refund`, `POST /api/admin/web-orders/:id/refund`, `mollie.createRefund`): sleutel per retour of
-    annulering; webhook legt `refundedTotal`/`chargedBack` vast. Volledige consumentenretour crediteert ook de verzendkosten.
-  - *Eenheden planner → wagen* (migratie 49, `stock_items.unit_content`, `convertPlannedQty` in storefront-cart.js).
-  - *Adres zonder PDOK*: vinkje `addressManual` bij afrekenen → `address.unverified`. Bestellimiet per account (`orders.countSince`).
-  - *Webadres*: canonical, sitemap, feeds en links in mails alleen uit `shopPayment.publicUrl` (`publicBaseUrl`), nooit de Host-kop.
-  - *Sessiecookie* via https `__Host-aquatech_session` (`sessionCookieName`). Klantlinks verlopen (`platform/public-links.js`).
-  - *Tenantfilter*: `tools/tenant-filter.js` (`npm run tenant-filter`) + `test/tenant-filter.test.js`; uitzonderingen in
-    `tools/tenant-filter-baseline.json` (alleen korter). PostgreSQL `statement_timeout` 30 s (`PG_STATEMENT_TIMEOUT_MS`).
-  - Bewust zo gelaten: op rekening voor iedereen (W-02, testfase), limieten in het geheugen (één container), WooCommerce-voorraadsync
-    (wordt uitgefaseerd), klantweergave met live-klanten van de eigen organisatie.
-- **Functioneel beter uit de audit**: reservering per bestelling (`data.reservedUntil`, `shopPayment.accountHoldDays`,
-  `webOrders.releaseExpired` elk uur: op rekening alleen de reservering vrij, bestelling blijft); omschrijving + specificaties per
-  artikel (migratie 50, `artikelen/item-details.js`, terugval op `shop_products.description` en zichtbare niet-variatiekenmerken,
-  `data.detailsOf` in storefront-data.js met cache); oplopende loginvertraging `loginGuard.wait` (tests: `createApp({ loginDelayMs: 0 })`
-  bij veel mislukte pogingen). Een warme shop-pagina kost 0 queries (`queries.test.js`), houd dat zo.
-- **Tweestapsverificatie** (migratie 51, `beveiliging/totp.js` + `two-factor.js`, `shared/qr-code.js`): geheim versleuteld
-  in `users.totp_secret`, herstelcodes alleen als SHA-256, `totp_last_step` = elke code één keer. Login geeft 401
-  `totp_required`/`totp_wrong` (veld `totp`), telling `totp:<user>` in `loginGuard`; winkelinlog weigert zo'n account. Reset door
-  beheerder: `DELETE /api/admin/users/:id/totp`. **Verplicht voor beheerders en hoofdbeheerders** (aanvalsanalyse 1.50.4, AV-01, geen migratie): middleware na de wachtwoordpoort in server.js (`needsTotpSetup`, `totp_enabled_at` in `USER_COLUMNS`): API 403 `totp_setup_required` behalve `TOTP_OPEN`, pagina's naar `profiel/?tweestaps=verplicht`, ook `userForGrant` weigert. Noodschakelaar `ADMIN_TOTP_REQUIRED=0` (testhulp zet hem uit, `test/admin-totp-required.test.js` aan; wegwerp-app van de hersteltest gebruikt hem, servertaak 020). **Een nieuwe API die Mijn profiel nodig heeft om 2FA aan te zetten komt in `TOTP_OPEN`.**
-- **Echte RLS in PostgreSQL** (`database/tenant-scope.js`, `tenantPolicies` in pgdb.js): rol `aquatech_app` + policy
-  `aquatech_tenant` per tabel op `current_setting('aquatech.tenants')`; `identify()` zet de scope (`limitTo(familyIds)`), de
-  werkthread doet `SET ROLE` per query. **Nieuwe code die bewust over organisaties heen werkt** (achtergrondtaak, audit,
-  uitbesteden) gebruikt `asSystem(fn)` of `pinSystem()`; luisteraars op de request-stream via `bindStream`. Noodschakelaar
-  `PG_TENANT_RLS=0`; zonder CREATEROLE alleen een waarschuwing. `test/tenant-rls.test.js`. **Aparte runtimerol** (aanvalsanalyse 1.50.4, AV-11, geen migratie): met `DATABASE_MIGRATE_URL(_FILE)` migreert de eigenaar bij de start op een eigen verbinding (`openPgAsRuntime` in pgdb.js: migreren, `tenantPolicies`, `grantRuntime`, verbinding dicht) en draait de app daarna als de rol uit `DATABASE_URL`: alleen DML op alle tabellen, policy `aquatech_runtime` (alles, voor systeemwerk), geen DDL, geen rollen; lidmaatschap van `aquatech_app` en CONNECT/CREATE op de database regelt de servertaak. Zonder migratie-URL is `DATABASE_URL` de eigenaar (zoals voorheen). Eenmalige opdrachten die alles terugzetten (`restore-into`, `noodherstel`) gebruiken `openDatabase(env, { owner: true })`. Op apps01 ingericht met servertaak `021-aparte-databaserol` (`deploy/apps01/runtime-role.sh`, `compose.runtime-role.yml` in `COMPOSE_FILE`, secret `database-url-runtime`; terugdraaien = dat bestand uit `COMPOSE_FILE` halen). **Nieuwe code die DDL of TRUNCATE nodig heeft hoort in een migratie of een eigenaaropdracht, nooit in de draaiende app.** `test/runtime-role.test.js`.
-- **Id's zijn uuid** (migratie 97, `UUID_COLUMNS` in pgschema.js): elke sleutel en verwijzing naar een id is het type `uuid`; bewust tekst gebleven zijn id's van buiten (WooCommerce `shop_products.*`/`stock_items.shop_product_id`, Mollie, Visma, `debtors.shop_customer_id`, `invoices.shop_order_id` = `web:<bestelling>`), `client_id`, `request_id`, `step_id`, `material_id`. De migratie zet een niet-uuid-waarde om naar `md5('aquatech-uuid:' || waarde)::uuid` (in elke kolom dezelfde). **Nieuwe regels**: een nieuw id is `crypto.randomUUID()`; een nieuwe id-kolom komt in `UUID_COLUMNS`-stijl (type `UUID`, nooit `''` als "leeg", gebruik NULL); nooit `COALESCE(uuid, 'tekst')`, `MAX(uuid)`, `LIKE`, `||` of `id > ''` op een id (cast met `::text`, of de nil-uuid als begin van een cursor); `unnest(?::uuid[])` en `ANY(?::uuid[])` voor lijsten id's; een tekst die uit `data` (jsonb) komt vergelijk je met `id::text`. `pgdb.js` (`readQuery`/`writeQuery`, ook `pg-pool.js`): een waarde die geen uuid is geeft buiten een transactie geen rijen (UPDATE/DELETE: 0 wijzigingen), een INSERT ermee blijft een fout; in een transactie en in de foutafhandeling (`error-report.js`) wordt 22P02 voor uuid een 404. Policies (`tenantPolicies`) vergelijken `tenant_id::text`. Tests gebruiken geldige uuid's als fixture (`crypto.randomUUID()` of een vaste constante), nooit 't1'/'u1'. Test: `test/uuid-migration.test.js`.
-- **Lastmeting** (geen migratie, `tools/load-measure.js`, H-08): `TEST_DATABASE_URL=… node --import ./test/helpers/fast-scrypt.js tools/load-measure.js [--pool 0|5] [--schaal klein|middel|groot] [--out bestand.xlsx]` start de app met testdata en meet per leesroute p50/p95 en de vertraging van de hoofdthread (`monitorEventLoopDelay`); een hoge hoofdthreadwaarde = zware synchrone queries = kandidaat voor `db.async`. `--schaal groot` (`tools/load-scale.js`) kopieert per tabel een sjabloonrij tot tienduizenden rijen (artikelen, mutaties, bestellingen, audit, historie, gebruikers), want op de kleine testdata vallen de zware routes niet op. Al async: klantenlijst, offertes, facturen, debiteuren, werkorders, zoeken, catalogus, `api/kpis`, `api/tasks`, voorraadlijst, artikelkeuze, bestelvoorstel, mutaties, webshopproducten, codeomzetting, bestellingenlijst, auditlog, gebruikerslijst (patroon: een `…Async`-variant naast de synchrone functie, de SQL in één helper). Sinds 2026-12-01 ook async: backorders, Te picken en de orderpick-lijst (`fulfilment.planAsync`; `rememberBackorders` blijft een kleine synchrone schrijfactie na de async lezing) en de historie (`listHistoryAsync`). Nog synchroon: `/api/tasks`-rest, `merge-suggestions`, Past bij. **Paginering** (TE-11, geen migratie): `/api/admin/users` pagineert op de server als `limit` wordt meegegeven (`q`, `groep` personeel|personeel+gasten|klanten|gasten, `rol`, `offset`; antwoord met `total`; zonder `limit` komt alles zoals voorheen); Beheer > Gebruikers vraagt porties van 200 met *Meer laden* en filtert op de server (het historiefilter toont alleen de geladen gebruikers). `/api/stock/movements` heeft `limit`/`offset` en geeft `total`; het scherm laadt 1000 per keer (*Meer laden*) en de Excel-export haalt eerst alles op. **Een nieuwe zware leesroute gebruikt `db.async` en wordt met dit hulpmiddel gemeten.**
-- **Databasepool** (`database/async-db.js` + `pg-pool.js`): `db.async.get/all/run(sql, ...params)` = Promise, met
-  PostgreSQL via `pg.Pool` (`PG_POOL_SIZE`, standaard 5, 0 = uit; houdt `search_path`, `statement_timeout` en de RLS-scope per
-  verbinding bij), met PG_POOL_SIZE=0 synchroon in een Promise. **Alleen losse queries, nooit een transactie** (geweigerd; transacties
-  blijven `db.prepare`/`transaction`). Nu gebruikt voor de sessie van API-verzoeken (`store.prefetchSession`) en de
-  webshopcatalogus (`storefrontData.warm`). Een trage leesquery die de server niet mag stilzetten: via `db.async` (alleen met een actieve PostgreSQL-pool; bij `PG_POOL_SIZE=0` draait de query synchroon en blokkeert een trage query de eventloop alsnog). Supabase:
-  Session pooler houden (niet 6543), *Pool Size* ≥ `PG_POOL_SIZE` + 2.
-- **Verwijderen**: live-tenant via `DELETE /api/platform/tenants/:id`
-  met `{ confirm: <slug> }` (`store.deleteTenant`: wist elke tabel met
-  `tenant_id` voor de tenant + testomgevingen, uit het schema gelezen, met
-  `defer_foreign_keys`; verwijzingen naar gewiste gebruikers elders → NULL).
-  Geaccordeerde offerte weg alleen met `{ confirm: <offertenummer> }` (409
-  `confirm_required`). Back-ups: `DELETE /api/admin/backups/:name`.
-- **README bijwerken** (wens Daniël 2026-11-11): elke PR die features, modules, instellingen of de installatie/het
-  reviewproces wijzigt, werkt `README.md` (root) in dezelfde PR bij. Het README is het overzicht voor mensen; de details
-  blijven in CLAUDE.md, DOCS.md en CHANGELOG.md.
-- **Multitenancy-schakelaar** (instelling `multitenancy`, `platform: true`, Hoofdbeheer > Multitenancy, standaard uit):
-  uit = alles in de hoofdtenant, geen organisatiecode bij inloggen, andere organisaties kunnen niet inloggen (`inScope` in
-  server.js); datamodel en RLS blijven gelijk. Tests met meer organisaties: `createApp({ env: { MULTITENANCY: '1' } })`.
-- **Testdata beweegt mee met elke feature** (wens Daniël 2026-10-19): een
-  nieuwe feature (tabel, status, koppeling) krijgt in dezelfde PR testdata in
-  `backend/src/platform/test-data.js` (`buildTestData` voor de opbouw, `seedFeatures`
-  voor alles wat via de echte stores moet: klantlinks, reacties, werkorders,
-  webshop). `test/testdata.test.js` faalt als een tabel met `tenant_id` na
-  het vullen leeg is (uitzonderingen met reden in `NO_TESTDATA`).
-- **Testdata** (`backend/src/platform/test-data.js`): `POST
-  /api/platform/tenants/:id/testdata` (alleen test-tenants) wist de omgeving
-  en maakt testaccounts per rol (`<slug>.klant1` enz., één gedeeld
-  wachtwoord, alleen in het antwoord), tuinen (zones via de plannerlibs in
-  een vm-sandbox) en offertes (`Core.fromPlan`). Testaccounts hebben
-  `tenant_id` = de testomgeving; gebruikersbeheer gaat via `usersTenantOf(req)`
-  (eigen tenant als het account daar woont, anders `homeOf`).
-- **Rollen**: rechten per rol in `frontend/shared/roles.js` (UMD,
-  ook door de server ge-required): `Roles.can(user, recht)`; hoofdbeheerder
-  (`platform_admin`) heeft alle rechten. Server: `requireRight(recht)`,
-  `/api/me` geeft `rights`; dashboardtegels via `right` (en `alt`) in
-  modules.js. Installateur ziet alle plannen/offertes van de tenant
-  (`/api/plans?all=1`), klant alleen eigen plannen + offertes met
-  `quotes.customer_id` = zijn id en status ≠ concept (`POST
-  /api/quotes/:id/respond`). Gast = klant. Migratie 6 bouwt `users` opnieuw
-  (CHECK op rol) met `foreignKeysOff: true` in `db.js`.
-- **Instellingen van uitgezette modules** (geen migratie): een module in `modules.js` kan `configuration: { sections, settings, routes }` hebben (Beheer-secties uit `beheer/indeling.js`, sleutels uit settings.js, API-adressen). Staat de module uit (`isOn(flags, id)`: onderdelen volgen `partOf`, beheer/hoofdbeheer altijd aan; effectieve vlaggen via `moduleFlagsOf(tenantId)` in server.js, uitbesteden is uit zonder multitenancy), dan verbergt Beheer die secties (`hiddenSections`, menu wordt na opslaan van *Modules aan/uit* opnieuw opgebouwd), weigert `PUT /api/admin/settings` die sleutels en een `reset` ervan met 409 `module_off` (een patch die de module tegelijk aanzet telt mee) en geven schrijfacties op `routes` 409 `module_off` (een middleware vóór de routes; lezen blijft werken). Bewaarde waarden blijven staan. Seizoensherinneringen worden zonder portaal niet verstuurd. **Een nieuwe module met eigen instellingen of instellings-API vult `configuration` in; nooit een eigen controle per route.** De Webshop-secties horen bij geen module (de webshop is de instelling `storefront`) en blijven altijd zichtbaar.
-- **Modules aan/uit met onderdelen** (geen migratie, `platform/module-switches.js`, register in `dashboard/modules.js`): een kaart in Beheer > Modules is een module met `category` (+ `summary`) of een regel in `FEATURES` met `category`; een onderdeel met een eigen schakelaar is een module met `partOf` + `ownSwitch` of een `FEATURES`-regel met `partOf`. `needs` = werkt alleen als die module aan staat. Een `FEATURES`-regel met `setting` ({key} of {key, field}) bedient de bestaande instelling (één waarheid, nooit een tweede vlag ernaast); `mainOnly` = alleen de hoofdtenant. `moduleFlagsOf` (= `moduleSwitches.flagsOf`) geeft de vlaggen zoals ze gelden, ook in `GET /api/config`; opslaan via `GET|PUT /api/admin/modules` (alles of niets, audit `modules_gewijzigd`). `ALWAYS_ON` is alleen de lijst ter informatie. Een onderdeel zet adressen dicht met `configuration.blocked` (patronen met `*` voor één deel van het pad: 409 `module_off`, ook bij lezen, alleen als het onderdeel zelf uit staat; staat de module erboven uit dan geldt haar eigen regel; `routes` blijft "alleen schrijven"); een achtergrondtaak of een antwoord dat het onderdeel meestuurt vraagt `ModuleTools.isOn(moduleFlagsOf(tenantId), id)`; de frontend verbergt met `data-feature="<id>"` op het element (de zijbalk roept `applyFeatures` aan, klasse `feature-off`), of in code met `AquatechModuleTools.featureOn(id)` of `isOn(config.modules, id)`. **Een nieuwe niet-essentiële functie krijgt in dezelfde PR een schakelaar (standaard aan) en de server volgt hem met `ModuleTools.isOn(moduleFlagsOf(tenantId), id)`; een schakelaar zonder werking komt er niet in.**
-- **Rollenbeheer**: rollen per organisatie in tabel `roles`
-  (migratie 18, bij de live-tenant via `rootOf`; test volgt live), store
+  `parent_id`, `disabled`); a test environment is its own tenant under a
+  live tenant (own plans/history/settings, users of the
+  live tenant). Usernames are unique per organization (live tenant +
+  test environments, `familyIds` in store.js), not globally; login
+  with organization code = tenant slug (`store.loginTenant`, empty = main
+  tenant, test code → live tenant), remembered in localStorage `aquatech_org`,
+  `login?org=` fills it in. `users.platform_admin` = main admin (only in the
+  main tenant, on/off via `platformAdmin` on `/api/platform/tenants/:id/users`,
+  changeable only by a main admin; module
+  `frontend/hoofdbeheer/`, API `/api/platform/*`); the main tenant cannot be turned off.
+  In `server.js` `identify()` sets `req.user` (with `tenant_id` = active
+  environment, `home_tenant_id` = own tenant) and `req.tenantId`: data via
+  `req.tenantId`, user management via `homeOf()`. Settings per tenant via
+  `settingsFor()`. Switching: `POST /api/environment` sets the signed
+  cookie `aquatech_env` (`<user>:<tenant>`, checked again every time)
+  and the readable `aquatech_env_hint` for `shared/env.js` (test label,
+  localStorage suffix). Switcher in `dashboard/account.js`.
+- **Test environment without integrations**: when creating a test environment, secrets and settings with
+  `liveOnly` in settings.js (webshop, Mollie, mail, Visma, season reminders) do not come along; `invoicing` does, with `autoSend` and
+  `shopOrders.enabled` off (`valueForTest`). **A new setting that drives an external system gets `liveOnly: true`.**
+- **Audit 1.7.3 resolved** (Excel in the project files `audit-fable/`):
+  - *Forgot password / confirm email* (migration 48, `platform/account-tokens.js`, `shop-accounts.js`): one-time links,
+    only SHA-256 in `account_tokens`, token in `#t=`; `users.email_verified_at`. Order mail to the account address. **Confirmation required** (attack analysis 1.50.4, AV-02, no migration): `register` starts no session (`pendingVerification`, `checkMailPage`), without mail server or `shopPayment.publicUrl` registering works as before (logged in immediately; decision Daniël 2026-11-30, shop not live yet: at go-live check that mail and web address are set); `needsVerification` refuses login in shop and app (403 `email_unverified`, `refuseUnverified` sends a new link). Emergency switch `SHOP_EMAIL_VERIFICATION=0` (test helper turns it off, `test/shop-email-verification.test.js` on). **A new place that logs a customer in or gives a session checks `shopAccounts.needsVerification`.**
+  - *VIES* (`webshop/vies.js`, tests `createApp({ viesFetch })` + `test/helpers/vies-fake.js`): reverse-charging VAT only with the
+    approved number of the account and not if VIES calls it invalid; proof in `data.vat.vies`.
+  - *Refunding* (`webPayments.refund`, `POST /api/admin/web-orders/:id/refund`, `mollie.createRefund`): key per return or
+    cancellation; webhook records `refundedTotal`/`chargedBack`. A full consumer return also credits shipping costs.
+  - *Units planner → cart* (migration 49, `stock_items.unit_content`, `convertPlannedQty` in storefront-cart.js).
+  - *Address without PDOK*: checkbox `addressManual` at checkout → `address.unverified`. Order limit per account (`orders.countSince`).
+  - *Web address*: canonical, sitemap, feeds and links in mails only from `shopPayment.publicUrl` (`publicBaseUrl`), never the Host header.
+  - *Session cookie* via https `__Host-aquatech_session` (`sessionCookieName`). Customer links expire (`platform/public-links.js`).
+  - *Tenant filter*: `tools/tenant-filter.js` (`npm run tenant-filter`) + `test/tenant-filter.test.js`; exceptions in
+    `tools/tenant-filter-baseline.json` (only shorter). PostgreSQL `statement_timeout` 30 s (`PG_STATEMENT_TIMEOUT_MS`).
+  - Deliberately left: on account for everyone (W-02, test phase), limits in memory (one container), WooCommerce stock sync
+    (being phased out), customer view with live customers of the own organization.
+- **Functionally better from the audit**: reservation per order (`data.reservedUntil`, `shopPayment.accountHoldDays`,
+  `webOrders.releaseExpired` every hour: on account only the reservation is released, the order stays); description + specifications per
+  article (migration 50, `artikelen/item-details.js`, fallback to `shop_products.description` and visible non-variation attributes,
+  `data.detailsOf` in storefront-data.js with cache); increasing login delay `loginGuard.wait` (tests: `createApp({ loginDelayMs: 0 })`
+  for many failed attempts). A warm shop page costs 0 queries (`queries.test.js`), keep it so.
+- **Two-step verification** (migration 51, `beveiliging/totp.js` + `two-factor.js`, `shared/qr-code.js`): secret encrypted
+  in `users.totp_secret`, recovery codes only as SHA-256, `totp_last_step` = every code once. Login gives 401
+  `totp_required`/`totp_wrong` (field `totp`), count `totp:<user>` in `loginGuard`; shop login refuses such an account. Reset by
+  admin: `DELETE /api/admin/users/:id/totp`. **Required for admins and main admins** (attack analysis 1.50.4, AV-01, no migration): middleware after the password gate in server.js (`needsTotpSetup`, `totp_enabled_at` in `USER_COLUMNS`): API 403 `totp_setup_required` except `TOTP_OPEN`, pages to `profiel/?tweestaps=verplicht`, `userForGrant` refuses too. Emergency switch `ADMIN_TOTP_REQUIRED=0` (test helper turns it off, `test/admin-totp-required.test.js` on; throwaway app of the restore test uses it, server task 020). **A new API that Mijn profiel needs to turn on 2FA goes in `TOTP_OPEN`.**
+- **Real RLS in PostgreSQL** (`database/tenant-scope.js`, `tenantPolicies` in pgdb.js): role `aquatech_app` + policy
+  `aquatech_tenant` per table on `current_setting('aquatech.tenants')`; `identify()` sets the scope (`limitTo(familyIds)`), the
+  worker thread does `SET ROLE` per query. **New code that deliberately works across organizations** (background task, audit,
+  outsourcing) uses `asSystem(fn)` or `pinSystem()`; listeners on the request stream via `bindStream`. Emergency switch
+  `PG_TENANT_RLS=0`; without CREATEROLE only a warning. `test/tenant-rls.test.js`. **Separate runtime role** (attack analysis 1.50.4, AV-11, no migration): with `DATABASE_MIGRATE_URL(_FILE)` the owner migrates at start on its own connection (`openPgAsRuntime` in pgdb.js: migrate, `tenantPolicies`, `grantRuntime`, connection closed) and the app then runs as the role from `DATABASE_URL`: only DML on all tables, policy `aquatech_runtime` (everything, for system work), no DDL, no roles; membership of `aquatech_app` and CONNECT/CREATE on the database is arranged by the server task. Without migrate URL `DATABASE_URL` is the owner (as before). One-off commands that restore everything (`restore-into`, `noodherstel`) use `openDatabase(env, { owner: true })`. Set up on apps01 with server task `021-aparte-databaserol` (`deploy/apps01/runtime-role.sh`, `compose.runtime-role.yml` in `COMPOSE_FILE`, secret `database-url-runtime`; rolling back = removing that file from `COMPOSE_FILE`). **New code that needs DDL or TRUNCATE belongs in a migration or an owner command, never in the running app.** `test/runtime-role.test.js`.
+- **Ids are uuid** (migration 97, `UUID_COLUMNS` in pgschema.js): every key and reference to an id is type `uuid`; deliberately kept text are ids from outside (WooCommerce `shop_products.*`/`stock_items.shop_product_id`, Mollie, Visma, `debtors.shop_customer_id`, `invoices.shop_order_id` = `web:<order>`), `client_id`, `request_id`, `step_id`, `material_id`. The migration converts a non-uuid value to `md5('aquatech-uuid:' || value)::uuid` (the same in every column). **New rules**: a new id is `crypto.randomUUID()`; a new id column is in `UUID_COLUMNS` style (type `UUID`, never `''` as "empty", use NULL); never `COALESCE(uuid, 'text')`, `MAX(uuid)`, `LIKE`, `||` or `id > ''` on an id (cast with `::text`, or the nil uuid as start of a cursor); `unnest(?::uuid[])` and `ANY(?::uuid[])` for lists of ids; a text that comes from `data` (jsonb) you compare with `id::text`. `pgdb.js` (`readQuery`/`writeQuery`, also `pg-pool.js`): a value that is not a uuid gives no rows outside a transaction (UPDATE/DELETE: 0 changes), an INSERT with it stays an error; in a transaction and in error handling (`error-report.js`) 22P02 for uuid becomes a 404. Policies (`tenantPolicies`) compare `tenant_id::text`. Tests use valid uuids as fixture (`crypto.randomUUID()` or a fixed constant), never 't1'/'u1'. Test: `test/uuid-migration.test.js`.
+- **Load measurement** (no migration, `tools/load-measure.js`, H-08): `TEST_DATABASE_URL=… node --import ./test/helpers/fast-scrypt.js tools/load-measure.js [--pool 0|5] [--schaal klein|middel|groot] [--out file.xlsx]` starts the app with test data and measures per read route p50/p95 and the main-thread delay (`monitorEventLoopDelay`); a high main-thread value = heavy synchronous queries = candidate for `db.async`. `--schaal groot` (`tools/load-scale.js`) copies per table a template row up to tens of thousands of rows (articles, mutations, orders, audit, history, users), because on the small test data the heavy routes do not stand out. Already async: customer list, quotes, invoices, debtors, work orders, search, catalog, `api/kpis`, `api/tasks`, stock list, article choice, order proposal, mutations, webshop products, code conversion, order list, audit log, user list (pattern: an `…Async` variant next to the synchronous function, the SQL in one helper). Since 2026-12-01 also async: backorders, Te picken and the orderpick list (`fulfilment.planAsync`; `rememberBackorders` stays a small synchronous write after the async read) and the history (`listHistoryAsync`). Still synchronous: `/api/tasks` rest, `merge-suggestions`, Past bij. **Pagination** (TE-11, no migration): `/api/admin/users` paginates on the server if `limit` is passed (`q`, `groep` personeel|personeel+gasten|klanten|gasten, `rol`, `offset`; response with `total`; without `limit` everything comes as before); Beheer > Gebruikers asks portions of 200 with *Meer laden* and filters on the server (the history filter shows only the loaded users). `/api/stock/movements` has `limit`/`offset` and gives `total`; the screen loads 1000 at a time (*Meer laden*) and the Excel export first fetches everything. **A new heavy read route uses `db.async` and is measured with this tool.**
+- **Database pool** (`database/async-db.js` + `pg-pool.js`): `db.async.get/all/run(sql, ...params)` = Promise, with
+  PostgreSQL via `pg.Pool` (`PG_POOL_SIZE`, default 5, 0 = off; keeps `search_path`, `statement_timeout` and the RLS scope per
+  connection), with PG_POOL_SIZE=0 synchronous in a Promise. **Single queries only, never a transaction** (refused; transactions
+  stay `db.prepare`/`transaction`). Now used for the session of API requests (`store.prefetchSession`) and the
+  webshop catalog (`storefrontData.warm`). A slow read query that must not stall the server: via `db.async` (only with an active PostgreSQL pool; with `PG_POOL_SIZE=0` the query runs synchronously and a slow query still blocks the event loop). Supabase:
+  keep Session pooler (not 6543), *Pool Size* ≥ `PG_POOL_SIZE` + 2.
+- **Deleting**: live tenant via `DELETE /api/platform/tenants/:id`
+  with `{ confirm: <slug> }` (`store.deleteTenant`: wipes every table with
+  `tenant_id` for the tenant + test environments, read from the schema, with
+  `defer_foreign_keys`; references to wiped users elsewhere → NULL).
+  An accepted quote is deleted only with `{ confirm: <quote number> }` (409
+  `confirm_required`). Backups: `DELETE /api/admin/backups/:name`.
+- **Update README** (wish Daniël 2026-11-11): every PR that changes features, modules, settings or the installation/review process updates
+  `README.md` (root) in the same PR. The README is the overview for people; the details
+  stay in CLAUDE.md, DOCS.md and CHANGELOG.md.
+- **Multitenancy switch** (setting `multitenancy`, `platform: true`, Hoofdbeheer > Multitenancy, default off):
+  off = everything in the main tenant, no organization code at login, other organizations cannot log in (`inScope` in
+  server.js); data model and RLS stay the same. Tests with more organizations: `createApp({ env: { MULTITENANCY: '1' } })`.
+- **Test data moves along with every feature** (wish Daniël 2026-10-19): a
+  new feature (table, status, integration) gets test data in the same PR in
+  `backend/src/platform/test-data.js` (`buildTestData` for the build, `seedFeatures`
+  for everything that must go through the real stores: customer links, reactions, work orders,
+  webshop). `test/testdata.test.js` fails if a table with `tenant_id` is empty after
+  filling (exceptions with reason in `NO_TESTDATA`).
+- **Test data** (`backend/src/platform/test-data.js`): `POST
+  /api/platform/tenants/:id/testdata` (test tenants only) wipes the environment
+  and makes test accounts per role (`<slug>.klant1` etc., one shared
+  password, only in the response), gardens (zones via the planner libs in
+  a vm sandbox) and quotes (`Core.fromPlan`). Test accounts have
+  `tenant_id` = the test environment; user management goes via `usersTenantOf(req)`
+  (own tenant if the account lives there, otherwise `homeOf`).
+- **Roles**: rights per role in `frontend/shared/roles.js` (UMD,
+  also required by the server): `Roles.can(user, right)`; main admin
+  (`platform_admin`) has all rights. Server: `requireRight(right)`,
+  `/api/me` gives `rights`; dashboard tiles via `right` (and `alt`) in
+  modules.js. Installer sees all plans/quotes of the tenant
+  (`/api/plans?all=1`), customer only own plans + quotes with
+  `quotes.customer_id` = his id and status ≠ concept (`POST
+  /api/quotes/:id/respond`). Guest = customer. Migration 6 rebuilds `users`
+  (CHECK on role) with `foreignKeysOff: true` in `db.js`.
+- **Settings of switched-off modules** (no migration): a module in `modules.js` can have `configuration: { sections, settings, routes }` (Beheer sections from `beheer/indeling.js`, keys from settings.js, API addresses). If the module is off (`isOn(flags, id)`: parts follow `partOf`, beheer/hoofdbeheer always on; effective flags via `moduleFlagsOf(tenantId)` in server.js, outsourcing is off without multitenancy), Beheer hides those sections (`hiddenSections`, menu is rebuilt after saving *Modules aan/uit*), `PUT /api/admin/settings` refuses those keys and a `reset` of them with 409 `module_off` (a patch that turns the module on at the same time counts) and writes to `routes` give 409 `module_off` (a middleware before the routes; reading keeps working). Saved values stay. Season reminders are not sent without portal. **A new module with its own settings or settings API fills in `configuration`; never an own check per route.** The Webshop sections belong to no module (the webshop is the setting `storefront`) and stay always visible.
+- **Modules aan/uit met onderdelen (modules on/off with parts)** (no migration, `platform/module-switches.js`, register in `dashboard/modules.js`): a card in Beheer > Modules is a module with `category` (+ `summary`) or a line in `FEATURES` with `category`; a part with its own switch is a module with `partOf` + `ownSwitch` or a `FEATURES` line with `partOf`. `needs` = works only if that module is on. A `FEATURES` line with `setting` ({key} or {key, field}) operates the existing setting (one truth, never a second flag next to it); `mainOnly` = main tenant only. `moduleFlagsOf` (= `moduleSwitches.flagsOf`) gives the flags as they apply, also in `GET /api/config`; saving via `GET|PUT /api/admin/modules` (all or nothing, audit `modules_gewijzigd`). `ALWAYS_ON` is only the list for information. A part closes addresses with `configuration.blocked` (patterns with `*` for one part of the path: 409 `module_off`, also on reading, only if the part itself is off; if the module above is off its own rule applies; `routes` stays "write only"); a background task or a response that the part sends along asks `ModuleTools.isOn(moduleFlagsOf(tenantId), id)`; the frontend hides with `data-feature="<id>"` on the element (the sidebar calls `applyFeatures`, class `feature-off`), or in code with `AquatechModuleTools.featureOn(id)` or `isOn(config.modules, id)`. **A new non-essential function gets a switch (default on) in the same PR and the server follows it with `ModuleTools.isOn(moduleFlagsOf(tenantId), id)`; a switch without effect does not go in.**
+- **Role management**: roles per organization in table `roles`
+  (migration 18, at the live tenant via `rootOf`; test follows live), store
   `backend/src/platform/roles.js` (`store.roles`: `list`, `rightsFor`, `keysWith`,
-  `keysOfKind`, `create/update/remove`, cache 30 s). Tabel bewaart alleen
-  afwijkingen van de standaardrollen in roles.js plus eigen rollen;
-  `users.role` is een vrije sleutel (geen CHECK meer). `identify()` zet
-  `user.rights` (`withRights`), `Roles.rightsOf` gebruikt die. Soort
-  `medewerker`|`klant` (`Roles.rightsForKind`), `needs` tussen rechten
-  (`withNeeds`). Beheerder heeft vaste rechten en als enige `beheer`.
-  Standaardrol **planner** (`werkorders` + `planning`). Rechten `planning`
-  (planningmodule, `/schedule`, `/share`, `/send`) en `uitvoerder`
-  (`workorders.staff`). Klantenlijsten via `keysOfKind('klant')`, nooit
+  `keysOfKind`, `create/update/remove`, cache 30 s). The table keeps only
+  deviations from the default roles in roles.js plus own roles;
+  `users.role` is a free key (no CHECK anymore). `identify()` sets
+  `user.rights` (`withRights`), `Roles.rightsOf` uses that. Kind
+  `medewerker`|`klant` (`Roles.rightsForKind`), `needs` between rights
+  (`withNeeds`). Admin has fixed rights and as the only one `beheer`.
+  Default role **planner** (`werkorders` + `planning`). Rights `planning`
+  (planning module, `/schedule`, `/share`, `/send`) and `uitvoerder`
+  (`workorders.staff`). Customer lists via `keysOfKind('klant')`, never
   `role = 'klant'`. API `/api/admin/roles[/:key]`, UI `beheer/rollen.js`.
-- **Bekijken als klant** (`beveiliging/impersonation.js`, mode
-  `klant` in `impersonations`, migratie 34): beheerder (recht `beheer`) bekijkt
-  in een **testomgeving** (alleen daar, wens Daniël) de app als een klant van
-  de eigen organisatie; `/api/admin/view-as-customer`, balk bovenin via
-  `shared/env.js` (hint `…|klant`), audit `klantweergave_*`. De
-  supportimpersonatie van de hoofdbeheerder (mode `support`) blijft zoals hij was.
-- **Plannenoverzicht** (`frontend/plannen/`, voor iedereen): tabel uit
-  `/api/plans` (eigen) of `/api/admin/plans` (beheerder, `?deleted=1`,
-  `historyCount`); samenvatting per plan via `summarize()` op
-  `json_remove(data,'$.background')`; tijdlijn via
-  `/api/admin/plans/:id/history`. Hergebruikt `beheer/beheer.css`.
-- **Offertes** (`frontend/offertes/`, 0.21.0): rekenkern `quote-core.js`
-  (UMD, ook door de server geladen: `sanitize`, `totals`, `fromPlan` met
-  BOM + arbeidsnormen `LABOR`), opslag/routes in `backend/src/verkoop/quotes.js`
-  (tabel `quotes`, migratie 5, nummer `<prefix><jaar>-0001` per tenant),
-  bedrijfsprofiel = instelling `quoteProfile` (type `object`). PDF via
-  afdrukversie (`#print`, print-CSS), geen PDF-bibliotheek. Document +
-  tekenvak/akkoordformulier gedeeld in `offertes/quote-view.js|.css`.
-  **Digitale offerte**: openbare pagina `frontend/openbaar/offerte.html`
-  (token in `#t=`, naar de server alleen als kop `X-Offerte-Token`; API
-  `/api/public/quote[/respond]`); bestanden zonder login via `PUBLIC_FILES`/
-  `isPublicAsset` in server.js (nieuwe afhankelijkheid van die pagina daar
-  toevoegen). Tabel `quotes`: `share_hash` (SHA-256), `share_token` (vault),
-  `acceptance` (JSON-bewijs); met een acceptance geeft PUT 409 `locked`.
-  Regels kunnen `optional`/`selected` zijn (`Core.included`, `chooseOptions`).
-  E-mail via `mailer.js` (nodemailer, eigen SMTP: `mailServer` + geheim
-  `mailPassword`); tests vervangen `mailerFor`.
-  afdrukversie (`#print`, print-CSS), geen PDF-bibliotheek.
-- **Klantkeuze in de offerte** (geen migratie): zoekveld bovenaan het blok Klant in `offertes.js` (`searchCustomers`/`pickCustomer`); `GET /api/quote-customers?q=` zoekt op de server (max 20, actief, via `store.listCustomerPage({ activeOnly })`) en geeft naam, bedrijf, e-mail, telefoon en adres; een keuze vult `customer.*` in en zet `customerId`. Een nieuwe plek die een klant kiest gebruikt deze zoekroute, nooit de hele lijst.
-- **Nieuwe klant vanuit de offerte en btw verlegd** (geen migratie): knop *Nieuwe klant* in `offertes.js` (`openNewCustomer`/`saveNewCustomer`) maakt via `POST /api/customers` een klant (adres via de postcodezoeker, alleen met recht `klanten`; Zakelijk alleen met `beheer`) en kiest hem meteen. Het adres staat als tekst (`AddressLookup.mirror`, verborgen veld), niet als invulveld. *Btw verlegd*: `data.vatShift` {on, number, status, checkedAt, requestId, name} in de offerte; `QuoteCore.vatShifted/totals` (alles 0% btw, alleen met nummer én status `geldig`: onbereikbaar of nog niet gecontroleerd = gewoon tarief), `applyVatShift` in quotes.js controleert het nummer bij VIES (gedeelde `vies` uit server.js; nummer geldig en niet NL, `ongeldig` = 409 `vat_invalid`, `onbereikbaar` wordt bewaard) en overschrijft altijd het bewijs uit de browser. Het offerteadres is alleen vrij te typen als VIES het nummer *geldig* noemt (`checkVatShift` draait vóór de adrescontrole, `addressToVerify`; bij onbereikbaar blijft PDOK gelden, en een adres met een Nederlandse postcode wordt altijd gecontroleerd; nieuwe VIES-vragen max. 20 per minuut per gebruiker; `data-address-manual` in address-lookup.js). Een factuur uit zo'n offerte (`fromWorkOrder`) krijgt 0% btw en de vermelding. Een buitenlandse klant als *klantrecord* kan sinds 1.12.8: `sanitizeBusinessProfile(…, { kvkRequired: false })` in `verkoop/customers.js` (webshopregistratie en Beheer houden KvK verplicht) en `checkForeignVat` laat het adres vrij als VIES het (niet-NL) btw-nummer geldig noemt, met dezelfde Nederlandse-postcode-uitzondering. Bewust zo gelaten (net als bij de offerte): VIES bewijst alleen dat het nummer bestaat, niet dat het bij deze klant hoort; een medewerker met recht `klanten` is vertrouwd. De VIES-vraag telt ook mee voor de limiet als de rest van de invoer daarna wordt afgekeurd.
-- **Betaaltermijn per klant** (migratie 56 `users.payment_days`, leeg = standaard): `store.cleanPaymentDays` (0-365, `''`/null = standaard); in het veld *Betaaltermijn (dagen)* van de klantkaart (`PATCH /api/customers/:id`, recht `klanten`). De offerte heeft `data.paymentDays` (`QuoteCore.sanitizePaymentDays`): de klantkeuze vult hem in (`/api/quote-customers` geeft de termijn van de klant of de standaard), `withPaymentDays` in quotes.js vult de standaard (factuurinstellingen `paymentDays`) in bij een lege waarde, `acceptance.paymentDays` legt hem bij het akkoord vast. `fromWorkOrder` zet hem op de factuur (`data.paymentDays`, `InvoiceCore.sanitize` rekent de vervaldatum ermee, `paymentText({ days })`). Webshop- en losse facturen gebruiken de standaard.
-- **Documenttaal per klant** (migratie 58 `users.document_language`, `nl`|`en`): teksten van klantdocumenten staan in `frontend/shared/doc-text.js` (`DocText.text(taal, sleutel, waarden)`, `clean`, `localeOf`; UMD, ook door de server geladen; een nieuwe tekst in een klantdocument komt in beide talen in `TEXTS`, test eist dezelfde sleutels en invulvelden). De taal staat op de offerte (`data.language`, gekozen via de klantkeuze of de lijst *Documenttaal*) en op de factuur (`data.language`, uit de offerte via `fromWorkOrder`); `quote-view.js` (document + `signForm`), `openbaar/offerte.js`, `invoice-pdf.js`, `invoice-mail.js`, de verstuurmail en de bevestiging in quotes.js gebruiken hem. Een Engels document krijgt de Engelse betaaltekst/mail (`paymentText({ language })`); de ingestelde teksten in Facturen > Instellingen zijn Nederlands. Een nieuwe pagina die `DocText` nodig heeft voor de klant laadt `shared/doc-text.js` (de openbare offertepagina staat in `PUBLIC_FILES`). Webshopfacturen blijven Nederlands.
-- **Interne notitie per offerte** (geen migratie): `data.internalNote` (`QuoteCore.sanitize`, 2000 tekens), blok *Interne notitie* in de editor; `forCustomer` in quotes.js haalt hem weg (portaal, openbare link), document/pdf/Excel/mail tonen hem niet. `WorkOrderCore.fromQuote` kopieert hem naar `data.internalNote` van de werkorder (alleen medewerkers; `customerWorkOrder` en `handoverOf` zijn whitelists, dus hij lekt niet). **Een nieuw klantgericht uitvoerkanaal van een offerte of werkorder toont `internalNote` nooit.**
-- **Kortingsregel op offerte en factuur** (geen migratie): `discountType` (`pct`|`amount`), `discountPct`, `discountAmount` (excl. btw, nooit hoger dan het subtotaal, volgt het teken bij een credit) en `discountNote` (120 tekens, staat op het document) in `QuoteCore`/`InvoiceCore` (`discountOf`, `discountCaption`; `totals` rekent de fractie over de btw-tarieven en geeft `discountType/Amount/Note` terug). Overname offerte → factuur in `fromWorkOrder`, nacalculatie (`hasDiscount`; vast bedrag niet geschaald) en Visma (fractie per regel). **Een nieuwe plek die de korting toont gebruikt `discountCaption`, nooit `discountPct` alleen.**
-- **Werkorders** (`frontend/werkorders/`, 0.28.0, recht `werkorders`:
-  beheerder + installateur): kern `workorder-core.js` (UMD, `fromQuote`,
-  `zonesFromPlan`, `sanitize`, `progress`), opslag/routes
-  `backend/src/uitvoering/workorders.js` (tabel `work_orders`, migratie 10, nummer
-  `WO-<jaar>-0001`). Alleen uit een offerte met status `akkoord`; koppeling
-  met offerte/plan komt altijd uit de offerte. Knop **Werkorder maken** in
-  de offerte-editor.
-- **Planning + afspraaklink**: module `frontend/planning/` (recht
-  `werkorders`; 0.40.0: agenda dag (installateurs als kolommen) / werkweek /
-  maand, slepen naar tijdstip → `POST /api/workorders/:id/schedule`; zonder
-  eindtijd blok uit geplande uren via `Core.fitHours`, 8 u per werkdag). Werkorder heeft `endTime` en `days`
-  (werkdagen, `Core.workDays`). Klantlink zoals de digitale offerte:
-  kolommen `share_*`/`viewed_at`/`sent_*` op `work_orders` (migratie 13),
-  pagina `frontend/openbaar/afspraak.html` (kop `X-Afspraak-Token`, API
-  `/api/public/appointment[/respond]`). Reacties als JSON-logboek in
-  `work_orders.appointment`; stand berekend in `appointmentOf` (reactie telt
-  alleen voor hetzelfde `Core.momentKey`). `workorders.respond(row, …, { via:
-  'account', userId })` is ook bruikbaar voor een klantportaal.
-- **Uren en materiaalverbruik** (`backend/src/uitvoering/worklog.js`, kern
-  `werkorders/worklog-core.js`, tabellen `work_order_hours`/`work_order_materials`,
-  migratie 23): boeken per werkorder (eigen regels; recht `planning` = ook
-  voor collega's en na Gereed), `client_id` maakt POST idempotent (offline
-  wachtrij in `worklog.js`), urenstaat `GET /api/worklog` → Excel.
-  Voorraad haakt in via `workLogStore.hook(fn)` → `stock_movement_id`.
-- **Nacalculatie** (recht `nacalculatie`: standaard beheerder): kern
+- **View as customer** (`beveiliging/impersonation.js`, mode
+  `klant` in `impersonations`, migration 34): admin (right `beheer`) views
+  in a **test environment** (only there, wish Daniël) the app as a customer of
+  the own organization; `/api/admin/view-as-customer`, bar at the top via
+  `shared/env.js` (hint `…|klant`), audit `klantweergave_*`. The
+  support impersonation of the main admin (mode `support`) stays as it was.
+- **Plans overview** (`frontend/plannen/`, for everyone): table from
+  `/api/plans` (own) or `/api/admin/plans` (admin, `?deleted=1`,
+  `historyCount`); summary per plan via `summarize()` on
+  `json_remove(data,'$.background')`; timeline via
+  `/api/admin/plans/:id/history`. Reuses `beheer/beheer.css`.
+- **Quotes** (`frontend/offertes/`, 0.21.0): calculation core `quote-core.js`
+  (UMD, also loaded by the server: `sanitize`, `totals`, `fromPlan` with
+  BOM + labor norms `LABOR`), storage/routes in `backend/src/verkoop/quotes.js`
+  (table `quotes`, migration 5, number `<prefix><year>-0001` per tenant),
+  company profile = setting `quoteProfile` (type `object`). PDF via
+  print version (`#print`, print CSS), no PDF library. Document +
+  signing box/acceptance form shared in `offertes/quote-view.js|.css`.
+  **Digital quote**: public page `frontend/openbaar/offerte.html`
+  (token in `#t=`, to the server only as header `X-Offerte-Token`; API
+  `/api/public/quote[/respond]`); files without login via `PUBLIC_FILES`/
+  `isPublicAsset` in server.js (add a new dependency of that page there). Table `quotes`: `share_hash` (SHA-256), `share_token` (vault),
+  `acceptance` (JSON proof); with an acceptance PUT gives 409 `locked`.
+  Lines can be `optional`/`selected` (`Core.included`, `chooseOptions`).
+  Email via `mailer.js` (nodemailer, own SMTP: `mailServer` + secret
+  `mailPassword`); tests replace `mailerFor`.
+- **Customer choice in the quote** (no migration): search field at the top of the Klant block in `offertes.js` (`searchCustomers`/`pickCustomer`); `GET /api/quote-customers?q=` searches on the server (max 20, active, via `store.listCustomerPage({ activeOnly })`) and gives name, company, email, phone and address; a choice fills `customer.*` and sets `customerId`. A new place that chooses a customer uses this search route, never the whole list.
+- **New customer from the quote and reverse-charged VAT** (no migration): button *Nieuwe klant* in `offertes.js` (`openNewCustomer`/`saveNewCustomer`) creates a customer via `POST /api/customers` (address via the postcode lookup, only with right `klanten`; Zakelijk only with `beheer`) and chooses him immediately. The address is text (`AddressLookup.mirror`, hidden field), not an input field. *Btw verlegd*: `data.vatShift` {on, number, status, checkedAt, requestId, name} in the quote; `QuoteCore.vatShifted/totals` (everything 0% VAT, only with number AND status `geldig`: unreachable or not yet checked = normal rate), `applyVatShift` in quotes.js checks the number with VIES (shared `vies` from server.js; number valid and not NL, `ongeldig` = 409 `vat_invalid`, `onbereikbaar` is kept) and always overwrites the proof from the browser. The quote address can be typed freely only if VIES calls the number *valid* (`checkVatShift` runs before the address check, `addressToVerify`; if unreachable PDOK applies, and an address with a Dutch postcode is always checked; new VIES questions max. 20 per minute per user; `data-address-manual` in address-lookup.js). An invoice from such a quote (`fromWorkOrder`) gets 0% VAT and the notice. A foreign customer as a *customer record* is possible since 1.12.8: `sanitizeBusinessProfile(…, { kvkRequired: false })` in `verkoop/customers.js` (webshop registration and Beheer keep KvK required) and `checkForeignVat` leaves the address free if VIES calls the (non-NL) VAT number valid, with the same Dutch-postcode exception. Deliberately left (as with the quote): VIES proves only that the number exists, not that it belongs to this customer; an employee with right `klanten` is trusted. The VIES question also counts for the limit if the rest of the input is rejected afterwards.
+- **Payment term per customer** (migration 56 `users.payment_days`, empty = default): `store.cleanPaymentDays` (0-365, `''`/null = default); in the field *Betaaltermijn (dagen)* of the customer card (`PATCH /api/customers/:id`, right `klanten`). The quote has `data.paymentDays` (`QuoteCore.sanitizePaymentDays`): the customer choice fills it in (`/api/quote-customers` gives the customer's term or the default), `withPaymentDays` in quotes.js fills the default (invoice settings `paymentDays`) on an empty value, `acceptance.paymentDays` records it at acceptance. `fromWorkOrder` puts it on the invoice (`data.paymentDays`, `InvoiceCore.sanitize` calculates the due date with it, `paymentText({ days })`). Webshop and loose invoices use the default.
+- **Document language per customer** (migration 58 `users.document_language`, `nl`|`en`): texts of customer documents are in `frontend/shared/doc-text.js` (`DocText.text(language, key, values)`, `clean`, `localeOf`; UMD, also loaded by the server; a new text in a customer document goes in both languages in `TEXTS`, test requires the same keys and fill-in fields). The language is on the quote (`data.language`, chosen via the customer choice or the list *Documenttaal*) and on the invoice (`data.language`, from the quote via `fromWorkOrder`); `quote-view.js` (document + `signForm`), `openbaar/offerte.js`, `invoice-pdf.js`, `invoice-mail.js`, the send mail and the confirmation in quotes.js use it. An English document gets the English payment text/mail (`paymentText({ language })`); the configured texts in Facturen > Instellingen are Dutch. A new page that needs `DocText` for the customer loads `shared/doc-text.js` (the public quote page is in `PUBLIC_FILES`). Webshop invoices stay Dutch.
+- **Internal note per quote** (no migration): `data.internalNote` (`QuoteCore.sanitize`, 2000 characters), block *Interne notitie* in the editor; `forCustomer` in quotes.js removes it (portal, public link), document/pdf/Excel/mail do not show it. `WorkOrderCore.fromQuote` copies it to `data.internalNote` of the work order (employees only; `customerWorkOrder` and `handoverOf` are whitelists, so it does not leak). **A new customer-facing output channel of a quote or work order never shows `internalNote`.**
+- **Discount line on quote and invoice** (no migration): `discountType` (`pct`|`amount`), `discountPct`, `discountAmount` (excl. VAT, never higher than the subtotal, follows the sign on a credit) and `discountNote` (120 characters, is on the document) in `QuoteCore`/`InvoiceCore` (`discountOf`, `discountCaption`; `totals` calculates the fraction over the VAT rates and returns `discountType/Amount/Note`). Carry-over quote → invoice in `fromWorkOrder`, post-calculation (`hasDiscount`; fixed amount not scaled) and Visma (fraction per line). **A new place that shows the discount uses `discountCaption`, never `discountPct` alone.**
+- **Work orders** (`frontend/werkorders/`, 0.28.0, right `werkorders`:
+  admin + installer): core `workorder-core.js` (UMD, `fromQuote`,
+  `zonesFromPlan`, `sanitize`, `progress`), storage/routes
+  `backend/src/uitvoering/workorders.js` (table `work_orders`, migration 10, number
+  `WO-<year>-0001`). Only from a quote with status `akkoord`; link
+  with quote/plan always comes from the quote. Button **Werkorder maken** in
+  the quote editor.
+- **Planning + appointment link**: module `frontend/planning/` (right
+  `werkorders`; 0.40.0: agenda day (installers as columns) / work week /
+  month, drag to time → `POST /api/workorders/:id/schedule`; without
+  end time a block from planned hours via `Core.fitHours`, 8 h per work day). Work order has `endTime` and `days`
+  (work days, `Core.workDays`). Customer link like the digital quote:
+  columns `share_*`/`viewed_at`/`sent_*` on `work_orders` (migration 13),
+  page `frontend/openbaar/afspraak.html` (header `X-Afspraak-Token`, API
+  `/api/public/appointment[/respond]`). Reactions as JSON log in
+  `work_orders.appointment`; state calculated in `appointmentOf` (a reaction counts
+  only for the same `Core.momentKey`). `workorders.respond(row, …, { via:
+  'account', userId })` is also usable for a customer portal.
+- **Hours and material use** (`backend/src/uitvoering/worklog.js`, core
+  `werkorders/worklog-core.js`, tables `work_order_hours`/`work_order_materials`,
+  migration 23): booking per work order (own lines; right `planning` = also
+  for colleagues and after Gereed), `client_id` makes POST idempotent (offline
+  queue in `worklog.js`), hours sheet `GET /api/worklog` → Excel.
+  Stock hooks in via `workLogStore.hook(fn)` → `stock_movement_id`.
+- **Post-calculation** (right `nacalculatie`: default admin): core
   `werkorders/costing-core.js` (UMD, `compute`), route `GET
-  /api/workorders/:id/costing` in `backend/src/uitvoering/costing.js` (hergebruikt
-  `invoices.workOrder/quote/list`, `workLogStore.list`, `stock.saleInfo` met
-  `{ withCost: true }`; `costPrice`/`hourlyCost` nooit naar facturen-API of klanten), blok + Excel in `werkorders/costing-panel.js`. Kostprijs per
-  uur = `quoteProfile.hourlyCost`. Geen eigen tabel.
-- **Marge in de offerte** (geen migratie, `QuoteCore.margin` in `frontend/offertes/quote-core.js`, `offertes/offertes-margin.js`, route `GET /api/quote-costs` in `uitvoering/costing.js`): per regel en in totaal (na korting) over de regels met een bekende kostprijs (materiaal met artikelcode en inkoopprijs, arbeid in uren met `quoteProfile.hourlyCost`); de rest staat als "geen kostprijs" en telt niet mee. Waarschuwing onder `quoteProfile.minMarginPct` (intern, 0 = geen). Alleen met recht `nacalculatie`, valt onder de module Nacalculatie, nooit in document, PDF, mail of openbare link. **Een nieuwe plek die de offertemarge toont gebruikt `QuoteCore.margin`, nooit een eigen berekening; inkoopprijzen komen nooit in de offerte-API.**
-- **Aanbetaling op de offerte** (V-10, migratie 98, `verkoop/deposit-invoices.js`, `QuoteCore.sanitizeDeposit|depositOf|depositSplit`, `InvoiceCore.fromQuoteDeposit`): `data.deposit` {on, type pct|amount, pct, amount} op de offerte, het bedrag is **incl. btw** en wordt over de btw-tarieven van de offerte verdeeld (`depositSplit`, laatste groep = restant). Bij akkoord (naast de automatische werkorder, `onAccepted` in server.js) komt er één aanbetalingsfactuur: een gewone factuur met `data.deposit` {quoteId, quoteNumber, amount} (zonder dat veld is het geen aanbetaling; nooit `deposit: null` schrijven), definitief en per e-mail met betaallink; zonder mailserver of adres blijft hij definitief en onverstuurd met een taak *Aanbetalingsfacturen versturen* (`invoices.unsentDeposits`). Een unieke index (`invoices_deposit_once`: tenant + offerte, niet gecrediteerd) houdt het bij één. De eindfactuur (`fromWorkOrder` met `deposits` uit `invoices.depositsOf`) trekt per btw-tarief een negatieve regel af met `deposit: true`: `InvoiceCore.totals` rekent de korting alleen over regels zonder dat kenmerk. Instelling `depositInvoice` {enabled} (standaard aan) = module `aanbetaling-automatisch`; routes `GET|POST /api/quotes/:id/deposit-invoice` (recht `facturen`). **Een nieuwe plek die een eindfactuur uit een offerte maakt geeft `deposits` mee; een nieuw klantdocument toont de aanbetaling via `QuoteCore.depositOf`.**
-- **Werkorder automatisch bij akkoord** (geen migratie, `workorders.createForAcceptedQuote`, `onAccepted` in `quotes.js`, bedrading `createWorkOrderOnAccept` in server.js): na een akkoord (medewerkerstatus, klantportaal of openbare link) komt er één werkorder (status `open`, zonder planning, eigenaar = offerte-eigenaar) met reservering via `stock.onWorkOrderChange`, audit `werkorder_automatisch_aangemaakt`; nooit een tweede als er al een werkorder van de offerte is; een fout laat het akkoord staan. Instelling `autoWorkOrder` {enabled} (standaard aan, per omgeving, ook `AUTO_WORK_ORDER=0` als startwaarde, zoals de tests) als schakelaar `werkorder-automatisch`. Taak *Werkorders in te plannen* in `api/tasks` (recht `planning`). Tests die handmatig een werkorder uit een geaccordeerde offerte maken zetten hem uit met `AUTO_WORK_ORDER: '0'`.
-- **Startscherm installateur**: blok *Vandaag* op het dashboard
-  (`dashboard/today.js`, recht `werkorders`), API `GET /api/my-day`
-  (`workorders.day`: elke werkdag via `Core.workDays`, `next`, fototelling
-  via `ctx.photoCounts`). `werkorders/?id=…#fotos` springt naar de foto's.
-- **Installatiedossier per locatie** (`backend/src/uitvoering/locations.js`):
-  geen tabel; locatie = adres van werkorder/melding via `locationKey`
-  (photos.js, `l-<sha256>`). `GET /api/locations[/:key]` (recht `werkorders`,
-  weergave *Per locatie* in `klantdossier/`, `?locatie=`) en
-  `GET /api/portal/locations/:key` (klant, zonder bedragen/verbruik/interne
-  velden; `portaal/locaties.js`). Portaal-werkorders en -meldingen hebben `location`.
-- **Klantportaal** (`frontend/portaal/`, 0.37.0, recht `portaal`: alleen
-  klant): `backend/src/uitvoering/portal.js`, `GET /api/portal` (plannen, offertes,
-  werkorders, contact) en `/api/portal/workorders/:id` (opleverdossier via
-  `customerWorkOrder`, zonder uren/instructies/notities). Werkorder zichtbaar
-  als `quotes.customer_id` = klant en offerte ≠ concept. Optioneel:
-  `ctx.photos.list(tid, woId, { customerOnly })` en `workorders.respond`
-  (afspraak bevestigen, `POST .../appointment`).
-- **Klanten** (module `frontend/klanten/`, recht `klanten`: beheerder + installateur, migratie 54 `users.address`, 55 index `invoices_customer`): een klant is een
-  account met een rol van het soort klant (`keysOfKind('klant')`), ook zonder inlog (`store.createCustomer`, `password_hash` NULL, niemand
-  kan erop inloggen). `verkoop/customers.js`: `GET|POST /api/customers` (zoeken `q`, filter `group`, `limit`/`offset`), `GET|PATCH
-  /api/customers/:id` (klantkaart met offertes/werkorders/facturen, elk alleen met het bijbehorende recht), `POST .../invite` (zeven dagen
-  geldige wachtwoordlink van de webshop, `shopAccounts.invite`; alleen hoofdtenant + mail + webadres). Klantgroep en groothandel wijzigt
-  alleen recht `beheer`; adres altijd via `requireVerifiedAddress`. Beheer > Gebruikers heeft die velden niet meer (knop *Klantkaart*).
-- **Foto's + klantdossier**: `backend/src/uitvoering/photos.js` (tabel
-  `work_order_photos`, migratie 14; afbeelding + miniatuur via
-  `vault.sealBytes` met AAD `<tenant>:foto:<id>:beeld|mini`, als tekst in de
-  db zodat ze in back-ups/Supabase meegaan; server controleert JPEG/PNG/WebP
-  op inhoud en stript EXIF). Frontend `werkorders/photos.js|.css` (upload,
+  /api/workorders/:id/costing` in `backend/src/uitvoering/costing.js` (reuses
+  `invoices.workOrder/quote/list`, `workLogStore.list`, `stock.saleInfo` with
+  `{ withCost: true }`; `costPrice`/`hourlyCost` never to the invoices API or customers), block + Excel in `werkorders/costing-panel.js`. Cost price per
+  hour = `quoteProfile.hourlyCost`. No own table.
+- **Margin in the quote** (no migration, `QuoteCore.margin` in `frontend/offertes/quote-core.js`, `offertes/offertes-margin.js`, route `GET /api/quote-costs` in `uitvoering/costing.js`): per line and in total (after discount) over the lines with a known cost price (material with article code and purchase price, labor in hours with `quoteProfile.hourlyCost`); the rest is shown as "geen kostprijs" and does not count. Warning below `quoteProfile.minMarginPct` (internal, 0 = none). Only with right `nacalculatie`, falls under the module Nacalculatie, never in document, PDF, mail or public link. **A new place that shows the quote margin uses `QuoteCore.margin`, never an own calculation; purchase prices never go in the quote API.**
+- **Deposit on the quote** (V-10, migration 98, `verkoop/deposit-invoices.js`, `QuoteCore.sanitizeDeposit|depositOf|depositSplit`, `InvoiceCore.fromQuoteDeposit`): `data.deposit` {on, type pct|amount, pct, amount} on the quote, the amount is **incl. VAT** and is distributed over the VAT rates of the quote (`depositSplit`, last group = remainder). At acceptance (next to the automatic work order, `onAccepted` in server.js) one deposit invoice is made: a normal invoice with `data.deposit` {quoteId, quoteNumber, amount} (without that field it is not a deposit; never write `deposit: null`), final and by email with payment link; without mail server or address it stays final and unsent with a task *Aanbetalingsfacturen versturen* (`invoices.unsentDeposits`). A unique index (`invoices_deposit_once`: tenant + quote, not credited) keeps it at one. The final invoice (`fromWorkOrder` with `deposits` from `invoices.depositsOf`) subtracts per VAT rate a negative line with `deposit: true`: `InvoiceCore.totals` calculates the discount only over lines without that attribute. Setting `depositInvoice` {enabled} (default on) = module `aanbetaling-automatisch`; routes `GET|POST /api/quotes/:id/deposit-invoice` (right `facturen`). **A new place that makes a final invoice from a quote passes `deposits`; a new customer document shows the deposit via `QuoteCore.depositOf`.**
+- **Work order automatically on acceptance** (no migration, `workorders.createForAcceptedQuote`, `onAccepted` in `quotes.js`, wiring `createWorkOrderOnAccept` in server.js): after an acceptance (employee status, customer portal or public link) one work order is made (status `open`, without planning, owner = quote owner) with reservation via `stock.onWorkOrderChange`, audit `werkorder_automatisch_aangemaakt`; never a second one if there is already a work order of the quote; an error leaves the acceptance standing. Setting `autoWorkOrder` {enabled} (default on, per environment, also `AUTO_WORK_ORDER=0` as start value, like the tests) as switch `werkorder-automatisch`. Task *Werkorders in te plannen* in `api/tasks` (right `planning`). Tests that manually make a work order from an accepted quote turn it off with `AUTO_WORK_ORDER: '0'`.
+- **Installer start screen**: block *Vandaag* on the dashboard
+  (`dashboard/today.js`, right `werkorders`), API `GET /api/my-day`
+  (`workorders.day`: every work day via `Core.workDays`, `next`, photo count
+  via `ctx.photoCounts`). `werkorders/?id=…#fotos` jumps to the photos.
+- **Installation dossier per location** (`backend/src/uitvoering/locations.js`):
+  no table; location = address of work order/report via `locationKey`
+  (photos.js, `l-<sha256>`). `GET /api/locations[/:key]` (right `werkorders`,
+  view *Per locatie* in `klantdossier/`, `?locatie=`) and
+  `GET /api/portal/locations/:key` (customer, without amounts/use/internal
+  fields; `portaal/locaties.js`). Portal work orders and reports have `location`.
+- **Customer portal** (`frontend/portaal/`, 0.37.0, right `portaal`: customer
+  only): `backend/src/uitvoering/portal.js`, `GET /api/portal` (plans, quotes,
+  work orders, contact) and `/api/portal/workorders/:id` (hand-over dossier via
+  `customerWorkOrder`, without hours/instructions/notes). Work order visible
+  if `quotes.customer_id` = customer and quote ≠ concept. Optional:
+  `ctx.photos.list(tid, woId, { customerOnly })` and `workorders.respond`
+  (confirm appointment, `POST .../appointment`).
+- **Customers** (module `frontend/klanten/`, right `klanten`: admin + installer, migration 54 `users.address`, 55 index `invoices_customer`): a customer is an
+  account with a role of the customer kind (`keysOfKind('klant')`), also without login (`store.createCustomer`, `password_hash` NULL, nobody
+  can log in on it). `verkoop/customers.js`: `GET|POST /api/customers` (search `q`, filter `group`, `limit`/`offset`), `GET|PATCH
+  /api/customers/:id` (customer card with quotes/work orders/invoices, each only with the corresponding right), `POST .../invite` (seven days
+  valid password link of the webshop, `shopAccounts.invite`; main tenant + mail + web address only). Customer group and wholesale are changed
+  only by right `beheer`; address always via `requireVerifiedAddress`. Beheer > Gebruikers no longer has those fields (button *Klantkaart*).
+- **Photos + customer dossier**: `backend/src/uitvoering/photos.js` (table
+  `work_order_photos`, migration 14; image + thumbnail via
+  `vault.sealBytes` with AAD `<tenant>:foto:<id>:beeld|mini`, as text in the
+  db so they go along in backups/Supabase; server checks JPEG/PNG/WebP
+  on content and strips EXIF). Frontend `werkorders/photos.js|.css` (upload,
   camera via `capture`, `PhotoViewer`), module `frontend/klantdossier/`
-  (`/api/dossiers[/:key]`, key `a-<klant-id>` of `n-<hash naam>`).
-  Klantportaal: `photos.list(..., { customerOnly: true })` en
+  (`/api/dossiers[/:key]`, key `a-<customer-id>` or `n-<hash name>`).
+  Customer portal: `photos.list(..., { customerOnly: true })` and
   `GET /api/portal/photos/:id`.
-- **Kleurthema**: `frontend/shared/theme.js` (UMD: `sanitize`,
-  `problems` = contrast met wit, `derive`, `vars`, `css`, `apply`). Instelling
-  `theme` (`platform: true`, Beheer > Instellingen weigert hem), alleen via
-  `GET|PUT /api/admin/theme` (Beheer > Kleuren, recht `beheer`, 1.9.3: de organisatie komt uit de sessie, nooit uit de invoer; de hoofdtenant-standaard wijzigt bij multitenancy alleen een hoofdbeheerder; Hoofdbeheer
-  heeft alleen nog platformbreed: tenants, hoofdbeheerders, Multitenancy). Hoofdtenant = standaard voor iedereen, live-tenant
-  optioneel eigen thema (`themeFor` in server.js, testomgeving volgt
-  live-tenant). Server levert `shared/theme.css` (openbaar, na brand.css op
-  elke pagina, statisch leeg bestand voor file://), injecteert het in
-  login/setup/wachtwoord, en openbare API's geven `theme` (vars) mee.
-  **Nieuwe kleuren in CSS altijd via `--at-*`-variabelen**, nooit hardcoded.
-- **Documentopmaak** (geen migratie, `verkoop/document-layout.js`, Beheer > Organisatie & gebruikers > Documentopmaak in `beheer/documentopmaak.js`): instelling `documentLayout` per organisatie (`internal` + `notInView`, alleen via `GET|PUT /api/admin/document-layout`; `POST …/preview` maakt een voorbeeld-PDF, Beheer tekent hem met pdf.js): logo (PNG-data-adres ≤ 300 kB/2400 px, de browser verkleint en zet om), `logoMode` default|custom|none, positie, hoogte, kop `band`|`plain`, kopkleur (contrast ≥ 4,5 met wit) en accentkleur (leeg = thema), lettertype `sans` (Helvetica) | `serif` (Times), bedrijfsgegevens in de kop, bedrijfsregel en eigen tekst in de voet, paginanummers. Het witte standaardlogo past alleen op een balk; bij een witte kop zonder eigen logo staat de bedrijfsnaam als tekst. **Elke PDF van de server tekent kop en voet met `drawHeader`/`drawFooter` en meet tekst met `pdf.wrap`/`pdf.textWidth` van het document (het lettertype is per document), nooit met een eigen kopcode of de losse `wrap`.** `createPdf({ font })`; kleuren via `paletteOf(layout, themeColors)`. **Afdrukken in de browser** (offerte, werkbon, klantdossier): `shared/doc-layout.js|.css` zet het document in een wikkel met CSS-variabelen (`--doc-primary|accent|font|logo-height`); de server geeft `documentLayout` mee bij `quote-profile` en de openbare offerte. **Een nieuw afdrukdocument in de browser gebruikt `AquatechDocLayout.wrap/logoHtml/footerHtml` en de variabelen, geen eigen logo- of kleurcode.**
-- **Wachtwoord**: eigen wijzigen via `POST /api/account/password`
-  (pagina `backend/src/paginas/password.html`, route `/wachtwoord`, inline script op
-  CSP-hash). `users.must_change_password` (migratie 12): zolang aan toont
-  elke pagina het wachtwoordscherm en geeft de API 403
-  `password_change_required` (behalve me/health/auth). Standaard aan bij
-  aanmaken door een beheerder en bij een reset (`withMustChange` in server.js);
-  tests die met zo'n account inloggen geven `mustChangePassword: false` mee.
-- **Mijn profiel**: pagina `frontend/profiel/` (geen tegel in
-  modules.js; link in het gebruikersmenu van `dashboard/account.js` en
-  onderaan `shared/sidebar.js`). API `GET/PUT /api/account/profile`
-  (`store.updateProfile`), kolommen `users.email|phone|preferences`
-  (migratie 15). Voorkeuren alleen de sleutels uit `PREFERENCES` in store.js
-  (`preferencesOf`): `startPage` (dashboard.js stuurt bij de eerste keer per
-  tabblad door) en `mailCopy` (bcc via `copyTo` in quotes/workorders.js).
-  Versienummer staat niet meer in de kopbalk, alleen voor beheerders op het profiel.
-- **Webshopkoppeling** (prototype WooCommerce): `backend/src/webshop/woocommerce.js`
-  (adapter Store API/REST v3, `sanitizeShop`, alleen openbare https tenzij
-  `SHOP_ALLOW_INSECURE=1` voor tests) en `backend/src/webshop/shop.js` (tabellen
-  `shop_products`/`shop_sync`, migratie 11; koppelen aan `Catalog.articles`:
-  handmatig code→sku, meta `aquatech_code`, sku = code). Instellingen
-  `shopSource` + geheimen `shopConsumerKey`/`shopConsumerSecret` per tenant.
-  API `GET /api/catalog` (ingelogd), `/api/admin/shop[/sync]` (beheerder).
-  Frontend `beregening/js/shopcatalog.js` legt de prijzen over de catalogus
-  (planner + offertes, vóór `fromPlan`); beheer in `beheer/webshop.js`.
-- **Uitbesteden** (module `frontend/uitbesteden/`, recht `uitbesteden`:
-  beheerder): `backend/src/uitvoering/outsourcing.js`, tabel `work_order_offers`
-  (migratie 17; `tenant_id` = uitbesteder, `to_tenant_id` leeg = iedereen,
-  na aannemen `receiver_tenant_id` + `received_work_order_id`, geen FK's naar
-  de andere organisatie). Opt-in via instelling `outsourcing` {send, receive,
-  region}; alleen tussen omgevingen van hetzelfde soort (live/test). Vóór
-  aannemen alleen `previewOf` (geen klantgegevens/instructies), daarna
-  `handoverOf` → `workorders.createReceived` (werkorder zonder offerte). De
-  uitbesteder ziet alleen `execution` (status, planning, stappen). Werkorder-API
-  geeft `outsourcing` mee (`ctx.outsourcingOf`). **Open aanbod = aanvraag** (audit B-29, geen migratie): bij een aanbod aan iedereen is Aannemen een aanvraag (`request`: `receiver_tenant_id` gevuld, `received_work_order_id` leeg; `isPending`), de uitbesteder bevestigt (`approve` → `createReceived`) of wijst af (`reject`, aanvrager komt in `declined`); het voorbeeld toont daar de neutrale titel "Werkorder". Een gericht aanbod blijft direct. **Aanbieden begrensd** (B-28): 20 per organisatie per uur (429 `rate_limited`) en één aanbiedingsmail per ontvanger per werkorder (`offeredBefore`).
-- **Voorraadbeheer / Artikelen** (0.59.0; hernoemd in 1.4.0, module `frontend/artikelen/`, recht `voorraad`:
-  beheerder + installateur): `backend/src/artikelen/stock.js`, tabellen `stock_items`
-  (code uniek per tenant = catalogus-/stuklijstcode, `on_hand`),
-  `stock_movements` (logboek met `balance`, `source` `gereed`|`handmatig`|
-  `verbruik:<id>`) en `stock_reservations` (migratie 24; sinds 96 `work_order_id` of `web_order_id` met echte FK's en een CHECK dat precies één gevuld is: een webshopbestelling reserveert nooit meer onder `order:<id>`). Reserveren =
-  benodigd − afgeboekt voor open werkorders, via `ctx.onChange` in
-  workorders.js (na POST/PUT/DELETE). Gereed boekt de reservering af, tenzij
-  er verbruik is (`syncUsage`, idempotent per verbruiksregel; vanuit
-  `workLogStore.hook` met `{ nested: true }`, want `transaction` nest niet). Blok Voorraad op de
-  werkorder: `werkorders/stock-panel.js`, API `/api/stock/workorders/:id`
-  (recht `werkorders`). Bestelvoorstel (migratie 30): `reorder_qty`
-  (*Bestellen tot*, leeg = 2× minimum), `GET /api/stock/reorder`
-  (`stock.reorderProposal`), Excel in de browser.
-- **Leveranciers** (migratie 59, `artikelen/suppliers.js`, tabblad Leveranciers + blok per artikel in `frontend/artikelen/suppliers.js`): `suppliers` (naam uniek per organisatie zonder hoofdletters, archiveren i.p.v. verwijderen zodra een artikel eraan hangt) en `item_suppliers` (artikelnummer leverancier, `cost_price` leeg = prijs van het artikel, `order_qty` = bestellen in veelvouden, hoogstens één `preferred`). `GET|POST|PATCH|DELETE /api/suppliers`, `GET|PUT /api/stock/items/:id/suppliers` (recht `voorraad`); een artikelgroep heeft er geen, `stock.removeRow`/`setSubItems` wissen de koppelingen. Bestelvoorstel per leverancier (geen migratie): `stock.reorderProposal(tenantId, { preferred })` met `suppliers.preferredByItem` rondt op `order_qty` af, gebruikt de leveranciersprijs en geeft `suppliers` (groepen) terug; Excel groepeert per leverancier. 
-- **Weergave artikelgroep bewaakt** (Daniël 2026-12-09): een artikelgroep toont *opties* met waarden (Diameter, Draad) en bestelbare subartikelen; geen samenvoegknop (*Samenvoeging ongedaan maken*), geen "variabel artikel"/"hoofdartikel". `test/artikelgroep-weergave.test.js` bewaakt dat; een andere weergave krijgt eerst een mockup.
-- **Woordenschat artikelen** (hernoemd in 1.46, migratie 103, `RENAMED_COLUMNS` in pgschema.js laat oudere back-ups terugzetten): een *artikelgroep* (`stock_items.is_group`) heeft *subartikelen* (`group_id`, `sub_values`; API `/sub-items`, code `subItems`, `articleGroup`). Nooit meer "variant", "hoofdartikel", "samengevoegd" of "variabel artikel" in UI, code, database of tests. WooCommerce-termen (`parentId`, variaties, `shop_products.parent_id`), tenants `parent_id`, categorie-`parentSlug` en GA4 `item_variant` blijven zoals ze zijn (externe woorden).
-- **Sprekende artikelcodes** (stap 2 van 3, migratie 104, `artikelen/code-groups.js`, `frontend/shared/article-code.js`, tabblad *Merken & soorten* `frontend/artikelen/code-groups.js`, besluit Daniël 2026-11-26): code = `MERK.SOORT.DIAMETER.DRAADMAAT` (UD.KBI.20.12) of zonder merk `SOORT.DIAMETER.DRAADMAAT` (KBI.20.12); hoofdgroep = merk (`main_groups`), subgroep = soort (`sub_groups`, `main_group_id` leeg = soort zonder merk), `stock_items.main_group_id|sub_group_id`. Draadmaat = BSP in duimen als cijfers (½"=12, ¾"=34, 1"=1, 1¼"=114, 1½"=112, 2"=2), metrisch = het getal zelf; diameter en draadmaat staan alleen in naam en code, nooit in een eigen kolom, en de volgorde van subartikelen (klein naar groot) komt uit de code (`ArticleCode.compareCodes`). Een artikelgroep krijgt MERK.SOORT (bij een tweede van dezelfde soort MERK.SOORT-2). Een uitgegeven code verandert nooit meer; een merk of soort met artikelen houdt zijn code en wordt gearchiveerd. `item_aliases` = oude nummers/EAN als zoeknaam (uniek per omgeving, ook niet gelijk aan een andere artikelcode); `proposeCode` stelt een code voor en meldt of hij bezet is. **Een nieuwe plek die een artikelcode bouwt of leest gebruikt `ArticleCode`, nooit een eigen opbouw; nieuwe code die een artikel verwijdert wist ook `item_aliases`.** **Artikelformulier** (stap 2b/2c): `POST|PUT /api/stock/items` nemen `subGroupId` (merk volgt uit de soort); een artikel met een soort houdt zijn code en soort (409), een nieuwe of gewijzigde code die al een oud nummer van een ander artikel is geeft 409 (`aliasTaken` in stock.js). `GET /api/stock` en `/api/stock/articles` geven `aliases` mee (lijst en keuzelijst zoeken erop); subartikelen staan in de keuzelijst en de lijst klein naar groot via `ArticleCode.compareCodes`. Een artikel zonder EAN krijgt al een eigen Code128 via `Barcode.forItem`. **Bestaande artikelen omzetten** (stap 3, geen migratie, `artikelen/code-conversion.js`, tabblad *Bestaande omzetten* `frontend/artikelen/convert.js`, zijbalk Artikelen > Beheer): `GET /api/stock/code-conversion` stelt per artikel zonder soort een soort (woorden uit de naam, `pickSubGroup`), diameter (`readDiameter`) en draadmaat (`readThread`) voor en markeert `klaar`, `geen_soort`, `geen_diameter`, `bezet` of `dubbel`; `POST /api/stock/code-conversion/apply` (hoogstens 1000 regels) zet alleen wat klopt om in één transactie en meldt de rest per regel (de server bouwt de code zelf met `ArticleCode.buildCode`, nooit uit de browser); de oude code wordt een oud nummer (`item_aliases`, soort `oud`) en `stock.findCode` valt terug op zo'n oud nummer, zodat codes in bestaande offertes en werkorders blijven werken. Oude nummers zitten ook in de zoekindex van de webshop (`storefront-data.js` levert `aliases`, `search.js` zoekt erin) en in `zoek_artikelen` van de MCP-server.
-- **Artikelen als subpagina's in de zijbalk** (geen migratie, wens Daniël 2026-11-26, optie A): de groep `artikelen` in modules.js heeft per onderdeel een module met `partOf` en een #-adres (`artikelen/#reserved|counts|texts|media|related|import|units`); `navSection` op de eerste module van een blok zet een tussenkop (Voorraad, Inhoud, Beheer) in `sidebar.js`. Met zijbalk (`body.has-nav`) staat de tabbalk uit; zonder zijbalk blijven de tabbladen. Formulieren en dialogen van Artikelen staan in `#v-forms` buiten de tabbladen, zodat knoppen op elke pagina ze kunnen openen. **Een nieuw onderdeel van Artikelen = een `tab-<naam>`-pane, een tab in `TABS`/`TAB_TITLES` en een module-regel; de sidebar-test bewaakt dat.**
-- **Inkoop in de zijbalk** (geen migratie): groep `inkoop` in modules.js met Bestelvoorstel, Inkooporders, Leveranciers en Mutaties als modules met `partOf: 'voorraad'` en een #-adres als `href` (`artikelen/#orders`); `currentId` in sidebar.js markeert het open tabblad, `showTab` roept `AquatechNav.refresh()` aan. Een nieuwe inkoopregel = één module-regel + een tabblad in `artikelen/` (`TABS`, `data-purchasing`). Bestelvoorstel is een tabblad (`loadReorder`).
-- **Inkooporders** (migratie 61, `artikelen/purchase-orders.js`, tabblad Inkooporders in `frontend/artikelen/orders.js`): `purchase_orders` (nummer `IO<jaar>-0001`, status concept|besteld|deels_ontvangen|ontvangen|geannuleerd) en `purchase_order_lines` (momentopname van code/naam/eenheid/artikelnummer leverancier, `qty`, `unit_cost`, `received_qty`). `receive` controleert eerst alles en boekt dan via `stock.book` (soort ontvangst, bron `inkoop:<nummer>`, `unitCost` van de regel → FIFO-laag); **een opslagfunctie die een fout teruggeeft in plaats van gooit, mag binnen `transaction` niets half geschreven hebben** (valideer eerst). `incomingByItem` (concept + besteld + deels ontvangen) gaat als `incoming` in `stock.reorderProposal`, zodat niets dubbel wordt besteld (ook bron voor het verwachte aantal bij backorders, punt 15). `fromProposal` maakt per voorkeursleverancier een concept (binnen een transactie via `insertOrder`, want `transaction` nest niet). Leverancier en artikel met orders worden gearchiveerd i.p.v. verwijderd. **Inlezen** (migratie 64 `purchase_orders.supplier_reference`): `POST /api/purchase-orders/read` (`order-read-route.js`, lezer `order-reader.js` met `createApp({ createOrderReader })` voor tests, koppeling `order-matching.js`) leest PDF/foto met de AI van de omgeving (zelfde limieten als plan herkennen, feature `inkoop_inlezen`) en schrijft niets; `POST /api/purchase-orders` met `receiveNow` maakt en boekt alles in (alles of niets, `createReceived`), `rememberSkus` bewaart leveranciersnummers (`suppliers.rememberSku`).
-- **Automatische bestelvoorstellen** (migratie `purchase_orders.origin` + tabel `purchase_proposal_dismissals`, `artikelen/purchase-orders.js` `autoPropose`, routes `/api/purchase-orders/proposals[/refresh|approve|dismiss|restore]`, blok in tabblad Bestelvoorstel `frontend/artikelen/proposals.js`): `app.locals.purchaseProposalsAll` (uurlijks in `runMaintenance` en 30 s na de start, per omgeving afgevangen) houdt per voorkeursleverancier één concept met `origin = 'voorstel'` bij; nooit bestellen zonder goedkeuring (`approve` = `place`). Een PUT op een voorstel maakt er `handmatig` van (daarna nooit meer aangeraakt, telt als onderweg); `incomingByItem(…, { excludeProposals })` voorkomt dat voorstellen zichzelf als onderweg tellen. Instelling `purchaseProposals` {enabled} (standaard aan, per omgeving, bewust niet `liveOnly`: alleen concepten), `ctx.proposalsEnabled(tenantId)` = instelling + module voorraad aan; voorstel-routes en sectie `bestelvoorstellen` staan in `configuration` van de module voorraad. Afgewezen artikelen blijven overgeslagen tot ze weer boven het minimum zijn. **Nieuwe code die een artikel verwijdert wist ook de dismissals.**
-- **Prijslijst met korting en ingangsdatum** (migratie 122, TAK-0015, `artikelen/supplier-price-list.js`, `frontend/artikelen/price-list.js`): inkoop = bruto × (1 − korting), korting uit `supplier_discount_rules` (artikel > categorie) of `suppliers.default_discount_pct`; brutoprijs, korting en moment staan bij de koppeling (`item_suppliers.gross_price|discount_pct|price_list_at`, `setForItem` behoudt ze als het artikelscherm ze niet meestuurt), de fabrikantcode is `supplier_sku`. Ingangsdatum vandaag of eerder = meteen (`commitLine`: koppeling + `stock.addCostPrice`, verkoopprijs volgt via `repriceItem`), later = `supplier_price_changes` en uurlijks `applyDueChanges`. Handmatig aangepast = artikelprijs wijkt af van de vorige lijst (alleen overschrijven op keuze). Een onbekende code wordt nooit automatisch gekoppeld (`links`/`creates`, nieuw artikel zonder webshop en categorie); vervallen artikelen alleen archiveren op keuze. **Nieuwe code die een artikel verwijdert wist ook `supplier_price_changes` en `supplier_discount_rules`.**
-- **Prijsfactor** (migratie 65, `artikelen/price-factor.js`, tabblad Prijsfactor in `frontend/artikelen/price-factor.js`, sidebar Inkoop): `stock_items.price_mode` (`vast` = zoals altijd | `factor`) + `price_factor` (eigen factor, leeg = erven). Verkoopprijs (excl. btw) = inkoopprijs × factor, afgerond met `roundPrice` (instelling `priceFactors`: `defaultFactor`, `rounding` {mode: cent|0.05|0.10|0.50|1.00|x.95|x.99, direction: dichtstbij|omhoog}, factoren per categorie en leverancier; alleen via `GET|PUT /api/stock/price-factors`, opslaan recht `beheer`). **Rangorde**: artikel > voorkeursleverancier > diepste categorie met factor (via het webshopproduct en `placeIn`) > standaard. **Automatisch, zonder goedkeuring** (Daniël 2026-11-19, geen prijsvoorstellen meer): elke nieuwe inkoopprijs (artikelformulier, `cost-prices`, handmatige ontvangst, inkooporder via `stock.receiptCost`) of gewijzigde eigen factor zet de verkoopprijs direct goed (`stock.repriceItem`); opslaan van de instelling (`PUT /api/stock/price-factors`, antwoord `repriced`) en het uurlijkse onderhoud (`app.locals.pricesRefreshAll`: vangt leverancier-, categorie- en menuwijzigingen) doen `priceFactors.repriceAll` (bulk, `stock.applyAutoPrices`). Elke wijziging: audit `verkoopprijs_automatisch` {artikel, oud, nieuw, bron}. Het tabblad Prijsfactor is alleen instelling + overzicht. Verpakkingen zonder eigen prijs en zakelijke kortingen rekenen over de uitkomst. **Een nieuwe plek die een inkoopprijs wijzigt roept `stock.repriceItem` aan (binnen de transactie); verkoopprijs uit inkoopprijs altijd via `PriceFactor.priceFrom`/`roundPrice`.** Margeweergave: `PriceFactor.marginPct` (% van de verkoopprijs, `margin` in de artikel-API).
-- **Losse artikelen samenvoegen tot een artikelgroep** (`backend/src/artikelen/group-suggestions.js` + `stock.mergeSuggestions|mergeIntoGroup`, `frontend/artikelen/merge.js`): geen migratie. `GET /api/stock/merge-suggestions` (groepen op naam minus maat/kleur, zelfde eenheid/btw/omzetgroep) en `POST /api/stock/merge { ids, code, name, attributeName, values }` zetten losse artikelen onder een nieuw artikelgroep; id, code, voorraad, prijzen, boekingen en reserveringen blijven (verwijzingen elders gaan op code). Een apart webshopproduct-koppeling vervalt (daarna *In webshop zetten*). Terugdraaien kan niet automatisch.
-- **EAN en etiketten** (migratie 62 `stock_items.ean`, unieke index `(tenant_id, ean)` waar gevuld): `frontend/shared/barcode.js` (UMD: `cleanEan`, `encodeEan`, `encodeCode128`, `forItem`, `bars`; ook door de server geladen), `artikelen/labels.js` (`sanitizeLabelTemplates` = instelling `labelTemplates`, `buildLabelPdf`, routes `GET /api/stock/label-templates` en `POST /api/stock/labels`, recht `voorraad`). PDF via `createPdf({ pageSize })`, één etiket per pagina, geen ZPL. Strepen min. 0,19 mm (`MIN_MODULE_MM`), anders een melding. Frontend: blok *Etiketten* in `artikelen/labels.js`, editor in Beheer (`#s-labels`, `renderLabelTemplates` in beheer.js). **Een nieuwe plek die etiketten afdrukt gebruikt `ItemLabels.print(items, sjabloon)`; streepjescodes altijd via `Barcode`, nooit een eigen codering.**
-- **Verpakkingen** (migratie 63, `artikelen/packagings.js`, blok in `frontend/artikelen/packagings.js`): `item_packagings` (code uniek per artikel, `factor` ≥ 2 basiseenheden, `sale_price`/`business_price` leeg = factor × stukprijs, eigen `ean`, `audience` iedereen|zakelijk|groothandel via `visibleFor`). Voorraad blijft in de basiseenheid. `GET|PUT /api/stock/items/:id/packagings` (lijst wordt vervangen; EAN uniek over artikelen én verpakkingen: `eanTaken` in stock.js controleert beide). Deel B (`webshop/web-orders.js`): winkelwagencode `CODE@PAL` (`splitCartCode`), `priceCart` geeft een regel met `code` = wagencode, `baseCode`, `stockPer` (= factor), aantal en prijs per verpakking en beschikbaarheid `floor(voorraad / factor)`; voorraad in de basiseenheid via `stockQtyOf`/`stockLinesOf` (reserveren, afboeken, retour-terugboeking, `web-sales`). Een nieuwe plek die bestelregels naar voorraad vertaalt gebruikt `stockQtyOf`. De keuze van een verpakking op de productpagina volgt bij punt 33. **Nieuwe code die een artikel verwijdert of artikelgroep maakt wist ook `item_packagings`.** **Verpakking van verpakkingen** (migratie 117, TAK-0010 deel 2): `parent_id` + `parent_qty` (nullable); een doos van 13 zakken heeft `factor` = factor zak × 13, afgeleid bij het opslaan (`resolveNesting`: kring, onbekende onderliggende en meer dan `MAX_LEVELS` = 3 niveaus geweigerd), dus alle afboeklogica blijft in de basiseenheid. Voorraad (`floor(on_hand / factor)`), kostprijs (kostprijs × factor) en uitsplitsing (`breakdownOf`) per verpakking zijn alleen afgeleid en nergens bewaard: een verpakking heeft geen eigen voorraad, waarde of artikelregel, een artikelgroep-subartikel blijft een eigen artikel. **Een nieuwe plek die voorraad of waarde toont rekent in de basiseenheid en leidt verpakkingscijfers af, nooit een eigen opslag per verpakking.**
-- **Tijdelijke prijsaanpassing per artikel** (TAK-0013, migratie 122, `artikelen/item-promo.js`): `stock_items.promo_kind|promo_value|promo_from|promo_until` (waarde met teken: negatief = verlagen, bedrag excl. btw, datums Europe/Amsterdam inclusief); `sale_price` verandert nooit. Alleen de particuliere prijs volgt (`buildCatalog` en `priceCart` via `ItemPromo.applyTo`); een verlaging geeft `promo` {percent, regularIncl, saveIncl} voor de doorgestreepte prijs en badge (`promoNote` in storefront-pages.js), een verhoging is onzichtbaar. Zakelijk rekent altijd over de brutoprijs (eigen prijs en categoriekorting) en wordt begrensd op de actieprijs (`capBusiness`); een verpakking met eigen prijs doet niet mee. Subartikelen hebben een eigen aanpassing. **Een nieuwe plek die een particuliere prijs toont of berekent gebruikt `applyTo`, nooit `sale_price` rechtstreeks.**
-- **Kortingen per productcategorie voor zakelijke klanten** (geen migratie): instelling `categoryDiscounts` {rules [{categorySlug, discountPct}]} (`internal`, alleen via `GET|PUT /api/admin/category-discounts`, `webshop/category-discounts.js`, Beheer > Webshop > Zakelijke kortingen in `beheer/kortingen.js`); slugs zijn die van het gepubliceerde webshopmenu. **Rangorde**: diepste categorie met een korting wint (`resolverFor`); een eigen zakelijke prijs van het artikel en een verpakking met eigen prijs gaan voor (geen categoriekorting); verpakking zonder prijs = factor × stukprijs met de hoogste van categorie- en (groothandel) klantkorting, geen staffel; groothandel = hoogste van staffel/klant/categorie (`wholesalePrice(…, categoryDiscount)`, bron `categorie`), nooit opgeteld; particulier nooit. `buildCatalog(rows, sold, tree, config)` zet `priceBusiness` (na korting), `priceBusinessList`, `categoryDiscountPct` en `discountByCode`; de catalogcache onthoudt de kortingen (`discountKey`). `priceCart` haalt de kortingen via de injectie `categoryDiscountsOf` (server.js, alleen een catalogus als er regels zijn). Offertes gebruiken geen zakelijke prijzen. **Een nieuwe plek die een zakelijke prijs toont of berekent gebruikt `priceBusiness`/`priceCart`, nooit `business_price` of `sale_price` rechtstreeks; een groothandelsprijs rekent over `priceBusinessList` met `categoryDiscountPct`.** Orderregels van een verpakking dragen `itemName` (artikelnaam voor de rapportage in de basiseenheid).
-- **Omschrijvingen in bulk** (geen migratie, `artikelen/item-text-bulk.js`, `item-text-log.js`, tabblad Teksten > *Alles in één keer schrijven* in `frontend/artikelen/item-texts.js`, routes `/api/stock/item-texts/bulk/todo|run|model` en `/:itemId/restore`, wens Daniël 2026-11-26): per artikelgroep (subartikelen en archief overgeslagen; een samengevoegd artikel krijgt één tekst) eerst `researcher.researchFeatures` (web search, prompt in related-research.js; `validateFeatures` in related-compat.js houdt alleen kenmerken met adres uit de zoekresultaten, bronzin en alle getallen in die zin) en daarna `writer.write` uit alleen de bronvelden (`buildFacts` met de specificaties van Past bij en de kenmerken, velden met "(volgens fabrikantbron)"). Kenmerken en logboek staan in `item_specs.specs` (`kenmerken`, `kenmerkenAt`, `textLog` {action nieuw|overschreven|behouden|hersteld, at, model, reason, previous {text, source eigen|webshop}}); een artikel dat alleen dit heeft krijgt een rij met status `niet_gevonden` en `descOnly` (Past bij zoekt het dan alsnog op en bewaart de extra velden in `saveSpecs`). Zonder bestaande omschrijving en zonder waarschuwing (getal, eenheid, bewering, link) gaat de tekst direct live (`applyWritten`, SEO-velden alleen als ze leeg zijn); met een bestaande tekst oordeelt de AI (`verdict` behouden|vervangen) en bij vervangen blijft de vorige tekst bewaard en kan terug (`restorePrevious`); met een waarschuwing wordt het een concept. De bulkrun telt niet mee voor `aiDailyLimit`, maar heeft een eigen dagplafond (instelling `descriptionBulkDailyItems`, standaard 2000, in het geheugen geteld per omgeving: één container) en een uurlimiet van 120 verzoeken; een artikel in behandeling wordt overgeslagen (`inFlight`, status `busy`) en `applyWritten` overschrijft alleen als de bestaande tekst nog gelijk is aan de `basis` waarop de AI oordeelde (anders `changed`, niets overschreven), logt `product_tekst` en `kenmerken_opzoeken` met status `ok` (**nooit het resultaat van een zoekopdracht als status van het verzoek doorgeven**: `gevonden`/`niet_gevonden` telde zo als mislukt, #490). **Achtergrondtaak** (wens Daniël 2026-11-26, geen migratie, `artikelen/background-jobs.js`): *Alles schrijven* en de Past bij-ronde (opzoeken + koppelen) draaien als taak op de server (`POST|GET …/bulk/job`, `…/job/stop`; `POST|GET /api/stock/related-ai/job`), niet als lus in de browser: de taak loopt door als het venster sluit en het scherm volgt hem elke 3 s (ook na terugkomen). Eén taak per soort en omgeving, stand in het geheugen; starten 6 per uur, dagplafonds `descriptionBulkDailyItems` en `relatedAiDailyItems` (1000). `processBatch`/`researchBatch` verwerken één portie voor zowel het portie-verzoek als de taak. **Hervatten na een herstart** (geen migratie): een lopende taak staat in de interne instelling `backgroundJobs` (`createJobPersistence`: `save` bij de start, `clear` in `onFinish`); `app.locals.resumeBackgroundJobs` (server.js, 30 s na het opstarten) start bewaarde taken opnieuw met wat nog aan de beurt is, want de update-timer herstart de container bij elke release. De dagplafonds staan in Beheer > Instellingen > AI. **Een nieuwe lange AI-ronde is een taak via `createJobs().start`, nooit een lus in de browser.** **Specs in plaats van teksten** (wens Daniël 2026-11-26, geen migratie): de bulkrun staat standaard op `mode: 'specs'`: kenmerken opzoeken (voorkeursbron bosta.com, daarna de fabrikant; alleen met adres en bronzin) en met `drafts.applySpecs` als `stock_items.specifications` zetten (eigen specificaties nooit overschreven, alleen nieuwe namen erbij; marker `specsAt` in `item_specs`); er wordt geen tekst meer geschreven (`mode: 'texts'` bestaat nog). Een omschrijving met `textLog.action` nieuw/overschreven toont de shop niet (`readDetails`, ook feed en JSON-LD), de tekst blijft bewaard. De productpagina zet de zichtbare specificaties als `additionalProperty` in de Product-JSON-LD. **Een nieuwe plek die de omschrijving van een artikel toont gebruikt `detailsOf`, nooit `stock_items.description` rechtstreeks.** **PDF's bij artikelen** (migratie 105, `artikelen/item-documents.js`, deel 1 van 3: opslag en routes, nog geen scherm): tabel `item_documents` (versleuteld, AAD `<omgeving>:artikel-pdf:<id>`, `public` = op de productpagina te downloaden, hash van het ontvangen bestand voorkomt dubbelen). Upload `POST /api/stock/items/:id/documents` (body = de PDF, kop `X-Bestandsnaam`, recht `voorraad`); de PDF gaat door `inspectSlip` (werkthread, opnieuw opgebouwd zonder annotaties, acties en metadata; eigen grenzen via de parameters: 10 MB, 40 pagina's, 5 per artikel). Een echt verwijderd artikel wist zijn PDF's (`stock.removeRow`). **Download op de productpagina** (deel 2a, geen migratie): `readDetails` geeft `documents` per code mee (alleen `public`, subartikel + artikelgroep), `detailsSection` toont het blok *Downloads* en `GET /artikel-pdf/:id/:naam` levert de PDF als bijlage via `documents.file(…, { publicOnly: true })` (gearchiveerd artikel = 404). Het blok in het artikelformulier (deel 3, `frontend/artikelen/documents.js`, `#d-documents`) beheert de PDF's: toevoegen, tonen op de productpagina aan/uit, weghalen. **De PDF als bron voor specificaties** (deel 2b, geen migratie, `artikelen/item-pdf-specs.js`, knop *Specificaties uit PDF lezen*): `POST /api/stock/items/:id/documents/specs` laat `researchPdfFeatures` de PDF's van het artikel (ook van een artikelgroep, niet van een subartikel) lezen (bijlage, geen webzoektocht; verbruik `kenmerken_pdf`), `validatePdfFeatures` houdt alleen kenmerken met een aangeleverd bestand als `source`, een bronzin en getallen uit die zin; een PDF-kenmerk gaat voor een opgezocht kenmerk met dezelfde naam, andere eerder opgezochte kenmerken blijven, en `drafts.applySpecs` voegt alleen nieuwe namen toe aan de eigen specificaties. Nog niet in de bulkrun (alleen per artikel). **Een nieuwe AI-bron voor kenmerken levert `{ name, value, bron, quote }` en gaat door een eigen validator, nooit ongecontroleerd in `kenmerken`.** **Een nieuwe plek die een PDF van een artikel toont gebruikt `itemDocuments.file`, nooit eigen SQL.** Model voor het schrijven: instelling `descriptionAiModel` (standaard Sonnet), kenmerken zoeken met `relatedAiModel`. **Een nieuwe plek die een AI-tekst direct live zet gebruikt `applyWritten` zodat de vorige tekst bewaard blijft.**
-- **Artikelafbeeldingen** (`backend/src/artikelen/item-images.js`, migratie 41): tabel
-  `item_images` (versleuteld via `vault.sealBytes`, `content_hash` = gedeelde foto's,
-  `source_url`) + `stock_items.image_id`; één afbeelding per artikel, upload via
-  `PUT /api/stock/items/:id/image` (browser verkleint tot 1200 px), shop toont hem via
-  `winkel/artikelfoto/<id>` (catalogus-waarde `own:<id>`, `imageOf` in storefront-data.js, geldt vóór
-  het adres van het webshopproduct). Overnemen uit de oude webshop: knop *Afbeeldingen uit webshop*,
-  `POST /api/stock/images-import { after }` in porties van 25, herhaalbaar. Tests: `imageFetch` in
-  `createApp`. Een nieuw artikelveld in een formulier met knoppenrij: gebruik `.row.actions`.
-- **Verkoop, webshop en facturen** (Brincr vervangen deel 1; migratie 26):
-  `stock_items` heeft `sale_price`/`vat_rate`/`revenue_group` (Aquatech = bron).
-  `backend/src/webshop/shop-sync.js`: tweerichting met WooCommerce REST v3
-  (`shopSource.push`/`pushStock`): prijs + beschikbaar (stand − gereserveerd)
-  terug via `/products/batch`, daling webshopvoorraad t.o.v. `shop_stock_seen`
-  = verkoop (afboeking bron `webshop`), alleen-in-webshop gewijzigde prijs
-  wordt overgenomen; `shop_dirty` + `stock.onDirty` → na 3 s, elke 10 min
-  `app.locals.shopSyncAll`. Facturen: `backend/src/verkoop/invoices.js` + kern
-  `facturen/invoice-core.js` (UMD), tabel `invoices`, recht `facturen`
-  (beheerder), instelling `invoicing` (voorvoegsel, betaaltermijn,
-  omzetcategorieën groep × btw met grootboekrekening). Concept → definitief
-  (nummer `<prefix><jaar>-0001`, vergrendeld) → betaald; credit = nieuw
-  concept met negatieve regels. Losse verkoop boekt voorraad af (bron
-  `factuur:<id>`). Export Visma als Excel (`exportRows`). Gepland: deel 3
-  Visma eAccounting-API.
-- **Artikelen met subartikelen** (migratie 33): artikelgroep
-  (`stock_items.is_group`, kenmerken in `attributes` `[{ name, values }]`)
-  zonder eigen voorraad; elke combinatie is een subartikel (gewoon
-  voorraadartikel met `group_id` + `sub_values`, eigen code/prijs/
-  voorraad). `stock.setSubItems` (API `PUT /api/stock/items/:id/sub-items`)
-  maakt ontbrekende subartikelen aan; eenheid/btw/omzetgroep/archiveren volgen
-  de artikelgroep. Artikelgroep-code op een werkorder reserveert niets
-  (`chooseSubItem`). Keuzelijst `GET /api/stock/articles` +
-  `shared/article-picker.js` (werkorder/offerte: eerst artikel, dan maat).
-  WooCommerce: variaties komen mee (REST), `shop_product_id` van een subartikel =
-  variatie-id, push via `/products/<id>/variations/batch`,
-  `createMissingVariations` + `publish` (knop *In webshop zetten*) maken
-  producten/variaties aan vanuit Aquatech.
-- **Online betalen in de eigen webshop** (Mollie): instelling
-  `shopPayment` {online, publicUrl, onAccount, holdHours} + geheim
-  `mollieApiKey` (alleen hoofdtenant, Beheer > Webshop > Betalen).
-  `webshop/mollie.js` (client, tests via `createApp({ mollieFetch })` en
+- **Color theme**: `frontend/shared/theme.js` (UMD: `sanitize`,
+  `problems` = contrast with white, `derive`, `vars`, `css`, `apply`). Setting
+  `theme` (`platform: true`, Beheer > Instellingen refuses it), only via
+  `GET|PUT /api/admin/theme` (Beheer > Kleuren, right `beheer`, 1.9.3: the organization comes from the session, never from the input; the main-tenant default with multitenancy is changed only by a main admin; Hoofdbeheer
+  now has only platform-wide: tenants, main admins, Multitenancy). Main tenant = default for everyone, live tenant
+  optional own theme (`themeFor` in server.js, test environment follows
+  live tenant). Server delivers `shared/theme.css` (public, after brand.css on
+  every page, static empty file for file://), injects it in
+  login/setup/password, and public APIs give `theme` (vars). **New colors in CSS always via `--at-*` variables**, never hardcoded.
+- **Document layout** (no migration, `verkoop/document-layout.js`, Beheer > Organisatie & gebruikers > Documentopmaak in `beheer/documentopmaak.js`): setting `documentLayout` per organization (`internal` + `notInView`, only via `GET|PUT /api/admin/document-layout`; `POST …/preview` makes a sample PDF, Beheer draws it with pdf.js): logo (PNG data address ≤ 300 kB/2400 px, the browser shrinks and converts), `logoMode` default|custom|none, position, height, header `band`|`plain`, header color (contrast ≥ 4.5 with white) and accent color (empty = theme), font `sans` (Helvetica) | `serif` (Times), company data in the header, company line and own text in the footer, page numbers. The white default logo fits only on a band; with a white header without own logo the company name is text. **Every PDF from the server draws header and footer with `drawHeader`/`drawFooter` and measures text with `pdf.wrap`/`pdf.textWidth` of the document (the font is per document), never with own header code or the loose `wrap`.** `createPdf({ font })`; colors via `paletteOf(layout, themeColors)`. **Printing in the browser** (quote, work slip, customer dossier): `shared/doc-layout.js|.css` puts the document in a wrapper with CSS variables (`--doc-primary|accent|font|logo-height`); the server passes `documentLayout` with `quote-profile` and the public quote. **A new print document in the browser uses `AquatechDocLayout.wrap/logoHtml/footerHtml` and the variables, no own logo or color code.**
+- **Password**: own change via `POST /api/account/password`
+  (page `backend/src/paginas/password.html`, route `/wachtwoord`, inline script on
+  CSP hash). `users.must_change_password` (migration 12): while on
+  every page shows the password screen and the API gives 403
+  `password_change_required` (except me/health/auth). Default on
+  when created by an admin and on a reset (`withMustChange` in server.js);
+  tests that log in with such an account pass `mustChangePassword: false`.
+- **My profile**: page `frontend/profiel/` (no tile in
+  modules.js; link in the user menu of `dashboard/account.js` and
+  at the bottom of `shared/sidebar.js`). API `GET/PUT /api/account/profile`
+  (`store.updateProfile`), columns `users.email|phone|preferences`
+  (migration 15). Preferences only the keys from `PREFERENCES` in store.js
+  (`preferencesOf`): `startPage` (dashboard.js redirects on the first time per
+  tab) and `mailCopy` (bcc via `copyTo` in quotes/workorders.js).
+  Version number is no longer in the header bar, only for admins on the profile.
+- **Webshop integration** (prototype WooCommerce): `backend/src/webshop/woocommerce.js`
+  (adapter Store API/REST v3, `sanitizeShop`, public https only unless
+  `SHOP_ALLOW_INSECURE=1` for tests) and `backend/src/webshop/shop.js` (tables
+  `shop_products`/`shop_sync`, migration 11; link to `Catalog.articles`:
+  manual code→sku, meta `aquatech_code`, sku = code). Settings
+  `shopSource` + secrets `shopConsumerKey`/`shopConsumerSecret` per tenant.
+  API `GET /api/catalog` (logged in), `/api/admin/shop[/sync]` (admin).
+  Frontend `beregening/js/shopcatalog.js` overlays the prices on the catalog
+  (planner + quotes, before `fromPlan`); management in `beheer/webshop.js`.
+- **Outsourcing** (module `frontend/uitbesteden/`, right `uitbesteden`:
+  admin): `backend/src/uitvoering/outsourcing.js`, table `work_order_offers`
+  (migration 17; `tenant_id` = outsourcer, `to_tenant_id` empty = everyone,
+  after accepting `receiver_tenant_id` + `received_work_order_id`, no FKs to
+  the other organization). Opt-in via setting `outsourcing` {send, receive,
+  region}; only between environments of the same kind (live/test). Before
+  accepting only `previewOf` (no customer data/instructions), after that
+  `handoverOf` → `workorders.createReceived` (work order without quote). The
+  outsourcer sees only `execution` (status, planning, steps). Work order API
+  gives `outsourcing` (`ctx.outsourcingOf`). **Open offer = request** (audit B-29, no migration): with an offer to everyone, Accept is a request (`request`: `receiver_tenant_id` filled, `received_work_order_id` empty; `isPending`), the outsourcer confirms (`approve` → `createReceived`) or rejects (`reject`, requester goes to `declined`); the preview there shows the neutral title "Werkorder". A targeted offer stays direct. **Offering is bounded** (B-28): 20 per organization per hour (429 `rate_limited`) and one offer mail per recipient per work order (`offeredBefore`).
+- **Stock management / Artikelen** (0.59.0; renamed in 1.4.0, module `frontend/artikelen/`, right `voorraad`:
+  admin + installer): `backend/src/artikelen/stock.js`, tables `stock_items`
+  (code unique per tenant = catalog/BOM code, `on_hand`),
+  `stock_movements` (log with `balance`, `source` `gereed`|`handmatig`|
+  `verbruik:<id>`) and `stock_reservations` (migration 24; since 96 `work_order_id` or `web_order_id` with real FKs and a CHECK that exactly one is filled: a webshop order never reserves under `order:<id>` anymore). Reserving =
+  needed − booked off for open work orders, via `ctx.onChange` in
+  workorders.js (after POST/PUT/DELETE). Gereed books off the reservation, unless
+  there is use (`syncUsage`, idempotent per use line; from
+  `workLogStore.hook` with `{ nested: true }`, because `transaction` does not nest). Block Voorraad on the
+  work order: `werkorders/stock-panel.js`, API `/api/stock/workorders/:id`
+  (right `werkorders`). Order proposal (migration 30): `reorder_qty`
+  (*Bestellen tot*, empty = 2× minimum), `GET /api/stock/reorder`
+  (`stock.reorderProposal`), Excel in the browser.
+- **Suppliers** (migration 59, `artikelen/suppliers.js`, tab Leveranciers + block per article in `frontend/artikelen/suppliers.js`): `suppliers` (name unique per organization case-insensitive, archive instead of delete once an article hangs on it) and `item_suppliers` (supplier article number, `cost_price` empty = price of the article, `order_qty` = order in multiples, at most one `preferred`). `GET|POST|PATCH|DELETE /api/suppliers`, `GET|PUT /api/stock/items/:id/suppliers` (right `voorraad`); an artikelgroep has none, `stock.removeRow`/`setSubItems` wipe the links. Order proposal per supplier (no migration): `stock.reorderProposal(tenantId, { preferred })` with `suppliers.preferredByItem` rounds to `order_qty`, uses the supplier price and returns `suppliers` (groups); Excel groups per supplier.
+- **Artikelgroep display guarded** (Daniël 2026-12-09): an artikelgroep shows *opties* with values (Diameter, Draad) and orderable subartikelen; no merge button (*Samenvoeging ongedaan maken*), no "variabel artikel"/"hoofdartikel". `test/artikelgroep-weergave.test.js` guards that; another display gets a mockup first.
+- **Artikelen vocabulary** (renamed in 1.46, migration 103, `RENAMED_COLUMNS` in pgschema.js lets older backups be restored): an *artikelgroep* (`stock_items.is_group`) has *subartikelen* (`group_id`, `sub_values`; API `/sub-items`, code `subItems`, `articleGroup`). Never again "variant", "hoofdartikel", "samengevoegd" or "variabel artikel" in UI, code, database or tests. WooCommerce terms (`parentId`, variations, `shop_products.parent_id`), tenants `parent_id`, category `parentSlug` and GA4 `item_variant` stay as they are (external words).
+- **Speaking article codes** (step 2 of 3, migration 104, `artikelen/code-groups.js`, `frontend/shared/article-code.js`, tab *Merken & soorten* `frontend/artikelen/code-groups.js`, decision Daniël 2026-11-26): code = `MERK.SOORT.DIAMETER.DRAADMAAT` (UD.KBI.20.12) or without brand `SOORT.DIAMETER.DRAADMAAT` (KBI.20.12); main group = brand (`main_groups`), subgroup = kind (`sub_groups`, `main_group_id` empty = kind without brand), `stock_items.main_group_id|sub_group_id`. Thread size = BSP in inches as digits (½"=12, ¾"=34, 1"=1, 1¼"=114, 1½"=112, 2"=2), metric = the number itself; diameter and thread size exist only in name and code, never in an own column, and the order of subartikelen (small to large) comes from the code (`ArticleCode.compareCodes`). An artikelgroep gets MERK.SOORT (for a second of the same kind MERK.SOORT-2). An issued code never changes again; a brand or kind with articles keeps its code and is archived. `item_aliases` = old numbers/EAN as search name (unique per environment, also not equal to another article code); `proposeCode` proposes a code and reports whether it is taken. **A new place that builds or reads an article code uses `ArticleCode`, never an own construction; new code that deletes an article also wipes `item_aliases`.** **Article form** (step 2b/2c): `POST|PUT /api/stock/items` take `subGroupId` (brand follows from the kind); an article with a kind keeps its code and kind (409), a new or changed code that is already an old number of another article gives 409 (`aliasTaken` in stock.js). `GET /api/stock` and `/api/stock/articles` return `aliases` (list and choice list search on it); subartikelen are in the choice list and the list small to large via `ArticleCode.compareCodes`. An article without EAN already gets an own Code128 via `Barcode.forItem`. **Converting existing articles** (step 3, no migration, `artikelen/code-conversion.js`, tab *Bestaande omzetten* `frontend/artikelen/convert.js`, sidebar Artikelen > Beheer): `GET /api/stock/code-conversion` proposes per article without kind a kind (words from the name, `pickSubGroup`), diameter (`readDiameter`) and thread size (`readThread`) and marks `klaar`, `geen_soort`, `geen_diameter`, `bezet` or `dubbel`; `POST /api/stock/code-conversion/apply` (at most 1000 lines) converts only what is right in one transaction and reports the rest per line (the server builds the code itself with `ArticleCode.buildCode`, never from the browser); the old code becomes an old number (`item_aliases`, kind `oud`) and `stock.findCode` falls back to such an old number, so codes in existing quotes and work orders keep working. Old numbers are also in the search index of the webshop (`storefront-data.js` delivers `aliases`, `search.js` searches in it) and in `zoek_artikelen` of the MCP server.
+- **Artikelen as subpages in the sidebar** (no migration, wish Daniël 2026-11-26, option A): the group `artikelen` in modules.js has per part a module with `partOf` and a #-address (`artikelen/#reserved|counts|texts|media|related|import|units`); `navSection` on the first module of a block sets a subheading (Voorraad, Inhoud, Beheer) in `sidebar.js`. With sidebar (`body.has-nav`) the tab bar is off; without sidebar the tabs stay. Forms and dialogs of Artikelen are in `#v-forms` outside the tabs, so buttons on any page can open them. **A new part of Artikelen = a `tab-<name>` pane, a tab in `TABS`/`TAB_TITLES` and a module line; the sidebar test guards that.**
+- **Inkoop in the sidebar** (no migration): group `inkoop` in modules.js with Bestelvoorstel, Inkooporders, Leveranciers and Mutaties as modules with `partOf: 'voorraad'` and a #-address as `href` (`artikelen/#orders`); `currentId` in sidebar.js marks the open tab, `showTab` calls `AquatechNav.refresh()`. A new purchasing line = one module line + a tab in `artikelen/` (`TABS`, `data-purchasing`). Bestelvoorstel is a tab (`loadReorder`).
+- **Purchase orders** (migration 61, `artikelen/purchase-orders.js`, tab Inkooporders in `frontend/artikelen/orders.js`): `purchase_orders` (number `IO<year>-0001`, status concept|besteld|deels_ontvangen|ontvangen|geannuleerd) and `purchase_order_lines` (snapshot of code/name/unit/supplier article number, `qty`, `unit_cost`, `received_qty`). `receive` checks everything first and then books via `stock.book` (kind receipt, source `inkoop:<number>`, `unitCost` of the line → FIFO layer); **a storage function that returns an error instead of throwing must not have written anything half inside `transaction`** (validate first). `incomingByItem` (concept + besteld + deels ontvangen) goes as `incoming` into `stock.reorderProposal`, so nothing is ordered twice (also source for the expected quantity for backorders, point 15). `fromProposal` makes one concept per preferred supplier (inside a transaction via `insertOrder`, because `transaction` does not nest). Supplier and article with orders are archived instead of deleted. **Reading in** (migration 64 `purchase_orders.supplier_reference`): `POST /api/purchase-orders/read` (`order-read-route.js`, reader `order-reader.js` with `createApp({ createOrderReader })` for tests, link `order-matching.js`) reads PDF/photo with the AI of the environment (same limits as plan recognition, feature `inkoop_inlezen`) and writes nothing; `POST /api/purchase-orders` with `receiveNow` makes and books everything (all or nothing, `createReceived`), `rememberSkus` keeps supplier numbers (`suppliers.rememberSku`).
+- **Automatic order proposals** (migration `purchase_orders.origin` + table `purchase_proposal_dismissals`, `artikelen/purchase-orders.js` `autoPropose`, routes `/api/purchase-orders/proposals[/refresh|approve|dismiss|restore]`, block in tab Bestelvoorstel `frontend/artikelen/proposals.js`): `app.locals.purchaseProposalsAll` (hourly in `runMaintenance` and 30 s after the start, caught per environment) keeps per preferred supplier one concept with `origin = 'voorstel'`; never order without approval (`approve` = `place`). A PUT on a proposal makes it `handmatig` (never touched afterwards, counts as on the way); `incomingByItem(…, { excludeProposals })` prevents proposals from counting themselves as on the way. Setting `purchaseProposals` {enabled} (default on, per environment, deliberately not `liveOnly`: drafts only), `ctx.proposalsEnabled(tenantId)` = setting + module voorraad on; proposal routes and section `bestelvoorstellen` are in `configuration` of the module voorraad. Rejected articles stay skipped until they are above the minimum again. **New code that deletes an article also wipes the dismissals.**
+- **Price list with discount and effective date** (migration 122, TAK-0015, `artikelen/supplier-price-list.js`, `frontend/artikelen/price-list.js`): purchase = gross × (1 − discount), discount from `supplier_discount_rules` (article > category) or `suppliers.default_discount_pct`; gross price, discount and moment are on the link (`item_suppliers.gross_price|discount_pct|price_list_at`, `setForItem` keeps them if the article screen does not send them), the manufacturer code is `supplier_sku`. Effective date today or earlier = immediately (`commitLine`: link + `stock.addCostPrice`, sales price follows via `repriceItem`), later = `supplier_price_changes` and hourly `applyDueChanges`. Manually adjusted = article price deviates from the previous list (overwrite only on choice). An unknown code is never linked automatically (`links`/`creates`, new article without webshop and category); lapsed articles are archived only on choice. **New code that deletes an article also wipes `supplier_price_changes` and `supplier_discount_rules`.**
+- **Price factor** (migration 65, `artikelen/price-factor.js`, tab Prijsfactor in `frontend/artikelen/price-factor.js`, sidebar Inkoop): `stock_items.price_mode` (`vast` = as always | `factor`) + `price_factor` (own factor, empty = inherit). Sales price (excl. VAT) = purchase price × factor, rounded with `roundPrice` (setting `priceFactors`: `defaultFactor`, `rounding` {mode: cent|0.05|0.10|0.50|1.00|x.95|x.99, direction: dichtstbij|omhoog}, factors per category and supplier; only via `GET|PUT /api/stock/price-factors`, saving right `beheer`). **Order**: article > preferred supplier > deepest category with factor (via the webshop product and `placeIn`) > default. **Automatic, without approval** (Daniël 2026-11-19, no more price proposals): every new purchase price (article form, `cost-prices`, manual receipt, purchase order via `stock.receiptCost`) or changed own factor sets the sales price right away (`stock.repriceItem`); saving the setting (`PUT /api/stock/price-factors`, response `repriced`) and the hourly maintenance (`app.locals.pricesRefreshAll`: catches supplier, category and menu changes) do `priceFactors.repriceAll` (bulk, `stock.applyAutoPrices`). Every change: audit `verkoopprijs_automatisch` {article, old, new, source}. The tab Prijsfactor is only setting + overview. Packagings without own price and business discounts calculate over the outcome. **A new place that changes a purchase price calls `stock.repriceItem` (inside the transaction); sales price from purchase price always via `PriceFactor.priceFrom`/`roundPrice`.** Margin display: `PriceFactor.marginPct` (% of the sales price, `margin` in the article API).
+- **Merging loose articles into an artikelgroep** (`backend/src/artikelen/group-suggestions.js` + `stock.mergeSuggestions|mergeIntoGroup`, `frontend/artikelen/merge.js`): no migration. `GET /api/stock/merge-suggestions` (groups on name minus size/color, same unit/VAT/revenue group) and `POST /api/stock/merge { ids, code, name, attributeName, values }` put loose articles under a new artikelgroep; id, code, stock, prices, bookings and reservations stay (references elsewhere go on code). A separate webshop product link lapses (then *In webshop zetten*). Undoing cannot be done automatically.
+- **EAN and labels** (migration 62 `stock_items.ean`, unique index `(tenant_id, ean)` where filled): `frontend/shared/barcode.js` (UMD: `cleanEan`, `encodeEan`, `encodeCode128`, `forItem`, `bars`; also loaded by the server), `artikelen/labels.js` (`sanitizeLabelTemplates` = setting `labelTemplates`, `buildLabelPdf`, routes `GET /api/stock/label-templates` and `POST /api/stock/labels`, right `voorraad`). PDF via `createPdf({ pageSize })`, one label per page, no ZPL. Bars min. 0.19 mm (`MIN_MODULE_MM`), otherwise a message. Frontend: block *Etiketten* in `artikelen/labels.js`, editor in Beheer (`#s-labels`, `renderLabelTemplates` in beheer.js). **A new place that prints labels uses `ItemLabels.print(items, template)`; barcodes always via `Barcode`, never an own encoding.**
+- **Packagings** (migration 63, `artikelen/packagings.js`, block in `frontend/artikelen/packagings.js`): `item_packagings` (code unique per article, `factor` ≥ 2 base units, `sale_price`/`business_price` empty = factor × unit price, own `ean`, `audience` iedereen|zakelijk|groothandel via `visibleFor`). Stock stays in the base unit. `GET|PUT /api/stock/items/:id/packagings` (list is replaced; EAN unique across articles AND packagings: `eanTaken` in stock.js checks both). Part B (`webshop/web-orders.js`): cart code `CODE@PAL` (`splitCartCode`), `priceCart` gives a line with `code` = cart code, `baseCode`, `stockPer` (= factor), quantity and price per packaging and availability `floor(stock / factor)`; stock in the base unit via `stockQtyOf`/`stockLinesOf` (reserving, booking off, return restock, `web-sales`). A new place that translates order lines to stock uses `stockQtyOf`. The choice of a packaging on the product page follows at point 33. **New code that deletes an article or makes an artikelgroep also wipes `item_packagings`.** **Packaging of packagings** (migration 117, TAK-0010 part 2): `parent_id` + `parent_qty` (nullable); a box of 13 bags has `factor` = factor bag × 13, derived on saving (`resolveNesting`: cycle, unknown child and more than `MAX_LEVELS` = 3 levels refused), so all book-off logic stays in the base unit. Stock (`floor(on_hand / factor)`), cost price (cost price × factor) and breakdown (`breakdownOf`) per packaging are only derived and stored nowhere: a packaging has no own stock, value or article line, an artikelgroep subartikel stays an own article. **A new place that shows stock or value calculates in the base unit and derives packaging figures, never an own storage per packaging.**
+- **Temporary price adjustment per article** (TAK-0013, migration 122, `artikelen/item-promo.js`): `stock_items.promo_kind|promo_value|promo_from|promo_until` (value with sign: negative = lower, amount excl. VAT, dates Europe/Amsterdam inclusive); `sale_price` never changes. Only the consumer price follows (`buildCatalog` and `priceCart` via `ItemPromo.applyTo`); a reduction gives `promo` {percent, regularIncl, saveIncl} for the struck-through price and badge (`promoNote` in storefront-pages.js), an increase is invisible. Business always calculates over the gross price (own price and category discount) and is capped at the promo price (`capBusiness`); a packaging with own price does not take part. Subartikelen have their own adjustment. **A new place that shows or calculates a consumer price uses `applyTo`, never `sale_price` directly.**
+- **Discounts per product category for business customers** (no migration): setting `categoryDiscounts` {rules [{categorySlug, discountPct}]} (`internal`, only via `GET|PUT /api/admin/category-discounts`, `webshop/category-discounts.js`, Beheer > Webshop > Zakelijke kortingen in `beheer/kortingen.js`); slugs are those of the published webshop menu. **Order**: deepest category with a discount wins (`resolverFor`); an own business price of the article and a packaging with own price go first (no category discount); packaging without price = factor × unit price with the highest of category and (wholesale) customer discount, no tier; wholesale = highest of tier/customer/category (`wholesalePrice(…, categoryDiscount)`, source `categorie`), never summed; consumer never. `buildCatalog(rows, sold, tree, config)` sets `priceBusiness` (after discount), `priceBusinessList`, `categoryDiscountPct` and `discountByCode`; the catalog cache remembers the discounts (`discountKey`). `priceCart` gets the discounts via the injection `categoryDiscountsOf` (server.js, only a catalog if there are lines). Quotes use no business prices. **A new place that shows or calculates a business price uses `priceBusiness`/`priceCart`, never `business_price` or `sale_price` directly; a wholesale price calculates over `priceBusinessList` with `categoryDiscountPct`.** Order lines of a packaging carry `itemName` (article name for reporting in the base unit).
+- **Descriptions in bulk** (no migration, `artikelen/item-text-bulk.js`, `item-text-log.js`, tab Teksten > *Alles in één keer schrijven* in `frontend/artikelen/item-texts.js`, routes `/api/stock/item-texts/bulk/todo|run|model` and `/:itemId/restore`, wish Daniël 2026-11-26): per artikelgroep (subartikelen and archive skipped; a merged article gets one text) first `researcher.researchFeatures` (web search, prompt in related-research.js; `validateFeatures` in related-compat.js keeps only attributes with an address from the search results, source sentence and all numbers in that sentence) and then `writer.write` from only the source fields (`buildFacts` with the specifications of Past bij and the attributes, fields with "(volgens fabrikantbron)"). Attributes and log are in `item_specs.specs` (`kenmerken`, `kenmerkenAt`, `textLog` {action nieuw|overschreven|behouden|hersteld, at, model, reason, previous {text, source eigen|webshop}}); an article that has only this gets a row with status `niet_gevonden` and `descOnly` (Past bij then still looks it up and keeps the extra fields in `saveSpecs`). Without an existing description and without a warning (number, unit, claim, link) the text goes live directly (`applyWritten`, SEO fields only if they are empty); with an existing text the AI judges (`verdict` behouden|vervangen) and on replace the previous text is kept and can go back (`restorePrevious`); with a warning it becomes a draft. The bulk run does not count towards `aiDailyLimit`, but has its own daily ceiling (setting `descriptionBulkDailyItems`, default 2000, counted in memory per environment: one container) and an hourly limit of 120 requests; an article in progress is skipped (`inFlight`, status `busy`) and `applyWritten` overwrites only if the existing text is still equal to the `basis` on which the AI judged (otherwise `changed`, nothing overwritten), logs `product_tekst` and `kenmerken_opzoeken` with status `ok` (**never pass the result of a search as the status of the request**: `gevonden`/`niet_gevonden` counted as failed that way, #490). **Background task** (wish Daniël 2026-11-26, no migration, `artikelen/background-jobs.js`): *Alles schrijven* and the Past bij round (look up + link) run as a task on the server (`POST|GET …/bulk/job`, `…/job/stop`; `POST|GET /api/stock/related-ai/job`), not as a loop in the browser: the task keeps running if the window closes and the screen follows it every 3 s (also after returning). One task per kind and environment, state in memory; starting 6 per hour, daily ceilings `descriptionBulkDailyItems` and `relatedAiDailyItems` (1000). `processBatch`/`researchBatch` process one portion for both the portion request and the task. **Resuming after a restart** (no migration): a running task is in the internal setting `backgroundJobs` (`createJobPersistence`: `save` at the start, `clear` in `onFinish`); `app.locals.resumeBackgroundJobs` (server.js, 30 s after startup) restarts saved tasks with what is still due, because the update timer restarts the container at every release. The daily ceilings are in Beheer > Instellingen > AI. **A new long AI round is a task via `createJobs().start`, never a loop in the browser.** **Specs instead of texts** (wish Daniël 2026-11-26, no migration): the bulk run defaults to `mode: 'specs'`: look up attributes (preferred source bosta.com, then the manufacturer; only with address and source sentence) and set with `drafts.applySpecs` as `stock_items.specifications` (own specifications never overwritten, only new names added; marker `specsAt` in `item_specs`); no text is written anymore (`mode: 'texts'` still exists). A description with `textLog.action` nieuw/overschreven is not shown by the shop (`readDetails`, also feed and JSON-LD), the text stays kept. The product page puts the visible specifications as `additionalProperty` in the Product JSON-LD. **A new place that shows the description of an article uses `detailsOf`, never `stock_items.description` directly.** **PDFs on articles** (migration 105, `artikelen/item-documents.js`, part 1 of 3: storage and routes, no screen yet): table `item_documents` (encrypted, AAD `<environment>:artikel-pdf:<id>`, `public` = downloadable on the product page, hash of the received file prevents duplicates). Upload `POST /api/stock/items/:id/documents` (body = the PDF, header `X-Bestandsnaam`, right `voorraad`); the PDF goes through `inspectSlip` (worker thread, rebuilt without annotations, actions and metadata; own limits via the parameters: 10 MB, 40 pages, 5 per article). A really deleted article wipes its PDFs (`stock.removeRow`). **Download on the product page** (part 2a, no migration): `readDetails` gives `documents` per code (only `public`, subartikel + artikelgroep), `detailsSection` shows the block *Downloads* and `GET /artikel-pdf/:id/:name` delivers the PDF as attachment via `documents.file(…, { publicOnly: true })` (archived article = 404). The block in the article form (part 3, `frontend/artikelen/documents.js`, `#d-documents`) manages the PDFs: add, show on product page on/off, remove. **The PDF as source for specifications** (part 2b, no migration, `artikelen/item-pdf-specs.js`, button *Specificaties uit PDF lezen*): `POST /api/stock/items/:id/documents/specs` lets `researchPdfFeatures` read the PDFs of the article (also of an artikelgroep, not of a subartikel) (attachment, no web search; usage `kenmerken_pdf`), `validatePdfFeatures` keeps only attributes with a supplied file as `source`, a source sentence and numbers from that sentence; a PDF attribute goes before a looked-up attribute with the same name, other earlier looked-up attributes stay, and `drafts.applySpecs` adds only new names to the own specifications. Not yet in the bulk run (per article only). **A new AI source for attributes delivers `{ name, value, bron, quote }` and goes through its own validator, never unchecked into `kenmerken`.** **A new place that shows a PDF of an article uses `itemDocuments.file`, never own SQL.** Model for writing: setting `descriptionAiModel` (default Sonnet), looking up attributes with `relatedAiModel`. **A new place that puts an AI text directly live uses `applyWritten` so the previous text is kept.**
+- **Article images** (`backend/src/artikelen/item-images.js`, migration 41): table
+  `item_images` (encrypted via `vault.sealBytes`, `content_hash` = shared photos,
+  `source_url`) + `stock_items.image_id`; one image per article, upload via
+  `PUT /api/stock/items/:id/image` (browser shrinks to 1200 px), shop shows it via
+  `winkel/artikelfoto/<id>` (catalog value `own:<id>`, `imageOf` in storefront-data.js, takes precedence over
+  the address of the webshop product). Taking over from the old webshop: button *Afbeeldingen uit webshop*,
+  `POST /api/stock/images-import { after }` in portions of 25, repeatable. Tests: `imageFetch` in
+  `createApp`. A new article field in a form with a button row: use `.row.actions`.
+- **Sales, webshop and invoices** (Brincr replaced part 1; migration 26):
+  `stock_items` has `sale_price`/`vat_rate`/`revenue_group` (Aquatech = source).
+  `backend/src/webshop/shop-sync.js`: two-way with WooCommerce REST v3
+  (`shopSource.push`/`pushStock`): price + available (stock − reserved)
+  back via `/products/batch`, drop of webshop stock vs. `shop_stock_seen`
+  = sale (book-off source `webshop`), a price changed only in the webshop
+  is taken over; `shop_dirty` + `stock.onDirty` → after 3 s, every 10 min
+  `app.locals.shopSyncAll`. Invoices: `backend/src/verkoop/invoices.js` + core
+  `facturen/invoice-core.js` (UMD), table `invoices`, right `facturen`
+  (admin), setting `invoicing` (prefix, payment term,
+  revenue categories group × VAT with ledger account). Concept → final
+  (number `<prefix><year>-0001`, locked) → paid; credit = new
+  concept with negative lines. Loose sale books off stock (source
+  `factuur:<id>`). Export Visma as Excel (`exportRows`). Planned: part 3
+  Visma eAccounting API.
+- **Articles with subartikelen** (migration 33): artikelgroep
+  (`stock_items.is_group`, attributes in `attributes` `[{ name, values }]`)
+  without own stock; every combination is a subartikel (normal
+  stock article with `group_id` + `sub_values`, own code/price/
+  stock). `stock.setSubItems` (API `PUT /api/stock/items/:id/sub-items`)
+  creates missing subartikelen; unit/VAT/revenue group/archiving follow
+  the artikelgroep. Artikelgroep code on a work order reserves nothing
+  (`chooseSubItem`). Choice list `GET /api/stock/articles` +
+  `shared/article-picker.js` (work order/quote: article first, then size).
+  WooCommerce: variations come along (REST), `shop_product_id` of a subartikel =
+  variation id, push via `/products/<id>/variations/batch`,
+  `createMissingVariations` + `publish` (button *In webshop zetten*) create
+  products/variations from Aquatech.
+- **Online payment in the own webshop** (Mollie): setting
+  `shopPayment` {online, publicUrl, onAccount, holdHours} + secret
+  `mollieApiKey` (main tenant only, Beheer > Webshop > Betalen).
+  `webshop/mollie.js` (client, tests via `createApp({ mollieFetch })` and
   `test/helpers/mollie-fake.js`), `webshop/web-payments.js` (start, sync,
-  expireUnpaid, optionsFor). Bestelling met `data.payment = 'online'` heeft
-  `data.pay` {status open|betaald|mislukt|verlopen, id, ids, checkoutUrl}; de
-  uitkomst komt altijd uit een opvraging bij Mollie (webhook `POST
-  /winkel/mollie/webhook/<bestelling>/` krijgt alleen het id, terugkeer
-  `?betaald=1` vraagt zelf op); overgang naar betaald één keer via
-  `web-orders.changePay`. Verzenden pas na betaling, bevestigingsmail pas na
-  betaling, factuur van online betaalde bestelling al bij de betaling (definitief + betaald, `onPaid`-haak; afrondingsregel in `fromWebOrder` houdt het bedrag gelijk), onbetaald
-  vervalt na `holdHours` (`app.locals.webPaymentsExpire`, elk uur). Redirect
-  naar Mollie loopt via GET `bestelling/<id>/betalen/` (CSP `form-action
-  'self'` blokkeert een redirect direct vanuit het formulier).
-- **Online betalen, audit 1.33.0** (geen migratie, `webshop/web-payments.js`): een onbetaalde online bestelling houdt de voorraad 30 minuten vast (`data.stockHoldUntil`, `PAY_HOLD_MINUTES`); daarna geeft `releaseUnpaidHolds` hem vrij (`reservationReleasedAt`), de bestelling blijft tot `reservedUntil` betaalbaar. `holdForPayment` (bij het starten van een betaling) en `changePay` (betaald na vrijgave) reserveren opnieuw; te weinig voorraad bij het starten = geen betaling (`?betaalfout=2`). Plafond voor gasten: 2 open onbetaalde bestellingen per e-mailadres, 3 per bezoeker. Betaald op een geannuleerde bestelling of een tweede betaling (`pay.duplicates`): geen betaalhaken, automatisch terugbetalen, haak `onLatePayment`. Terugbetalen: eerst vastleggen (`status: 'aangevraagd'`), dan Mollie, dan afronden; `reconcileRefunds` stemt af via `mollie.listRefunds`. `onPaid(hook, { key })` = stap die bij een fout opnieuw wordt geprobeerd (`catchUpPaid`, moet twee keer kunnen lopen); zonder sleutel loopt hij één keer. **Een nieuwe stap na een betaling die niet verloren mag gaan krijgt een sleutel; een nieuwe terugbetaling loopt via `webPayments.refund`, nooit rechtstreeks `mollie.createRefund`.** Bewust zo gelaten: registreren in de shop meldt dat een e-mailadres al een account heeft (B-30, besluit Daniël 2026-11-23: een neutraal antwoord kan alleen als nieuwe klanten eerst hun mail bevestigen). **Winkelroutes (audit T-19, B-31, B-39)**: `attachToUser` neemt de gastretouren van de bestelling mee; de intrekroute loopt via `orderAccessOf` + `returns.get`. `inspectSlip` draait hoogstens twee controles tegelijk (anders `busy` → 429) en er geldt een limiet per bestelling per minuut. In `POST /afrekenen` staan pogingenlimiet en captcha vóór het rekenwerk; `action=update` heeft een eigen ruime limiet (`totalsLimiter`). Het plafond per e-mailadres voor gasten telt alleen bestellingen die nog voorraad vasthouden. **Een nieuwe zware stap in een openbare route komt ná de limiet en de captcha.** **Bedrading (server.js)**: de stappen `factuur` en `bevestiging` hebben een sleutel (herkansing via `catchUpPaid`); `onHookFailed` → audit `webshop_betaalstap_mislukt`; `onLatePayment` → audit `webshop_betaling_teruggestort`, mail `sendLatePayment` en Bewaking `webshop-terugbetalen` (`lateRefundsNeeded`, sluit vanzelf); `app.locals.webPaymentsRelease` elke 5 minuten. **Een nieuwe stap na een betaling krijgt een sleutel en moet zonder schade twee keer kunnen lopen.**
-- **Verzendmethodes** (geen migratie, instelling `shopShipping` in `webshop/shipping.js`): `CARRIERS` = `dpd`, `pallet`, `eigen` (elk `{ enabled, label, zones [{country, name, freeFrom, tiers}] }`, DPD staat standaard aan, pallet en eigen transport alleen als ze expres aan gaan), `pickup` (*Afhalen in Nunspeet*, €0, `ophalen`) en `defaultWeightGrams` op het hoogste niveau. Afrekenen toont een keuzelijst (`<select name="shippingMethod">`, bezorgen eerst, afhalen als laatste); `Shipping.defaultMethod` kiest vooraf nooit afhalen zolang een bezorgmethode kan. De kosten komen als verzendregel (`shipping.priceExcl` + btw 21%, factuurregel *Verzendkosten (label)*). Alleen `dpd` heeft een volgcode. **Code die onderscheid maakt tussen bezorgen en afhalen test op `method !== 'ophalen'` (of `Shipping.CARRIERS`), nooit op `'dpd'`.** Het DPD-label volgt met de DPD-koppeling.
-- **Levermethode en levertijd per artikel** (1.18, migratie 74, `webshop/delivery-rules.js` + `delivery-times.js`): regels `{ method, minQty, maxQty }` (dpd|eigen|pallet, aantal in de basiseenheid) op het artikel (`stock_items.delivery_rules`, een subartikel erft van de artikelgroep) en per categorie (instelling `deliveryRules`, `internal`, alleen via `/api/admin/delivery-rules`, Beheer > Webshop > Levermethodes); rangorde artikel > artikelgroep > diepste categorie > geen beperking. `priceCart` geeft `delivery.blocked` (`blockedMethods`: een methode mag als hij is toegestaan of zwaarder is dan alles wat het artikel toestaat; **een gemengde wagen gaat met de zwaarste methode (pallet) mee**, geen weigering of splitsen; geen enkele regel die past = alles geblokkeerd behalve ophalen); ophalen valt buiten de regels. Pallet en eigen transport kunnen per land een aantalstaffel `qtyTiers` hebben (gaat voor de weegklassen). Levertijd: per methode `leadDays` {min,max} (of null = onbekend) + `dayType` `calendar`|`working` in `shopShipping` (standaard DPD 1-2 kalenderdagen, pallet 3-5 werkdagen, eigen 5-10 werkdagen, ophalen 0); een eigen levertijd van het artikel (`lead_days_min/max`) gaat voor alles; niet op voorraad = verwachte datum van een openstaande inkooporder, anders `item_suppliers.lead_days`, plus de methodetijd; anders **"Levertijd op aanvraag"**. Altijd indicatief (externe partijen), geen belofte in voorwaarden of mail; `data.shipping.eta` is een momentopname op de bestelling. Bestelregels bevatten de regels niet. **Een nieuwe plek die bezorgopties toont gebruikt `shippingQuote` (met `cart.delivery`), nooit `Shipping.optionsFor` zonder `blocked`.** Bewust zo gelaten: automatisch splitsen van een gemengde wagen en levertijd per zending bij backorders (fase 2 van de spec `levermethode/spec-levermethode-levertijd.docx`).
-- **Bestellen als gast** (geen migratie, `webshop/guest-orders.js`, instelling `shopPayment.guestCheckout`, standaard aan, Beheer > Webshop > Betalen): afrekenen zonder account via de loginmuur (*Bestellen zonder account*, `afrekenen/?gast=1`, verborgen veld `guest=ja`; `refreshTotals` in storefront-checkout.js stuurt `guest` mee). `payments.guestCheckoutAllowed` = online betalen werkt (sleutel + webadres) én niet uitgezet. **Een gast is altijd een particulier** (nooit zakelijke prijzen, btw verleggen, VIES, groothandel of dropshipping: die vragen een account; `place` forceert dat met `user.guest`), **betaalt altijd online** (nooit op rekening; `paymentOptionsOf` geeft voor `GUEST_VIEWER` `['online']`) en voor voorraad geldt dezelfde `priceCart.ok` (geen backorder-bestellen). De bestelling heeft `user_id` NULL en `data.guest` {hash = SHA-256 van het token, sealed = het token versleuteld met `vault` (AAD `<tenant>:gastbestelling:<id>`) voor de mails}; `shapeFull` geeft alleen `guest: true`, hash en sealed komen nooit uit `guestAccessOf`/de API. **Toegang**: `createGuestOrders` (`newAccess`, `hasAccess`, `grantedToken`, `linkOf`); de browser onthoudt het token in cookie `aquatech_gastbestelling` (httpOnly, Lax, over https `__Host-`, hoogstens vijf bestellingen); de mail bevat `…/bestelling/<id>/?k=<token>`, dat `GET /bestelling/:id` tegen een cookie inwisselt en doorstuurt naar het adres zonder token (Referrer-Policy no-referrer; het token staat dus nooit in adresbalk, Referer of GA-`page_location`). Een link verloopt zoals andere klantlinks (`platform/public-links.js`: 180 dagen na plaatsen of 90 na de laatste wijziging). Alle bestelroutes (`bestelling/:id`, `betalen`, `factuur.pdf`, `retour`, `retour/:id/intrekken`) gaan via `orderAccessOf` (eigen account of gasttoken); zonder toegang geeft een gastbestelling een neutrale pagina zonder gegevens (betalen in een andere browser), een onbekende bestelling zonder inlog gaat naar inloggen. **Een nieuwe route op een bestelling gebruikt `orderAccessOf`, nooit `orders.getForUser` alleen.** Limieten: 3 gastbestellingen per e-mailadres per uur (`orders.countGuestSince`), 10 per bezoeker per uur (`guestOrderLimiter`), captcha-actie `checkout`. Mails: `guestLinkOf` (alleen in de mail aan de klant, nooit in de melding aan het bedrijf; link alleen met het webadres uit Beheer). Retour als gast: `returns.request/withdraw` met `{ guestOrderId }` (alleen die bestelling). **Account na de bestelling** (alleen aangeboden en geaccepteerd zodra de bestelling online betaald is): `POST /bestelling/:id/account` (alleen wachtwoord; naam en e-mailadres van de bestelling, via `accounts.register`, dus dezelfde limiet van 5 per uur en dezelfde controle op een bestaand adres) koppelt alleen déze bestelling (`orders.attachToUser`, audit `webshop_gastbestelling_gekoppeld`); er wordt nooit op e-mailadres aan een bestaand account gekoppeld (het adres is niet bevestigd). GA: `checkout_guest` (alleen de keuze, geen tweede `begin_checkout`) en `checkout_type` `gast`|`account` op `purchase`. **Betalingsherinnering ook voor gasten** (besluit Daniël 2026-11-18, geen vinkje): na een uur één mail met de gastlink naar het bij het afrekenen ingevulde (onbevestigde) adres, via `reminderAllowed` (max. 1 per bestelling en 1 per adres per 24 uur, ook over gasten en accounts heen; een account vereist nog steeds een bevestigd, gelijk adres). Bekend en bewust: iemand kan zo een ander adres een ongevraagde mail laten krijgen; beperkt door de captcha-actie `checkout`, de gastlimieten (3 per adres en 10 per bezoeker per uur) en de herinneringslimiet, en de mail zegt dat niets doen genoeg is. Bewust zo gelaten: geen "link kwijt"-formulier (de eigen browser houdt het cookie; anders contact opnemen), geen gastbestelling zonder online betalen.
-- **Afleveradres** (geen migratie): webshopbestelling `data.address` = afleveradres (verzenden/pakbon), `data.billingAddress` = factuuradres, `data.deliverySame`; het formulier stuurt `deliveryForm=1` mee en zonder `deliverySame=ja` geldt "afwijkend" (`deliverySameOf`; een aanroep zonder `deliveryForm` = gelijk). Velden `delivery*` (PDOK-controle per adres, `deliveryUnverified`), `billingCountry`. `fromWebOrder` zet het factuuradres op de factuur. Offerte: `data.delivery` {same, address}; werkorder/bestelling uit een offerte gebruikt dit later (items 7/8). **Een nieuwe plek die een bestelling verzendt of een pakbon maakt gebruikt `address`, een factuur `billingAddress || address`.**
-- **Planner ↔ webshop** (geen migratie): `GET /api/config` geeft `shop` (`{ ordering }` of `null`, alleen hoofdtenant met `storefront` aan); planner (`beregening/index.html`, `data-shop-link`) en zijbalk (`shared/sidebar.js`) tonen daarmee de link terug naar `/`. Knop *Alles in winkelwagen* in de stuklijst (`app.js` `_cartForm`) post `q:<code>` naar `POST /winkelwagen/planner` (storefront.js; `plannedLinesFrom` + `setCartLines` in storefront-cart.js): prijs, btw, subartikelen, voorraad en groothandelsvoorwaarden komen uit `priceCart`, het planaantal *vervangt* het aantal in de wagen, onbekende codes gaan als `?plan=&niet=` naar de winkelwagenpagina. Een nieuwe plek die materiaal naar de wagen stuurt gebruikt dit adres.
-- **Knop naar het beheer in de shopkop** (geen migratie): `viewer.isStaff` (shop-accounts.js, = account dat geen klant is) → `staff` in `renderWith`; `layout()` toont `.shop-admin` (header) en *Naar het beheer* (mobiel menu) naar `${root}app/`. Gast/klant/bezoeker nooit; pagina's voor staff zijn `private, no-store`. Een nieuwe shopkop-knop voor ingelogden volgt dit patroon (rol op de server, niet met CSS).
-- **Vindbaarheid voor zoekmachines en AI** (`webshop/seo.js`, geen migratie): zuivere functies voor JSON-LD (`Store`, `WebSite`, `Product`/`Offer`, `BreadcrumbList`, `FAQPage` uit de Beheer-pagina `veelgestelde-vragen`), `robots.txt`, `sitemap.xml`, `llms.txt` en `productfeed.xml` (Merchant Center); routes in `storefront.js` (alleen bij shop aan), `layout()` in storefront-pages.js zet canonical/OpenGraph via `seoHead`. Een pagina zonder `canonicalPath` krijgt `noindex`; **een nieuwe openbare pagina die in zoekresultaten hoort geeft dus een `canonicalPath` mee** (en komt in `sitemapEntriesOf`). Webadres: `shopPayment.publicUrl`, anders de host van het verzoek (`publicBaseUrl`). Prijzen in JSON-LD/feed zijn altijd consumentenprijzen incl. btw.
-- **Google Analytics (GA4) in de webshop** (geen migratie, `webshop/shop-analytics.js` + `storefront-analytics.js` (asset `analytiek.js`), Beheer > Webshop > Google Analytics): instelling `shopAnalytics` {enabled, measurementId} (`liveOnly`, alleen hoofdtenant, `sanitizeAnalytics`: alleen een geldig `G-…`-ID, anders leeg). **Zonder actief ID (uit of ongeldig) staat er niets in de pagina en blijft de CSP gelijk**; met ID zet `layout()` data-attributen op `<body>` (`analyticsAttributes`: ID, klantgroep, privacy-adres, `data-internal` voor medewerkers, `data-shop-events`), laadt `analytiek.js` en komt de link *Cookie-instellingen* in de voet. `cspWith` voegt alleen `https://www.googletagmanager.com` aan `script-src` en `connect-src` ook `*.google-analytics.com`/`*.analytics.google.com` toe; er komen nooit inline scripts bij. Een voorbeeld (`?voorbeeld=1`) meet niet. Het script laadt **niets van Google vóór Accepteren** (Consent Mode v2: alles `denied`, bij Accepteren alleen `analytics_storage` granted, advertentie-opslag nooit, `allow_google_signals: false`); keuze in localStorage `aquatech_shop_consent`; Weigeren of intrekken zet `ga-disable-<id>` en wist `_ga*`-cookies. Gebeurtenissen: de server zet ze per pagina klaar (view_item_list, view_search_results, search_no_results, view_item, view_cart, planner_to_cart, begin_checkout, checkout_login_wall, checkout_error (alleen het soort fout, nooit de tekst), purchase op de bedankpagina met bestelnummer als transaction_id); het script meet kliks zelf (select_item, add_to_cart, remove_from_cart, add_shipping_info, add_payment_info) en voorkomt een dubbele purchase via localStorage. Nooit naam, e-mail of adres in een gebeurtenis; `item_id` = artikelcode. Een nieuwe pagina met gebeurtenissen geeft `events` aan `layout()` (builders in shop-analytics.js). Nog niet gebouwd uit het koopfunnel-voorstel: sign_up/login, Core Web Vitals en de eigen serverkant-funnelteller. Tests: `test/shop-analytics.test.js` (het script draait in een vm-sandbox met een nagebootste DOM).
-- **Onzichtbare captcha** (geen migratie, `beveiliging/captcha.js` + `shared/captcha.js`, Beheer > Toegang & beveiliging > *Onzichtbare captcha*): Google reCAPTCHA v3. Instelling `captcha` {enabled, siteKey, minScore, onUnreachable} + geheim `captchaSecret` (beide `liveOnly`, per omgeving; de inlogpagina gebruikt de hoofdtenant, tekening indienen de organisatie van `?org`, de shop de hoofdtenant). `createCaptcha({ settingsFor, fetchImpl, disabled, report })` → `activeOf`/`publicOf` (alleen de sitesleutel gaat naar de browser), `check(tenantId, { token, action, remoteIp })` (token verplicht en eenmalig, de actie moet gelijk zijn, score ≥ `minScore`), `checkSecret`. In server.js: `captchaGate(req, tenantId, action, token)` doet de controle + auditlog `captcha_geweigerd` (nooit het token) en geeft status 400 `captcha_failed` of 503 `captcha_unavailable`. **Zonder actieve captcha doet alles niets: geen veld, geen script, de CSP blijft gelijk.** Actieve captcha: `captchaFields(actie)` in storefront-pages.js (verborgen veld `captchaToken` met `data-site-key`/`data-captcha-action` + de vermelding van Google, want het kenmerk is verborgen), `shared/captcha.js` (laadt Google pas bij het eerste gebruik van een formulier en vraagt vlak voor het verzenden een vers token; `data-captcha-skip` op een knop die geen token nodig heeft), de inlogpagina krijgt `<meta name="aquatech-captcha">` en een uitgebreide CSP (`sendAuthPage`), de openbare planner via `publicPlannerCaptcha`, de shop via `captchaKeyOf` in storefront.js. Acties staan in `ACTIONS`. **Google onbereikbaar of geheim geweigerd**: `onUnreachable` `allow` (standaard; limieten en inlogblokkering blijven) of `block`, altijd een waarschuwing in Bewaking (sleutel `captcha`, sluit bij herstel). Een clientfout (adblocker) geeft **geen** vrijkaart: het formulier gaat met een leeg token weg en de server weigert met een duidelijke melding. Noodschakelaar bij een foute sleutel die het inloggen blokkeert: omgeving `CAPTCHA_DISABLED=1`. **Een nieuw openbaar formulier krijgt een actie in `ACTIONS`, `captchaGate` na de limiet en vóór het werk, en (shop) `captchaFields`.** Tests: `createApp({ captchaFetch })` + `test/helpers/captcha-fake.js`.
-- **Adres via postcode** (PDOK Locatieserver): `backend/src/platform/address-lookup.js`
-  (server haalt op, 24 u cache, tests via `createApp({ addressFetch })`), routes
-  `GET /api/address-lookup` (login) en `GET /winkel/adres/`; de browser belt nooit
-  rechtstreeks naar PDOK. Gedeelde frontendcomponent `shared/address-lookup.js`:
-  zet `data-address-lookup` op een adresveld en laad het script; de shop gebruikt
-  `AddressLookup.attach` in `storefront-checkout.js`. Nieuwe adresvelden altijd zo. Sinds 1.5.6 is het adresveld zelf alleen-lezen (alleen postcode/huisnummer/toevoeging invulbaar) en controleert de server elk gewijzigd adres met `createAddressGuard`/`requireVerifiedAddress` (moet exact PDOK zijn; ongewijzigd ouder adres blijft geldig); een nieuwe route die een adres opslaat krijgt die middleware. Tests gebruiken `test/helpers/pdok-fake.js` (`addressFetch`).
-- **Afrekenen zonder knop**: land/btw-nummer/verzendmethode werken het totaal op de achtergrond bij (`storefront-checkout.js`, `refreshTotals`, onderdeel `data-shipping-options` + `.checkout-summary` worden vervangen); de knop *Totaal bijwerken* is alleen de terugval zonder script. Nieuwe invoer die het totaal beïnvloedt: stuur hem mee in `refreshTotals`.
-- **Groothandelsvenster** (`webshop/wholesale.js` + `storefront-wholesale-pages.js`, migratie 44): `/winkel/groothandel/`
-  voor klanten met `users.wholesale` (alleen bij klantgroep `zakelijk`, vaste korting `wholesale_discount` 0-50%; Beheer >
-  Gebruikers). Snelbestellijst, plakken van code + aantal (`parseOrderList`) en opnieuw bestellen posten alle naar hetzelfde adres
-  (veld `action`, dus relatieve links blijven kloppen). Per artikel `order_pack_size`, `order_min_qty` (veelvoud van de eenheid) en
-  `price_tiers`; **let op**: `min_qty` is de minimumvoorraad, niet de minimale afname. Stukprijs = zakelijke prijs min de hoogste van
-  staffel- en klantkorting (niet opgeteld). Voorwaarden gelden alleen voor groothandelsklanten (`priceCart(..., { wholesale })`;
-  `packProblem` blokkeert afrekenen). Winkelwagencookie: 60 regels, 9999 stuks, 3600 tekens (`addCartLines`).
-- **Categorieboom en menu** (`webshop/category-tree.js|.json`, geen migratie): de indeling van aquatechshop.nl (hoofdcategorie → tot vijf niveaus) met intro en afbeelding (`assets/cat-*.webp`, lokaal). Een product hangt op *naam* aan de diepste passende categorie (`placeIn`; de webshop levert alleen platte namen); onbekende namen blijven losse categorieën, alleen een hoofdcategorie genoemd = *Overig*, `hidden` = alleen via het adres (Beregening oud). `catalog.categories[]` heeft `children`/`parentSlug`/`depth`/`count` (incl. subcategorieën); `groups[].categories` zijn de bovenste. Menu: koppen zonder link, flyout per niveau (`nav-fly`, CSS), smal scherm geneste `details`. Pagina's `groep/<slug>/` en `categorie/<slug>/` delen `browsePage` (zijbalk, prijsfilter, blokken, sorteren, 24 per pagina). Aanpasbaar in Beheer > Webshop-inhoud > Menu: content-sleutel `menu` in `shop_content` (concept/live/vorige, `normalizeTree` in shop-content.js, `treeOf` in `createStorefrontData`, editor `beheer/webshop-menu.js`); de vier koppen (`group`) zijn vast, hernoemen houdt de indeling via `match`. De standaardboom (JSON) geldt zolang er niets gepubliceerd is.
-- **Backorders en deelleveringen** (geen migratie, `webshop/fulfilment.js`): alles zit in `web_orders.data`: per regel `shippedQty` (in de eenheid van de orderregel), `shipments` [{id, at, by, lines [{index, qty}], tracking}], `allowPartial` (*Deellevering toestaan*, standaard aan; `POST .../allow-partial`), `backorderSince` (een bestelling uit een offerte met tekort, of na een deellevering) en `backorderReadyAt` (na een ontvangst weer leverbaar, gewist bij het verzenden). Status blijft `nieuw` tot alles geleverd is (dan `verzonden`, factuur en verzendmail zoals altijd: één factuur per bestelling, pas bij de laatste zending); na een deellevering kan niet meer geannuleerd worden. De leverstatus wordt **berekend, niet bewaard** (`fulfilment.plan(tenantId, orders)`, vier queries per 200 artikelen): fysieke voorraad min reserveringen van werkorders, verdeeld over de open bestellingen eerst-besteld-eerst-geleverd (reserveringen met `web_order_id` en `created_at` van de bestelling); per regel `ready`/`backorder`/`expected` (verwachte datum uit `besteld`/`deels_ontvangen` inkooporders, gedekt in dezelfde FIFO-volgorde); `canShip` = alles leverbaar, of een deel bij `allowPartial`. `webOrders.ship(tenantId, id, lines|null, user, { trackingCode, ignoreStock })` / `POST /api/admin/web-orders/:id/ship` is de API voor deelleveren én voor de latere orderpick-app: `lines` [{index, qty}] met minder dan leverbaar laat het verschil op backorder (reservering krimpt via `stock.issueOrderPart`), `ignoreStock` mag meer dan de voorraadstand zeggen. `GET .../backorders` (tabblad Backorders, Excel in de browser), Te picken toont alleen wat nu kan (`waitingForStock` de rest), de pakbon krijgt kolommen besteld/eerder/nu/backorder + verwacht (`hasBackorderColumns`, teksten `packing.*` in DocText), `onPartialShipped` stuurt de mail. Na een ontvangst (`afterReceive` in de inkooporder-routes) markeert `markBackorderReady` bestellingen die weer kunnen. **Een nieuwe plek die wil weten wat van een bestelling nog geleverd moet worden gebruikt `remainingOf`/`withFulfilment`, nooit `line.qty` alleen.** `listToPick`/`listBackorders` zetten eenmalig `backorderSince` (een kleine schrijfactie vanuit een leesroute, bewust: zo wordt ook een tekort door een telverschil onthouden). **Per regel in backorder met reden** (TAK-0023, geen migratie): in het orderdetail (`webshop-bestellingen/bestellingen.js`) heeft elke open bestelling per regel *Te leveren nu* (standaard het leverbare aantal); minder dan het restant vraagt een reden (`BACKORDER_REASONS` in web-orders.js: `onvoldoende_voorraad` of `voorraad_klopte_niet`). `ship(…, { reasons: [{ index, reason, actualStock }] })` / `POST …/ship` met `reasons`: bij `voorraad_klopte_niet` boekt `ship` eerst in dezelfde transactie een voorraadcorrectie (`stock.book`, soort `correctie`, bron `bestelling:<nummer>`) naar het werkelijke aantal, daarna de zending; een fout daarna draait alles terug (`shipError`). Elke reden komt in `data.backorderLog` (wie, wanneer, regel, aantal in backorder, reden, voorraad voor/na) en staat als Backorder-historie in het detail. Een bestelling met `backorderSince` toont de pill *Backorder*. De pakbon van een zending (`POST …/:id/packing-slip` met `shipmentId`) heet voor de tweede en volgende zending *Nalevering bij bestelling …* en toont alleen de regels van die zending (`orderForShipment` zet `followUp`). **Bestelvoorstel**: `webOrders.backorderDemand` (alleen lezen, geen schrijfactie, dus ook binnen een transactie) geeft per artikel het openstaande backorder-aantal met de ordernummers (bestellingen met een vervallen reservering tellen niet mee); `stock.reorderProposal(…, { backorders })` zet `backorder` bij de regel en bestelt boven het minimum minstens backorder min onderweg. Onder het minimum is de backorder al meegeteld (de reservering staat in `available`), dus daar telt hij niet dubbel. Facturatie is ongewijzigd. Bewust zo gelaten: bestellen zonder voorraad in de shop (backorders ontstaan nu uit offerte-bestellingen, telverschillen en deelverzenden) en een factuur per zending.
-- **Bestelling bij de leverancier vanuit een klantorder** (TAK-0022, migratie 121, `artikelen/supplier-fulfilment.js`, `delivery-address.js`, blok in `frontend/webshop-bestellingen/leveranciersbestelling.js`): `stock_items.supplier_delivers` (vinkje in het blok Leveranciers, `PUT /api/stock/items/:id/supplier-delivers`); `webOrders.onPlaced` (na de transactie; ook `notifyPlaced` na een offerte-bestelling) zet per leverancier één concept-inkooporder klaar (`createForCustomerOrder`: `web_order_id`, herkomst `klantorder`, unieke index per klantorder en leverancier, leverancier = `preferredByItem`, artikelnummer leverancier anders de interne code), afleveradres klant (bij ophalen ons magazijn), `delivery_kind|delivery_to`. Nooit automatisch versturen: `POST /api/purchase-orders/:id/approve-send` = `place` + `purchaseOrderMail.send` (bcc naar het bedrijfsadres; zonder mailserver 409 en het concept blijft). `POST …/:id/tracking` bewaart de volgcode van de leverancier en mailt de klant (`sendSupplierTracking`, één keer per code) alleen bij afleveradres klant. Een order met `web_order_id` buiten het magazijn telt niet mee in `incomingByItem`. Overzicht: `GET /api/purchase-orders/customer-orders[?webOrderId=]` (tabblad Backorders en het orderdetail). **Een nieuwe plek die een klantorder-bestelling maakt gebruikt `createForCustomerOrder`, en versturen loopt altijd via approve-send.** Bewust zo gelaten: het label *Volgcode* bij de eigen verzending is algemeen maar de eigen volgcode blijft DPD-specifiek (geen vervoerderkeuze); track & trace uit de mail van de leverancier herkennen en filter op leverancier ontbreken nog.
-- **Dropshipping met eigen pakbon** (migratie 69 `web_order_slips`, `webshop/order-slips.js`, geen DPD): afrekenvelden `dropshipping=ja` + `dropshipProofEmail` (niet bij ophalen) → `data.dropshipping` {proofEmail, slip}; de klant uploadt de PDF na het bestellen via `POST /bestelling/:id/pakbon` (raw `application/pdf`, ≤ 2 MB, ≤ 10 pagina's, `inspectSlip` bouwt hem in een werkthread met pdf-lib opnieuw op, zonder annotaties/acties, versleuteld per bestelling). `pickable` eist de pakbon; `packing-slips.js` `pdfFor` (async) zet via `assemblePdf` de klantpakbon in plaats van de onze. Verzendmail gaat ook naar `proofEmail`. **Een nieuwe plek die een pakbon van een bestelling toont of afdrukt gebruikt `pdfFor`, nooit `packingSlipsPdf` rechtstreeks.** Het afleverbewijs zelf komt met de DPD-koppeling.
-- **Orderpick, deel 1: rol en API** (geen migratie, `webshop/orderpick.js`, `shipping-labels.js`): standaardrol **picker** met alleen het recht `orderpick` (beheerder heeft het ook; installateur niet); routes onder `/api/orderpick` (`requireRight('orderpick')`, `no-store`): `GET /orders` (te picken bestellingen via `orders.listToPick`, **zonder prijzen, adres of klantnaam**), `GET /orders/:id` (regels op magazijnlocatie, `scanCodes` = EAN en code van het artikel, bij een verpakkingsregel de EAN van de verpakking en de wagencode, `shipmentCount`, `label`), `POST /orders/:id/pick` {lines [{index, qty}], shipmentCount} = `webOrders.ship` met `expectedShipments` (andere zendingen intussen → 409 `changed`; nooit `ignoreStock`, nooit "alles"), `POST …/shipments/:sid/packing-slip` (`pdfFor(…, { shipmentId })`: aantallen van die zending via `orderForShipment`, eerdere zendingen meegeteld) en `POST …/shipments/:sid/label`. Het pick-antwoord bevat niet de bestelling zelf. Magazijnlocatie en EAN zijn de bestaande `stock_items.location|ean` en `item_packagings.ean`. **DPD-label**: `createApp({ shippingLabelProviders: { dpd } })` met `{ configured(tenantId), create(tenantId, { order, shipment }) → { pdf, trackingCode } }`; zonder koppeling 409 `label_not_configured` en `label.available = false`; per zending wordt het label één keer gemaakt (`shipment.label` via `recordShipmentLabel`, daarna 409 `label_exists`, gelijktijdig 409 `label_busy`; een herdruk moet de koppeling zelf bieden); een teruggegeven volgcode gaat via `orders.setTracking` bij de bestelling. **Een nieuwe orderpick-route krijgt dezelfde `requireRight`-poort en geeft de picker nooit prijzen of adressen terug.** Bewust zo gelaten: een bestelling heeft één volgcode (`shipping.tracking`, bij de laatste zending de eerste labelcode als er nog geen is); de codes van alle zendingen staan in `shipments[].label.trackingCode`, maar alleen de eerste gaat naar de klant. Een niet-vastgelegd label (databasefout) staat alleen in het geheugen van de server (`unrecordedLabels`, verloopt niet, weg na een herstart; de volgcode staat in het log).
-- **Orderpick, deel 2: het scherm** (geen migratie, `frontend/orderpick/`, module `orderpick` in modules.js, groep Magazijn, recht `orderpick`): `orderpick-core.js` (UMD, getest in `test/orderpick-core.test.js`: `findLine`, `clampQuantity`, `initialStates`, `nextOpenLine`, `summarize`, `canFinish`, `pickBody`) en `orderpick.js` (DOM). Flow: lijst → bestelling (regels in de volgorde die de server geeft: locatie, niet-leverbaar onderaan) → per regel één scan, aantal vooraf op het leverbare aantal, OK of *Niet aanwezig* (regel valt weg uit de aanroep: het aantal gaat op backorder) → *Order gepickt* = `POST …/pick` met `{ lines, shipmentCount }` en een `Idempotency-Key` → pakbon en label als blob (knop wordt een link, want een nieuw tabblad na een wachttijd blokkeren telefoons). Scan: Enter van een toetsenbordscanner in `#op-scan`, of de camera met `BarcodeDetector` (alleen waar de browser die heeft); goed = groen + korte trilling + toon, onbekend of al behandeld = rood + trillen. Een regel zonder EAN en code mag met *Bevestig zonder scan*. Voortgang per gebruiker in localStorage (`aquatech_orderpick_progress:<gebruiker>@<omgeving>`, alleen bij dezelfde bestelling en hetzelfde aantal zendingen, 24 uur) en *Net gepickt* (`…_recent`, voor de pakbon of het label achteraf; de server onthoudt de zending-id niet voor de picker). Een 409 `changed` of `not_pickable` wist de voortgang en ververst de lijst. Uitlijning gecontroleerd op 1440 en 375 px (geen horizontale scroll).
-- **Orderpick, deel 3: offline** (geen migratie): `offlineAllowed` laat ook het recht `orderpick` toe; `CACHEABLE` heeft `api/orderpick/orders` en `…/orders/:id` (zonder prijzen/adressen, `loadList` haalt de eerste 30 alvast op via `AquatechOffline.prefetch`), `QUEUEABLE` alleen `POST …/orders/:id/pick`, `orderpick/` staat in `PRECACHE_PAGES`. Zonder verbinding geeft de pick 202 `{ queued, id }`: de pagina bewaart `…_queued` (orderId, nummer, wachtrij-id), verbergt die bestelling uit de lijst en toont *Wacht op verbinding*. Geen samenvoegsleutel (elke pick staat op zichzelf; de wachtrij gebruikt zijn eigen `Idempotency-Key`). Bij het versturen komt `synced` met de pick-uitkomst: dan gaat de bestelling naar *Net gepickt* (pakbon en label blijven online); een afgewezen pick (409 `changed`) blijft in het offline-paneel met de keuze weggooien/opnieuw, weggooien zet de bestelling terug. Een `queued`-regel waarvan de wachtrij-id niet meer bestaat wordt bij het laden van de lijst opgeruimd. Pakbon en label zijn bewust niet offline.
-- **DPD-koppeling** (geen migratie, `webshop/dpd.js` + `dpd-routes.js`, Beheer > Koppelingen > *DPD verzendlabels* `beheer/dpd.js`): Shipper Webservice REST (login V2_1 `getAuth`, token 24 uur in het geheugen, ShipmentService V3_5 `storeOrders`, A6-PDF, volgcode = `parcelLabelNumber`); test = `wsshippertest.dpd.nl` (labels daar zijn niet geldig), live = `wsshipper.dpd.nl`. Instellingen `dpd` (Delis ID, depot 4 cijfers, afzender, `test` standaard aan) en geheim `dpdPassword` (beide `internal` + `liveOnly`, alleen hoofdtenant, alleen via `GET|PUT /api/admin/dpd` en `POST …/test`; het wachtwoord gaat nooit terug). `createDpd` past in de haak van `shipping-labels.js` (`createApp({ dpdFetch })`; `shippingLabelProviders` overschrijft); een fout met `readable: true` gaat met zijn melding naar de picker. Gewicht per zending = besteld gewicht naar verhouding (max. 31,5 kg), product B2B bij klantgroep zakelijk anders B2C, één pakket per zending. Tests: `dpd.test.js`, `helpers/dpd-fake.js`. **Een nieuwe vervoerder is een provider met `configured`/`create` in dezelfde haak, nooit een aanroep vanuit orderpick.js.** Nog niet: afleverbewijs bij dropshipping, retourlabels, parcelshop, ZPL.
-- **Goederenontvangst in de orderpick-app** (geen migratie, `artikelen/goods-receipt.js`, `frontend/orderpick/receiving-core.js` + `receiving.js`, tabblad *Ontvangen* op `orderpick/` (`#ontvangst`, `?ontvangst=<inkooporder>`), module `ontvangst` (`partOf: 'voorraad'`, recht `orderpick`)): routes `GET /api/orderpick/receipts[/lookup?code=|/:id]` en `POST …/:id/receive` onder dezelfde poort als orderpick (recht `orderpick`, `no-store`), zonder prijzen of bedragen. Alleen orders met status `besteld`/`deels_ontvangen`; `lookup` zoekt op ordernummer of leveranciersreferentie, anders op artikel (EAN, code, leveranciersnummer) met nog openstaand aantal. Boeken loopt via `purchaseOrders.receive` (alles of niets, `stock.book`, FIFO-laag met de inkoopprijs van de regel); daarna `webOrders.markBackorderReady` (antwoord `releasedOrders`). Elke regel meldt `seen` (het eerder ontvangen aantal dat het scherm kende): wijkt dat af dan 409 `changed`, zodat een herhaalde tik of tweede scherm nooit dubbel boekt; meer dan openstaat vraagt `allowOver: true` (anders 409 `over_received`). De route `/api/orderpick/receipts` staat in `configuration.routes` van de module voorraad (uit = 409 `module_off` bij schrijven). Bewust niet offline (geen `QUEUEABLE`). Het invoerveld van het aantal wordt tijdens het typen niet opnieuw getekend (anders valt een tik op OK weg). **Een nieuwe plek die inkoopontvangst boekt gebruikt `purchaseOrders.receive`, nooit `stock.book` zelf.**
-- **Voorraadtelling** (migratie 87, `artikelen/stock-counts.js`, tabellen `stock_counts`/`stock_count_lines`/`stock_count_entries`, spec in de projectbestanden `voorraadtelling/spec-voorraadtelling.md`): bevroren tellijst per peildatum (alleen `stock_managed`, geen artikelgroepen; prijs per eenheid = gewogen gemiddelde van de FIFO-lagen met prijs, anders inkoopprijs, anders onbekend: nooit raden). Beheer `/api/stock-counts` (recht `voorraad`; afsluiten met wachtwoord, 5 per kwartier), tellen blind onder `/api/orderpick/counts` (recht `orderpick`, nooit verwacht aantal of prijs). Verschil = geteld − stand op het telmoment (`expected_qty` + mutaties sinds het bevriezen tot `counted_at`); afsluiten boekt via `stock.book` (soort `telling`, bron `telling:<nummer>`), alles of niets, niet-getelde regels vragen `open: nul|ongewijzigd`, regels op hertellen `acceptRecounts`. Een artikel met telregels wordt gearchiveerd i.p.v. verwijderd. **Een nieuwe plek die voorraad op basis van een telling corrigeert gebruikt deze telling, nooit `stock.move` met `telling` per artikel.** Beheerscherm: tabblad *Telling* in `frontend/artikelen/counts.js` (`window.ArtikelenCounts`, Excel met samenvatting/regels/ingaven via de report-route). Tellen in de orderpick-app (`frontend/orderpick/counting-core.js` + `counting.js`, modus *Tellen* naast Picken en Ontvangen, `#tellen`): locatie kiezen, scan of tik, aantal leeg vooraf (een lege invoer is geen 0; *Niets aanwezig (0)* is een aparte knop), elke ingave met eigen `clientId` (bij een mislukte verzending dezelfde sleutel, dus nooit dubbel); het scherm kent nooit een verwacht aantal of prijs (test bewaakt dat). **Offline tellen** (geen migratie): `CACHEABLE` heeft `api/orderpick/counts/open` en de regels per locatie (`…/lines?location=`, `loadList` haalt alle locaties alvast op), `QUEUEABLE` de ingave `POST …/counts/:id/lines/:lineId/count` (eigen `clientId`, dus nooit dubbel); zonder verbinding komt 202 `{ queued, id }`, de regel telt alvast als geteld (`queued`, bewaard in `aquatech_orderpick_counts_queued:<gebruiker>@<omgeving>`) en bij `synced` (of weggooien) krijgt de regel zijn echte stand. Afsluiten, hertellen en beheer blijven online. **PDF's** (`artikelen/stock-count-pdf.js`, `GET /api/stock-counts/:id/telstaat.pdf[?alleen=verschillen]` en `…/telformulier.pdf[?locatie=]`, recht `voorraad`, audit `voorraadtelling_telstaat|telformulier`): `createPdf` + `drawHeader`/`drawFooter` met de opmaak van de organisatie (`documentOptionsOf` in server.js); de telstaat toont verwacht (op het telmoment), geteld, verschil en waarde, het telformulier is blind (per locatie een blad, alleen artikel, eenheid en een leeg vak; test bewaakt dat er geen bedrag of verwacht aantal in staat). Knoppen bij de telling in `artikelen/counts.js`.
-- **Vracht in de kostprijs** (TAK-0018, migratie 118, `artikelen/freight.js`, tabblad *Vracht* in `frontend/artikelen/freight.js`, instelling `freightSettings` {defaultPct, units met laadmeters}): vracht staat per `stock_layers`-rij (`freight_unit_cost`, `freight_amount`, `freight_source` geschat|handmatig|factuur); kostprijs bij afboeken, `stockValue` en telgemiddelden = inkoopprijs + vracht. Regel per artikel > artikelgroep > tweede categorie > hoofdcategorie > standaardpercentage (`resolveRule`); `allocate` verdeelt een bedrag (percentage-regels eerst, rest naar laadmeters, anders inkoopwaarde, totaal exact). Een vrachtfactuur (`freight_invoices` + `freight_invoice_layers`) werkt alleen de resterende voorraad bij; een nieuwe ontvangst krijgt een schatting van de vorige laag. **Laagvracht wijzig je alleen via `stock.setLayerFreight`; verkoopprijzen volgen vracht niet automatisch.** Test: `test/freight.test.js`. **Ontvangstbon** (TAK-0020, migratie 119): een ontvangst zonder inkooporder (`createReceived`) is een `purchase_orders`-rij met `origin` `ontvangst`; de vracht op de bon (`freight`) gaat via `freight.applyManual` (bron handmatig, in dezelfde transactie) naar de lagen met bron `inkoop:<nummer>`; `POST /api/purchase-orders/:id/freight-invoices` boekt een vrachtfactuur op die lagen (vervangt het bonbedrag). Test: `test/receipt-freight.test.js`. **Document bij de bon** (TAK-0021, migratie 120, `artikelen/order-documents.js`): het ingelezen PDF-document staat versleuteld in `purchase_order_documents` (AAD `<omgeving>:order-pdf:<id>`, `inspectSlip`); de lezer geeft `ean`, `freightAmount` en met `kind: 'freight'` een vrachtfactuur; koppelen is zeker op leveranciersnummer, code, EAN en oud nummer, **nooit automatisch op omschrijving** (`sure` false); `read-invoice` vergelijkt zonder te schrijven, `apply-invoice` zet bevestigde prijzen door via `stock.reviseLayerCost` (verkocht houdt zijn kostprijs). Test: `test/order-document-invoice.test.js`.
-- **Inkoopprijzen, FIFO en margerapportage** (migratie 45): `artikelen/stock-costs.js`
-  (prijshistorie `stock_cost_prices`, lagen `stock_layers`, kostregels `stock_cost_entries`); elke mutatie via
-  `stock.book` gaat langs de lagen (oudste eerst, retour tegen de prijs van de afboeking via `costBasis`,
-  onbekende prijs blijft leeg, nooit raden). Nieuwe code die voorraad wijzigt moet via `book`, nooit
-  `on_hand` rechtstreeks. Rapportage `webshop/web-sales.js` (`web_sale_lines`, aangevuld bij elke rapportage
-  via `sync`, `GET /api/admin/webshop-report`), tabblad Rapportage in `webshop-bestellingen/`.
-- **Debiteuren, webshopbestellingen, PDF en mail** (migratie 27):
-  `debtors.js` (tabel `debtors`, `ensure` bij definitief, `match_key`),
-  `shop-orders.js` (WooCommerce-bestellingen met status uit
-  `invoicing.shopOrders` → factuur met `shop_order_id`, uniek; elke 10 min na
-  shopsync), `pdf.js` (eigen PDF-schrijver, geen bibliotheek) +
-  `invoice-pdf.js`, `invoice-mail.js` (`send`/`autoSend`, PDF als bijlage,
+  expireUnpaid, optionsFor). An order with `data.payment = 'online'` has
+  `data.pay` {status open|betaald|mislukt|verlopen, id, ids, checkoutUrl}; the
+  outcome always comes from a lookup at Mollie (webhook `POST
+  /winkel/mollie/webhook/<order>/` receives only the id, return
+  `?betaald=1` looks up itself); transition to paid once via
+  `web-orders.changePay`. Shipping only after payment, confirmation mail only after
+  payment, invoice of an online paid order already at payment (final + paid, `onPaid` hook; rounding line in `fromWebOrder` keeps the amount equal), unpaid
+  lapses after `holdHours` (`app.locals.webPaymentsExpire`, every hour). Redirect
+  to Mollie goes via GET `bestelling/<id>/betalen/` (CSP `form-action
+  'self'` blocks a redirect directly from the form).
+- **Online payment, audit 1.33.0** (no migration, `webshop/web-payments.js`): an unpaid online order holds the stock for 30 minutes (`data.stockHoldUntil`, `PAY_HOLD_MINUTES`); after that `releaseUnpaidHolds` releases it (`reservationReleasedAt`), the order stays payable until `reservedUntil`. `holdForPayment` (when starting a payment) and `changePay` (paid after release) reserve again; too little stock when starting = no payment (`?betaalfout=2`). Ceiling for guests: 2 open unpaid orders per email address, 3 per visitor. Paid on a cancelled order or a second payment (`pay.duplicates`): no payment hooks, automatic refund, hook `onLatePayment`. Refunding: first record (`status: 'aangevraagd'`), then Mollie, then finish; `reconcileRefunds` reconciles via `mollie.listRefunds`. `onPaid(hook, { key })` = step that is retried on an error (`catchUpPaid`, must be able to run twice); without key it runs once. **A new step after a payment that must not be lost gets a key; a new refund goes via `webPayments.refund`, never directly `mollie.createRefund`.** Deliberately left: registering in the shop reports that an email address already has an account (B-30, decision Daniël 2026-11-23: a neutral answer is only possible if new customers confirm their mail first). **Shop routes (audit T-19, B-31, B-39)**: `attachToUser` takes the guest returns of the order along; the withdraw route goes via `orderAccessOf` + `returns.get`. `inspectSlip` runs at most two checks at once (otherwise `busy` → 429) and there is a limit per order per minute. In `POST /afrekenen` attempt limit and captcha come before the calculation; `action=update` has its own generous limit (`totalsLimiter`). The ceiling per email address for guests counts only orders that still hold stock. **A new heavy step in a public route comes after the limit and the captcha.** **Wiring (server.js)**: the steps `factuur` and `bevestiging` have a key (retry via `catchUpPaid`); `onHookFailed` → audit `webshop_betaalstap_mislukt`; `onLatePayment` → audit `webshop_betaling_teruggestort`, mail `sendLatePayment` and Monitoring `webshop-terugbetalen` (`lateRefundsNeeded`, closes by itself); `app.locals.webPaymentsRelease` every 5 minutes. **A new step after a payment gets a key and must be able to run twice without damage.**
+- **Shipping methods** (no migration, setting `shopShipping` in `webshop/shipping.js`): `CARRIERS` = `dpd`, `pallet`, `eigen` (each `{ enabled, label, zones [{country, name, freeFrom, tiers}] }`, DPD is on by default, pallet and own transport only if they are deliberately turned on), `pickup` (*Afhalen in Nunspeet*, €0, `ophalen`) and `defaultWeightGrams` at the top level. Checkout shows a choice list (`<select name="shippingMethod">`, delivery first, pickup last); `Shipping.defaultMethod` never preselects pickup as long as a delivery method is possible. The cost comes as shipping line (`shipping.priceExcl` + VAT 21%, invoice line *Verzendkosten (label)*). Only `dpd` has a tracking code. **Code that distinguishes delivery from pickup tests on `method !== 'ophalen'` (or `Shipping.CARRIERS`), never on `'dpd'`.** The DPD label follows with the DPD integration.
+- **Delivery method and delivery time per article** (1.18, migration 74, `webshop/delivery-rules.js` + `delivery-times.js`): rules `{ method, minQty, maxQty }` (dpd|eigen|pallet, quantity in the base unit) on the article (`stock_items.delivery_rules`, a subartikel inherits from the artikelgroep) and per category (setting `deliveryRules`, `internal`, only via `/api/admin/delivery-rules`, Beheer > Webshop > Levermethodes); order article > artikelgroep > deepest category > no restriction. `priceCart` gives `delivery.blocked` (`blockedMethods`: a method is allowed if it is permitted or heavier than everything the article permits; **a mixed cart goes with the heaviest method (pallet)**, no refusal or splitting; no rule that fits at all = everything blocked except pickup); pickup falls outside the rules. Pallet and own transport can have a quantity tier `qtyTiers` per country (takes precedence over the weight classes). Delivery time: per method `leadDays` {min,max} (or null = unknown) + `dayType` `calendar`|`working` in `shopShipping` (default DPD 1-2 calendar days, pallet 3-5 working days, own 5-10 working days, pickup 0); an own delivery time of the article (`lead_days_min/max`) goes before everything; not in stock = expected date of an open purchase order, otherwise `item_suppliers.lead_days`, plus the method time; otherwise **"Levertijd op aanvraag"**. Always indicative (external parties), no promise in terms or mail; `data.shipping.eta` is a snapshot on the order. Order lines do not contain the rules. **A new place that shows delivery options uses `shippingQuote` (with `cart.delivery`), never `Shipping.optionsFor` without `blocked`.** Deliberately left: automatic splitting of a mixed cart and delivery time per shipment for backorders (phase 2 of the spec `levermethode/spec-levermethode-levertijd.docx`).
+- **Ordering as guest** (no migration, `webshop/guest-orders.js`, setting `shopPayment.guestCheckout`, default on, Beheer > Webshop > Betalen): checkout without account via the login wall (*Bestellen zonder account*, `afrekenen/?gast=1`, hidden field `guest=ja`; `refreshTotals` in storefront-checkout.js sends `guest` along). `payments.guestCheckoutAllowed` = online payment works (key + web address) AND not turned off. **A guest is always a consumer** (never business prices, reverse-charge VAT, VIES, wholesale or dropshipping: those need an account; `place` forces that with `user.guest`), **always pays online** (never on account; `paymentOptionsOf` gives `['online']` for `GUEST_VIEWER`) and for stock the same `priceCart.ok` applies (no backorder ordering). The order has `user_id` NULL and `data.guest` {hash = SHA-256 of the token, sealed = the token encrypted with `vault` (AAD `<tenant>:gastbestelling:<id>`) for the mails}; `shapeFull` gives only `guest: true`, hash and sealed never come out of `guestAccessOf`/the API. **Access**: `createGuestOrders` (`newAccess`, `hasAccess`, `grantedToken`, `linkOf`); the browser remembers the token in cookie `aquatech_gastbestelling` (httpOnly, Lax, over https `__Host-`, at most five orders); the mail contains `…/bestelling/<id>/?k=<token>`, which `GET /bestelling/:id` exchanges for a cookie and redirects to the address without token (Referrer-Policy no-referrer; the token is thus never in the address bar, Referer or GA `page_location`). A link expires like other customer links (`platform/public-links.js`: 180 days after placing or 90 after the last change). All order routes (`bestelling/:id`, `betalen`, `factuur.pdf`, `retour`, `retour/:id/intrekken`) go via `orderAccessOf` (own account or guest token); without access a guest order gives a neutral page without data (pay in another browser), an unknown order without login goes to login. **A new route on an order uses `orderAccessOf`, never `orders.getForUser` alone.** Limits: 3 guest orders per email address per hour (`orders.countGuestSince`), 10 per visitor per hour (`guestOrderLimiter`), captcha action `checkout`. Mails: `guestLinkOf` (only in the mail to the customer, never in the notification to the company; link only with the web address from Beheer). Return as guest: `returns.request/withdraw` with `{ guestOrderId }` (only that order). **Account after the order** (only offered and accepted once the order is paid online): `POST /bestelling/:id/account` (password only; name and email address of the order, via `accounts.register`, so the same limit of 5 per hour and the same check for an existing address) links only THIS order (`orders.attachToUser`, audit `webshop_gastbestelling_gekoppeld`); never linked to an existing account by email address (the address is not confirmed). GA: `checkout_guest` (only the choice, no second `begin_checkout`) and `checkout_type` `gast`|`account` on `purchase`. **Payment reminder also for guests** (decision Daniël 2026-11-18, no checkbox): after an hour one mail with the guest link to the (unconfirmed) address entered at checkout, via `reminderAllowed` (max. 1 per order and 1 per address per 24 hours, also across guests and accounts; an account still requires a confirmed, equal address). Known and deliberate: someone can thus make another address receive an unrequested mail; limited by the captcha action `checkout`, the guest limits (3 per address and 10 per visitor per hour) and the reminder limit, and the mail says that doing nothing is enough. Deliberately left: no "lost link" form (the own browser keeps the cookie; otherwise contact us), no guest order without online payment.
+- **Delivery address** (no migration): webshop order `data.address` = delivery address (shipping/packing slip), `data.billingAddress` = invoice address, `data.deliverySame`; the form sends `deliveryForm=1` and without `deliverySame=ja` "different" applies (`deliverySameOf`; a call without `deliveryForm` = equal). Fields `delivery*` (PDOK check per address, `deliveryUnverified`), `billingCountry`. `fromWebOrder` puts the invoice address on the invoice. Quote: `data.delivery` {same, address}; work order/order from a quote uses this later (items 7/8). **A new place that ships an order or makes a packing slip uses `address`, an invoice `billingAddress || address`.**
+- **Planner ↔ webshop** (no migration): `GET /api/config` gives `shop` (`{ ordering }` or `null`, main tenant only with `storefront` on); planner (`beregening/index.html`, `data-shop-link`) and sidebar (`shared/sidebar.js`) show the link back to `/` with it. Button *Alles in winkelwagen* in the BOM (`app.js` `_cartForm`) posts `q:<code>` to `POST /winkelwagen/planner` (storefront.js; `plannedLinesFrom` + `setCartLines` in storefront-cart.js): price, VAT, subartikelen, stock and wholesale terms come from `priceCart`, the plan quantity *replaces* the quantity in the cart, unknown codes go as `?plan=&niet=` to the cart page. A new place that sends material to the cart uses this address.
+- **Button to Beheer in the shop header** (no migration): `viewer.isStaff` (shop-accounts.js, = account that is not a customer) → `staff` in `renderWith`; `layout()` shows `.shop-admin` (header) and *Naar het beheer* (mobile menu) to `${root}app/`. Guest/customer/visitor never; pages for staff are `private, no-store`. A new shop-header button for logged-in users follows this pattern (role on the server, not with CSS).
+- **Vindbaarheid voor zoekmachines en AI (findability)** (`webshop/seo.js`, no migration): pure functions for JSON-LD (`Store`, `WebSite`, `Product`/`Offer`, `BreadcrumbList`, `FAQPage` from the Beheer page `veelgestelde-vragen`), `robots.txt`, `sitemap.xml`, `llms.txt` and `productfeed.xml` (Merchant Center); routes in `storefront.js` (only with shop on), `layout()` in storefront-pages.js sets canonical/OpenGraph via `seoHead`. A page without `canonicalPath` gets `noindex`; **a new public page that belongs in search results therefore passes a `canonicalPath`** (and goes in `sitemapEntriesOf`). Web address: `shopPayment.publicUrl`, otherwise the host of the request (`publicBaseUrl`). Prices in JSON-LD/feed are always consumer prices incl. VAT.
+- **Google Analytics (GA4) in the webshop** (no migration, `webshop/shop-analytics.js` + `storefront-analytics.js` (asset `analytiek.js`), Beheer > Webshop > Google Analytics): setting `shopAnalytics` {enabled, measurementId} (`liveOnly`, main tenant only, `sanitizeAnalytics`: only a valid `G-…` ID, otherwise empty). **Without an active ID (off or invalid) nothing is in the page and the CSP stays the same**; with ID `layout()` puts data attributes on `<body>` (`analyticsAttributes`: ID, customer group, privacy address, `data-internal` for employees, `data-shop-events`), loads `analytiek.js` and the link *Cookie-instellingen* comes in the footer. `cspWith` adds only `https://www.googletagmanager.com` to `script-src` and `*.google-analytics.com`/`*.analytics.google.com` to `connect-src`; no inline scripts are added. A preview (`?voorbeeld=1`) does not measure. The script **loads nothing from Google before Accepteren** (Consent Mode v2: everything `denied`, on Accepteren only `analytics_storage` granted, advertising storage never, `allow_google_signals: false`); choice in localStorage `aquatech_shop_consent`; Weigeren or withdrawing sets `ga-disable-<id>` and wipes `_ga*` cookies. Events: the server prepares them per page (view_item_list, view_search_results, search_no_results, view_item, view_cart, planner_to_cart, begin_checkout, checkout_login_wall, checkout_error (only the kind of error, never the text), purchase on the thank-you page with order number as transaction_id); the script measures clicks itself (select_item, add_to_cart, remove_from_cart, add_shipping_info, add_payment_info) and prevents a double purchase via localStorage. Never name, email or address in an event; `item_id` = article code. A new page with events passes `events` to `layout()` (builders in shop-analytics.js). Not yet built from the purchase-funnel proposal: sign_up/login, Core Web Vitals and the own server-side funnel counter. Tests: `test/shop-analytics.test.js` (the script runs in a vm sandbox with a mocked DOM).
+- **Invisible captcha** (no migration, `beveiliging/captcha.js` + `shared/captcha.js`, Beheer > Toegang & beveiliging > *Onzichtbare captcha*): Google reCAPTCHA v3. Setting `captcha` {enabled, siteKey, minScore, onUnreachable} + secret `captchaSecret` (both `liveOnly`, per environment; the login page uses the main tenant, submitting a drawing the organization of `?org`, the shop the main tenant). `createCaptcha({ settingsFor, fetchImpl, disabled, report })` → `activeOf`/`publicOf` (only the site key goes to the browser), `check(tenantId, { token, action, remoteIp })` (token required and one-time, the action must be equal, score ≥ `minScore`), `checkSecret`. In server.js: `captchaGate(req, tenantId, action, token)` does the check + audit log `captcha_geweigerd` (never the token) and gives status 400 `captcha_failed` or 503 `captcha_unavailable`. **Without active captcha everything does nothing: no field, no script, the CSP stays the same.** Active captcha: `captchaFields(action)` in storefront-pages.js (hidden field `captchaToken` with `data-site-key`/`data-captcha-action` + the Google notice, because the attribute is hidden), `shared/captcha.js` (loads Google only at the first use of a form and asks a fresh token right before sending; `data-captcha-skip` on a button that needs no token), the login page gets `<meta name="aquatech-captcha">` and an extended CSP (`sendAuthPage`), the public planner via `publicPlannerCaptcha`, the shop via `captchaKeyOf` in storefront.js. Actions are in `ACTIONS`. **Google unreachable or secret refused**: `onUnreachable` `allow` (default; limits and login blocking stay) or `block`, always a warning in Monitoring (key `captcha`, closes on recovery). A client error (adblocker) gives **no** free pass: the form leaves with an empty token and the server refuses with a clear message. Emergency switch for a wrong key that blocks login: environment `CAPTCHA_DISABLED=1`. **A new public form gets an action in `ACTIONS`, `captchaGate` after the limit and before the work, and (shop) `captchaFields`.** Tests: `createApp({ captchaFetch })` + `test/helpers/captcha-fake.js`.
+- **Address via postcode** (PDOK Locatieserver): `backend/src/platform/address-lookup.js`
+  (server fetches, 24 h cache, tests via `createApp({ addressFetch })`), routes
+  `GET /api/address-lookup` (login) and `GET /winkel/adres/`; the browser never calls
+  PDOK directly. Shared frontend component `shared/address-lookup.js`:
+  put `data-address-lookup` on an address field and load the script; the shop uses
+  `AddressLookup.attach` in `storefront-checkout.js`. New address fields always like this. Since 1.5.6 the address field itself is read-only (only postcode/house number/addition can be entered) and the server checks every changed address with `createAddressGuard`/`requireVerifiedAddress` (must be exactly PDOK; an unchanged older address stays valid); a new route that stores an address gets that middleware. Tests use `test/helpers/pdok-fake.js` (`addressFetch`).
+- **Checkout without button**: country/VAT number/shipping method update the total in the background (`storefront-checkout.js`, `refreshTotals`, parts `data-shipping-options` + `.checkout-summary` are replaced); the button *Totaal bijwerken* is only the fallback without script. New input that affects the total: pass it along in `refreshTotals`.
+- **Wholesale window** (`webshop/wholesale.js` + `storefront-wholesale-pages.js`, migration 44): `/winkel/groothandel/`
+  for customers with `users.wholesale` (only with customer group `zakelijk`, fixed discount `wholesale_discount` 0-50%; Beheer >
+  Gebruikers). Quick order list, pasting code + quantity (`parseOrderList`) and reordering all post to the same address
+  (field `action`, so relative links stay right). Per article `order_pack_size`, `order_min_qty` (multiple of the unit) and
+  `price_tiers`; **mind**: `min_qty` is the minimum stock, not the minimum purchase. Unit price = business price minus the highest of
+  tier and customer discount (not summed). Terms apply only to wholesale customers (`priceCart(..., { wholesale })`;
+  `packProblem` blocks checkout). Cart cookie: 60 lines, 9999 pieces, 3600 characters (`addCartLines`).
+- **Category tree and menu** (`webshop/category-tree.js|.json`, no migration): the layout of aquatechshop.nl (main category → up to five levels) with intro and image (`assets/cat-*.webp`, local). A product hangs by *name* on the deepest fitting category (`placeIn`; the webshop delivers only flat names); unknown names stay loose categories, only a main category named = *Overig*, `hidden` = only via the address (Beregening oud). `catalog.categories[]` has `children`/`parentSlug`/`depth`/`count` (incl. subcategories); `groups[].categories` are the top ones. Menu: headings without link, flyout per level (`nav-fly`, CSS), small screen nested `details`. Pages `groep/<slug>/` and `categorie/<slug>/` share `browsePage` (sidebar, price filter, blocks, sorting, 24 per page). Editable in Beheer > Webshop-inhoud > Menu: content key `menu` in `shop_content` (concept/live/previous, `normalizeTree` in shop-content.js, `treeOf` in `createStorefrontData`, editor `beheer/webshop-menu.js`); the four headings (`group`) are fixed, renaming keeps the layout via `match`. The default tree (JSON) applies as long as nothing is published.
+- **Backorders and partial deliveries** (no migration, `webshop/fulfilment.js`): everything is in `web_orders.data`: per line `shippedQty` (in the unit of the order line), `shipments` [{id, at, by, lines [{index, qty}], tracking}], `allowPartial` (*Deellevering toestaan*, default on; `POST .../allow-partial`), `backorderSince` (an order from a quote with a shortage, or after a partial delivery) and `backorderReadyAt` (deliverable again after a receipt, cleared on shipping). Status stays `nieuw` until everything is delivered (then `verzonden`, invoice and shipping mail as always: one invoice per order, only at the last shipment); after a partial delivery cancelling is no longer possible. The delivery state is **calculated, not stored** (`fulfilment.plan(tenantId, orders)`, four queries per 200 articles): physical stock minus reservations of work orders, distributed over the open orders first-ordered-first-delivered (reservations with `web_order_id` and `created_at` of the order); per line `ready`/`backorder`/`expected` (expected date from `besteld`/`deels_ontvangen` purchase orders, covered in the same FIFO order); `canShip` = everything deliverable, or a part with `allowPartial`. `webOrders.ship(tenantId, id, lines|null, user, { trackingCode, ignoreStock })` / `POST /api/admin/web-orders/:id/ship` is the API for partial delivery AND for the later orderpick app: `lines` [{index, qty}] with less than deliverable leaves the difference on backorder (reservation shrinks via `stock.issueOrderPart`), `ignoreStock` may exceed the stock state. `GET .../backorders` (tab Backorders, Excel in the browser), Te picken shows only what is possible now (`waitingForStock` the rest), the packing slip gets columns ordered/earlier/now/backorder + expected (`hasBackorderColumns`, texts `packing.*` in DocText), `onPartialShipped` sends the mail. After a receipt (`afterReceive` in the purchase-order routes) `markBackorderReady` marks orders that can go again. **A new place that wants to know what of an order is still to be delivered uses `remainingOf`/`withFulfilment`, never `line.qty` alone.** `listToPick`/`listBackorders` set `backorderSince` once (a small write from a read route, deliberately: that also remembers a shortage from a count difference). **Per line in backorder with reason** (TAK-0023, no migration): in the order detail (`webshop-bestellingen/bestellingen.js`) every open order has per line *Te leveren nu* (default the deliverable quantity); less than the remainder asks a reason (`BACKORDER_REASONS` in web-orders.js: `onvoldoende_voorraad` or `voorraad_klopte_niet`). `ship(…, { reasons: [{ index, reason, actualStock }] })` / `POST …/ship` with `reasons`: with `voorraad_klopte_niet` `ship` first books in the same transaction a stock correction (`stock.book`, kind `correctie`, source `bestelling:<number>`) to the actual quantity, then the shipment; an error afterwards rolls everything back (`shipError`). Every reason goes in `data.backorderLog` (who, when, line, quantity in backorder, reason, stock before/after) and shows as Backorder history in the detail. An order with `backorderSince` shows the pill *Backorder*. The packing slip of a shipment (`POST …/:id/packing-slip` with `shipmentId`) is called *Nalevering bij bestelling …* for the second and later shipment and shows only the lines of that shipment (`orderForShipment` sets `followUp`). **Order proposal**: `webOrders.backorderDemand` (read only, no write, so also inside a transaction) gives per article the open backorder quantity with the order numbers (orders with a lapsed reservation do not count); `stock.reorderProposal(…, { backorders })` puts `backorder` at the line and orders above the minimum at least backorder minus on the way. Below the minimum the backorder is already counted (the reservation is in `available`), so it does not count twice there. Invoicing is unchanged. Deliberately left: ordering without stock in the shop (backorders now arise from quote orders, count differences and partial shipping) and an invoice per shipment.
+- **Order at the supplier from a customer order** (TAK-0022, migration 121, `artikelen/supplier-fulfilment.js`, `delivery-address.js`, block in `frontend/webshop-bestellingen/leveranciersbestelling.js`): `stock_items.supplier_delivers` (checkbox in the Leveranciers block, `PUT /api/stock/items/:id/supplier-delivers`); `webOrders.onPlaced` (after the transaction; also `notifyPlaced` after a quote order) puts per supplier one concept purchase order ready (`createForCustomerOrder`: `web_order_id`, origin `klantorder`, unique index per customer order and supplier, supplier = `preferredByItem`, supplier article number otherwise the internal code), delivery address customer (for pickup our warehouse), `delivery_kind|delivery_to`. Never send automatically: `POST /api/purchase-orders/:id/approve-send` = `place` + `purchaseOrderMail.send` (bcc to the company address; without mail server 409 and the concept stays). `POST …/:id/tracking` keeps the tracking code of the supplier and mails the customer (`sendSupplierTracking`, once per code) only with delivery address customer. An order with `web_order_id` outside the warehouse does not count in `incomingByItem`. Overview: `GET /api/purchase-orders/customer-orders[?webOrderId=]` (tab Backorders and the order detail). **A new place that makes a customer-order purchase uses `createForCustomerOrder`, and sending always goes via approve-send.** Deliberately left: the label *Volgcode* for own shipping is generic but the own tracking code stays DPD-specific (no carrier choice); recognizing track & trace from the supplier's mail and a filter on supplier are still missing.
+- **Dropshipping with own packing slip** (migration 69 `web_order_slips`, `webshop/order-slips.js`, no DPD): checkout fields `dropshipping=ja` + `dropshipProofEmail` (not for pickup) → `data.dropshipping` {proofEmail, slip}; the customer uploads the PDF after ordering via `POST /bestelling/:id/pakbon` (raw `application/pdf`, ≤ 2 MB, ≤ 10 pages, `inspectSlip` rebuilds it in a worker thread with pdf-lib, without annotations/actions, encrypted per order). `pickable` requires the packing slip; `packing-slips.js` `pdfFor` (async) puts via `assemblePdf` the customer packing slip in place of ours. The shipping mail also goes to `proofEmail`. **A new place that shows or prints a packing slip of an order uses `pdfFor`, never `packingSlipsPdf` directly.** The proof of delivery itself comes with the DPD integration.
+- **Orderpick, part 1: role and API** (no migration, `webshop/orderpick.js`, `shipping-labels.js`): default role **picker** with only the right `orderpick` (admin has it too; installer does not); routes under `/api/orderpick` (`requireRight('orderpick')`, `no-store`): `GET /orders` (orders to pick via `orders.listToPick`, **without prices, address or customer name**), `GET /orders/:id` (lines by warehouse location, `scanCodes` = EAN and code of the article, for a packaging line the EAN of the packaging and the cart code, `shipmentCount`, `label`), `POST /orders/:id/pick` {lines [{index, qty}], shipmentCount} = `webOrders.ship` with `expectedShipments` (other shipments meanwhile → 409 `changed`; never `ignoreStock`, never "everything"), `POST …/shipments/:sid/packing-slip` (`pdfFor(…, { shipmentId })`: quantities of that shipment via `orderForShipment`, earlier shipments counted along) and `POST …/shipments/:sid/label`. The pick response does not contain the order itself. Warehouse location and EAN are the existing `stock_items.location|ean` and `item_packagings.ean`. **DPD label**: `createApp({ shippingLabelProviders: { dpd } })` with `{ configured(tenantId), create(tenantId, { order, shipment }) → { pdf, trackingCode } }`; without integration 409 `label_not_configured` and `label.available = false`; per shipment the label is made once (`shipment.label` via `recordShipmentLabel`, afterwards 409 `label_exists`, concurrent 409 `label_busy`; a reprint must be offered by the integration itself); a returned tracking code goes via `orders.setTracking` to the order. **A new orderpick route gets the same `requireRight` gate and never gives the picker prices or addresses.** Deliberately left: an order has one tracking code (`shipping.tracking`, at the last shipment the first label code if there is none yet); the codes of all shipments are in `shipments[].label.trackingCode`, but only the first goes to the customer. A label that was not recorded (database error) is only in the memory of the server (`unrecordedLabels`, does not expire, gone after a restart; the tracking code is in the log).
+- **Orderpick, part 2: the screen** (no migration, `frontend/orderpick/`, module `orderpick` in modules.js, group Magazijn, right `orderpick`): `orderpick-core.js` (UMD, tested in `test/orderpick-core.test.js`: `findLine`, `clampQuantity`, `initialStates`, `nextOpenLine`, `summarize`, `canFinish`, `pickBody`) and `orderpick.js` (DOM). Flow: list → order (lines in the order the server gives: location, not-deliverable at the bottom) → per line one scan, quantity preset to the deliverable quantity, OK or *Niet aanwezig* (line drops out of the call: the quantity goes on backorder) → *Order gepickt* = `POST …/pick` with `{ lines, shipmentCount }` and an `Idempotency-Key` → packing slip and label as blob (button becomes a link, because phones block a new tab after a wait). Scan: Enter of a keyboard scanner in `#op-scan`, or the camera with `BarcodeDetector` (only where the browser has it); good = green + short vibration + tone, unknown or already handled = red + vibrating. A line without EAN and code may use *Bevestig zonder scan*. Progress per user in localStorage (`aquatech_orderpick_progress:<user>@<environment>`, only for the same order and the same number of shipments, 24 hours) and *Net gepickt* (`…_recent`, for the packing slip or label afterwards; the server does not remember the shipment id for the picker). A 409 `changed` or `not_pickable` wipes the progress and refreshes the list. Alignment checked at 1440 and 375 px (no horizontal scroll).
+- **Orderpick, part 3: offline** (no migration): `offlineAllowed` also allows the right `orderpick`; `CACHEABLE` has `api/orderpick/orders` and `…/orders/:id` (without prices/addresses, `loadList` fetches the first 30 in advance via `AquatechOffline.prefetch`), `QUEUEABLE` only `POST …/orders/:id/pick`, `orderpick/` is in `PRECACHE_PAGES`. Without connection the pick gives 202 `{ queued, id }`: the page keeps `…_queued` (orderId, number, queue id), hides that order from the list and shows *Wacht op verbinding*. No merge key (every pick stands on its own; the queue uses its own `Idempotency-Key`). When sending, `synced` comes with the pick outcome: then the order goes to *Net gepickt* (packing slip and label stay online); a rejected pick (409 `changed`) stays in the offline panel with the choice discard/retry, discarding puts the order back. A `queued` line whose queue id no longer exists is cleaned up when the list loads. Packing slip and label are deliberately not offline.
+- **DPD integration** (no migration, `webshop/dpd.js` + `dpd-routes.js`, Beheer > Koppelingen > *DPD verzendlabels* `beheer/dpd.js`): Shipper Webservice REST (login V2_1 `getAuth`, token 24 hours in memory, ShipmentService V3_5 `storeOrders`, A6 PDF, tracking code = `parcelLabelNumber`); test = `wsshippertest.dpd.nl` (labels there are not valid), live = `wsshipper.dpd.nl`. Settings `dpd` (Delis ID, depot 4 digits, sender, `test` default on) and secret `dpdPassword` (both `internal` + `liveOnly`, main tenant only, only via `GET|PUT /api/admin/dpd` and `POST …/test`; the password never goes back). `createDpd` fits the hook of `shipping-labels.js` (`createApp({ dpdFetch })`; `shippingLabelProviders` overrides); an error with `readable: true` goes with its message to the picker. Weight per shipment = ordered weight in proportion (max. 31.5 kg), product B2B for customer group zakelijk otherwise B2C, one parcel per shipment. Tests: `dpd.test.js`, `helpers/dpd-fake.js`. **A new carrier is a provider with `configured`/`create` in the same hook, never a call from orderpick.js.** Not yet: proof of delivery for dropshipping, return labels, parcel shop, ZPL.
+- **Goods receipt in the orderpick app** (no migration, `artikelen/goods-receipt.js`, `frontend/orderpick/receiving-core.js` + `receiving.js`, tab *Ontvangen* on `orderpick/` (`#ontvangst`, `?ontvangst=<purchase order>`), module `ontvangst` (`partOf: 'voorraad'`, right `orderpick`)): routes `GET /api/orderpick/receipts[/lookup?code=|/:id]` and `POST …/:id/receive` under the same gate as orderpick (right `orderpick`, `no-store`), without prices or amounts. Only orders with status `besteld`/`deels_ontvangen`; `lookup` searches on order number or supplier reference, otherwise on article (EAN, code, supplier number) with a quantity still open. Booking goes via `purchaseOrders.receive` (all or nothing, `stock.book`, FIFO layer with the purchase price of the line); then `webOrders.markBackorderReady` (response `releasedOrders`). Every line reports `seen` (the earlier received quantity the screen knew): if that deviates 409 `changed`, so a repeated tap or second screen never books twice; more than is open requires `allowOver: true` (otherwise 409 `over_received`). The route `/api/orderpick/receipts` is in `configuration.routes` of the module voorraad (off = 409 `module_off` on writing). Deliberately not offline (no `QUEUEABLE`). The input field of the quantity is not redrawn while typing (otherwise a tap on OK drops out). **A new place that books purchase receipt uses `purchaseOrders.receive`, never `stock.book` itself.**
+- **Stock count** (migration 87, `artikelen/stock-counts.js`, tables `stock_counts`/`stock_count_lines`/`stock_count_entries`, spec in the project files `voorraadtelling/spec-voorraadtelling.md`): frozen count list per reference date (only `stock_managed`, no artikelgroepen; price per unit = weighted average of the FIFO layers with price, otherwise purchase price, otherwise unknown: never guess). Management `/api/stock-counts` (right `voorraad`; closing with password, 5 per quarter hour), counting blind under `/api/orderpick/counts` (right `orderpick`, never expected quantity or price). Difference = counted − state at the counting moment (`expected_qty` + mutations since freezing until `counted_at`); closing books via `stock.book` (kind `telling`, source `telling:<number>`), all or nothing, uncounted lines ask `open: nul|ongewijzigd`, lines in recount `acceptRecounts`. An article with count lines is archived instead of deleted. **A new place that corrects stock on the basis of a count uses this count, never `stock.move` with `telling` per article.** Management screen: tab *Telling* in `frontend/artikelen/counts.js` (`window.ArtikelenCounts`, Excel with summary/lines/entries via the report route). Counting in the orderpick app (`frontend/orderpick/counting-core.js` + `counting.js`, mode *Tellen* next to Picken and Ontvangen, `#tellen`): choose location, scan or tap, quantity empty in advance (an empty input is not 0; *Niets aanwezig (0)* is a separate button), every entry with its own `clientId` (on a failed send the same key, so never double); the screen never knows an expected quantity or price (test guards that). **Offline counting** (no migration): `CACHEABLE` has `api/orderpick/counts/open` and the lines per location (`…/lines?location=`, `loadList` fetches all locations in advance), `QUEUEABLE` the entry `POST …/counts/:id/lines/:lineId/count` (own `clientId`, so never double); without connection 202 `{ queued, id }` comes, the line already counts as counted (`queued`, kept in `aquatech_orderpick_counts_queued:<user>@<environment>`) and on `synced` (or discarding) the line gets its real state. Closing, recounting and management stay online. **PDFs** (`artikelen/stock-count-pdf.js`, `GET /api/stock-counts/:id/telstaat.pdf[?alleen=verschillen]` and `…/telformulier.pdf[?locatie=]`, right `voorraad`, audit `voorraadtelling_telstaat|telformulier`): `createPdf` + `drawHeader`/`drawFooter` with the layout of the organization (`documentOptionsOf` in server.js); the count statement shows expected (at the counting moment), counted, difference and value, the count form is blind (per location a sheet, only article, unit and an empty box; test guards that no amount or expected quantity is in it). Buttons at the count in `artikelen/counts.js`.
+- **Freight in the cost price** (TAK-0018, migration 118, `artikelen/freight.js`, tab *Vracht* in `frontend/artikelen/freight.js`, setting `freightSettings` {defaultPct, units with loading meters}): freight is per `stock_layers` row (`freight_unit_cost`, `freight_amount`, `freight_source` geschat|handmatig|factuur); cost price on book-off, `stockValue` and count averages = purchase price + freight. Rule per article > artikelgroep > second category > main category > default percentage (`resolveRule`); `allocate` distributes an amount (percentage rules first, rest to loading meters, otherwise purchase value, total exact). A freight invoice (`freight_invoices` + `freight_invoice_layers`) updates only the remaining stock; a new receipt gets an estimate from the previous layer. **Layer freight is changed only via `stock.setLayerFreight`; sales prices do not follow freight automatically.** Test: `test/freight.test.js`. **Receipt slip** (TAK-0020, migration 119): a receipt without purchase order (`createReceived`) is a `purchase_orders` row with `origin` `ontvangst`; the freight on the slip (`freight`) goes via `freight.applyManual` (source handmatig, in the same transaction) to the layers with source `inkoop:<number>`; `POST /api/purchase-orders/:id/freight-invoices` books a freight invoice on those layers (replaces the slip amount). Test: `test/receipt-freight.test.js`. **Document at the slip** (TAK-0021, migration 120, `artikelen/order-documents.js`): the read PDF document is stored encrypted in `purchase_order_documents` (AAD `<environment>:order-pdf:<id>`, `inspectSlip`); the reader gives `ean`, `freightAmount` and with `kind: 'freight'` a freight invoice; linking is sure on supplier number, code, EAN and old number, **never automatically on description** (`sure` false); `read-invoice` compares without writing, `apply-invoice` applies confirmed prices via `stock.reviseLayerCost` (sold keeps its cost price). Test: `test/order-document-invoice.test.js`.
+- **Purchase prices, FIFO and margin reporting** (migration 45): `artikelen/stock-costs.js`
+  (price history `stock_cost_prices`, layers `stock_layers`, cost lines `stock_cost_entries`); every mutation via
+  `stock.book` goes along the layers (oldest first, return at the price of the book-off via `costBasis`,
+  unknown price stays empty, never guess). New code that changes stock must go via `book`, never
+  `on_hand` directly. Reporting `webshop/web-sales.js` (`web_sale_lines`, supplemented at every report
+  via `sync`, `GET /api/admin/webshop-report`), tab Rapportage in `webshop-bestellingen/`.
+- **Debtors, webshop orders, PDF and mail** (migration 27):
+  `debtors.js` (table `debtors`, `ensure` on final, `match_key`),
+  `shop-orders.js` (WooCommerce orders with status from
+  `invoicing.shopOrders` → invoice with `shop_order_id`, unique; every 10 min after
+  shop sync), `pdf.js` (own PDF writer, no library) +
+  `invoice-pdf.js`, `invoice-mail.js` (`send`/`autoSend`, PDF as attachment,
   `invoicing.autoSend`). Routes `/api/invoices/:id/pdf|mail|send`,
   `/api/invoices/shop-orders/sync`, `/api/debtors[/:id]`.
-- **Eigen assortiment in de planner**: `/api/catalog` geeft
-  `assortment` (catalogus-codes die als niet-gearchiveerd voorraadartikel of
-  gekoppeld webshopproduct bestaan). Niet leeg → `Catalog.setAssortment`
-  (via `shopcatalog.js`): planner kiest alleen beschikbare artikelen
-  (`C.available`/`C.pick`/`C.typeAvailable`, buizen gefilterd in `C.pipes`,
-  rotatorkop via `autoRotatorModel`); `BOM.build` zet de rest in
-  `rows.missing` (niet in stuklijst/offerte). Leeg = standaardcatalogus.
-  Nieuwe artikelcodes in bom.js altijd via `add()` (en zo mogelijk `pick()`).
-- **Visma eAccounting** (`backend/src/verkoop/visma.js`, migratie 28):
-  OAuth2 per omgeving (refresh token = geheim `vismaRefreshToken`, keuzes in
-  `visma`; beide `internal`: alleen via `/api/visma/*`, recht `facturen`).
-  App-registratie óók per omgeving (`vismaApp` + `vismaClientSecret`, beide
-  `internal` + `liveOnly`, formulier in Facturen → Visma, `GET|PUT /api/visma/app`,
-  recht `facturen`; `app(tenantId)` in visma.js): elke organisatie heeft een eigen
-  koppeling, er is niets platformbreeds meer. Factuur
-  → verkoopfactuur, debiteur → klant (nummer = debiteurnummer), regel →
-  Visma-artikel per omzetcategorie. Automatisch alleen met `visma.autoSync`
-  (standaard uit) via `invoices.onFinalized` + `app.locals.vismaAll`, vanaf
-  `visma.since`. Tests: nagebootste Visma via `createApp({ vismaFetch })`.
-  Veldnamen van de Visma-API nog niet tegen de echte sandbox getest.
-  Overzicht + logboek (migratie 52, `verkoop/visma-log.js`): `describeConnection` (scopes in gewone taal, `visma.scopes` uit het tokenantwoord) in `GET /api/visma` (`overview`); tabel `visma_log` (`vismaLog.record(tenantId, …)` via `visma.note`, herhaalde fout = teller `repeat_count`, leesactie max 1× per 30 min, bewaartermijn `auditRetentionDays`), `GET /api/visma/log` met keyset-cursor. **Elke nieuwe Visma-actie schrijft een logregel (kort, nooit tokens/secrets) en krijgt `origin` (handmatig/automatisch) mee.**
-  Redirect URI (audit T-15): geen vaste standaard; leeg = webadres van de omgeving (`shopPayment.publicUrl`) + `app/api/visma/callback` (`redirectFrom`, `defaultRedirectOf`), zonder beide weigert verbinden; een ingevuld adres dat niet op `/app/api/visma/callback` eindigt is 400.
-  Bediening (geen migratie): `visma.paused` + `visma.parts` {invoices, credits, customers} via `PUT /api/visma/controls`; `pendingFilter(tenantId, …)` geldt voor sync én status (klanten aanmaken uit = alleen al gekoppelde debiteuren); `disconnect` (async) trekt het refresh token in via `/connect/revocation` (best effort, `revoked`). **Een nieuw onderdeel dat naar Visma schrijft krijgt een eigen sleutel in `CONTROL_PARTS` en respecteert `paused`.**
-- **Tekening indienen + controle** (`backend/src/beregening/drawings.js`):
-  knop *Direct een tekening maken* op login.html → `beregening/?tekenen&org=`
-  (`isPublicPlanner` in server.js: pagina alleen met `?tekenen`, code van
-  beregening/ + enkele shared-bestanden openbaar; `ANON` in app.js: geen
-  serveropslag, eigen localStorage-sleutel). Indienen: `POST
-  /api/public/drawing` (instelling `drawingRequests`, limiet per IP en per
-  tenant, honeypot `website`, `store.submitDrawing` maakt een gast met
-  contactgegevens als eigenaar). Plannen: `review_status` concept |
-  ter_controle | goedgekeurd (migratie 20), `POST /api/plans/:id/review-request`
-  (klant) en `/review` {approve|reopen} (recht `plannen.goedkeuren`). Klant
-  wijzigt goedgekeurd plan → ter_controle. Offerte met `planId` alleen uit een
-  goedgekeurd plan (409 `plan_not_approved`, `ctx.planReviewOf`).
-- **E-mail**: formulier in Beheer → Instellingen (`#s-mail`), API
-  `/api/admin/mail[/test]` (alias van `/api/quote-mail`, in quotes.js).
-  `mailServer.mode` `smtp` | `connector` (Exchange Online op IP: geen auth,
-  `requireTLS`). WAN-IP via `backend/src/platform/wan-ip.js` (ipify e.a., IPv4, 1 u
-  cache, `WAN_IP` gaat voor), route `GET /api/admin/wan-ip`.
-- **Meldingen** (`backend/src/uitvoering/service-requests.js`, tabellen
-  `service_requests` + `service_request_photos`, migratie 25): klant meldt in
-  het portaal een storing/onderhoud met foto's (`/api/portal/requests…`,
-  recht `portaal`, foto's via `vault.sealBytes` AAD
-  `<tenant>:melding-foto:<id>:…`); medewerkers in module `frontend/meldingen/`
-  (recht `werkorders`, `/api/service-requests…`). Omzetten via
-  `workorders.createReceived` (werkorder zonder offerte); de klant ziet een
-  werkorder als `quotes.customer_id` **of** `service_requests.customer_id` =
-  klant (`OF_CUSTOMER` in workorders.js, `portal.ownRow`, `photos.customerOwns`).
-- **Factuur online betalen in het klantportaal** (migratie 84 `invoice_payments`, `verkoop/invoice-payments.js`, blok Facturen in `frontend/portaal/`): hergebruikt de Mollie-instellingen van de webshop (`configOf`: sleutel + webadres, dus alleen de hoofdtenant; zonder die is er geen knop). Routes in `uitvoering/portal.js` (recht `portaal`): `GET /api/portal/invoices/:id/pdf`, `POST …/pay` (zelfde betaalpagina zolang de poging open is) en `POST …/check` (terugkeer `portaal/?betaald=<id>`); alleen facturen met `customer_id` = de klant, geen concept of credit. Openbare webhook `POST /api/public/invoice-payment/:id/webhook` krijgt alleen het betaling-id; de uitkomst komt uit `mollie.getPayment` (metadata `invoiceId` en bedrag moeten kloppen), de overgang naar betaald is één voorwaardelijke update en zet de factuur via `invoices.setPaid` op betaald (zichtbaar in debiteuren, audit `factuur_betaald_online`, haak `onPaid`). **Een nieuwe plek die een factuur door de klant laat betalen gebruikt `invoicePayments.start`, nooit een eigen Mollie-aanroep.** **Betaallink in de factuurmail** (geen migratie): `invoicePayments.linkFor` geeft een stateless link `GET /api/public/invoice-pay/:id/:handtekening` (HMAC met `vault.derive('factuur-betaallink')`, `publicLinkCheck`: 404 bij een foute handtekening, 410 verlopen via `linkExpired`; `verkoop/invoice-pay-routes.js`, limiet per bezoeker, no-store/no-referrer); de route start via `start` een betaling en stuurt door, de terugkeer (`?teruggekeerd=1`) vraagt Mollie op. Online factuurbetalen is hard beperkt tot de hoofdtenant (`mainTenantId`, audit T-03); een betaling op een gecrediteerde factuur → audit `factuur_betaald_na_creditering` + Bewaking `factuurbetaling-na-creditering`. `invoice-mail.js` zet `{betaallink}` en een regel onder `{betaling}` (`mail.payOnline`); zonder online betalen geen link. **Crediteren en betaald zetten (audit T-02, B-19)**: `finalizeTx` weigert een creditfactuur die met de eerdere definitieve credits boven het factuurbedrag of het gefactureerde aantal per artikelcode komt (`creditProblem`, rijslot op het origineel); `credit()` geeft alleen het resterende. **Een nieuwe plek die een creditfactuur maakt mag `invoices.create` gebruiken, maar definitief maken gaat altijd via `invoices.finalize` (daar zit de grens).** `setPaid` weigert terugzetten van een online betaalde factuur zonder `confirmOnline` (409 `confirm_required`); de route schrijft `factuur_betaald`/`factuur_onbetaald`. Een betaling op een gecrediteerde factuur meldt zich via `invoicePayments.onPaidAfterCredit`.
-- **Seizoensherinneringen** (`backend/src/uitvoering/season-reminders.js`,
-  tabel `season_reminders_sent`, migratie 31): instelling `seasonReminders`
+- **Own assortment in the planner**: `/api/catalog` gives
+  `assortment` (catalog codes that exist as non-archived stock article or linked webshop product). Not empty → `Catalog.setAssortment`
+  (via `shopcatalog.js`): planner chooses only available articles
+  (`C.available`/`C.pick`/`C.typeAvailable`, pipes filtered in `C.pipes`,
+  rotator head via `autoRotatorModel`); `BOM.build` puts the rest
+  in `rows.missing` (not in BOM/quote). Empty = default catalog.
+  New article codes in bom.js always via `add()` (and `pick()` where possible).
+- **Visma eAccounting** (`backend/src/verkoop/visma.js`, migration 28):
+  OAuth2 per environment (refresh token = secret `vismaRefreshToken`, choices in
+  `visma`; both `internal`: only via `/api/visma/*`, right `facturen`).
+  App registration also per environment (`vismaApp` + `vismaClientSecret`, both
+  `internal` + `liveOnly`, form in Facturen → Visma, `GET|PUT /api/visma/app`,
+  right `facturen`; `app(tenantId)` in visma.js): every organization has its own
+  integration, nothing is platform-wide anymore. Invoice
+  → sales invoice, debtor → customer (number = debtor number), line →
+  Visma article per revenue category. Automatic only with `visma.autoSync`
+  (default off) via `invoices.onFinalized` + `app.locals.vismaAll`, from
+  `visma.since`. Tests: mocked Visma via `createApp({ vismaFetch })`.
+  Field names of the Visma API not yet tested against the real sandbox.
+  Overview + log (migration 52, `verkoop/visma-log.js`): `describeConnection` (scopes in plain language, `visma.scopes` from the token response) in `GET /api/visma` (`overview`); table `visma_log` (`vismaLog.record(tenantId, …)` via `visma.note`, repeated error = counter `repeat_count`, read action max 1× per 30 min, retention `auditRetentionDays`), `GET /api/visma/log` with keyset cursor. **Every new Visma action writes a log line (short, never tokens/secrets) and gets `origin` (handmatig/automatisch).**
+  Redirect URI (audit T-15): no fixed default; empty = web address of the environment (`shopPayment.publicUrl`) + `app/api/visma/callback` (`redirectFrom`, `defaultRedirectOf`), without both connecting is refused; a filled-in address that does not end in `/app/api/visma/callback` is 400.
+  Controls (no migration): `visma.paused` + `visma.parts` {invoices, credits, customers} via `PUT /api/visma/controls`; `pendingFilter(tenantId, …)` applies to sync and status (customers off = only already linked debtors); `disconnect` (async) revokes the refresh token via `/connect/revocation` (best effort, `revoked`). **A new part that writes to Visma gets its own key in `CONTROL_PARTS` and respects `paused`.**
+- **Submit drawing + review** (`backend/src/beregening/drawings.js`):
+  button *Direct een tekening maken* on login.html → `beregening/?tekenen&org=`
+  (`isPublicPlanner` in server.js: page only with `?tekenen`, code of
+  beregening/ + some shared files public; `ANON` in app.js: no
+  server storage, own localStorage key). Submitting: `POST
+  /api/public/drawing` (setting `drawingRequests`, limit per IP and per
+  tenant, honeypot `website`, `store.submitDrawing` makes a guest with
+  contact details as owner). Plans: `review_status` concept |
+  ter_controle | goedgekeurd (migration 20), `POST /api/plans/:id/review-request`
+  (customer) and `/review` {approve|reopen} (right `plannen.goedkeuren`). Customer
+  changes an approved plan → ter_controle. Quote with `planId` only from an
+  approved plan (409 `plan_not_approved`, `ctx.planReviewOf`).
+- **Email**: form in Beheer → Instellingen (`#s-mail`), API
+  `/api/admin/mail[/test]` (alias of `/api/quote-mail`, in quotes.js).
+  `mailServer.mode` `smtp` | `connector` (Exchange Online on IP: no
+  auth, `requireTLS`). WAN IP via `backend/src/platform/wan-ip.js` (ipify etc., IPv4, 1 h
+  cache, `WAN_IP` takes precedence), route `GET /api/admin/wan-ip`.
+- **Reports** (`backend/src/uitvoering/service-requests.js`, tables
+  `service_requests` + `service_request_photos`, migration 25): customer reports in
+  the portal a malfunction/maintenance with photos (`/api/portal/requests…`,
+  right `portaal`, photos via `vault.sealBytes` AAD
+  `<tenant>:melding-foto:<id>:…`); employees in module `frontend/meldingen/`
+  (right `werkorders`, `/api/service-requests…`). Converting via
+  `workorders.createReceived` (work order without quote); the customer sees a
+  work order if `quotes.customer_id` **or** `service_requests.customer_id` =
+  customer (`OF_CUSTOMER` in workorders.js, `portal.ownRow`, `photos.customerOwns`).
+- **Paying an invoice online in the customer portal** (migration 84 `invoice_payments`, `verkoop/invoice-payments.js`, block Facturen in `frontend/portaal/`): reuses the Mollie settings of the webshop (`configOf`: key + web address, so main tenant only; without those there is no button). Routes in `uitvoering/portal.js` (right `portaal`): `GET /api/portal/invoices/:id/pdf`, `POST …/pay` (same payment page as long as the attempt is open) and `POST …/check` (return `portaal/?betaald=<id>`); only invoices with `customer_id` = the customer, no concept or credit. Public webhook `POST /api/public/invoice-payment/:id/webhook` receives only the payment id; the outcome comes from `mollie.getPayment` (metadata `invoiceId` and amount must match), the transition to paid is one conditional update and sets the invoice via `invoices.setPaid` to paid (visible in debtors, audit `factuur_betaald_online`, hook `onPaid`). **A new place that lets the customer pay an invoice uses `invoicePayments.start`, never an own Mollie call.** **Payment link in the invoice mail** (no migration): `invoicePayments.linkFor` gives a stateless link `GET /api/public/invoice-pay/:id/:signature` (HMAC with `vault.derive('factuur-betaallink')`, `publicLinkCheck`: 404 on a wrong signature, 410 expired via `linkExpired`; `verkoop/invoice-pay-routes.js`, limit per visitor, no-store/no-referrer); the route starts a payment via `start` and redirects, the return (`?teruggekeerd=1`) looks up Mollie. Online invoice paying is hard-limited to the main tenant (`mainTenantId`, audit T-03); a payment on a credited invoice → audit `factuur_betaald_na_creditering` + Monitoring `factuurbetaling-na-creditering`. `invoice-mail.js` sets `{betaallink}` and a line under `{betaling}` (`mail.payOnline`); without online paying no link. **Crediting and setting paid (audit T-02, B-19)**: `finalizeTx` refuses a credit invoice that together with the earlier final credits goes above the invoice amount or the invoiced quantity per article code (`creditProblem`, row lock on the original); `credit()` gives only the remainder. **A new place that makes a credit invoice may use `invoices.create`, but finalizing always goes via `invoices.finalize` (the boundary is there).** `setPaid` refuses setting back an online paid invoice without `confirmOnline` (409 `confirm_required`); the route writes `factuur_betaald`/`factuur_onbetaald`. A payment on a credited invoice reports via `invoicePayments.onPaidAfterCredit`.
+- **Season reminders** (`backend/src/uitvoering/season-reminders.js`,
+  table `season_reminders_sent`, migration 31): setting `seasonReminders`
   {enabled, portalUrl, items [{key, title, month, day, text}]} in Beheer →
-  Instellingen. Elk uur (`app.locals.seasonRemindersAll`) mail via de
-  tenant-mailserver aan klanten die in die omgeving wonen (test = alleen
-  testaccounts; uitgeschakelde tenants overgeslagen) met e-mail + werkorder, één
-  keer per sleutel per jaar (tot 21 dagen na de datum). Portaal: `reminders`
-  (60 dagen), knop opent het meldformulier als onderhoud
-  (`portaal/?herinnering=<key>`), afmelden via voorkeur `seasonReminders`.
-- **Vaste AI-uitkomst + leren** (`backend/src/beregening/recognitions.js`, tabel
-  `plan_recognitions`, migratie 22): `/api/plan/analyze` bewaart per omgeving
-  onder SHA-256 van de afbeelding + model + `PROMPT_VERSION` (plan-analyzer.js)
-  en geeft dezelfde tekening daarna uit de opslag (`recognition.cached`, geen
-  kosten/daglimiet); `fresh: true` = opnieuw. Leren: de browser telt per
-  kleur/textuur-vakje (`featureKey`, `FEATURE_VERSION`) welk type er lag
-  (`LocalRecognizer.learn`) na een AI-herkenning of goedkeuring en stuurt alleen
-  tellingen (`POST /api/plan/learn`); `GET /api/plan/learned` telt op,
-  `classMap` gebruikt een vakje vóór de vaste regels. Andere vakjesindeling =
-  `FEATURE_VERSION` ophogen (in localrecog.js én recognitions.js). Vaste test op
-  Daniëls voorbeeldplan `test/fixtures/tuinontwerp-voorbeeld.png`.
-- **Sproeierbibliotheek**: `beregening/js/sprinklerlib.js` (UMD,
-  `window.SprinklerLib`; elke pagina/sandbox laadt hem vóór catalog.js) met
-  behuizingen (`mount`, `regBar`) en nozzles (`group`, `arcs`, `rMin`,
-  `matched`, `perf` [{bar, r, q l/u}]). `Catalog.setLibrary(eigen)` leidt
-  `rotatorModels`, bereik per sproeiertype en artikelen af; sproeier heeft
-  `body` + `model` (nozzle-sleutel, MP-sleutels als voorheen). Rekenen via
+  Instellingen. Every hour (`app.locals.seasonRemindersAll`) mails via the
+  tenant mail server to customers who live in that environment (test = test accounts
+  only; disabled tenants skipped) with email + work order, once
+  per key per year (up to 21 days after the date). Portal: `reminders`
+  (60 days), button opens the report form as maintenance
+  (`portaal/?herinnering=<key>`), unsubscribing via preference `seasonReminders`.
+- **Fixed AI outcome + learning** (`backend/src/beregening/recognitions.js`, table
+  `plan_recognitions`, migration 22): `/api/plan/analyze` keeps per environment
+  under SHA-256 of the image + model + `PROMPT_VERSION` (plan-analyzer.js)
+  and gives the same drawing afterwards from storage (`recognition.cached`, no
+  cost/daily limit); `fresh: true` = again. Learning: the browser counts per
+  color/texture cell (`featureKey`, `FEATURE_VERSION`) which type was there
+  (`LocalRecognizer.learn`) after an AI recognition or approval and sends only
+  counts (`POST /api/plan/learn`); `GET /api/plan/learned` adds up,
+  `classMap` uses a cell before the fixed rules. Different cell grid =
+  raise `FEATURE_VERSION` (in localrecog.js and recognitions.js). Fixed test on
+  Daniël's example plan `test/fixtures/tuinontwerp-voorbeeld.png`.
+- **Sprinkler library**: `beregening/js/sprinklerlib.js` (UMD,
+  `window.SprinklerLib`; every page/sandbox loads it before catalog.js) with
+  housings (`mount`, `regBar`) and nozzles (`group`, `arcs`, `rMin`,
+  `matched`, `perf` [{bar, r, q l/h}]). `Catalog.setLibrary(own)` derives
+  `rotatorModels`, range per sprinkler type and articles; sprinkler has
+  `body` + `model` (nozzle key, MP keys as before). Calculating via
   `C.nozzleOf`/`headRange`/`fitHead`/`headPr`/`headMinBar`/`sprinklerFlowLph`.
-  Eigen regels per omgeving in tabel `sprinkler_library` (migratie 29,
-  `backend/src/beregening/sprinklers.js`, alleen afwijkingen van de standaard), Excel via
-  Beheer → Sproeiers (`beheer/sproeiers.js`). Automatisch plaatsen: kostenweging
-  `WEIGHTS` in planner.js (groen = 85–130% van het gemiddelde, droog/nat
-  omliggend via `dry`/`wet`), type `auto` = `Planner.bestPlace` per gazon.
-- **Toverstaf** (`js/autotrace.js`) en PDF-import (`vendor/pdf.min.js`, pdf.js
-  3.11.174 met `isEvalSupported: false`) werken volledig in de browser.
-- **Snelheid/navigatie**: `shared/common.js` in de `<head>` van elke
-  pagina (vóór sidebar.js): `getJson('api/me'|'api/config')` deelt één verzoek
-  per pagina, `excel()` laadt ExcelJS pas bij export (geen exceljs-scripttag
-  in pagina's, test bewaakt dat), `origin()` = terugknop naar de herkomst
-  (referrer), `onReturn()` = herladen na bfcache. Bestanden met `?v=<versie>`
-  krijgen `private, max-age=31536000, immutable` (`staticHeaders`). Startpagina:
-  server zet `<meta name="aquatech-start">` op het dashboard (`startPageOf`).
-  Links naar een item altijd direct (`?id=`), nooit via een overzicht.
-- **Paginering van lijsten** (geen migratie, `shared/pager.js` + `shared/pager.css`, besluit Daniël 2026-11-27: alle tabellen paginering): elke `table.grid` met meer dan 25 rijen krijgt vanzelf een balk boven en onder (25/50/100/300/Alles, één bewaarde keuze `aquatech_artikelen_paginagrootte`); rijen buiten de pagina krijgen `pager-off` (bij afdrukken staan ze er wel). Een rij met klasse `sub-item` of `data-pager-join` blijft bij de rij erboven; `data-no-pager` zet het uit voor een tabel die zelf in porties tekent en dan `AquatechPager.attach` gebruikt (artikellijst, Past bij). **Een pagina met lijsten laadt `shared/pager.css` en `shared/pager.js` (test bewaakt dat); een nieuwe lijst is een `table.grid` en krijgt het vanzelf. "Alles selecteren" en andere acties op de zichtbare rijen gebruiken `AquatechPager.shownIds(table)`, nooit de hele lijst.**
-- **Queries**: per verzoek één query voor sessie+gebruiker+tenant
-  (`store.findSessionWithUser`), tenant per verzoek onthouden
-  (`withRequestCache`, AsyncLocalStorage), statische bestanden 30 s zonder
-  sessiequery (`auth.isAuthenticatedForAsset`). Geen `SELECT *` als grote
-  kolommen niet nodig zijn; overzichten via `jsonDigest` (db.js); geen query
-  per regel. `test/queries.test.js` bewaakt dat.
-- **Nieuws** (`frontend/nieuws/`, voor iedereen): berichten (tabel
-  `news`, migratie 19, `backend/src/platform/news.js`, recht `nieuws` = plaatsen,
-  doelgroep `medewerkers`|`iedereen`, optioneel mail naar collega's) en het
-  versielogboek in gewone taal `frontend/nieuws/releases.js` (punten met
-  `for: [rechten]`). **Het Nieuws-deel van het fragment in `changes/` komt bij de release bovenaan releases.js**
-  (test eist dat). `api/me` geeft `news` (aantal nieuw, cache 30 s);
-  gezien-stand in voorkeuren `newsSeenAt`/`seenRelease` (`POST /api/news/seen`).
-- **Offline/PWA**: `frontend/sw.js` (geregistreerd door
-  `shared/common.js`, ook manifest), regels in `shared/offline-core.js`
-  (UMD, getest), pagina-API + paneel `shared/offline.js|.css`. Gegevens alleen
-  voor de lijst `CACHEABLE` en een eigen account met `werkorders`; gewist bij
-  uitloggen/andere gebruiker. **Schrijfactie offline-geschikt maken**: kop via
-  `AquatechOffline.headers({ key, label, base, patch })`, 202 `{ queued }`
-  afhandelen; server: `Idempotency-Key` werkt generiek (`idempotency.js`),
-  conflictcontrole met `ifBaseOf(req)` → 409 `conflict`. Nieuwe GET die offline
-  moet werken: in `CACHEABLE`. Nieuwe pagina offline: `PRECACHE_PAGES` in sw.js.
-  Nieuwe schrijfactie in de wachtrij: ook in `QUEUEABLE` (offline-core). Een
-  verzonden item draagt `X-Aquatech-Owner` (`<user>@<tenant>`, `AquatechCommon.ownerOf`);
-  de server weigert een andere eigenaar (409 `owner_mismatch`, 0.69.0).
-  Lokaal bewaarde gegevens (planner-concept, terugval-wachtrij) bewaren hun
-  eigenaar en worden alleen aan die gebruiker getoond/verstuurd.
-- **Foutmeldingen + debugmodus** (`platform/error-report.js`): elke 500 krijgt een foutcode (`errorId`, ook in het log
-  `[fout <code>]`). Instelling `debugMode` (per omgeving, Beheer > Instellingen > Foutopsporing): aan + recht `beheer` → foutantwoorden
-  (400+) krijgen `debug` (oorzaak, databasecode, plek in `src/`, aanroepketen; geheimen via `redact` eruit) en kop
-  `X-Aquatech-Debug`; `shared/common.js` toont dan `shared/debug-panel.js`. `catchAsync` op app en webshoprouter: async routes
-  hoeven geen eigen `wrapAsync` meer. **Een eigen foutantwoord na een `catch` bewaart de oorzaak met `withCause(res, error)`**;
-  zet nooit `error.message` van een interne fout rechtstreeks in `message` (alleen bij bewust leesbare fouten, zoals SMTP).
-  Webshopfouten: `respondShopError(res, error, next)` uit woocommerce.js (`SourceError` = leesbaar, met `cause`; rest → 500).
-  Frontend: een terugvalmelding bij een status zonder `message` altijd via `AquatechCommon.statusMessage(status)`, nooit `HTTP ${status}` (test bewaakt dat); een netwerkfout geeft de fetch-hulp in common.js al een leesbare melding.
-  Mailfouten: melding altijd via `mailFailure(error)` uit mailer.js (+ `withCause`), nooit `error.message` van nodemailer.
-  Webshop: `MollieError` (leesbaar, met `cause`); bij facturen voor webshopbestellingen alleen een `InvoiceStepError` letterlijk bij de bestelling, andere fouten → log + "interne fout"; een foutuitkomst die als JSON naar de browser kan gaan krijgt de oorzaak niet-opsombaar (`withHiddenCause` uit error-report.js).
-  Een nieuwe leesbare fout met een onderliggende oorzaak: `new Error(melding, { cause: error })` of `new SourceError(…, status, error)`.
-- **AI-koppeling / MCP-server** (`backend/src/mcp/`, migratie 57 `oauth_grants`): `POST /app/mcp` (stateless, JSON,
-  `mcp-server.js`), tools in `mcp-tools.js` (`zoek_klant`, `maak_klant`, `zoek_artikelen`, `maak_concept_offerte`: alleen concept,
-  prijzen uit de voorraad, twijfel als `line.note` die `forCustomer` weglaat). OAuth 2.1 in `oauth-server.js` (metadata, registratie
-  met ondertekende client-id, `/oauth/authorize|token|revoke`, toestemmingsscherm `paginas/koppelen.html`) en `oauth-grants.js`
-  (tokens `aqt_<soort>_<tenant>.<geheim>`, alleen SHA-256, rotatie). Instelling `aiConnector` per omgeving; `userForGrant` in
-  server.js controleert elk verzoek opnieuw (account, wachtwoord-vingerafdruk, omgeving, koppeling aan, geen klant: alleen intern, wens Daniël). **Een nieuwe tool** krijgt
-  een scope in `SCOPES` (met de rechten van de rol), een limiet en audit bij schrijven, en schrijft hoogstens een concept.
-  Concept-werkorder (scope `werkorders.concept`, tool `maak_concept_werkorder`, geen migratie): `ctx.createWorkOrder` = `workorders.createReceived` (status `open`, niet ingepland, geen uitvoerder) + `stock.onWorkOrderChange` (reservering); klant en werkadres komen uit de klantkaart, materiaal alleen met een bestaande artikelcode, `internalNote` meldt de herkomst; onduidelijk = `terugvragen`. **Elke MCP-schrijftool houdt dit patroon: alleen wat in de app zichtbaar en corrigeerbaar is.**
-  Uren en materiaal boeken (scope `werkregistratie.boeken`, tools `boek_uren` en `boek_materiaal`, geen migratie): `workLogStore.addHours/addMaterial` met `actor` = `forUser` = de gebruiker zelf (nooit een collega), werkorder op nummer via `mcpLookups.workOrderByNumber`; afgeronde werkorder alleen met recht `planning`, gelijke boeking binnen 10 minuten vraagt terug (`ookAlsHetDubbelLijkt`), materiaal alleen met een bestaande artikelcode en alleen positief (retour in de app); voorraad volgt via de bestaande hook, audit `uren_geboekt`/`materiaal_geboekt` met `via: 'ai-koppeling'`.
-  Rapporten als Excel (scope `rapporten.excel`, tool `maak_rapport_excel`, geen migratie): soorten `urenstaat` (`workLogStore.period`, met `planning` iedereen anders alleen eigen regels, max. 400 dagen), `openstaande_facturen` (`mcpLookups.openInvoiceRows`, recht `facturen`) en `voorraadlijst` (recht `voorraad`); eigen xlsx-schrijver `mcp/xlsx-writer.js` (zip met zlib, formule-achtige tekst krijgt een apostrof); het bestand wacht 15 min in het geheugen (`mcp/mcp-downloads.js`, per gebruiker + omgeving, 10 stuks, 50 MB) en wordt opgehaald via `GET /app/api/mcp-download/<token>` achter de sessie (andere gebruiker/omgeving 404). **Een nieuw MCP-rapport = een soort in `REPORT_RIGHTS` met zijn recht en bladen via `buildWorkbook`; nooit CSV, nooit een link die zonder inlog werkt.**
-  Plan uit een tekening (scope `plannen.concept`, tools `plan_maken` en `plan_details`, geen migratie, recht `plannen`): een afbeelding kan niet door MCP, dus de AI-app leest de tekening zelf en geeft vlakken (`lawn|bed|hedge|planter|wet|dry`) met hoekpunten in meters door; `beregening/plan-builder.js` controleert dat (grenzen in `LIMITS`), laadt de DOM-vrije plannerkern (`geometry/sprinklerlib/catalog/planner/hydraulics/bom/concept`) in een eigen vm-sandbox per bouw met het assortiment, de prijzen (`catalogOf` uit `registerShopRoutes`) en de eigen sproeierbibliotheek van de omgeving, plaatst de sproeiers (`Planner.bestPlace/autoPlace`), deelt zones in en rekent de stuklijst: deterministisch, geen AI-kosten, de berekening draait in een werkthread (`plan-runner.js`, 20 s limiet; gazons samen max. 5000 m²). Zonder druk en debiet vraagt `plan_maken` terug (`ookMetAannames` om door te gaan; aannames staan in het verslag). Bewaard via `store.savePlan` als concept van de gebruiker (bijsturen = opnieuw aanroepen met `planId`, alleen eigen plannen of met `plannen.alle`); verslag met `aandachtspunten` (ook als het assortiment geen sproeiers heeft). Limiet 10 plannen per uur, audit `plan_via_ai`. **Een nieuwe plannerberekening via MCP gebruikt `plan-builder.js`, nooit een eigen kopie van de rekenkern.**
-  Plan omzetten (tool `plan_omzetten`, scope `plannen.concept` + `offertes.concept` of `werkorders.concept`, geen migratie): `plan-builder.js` `quoteLinesFromPlan` (zelfde sandbox, `QuoteCore.fromPlan`, kapotte vlakken overgeslagen; draait ook in de werkthread, `ctx.planLines`). Offerte via `ctx.createDraft` (alleen concept; `planId` alleen als het plan `goedgekeurd` is, anders los + `let_op_plan`), werkorder via `ctx.createWorkOrder` (stappen uit arbeidsregels, materiaal alleen met een bestaande artikelcode zonder subartikelen, de rest in `nietOpDeWerkorder`). Zonder klant `terugvragen` (`ookMetOpenPunten` om door te gaan). Audit `offerte_concept_via_ai`/`werkorder_concept_via_ai` met `via: 'plan'`.
-  Leesfuncties (`mcp/mcp-lookups.js`, geen migratie): `klant_details`, `prijs_voor_klant` (`webOrders.priceCart` met de klantgroep; scope is een lijst, alle nodig), `status_opvragen` (per soort het recht van de module, `DOCUMENT_RIGHTS`) en `openstaande_debiteuren` (scope `facturen.lezen`). Een leestool geeft geen interne velden (`note`, `internalNote`, kostprijs) en toont per onderdeel alleen wat de rol mag.
-- **Bewaking en meldingen** (1.16, migratie 72 `monitor_incidents`, `platform/monitoring.js` + `monitoring-notify.js` + `monitoring-checks.js` + `monitoring-routes.js`, Beheer > Systeem > Bewaking in `beheer/bewaking.js`): `createMonitor` bewaart incidenten (hoogstens één open per tenant + controle, unieke index) en verstuurt melding (mail via `mailerFor`, webhook en heartbeat alleen naar openbare https-adressen via netguard/pinned-fetch) bij openen, herinnering (`reminderHours`), ernst omhoog en herstel; een meldingsfout komt in `notify_error`, nooit als nieuw incident. Instelling `monitoring` (`internal`, `liveOnly`, alleen via `/api/admin/monitoring`; drempels en `heartbeatUrl` alleen met `canUpdate`). Platformcontroles (database, schijf, back-up, update, runtime, serverfouten via `errorCounter` in error-report.js, Drive) staan onder de hoofdtenant met scope `platform`; tenantcontroles (mail, Mollie, Visma, webshop, AI) per omgeving. `main` roept elke 5 minuten `app.locals.monitorRun` aan (niet tijdens onderhoudsmodus, eerste 2 minuten na de start overgeslagen). Dure externe controles (mail verify, Mollie) hoogstens 1× per uur. **Een nieuwe koppeling krijgt een controle in `createMonitoringChecks` (of meldt direct met `monitor.report(tenantId, sleutel, { ok, severity, message })`); meldingen bevatten nooit geheimen (`redact`).** Heartbeat: na elke ronde een GET op `heartbeatUrl`, `/fail` erachter bij een open platformfout.
-- **Verkleinde frontend in de release-image** (geen migratie, `hub/backend/tools/minify-frontend.js`, test `test/minify-frontend.test.js`): de aparte Docker-bouwstap `frontend-build` verkleint alle eigen `.js`/`.css` van `frontend/` met esbuild (devDependency; een native binary, **alleen in de bouwstap**: de regel *geen native npm-modules* geldt voor het runtime-image, dat esbuild niet bevat). `vendor/` en `.min.`-bestanden blijven gelijk; namen en `?v=`-adressen blijven gelijk. Tests en lokaal draaien gebruiken de leesbare bron. De backend wordt niet verkleind.
-- Health: `GET /api/health` (versie uit `package.json`).
+  Own rules per environment in table `sprinkler_library` (migration 29,
+  `backend/src/beregening/sprinklers.js`, only deviations from the default), Excel via
+  Beheer → Sproeiers (`beheer/sproeiers.js`). Automatic placing: cost weighting
+  `WEIGHTS` in planner.js (green = 85–130% of the average, dry/wet
+  surrounding via `dry`/`wet`), type `auto` = `Planner.bestPlace` per lawn.
+- **Magic wand** (`js/autotrace.js`) and PDF import (`vendor/pdf.min.js`, pdf.js
+  3.11.174 with `isEvalSupported: false`) work fully in the browser.
+- **Speed/navigation**: `shared/common.js` in the `<head>` of every
+  page (before sidebar.js): `getJson('api/me'|'api/config')` shares one request
+  per page, `excel()` loads ExcelJS only on export (no exceljs script tag
+  in pages, test guards that), `origin()` = back button to the origin
+  (referrer), `onReturn()` = reload after bfcache. Files with `?v=<version>`
+  get `private, max-age=31536000, immutable` (`staticHeaders`). Start page:
+  server sets `<meta name="aquatech-start">` on the dashboard (`startPageOf`).
+  Links to an item always direct (`?id=`), never via an overview.
+- **Pagination of lists** (no migration, `shared/pager.js` + `shared/pager.css`, decision Daniël 2026-11-27: all tables pagination): every `table.grid` with more than 25 rows automatically gets a bar above and below (25/50/100/300/Alles, one kept choice `aquatech_artikelen_paginagrootte`); rows outside the page get `pager-off` (when printing they are there). A row with class `sub-item` or `data-pager-join` stays with the row above; `data-no-pager` turns it off for a table that draws in portions itself and then uses `AquatechPager.attach` (article list, Past bij). **A page with lists loads `shared/pager.css` and `shared/pager.js` (test guards that); a new list is a `table.grid` and gets it automatically. "Select all" and other actions on the visible rows use `AquatechPager.shownIds(table)`, never the whole list.**
+- **Queries**: per request one query for session+user+tenant
+  (`store.findSessionWithUser`), tenant remembered per request
+  (`withRequestCache`, AsyncLocalStorage), static files 30 s without
+  session query (`auth.isAuthenticatedForAsset`). No `SELECT *` when
+  large columns are not needed; overviews via `jsonDigest` (db.js); no query
+  per line. `test/queries.test.js` guards that.
+- **News** (`frontend/nieuws/`, for everyone): messages (table
+  `news`, migration 19, `backend/src/platform/news.js`, right `nieuws` = post,
+  audience `medewerkers`|`iedereen`, optional mail to colleagues) and the
+  version log in plain language `frontend/nieuws/releases.js` (items with
+  `for: [rights]`). **The News part of the fragment in `changes/` goes to the top of releases.js at release**
+  (test requires that). `api/me` gives `news` (number new, cache 30 s);
+  seen state in preferences `newsSeenAt`/`seenRelease` (`POST /api/news/seen`).
+- **Offline/PWA**: `frontend/sw.js` (registered by
+  `shared/common.js`, also manifest), rules in `shared/offline-core.js`
+  (UMD, tested), page API + panel `shared/offline.js|.css`. Data only
+  for the list `CACHEABLE` and an own account with `werkorders`; wiped on
+  logout/other user. **Making a write offline-capable**: header via
+  `AquatechOffline.headers({ key, label, base, patch })`, handle 202 `{ queued }`;
+  server: `Idempotency-Key` works generically (`idempotency.js`),
+  conflict check with `ifBaseOf(req)` → 409 `conflict`. A new GET that must
+  work offline: in `CACHEABLE`. A new page offline: `PRECACHE_PAGES` in sw.js.
+  A new write in the queue: also in `QUEUEABLE` (offline-core). A
+  sent item carries `X-Aquatech-Owner` (`<user>@<tenant>`, `AquatechCommon.ownerOf`);
+  the server refuses another owner (409 `owner_mismatch`, 0.69.0).
+  Locally kept data (planner concept, fallback queue) keep their
+  owner and are only shown/sent to that user.
+- **Error messages + debug mode** (`platform/error-report.js`): every 500 gets an error code (`errorId`, also in the log
+  `[fout <code>]`). Setting `debugMode` (per environment, Beheer > Instellingen > Foutopsporing): on + right `beheer` → error responses
+  (400+) get `debug` (cause, database code, place in `src/`, call chain; secrets via `redact` removed) and header
+  `X-Aquatech-Debug`; `shared/common.js` then shows `shared/debug-panel.js`. `catchAsync` on app and webshop router: async routes
+  no longer need their own `wrapAsync`. **An own error response after a `catch` keeps the cause with `withCause(res, error)`**;
+  never put `error.message` of an internal error directly in `message` (only for deliberately readable errors, like SMTP).
+  Webshop errors: `respondShopError(res, error, next)` from woocommerce.js (`SourceError` = readable, with `cause`; rest → 500).
+  Frontend: a fallback message for a status without `message` always via `AquatechCommon.statusMessage(status)`, never `HTTP ${status}` (test guards that); a network error already gets a readable message from the fetch helper in common.js.
+  Mail errors: message always via `mailFailure(error)` from mailer.js (+ `withCause`), never `error.message` of nodemailer.
+  Webshop: `MollieError` (readable, with `cause`); for invoices for webshop orders only an `InvoiceStepError` literally at the order, other errors → log + "interne fout"; an error outcome that can go as JSON to the browser gets the cause non-enumerable (`withHiddenCause` from error-report.js).
+  A new readable error with an underlying cause: `new Error(message, { cause: error })` or `new SourceError(…, status, error)`.
+- **AI connector / MCP server** (`backend/src/mcp/`, migration 57 `oauth_grants`): `POST /app/mcp` (stateless, JSON,
+  `mcp-server.js`), tools in `mcp-tools.js` (`zoek_klant`, `maak_klant`, `zoek_artikelen`, `maak_concept_offerte`: concept only,
+  prices from stock, doubt as `line.note` which `forCustomer` omits). OAuth 2.1 in `oauth-server.js` (metadata, registration
+  with signed client id, `/oauth/authorize|token|revoke`, consent screen `paginas/koppelen.html`) and `oauth-grants.js`
+  (tokens `aqt_<kind>_<tenant>.<secret>`, only SHA-256, rotation). Setting `aiConnector` per environment; `userForGrant` in
+  server.js checks every request again (account, password fingerprint, environment, connector on, not a customer: internal only, wish Daniël). **A new tool** gets
+  a scope in `SCOPES` (with the rights of the role), a limit and audit on writing, and writes at most a concept.
+  Concept work order (scope `werkorders.concept`, tool `maak_concept_werkorder`, no migration): `ctx.createWorkOrder` = `workorders.createReceived` (status `open`, not scheduled, no executor) + `stock.onWorkOrderChange` (reservation); customer and work address come from the customer card, material only with an existing article code, `internalNote` reports the origin; unclear = `terugvragen`. **Every MCP write tool keeps this pattern: only what is visible and correctable in the app.**
+  Booking hours and material (scope `werkregistratie.boeken`, tools `boek_uren` and `boek_materiaal`, no migration): `workLogStore.addHours/addMaterial` with `actor` = `forUser` = the user himself (never a colleague), work order by number via `mcpLookups.workOrderByNumber`; finished work order only with right `planning`, equal booking within 10 minutes asks back (`ookAlsHetDubbelLijkt`), material only with an existing article code and only positive (return in the app); stock follows via the existing hook, audit `uren_geboekt`/`materiaal_geboekt` with `via: 'ai-koppeling'`.
+  Reports as Excel (scope `rapporten.excel`, tool `maak_rapport_excel`, no migration): kinds `urenstaat` (`workLogStore.period`, with `planning` everyone otherwise only own lines, max. 400 days), `openstaande_facturen` (`mcpLookups.openInvoiceRows`, right `facturen`) and `voorraadlijst` (right `voorraad`); own xlsx writer `mcp/xlsx-writer.js` (zip with zlib, formula-like text gets an apostrophe); the file waits 15 min in memory (`mcp/mcp-downloads.js`, per user + environment, 10 pieces, 50 MB) and is fetched via `GET /app/api/mcp-download/<token>` behind the session (other user/environment 404). **A new MCP report = a kind in `REPORT_RIGHTS` with its right and sheets via `buildWorkbook`; never CSV, never a link that works without login.**
+  Plan from a drawing (scope `plannen.concept`, tools `plan_maken` and `plan_details`, no migration, right `plannen`): an image cannot go through MCP, so the AI app reads the drawing itself and passes areas (`lawn|bed|hedge|planter|wet|dry`) with vertices in meters; `beregening/plan-builder.js` checks that (limits in `LIMITS`), loads the DOM-free planner core (`geometry/sprinklerlib/catalog/planner/hydraulics/bom/concept`) in its own vm sandbox per build with the assortment, the prices (`catalogOf` from `registerShopRoutes`) and the own sprinkler library of the environment, places the sprinklers (`Planner.bestPlace/autoPlace`), divides zones and calculates the BOM: deterministic, no AI cost, the calculation runs in a worker thread (`plan-runner.js`, 20 s limit; lawns together max. 5000 m²). Without pressure and flow `plan_maken` asks back (`ookMetAannames` to continue; assumptions are in the report). Kept via `store.savePlan` as concept of the user (adjusting = calling again with `planId`, own plans only or with `plannen.alle`); report with `aandachtspunten` (also if the assortment has no sprinklers). Limit 10 plans per hour, audit `plan_via_ai`. **A new planner calculation via MCP uses `plan-builder.js`, never an own copy of the calculation core.**
+  Converting a plan (tool `plan_omzetten`, scope `plannen.concept` + `offertes.concept` or `werkorders.concept`, no migration): `plan-builder.js` `quoteLinesFromPlan` (same sandbox, `QuoteCore.fromPlan`, broken areas skipped; also runs in the worker thread, `ctx.planLines`). Quote via `ctx.createDraft` (concept only; `planId` only if the plan is `goedgekeurd`, otherwise loose + `let_op_plan`), work order via `ctx.createWorkOrder` (steps from labor lines, material only with an existing article code without subartikelen, the rest in `nietOpDeWerkorder`). Without customer `terugvragen` (`ookMetOpenPunten` to continue). Audit `offerte_concept_via_ai`/`werkorder_concept_via_ai` with `via: 'plan'`.
+  Read functions (`mcp/mcp-lookups.js`, no migration): `klant_details`, `prijs_voor_klant` (`webOrders.priceCart` with the customer group; scope is a list, all needed), `status_opvragen` (per kind the right of the module, `DOCUMENT_RIGHTS`) and `openstaande_debiteuren` (scope `facturen.lezen`). A read tool gives no internal fields (`note`, `internalNote`, cost price) and shows per part only what the role may.
+- **Monitoring and notifications** (1.16, migration 72 `monitor_incidents`, `platform/monitoring.js` + `monitoring-notify.js` + `monitoring-checks.js` + `monitoring-routes.js`, Beheer > Systeem > Bewaking in `beheer/bewaking.js`): `createMonitor` keeps incidents (at most one open per tenant + check, unique index) and sends notification (mail via `mailerFor`, webhook and heartbeat only to public https addresses via netguard/pinned-fetch) on opening, reminder (`reminderHours`), severity up and recovery; a notification error goes in `notify_error`, never as a new incident. Setting `monitoring` (`internal`, `liveOnly`, only via `/api/admin/monitoring`; thresholds and `heartbeatUrl` only with `canUpdate`). Platform checks (database, disk, backup, update, runtime, server errors via `errorCounter` in error-report.js, Drive) are under the main tenant with scope `platform`; tenant checks (mail, Mollie, Visma, webshop, AI) per environment. `main` calls `app.locals.monitorRun` every 5 minutes (not during maintenance mode, first 2 minutes after the start skipped). Expensive external checks (mail verify, Mollie) at most 1× per hour. **A new integration gets a check in `createMonitoringChecks` (or reports directly with `monitor.report(tenantId, key, { ok, severity, message })`); notifications never contain secrets (`redact`).** Heartbeat: after every round a GET on `heartbeatUrl`, `/fail` behind it on an open platform error.
+- **Minified frontend in the release image** (no migration, `hub/backend/tools/minify-frontend.js`, test `test/minify-frontend.test.js`): the separate Docker build step `frontend-build` shrinks all own `.js`/`.css` of `frontend/` with esbuild (devDependency; a native binary, **only in the build step**: the rule *no native npm modules* applies to the runtime image, which does not contain esbuild). `vendor/` and `.min.` files stay equal; names and `?v=` addresses stay equal. Tests and local runs use the readable source. The backend is not minified.
+- Health: `GET /api/health` (version from `package.json`).
 
-## Checklist voor elke nieuwe feature (zonder dat Daniël erom vraagt)
+## Checklist voor elke nieuwe feature (without Daniël asking for it)
 
-Database-, navigatie- en beveiligingsregels (PR #45, #46, #47) gelden
-standaard voor alle nieuwe code. Controleer ze zelf vóór de PR en noem in
-de PR-beschrijving kort hoe eraan voldaan is.
+Database, navigation and security rules (PR #45, #46, #47) apply by default to all new code. Check them yourself before the PR and briefly state in the PR description how they are met.
 
-**Documentatie**: `README.md` (root) bijwerken als de PR features, modules, instellingen, installatie of het
-reviewproces wijzigt; een fragment `changes/<naam>.md` (notes voor CHANGELOG en Nieuws) bij elke wijziging in
-`hub/`.
+**Documentation**: update `README.md` (root) if the PR changes features, modules, settings, installation or the review process; a fragment `changes/<name>.md` (notes for CHANGELOG and News) for every change in `hub/`.
 
-**Queries** (elke query is een rondgang naar de database):
-- Geen `SELECT *`/`t.*`: alleen de kolommen die nodig zijn; grote kolommen
-  (`data`, beelden, blobs) niet in overzichten, gebruik `jsonDigest`.
-- Geen query per regel (N+1): één query met `IN (...)`/JOIN of een map vooraf.
-- Een paar rijen ophalen (winkelwagen, één artikel)? Dan geen `LEFT JOIN (SELECT … GROUP BY)` over
-  de hele omgeving, maar per rij via de index (bijv. `(SELECT SUM(r.qty) FROM stock_reservations r
-  WHERE r.tenant_id = i.tenant_id AND r.item_id = i.id)`); de groepering past bij hele lijsten.
-- Een nieuwe `WHERE`/`ORDER BY` op een groeiende tabel krijgt een index met
-  `tenant_id` vooraan (migratie in `PG_MIGRATIONS`).
-- Gebruiker/tenant per verzoek niet opnieuw opvragen (`req.user`,
-  `withRequestCache`). Breid `test/queries.test.js` uit voor nieuwe routes.
+**Queries** (every query is a round trip to the database):
+- No `SELECT *`/`t.*`: only the columns that are needed; large columns
+  (`data`, images, blobs) not in overviews, use `jsonDigest`.
+- No query per line (N+1): one query with `IN (...)`/JOIN or a map in advance.
+- Fetching a few rows (cart, one article)? Then no `LEFT JOIN (SELECT … GROUP BY)` over
+  the whole environment, but per row via the index (e.g. `(SELECT SUM(r.qty) FROM stock_reservations r
+  WHERE r.tenant_id = i.tenant_id AND r.item_id = i.id)`); the grouping fits whole lists.
+- A new `WHERE`/`ORDER BY` on a growing table gets an index with
+  `tenant_id` first (migration in `PG_MIGRATIONS`).
+- Do not query user/tenant again per request (`req.user`,
+  `withRequestCache`). Extend `test/queries.test.js` for new routes.
 
-**Uitlijning van schermen** (wens Daniël 2026-11-11, "dit moet de standaard zijn"): elke PR die een scherm raakt levert nette
-uitlijning op: één raster, kaarten in een rij even hoog zonder lege gaten, formuliervelden op één lijn met het label boven het
-veld en een korte hulptekst. Gebruik de gedeelde klassen in `frontend/shared/layout.css` (`.form-grid` met `.full`/`.span-2`/`.cols-4`,
-`.card-grid` + `.card`, `.form-actions`), geen eigen marges per scherm. Controleer vóór de PR de uitlijning op 1440 en 375 px
-(besluit Daniël 2026-11-11: geen schermafbeeldingen meer in de PR of de projectbestanden, dat kost te veel tokens; de uitlijning moet
-wel logisch kloppen, controleer ze met de DOM/CSS of een gerichte meting in plaats van met beelden).
+**Alignment of screens** (wish Daniël 2026-11-11, "this must be the standard"): every PR that touches a screen delivers neat
+alignment: one grid, cards in a row of equal height without empty gaps, form fields on one line with the label above the
+field and a short help text. Use the shared classes in `frontend/shared/layout.css` (`.form-grid` with `.full`/`.span-2`/`.cols-4`,
+`.card-grid` + `.card`, `.form-actions`), no own margins per screen. Check the alignment at 1440 and 375 px before the PR
+(decision Daniël 2026-11-11: no more screenshots in the PR or the project files, that costs too many tokens; the alignment must
+still be logically right, check it with the DOM/CSS or a targeted measurement instead of with images).
 
-**Navigatie en laden** (frontend):
-- Links naar een item direct (`?id=…`), nooit via een overzicht; terugknop
-  via `origin()` uit `shared/common.js`.
-- `api/me`/`api/config` alleen via `getJson` (één verzoek per pagina);
-  onafhankelijke verzoeken parallel (`Promise.all`), het item zelf al
-  ophalen terwijl de login-check loopt. Na terugkeer verversen met `onReturn()`.
-- Scripts/CSS met `?v=<versie>`; zware bibliotheken pas laden bij gebruik
-  (zoals `excel()`). Geen bevestigingsvraag als er niets verloren gaat.
+**Navigation and loading** (frontend):
+- Links to an item direct (`?id=…`), never via an overview; back button
+  via `origin()` from `shared/common.js`.
+- `api/me`/`api/config` only via `getJson` (one request per page);
+  independent requests in parallel (`Promise.all`), fetch the item itself while
+  the login check runs. After returning refresh with `onReturn()`.
+- Scripts/CSS with `?v=<version>`; heavy libraries only load on use
+  (like `excel()`). No confirmation question if nothing is lost.
 
-**Beveiliging** (ASVS L2 + AVG):
-- Tenant-isolatie: elke query filtert op `tenant_id = req.tenantId`
-  (gebruikersbeheer via `homeOf`/`usersTenantOf`); id's uit de URL altijd
-  samen met de tenant opzoeken, nooit alleen op id.
-- Rechten op de server met `requireRight(recht)` (rechten in
-  `shared/roles.js`, `Roles.can`); de frontend verbergt alleen. Klant ziet
-  alleen eigen gegevens (`customer_id`), nooit uren/notities/interne velden.
-- Limieten per bezoeker via `clientKey(req)` (auth.js: IPv4-adres of
-  IPv6-/64, op basis van `remoteIp`/CF-Connecting-IP achter de tunnel; 1.6.5)
-  en `createRateLimiter`; elk openbaar of duur endpoint krijgt er één.
-  `remoteIp` alleen voor het auditlog/opslaan van het adres.
-- Uitgaande verbindingen naar door een tenant ingevulde hosts altijd via
-  `netguard.publicAddress` (geen SSRF naar het eigen netwerk).
-- Schrijvende `/api`-verzoeken: de `Sec-Fetch-Site`-controle niet omzeilen;
-  nieuwe body-routes krijgen een eigen `express.json({ limit })`.
-- Uploads: type op inhoud controleren (niet op naam/MIME), grootte begrenzen,
-  metadata strippen (`inspectImage` doet JPEG, PNG en WebP), opslaan via
-  `vault.sealBytes`. Vaak opgevraagde afbeeldingen via
-  `platform/image-cache.js` (wissen bij verwijderen). Openbare links: token alleen
-  als SHA-256 opslaan, via een kop (niet in de URL-query) versturen.
-- Geheimen als `type: 'secret'` in settings.js, nooit in logs, `audit`-detail
-  of frontend. Invoer server-side saneren (`sanitize`), parameters altijd
-  via `?`, nooit tekst in SQL plakken.
-- Tests voor elke nieuwe route: andere tenant → 404, ontbrekend recht → 403.
-- Een nieuwe query op een tabel met `tenant_id` filtert op `tenant_id`; `test/tenant-filter.test.js` faalt anders
-  (echte uitzondering: reden in de PR en `node tools/tenant-filter.js --update`).
-- Links naar de shop in mails en SEO altijd via `publicBaseUrl` (webadres uit Beheer), nooit uit `req.headers.host`.
+**Security** (ASVS L2 + GDPR):
+- Tenant isolation: every query filters on `tenant_id = req.tenantId`
+  (user management via `homeOf`/`usersTenantOf`); look up ids from the URL always
+  together with the tenant, never on id alone.
+- Rights on the server with `requireRight(right)` (rights in
+  `shared/roles.js`, `Roles.can`); the frontend only hides. A customer sees
+  only own data (`customer_id`), never hours/notes/internal fields.
+- Limits per visitor via `clientKey(req)` (auth.js: IPv4 address or
+  IPv6 /64, based on `remoteIp`/CF-Connecting-IP behind the tunnel; 1.6.5)
+  and `createRateLimiter`; every public or expensive endpoint gets one.
+  `remoteIp` only for the audit log/storing the address.
+- Outgoing connections to hosts entered by a tenant always via
+  `netguard.publicAddress` (no SSRF to the own network).
+- Writing `/api` requests: do not circumvent the `Sec-Fetch-Site` check;
+  new body routes get their own `express.json({ limit })`.
+- Uploads: check type on content (not on name/MIME), limit size,
+  strip metadata (`inspectImage` does JPEG, PNG and WebP), store via
+  `vault.sealBytes`. Frequently requested images via
+  `platform/image-cache.js` (wipe on delete). Public links: store token only
+  as SHA-256, send via a header (not in the URL query).
+- Secrets as `type: 'secret'` in settings.js, never in logs, `audit` detail
+  or frontend. Sanitize input server-side (`sanitize`), parameters always
+  via `?`, never paste text into SQL.
+- Tests for every new route: other tenant → 404, missing right → 403.
+- A new query on a table with `tenant_id` filters on `tenant_id`; `test/tenant-filter.test.js` fails otherwise
+  (real exception: reason in the PR and `node tools/tenant-filter.js --update`).
+- Links to the shop in mails and SEO always via `publicBaseUrl` (web address from Beheer), never from `req.headers.host`.
 
-## Meldingen van gebruikers
-Meldingen (bugs en wensen, code TAK-xxxx) komen niet van de beheerder maar van collega's die functioneel en soms vaag formuleren. Voor het bouwen gelden deze regels:
-- **Eerst vertalen, dan bouwen:** zet elke melding om in een technische opdracht en loop de beslisladder af. Een wens is een probleem, geen ontwerp: los het op in de bestaande structuur, niet letterlijk zoals gevraagd.
-- **Bestaat het al?** Dan komt dat als reactie op de melding terug (waar en hoe het werkt) en wordt de melding afgewezen met die reden. Er wordt niets gebouwd.
-- **Afwijzen of doorzetten:** strijdig met de projectregels (prijsregels, beveiliging, SaaS-hold, Vue, eigen boekhouding/CRM/HR, afhalen promoten) = afwijzen met reden, of voorleggen aan de beheerder. Raakt het een migratie, een kernbestand of een nieuwe module, dan eerst een korte opzet.
-- **Klein en gericht:** geen ombouw of refactor naar aanleiding van een melding. Eén melding, of een bundel gerelateerde meldingen, per PR.
-- **Bug altijd met test:** eerst een test die de bug laat zien, dan de fix.
-- **Visueel:** een nieuw scherm of ander uiterlijk krijgt eerst mockup-opties bij de melding; bouwen na akkoord.
-- **Openbare repo:** in PR's, commits en code alleen `Melding: TAK-xxxx`, nooit namen, klantgegevens of screenshots.
-- **Hooks:** de harde verboden (geen nieuwe dependency, nooit `releases.js`) blijven door de guard-hooks afgedwongen.
+## Meldingen van gebruikers (user reports)
+Reports (bugs and wishes, code TAK-xxx) do not come from the admin but from colleagues who phrase things functionally and sometimes vaguely. Before building, these rules apply:
+- **Translate first, then build:** turn every report into a technical task and walk the decision ladder. A wish is a problem, not a design: solve it within the existing structure, not literally as asked.
+- **Does it exist already?** Then that goes back as a reaction to the report (where and how it works) and the report is rejected with that reason. Nothing is built.
+- **Reject or proceed:** conflicts with the project rules (price rules, security, SaaS hold, Vue, own bookkeeping/CRM/HR, promoting pickup) = reject with reason, or put to the admin. If it touches a migration, a core file or a new module, a short spec comes first.
+- **Small and targeted:** no rebuild or refactor because of a report. One report, or a bundle of related reports, per PR.
+- **A bug always with a test:** first a test that shows the bug, then the fix.
+- **Visual:** a new screen or other look first gets mockup options on the report; build after approval.
+- **Public repo:** in PRs, commits and code only `Melding: TAK-xxxx`, never names, customer data or screenshots.
+- **Hooks:** the hard bans (no new dependency, never `releases.js`) stay enforced by the guard hooks.
 
-## Beslisladder vóór nieuwe code (tegen overbouwen, besluit Daniël 2026-11-27)
-Loop vóór het schrijven van nieuwe code deze trap af en stop bij de eerste trede die het oplost:
-1. **Moet het bestaan?** Vraagt de opdracht er echt om? Zo niet: niet bouwen en dat melden.
-2. **Bestaat het al in de codebase?** Zoek eerst (kaart in `AGENTS.md`, `map`-verkenner) en hergebruik of breid uit; geen tweede kopie.
-3. **Kan de standaardbibliotheek het?** Geen eigen hulpfunctie voor wat al ingebouwd is.
-4. **Kan het platform of de browser het native?** (database, HTML/CSS, Web API's) Geen script voor wat CSS of de database kan.
-5. **Kan een al geïnstalleerde dependency het?** Gebruik wat er staat.
-6. **Pas dan een minimale nieuwe wijziging**, zo klein en eenvoudig mogelijk. Geen nieuwe dependency zonder duidelijke reden, die in de PR-beschrijving staat.
+## Beslisladder vóór nieuwe code (decision ladder, against overbuilding, decision Daniël 2026-11-27)
+Walk this ladder before writing new code and stop at the first step that solves it:
+1. **Must it exist?** Does the task really ask for it? If not: do not build and say so.
+2. **Does it exist in the codebase already?** Search first (map in `AGENTS.md`, `map` scout) and reuse or extend; no second copy.
+3. **Can the standard library do it?** No own helper for what is built in.
+4. **Can the platform or browser do it natively?** (database, HTML/CSS, Web APIs) No script for what CSS or the database can do.
+5. **Can an already installed dependency do it?** Use what is there.
+6. **Only then a minimal new change**, as small and simple as possible. No new dependency without a clear reason, which goes in the PR description.
 
-Eenvoud is geen code golf: namen, commentaar en leesbaarheid blijven volgens de codestijl. Geen speculatieve opties, abstracties of instellingen "voor later".
+Simplicity is not code golf: names, comments and readability stay per the code style. No speculative options, abstractions or settings "for later".
 
-Een nieuwe dependency in `hub/backend/package.json` geeft een waarschuwing van de vangrail (`.claude/hooks/rules.mjs`, regel `nieuwe-dependency`).
+A new dependency in `hub/backend/package.json` gives a warning from the guardrail (`.claude/hooks/rules.mjs`, rule `nieuwe-dependency`).
 
-## Codestijl (wens Daniël 2026-10-22, geldt voor alle code)
+## Codestijl (code style, wish Daniël 2026-10-22, applies to all code)
 
-Daniël leest de code zelf na; hij moet zonder zoeken kunnen zien wat iets is.
-`test/codestyle.test.js` (met `tools/codestyle.js`, `npm run codestyle`)
-bewaakt de eerste twee regels voor elk eigen `.js`-bestand (backend `src/`,
-`test/`, `tools/` en `frontend/`, zonder `vendor/`).
+Daniël reads the code himself; he must be able to see what something is without searching.
+`test/codestyle.test.js` (with `tools/codestyle.js`, `npm run codestyle`)
+guards the first two rules for every own `.js` file (backend `src/`,
+`test/`, `tools/` and `frontend/`, without `vendor/`).
 
-- **Duidelijke namen.** Variabelen, parameters en functies zeggen wat erin
-  zit of wat ze doen: `row`, `workOrder`, `tenantId`, `formatPrice`, niet
-  `r`, `wo`, `t`, `fmt`. Geen namen van één letter, behalve `i`/`j` als
-  teller, `x`/`y` als coördinaat, `_` voor een ongebruikte parameter en `$`
-  als querySelector-hulp. Ook geen cryptische afkortingen (`q`, `tx`, `el`,
-  `cb`, `tmp`, `str`); gangbare termen mogen (`req`/`res` in Express, `id`,
-  `url`, `db`, `pdf`). Sorteerfuncties: `(left, right) =>`. Fouten:
+- **Clear names.** Variables, parameters and functions say what is in them
+  or what they do: `row`, `workOrder`, `tenantId`, `formatPrice`, not
+  `r`, `wo`, `t`, `fmt`. No one-letter names, except `i`/`j` as
+  counter, `x`/`y` as coordinate, `_` for an unused parameter and `$`
+  as querySelector helper. No cryptic abbreviations either (`q`, `tx`, `el`,
+  `cb`, `tmp`, `str`); common terms are allowed (`req`/`res` in Express, `id`,
+  `url`, `db`, `pdf`). Sort functions: `(left, right) =>`. Errors:
   `catch (error)`. Namespaces/modules (`App`, `Catalog`, `Core`, `Roles`)
-  blijven zoals ze zijn.
-- **Elke functie een commentaarblok** (`/** ... */`, in het Nederlands) direct
-  erboven: wat de functie doet (één of twee zinnen), per parameter
-  `@param {type} naam uitleg` en `@returns {type} uitleg` als er iets
-  terugkomt. Geldt voor function-declaraties, `const naam = (…) => …`,
-  methoden en functies in een toegewezen/teruggegeven object; losse
-  callbacks als argument (`.map((row) => …)`, `addEventListener`) en korte
-  functies in een object op één regel niet.
-  Een bestand begint met een kort kopcommentaar: wat erin staat.
-- **Mappenstructuur**: één map per module onder `frontend/`, gedeelde code in
-  `frontend/shared/`. Backend per onderwerp onder `backend/src/`: `database/`,
-  `beveiliging/`, `platform/` (store, instellingen, rollen, mail, nieuws),
-  `beregening/`, `verkoop/`, `webshop/`, `uitvoering/`, `artikelen/`,
-  `paginas/` (HTML die de server vult); in de root van `src/` alleen de
-  opdrachten `server.js`, `backup.js` en `paths.js`
-  (`FRONTEND_DIR`, `PAGES_DIR`: nooit zelf `'..'` tellen naar de frontend).
-  Bestandsnamen in kebab-case (`invoice-pdf.js`). Een nieuw backendbestand
-  hoort in de map van zijn onderwerp; een nieuw onderwerp krijgt een eigen map.
-  Geen losse bestanden (screenshots, exports) in de root van de repo; die
-  horen in de projectbestanden.
-- `tools/codestyle-baseline.json` somt de bestanden op die nog niet zijn
-  opgeschoond; die lijst wordt alleen korter. Een nieuw bestand moet meteen
-  voldoen. Raak je een bestand uit de lijst flink aan, schoon het dan op en
-  haal het eraf.
-- Opschonen verandert nooit het gedrag: alleen namen en commentaar.
-- Tests: gedeelde hulpcode in `backend/test/helpers/` (`http-client.js`:
+  stay as they are.
+- **Every function a comment block** (`/** ... */`, English since 2026-12-13; existing Dutch ones stay until the file is touched) directly
+  above it: what the function does (one or two sentences), per parameter
+  `@param {type} name explanation` and `@returns {type} explanation` if something
+  comes back. Applies to function declarations, `const name = (…) => …`,
+  methods and functions in an assigned/returned object; loose
+  callbacks as argument (`.map((row) => …)`, `addEventListener`) and short
+  functions in an object on one line do not.
+  A file starts with a short header comment: what is in it.
+- **Folder structure**: one folder per module under `frontend/`, shared code in
+  `frontend/shared/`. Backend per topic under `backend/src/`: `database/`,
+  `beveiliging/`, `platform/` (store, settings, roles, mail, news), `beregening/`,
+  `verkoop/`, `webshop/`, `uitvoering/`, `artikelen/`, `paginas/` (HTML that the server fills); in the root of `src/` only the commands
+  `server.js`, `backup.js` and `paths.js`
+  (`FRONTEND_DIR`, `PAGES_DIR`: never count `'..'` to the frontend yourself).
+  File names in kebab-case (`invoice-pdf.js`). A new backend file
+  belongs in the folder of its topic; a new topic gets its own folder.
+  No loose files (screenshots, exports) in the root of the repo; those
+  belong in the project files.
+- `tools/codestyle-baseline.json` lists the files that have not yet been
+  cleaned up; that list only gets shorter. A new file must comply immediately. If you touch a file from the list substantially, clean it up
+  and remove it from the list.
+- Cleaning up never changes behavior: only names and comments.
+- Tests: shared helper code in `backend/test/helpers/` (`http-client.js`:
   `createClient`, `listen(app)` → `{ server, base }`, `createLogin(base,
-  { password })` → `as(username, org)`; `png.js`). Geen eigen kopie van
-  een testclient of serverstart in een testbestand. Alle tests voldoen
-  sinds 0.68.4 aan de codestijl.
+  { password })` → `as(username, org)`; `png.js`). No own copy of
+  a test client or server start in a test file. All tests comply
+  with the code style since 0.68.4.
 
-## Typecontrole (stapsgewijs, besluit Daniël 2026-11-29)
+## Typecontrole (type checking, stepwise, decision Daniël 2026-11-29)
 
-Geen herschrijving: `// @ts-check` + JSDoc in de gewone JavaScript, `tsc --noEmit` als controle (`typescript` en `@types/*` alleen devDependency, geen bouwstap). `tsconfig.json` is bewust niet strikt (`noImplicitAny` uit); `checkJs` staat uit, een bestand doet mee met `// @ts-check` direct onder het kopcommentaar (staat er alleen een JSDoc-blok van de eerste functie boven, dan bovenaan het bestand).
-- **Nieuw backendbestand = meteen `// @ts-check` en zonder typefouten.** `tools/typecheck-baseline.json` somt de bestanden op die nog niet meedoen; die lijst wordt alleen korter. Raak je zo'n bestand flink aan, zet het dan op de pragma, los de fouten op en haal het uit de lijst. `test/typecheck.test.js` (in `npm test`, dus ook in CI zonder aparte workflowstap) bewaakt de pragma, `tsc` en het datamodel; lokaal `npm run typecheck`.
-- **Datamodel**: `src/database/row-types.js` wordt gegenereerd uit het schema (`npm run row-types`, `tools/generate-row-types.js`; nooit met de hand wijzigen, na elke migratie opnieuw draaien). Per tabel een `@typedef` zoals de app de rij leest (BIGINT/NUMERIC = number, tijdstip/jsonb = tekst, boolean = 1/0). Gebruik `@param {Partial<import("../database/row-types").StockItemsRow>} row` (met `&` voor extra kolommen uit een JOIN), zodat een verkeerde kolomnaam een fout geeft.
-- **Uitkomsten die een fout kunnen zijn** typ je als één object met optionele velden (`{ value?: X, error?: string, field?: string }`), niet als vereniging van twee vormen: de code leest `result.error` vóór `result.value`.
-- **Express-verzoek**: `src/express-types.d.ts` voegt `req.tenantId`, `req.user` e.d. toe; zet je in server.js een nieuw veld op `req`, voeg het daar ook toe. Een middleware in JSDoc is `import("express").RequestHandler`, niet `Function`.
-- Volgorde van de uitrol: datamodel en kernopslag (klaar) → API-routes (klaar) → de rest; de lijst in de baseline bepaalt wat nog moet (nu vooral `server.js`, `store.js` en de `storefront-*`-bestanden, waarvan de browserscripts DOM-typen nodig hebben).
+No rewrite: `// @ts-check` + JSDoc in the plain JavaScript, `tsc --noEmit` as the check (`typescript` and `@types/*` only devDependency, no build step). `tsconfig.json` is deliberately not strict (`noImplicitAny` off); `checkJs` is off, a file takes part with `// @ts-check` directly under the header comment (if only a JSDoc block of the first function is above, then at the top of the file).
+- **New backend file = immediately `// @ts-check` and without type errors.** `tools/typecheck-baseline.json` lists the files that do not take part yet; that list only gets shorter. If you touch such a file substantially, put it on the pragma, fix the errors and remove it from the list. `test/typecheck.test.js` (in `npm test`, so also in CI without a separate workflow step) guards the pragma, `tsc` and the data model; locally `npm run typecheck`.
+- **Data model**: `src/database/row-types.js` is generated from the schema (`npm run row-types`, `tools/generate-row-types.js`; never edit by hand, run again after every migration). Per table a `@typedef` as the app reads the row (BIGINT/NUMERIC = number, timestamp/jsonb = text, boolean = 1/0). Use `@param {Partial<import("../database/row-types").StockItemsRow>} row` (with `&` for extra columns from a JOIN), so a wrong column name gives an error.
+- **Outcomes that can be an error** you type as one object with optional fields (`{ value?: X, error?: string, field?: string }`), not as a union of two shapes: the code reads `result.error` before `result.value`.
+- **Express request**: `src/express-types.d.ts` adds `req.tenantId`, `req.user` etc.; if you put a new field on `req` in server.js, add it there too. A middleware in JSDoc is `import("express").RequestHandler`, not `Function`.
+- Order of the rollout: data model and core storage (done) → API routes (done) → the rest; the list in the baseline decides what still has to be done (now mostly `server.js`, `store.js` and the `storefront-*` files, whose browser scripts need DOM types).
 
-## Harde regels
+## Harde regels (hard rules)
 
-- **Structuurcheck** (Daniël 2026-11-29): draai `/structuurcheck` bij elke grote mijlpaal (bijv. een release met migraties, een nieuwe module of vóór go-live), en kaart structurele verbeteringen (typecontrole, architectuur, tests, beheer) zelf aan als het project groeit.
-- **Alle URL's in de frontend relatief** (`css/app.css`, nooit `/css/...`),
-  zodat de app ook onder een padprefix achter een reverse proxy werkt. Geen CDN's:
-  vendor-bestanden lokaal in `frontend/<module>/vendor/` (test controleert dit voor alle pagina's).
-- Frontend gebruikt gewone `<script>`-tags (geen ES-modules), zodat
-  `index.html` ook via `file://` werkt.
-- Geen native npm-modules (multi-arch: aarch64 + amd64, image wordt op de host gebouwd).
-- UI-teksten, commentaar, changelog en docs in het **Nederlands**.
-- Exports: **Excel (.xlsx), geen CSV**, tenzij expliciet anders gevraagd.
-- Geen modelnamen/-ID's in commits, PR's, code of docs.
-- **Webshop nog niet live**: niet laten indexeren (geen webadres in Beheer > Webshop > Betalen, geen vrijgave van robots/sitemap) tot Daniël go-live meldt; de vindbaarheidsfuncties (zie *Vindbaarheid*) blijven wel bestaan. Geen verborgen tekst voor bots (cloaking).
-- **AI-sleutels**: elke tenant gebruikt een eigen AI-sleutel; nooit het Claude-abonnement of een setup-token voor AI-functies in de app (de Claude-reviews in CI zijn de enige uitzondering).
-- Prijzen in `frontend/beregening/js/catalog.js` zijn indicatieve placeholders.
-- **Geen `SELECT *` of `t.*`** in de backend; `test/queries.test.js` controleert dat.
-- **Nooit `pkill -f`** in de cloud-sandbox; stop een testserver met
+- **Structure check** (Daniël 2026-11-29): run `/structuurcheck` at every big milestone (e.g. a release with migrations, a new module or before go-live), and raise structural improvements (type checking, architecture, tests, management) yourself as the project grows.
+- **All URLs in the frontend relative** (`css/app.css`, never `/css/...`),
+  so the app also works under a path prefix behind a reverse proxy. No CDNs:
+  vendor files locally in `frontend/<module>/vendor/` (test checks this for all pages).
+- Frontend uses plain `<script>` tags (no ES modules), so
+  `index.html` also works via `file://`.
+- No native npm modules (multi-arch: aarch64 + amd64, image is built on the host).
+- UI text, changelog and user-facing docs in **Dutch**; code comments, internal docs and instruction files in English (see *Language policy*).
+- Exports: **Excel (.xlsx), no CSV**, unless explicitly asked otherwise.
+- No model names/IDs in commits, PRs, code or docs.
+- **Webshop not live yet**: do not let it be indexed (no web address in Beheer > Webshop > Betalen, no release of robots/sitemap) until Daniël reports go-live; the findability functions (see *Vindbaarheid*) do stay. No hidden text for bots (cloaking).
+- **AI keys**: every tenant uses its own AI key; never the Claude subscription or a setup token for AI functions in the app (the Claude reviews in CI are the only exception).
+- Prices in `frontend/beregening/js/catalog.js` are indicative placeholders.
+- **No `SELECT *` or `t.*`** in the backend; `test/queries.test.js` checks that.
+- **Never `pkill -f`** in the cloud sandbox; stop a test server with
   `kill $(lsof -ti tcp:3300)`.
 
-## Lokaal draaien en testen
+## Lokaal draaien en testen (running and testing locally)
 
 ```sh
 cd hub/backend && npm install
-DATABASE_URL=postgres://… DATA_DIR=/tmp/bp PORT=3300 node src/server.js   # http://localhost:3300/app/ -> eerste beheerder aanmaken
-TEST_DATABASE_URL=postgres://… npm test                                   # node --test tegen PostgreSQL
+DATABASE_URL=postgres://… DATA_DIR=/tmp/bp PORT=3300 node src/server.js   # http://localhost:3300/app/ -> create first admin
+TEST_DATABASE_URL=postgres://… npm test                                   # node --test against PostgreSQL
 ```
 
-Docker is niet beschikbaar in de cloud-sandbox; CI (`ci.yml`) bouwt en
-smoketest de image voor amd64 en arm64. Playwright/Chromium staat klaar
+Docker is not available in the cloud sandbox; CI (`ci.yml`) builds and
+smoke-tests the image for amd64 and arm64. Playwright/Chromium is ready
 (`$(npm root -g)/playwright`, browsers in `/opt/pw-browsers`).
 
-## Graphify (code-graph voor threads, besluit Daniël 2026-12-11)
-Uitzondering op "geen tools van derden": Graphify (`graphifyy`, vaste versie in `.claude/hooks/graphify-start.sh`) bouwt een kennisgraaf van de code. Het draait alleen als hulpmiddel in de sessie (SessionStart-hook, ~25 s, geen model, geen sleutel; de installatie haalt uv en graphifyy van PyPI, op vaste versie, zonder hashcontrole; de hook slaat CI (`GITHUB_ACTIONS`) over); het zit niet in het image of de app.
-- `graphify def NAAM`, `graphify callers NAAM`, `graphify importers BESTAND`, `graphify outline BESTAND`, `graphify query "vraag"` geven file:line zonder brede greps. Een `graph-miss` of leeg antwoord: val terug op `rg`.
-- `graphify-out/` staat in `.gitignore` en wordt nooit gecommit (9,7 MB per versie, bouwt in ~12 s opnieuw). Na grote wijzigingen: `graphify update .`.
-- **Sturing**: `.claude/hooks/graphify-guard.sh` (PreToolUse op Bash|Grep en Read|Glob, plus SessionStart `compact`) geeft bij een zoekopdracht een hint met de graph-treffers (`graphify hook-guard`). Alleen een hint, blokkeert nooit en draait naast `guard.mjs` (daar wint een deny); stil zonder graph of in CI. Test: `.claude/hooks/graphify-guard.test.mjs`. Geen `graphify claude install` (die schrijft een absoluut pad en eigen CLAUDE.md-sectie).
-- **Docs**: `.md` staat structureel (zonder model) in de graph; `graphify section "<kopje>"` print één sectie i.p.v. het hele bestand (werkt alleen op echte kopjes `#`, niet op vette opsommingspunten). Betaalde extractie (`graphify extract`) alleen na Daniëls OK.
-- **Meting** (2026-12-11, `graphify/meting-2026-12-11.xlsx` in de projectbestanden): ≈95% minder contextuitvoer over 7 representatieve zoektaken; `importers` is een gelijkspel.
+## Graphify (code graph for threads, decision Daniël 2026-12-11)
+Exception to "no third-party tools": Graphify (`graphifyy`, pinned version in `.claude/hooks/graphify-start.sh`) builds a knowledge graph of the code. It runs only as a session aid (SessionStart hook, ~25 s, no model, no key; the install fetches uv and graphifyy from PyPI, pinned version, no hash check; the hook skips CI (`GITHUB_ACTIONS`)); it is not in the image or the app.
+- `graphify def NAME`, `graphify callers NAME`, `graphify importers FILE`, `graphify outline FILE`, `graphify query "question"` give file:line without broad greps. A `graph-miss` or empty answer: fall back to `rg`.
+- `graphify-out/` is in `.gitignore` and never committed (9.7 MB per version, rebuilds in ~12 s). After big changes: `graphify update .`.
+- **Steering**: `.claude/hooks/graphify-guard.sh` (PreToolUse on Bash|Grep and Read|Glob, plus SessionStart `compact`) gives a hint with the graph hits on a search (`graphify hook-guard`). Only a hint, never blocks and runs next to `guard.mjs` (a deny wins there); silent without graph or in CI. Test: `.claude/hooks/graphify-guard.test.mjs`. No `graphify claude install` (it writes an absolute path and its own CLAUDE.md section).
+- **Docs**: `.md` is structurally in the graph (without model); `graphify section "<heading>"` prints one section instead of the whole file (works only on real headings `#`, not on bold bullets). Paid extraction (`graphify extract`) only after Daniël's OK.
+- **Measurement** (2026-12-11, `graphify/meting-2026-12-11.xlsx` in the project files): ≈95% less context output over 7 representative search tasks; `importers` is a tie.

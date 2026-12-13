@@ -1,15 +1,15 @@
 ---
 name: pr-voorbereiden
-description: Een codewijziging afronden als PR: tests, changes-fragment, README, push, auto-merge, attributie.
+description: Finish a code change as a PR: tests, changes fragment, README, push, auto-merge, attribution.
 ---
 
-# PR voorbereiden
+# Prepare PR
 
-1. Branch vers vanaf `origin/master` (`claude/<naam>`), nooit op `master`.
-2. Draai alleen de geraakte tests (`node --test test/<naam>.test.js`), daarna `npm run typecheck` en `npm run codestyle`. Voor een bredere run: PostgreSQL via `TEST_DATABASE_URL`.
-3. Wijzigt `hub/`: voeg `changes/<korte-naam>.md` toe (formaat: `changes/README.md`). Nooit `version`, `CHANGELOG.md` of `frontend/nieuws/releases.js`. Alleen docs/CI zonder effect: label `geen-releasenotes`.
-4. Features, modules, instellingen of setup: werk `README.md` bij. Verandert de werkwijze: ook `docs/WERKWIJZE.md` en AGENTS.md.
-5. UI geraakt: uitlijning op 1440 en 375 px via DOM/CSS, geen screenshots.
-6. Push, open de PR met de attributieregels bovenaan de beschrijving, wijs Daniël toe als assignee en reviewer.
-7. Zet auto-merge aan (`gh api -X PUT repos/danieldh00/aquatech/pulls/<n>/ccr/auto_merge -f merge_method=squash`). Mergen alleen na echt groene CI plus Claude code review en security review; nooit een bypass. Workflow-bestand gewijzigd: Daniël merget zelf.
-8. Na de merge stopt de thread.
+1. Branch fresh from `origin/master` (`claude/<name>`), never on `master`.
+2. Run only the touched tests (`node --test test/<name>.test.js`), then `npm run typecheck` and `npm run codestyle`. For a broader run: PostgreSQL via `TEST_DATABASE_URL`.
+3. If `hub/` changes: add `changes/<short-name>.md` (format: `changes/README.md`). Never `version`, `CHANGELOG.md` or `frontend/nieuws/releases.js`. Docs/CI with no effect only: label `geen-releasenotes`.
+4. Features, modules, settings or setup: update `README.md`. If the working method changes: also `docs/WERKWIJZE.md` and AGENTS.md.
+5. UI touched: alignment at 1440 and 375 px via DOM/CSS, no screenshots.
+6. Push, open the PR with the attribution lines at the top of the description, assign Daniël as assignee and reviewer.
+7. Turn on auto-merge (`gh api -X PUT repos/danieldh00/aquatech/pulls/<n>/ccr/auto_merge -f merge_method=squash`). Merge only after truly green CI plus Claude code review and security review; never a bypass. Workflow file changed: Daniël merges himself.
+8. After the merge the thread stops.

@@ -1,12 +1,12 @@
 # Platform, beveiliging en database (backend/src/platform, beveiliging, database)
 
-Alleen de regels voor deze mappen; bij tegenspraak geldt de root-`CLAUDE.md`. het volledige geheugen staat in de root-`CLAUDE.md` (zoek op de term).
+Only the rules for these folders; on conflict the root `CLAUDE.md` wins. The full memory is in the root `CLAUDE.md` (search by term).
 
-- Elke query op een tabel met `tenant_id` filtert daarop (`tenant_id = req.tenantId`); id's uit de URL altijd samen met de tenant opzoeken. `test/tenant-filter.test.js` bewaakt dat. Code die bewust over organisaties heen werkt gebruikt `asSystem`/`pinSystem`.
-- SQL is PostgreSQL (`?`-parameters, helpers in db.js; SQLite bestaat niet meer). Geen `SELECT *`/`t.*`, geen N+1. `db.async` alleen voor losse queries, nooit een transactie.
-- Nieuwe migratie: alleen `PG_MIGRATIONS` (pgschema.js); een nieuwe `WHERE`/`ORDER BY` op een groeiende tabel krijgt een index met `tenant_id` vooraan.
-- Geheimen als `type: 'secret'` in settings.js (versleuteld met `vault`), nooit in logs, `audit`-detail of frontend. Een instelling voor een extern systeem krijgt `liveOnly: true`.
-- Een fout met oorzaak: `withCause(res, error)`; nooit `error.message` van een interne fout in `message`. Mailfouten via `mailFailure(error)`.
-- Een nieuwe module met eigen instellingen of instellings-API vult `configuration` in `modules.js` in. Nieuwe koppelingen krijgen een controle in `createMonitoringChecks`.
-- Uitgaande verbindingen naar door een tenant ingevulde hosts via `netguard.publicAddress`. Elk openbaar of duur endpoint krijgt een limiet.
-- Een nieuwe feature krijgt testdata in `test-data.js` (`buildTestData`/`seedFeatures`).
+- Every query on a table with `tenant_id` filters on it (`tenant_id = req.tenantId`); always look up ids from the URL together with the tenant. `test/tenant-filter.test.js` guards this. Code that deliberately works across organizations uses `asSystem`/`pinSystem`.
+- SQL is PostgreSQL (`?` parameters, helpers in db.js; SQLite no longer exists). No `SELECT *`/`t.*`, no N+1. `db.async` only for single queries, never a transaction.
+- New migration: only `PG_MIGRATIONS` (pgschema.js); a new `WHERE`/`ORDER BY` on a growing table gets an index with `tenant_id` first.
+- Secrets as `type: 'secret'` in settings.js (encrypted with `vault`), never in logs, `audit` detail or frontend. A setting for an external system gets `liveOnly: true`.
+- An error with a cause: `withCause(res, error)`; never `error.message` of an internal error in `message`. Mail errors via `mailFailure(error)`.
+- A new module with its own settings or settings API fills in `configuration` in `modules.js`. New integrations get a check in `createMonitoringChecks`.
+- Outgoing connections to hosts entered by a tenant via `netguard.publicAddress`. Every public or expensive endpoint gets a limit.
+- A new feature gets test data in `test-data.js` (`buildTestData`/`seedFeatures`).

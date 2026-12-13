@@ -1,109 +1,109 @@
 # AGENTS.md — AquaTech Hub
 
-Korte ingang voor AI-agents. Details: `CLAUDE.md` (volledig werkgeheugen per onderdeel), `README.md` (overzicht), `hub/DOCS.md`.
-**Eén bron voor de regels:** staat iets in beide, dan geldt `CLAUDE.md`; dit bestand is de snelle kaart.
+Short entry point for AI agents. Details: `CLAUDE.md` (full working memory per area), `README.md` (overview), `hub/DOCS.md`.
+**One source for the rules:** if both files say something, `CLAUDE.md` wins; this file is the quick map.
 
-## Wat is dit
-AquaTech Hub: multitenant SaaS voor beregeningsexperts, opgebouwd uit modules (dashboard → modules, o.a. Beregeningsplanner, offertes, werkorders, planning, facturen, artikelen/voorraad/inkoop, klanten, portaal, orderpick, webshop).
-Webshop = `/` (hoofdmap), de app = `/app/` (dashboard, modules, `/app/api`). Draait als gewone webserver in Docker (poort 3300), niets hangt van Home Assistant af. UI-teksten, commentaar en docs in het **Nederlands**.
+## What this is
+AquaTech Hub: multitenant SaaS for irrigation experts, built from modules (dashboard → modules, e.g. Beregeningsplanner, offertes, werkorders, planning, facturen, artikelen/voorraad/inkoop, klanten, portaal, orderpick, webshop).
+Webshop = `/` (root), the app = `/app/` (dashboard, modules, `/app/api`). Runs as a plain web server in Docker (port 3300); nothing depends on Home Assistant. **UI text stays in Dutch.** Code comments and docs: English from 2026-12-13 (see *Language policy* in `CLAUDE.md`).
 
-## Kaart van de codebase
-| Pad | Inhoud |
+## Codebase map
+| Path | Contents |
 |---|---|
-| `hub/backend/src/server.js` | Express-app, routes samenstellen, `identify()`, CSP (hoofdbeheerroutes `/api/platform` staan in `platform/platform-routes.js`) |
-| `hub/backend/src/<onderwerp>/` | `database/` (db.js, migraties in pgschema.js `PG_MIGRATIONS`), `beveiliging/`, `platform/` (store, instellingen, rollen, mail, nieuws, bewaking, back-ups), `beregening/`, `verkoop/` (offertes, facturen, klanten, Visma), `webshop/`, `uitvoering/` (werkorders, planning, portaal), `artikelen/` (voorraad, inkoop, prijsfactor), `mcp/` (AI-koppeling), `paginas/` (HTML door de server gevuld) |
-| `hub/backend/test/` | `node --test`; gedeelde hulp in `test/helpers/` (`http-client.js`, fakes voor Mollie/PDOK/VIES/captcha/Google) |
+| `hub/backend/src/server.js` | Express app, route assembly, `identify()`, CSP (platform-admin routes `/api/platform` live in `platform/platform-routes.js`) |
+| `hub/backend/src/<topic>/` | `database/` (db.js, migrations in pgschema.js `PG_MIGRATIONS`), `beveiliging/`, `platform/` (store, settings, roles, mail, news, monitoring, backups), `beregening/`, `verkoop/` (quotes, invoices, customers, Visma), `webshop/`, `uitvoering/` (work orders, planning, portal), `artikelen/` (stock, purchasing, price factor), `mcp/` (AI connector), `paginas/` (HTML filled in by the server) |
+| `hub/backend/test/` | `node --test`; shared helpers in `test/helpers/` (`http-client.js`, fakes for Mollie/PDOK/VIES/captcha/Google) |
 | `hub/backend/tools/` | `codestyle.js`, `tenant-filter.js`, `release-notes.js`, baselines |
-| `hub/frontend/<module>/` | één map per module met eigen `index.html`; gedeeld in `shared/`; moduleregister `dashboard/modules.js`; rechten `shared/roles.js` |
-| `deploy/apps01/` | serverscripts (update.sh, systemd-timers, `pve/db-local.sh`, compose-bestanden) |
-| `changes/` | releasenotes-fragmenten (zie `changes/README.md`) |
+| `hub/frontend/<module>/` | one folder per module with its own `index.html`; shared code in `shared/`; module registry `dashboard/modules.js`; rights `shared/roles.js` |
+| `deploy/apps01/` | server scripts (update.sh, systemd timers, `pve/db-local.sh`, compose files) |
+| `changes/` | release-notes fragments (see `changes/README.md`) |
 | `.github/workflows/` | `ci.yml`, `version.yml`, `release.yml`, `claude-review.yml` |
 
-Per onderdeel staat een korte `CLAUDE.md` met alleen de regels van die map (`hub/backend/src/{webshop,artikelen,verkoop,uitvoering,beregening,platform,mcp}/` en `hub/frontend/`); lees die van de map waarin je werkt in plaats van het grote root-`CLAUDE.md`.
+Each area has a short `CLAUDE.md` with only that folder's rules (`hub/backend/src/{webshop,artikelen,verkoop,uitvoering,beregening,platform,mcp}/` and `hub/frontend/`); read the one for the folder you work in instead of the big root `CLAUDE.md`.
 
-Nieuwe migratie: alleen toevoegen in `PG_MIGRATIONS` (pgschema.js); migraties zijn positioneel, dus neem het eerstvolgende vrije nummer op `master`. Een nieuwe module: map onder `frontend/`, regel in `modules.js`, laadt `dashboard/modules.js` en daarna `shared/sidebar.js`.
+New migration: add only in `PG_MIGRATIONS` (pgschema.js); migrations are positional, so take the next free number on `master`. New module: folder under `frontend/`, a line in `modules.js`, loads `dashboard/modules.js` and then `shared/sidebar.js`.
 
-## Commando's
+## Commands
 ```sh
 cd hub/backend && npm install
-DATABASE_URL=postgres://… DATA_DIR=/tmp/bp PORT=3300 node src/server.js   # http://localhost:3300/app/ → eerste beheerder
-TEST_DATABASE_URL=postgres://… npm test            # node --test tegen PostgreSQL (verplicht; CI: test-postgres)
-npm run codestyle                                  # namen + doc-blokken
-npm run tenant-filter                              # tenant_id-filter in queries
-npm run typecheck                                  # // @ts-check + tsc --noEmit (stapsgewijs; lijst in tools/typecheck-baseline.json)
-npm run row-types                                  # src/database/row-types.js opnieuw genereren na een migratie (TEST_DATABASE_URL)
-kill $(lsof -ti tcp:3300)                          # testserver stoppen (nooit pkill -f)
-cd tests/layout && npm ci && node layout-check.js  # uitlijning van alle schermen op 1440 en 375 px (CI: layout.yml; TEST_DATABASE_URL nodig)
+DATABASE_URL=postgres://… DATA_DIR=/tmp/bp PORT=3300 node src/server.js   # http://localhost:3300/app/ → first admin
+TEST_DATABASE_URL=postgres://… npm test            # node --test against PostgreSQL (required; CI: test-postgres)
+npm run codestyle                                  # names + doc blocks
+npm run tenant-filter                              # tenant_id filter in queries
+npm run typecheck                                  # // @ts-check + tsc --noEmit (stepwise; list in tools/typecheck-baseline.json)
+npm run row-types                                  # regenerate src/database/row-types.js after a migration (TEST_DATABASE_URL)
+kill $(lsof -ti tcp:3300)                          # stop test server (never pkill -f)
+cd tests/layout && npm ci && node layout-check.js  # layout of all screens at 1440 and 375 px (CI: layout.yml; needs TEST_DATABASE_URL)
 ```
-Docker is niet beschikbaar in de cloud-sandbox. Er is geen aparte linter; `codestyle`, `tenant-filter` en de typecontrole zijn onderdeel van `npm test`; nieuwe backendbestanden krijgen meteen `// @ts-check` (zie CLAUDE.md, *Typecontrole*).
+Docker is not available in the cloud sandbox. There is no separate linter; `codestyle`, `tenant-filter` and the type check are part of `npm test`; new backend files get `// @ts-check` immediately (see CLAUDE.md, *Typecontrole*).
 
-## Nieuwe stack (omzetting)
-AquaTech Hub wordt stap voor stap omgezet van `hub/` (Node/Express) naar een nieuwe stack in dezelfde repo. Plan en regels: `docs/OMZETTING.md`; besluiten: `docs/adr/0010` t/m `0019`.
+## New stack (migration)
+AquaTech Hub is being migrated step by step from `hub/` (Node/Express) to a new stack in the same repo. Plan and rules: `docs/OMZETTING.md`; decisions: `docs/adr/0010` to `0019`.
 
-| Pad | Inhoud |
+| Path | Contents |
 |---|---|
-| `backend/` | Laravel JSON-API, één map per domein in `app/Domains/<Onderwerp>/`; regels in `backend/CLAUDE.md` |
-| `frontend/` | Vue 3 + TypeScript SPA (`src/api/`, `src/views/`, `src/components/`, `src/router/`); regels in `frontend/CLAUDE.md` |
-| `ops/` | uitrol en servertaken van de nieuwe stack (`ops/servertaken/`) |
-| `docs/omzetting/` | `migratienummers.md` (nummerreeks per domein), `bevroren.json` (domeinen die in `hub/` niet meer wijzigen) |
-| `docs/stand/` | per PR één standbestand |
-| `scripts/omzetting/` | hulpscripts van de omzetting |
+| `backend/` | Laravel JSON API, one folder per domain in `app/Domains/<Topic>/`; rules in `backend/CLAUDE.md` |
+| `frontend/` | Vue 3 + TypeScript SPA (`src/api/`, `src/views/`, `src/components/`, `src/router/`); rules in `frontend/CLAUDE.md` |
+| `ops/` | rollout and server tasks of the new stack (`ops/servertaken/`) |
+| `docs/omzetting/` | `migratienummers.md` (number range per domain), `bevroren.json` (domains that no longer change in `hub/`) |
+| `docs/stand/` | one status file per PR |
+| `scripts/omzetting/` | helper scripts for the migration |
 
-Werk je in `hub/` en voeg je een route of tabel toe of haal je er een weg, draai dan `node scripts/omzetting/inventaris.mjs --update` en commit `docs/omzetting/inventaris.json` (CI controleert dit).
+When you work in `hub/` and add or remove a route or table, run `node scripts/omzetting/inventaris.mjs --update` and commit `docs/omzetting/inventaris.json` (CI checks this).
 
 ```sh
 cd backend && php artisan test && vendor/bin/phpstan analyse && vendor/bin/pint --test
 cd frontend && npm test && npm run type-check && npm run lint
-node --test ".claude/hooks/*.test.mjs" ".claude/hooks/__tests__/*.test.mjs"   # alle vangrail-tests
+node --test ".claude/hooks/*.test.mjs" ".claude/hooks/__tests__/*.test.mjs"   # all guardrail tests
 ```
 
-- **Skills per stack**: nieuwe stack = `/nieuwe-migratie`, `/nieuwe-route`, `/nieuw-scherm`, `/servertaak`, `/pr-afronden` en subagent `design`; `hub/` = `/migratie-toevoegen`, `/route-toevoegen`, `/servertaak-toevoegen`, `/pr-voorbereiden`, `/layout-controleren`. De subagents `map`, `callers` en `tests` kennen beide.
-- **Extra vangrails** (`.claude/hooks/rules/`, één regel per bestand met test in `.claude/hooks/__tests__/`): `frozen-domain` (een domein in `docs/omzetting/bevroren.json` wijzigt niet meer in `hub/`: bouw het in `backend/`/`frontend/` of stem af), `applied-migrations` (een migratie in `backend/database/migrations/` die op `master` staat wijzigt niet meer), `version-files-new-stack` (geen handmatige versie, tag, release, `VERSION` of `CHANGELOG.md`) en `server-commands` (geen losse servercommando's). `lint-file.mjs` draait na een wijziging ESLint (`frontend/`) of Pint (`backend/`) op dat ene bestand en blokkeert nooit.
-- In de nieuwe stack: elke domeintabel heeft `tenant_id` en het model gebruikt `BelongsToTenant`; id's `uuid`, tijden `timestamptz`, geld in centen. De regels "geen Vue" en "gewone script-tags" gelden alleen voor `hub/`.
-- `.githooks/pre-push` (weigert een push naar `master`, draait snel ESLint/Pint op gewijzigde bestanden) staat niet vanzelf aan: `git config core.hooksPath .githooks`.
+- **Skills per stack**: new stack = `/nieuwe-migratie`, `/nieuwe-route`, `/nieuw-scherm`, `/servertaak`, `/pr-afronden` and subagent `design`; `hub/` = `/migratie-toevoegen`, `/route-toevoegen`, `/servertaak-toevoegen`, `/pr-voorbereiden`, `/layout-controleren`. Subagents `map`, `callers` and `tests` know both.
+- **Extra guardrails** (`.claude/hooks/rules/`, one rule per file with a test in `.claude/hooks/__tests__/`): `frozen-domain` (a domain in `docs/omzetting/bevroren.json` no longer changes in `hub/`: build it in `backend/`/`frontend/` or coordinate first), `applied-migrations` (a migration in `backend/database/migrations/` that is on `master` never changes), `version-files-new-stack` (no manual version, tag, release, `VERSION` or `CHANGELOG.md`) and `server-commands` (no loose server commands). After a change, `lint-file.mjs` runs ESLint (`frontend/`) or Pint (`backend/`) on that one file and never blocks.
+- In the new stack: every domain table has `tenant_id` and the model uses `BelongsToTenant`; ids are `uuid`, times `timestamptz`, money in cents. The rules "no Vue" and "plain script tags" apply to `hub/` only.
+- `.githooks/pre-push` (refuses a push to `master`, quickly runs ESLint/Pint on changed files) is not enabled automatically: `git config core.hooksPath .githooks`.
 
-## Werkwijze en PR
-- Algemene werkwijze: `docs/WERKWIJZE.md` (projectonafhankelijk); AquaTech-context: `docs/AQUATECH-CONTEXT.md`. **Wie de werkwijze verandert, werkt `docs/WERKWIJZE.md` bij in dezelfde PR** (de kopie in de projectbestanden, `werkwijze/WERKWIJZE.md`, wordt door de coördinator gelijkgehouden).
-- Nooit rechtstreeks op `master`. Branch vers vanaf `origin/master` (`feature/<naam>` of `claude/<naam>`), kleine PR's, één onderwerp per PR.
-- Volgorde: wijzigen → `npm test` → `changes/<naam>.md` (als `hub/` wijzigt) → `README.md` bijwerken bij features/setup → push → PR → CI groen + verplichte **Claude code review** en **Claude security review** → bevindingen oplossen vóór auto-merge.
-- **Versie, `CHANGELOG.md` en `frontend/nieuws/releases.js` nooit zelf aanraken**; `release.yml` doet dat na de merge. Alleen docs/CI zonder effect: PR-label `geen-releasenotes`. Enige uitzondering: een vergeten doelgroep (`for: [...]`) toevoegen aan een bestaand punt in `releases.js` mag in een PR (`audienceOnlyChange`); bestaande doelgroepen, tekst, versies en nieuwe punten blijven geweigerd.
-- Geen modelnamen/-ID's in commits, PR's, code of docs. Geen secrets in repo of chat.
-- **Vangrails (hooks)**: `.claude/settings.json` + `.claude/hooks/guard.mjs` blokkeren o.a. versie/CHANGELOG/releases.js aanraken, SQLite, Vue, `SELECT *`, CDN, admin-merge, `pkill -f`, werken op `master`, force-push, raw-GitHub-URL zonder SHA, secrets en modelnamen. Een melding van de hook is geen storing: pas je aanpak aan. Regels: `.claude/hooks/rules.mjs`; test: `node --test .claude/hooks/*.test.mjs`. `post-edit.mjs` draait na elke wijziging de codestijlcontrole op dat ene bestand. Vaste procedures staan als skill in `.claude/skills/` (`servertaak-toevoegen`, `migratie-toevoegen`, `pr-voorbereiden`).
+## Workflow and PRs
+- General workflow: `docs/WERKWIJZE.md` (project-independent); AquaTech context: `docs/AQUATECH-CONTEXT.md`. **Whoever changes the workflow updates `docs/WERKWIJZE.md` in the same PR** (the copy in the project files, `werkwijze/WERKWIJZE.md`, is kept in sync by the coordinator).
+- Never work directly on `master`. Branch fresh from `origin/master` (`feature/<name>` or `claude/<name>`), small PRs, one topic per PR.
+- Order: change → `npm test` → `changes/<name>.md` (if `hub/` changes) → update `README.md` for features/setup → push → PR → CI green + mandatory **Claude code review** and **Claude security review** → fix findings before auto-merge.
+- **Never touch the version, `CHANGELOG.md` or `frontend/nieuws/releases.js` yourself**; `release.yml` does that after the merge. Docs/CI with no effect only: PR label `geen-releasenotes`. Only exception: adding a forgotten audience (`for: [...]`) to an existing item in `releases.js` is allowed in a PR (`audienceOnlyChange`); existing audiences, text, versions and new items stay refused.
+- No model names/IDs in commits, PRs, code or docs. No secrets in repo or chat.
+- **Guardrails (hooks)**: `.claude/settings.json` + `.claude/hooks/guard.mjs` block, among others: touching version/CHANGELOG/releases.js, SQLite, Vue, `SELECT *`, CDN, admin-merge, `pkill -f`, working on `master`, force-push, raw GitHub URL without SHA, secrets and model names. A hook message is not a malfunction: change your approach. Rules: `.claude/hooks/rules.mjs`; test: `node --test .claude/hooks/*.test.mjs`. `post-edit.mjs` runs the codestyle check on that one file after every change. Fixed procedures are skills in `.claude/skills/` (`servertaak-toevoegen`, `migratie-toevoegen`, `pr-voorbereiden`).
 
-## Servertaken (hosttaken)
-Moet Daniël na een PR iets op de server doen (een serverscript opnieuw draaien, een unit installeren), geef hem dan **nooit een los commando in de chat**. Voeg een genummerde taak toe:
-1. `HOST_TASKS` in `hub/backend/src/platform/host-tasks.js`: nieuwe id `NNN-korte-naam` (volgnummer erachter, een bestaande id verandert nooit), titel, uitleg, `addedAt`.
-2. In `deploy/apps01/pve/servertaken.sh`: dezelfde id in `HOST_TASK_IDS` en een functie `hosttask_NNN_korte_naam` (idempotent; haal bestanden op `$TASKS_REF` op via `fetch_task_file`).
-3. Klaar: de taak staat in Beheer > Systeem > Updates (afvinklijst, ook in het dashboardblok Openstaande taken) en Daniël voert het ene vaste commando uit (`HOST_COMMAND`, op de PVE-host als root; hij gebruikt `APPS01_SSH=daniel@apps01` + sudo). Gelukte taken worden door de server afgevinkt (`update/status/host-tasks.json`). `test/host-tasks.test.js` bewaakt dat app-lijst en script gelijk blijven.
+## Server tasks (host tasks)
+If Daniël must do something on the server after a PR (rerun a server script, install a unit), **never give him a loose command in chat**. Add a numbered task:
+1. `HOST_TASKS` in `hub/backend/src/platform/host-tasks.js`: new id `NNN-short-name` (sequence number at the front; an existing id never changes), title, explanation, `addedAt`.
+2. In `deploy/apps01/pve/servertaken.sh`: the same id in `HOST_TASK_IDS` and a function `hosttask_NNN_short_name` (idempotent; fetch files at `$TASKS_REF` via `fetch_task_file`).
+3. Done: the task shows in Beheer > Systeem > Updates (checklist, also in the dashboard block Openstaande taken) and Daniël runs the one fixed command (`HOST_COMMAND`, on the PVE host as root; he uses `APPS01_SSH=daniel@apps01` + sudo). The server ticks off successful tasks (`update/status/host-tasks.json`). `test/host-tasks.test.js` keeps the app list and the script equal.
 
-## Codeconventies
-- Beschrijvende namen (geen namen van één letter behalve `i`/`j`/`x`/`y`, geen cryptische afkortingen) en een `/** … */`-blok in het Nederlands bij elke functie; bestand begint met een kopcommentaar. Bewaakt door `test/codestyle.test.js`.
-- Backend: geen `SELECT *`/`t.*`, geen N+1, elke query op een tabel met `tenant_id` filtert daarop, parameters altijd via `?`. SQL is PostgreSQL (er is geen andere database).
-- Frontend: gewone `<script>`-tags, alle URL's **relatief**, geen CDN (vendor lokaal), kleuren via `--at-*`-variabelen, scripts/CSS met `?v=<versie>`.
-- Rechten op de server met `requireRight(recht)`; tests voor elke nieuwe route: andere tenant → 404, ontbrekend recht → 403. Elk openbaar of duur endpoint krijgt een limiet (`createRateLimiter`).
-- Tests verplicht, ook voor randgevallen; unit + PostgreSQL.
-- UI netjes uitgelijnd op 1440 en 375 px (gedeelde klassen in `shared/layout.css`); controleer via DOM/CSS, geen schermafbeeldingen.
-- Exports altijd **Excel (.xlsx)**, nooit CSV tenzij expliciet gevraagd.
+## Code conventions
+- Descriptive names (no one-letter names except `i`/`j`/`x`/`y`, no cryptic abbreviations) and a `/** … */` block at every function; a file starts with a header comment. Enforced by `test/codestyle.test.js`. Language of new comments: English (existing Dutch comments stay until the file is touched).
+- Backend: no `SELECT *`/`t.*`, no N+1, every query on a table with `tenant_id` filters on it, parameters always via `?`. SQL is PostgreSQL (there is no other database).
+- Frontend: plain `<script>` tags, all URLs **relative**, no CDN (vendor locally), colors via `--at-*` variables, scripts/CSS with `?v=<version>`.
+- Rights on the server with `requireRight(right)`; tests for every new route: other tenant → 404, missing right → 403. Every public or expensive endpoint gets a limit (`createRateLimiter`).
+- Tests required, edge cases too; unit + PostgreSQL.
+- UI neatly aligned at 1440 and 375 px (shared classes in `shared/layout.css`); check via DOM/CSS, no screenshots.
+- Exports always **Excel (.xlsx)**, never CSV unless explicitly asked.
 
-## Bedrijfsregels om te onthouden
-- **Prijsvolgorde**: prijsfactor artikel > voorkeursleverancier > diepste categorie > standaard, daarna afronding. Zakelijke categoriekorting komt erbovenop; groothandel = hoogste van staffel, klant en categorie (niet opgeteld); particulier nooit categoriekorting. Gebruik `PriceFactor.priceFrom`/`roundPrice`, `priceBusiness`/`priceCart`.
-- Voorraad wijzigen alleen via `stock.book`; inkoopontvangst via `purchaseOrders.receive`.
-- Elke tenant gebruikt een **eigen AI-sleutel**; nooit een Claude-abonnement of setup-token voor AI in de app.
-- De webshop is nog **niet live**: niet laten indexeren (noindex/geen webadres/sitemap) tot go-live. Geen verborgen tekst voor bots (cloaking).
-- Een instelling die een extern systeem aanstuurt krijgt `liveOnly: true`. Een nieuw openbaar formulier krijgt een captcha-actie en limiet.
-- Nooit tokens of geheimen in logs, audit of frontend.
+## Business rules to remember
+- **Price order**: price factor article > preferred supplier > deepest category > default, then rounding. Business category discount comes on top; wholesale = highest of tier, customer and category (not summed); consumers never get category discount. Use `PriceFactor.priceFrom`/`roundPrice`, `priceBusiness`/`priceCart`.
+- Change stock only via `stock.book`; purchase receipt via `purchaseOrders.receive`.
+- Every tenant uses its **own AI key**; never a Claude subscription or setup token for AI in the app.
+- The webshop is **not live yet**: do not let it be indexed (noindex/no web address/sitemap) until go-live. No hidden text for bots (cloaking).
+- A setting that drives an external system gets `liveOnly: true`. A new public form gets a captcha action and a limit.
+- Never tokens or secrets in logs, audit or frontend.
 
-- **Graphify**: voor zoeken in de code (`graphify def|callers|importers|outline|query`) bouwt de SessionStart-hook `graphify-out/` (niet committen) en wijst `graphify-guard.sh` je bij Grep/Read naar de graph; docs: `graphify section "<kopje>"`; zie `CLAUDE.md`, sectie Graphify.
+- **Graphify**: for searching code (`graphify def|callers|importers|outline|query`) the SessionStart hook builds `graphify-out/` (do not commit) and `graphify-guard.sh` points you to the graph on Grep/Read; docs: `graphify section "<heading>"`; see `CLAUDE.md`, section Graphify.
 
-## Deploy in het kort
-`release.yml` bouwt na een merge met fragment het image `ghcr.io/danieldh00/aquatech:<versie>` (+ `:latest`); op de server rolt een timer (`deploy/apps01/update.sh`, ~15 min, met rollback) het uit. Database: eigen PostgreSQL-container naast de app (`deploy/apps01/pve/db-local.sh`), Supabase alleen als terugval. PostgreSQL is de enige database. Scripts voor de beheerder draaien **vanaf de Proxmox-host** (via `pct exec`/`qm guest exec`/ssh naar de gast). Tijdzone Europe/Amsterdam.
+## Deploy in brief
+After a merge with a fragment, `release.yml` builds the image `ghcr.io/danieldh00/aquatech:<version>` (+ `:latest`); on the server a timer (`deploy/apps01/update.sh`, ~15 min, with rollback) rolls it out. Database: own PostgreSQL container next to the app (`deploy/apps01/pve/db-local.sh`), Supabase only as fallback. PostgreSQL is the only database. Scripts for the admin run **from the Proxmox host** (via `pct exec`/`qm guest exec`/ssh to the guest). Time zone Europe/Amsterdam.
 
-## Zuinig werken (vaste werkwijze, besluit Daniël 2026-11-16)
-1. **Gerichte opdracht**: lees alleen de genoemde bestanden en hun directe afhankelijkheden; geen brede greps; subagents en parallelle agents mogen op verschillende bestanden (zie punt 8). `CLAUDE.md` is groot: zoek er gericht in (bijv. "Prijsfactor", "Orderpick") in plaats van het hele bestand te lezen.
-2. **Reviews kosten per run**: elke PR naar `master` krijgt een volledige Claude code review en security review; er is geen skip voor docs, tests of versie-bumps. Concept-PR's worden niet gereviewd: werk in een **draft-PR** en zet hem pas op *ready for review* als het werk klaar is, zodat de reviews niet bij elke push draaien. Een nieuwe push annuleert een lopende review (`cancel-in-progress`).
-3. **Lokaal eerst alleen de geraakte tests** (`node --test test/<bestand>.test.js`), pas daarna pushen naar CI; dat scheelt rondes van push, falen en fixen.
-4. **Kleine PR's**: één afgebakend onderdeel per PR; grote items worden opgesplitst.
-5. **Na de merge direct stoppen**: geen extra samenvattingen of verificatierondes, tenzij Daniël erom vraagt.
-6. **Simpele klussen** (tekst, releasenotes, kleine fixes) mogen op een lichter model.
-7. Projectgeheugen compact houden: geen lijsten met afgeronde PR-nummers.
-8. **Verkenners voor zoeken en testen** (`.claude/agents/`, model Haiku): breed zoeken in de repo (`map`), aanroepen vinden (`callers`) en tests draaien (`tests`) gaan via deze subagents, zodat de hoofdsessie klein blijft. De hoofdsessie schrijft de code; kwaliteitsoordelen en de uiteindelijke beslissing blijven daar. Gerichte opzoekingen van één bestand doe je gewoon zelf.
+## Zuinig werken (economical working, fixed workflow, decision Daniël 2026-11-16)
+1. **Targeted task**: read only the named files and their direct dependencies; no broad greps; subagents and parallel agents may work on different files (see point 8). `CLAUDE.md` is large: search it in a targeted way (e.g. "Prijsfactor", "Orderpick") instead of reading the whole file.
+2. **Reviews cost per run**: every PR to `master` gets a full Claude code review and security review; there is no skip for docs, tests or version bumps. Draft PRs are not reviewed: work in a **draft PR** and mark it *ready for review* only when the work is done, so the reviews do not run on every push. A new push cancels a running review (`cancel-in-progress`).
+3. **Locally run only the touched tests first** (`node --test test/<file>.test.js`), then push to CI; that saves rounds of push, fail and fix.
+4. **Small PRs**: one bounded part per PR; big items are split.
+5. **Stop right after the merge**: no extra summaries or verification rounds unless Daniël asks.
+6. **Simple jobs** (text, release notes, small fixes) may use a lighter model.
+7. Keep project memory compact: no lists of finished PR numbers.
+8. **Scouts for search and tests** (`.claude/agents/`, model Haiku): broad repo search (`map`), finding callers (`callers`) and running tests (`tests`) go through these subagents, so the main session stays small. The main session writes the code; quality judgments and the final decision stay there. Targeted lookups in one file you simply do yourself.
