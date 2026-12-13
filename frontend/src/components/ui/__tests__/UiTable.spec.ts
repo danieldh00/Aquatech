@@ -57,4 +57,21 @@ describe('UiTable', () => {
     expect(wrapper.text()).toContain('Geen klanten.')
     expect(build({ rows: [] }).text()).toContain('Geen gegevens.')
   })
+
+  it('makes a sortable header a button with aria-sort and flips the direction', async () => {
+    const sortable = [{ key: 'name', label: 'Naam', sortable: true }, { key: 'count', label: 'Aantal', sortable: true }, { key: 'flag', label: 'Vlag' }]
+    const wrapper = mount(UiTable<Row>, { props: { columns: sortable, rows, rowKey: (row: Row) => row.id, sort: undefined, 'onUpdate:sort': (value: unknown) => wrapper.setProps({ sort: value }) } })
+    const headers = wrapper.findAll('th')
+    expect(headers.map((header) => header.attributes('aria-sort'))).toEqual(['none', 'none', undefined])
+    expect(headers[2]?.find('button').exists()).toBe(false)
+
+    await headers[0]?.find('button').trigger('click')
+    expect(wrapper.findAll('th')[0]?.attributes('aria-sort')).toBe('ascending')
+    await wrapper.findAll('th')[0]?.find('button').trigger('click')
+    expect(wrapper.findAll('th')[0]?.attributes('aria-sort')).toBe('descending')
+    expect(wrapper.findAll('th')[0]?.text()).toContain('▼')
+    await wrapper.findAll('th')[1]?.find('button').trigger('click')
+    expect(wrapper.findAll('th')[1]?.attributes('aria-sort')).toBe('ascending')
+    expect(wrapper.findAll('th')[0]?.attributes('aria-sort')).toBe('none')
+  })
 })

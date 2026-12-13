@@ -4,13 +4,23 @@ import UiEmpty from './UiEmpty.vue'
 /**
  * Typed table. Cells print `row[key]` when it is a string or number; a `cell-<key>` slot overrides that.
  * Width is a preset (no inline styles allowed by the CSP). The wrapper scrolls sideways, the page never does.
+ * A `sortable` column gets a clickable header (aria-sort on the th); the table only reports the choice through
+ * `v-model:sort`, the screen sorts (on the server or in the list).
  */
+export interface SortState {
+  key: string
+  direction: 'asc' | 'desc'
+}
+
 interface Column {
   key: string
   label: string
   align?: 'left' | 'right'
   width?: 'small' | 'medium' | 'large'
+  sortable?: boolean
 }
+
+const sort = defineModel<SortState | undefined>('sort', { default: undefined })
 
 defineProps<{
   columns: readonly Column[]
@@ -21,6 +31,17 @@ defineProps<{
 }>()
 
 defineSlots<Record<`cell-${string}`, (props: { row: Row }) => unknown> & Record<`head-${string}`, () => unknown>>()
+
+/** Next sort after a click on a header: a new column starts ascending, the same column flips. */
+function toggleSort(key: string): void {
+  sort.value = sort.value?.key === key && sort.value.direction === 'asc' ? { key, direction: 'desc' } : { key, direction: 'asc' }
+}
+
+/** The aria-sort value of a header. */
+function ariaSort(key: string): 'ascending' | 'descending' | 'none' {
+  if (sort.value?.key !== key) return 'none'
+  return sort.value.direction === 'asc' ? 'ascending' : 'descending'
+}
 
 /** Text for the fallback cell: only strings and numbers are printed. */
 function cellText(row: Row, key: string): string {
@@ -53,9 +74,23 @@ function cellText(row: Row, key: string): string {
             :key="column.key"
             scope="col"
             :class="[`ui-table--${column.align ?? 'left'}`, column.width && `ui-table--w-${column.width}`]"
+            :aria-sort="column.sortable === true ? ariaSort(column.key) : undefined"
           >
             <slot :name="`head-${column.key}`">
-              {{ column.label }}
+              <button
+                v-if="column.sortable === true"
+                type="button"
+                class="ui-table__sort"
+                @click="toggleSort(column.key)"
+              >
+                {{ column.label }}<span
+                  class="ui-table__arrow"
+                  aria-hidden="true"
+                >{{ sort?.key === column.key ? (sort.direction === 'asc' ? ' ▲' : ' ▼') : '' }}</span>
+              </button>
+              <template v-else>
+                {{ column.label }}
+              </template>
             </slot>
           </th>
         </tr>
@@ -115,6 +150,22 @@ function cellText(row: Row, key: string): string {
   font-size: 12px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+.ui-table__sort {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.ui-table__sort:hover {
+  color: var(--color-text);
 }
 
 .ui-table--left {
