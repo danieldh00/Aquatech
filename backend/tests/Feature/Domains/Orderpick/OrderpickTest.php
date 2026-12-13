@@ -152,6 +152,31 @@ final class OrderpickTest extends TestCase
         $this->getJson('/api/orderpick/backorders')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.order_id', $first);
     }
 
+    public function test_an_order_without_partial_delivery_ships_in_one_go_or_not_at_all(): void
+    {
+        $article = $this->stocked('SPR-1', '10');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 5]]);
+        $line = $this->lineId($order, 'SPR-1');
+
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->putJson("/api/webshop/orders/{$order}/allow-partial", ['allow' => false])->assertForbidden();
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson("/api/webshop/orders/{$order}/allow-partial", ['allow' => 'misschien'])->assertUnprocessable();
+        $this->putJson("/api/webshop/orders/{$order}/allow-partial", ['allow' => false])->assertOk()->assertJsonPath('order.allow_partial', false);
+
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->getJson('/api/orderpick/orders/'.$order)->assertOk()->assertJsonPath('order.allow_partial', false);
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 2]], 'shipment_count' => 0])
+            ->assertConflict()->assertJsonPath('code', 'partial_not_allowed');
+        $this->assertEquals(10, $this->onHand($article));
+        $this->assertSame(0, DB::table('web_order_backorder_log')->count());
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 5]], 'shipment_count' => 0])->assertCreated()->assertJsonPath('complete', true);
+
+        // A shipped order can no longer be switched.
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson("/api/webshop/orders/{$order}/allow-partial", ['allow' => true])->assertConflict()->assertJsonPath('code', 'not_open');
+    }
+
     public function test_a_line_left_on_backorder_is_logged_with_its_reason(): void
     {
         $article = $this->stocked('SPR-1', '10');

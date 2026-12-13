@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class FulfilmentOrders implements OrderSource
 {
-    private const array COLUMNS = ['id', 'number', 'status', 'payment_method', 'pay_status', 'shipping_method', 'customer_group', 'created_at', 'name', 'email', 'phone', 'address', 'dropshipping'];
+    private const array COLUMNS = ['id', 'number', 'status', 'payment_method', 'pay_status', 'shipping_method', 'customer_group', 'created_at', 'name', 'email', 'phone', 'address', 'dropshipping', 'allow_partial'];
 
     public function pickable(int $limit): array
     {
@@ -99,7 +99,7 @@ final class FulfilmentOrders implements OrderSource
 
         return new PickOrder(
             $order->id, $order->number, $pickable, $order->shipping_method, $order->customer_group,
-            $order->created_at ?? now()->toImmutable(), $order->name, $order->email, $order->phone, $order->address, $lines,
+            $order->created_at ?? now()->toImmutable(), $order->name, $order->email, $order->phone, $order->address, $lines, $order->allow_partial,
         );
     }
 }
