@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.69.8
+
+- Backend: `POST /api/workorders/{id}/rezones` en `/rematerials` (`WorkOrderRefresh`), `PlanSource` met `PlanWorkOrderSource` (Planner), plannerkern `workOrderZones` en CLI-methode.
+- Frontend: menu-acties (materialen met bevestiging), aandachtspunten van het plan, afdrukweergave `WerkorderPrint`.
+
+## 1.69.7
+
+- Frontend: koppentabel, wijzigen van uren en materiaal, medewerker bij uren, status en "alles afboeken" in het voorraadblok, kolomkoppen bij werkstappen.
+- Backend: `DELETE /api/admin/workorders/{id}` (recht beheer) wist foto's, uren, materiaal en persoonsgegevens; de lege regel houdt het nummer vast.
+
+## 1.69.6
+
+- `GET /api/admin/audit` (recht `beheer`, gepagineerd, filter `q`) en scherm `AuditView` onder Beheer > Toegang & beveiliging.
+
 ## 1.69.5
 
 - Inkooporders in de Vue-app: filter op herkomst ontvangst (bestaande API-parameter origin).
