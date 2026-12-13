@@ -13,6 +13,38 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.72.8',
+      date: '2026-12-13',
+      title: 'Orderpick: Tellen',
+      items: [
+        { text: 'In Orderpick staat nu het tabblad Tellen: kies een locatie van de lopende voorraadtelling, scan of tik een artikel en vul in wat je ziet. Je ziet nooit hoeveel er volgens de administratie ligt.', for: ['orderpick'] },
+      ],
+    },
+    {
+      version: '1.72.7',
+      date: '2026-12-13',
+      title: 'Prijzen van artikelen in bulk wijzigen met controle vooraf',
+      items: [
+        { text: 'In de artikellijst staat bij gekozen artikelen de knop "Prijzen wijzigen": inkoopprijs, verkoopprijs of factor wijzigen naar, verhogen met of verlagen met (€ of %). Je ziet eerst per artikel de oude en nieuwe waarde en een waarschuwing bij afwijkende factoren; pas daarna voer je door. De verkoopprijs van artikelen op factor volgt vanzelf.' },
+      ],
+    },
+    {
+      version: '1.72.6',
+      date: '2026-12-13',
+      title: 'Artikelscherm: webshoptekst en voorraadweergave in eigen blok',
+      items: [
+        { text: 'Op het artikelscherm staan voorraadweergave in de webshop en de omschrijving nu in een eigen blok "Webshoptekst en weergave", zoals in de oude app; Basis houdt de gewone gegevens en notities.' },
+      ],
+    },
+    {
+      version: '1.72.5',
+      date: '2026-12-13',
+      title: 'Orderpick werkt zonder verbinding',
+      items: [
+        { text: 'Orderpick werkt nu ook zonder verbinding: picks en tellingen wachten en worden verstuurd zodra er weer verbinding is.', for: ['orderpick'] },
+      ],
+    },
+    {
       version: '1.72.4',
       date: '2026-12-13',
       title: 'Artikelen samenvoegen tot een artikelgroep',

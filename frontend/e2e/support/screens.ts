@@ -70,6 +70,8 @@ export const screens: Screen[] = [
   { name: 'orderpick-order', path: './orderpick/0193a1c2-7d4e-7f00-8a00-000000100001', view: 'src/views/orderpick/OrderpickOrderView.vue' },
   { name: 'orderpick-receive', path: './orderpick/ontvangen', view: 'src/views/orderpick/OrderpickReceiveView.vue' },
   { name: 'orderpick-receive-order', path: './orderpick/ontvangen/0193a1c2-7d4e-7f00-8a00-000000100010', view: 'src/views/orderpick/OrderpickReceiveOrderView.vue' },
+  { name: 'orderpick-count', path: './orderpick/tellen', view: 'src/views/orderpick/OrderpickCountView.vue' },
+  { name: 'orderpick-count-location', path: './orderpick/tellen?locatie=A-01', view: 'src/views/orderpick/OrderpickCountView.vue' },
   { name: 'orders', path: './bestellingen', view: 'src/views/webshop/BestellingenView.vue' },
   { name: 'to-pick', path: './bestellingen/te-picken', view: 'src/views/webshop/TePickenView.vue' },
   { name: 'webshop-backorders', path: './bestellingen/backorders', view: 'src/views/webshop/WebshopBackordersView.vue' },
