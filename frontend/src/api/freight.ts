@@ -163,6 +163,21 @@ export async function bookOrderFreightInvoice(orderId: string, input: Omit<Freig
   return result.order
 }
 
+const freightReadSchema = z.object({
+  amount_cents: z.nullable(z.int()),
+  carrier: z.string(),
+  invoice_number: z.string(),
+  invoice_date: z.string(),
+})
+export type FreightInvoiceRead = z.infer<typeof freightReadSchema>
+
+/** Reads the PDF of a carrier with the AI: a proposal for the freight form; nothing is booked. */
+export function readOrderFreightInvoice(orderId: string, file: File, client: ApiClient = api): Promise<FreightInvoiceRead> {
+  const form = new FormData()
+  form.set('file', file)
+  return client.request(`/api/purchasing/orders/${encodeURIComponent(orderId)}/freight-invoice/read`, { method: 'POST', body: form, schema: freightReadSchema })
+}
+
 export function fetchFreightRule(subject: FreightSubject, id: string, client: ApiClient = api): Promise<FreightRule> {
   return client.request(`/api/stock/${subject}/${encodeURIComponent(id)}/freight`, { schema: freightRuleSchema })
 }

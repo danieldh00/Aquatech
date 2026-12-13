@@ -11,15 +11,13 @@ use App\Domains\Purchasing\Http\GenerateCustomerOrdersController;
 use App\Domains\Purchasing\Http\ListCustomerOrdersController;
 use App\Domains\Purchasing\Http\ListOrdersController;
 use App\Domains\Purchasing\Http\ListProposalsController;
-<<<<<<< HEAD
-use App\Domains\Purchasing\Http\OrderExcelController;
-=======
 use App\Domains\Purchasing\Http\ListSupplierPacksController;
->>>>>>> origin/master
+use App\Domains\Purchasing\Http\OrderExcelController;
 use App\Domains\Purchasing\Http\OrderPdfController;
 use App\Domains\Purchasing\Http\PlaceOrderController;
 use App\Domains\Purchasing\Http\PreviewPriceListController;
 use App\Domains\Purchasing\Http\PriceListFieldsController;
+use App\Domains\Purchasing\Http\ReadFreightInvoiceController;
 use App\Domains\Purchasing\Http\ReadOrderDocumentController;
 use App\Domains\Purchasing\Http\ReadOrderInvoiceController;
 use App\Domains\Purchasing\Http\ReceiveOrderController;
@@ -84,6 +82,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,purchasing', 'right:voorraad'
 Route::middleware(['auth:sanctum', 'throttle:10,1,purchasing-heavy', 'right:voorraad'])->prefix('purchasing')->group(function (): void {
     Route::post('/documents/read', ReadOrderDocumentController::class)->name('purchasing.documents.read');
     Route::post('/orders/{order}/invoice/read', ReadOrderInvoiceController::class)->whereUuid('order')->name('purchasing.orders.invoice.read');
+    Route::post('/orders/{order}/freight-invoice/read', ReadFreightInvoiceController::class)->whereUuid('order')->name('purchasing.orders.freight-invoice.read');
     Route::post('/proposals/refresh', RefreshProposalsController::class)->name('purchasing.proposals.refresh');
     Route::post('/price-lists/{supplier}/preview', PreviewPriceListController::class)->whereUuid('supplier')->name('purchasing.price-lists.preview');
     Route::post('/price-lists/{supplier}/apply', ApplyPriceListController::class)->whereUuid('supplier')->name('purchasing.price-lists.apply');

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
-import { bookOrderFreightInvoice, FREIGHT_SOURCES } from '@/api/freight'
+import { bookOrderFreightInvoice, FREIGHT_SOURCES, readOrderFreightInvoice } from '@/api/freight'
 import type { Order } from '@/api/purchasing'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -10,7 +10,7 @@ import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import { useSubmit } from '@/composables/useSubmit'
-import { formatCents, inputToCents } from '@/utils/money'
+import { centsToInput, formatCents, inputToCents } from '@/utils/money'
 
 /**
  * Freight in the cost price of a (partly) received order (ADR 0120): what it carries now and a form to book the freight
@@ -21,9 +21,32 @@ const props = defineProps<{ order: Order }>()
 const emit = defineEmits<{ changed: [order: Order] }>()
 
 const booking = useSubmit()
+const reading = useSubmit()
 const notice = ref<string | null>(null)
 const form = ref({ amount: '', carrier: '', number: '', date: '' })
 const amountProblem = ref<string | null>(null)
+const numberProblem = ref<string | null>(null)
+
+/** Reads a carrier's PDF into the fields; the user checks them and books the invoice. */
+async function onRead(event: Event): Promise<void> {
+  notice.value = null
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file === undefined) return
+  const result: { read: Awaited<ReturnType<typeof readOrderFreightInvoice>> | null } = { read: null }
+  const ok = await reading.run(async () => {
+    result.read = await readOrderFreightInvoice(props.order.id, file)
+  })
+  if (!ok || result.read === null) return
+  form.value = {
+    amount: centsToInput(result.read.amount_cents),
+    carrier: result.read.carrier,
+    number: result.read.invoice_number,
+    date: result.read.invoice_date,
+  }
+  notice.value = 'De vrachtfactuur is ingelezen: controleer de velden en boek hem zelf.'
+}
 
 const freight = computed(() => props.order.freight ?? null)
 
@@ -43,7 +66,8 @@ async function book(): Promise<void> {
   notice.value = null
   const cents = inputToCents(form.value.amount)
   amountProblem.value = cents === null || cents === undefined || cents < 1 ? 'Vul het bedrag van de vrachtfactuur in, bijvoorbeeld 45,50.' : null
-  if (cents === null || cents === undefined || amountProblem.value !== null) return
+  numberProblem.value = form.value.number.trim() === '' ? 'Vul het factuurnummer van de vervoerder in.' : null
+  if (cents === null || cents === undefined || amountProblem.value !== null || numberProblem.value !== null) return
   const result: { order: Order | null } = { order: null }
   const ok = await booking.run(async () => {
     result.order = await bookOrderFreightInvoice(props.order.id, {
@@ -73,6 +97,12 @@ async function book(): Promise<void> {
         tone="success"
       >
         {{ notice }}
+      </UiAlert>
+      <UiAlert
+        v-if="reading.error.value"
+        tone="error"
+      >
+        {{ reading.error.value }}
       </UiAlert>
       <UiAlert
         v-if="booking.error.value"
@@ -113,7 +143,7 @@ async function book(): Promise<void> {
         <UiField
           v-slot="{ id, describedBy, invalid }"
           label="Factuurnummer"
-          :error="booking.fieldError('invoice_number')"
+          :error="numberProblem ?? booking.fieldError('invoice_number')"
         >
           <UiInput
             :id="id"
@@ -137,6 +167,21 @@ async function book(): Promise<void> {
           />
         </UiField>
       </UiFormGrid>
+      <UiField
+        v-slot="{ id, describedBy }"
+        label="Vrachtfactuur inlezen (PDF)"
+        hint="De AI van de organisatie leest bedrag, vervoerder, nummer en datum; er wordt niets geboekt."
+      >
+        <input
+          :id="id"
+          class="file"
+          type="file"
+          accept="application/pdf"
+          :aria-describedby="describedBy"
+          :disabled="reading.busy.value"
+          @change="onRead"
+        >
+      </UiField>
       <div>
         <UiButton
           :busy="booking.busy.value"
