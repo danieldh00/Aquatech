@@ -48,6 +48,13 @@ watch([postcode, houseNumber, suffix], () => {
   timer = setTimeout(() => void find(), 500)
 })
 
+watch(
+  () => props.allowManual,
+  (allowed) => {
+    if (!allowed) manual.value = false
+  },
+)
+
 onBeforeUnmount(() => {
   clearTimeout(timer)
 })
@@ -111,7 +118,7 @@ onBeforeUnmount(() => {
         :described-by="describedBy"
         :invalid="invalid"
         :rows="3"
-        :readonly="!manual"
+        :readonly="!manual || props.allowManual !== true"
       />
     </UiField>
     <label
