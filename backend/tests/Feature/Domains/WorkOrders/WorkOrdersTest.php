@@ -7,6 +7,8 @@ use App\Domains\Klanten\Customer;
 use App\Domains\Settings\Settings;
 use App\Domains\Stock\StockLevel;
 use App\Domains\Team\Role;
+use App\Domains\WorkOrders\PlanSource;
+use App\Domains\WorkOrders\QuoteSource;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
@@ -16,6 +18,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Mockery\MockInterface;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
 use Tests\TestCase;
 
@@ -42,6 +45,8 @@ final class WorkOrdersTest extends TestCase
         $this->getJson('/api/workorders/'.$id)->assertForbidden();
         $this->get('/api/workorders/'.$id.'.xlsx')->assertForbidden();
         $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-01', 'minutes' => 60])->assertForbidden();
+        $this->postJson('/api/workorders/'.$id.'/rezones')->assertForbidden();
+        $this->postJson('/api/workorders/'.$id.'/rematerials')->assertForbidden();
         $this->getJson('/api/worklog?from=2026-01-01&to=2026-01-31')->assertForbidden();
 
         // Without planning: no agenda, no deleted list, no restore.
@@ -70,6 +75,8 @@ final class WorkOrdersTest extends TestCase
             $this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-01', 'description' => 'X', 'quantity_hundredths' => 100])->assertNotFound();
             $this->postJson('/api/workorders/'.$id.'/invoice')->assertNotFound();
             $this->postJson('/api/workorders/'.$id.'/restore')->assertNotFound();
+            $this->postJson('/api/workorders/'.$id.'/rezones')->assertNotFound();
+            $this->postJson('/api/workorders/'.$id.'/rematerials')->assertNotFound();
         }
         $this->getJson('/api/workorders')->assertOk()->assertJsonPath('total', 0);
     }
@@ -282,6 +289,63 @@ final class WorkOrdersTest extends TestCase
         $export->assertOk();
         $this->assertStringContainsString('spreadsheetml', (string) $export->headers->get('Content-Type'));
         $this->assertStringStartsWith('PK', (string) $export->getContent());
+    }
+
+    /** Wiping for good: only the administrator, registrations and personal data go, the number stays taken. */
+    public function test_purge_wipes_the_work_order_but_keeps_its_number(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $created = $this->postJson('/api/workorders', ['title' => 'Wissen', 'customer' => ['name' => 'Fam. Jansen']])->assertCreated();
+        $id = $this->id($created);
+        $number = $created->json('number');
+        $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-05', 'minutes' => 60])->assertCreated();
+
+        $this->actingAs($this->worker());
+        $this->deleteJson('/api/admin/workorders/'.$id)->assertForbidden();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->deleteJson('/api/admin/workorders/'.Str::uuid())->assertNotFound();
+        $this->deleteJson('/api/admin/workorders/'.$id)->assertNoContent();
+        $this->getJson('/api/workorders/'.$id)->assertNotFound();
+        $this->getJson('/api/workorders-deleted')->assertOk()->assertJsonCount(0, 'data');
+        $this->assertSame(0, DB::table('work_order_hours')->where('work_order_id', $id)->count());
+        $this->assertSame('', DB::table('work_orders')->where('id', $id)->value('customer_name'));
+        $next = $this->postJson('/api/workorders', ['title' => 'Nieuw'])->assertCreated()->json('number');
+        $this->assertNotSame($number, $next);
+        $this->postJson('/api/workorders/'.$id.'/restore')->assertNotFound();
+    }
+
+    /** Zones and nozzle settings again from the plan, material again from the quote; without them 409. */
+    public function test_zones_and_material_can_be_taken_over_again(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Opnieuw'])->assertCreated());
+        $this->postJson('/api/workorders/'.$id.'/rezones')->assertConflict()->assertJsonPath('code', 'no_plan');
+        $this->postJson('/api/workorders/'.$id.'/rematerials')->assertConflict()->assertJsonPath('code', 'no_quote');
+
+        $planId = (string) Str::uuid();
+        $quoteId = (string) Str::uuid();
+        DB::table('work_orders')->where('id', $id)->update(['plan_id' => $planId, 'quote_id' => $quoteId]);
+        $this->mock(PlanSource::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('zones')->andReturn([
+                'title' => 'Tuin', 'warnings' => ['Druk is krap.'], 'design' => null,
+                'zones' => [['name' => 'Zone 1', 'kind' => 'Gazon', 'parts' => '3× Rotor', 'flow_lph' => 900, 'pipe_m' => 12.5, 'pressure_bar' => 3.1, 'required_bar' => 2.8, 'ok' => true]],
+                'heads' => [['nr' => 1, 'zone' => 'Zone 1', 'kind' => 'Rotor', 'nozzle' => 'MP2000', 'sector' => '90°', 'arc' => 90, 'r' => 6.5, 'left' => 0, 'left_text' => 'rechts', 'x' => 1.0, 'y' => 2.0]],
+            ]);
+        });
+        $this->mock(QuoteSource::class, function (MockInterface $mock) use ($quoteId): void {
+            $mock->shouldReceive('forWorkOrder')->andReturn([
+                'id' => $quoteId, 'number' => 'OF-1', 'status' => 'akkoord', 'title' => 'T', 'owner_id' => null, 'customer_id' => null, 'customer' => [],
+                'plan_id' => null, 'plan_title' => null, 'internal_note' => null,
+                'lines' => [['section' => 'materiaal', 'article_id' => null, 'code' => 'PE-25', 'description' => 'Buis', 'quantity_hundredths' => 5000, 'unit' => 'm']],
+            ]);
+        });
+
+        $zones = $this->postJson('/api/workorders/'.$id.'/rezones')->assertOk();
+        $zones->assertJsonPath('data.zones.0.name', 'Zone 1')->assertJsonPath('data.heads.0.nozzle', 'MP2000')->assertJsonPath('warnings.0', 'Druk is krap.')->assertJsonPath('plan_title', 'Tuin');
+        $materials = $this->postJson('/api/workorders/'.$id.'/rematerials')->assertOk();
+        $materials->assertJsonPath('data.materials.0.code', 'PE-25')->assertJsonPath('data.zones.0.name', 'Zone 1');
+        $this->assertSame(2, $materials->json('revision'));
     }
 
     /** One work order exports to Excel. */

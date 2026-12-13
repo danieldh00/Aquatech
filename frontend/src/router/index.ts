@@ -61,6 +61,7 @@ const router = createRouter({
     { path: '/beheer/koppelingen/google-drive/terug', name: 'google-drive-return', component: screens.googleDriveReturn.load, meta: { right: 'beheer' } },
     { path: '/beheer/systeem/back-ups', name: 'backups', component: screens.backups.load, meta: { right: 'beheer' } },
     { path: '/beheer/systeem/ai-kosten', name: 'ai-usage', component: screens['ai-usage'].load, meta: { right: 'beheer' } },
+    { path: '/beheer/beveiliging/auditlog', name: 'audit', component: screens.audit.load, meta: { right: 'beheer' } },
     { path: '/beheer/systeem/bewaking', name: 'monitoring', component: screens.monitoring.load, meta: { right: 'beheer' } },
     { path: '/beheer/systeem/overname', name: 'takeover', component: screens.takeover.load, meta: { right: 'beheer' } },
     { path: '/beheer/gebruikers', name: 'users', component: screens.users.load, meta: { right: 'beheer' } },
