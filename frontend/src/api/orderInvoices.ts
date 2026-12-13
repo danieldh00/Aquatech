@@ -23,6 +23,11 @@ const comparisonRowSchema = z.object({
   booked_cost_cents: z.nullable(z.int()),
   document_cost_cents: z.nullable(z.int()),
   cost_diff_cents: z.nullable(z.int()),
+  /**
+   * Set when the invoice counted in packs of a pack line (Melding: TAK-0030): what it said before the server converted
+   * quantity and price to pieces (the fields above are always per piece).
+   */
+  document_pack: z.nullable(z.object({ name: z.string(), qty: z.int(), quantity: z.nullable(z.string()), unit_cost_cents: z.nullable(z.int()) })),
 })
 export type ComparisonRow = z.infer<typeof comparisonRowSchema>
 

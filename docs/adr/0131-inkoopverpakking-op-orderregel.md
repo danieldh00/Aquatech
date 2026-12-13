@@ -18,3 +18,7 @@ Zoals in de oude app.
 ## Gevolgen
 - Een verpakkingsprijs die niet deelbaar is door de inhoud wijkt na afronden per stuk hoogstens een halve cent per stuk af; het orderbedrag rekent altijd met de prijs per stuk.
 - Bij factuur doorzetten worden de lagen van een artikel met meer regels verdeeld op de prijs waartegen ze geboekt zijn (een laag kent zijn orderregel niet). Een regel met een eigen prijs krijgt alle lagen tegen die prijs. Delen regels een prijs, dan zijn ze alleen te onderscheiden als elke regel in één keer is ontvangen met een aantal dat geen andere regel heeft; anders weigert de server een prijswijziging op die regels (409 `layers_unclear`) in plaats van te gokken. Een vaste koppeling laag → orderregel kan dit later oplossen.
+
+## Aanvulling: factuur in verpakkingen
+
+Een leveranciersfactuur kan een verpakkingsregel in verpakkingen tellen (1 doos à € 38,00) terwijl de order in stuks staat (40 stuks à € 0,95). Bij het inlezen (`InvoiceComparison`) geldt een factuurregel als "in verpakkingen" als de eenheid op de factuur de naam van de verpakking is, of als aantal × stuks per verpakking precies het geboekte aantal is (en het aantal zelf niet). Dan worden aantal en prijs omgerekend naar stuks en stukprijs (prijs gedeeld door stuks per verpakking, afgerond op een hele cent). Het veld `document_pack` laat zien wat er op de factuur stond; het scherm toont dat onder het aantal. Doorzetten blijft per stuk, zoals de order. Een gewone regel (zonder verpakking) wordt nooit omgerekend.
