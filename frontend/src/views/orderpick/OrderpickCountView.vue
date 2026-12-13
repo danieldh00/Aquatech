@@ -4,6 +4,15 @@ import { RouterLink, useRoute } from 'vue-router'
 
 import { fetchBlindLines, fetchOpenCount, recordBlindCount, type CountLine, type OpenCount } from '@/api/blind-counts'
 import { ApiError } from '@/api/errors'
+import {
+  cachedCountLines,
+  cachedOpenCount,
+  enqueueWork,
+  isOffline,
+  queuedCounts,
+  rememberCountLines,
+  rememberOpenCount,
+} from '@/offline/orderpick-offline'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -15,6 +24,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 
 import { findLine, locationName, newClientId, nextOpenLine, summarize, totalOf, parseQuantity } from './counting-core'
 import OrderpickModes from './OrderpickModes.vue'
+import { queueState, refreshQueue, userId } from './useOrderpickQueue'
 import { signalScan, useBarcodeCamera } from './useBarcodeCamera'
 import './orderpick.css'
 
@@ -39,6 +49,7 @@ const saveError = ref<string | null>(null)
 const scanText = ref('')
 const feedback = ref<{ ok: boolean; text: string } | null>(null)
 const scanField = ref<HTMLElement | null>(null)
+const offlineSince = ref<string | null>(null)
 const pendingKeys = new Map<string, { clientId: string; at: string }>()
 
 /** `?locatie=` present (also empty = "Geen locatie") means one location is open. */
@@ -51,16 +62,45 @@ function errorText(error: unknown): string {
   return error instanceof ApiError ? error.userMessage : 'Onbekende fout'
 }
 
+/** Keeps every location of the count for counting without a connection (a hall without reception); silent. */
+async function prefetchLocations(found: OpenCount): Promise<void> {
+  for (const entry of found.locations) {
+    try {
+      rememberCountLines(userId(), found.id, entry.location, await fetchBlindLines(found.id, entry.location))
+    } catch {
+      return
+    }
+  }
+}
+
 async function loadCount(): Promise<void> {
   loading.value = true
   try {
     count.value = await fetchOpenCount()
     loadError.value = null
+    offlineSince.value = null
+    if (userId() !== '') {
+      rememberOpenCount(userId(), count.value)
+      if (count.value !== null) void prefetchLocations(count.value)
+    }
   } catch (error) {
-    loadError.value = errorText(error)
+    const cached = userId() === '' ? null : cachedOpenCount(userId())
+    if (isOffline(error) && cached !== null) {
+      count.value = cached.value
+      offlineSince.value = cached.at
+      loadError.value = null
+    } else {
+      loadError.value = errorText(error)
+    }
   } finally {
     loading.value = false
   }
+}
+
+/** The lines as the screen shows them: a count that waits to be sent already counts as counted. */
+function withQueued(found: CountLine[], countId: string): CountLine[] {
+  const waiting = userId() === '' ? new Map<string, string>() : queuedCounts(userId(), countId)
+  return found.map((line) => (waiting.has(line.id) ? { ...line, status: 'geteld', counted_qty: waiting.get(line.id) ?? null } : line))
 }
 
 async function loadLocation(place: string): Promise<void> {
@@ -68,13 +108,24 @@ async function loadLocation(place: string): Promise<void> {
   if (found === null) return
   loading.value = true
   try {
-    lines.value = await fetchBlindLines(found.id, place)
+    const fetched = await fetchBlindLines(found.id, place)
+    if (userId() !== '') rememberCountLines(userId(), found.id, place, fetched)
+    lines.value = withQueued(fetched, found.id)
     currentId.value = nextOpenLine(lines.value)?.id ?? null
     resetEntry()
     loadError.value = null
   } catch (error) {
-    loadError.value = errorText(error)
-    if (error instanceof ApiError && (error.status === 404 || error.code === 'closed')) await loadCount()
+    const cached = userId() === '' ? null : cachedCountLines(userId(), found.id, place)
+    if (isOffline(error) && cached !== null) {
+      lines.value = withQueued(cached.value, found.id)
+      currentId.value = nextOpenLine(lines.value)?.id ?? null
+      offlineSince.value = cached.at
+      resetEntry()
+      loadError.value = null
+    } else {
+      loadError.value = errorText(error)
+      if (error instanceof ApiError && (error.status === 404 || error.code === 'closed')) await loadCount()
+    }
   } finally {
     loading.value = false
   }
@@ -91,6 +142,7 @@ async function show(): Promise<void> {
 }
 
 watch(() => route.query.locatie, () => { void show() })
+watch(() => queueState.tick, () => { void show() })
 onMounted(() => { void show() })
 
 function resetEntry(): void {
@@ -153,8 +205,18 @@ async function save(fixed: number | null): Promise<void> {
     resetEntry()
     feedback.value = null
   } catch (error) {
-    saveError.value = errorText(error)
-    if (error instanceof ApiError && (error.status === 404 || error.code === 'closed')) await loadCount()
+    if (isOffline(error) && userId() !== '') {
+      // No connection: the count waits in the queue (with its own key) and the line counts as counted for now.
+      enqueueWork(userId(), { kind: 'count', clientId: pending.clientId, countId: found.id, lineId: line.id, lineName: line.name, quantity: String(quantity), countedAt: pending.at, queuedAt: new Date().toISOString() })
+      refreshQueue()
+      pendingKeys.delete(key)
+      lines.value = lines.value.map((entry) => (entry.id === line.id ? { ...entry, status: 'geteld', counted_qty: String(quantity) } : entry))
+      currentId.value = nextOpenLine(lines.value, line.id)?.id ?? null
+      resetEntry()
+    } else {
+      saveError.value = errorText(error)
+      if (error instanceof ApiError && (error.status === 404 || error.code === 'closed')) await loadCount()
+    }
   } finally {
     saving.value = false
   }
@@ -178,6 +240,13 @@ onBeforeUnmount(() => { camera.stop() })
     tone="error"
   >
     De telling kon niet worden geladen: {{ loadError }}
+  </UiAlert>
+
+  <UiAlert
+    v-if="offlineSince"
+    tone="warning"
+  >
+    Geen verbinding: dit is de telling van {{ new Date(offlineSince).toLocaleString('nl-NL', { timeZone: 'Europe/Amsterdam' }) }}. Tel gewoon door; wat je invult wordt verstuurd zodra er weer verbinding is.
   </UiAlert>
 
   <!-- Locations of the running count -->
