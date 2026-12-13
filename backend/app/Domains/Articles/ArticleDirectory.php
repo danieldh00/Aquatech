@@ -361,6 +361,15 @@ final class ArticleDirectory
     }
 
     /**
+     * Sets the internal transport cost per unit of an article (Melding: TAK-0007): only recorded, it changes no price.
+     * Call inside the transaction of the caller.
+     */
+    public function setTransportCost(string $id, int $cents): void
+    {
+        Article::query()->whereKey($id)->where('is_group', false)->update(['transport_cost_cents' => max(0, $cents)]);
+    }
+
+    /**
      * Sets a new purchase price of an article; a sale price that follows the factor follows in the same call (audit
      * per changed price). Call inside the transaction of the caller.
      */

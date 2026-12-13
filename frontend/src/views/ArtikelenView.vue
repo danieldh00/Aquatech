@@ -16,6 +16,7 @@ import {
   type CodeProposal,
 } from '@/api/articles'
 import { ApiError } from '@/api/errors'
+import { promoLabel } from '@/api/articleTerms'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import ArticleBulkBar from '@/components/articles/ArticleBulkBar.vue'
@@ -460,6 +461,10 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
           </template>
           <template #cell-sale="{ row }">
             {{ row.is_group ? '' : formatCents(row.sale_price_cents) }}
+            <span
+              v-if="!row.is_group && promoLabel(row.promo ?? null) !== ''"
+              class="promo muted"
+            >{{ promoLabel(row.promo ?? null) }}</span>
           </template>
           <template #cell-status="{ row }">
             <UiPill
@@ -775,6 +780,11 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
 </template>
 
 <style scoped>
+.promo {
+  display: block;
+  font-size: 0.75rem;
+}
+
 .stack {
   display: grid;
   gap: 16px;

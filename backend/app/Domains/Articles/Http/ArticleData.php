@@ -63,6 +63,7 @@ final class ArticleData
             'vat_rate' => $article->vat_rate,
             'revenue_group' => $article->revenue_group,
             'business_price_cents' => $article->business_price_cents,
+            'transport_cost_cents' => $article->transport_cost_cents,
             'price_factor' => $article->price_factor,
             'weight_grams' => $article->weight_grams,
             'unit_content' => $article->unit_content,

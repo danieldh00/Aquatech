@@ -2,6 +2,7 @@
 
 namespace App\Domains\Stock;
 
+use App\Domains\Articles\ArticleDirectory;
 use Carbon\CarbonImmutable;
 
 /**
@@ -24,6 +25,8 @@ final class CostLayers
 
     /** Value of what is left of a layer in cents: purchase price plus the same share of its freight. */
     private const string LAYER_VALUE = 'remaining * unit_cost_cents + coalesce(freight_cents, 0) * remaining / quantity';
+
+    public function __construct(private readonly ArticleDirectory $articles) {}
 
     /**
      * Processes one movement in the layers.
@@ -259,6 +262,7 @@ final class CostLayers
             'freight_cents' => max(0, $freightCents),
             'freight_source' => in_array($source, [self::MANUAL, self::INVOICE, self::ESTIMATED], true) ? $source : self::MANUAL,
         ]);
+        $this->syncTransportCost($layer->article_id);
 
         return $layer->article_id;
     }
@@ -274,6 +278,20 @@ final class CostLayers
         }
 
         return (int) round($freightCents * $remaining / $quantity);
+    }
+
+    /**
+     * Sets "Transportkosten inkoop" of the article to the freight per unit of the latest delivery with freight
+     * (Melding: TAK-0007, as in the old app). Nothing changes when the article never had freight.
+     */
+    private function syncTransportCost(string $articleId): void
+    {
+        $last = StockLayer::query()->select(['quantity', 'freight_cents'])->where('article_id', $articleId)->whereNotNull('freight_cents')
+            ->orderByDesc('received_at')->orderByDesc('created_at')->orderByDesc('id')->first();
+        if ($last === null || $last->freight_cents === null) {
+            return;
+        }
+        $this->articles->setTransportCost($articleId, self::freightShare($last->freight_cents, Quantity::parse($last->quantity), Quantity::SCALE));
     }
 
     /**

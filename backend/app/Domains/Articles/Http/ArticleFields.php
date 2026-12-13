@@ -44,6 +44,7 @@ final class ArticleFields
             'vat_rate' => ['required', 'integer', Rule::in(Article::VAT_RATES)],
             'revenue_group' => ['nullable', 'string', 'max:40'],
             'cost_price_cents' => $cents,
+            'transport_cost_cents' => $cents,
             'sale_price_cents' => $cents,
             'business_price_cents' => $cents,
             'price_mode' => ['required', 'string', Rule::in([Article::PRICE_FIXED, Article::PRICE_FACTOR])],
@@ -167,7 +168,7 @@ final class ArticleFields
         $unit = Unit::query()->whereRaw('lower(name) = ?', [Str::lower($unitName)])->value('name');
         $revenueGroup = $request->string('revenue_group')->trim()->toString();
 
-        return [
+        $values = [
             'name' => $request->string('name')->trim()->toString(),
             'unit' => is_string($unit) ? $unit : $unitName,
             'ean' => $ean === '' ? null : Ean::clean($ean),
@@ -187,5 +188,11 @@ final class ArticleFields
             'stock_managed' => $request->has('stock_managed') ? $request->boolean('stock_managed') : true,
             'specifications' => $specifications,
         ];
+        // Internal transport cost per unit (Melding: TAK-0007): only changed when the caller sends the field.
+        if ($request->exists('transport_cost_cents')) {
+            $values['transport_cost_cents'] = $isGroup ? null : $optional('transport_cost_cents');
+        }
+
+        return $values;
     }
 }

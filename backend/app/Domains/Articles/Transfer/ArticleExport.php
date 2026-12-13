@@ -18,7 +18,7 @@ use App\Support\Spreadsheet\XlsxWriter;
 final class ArticleExport
 {
     private const array SELECT = [
-        'id', 'code', 'name', 'unit', 'ean', 'category_id', 'vat_rate', 'revenue_group', 'cost_price_cents', 'sale_price_cents',
+        'id', 'code', 'name', 'unit', 'ean', 'category_id', 'vat_rate', 'revenue_group', 'cost_price_cents', 'transport_cost_cents', 'sale_price_cents',
         'business_price_cents', 'price_mode', 'price_factor', 'weight_grams', 'unit_content', 'stock_managed', 'description', 'notes',
         'main_group_id', 'sub_group_id', 'is_group', 'group_id', 'archived_at',
     ];
@@ -41,7 +41,8 @@ final class ArticleExport
             $supplier = $suppliers[$article->id] ?? ['name' => '', 'sku' => ''];
             $rows[] = [
                 $article->code, $article->name, $article->unit, $article->ean ?? '', $paths[$article->category_id ?? ''] ?? '',
-                $article->vat_rate, $article->revenue_group, self::euros($article->cost_price_cents), self::euros($article->sale_price_cents),
+                $article->vat_rate, $article->revenue_group, self::euros($article->cost_price_cents), self::euros($article->transport_cost_cents),
+                self::euros($article->sale_price_cents),
                 self::euros($article->business_price_cents), $article->price_mode, self::decimal($article->price_factor), $article->weight_grams,
                 self::decimal($article->unit_content), $article->stock_managed ? 'ja' : 'nee', implode('; ', $aliases[$article->id] ?? []),
                 $article->description, $article->notes,
