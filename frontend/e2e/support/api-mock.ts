@@ -451,12 +451,14 @@ const articleSummary = {
 const article = {
   ...articleSummary,
   description: 'Messing koppeling.', notes: null, main_group_id: brandId, options: null, sub_values: {}, vat_rate: 21, revenue_group: 'producten',
-  business_price_cents: null, price_factor: null, weight_grams: 80, unit_content: null, stock_managed: true, specifications: null,
+  business_price_cents: null, price_factor: null, weight_grams: 80, unit_content: null, stock_managed: true, stock_display: 'auto', stock_display_days: null, specifications: null,
   price: { factor: '1.9000', source: 'categorie', factor_price_cents: 228, margin_pct: 47.4 },
   group: null,
   aliases: [{ alias: 'OUD-123', kind: 'oud' }],
-  suppliers: [{ supplier_id: supplierId, supplier_name: 'Groothandel Noord', supplier_sku: 'GN-4711', cost_price_cents: 120, order_qty: 10, lead_days: 3, preferred: true }],
-  packagings: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0009', code: 'DS', name: 'Doos', parent_code: null, parent_qty: null, factor: 25, sale_price_cents: null, business_price_cents: null, ean: null, audience: 'iedereen', active: true }],
+  suppliers: [{ supplier_id: supplierId, supplier_name: 'Groothandel Noord', supplier_sku: 'GN-4711', cost_price_cents: 120, order_qty: 10, lead_days: 3, preferred: true, supplier_product_name: '', supplier_note: '', packs: [] }],
+  packagings: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0009', code: 'DS', name: 'Doos', parent_code: null, parent_qty: null, factor: 25, sale_price_cents: null, business_price_cents: null, ean: null, audience: 'iedereen', active: true, stock: 0, cost_price_cents: 3000 }],
+  stock_split: [],
+  stock_loose: null,
   sub_items: [],
 }
 
@@ -464,6 +466,21 @@ const supplier = { id: supplierId, name: 'Groothandel Noord', code: 'GN', contac
 
 /** Artikelen, Leveranciers, Indeling and Prijsfactor. */
 async function mockArticles(page: Page): Promise<void> {
+  // The stock line of the article screen: figures, FIFO layers, reservations and movements.
+  await page.route((url) => url.pathname.endsWith(`/api/stock/articles/${articleId}`), (route) =>
+    route.fulfill({
+      json: {
+        article_id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', archived: false, stock_managed: true, location: 'A-01',
+        on_hand: '12', reserved: '2', available: '10', min_qty: '15', reorder_qty: null, below_minimum: true, shortage: false, value_cents: 1440, value_complete: true,
+        layers: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0a01', received_at: '2026-12-10T09:30:00+01:00', quantity: '12', remaining: '12', unit_cost_cents: 120, source: 'handmatig' }],
+        movements: [{
+          id: '0193a1c2-7d4e-7f00-8a00-0000000e0a02', article_id: articleId, code: null, name: null, unit: null, kind: 'ontvangst', quantity: '12', balance: '12',
+          source: 'handmatig', note: 'Pakbon 1', user_name: 'Daan Beheer', created_at: '2026-12-10T09:30:00+01:00',
+        }],
+        reservations: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0a03', article_id: articleId, code: null, name: null, unit: null, owner: 'WO-2026-0001', owner_id: null, quantity: '2', updated_at: null }],
+      },
+    }),
+  )
   await page.route('**/api/articles/catalogue', (route) => route.fulfill({ json: catalogue }))
   await page.route('**/api/articles/price-settings', (route) =>
     route.fulfill({
