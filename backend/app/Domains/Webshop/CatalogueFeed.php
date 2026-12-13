@@ -87,6 +87,10 @@ final class CatalogueFeed
                 'weight_grams' => $article['weight_grams'],
                 'unit_content' => $article['unit_content'],
                 'description' => $article['description'],
+                // Optional shop fields of the article (empty = the shop builds them itself).
+                'brand' => $terms->brand,
+                'seo_title' => $terms->seo_title,
+                'seo_description' => $terms->seo_description,
                 'specifications' => $article['specifications'],
                 'aliases' => $aliases[$article['id']] ?? [],
                 'image' => $media[$article['id']]['image'] ?? null,

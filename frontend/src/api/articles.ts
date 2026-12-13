@@ -195,6 +195,8 @@ export interface ArticleQuery {
   low?: boolean
   inStock?: boolean
   withoutCategory?: boolean
+  /** Only articles that are not published in the webshop (the old "Alleen concepten"). */
+  concept?: boolean
   page?: number
   perPage?: number
 }
@@ -212,6 +214,7 @@ export function articlesPath(query: ArticleQuery = {}): string {
   if (query.show === 'met-voorraad' || query.show === 'onder-minimum') params.set('stock', query.show)
   if (query.archived === true && query.show === undefined) params.set('status', 'alle')
   if (query.withoutCategory === true) params.set('without_category', '1')
+  if (query.concept === true) params.set('concept', '1')
   if (query.low === true) params.set('stock', 'onder-minimum')
   else if (query.inStock === true) params.set('stock', 'met-voorraad')
   params.set('page', String(query.page ?? 1))

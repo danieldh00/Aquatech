@@ -126,6 +126,7 @@ describe('articlesPath', () => {
 
   it('combines the checkboxes of the list; "alleen onder minimum" wins over "alleen met voorraad"', () => {
     expect(articlesPath({ archived: true, inStock: true, withoutCategory: true })).toBe('/api/articles?status=alle&without_category=1&stock=met-voorraad&page=1&per_page=50')
+    expect(articlesPath({ concept: true })).toBe('/api/articles?concept=1&page=1&per_page=50')
     expect(articlesPath({ low: true, inStock: true })).toBe('/api/articles?stock=onder-minimum&page=1&per_page=50')
   })
 

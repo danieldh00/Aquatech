@@ -4,6 +4,7 @@ namespace Tests\Feature\Domains\Articles;
 
 use App\Domains\Articles\Article;
 use App\Domains\Audit\AuditEntry;
+use App\Domains\Webshop\ShopArticleTerms;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -165,6 +166,23 @@ final class ArticlesTest extends TestCase
         $this->getJson('/api/articles?per_page=1')->assertOk();
         // Role of the user, count and page (with the sub-item counts), stock levels and reservations: a fixed number per page.
         $this->assertLessThanOrEqual(5, $queries);
+    }
+
+    public function test_the_concept_filter_shows_articles_that_are_not_published_in_the_webshop(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $live = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'LIVE-1'])));
+        $this->postJson('/api/articles', $this->articleInput(['code' => 'NOTERMS-1']))->assertCreated();
+        $draft = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'DRAFT-1'])));
+        $terms = new ShopArticleTerms;
+        $terms->forceFill(['article_id' => $live, 'published' => true])->save();
+        $terms = new ShopArticleTerms;
+        $terms->forceFill(['article_id' => $draft, 'published' => false])->save();
+
+        $this->getJson('/api/articles')->assertOk()->assertJsonPath('total', 3);
+        $this->getJson('/api/articles?concept=1')->assertOk()->assertJsonPath('total', 2);
+        $this->getJson('/api/articles?concept=0')->assertOk()->assertJsonPath('total', 3);
+        $this->getJson('/api/articles?concept=ja')->assertUnprocessable();
     }
 
     public function test_catalogue_gives_the_lists_and_kpis(): void

@@ -44,7 +44,7 @@ final class LegacyShopTermsImportTest extends TestCase
         DB::statement('create table oude_app_test.tenants (id uuid primary key, slug text, environment text, parent_id uuid, created_at timestamptz)');
         DB::statement('create table oude_app_test.stock_items (id uuid primary key, tenant_id uuid, is_group integer, archived integer, sale_price numeric(12,2),
             shop_sync integer, order_pack_size integer, order_min_qty integer, price_tiers text, promo_kind text, promo_value numeric(12,2), promo_from text, promo_until text,
-            shop_product_id text, shop_categories text)');
+            shop_product_id text, shop_categories text, brand text, seo_title text, seo_description text)');
         DB::statement('create table oude_app_test.shop_products (id text, tenant_id uuid, categories text)');
         DB::table('oude_app_test.tenants')->insert(['id' => self::OLD_TENANT, 'slug' => 'aquatech', 'environment' => 'live', 'parent_id' => null, 'created_at' => '2026-01-01T00:00:00Z']);
 
@@ -131,6 +131,25 @@ final class LegacyShopTermsImportTest extends TestCase
         $feed = collect(app(CatalogueFeed::class)->build()['articles'])->keyBy('id');
         $this->assertSame(['Beregening', 'Sproeiers'], $feed[self::IN_SHOP]['legacy_category_names']);
         $this->assertSame([], $feed[self::ODD]['legacy_category_names']);
+    }
+
+    public function test_brand_and_search_texts_are_taken_over_once(): void
+    {
+        DB::table('oude_app_test.stock_items')->where('id', self::IN_SHOP)->update(['brand' => ' Hunter ', 'seo_title' => str_repeat('t', 90), 'seo_description' => 'Een sproeier']);
+        DB::table('oude_app_test.stock_items')->where('id', self::GROUP)->update(['brand' => 'Rain Bird']);
+        $import = app(LegacyShopTermsImport::class);
+        $import->run(LegacySchema::fromConfig(), self::OLD_TENANT);
+        $this->terms(self::GROUP)->forceFill(['seo_title' => 'Hier ingevuld'])->save();
+
+        $this->assertSame(['filled' => 1], $import->seoFields(LegacySchema::fromConfig(), self::OLD_TENANT));
+
+        $inShop = $this->terms(self::IN_SHOP);
+        $this->assertSame('Hunter', $inShop->brand);
+        $this->assertSame(70, mb_strlen((string) $inShop->seo_title));
+        $this->assertSame('Een sproeier', $inShop->seo_description);
+        // A value set in this app is never overwritten.
+        $this->assertNull($this->terms(self::GROUP)->brand);
+        $this->assertSame(['filled' => 0], $import->seoFields(LegacySchema::fromConfig(), self::OLD_TENANT));
     }
 
     public function test_terms_set_here_are_never_overwritten(): void

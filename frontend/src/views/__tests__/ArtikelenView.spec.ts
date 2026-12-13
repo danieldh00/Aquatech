@@ -97,6 +97,31 @@ describe('ArtikelenView', () => {
     expect(rows[1]?.text()).toContain('4 subartikelen')
   })
 
+  it('shows the stock figures above the list and the margin per article', async () => {
+    const kpis = { in_stock: 7, below_minimum: 2, shortage: 1, value_cents: 123400, unknown_quantity: '0', unknown_articles: 3 }
+    resetSessionForTests()
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'voorraad'] }] }))
+    const { wrapper } = await mountWith({ 'GET /api/stock?per_page=1': [200, { data: [], total: 0, page: 1, per_page: 1, kpis }] })
+    expect(wrapper.text()).toContain('artikelen op voorraad')
+    expect(wrapper.text()).toContain('voorraadwaarde (inkoop, 3 zonder prijs)')
+    const rows = wrapper.findAll('tbody tr')
+    expect(rows[0]?.text()).toContain('60,0%')
+    expect(rows[1]?.text()).not.toContain('%')
+  })
+
+  it('leaves the figures out when the stock cannot be read', async () => {
+    resetSessionForTests()
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'voorraad'] }] }))
+    const { wrapper } = await mountWith({ 'GET /api/stock?per_page=1': [500, { message: 'stuk' }] })
+    expect(wrapper.text()).not.toContain('artikelen op voorraad')
+    expect(wrapper.findAll('tbody tr')).toHaveLength(2)
+  })
+
+  it('shows no margin without a cost price', async () => {
+    const { wrapper } = await mountWith({ [firstPage]: [200, page([summary({ cost_price_cents: null })])] })
+    expect(wrapper.findAll('tbody tr')[0]?.text()).not.toContain('%')
+  })
+
   it('shows the stock columns and flags an article under its minimum', async () => {
     const stock = { on_hand: '3', reserved: '1', available: '2', min_qty: '5', location: 'B2', below_minimum: true }
     const { wrapper } = await mountWith({ [firstPage]: [200, page([summary({ stock }), summary({ id: '0193a1c2-7d4e-7f00-8a00-0000000000a3', code: 'X.1', stock: null })])] })
@@ -110,7 +135,7 @@ describe('ArtikelenView', () => {
   it('has the filter checkboxes and the import/export buttons of the old list', async () => {
     const { wrapper } = await mountWith()
     const labels = wrapper.findAll('.art-filters label.chk').map((label) => label.text())
-    expect(labels).toEqual(['Alleen onder minimum', 'Alleen met voorraad', 'Alleen zonder categorie', 'Ook gearchiveerd'])
+    expect(labels).toEqual(['Alleen onder minimum', 'Alleen met voorraad', 'Alleen zonder categorie', 'Alleen concepten', 'Ook gearchiveerd'])
     const actions = [...wrapper.findAll('.art-filters button'), ...wrapper.findAll('.art-filters a')].map((candidate) => candidate.text())
     expect(actions).toEqual(expect.arrayContaining(['+ Artikel', 'Excel-export', 'Telling importeren (Excel)', 'Importsjabloon downloaden', 'Artikelen importeren']))
   })
@@ -127,9 +152,16 @@ describe('ArtikelenView', () => {
     expect(wrapper.text()).toContain('nog actieve subartikelen')
   })
 
+  it('asks the server for concepts only with "Alleen concepten"', async () => {
+    const { wrapper, calls } = await mountWith({ 'GET /api/articles?concept=1&page=1&per_page=50': [200, page([summary()])] })
+    await wrapper.findAll('.art-filters label.chk input')[3]?.setValue(true)
+    await flushPromises()
+    expect(calls).toContain('GET /api/articles?concept=1&page=1&per_page=50')
+  })
+
   it('asks the server for archived articles too with "Inclusief gearchiveerd"', async () => {
     const { wrapper, calls } = await mountWith({ 'GET /api/articles?status=alle&page=1&per_page=50': [200, page([summary({ archived: true })])] })
-    await wrapper.findAll('.art-filters label.chk input')[3]?.setValue(true)
+    await wrapper.findAll('.art-filters label.chk input')[4]?.setValue(true)
     await flushPromises()
     expect(calls).toContain('GET /api/articles?status=alle&page=1&per_page=50')
     expect(wrapper.findAll('tbody tr')[0]?.text()).toContain('Gearchiveerd')

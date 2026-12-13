@@ -39,13 +39,19 @@ describe('ArticleShopTerms', () => {
     await flushPromises()
     await wrapper.get('input[type="checkbox"]').setValue(true)
     const inputs = wrapper.findAll('input:not([type="checkbox"])')
-    await inputs[0]?.setValue('20')
-    await inputs[2]?.setValue('2026-07-31')
+    await inputs[0]?.setValue('  Hunter ')
+    await inputs[1]?.setValue('Sproeier voor de tuin')
+    await inputs[2]?.setValue('Beregen je gazon')
+    await inputs[3]?.setValue('20')
+    await inputs[5]?.setValue('2026-07-31')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(calls).toContain(`PUT /api/webshop/articles/${articleId}/terms`)
     expect(bodies[0]).toEqual({
       published: true,
+      brand: 'Hunter',
+      seo_title: 'Sproeier voor de tuin',
+      seo_description: 'Beregen je gazon',
       promo: { kind: 'pct', value: -2000, from: null, until: '2026-07-31' },
       pack_size: 1,
       min_qty: 1,
@@ -61,7 +67,7 @@ describe('ArticleShopTerms', () => {
     })
     const wrapper = mount(ArticleShopTerms, { props: { articleId }, attachTo: document.body })
     await flushPromises()
-    const value = wrapper.findAll('input:not([type="checkbox"])')[0]
+    const value = wrapper.findAll('input:not([type="checkbox"])')[3]
     expect((value?.element as HTMLInputElement).value).toBe('2,50')
     expect((wrapper.findAll('select')[0]?.element as HTMLSelectElement).value).toBe('omhoog')
     await value?.setValue('abc')
@@ -70,7 +76,15 @@ describe('ArticleShopTerms', () => {
     expect(wrapper.text()).toContain('Vul een getal groter dan 0 in')
     expect(calls.filter((call) => call.startsWith('PUT'))).toHaveLength(0)
     await wrapper.findAll('button').find((button) => button.text() === 'Aanpassing weghalen')?.trigger('click')
-    expect((wrapper.findAll('input:not([type="checkbox"])')[0]?.element as HTMLInputElement).value).toBe('')
+    expect((wrapper.findAll('input:not([type="checkbox"])')[3]?.element as HTMLInputElement).value).toBe('')
+  })
+
+  it('shows the brand and search texts the server sent', async () => {
+    stubFetch({ [`GET /api/webshop/articles/${articleId}/terms`]: [200, terms({ brand: 'Rain Bird', seo_title: 'Titel', seo_description: 'Tekst' })] })
+    const wrapper = mount(ArticleShopTerms, { props: { articleId }, attachTo: document.body })
+    await flushPromises()
+    const fields = wrapper.findAll('input:not([type="checkbox"])').map((input) => (input.element as HTMLInputElement).value)
+    expect(fields.slice(0, 3)).toEqual(['Rain Bird', 'Titel', 'Tekst'])
   })
 
   it('labels the promo for the list', () => {

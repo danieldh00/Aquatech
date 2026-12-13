@@ -38,6 +38,9 @@ const loadError = ref<string | null>(null)
 const notice = ref<string | null>(null)
 const valueError = ref<string | null>(null)
 const published = ref(false)
+const brand = ref('')
+const seoTitle = ref('')
+const seoDescription = ref('')
 const direction = ref<'omlaag' | 'omhoog'>('omlaag')
 const kind = ref<'pct' | 'amount'>('pct')
 const value = ref('')
@@ -51,6 +54,9 @@ const saving = useSubmit()
 function fill(terms: ArticleTerms): void {
   loaded.value = terms
   published.value = terms.published
+  brand.value = terms.brand ?? ''
+  seoTitle.value = terms.seo_title ?? ''
+  seoDescription.value = terms.seo_description ?? ''
   const promo = terms.promo
   direction.value = promo !== null && promo.value > 0 ? 'omhoog' : 'omlaag'
   kind.value = promo?.kind ?? 'pct'
@@ -102,6 +108,9 @@ async function save(): Promise<void> {
   }
   const input: ArticleTermsInput = {
     published: published.value,
+    brand: brand.value.trim(),
+    seo_title: seoTitle.value.trim(),
+    seo_description: seoDescription.value.trim(),
     promo,
     pack_size: Number(packSize.value) || 1,
     min_qty: Number(minQty.value) || 1,
@@ -146,6 +155,56 @@ function clearPromo(): void {
           In de webshop
         </label>
       </div>
+
+      <h3 class="subtitle">
+        Merk en zoekmachines
+      </h3>
+      <UiFormGrid :columns="3">
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Merk"
+          :error="saving.fieldError('brand')"
+        >
+          <UiInput
+            :id="id"
+            v-model="brand"
+            maxlength="60"
+            autocomplete="off"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Titel voor zoekmachines"
+          hint="Hoogstens 70 tekens. Leeg: de artikelnaam."
+          :error="saving.fieldError('seo_title')"
+        >
+          <UiInput
+            :id="id"
+            v-model="seoTitle"
+            maxlength="70"
+            autocomplete="off"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Omschrijving voor zoekmachines"
+          hint="Hoogstens 160 tekens."
+          :error="saving.fieldError('seo_description')"
+        >
+          <UiInput
+            :id="id"
+            v-model="seoDescription"
+            maxlength="160"
+            autocomplete="off"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+      </UiFormGrid>
 
       <h3 class="subtitle">
         Tijdelijke prijsaanpassing

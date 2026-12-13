@@ -94,6 +94,7 @@ final class ImportLegacyOrdersCommand extends Command
                 return;
             }
             $counts = $terms->categoryNames($legacy, $legacy->mainTenantId());
+            $counts['seo'] = $terms->seoFields($legacy, $legacy->mainTenantId())['filled'];
         } catch (Throwable $exception) {
             $this->warn('Oude webshopcategorieën overnemen mislukt: '.Takeover::failed('webshop', $exception));
 

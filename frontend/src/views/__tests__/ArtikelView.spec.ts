@@ -141,7 +141,7 @@ describe('ArtikelView', () => {
       [`PUT /api/articles/${articleId}`]: [200, article({ name: 'Nieuwe naam' })],
     })
     await wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === 'Koppeling 20 mm')?.setValue('Nieuwe naam')
-    await wrapper.get('form').trigger('submit')
+    await wrapper.findAll('form').find((candidate) => candidate.text().includes('Naam'))?.trigger('submit')
     await flushPromises()
     expect(calls).toContain(`PUT /api/articles/${articleId}`)
     expect(wrapper.text()).toContain('De gegevens zijn opgeslagen.')
@@ -156,7 +156,7 @@ describe('ArtikelView', () => {
     expect(wrapper.text()).toContain('Levertijd bij nalevering')
     const label = wrapper.findAll('label').find((candidate) => candidate.text().includes('Levertijd bij nalevering'))
     await wrapper.get(`#${label?.attributes('for') ?? 'none'}`).setValue('x')
-    await wrapper.get('form').trigger('submit')
+    await wrapper.findAll('form').find((candidate) => candidate.text().includes('Naam'))?.trigger('submit')
     await flushPromises()
     expect(wrapper.text()).toContain('Geen geldig aantal dagen')
     expect(calls.some((call) => call.startsWith('PUT'))).toBe(false)
@@ -165,7 +165,7 @@ describe('ArtikelView', () => {
   it('rejects an invalid amount before sending', async () => {
     const { wrapper, calls } = await mountWith({ [`GET /api/articles/${articleId}`]: [200, article()] })
     await wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === '2,50')?.setValue('abc')
-    await wrapper.get('form').trigger('submit')
+    await wrapper.findAll('form').find((candidate) => candidate.text().includes('Naam'))?.trigger('submit')
     await flushPromises()
     expect(wrapper.text()).toContain('Geen geldig bedrag')
     expect(calls.some((call) => call.startsWith('PUT'))).toBe(false)
