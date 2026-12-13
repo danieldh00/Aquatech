@@ -31,6 +31,7 @@ function contentView() {
     groups: defaults.groups,
     defaults: { site: defaults.site, menu: defaults.menu, about_body: defaults.aboutBody, legal: defaults.legal },
     assets: defaults.assets,
+    unplaced: [{ name: 'Zwembadtechniek', count: 4, group: null }],
     limits: { pages: 30, images: 100, image_bytes: 4194304 },
   }
 }
@@ -75,7 +76,7 @@ describe('WebshopInhoudView', () => {
     expect(wrapper.text()).toContain('Webshop-inhoud')
     const hero = (defaults.site.hero as { title: string }).title
     expect(wrapper.findAll('input').map((input) => input.element.value)).toContain(hero)
-    const save = wrapper.findAll('button').find((button) => button.text() === 'Concept opslaan')
+    const save = wrapper.findAll('button').find((button) => button.text() === 'Concept opslaan' && button.isVisible())
     await save?.trigger('click')
     await flushPromises()
 
@@ -91,6 +92,29 @@ describe('WebshopInhoudView', () => {
     const tab = wrapper.findAll('[role="tab"]').find((button) => button.text() === "Pagina's")
     await tab?.trigger('click')
     expect(wrapper.text()).toContain('Klantenservice')
+  })
+
+  it('edits the menu tree and saves it as a draft', async () => {
+    const view = contentView()
+    stubFetch({ 'GET /api/webshop/content': [200, view], 'PUT /api/webshop/content/menu': [200, view] })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const wrapper = mount(WebshopInhoudView, { attachTo: document.body })
+    await flushPromises()
+    await wrapper.findAll('[role="tab"]').find((button) => button.text() === 'Menu')?.trigger('click')
+
+    const menu = wrapper.find('.mn-tree')
+    expect(menu.findAll('input.mn-name').map((input) => (input.element as HTMLInputElement).value)).toContain('Beregening')
+    expect(wrapper.text()).toContain('Zwembadtechniek')
+    await wrapper.findAll('button').find((button) => button.text() === 'Toevoegen aan het menu')?.trigger('click')
+    expect(wrapper.text()).not.toContain('Nog niet ingedeeld')
+    const save = wrapper.findAll('button').filter((button) => button.text() === 'Concept opslaan' && button.isVisible())
+    await save[0]?.trigger('click')
+    await flushPromises()
+
+    const call = (fetchSpy.mock.calls as [string, RequestInit | undefined][]).find(([url, init]) => url.endsWith('/api/webshop/content/menu') && init?.method === 'PUT')
+    const body = JSON.parse(call?.[1]?.body as string) as { roots: { name: string, children: { name: string, match: string[] }[] }[] }
+    const added = body.roots[0]?.children ?? []
+    expect(added[added.length - 1]).toMatchObject({ name: 'Zwembadtechniek', match: ['Zwembadtechniek'] })
   })
 
   it('keeps a new page in the editor after its first save and refuses the name of an existing page', async () => {

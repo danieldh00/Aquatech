@@ -77,7 +77,8 @@
 .pb-fields input:not([type='checkbox']),
 .pb-fields select,
 .sc-field input,
-.sc-field textarea {
+.sc-field textarea,
+.sc-field select {
   max-width: 100%;
   min-width: 0;
   min-height: 34px;
@@ -370,4 +371,85 @@
 
 .sc-table-wrap {
   overflow-x: auto;
+}
+
+/* ---------- Menu tab: the category tree (as .mn-* in the old screen) ---------- */
+
+.mn-tree {
+  margin: 0 0 14px;
+}
+
+.mn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 4px 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.mn-row.mn-root {
+  background: var(--color-bg);
+  font-weight: 600;
+}
+
+.mn-name {
+  flex: 1 1 200px;
+  min-width: 140px;
+  padding: 6px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  font: inherit;
+}
+
+.mn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.mn-detail {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 8px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--at-teal);
+  background: var(--color-bg);
+}
+
+.mn-loose {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 0;
+  border-top: 1px dashed var(--color-border);
+}
+
+/* Indentation per level (22px a level; the details move 28px further). No inline style: the CSP allows none. */
+.mn-row.mn-depth-1 { padding-left: 22px; }
+.mn-row.mn-depth-2 { padding-left: 44px; }
+.mn-row.mn-depth-3 { padding-left: 66px; }
+.mn-row.mn-depth-4 { padding-left: 88px; }
+.mn-row.mn-depth-5 { padding-left: 110px; }
+.mn-row.mn-depth-6 { padding-left: 132px; }
+.mn-detail-wrap.mn-depth-0 { padding-left: 28px; }
+.mn-detail-wrap.mn-depth-1 { padding-left: 50px; }
+.mn-detail-wrap.mn-depth-2 { padding-left: 72px; }
+.mn-detail-wrap.mn-depth-3 { padding-left: 94px; }
+.mn-detail-wrap.mn-depth-4 { padding-left: 116px; }
+.mn-detail-wrap.mn-depth-5 { padding-left: 138px; }
+.mn-detail-wrap.mn-depth-6 { padding-left: 160px; }
+
+@media (max-width: 600px) {
+  /* On a phone the indentation halves, so deep levels still fit in 375px. */
+  .mn-row.mn-depth-1 { padding-left: 11px; }
+  .mn-row.mn-depth-2 { padding-left: 22px; }
+  .mn-row.mn-depth-3 { padding-left: 33px; }
+  .mn-row.mn-depth-4 { padding-left: 44px; }
+  .mn-row.mn-depth-5 { padding-left: 55px; }
+  .mn-row.mn-depth-6 { padding-left: 66px; }
+  .mn-detail-wrap[class*="mn-depth-"] { padding-left: 0; }
 }

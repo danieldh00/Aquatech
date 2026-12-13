@@ -38,9 +38,14 @@ export type ContentImage = z.infer<typeof imageSchema>
 const legalSchema = z.object({ slug: z.string(), title: z.string(), description: z.string(), body: z.string() })
 export type LegalPage = z.infer<typeof legalSchema>
 
+const unplacedSchema = z.object({ name: z.string(), count: z.int(), group: z.nullable(z.string()) })
+export type UnplacedCategory = z.infer<typeof unplacedSchema>
+
 const viewSchema = z.object({
   site: partSchema,
   menu: partSchema,
+  /** Shop categories the menu tree does not place yet. */
+  unplaced: z.array(unplacedSchema),
   pages: z.array(pageSchema),
   images: z.array(imageSchema),
   notice_colors: z.record(z.string(), z.string()),
