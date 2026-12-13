@@ -15,7 +15,6 @@ final class PackPlan
     /**
      * Need is in whole pieces (base units); every pack comes with its price; null means no plan.
      *
-     * @param  int  $need
      * @param  list<array{name: string, qty: int, supplier_sku: string, cost_cents: int}>  $packs
      * @return list<array{name: string, qty: int, supplier_sku: string, cost_cents: int, count: int}>|null
      */
