@@ -10,7 +10,7 @@ import ProfielView from '../ProfielView.vue'
 const profile = { name: 'Bea', email: 'bea@example.com', phone: '', start_page: '', mail_copy: false }
 
 async function mountView() {
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', name: 'home', component: { template: '<p />' } }, { path: '/facturen', name: 'invoices', component: { template: '<p />' } }, { path: '/profiel', name: 'profile', component: { template: '<p />' } }] })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', name: 'home', component: { template: '<p />' } }, { path: '/facturen', name: 'invoices', component: { template: '<p />' } }, { path: '/profiel', name: 'security', component: { template: '<p />' } }] })
   const wrapper = mount(ProfielView, { global: { plugins: [router] } })
   await flushPromises()
   return wrapper

@@ -4,7 +4,6 @@ import { useRouter } from 'vue-router'
 
 import { can, moduleOn, session } from '@/session'
 
-import MijnPlannenBlok from './dashboard/MijnPlannenBlok.vue'
 import NieuwsMelding from './dashboard/NieuwsMelding.vue'
 import TakenBlok from './dashboard/TakenBlok.vue'
 
@@ -19,6 +18,7 @@ const KpiBlock = defineAsyncComponent(() => import('./dashboard/KpiBlok.vue'))
 const showKpis = can('beheer') && moduleOn('dashboard-cijfers')
 const showTasks = (can('beheer') || can('voorraad') || can('planning')) && moduleOn('dashboard-taken')
 
+const MijnPlannenBlok = defineAsyncComponent(() => import('./dashboard/MijnPlannenBlok.vue'))
 const showPlans = can('plannen') && moduleOn('plannen')
 
 /** The first visit of the overview in a tab goes to the start page of Mijn profiel, once per tab (like the old app). */
