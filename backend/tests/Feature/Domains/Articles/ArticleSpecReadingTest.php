@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Articles;
 
 use App\Domains\Articles\Article;
+use App\Domains\Articles\Media\ArticleDocument;
 use App\Domains\Articles\Specs\ArticleSpecReader;
 use App\Domains\Articles\Specs\SpecValidator;
 use App\Domains\Purchasing\Documents\OrderDocumentFailed;
@@ -78,11 +79,12 @@ final class ArticleSpecReadingTest extends TestCase
             ['name' => 'Debiet', 'value' => '12 m3/h', 'source' => 'data.pdf', 'quote' => 'Debiet 10 m3/h'],
             ['name' => 'Gewicht', 'value' => '2 kg', 'source' => 'ander.pdf', 'quote' => 'Gewicht 2 kg'],
             ['name' => 'Kleur', 'value' => 'Blauw', 'source' => 'data.pdf', 'quote' => ''],
+            ['name' => 'Kwaliteit', 'value' => 'RVS', 'source' => 'data.pdf', 'quote' => 'Kwaliteit'],
         ]];
 
         $this->postJson("/api/articles/{$article->id}/documents/specs")->assertOk()
             ->assertJsonPath('added', [['name' => 'Werkdruk', 'value' => '6 bar']])
-            ->assertJsonPath('skipped', 4);
+            ->assertJsonPath('skipped', 5);
 
         $this->assertSame([['name' => 'Materiaal', 'value' => 'Messing'], ['name' => 'Werkdruk', 'value' => '6 bar']], Article::query()->findOrFail($article->id)->specifications);
         $this->assertDatabaseHas('ai_usage', ['feature' => 'kenmerken_pdf']);
@@ -114,6 +116,16 @@ final class ArticleSpecReadingTest extends TestCase
         $this->failure = new OrderDocumentFailed('auth', 'De API-sleutel wordt geweigerd.');
         $this->postJson("/api/articles/{$article->id}/documents/specs")->assertStatus(502)->assertJsonPath('code', 'auth');
         $this->assertSame([], Article::query()->findOrFail($article->id)->specifications);
+    }
+
+    public function test_pdfs_that_are_together_too_large_are_not_sent_and_cost_no_quota(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->articleWithPdf();
+        ArticleDocument::query()->where('article_id', $article->id)->update(['size_bytes' => 25_000_000]);
+
+        $this->postJson("/api/articles/{$article->id}/documents/specs")->assertUnprocessable()->assertJsonPath('code', 'too_large');
+        $this->assertDatabaseMissing('ai_usage', ['feature' => 'kenmerken_pdf']);
     }
 
     public function test_validator_limits_and_number_matching(): void

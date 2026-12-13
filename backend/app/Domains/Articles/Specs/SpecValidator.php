@@ -4,7 +4,7 @@ namespace App\Domains\Articles\Specs;
 
 /**
  * Keeps only the specifications that the supplied files prove: a known source file, a source sentence that contains
- * the value, and every number of the value present in that sentence. Names that the article already has are never
+ * the value (a value without digits must appear in it as text; every number of a value with digits must appear in it). Names that the article already has are never
  * overwritten (own specifications go first).
  */
 final class SpecValidator
@@ -56,6 +56,9 @@ final class SpecValidator
             return false;
         }
         preg_match_all('/\d+(?:[.,]\d+)?/', $value, $numbers);
+        if ($numbers[0] === [] && ! str_contains((string) preg_replace('/\s+/u', ' ', $quote), mb_strtolower((string) preg_replace('/\s+/u', ' ', $value)))) {
+            return false;
+        }
         foreach ($numbers[0] as $number) {
             if (! preg_match('/(?<![\d.,])'.preg_quote($number, '/').'(?![\d])/', $quote)) {
                 return false;
