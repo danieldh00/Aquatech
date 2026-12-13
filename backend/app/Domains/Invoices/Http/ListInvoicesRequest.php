@@ -12,9 +12,9 @@ use Illuminate\Validation\Rule;
  */
 final class ListInvoicesRequest extends FormRequest
 {
-    /** The sortable columns of the overview: the key of the screen and the database column behind it. */
+    /** The sortable columns of the overview: the key of the screen and the database column(s) behind it (the number is year first, then sequence). */
     public const array SORTS = [
-        'number' => 'number_sequence', 'date' => 'invoice_date', 'customer' => 'customer_name', 'status' => 'status', 'due' => 'due_date',
+        'number' => 'number_year, number_sequence', 'date' => 'invoice_date', 'customer' => 'customer_name', 'status' => 'status', 'due' => 'due_date',
         'excl' => 'excl_cents', 'total' => 'total_cents', 'sent' => 'sent_at',
     ];
 

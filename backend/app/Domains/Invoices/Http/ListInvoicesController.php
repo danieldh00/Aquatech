@@ -55,9 +55,13 @@ final class ListInvoicesController
         if ($column === null) {
             $query->orderByDesc('invoice_date')->orderByRaw('number_sequence desc nulls first')->orderByDesc('created_at');
         } else {
-            // The column comes from the fixed list in the request; empty values (a draft has no number yet) go last either way.
-            // @phpstan-ignore argument.type (the column is one of the fixed names in the request, never user text)
-            $query->orderByRaw($column.($request->sortDescending() ? ' desc' : ' asc').' nulls last')->orderByDesc('created_at');
+            // The columns come from the fixed list in the request; empty values (a draft has no number yet) go last either way.
+            $direction = $request->sortDescending() ? ' desc' : ' asc';
+            foreach (explode(', ', $column) as $name) {
+                // @phpstan-ignore argument.type (the column is one of the fixed names in the request, never user text)
+                $query->orderByRaw($name.$direction.' nulls last');
+            }
+            $query->orderByDesc('created_at');
         }
         $page = $query->paginate(perPage: $request->perPage(), page: $request->pageNumber());
 

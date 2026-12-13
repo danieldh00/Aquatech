@@ -165,6 +165,21 @@ describe('Offertes', () => {
     expect(calls).not.toContain(`PUT /api/quotes/${other}`)
   })
 
+  it('chooses the kind of a line like the old app: fixed, option or option ticked', async () => {
+    stubFetch({ [`GET /api/quotes/${ID}`]: [200, full], 'POST /api/quotes/preview': [200, preview] })
+    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })
+    await flushPromises()
+    const kind = wrapper.findAll('select').find((select) => select.findAll('option').map((option) => option.text()).join() === 'Vast,Optie,Optie (aan)')
+    expect(kind).toBeDefined()
+    expect((kind?.element as HTMLSelectElement).value).toBe('vast')
+    await kind?.setValue('optie')
+    expect((kind?.element as HTMLSelectElement).value).toBe('optie')
+    await kind?.setValue('aan')
+    expect((kind?.element as HTMLSelectElement).value).toBe('aan')
+    await kind?.setValue('vast')
+    expect((kind?.element as HTMLSelectElement).value).toBe('vast')
+  })
+
   it('lists the header actions of the old app: status select, PDF / afdrukken, Excel and the menu', async () => {
     stubFetch({ [`GET /api/quotes/${ID}`]: [200, full], 'POST /api/quotes/preview': [200, preview] })
     const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })

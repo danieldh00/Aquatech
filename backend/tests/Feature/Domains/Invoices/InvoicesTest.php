@@ -233,6 +233,12 @@ final class InvoicesTest extends TestCase
             $this->getJson('/api/invoices?sort=number&dir='.$direction)->assertOk()
                 ->assertJsonPath('data.0.id', $finalId)->assertJsonPath('data.1.id', $draftId);
         }
+        // The number counts per year: an invoice of last year comes before one of this year, whatever its sequence.
+        $older = $this->id($this->postJson('/api/invoices', $this->draft()));
+        $this->postJson('/api/invoices/'.$older.'/finalize')->assertOk();
+        DB::table('invoices')->where('id', $older)->update(['number_year' => 2020, 'number_sequence' => 900]);
+        $this->getJson('/api/invoices?sort=number&dir=asc')->assertOk()->assertJsonPath('data.0.id', $older)->assertJsonPath('data.1.id', $finalId);
+        $this->getJson('/api/invoices?sort=number&dir=desc')->assertOk()->assertJsonPath('data.0.id', $finalId)->assertJsonPath('data.1.id', $older);
         $this->getJson('/api/invoices?sort=password')->assertUnprocessable();
     }
 
