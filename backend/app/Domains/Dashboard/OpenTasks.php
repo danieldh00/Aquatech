@@ -31,17 +31,17 @@ final class OpenTasks
         if ($user->hasRight('planning') && $this->modules->isOn('planning')) {
             $query = $this->base('work_orders')->whereNull('deleted_at')->whereNull('archived_at')->where('status', 'open');
             $tasks[] = $this->task('in-te-plannen', 'Werkorders in te plannen', $query, '/planning', ['id', 'number', 'customer_name', 'title', 'created_at'],
-                static fn (object $row): array => ['label' => $row->number.' · '.($row->customer_name !== '' ? $row->customer_name : ($row->title !== '' ? $row->title : 'Werkorder')), 'meta' => 'Aangemaakt '.substr((string) $row->created_at, 0, 10), 'route' => '/werkorders/'.$row->id]);
+                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.(Cells::text($row, 'customer_name') !== '' ? Cells::text($row, 'customer_name') : (Cells::text($row, 'title') !== '' ? Cells::text($row, 'title') : 'Werkorder')), 'meta' => 'Aangemaakt '.substr(Cells::text($row, 'created_at'), 0, 10), 'route' => '/werkorders/'.Cells::text($row, 'id')]);
         }
         if ($user->hasRight('beheer') && $this->modules->isOn('webshop')) {
             $query = $this->base('web_orders')->where('status', 'nieuw');
             $tasks[] = $this->task('bestellingen', 'Webshopbestellingen verwerken', $query, '/bestellingen', ['id', 'number', 'name', 'total_incl_cents', 'created_at'],
-                static fn (object $row): array => ['label' => $row->number.' · '.$row->name, 'meta' => substr((string) $row->created_at, 0, 10).' · '.number_format($row->total_incl_cents / 100, 2, ',', '.').' euro', 'route' => '/bestellingen/'.$row->id]);
+                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'name'), 'meta' => substr(Cells::text($row, 'created_at'), 0, 10).' · '.number_format(Cells::int($row, 'total_incl_cents') / 100, 2, ',', '.').' euro', 'route' => '/bestellingen/'.Cells::text($row, 'id')]);
         }
         if ($user->hasRight('voorraad') && $this->modules->isOn('voorraad')) {
             $query = $this->base('purchase_orders')->where('status', 'concept')->where('origin', 'voorstel');
             $tasks[] = $this->task('bestelvoorstellen', 'Bestelvoorstellen goedkeuren (lage voorraad)', $query, '/bestelvoorstel', ['id', 'number', 'created_at'],
-                static fn (object $row): array => ['label' => (string) $row->number, 'meta' => 'Voorgesteld '.substr((string) $row->created_at, 0, 10), 'route' => '/inkooporders/'.$row->id]);
+                static fn (object $row): array => ['label' => Cells::text($row, 'number'), 'meta' => 'Voorgesteld '.substr(Cells::text($row, 'created_at'), 0, 10), 'route' => '/inkooporders/'.Cells::text($row, 'id')]);
             $withoutCategory = $this->base('articles')->whereNull('archived_at')->whereNull('category_id')->where('is_group', false);
             $tasks[] = $this->task('zonder-categorie', 'Artikelen zonder categorie indelen', $withoutCategory, '/artikelen/overzicht', [], null);
         }
