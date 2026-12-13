@@ -45,7 +45,5 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(fn (Request $request) => true);
         // Every reported error becomes a Logboek line with a short error code (ADR 0132); the file log keeps the trace.
-        $exceptions->report(static function ($error): void {
-            AppLog::reportError($error);
-        })->stop();
+        $exceptions->report(AppLog::reportError(...))->stop();
     })->create();

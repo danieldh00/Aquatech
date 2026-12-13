@@ -47,11 +47,8 @@ final class AppLog
     }
 
     /** Reports an unhandled error: a short code in the file log (with the trace) and a Logboek line with the same code. */
-    public static function reportError(mixed $error): void
+    public static function reportError(Throwable $error): void
     {
-        if (! $error instanceof Throwable) {
-            return;
-        }
         $errorId = self::newErrorId();
         Log::error('[fout '.$errorId.'] '.self::describe($error), ['exception' => $error]);
         $request = request();
