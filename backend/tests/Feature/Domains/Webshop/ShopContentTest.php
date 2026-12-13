@@ -104,6 +104,19 @@ final class ShopContentTest extends TestCase
         $this->getJson('/api/shop/content', $this->shopHeaders())->assertJsonPath('menu.roots.1.name', 'Stroom');
     }
 
+    public function test_the_shop_reads_content_only_with_its_key_and_sees_drafts_only_in_preview(): void
+    {
+        $this->getJson('/api/shop/content')->assertUnauthorized();
+        $this->getJson('/api/shop/content', ['Authorization' => 'Bearer shp_wrong'])->assertUnauthorized();
+        $this->getJson('/api/shop/content/images/'.'33333333-3333-4333-8333-333333333333')->assertUnauthorized();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/webshop/content/pages/klantenservice', ['title' => 'Klantenservice', 'blocks' => [['type' => 'text', 'html' => '<p>Bel ons.</p>']]])->assertOk();
+        $headers = $this->shopHeaders();
+        $this->getJson('/api/shop/content', $headers)->assertOk()->assertJsonCount(0, 'pages');
+        $this->getJson('/api/shop/content?preview=1', $headers)->assertOk()->assertJsonPath('pages.0.title', 'Klantenservice');
+    }
+
     public function test_categories_the_tree_does_not_place_are_listed(): void
     {
         $this->actingAs(User::factory()->admin()->create());
