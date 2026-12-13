@@ -130,6 +130,7 @@ final class OrderpickTest extends TestCase
         $this->getJson('/api/orderpick/backorders')->assertForbidden();
 
         $this->actingAs(User::factory()->admin()->create());
+        /** @var list<array<string, mixed>> $rows */
         $rows = $this->getJson('/api/orderpick/backorders')->assertOk()->assertJsonCount(1, 'data')->json('data');
         $this->assertSame(3, $rows[0]['remaining']);
         $this->assertSame(2, $rows[0]['shipped']);
