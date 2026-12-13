@@ -137,6 +137,8 @@ final class OrderpickTest extends TestCase
         $this->assertEquals(9, $this->onHand($article));
         $this->assertSame(1, DB::table('web_order_shipments')->where('web_order_id', $order)->count());
         $this->assertSame(1, DB::table('audit_log')->where('event', 'orderpick.picked')->count());
+        // The same key with other pieces is refused, not answered with the first shipment.
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 2]]] + $body)->assertConflict()->assertJsonPath('code', 'changed');
         // Another key is a real second pick, and the outdated count is still refused.
         $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['client_id' => (string) Str::uuid()] + $body)->assertConflict()->assertJsonPath('code', 'changed');
     }

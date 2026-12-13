@@ -253,6 +253,7 @@
 
 /* Old-app layout: a narrow centred column and a card-less scan input. */
 .op {
+  width: 100%;
   max-width: 760px;
   margin: 0 auto;
   padding-bottom: 40px;
@@ -343,4 +344,83 @@
 .op-row-qty {
   font-weight: 700;
   white-space: nowrap;
+}
+
+/* Current-line card as in the old app: green once scanned, name 20px, big stepper and action buttons. */
+.op .op-current--ok {
+  border-color: var(--at-green);
+  background: color-mix(in srgb, var(--at-green) 10%, var(--color-surface));
+}
+
+.op-name {
+  display: block;
+  margin: 10px 0 2px;
+  font-size: 1.25rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.op-stepper {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0;
+}
+
+.op .op-stepper > button {
+  min-height: 44px;
+  width: 56px;
+  min-width: 56px;
+  padding: 0;
+  font-size: 1.625rem;
+  line-height: 1;
+}
+
+.op-stepper-input {
+  width: 90px;
+  min-height: 44px;
+  padding: 8px 6px;
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 1.625rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.op-actions-block {
+  grid-template-columns: 1fr 1fr;
+}
+
+.op .op-actions-block > button {
+  min-height: 56px;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.op-actions-block > :nth-child(n+3) {
+  grid-column: 1 / -1;
+  min-height: 44px;
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.op .op-danger {
+  color: var(--color-danger);
+}
+
+.op-summary {
+  margin: 12px 0 10px;
+}
+
+@media (max-width: 600px) {
+  .op-actions-block {
+    grid-template-columns: 1fr;
+  }
+
+  .op-actions-block > :nth-child(n+3) {
+    grid-column: auto;
+  }
 }

@@ -304,12 +304,17 @@ function stopCamera(): void {
 
 /** Key of the pick being sent: a repeat of the same pick (lost answer, queue retry) carries the same key. */
 let pickKey: string | null = null
+let pickSignature = ''
 
 async function finish(): Promise<void> {
   const current = order.value
   if (current === null || !canFinish.value || sending.value) return
   sending.value = true
   sendError.value = null
+  // Other pieces or choices than the earlier attempt are another pick: they get their own key.
+  const signature = JSON.stringify([pickedLines.value, backorderChoices.value])
+  if (signature !== pickSignature) pickKey = null
+  pickSignature = signature
   pickKey ??= newClientId()
   const clientId = pickKey
   try {
@@ -480,7 +485,7 @@ onBeforeUnmount(() => {
             </template>
           </div>
           <p
-            v-if="scanFeedback"
+            v-if="scanFeedback && !scanFeedback.ok"
             class="op-scan-result"
             :class="scanFeedback.ok ? 'op-scan-result--ok' : 'op-scan-result--wrong'"
             role="status"
@@ -492,12 +497,13 @@ onBeforeUnmount(() => {
         <UiCard
           v-if="order.pickable && result === null && current !== null"
           class="op-current"
+          :class="{ 'op-current--ok': scanned[current.id] }"
         >
           <span class="op-location">{{ current.location || 'Geen locatie' }}</span>
-          <span class="op-strong">{{ current.name }}</span>
+          <span class="op-name">{{ current.name }}</span>
           <span class="op-sub">{{ current.code }}{{ current.packaging ? ` · verpakking van ${current.packaging.factor}` : '' }}</span>
           <span class="op-sub">
-            Nog te leveren {{ current.remaining }} {{ current.unit }}<template v-if="current.shipped > 0"> · eerder geleverd {{ current.shipped }}</template>
+            Besteld {{ current.ordered }} {{ current.unit }}<template v-if="current.shipped > 0"> · eerder geleverd {{ current.shipped }} {{ current.unit }}</template>
           </span>
           <p
             class="op-scan-state"
@@ -505,34 +511,30 @@ onBeforeUnmount(() => {
           >
             {{ scanned[current.id] ? '✓ Gescand' : current.scan_codes.length === 0 ? 'Van dit artikel is geen EAN of code bekend: bevestig het aantal met OK.' : 'Scan het artikel' }}
           </p>
-          <div class="op-line-actions">
+          <div class="op-stepper">
             <UiButton
               aria-label="Eén minder"
               @click="step(current, -1)"
             >
               −
             </UiButton>
-            <UiField
-              v-slot="{ id, describedBy }"
-              label="Gepickt aantal"
-              :hint="`van ${String(current.ready)} ${current.unit}`.trim()"
+            <input
+              class="op-stepper-input"
+              :value="quantities[current.id] ?? ''"
+              type="number"
+              inputmode="numeric"
+              min="0"
+              :max="current.ready"
+              aria-label="Gepickt aantal"
+              @input="setQuantity(current, ($event.target as HTMLInputElement).value)"
             >
-              <UiInput
-                :id="id"
-                class="op-qty"
-                :model-value="quantities[current.id] ?? ''"
-                :described-by="describedBy"
-                type="number"
-                inputmode="numeric"
-                @update:model-value="setQuantity(current, $event)"
-              />
-            </UiField>
             <UiButton
               aria-label="Eén meer"
               @click="step(current, 1)"
             >
               +
             </UiButton>
+            <span class="op-sub">van {{ current.ready }} {{ current.unit }}</span>
           </div>
           <div class="op-actions-block">
             <UiButton
@@ -542,26 +544,27 @@ onBeforeUnmount(() => {
             >
               OK
             </UiButton>
-            <UiButton @click="mark(current, 'missing')">
+            <UiButton
+              class="op-danger"
+              @click="mark(current, 'missing')"
+            >
               Niet aanwezig
             </UiButton>
             <UiButton
               v-if="!canConfirm"
+              
               @click="scanned = { ...scanned, [current.id]: true }"
             >
               Barcode werkt niet? Bevestig zonder scan
             </UiButton>
           </div>
         </UiCard>
-        <UiAlert
-          v-else-if="order.pickable && result === null && lines.length > 0"
-          tone="info"
-        >
-          Alle regels zijn behandeld. Controleer hieronder en meld de order af.
-        </UiAlert>
+        <UiCard v-else-if="order.pickable && result === null && lines.length > 0">
+          <span class="op-sub">Alle regels zijn behandeld. Controleer hieronder en meld de order af.</span>
+        </UiCard>
 
-        <UiCard v-if="order.pickable && result === null && lines.length > 0 && openCount === 0">
-          <p>
+        <div v-if="order.pickable && result === null && lines.length > 0 && openCount === 0">
+          <p class="op-summary">
             <strong>{{ totals.pieces }} stuks</strong> gepickt{{ totals.shortLines > 0 ? `, ${String(totals.shortPieces)} stuks gaan op backorder (${String(totals.shortLines)} ${totals.shortLines === 1 ? 'regel' : 'regels'}).` : '.' }}
           </p>
           <template v-if="reasonOptions.length > 1">
@@ -616,7 +619,7 @@ onBeforeUnmount(() => {
               Order gepickt
             </UiButton>
           </div>
-        </UiCard>
+        </div>
 
         <template v-if="result === null && lines.length > 0">
           <h2 class="op-section">

@@ -250,7 +250,26 @@ final class Picking
         $result = DB::transaction(function () use ($id, $picked, $shipmentCount, $actor, $reasons, $clientId): array {
             $order = $this->orders->lockForShipping($id) ?? throw new ShipmentRefused(404, 'not_found');
             if ($clientId !== null && ($earlier = Shipments::byClientId($order->id, $clientId)) !== null) {
-                // The same pick again (lost answer): hand back the first shipment, book nothing.
+                // The same pick again (lost answer): hand back the first shipment, book nothing. A key reused for other
+                // pieces is not the same pick: refuse it so the picker never sees quantities that were not shipped.
+                /** @var list<array{line_id: string, qty: int}> $earlierLines */
+                $earlierLines = $earlier['lines'];
+                $first = [];
+                foreach ($earlierLines as $line) {
+                    $first[$line['line_id']] = $line['qty'];
+                }
+                $again = [];
+                foreach ($picked as $entry) {
+                    if ($entry['qty'] > 0) {
+                        $again[$entry['line_id']] = $entry['qty'];
+                    }
+                }
+                ksort($first);
+                ksort($again);
+                if ($first !== $again) {
+                    throw new ShipmentRefused(409, 'changed');
+                }
+
                 return ['replay' => true, 'shipment' => $earlier, 'complete' => Shipments::isComplete($order), 'number' => $order->number];
             }
             if (! $order->pickable) {
