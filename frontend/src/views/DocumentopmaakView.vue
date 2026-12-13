@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 
 import { ApiError } from '@/api/errors'
+import { saveFile } from '@/utils/save-file'
 import { documentLayoutPreload, previewDocumentLayout, updateDocumentLayout, type DocumentLayout, type DocumentLayoutOverview } from '@/api/settings'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -123,25 +124,22 @@ async function submit(): Promise<void> {
   }
 }
 
-// The sample PDF of the layout in the form, shown in the page (an address of the browser, revoked when replaced).
-const previewUrl = ref<string | null>(null)
+// The sample PDF of the layout in the form, handed to the browser as a download (a frame would need a wider CSP).
 const previewing = useSubmit()
+const previewReady = ref(false)
 
 async function preview(): Promise<void> {
   const current = layout.value
   if (current === null) return
+  previewReady.value = false
   const result: { blob: Blob | null } = { blob: null }
   const ok = await previewing.run(async () => {
     result.blob = await previewDocumentLayout(current)
   })
   if (!ok || result.blob === null) return
-  if (previewUrl.value !== null) URL.revokeObjectURL(previewUrl.value)
-  previewUrl.value = URL.createObjectURL(result.blob)
+  saveFile(result.blob, 'voorbeeld-documentopmaak.pdf')
+  previewReady.value = true
 }
-
-onBeforeUnmount(() => {
-  if (previewUrl.value !== null) URL.revokeObjectURL(previewUrl.value)
-})
 
 function reset(): void {
   if (defaults.value !== null) layout.value = { ...defaults.value }
@@ -356,19 +354,12 @@ function reset(): void {
         </UiFormGrid>
       </UiCard>
 
-      <UiCard
-        v-if="previewUrl !== null"
-        title="Voorbeeld"
+      <UiAlert
+        v-if="previewReady"
+        tone="success"
       >
-        <iframe
-          class="preview"
-          title="Voorbeeld van de documentopmaak"
-          :src="previewUrl"
-        />
-        <p class="muted">
-          Een voorbeeld met verzonnen gegevens in de opmaak hierboven, ook als die nog niet is opgeslagen.
-        </p>
-      </UiCard>
+        Het voorbeeld is gedownload: een offerte met verzonnen gegevens in de opmaak hierboven, ook als die nog niet is opgeslagen.
+      </UiAlert>
       <UiAlert
         v-if="previewing.error.value"
         tone="error"
@@ -464,12 +455,5 @@ function reset(): void {
 
 .toggle-label {
   font-weight: 500;
-}
-.preview {
-  width: 100%;
-  height: 70vh;
-  min-height: 420px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
 }
 </style>
