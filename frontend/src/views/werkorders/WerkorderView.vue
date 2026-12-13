@@ -264,12 +264,14 @@ const plannedHours = computed(() => stepList.value.reduce((sum, step) => sum + s
 const actualHours = computed(() => stepList.value.reduce((sum, step) => sum + (step.actual_hours ?? 0), 0))
 const pickedCount = computed(() => materialList.value.filter((material) => material.picked).length)
 
-function fill(current: WorkOrder, remember = true): void {
+function fill(current: WorkOrder, remember = true, keepInput = false): void {
   workOrder.value = current
-  stepList.value = current.data.steps.map((step) => ({ ...step }))
-  materialList.value = current.data.materials.map((material) => ({ ...material }))
   offlineSince.value = null
   if (remember && userId() !== '') rememberWorkOrder(userId(), current)
+  // A tick or a booking refreshes the work order but keeps what is typed and not yet saved.
+  if (keepInput) return
+  stepList.value = current.data.steps.map((step) => ({ ...step }))
+  materialList.value = current.data.materials.map((material) => ({ ...material }))
   form.title = current.title
   form.customerName = current.customer.name ?? ''
   form.customerContact = current.customer.contact ?? ''
@@ -305,7 +307,7 @@ async function bookStock(row: StockRow, returned: boolean): Promise<void> {
   }
   const done = await booking.run(async () => {
     await addMaterial(current.id, { used_on: today(), code: row.code, description: row.name, unit: row.unit, quantity_hundredths: returned ? -quantity : quantity, note: '', client_id: crypto.randomUUID() })
-    fill(await fetchWorkOrder(current.id))
+    fill(await fetchWorkOrder(current.id), true, true)
     await loadStock(current.id)
   })
   if (done) stockQuantity[row.article_id] = ''
@@ -416,7 +418,7 @@ async function toggleDone(): Promise<void> {
   const current = workOrder.value
   if (!current) return
   await saving.run(async () => {
-    fill(await updateWorkOrder(current.id, { data: { steps: stepList.value, materials: materialList.value }, revision: current.revision }))
+    fill(await updateWorkOrder(current.id, { data: { steps: stepList.value, materials: materialList.value }, revision: current.revision }), true, true)
   })
 }
 
