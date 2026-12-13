@@ -328,6 +328,20 @@ final class QuotesTest extends TestCase
         Mail::assertQueued(QuoteMail::class, fn (QuoteMail $mail): bool => $mail->hasTo('klant@example.com') && $mail->hasBcc('eigen@example.com'));
     }
 
+    public function test_no_automatic_deposit_invoice_while_its_module_part_is_off(): void
+    {
+        Mail::fake();
+        app(Settings::class)->set('modules', ['aanbetaling-automatisch' => false]);
+        $this->actingAs(User::factory()->admin()->create());
+        $draft = [...$this->draft(), 'deposit' => ['on' => true, 'type' => 'amount', 'bp' => 3000, 'cents' => 5000]];
+        $id = $this->id($this->postJson('/api/quotes', $draft)->assertCreated());
+
+        $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk();
+        $this->assertSame(0, Invoice::query()->where('quote_id', $id)->count());
+        // Making it by hand stays possible.
+        $this->postJson('/api/quotes/'.$id.'/deposit-invoice')->assertCreated();
+    }
+
     public function test_invoice_and_deposit_invoice_from_an_accepted_quote(): void
     {
         Mail::fake();

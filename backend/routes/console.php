@@ -7,9 +7,11 @@ use App\Domains\Monitoring\ErrorRetention;
 use App\Domains\Monitoring\Monitor;
 use App\Domains\Orderpick\ShippingLabels;
 use App\Domains\Planner\Drawing\DrawingSubmissions;
+use App\Domains\Purchasing\AutoProposals;
 use App\Domains\Purchasing\PriceListImport;
 use App\Domains\Quotes\FollowUp\QuoteFollowUps;
 use App\Domains\ServiceRequests\Season\SeasonReminders;
+use App\Domains\Settings\Modules;
 use App\Domains\Webshop\Accounts\ShopSessions;
 use App\Domains\Webshop\Insights\SearchMisses;
 use App\Domains\Webshop\Insights\ShopFunnel;
@@ -54,7 +56,8 @@ Schedule::call(fn () => app(OrderReservations::class)->release())
 Schedule::call(fn () => app(OrderPaymentReminders::class)->send())
     ->everyTenMinutes()->name('webshop-betalingsherinnering')->withoutOverlapping(10);
 
-Schedule::call(fn () => app(StockAlerts::class)->send())
+// Only while the part "Mail mij als het weer op voorraad is" is on (Beheer > Modules); waiting alerts stay until it is on again.
+Schedule::call(fn () => app(Modules::class)->isOn('webshop-voorraadmelding') ? app(StockAlerts::class)->send() : 0)
     ->everyFifteenMinutes()->name('webshop-voorraadmelding')->withoutOverlapping(15);
 
 Schedule::call(fn () => app(Refunds::class)->reconcile())
@@ -104,3 +107,8 @@ Schedule::call(fn () => app(ErrorRetention::class)->prune())
 // Prices from supplier price lists with an effective date (ADR 0127): every hour the prices that are due take effect.
 Schedule::call(fn () => app(PriceListImport::class)->applyDueChanges())
     ->hourly()->name('inkoop-prijswijzigingen')->withoutOverlapping(60);
+
+// Automatic purchase proposals (module "Automatische bestelvoorstellen", as in the old app): every hour the concept
+// proposals per preferred supplier follow the purchase proposal. Never placed without approval.
+Schedule::call(fn () => app(Modules::class)->isOn('bestelvoorstellen-automatisch') ? app(AutoProposals::class)->refresh(null) : null)
+    ->hourly()->name('inkoop-bestelvoorstellen')->withoutOverlapping(60);

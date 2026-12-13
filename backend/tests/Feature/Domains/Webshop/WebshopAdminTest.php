@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Concerns\WebshopOn;
 use Tests\TestCase;
 
 /**
@@ -14,7 +15,7 @@ use Tests\TestCase;
  */
 final class WebshopAdminTest extends TestCase
 {
-    use RefreshDatabase, WebshopTestHelpers;
+    use RefreshDatabase, WebshopOn, WebshopTestHelpers;
 
     public function test_shop_clients_show_the_token_once(): void
     {

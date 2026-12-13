@@ -8,6 +8,7 @@ use App\Domains\Webshop\StockAlerts\StockAlerts;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
+use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
 use Tests\TestCase;
 
@@ -16,7 +17,7 @@ use Tests\TestCase;
  */
 final class StockAlertsTest extends TestCase
 {
-    use RefreshDatabase, StockTestHelpers, WebshopTestHelpers;
+    use RefreshDatabase, StockTestHelpers, WebshopOn, WebshopTestHelpers;
 
     private function mailSettings(): void
     {

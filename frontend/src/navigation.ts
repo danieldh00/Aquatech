@@ -63,11 +63,11 @@ export const navigation: readonly NavGroup[] = [
     icon: 'tag',
     items: [
       { label: 'Offertes', to: { name: 'quotes' }, icon: 'quote', right: 'offertes', module: 'offertes' },
-      { label: 'Bestellingen', title: 'Webshopbestellingen', to: { name: 'orders' }, under: ['/bestellingen', '/retouren'], icon: 'box', right: 'beheer' },
+      { label: 'Bestellingen', title: 'Webshopbestellingen', to: { name: 'orders' }, under: ['/bestellingen', '/retouren'], icon: 'box', right: 'beheer', module: 'webshop' },
       { label: 'Klanten', to: { name: 'customers' }, icon: 'user', right: 'klanten' },
       { label: 'Klantdossiers', to: { name: 'klantdossiers' }, icon: 'folder', right: 'werkorders', module: 'klantdossier' },
       { label: 'Facturen', to: { name: 'invoices' }, icon: 'invoice', right: 'facturen', module: 'facturen' },
-      { label: 'Debiteuren', to: { name: 'debtors' }, icon: 'invoice', right: 'facturen' },
+      { label: 'Debiteuren', to: { name: 'debtors' }, icon: 'invoice', right: 'facturen', module: 'facturen' },
     ],
   },
   {
@@ -79,26 +79,26 @@ export const navigation: readonly NavGroup[] = [
     title: 'Artikelen',
     icon: 'box',
     items: [
-      { label: 'Artikelen', to: { name: 'articles' }, icon: 'box', right: 'voorraad' },
-      { label: 'Voorraad', to: { name: 'stock' }, icon: 'box', right: 'voorraad', section: 'Voorraad' },
-      { label: 'Gereserveerd', to: { name: 'stock-reservations' }, icon: 'clipboard', right: 'voorraad', section: 'Voorraad' },
-      { label: 'Mutaties', to: { name: 'stock-movements' }, icon: 'table', right: 'voorraad', section: 'Voorraad' },
-      { label: 'Backorders', to: { name: 'backorders' }, icon: 'truck', right: 'voorraad', section: 'Voorraad' },
-      { label: 'Telling', to: { name: 'stock-counts' }, icon: 'table', right: 'voorraad', section: 'Voorraad' },
-      { label: 'Indeling', to: { name: 'classification' }, icon: 'tag', right: 'voorraad', section: 'Beheer' },
-      { label: 'Prijsfactor', to: { name: 'price-factor' }, icon: 'tag', right: 'voorraad', section: 'Beheer' },
-      { label: 'Samenvoegen', to: { name: 'merge-articles' }, icon: 'tag', right: 'voorraad', section: 'Beheer' },
-      { label: 'Import en export', to: { name: 'import-export' }, icon: 'truck', right: 'voorraad', section: 'Beheer' },
+      { label: 'Artikelen', to: { name: 'articles' }, icon: 'box', right: 'voorraad', module: 'voorraad' },
+      { label: 'Voorraad', to: { name: 'stock' }, icon: 'box', right: 'voorraad', section: 'Voorraad', module: 'voorraad' },
+      { label: 'Gereserveerd', to: { name: 'stock-reservations' }, icon: 'clipboard', right: 'voorraad', section: 'Voorraad', module: 'voorraad' },
+      { label: 'Mutaties', to: { name: 'stock-movements' }, icon: 'table', right: 'voorraad', section: 'Voorraad', module: 'voorraad' },
+      { label: 'Backorders', to: { name: 'backorders' }, icon: 'truck', right: 'voorraad', section: 'Voorraad', module: 'voorraad' },
+      { label: 'Telling', to: { name: 'stock-counts' }, icon: 'table', right: 'voorraad', section: 'Voorraad', module: 'voorraadtelling' },
+      { label: 'Indeling', to: { name: 'classification' }, icon: 'tag', right: 'voorraad', section: 'Beheer', module: 'voorraad' },
+      { label: 'Prijsfactor', to: { name: 'price-factor' }, icon: 'tag', right: 'voorraad', section: 'Beheer', module: 'voorraad' },
+      { label: 'Samenvoegen', to: { name: 'merge-articles' }, icon: 'tag', right: 'voorraad', section: 'Beheer', module: 'voorraad' },
+      { label: 'Import en export', to: { name: 'import-export' }, icon: 'truck', right: 'voorraad', section: 'Beheer', module: 'voorraad' },
     ],
   },
   {
     title: 'Inkoop',
     icon: 'truck',
     items: [
-      { label: 'Bestelvoorstel', to: { name: 'purchase-proposal' }, icon: 'clipboard', right: 'voorraad' },
-      { label: 'Inkooporders', to: { name: 'purchase-orders' }, icon: 'truck', right: 'voorraad' },
-      { label: 'Leveranciers', to: { name: 'suppliers' }, icon: 'handshake', right: 'voorraad' },
-      { label: 'Vracht', to: { name: 'freight' }, icon: 'tag', right: 'voorraad' },
+      { label: 'Bestelvoorstel', to: { name: 'purchase-proposal' }, icon: 'clipboard', right: 'voorraad', module: 'voorraad' },
+      { label: 'Inkooporders', to: { name: 'purchase-orders' }, icon: 'truck', right: 'voorraad', module: 'voorraad' },
+      { label: 'Leveranciers', to: { name: 'suppliers' }, icon: 'handshake', right: 'voorraad', module: 'voorraad' },
+      { label: 'Vracht', to: { name: 'freight' }, icon: 'tag', right: 'voorraad', module: 'voorraad' },
     ],
   },
   {
@@ -108,7 +108,7 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Beregeningsplanner', href: '/app/beregening/', icon: 'sprinkler', right: 'plannen', module: 'beregening' },
       { label: 'Plannen', to: { name: 'plans' }, icon: 'table', right: 'plannen', module: 'plannen' },
       { label: 'Werkorders', to: { name: 'workorders' }, icon: 'clipboard', right: 'werkorders', module: 'werkorders' },
-      { label: 'Planning', to: { name: 'planning' }, icon: 'calendar', right: 'planning', module: 'werkorders' },
+      { label: 'Planning', to: { name: 'planning' }, icon: 'calendar', right: 'planning', module: 'planning' },
       { label: 'Urenstaat', to: { name: 'timesheet' }, icon: 'table', right: 'werkorders', module: 'werkorders' },
       { label: 'Meldingen', to: { name: 'meldingen' }, icon: 'alert', right: 'werkorders', module: 'meldingen' },
     ],
@@ -172,6 +172,23 @@ export function visibleNavigation(
       items: group.items.filter((item) => (item.right === undefined || can(item.right)) && (item.module === undefined || isOn(item.module))),
     }))
     .filter((group) => group.items.length > 0)
+}
+
+/**
+ * The module (Beheer > Modules) a screen belongs to, read from the sidebar: the item with that route name, or the item
+ * whose `under` paths hold the path (a detail screen such as /bestellingen/:id). Null when no module item covers it.
+ */
+export function moduleOfRoute(name: string | null, path: string, groups: readonly NavGroup[] = navigation): string | null {
+  for (const group of groups) {
+    for (const item of group.items) {
+      if (item.module === undefined) continue
+      const itemName = typeof item.to === 'object' && 'name' in item.to ? item.to.name : undefined
+      if ((name !== null && itemName === name) || (item.under ?? []).some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) {
+        return item.module
+      }
+    }
+  }
+  return null
 }
 
 /** Splits the items of a group into runs: loose items and blocks under one sub-heading, in the order of the list. */

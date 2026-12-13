@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
+use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Auth\LegacyPasswordTest;
 use Tests\TestCase;
 
@@ -31,7 +32,7 @@ use Tests\TestCase;
  */
 final class ShopAccountsTest extends TestCase
 {
-    use RefreshDatabase, WebshopTestHelpers;
+    use RefreshDatabase, WebshopOn, WebshopTestHelpers;
 
     private const string PASSWORD = 'Tuin-Plan-2026!';
 

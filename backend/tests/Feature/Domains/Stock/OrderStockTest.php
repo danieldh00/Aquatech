@@ -12,6 +12,7 @@ use App\Domains\Webshop\Orders\WebOrder;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Webshop\WebshopTestHelpers;
 use Tests\TestCase;
 
@@ -21,7 +22,7 @@ use Tests\TestCase;
  */
 final class OrderStockTest extends TestCase
 {
-    use RefreshDatabase, StockTestHelpers, WebshopTestHelpers;
+    use RefreshDatabase, StockTestHelpers, WebshopOn, WebshopTestHelpers;
 
     protected function setUp(): void
     {

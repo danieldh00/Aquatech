@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Tests\Concerns\WebshopOn;
 use Tests\TestCase;
 
 /**
@@ -32,7 +33,7 @@ use Tests\TestCase;
  */
 final class ShopOrdersTest extends TestCase
 {
-    use RefreshDatabase, WebshopTestHelpers;
+    use RefreshDatabase, WebshopOn, WebshopTestHelpers;
 
     /** What the fake Mollie answers on GET: status and amount of the payment. */
     private string $mollieStatus = 'open';
@@ -104,6 +105,15 @@ final class ShopOrdersTest extends TestCase
             'lines' => [['code' => 'SPR-1', 'qty' => 2]],
             ...$fields,
         ];
+    }
+
+    public function test_guest_ordering_switched_off_refuses_an_order_without_a_shop_session(): void
+    {
+        $this->shopArticle('SPR-1', 1000);
+        app(Settings::class)->set('modules', ['webshop' => true, 'webshop-bestellen' => true, 'webshop-gast' => false]);
+
+        $this->postJson('/api/shop/orders', $this->order(), $this->shopHeaders())->assertStatus(409)->assertJsonPath('code', 'module_off');
+        $this->assertSame(0, DB::table('web_orders')->count());
     }
 
     public function test_only_a_shop_client_places_orders_and_input_is_checked(): void

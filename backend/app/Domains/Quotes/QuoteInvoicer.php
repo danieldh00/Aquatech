@@ -172,11 +172,11 @@ final class QuoteInvoicer
 
     /**
      * After an acceptance: the deposit invoice, made final and mailed to the customer (as in the old app). Only with the
-     * setting on, the module Facturen on, a deposit on the quote and no invoice yet. Safe to run twice.
+     * setting on, the module part "Aanbetalingsfactuur automatisch versturen bij akkoord" on (it needs Facturen), a deposit on the quote and no invoice yet. Safe to run twice.
      */
     public function afterAccepted(string $quoteId, ?User $actor): void
     {
-        if (! $this->settings->get()['deposit_invoice'] || ! $this->modules->isOn('facturen')) {
+        if (! $this->settings->get()['deposit_invoice'] || ! $this->modules->isOn('aanbetaling-automatisch')) {
             return;
         }
         $quote = Quote::query()->select(Quote::COLUMNS)->whereKey($quoteId)->whereNull('deleted_at')->first();

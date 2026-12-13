@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Webshop;
 use App\Domains\Webshop\PaymentOptions;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\WebshopOn;
 use Tests\TestCase;
 
 /**
@@ -12,7 +13,7 @@ use Tests\TestCase;
  */
 final class PaymentOptionsTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, WebshopOn;
 
     public function test_the_payment_options_need_beheer_and_are_checked(): void
     {

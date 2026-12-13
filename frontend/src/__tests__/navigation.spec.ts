@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { blocksOf, navigation, visibleNavigation, type NavGroup } from '../navigation'
+import { blocksOf, moduleOfRoute, navigation, visibleNavigation, type NavGroup } from '../navigation'
 
 const groups: NavGroup[] = [
   { title: null, items: [{ label: 'Overzicht', to: '/' }, { label: 'Nieuws', to: '/nieuws', module: 'nieuws' }] },
@@ -44,5 +44,16 @@ describe('blocksOf', () => {
       ['Voorraad', ['Gereserveerd', 'Telling']],
       ['Inhoud', ['Teksten']],
     ])
+  })
+})
+
+describe('moduleOfRoute', () => {
+  it('finds the module of a screen by route name or by the paths it covers', () => {
+    expect(moduleOfRoute('suppliers', '/leveranciers')).toBe('voorraad')
+    expect(moduleOfRoute('stock-counts', '/x')).toBe('voorraadtelling')
+    expect(moduleOfRoute('planning', '/planning')).toBe('planning')
+    expect(moduleOfRoute('return', '/retouren/abc')).toBe('webshop')
+    expect(moduleOfRoute('home', '/')).toBeNull()
+    expect(moduleOfRoute(null, '/retouren-x')).toBeNull()
   })
 })
