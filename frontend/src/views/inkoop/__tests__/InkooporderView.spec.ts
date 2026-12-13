@@ -147,9 +147,11 @@ describe('InkooporderView', () => {
         { description: 'Onbekend ding', supplier_sku: '', ean: '', quantity: '1', unit: '', unit_cost_cents: null, discount_pct: null, article_id: null, article_code: null, article_name: null, article_unit: null, match: 'none' },
       ],
     }
-    const { wrapper, bodies } = await mountAt('nieuw', {
+    const { wrapper, bodies, calls } = await mountAt('nieuw', {
       'POST /api/purchasing/documents/read': [200, { proposal }],
       'POST /api/purchasing/orders/received': [201, orderDetail()],
+      [`POST /api/purchasing/orders/${orderId}/document`]: [201, { document: { name: 'Document IO2026-0001.pdf', size: 8, created_at: null } }],
+      [show]: [200, orderDetail()],
     }, { direct: '1' })
     const input = wrapper.get('input[type="file"]')
     Object.defineProperty(input.element, 'files', { value: [new File(['%PDF-1.4'], 'bevestiging.pdf', { type: 'application/pdf' })] })
@@ -161,6 +163,23 @@ describe('InkooporderView', () => {
     await button(wrapper, 'Ontvangst boeken').trigger('click')
     await flushPromises()
     expect(bodies[bodies.length - 1]).toMatchObject({ freight_cents: 8500, supplier_reference: '2026-4411', lines: [{ quantity: '4', unit_cost_cents: 11990, supplier_sku: 'K-1' }] })
+    expect(calls).toContain(`POST /api/purchasing/orders/${orderId}/document`)
+  })
+
+  it('shows the kept document of an order and keeps a new one', async () => {
+    const { wrapper, calls } = await mountAt(orderId, {
+      [show]: [200, orderDetail({ status: 'besteld', document: { name: 'Document IO2026-0001.pdf', size: 8, created_at: null } })],
+      [`POST /api/purchasing/orders/${orderId}/document`]: [201, { document: { name: 'Nieuw.pdf', size: 9, created_at: null } }],
+    })
+    expect(wrapper.get('.doc-link a').text()).toBe('Document IO2026-0001.pdf')
+    expect(wrapper.get('.doc-link a').attributes('href')).toBe(`/api/purchasing/orders/${orderId}/document`)
+    const input = wrapper.findAll('input[type="file"]')[0]
+    if (input === undefined) throw new Error('no file input')
+    Object.defineProperty(input.element, 'files', { value: [new File(['%PDF-1.4'], 'nieuw.pdf', { type: 'application/pdf' })] })
+    await input.trigger('change')
+    await flushPromises()
+    expect(calls).toContain(`POST /api/purchasing/orders/${orderId}/document`)
+    expect(wrapper.get('.doc-link a').text()).toBe('Nieuw.pdf')
   })
 
   it('shows the error when the document cannot be read', async () => {

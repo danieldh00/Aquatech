@@ -37,5 +37,5 @@ export const orderLine = {
 }
 
 export function orderDetail(extra: Record<string, unknown> = {}, lineExtra: Record<string, unknown> = {}) {
-  return { ...orderSummary, notes: null, lines: [{ ...orderLine, ...lineExtra }], ...extra }
+  return { ...orderSummary, notes: null, document: null, lines: [{ ...orderLine, ...lineExtra }], ...extra }
 }

@@ -71,6 +71,34 @@ final class PurchasePrices
     }
 
     /**
+     * The purchase packs of the preferred supplier link per article (cheapest-combination input), in the order the buyer set.
+     *
+     * @param  list<string>  $articleIds
+     * @return array<string, list<array{name: string, qty: int, supplier_sku: string, cost_price_cents: int|null}>>
+     */
+    public function preferredPacks(array $articleIds): array
+    {
+        if ($articleIds === []) {
+            return [];
+        }
+        $links = ArticleSupplier::query()->select(['id', 'article_id'])->whereIn('article_id', $articleIds)->orderByDesc('preferred')->orderBy('created_at')->orderBy('id')->get();
+        $linkOf = [];
+        foreach ($links as $link) {
+            $linkOf[$link->article_id] ??= $link->id;
+        }
+        if ($linkOf === []) {
+            return [];
+        }
+        $articleOf = array_flip($linkOf);
+        $packs = [];
+        foreach (ArticleSupplierPack::query()->select(['article_supplier_id', 'name', 'qty', 'supplier_sku', 'cost_price_cents'])->whereIn('article_supplier_id', array_values($linkOf))->orderBy('sort')->orderBy('id')->get() as $pack) {
+            $packs[$articleOf[$pack->article_supplier_id]][] = ['name' => $pack->name, 'qty' => $pack->qty, 'supplier_sku' => $pack->supplier_sku, 'cost_price_cents' => $pack->cost_price_cents];
+        }
+
+        return $packs;
+    }
+
+    /**
      * The sale price the price factor would give for this article at the given purchase price; null for an article in
      * fixed price mode or without any factor.
      */

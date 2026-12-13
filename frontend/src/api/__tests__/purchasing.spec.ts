@@ -61,7 +61,7 @@ describe('schemas', () => {
 
 describe('purchasing client', () => {
   const proposalItem = {
-    article_id: articleId, code: 'A', name: 'Artikel', unit: 'st', available: '1', min_qty: '5', target: '10', incoming: '0', order_quantity: '9',
+    article_id: articleId, code: 'A', name: 'Artikel', unit: 'st', available: '1', min_qty: '5', target: '10', incoming: '0', backorder: '0', backorder_orders: [], pack_plan: [], order_quantity: '9',
     unit_cost_cents: null, amount_cents: null, supplier: null, supplier_sku: null,
   }
   const preview = {

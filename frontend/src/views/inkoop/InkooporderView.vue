@@ -16,6 +16,7 @@ import {
   inputToQuantity,
   ORIGIN_LABELS,
   placeOrder,
+  orderDocumentPath,
   readOrderDocument,
   receiveOrder,
   STATUS_LABELS,
@@ -24,6 +25,7 @@ import {
   type OrderInput,
   type OrderLine,
   type ReceiveLineInput,
+  uploadOrderDocument,
 } from '@/api/purchasing'
 import { allMessages } from '@/components/articles/submit-errors'
 import SupplierOrderPanel from '@/components/purchasing/SupplierOrderPanel.vue'
@@ -84,6 +86,9 @@ const freight = ref('')
 const freightNote = ref('')
 const documentNotice = ref<string | null>(null)
 const reading = useSubmit()
+const storing = useSubmit()
+/** The PDF that was read for a new receipt: it is kept with the order once that is saved. */
+const pendingFile = ref<File | null>(null)
 
 const saving = useSubmit()
 const confirming = ref<'delete' | 'cancel' | 'close' | null>(null)
@@ -267,6 +272,7 @@ async function onDocument(event: Event): Promise<void> {
   })
   const proposal = result.proposal
   if (!ok || proposal === null) return
+  pendingFile.value = file
   if (proposal.supplier_id !== null && supplierId.value === '') supplierId.value = proposal.supplier_id
   if (proposal.document_number !== '' && reference.value === '') reference.value = proposal.document_number
   if (proposal.freight_cents !== null) freight.value = centsToInput(proposal.freight_cents)
@@ -352,12 +358,31 @@ async function save(): Promise<Order | null> {
   return result.saved
 }
 
+/** Keeps a supplier PDF with the saved order and shows it on the order. */
+async function keepDocument(orderId: string, file: File): Promise<void> {
+  const result: { document: Awaited<ReturnType<typeof uploadOrderDocument>> | null } = { document: null }
+  const ok = await storing.run(async () => {
+    result.document = await uploadOrderDocument(orderId, file)
+  })
+  if (ok && result.document !== null && order.value !== null && order.value.id === orderId) order.value = { ...order.value, document: result.document }
+}
+
+async function onKeepDocument(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file === undefined || order.value === null) return
+  await keepDocument(order.value.id, file)
+}
+
 async function onSave(): Promise<void> {
   const wasNew = order.value === null
   const saved = await save()
   if (saved === null) return
   show(saved)
   if (wasNew) {
+    if (pendingFile.value !== null) await keepDocument(saved.id, pendingFile.value)
+    pendingFile.value = null
     notice.value = direct.value ? `Ontvangst ${saved.number} is geboekt.` : `Inkooporder ${saved.number} is aangemaakt.`
     await router.replace({ name: 'purchase-order', params: { id: saved.id } })
   } else {
@@ -598,6 +623,39 @@ onBeforeUnmount(() => {
             />
           </UiField>
         </UiFormGrid>
+        <UiFormGrid v-if="order !== null && order.status !== 'geannuleerd'">
+          <UiField
+            v-slot="{ id, describedBy }"
+            label="Document van de leverancier"
+            :hint="order.document ? 'Een nieuw bestand vervangt het bewaarde document.' : 'Orderbevestiging, proforma of factuur (PDF), bewaard bij deze order.'"
+          >
+            <p
+              v-if="order.document"
+              class="doc-link"
+            >
+              <a
+                :href="orderDocumentPath(order.id)"
+                target="_blank"
+                rel="noopener"
+              >{{ order.document.name }}</a>
+            </p>
+            <input
+              :id="id"
+              class="file"
+              type="file"
+              accept="application/pdf"
+              :aria-describedby="describedBy"
+              :disabled="storing.busy.value"
+              @change="onKeepDocument"
+            >
+          </UiField>
+        </UiFormGrid>
+        <UiAlert
+          v-if="storing.error.value"
+          tone="error"
+        >
+          {{ storing.error.value }}
+        </UiAlert>
         <UiAlert
           v-if="reading.error.value"
           tone="error"
@@ -948,6 +1006,10 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 8px;
+}
+
+.doc-link {
+  margin: 0 0 8px;
 }
 
 .file {

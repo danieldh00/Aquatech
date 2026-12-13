@@ -74,6 +74,9 @@ export const orderLineSchema = z.object({
 })
 export type OrderLine = z.infer<typeof orderLineSchema>
 
+export const orderDocumentSchema = z.object({ name: z.string(), size: z.int(), created_at: z.nullable(z.string()) })
+export type OrderDocument = z.infer<typeof orderDocumentSchema>
+
 export const DELIVERY_KINDS = ['klant', 'magazijn', 'anders'] as const
 export type DeliveryKind = (typeof DELIVERY_KINDS)[number]
 export const DELIVERY_LABELS: Record<DeliveryKind, string> = { klant: 'Klant', magazijn: 'Eigen magazijn', anders: 'Ander adres' }
@@ -89,6 +92,7 @@ export type DeliveryAddress = z.infer<typeof deliveryAddressSchema>
 
 export const orderSchema = z.extend(orderSummarySchema, {
   notes: z.nullable(z.string()),
+  document: z.nullable(orderDocumentSchema),
   lines: z.array(orderLineSchema),
   /** The customer order this order was prepared for (Melding: TAK-0022), with where the supplier delivers. */
   web_order_id: z.optional(z.nullable(z.uuid())),
@@ -118,6 +122,9 @@ export const proposalItemSchema = z.object({
   min_qty: quantitySchema,
   target: quantitySchema,
   incoming: quantitySchema,
+  backorder: quantitySchema,
+  backorder_orders: z.array(z.string()),
+  pack_plan: z.array(z.object({ name: z.string(), qty: z.int(), supplier_sku: z.string(), cost_cents: z.int(), count: z.int() })),
   order_quantity: quantitySchema,
   unit_cost_cents: centsSchema,
   amount_cents: centsSchema,
@@ -485,4 +492,17 @@ export async function readOrderDocument(file: File, client: ApiClient = api): Pr
   form.set('file', file)
   const answer = await client.request('/api/purchasing/documents/read', { method: 'POST', body: form, schema: documentProposalSchema })
   return answer.proposal
+}
+
+/** The address of the supplier PDF kept with an order (opens in the browser). */
+export function orderDocumentPath(orderId: string): string {
+  return `/api/purchasing/orders/${orderId}/document`
+}
+
+/** Keeps a supplier PDF with the order; a new one replaces the old. */
+export async function uploadOrderDocument(orderId: string, file: File, client: ApiClient = api): Promise<OrderDocument> {
+  const form = new FormData()
+  form.set('file', file)
+  const answer = await client.request(orderDocumentPath(orderId), { method: 'POST', body: form, schema: z.object({ document: orderDocumentSchema }) })
+  return answer.document
 }
