@@ -8,7 +8,6 @@ import {
   createCustomer,
   customersPreload,
   fetchCustomers,
-  loginLabel,
   PER_PAGE,
   type ArchiveFilter,
   type BulkAction,
@@ -18,9 +17,7 @@ import {
 } from '@/api/klanten'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
-import UiCard from '@/components/ui/UiCard.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
-import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
@@ -59,11 +56,13 @@ const pageSize = ref(PER_PAGE)
 const mayManage = computed(() => can('beheer'))
 
 const columns = [
-  { key: 'select', label: 'Kies', width: 'small' as const },
+  { key: 'select', label: '', width: 'small' as const },
   { key: 'name', label: 'Naam' },
-  { key: 'contact', label: 'Contact' },
-  { key: 'group', label: 'Klantgroep' },
-  { key: 'login', label: 'Inlog' },
+  { key: 'company_name', label: 'Bedrijf' },
+  { key: 'address', label: 'Adres' },
+  { key: 'email', label: 'E-mail' },
+  { key: 'phone', label: 'Telefoon' },
+  { key: 'group', label: 'Groep' },
 ]
 
 const groupOptions = [
@@ -71,11 +70,11 @@ const groupOptions = [
   { value: 'particulier', label: 'Particulier' },
   { value: 'zakelijk', label: 'Zakelijk' },
   { value: 'groothandel', label: 'Groothandel' },
-  { value: 'aanvraag', label: 'Vraagt zakelijk account' },
+  { value: 'aanvraag', label: 'Aanvraag zakelijk' },
 ]
 const archiveOptions = [
-  { value: 'verberg', label: 'Zonder archief' },
-  { value: 'alleen', label: 'Alleen archief' },
+  { value: 'verberg', label: 'Actieve klanten' },
+  { value: 'alleen', label: 'Gearchiveerd' },
   { value: 'alles', label: 'Alles' },
 ]
 
@@ -200,185 +199,161 @@ async function submitNew(): Promise<void> {
 <template>
   <UiPageHeader
     title="Klanten"
-    subtitle="Klanten voor offertes, werkorders en facturen. Een klant kan zonder inlog bestaan."
+    subtitle="Je klanten op één plek. Een klant kan een inlog hebben (webshop en klantportaal) maar hoeft dat niet: dan staat hij hier gewoon als adresboek voor offertes, werkorders en facturen."
+  />
+
+  <UiAlert
+    v-if="loadError"
+    tone="error"
   >
-    <template #actions>
-      <RouterLink
-        class="import-link"
-        :to="{ name: 'customer-import' }"
-      >
-        Importeren uit Excel
-      </RouterLink>
-      <UiButton
-        variant="primary"
-        @click="openNew"
-      >
-        Nieuwe klant
-      </UiButton>
-    </template>
-  </UiPageHeader>
+    De klanten konden niet worden geladen: {{ loadError }}
+  </UiAlert>
 
-  <div class="stack">
-    <UiAlert
-      v-if="loadError"
-      tone="error"
+  <div class="klanten-filters">
+    <UiInput
+      id="k-search"
+      v-model="search"
+      class="grow"
+      type="search"
+      aria-label="Zoeken"
+      placeholder="Zoek op naam, bedrijf, e-mail, telefoon of adres"
+      autocomplete="off"
+    />
+    <UiSelect
+      id="k-group"
+      class="auto"
+      aria-label="Klantgroep"
+      :model-value="groupFilter"
+      :options="groupOptions"
+      @update:model-value="groupFilter = $event as CustomerGroupFilter"
+    />
+    <UiSelect
+      id="k-archive"
+      class="auto"
+      aria-label="Archief"
+      :model-value="archiveFilter"
+      :options="archiveOptions"
+      @update:model-value="archiveFilter = $event as ArchiveFilter"
+    />
+    <UiButton
+      variant="primary"
+      @click="openNew"
     >
-      De klanten konden niet worden geladen: {{ loadError }}
-    </UiAlert>
+      Nieuwe klant
+    </UiButton>
+    <RouterLink
+      class="klanten-import"
+      :to="{ name: 'customer-import' }"
+      title="Klanten uit een Excel-bestand toevoegen of bijwerken, met eerst een controle"
+    >
+      Importeren uit Excel
+    </RouterLink>
+  </div>
 
-    <UiCard>
-      <UiFormGrid :columns="3">
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Zoeken"
-        >
-          <UiInput
-            :id="id"
-            v-model="search"
-            type="search"
-            :described-by="describedBy"
-            placeholder="Naam, bedrijf, e-mail, telefoon of adres"
-            autocomplete="off"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Klantgroep"
-        >
-          <UiSelect
-            :id="id"
-            :model-value="groupFilter"
-            :described-by="describedBy"
-            :options="groupOptions"
-            @update:model-value="groupFilter = $event as CustomerGroupFilter"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Archief"
-        >
-          <UiSelect
-            :id="id"
-            :model-value="archiveFilter"
-            :described-by="describedBy"
-            :options="archiveOptions"
-            @update:model-value="archiveFilter = $event as ArchiveFilter"
-          />
-        </UiField>
-      </UiFormGrid>
+  <div class="klanten-bulk">
+    <b>{{ selected.length }} {{ selected.length === 1 ? 'klant' : 'klanten' }} geselecteerd</b>
+    <UiButton
+      class="small"
+      :busy="bulkBusy"
+      @click="runBulk('archive')"
+    >
+      Archiveren
+    </UiButton>
+    <UiButton
+      v-if="archiveFilter !== 'verberg'"
+      class="small"
+      :busy="bulkBusy"
+      @click="runBulk('restore')"
+    >
+      Terughalen
+    </UiButton>
+    <UiButton
+      class="small"
+      @click="selected = []"
+    >
+      Selectie wissen
+    </UiButton>
+  </div>
+  <UiAlert
+    v-if="bulkError"
+    tone="error"
+  >
+    {{ bulkError }}
+  </UiAlert>
+  <UiAlert
+    v-else-if="bulkResult"
+    :tone="bulkResult.blocked.length > 0 ? 'warning' : 'success'"
+  >
+    {{ bulkResult.done }} {{ bulkResult.action === 'archive' ? 'klanten gearchiveerd' : 'klanten uit het archief gehaald' }}.
+    <ul v-if="bulkResult.blocked.length > 0">
+      <li
+        v-for="item in bulkResult.blocked"
+        :key="item.id"
+      >
+        {{ item.name }}: {{ item.reason }}
+      </li>
+    </ul>
+  </UiAlert>
 
-      <div
-        v-if="customers.length > 0"
-        class="bulk"
-      >
-        <label class="check">
-          <input
-            type="checkbox"
-            :checked="allSelected"
-            @change="toggleAll(($event.target as HTMLInputElement).checked)"
-          >
-          Alles op deze pagina kiezen
-        </label>
-        <template v-if="selected.length > 0">
-          <span>{{ selected.length }} gekozen</span>
-          <UiButton
-            :busy="bulkBusy"
-            @click="runBulk('archive')"
-          >
-            Archiveren
-          </UiButton>
-          <UiButton
-            :busy="bulkBusy"
-            @click="runBulk('restore')"
-          >
-            Uit archief halen
-          </UiButton>
-        </template>
-      </div>
-      <UiAlert
-        v-if="bulkError"
-        tone="error"
-      >
-        {{ bulkError }}
-      </UiAlert>
-      <UiAlert
-        v-else-if="bulkResult"
-        :tone="bulkResult.blocked.length > 0 ? 'warning' : 'success'"
-      >
-        {{ bulkResult.done }} {{ bulkResult.action === 'archive' ? 'klanten gearchiveerd' : 'klanten uit het archief gehaald' }}.
-        <ul v-if="bulkResult.blocked.length > 0">
-          <li
-            v-for="item in bulkResult.blocked"
-            :key="item.id"
-          >
-            {{ item.name }}: {{ item.reason }}
-          </li>
-        </ul>
-      </UiAlert>
-
-      <div
-        class="list"
-        :aria-busy="loading ? 'true' : 'false'"
-      >
-        <UiTable
-          :columns="columns"
-          :rows="customers"
-          :row-key="(customer) => customer.id"
-          caption="Klanten"
-          :empty="loading ? 'Klanten laden…' : 'Geen klanten gevonden.'"
+  <div
+    :aria-busy="loading ? 'true' : 'false'"
+  >
+    <UiTable
+      :columns="columns"
+      :rows="customers"
+      :row-key="(customer) => customer.id"
+      caption="Klanten"
+      :empty="loading ? 'Klanten laden…' : 'Geen klanten gevonden.'"
+    >
+      <template #head-select>
+        <input
+          type="checkbox"
+          aria-label="Alles op deze pagina kiezen"
+          :checked="allSelected"
+          @change="toggleAll(($event.target as HTMLInputElement).checked)"
         >
-          <template #cell-select="{ row }">
-            <input
-              type="checkbox"
-              :aria-label="`${row.name} kiezen`"
-              :checked="selected.includes(row.id)"
-              @change="toggle(row.id, ($event.target as HTMLInputElement).checked)"
-            >
-          </template>
-          <template #cell-name="{ row }">
-            <RouterLink
-              class="name"
-              :to="{ name: 'customer', params: { id: row.id } }"
-            >
-              {{ row.name }}
-            </RouterLink>
-            <span
-              v-if="row.company_name"
-              class="sub"
-            >{{ row.company_name }}</span>
-            <UiPill
-              v-if="row.archived"
-              tone="neutral"
-            >
-              {{ row.anonymized ? 'Gewist' : 'Gearchiveerd' }}
-            </UiPill>
-          </template>
-          <template #cell-contact="{ row }">
-            <span class="sub">{{ row.email ?? '' }}</span>
-            <span class="sub">{{ row.phone ?? '' }}</span>
-          </template>
-          <template #cell-group="{ row }">
-            {{ groupLabel(row) }}
-            <UiPill
-              v-if="row.business_requested"
-              tone="info"
-            >
-              Vraagt zakelijk
-            </UiPill>
-          </template>
-          <template #cell-login="{ row }">
-            <UiPill :tone="loginLabel(row.login).tone">
-              {{ loginLabel(row.login).label }}
-            </UiPill>
-          </template>
-        </UiTable>
-        <UiPager
-          v-model:page="page"
-          v-model:page-size="pageSize"
-          :total="total"
-        />
-      </div>
-    </UiCard>
+      </template>
+      <template #cell-select="{ row }">
+        <input
+          type="checkbox"
+          :aria-label="`${row.name} kiezen`"
+          :checked="selected.includes(row.id)"
+          @change="toggle(row.id, ($event.target as HTMLInputElement).checked)"
+        >
+      </template>
+      <template #cell-name="{ row }">
+        <RouterLink
+          class="name"
+          :to="{ name: 'customer', params: { id: row.id } }"
+        >
+          {{ row.name }}
+        </RouterLink>
+        <UiPill
+          v-if="row.archived"
+          tone="neutral"
+        >
+          {{ row.anonymized ? 'Gewist' : 'Gearchiveerd' }}
+        </UiPill>
+      </template>
+      <template #cell-group="{ row }">
+        <UiPill :tone="row.wholesale ? 'warning' : row.customer_group === 'zakelijk' ? 'info' : 'neutral'">
+          {{ groupLabel(row) }}
+        </UiPill>
+        <UiPill
+          v-if="row.business_requested"
+          tone="warning"
+        >
+          Aanvraag zakelijk
+        </UiPill>
+      </template>
+    </UiTable>
+    <UiPager
+      v-model:page="page"
+      v-model:page-size="pageSize"
+      :total="total"
+      unit="klanten"
+      simple
+    />
   </div>
 
   <UiDialog
@@ -423,56 +398,66 @@ async function submitNew(): Promise<void> {
 </template>
 
 <style scoped>
-.stack {
-  display: grid;
-  gap: 16px;
+.klanten-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-start;
+  margin-bottom: 10px;
 }
 
-.list {
-  margin-top: 16px;
+.klanten-filters .grow {
+  flex: 1 1 260px;
+  width: auto;
 }
 
-.bulk {
+.klanten-filters .auto {
+  flex: 0 0 auto;
+  width: auto;
+}
+
+.klanten-import {
+  min-height: 0;
+  cursor: pointer;
+  padding: 7px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.klanten-bulk {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  margin-top: 16px;
-}
-
-.check {
-  display: inline-flex;
-  align-items: center;
   gap: 8px;
-  min-height: 24px;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-bulk-bg);
 }
 
-.bulk input,
-.list input[type='checkbox'] {
-  width: 24px;
-  height: 24px;
-  margin: 0;
-  accent-color: var(--color-accent);
-}
-
-.import-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 8px;
+.klanten-bulk .small {
+  padding: 3px 8px;
+  font-size: 13px;
 }
 
 .name {
-  display: block;
-  min-height: 24px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
+  color: var(--at-navy);
+  font-weight: 700;
+  text-decoration: none;
 }
 
-.sub {
-  display: block;
-  color: var(--color-text-muted);
-  font-size: 0.875rem;
-  overflow-wrap: anywhere;
+.name:hover {
+  text-decoration: underline;
+}
+
+input[type='checkbox'] {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--at-green);
 }
 </style>

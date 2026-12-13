@@ -21,6 +21,14 @@ button { font-family: inherit; }
 .shell-header { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; min-height: 60px; padding: 10px 16px; background: var(--at-navy); }
 .shell-header .brand-logo { height: 30px; }
 
+/* Smalle kopbalk op modulepagina's (oude app: 42 px), alleen naast de vaste zijbalk. */
+@media (min-width: 900px) {
+  body.page-slim { --topbar-height: 42px; }
+  body.page-slim .topbar { min-height: 42px; padding-top: 3px; padding-bottom: 3px; }
+  body.page-slim .at-nav-head { height: 42px; }
+  body.page-slim .account .bell-btn { width: 34px; height: 34px; }
+}
+
 /* Inhoud. */
 .shell-main { max-width: var(--content-max); margin: 0 auto; padding: 20px var(--space-page); color: var(--color-text-muted); }
 
@@ -116,7 +124,7 @@ body.nav-compact .at-search-results { left: calc(var(--sidebar-width-compact) + 
   .topbar-right { margin-left: auto; }
   body.has-nav { padding-left: var(--sidebar-width); }
   body.nav-compact { padding-left: var(--sidebar-width-compact); }
-  body.has-nav .topbar .brand { display: none; }
+  body.has-nav .topbar .brand-logo, body.has-nav .topbar .brand-sep { display: none; }
   .shell-sidebar { display: flex; }
   body:has(.shell-sidebar) { padding-left: var(--sidebar-width); }
 }
@@ -223,4 +231,12 @@ a.back, a.tap-link, .app-main a:not([class]) { display: inline-block; min-height
 @media (max-width: 899px) {
   .bell-menu { position: static; }
   .bell-pop { right: 8px; top: 56px; position: fixed; }
+}
+
+.brand-name { font-weight: 700; letter-spacing: 0.01em; }
+.brand-sep { width: 1px; align-self: stretch; margin: 2px 4px; background: rgba(255, 255, 255, 0.35); }
+@media (max-width: 899px) {
+  .topbar > .brand:has(.brand-name) { flex: 0 1 auto; margin-right: auto; }
+  .brand:has(.brand-name) .brand-logo, .brand:has(.brand-name) .brand-sep { display: none; }
+  .brand-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }

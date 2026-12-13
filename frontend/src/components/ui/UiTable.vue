@@ -20,7 +20,7 @@ defineProps<{
   empty?: string
 }>()
 
-defineSlots<Record<`cell-${string}`, (props: { row: Row }) => unknown>>()
+defineSlots<Record<`cell-${string}`, (props: { row: Row }) => unknown> & Record<`head-${string}`, () => unknown>>()
 
 /** Text for the fallback cell: only strings and numbers are printed. */
 function cellText(row: Row, key: string): string {
@@ -54,7 +54,9 @@ function cellText(row: Row, key: string): string {
             scope="col"
             :class="[`ui-table--${column.align ?? 'left'}`, column.width && `ui-table--w-${column.width}`]"
           >
-            {{ column.label }}
+            <slot :name="`head-${column.key}`">
+              {{ column.label }}
+            </slot>
           </th>
         </tr>
       </thead>
@@ -88,12 +90,15 @@ function cellText(row: Row, key: string): string {
 .ui-table-wrap {
   overflow-x: auto;
   max-width: 100%;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
 }
 
 .ui-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.875rem;
+  font-size: 14px;
 }
 
 .ui-table th,
@@ -105,9 +110,9 @@ function cellText(row: Row, key: string): string {
 }
 
 .ui-table th {
-  background: var(--color-bg);
+  background: var(--color-th);
   color: var(--color-text-muted);
-  font-size: 0.75rem;
+  font-size: 12px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }

@@ -59,6 +59,14 @@ const { busy, error, run } = useSubmit()
 const signedIn = computed(() => session.user !== null)
 
 // The old app marks the page with these classes on <body>; the shell stylesheet keys its layout on them.
+/** Module pages get the slimmer top bar of the old app; the dashboard keeps the tall one. */
+watchEffect(() => {
+  document.body.classList.toggle('page-slim', route.name !== 'home')
+})
+onBeforeUnmount(() => {
+  document.body.classList.remove('page-slim')
+})
+
 watchEffect(() => {
   const body = document.body
   body.classList.toggle('has-nav', signedIn.value)
@@ -77,8 +85,21 @@ const sections = computed(() => groups.value.filter((group) => group.place === u
 
 /** Whether this entry points at the page that is open now. */
 function isCurrent(item: NavItem): boolean {
-  return router.resolve(item.to).path === route.path
+  try {
+    return router.resolve(item.to).path === route.path
+  } catch {
+    return false
+  }
 }
+
+/** Name of the open screen, shown in the top bar like the module title in the old app; empty on the overview. */
+const pageTitle = computed(() => {
+  for (const group of navigation) {
+    const match = group.items.find((item) => isCurrent(item))
+    if (match) return match.label
+  }
+  return ''
+})
 
 /** The badge of an entry, 0 when it has none. */
 function countOf(item: NavItem): number {
@@ -217,6 +238,15 @@ async function onSignOut(): Promise<void> {
         :src="LOGO"
         alt="AquaTech Service"
       >
+      <span
+        v-if="pageTitle"
+        class="brand-sep"
+        aria-hidden="true"
+      />
+      <span
+        v-if="pageTitle"
+        class="brand-name"
+      >{{ pageTitle }}</span>
     </div>
     <div class="topbar-right">
       <span

@@ -30,8 +30,9 @@ a {
 
 h1 {
   margin: 0;
-  font-size: 1.5rem;
+  font-size: 26px;
   font-weight: 700;
+  color: var(--at-navy);
 }
 
 /* Shared form building blocks (design C). Components use these classes instead of their own colours. */

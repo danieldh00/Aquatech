@@ -48,9 +48,9 @@ describe('Klanten: bulk, import, adres en privacy', () => {
     const wrapper = await mountList({
       'POST /api/customers/bulk': [200, { action: 'archive', done: 1, blocked: [{ id: customerBusiness.id, name: 'Tuinen van Dijk', reason: 'Heeft een inlog' }] }],
     })
-    expect(wrapper.text()).not.toContain('gekozen')
+    expect(wrapper.text()).toContain('0 klanten geselecteerd')
     await wrapper.findAll('tbody input[type="checkbox"]')[0]?.setValue(true)
-    expect(wrapper.text()).toContain('1 gekozen')
+    expect(wrapper.text()).toContain('1 klant geselecteerd')
     await button(wrapper, 'Archiveren').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('1 klanten gearchiveerd')
@@ -59,13 +59,13 @@ describe('Klanten: bulk, import, adres en privacy', () => {
 
   it('picks every customer on the page at once', async () => {
     const wrapper = await mountList()
-    await wrapper.get('.bulk input[type="checkbox"]').setValue(true)
-    expect(wrapper.text()).toContain('2 gekozen')
+    await wrapper.get('thead input[type="checkbox"]').setValue(true)
+    expect(wrapper.text()).toContain('2 klanten geselecteerd')
   })
 
   it('links to the import screen', async () => {
     const wrapper = await mountList()
-    expect(wrapper.find('a.import-link').attributes('href')).toBe('/klanten/importeren')
+    expect(wrapper.find('a.klanten-import').attributes('href')).toBe('/klanten/importeren')
   })
 
   it('checks a file, then writes it', async () => {
