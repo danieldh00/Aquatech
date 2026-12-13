@@ -13,6 +13,22 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.71.6',
+      date: '2026-12-13',
+      title: 'Voorraad van onbetaalde en openstaande bestellingen komt vanzelf vrij',
+      items: [
+        { text: 'Een onbetaalde online bestelling houdt de voorraad 30 minuten vast, een bestelling op rekening het aantal dagen dat je bij Beheer > Webshop > Betalen instelt. Daarna komt de voorraad vrij; de bestelling blijft staan en de voorraad wordt opnieuw vastgelegd zodra de klant naar de betaalpagina gaat of betaalt.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.71.5',
+      date: '2026-12-13',
+      title: 'Eerste start in het scherm in plaats van op de server',
+      items: [
+        { text: 'Bij een nieuwe installatie maak je het eerste account nu in een scherm aan, met de setupcode van de server. Daarna stel je bij het eerste inloggen de tweestapsverificatie in.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.71.4',
       date: '2026-12-13',
       title: 'Voorbeeld-PDF bij Documentopmaak en juiste AI-prijzen',
