@@ -111,6 +111,20 @@ describe('Offertes', () => {
     expect(wrapper.text()).toContain('Opgeslagen.')
   })
 
+  it('lists the header actions of the old app: status select, PDF / afdrukken, Excel and the menu', async () => {
+    stubFetch({ [`GET /api/quotes/${ID}`]: [200, full], 'POST /api/quotes/preview': [200, preview] })
+    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })
+    await flushPromises()
+    const labels = wrapper.findAll('button').map((button) => button.text())
+    expect(labels).toEqual(expect.arrayContaining(['PDF / afdrukken', 'Excel', 'Kopie maken', 'Archiveren', 'Verwijderen']))
+    const select = wrapper.find('.qt-status-select select')
+    expect(select.findAll('option').map((option) => option.text())).toEqual(['Concept', 'Akkoord', 'Afgewezen', 'Verzonden'])
+    await select.setValue('akkoord')
+    await flushPromises()
+    expect((select.element as HTMLSelectElement).value).toBe('concept')
+    expect(document.body.textContent).toContain('Akkoord')
+  })
+
   it('applies and saves a template', async () => {
     await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'nacalculatie'] }] }))
     vi.useFakeTimers()

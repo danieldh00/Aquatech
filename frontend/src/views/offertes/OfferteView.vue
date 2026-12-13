@@ -51,6 +51,7 @@ import UiDialog from '@/components/ui/UiDialog.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
+import { quoteWorkbook } from './quote-excel'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
@@ -594,11 +595,30 @@ async function copy(): Promise<void> {
   if (ok && holder.made !== null) await router.push({ name: 'quote', params: { id: holder.made.id } })
 }
 
+/** Excel of the quote as the server calculated it. */
+async function excel(): Promise<void> {
+  const current = quote.value
+  if (current === null) return
+  await acting.run(async () => {
+    const file = await quoteWorkbook(current)
+    saveFile(file.blob, file.filename)
+  })
+}
+
+/** A status chosen in the header select opens the confirmation; the select falls back to the real status until it is saved. */
+function chooseStatus(select: HTMLSelectElement): void {
+  const target = select.value as QuoteStatus
+  select.value = quote.value?.status ?? target
+  if (target !== quote.value?.status) askStatus(target)
+}
+
 async function archive(archived: boolean): Promise<void> {
   await change((current) => archiveQuote(current.id, archived), archived ? 'De offerte is gearchiveerd.' : 'De offerte staat niet meer in het archief.')
 }
 
 // Status
+/** Names in the status select, as the old app lists them. */
+const STATUS_NAMES: Record<QuoteStatus, string> = { concept: 'Concept', verzonden: 'Verzonden', akkoord: 'Akkoord', afgewezen: 'Afgewezen' }
 const statusTarget = ref<QuoteStatus | null>(null)
 const statusOpen = ref(false)
 const statusReason = ref('')
@@ -689,13 +709,24 @@ async function send(): Promise<void> {
 
   <UiPageHeader :title="title">
     <template #actions>
-      <UiButton
+      <label
         v-if="quote"
-        :busy="acting.busy.value"
-        @click="pdf"
+        class="qt-status-select"
       >
-        PDF
-      </UiButton>
+        Status
+        <select
+          :value="quote.status"
+          :disabled="acting.busy.value || statusActions.length === 0"
+          @change="chooseStatus(($event.target as HTMLSelectElement))"
+        >
+          <option :value="quote.status">{{ quote.status === 'verzonden' && quote.expired ? 'Verlopen' : quote.status_label }}</option>
+          <option
+            v-for="action in statusActions"
+            :key="action.target"
+            :value="action.target"
+          >{{ STATUS_NAMES[action.target] }}</option>
+        </select>
+      </label>
       <UiButton
         v-if="isNew || (quote && !locked)"
         :busy="saving.busy.value"
@@ -707,10 +738,54 @@ async function send(): Promise<void> {
       <UiButton
         v-if="quote"
         :busy="acting.busy.value"
-        @click="openMail"
+        @click="pdf"
       >
-        Versturen
+        PDF / afdrukken
       </UiButton>
+      <UiButton
+        v-if="quote"
+        :busy="acting.busy.value"
+        @click="excel"
+      >
+        Excel
+      </UiButton>
+      <details
+        v-if="quote"
+        class="qt-menu"
+      >
+        <summary
+          aria-label="Meer acties"
+        >
+          ⋯
+        </summary>
+        <div class="qt-menu__list">
+          <button
+            type="button"
+            @click="openMail"
+          >
+            Versturen per e-mail
+          </button>
+          <button
+            type="button"
+            @click="copy"
+          >
+            Kopie maken
+          </button>
+          <button
+            type="button"
+            @click="archive(quote.archived_at === null)"
+          >
+            {{ quote.archived_at === null ? 'Archiveren' : 'Uit archief halen' }}
+          </button>
+          <button
+            type="button"
+            class="qt-menu__danger"
+            @click="deleteOpen = true"
+          >
+            Verwijderen
+          </button>
+        </div>
+      </details>
     </template>
   </UiPageHeader>
 
@@ -801,7 +876,7 @@ async function send(): Promise<void> {
       </UiCard>
 
       <UiCard
-        v-if="quote"
+        v-if="quote && (quote.archived_at || quote.sent_to || quote.send_error)"
         title="Status"
       >
         <p>
@@ -825,34 +900,6 @@ async function send(): Promise<void> {
         >
           Versturen mislukt: {{ quote.send_error }}
         </UiAlert>
-        <div class="qt-actions">
-          <UiButton
-            v-for="action in statusActions"
-            :key="action.target"
-            :busy="acting.busy.value"
-            @click="askStatus(action.target)"
-          >
-            {{ action.label }}
-          </UiButton>
-          <UiButton
-            :busy="acting.busy.value"
-            @click="copy"
-          >
-            Kopie maken
-          </UiButton>
-          <UiButton
-            :busy="acting.busy.value"
-            @click="archive(quote.archived_at === null)"
-          >
-            {{ quote.archived_at === null ? 'Archiveren' : 'Uit archief halen' }}
-          </UiButton>
-          <UiButton
-            variant="danger"
-            @click="deleteOpen = true"
-          >
-            Verwijderen
-          </UiButton>
-        </div>
       </UiCard>
 
       <fieldset
@@ -1429,20 +1476,20 @@ async function send(): Promise<void> {
         <UiPill tone="neutral">
           Alleen intern
         </UiPill>
-        <dl class="qt-totals">
-          <dt>Opbrengst excl. btw</dt>
-          <dd>{{ formatCents(margin.revenue_cents) }}</dd>
-          <dt>Kosten</dt>
-          <dd>{{ formatCents(margin.cost_cents) }}</dd>
-          <dt class="qt-strong">
-            Marge
-          </dt>
-          <dd :class="['qt-strong', { 'qt-low': margin.low }]">
-            {{ formatCents(margin.margin_cents) }}<template v-if="margin.margin_bp !== null">
-              ({{ formatBp(margin.margin_bp) }})
-            </template>
-          </dd>
-        </dl>
+        <div class="qt-margin-cards">
+          <div>
+            <span>Opbrengst excl. btw</span>
+            <b>{{ formatCents(margin.revenue_cents) }}</b>
+          </div>
+          <div>
+            <span>Kosten</span>
+            <b>{{ formatCents(margin.cost_cents) }}</b>
+          </div>
+          <div>
+            <span>Marge</span>
+            <b :class="{ 'qt-low': margin.low }">{{ formatCents(margin.margin_cents) }}<template v-if="margin.margin_bp !== null"> · {{ formatBp(margin.margin_bp) }}</template></b>
+          </div>
+        </div>
         <UiAlert
           v-if="margin.low"
           tone="warning"
@@ -1451,9 +1498,9 @@ async function send(): Promise<void> {
         </UiAlert>
         <p
           v-if="margin.unknown.length > 0"
-          class="qt-sub"
+          class="qt-margin-warn"
         >
-          Zonder kostprijs (niet meegeteld): {{ margin.unknown.join(', ') }}
+          Geen kostprijs bekend voor {{ margin.unknown.join(', ') }}: die regels tellen niet mee.
         </p>
       </UiCard>
 
