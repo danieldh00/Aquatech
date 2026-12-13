@@ -137,7 +137,7 @@ final class PlanRecognitionTest extends TestCase
         $this->assertSame(1, $this->calls);
     }
 
-    public function test_the_hourly_limit_per_address_counts_only_paid_calls(): void
+    public function test_the_hourly_limit_per_address_skips_stored_answers(): void
     {
         $this->actingAs($this->user());
         $this->withKey();

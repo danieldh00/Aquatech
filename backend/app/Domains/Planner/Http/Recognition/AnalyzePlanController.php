@@ -20,7 +20,8 @@ use Illuminate\Support\Facades\RateLimiter;
  * Reads a garden plan (an image as data URL) with the AI of the organisation (ADR 0078): scale, areas and elements in
  * pixels of that image. The same drawing gives the stored answer without cost; `fresh: true` asks the AI again.
  * Errors keep the codes of the old application: invalid_image 400, disabled/not_configured 409, daily_limit 429,
- * hourly_limit 429 (setting `aiHourlyPerIp`: AI calls per visitor address per hour, IPv6 per /64).
+ * hourly_limit 429 (setting `aiHourlyPerIp`: attempts that are not answered from storage, per visitor address per hour,
+ * IPv6 per /64; a refused or failed AI call counts too, as in the old app).
  */
 final class AnalyzePlanController
 {
@@ -64,10 +65,9 @@ final class AnalyzePlanController
             }
         }
         $visitorKey = 'plan-ai-ip:'.self::visitorOf((string) $request->ip());
-        if (RateLimiter::tooManyAttempts($visitorKey, $settings->int('aiHourlyPerIp'))) {
+        if (RateLimiter::attempt($visitorKey, $settings->int('aiHourlyPerIp'), static fn (): bool => true, 3600) === false) {
             return self::error('hourly_limit', 'Te veel herkenningen vanaf dit adres in het afgelopen uur. Probeer het later opnieuw of teken het plan zelf.', 429);
         }
-        RateLimiter::hit($visitorKey, 3600);
         if (! $quota->take()) {
             return self::error('daily_limit', 'Het dagelijkse maximum voor automatisch herkennen is bereikt. Probeer het morgen opnieuw of teken het plan zelf.', 429);
         }
