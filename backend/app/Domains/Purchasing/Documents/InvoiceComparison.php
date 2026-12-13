@@ -1,0 +1,81 @@
+<?php
+
+namespace App\Domains\Purchasing\Documents;
+
+use App\Domains\Purchasing\PurchaseOrder;
+use App\Domains\Purchasing\PurchaseOrderLine;
+use App\Domains\Purchasing\Quantity;
+
+/**
+ * Compares an invoice (or other document) read later with what a receipt booked (Melding: TAK-0021): per order line
+ * the difference in quantity and price, document lines with an article that is not on the order, lines without an
+ * article and order lines the document does not have. Writes nothing.
+ */
+final class InvoiceComparison
+{
+    /**
+     * @param  array<int, PurchaseOrderLine>  $orderLines
+     * @param  array{kind: string, document_number: string, document_date: string|null, freight_cents: int|null, lines: list<array{description: string, supplier_sku: string, ean: string, quantity: string|null, unit: string, unit_cost_cents: int|null, discount_pct: string|null, article_id: string|null, article_code: string|null, article_name: string|null, article_unit: string|null, match: string}>}  $proposal
+     * @return array<string, mixed>
+     */
+    public static function compare(PurchaseOrder $order, array $orderLines, array $proposal, int $bookedFreightCents): array
+    {
+        $lineByArticle = [];
+        foreach ($orderLines as $line) {
+            $lineByArticle[$line->article_id] ??= $line;
+        }
+        $rows = [];
+        $extra = [];
+        $unmatched = [];
+        $seen = [];
+        foreach ($proposal['lines'] as $read) {
+            $articleId = $read['article_id'];
+            if ($articleId === null) {
+                $unmatched[] = ['description' => $read['description'], 'supplier_sku' => $read['supplier_sku'], 'ean' => $read['ean'], 'quantity' => $read['quantity'], 'unit_cost_cents' => $read['unit_cost_cents']];
+
+                continue;
+            }
+            $booked = $lineByArticle[$articleId] ?? null;
+            if ($booked === null || isset($seen[$booked->id])) {
+                $extra[] = ['article_id' => $articleId, 'code' => $read['article_code'], 'name' => $read['article_name'], 'quantity' => $read['quantity'], 'unit_cost_cents' => $read['unit_cost_cents'], 'match' => $read['match']];
+
+                continue;
+            }
+            $seen[$booked->id] = true;
+            $bookedUnits = $booked->receivedUnits() > 0 ? $booked->receivedUnits() : $booked->quantityUnits();
+            $rows[] = [
+                'line_id' => $booked->id,
+                'article_id' => $articleId,
+                'code' => $booked->code,
+                'name' => $booked->name,
+                'unit' => $booked->unit,
+                'match' => $read['match'],
+                'booked_quantity' => Quantity::format($bookedUnits),
+                'document_quantity' => $read['quantity'],
+                'quantity_diff' => $read['quantity'] === null ? null : Quantity::format(Quantity::toUnits($read['quantity']) - $bookedUnits),
+                'booked_cost_cents' => $booked->unit_cost_cents,
+                'document_cost_cents' => $read['unit_cost_cents'],
+                'cost_diff_cents' => $booked->unit_cost_cents === null || $read['unit_cost_cents'] === null ? null : $read['unit_cost_cents'] - $booked->unit_cost_cents,
+            ];
+        }
+        $missing = [];
+        foreach ($orderLines as $line) {
+            if (! isset($seen[$line->id])) {
+                $missing[] = ['line_id' => $line->id, 'code' => $line->code, 'name' => $line->name];
+            }
+        }
+
+        return [
+            'order_id' => $order->id,
+            'kind' => $proposal['kind'],
+            'document_number' => $proposal['document_number'],
+            'document_date' => $proposal['document_date'],
+            'freight_cents' => $proposal['freight_cents'],
+            'booked_freight_cents' => $bookedFreightCents,
+            'rows' => $rows,
+            'extra' => $extra,
+            'unmatched' => $unmatched,
+            'missing' => $missing,
+        ];
+    }
+}

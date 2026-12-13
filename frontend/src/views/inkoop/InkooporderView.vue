@@ -26,6 +26,7 @@ import {
   type ReceiveLineInput,
 } from '@/api/purchasing'
 import { allMessages } from '@/components/articles/submit-errors'
+import OrderInvoiceCard from '@/components/purchasing/OrderInvoiceCard.vue'
 import SupplierOrderPanel from '@/components/purchasing/SupplierOrderPanel.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -867,6 +868,11 @@ onBeforeUnmount(() => {
 
       <SupplierOrderPanel
         v-if="order && !isNew"
+        :order="order"
+        @changed="show"
+      />
+      <OrderInvoiceCard
+        v-if="order && !isNew && (order.status === 'ontvangen' || order.status === 'deels_ontvangen')"
         :order="order"
         @changed="show"
       />
