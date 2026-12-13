@@ -10,8 +10,10 @@ use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderLine;
 use App\Domains\Webshop\Orders\WebOrderPaid;
 use App\Models\User;
+use App\Support\Tenancy\Tenant;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
@@ -88,6 +90,9 @@ final class WebOrderInvoiceTest extends TestCase
         $this->getJson('/api/webshop/orders/'.$order->id.'/invoice')->assertOk()->assertJsonPath('invoice.total_cents', $order->total_incl_cents);
         $this->getJson('/api/webshop/orders/00000000-0000-4000-8000-000000000000/invoice')->assertNotFound();
         $this->assertSame(1, Invoice::query()->where('web_order_id', $order->id)->count());
+        DB::table('web_orders')->where('id', $order->id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
+        $this->getJson('/api/webshop/orders/'.$order->id.'/invoice')->assertNotFound();
+        $this->postJson('/api/webshop/orders/'.$order->id.'/invoice')->assertNotFound();
     }
 
     public function test_draft_only_when_finalize_is_off(): void
