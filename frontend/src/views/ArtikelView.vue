@@ -169,13 +169,18 @@ function replaceArticle(changed: Article, message: string | null): void {
 }
 
 /** Loads the stock line next to the article; a failure only hides the stock blocks. */
+let stockRequest = 0
 async function loadStock(source: Article): Promise<void> {
+  stockRequest += 1
+  const mine = stockRequest
   stockLine.value = null
   if (source.is_group || !source.stock_managed || !can('voorraad')) return
   try {
-    stockLine.value = await fetchStockArticle(source.id)
+    const line = await fetchStockArticle(source.id)
+    // A slower answer for an earlier article must not overwrite the current one.
+    if (mine === stockRequest) stockLine.value = line
   } catch {
-    stockLine.value = null
+    if (mine === stockRequest) stockLine.value = null
   }
 }
 
