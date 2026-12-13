@@ -159,7 +159,7 @@ final class CustomerPortal
     {
         $attributes = $plan->getAttributes();
         $areas = is_string($attributes['areas_json'] ?? null) ? json_decode($attributes['areas_json'], true) : null;
-        $summary = PlanSummary::of($areas, (int) ($attributes['sprinkler_count'] ?? 0), 0, 0);
+        $summary = PlanSummary::of($areas, is_numeric($attributes['sprinkler_count'] ?? null) ? (int) $attributes['sprinkler_count'] : 0, 0, 0);
 
         return ['areas' => $summary['areas'], 'sprinklers' => $summary['sprinklers']];
     }
@@ -187,7 +187,7 @@ final class CustomerPortal
             'days' => $workOrder->days,
             'address' => $workOrder->address, 'installer' => $workOrder->crew, 'quote_id' => $workOrder->quote_id, 'quote_number' => $workOrder->quote_number,
             'progress' => ['steps' => $progress['steps'], 'done' => $progress['done'], 'pct' => $progress['pct']],
-            'completed_on' => (string) (is_array($workOrder->data['report'] ?? null) ? ($workOrder->data['report']['completed_on'] ?? '') : ''),
+            'completed_on' => is_array($workOrder->data['report'] ?? null) && is_string($workOrder->data['report']['completed_on'] ?? null) ? $workOrder->data['report']['completed_on'] : '',
             // The installatiedossier of the address (ADR 0101); null without address.
             'location' => Locations::keyOf($workOrder->address),
             // Whether the link was shared does not matter here: a planned appointment without an answer waits for the customer.

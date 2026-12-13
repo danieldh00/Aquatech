@@ -100,7 +100,8 @@ final class CustomerPortalTest extends TestCase
         [$user, $customer] = $this->customerAccount();
         $this->actingAs($this->admin);
         $id = $this->workOrder($customer);
-        $data = (array) json_decode((string) DB::table('work_orders')->where('id', $id)->value('data'), true);
+        $stored = DB::table('work_orders')->where('id', $id)->value('data');
+        $data = (array) json_decode(is_string($stored) ? $stored : '{}', true);
         $data['design'] = ['lawn_m2' => 120, 'sprinklers' => 8, 'cost_price' => 999, 'internal_note' => 'geheim'];
         $data['materials'] = [['code' => 'KBI.20.12', 'description' => 'Koppeling', 'quantity_hundredths' => 400, 'unit' => 'st', 'cost_price' => 5]];
         DB::table('work_orders')->where('id', $id)->update(['data' => json_encode($data)]);

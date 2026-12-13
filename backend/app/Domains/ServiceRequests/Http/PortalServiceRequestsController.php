@@ -31,13 +31,14 @@ final class PortalServiceRequestsController
         $rows = ServiceRequest::query()->select(ServiceRequest::COLUMNS)->where('customer_id', $customer->id)
             ->orderByDesc('created_at')->limit(200)->get();
         $photoCounts = ServiceRequestPhoto::query()->whereIn('request_id', $rows->pluck('id')->all())->selectRaw('request_id, count(*) as total')
-            ->groupBy('request_id')->pluck('total', 'request_id');
+            ->groupBy('request_id')->pluck('total', 'request_id')
+            ->map(static fn (mixed $total): int => is_numeric($total) ? (int) $total : 0)->all();
         $planned = WorkOrder::query()->whereIn('id', $rows->pluck('work_order_id')->filter()->all())->whereNull('deleted_at')->get(['id', 'planned_date'])
             ->mapWithKeys(static fn (WorkOrder $workOrder): array => [$workOrder->id => $workOrder->planned_date?->toDateString()]);
         // The card of the portal also shows the photo count, the reply and the planned day of the work order.
         $items = $rows->map(static fn (ServiceRequest $item): array => [
             ...ServiceRequests::summary($item),
-            'photo_count' => (int) ($photoCounts[$item->id] ?? 0),
+            'photo_count' => $photoCounts[$item->id] ?? 0,
             'reply' => $item->reply,
             'address' => $item->address,
             'location' => Locations::keyOf($item->address),

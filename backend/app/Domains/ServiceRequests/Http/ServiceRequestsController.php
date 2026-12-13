@@ -28,12 +28,13 @@ final class ServiceRequestsController
             ->when($request->boolean('open'), fn ($query) => $query->whereIn('status', ServiceRequest::OPEN))
             ->orderByDesc('created_at')->limit(500)->get();
         $photoCounts = ServiceRequestPhoto::query()->whereIn('request_id', $rows->pluck('id')->all())
-            ->selectRaw('request_id, count(*) as total')->groupBy('request_id')->pluck('total', 'request_id');
+            ->selectRaw('request_id, count(*) as total')->groupBy('request_id')->pluck('total', 'request_id')
+            ->map(static fn (mixed $total): int => is_numeric($total) ? (int) $total : 0)->all();
         // The list shows the address and the photo count without opening the melding.
         $items = $rows->map(static fn (ServiceRequest $item): array => [
             ...ServiceRequests::summary($item),
             'address' => $item->address,
-            'photo_count' => (int) ($photoCounts[$item->id] ?? 0),
+            'photo_count' => $photoCounts[$item->id] ?? 0,
         ])->values()->all();
 
         return new JsonResponse(['items' => $items, 'kinds' => ServiceRequest::KINDS, 'statuses' => ServiceRequest::STATUSES], 200, ['Cache-Control' => 'no-store']);
