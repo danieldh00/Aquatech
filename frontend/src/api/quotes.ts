@@ -547,6 +547,8 @@ export const publicQuoteSchema = z.object({
   }),
   customer: customerSchema,
   delivery_address: z.nullable(z.string()),
+  reference: z.optional(z.nullable(z.string())),
+  plan: z.optional(z.nullable(z.object({ title: z.nullable(z.string()), lawn_m2: z.number(), sprinklers: z.int(), zones: z.int() }))),
   intro: z.nullable(z.string()),
   terms: z.nullable(z.string()),
   layout: z.enum(['specificatie', 'totaal']),

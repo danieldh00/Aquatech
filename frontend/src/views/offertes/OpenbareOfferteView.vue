@@ -63,6 +63,17 @@ let drawing = false
 const totals = computed(() => preview.value ?? quote.value)
 const showPrices = computed(() => quote.value?.layout !== 'totaal')
 
+/** "1.200 m² gazon · 20 sproeiers · 8 zones" of the linked plan; empty without a plan. */
+const designLine = computed(() => {
+  const plan = quote.value?.plan
+  if (!plan) return ''
+  return [
+    plan.lawn_m2 > 0 ? `${new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 0 }).format(plan.lawn_m2)} m² gazon` : '',
+    plan.sprinklers > 0 ? `${String(plan.sprinklers)} sproeiers` : '',
+    plan.zones > 0 ? `${String(plan.zones)} zones` : '',
+  ].filter(Boolean).join(' · ')
+})
+
 /** Lines grouped per section, in order of first appearance, with the section total from the server. */
 const groups = computed(() => {
   const loaded = quote.value
@@ -274,6 +285,10 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
               <dt>Geldig tot</dt>
               <dd>{{ quoteDate(quote.valid_until) }}</dd>
             </template>
+            <template v-if="quote.reference">
+              <dt>Uw referentie</dt>
+              <dd>{{ quote.reference }}</dd>
+            </template>
           </dl>
         </div>
         <h2 class="qt-doc-title">
@@ -290,6 +305,13 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
           class="qt-pre"
         >
           {{ quote.intro }}
+        </p>
+
+        <p
+          v-if="designLine"
+          class="qt-doc-design"
+        >
+          <strong>Ontwerp{{ quote.plan?.title ? ` ${quote.plan.title}` : '' }}:</strong> {{ designLine }}
         </p>
 
         <table class="qt-doc-table">

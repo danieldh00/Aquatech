@@ -7,3 +7,4 @@ titel: Openbare offerte: documentlayout zoals in de oude app
 
 ## Changelog
 - Frontend: OpenbareOfferteView in documentlayout (infobalk met PDF / afdrukken, sectietabel, totaalbalk, Voor akkoord); op smal scherm blijven omschrijving, aantal en totaal staan.
+- Backend: de openbare offerte (en Mijn portaal) geeft `reference` en `plan` {title, lawn_m2, sprinklers, zones} mee, alleen die velden van het gekoppelde plan; frontend toont "Uw referentie" en de ontwerpbalk.

@@ -464,3 +464,11 @@
   width: 24px;
   height: 24px;
 }
+
+.qt-doc-design {
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--at-green, #137a41);
+  background: #e8f5ee;
+  font-size: 0.75rem;
+}

@@ -3,6 +3,8 @@
 namespace App\Domains\Quotes;
 
 use App\Domains\Invoices\Http\InvoiceData;
+use App\Domains\Planner\Plan;
+use App\Domains\Planner\PlanSummary;
 
 /**
  * The fields of a quote the API returns (ADR 0070), never the whole model. Quantities as decimal text, money in cents.
@@ -140,6 +142,8 @@ final class QuoteData
             'company' => $company,
             'customer' => $quote->customer,
             'delivery_address' => $quote->delivery_same ? null : $quote->delivery_address,
+            'reference' => $quote->reference,
+            'plan' => self::planInfo($quote),
             'intro' => $quote->intro,
             'terms' => $quote->terms,
             'layout' => $quote->layout,
@@ -207,5 +211,25 @@ final class QuoteData
     public static function sections(array $sections): array
     {
         return array_map(static fn (array $row): array => ['section' => $row['section'], 'label' => Quote::SECTIONS[$row['section']] ?? $row['section'], 'amount_cents' => $row['amount_cents']], $sections);
+    }
+
+    /**
+     * The design line of the public quote: title, lawn area, sprinklers and zones of the linked plan, nothing else of the
+     * plan (no drawing, address or customer). Null without a plan or when the plan is gone.
+     *
+     * @return array{title: string|null, lawn_m2: float, sprinklers: int, zones: int}|null
+     */
+    private static function planInfo(Quote $quote): ?array
+    {
+        if ($quote->plan_id === null) {
+            return null;
+        }
+        $plan = Plan::query()->whereKey($quote->plan_id)->first(['id', 'tenant_id', 'data']);
+        if ($plan === null || $plan->data === []) {
+            return null;
+        }
+        $summary = PlanSummary::ofData($plan->data);
+
+        return ['title' => $quote->plan_title, 'lawn_m2' => $summary['m2ByType']['lawn'] ?? 0.0, 'sprinklers' => $summary['sprinklers'], 'zones' => $summary['zones']];
     }
 }
