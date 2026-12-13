@@ -146,8 +146,8 @@ export function updateMelding(id: string, input: { status?: string; reply?: stri
   return client.request(staffOne(id), { method: 'PUT', body: input, schema: detailSchema })
 }
 
-export function meldingToWorkOrder(id: string, client: ApiClient = api): Promise<z.infer<typeof workOrderResultSchema>> {
-  return client.request(`${staffOne(id)}/workorder`, { method: 'POST', body: {}, schema: workOrderResultSchema })
+export function meldingToWorkOrder(id: string, assigneeId = '', client: ApiClient = api): Promise<z.infer<typeof workOrderResultSchema>> {
+  return client.request(`${staffOne(id)}/workorder`, { method: 'POST', body: assigneeId === '' ? {} : { assignee_id: assigneeId }, schema: workOrderResultSchema })
 }
 
 export function meldingPhotoUrl(id: string, photoId: string, thumb: boolean): string {

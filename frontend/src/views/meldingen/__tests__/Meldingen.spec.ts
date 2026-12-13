@@ -7,7 +7,6 @@ import { refreshSession, resetSessionForTests } from '@/session'
 
 import PortaalView from '../../portaal/PortaalView.vue'
 import MeldingenView from '../MeldingenView.vue'
-import MeldingView from '../MeldingView.vue'
 import SeizoensherinneringenView from '../SeizoensherinneringenView.vue'
 
 const ID = '0193a1c2-7d4e-7f00-8a00-0000000c0001'
@@ -80,7 +79,7 @@ describe('Meldingen', () => {
     const wrapper = mount(MeldingenView, { attachTo: document.body, global: { plugins: [await router('/meldingen')] } })
     await flushPromises()
     const row = wrapper.get('tbody tr')
-    expect(row.get('a').attributes('href')).toBe(`/meldingen/${ID}`)
+    expect(row.get('a').attributes('href')).toBe(`/meldingen#melding=${ID}`)
     expect(row.text()).toContain('Spoed')
     expect(row.text()).toContain('Nieuw')
   })
@@ -88,7 +87,7 @@ describe('Meldingen', () => {
   it('saves the answer and note, and sends the status only when it changed', async () => {
     stubFetch({ [`GET /api/service-requests/${ID}`]: [200, { ...detail, note: '' }], [`PUT /api/service-requests/${ID}`]: [200, { ...detail, note: 'Intern', reply: 'We komen dinsdag.' }] })
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
-    const wrapper = mount(MeldingView, { attachTo: document.body, global: { plugins: [await router(`/meldingen/${ID}`)] } })
+    const wrapper = mount(MeldingenView, { attachTo: document.body, global: { plugins: [await router(`/meldingen#melding=${ID}`)] } })
     await flushPromises()
     const textareas = wrapper.findAll('textarea')
     await textareas[0]?.setValue('We komen dinsdag.')
@@ -105,8 +104,8 @@ describe('Meldingen', () => {
       [`GET /api/service-requests/${ID}`]: [200, { ...detail, note: '' }],
       [`POST /api/service-requests/${ID}/workorder`]: [201, { request: { ...detail, note: '', status: 'ingepland', status_label: 'Werkorder gemaakt', work_order_id: WORK_ORDER }, work_order_id: WORK_ORDER, photos_copied: 1 }],
     })
-    const instance = await router(`/meldingen/${ID}`)
-    const wrapper = mount(MeldingView, { attachTo: document.body, global: { plugins: [instance] } })
+    const instance = await router(`/meldingen#melding=${ID}`)
+    const wrapper = mount(MeldingenView, { attachTo: document.body, global: { plugins: [instance] } })
     await flushPromises()
     await wrapper.findAll('button').find((button) => button.text() === 'Werkorder maken')?.trigger('click')
     await flushPromises()

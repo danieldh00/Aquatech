@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import { fetchMeldingen, meldingMoment, meldingTone, type MeldingSummary } from '@/api/meldingen'
@@ -13,13 +13,17 @@ import type { SortState } from '@/components/ui/sort'
 
 import { can } from '@/session'
 
+import MeldingDetail from './MeldingDetail.vue'
+
 import './meldingen.css'
 
 /**
  * Meldingen (ADR 0100): what customers reported in Mijn portaal. Open ones first by default; the newest on top.
- * The server gives at most the 500 newest; a melding opens on its own screen.
+ * The server gives at most the 500 newest; a melding opens as a window over the list (`#melding=<id>`), like the old one.
  */
 const router = useRouter()
+const route = useRoute()
+const openId = computed(() => /^#melding=([\w-]+)$/.exec(route.hash)?.[1] ?? null)
 const columns = [
   { key: 'number', label: 'Melding', sortable: true },
   { key: 'customer', label: 'Klant', sortable: true },
@@ -66,6 +70,11 @@ const sorted = computed(() => {
 
 onMounted(load)
 watch(showAll, load)
+
+/** Closes the window and drops the hash from the address. */
+function closeDetail(): void {
+  void router.replace({ name: 'meldingen', hash: '' })
+}
 </script>
 
 <template>
@@ -113,7 +122,7 @@ watch(showAll, load)
           />
           <RouterLink
             class="ml-name"
-            :to="{ name: 'melding', params: { id: row.id } }"
+            :to="{ name: 'meldingen', hash: `#melding=${row.id}` }"
           >
             {{ row.number }}
           </RouterLink>
@@ -150,4 +159,10 @@ watch(showAll, load)
       </UiTable>
     </div>
   </div>
+  <MeldingDetail
+    v-if="openId"
+    :id="openId"
+    @close="closeDetail"
+    @changed="load"
+  />
 </template>

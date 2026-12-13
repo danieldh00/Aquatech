@@ -50,7 +50,6 @@ export const screens = {
   klantdossiers: { load: () => import('../views/klantdossiers/KlantdossiersView.vue') },
   klantdossier: { load: () => import('../views/klantdossiers/KlantdossierView.vue') },
   meldingen: { load: () => import('../views/meldingen/MeldingenView.vue'), data: ['/api/service-requests?open=1'] },
-  melding: { load: () => import('../views/meldingen/MeldingView.vue') },
   seasonReminders: { load: () => import('../views/meldingen/SeizoensherinneringenView.vue'), data: ['/api/admin/season-reminders'] },
   invoiceSettings: { load: () => import('../views/facturen/FactuurInstellingenView.vue') },
   orderpick: { load: () => import('../views/orderpick/OrderpickView.vue'), warm: () => void import('@/api/orderpick').then((orderpick) => { orderpick.pickListPreload.warm() }) },

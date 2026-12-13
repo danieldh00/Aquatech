@@ -122,3 +122,28 @@ td:has(> .ml-bar) {
   width: 24px;
   height: 24px;
 }
+
+/* Window of one melding (old Meldingen look): the green box for "Werkorder maken", fields and inline selects. */
+.ml-box {
+  margin: 16px 0;
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: var(--at-green-soft);
+}
+
+.ml-box h3 {
+  margin-top: 0;
+}
+
+.ml-field {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.ml-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
