@@ -9,6 +9,8 @@ use App\Domains\Monitoring\ErrorRetention;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /** Logboek: writing cleans the text, the list filters, the screen needs `beheer`, old lines are pruned. */
@@ -45,6 +47,27 @@ final class LogboekTest extends TestCase
         $log->record('warn', 'traag', 'Traag verzoek', requestId: str_repeat('a', 41));
 
         $this->assertSame(['req-1.a_B'], AppLogEntry::query()->whereNotNull('request_id')->pluck('request_id')->all());
+    }
+
+    public function test_a_line_of_another_tenant_stays_out_of_list_and_export(): void
+    {
+        $other = (string) Str::uuid();
+        DB::table('tenants')->insert(['id' => $other, 'name' => 'Andere', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('app_logs')->insert(['id' => (string) Str::uuid(), 'tenant_id' => $other, 'logged_at' => now(), 'level' => 'error', 'source' => 'fout', 'message' => 'Vreemde fout']);
+        $this->actingAs(User::factory()->admin()->create());
+        app(AppLog::class)->record('error', 'fout', 'Eigen fout');
+
+        $list = $this->getJson('/api/admin/logs')->assertOk();
+        $this->assertSame(1, $list->json('total'));
+        $this->assertStringNotContainsString('Vreemde fout', (string) $list->getContent());
+        $this->assertStringNotContainsString('Vreemde fout', $this->get('/api/admin/logs.xlsx')->assertOk()->getContent());
+    }
+
+    public function test_writing_without_a_signed_in_user_does_not_fail(): void
+    {
+        app(AppLog::class)->record('error', 'taak', 'Taak mislukt');
+
+        $this->assertSame(1, AppLogEntry::query()->where('source', 'taak')->count());
     }
 
     public function test_it_filters_on_level_source_period_and_code(): void
