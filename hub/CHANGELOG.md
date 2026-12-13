@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.71.4
+
+- `POST /api/admin/document-layout/preview` maakt een voorbeeldofferte (verzonnen regels) met de opmaak uit het formulier; er wordt niets opgeslagen.
+- AI-kosten: cache-lezen voor Sonnet 5.5 is 0,10 dollar per miljoen tokens; Fable 5.2 staat in de prijslijst.
+
 ## 1.71.3
 
 - `DELETE /api/team/users/{user}` (wachtwoord, nooit het eigen account of de laatste beheerder; verwijzingen worden door de database leeggemaakt) en `POST /api/team/users/{user}/logout`.

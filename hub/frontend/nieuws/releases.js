@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.71.4',
+      date: '2026-12-13',
+      title: 'Voorbeeld-PDF bij Documentopmaak en juiste AI-prijzen',
+      items: [
+        { text: 'Bij Documentopmaak kun je een voorbeeld-PDF bekijken met de opmaak zoals je hem nu hebt ingevuld, voordat je opslaat.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.71.3',
       date: '2026-12-13',
       title: 'Gebruiker verwijderen of uitloggen en sleutels testen',
