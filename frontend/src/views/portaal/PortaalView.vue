@@ -629,6 +629,7 @@ function invoiceStatus(row: (typeof invoiceRows.value)[number]): { text: string;
     />
     <PortalLocation
       v-if="locationKey"
+      :key="locationKey"
       :location-key="locationKey"
       @close="close"
     />

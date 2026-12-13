@@ -4,6 +4,13 @@
   gap: 16px;
 }
 
+.pt-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
 .pt-list {
   display: grid;
   gap: 12px;
@@ -447,6 +454,10 @@
   color: var(--color-text-muted);
   font-size: 12px;
   text-transform: uppercase;
+}
+
+.pt-table .pt-wrap {
+  overflow-wrap: anywhere;
 }
 
 .pt-num {

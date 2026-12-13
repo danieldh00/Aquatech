@@ -190,7 +190,7 @@ function printReport(): void {
         </ul>
       </UiCard>
 
-      <div class="pt-grid">
+      <div class="pt-cards">
         <UiCard
           v-if="location.requests.length > 0"
           title="Meldingen"

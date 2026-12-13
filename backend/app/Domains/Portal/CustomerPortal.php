@@ -19,8 +19,9 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 /**
  * Mijn portaal (ADR 0083): what a customer with an account sees of their own business. The customer is the customer
  * card linked to the signed-in account (`customers.user_id`); everything is looked up by that customer and the tenant
- * (global scope), never by an id from the browser alone. Internal fields (internal notes, hours, crew, instructions,
- * material, prices of a draft) never leave this class.
+ * (global scope), never by an id from the browser alone. Internal fields (internal notes, hours, instructions,
+ * material, prices of a draft) never leave this class. The crew of a work order (the installer who comes) is shown to the
+ * customer as `installer`, like the old portal did.
  */
 final class CustomerPortal
 {
@@ -96,7 +97,7 @@ final class CustomerPortal
             'steps' => array_map(fn (array $step): array => [
                 'title' => (string) ($step['title'] ?? ''), 'phase' => (string) ($step['phase'] ?? ''), 'phase_label' => WorkOrderData::PHASES[$step['phase'] ?? ''] ?? '', 'done' => ($step['done'] ?? false) === true,
             ], $data['steps'] ?? []),
-            'design' => $this->designOf($data['design'] ?? null),
+            'design' => Locations::designOf($data['design'] ?? null),
             'zones' => array_map(fn (array $zone): array => ['name' => (string) ($zone['name'] ?? ''), 'kind' => (string) ($zone['kind'] ?? ''), 'parts' => (string) ($zone['parts'] ?? '')], $data['zones'] ?? []),
             'materials' => array_values(array_map(fn (array $material): array => [
                 'code' => (string) ($material['code'] ?? ''), 'description' => (string) ($material['description'] ?? ''),
@@ -193,19 +194,5 @@ final class CustomerPortal
             // Whether the link was shared does not matter here: a planned appointment without an answer waits for the customer.
             'appointment_state' => $state === 'niet_gedeeld' ? 'wacht' : $state,
         ];
-    }
-
-    /**
-     * The design figures a customer may see, field by field: an internal field added to the design later never reaches the portal.
-     *
-     * @return array<string, mixed>|null
-     */
-    private function designOf(mixed $design): ?array
-    {
-        if (! is_array($design)) {
-            return null;
-        }
-
-        return array_intersect_key($design, array_flip(['lawn_m2', 'sprinklers', 'zones', 'pressure_bar', 'flow_m3h', 'main_pipe', 'level']));
     }
 }
