@@ -239,9 +239,12 @@ final class CustomerOrderSupplyTest extends TestCase
         $this->assertStringStartsWith('Guten Tag Hans,', $this->text($mail, 'text'));
         $this->get("/api/purchasing/orders/{$order}/pdf")->assertOk()->assertHeader('Content-Disposition', 'inline; filename="Bestellung-'.PurchaseOrder::query()->findOrFail($order)->number.'.pdf"');
 
-        // Dutch (the default) outside the Netherlands becomes English.
-        $bosta->forceFill(['language' => 'nl', 'country' => 'Belgium'])->save();
+        // Automatic (empty) outside the Netherlands becomes English; Dutch chosen on purpose stays Dutch.
+        $bosta->forceFill(['language' => null, 'country' => 'Belgium'])->save();
         $this->assertStringStartsWith('Purchase order ', $this->text($this->getJson("/api/purchasing/orders/{$order}/mail"), 'subject'));
+        $bosta->forceFill(['language' => 'nl'])->save();
+        $this->assertStringStartsWith('Inkooporder ', $this->text($this->getJson("/api/purchasing/orders/{$order}/mail"), 'subject'));
+        $this->putJson("/api/suppliers/{$bosta->id}", ['name' => 'Bosta', 'language' => ''])->assertOk()->assertJsonPath('language', null);
 
         // The supplier form keeps the language; another value is refused.
         $this->putJson("/api/suppliers/{$bosta->id}", ['name' => 'Bosta', 'language' => 'fr'])->assertUnprocessable()->assertJsonValidationErrors('language');
@@ -265,6 +268,10 @@ final class CustomerOrderSupplyTest extends TestCase
         Mail::assertQueued(SupplierTrackingMail::class, fn (SupplierTrackingMail $mail): bool => $mail->hasTo('jan@example.nl') && str_contains($mail->text, '3SABC123') && str_contains($mail->text, 'WEB-2026-0001'));
         $this->postJson($url, ['code' => '3SABC123'])->assertOk()->assertJsonPath('tracking_mailed', false);
         $this->postJson($url, ['code' => '3SXYZ999'])->assertOk()->assertJsonPath('tracking_mailed', true);
+        // Cleared and typed again: the customer already has this code. The mailed moment shows only for the code that stands.
+        $this->postJson($url, ['code' => ''])->assertOk()->assertJsonPath('tracking_mailed', false)->assertJsonPath('tracking_mailed_at', null);
+        $this->postJson($url, ['code' => '3SXYZ999'])->assertOk()->assertJsonPath('tracking_mailed', false);
+        $this->assertNotNull($this->getJson("/api/purchasing/orders/{$order->id}")->json('tracking_mailed_at'));
         Mail::assertQueuedCount(2);
 
         $this->putJson("/api/purchasing/orders/{$order->id}/delivery", ['kind' => 'magazijn'])->assertOk();

@@ -24,7 +24,8 @@ final class CustomerOrderData
                 'lines' => DeliveryAddress::lines($order->delivery_to),
             ],
             'tracking_code' => $order->tracking_code,
-            'tracking_mailed_at' => $order->tracking_mailed_at?->toIso8601String(),
+            // Only for the code that stands now: after a change the customer has not had the new one yet.
+            'tracking_mailed_at' => $order->tracking_code !== '' && $order->tracking_code === $order->tracking_mailed_code ? $order->tracking_mailed_at?->toIso8601String() : null,
             'mail_sent_at' => $order->mail_sent_at?->toIso8601String(),
             'mail_sent_to' => $order->mail_sent_to,
         ];

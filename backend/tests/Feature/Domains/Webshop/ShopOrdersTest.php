@@ -236,6 +236,13 @@ final class ShopOrdersTest extends TestCase
                 $this->calls[] = $lines;
             }
 
+            public function reserveAvailable(WebOrder $order, array $lines): array
+            {
+                $this->calls[] = $lines;
+
+                return [];
+            }
+
             public function release(WebOrder $order): void {}
         };
         $this->app->instance(OrderStock::class, $spy);

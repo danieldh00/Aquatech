@@ -10,6 +10,7 @@ use App\Domains\Quotes\Http\PublicQuoteController;
 use App\Domains\Quotes\Http\QuoteLookupController;
 use App\Domains\Quotes\Http\QuoteMailDraftController;
 use App\Domains\Quotes\Http\QuoteMarginController;
+use App\Domains\Quotes\Http\QuoteOrderController;
 use App\Domains\Quotes\Http\QuotePdfController;
 use App\Domains\Quotes\Http\QuoteSettingsController;
 use App\Domains\Quotes\Http\QuoteStatusController;
@@ -50,6 +51,9 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,offertes', 'right:offertes', 
     Route::get('/{quote}/mail', QuoteMailDraftController::class)->whereUuid('quote')->name('quotes.mail');
     Route::post('/{quote}/invoice', InvoiceQuoteController::class)->whereUuid('quote')->name('quotes.invoice');
     Route::post('/{quote}/deposit-invoice', InvoiceQuoteController::class)->whereUuid('quote')->name('quotes.deposit-invoice');
+    // Offerte omzetten naar bestelling (ADR 0129): reading with offertes, converting (POST) also needs beheer.
+    Route::get('/{quote}/order', [QuoteOrderController::class, 'show'])->whereUuid('quote')->name('quotes.order.show');
+    Route::post('/{quote}/order', [QuoteOrderController::class, 'store'])->whereUuid('quote')->name('quotes.order');
 });
 
 // The margin of the editor (ADR 0112): internal, so it needs `nacalculatie` as well and the module Nacalculatie.

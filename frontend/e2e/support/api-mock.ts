@@ -814,6 +814,7 @@ async function mockQuotes(page: Page): Promise<void> {
     (url) => /\/api\/quotes\/[0-9a-f-]{36}$/.test(url.pathname),
     (route) => route.fulfill({ json: url(route).endsWith('0002') ? { ...quote('concept'), id: '0193a1c2-7d4e-7f00-8a00-0000000b0002' } : quote('verzonden') }),
   )
+  await page.route((url) => /\/api\/quotes\/[0-9a-f-]{36}\/order$/.test(url.pathname), (route) => route.fulfill({ json: { order: null } }))
   await page.route('**/api/quotes/preview', (route) =>
     route.fulfill({ json: { subtotal_cents: 54000, discount_total_cents: 0, excl_cents: 54000, vat_cents: 11340, total_cents: 65340, vat: quoteVat, sections: quoteSections, deposit_amount_cents: 0, lines: [{ amount_cents: 18000 }, { amount_cents: 36000 }] } }),
   )

@@ -150,6 +150,7 @@ type TextKey = (typeof TEXT_FIELDS)[number]['key']
 
 /** The languages of a purchase order (Melding: TAK-0022). */
 const languageOptions = [
+  { value: '', label: 'Automatisch (Nederlands in Nederland, anders Engels)' },
   { value: 'nl', label: 'Nederlands' },
   { value: 'en', label: 'Engels' },
   { value: 'de', label: 'Duits' },
@@ -176,14 +177,14 @@ interface SupplierForm {
 function emptyForm(): SupplierForm {
   const text = Object.fromEntries(TEXT_FIELDS.map((field) => [field.key, ''])) as Record<TextKey, string>
   text.country = 'Nederland'
-  return { text, language: 'nl', paymentDays: '', minOrder: '', franco: '', discount: '', notes: '', contacts: [] }
+  return { text, language: '', paymentDays: '', minOrder: '', franco: '', discount: '', notes: '', contacts: [] }
 }
 
 function formOf(supplier: Supplier): SupplierForm {
   const text = Object.fromEntries(TEXT_FIELDS.map((field) => [field.key, supplier[field.key] ?? ''])) as Record<TextKey, string>
   return {
     text,
-    language: supplier.language ?? 'nl',
+    language: supplier.language ?? '',
     paymentDays: supplier.payment_days === null ? '' : String(supplier.payment_days),
     minOrder: centsToInput(supplier.min_order_amount_cents),
     franco: centsToInput(supplier.franco_amount_cents),
@@ -298,7 +299,7 @@ function inputOf(current: SupplierForm): SupplierInput | null {
   return {
     ...text,
     name: current.text.name.trim(),
-    language: current.language,
+    language: current.language === '' ? null : current.language,
     payment_days: days === '' ? null : Number(days),
     min_order_amount_cents: minOrder,
     franco_amount_cents: franco,
@@ -529,7 +530,7 @@ async function onDelete(): Promise<void> {
         <UiField
           v-slot="{ id, describedBy }"
           label="Taal van de inkooporder"
-          hint="PDF en mail aan de leverancier. Nederlands buiten Nederland wordt Engels."
+          hint="PDF en mail aan de leverancier."
           :error="errorOf('language')"
         >
           <UiSelect

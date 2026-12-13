@@ -103,7 +103,7 @@ final class SupplierRequest extends FormRequest
         }
         $values['name'] = $this->name();
         if (($values['language'] ?? '') === '') {
-            $values['language'] = 'nl';
+            $values['language'] = null;
         }
         if (($values['country'] ?? '') === '') {
             $values['country'] = 'Nederland';
