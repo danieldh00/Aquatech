@@ -293,6 +293,20 @@ final class ArticleDirectory
     }
 
     /**
+     * Ids of the articles with this EAN (capitals ignored); a scan at the goods receipt finds order lines through it.
+     *
+     * @return list<string>
+     */
+    public function idsByEan(string $ean): array
+    {
+        if ($ean === '') {
+            return [];
+        }
+
+        return array_values(array_filter(Article::query()->whereRaw('upper(ean) = ?', [mb_strtoupper($ean)])->pluck('id')->all(), is_string(...)));
+    }
+
+    /**
      * The given articles by id (unknown ids are left out).
      *
      * @param  list<string>  $ids

@@ -137,6 +137,8 @@ export const routes: RouteRecordRaw[] = [
   { path: '/facturen/visma', name: 'visma', component: screens.visma.load, props: { view: 'status' }, meta: facturenMeta },
   { path: '/beheer/koppelingen/visma', name: 'visma-settings', component: screens.visma.load, props: { view: 'settings' }, meta: facturenMeta },
   { path: '/orderpick', name: 'orderpick', component: screens.orderpick.load, meta: { right: 'orderpick' } },
+  { path: '/orderpick/ontvangen', name: 'orderpick-receive', component: screens['orderpick-receive'].load, meta: { right: 'orderpick' } },
+  { path: '/orderpick/ontvangen/:id', name: 'orderpick-receive-order', component: screens['orderpick-receive-order'].load, meta: { right: 'orderpick' } },
   { path: '/orderpick/:id', name: 'orderpick-order', component: screens['orderpick-order'].load, meta: { right: 'orderpick' } },
   { path: '/plannen', name: 'plans', component: screens.plans.load, meta: { right: 'plannen' } },
   { path: '/koppelen', name: 'connect', component: screens.connect.load },
