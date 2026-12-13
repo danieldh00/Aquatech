@@ -916,3 +916,50 @@
   border-bottom-color: var(--at-green);
   color: var(--at-navy);
 }
+
+/* Foto's: knoppenbalk boven, per fase een groep met label "Klant ziet dit" of "Alleen intern". */
+.wo-photo-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.wo-photo-bar__kind {
+  min-width: 160px;
+}
+
+.wo-photo-group h3 {
+  margin: 12px 0 8px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.wo-photo__badge {
+  justify-self: start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--at-green-soft);
+  color: var(--at-navy);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Nacalculatie: marge in de kop en het materiaaloverzicht inklapbaar, zoals de oude app. */
+.wo-costing__head {
+  font-weight: 600;
+  margin-right: 8px;
+}
+
+.wo-costing__materials {
+  margin: 12px 0;
+}
+
+.wo-costing__materials > summary {
+  min-height: 24px;
+  cursor: pointer;
+  font-weight: 600;
+}

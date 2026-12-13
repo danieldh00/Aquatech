@@ -620,3 +620,8 @@ export function workOrderDate(value: string | null): string {
 export function today(now: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Amsterdam' }).format(now)
 }
+
+/** Downloads one work order as an Excel file (data, steps, zones, material, booked hours and material). */
+export function downloadWorkOrder(id: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download(`${one(id)}.xlsx`)
+}
