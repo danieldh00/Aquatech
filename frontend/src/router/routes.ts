@@ -63,6 +63,7 @@ const voorraadScreens: [string, string, keyof typeof screens][] = [
   ['/artikelen/artikel/:id', 'article', 'article'],
   ['/artikelen/indeling', 'classification', 'classification'],
   ['/artikelen/import-export', 'import-export', 'importExport'],
+  ['/artikelen/samenvoegen', 'merge-articles', 'mergeArticles'],
   ['/artikelen/prijsfactor', 'price-factor', 'price-factor'],
   ['/inkoop/vracht', 'freight', 'freight'],
   ['/artikelen/voorraad', 'stock', 'stock'],
