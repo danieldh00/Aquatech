@@ -207,13 +207,21 @@ async function toggleTrash(): Promise<void> {
     trash.value = null
     return
   }
-  trash.value = (await fetchDeletedWorkOrders()).data
+  try {
+    trash.value = (await fetchDeletedWorkOrders()).data
+  } catch (error) {
+    loadError.value = error instanceof ApiError ? error.userMessage : 'De prullenbak kon niet worden geladen'
+  }
 }
 
 async function restore(id: string): Promise<void> {
-  await restoreWorkOrder(id)
-  trash.value = (await fetchDeletedWorkOrders()).data
-  await load()
+  try {
+    await restoreWorkOrder(id)
+    trash.value = (await fetchDeletedWorkOrders()).data
+    await load()
+  } catch (error) {
+    loadError.value = error instanceof ApiError ? error.userMessage : 'Terugzetten mislukt'
+  }
 }
 </script>
 

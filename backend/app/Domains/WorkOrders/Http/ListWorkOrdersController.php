@@ -104,10 +104,14 @@ final class ListWorkOrdersController
              count(*) filter (where customer_id is null and status <> 'geannuleerd') as unlinked", [$today, $today],
         )->first();
 
+        /** @var array<string, mixed> $values */
+        $values = $row === null ? [] : (array) $row;
+        $count = static fn (string $key): int => is_numeric($values[$key] ?? null) ? (int) $values[$key] : 0;
+
         return [
-            'open' => (int) ($row->open ?? 0), 'gepland' => (int) ($row->gepland ?? 0), 'bezig' => (int) ($row->bezig ?? 0),
-            'gereed' => (int) ($row->gereed ?? 0), 'geannuleerd' => (int) ($row->geannuleerd ?? 0),
-            'soon' => (int) ($row->soon ?? 0), 'unlinked' => (int) ($row->unlinked ?? 0),
+            'open' => $count('open'), 'gepland' => $count('gepland'), 'bezig' => $count('bezig'),
+            'gereed' => $count('gereed'), 'geannuleerd' => $count('geannuleerd'),
+            'soon' => $count('soon'), 'unlinked' => $count('unlinked'),
         ];
     }
 
