@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.76.6',
+      date: '2026-12-13',
+      title: 'Zendingen bij inkooporders (backend)',
+      items: [
+        { text: 'Eerste stap voor zendingen bij inkooporders: de verwachte leverdatum wordt berekend uit productietijd, transporttijd en afhandelmarge, met een uiterste ophaaldatum voor de container (free time). Schermen volgen.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.76.5',
       date: '2026-12-13',
       title: 'Modules aan/uit werkt nu overal, bewaartermijnen worden toegepast',

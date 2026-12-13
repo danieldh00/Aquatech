@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.76.6
+
+Backend van TAK-0033 deel 1: tabellen `shipments` en `shipment_orders` (migratie 0279), `ShipmentSchedule` (berekende datums, handmatige datum wint), routes onder `/api/purchasing/shipments` en `/api/purchasing/orders/{order}/shipments`.
+
 ## 1.76.5
 
 Modules-schakelaars worden op de server afgedwongen via één lijst (`Settings\ModuleRoutes`, middleware `EnforceModuleRoutes`); menu en schermroutes volgen de module. Test bewaakt dat elke ingelogde route een recht heeft (`RouteRightsTest`).
