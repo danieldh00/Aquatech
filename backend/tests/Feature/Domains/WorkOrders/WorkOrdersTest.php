@@ -290,7 +290,7 @@ final class WorkOrdersTest extends TestCase
         $this->actingAs(User::factory()->admin()->create());
         $created = $this->postJson('/api/workorders', ['title' => 'Wissen', 'customer' => ['name' => 'Fam. Jansen']])->assertCreated();
         $id = $this->id($created);
-        $number = (string) $created->json('number');
+        $number = $created->json('number');
         $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-05', 'minutes' => 60])->assertCreated();
 
         $this->actingAs($this->worker());
@@ -302,8 +302,8 @@ final class WorkOrdersTest extends TestCase
         $this->getJson('/api/workorders/'.$id)->assertNotFound();
         $this->getJson('/api/workorders-deleted')->assertOk()->assertJsonCount(0, 'data');
         $this->assertSame(0, DB::table('work_order_hours')->where('work_order_id', $id)->count());
-        $this->assertSame('', (string) DB::table('work_orders')->where('id', $id)->value('customer_name'));
-        $next = (string) $this->postJson('/api/workorders', ['title' => 'Nieuw'])->assertCreated()->json('number');
+        $this->assertSame('', DB::table('work_orders')->where('id', $id)->value('customer_name'));
+        $next = $this->postJson('/api/workorders', ['title' => 'Nieuw'])->assertCreated()->json('number');
         $this->assertNotSame($number, $next);
         $this->postJson('/api/workorders/'.$id.'/restore')->assertNotFound();
     }
