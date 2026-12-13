@@ -15,10 +15,13 @@ name: Claude-review
 #   van een volgende push. Leeg = standaardmodel van de action (duurder).
 # - De review van een push beoordeelt alleen wat sinds de vorige review is gewijzigd; --max-turns begrenst de lus;
 #   een nieuwe push annuleert een lopende run; concept-PR's worden overgeslagen.
+# - Review-cache (.github/scripts/review-cache.sh): een PR waarvan de eigen diff (patch-id) al een akkoord kreeg, hergebruikt dat oordeel;
+#   een gewijzigde diff krijgt altijd een volledige verse review. In de merge queue (merge_group) moet zo een akkoord bestaan.
 # - Na een review moet er een opmerking van claude[bot] staan die in deze run is geplaatst; anders is de check rood
 #   (geen oordeel = geen groene check).
 
 on:
+  merge_group:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches: [master]
@@ -43,6 +46,7 @@ jobs:
       actions: read
     steps:
       - name: Geen pull requests uit forks
+        if: github.event_name == 'pull_request'
         env:
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           REPO: ${{ github.repository }}
@@ -51,7 +55,53 @@ jobs:
             echo "::error::Pull request uit een fork ($HEAD_REPO): handmatige review vereist. Forks krijgen geen secrets, dus geen Claude-review; zo'n PR kan niet automatisch slagen."
             exit 1
           fi
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          # Het script komt uit de basis, niet uit de PR: een PR kan zijn eigen review-cache niet aanpassen.
+          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          path: basis
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+      # Review-cache: dezelfde eigen diff (patch-id, zonder regelnummers) als een eerder akkoord = geen nieuwe review.
+      # Een rebase of samenvoeging van master die de diff niet wijzigt hergebruikt het oordeel; elke andere diff krijgt
+      # een volledige verse review. In de merge queue moet er een akkoord voor precies deze diff zijn, anders faalt de check.
+      - name: Review-cache
+        id: cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          set -uo pipefail
+          script=basis/.github/scripts/review-cache.sh
+          echo "hit=false" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = merge_group ]; then
+            number=$(sed -nE 's#^refs/heads/gh-readonly-queue/.*/pr-([0-9]+)-[0-9a-f]+$#\1#p' <<<"$QUEUE_REF")
+            [ -n "$number" ] || { echo "::error::Geen PR-nummer in $QUEUE_REF."; exit 1; }
+            git fetch --no-tags origin "pull/$number/head:refs/review-pr-head"
+            head=refs/review-pr-head; base="$QUEUE_BASE"
+          else
+            number="$PR_NUMBER"; head="$PR_HEAD"; base="$PR_BASE"
+          fi
+          key=""
+          if [ -f "$script" ] && key=$(bash "$script" hash "$base" "$head") && bash "$script" lookup code "$key" "$number"; then
+            echo "hit=true" >> "$GITHUB_OUTPUT"
+            echo "Review-cache: eerder akkoord voor dezelfde eigen diff ($key), review hergebruikt."
+          elif [ "$EVENT" = merge_group ]; then
+            echo "::error::Geen akkoord van de code-review voor de diff van PR $number. Push naar de PR zodat die eerst volledig wordt gereviewd."
+            exit 1
+          fi
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          echo "number=$number" >> "$GITHUB_OUTPUT"
       - name: Controleer of de API-sleutel is ingesteld
+        if: steps.cache.outputs.hit != 'true'
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
@@ -65,6 +115,7 @@ jobs:
           ACTION: ${{ github.event.action }}
           MODEL_FULL: ${{ vars.CLAUDE_REVIEW_MODEL }}
           MODEL_PUSH: ${{ vars.CLAUDE_REVIEW_MODEL_PUSH }}
+          REVIEW: ${{ steps.cache.outputs.hit == 'true' && 'false' || 'true' }}
         run: |
           # Altijd reviewen; alleen het model hangt af van de soort run.
           if [ "$ACTION" = "synchronize" ]; then
@@ -72,13 +123,9 @@ jobs:
           else
             model="$MODEL_FULL"
           fi
-          echo "review=true" >> "$GITHUB_OUTPUT"
+          echo "review=${REVIEW}" >> "$GITHUB_OUTPUT"
           echo "model=$model" >> "$GITHUB_OUTPUT"
           echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        if: steps.scope.outputs.review == 'true'
-        with:
-          fetch-depth: 1
       - uses: anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67 # v1
         if: steps.scope.outputs.review == 'true'
         with:
@@ -138,6 +185,13 @@ jobs:
             echo "::error::De review is blokkerend. Los de opmerkingen op of beantwoord ze met een reden; een nieuwe push start de review opnieuw."
             exit 1
           fi
+      - name: Akkoord in de review-cache zetten
+        if: steps.scope.outputs.review == 'true' && github.event_name == 'pull_request' && steps.cache.outputs.key != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ steps.cache.outputs.key }}
+          NUMBER: ${{ steps.cache.outputs.number }}
+        run: bash basis/.github/scripts/review-cache.sh store code "$KEY" "$NUMBER"
 
   security-review:
     name: Claude security review
@@ -152,6 +206,7 @@ jobs:
       actions: read
     steps:
       - name: Geen pull requests uit forks
+        if: github.event_name == 'pull_request'
         env:
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           REPO: ${{ github.repository }}
@@ -160,7 +215,53 @@ jobs:
             echo "::error::Pull request uit een fork ($HEAD_REPO): handmatige review vereist. Forks krijgen geen secrets, dus geen Claude-review; zo'n PR kan niet automatisch slagen."
             exit 1
           fi
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          # Het script komt uit de basis, niet uit de PR: een PR kan zijn eigen review-cache niet aanpassen.
+          ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          path: basis
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+      # Review-cache: dezelfde eigen diff (patch-id, zonder regelnummers) als een eerder akkoord = geen nieuwe review.
+      # Een rebase of samenvoeging van master die de diff niet wijzigt hergebruikt het oordeel; elke andere diff krijgt
+      # een volledige verse review. In de merge queue moet er een akkoord voor precies deze diff zijn, anders faalt de check.
+      - name: Review-cache
+        id: cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          set -uo pipefail
+          script=basis/.github/scripts/review-cache.sh
+          echo "hit=false" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = merge_group ]; then
+            number=$(sed -nE 's#^refs/heads/gh-readonly-queue/.*/pr-([0-9]+)-[0-9a-f]+$#\1#p' <<<"$QUEUE_REF")
+            [ -n "$number" ] || { echo "::error::Geen PR-nummer in $QUEUE_REF."; exit 1; }
+            git fetch --no-tags origin "pull/$number/head:refs/review-pr-head"
+            head=refs/review-pr-head; base="$QUEUE_BASE"
+          else
+            number="$PR_NUMBER"; head="$PR_HEAD"; base="$PR_BASE"
+          fi
+          key=""
+          if [ -f "$script" ] && key=$(bash "$script" hash "$base" "$head") && bash "$script" lookup security "$key" "$number"; then
+            echo "hit=true" >> "$GITHUB_OUTPUT"
+            echo "Review-cache: eerder akkoord voor dezelfde eigen diff ($key), review hergebruikt."
+          elif [ "$EVENT" = merge_group ]; then
+            echo "::error::Geen akkoord van de security-review voor de diff van PR $number. Push naar de PR zodat die eerst volledig wordt gereviewd."
+            exit 1
+          fi
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          echo "number=$number" >> "$GITHUB_OUTPUT"
       - name: Controleer of de API-sleutel is ingesteld
+        if: steps.cache.outputs.hit != 'true'
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
@@ -174,6 +275,7 @@ jobs:
           ACTION: ${{ github.event.action }}
           MODEL_FULL: ${{ vars.CLAUDE_REVIEW_MODEL }}
           MODEL_PUSH: ${{ vars.CLAUDE_REVIEW_MODEL_PUSH }}
+          REVIEW: ${{ steps.cache.outputs.hit == 'true' && 'false' || 'true' }}
         run: |
           # Altijd reviewen; alleen het model hangt af van de soort run.
           if [ "$ACTION" = "synchronize" ]; then
@@ -181,13 +283,9 @@ jobs:
           else
             model="$MODEL_FULL"
           fi
-          echo "review=true" >> "$GITHUB_OUTPUT"
+          echo "review=${REVIEW}" >> "$GITHUB_OUTPUT"
           echo "model=$model" >> "$GITHUB_OUTPUT"
           echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        if: steps.scope.outputs.review == 'true'
-        with:
-          fetch-depth: 1
       - uses: anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67 # v1
         if: steps.scope.outputs.review == 'true'
         with:
@@ -242,3 +340,10 @@ jobs:
             echo "::error::De review is blokkerend. Los de opmerkingen op of beantwoord ze met een reden; een nieuwe push start de review opnieuw."
             exit 1
           fi
+      - name: Akkoord in de review-cache zetten
+        if: steps.scope.outputs.review == 'true' && github.event_name == 'pull_request' && steps.cache.outputs.key != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ steps.cache.outputs.key }}
+          NUMBER: ${{ steps.cache.outputs.number }}
+        run: bash basis/.github/scripts/review-cache.sh store security "$KEY" "$NUMBER"
