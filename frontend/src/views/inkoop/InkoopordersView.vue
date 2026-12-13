@@ -44,6 +44,7 @@ const loadError = ref<string | null>(null)
 
 const status = ref<OrderFilter>('open')
 const supplierId = ref('')
+const receiptsOnly = ref(false)
 const search = ref('')
 const page = ref(1)
 const pageSize = ref(ORDERS_PER_PAGE)
@@ -78,7 +79,7 @@ async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const result = await fetchOrders({ status: status.value, supplierId: supplierId.value, search: search.value, page: page.value, perPage: pageSize.value })
+    const result = await fetchOrders({ status: status.value, supplierId: supplierId.value, ...(receiptsOnly.value ? { origin: 'ontvangst' as const } : {}), search: search.value, page: page.value, perPage: pageSize.value })
     if (current !== requestNumber) return
     orders.value = result.data
     total.value = result.total
@@ -106,7 +107,7 @@ watch(search, () => {
   clearTimeout(searchTimer)
   searchTimer = setTimeout(reloadFromStart, SEARCH_DELAY_MS)
 })
-watch([status, supplierId], reloadFromStart)
+watch([status, supplierId, receiptsOnly], reloadFromStart)
 watch([page, pageSize], () => {
   void load()
 })
@@ -143,7 +144,7 @@ onBeforeUnmount(() => {
         variant="primary"
         @click="router.push({ name: 'purchase-order', params: { id: 'nieuw' } })"
       >
-        Nieuwe inkooporder
+        + Inkooporder
       </UiButton>
     </template>
   </UiPageHeader>
@@ -181,6 +182,13 @@ onBeforeUnmount(() => {
         aria-label="Leverancier"
         :options="[{ value: '', label: 'Alle leveranciers' }, ...supplierChoices]"
       />
+      <label class="check">
+        <input
+          v-model="receiptsOnly"
+          type="checkbox"
+        >
+        Alleen ontvangstbonnen
+      </label>
     </div>
 
       <div
@@ -243,6 +251,13 @@ onBeforeUnmount(() => {
 
 .list {
   margin-top: 10px;
+}
+
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: var(--target-min);
 }
 
 .stack > * {

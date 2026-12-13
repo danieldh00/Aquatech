@@ -11,7 +11,7 @@ use Illuminate\Http\JsonResponse;
 /**
  * Archives or restores a selection of customers in one go. Every customer is judged on its own, the rest still
  * happens: a customer that cannot be done stays as it is and comes back in `blocked` with the reason. Nothing is
- * deleted (ADR 0022). A customer with an active or invited sign-in is not archived; an erased customer stays archived.
+ * deleted here (see DeleteCustomersController). A customer with an active or invited sign-in is not archived; an erased customer stays archived.
  */
 final class BulkCustomersController
 {

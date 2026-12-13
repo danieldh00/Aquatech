@@ -38,6 +38,17 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $franco_amount_cents
  * @property string|null $default_discount_pct
  * @property string|null $price_factor
+ * @property string $pickup_address
+ * @property string $bank
+ * @property string $bic
+ * @property string $creditor_no
+ * @property string $currency
+ * @property bool $prepayment
+ * @property string|null $deposit_pct
+ * @property int|null $production_days
+ * @property int|null $transport_days
+ * @property string $incoterm
+ * @property string $discount_note
  * @property string $notes
  * @property CarbonImmutable|null $archived_at
  * @property CarbonImmutable|null $created_at
@@ -51,11 +62,15 @@ final class Supplier extends Model
     public const array FIELDS = [
         'name', 'code', 'contact_name', 'email', 'order_email', 'phone', 'website', 'address', 'postal_code', 'city',
         'country', 'customer_no', 'vat_no', 'chamber_no', 'iban', 'payment_days', 'min_order_amount_cents',
-        'franco_amount_cents', 'default_discount_pct', 'notes', 'language',
+        'franco_amount_cents', 'default_discount_pct', 'notes', 'language', 'pickup_address', 'bank', 'bic', 'creditor_no', 'currency',
+        'prepayment', 'deposit_pct', 'production_days', 'transport_days', 'incoterm', 'discount_note',
     ];
 
     /** The languages of a purchase order (Dutch, English, German). */
     public const array LANGUAGES = ['nl', 'en', 'de'];
+
+    /** The delivery terms (Incoterms) a supplier can have; empty = none. */
+    public const array INCOTERMS = ['EXW', 'FCA', 'FOB', 'CIF', 'DAP', 'DDP'];
 
     /** @var list<string> */
     protected $fillable = self::FIELDS;
@@ -70,6 +85,10 @@ final class Supplier extends Model
             'min_order_amount_cents' => 'integer',
             'franco_amount_cents' => 'integer',
             'default_discount_pct' => 'decimal:2',
+            'deposit_pct' => 'decimal:2',
+            'prepayment' => 'boolean',
+            'production_days' => 'integer',
+            'transport_days' => 'integer',
             'price_factor' => 'decimal:4',
             'vat_checked_at' => 'immutable_datetime',
             'archived_at' => 'immutable_datetime',

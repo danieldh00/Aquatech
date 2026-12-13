@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 
 import {
+  downloadOrderExcel,
   downloadOrderPdf,
   fetchOrderMail,
   sendOrder,
@@ -90,6 +91,14 @@ async function saveTracking(): Promise<void> {
 async function onPdf(): Promise<void> {
   await acting.run(async () => {
     const file = await downloadOrderPdf(props.order.id)
+    saveFile(file.blob, file.filename)
+  })
+}
+
+/** Downloads the lines as an Excel sheet to send to the supplier. */
+async function onExcel(): Promise<void> {
+  await acting.run(async () => {
+    const file = await downloadOrderExcel(props.order.id)
     saveFile(file.blob, file.filename)
   })
 }
@@ -301,6 +310,12 @@ async function send(): Promise<void> {
           @click="onPdf"
         >
           PDF downloaden
+        </UiButton>
+        <UiButton
+          :busy="acting.busy.value"
+          @click="onExcel"
+        >
+          Excel voor de leverancier
         </UiButton>
       </div>
     </div>

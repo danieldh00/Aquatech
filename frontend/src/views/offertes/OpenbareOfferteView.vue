@@ -63,6 +63,30 @@ let drawing = false
 const totals = computed(() => preview.value ?? quote.value)
 const showPrices = computed(() => quote.value?.layout !== 'totaal')
 
+/** "1.200 m² gazon · 20 sproeiers · 8 zones" of the linked plan; empty without a plan. */
+const designLine = computed(() => {
+  const plan = quote.value?.plan
+  if (!plan) return ''
+  return [
+    plan.lawn_m2 > 0 ? `${new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 0 }).format(plan.lawn_m2)} m² gazon` : '',
+    plan.sprinklers > 0 ? `${String(plan.sprinklers)} sproeiers` : '',
+    plan.zones > 0 ? `${String(plan.zones)} zones` : '',
+  ].filter(Boolean).join(' · ')
+})
+
+/** Lines grouped per section, in order of first appearance, with the section total from the server. */
+const groups = computed(() => {
+  const loaded = quote.value
+  if (loaded === null) return []
+  const order: string[] = []
+  for (const line of loaded.lines) if (!order.includes(line.section)) order.push(line.section)
+  return order.map((section) => {
+    const lines = loaded.lines.filter((line) => line.section === section)
+    const total = loaded.sections.find((row) => row.section === section)
+    return { section, label: lines[0]?.section_label ?? section, lines, total: total?.amount_cents ?? null }
+  })
+})
+
 /** Message for a failed request; a changed quote asks to reload. */
 function messageOf(failure: unknown): string {
   if (failure instanceof ApiError) {
@@ -204,48 +228,21 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
     </UiAlert>
 
     <template v-else-if="quote">
-      <UiCard :title="`Offerte ${quote.number}`">
-        <p class="qt-strong">
-          {{ quote.title }}
-        </p>
-        <p class="qt-sub">
-          Datum {{ quoteDate(quote.quote_date) }}<template v-if="quote.valid_until">
-            · geldig tot {{ quoteDate(quote.valid_until) }}
+      <div class="qt-banner">
+        <p>
+          <template v-if="quote.can_respond">
+            Bekijk de offerte en geef onderaan uw akkoord.
+          </template>
+          <template v-else>
+            Bekijk de offerte.
+          </template><template v-if="quote.valid_until">
+            Geldig tot {{ quoteDate(quote.valid_until) }}.
           </template>
         </p>
-        <div class="qt-cards">
-          <div>
-            <p class="qt-strong">
-              {{ quote.company.name }}
-            </p>
-            <p class="qt-pre">
-              {{ quote.company.address }}
-            </p>
-            <p class="qt-sub">
-              {{ quote.company.email }} {{ quote.company.phone }}
-            </p>
-          </div>
-          <div>
-            <p class="qt-strong">
-              {{ quote.customer.name }}
-            </p>
-            <p class="qt-pre">
-              {{ quote.customer.address }}
-            </p>
-            <p
-              v-if="quote.delivery_address"
-              class="qt-sub qt-pre"
-            >
-              Afleveradres: {{ quote.delivery_address }}
-            </p>
-          </div>
-        </div>
-        <div class="qt-actions">
-          <UiButton @click="pdf">
-            PDF downloaden
-          </UiButton>
-        </div>
-      </UiCard>
+        <UiButton @click="pdf">
+          PDF / afdrukken
+        </UiButton>
+      </div>
 
       <UiAlert
         v-if="error"
@@ -260,53 +257,160 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
         Deze offerte is verlopen.
       </UiAlert>
 
-      <UiCard title="Specificatie">
+      <article class="qt-doc">
+        <header class="qt-doc-head">
+          <strong>{{ quote.company.name }}</strong>
+          <span>{{ quote.company.website }}</span>
+        </header>
+        <div class="qt-doc-meta">
+          <div>
+            <p class="qt-doc-label">
+              Offerte voor
+            </p>
+            <p class="qt-pre">
+              {{ quote.customer.name }}<template v-if="quote.customer.contact">
+                {{ '\n' }}T.a.v. {{ quote.customer.contact }}
+              </template>{{ '\n' }}{{ quote.customer.address }}
+            </p>
+            <p
+              v-if="quote.delivery_address"
+              class="qt-doc-label qt-pre"
+            >
+              Afleveradres: {{ quote.delivery_address }}
+            </p>
+          </div>
+          <dl class="qt-doc-facts">
+            <dt>Offertenummer</dt>
+            <dd class="qt-strong">
+              {{ quote.number }}
+            </dd>
+            <dt>Datum</dt>
+            <dd>{{ quoteDate(quote.quote_date) }}</dd>
+            <template v-if="quote.valid_until">
+              <dt>Geldig tot</dt>
+              <dd>{{ quoteDate(quote.valid_until) }}</dd>
+            </template>
+            <template v-if="quote.reference">
+              <dt>Uw referentie</dt>
+              <dd>{{ quote.reference }}</dd>
+            </template>
+          </dl>
+        </div>
+        <h2 class="qt-doc-title">
+          Offerte
+        </h2>
+        <p
+          v-if="quote.title"
+          class="qt-doc-subtitle"
+        >
+          {{ quote.title }}
+        </p>
         <p
           v-if="quote.intro"
           class="qt-pre"
         >
           {{ quote.intro }}
         </p>
-        <div class="qt-lines">
-          <div
-            v-for="line in quote.lines"
-            :key="line.key"
-            class="qt-line"
+
+        <p
+          v-if="designLine"
+          class="qt-doc-design"
+        >
+          <strong>Ontwerp{{ quote.plan?.title ? ` ${quote.plan.title}` : '' }}:</strong> {{ designLine }}
+        </p>
+
+        <table class="qt-doc-table">
+          <thead>
+            <tr>
+              <th>Omschrijving</th>
+              <th class="qt-num">
+                Aantal
+              </th>
+              <th>Eenh.</th>
+              <th class="qt-num">
+                Prijs
+              </th>
+              <th class="qt-num">
+                Btw
+              </th>
+              <th class="qt-num">
+                Totaal
+              </th>
+            </tr>
+          </thead>
+          <tbody
+            v-for="group in groups"
+            :key="group.section"
           >
-            <label
-              v-if="line.optional"
-              class="qt-check"
+            <tr class="qt-doc-section">
+              <td>{{ group.label }}</td>
+              <td
+                v-for="empty in 5"
+                :key="empty"
+              />
+            </tr>
+            <tr
+              v-for="line in group.lines"
+              :key="line.key"
+              :class="{ 'qt-doc-optional': line.optional && !selected.includes(line.key) }"
             >
-              <input
-                type="checkbox"
-                :checked="selected.includes(line.key)"
-                :disabled="!quote.can_respond"
-                @change="toggle(line.key, ($event.target as HTMLInputElement).checked)"
-              >
-              Optie: {{ line.description }}
-            </label>
-            <span
-              v-else
-              class="qt-name"
-            >{{ line.description }}</span>
-            <span
-              v-if="showPrices || line.optional"
-              class="qt-sub"
+              <td>
+                <label
+                  v-if="line.optional"
+                  class="qt-doc-option"
+                >
+                  <span class="qt-doc-tag">Optie</span>
+                  <input
+                    type="checkbox"
+                    :checked="selected.includes(line.key)"
+                    :disabled="!quote.can_respond"
+                    @change="toggle(line.key, ($event.target as HTMLInputElement).checked)"
+                  >
+                  {{ line.description }}
+                </label>
+                <template v-else>
+                  {{ line.description }}
+                </template>
+              </td>
+              <td class="qt-num">
+                {{ formatQuantity(line.quantity) }}
+              </td>
+              <td>{{ line.unit ?? '' }}</td>
+              <td class="qt-num">
+                {{ (showPrices || line.optional) && line.unit_price_cents !== null ? formatCents(line.unit_price_cents) : '' }}
+              </td>
+              <td class="qt-num">
+                {{ showPrices || line.optional ? `${line.vat_rate}%` : '' }}
+              </td>
+              <td class="qt-num">
+                {{ line.amount_cents !== null ? formatCents(line.amount_cents) : '' }}
+              </td>
+            </tr>
+            <tr
+              v-if="group.total !== null"
+              class="qt-doc-subtotal"
             >
-              {{ formatQuantity(line.quantity) }} {{ line.unit ?? '' }}
-              <template v-if="line.unit_price_cents !== null">
-                × {{ formatCents(line.unit_price_cents) }}
-              </template>
-              <template v-if="line.amount_cents !== null">
-                = {{ formatCents(line.amount_cents) }}
-              </template>
-              (btw {{ line.vat_rate }}%)
-            </span>
-          </div>
-        </div>
+              <td>Totaal {{ group.label.toLowerCase() }}</td>
+              <td
+                v-for="empty in 4"
+                :key="empty"
+              />
+              <td class="qt-num">
+                {{ formatCents(group.total) }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p
+          v-if="quote.lines.some((line) => line.optional)"
+          class="qt-doc-note"
+        >
+          Regels met <strong>Optie</strong> kiest u zelf: vink ze aan om ze mee te nemen; het totaal past zich aan.
+        </p>
+
         <dl
           v-if="totals"
-          class="qt-totals"
+          class="qt-doc-totals"
         >
           <template v-if="totals.discount_total_cents !== 0">
             <dt>Subtotaal</dt>
@@ -320,13 +424,13 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
             v-for="row in totals.vat"
             :key="row.rate"
           >
-            <dt>Btw {{ row.rate }}% over {{ formatCents(row.excl_cents) }}</dt>
+            <dt>Btw {{ row.rate }}%</dt>
             <dd>{{ formatCents(row.vat_cents) }}</dd>
           </template>
-          <dt class="qt-strong">
-            Totaal
+          <dt class="qt-doc-grand">
+            Totaal incl. btw
           </dt>
-          <dd class="qt-strong">
+          <dd class="qt-doc-grand">
             {{ formatCents(totals.total_cents) }}
           </dd>
           <template v-if="totals.deposit_amount_cents > 0">
@@ -336,20 +440,30 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
         </dl>
         <p
           v-if="quote.vat_reverse_charge"
-          class="qt-sub"
+          class="qt-doc-note"
         >
           Btw verlegd.
         </p>
-      </UiCard>
 
-      <UiCard
-        v-if="quote.terms"
-        title="Voorwaarden"
-      >
-        <p class="qt-pre">
-          {{ quote.terms }}
-        </p>
-      </UiCard>
+        <section v-if="quote.terms">
+          <h3 class="qt-doc-heading">
+            Voorwaarden
+          </h3>
+          <p class="qt-pre">
+            {{ quote.terms }}
+          </p>
+        </section>
+        <h3 class="qt-doc-heading">
+          Voor akkoord
+        </h3>
+        <div class="qt-doc-sign">
+          <span>Naam en datum</span>
+          <span>Handtekening</span>
+        </div>
+        <footer class="qt-doc-foot">
+          {{ quote.company.name }}
+        </footer>
+      </article>
 
       <UiCard
         v-if="done || quote.acceptance"
@@ -375,9 +489,12 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
         title="Akkoord geven"
       >
         <div class="qt-stack">
+          <p>
+            Totaal: <strong class="qt-accent">{{ formatCents(totals?.total_cents ?? quote.total_cents) }}</strong> incl. btw
+          </p>
           <UiField
             v-slot="{ id, describedBy }"
-            label="Je naam"
+            label="Uw naam"
             required
           >
             <UiInput
@@ -392,7 +509,7 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
               v-model="termsAccepted"
               type="checkbox"
             >
-            Ik ga akkoord met de voorwaarden
+            Ik ga akkoord met deze offerte en de voorwaarden.
           </label>
           <div>
             <p class="qt-strong">
@@ -424,7 +541,7 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
               :busy="busy"
               @click="respond('akkoord')"
             >
-              Akkoord
+              Akkoord geven
             </UiButton>
             <UiButton
               variant="ghost"
