@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
-import { fetchPickList, type PickListItem } from '@/api/orderpick'
+import { downloadPrePickSlips, fetchPickList, type PickListItem } from '@/api/orderpick'
 import { orderMoment, shippingLabel } from '@/api/webshop'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -29,7 +29,14 @@ const truncated = ref(false)
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 
+/** The orders ticked for the packing slips, the PDF made from them and why it failed. */
+const selected = ref<string[]>([])
+const slipBusy = ref(false)
+const slipError = ref<string | null>(null)
+const slipLink = ref<{ url: string; filename: string } | null>(null)
+
 const columns = [
+  { key: 'select', label: '' },
   { key: 'number', label: 'Nummer' },
   { key: 'created', label: 'Besteld' },
   { key: 'delivery', label: 'Aflevering' },
@@ -45,6 +52,36 @@ const countLine = computed(() => {
 })
 
 const waitingNumbers = computed(() => items.value.filter((item) => item.waiting_for_stock).map((item) => item.number))
+
+/** Whether this order can get a packing slip here: ready to pick, and not a dropshipping order (its own slip is printed in Orderpick). */
+function slipAllowed(item: PickListItem): boolean {
+  return !item.waiting_for_stock && !item.dropshipping
+}
+
+function toggle(id: string, on: boolean): void {
+  selected.value = on ? [...selected.value, id] : selected.value.filter((entry) => entry !== id)
+  slipLink.value = null
+}
+
+function selectAllReady(): void {
+  selected.value = items.value.filter(slipAllowed).map((item) => item.id)
+  slipLink.value = null
+}
+
+async function makeSlips(): Promise<void> {
+  slipBusy.value = true
+  slipError.value = null
+  try {
+    const file = await downloadPrePickSlips(selected.value)
+    slipLink.value = { url: URL.createObjectURL(file.blob), filename: file.filename }
+    const printedAt = new Date().toISOString()
+    items.value = items.value.map((item) => (selected.value.includes(item.id) ? { ...item, slip_printed_at: printedAt } : item))
+  } catch (error) {
+    slipError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+  } finally {
+    slipBusy.value = false
+  }
+}
 
 onMounted(async () => {
   try {
@@ -90,8 +127,35 @@ onMounted(async () => {
     >
       Naar Orderpick
     </UiButton>
+    <UiButton
+      :disabled="items.every((item) => !slipAllowed(item))"
+      @click="selectAllReady"
+    >
+      Alle klare kiezen
+    </UiButton>
+    <UiButton
+      :disabled="selected.length === 0"
+      :busy="slipBusy"
+      @click="makeSlips"
+    >
+      Pakbonnen maken ({{ selected.length }})
+    </UiButton>
+    <a
+      v-if="slipLink"
+      class="btn-link"
+      :href="slipLink.url"
+      :download="slipLink.filename"
+      target="_blank"
+      rel="noopener"
+    >Pakbonnen openen</a>
     <span class="wo-note">{{ countLine }}</span>
   </div>
+  <UiAlert
+    v-if="slipError"
+    tone="error"
+  >
+    {{ slipError }}
+  </UiAlert>
   <p class="wo-note">
     Nieuwe bestellingen die klaarstaan om te picken (online betaalde alleen als ze betaald zijn), oudste eerst. In Orderpick scan je de artikelen en maak je de pakbon en het label per zending; daarna staat de bestelling op <i>Verzonden</i>.
   </p>
@@ -110,6 +174,15 @@ onMounted(async () => {
       caption="Te picken"
       :empty="loading ? 'Lijst laden…' : 'Niets te picken: er zijn geen nieuwe bestellingen die klaarstaan.'"
     >
+      <template #cell-select="{ row }">
+        <input
+          type="checkbox"
+          :aria-label="`Pakbon van ${row.number}`"
+          :checked="selected.includes(row.id)"
+          :disabled="!slipAllowed(row)"
+          @change="toggle(row.id, ($event.target as HTMLInputElement).checked)"
+        >
+      </template>
       <template #cell-number="{ row }">
         <RouterLink :to="{ name: 'order', params: { id: row.id } }">
           {{ row.number }}
@@ -145,6 +218,18 @@ onMounted(async () => {
           tone="success"
         >
           Klaar
+        </UiPill>
+        <UiPill
+          v-if="row.dropshipping"
+          tone="info"
+        >
+          Dropshipping
+        </UiPill>
+        <UiPill
+          v-if="row.slip_printed_at"
+          tone="neutral"
+        >
+          Pakbon afgedrukt
         </UiPill>
       </template>
     </UiTable>

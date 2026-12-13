@@ -323,6 +323,11 @@ final class OrderpickTest extends TestCase
             {
                 return false;
             }
+
+            public function markSlipsPrinted(array $ids): void
+            {
+                $this->real->markSlipsPrinted($ids);
+            }
         });
 
         $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 2]], 'shipment_count' => 0])
@@ -427,6 +432,40 @@ final class OrderpickTest extends TestCase
         $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
         $this->get('/api/orderpick/orders/'.$order.'/shipments/00000000-0000-4000-8000-000000000000/packing-slip.pdf')->assertNotFound();
         $this->assertSame(1, DB::table('audit_log')->where('event', 'orderpick.packing_slip')->count());
+    }
+
+    public function test_pre_pick_slips_of_several_orders_in_one_pdf_and_marked_printed(): void
+    {
+        $this->stocked('SPR-1', '5');
+        $first = $this->placeOrder([['code' => 'SPR-1', 'qty' => 2]]);
+        $second = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]]);
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->postJson('/api/orderpick/packing-slips', ['ids' => [$first]])->assertForbidden();
+        $this->actingAs(User::factory()->withRole('picker')->create());
+
+        $this->getJson('/api/orderpick/orders')->assertOk()->assertJsonPath('data.0.slip_printed_at', null);
+        $response = $this->postJson('/api/orderpick/packing-slips', ['ids' => [$first, $second]])->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', (string) $response->getContent());
+        $this->assertSame(2, DB::table('web_orders')->whereNotNull('packing_slip_printed_at')->count());
+        $this->getJson('/api/orderpick/orders')->assertOk()->assertJsonPath('data.0.slip_printed_at', fn ($value): bool => is_string($value));
+        $this->assertSame(1, DB::table('audit_log')->where('event', 'orderpick.packing_slips')->count());
+
+        $this->postJson('/api/orderpick/packing-slips', ['ids' => []])->assertUnprocessable();
+        $this->postJson('/api/orderpick/packing-slips', ['ids' => ['niet-een-uuid']])->assertUnprocessable();
+    }
+
+    public function test_pre_pick_slips_refuse_an_order_that_cannot_be_picked_and_print_nothing(): void
+    {
+        $this->stocked('SPR-1', '5');
+        $ready = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+
+        $this->postJson('/api/orderpick/packing-slips', ['ids' => [$ready, '00000000-0000-4000-8000-000000000000']])
+            ->assertConflict()->assertJsonPath('code', 'slips_refused');
+        $this->assertSame(0, DB::table('web_orders')->whereNotNull('packing_slip_printed_at')->count());
+
+        DB::table('web_orders')->where('id', $ready)->update(['dropshipping' => true, 'dropship_proof_email' => 'bewijs@example.nl']);
+        $this->postJson('/api/orderpick/packing-slips', ['ids' => [$ready]])->assertConflict()->assertJsonPath('code', 'slips_refused');
     }
 
     public function test_writing_needs_the_module_orderpick(): void

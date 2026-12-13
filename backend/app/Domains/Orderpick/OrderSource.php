@@ -34,4 +34,11 @@ interface OrderSource
 
     /** Marks a new order as shipped; false when it was not new anymore. Runs inside the caller's transaction. */
     public function markShipped(string $id): bool;
+
+    /**
+     * Remembers that the pre-pick packing slips of these orders were printed (shown as a pill in Te picken).
+     *
+     * @param  list<string>  $ids
+     */
+    public function markSlipsPrinted(array $ids): void;
 }

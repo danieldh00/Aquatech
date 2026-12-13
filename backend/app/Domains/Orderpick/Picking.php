@@ -59,10 +59,64 @@ final class Picking
                 'ready_pieces' => $ready,
                 'waiting_for_stock' => $ready === 0,
                 'had_shipments' => ($counts[$order->id] ?? 0) > 0,
+                'slip_printed_at' => $order->slipPrintedAt?->toIso8601String(),
+                'dropshipping' => $order->dropshipping,
             ];
         }
 
         return ['data' => $data, 'truncated' => $truncated];
+    }
+
+    /**
+     * The orders and open lines for the pre-pick packing slips. Refuses (409 `slips_refused`, with the order numbers
+     * in the message) an order that cannot be picked, that waits for stock or whose own customer slip goes in the
+     * parcel (dropshipping: print that one from the pick screen).
+     *
+     * @param  list<string>  $ids
+     * @return list<array{order: PickOrder, lines: list<array<mixed>>}>
+     *
+     * @throws ShipmentRefused
+     */
+    public function slipEntries(array $ids): array
+    {
+        $entries = [];
+        $refused = [];
+        foreach ($ids as $id) {
+            $order = $this->orders->find($id);
+            if ($order === null || ! $order->pickable || $order->dropshipping) {
+                $refused[] = $order->number ?? $id;
+
+                continue;
+            }
+            $detail = $this->detail($id);
+            $lines = [];
+            foreach (is_array($detail['lines']) ? $detail['lines'] : [] as $line) {
+                if (is_array($line) && is_int($line['ready'] ?? null) && $line['ready'] > 0) {
+                    $lines[] = $line;
+                }
+            }
+            if ($lines === []) {
+                $refused[] = $order->number;
+
+                continue;
+            }
+            $entries[] = ['order' => $order, 'lines' => $lines];
+        }
+        if ($refused !== []) {
+            throw new ShipmentRefused(409, 'slips_refused', ['orders' => $refused], ['numbers' => implode(', ', $refused)]);
+        }
+
+        return $entries;
+    }
+
+    /**
+     * Remembers that the slips of these orders were printed.
+     *
+     * @param  list<string>  $ids
+     */
+    public function slipsPrinted(array $ids): void
+    {
+        $this->orders->markSlipsPrinted($ids);
     }
 
     /**

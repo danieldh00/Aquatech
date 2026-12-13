@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class FulfilmentOrders implements OrderSource
 {
-    private const array COLUMNS = ['id', 'number', 'status', 'payment_method', 'pay_status', 'shipping_method', 'customer_group', 'created_at', 'name', 'email', 'phone', 'address', 'dropshipping', 'allow_partial'];
+    private const array COLUMNS = ['id', 'number', 'status', 'payment_method', 'pay_status', 'shipping_method', 'customer_group', 'created_at', 'name', 'email', 'phone', 'address', 'dropshipping', 'allow_partial', 'packing_slip_printed_at'];
 
     public function pickable(int $limit): array
     {
@@ -75,6 +75,14 @@ final class FulfilmentOrders implements OrderSource
             ->update(['status' => WebOrder::SHIPPED, 'updated_at' => now()]) === 1;
     }
 
+    public function markSlipsPrinted(array $ids): void
+    {
+        DB::table('web_orders')
+            ->where('tenant_id', app(Tenancy::class)->id())
+            ->whereIn('id', $ids)
+            ->update(['packing_slip_printed_at' => now()]);
+    }
+
     /**
      * @param  Builder<WebOrder>  $query
      * @return Builder<WebOrder>
@@ -100,6 +108,7 @@ final class FulfilmentOrders implements OrderSource
         return new PickOrder(
             $order->id, $order->number, $pickable, $order->shipping_method, $order->customer_group,
             $order->created_at ?? now()->toImmutable(), $order->name, $order->email, $order->phone, $order->address, $lines, $order->allow_partial,
+            $order->packing_slip_printed_at?->toImmutable(), $order->dropshipping,
         );
     }
 }
