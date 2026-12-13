@@ -345,6 +345,18 @@ onMounted(async () => {
         </template>
         <template #cell-order="{ row }">
           {{ formatQuantity(row.order_quantity) }} {{ row.unit }}
+          <span
+            v-if="row.backorder_orders.length > 0"
+            class="bv-backorder"
+          >
+            waarvan backorder {{ formatQuantity(row.backorder) }} ({{ row.backorder_orders.join(', ') }})
+          </span>
+          <span
+            v-if="row.pack_plan.length > 0"
+            class="bv-backorder"
+          >
+            {{ row.pack_plan.map((part) => `${part.count} × ${part.name === '' ? 'los' : part.name} van ${part.qty}`).join(' + ') }}
+          </span>
         </template>
         <template #cell-supplier="{ row }">
           <template v-if="row.supplier">
@@ -379,6 +391,12 @@ onMounted(async () => {
 
 .code {
   font-weight: 600;
+}
+
+.bv-backorder {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 0.85em;
 }
 
 .muted {

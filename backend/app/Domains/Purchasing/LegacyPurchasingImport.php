@@ -71,7 +71,12 @@ final class LegacyPurchasingImport
         $users = $this->idSet('users', $tenantId);
 
         $lines = [];
-        foreach ($legacy->table('purchase_order_lines')->where('tenant_id', $legacyTenantId)->orderBy('position')->get(['id', 'order_id', 'item_id', 'position', 'code', 'name', 'unit', 'supplier_sku', 'qty', 'unit_cost', 'received_qty']) as $line) {
+        // Purchase packs on lines (Melding: TAK-0030) exist only after the old migration that added them.
+        $lineColumns = ['id', 'order_id', 'item_id', 'position', 'code', 'name', 'unit', 'supplier_sku', 'qty', 'unit_cost', 'received_qty'];
+        if ($legacy->hasColumn('purchase_order_lines', 'pack_name') && $legacy->hasColumn('purchase_order_lines', 'pack_qty')) {
+            $lineColumns = [...$lineColumns, 'pack_name', 'pack_qty'];
+        }
+        foreach ($legacy->table('purchase_order_lines')->where('tenant_id', $legacyTenantId)->orderBy('position')->get($lineColumns) as $line) {
             $lines[LegacyValue::id($line->order_id)][] = $line;
         }
 
@@ -167,18 +172,23 @@ final class LegacyPurchasingImport
                 continue;
             }
             $quantity = is_numeric($line->qty) ? (float) $line->qty : 0.0;
-            if ($quantity <= 0 || isset($seen[$articleId])) {
+            $packName = LegacyValue::text($line->pack_name ?? '', 40);
+            $packQty = is_numeric($line->pack_qty ?? null) && (int) $line->pack_qty >= 2 ? (int) $line->pack_qty : null;
+            $packName = $packQty === null ? '' : $packName;
+            $key = $articleId.'|'.mb_strtolower($packName).'|'.($packQty ?? '');
+            if ($quantity <= 0 || isset($seen[$key])) {
                 $counts['lines_invalid']++;
 
                 continue;
             }
-            $seen[$articleId] = true;
+            $seen[$key] = true;
             $kept[] = [
                 'id' => LegacyValue::id($line->id), 'article_id' => $articleId, 'position' => count($kept),
                 'code' => LegacyValue::text($line->code, 40), 'name' => LegacyValue::text($line->name, 200) ?: LegacyValue::text($line->code, 200),
                 'unit' => LegacyValue::text($line->unit, 20) ?: 'st', 'supplier_sku' => LegacyValue::text($line->supplier_sku, 60),
                 'quantity' => LegacyValue::quantity($quantity), 'unit_cost_cents' => LegacyValue::cents($line->unit_cost),
                 'received_quantity' => LegacyValue::quantity(is_numeric($line->received_qty) ? max(0.0, (float) $line->received_qty) : 0.0),
+                'pack_name' => $packName, 'pack_qty' => $packQty,
             ];
         }
 
@@ -189,7 +199,7 @@ final class LegacyPurchasingImport
      * The customer order fields of an old order (Melding: TAK-0022): the old columns exist only after its migration 121,
      * the mail columns after migration 77. The delivery address is JSON text there, jsonb here (without the kind).
      *
-     * @return array{web_order_id: string|null, delivery_kind: string, delivery_to: string|null, tracking_code: string, tracking_at: CarbonImmutable|null, tracking_mailed_at: CarbonImmutable|null, mail_sent_at: CarbonImmutable|null, mail_sent_to: string}
+     * @return array{web_order_id: string|null, delivery_kind: string, delivery_to: string|null, tracking_code: string, tracking_at: CarbonImmutable|null, tracking_mailed_at: CarbonImmutable|null, tracking_mailed_code: string, mail_sent_at: CarbonImmutable|null, mail_sent_to: string}
      */
     private function customerOrderFields(object $old): array
     {
@@ -208,7 +218,8 @@ final class LegacyPurchasingImport
             'delivery_to' => $address === null ? null : (string) json_encode($address),
             'tracking_code' => LegacyValue::text($old->tracking_code ?? '', 60),
             'tracking_at' => LegacyValue::moment($old->tracking_at ?? null),
-            'tracking_mailed_at' => LegacyValue::moment($old->tracking_mailed_at ?? null),
+            'tracking_mailed_at' => $mailedAt = LegacyValue::moment($old->tracking_mailed_at ?? null),
+            'tracking_mailed_code' => $mailedAt !== null ? LegacyValue::text($old->tracking_code ?? '', 60) : '',
             'mail_sent_at' => LegacyValue::moment($old->mail_sent_at ?? null),
             'mail_sent_to' => LegacyValue::text($old->mail_sent_to ?? '', 400),
         ];

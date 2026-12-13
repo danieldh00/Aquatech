@@ -9,6 +9,7 @@ use App\Domains\Settings\Settings;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
@@ -120,5 +121,20 @@ final class OrderDocumentReadTest extends TestCase
         $this->failure = null;
         app(Settings::class)->set('aiEnabled', false);
         $this->upload()->assertStatus(409)->assertJsonPath('code', 'disabled');
+    }
+
+    public function test_a_carrier_invoice_is_read_into_the_freight_form_without_booking(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $order = $this->text($this->order($this->supplier(), [['article_id' => $this->article('A-1'), 'quantity' => '2']]), 'id');
+        $url = "/api/purchasing/orders/{$order}/freight-invoice/read";
+        $this->answer = ['kind' => 'factuur', 'supplier_name' => 'Transport BV', 'document_number' => 'V-77', 'document_date' => '2026-12-01', 'freight_amount' => 45.5, 'lines' => []];
+        $this->post($url, ['file' => UploadedFile::fake()->createWithContent('v.pdf', "%PDF-1.4\n")], ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('amount_cents', 4550)->assertJsonPath('carrier', 'Transport BV')->assertJsonPath('invoice_number', 'V-77')->assertJsonPath('invoice_date', '2026-12-01');
+        $this->post($url, ['file' => UploadedFile::fake()->createWithContent('v.txt', 'geen pdf')], ['Accept' => 'application/json'])->assertUnprocessable();
+        $this->actingAs(User::factory()->create());
+        $this->post($url, ['file' => UploadedFile::fake()->createWithContent('v.pdf', "%PDF-1.4\n")], ['Accept' => 'application/json'])->assertForbidden();
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->post('/api/purchasing/orders/'.Str::uuid7().'/freight-invoice/read', ['file' => UploadedFile::fake()->createWithContent('v.pdf', "%PDF-1.4\n")], ['Accept' => 'application/json'])->assertNotFound();
     }
 }

@@ -51,6 +51,10 @@ const final = {
   subtotal_cents: 10000,
   discount_total_cents: 0,
   vat: [{ rate: 21, excl_cents: 10000, vat_cents: 2100 }],
+  categories: [
+    { group: 'producten', rate: 21, excl_cents: 6000, vat_cents: 1260 },
+    { group: 'arbeid', rate: 21, excl_cents: 4000, vat_cents: 840 },
+  ],
   paid_via: null,
   sent_to: null,
   send_error: null,
@@ -63,6 +67,8 @@ const final = {
     },
   ],
 }
+const listRow = { ...final, reminder: null, visma: null }
+const stats = { open_cents: 12100, open_count: 1, overdue_cents: 0, overdue_count: 0, month_excl_cents: 10000, draft_count: 0 }
 const draft = { ...final, number: null, status: 'concept', status_label: 'Concept' }
 const preview = { subtotal_cents: 10000, discount_total_cents: 0, excl_cents: 10000, vat_cents: 2100, total_cents: 12100, vat: final.vat }
 
@@ -74,6 +80,8 @@ async function router(path: string): Promise<Router> {
       { path: '/', name: 'home', component: empty },
       { path: '/facturen', name: 'invoices', component: empty },
       { path: '/facturen/instellingen', name: 'invoice-settings', component: empty },
+      { path: '/debiteuren', name: 'debtors', component: empty },
+      { path: '/beheer/koppelingen/visma', name: 'visma', component: empty },
       { path: '/facturen/:id', name: 'invoice', component: empty },
     ],
   })
@@ -100,20 +108,21 @@ describe('Facturen', () => {
   })
 
   it('lists invoices with a link, status, total and the open amount', async () => {
-    stubFetch({ [`GET ${invoicesPath()}`]: [200, { data: [final], total: 1, page: 1, per_page: 50, open_cents: 12100 }] })
+    stubFetch({ [`GET ${invoicesPath()}`]: [200, { data: [listRow], total: 1, page: 1, per_page: 50, open_cents: 12100, stats }] })
     const wrapper = mount(FacturenView, { attachTo: document.body, global: { plugins: [await router('/facturen')] } })
     await flushPromises()
     const row = wrapper.get('tbody tr')
     expect(row.get('a').attributes('href')).toBe(`/facturen/${ID}`)
     expect(row.text()).toContain('Openstaand')
     expect(row.text()).toContain('121,00')
-    expect(wrapper.text()).toContain('Openstaand in deze selectie')
+    expect(wrapper.text()).toContain('openstaand (1)')
+    expect(wrapper.text()).toContain('gefactureerd deze maand')
   })
 
   it('filters on status', async () => {
     const calls = stubFetch({
-      [`GET ${invoicesPath()}`]: [200, { data: [final], total: 1, page: 1, per_page: 50, open_cents: 12100 }],
-      [`GET ${invoicesPath({ status: 'te_laat' })}`]: [200, { data: [], total: 0, page: 1, per_page: 50, open_cents: 0 }],
+      [`GET ${invoicesPath()}`]: [200, { data: [listRow], total: 1, page: 1, per_page: 50, open_cents: 12100, stats }],
+      [`GET ${invoicesPath({ status: 'te_laat' })}`]: [200, { data: [], total: 0, page: 1, per_page: 50, open_cents: 0, stats }],
     })
     const wrapper = mount(FacturenView, { attachTo: document.body, global: { plugins: [await router('/facturen')] } })
     await flushPromises()
@@ -131,8 +140,10 @@ describe('Facturen', () => {
     const wrapper = mount(FactuurView, { attachTo: document.body, global: { plugins: [await router(`/facturen/${ID}`)] } })
     await flushPromises()
     expect(wrapper.text()).toContain('Factuur F2026-0001')
-    expect(wrapper.get('tbody tr').text()).toContain('1,5 st')
+    expect(wrapper.get('tbody tr').text()).toContain('1,5')
     expect(wrapper.text()).toContain('121,00')
+    expect(wrapper.text()).toContain('Omzet per categorie')
+    expect(wrapper.text()).toContain('Arbeid (21%)')
     await wrapper.findAll('button').find((button) => button.text() === 'Betaald')?.trigger('click')
     await flushPromises()
     expect(calls).toContain(`POST /api/invoices/${ID}/paid`)

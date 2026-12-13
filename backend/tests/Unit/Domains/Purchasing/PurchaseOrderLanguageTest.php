@@ -16,7 +16,9 @@ final class PurchaseOrderLanguageTest extends TestCase
         $this->assertSame('en', PurchaseOrderLanguage::of('en', null));
         $this->assertSame('nl', PurchaseOrderLanguage::of('nl', 'Nederland'));
         $this->assertSame('nl', PurchaseOrderLanguage::of(null, ''));
-        $this->assertSame('en', PurchaseOrderLanguage::of('nl', 'Belgium'));
+        // Empty = automatic: English outside the Netherlands; Dutch chosen on purpose stays Dutch.
+        $this->assertSame('en', PurchaseOrderLanguage::of(null, 'Belgium'));
+        $this->assertSame('nl', PurchaseOrderLanguage::of('nl', 'Belgium'));
     }
 
     public function test_every_language_has_the_same_texts(): void

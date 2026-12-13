@@ -43,6 +43,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property bool $dropshipping
  * @property string|null $dropship_proof_email
  * @property bool $allow_partial
+ * @property string|null $quote_id
  * @property CarbonImmutable|null $paid_at
  * @property CarbonImmutable|null $cancelled_at
  * @property CarbonImmutable|null $created_at
@@ -85,7 +86,7 @@ final class WebOrder extends Model
         'id', 'number', 'customer_id', 'customer_group', 'wholesale', 'status', 'payment_method', 'pay_status', 'name', 'email',
         'phone', 'address', 'billing_address', 'shipping_method', 'shipping_excl_cents', 'shipping_vat_cents', 'prices_excl',
         'excl_cents', 'vat_cents', 'total_incl_cents', 'note', 'vat_shifted', 'vat_number', 'vat_check', 'paid_at', 'cancelled_at',
-        'created_at', 'updated_at', 'dropshipping', 'dropship_proof_email', 'allow_partial',
+        'created_at', 'updated_at', 'dropshipping', 'dropship_proof_email', 'allow_partial', 'quote_id',
     ];
 
     /** The columns of an order list. */

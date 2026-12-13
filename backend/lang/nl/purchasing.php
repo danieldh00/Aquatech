@@ -1,12 +1,15 @@
 <?php
 
 return [
+    'document_not_pdf' => 'Alleen een PDF-bestand kan bij de order worden bewaard.',
+    'document_missing' => 'Bij deze order is geen document bewaard.',
     'supplier_missing' => 'Leverancier niet gevonden.',
     'supplier_archived' => 'Deze leverancier is gearchiveerd.',
     'article_missing' => 'Een artikel op deze order bestaat niet.',
     'article_group' => ':code is een artikelgroep: bestel een subartikel.',
     'article_archived' => ':code is gearchiveerd.',
-    'article_twice' => 'Een artikel staat al op deze order.',
+    'article_twice' => 'Een artikel staat al op deze order (in dezelfde verpakking).',
+    'pack_qty' => 'De inhoud van een inkoopverpakking is een heel aantal stuks van minstens 2.',
     'only_concept_change' => 'Alleen een concept is te wijzigen.',
     'only_concept_place' => 'Alleen een concept is te bestellen.',
     'only_concept_delete' => 'Alleen een concept is weg te gooien; annuleer een bestelde order.',

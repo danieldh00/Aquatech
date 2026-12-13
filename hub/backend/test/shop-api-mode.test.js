@@ -539,3 +539,19 @@ test('shop-API: een mislukte offerteaanvraag geeft een duidelijke melding op de 
   assert.doesNotMatch((await shopper.get('/winkelwagen/?offerte=%3Cscript%3E')).text, /offerteaanvraag is niet gelukt|&lt;script/);
   assert.strictEqual(api.quoteRequests.length, 0);
 });
+
+test('shop-API: artikel zonder eigen categorie staat onder zijn oude webshopcategorie (alleen weergave, TAK-0005)', () => {
+  const { catalogFromFeed } = require('../src/webshop/api-storefront-data');
+  const { DEFAULT_TREE } = require('../src/webshop/category-tree');
+  const product = {
+    id: ARTICLE_ID, code: 'DR.1', name: 'Druppelaar', unit: 'st', group_id: null, sub_values: {}, vat_rate: 21, aliases: [], ean: '',
+    stock: { managed: false, available: null }, image: null, description: '', specifications: [], packagings: [], documents: [],
+    price: { excl_cents: 100, incl_cents: 121, regular_incl_cents: null }, business: { excl_cents: 100, incl_cents: 121, list_excl_cents: 100, category_discount_bp: 0 },
+    wholesale: { pack_size: 1, minimum: 1, tiers: [] }, delivery: { rules: [], lead_days: null, supplier_lead_days: null, expected_on: null },
+  };
+  const catalog = catalogFromFeed({ categories: [], groups: [], payments: { online: false },
+    articles: [{ ...product, category_id: null, legacy_category_names: ['Druppelaars & toebehoren'] }] }, DEFAULT_TREE);
+  assert.strictEqual(catalog.products[0].categoryName, 'Druppelaars & toebehoren');
+  const without = catalogFromFeed({ categories: [], groups: [], payments: { online: false }, articles: [{ ...product, category_id: null }] }, DEFAULT_TREE);
+  assert.notStrictEqual(without.products[0].categoryName, 'Druppelaars & toebehoren', 'zonder oude namen blijft het Overig');
+});

@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Purchasing\Http\ApplyOrderInvoiceController;
 use App\Domains\Purchasing\Http\ApplyPriceListController;
 use App\Domains\Purchasing\Http\ApproveProposalsController;
 use App\Domains\Purchasing\Http\CancelOrderController;
@@ -10,19 +11,25 @@ use App\Domains\Purchasing\Http\GenerateCustomerOrdersController;
 use App\Domains\Purchasing\Http\ListCustomerOrdersController;
 use App\Domains\Purchasing\Http\ListOrdersController;
 use App\Domains\Purchasing\Http\ListProposalsController;
+use App\Domains\Purchasing\Http\ListSupplierPacksController;
+use App\Domains\Purchasing\Http\OrderExcelController;
 use App\Domains\Purchasing\Http\OrderPdfController;
 use App\Domains\Purchasing\Http\PlaceOrderController;
 use App\Domains\Purchasing\Http\PreviewPriceListController;
 use App\Domains\Purchasing\Http\PriceListFieldsController;
+use App\Domains\Purchasing\Http\ReadFreightInvoiceController;
 use App\Domains\Purchasing\Http\ReadOrderDocumentController;
+use App\Domains\Purchasing\Http\ReadOrderInvoiceController;
 use App\Domains\Purchasing\Http\ReceiveOrderController;
 use App\Domains\Purchasing\Http\RefreshProposalsController;
 use App\Domains\Purchasing\Http\RestoreProposalsController;
 use App\Domains\Purchasing\Http\SendOrderController;
 use App\Domains\Purchasing\Http\ShowOrderController;
+use App\Domains\Purchasing\Http\ShowOrderDocumentController;
 use App\Domains\Purchasing\Http\ShowOrderMailController;
 use App\Domains\Purchasing\Http\ShowProposalController;
 use App\Domains\Purchasing\Http\StoreOrderController;
+use App\Domains\Purchasing\Http\StoreOrderDocumentController;
 use App\Domains\Purchasing\Http\StoreOrderFreightInvoiceController;
 use App\Domains\Purchasing\Http\StoreReceivedOrderController;
 use App\Domains\Purchasing\Http\UpdateOrderController;
@@ -41,15 +48,22 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,purchasing', 'right:voorraad'
     Route::get('/orders/{order}', ShowOrderController::class)->whereUuid('order')->name('purchasing.orders.show');
     Route::put('/orders/{order}', UpdateOrderController::class)->whereUuid('order')->name('purchasing.orders.update');
     Route::delete('/orders/{order}', DeleteOrderController::class)->whereUuid('order')->name('purchasing.orders.destroy');
+    Route::get('/orders/{order}/document', ShowOrderDocumentController::class)->whereUuid('order')->name('purchasing.orders.document.show');
+    Route::post('/orders/{order}/document', StoreOrderDocumentController::class)->whereUuid('order')->name('purchasing.orders.document.store');
     Route::post('/orders/{order}/place', PlaceOrderController::class)->whereUuid('order')->name('purchasing.orders.place');
     Route::post('/orders/{order}/receive', ReceiveOrderController::class)->whereUuid('order')->name('purchasing.orders.receive');
     Route::post('/orders/{order}/close', CloseOrderController::class)->whereUuid('order')->name('purchasing.orders.close');
     Route::post('/orders/{order}/cancel', CancelOrderController::class)->whereUuid('order')->name('purchasing.orders.cancel');
 
+    Route::get('/orders/{order}/excel', OrderExcelController::class)->whereUuid('order')->name('purchasing.orders.excel');
     Route::get('/orders/{order}/pdf', OrderPdfController::class)->whereUuid('order')->name('purchasing.orders.pdf');
     Route::get('/orders/{order}/mail', ShowOrderMailController::class)->whereUuid('order')->name('purchasing.orders.mail');
     Route::put('/orders/{order}/delivery', UpdateOrderDeliveryController::class)->whereUuid('order')->name('purchasing.orders.delivery');
     Route::post('/orders/{order}/tracking', UpdateOrderTrackingController::class)->whereUuid('order')->name('purchasing.orders.tracking');
+    // Purchase packs of an article at a supplier, for adding a line by hand (Melding: TAK-0030).
+    Route::get('/suppliers/{supplier}/packs', ListSupplierPacksController::class)->whereUuid('supplier')->name('purchasing.suppliers.packs');
+    // Prices of a later invoice on a received order (Melding: TAK-0021).
+    Route::post('/orders/{order}/invoice/apply', ApplyOrderInvoiceController::class)->whereUuid('order')->name('purchasing.orders.invoice.apply');
 
     // Purchase orders for customer orders (Melding: TAK-0022, ADR 0128).
     Route::get('/customer-orders', ListCustomerOrdersController::class)->name('purchasing.customer-orders.index');
@@ -67,6 +81,8 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,purchasing', 'right:voorraad'
 // Heavier: a whole proposal round or a price list of up to 5000 rows.
 Route::middleware(['auth:sanctum', 'throttle:10,1,purchasing-heavy', 'right:voorraad'])->prefix('purchasing')->group(function (): void {
     Route::post('/documents/read', ReadOrderDocumentController::class)->name('purchasing.documents.read');
+    Route::post('/orders/{order}/invoice/read', ReadOrderInvoiceController::class)->whereUuid('order')->name('purchasing.orders.invoice.read');
+    Route::post('/orders/{order}/freight-invoice/read', ReadFreightInvoiceController::class)->whereUuid('order')->name('purchasing.orders.freight-invoice.read');
     Route::post('/proposals/refresh', RefreshProposalsController::class)->name('purchasing.proposals.refresh');
     Route::post('/price-lists/{supplier}/preview', PreviewPriceListController::class)->whereUuid('supplier')->name('purchasing.price-lists.preview');
     Route::post('/price-lists/{supplier}/apply', ApplyPriceListController::class)->whereUuid('supplier')->name('purchasing.price-lists.apply');

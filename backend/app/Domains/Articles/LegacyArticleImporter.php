@@ -199,7 +199,8 @@ final class LegacyArticleImporter
         $present = Supplier::query()->pluck('id')->flip()->all();
         $names = Supplier::query()->pluck('name')->mapWithKeys(fn ($name): array => [Str::lower($this->str($name)) => true])->all();
         $rows = $legacy->table($schema.'.suppliers')->where('tenant_id', $tenant)->orderBy('created_at')
-            ->get(['id', 'name', 'code', 'contact_name', 'email', 'order_email', 'phone', 'website', 'address', 'postal_code', 'city', 'country', 'language', 'customer_no', 'vat_no', 'chamber_no', 'iban', 'payment_days', 'min_order_amount', 'franco_amount', 'default_discount_pct', 'notes', 'archived', 'created_at']);
+            ->get(['id', 'name', 'code', 'contact_name', 'email', 'order_email', 'phone', 'website', 'address', 'postal_code', 'city', 'country', 'language', 'customer_no', 'vat_no', 'chamber_no', 'iban', 'payment_days', 'min_order_amount', 'franco_amount', 'default_discount_pct', 'notes', 'archived', 'created_at',
+                'pickup_address', 'bank', 'bic', 'creditor_no', 'currency', 'prepayment', 'deposit_pct', 'production_days', 'transport_days', 'incoterm', 'discount_note']);
         foreach ($rows as $row) {
             $id = $this->str($row->id);
             $name = mb_substr($this->text($row->name, 120) ?? '', 0, 120);
@@ -212,11 +213,17 @@ final class LegacyArticleImporter
                 'email' => $this->text($row->email, 160) ?? '', 'order_email' => $this->text($row->order_email, 160) ?? '', 'phone' => $this->text($row->phone, 40) ?? '',
                 'website' => $this->text($row->website, 200) ?? '', 'address' => $this->text($row->address, 200) ?? '', 'postal_code' => $this->text($row->postal_code, 12) ?? '',
                 'city' => $this->text($row->city, 80) ?? '', 'country' => $this->text($row->country, 60) ?? 'Nederland',
-                'language' => in_array($row->language ?? null, Supplier::LANGUAGES, true) ? $row->language : 'nl', 'customer_no' => $this->text($row->customer_no, 40) ?? '',
+                'language' => in_array($row->language ?? null, ['en', 'de'], true) ? $row->language : null, 'customer_no' => $this->text($row->customer_no, 40) ?? '',
                 'vat_no' => $this->text($row->vat_no, 20) ?? '', 'chamber_no' => $this->text($row->chamber_no, 20) ?? '', 'iban' => $this->text($row->iban, 34) ?? '',
                 'payment_days' => $row->payment_days === null ? null : max(0, $this->whole($row->payment_days)),
                 'min_order_amount_cents' => $this->cents($row->min_order_amount), 'franco_amount_cents' => $this->cents($row->franco_amount),
                 'default_discount_pct' => $row->default_discount_pct === null ? null : max(0, min(100, round($this->decimal($row->default_discount_pct), 2))),
+                'pickup_address' => $this->text($row->pickup_address, 300) ?? '', 'bank' => $this->text($row->bank, 100) ?? '', 'bic' => $this->text($row->bic, 20) ?? '',
+                'creditor_no' => $this->text($row->creditor_no, 40) ?? '', 'currency' => strtoupper(substr($this->text($row->currency, 3) ?? '', 0, 3)) ?: 'EUR',
+                'prepayment' => $this->flag($row->prepayment), 'deposit_pct' => $row->deposit_pct === null ? null : max(0, min(100, round($this->decimal($row->deposit_pct), 2))),
+                'production_days' => $row->production_days === null ? null : max(0, min(365, $this->whole($row->production_days))),
+                'transport_days' => $row->transport_days === null ? null : max(0, min(365, $this->whole($row->transport_days))),
+                'incoterm' => in_array($row->incoterm ?? null, Supplier::INCOTERMS, true) ? $row->incoterm : '', 'discount_note' => $this->text($row->discount_note, 500) ?? '',
                 'notes' => $this->text($row->notes, 5000) ?? '', 'archived_at' => $this->flag($row->archived) ? $this->moment($row->created_at) ?? now() : null,
                 'created_at' => $this->moment($row->created_at),
             ])->save();

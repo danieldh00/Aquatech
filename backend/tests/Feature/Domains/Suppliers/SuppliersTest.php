@@ -82,6 +82,26 @@ final class SuppliersTest extends TestCase
         $this->assertTrue(AuditEntry::query()->where('event', 'suppliers.created')->where('user_id', $user->id)->exists());
     }
 
+    public function test_the_financial_and_delivery_terms_are_saved_and_checked(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $terms = [
+            'pickup_address' => 'Industrieweg 1, Nunspeet', 'bank' => 'ING', 'bic' => 'INGBNL2A', 'creditor_no' => 'C-77', 'currency' => 'usd',
+            'prepayment' => true, 'deposit_pct' => 30, 'production_days' => 10, 'transport_days' => 21, 'incoterm' => 'FOB', 'discount_note' => '40% op alles',
+        ];
+
+        $id = $this->idOf($this->postJson('/api/suppliers', [...self::SUPPLIER, ...$terms])->assertCreated()
+            ->assertJsonPath('currency', 'USD')->assertJsonPath('prepayment', true)->assertJsonPath('deposit_pct', '30.00'));
+        $this->getJson("/api/suppliers/{$id}")->assertOk()->assertJsonPath('incoterm', 'FOB')->assertJsonPath('production_days', 10)
+            ->assertJsonPath('transport_days', 21)->assertJsonPath('bank', 'ING')->assertJsonPath('discount_note', '40% op alles');
+
+        $this->putJson("/api/suppliers/{$id}", [...self::SUPPLIER, 'incoterm' => '', 'currency' => ''])->assertOk()
+            ->assertJsonPath('incoterm', '')->assertJsonPath('currency', 'EUR')->assertJsonPath('prepayment', false)->assertJsonPath('production_days', null);
+        $this->putJson("/api/suppliers/{$id}", [...self::SUPPLIER, 'incoterm' => 'XXX'])->assertUnprocessable()->assertJsonValidationErrors('incoterm');
+        $this->putJson("/api/suppliers/{$id}", [...self::SUPPLIER, 'deposit_pct' => 101])->assertUnprocessable()->assertJsonValidationErrors('deposit_pct');
+        $this->putJson("/api/suppliers/{$id}", [...self::SUPPLIER, 'transport_days' => 400])->assertUnprocessable()->assertJsonValidationErrors('transport_days');
+    }
+
     public function test_store_rejects_wrong_input_with_422(): void
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());

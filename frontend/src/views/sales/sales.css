@@ -1,0 +1,111 @@
+/* Parts the sales overviews (offers, invoices) share: the filter row, the bulk bar and the small tags in a table. */
+.sl-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.sl-filters .grow {
+  flex: 1 1 220px;
+  width: auto;
+}
+
+.sl-filters .auto {
+  flex: 0 0 auto;
+  width: auto;
+}
+
+.sl-filters .spacer {
+  flex: 1 1 0;
+}
+
+.sl-filters label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-muted);
+}
+
+.sl-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-bulk-bg);
+}
+
+.sl-bulk .small {
+  padding: 3px 8px;
+  font-size: 13px;
+}
+
+.sl-bulk-hint {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.sl-name {
+  color: var(--at-navy);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.sl-name:hover {
+  text-decoration: underline;
+}
+
+.sl-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 7px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  color: var(--at-navy);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.sl-tag--credit {
+  border-color: var(--at-teal);
+  color: var(--at-navy);
+}
+
+.sl-muted {
+  color: var(--color-text-muted);
+}
+
+.sl-fail {
+  color: var(--color-danger);
+}
+
+.sl-neg {
+  color: var(--color-danger);
+}
+
+.sl-check {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--at-green);
+}
+
+.sl-row-note {
+  margin-left: 6px;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+/* A text cell that wraps instead of widening the table (the customer name, like .wrap of the old app). */
+.sl-wrap {
+  display: block;
+  min-width: 140px;
+  max-width: 220px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

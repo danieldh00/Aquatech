@@ -43,6 +43,7 @@ import {
   type QuoteSection,
   type QuoteStatus,
 } from '@/api/quotes'
+import QuoteOrderCard from '@/components/quotes/QuoteOrderCard.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -682,7 +683,7 @@ async function send(): Promise<void> {
 <template>
   <p class="qt-back">
     <RouterLink :to="{ name: 'quotes' }">
-      Terug naar offertes
+      ← Overzicht
     </RouterLink>
   </p>
 
@@ -755,6 +756,52 @@ async function send(): Promise<void> {
     <template v-else-if="!loadError">
       <UiCard
         v-if="quote"
+        title="Digitale offerte"
+      >
+        <p class="qt-sub">
+          Maak een link waarmee de klant de offerte online bekijkt, eventuele opties kiest en digitaal akkoord geeft met naam, handtekening en akkoord op de voorwaarden.
+        </p>
+        <div class="qt-actions">
+          <UiButton
+            variant="primary"
+            :busy="acting.busy.value"
+            @click="openMail"
+          >
+            Versturen per e-mail
+          </UiButton>
+          <UiButton
+            v-if="!(quote.share.active && quote.share.url)"
+            :busy="acting.busy.value"
+            @click="makeLink"
+          >
+            Link maken
+          </UiButton>
+        </div>
+        <template v-if="quote.share.active && quote.share.url">
+          <div class="qt-link">
+            <code>{{ quote.share.url }}</code>
+            <UiButton @click="copyLink">
+              Kopiëren
+            </UiButton>
+            <UiButton
+              variant="danger"
+              :busy="acting.busy.value"
+              @click="revokeLink"
+            >
+              Link intrekken
+            </UiButton>
+          </div>
+          <p class="qt-sub">
+            Bekeken: {{ quote.share.view_count }}×
+            <template v-if="quote.share.last_viewed_at">
+              · laatst {{ quoteMoment(quote.share.last_viewed_at) }}
+            </template>
+          </p>
+        </template>
+      </UiCard>
+
+      <UiCard
+        v-if="quote"
         title="Status"
       >
         <p>
@@ -808,50 +855,11 @@ async function send(): Promise<void> {
         </div>
       </UiCard>
 
-      <UiCard
-        v-if="quote"
-        title="Link voor de klant"
-      >
-        <template v-if="quote.share.active && quote.share.url">
-          <div class="qt-link">
-            <code>{{ quote.share.url }}</code>
-            <UiButton @click="copyLink">
-              Kopiëren
-            </UiButton>
-            <UiButton
-              variant="danger"
-              :busy="acting.busy.value"
-              @click="revokeLink"
-            >
-              Link intrekken
-            </UiButton>
-          </div>
-          <p class="qt-sub">
-            Bekeken: {{ quote.share.view_count }}×
-            <template v-if="quote.share.last_viewed_at">
-              · laatst {{ quoteMoment(quote.share.last_viewed_at) }}
-            </template>
-          </p>
-        </template>
-        <template v-else>
-          <p class="qt-sub">
-            Er is geen link. Met een link kan de klant de offerte bekijken en akkoord geven.
-          </p>
-          <div class="qt-actions">
-            <UiButton
-              :busy="acting.busy.value"
-              @click="makeLink"
-            >
-              Link maken
-            </UiButton>
-          </div>
-        </template>
-      </UiCard>
-
       <fieldset
         class="qt-fieldset"
         :disabled="locked"
       >
+        <div class="qt-two">
         <UiCard title="Klant">
           <div class="qt-stack">
             <UiField
@@ -983,7 +991,7 @@ async function send(): Promise<void> {
         </UiCard>
 
         <UiCard title="Gegevens">
-          <UiFormGrid :columns="4">
+          <UiFormGrid :columns="2">
             <UiField
               v-slot="{ id, describedBy, invalid }"
               label="Titel"
@@ -1079,31 +1087,8 @@ async function send(): Promise<void> {
             >
             Btw verlegd (klant met goedgekeurd buitenlands btw-nummer)
           </label>
-          <UiFormGrid :columns="2">
-            <UiField
-              v-slot="{ id, describedBy }"
-              label="Inleiding"
-            >
-              <UiTextarea
-                :id="id"
-                v-model="form.intro"
-                :described-by="describedBy"
-                :rows="3"
-              />
-            </UiField>
-            <UiField
-              v-slot="{ id, describedBy }"
-              label="Voorwaarden"
-            >
-              <UiTextarea
-                :id="id"
-                v-model="form.terms"
-                :described-by="describedBy"
-                :rows="3"
-              />
-            </UiField>
-          </UiFormGrid>
         </UiCard>
+        </div>
 
         <UiCard
           v-if="templatesOn && (templates.length > 0 || canManageTemplates)"
@@ -1153,6 +1138,20 @@ async function send(): Promise<void> {
               Deze offerte bewaren als sjabloon
             </UiButton>
           </div>
+        </UiCard>
+
+        <UiCard title="Inleiding">
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Inleiding"
+        >
+          <UiTextarea
+            :id="id"
+            v-model="form.intro"
+            :described-by="describedBy"
+            :rows="3"
+          />
+        </UiField>
         </UiCard>
 
         <UiCard title="Regels">
@@ -1381,56 +1380,6 @@ async function send(): Promise<void> {
           </UiFormGrid>
         </UiCard>
 
-        <UiCard title="Aanbetaling en interne notitie">
-          <label class="qt-check">
-            <input
-              v-model="form.deposit_on"
-              type="checkbox"
-            >
-            Aanbetaling vragen bij akkoord
-          </label>
-          <UiFormGrid
-            v-if="form.deposit_on"
-            :columns="2"
-          >
-            <UiField
-              v-slot="{ id, describedBy }"
-              label="Soort"
-            >
-              <UiSelect
-                :id="id"
-                v-model="form.deposit_type"
-                :described-by="describedBy"
-                :options="depositOptions"
-              />
-            </UiField>
-            <UiField
-              v-slot="{ id, describedBy, invalid }"
-              :label="form.deposit_type === 'amount' ? 'Bedrag incl. btw' : 'Percentage'"
-              :error="saving.fieldError('deposit')"
-            >
-              <UiInput
-                :id="id"
-                v-model="form.deposit_value"
-                inputmode="decimal"
-                :described-by="describedBy"
-                :invalid="invalid"
-              />
-            </UiField>
-          </UiFormGrid>
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Interne notitie"
-            hint="Nooit zichtbaar voor de klant."
-          >
-            <UiTextarea
-              :id="id"
-              v-model="form.internal_note"
-              :described-by="describedBy"
-              :rows="3"
-            />
-          </UiField>
-        </UiCard>
       </fieldset>
 
       <UiCard
@@ -1508,6 +1457,79 @@ async function send(): Promise<void> {
         </p>
       </UiCard>
 
+      <fieldset
+        class="qt-fieldset"
+        :disabled="locked"
+      >
+        <UiCard title="Betaling in termijnen">
+          <label class="qt-check">
+            <input
+              v-model="form.deposit_on"
+              type="checkbox"
+            >
+            Aanbetaling vragen bij akkoord
+          </label>
+          <UiFormGrid
+            v-if="form.deposit_on"
+            :columns="2"
+          >
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Soort"
+            >
+              <UiSelect
+                :id="id"
+                v-model="form.deposit_type"
+                :described-by="describedBy"
+                :options="depositOptions"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              :label="form.deposit_type === 'amount' ? 'Bedrag incl. btw' : 'Percentage'"
+              :error="saving.fieldError('deposit')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.deposit_value"
+                inputmode="decimal"
+                :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
+          </UiFormGrid>
+        </UiCard>
+
+        <UiCard title="Voorwaarden">
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Voorwaarden"
+        >
+          <UiTextarea
+            :id="id"
+            v-model="form.terms"
+            :described-by="describedBy"
+            :rows="3"
+          />
+        </UiField>
+        </UiCard>
+
+        <UiCard title="Interne notitie">
+          <UiField
+            v-slot="{ id, describedBy }"
+            label="Interne notitie"
+            hint="Nooit zichtbaar voor de klant."
+          >
+            <UiTextarea
+              :id="id"
+              v-model="form.internal_note"
+              :described-by="describedBy"
+              :rows="3"
+            />
+          </UiField>
+        </UiCard>
+      </fieldset>
+
       <UiCard
         v-if="quote?.acceptance"
         title="Akkoord"
@@ -1566,6 +1588,11 @@ async function send(): Promise<void> {
           </UiButton>
         </div>
       </UiCard>
+      <QuoteOrderCard
+        v-if="quote"
+        :quote-id="quote.id"
+        :accepted="quote.status === 'akkoord'"
+      />
     </template>
   </div>
 

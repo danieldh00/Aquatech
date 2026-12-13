@@ -30,6 +30,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPager from '@/components/ui/UiPager.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
+import type { SortState } from '@/components/ui/sort'
 import UiTable from '@/components/ui/UiTable.vue'
 
 import './workorders.css'
@@ -67,15 +68,43 @@ const STATUS_OPTIONS = [
 ]
 
 const baseColumns = [
-  { key: 'number', label: 'Nummer' },
-  { key: 'customer', label: 'Klant en klus' },
-  { key: 'planned', label: 'Gepland' },
-  { key: 'assignee', label: 'Uitvoerder' },
-  { key: 'status', label: 'Status' },
-  { key: 'progress', label: 'Voortgang' },
-  { key: 'hours', label: 'Uren', align: 'right' as const },
-  { key: 'updated', label: 'Laatst gewijzigd' },
+  { key: 'number', label: 'Nummer', sortable: true },
+  { key: 'customer', label: 'Klant en klus', sortable: true },
+  { key: 'planned', label: 'Gepland', sortable: true },
+  { key: 'assignee', label: 'Uitvoerder', sortable: true },
+  { key: 'status', label: 'Status', sortable: true },
+  { key: 'progress', label: 'Voortgang', sortable: true },
+  { key: 'hours', label: 'Uren', align: 'right' as const, sortable: true },
+  { key: 'updated', label: 'Laatst gewijzigd', sortable: true },
 ]
+
+const sort = ref<SortState | undefined>(undefined)
+
+/** The value a column sorts on. */
+function sortValue(item: WorkOrderItem, key: string): string | number {
+  switch (key) {
+    case 'number': return item.number
+    case 'customer': return item.customer_name ?? ''
+    case 'planned': return item.planned_date ?? ''
+    case 'assignee': return item.assignee_name ?? ''
+    case 'status': return item.status_label
+    case 'progress': return item.progress.pct
+    case 'hours': return item.logged.minutes
+    default: return item.updated_at ?? ''
+  }
+}
+
+/** The loaded page in the chosen order (like the old app: numbers and dates start high, text starts A-Z). */
+const sorted = computed(() => {
+  const current = sort.value
+  if (!current) return workOrders.value
+  const factor = current.direction === 'asc' ? 1 : -1
+  return [...workOrders.value].sort((left, right) => {
+    const a = sortValue(left, current.key)
+    const b = sortValue(right, current.key)
+    return (typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), 'nl')) * factor
+  })
+})
 
 const canPlan = can('planning')
 const canLink = can('klanten')
@@ -396,8 +425,9 @@ async function restore(id: string): Promise<void> {
       :aria-busy="loading ? 'true' : 'false'"
     >
       <UiTable
+        v-model:sort="sort"
         :columns="columns"
-        :rows="workOrders"
+        :rows="sorted"
         :row-key="(workOrder) => workOrder.id"
         caption="Werkorders"
         :empty="loading ? 'Werkorders laden…' : 'Geen werkorders gevonden.'"

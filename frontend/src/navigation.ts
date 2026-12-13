@@ -59,6 +59,7 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Bestellingen', to: { name: 'orders' }, icon: 'box', right: 'beheer' },
       { label: 'Retouren', to: { name: 'returns' }, icon: 'box', right: 'beheer' },
       { label: 'Klanten', to: { name: 'customers' }, icon: 'user', right: 'klanten' },
+      { label: 'Klantdossiers', to: { name: 'klantdossiers' }, icon: 'folder', right: 'werkorders', module: 'klantdossier' },
       { label: 'Facturen', to: { name: 'invoices' }, icon: 'invoice', right: 'facturen', module: 'facturen' },
       { label: 'Debiteuren', to: { name: 'debtors' }, icon: 'invoice', right: 'facturen' },
     ],

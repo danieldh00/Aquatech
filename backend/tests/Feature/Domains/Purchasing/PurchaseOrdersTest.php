@@ -8,6 +8,7 @@ use App\Domains\Stock\StockMovement;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -25,6 +26,7 @@ final class PurchaseOrdersTest extends TestCase
         $routes = [
             ['GET', '/api/purchasing/orders'], ['POST', '/api/purchasing/orders'], ['POST', '/api/purchasing/orders/received'],
             ['GET', "/api/purchasing/orders/{$id}"], ['PUT', "/api/purchasing/orders/{$id}"], ['DELETE', "/api/purchasing/orders/{$id}"],
+            ['GET', "/api/purchasing/orders/{$id}/document"], ['POST', "/api/purchasing/orders/{$id}/document"],
             ['POST', "/api/purchasing/orders/{$id}/place"], ['POST', "/api/purchasing/orders/{$id}/receive"],
             ['POST', "/api/purchasing/orders/{$id}/close"], ['POST', "/api/purchasing/orders/{$id}/cancel"],
             ['GET', '/api/purchasing/proposal'], ['GET', '/api/purchasing/proposals'], ['POST', '/api/purchasing/proposals/refresh'],
@@ -59,6 +61,8 @@ final class PurchaseOrdersTest extends TestCase
             $this->getJson("/api/purchasing/orders/{$id}")->assertNotFound();
             $this->putJson("/api/purchasing/orders/{$id}", ['supplier_id' => $supplier->id, 'lines' => []])->assertNotFound();
             $this->deleteJson("/api/purchasing/orders/{$id}")->assertNotFound();
+            $this->getJson("/api/purchasing/orders/{$id}/document")->assertNotFound();
+            $this->postJson("/api/purchasing/orders/{$id}/document")->assertNotFound();
             $this->postJson("/api/purchasing/orders/{$id}/place")->assertNotFound();
             $this->postJson("/api/purchasing/orders/{$id}/receive", ['lines' => []])->assertNotFound();
             $this->postJson("/api/purchasing/orders/{$id}/close")->assertNotFound();
@@ -71,6 +75,20 @@ final class PurchaseOrdersTest extends TestCase
         DB::table('suppliers')->where('id', $supplier->id)->update(['tenant_id' => $other->id]);
         $this->postJson('/api/purchasing/orders', ['supplier_id' => $supplier->id, 'lines' => []])->assertUnprocessable()->assertJsonValidationErrors('supplier_id');
         $this->postJson("/api/purchasing/price-lists/{$supplier->id}/preview", ['headers' => ['Artikelcode', 'Inkoopprijs'], 'rows' => [['A-1', '1,00']]])->assertNotFound();
+    }
+
+    public function test_an_order_exports_to_excel_for_the_supplier(): void
+    {
+        $this->getJson('/api/purchasing/orders/'.Str::uuid7().'/excel')->assertUnauthorized();
+        $this->stockUser();
+        $supplier = $this->supplier();
+        $order = $this->order($supplier, [['article_id' => $this->article('A-1'), 'quantity' => '2']]);
+        $id = $this->text($order, 'id');
+
+        $response = $this->get("/api/purchasing/orders/{$id}/excel")->assertOk();
+        $this->assertStringContainsString('.xlsx', (string) $response->headers->get('Content-Disposition'));
+        $this->assertStringStartsWith('PK', (string) $response->getContent());
+        $this->getJson('/api/purchasing/orders/'.Str::uuid7().'/excel')->assertNotFound();
     }
 
     public function test_wrong_input_is_refused_with_422(): void
@@ -86,7 +104,7 @@ final class PurchaseOrdersTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('lines.0.quantity');
         $this->postJson('/api/purchasing/orders', ['supplier_id' => $supplier->id, 'lines' => [
             ['article_id' => $article, 'quantity' => '1'], ['article_id' => $article, 'quantity' => '2'],
-        ]])->assertUnprocessable()->assertJsonValidationErrors('lines.0.article_id');
+        ]])->assertUnprocessable()->assertJsonValidationErrors('lines');
         $this->postJson('/api/purchasing/orders', ['supplier_id' => $supplier->id, 'lines' => [['article_id' => (string) Str::uuid7(), 'quantity' => '1']]])
             ->assertUnprocessable();
         $this->getJson('/api/purchasing/orders?status=onzin')->assertUnprocessable()->assertJsonValidationErrors('status');
@@ -171,6 +189,34 @@ final class PurchaseOrdersTest extends TestCase
         $this->assertSame(StockMovement::RECEIPT, $movement->kind);
         $this->assertSame(25000, Quantity::fromDatabase($movement->quantity));
         $this->assertSame("inkoop:{$number}", $movement->source);
+    }
+
+    public function test_the_supplier_document_is_kept_with_the_order_and_replaced_by_a_new_one(): void
+    {
+        $this->fakeStock();
+        $this->stockUser();
+        $supplier = $this->supplier();
+        $article = $this->article('A-1');
+        $order = $this->postJson('/api/purchasing/orders/received', ['supplier_id' => $supplier->id, 'lines' => [['article_id' => $article, 'quantity' => '2', 'unit_cost_cents' => 500]]])->assertCreated();
+        $id = $this->text($order, 'id');
+        $order->assertJsonPath('document', null);
+
+        $this->postJson("/api/purchasing/orders/{$id}/document", ['file' => UploadedFile::fake()->createWithContent('x.pdf', 'geen pdf')])->assertUnprocessable()->assertJsonPath('code', 'invalid_file');
+        $this->getJson("/api/purchasing/orders/{$id}/document")->assertNotFound();
+        $this->postJson("/api/purchasing/orders/{$id}/document", ['file' => UploadedFile::fake()->createWithContent('actief.pdf', "%PDF-1.4\n<< /JavaScript (x) >>\n%%EOF")])->assertUnprocessable()->assertJsonPath('code', 'invalid_file');
+
+        $pdf = "%PDF-1.4\nbevestiging\n%%EOF";
+        $this->post("/api/purchasing/orders/{$id}/document", ['file' => UploadedFile::fake()->createWithContent('bevestiging.pdf', $pdf)], ['Accept' => 'application/json'])
+            ->assertCreated()->assertJsonPath('document.size', strlen($pdf));
+        $this->getJson("/api/purchasing/orders/{$id}")->assertOk()->assertJsonPath('document.size', strlen($pdf));
+        $stored = DB::table('purchase_order_documents')->value('data');
+        $this->assertIsString($stored);
+        $this->assertNotSame($pdf, $stored);
+        $response = $this->get("/api/purchasing/orders/{$id}/document")->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertSame($pdf, $response->getContent());
+
+        $this->post("/api/purchasing/orders/{$id}/document", ['file' => UploadedFile::fake()->createWithContent('nieuw.pdf', "%PDF-1.4\nfactuur\n%%EOF")], ['Accept' => 'application/json'])->assertCreated();
+        $this->assertSame(1, DB::table('purchase_order_documents')->count());
     }
 
     public function test_a_receipt_creates_a_received_order_at_once(): void

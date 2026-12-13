@@ -316,9 +316,10 @@ final class OrderPlacer
     }
 
     /**
-     * Next number WEB-<year>-0001 of the tenant. A transaction lock keeps two orders from taking the same number.
+     * Next number WEB-<year>-0001 of the tenant. A transaction lock keeps two orders from taking the same number. Also
+     * for an order made from a quote (QuoteOrderPlacer), so both share one sequence.
      */
-    private function nextNumber(int $year): string
+    public function nextNumber(int $year): string
     {
         $tenantId = $this->tenancy->id();
         DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['web_orders:'.$tenantId]);

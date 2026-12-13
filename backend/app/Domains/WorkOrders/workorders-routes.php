@@ -5,6 +5,7 @@ use App\Domains\WorkOrders\Http\ArchiveWorkOrdersController;
 use App\Domains\WorkOrders\Http\CostingController;
 use App\Domains\WorkOrders\Http\DeleteWorkOrderController;
 use App\Domains\WorkOrders\Http\ExportPlanningController;
+use App\Domains\WorkOrders\Http\ExportWorkOrderController;
 use App\Domains\WorkOrders\Http\ExportWorkOrdersController;
 use App\Domains\WorkOrders\Http\HoursController;
 use App\Domains\WorkOrders\Http\InvoiceWorkOrderController;
@@ -18,6 +19,7 @@ use App\Domains\WorkOrders\Http\PublicAppointmentController;
 use App\Domains\WorkOrders\Http\RestoreWorkOrderController;
 use App\Domains\WorkOrders\Http\ScheduleWorkOrderController;
 use App\Domains\WorkOrders\Http\ShowWorkOrderController;
+use App\Domains\WorkOrders\Http\StockPanelController;
 use App\Domains\WorkOrders\Http\StoreWorkOrderController;
 use App\Domains\WorkOrders\Http\TimesheetController;
 use App\Domains\WorkOrders\Http\UpdateWorkOrderController;
@@ -40,6 +42,8 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,werkorders', 'right:werkorder
     Route::get('/workorders/{workOrder}', ShowWorkOrderController::class)->whereUuid('workOrder')->name('workorders.show');
     Route::put('/workorders/{workOrder}', UpdateWorkOrderController::class)->whereUuid('workOrder')->name('workorders.update');
     Route::delete('/workorders/{workOrder}', DeleteWorkOrderController::class)->whereUuid('workOrder')->name('workorders.destroy');
+    Route::get('/workorders/{workOrder}.xlsx', ExportWorkOrderController::class)->whereUuid('workOrder')->name('workorders.export-one');
+    Route::get('/workorders/{workOrder}/stock', StockPanelController::class)->whereUuid('workOrder')->name('workorders.stock');
     Route::get('/workorder-staff', WorkOrderStaffController::class)->name('workorders.staff');
 
     Route::post('/workorders/{workOrder}/hours', [HoursController::class, 'store'])->whereUuid('workOrder')->name('workorders.hours.store');

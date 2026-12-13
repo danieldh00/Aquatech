@@ -46,12 +46,23 @@ export const supplierSchema = z.object({
   postal_code: z.nullable(z.string()),
   city: z.nullable(z.string()),
   country: z.nullable(z.string()),
-  /** Language of the purchase order: nl, en or de (Melding: TAK-0022). */
-  language: z.optional(z.string()),
+  /** Language of the purchase order: nl, en or de; null = automatic by country (Melding: TAK-0022). */
+  language: z.optional(z.nullable(z.string())),
   customer_no: z.nullable(z.string()),
   vat_no: z.nullable(z.string()),
   chamber_no: z.nullable(z.string()),
   iban: z.nullable(z.string()),
+  pickup_address: z.optional(z.nullable(z.string())),
+  bank: z.optional(z.nullable(z.string())),
+  bic: z.optional(z.nullable(z.string())),
+  creditor_no: z.optional(z.nullable(z.string())),
+  currency: z.optional(z.nullable(z.string())),
+  prepayment: z.optional(z.boolean()),
+  deposit_pct: z.optional(z.nullable(z.string())),
+  production_days: z.optional(z.nullable(z.int())),
+  transport_days: z.optional(z.nullable(z.int())),
+  incoterm: z.optional(z.nullable(z.string())),
+  discount_note: z.optional(z.nullable(z.string())),
   payment_days: z.nullable(z.int()),
   min_order_amount_cents: z.nullable(z.int()),
   franco_amount_cents: z.nullable(z.int()),
@@ -108,11 +119,22 @@ export interface SupplierInput {
   postal_code: string | null
   city: string | null
   country: string | null
-  language?: string
+  language?: string | null
   customer_no: string | null
   vat_no: string | null
   chamber_no: string | null
   iban: string | null
+  pickup_address: string | null
+  bank: string | null
+  bic: string | null
+  creditor_no: string | null
+  currency: string | null
+  prepayment: boolean
+  deposit_pct: string | null
+  production_days: number | null
+  transport_days: number | null
+  incoterm: string | null
+  discount_note: string | null
   payment_days: number | null
   min_order_amount_cents: number | null
   franco_amount_cents: number | null

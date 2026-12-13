@@ -45,6 +45,17 @@ final class SupplierRequest extends FormRequest
             'min_order_amount_cents' => ['nullable', 'integer', 'min:0', 'max:'.self::MAX_CENTS],
             'franco_amount_cents' => ['nullable', 'integer', 'min:0', 'max:'.self::MAX_CENTS],
             'default_discount_pct' => ['nullable', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
+            'pickup_address' => $text(300),
+            'bank' => $text(100),
+            'bic' => $text(20),
+            'creditor_no' => $text(40),
+            'currency' => ['nullable', 'string', 'regex:/^[A-Za-z]{3}$/'],
+            'prepayment' => ['nullable', 'boolean'],
+            'deposit_pct' => ['nullable', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
+            'production_days' => ['nullable', 'integer', 'min:0', 'max:365'],
+            'transport_days' => ['nullable', 'integer', 'min:0', 'max:365'],
+            'incoterm' => ['nullable', 'string', Rule::in(Supplier::INCOTERMS)],
+            'discount_note' => $text(500),
             'notes' => $text(2000),
             'contacts' => ['nullable', 'array', 'max:20'],
             'contacts.*' => ['array:name,role,email,phone'],
@@ -90,12 +101,14 @@ final class SupplierRequest extends FormRequest
      */
     public function values(): array
     {
-        $numbers = ['payment_days', 'min_order_amount_cents', 'franco_amount_cents'];
+        $numbers = ['payment_days', 'min_order_amount_cents', 'franco_amount_cents', 'production_days', 'transport_days'];
         $values = [];
         foreach (Supplier::FIELDS as $field) {
             if (in_array($field, $numbers, true)) {
                 $values[$field] = $this->filled($field) ? $this->integer($field) : null;
-            } elseif ($field === 'default_discount_pct') {
+            } elseif ($field === 'prepayment') {
+                $values[$field] = $this->boolean($field) ? 1 : 0;
+            } elseif ($field === 'default_discount_pct' || $field === 'deposit_pct') {
                 $values[$field] = $this->filled($field) ? number_format((float) $this->string($field)->toString(), 2, '.', '') : null;
             } else {
                 $values[$field] = $this->string($field)->trim()->toString();
@@ -103,11 +116,12 @@ final class SupplierRequest extends FormRequest
         }
         $values['name'] = $this->name();
         if (($values['language'] ?? '') === '') {
-            $values['language'] = 'nl';
+            $values['language'] = null;
         }
         if (($values['country'] ?? '') === '') {
             $values['country'] = 'Nederland';
         }
+        $values['currency'] = ($values['currency'] ?? '') === '' ? 'EUR' : Str::upper((string) $values['currency']);
         $values['iban'] = Str::upper(str_replace(' ', '', (string) ($values['iban'] ?? '')));
 
         return $values;

@@ -71,8 +71,12 @@ export const orderLineSchema = z.object({
   unit_cost_cents: centsSchema,
   amount_cents: centsSchema,
   backup: z.nullable(backupSchema),
+  pack: z.nullable(z.object({ name: z.string(), qty: z.int(), count: z.nullable(quantitySchema) })),
 })
 export type OrderLine = z.infer<typeof orderLineSchema>
+
+export const orderDocumentSchema = z.object({ name: z.string(), size: z.int(), created_at: z.nullable(z.string()) })
+export type OrderDocument = z.infer<typeof orderDocumentSchema>
 
 export const DELIVERY_KINDS = ['klant', 'magazijn', 'anders'] as const
 export type DeliveryKind = (typeof DELIVERY_KINDS)[number]
@@ -89,6 +93,7 @@ export type DeliveryAddress = z.infer<typeof deliveryAddressSchema>
 
 export const orderSchema = z.extend(orderSummarySchema, {
   notes: z.nullable(z.string()),
+  document: z.nullable(orderDocumentSchema),
   lines: z.array(orderLineSchema),
   /** The customer order this order was prepared for (Melding: TAK-0022), with where the supplier delivers. */
   web_order_id: z.optional(z.nullable(z.uuid())),
@@ -98,6 +103,14 @@ export const orderSchema = z.extend(orderSummarySchema, {
   /** The last mail of the order to the supplier. */
   mail_sent_at: z.optional(z.nullable(z.string())),
   mail_sent_to: z.optional(z.string()),
+  /** What an order that was (partly) received carries in freight (ADR 0120); null before anything came in. */
+  freight: z.optional(z.nullable(z.object({
+    declared_cents: z.nullable(z.int()),
+    note: z.nullable(z.string()),
+    amount_cents: z.int(),
+    sources: z.array(z.string()),
+    invoices: z.array(z.string()),
+  }))),
 })
 export type Order = z.infer<typeof orderSchema>
 
@@ -118,6 +131,9 @@ export const proposalItemSchema = z.object({
   min_qty: quantitySchema,
   target: quantitySchema,
   incoming: quantitySchema,
+  backorder: quantitySchema,
+  backorder_orders: z.array(z.string()),
+  pack_plan: z.array(z.object({ name: z.string(), qty: z.int(), supplier_sku: z.string(), cost_cents: z.int(), count: z.int() })),
   order_quantity: quantitySchema,
   unit_cost_cents: centsSchema,
   amount_cents: centsSchema,
@@ -251,12 +267,25 @@ export function ordersPath(query: OrderQuery = {}): string {
   return `/api/purchasing/orders?${params.toString()}`
 }
 
+const supplierPackSchema = z.object({ name: z.string(), qty: z.int(), supplier_sku: z.string(), cost_price_cents: z.nullable(centsSchema) })
+export type SupplierPack = z.infer<typeof supplierPackSchema>
+
+/** The purchase packs of one article at a supplier, to offer when a line is added by hand (Melding: TAK-0030). */
+export async function fetchSupplierPacks(supplierId: string, articleId: string, client: ApiClient = api): Promise<SupplierPack[]> {
+  const path = `/api/purchasing/suppliers/${encodeURIComponent(supplierId)}/packs?article_id=${encodeURIComponent(articleId)}`
+  const answer = await client.request(path, { schema: z.object({ packs: z.array(supplierPackSchema) }) })
+  return answer.packs
+}
+
 export interface OrderLineInput {
   article_id: string
   /** Decimal with a dot, at most 4 decimals, more than 0. */
   quantity: string
   unit_cost_cents: number | null
   supplier_sku: string
+  /** Purchase pack the supplier delivers in; quantity and price stay per piece. */
+  pack_name?: string
+  pack_qty?: number
 }
 
 export interface OrderInput {
@@ -485,4 +514,17 @@ export async function readOrderDocument(file: File, client: ApiClient = api): Pr
   form.set('file', file)
   const answer = await client.request('/api/purchasing/documents/read', { method: 'POST', body: form, schema: documentProposalSchema })
   return answer.proposal
+}
+
+/** The address of the supplier PDF kept with an order (opens in the browser). */
+export function orderDocumentPath(orderId: string): string {
+  return `/api/purchasing/orders/${orderId}/document`
+}
+
+/** Keeps a supplier PDF with the order; a new one replaces the old. */
+export async function uploadOrderDocument(orderId: string, file: File, client: ApiClient = api): Promise<OrderDocument> {
+  const form = new FormData()
+  form.set('file', file)
+  const answer = await client.request(orderDocumentPath(orderId), { method: 'POST', body: form, schema: z.object({ document: orderDocumentSchema }) })
+  return answer.document
 }

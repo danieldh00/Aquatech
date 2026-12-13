@@ -40,6 +40,7 @@ final class WorkOrdersTest extends TestCase
         $this->actingAs(User::factory()->withRole('picker')->create());
         $this->getJson('/api/workorders')->assertForbidden();
         $this->getJson('/api/workorders/'.$id)->assertForbidden();
+        $this->get('/api/workorders/'.$id.'.xlsx')->assertForbidden();
         $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-01', 'minutes' => 60])->assertForbidden();
         $this->getJson('/api/worklog?from=2026-01-01&to=2026-01-31')->assertForbidden();
 
@@ -60,6 +61,8 @@ final class WorkOrdersTest extends TestCase
 
         foreach ([(string) Str::uuid(), $foreign] as $id) {
             $this->getJson('/api/workorders/'.$id)->assertNotFound();
+            $this->getJson('/api/workorders/'.$id.'/stock')->assertNotFound();
+            $this->get('/api/workorders/'.$id.'.xlsx')->assertNotFound();
             $this->putJson('/api/workorders/'.$id, ['title' => 'X'])->assertNotFound();
             $this->deleteJson('/api/workorders/'.$id)->assertNotFound();
             $this->postJson('/api/workorders/'.$id.'/schedule', ['planned_date' => null])->assertNotFound();
@@ -180,6 +183,32 @@ final class WorkOrdersTest extends TestCase
         $this->assertSame(0, DB::table('stock_reservations')->where('work_order_id', $id)->count());
     }
 
+    public function test_saving_steps_keeps_the_design_and_zones_of_the_plan(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/workorders', [
+            'title' => 'Tuin', 'data' => ['zones' => [['name' => 'Zone 1', 'kind' => 'gazon', 'parts' => '3 sproeiers', 'flow_lph' => 900, 'pipe_m' => 12, 'pressure_bar' => 3, 'required_bar' => 2.5, 'ok' => true]]],
+        ])->assertCreated());
+        $this->putJson('/api/workorders/'.$id, ['data' => ['steps' => [['id' => 'a', 'phase' => 'uitvoering', 'title' => 'Graven', 'hours' => 2]]]])->assertOk()
+            ->assertJsonPath('data.zones.0.name', 'Zone 1')->assertJsonPath('data.steps.0.title', 'Graven');
+    }
+
+    public function test_stock_panel_shows_planned_used_and_free(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $article = $this->article('KBI.20.12');
+        $this->receive($article, '10', 100);
+        $id = $this->id($this->postJson('/api/workorders', [
+            'title' => 'Leiding', 'data' => ['materials' => [['article_id' => $article->id, 'code' => 'KBI.20.12', 'description' => 'Knie', 'quantity_hundredths' => 400, 'unit' => 'st']]],
+        ])->assertCreated());
+        $this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-05', 'article_id' => $article->id, 'quantity_hundredths' => 100])->assertCreated();
+
+        $this->getJson('/api/workorders/'.$id.'/stock')->assertOk()
+            ->assertJsonPath('data.0.code', 'KBI.20.12')->assertJsonPath('data.0.planned', '4')->assertJsonPath('data.0.used', '1')
+            ->assertJsonPath('data.0.reserved', '3')->assertJsonPath('data.0.on_hand', '9')->assertJsonPath('data.0.free', '6')
+            ->assertJsonPath('data.0.booked_off', false);
+    }
+
     public function test_invoice_from_booked_hours_and_material(): void
     {
         $this->actingAs(User::factory()->admin()->create());
@@ -252,6 +281,19 @@ final class WorkOrdersTest extends TestCase
         $export = $this->get('/api/workorders.xlsx?status=open_all');
         $export->assertOk();
         $this->assertStringContainsString('spreadsheetml', (string) $export->headers->get('Content-Type'));
+        $this->assertStringStartsWith('PK', (string) $export->getContent());
+    }
+
+    /** One work order exports to Excel. */
+    public function test_one_work_order_exports_to_excel(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Eerste', 'customer' => ['name' => 'Fam. Jansen']])->assertCreated());
+
+        $export = $this->get('/api/workorders/'.$id.'.xlsx');
+        $export->assertOk();
+        $this->assertStringContainsString('spreadsheetml', (string) $export->headers->get('Content-Type'));
+        $this->assertStringContainsString('.xlsx', (string) $export->headers->get('Content-Disposition'));
         $this->assertStringStartsWith('PK', (string) $export->getContent());
     }
 

@@ -131,6 +131,27 @@ const shareSchema = z.object({
 })
 export type AppointmentShare = z.infer<typeof shareSchema>
 
+const designSchema = z.object({
+  lawn_m2: z.number(),
+  sprinklers: z.int(),
+  zones: z.int(),
+  pressure_bar: z.number(),
+  flow_m3h: z.number(),
+  main_pipe: z.string(),
+  level: z.string(),
+})
+
+const zoneSchema = z.object({
+  name: z.string(),
+  kind: z.string(),
+  parts: z.string(),
+  flow_lph: z.int(),
+  pipe_m: z.number(),
+  pressure_bar: z.number(),
+  required_bar: z.number(),
+  ok: z.boolean(),
+})
+
 export const workOrderSchema = z.extend(itemSchema, {
   owner_id: z.nullable(z.uuid()),
   plan_id: z.nullable(z.uuid()),
@@ -141,6 +162,8 @@ export const workOrderSchema = z.extend(itemSchema, {
   site_notes: z.nullable(z.string()),
   internal_note: z.nullable(z.string()),
   data: z.object({
+    design: z.optional(z.nullable(designSchema)),
+    zones: z.optional(z.array(zoneSchema)),
     steps: z.array(stepSchema),
     materials: z.array(plannedMaterialSchema),
     report: z.object({ notes: z.string(), completed_on: z.nullable(z.string()), signed_by: z.string() }),
@@ -198,6 +221,7 @@ export type Timesheet = z.infer<typeof timesheetSchema>
 export interface WorkOrderInput {
   title?: string
   customer?: { name?: string; contact?: string; address?: string; email?: string; phone?: string }
+  customer_id?: string | null
   assignee_id?: string | null
   status?: WorkOrderStatus
   planned_date?: string | null
@@ -219,6 +243,7 @@ export interface HoursInput {
   break_minutes?: number
   minutes?: number | null
   kind?: HourKind
+  step_id?: string
   note?: string
   client_id?: string
 }
@@ -347,6 +372,25 @@ export function removeHours(id: string, entryId: string, client: ApiClient = api
 
 export function addMaterial(id: string, input: MaterialInput, client: ApiClient = api): Promise<WorkOrderMaterial> {
   return client.request(`${one(id)}/materials`, { method: 'POST', body: input, schema: materialSchema })
+}
+
+const stockRowSchema = z.object({
+  article_id: z.uuid(),
+  code: z.string(),
+  name: z.string(),
+  unit: z.string(),
+  planned: z.string(),
+  used: z.string(),
+  reserved: z.string(),
+  on_hand: z.string(),
+  free: z.string(),
+  booked_off: z.boolean(),
+})
+export type StockRow = z.infer<typeof stockRowSchema>
+
+/** The stock picture of a work order: per planned article planned, booked off, reserved and in the warehouse. */
+export function fetchStockPanel(id: string, client: ApiClient = api): Promise<StockRow[]> {
+  return client.request(`${one(id)}/stock`, { schema: z.object({ data: z.array(stockRowSchema) }) }).then((result) => result.data)
 }
 
 export function removeMaterial(id: string, entryId: string, client: ApiClient = api): Promise<void> {
@@ -575,4 +619,9 @@ export function workOrderDate(value: string | null): string {
 /** Today in Europe/Amsterdam as YYYY-MM-DD. */
 export function today(now: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Amsterdam' }).format(now)
+}
+
+/** Downloads one work order as an Excel file (data, steps, zones, material, booked hours and material). */
+export function downloadWorkOrder(id: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download(`${one(id)}.xlsx`)
 }

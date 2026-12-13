@@ -25,11 +25,14 @@ final class OrderRequest extends FormRequest
             'notes' => ['nullable', 'string', 'max:2000'],
             'supplier_reference' => ['nullable', 'string', 'max:60'],
             'lines' => ['present', 'array', 'max:'.PurchaseOrders::MAX_LINES],
-            'lines.*' => ['array:article_id,quantity,unit_cost_cents,supplier_sku'],
-            'lines.*.article_id' => ['required', 'uuid', 'distinct'],
+            'lines.*' => ['array:article_id,quantity,unit_cost_cents,supplier_sku,pack_name,pack_qty'],
+            'lines.*.article_id' => ['required', 'uuid'],
             'lines.*.quantity' => ['required', 'regex:'.self::QUANTITY, 'not_regex:/^0+(\.0+)?$/'],
             'lines.*.unit_cost_cents' => ['nullable', 'integer', 'min:0', 'max:100000000'],
             'lines.*.supplier_sku' => ['nullable', 'string', 'max:60'],
+            // A purchase pack of the supplier (Melding: TAK-0030): quantity and price stay per piece.
+            'lines.*.pack_name' => ['nullable', 'string', 'max:40'],
+            'lines.*.pack_qty' => ['nullable', 'integer', 'min:2', 'max:1000000', 'required_with:lines.*.pack_name'],
             // Only for goods received at once (ADR 0120): freight on the slip, spread over the received articles.
             'freight_cents' => ['nullable', 'integer', 'min:0', 'max:1000000000'],
             'freight_note' => ['nullable', 'string', 'max:200'],
@@ -37,7 +40,7 @@ final class OrderRequest extends FormRequest
     }
 
     /**
-     * @return array{supplier_id: string, expected_on: string|null, notes: string, supplier_reference: string, lines: list<array{article_id: string, quantity: string, unit_cost_cents: int|null, supplier_sku: string}>}
+     * @return array{supplier_id: string, expected_on: string|null, notes: string, supplier_reference: string, lines: list<array{article_id: string, quantity: string, unit_cost_cents: int|null, supplier_sku: string, pack_name: string, pack_qty: int|null}>}
      */
     public function order(): array
     {
@@ -45,11 +48,15 @@ final class OrderRequest extends FormRequest
         foreach ((array) $this->input('lines', []) as $line) {
             $line = is_array($line) ? $line : [];
             $cost = $line['unit_cost_cents'] ?? null;
+            $packName = trim(self::text($line['pack_name'] ?? ''));
+            $packQty = $line['pack_qty'] ?? null;
             $lines[] = [
                 'article_id' => self::text($line['article_id'] ?? ''),
                 'quantity' => self::text($line['quantity'] ?? '0'),
                 'unit_cost_cents' => is_numeric($cost) ? (int) $cost : null,
                 'supplier_sku' => trim(self::text($line['supplier_sku'] ?? '')),
+                'pack_name' => $packName,
+                'pack_qty' => $packName !== '' && is_numeric($packQty) ? (int) $packQty : null,
             ];
         }
         $expected = $this->string('expected_on')->toString();

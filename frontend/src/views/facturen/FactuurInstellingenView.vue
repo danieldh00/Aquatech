@@ -10,6 +10,8 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
+import SalesTabs from '../sales/SalesTabs.vue'
+import { INVOICE_TABS } from './invoice-tabs'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
@@ -107,6 +109,12 @@ async function save(): Promise<void> {
       Terug naar facturen
     </RouterLink>
   </p>
+
+  <SalesTabs
+    label="Facturen"
+    current="settings"
+    :items="INVOICE_TABS"
+  />
 
   <UiPageHeader
     title="Factuurinstellingen"

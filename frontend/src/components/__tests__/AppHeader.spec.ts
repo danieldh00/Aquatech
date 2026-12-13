@@ -16,6 +16,7 @@ function makeRouter() {
       { path: '/beveiliging', name: 'security', component: { template: '<div />' } },
       { path: '/nieuws', name: 'news', component: { template: '<div />' } },
       { path: '/klanten', name: 'customers', component: { template: '<div />' } },
+      { path: '/klantdossiers', name: 'klantdossiers', component: { template: '<div />' } },
       { path: '/debiteuren', name: 'debtors', component: { template: '<div />' } },
       { path: '/bestellingen', name: 'orders', component: { template: '<div />' } },
       { path: '/retouren', name: 'returns', component: { template: '<div />' } },
@@ -69,6 +70,20 @@ describe('AppHeader', () => {
     await router.push('/')
     const wrapper = mount(AppHeader, { global: { plugins: [router] } })
     expect(wrapper.find('nav').exists()).toBe(false)
+  })
+
+  it('gives a customer only the top bar with "Mijn portaal", no sidebar', async () => {
+    const customer = { ...owner, role: { key: 'klant', name: 'Klant', kind: 'klant' }, rights: ['portaal'] }
+    await refreshSession(fakeApi({ 'GET /api/me': [200, customer] }))
+    const router = makeRouter()
+    await router.push('/')
+    const wrapper = mount(AppHeader, { global: { plugins: [router] } })
+
+    expect(wrapper.find('nav').exists()).toBe(false)
+    expect(wrapper.find('.at-nav-toggle').exists()).toBe(false)
+    expect(wrapper.get('.brand-name').text()).toBe('Mijn portaal')
+    expect(wrapper.text()).not.toContain('AI-koppeling')
+    expect(document.body.classList.contains('has-nav')).toBe(false)
   })
 
   it('renders a labelled main navigation with the active page marked', async () => {

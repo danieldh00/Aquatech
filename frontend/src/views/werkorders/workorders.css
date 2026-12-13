@@ -227,7 +227,7 @@
 
 .pl-seg__btn[aria-pressed='true'] {
   background: var(--at-navy);
-  color: #fff;
+  color: var(--color-surface);
 }
 
 .pl-date {
@@ -258,7 +258,7 @@
 }
 
 .pl-panel--alert {
-  border-color: #c62828;
+  border-color: var(--at-danger);
 }
 
 .pl-panel h3 {
@@ -400,7 +400,7 @@
 }
 
 .pg-today {
-  background: rgb(55 186 200 / 8%);
+  background: color-mix(in srgb, var(--at-teal) 8%, transparent);
 }
 
 .pg-now {
@@ -408,7 +408,7 @@
   right: 0;
   left: 0;
   z-index: 2;
-  border-top: 2px solid #c62828;
+  border-top: 2px solid var(--at-danger);
 }
 
 .pg-pick {
@@ -665,4 +665,301 @@
 .wo-select {
   width: 24px;
   height: 24px;
+}
+
+/* Work order detail: header row, two cards side by side (Klant en adres | Planning). */
+.wo-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.wo-head h1 {
+  margin: 0;
+  color: var(--at-navy);
+  font-size: 1.5rem;
+}
+
+.wo-head__spacer {
+  flex: 1 1 0;
+}
+
+.wo-head__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-muted);
+}
+
+.wo-menu {
+  position: relative;
+}
+
+.wo-menu__list {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 10;
+  display: grid;
+  min-width: 240px;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: 0 4px 16px var(--color-shadow);
+  list-style: none;
+}
+
+.wo-menu__list button {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wo-menu__list button:hover {
+  background: var(--color-column);
+}
+
+.wo-menu__danger {
+  color: var(--color-danger);
+}
+
+.wo-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.wo-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.wo-row2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.wo-row3 {
+  display: grid;
+  grid-template-columns: 2fr 1.5fr 1fr;
+  gap: 12px;
+}
+
+.wo-pick {
+  position: relative;
+  display: grid;
+  gap: 4px;
+}
+
+.wo-pick__list {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  z-index: 5;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: 0 4px 16px var(--color-shadow);
+  list-style: none;
+}
+
+.wo-pick__list button {
+  display: grid;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wo-chosen {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--at-green-soft);
+}
+
+.wo-progress {
+  display: grid;
+  gap: 4px;
+}
+
+.wo-bar--wide {
+  width: 100%;
+  height: 8px;
+}
+
+.wo-appt {
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  border-radius: 0;
+  box-shadow: none;
+  padding-inline: 0;
+}
+
+@media (max-width: 900px) {
+  .wo-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media print {
+  .wo-menu {
+    display: none;
+  }
+}
+
+.wo-phase h3 {
+  margin: var(--space-3) 0 var(--space-1);
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-primary, var(--at-navy));
+  font-size: 1rem;
+}
+
+.wo-step,
+.wo-mat {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 80px 80px auto;
+  gap: var(--space-2);
+  align-items: start;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.wo-mat {
+  grid-template-columns: 24px minmax(0, 1fr) 80px 64px auto;
+}
+
+.wo-tick {
+  width: 24px;
+  height: 24px;
+  margin-top: 10px;
+}
+
+.wo-step__text {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.wo-done input {
+  text-decoration: line-through;
+}
+
+@media (max-width: 600px) {
+  .wo-step,
+  .wo-mat {
+    grid-template-columns: 24px minmax(0, 1fr) 64px 64px auto;
+  }
+}
+
+.wo-phase {
+  margin-bottom: var(--space-3);
+}
+
+.wo-bookrow {
+  display: grid;
+  grid-template-columns: 72px auto auto;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+/* Tabs Uren / Materiaal in het boekingsblok, zoals de oude app. */
+.wo-lead {
+  margin: 0 0 12px;
+  color: var(--color-text-muted);
+}
+
+.wo-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.wo-tab {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wo-tab[aria-selected='true'] {
+  border-bottom-color: var(--at-green);
+  color: var(--at-navy);
+}
+
+/* Foto's: knoppenbalk boven, per fase een groep met label "Klant ziet dit" of "Alleen intern". */
+.wo-photo-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.wo-photo-bar__kind {
+  min-width: 160px;
+}
+
+.wo-photo-group h3 {
+  margin: 12px 0 8px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.wo-photo__badge {
+  justify-self: start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--at-green-soft);
+  color: var(--at-navy);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Nacalculatie: marge in de kop en het materiaaloverzicht inklapbaar, zoals de oude app. */
+.wo-costing__head {
+  font-weight: 600;
+  margin-right: 8px;
+}
+
+.wo-costing__materials {
+  margin: 12px 0;
+}
+
+.wo-costing__materials > summary {
+  min-height: 24px;
+  cursor: pointer;
+  font-weight: 600;
 }

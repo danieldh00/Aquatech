@@ -180,3 +180,64 @@
   color: var(--color-danger);
   font-weight: 600;
 }
+
+/* The plan picker of the overview: one button per plan, like .pick-list of the old app. */
+.qt-picks {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qt-pick {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.qt-pick:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.qt-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@media (max-width: 899px) {
+  .qt-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Wide screens: one label row per section, like the table of the old app; the labels stay for screen readers. */
+@media (min-width: 901px) {
+  .qt-lines {
+    gap: 4px;
+  }
+
+  .qt-line {
+    padding-bottom: 4px;
+  }
+
+  .qt-lines > .qt-line:not(:first-child) .ui-field__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

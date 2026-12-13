@@ -144,12 +144,28 @@ const TEXT_FIELDS = [
   { key: 'vat_no', label: 'Btw-nummer', type: 'text', full: false },
   { key: 'chamber_no', label: 'KvK-nummer', type: 'text', full: false },
   { key: 'iban', label: 'IBAN', type: 'text', full: false },
+  { key: 'bank', label: 'Bank', type: 'text', full: false },
+  { key: 'bic', label: 'BIC', type: 'text', full: false },
+  { key: 'creditor_no', label: 'Crediteurnummer', type: 'text', full: false },
+  { key: 'currency', label: 'Valuta', type: 'text', full: false },
+  { key: 'pickup_address', label: 'Ophaaladres', type: 'text', full: true },
+  { key: 'discount_note', label: 'Notitie over de korting', type: 'text', full: true },
 ] as const
+
+const incotermOptions = [
+  { value: '', label: 'Geen' },
+  ...['EXW', 'FCA', 'FOB', 'CIF', 'DAP', 'DDP'].map((value) => ({ value, label: value })),
+]
+const prepaymentOptions = [
+  { value: 'nee', label: 'Nee' },
+  { value: 'ja', label: 'Ja' },
+]
 
 type TextKey = (typeof TEXT_FIELDS)[number]['key']
 
 /** The languages of a purchase order (Melding: TAK-0022). */
 const languageOptions = [
+  { value: '', label: 'Automatisch (Nederlands in Nederland, anders Engels)' },
   { value: 'nl', label: 'Nederlands' },
   { value: 'en', label: 'Engels' },
   { value: 'de', label: 'Duits' },
@@ -170,25 +186,39 @@ interface SupplierForm {
   franco: string
   discount: string
   notes: string
+  prepayment: string
+  depositPct: string
+  productionDays: string
+  transportDays: string
+  incoterm: string
   contacts: ContactRow[]
 }
 
 function emptyForm(): SupplierForm {
   const text = Object.fromEntries(TEXT_FIELDS.map((field) => [field.key, ''])) as Record<TextKey, string>
   text.country = 'Nederland'
-  return { text, language: 'nl', paymentDays: '', minOrder: '', franco: '', discount: '', notes: '', contacts: [] }
+  text.currency = 'EUR'
+  return {
+    text, language: '', paymentDays: '', minOrder: '', franco: '', discount: '', notes: '',
+    prepayment: 'nee', depositPct: '', productionDays: '', transportDays: '', incoterm: '', contacts: [],
+  }
 }
 
 function formOf(supplier: Supplier): SupplierForm {
   const text = Object.fromEntries(TEXT_FIELDS.map((field) => [field.key, supplier[field.key] ?? ''])) as Record<TextKey, string>
   return {
     text,
-    language: supplier.language ?? 'nl',
+    language: supplier.language ?? '',
     paymentDays: supplier.payment_days === null ? '' : String(supplier.payment_days),
     minOrder: centsToInput(supplier.min_order_amount_cents),
     franco: centsToInput(supplier.franco_amount_cents),
     discount: supplier.default_discount_pct ?? '',
     notes: supplier.notes ?? '',
+    prepayment: supplier.prepayment === true ? 'ja' : 'nee',
+    depositPct: supplier.deposit_pct ?? '',
+    productionDays: supplier.production_days == null ? '' : String(supplier.production_days),
+    transportDays: supplier.transport_days == null ? '' : String(supplier.transport_days),
+    incoterm: supplier.incoterm ?? '',
     contacts: supplier.contacts.map((contact) => ({ name: contact.name, role: contact.role, email: contact.email ?? '', phone: contact.phone ?? '' })),
   }
 }
@@ -233,7 +263,7 @@ function errorOf(field: string): string | undefined {
   return localErrors.value[field] ?? saving.fieldError(field)
 }
 
-const fieldKeys = [...TEXT_FIELDS.map((field) => field.key), 'language', 'payment_days', 'min_order_amount_cents', 'franco_amount_cents', 'default_discount_pct', 'notes']
+const fieldKeys = [...TEXT_FIELDS.map((field) => field.key), 'language', 'payment_days', 'min_order_amount_cents', 'franco_amount_cents', 'default_discount_pct', 'notes', 'prepayment', 'deposit_pct', 'production_days', 'transport_days', 'incoterm']
 const generalError = computed(() => {
   const supplierError = saving.fieldError('supplier')
   if (supplierError !== undefined) return supplierError
@@ -291,6 +321,17 @@ function inputOf(current: SupplierForm): SupplierInput | null {
   const franco = amount(current.franco, 'franco_amount_cents')
   const days = current.paymentDays.trim()
   if (days !== '' && !/^\d+$/.test(days)) errors.payment_days = 'Geef een aantal dagen.'
+  const dayCount = (value: string, field: string): number | null => {
+    const trimmed = value.trim()
+    if (trimmed === '') return null
+    if (!/^\d+$/.test(trimmed) || Number(trimmed) > 365) {
+      errors[field] = 'Geef een aantal dagen (0 tot 365).'
+      return null
+    }
+    return Number(trimmed)
+  }
+  const productionDays = dayCount(current.productionDays, 'production_days')
+  const transportDays = dayCount(current.transportDays, 'transport_days')
   localErrors.value = errors
   if (Object.keys(errors).length > 0) return null
 
@@ -298,12 +339,17 @@ function inputOf(current: SupplierForm): SupplierInput | null {
   return {
     ...text,
     name: current.text.name.trim(),
-    language: current.language,
+    language: current.language === '' ? null : current.language,
     payment_days: days === '' ? null : Number(days),
     min_order_amount_cents: minOrder,
     franco_amount_cents: franco,
     default_discount_pct: emptyToNull(current.discount.replace(',', '.')),
     notes: emptyToNull(current.notes),
+    prepayment: current.prepayment === 'ja',
+    deposit_pct: emptyToNull(current.depositPct.replace(',', '.')),
+    production_days: productionDays,
+    transport_days: transportDays,
+    incoterm: current.incoterm === '' ? null : current.incoterm,
     contacts: current.contacts
       .filter((contact) => contact.name.trim() !== '')
       .map((contact) => ({ name: contact.name.trim(), role: contact.role, email: emptyToNull(contact.email), phone: emptyToNull(contact.phone) })),
@@ -529,7 +575,7 @@ async function onDelete(): Promise<void> {
         <UiField
           v-slot="{ id, describedBy }"
           label="Taal van de inkooporder"
-          hint="PDF en mail aan de leverancier. Nederlands buiten Nederland wordt Engels."
+          hint="PDF en mail aan de leverancier."
           :error="errorOf('language')"
         >
           <UiSelect
@@ -594,6 +640,72 @@ async function onDelete(): Promise<void> {
             :described-by="describedBy"
             :invalid="invalid"
             autocomplete="off"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Vooruitbetaling"
+          :error="errorOf('prepayment')"
+        >
+          <UiSelect
+            :id="id"
+            v-model="form.prepayment"
+            :described-by="describedBy"
+            :options="prepaymentOptions"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Aanbetaling (%)"
+          :error="errorOf('deposit_pct')"
+        >
+          <UiInput
+            :id="id"
+            v-model="form.depositPct"
+            inputmode="decimal"
+            :described-by="describedBy"
+            :invalid="invalid"
+            autocomplete="off"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Productietijd (dagen)"
+          :error="errorOf('production_days')"
+        >
+          <UiInput
+            :id="id"
+            v-model="form.productionDays"
+            inputmode="numeric"
+            :described-by="describedBy"
+            :invalid="invalid"
+            autocomplete="off"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Transporttijd (dagen)"
+          :error="errorOf('transport_days')"
+        >
+          <UiInput
+            :id="id"
+            v-model="form.transportDays"
+            inputmode="numeric"
+            :described-by="describedBy"
+            :invalid="invalid"
+            autocomplete="off"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Incoterm"
+          :error="errorOf('incoterm')"
+        >
+          <UiSelect
+            :id="id"
+            v-model="form.incoterm"
+            :described-by="describedBy"
+            :options="incotermOptions"
           />
         </UiField>
         <UiField

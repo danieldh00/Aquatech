@@ -20,6 +20,15 @@ interface OrderStock
     public function reserve(WebOrder $order, array $lines): void;
 
     /**
+     * Reserves what is free of a new order made from a quote (ADR 0129) and reports the rest: an accepted quote is
+     * never refused for stock, the order waits for the missing part. Runs inside the transaction of the order.
+     *
+     * @param  list<array{article_id: string, qty: int}>  $lines  quantities in the base unit of the article
+     * @return list<array{article_id: string, wanted: int, reserved: int}> the articles with too little free stock
+     */
+    public function reserveAvailable(WebOrder $order, array $lines): array;
+
+    /**
      * Frees what an order still holds (cancelled, or the online payment expired).
      */
     public function release(WebOrder $order): void;

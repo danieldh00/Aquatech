@@ -46,6 +46,14 @@ const summarySchema = z.object({
 })
 export type InvoiceSummary = z.infer<typeof summarySchema>
 
+/** A row of the overview: the summary plus what the overview columns show (send error, latest reminder, Visma). */
+const listRowSchema = z.extend(summarySchema, {
+  send_error: z.nullable(z.string()),
+  reminder: z.nullable(z.object({ title: z.string(), sent_at: z.string() })),
+  visma: z.nullable(z.object({ number: z.nullable(z.string()), synced: z.boolean(), error: z.nullable(z.string()) })),
+})
+export type InvoiceListRow = z.infer<typeof listRowSchema>
+
 const customerSchema = z.object({
   name: z.optional(z.nullable(z.string())),
   contact: z.optional(z.nullable(z.string())),
@@ -73,6 +81,8 @@ const lineSchema = z.object({
 export type InvoiceLine = z.infer<typeof lineSchema>
 
 const vatRowSchema = z.object({ rate: z.int(), excl_cents: z.int(), vat_cents: z.int() })
+/** Revenue per category and VAT rate (for the bookkeeping), as the server calculated it. */
+const breakdownRowSchema = z.object({ group: z.string(), rate: z.int(), excl_cents: z.int(), vat_cents: z.int() })
 
 export const invoiceSchema = z.extend(summarySchema, {
   payment_days: z.nullable(z.int()),
@@ -89,6 +99,7 @@ export const invoiceSchema = z.extend(summarySchema, {
   subtotal_cents: z.int(),
   discount_total_cents: z.int(),
   vat: z.array(vatRowSchema),
+  categories: z.optional(z.array(breakdownRowSchema)),
   paid_via: z.nullable(z.string()),
   sent_to: z.nullable(z.string()),
   send_error: z.nullable(z.string()),
@@ -123,12 +134,24 @@ export const invoiceSchema = z.extend(summarySchema, {
 })
 export type Invoice = z.infer<typeof invoiceSchema>
 
+/** The figures above the overview, over all invoices (the filters do not change them). */
+const statsSchema = z.object({
+  open_cents: z.int(),
+  open_count: z.int(),
+  overdue_cents: z.int(),
+  overdue_count: z.int(),
+  month_excl_cents: z.int(),
+  draft_count: z.int(),
+})
+export type InvoiceStats = z.infer<typeof statsSchema>
+
 const pageSchema = z.object({
-  data: z.array(summarySchema),
+  data: z.array(listRowSchema),
   total: z.int().check(z.nonnegative()),
   page: z.int().check(z.positive()),
   per_page: z.int().check(z.positive()),
   open_cents: z.int(),
+  stats: statsSchema,
 })
 export type InvoicePage = z.infer<typeof pageSchema>
 
@@ -139,6 +162,7 @@ const previewSchema = z.object({
   vat_cents: z.int(),
   total_cents: z.int(),
   vat: z.array(vatRowSchema),
+  categories: z.optional(z.array(breakdownRowSchema)),
 })
 export type InvoicePreview = z.infer<typeof previewSchema>
 
@@ -343,10 +367,10 @@ export function saveReminderSettings(
 export const invoicesPreload = preloaded(() => fetchInvoices())
 
 export const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
-  { value: '', label: 'Alle statussen' },
-  { value: 'concept', label: 'Concept' },
+  { value: '', label: 'Alle facturen' },
+  { value: 'concept', label: 'Concepten' },
   { value: 'open', label: 'Openstaand' },
-  { value: 'te_laat', label: 'Te laat' },
+  { value: 'te_laat', label: 'Over de vervaldatum' },
   { value: 'betaald', label: 'Betaald' },
 ]
 

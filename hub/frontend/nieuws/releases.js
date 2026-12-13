@@ -13,6 +13,167 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.68.5',
+      date: '2026-12-13',
+      title: 'Nieuwe app: klanten verwijderen vanuit de lijst',
+      items: [
+        { text: 'Klanten: knop Verwijderen… bij een selectie (alleen beheerders, met uw wachtwoord). Klanten met stukken of een inlog blijven bewaard en komen terug met de reden.' },
+      ],
+    },
+    {
+      version: '1.68.4',
+      date: '2026-12-13',
+      title: 'Inkoopverpakking op de regel van een inkooporder',
+      items: [
+        { text: 'Bestelt het bestelvoorstel in dozen of zakken van de leverancier, dan staat elke verpakking nu als eigen regel op de inkooporder ("1 × doos van 40 st"), met het artikelnummer van die verpakking. De bestelbon voor de leverancier toont het aantal verpakkingen en de prijs per verpakking. Voeg je zelf een artikel toe, dan kies je meteen *Los* of een verpakking van de leverancier. Voorraad en kostprijs blijven per stuk.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.68.3',
+      date: '2026-12-13',
+      title: 'Latere factuur inlezen op een ontvangen inkooporder',
+      items: [
+        { text: 'Komt de factuur van de leverancier later dan de levering? Lees hem in op de ontvangen inkooporder (kaart *Factuur inlezen*). Je ziet per regel de afwijking in aantal en prijs; na bevestigen worden de inkoopprijs, de kostprijs van de voorraad die er nog ligt en de inkoopprijs van het artikel bijgewerkt. Wat al verkocht is houdt zijn kostprijs.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.68.2',
+      date: '2026-12-13',
+      title: 'Werkorder-scherm: Oplevering en foto\'s gelijk aan de oude app',
+      items: [
+        { text: 'Het werkorderscherm heeft een blok Oplevering (opmerkingen na uitvoering, opgeleverd op, afgetekend door de klant). De foto\'s staan per fase gegroepeerd met een label of de klant de foto ziet, met Foto maken, Foto\'s kiezen, fase en zichtbaarheid vooraf.', for: ['werkorders'] },
+      ],
+    },
+    {
+      version: '1.68.1',
+      date: '2026-12-13',
+      title: 'Werkorder-scherm: Excel per werkorder en nacalculatie-opmaak',
+      items: [
+        { text: 'In het menu van een werkorder staat Excel (gegevens, werkstappen, zones, materiaal, uren en materiaalverbruik) en, bij een werkorder uit een plan, Plan openen in de planner. De nacalculatie toont de marge in de kop, heeft Vernieuwen en een inklapbaar materiaaloverzicht.', for: ['werkorders'] },
+      ],
+    },
+    {
+      version: '1.68.0',
+      date: '2026-12-13',
+      title: 'Webshop op de nieuwe API toont artikelen zonder categorie onder hun oude webshopcategorie',
+      items: [],
+    },
+    {
+      version: '1.67.9',
+      date: '2026-12-13',
+      title: 'Werkorder-scherm: uren en materiaal in één blok met tabbladen',
+      items: [
+        { text: 'Uren en materiaalverbruik staan op het werkorderscherm in één blok met kentallen (uren geboekt van gepland, materiaalregels) en tabbladen Uren en Materiaal. Bij uren boeken kies je optioneel de werkstap; die staat daarna in de lijst.', for: ['werkorders'] },
+      ],
+    },
+    {
+      version: '1.67.8',
+      date: '2026-12-13',
+      title: 'Offerte: blok Digitale offerte bovenaan',
+      items: [
+        { text: 'De offerte-editor opent met het blok Digitale offerte: uitleg, Versturen per e-mail en Link maken, zoals in de oude app.' },
+      ],
+    },
+    {
+      version: '1.67.7',
+      date: '2026-12-13',
+      title: 'Werkorder-scherm: werkstappen en materialen bewerkbaar per fase',
+      items: [
+        { text: 'In het overzicht sorteer je op de kolomkop. Op het werkorderscherm staan de werkstappen per fase (voorbereiding, uitvoering, oplevering) met toelichting, geplande en werkelijke uren, en de materialen als afvinklijst met aantal en eenheid. Stappen en materialen kun je toevoegen en weghalen. Een blok Voorraad toont per artikel gepland, afgeboekt, gereserveerd en op voorraad, met Afboeken en Retour.', for: ['werkorders'] },
+      ],
+    },
+    {
+      version: '1.67.6',
+      date: '2026-12-13',
+      title: 'Werkorder-scherm: bovenkant gelijk aan de oude app',
+      items: [
+        { text: 'Het werkorderscherm heeft weer de bekende indeling: status bovenin, een kaart Klant en adres (klant zoeken, koppelen en ontkoppelen, adres via postcode, route) naast een kaart Planning met de afspraak met de klant, en een menu met Factuur maken en Verwijderen.', for: ['werkorders'] },
+      ],
+    },
+    {
+      version: '1.67.5',
+      date: '2026-12-13',
+      title: 'Offertescherm in de nieuwe app: opbouw gelijk aan de oude',
+      items: [
+        { text: 'De offerte-editor heeft weer de volgorde van de oude app: Klant en Gegevens naast elkaar, Sjabloon, Inleiding, Regels, Totaal, Marge, Betaling in termijnen, Voorwaarden en Interne notitie.' },
+      ],
+    },
+    {
+      version: '1.67.4',
+      date: '2026-12-13',
+      title: 'Offertes in de nieuwe app: overzicht gelijk aan de oude',
+      items: [
+        { text: 'Het offertesoverzicht heeft weer de kaarten bovenaan (aantal, openstaand, akkoord), de filterbalk met "Van alle gebruikers" en archiefkeuze, en de knop Nieuwe offerte uit plan.' },
+        { text: 'Offertes selecteren, per e-mail versturen, afsluiten als afgewezen en exporteren naar Excel werkt zoals in de oude app.' },
+      ],
+    },
+    {
+      version: '1.67.3',
+      date: '2026-12-13',
+      title: 'Factuurscherm in de nieuwe app gelijk aan de oude',
+      items: [
+        { text: 'Een definitieve factuur toont bovenaan de status met de knoppen PDF, Opnieuw versturen, Betaald en Creditfactuur, zoals in de oude app.' },
+        { text: 'De regels tonen weer code, eenheid en omzetgroep.' },
+      ],
+    },
+    {
+      version: '1.67.2',
+      date: '2026-12-13',
+      title: 'Facturen: tabbalk op Debiteuren, Visma en Instellingen',
+      items: [
+        { text: 'Debiteuren, Visma en Factuurinstellingen tonen dezelfde tabbalk als het facturenoverzicht, zodat je net als in de oude app tussen die schermen schakelt.' },
+      ],
+    },
+    {
+      version: '1.67.1',
+      date: '2026-12-13',
+      title: 'Facturen in de nieuwe app: overzicht gelijk aan de oude',
+      items: [
+        { text: 'Het facturenoverzicht heeft weer dezelfde kaarten bovenaan (openstaand, over de vervaldatum, deze maand, concepten) en dezelfde tabbladen (Facturen, Debiteuren, Visma, Export boekhouding, Instellingen).' },
+        { text: 'Facturen selecteren en in één keer per e-mail versturen, en het overzicht exporteren naar Excel, werkt zoals in de oude app. De tabel toont ook wanneer een factuur is verstuurd en wat er met de boekhouding gebeurd is.' },
+      ],
+    },
+    {
+      version: '1.67.0',
+      date: '2026-12-13',
+      title: 'Opruiming deellevering en verpakkingen',
+      items: [],
+    },
+    {
+      version: '1.66.9',
+      date: '2026-12-13',
+      title: 'Document van de leverancier bewaren bij de ontvangstbon',
+      items: [
+        { text: 'Een ingelezen leveranciersdocument (pakbon of factuur) wordt bij de ontvangstbon bewaard en kan daar weer geopend worden.' },
+      ],
+    },
+    {
+      version: '1.66.8',
+      date: '2026-12-13',
+      title: 'Bestelvoorstel met backorder en inkoopverpakkingen',
+      items: [
+        { text: 'In het bestelvoorstel telt een openstaande backorder van klantbestellingen mee, ook als een artikel boven zijn minimumvoorraad zit. Bij de regel staan de ordernummers.' },
+        { text: 'Heeft de voorkeursleverancier inkoopverpakkingen, dan toont het bestelvoorstel de goedkoopste combinatie, bijvoorbeeld 1 doos van 40 + 2 zakken van 10.' },
+      ],
+    },
+    {
+      version: '1.66.7',
+      date: '2026-12-13',
+      title: 'Werkorders: archief verbergen, tonen en archiveren',
+      items: [
+        { text: 'In het overzicht Werkorders kunnen beheerders gereed of geannuleerde werkorders archiveren en terughalen, en kiezen of het archief verborgen, ook getoond of alleen getoond wordt.', for: ['werkorders'] },
+      ],
+    },
+    {
+      version: '1.66.6',
+      date: '2026-12-13',
+      title: 'Offerte omzetten naar bestelling',
+      items: [
+        { text: 'Bij een leverancier kies je voor de inkooporder nu ook *Automatisch*: Nederlands in Nederland, anders Engels. Kies je Nederlands, dan blijft het Nederlands.', for: ['voorraad'] },
+        { text: 'Een geaccordeerde offerte zet je met één knop om naar een bestelling op rekening, met dezelfde regels en bedragen. Voorraad die er is wordt gereserveerd, de rest wacht op levering. Levert de leverancier een artikel rechtstreeks, dan staat ook die inkooporder klaar.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.66.5',
       date: '2026-12-13',
       title: 'Nieuwe app: zoeken in het menu, bel en openstaande taken',

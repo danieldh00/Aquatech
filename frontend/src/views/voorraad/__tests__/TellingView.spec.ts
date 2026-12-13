@@ -73,6 +73,7 @@ describe('TellingView', () => {
   it('offers the statement, the blank form and the report as downloads', async () => {
     const { wrapper } = await mountWith()
     expect(wrapper.get('[data-test="statement"]').attributes('href')).toBe(`/api/stock-counts/${countId}/statement.pdf`)
+    expect(wrapper.get('[data-test="statement-differences"]').attributes('href')).toBe(`/api/stock-counts/${countId}/statement.pdf?only=differences`)
     expect(wrapper.get('[data-test="form"]').attributes('href')).toBe(`/api/stock-counts/${countId}/form.pdf`)
     expect(wrapper.get('[data-test="report"]').attributes('href')).toBe(`/api/stock-counts/${countId}/report.xlsx`)
   })

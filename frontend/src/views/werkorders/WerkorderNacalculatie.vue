@@ -96,6 +96,18 @@ onMounted(load)
 <template>
   <UiCard title="Nacalculatie">
     <template #actions>
+      <span
+        v-if="costing"
+        class="wo-costing__head"
+        :class="{ 'wo-costing__loss': costing.margin_cents < 0 }"
+      >Marge {{ marginText }}</span>
+      <UiButton
+        variant="secondary"
+        :disabled="exporting.busy.value"
+        @click="load"
+      >
+        Vernieuwen
+      </UiButton>
       <UiButton
         variant="secondary"
         :disabled="costing === null || exporting.busy.value"
@@ -138,6 +150,8 @@ onMounted(load)
           {{ marginText }}
         </dd>
       </dl>
+      <details class="wo-costing__materials">
+        <summary>Materiaal per artikel ({{ costing.materials.length }})</summary>
       <UiTable
         :columns="materialColumns"
         :rows="costing.materials"
@@ -162,6 +176,7 @@ onMounted(load)
           {{ formatCents(row.used_cost_cents) }}
         </template>
       </UiTable>
+      </details>
       <UiAlert
         v-for="warning in costing.warnings"
         :key="warning"

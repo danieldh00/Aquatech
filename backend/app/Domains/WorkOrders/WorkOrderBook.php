@@ -258,7 +258,8 @@ final class WorkOrderBook
             $workOrder->days = max(1, min(20, $input['days']));
         }
         if (isset($input['data'])) {
-            $workOrder->data = WorkOrderData::clean($input['data']);
+            // The screen sends steps, materials and report; the design, zones and heads from the plan stay as they are.
+            $workOrder->data = WorkOrderData::clean([...$workOrder->data, ...$input['data']]);
         }
         $workOrder->customer_name = trim($workOrder->customer['name'] ?? '');
         $workOrder->address = trim((string) preg_replace('/\s*\n\s*/', ', ', $workOrder->customer['address'] ?? ''));

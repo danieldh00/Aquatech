@@ -478,6 +478,12 @@ const purchaseOrder = {
       id: '0193a1c2-7d4e-7f00-8a00-0000000f0002', article_id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', supplier_sku: 'GN-4711',
       quantity: '10', received_quantity: '4', open_quantity: '6', unit_cost_cents: 120, amount_cents: 1200,
       backup: { preferred_supplier_name: 'Hunter', extra_per_unit_cents: 15, extra_cents: 150 },
+      pack: null,
+    },
+    {
+      id: '0193a1c2-7d4e-7f00-8a00-0000000f0003', article_id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', supplier_sku: 'GN-4711-40',
+      quantity: '40', received_quantity: '0', open_quantity: '40', unit_cost_cents: 90, amount_cents: 3600,
+      backup: null, pack: { name: 'doos', qty: 40, count: '1' },
     },
   ],
 }
@@ -706,6 +712,7 @@ function invoice(status: 'concept' | 'definitief') {
     subtotal_cents: 54000,
     discount_total_cents: 0,
     vat: [{ rate: 21, excl_cents: 54000, vat_cents: 11340 }],
+    categories: [{ group: 'producten', rate: 21, excl_cents: 18000, vat_cents: 3780 }, { group: 'arbeid', rate: 21, excl_cents: 36000, vat_cents: 7560 }],
     paid_via: null,
     sent_to: null,
     send_error: null,
@@ -725,7 +732,20 @@ async function mockInvoices(page: Page): Promise<void> {
   const final = invoice('definitief')
   await page.route(
     (url) => url.pathname.endsWith('/api/invoices'),
-    (route) => route.fulfill({ json: { data: [final, { ...invoice('concept'), id: '0193a1c2-7d4e-7f00-8a00-0000000a0002' }], total: 2, page: 1, per_page: 50, open_cents: 65340 } }),
+    (route) =>
+      route.fulfill({
+        json: {
+          data: [
+            { ...final, send_error: null, reminder: { title: 'Betalingsherinnering', sent_at: '2026-12-22T08:00:00Z' }, visma: { number: '1042', synced: true, error: null } },
+            { ...invoice('concept'), id: '0193a1c2-7d4e-7f00-8a00-0000000a0002', send_error: null, reminder: null, visma: null },
+          ],
+          total: 2,
+          page: 1,
+          per_page: 50,
+          open_cents: 65340,
+          stats: { open_cents: 65340, open_count: 1, overdue_cents: 0, overdue_count: 0, month_excl_cents: 54000, draft_count: 1 },
+        },
+      }),
   )
   await page.route(
     (url) => /\/api\/invoices\/[0-9a-f-]{36}$/.test(url.pathname),
@@ -808,12 +828,13 @@ const publicQuote = {
 async function mockQuotes(page: Page): Promise<void> {
   await page.route(
     (url) => url.pathname.endsWith('/api/quotes'),
-    (route) => route.fulfill({ json: { data: [quote('verzonden'), { ...quote('concept'), id: '0193a1c2-7d4e-7f00-8a00-0000000b0002' }], total: 2, page: 1, per_page: 50 } }),
+    (route) => route.fulfill({ json: { data: [quote('verzonden'), { ...quote('concept'), id: '0193a1c2-7d4e-7f00-8a00-0000000b0002' }], total: 2, page: 1, per_page: 50, stats: { open_cents: 21780, open_count: 1, won_cents: 0, won_count: 0 } } }),
   )
   await page.route(
     (url) => /\/api\/quotes\/[0-9a-f-]{36}$/.test(url.pathname),
     (route) => route.fulfill({ json: url(route).endsWith('0002') ? { ...quote('concept'), id: '0193a1c2-7d4e-7f00-8a00-0000000b0002' } : quote('verzonden') }),
   )
+  await page.route((url) => /\/api\/quotes\/[0-9a-f-]{36}\/order$/.test(url.pathname), (route) => route.fulfill({ json: { order: null } }))
   await page.route('**/api/quotes/preview', (route) =>
     route.fulfill({ json: { subtotal_cents: 54000, discount_total_cents: 0, excl_cents: 54000, vat_cents: 11340, total_cents: 65340, vat: quoteVat, sections: quoteSections, deposit_amount_cents: 0, lines: [{ amount_cents: 18000 }, { amount_cents: 36000 }] } }),
   )
@@ -1000,6 +1021,8 @@ function workOrder() {
     customer: { name: 'Familie Van den Tuinbouwer-Groenewoud', address: 'Dorpsstraat 1, 8071 AA Nunspeet', phone: '0612345678' },
     crew: null, instructions: 'Eerst de sleuven, dan de leidingen.', site_notes: null, internal_note: null,
     data: {
+      design: { lawn_m2: 180, sprinklers: 9, zones: 2, pressure_bar: 3, flow_m3h: 2.4, main_pipe: '32 mm', level: '' },
+      zones: [{ name: 'Zone 1', kind: 'gazon', parts: '5 sproeiers', flow_lph: 1200, pipe_m: 30, pressure_bar: 3, required_bar: 2.5, ok: true }],
       steps: [
         { id: 's1', phase: 'uitvoering', title: 'Sleuven graven', details: 'Diepte 30 cm', hours: 4, actual_hours: null, done: true },
         { id: 's2', phase: 'uitvoering', title: 'Leidingen leggen', details: '', hours: 2, actual_hours: null, done: false },

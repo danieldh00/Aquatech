@@ -58,6 +58,9 @@ const userMenuOpen = ref(false)
 const { busy, error, run } = useSubmit()
 
 const signedIn = computed(() => session.user !== null)
+/** A customer (role of the kind klant) gets no sidebar, like in the old app: only the navy top bar with the title "Mijn portaal". */
+const customerOnly = computed(() => session.user?.role?.kind === 'klant')
+const hasSidebar = computed(() => signedIn.value && !customerOnly.value)
 
 // The old app marks the page with these classes on <body>; the shell stylesheet keys its layout on them.
 /** Module pages get the slimmer top bar of the old app; the dashboard keeps the tall one. */
@@ -70,9 +73,9 @@ onBeforeUnmount(() => {
 
 watchEffect(() => {
   const body = document.body
-  body.classList.toggle('has-nav', signedIn.value)
-  body.classList.toggle('nav-compact', signedIn.value && compact.value)
-  body.classList.toggle('nav-open', signedIn.value && menuOpen.value)
+  body.classList.toggle('has-nav', hasSidebar.value)
+  body.classList.toggle('nav-compact', hasSidebar.value && compact.value)
+  body.classList.toggle('nav-open', hasSidebar.value && menuOpen.value)
 })
 onBeforeUnmount(() => {
   document.body.classList.remove('has-nav', 'nav-compact', 'nav-open')
@@ -95,6 +98,7 @@ function isCurrent(item: NavItem): boolean {
 
 /** Name of the open screen, shown in the top bar like the module title in the old app; empty on the overview. */
 const pageTitle = computed(() => {
+  if (customerOnly.value) return 'Mijn portaal'
   for (const group of navigation) {
     const match = group.items.find((item) => isCurrent(item))
     if (match) return match.label
@@ -215,7 +219,7 @@ async function onSignOut(): Promise<void> {
 <template>
   <header class="topbar">
     <button
-      v-if="signedIn"
+      v-if="hasSidebar"
       class="at-nav-toggle"
       type="button"
       title="Modules"
@@ -370,7 +374,7 @@ async function onSignOut(): Promise<void> {
     Uitloggen mislukt: {{ error }}
   </p>
   <nav
-    v-if="signedIn"
+    v-if="hasSidebar"
     id="app-sidebar"
     class="at-nav"
     :class="{ open: menuOpen }"

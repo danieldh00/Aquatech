@@ -58,13 +58,13 @@ final class PurchaseOrderLanguage
     ];
 
     /**
-     * The language of the order for a supplier: English or German as set; Dutch only for a supplier in the Netherlands
-     * (or without a country).
+     * The language of the order for a supplier: the language that is set; empty = automatic, Dutch for a supplier in
+     * the Netherlands (or without a country), otherwise English.
      */
     public static function of(?string $language, ?string $country): string
     {
         $language = strtolower(trim((string) $language));
-        if ($language === 'en' || $language === 'de') {
+        if (in_array($language, self::LANGUAGES, true)) {
             return $language;
         }
         $country = strtolower(trim((string) $country));
