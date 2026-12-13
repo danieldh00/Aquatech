@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Purchasing;
 
+use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -46,6 +47,25 @@ final class OrderExportTest extends TestCase
         $export->assertOk()->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         $this->assertStringContainsString('inkooporders.xlsx', (string) $export->headers->get('Content-Disposition'));
         $this->assertStringStartsWith('PK', $export->getContent() ?: '');
+    }
+
+    public function test_the_date_range_uses_amsterdam_days_and_ignores_other_tenants(): void
+    {
+        $this->stockUser();
+        $supplier = $this->supplier('Bosta');
+        $article = $this->article('A-1');
+        $late = $this->text($this->order($supplier, [['article_id' => $article, 'quantity' => '2']]), 'id');
+        $foreign = $this->text($this->order($supplier, [['article_id' => $article, 'quantity' => '3']]), 'id');
+        // 23:30 UTC on 4 March is 00:30 on 5 March in Amsterdam.
+        DB::table('purchase_orders')->where('id', $late)->update(['created_at' => '2026-03-04 23:30:00+00']);
+        $other = Tenant::query()->create(['name' => 'Andere organisatie']);
+        DB::table('purchase_order_lines')->where('order_id', $foreign)->update(['tenant_id' => $other->id]);
+        DB::table('purchase_orders')->where('id', $foreign)->update(['tenant_id' => $other->id, 'created_at' => '2026-03-05 10:00:00+00']);
+
+        $this->getJson('/api/purchasing/orders?from=2026-03-05&to=2026-03-05')->assertOk()
+            ->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $late);
+        $this->getJson('/api/purchasing/orders?to=2026-03-04')->assertOk()->assertJsonPath('total', 0);
+        $this->get('/api/purchasing/orders/export?from=2026-03-05')->assertOk();
     }
 
     public function test_the_proposal_exports_to_excel(): void

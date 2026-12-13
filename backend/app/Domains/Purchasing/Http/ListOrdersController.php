@@ -8,6 +8,7 @@ use App\Domains\Purchasing\PurchaseOrderLine;
 use App\Domains\Suppliers\SupplierDirectory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
@@ -58,10 +59,10 @@ final class ListOrdersController
             $query->where('origin', $request->string('origin')->toString());
         }
         if ($request->filled('from')) {
-            $query->whereDate('created_at', '>=', $request->string('from')->toString());
+            $query->where('created_at', '>=', Carbon::parse($request->string('from')->toString(), 'Europe/Amsterdam')->startOfDay());
         }
         if ($request->filled('to')) {
-            $query->whereDate('created_at', '<=', $request->string('to')->toString());
+            $query->where('created_at', '<', Carbon::parse($request->string('to')->toString(), 'Europe/Amsterdam')->addDay()->startOfDay());
         }
         $search = $request->string('q')->trim()->toString();
         if ($search !== '') {
