@@ -30,6 +30,7 @@ final class AiUsage extends Model
     public const array FEATURES = [
         'plan_analyse' => 'Plan herkennen',
         'inkoop_inlezen' => 'Inkoopdocument inlezen',
+        'kenmerken_pdf' => 'Specificaties uit PDF lezen',
     ];
 
     public $timestamps = false;

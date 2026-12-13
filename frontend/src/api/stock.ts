@@ -161,15 +161,32 @@ export interface MovementQuery {
   perPage?: number
 }
 
-export function movementsPath(query: MovementQuery = {}): string {
+function movementsQuery(query: MovementQuery, withPage: boolean): URLSearchParams {
   const params = new URLSearchParams()
   if (query.article !== undefined && query.article !== '') params.set('article', query.article)
   if (query.kind !== undefined && query.kind !== '') params.set('kind', query.kind)
   if (query.from !== undefined && query.from !== '') params.set('from', query.from)
   if (query.to !== undefined && query.to !== '') params.set('to', query.to)
-  if (query.page !== undefined && query.page > 1) params.set('page', String(query.page))
-  params.set('per_page', String(query.perPage ?? STOCK_PER_PAGE))
-  return `/api/stock/movements?${params.toString()}`
+  if (withPage) {
+    if (query.page !== undefined && query.page > 1) params.set('page', String(query.page))
+    params.set('per_page', String(query.perPage ?? STOCK_PER_PAGE))
+  }
+  return params
+}
+
+export function movementsPath(query: MovementQuery = {}): string {
+  return `/api/stock/movements?${movementsQuery(query, true).toString()}`
+}
+
+/** The address of the Excel export: the same filters, no paging. */
+export function movementsExportPath(query: MovementQuery = {}): string {
+  const params = movementsQuery(query, false).toString()
+  return params === '' ? '/api/stock/movements/export' : `/api/stock/movements/export?${params}`
+}
+
+/** The movement log as an Excel file with the same filters as the list (all matching rows, not one page). */
+export function downloadMovements(query: MovementQuery = {}, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download(movementsExportPath(query))
 }
 
 export function reservationsPath(page = 1, perPage = STOCK_PER_PAGE): string {

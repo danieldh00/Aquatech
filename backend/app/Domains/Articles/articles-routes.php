@@ -43,6 +43,7 @@ use App\Domains\Articles\Labels\Http\ShowLabelTemplatesController;
 use App\Domains\Articles\Labels\Http\UpdateLabelTemplatesController;
 use App\Domains\Articles\Media\Http\DeleteDocumentController;
 use App\Domains\Articles\Media\Http\DeleteImageController;
+use App\Domains\Articles\Media\Http\ReadDocumentSpecsController;
 use App\Domains\Articles\Media\Http\ShowDocumentController;
 use App\Domains\Articles\Media\Http\ShowImageController;
 use App\Domains\Articles\Media\Http\ShowMediaController;
@@ -108,6 +109,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix(
 Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:voorraad'])->prefix('articles')->group(function (): void {
     Route::post('/{article}/image', StoreImageController::class)->whereUuid('article')->name('articles.image.store');
     Route::post('/{article}/documents', StoreDocumentController::class)->whereUuid('article')->name('articles.documents.store');
+    Route::post('/{article}/documents/specs', ReadDocumentSpecsController::class)->whereUuid('article')->name('articles.documents.specs');
 });
 
 Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:beheer'])->prefix('articles')->group(function (): void {
