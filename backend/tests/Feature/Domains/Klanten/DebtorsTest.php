@@ -136,7 +136,7 @@ final class DebtorsTest extends TestCase
         $invoice = new Invoice;
         $invoice->forceFill([
             'debtor_id' => $debtor->id, 'status' => $status, 'total_cents' => $totalCents, 'invoice_date' => $date,
-            'due_date' => $date, 'customer' => [], 'customer_name' => $debtor->name,
+            'due_date' => $date, 'customer' => [], 'customer_name' => $debtor->name, 'vat_breakdown' => [],
         ])->save();
     }
 }
