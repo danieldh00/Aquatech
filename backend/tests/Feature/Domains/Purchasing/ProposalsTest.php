@@ -68,7 +68,7 @@ final class ProposalsTest extends TestCase
         $none = $this->article('C-3');
         $this->fakeStock([
             $below => $this->level('0', '20'),
-            $above => $this->level('8', '5'),
+            $above => $this->level('8', '0', null, '10'),
             $none => $this->level('9', '5'),
         ]);
         $this->app->instance(BackorderDemand::class, new class($below, $above) implements BackorderDemand
@@ -85,7 +85,7 @@ final class ProposalsTest extends TestCase
         });
 
         // Below the minimum: the normal 40 to reach twice the minimum, never less than the 4 of the backorder.
-        // Above the minimum: only the 2 the stock of 8 does not cover of the backorder of 10, with the order numbers.
+        // Above the minimum: only the 2 that the stock of 8 does not cover of the reserved backorder of 10, with the order numbers.
         $this->getJson('/api/purchasing/proposal')->assertOk()
             ->assertJsonCount(2, 'items')
             ->assertJsonPath('items.0.code', 'A-1')->assertJsonPath('items.0.order_quantity', '40')->assertJsonPath('items.0.backorder', '4')

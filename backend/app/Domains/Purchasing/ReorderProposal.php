@@ -67,7 +67,8 @@ final class ReorderProposal
             $pack = $preferred['order_qty'] ?? 1;
             $orderUnits = max(
                 Quantity::roundUpToPack($numbers['target'] - $numbers['available'] - $onTheWay, $pack),
-                $open > 0 ? Quantity::roundUpToPack($open - $onTheWay - max(0, $numbers['available']), $pack) : 0,
+                // The open backorder sits in the reservations, so only what the stock does not cover (negative available) is missing.
+                $open > 0 ? Quantity::roundUpToPack(min($open, max(0, -$numbers['available'])) - $onTheWay, $pack) : 0,
             );
             if ($orderUnits <= 0) {
                 continue;

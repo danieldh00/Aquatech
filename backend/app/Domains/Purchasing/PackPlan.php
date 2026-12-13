@@ -10,7 +10,7 @@ namespace App\Domains\Purchasing;
 final class PackPlan
 {
     /** Beyond this many pieces the plan is not worth the work: the caller keeps the plain proposal. */
-    public const int MAX_NEED = 50000;
+    public const int MAX_NEED = 5000;
 
     /**
      * Need is in whole pieces (base units); every pack comes with its price; null means no plan.
