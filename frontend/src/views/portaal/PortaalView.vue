@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
@@ -23,6 +23,7 @@ import { saveFile } from '@/utils/save-file'
 
 import { APPOINTMENT_STATE, longDay, mediumMoment, plannedMoment, REQUEST_KIND, REQUEST_STATUS, requestTone, stateTone, workTone } from './portal-format'
 import PortalDossier from './PortalDossier.vue'
+import PortalLocation from './PortalLocation.vue'
 import PortalMeldingDetail from './PortalMeldingDetail.vue'
 import PortalMeldingForm from './PortalMeldingForm.vue'
 
@@ -78,10 +79,6 @@ onMounted(async () => {
   if (returned !== null) await afterPayment(returned)
   await load()
 })
-
-watch(locationKey, (key) => {
-  if (key !== null) void router.replace({ name: 'portal-location', params: { key } })
-}, { immediate: true })
 
 /** Back from the payment page: ask the server for the outcome and drop `?betaald=` from the address. */
 async function afterPayment(id: string): Promise<void> {
@@ -629,6 +626,11 @@ function invoiceStatus(row: (typeof invoiceRows.value)[number]): { text: string;
       :id="workId"
       @close="close"
       @changed="reload"
+    />
+    <PortalLocation
+      v-if="locationKey"
+      :location-key="locationKey"
+      @close="close"
     />
     <PortalMeldingDetail
       v-if="meldingId"

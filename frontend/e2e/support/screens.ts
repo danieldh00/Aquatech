@@ -39,7 +39,6 @@ export const screens: Screen[] = [
   { name: 'planning', path: './planning', view: 'src/views/werkorders/PlanningView.vue' },
   { name: 'portal', path: './portaal', view: 'src/views/portaal/PortaalView.vue', visitor: 'customer' },
   { name: 'portal-quote', path: './portaal/offertes/0193a1c2-7d4e-7f00-8a00-0000000d0001', view: 'src/views/portaal/PortaalOfferteView.vue', visitor: 'customer' },
-  { name: 'portal-location', path: './portaal/locaties/l-aaaaaaaaaaaaaaaa', view: 'src/views/portaal/PortaalLocatieView.vue', visitor: 'customer' },
   { name: 'meldingen', path: './meldingen', view: 'src/views/meldingen/MeldingenView.vue' },
   { name: 'season-reminders', path: './meldingen/seizoensherinneringen', view: 'src/views/meldingen/SeizoensherinneringenView.vue' },
   { name: 'melding', path: './meldingen/0193a1c2-7d4e-7f00-8a00-000000100001', view: 'src/views/meldingen/MeldingView.vue' },

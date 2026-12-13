@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { onMounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import { meldingMoment, meldingTone } from '@/api/meldingen'
@@ -8,18 +8,19 @@ import { fetchPortalLocation, portalPhotoUrl, QUOTE_STATUS_LABELS, type PortalLo
 import { formatHundredths, PHOTO_KINDS, workOrderDate } from '@/api/workorders'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiCard from '@/components/ui/UiCard.vue'
-import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+
+import PortalModal from './PortalModal.vue'
 
 import './portaal.css'
 
 /**
- * Installatiedossier of one address in Mijn portaal (ADR 0101): every installation there with delivery report, design,
+ * Installatiedossier of one address as a window over Mijn portaal, like the old portal (ADR 0101): every installation there with delivery report, design,
  * zones and shared photos, the meldingen, the quotes and the placed material. Only what belongs to this customer.
  */
-const route = useRoute()
-const key = computed(() => String(route.params.key))
+const props = defineProps<{ locationKey: string }>()
+const emit = defineEmits<{ close: [] }>()
 const location = ref<PortalLocation | null>(null)
 const loadError = ref<string | null>(null)
 const materialColumns = [
@@ -29,7 +30,7 @@ const materialColumns = [
 
 onMounted(async () => {
   try {
-    location.value = await fetchPortalLocation(key.value)
+    location.value = await fetchPortalLocation(props.locationKey)
   } catch (error) {
     loadError.value = error instanceof ApiError && error.status === 404 ? 'Voor dit adres is geen dossier gevonden.' : error instanceof ApiError ? error.userMessage : 'Onbekende fout'
   }
@@ -42,18 +43,22 @@ function photoLabel(photo: { kind: string; caption: string }): string {
 </script>
 
 <template>
-  <p class="pt-back">
-    <RouterLink :to="{ name: 'portal' }">
-      Terug naar Mijn portaal
-    </RouterLink>
-  </p>
+  <PortalModal
+    label="Installatiedossier"
+    wide
+    @close="emit('close')"
+  >
+    <div class="pt-dossier">
+      <h2>Installatiedossier</h2>
+      <p
+        v-if="location"
+        class="pt-sub"
+      >
+        {{ location.address }}
+      </p>
+    </div>
 
-  <UiPageHeader
-    title="Installatiedossier"
-    :subtitle="location?.address"
-  />
-
-  <div class="pt-stack">
+    <div class="pt-stack">
     <UiAlert
       v-if="loadError"
       tone="error"
@@ -82,7 +87,7 @@ function photoLabel(photo: { kind: string; caption: string }): string {
         </div>
         <RouterLink
           class="pt-link"
-          :to="{ name: 'portal-workorder', params: { id: installation.id } }"
+          :to="{ name: 'portal', hash: `#wo=${installation.id}` }"
         >
           Details en afspraak
         </RouterLink>
@@ -168,7 +173,7 @@ function photoLabel(photo: { kind: string; caption: string }): string {
               class="pt-row"
             >
               <RouterLink
-                :to="{ name: 'portal-melding', params: { id: item.id } }"
+                :to="{ name: 'portal', hash: `#melding=${item.id}` }"
                 class="pt-name"
               >
                 {{ item.number }} · {{ item.subject }}
@@ -242,5 +247,6 @@ function photoLabel(photo: { kind: string; caption: string }): string {
         </UiTable>
       </UiCard>
     </template>
-  </div>
+    </div>
+  </PortalModal>
 </template>

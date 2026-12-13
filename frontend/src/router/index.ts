@@ -39,7 +39,7 @@ const router = createRouter({
     { path: '/portaal/offertes/:id', name: 'portal-quote', component: screens.portalQuote.load, meta: { right: 'portaal' } },
     { path: '/portaal/meldingen/nieuw', name: 'portal-melding-new', redirect: (to) => ({ name: 'portal', query: to.query, hash: '#melden' }), meta: { right: 'portaal' } },
     { path: '/portaal/meldingen/:id', name: 'portal-melding', redirect: (to) => ({ name: 'portal', hash: `#melding=${String(to.params.id)}` }), meta: { right: 'portaal' } },
-    { path: '/portaal/locaties/:key', name: 'portal-location', component: screens.portalLocation.load, meta: { right: 'portaal' } },
+    { path: '/portaal/locaties/:key', name: 'portal-location', redirect: (to) => ({ name: 'portal', hash: `#locatie=${String(to.params.key)}` }), meta: { right: 'portaal' } },
     { path: '/meldingen', name: 'meldingen', component: screens.meldingen.load, meta: { right: 'werkorders' } },
     { path: '/meldingen/seizoensherinneringen', name: 'season-reminders', component: screens.seasonReminders.load, meta: { right: 'beheer' } },
     { path: '/meldingen/:id', name: 'melding', component: screens.melding.load, meta: { right: 'werkorders' } },

@@ -5,7 +5,6 @@ import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import { fakeApi, owner, stubFetch } from '@/__tests__/fake-api'
 import { refreshSession, resetSessionForTests } from '@/session'
 
-import PortaalLocatieView from '../../portaal/PortaalLocatieView.vue'
 import PortaalView from '../../portaal/PortaalView.vue'
 import MeldingenView from '../MeldingenView.vue'
 import MeldingView from '../MeldingView.vue'
@@ -194,7 +193,7 @@ describe('Meldingen', () => {
         materials: [{ code: 'KBI.20.12', description: 'Koppeling', unit: 'st', placed_hundredths: 400 }],
       }],
     })
-    const wrapper = mount(PortaalLocatieView, { attachTo: document.body, global: { plugins: [await router(`/portaal/locaties/${KEY}`)] } })
+    const wrapper = mount(PortaalView, { attachTo: document.body, global: { plugins: [await router(`/portaal#locatie=${KEY}`)] } })
     await flushPromises()
     expect(wrapper.text()).toContain('Opgeleverd op')
     expect(wrapper.text()).toContain('120 m²')
