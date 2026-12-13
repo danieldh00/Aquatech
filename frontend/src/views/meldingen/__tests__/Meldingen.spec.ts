@@ -82,7 +82,7 @@ describe('Meldingen', () => {
     await flushPromises()
     const row = wrapper.get('tbody tr')
     expect(row.get('a').attributes('href')).toBe(`/meldingen/${ID}`)
-    expect(row.text()).toContain('spoed')
+    expect(row.text()).toContain('Spoed')
     expect(row.text()).toContain('Nieuw')
   })
 
