@@ -51,6 +51,8 @@ export const articleSchema = z.extend(articleSummarySchema, {
   weight_grams: z.nullable(z.int()),
   unit_content: z.nullable(z.string()),
   stock_managed: z.boolean(),
+  stock_display: z.string(),
+  stock_display_days: z.nullable(z.int()),
   specifications: z.nullable(z.array(specificationSchema)),
   price: z.object({
     factor: factorSchema,
@@ -85,7 +87,11 @@ export const articleSchema = z.extend(articleSummarySchema, {
     ean: z.nullable(z.string()),
     audience: z.string(),
     active: z.boolean(),
+    stock: z.nullable(z.int()),
+    cost_price_cents: z.nullable(z.int()),
   })),
+  stock_split: z.array(z.object({ code: z.string(), name: z.string(), qty: z.int() })),
+  stock_loose: z.nullable(z.int()),
   sub_items: z.array(z.object({
     id: z.uuid(),
     code: z.string(),
@@ -213,6 +219,9 @@ export interface ArticleInput {
   weight_grams: number | null
   unit_content: string | null
   stock_managed: boolean
+  /** How the shop shows the stock (Melding: TAK-0011); left out = unchanged. */
+  stock_display?: string
+  stock_display_days?: number | null
   specifications: { name: string; value: string }[] | null
 }
 

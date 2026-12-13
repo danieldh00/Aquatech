@@ -64,6 +64,25 @@ final class ShopApiTest extends TestCase
         $this->assertCount(2, (array) $response->json('categories'));
     }
 
+    public function test_the_catalogue_carries_how_the_stock_is_shown_and_a_sub_article_follows_its_group(): void
+    {
+        $group = $this->shopArticle('GRP', 1000, ['is_group' => true, 'stock_display' => 'nalevering', 'stock_display_days' => 10]);
+        $this->shopArticle('OWN-1', 1000, ['stock_display' => 'niet_leverbaar']);
+        $this->shopArticle('PLAIN-1', 1000);
+        $this->shopArticle('SUB-1', 1000, ['group_id' => $group->id]);
+
+        $response = $this->getJson('/api/shop/catalogue', $this->shopHeaders())->assertOk();
+        $byCode = [];
+        foreach ((array) $response->json('articles') as $article) {
+            $byCode[$article['code']] = $article['stock'];
+        }
+        $this->assertSame('niet_leverbaar', $byCode['OWN-1']['display']);
+        $this->assertSame('auto', $byCode['PLAIN-1']['display']);
+        $this->assertNull($byCode['PLAIN-1']['display_days']);
+        $this->assertSame('nalevering', $byCode['SUB-1']['display']);
+        $this->assertSame(10, $byCode['SUB-1']['display_days']);
+    }
+
     public function test_private_customer_pays_the_sale_price_without_category_discount(): void
     {
         $category = $this->category('Sproeiers', $this->category('Beregening'));

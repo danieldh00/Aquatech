@@ -13,6 +13,7 @@ return [
     'bulk_follows_group' => 'Een subartikel volgt categorie en eenheid van zijn artikelgroep: wijzig de groep.',
     'bulk_group_no_stock' => 'Een artikelgroep heeft geen eigen voorraad: wijzig de subartikelen.',
     'bulk_nothing_to_set' => 'Kies minstens één veld om te wijzigen.',
+    'stock_display_days' => 'Vul de levertijd in dagen in.',
     'unit_unknown' => 'Kies een eenheid uit de lijst.',
     'category_invalid' => 'Kies een tweede of derde categorie die aan staat.',
     'factor_range' => 'Een factor is een getal van 0,1 tot en met 50.',

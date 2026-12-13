@@ -47,6 +47,7 @@ final class CatalogueFeed
         $media = $this->media->shopMedia([...$ids, ...$groupIds]);
         // Delivery methods and lead time facts per article (ADR 0093); the shop computes the indicative lead time.
         $delivery = $this->delivery->forArticles($ids);
+        $displays = $this->articles->stockDisplays($ids);
         $rowById = [];
         foreach ($rows as $row) {
             $rowById[$row['article']['id']] = $row;
@@ -100,7 +101,7 @@ final class CatalogueFeed
                 'business' => ShopPricer::businessPrice($article, $promo, $discounts, $today),
                 'wholesale' => ['pack_size' => $wholesale->packSize, 'minimum' => $wholesale->minimum(), 'tiers' => $wholesale->tiers],
                 'packagings' => $packagings[$article['id']] ?? [],
-                'stock' => ['managed' => $article['stock_managed'], 'available' => $available],
+                'stock' => ['managed' => $article['stock_managed'], 'available' => $available, 'display' => $displays[$article['id']]['display'] ?? 'auto', 'display_days' => $displays[$article['id']]['days'] ?? null],
                 'delivery' => $delivery[$article['id']] ?? ['rules' => [], 'lead_days' => null, 'supplier_lead_days' => null, 'expected_on' => null],
             ];
         }

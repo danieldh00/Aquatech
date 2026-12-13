@@ -52,6 +52,8 @@ final class ArticleFields
             'weight_grams' => ['nullable', 'integer', 'min:0', 'max:10000000'],
             'unit_content' => ['nullable', 'numeric', 'gt:0', 'max:1000000', 'decimal:0,4'],
             'stock_managed' => ['nullable', 'boolean'],
+            'stock_display' => ['nullable', 'string', Rule::in(Article::STOCK_DISPLAYS)],
+            'stock_display_days' => ['nullable', 'integer', 'min:1', 'max:365'],
             'specifications' => ['nullable', 'array', 'max:50'],
             'specifications.*' => ['array:name,value'],
             'specifications.*.name' => ['required', 'string', 'max:60'],
@@ -75,6 +77,10 @@ final class ArticleFields
             if ($category === null || $category->level < Category::MIN_ARTICLE_LEVEL || $category->archived_at !== null) {
                 $validator->errors()->add('category_id', ArticleText::get('category_invalid'));
             }
+        }
+
+        if ($request->string('stock_display')->toString() === 'nalevering' && ! $request->filled('stock_display_days')) {
+            $validator->errors()->add('stock_display_days', ArticleText::get('stock_display_days'));
         }
 
         $ean = $request->string('ean')->trim()->toString();
@@ -188,6 +194,12 @@ final class ArticleFields
             'stock_managed' => $request->has('stock_managed') ? $request->boolean('stock_managed') : true,
             'specifications' => $specifications,
         ];
+        // How the stock shows in the shop (Melding: TAK-0011): only changed when the caller sends the field.
+        if ($request->exists('stock_display')) {
+            $display = $request->string('stock_display')->toString();
+            $values['stock_display'] = $display === '' ? 'auto' : $display;
+            $values['stock_display_days'] = $display === 'nalevering' ? $request->integer('stock_display_days') : null;
+        }
         // Internal transport cost per unit (Melding: TAK-0007): only changed when the caller sends the field.
         if ($request->exists('transport_cost_cents')) {
             $values['transport_cost_cents'] = $isGroup ? null : $optional('transport_cost_cents');
