@@ -75,6 +75,7 @@ export const screens = {
   'ai-usage': { load: () => import('../views/AiKostenView.vue'), data: [] },
   audit: { load: () => import('../views/AuditView.vue'), data: [] },
   'plan-requests': { load: () => import('../views/AanvragenView.vue'), data: [] },
+  archive: { load: () => import('../views/ArchiefView.vue'), data: [] },
   logboek: { load: () => import('../views/LogboekView.vue'), data: [] },
   monitoring: { load: () => import('../views/BewakingView.vue'), data: ['/api/admin/monitoring'], warm: () => void import('@/api/monitoring').then((monitoring) => { monitoring.monitoringPreload.warm() }) },
   setPassword: { load: () => import('../views/WachtwoordInstellenView.vue') },

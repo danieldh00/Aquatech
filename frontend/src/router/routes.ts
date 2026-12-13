@@ -64,6 +64,7 @@ export const routes: RouteRecordRaw[] = [
   { path: '/beheer/systeem/back-ups', name: 'backups', component: screens.backups.load, meta: { right: 'beheer' } },
   { path: '/beheer/systeem/ai-kosten', name: 'ai-usage', component: screens['ai-usage'].load, meta: { right: 'beheer' } },
   { path: '/beheer/beveiliging/auditlog', name: 'audit', component: screens.audit.load, meta: { right: 'beheer' } },
+  { path: '/beheer/systeem/archief', name: 'archive', component: screens.archive.load, meta: { right: 'beheer' } },
   { path: '/beheer/systeem/logboek', name: 'logboek', component: screens.logboek.load, meta: { right: 'beheer' } },
   { path: '/beheer/systeem/bewaking', name: 'monitoring', component: screens.monitoring.load, meta: { right: 'beheer' } },
   { path: '/beheer/systeem/overname', name: 'takeover', component: screens.takeover.load, meta: { right: 'beheer' } },
