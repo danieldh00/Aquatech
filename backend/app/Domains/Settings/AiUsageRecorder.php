@@ -22,6 +22,15 @@ final class AiUsageRecorder
         }
     }
 
+    /** Removes usage lines older than the retention of the audit log (auditRetentionDays, as in the old app). */
+    public function prune(): int
+    {
+        /** @var int $removed */
+        $removed = AiUsage::query()->where('created_at', '<', now()->subDays($this->settings->int('auditRetentionDays')))->delete();
+
+        return $removed;
+    }
+
     /**
      * @param  array{input?: int, output?: int, cache_read?: int, cache_write?: int}  $usage
      */

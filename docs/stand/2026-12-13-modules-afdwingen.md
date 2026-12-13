@@ -8,6 +8,8 @@
 - Sidebar and route guard follow the module of the screen.
 - `RouteRightsTest` guards that every signed-in route checks a right (12 routes allowed with a reason).
 
+- GDPR retention (ADR 0144): audit log IPs and entries, session IPs, AI usage, ended AI-connector consents, expired
+  invitation links; daily at night.
+
 ## Next
-- GDPR retention jobs (ipRetentionDays, auditRetentionDays, AI usage, tokens).
 - Switches without effect: see ADR 0143.
