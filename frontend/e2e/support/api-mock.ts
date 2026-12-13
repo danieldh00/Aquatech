@@ -1023,6 +1023,7 @@ function workOrder() {
     data: {
       design: { lawn_m2: 180, sprinklers: 9, zones: 2, pressure_bar: 3, flow_m3h: 2.4, main_pipe: '32 mm', level: '' },
       zones: [{ name: 'Zone 1', kind: 'gazon', parts: '5 sproeiers', flow_lph: 1200, pipe_m: 30, pressure_bar: 3, required_bar: 2.5, ok: true }],
+      heads: [{ nr: 1, zone: 'Zone 1', kind: 'rotor', nozzle: 'MP2000', body: 'Hunter PGP', sector: '90°-180°', arc: 90, r: 6.5, left: 90, left_text: 'noordwest', x: 1.5, y: 2 }],
       steps: [
         { id: 's1', phase: 'uitvoering', title: 'Sleuven graven', details: 'Diepte 30 cm', hours: 4, actual_hours: null, done: true },
         { id: 's2', phase: 'uitvoering', title: 'Leidingen leggen', details: '', hours: 2, actual_hours: null, done: false },

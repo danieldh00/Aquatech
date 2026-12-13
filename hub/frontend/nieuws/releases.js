@@ -13,6 +13,42 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.69.9',
+      date: '2026-12-13',
+      title: 'Proefomgeving volgt nieuwe versies van de huidige app',
+      items: [
+        { text: 'Nieuwe servertaak voor de proefomgeving: daarna haalt de proef ook nieuwe versies van de huidige app (zoals de webshop) zelf op.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.69.8',
+      date: '2026-12-13',
+      title: 'Werkorder: zones en materialen opnieuw overnemen, werkbon afdrukken',
+      items: [
+        { text: 'In het menu van een werkorder: zones en afstelling opnieuw uit het plan, en materialen opnieuw uit de offerte.' },
+        { text: 'Werkbon / PDF drukt nu een nette werkbon af met klant, zone-indeling, kopafstelling, werkstappen, materialen en handtekeningregels.' },
+      ],
+    },
+    {
+      version: '1.69.7',
+      date: '2026-12-13',
+      title: 'Werkorder: koppentabel, uren en materiaal wijzigen, definitief wissen',
+      items: [
+        { text: 'Werkorder toont de afstelling van de koppen (sector, sproeihoek, worp, positie).' },
+        { text: 'Geboekte uren en materiaal zijn te wijzigen; met het recht Planning kies je bij uren boeken de medewerker.' },
+        { text: 'Voorraadblok toont per artikel een status (tekort, gereserveerd, afgeboekt) en een knop om alles af te boeken wat gereserveerd staat.' },
+        { text: 'Een beheerder kan een werkorder definitief wissen; het nummer komt niet terug.' },
+      ],
+    },
+    {
+      version: '1.69.6',
+      date: '2026-12-13',
+      title: 'Nieuwe app: auditlog in Beheer',
+      items: [
+        { text: 'Beheerders zien weer het auditlog: inloggen, 2FA, gebruikers en instellingen, met zoeken op gebeurtenis.' },
+      ],
+    },
+    {
       version: '1.69.5',
       date: '2026-12-13',
       title: 'Nieuwe app, Inkooporders met filter voor ontvangstbonnen',

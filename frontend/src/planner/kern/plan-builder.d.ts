@@ -56,6 +56,14 @@ export const LIMITS: Readonly<Record<string, number>>
 export function loadLab(tenantData?: TenantData): Record<string, unknown>
 export function buildPlan(input: PlanInput, tenantData?: TenantData): { problems?: string[]; state?: PlanState; report?: PlanReport }
 export function summarizePlan(planData: Record<string, unknown>, tenantData?: TenantData): PlanReport
+/** De zone-indeling en kopafstelling voor een werkorder, in de vorm van het werkorderdocument. */
+export interface WorkOrderZones {
+  zones: { name: string; kind: string; parts: string; flow_lph: number; pipe_m: number; pressure_bar: number; required_bar: number; ok: boolean }[]
+  design: { lawn_m2: number; sprinklers: number; zones: number; pressure_bar: number; flow_m3h: number; main_pipe: string; level: string } | null
+  heads: Record<string, unknown>[]
+  warnings: string[]
+}
+export function workOrderZones(planData: Record<string, unknown>, tenantData?: TenantData): WorkOrderZones
 export function sanitizeLibrary(raw: unknown): { own: { bodies: Record<string, unknown>[]; nozzles: Record<string, unknown>[] }; counts: { bodies: number; nozzles: number; own: number }; problems: string[] }
 /** Een offerteregel uit een plan (bedragen in euro's). */
 export interface PlanQuoteLine {

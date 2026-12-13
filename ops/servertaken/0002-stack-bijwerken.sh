@@ -22,14 +22,25 @@ require_cmd docker flock
 # Servertaak 0003 (proef verversen) holds this lock itself while it calls this task.
 if [ "${HUB_UPDATE_LOCKED:-}" != 1 ]; then
   exec 9>"$STACK_DIR/.update.lock"
-  flock -n 9 || { log "andere update loopt al"; exit 0; }
+  # HUB_UPDATE_WAIT (seconds): wait for a running update instead of skipping (a server task must really run).
+  if [[ "${HUB_UPDATE_WAIT:-}" =~ ^[0-9]+$ ]]; then
+    flock -w "$HUB_UPDATE_WAIT" 9 || die "andere update loopt nog na ${HUB_UPDATE_WAIT}s"
+  else
+    flock -n 9 || { log "andere update loopt al"; exit 0; }
+  fi
 fi
 require_disk
 
 # The test stack is (re)started only by 0003 (fresh copy, memory check). The timer only updates it while it runs.
-if [ "$STACK" = hub-proef ] && [ "${HUB_UPDATE_LOCKED:-}" != 1 ] && [ -z "$(compose ps -q 2>/dev/null || true)" ]; then
-  log "proefomgeving staat uit; verversen (0003) start hem"
-  exit 0
+# compose needs every image variable to read the files; a stack from before a variable existed (OLD_APP_IMAGE) must
+# not look "stopped", so placeholders here (the shell environment wins over images.env) and a compose error stops.
+if [ "$STACK" = hub-proef ] && [ "${HUB_UPDATE_LOCKED:-}" != 1 ]; then
+  running="$(APP_IMAGE="${APP_IMAGE:-placeholder.invalid/app}" WEB_IMAGE="${WEB_IMAGE:-placeholder.invalid/web}" \
+    OLD_APP_IMAGE="${OLD_APP_IMAGE:-placeholder.invalid/oud}" compose ps -q)" || die "compose ps mislukt; proefomgeving niet bijgewerkt"
+  if [ -z "$running" ]; then
+    log "proefomgeving staat uit; verversen (0003) start hem"
+    exit 0
+  fi
 fi
 
 IMAGE_CHANNEL="$(env_get IMAGE_CHANNEL "$STACK_DIR/.env")"
@@ -58,12 +69,41 @@ optional_secret graph_client_secret
 
 # errexit does not apply inside $(...): a failed pull must not fall back to the stale local tag.
 resolve() {
-  docker pull --quiet "$1:$IMAGE_CHANNEL" >/dev/null || return 1
-  docker image inspect --format '{{index .RepoDigests 0}}' "$1:$IMAGE_CHANNEL"
+  local tag="${2:-$IMAGE_CHANNEL}"
+  docker pull --quiet "$1:$tag" >/dev/null || return 1
+  docker image inspect --format '{{index .RepoDigests 0}}' "$1:$tag"
 }
 new_app="$(resolve "$APP_IMAGE_REPO")" || die "pull van $APP_IMAGE_REPO:$IMAGE_CHANNEL mislukt"
 new_web="$(resolve "$WEB_IMAGE_REPO")" || die "pull van $WEB_IMAGE_REPO:$IMAGE_CHANNEL mislukt"
 new_env="APP_IMAGE=$new_app"$'\n'"WEB_IMAGE=$new_web"
+# The test stack runs its own copy of the old app (service oudeapp). It follows the newest release of the old
+# app on its own; without this it kept the image it first started with, because `up` never pulls and the host's
+# :latest only moves when production updates.
+# Like production (deploy/apps01/update.sh), the old app only runs with a valid cosign signature from release.yml
+# on master: the test stack holds a copy of the production database and the old master key. cosign resolves
+# :latest and verifies that digest; only then is exactly that digest pulled, so no unverified image ever lands
+# locally under a tag compose could use. No verified digest = keep the previous one; never a first start without.
+verified_old_app() {
+  local output digest
+  command -v cosign >/dev/null 2>&1 || { log "cosign ontbreekt (oude servertaak 011); oude app niet bijgewerkt" >&2; return 1; }
+  output="$(cosign verify \
+    --certificate-identity-regexp '^https://github\.com/danieldh00/[Aa]quatech/\.github/workflows/release\.yml@refs/heads/master$' \
+    --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' "$1:latest" 2>/dev/null)" \
+    || { log "handtekening van $1:latest niet bevestigd; oude app niet bijgewerkt" >&2; return 1; }
+  digest="$(grep -oE '"docker-manifest-digest": *"sha256:[0-9a-f]{64}"' <<<"$output" | grep -oE 'sha256:[0-9a-f]{64}' | sort -u)"
+  [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { log "geen eenduidige digest uit cosign; oude app niet bijgewerkt" >&2; return 1; }
+  docker pull --quiet "$1@$digest" >/dev/null || { log "pull van $1@$digest mislukt; oude app niet bijgewerkt" >&2; return 1; }
+  printf '%s@%s' "$1" "$digest"
+}
+new_old=""
+if [ "$DB_MODE" = proef ]; then
+  OLD_APP_IMAGE_REPO="$(env_get OLD_APP_IMAGE_REPO "$STACK_DIR/.env" 2>/dev/null || true)"
+  OLD_APP_IMAGE_REPO="${OLD_APP_IMAGE_REPO:-ghcr.io/danieldh00/aquatech}"
+  new_old="$(env_get OLD_APP_IMAGE "$STACK_DIR/images.env" 2>/dev/null || true)"
+  if candidate="$(verified_old_app "$OLD_APP_IMAGE_REPO")"; then new_old="$candidate"; fi
+  [ -n "$new_old" ] || die "geen gecontroleerde versie van de oude app; de proefomgeving is niet bijgewerkt"
+  new_env+=$'\n'"OLD_APP_IMAGE=$new_old"
+fi
 
 # Images that failed before are not retried every run; the run stays failed so it is visible.
 # Retry with --force, or wait for a newer image.
@@ -80,9 +120,13 @@ fi
 # (a --force on the same digests must not overwrite images.prev.env).
 if [ "$new_env" != "$(cat "$STACK_DIR/images.env" 2>/dev/null)" ]; then
   cp "$STACK_DIR/images.env" "$STACK_DIR/images.prev.env" 2>/dev/null || true
+  # A previous version from before the old app was pinned: roll back with the verified old app, never without one.
+  if [ -n "$new_old" ] && grep -q '^APP_IMAGE=' "$STACK_DIR/images.prev.env" 2>/dev/null && ! grep -q '^OLD_APP_IMAGE=' "$STACK_DIR/images.prev.env"; then
+    printf 'OLD_APP_IMAGE=%s\n' "$new_old" >>"$STACK_DIR/images.prev.env"
+  fi
 fi
 printf '%s\n' "$new_env" >"$STACK_DIR/images.env"
-log "nieuw: ${new_app##*@} / ${new_web##*@}"
+log "nieuw: ${new_app##*@} / ${new_web##*@}${new_old:+ / oude app ${new_old##*@}}"
 
 # `up` runs the one-off `migrate` service first; the other services only start when it succeeded.
 if compose up -d --remove-orphans --wait --wait-timeout 240; then
@@ -91,7 +135,7 @@ if compose up -d --remove-orphans --wait --wait-timeout 240; then
   # Keep the previous images local for a rollback without the registry: a local tag stops
   # `image prune` from removing them. No prune here: the host is shared with the old app, whose
   # own update script manages its images.
-  for key in APP_IMAGE WEB_IMAGE; do
+  for key in APP_IMAGE WEB_IMAGE OLD_APP_IMAGE; do
     ref="$(env_get "$key" "$STACK_DIR/images.prev.env" 2>/dev/null || true)"
     [ -z "$ref" ] || docker tag "$ref" "${ref%@*}:prev-$STACK" || log "kon $ref niet als prev taggen"
   done

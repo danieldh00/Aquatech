@@ -47,7 +47,8 @@ services:
     logging:
       driver: json-file
       options: { max-size: 10m, max-file: '3' }
-    image: ${OLD_APP_IMAGE:-ghcr.io/danieldh00/aquatech:latest}
+    # Only a digest verified by 0002 (cosign); never a tag that a pull could have moved.
+    image: ${OLD_APP_IMAGE:?OLD_APP_IMAGE ontbreekt}
     environment:
       PORT: '3300'
       DATA_DIR: /data

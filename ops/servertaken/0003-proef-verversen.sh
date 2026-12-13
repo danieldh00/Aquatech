@@ -153,9 +153,9 @@ docker exec "$PROD_DB_CONTAINER" pg_dump -U postgres -d aquatech -n aquatech -Fc
   || die "pg_dump van productie mislukt; de proefomgeving is niet gewijzigd"
 [ -s "$dump" ] || die "lege dump; de proefomgeving is niet gewijzigd"
 
-# Before the images are known (first run) compose still needs APP_IMAGE/WEB_IMAGE to read the files; these calls
+# Before the images are known (first run) compose still needs APP_IMAGE/WEB_IMAGE/OLD_APP_IMAGE to read the files; these calls
 # only touch db, so a placeholder is fine (the shell environment wins over images.env).
-compose_db() { APP_IMAGE=placeholder.invalid/app WEB_IMAGE=placeholder.invalid/web compose "$@"; }
+compose_db() { APP_IMAGE=placeholder.invalid/app WEB_IMAGE=placeholder.invalid/web OLD_APP_IMAGE=placeholder.invalid/oud compose "$@"; }
 
 log "proefstack stoppen en eigen database en volumes wissen"
 compose_db down --remove-orphans --volumes
