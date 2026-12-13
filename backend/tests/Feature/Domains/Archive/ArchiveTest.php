@@ -23,10 +23,10 @@ final class ArchiveTest extends TestCase
         return $customer->id;
     }
 
-    private function plan(string $title): string
+    private function plan(string $title, string $customer = 'Jansen'): string
     {
         /** @var string $id */
-        $id = $this->postJson('/api/plans', ['data' => ['meta' => ['name' => $title, 'customer' => 'Jansen', 'address' => 'Dorpsstraat 1'], 'areas' => [], 'elements' => [], 'sprinklers' => [], 'zones' => []]])->assertCreated()->json('id');
+        $id = $this->postJson('/api/plans', ['data' => ['meta' => ['name' => $title, 'customer' => $customer, 'address' => 'Dorpsstraat 1'], 'areas' => [], 'elements' => [], 'sprinklers' => [], 'zones' => []]])->assertCreated()->json('id');
 
         return $id;
     }
@@ -47,7 +47,7 @@ final class ArchiveTest extends TestCase
     {
         $this->actingAs(User::factory()->admin()->create());
         $this->plan('Tuin Jansen');
-        $this->plan('Tuin Pieters');
+        $this->plan('Tuin Pieters', 'Pieters');
         $this->customer('Klant zonder login');
 
         /** @var list<array{kind: string, active: int, archived: int}> $counts */
@@ -124,7 +124,7 @@ final class ArchiveTest extends TestCase
         $this->actingAs(User::factory()->admin()->create());
         $planId = $this->plan('Tuin');
         /** @var string $quoteId */
-        $quoteId = $this->postJson('/api/quotes', ['title' => 'Offerte', 'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com', 'address' => "Hoofdstraat 1\n8071 AB Nunspeet"], 'lines' => [['description' => 'Sproeier', 'quantity' => '2', 'unit' => 'st', 'unit_price_cents' => 1250, 'vat_rate' => 21, 'section' => 'materiaal']]])->assertCreated()->json('id');
+        $quoteId = $this->postJson('/api/quotes', ['title' => 'Offerte', 'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com'], 'lines' => [['description' => 'Sproeier', 'quantity' => '2', 'unit' => 'st', 'unit_price_cents' => 1250, 'vat_rate' => 21, 'section' => 'materiaal']]])->assertCreated()->json('id');
         /** @var string $workOrderId */
         $workOrderId = $this->postJson('/api/workorders', ['title' => 'Aanleg', 'customer' => ['name' => 'Jan Tuin']])->assertCreated()->json('id');
         DB::table('work_orders')->where('id', $workOrderId)->update(['plan_id' => $planId, 'quote_id' => $quoteId]);
