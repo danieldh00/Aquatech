@@ -198,6 +198,7 @@ export type Timesheet = z.infer<typeof timesheetSchema>
 export interface WorkOrderInput {
   title?: string
   customer?: { name?: string; contact?: string; address?: string; email?: string; phone?: string }
+  customer_id?: string | null
   assignee_id?: string | null
   status?: WorkOrderStatus
   planned_date?: string | null
