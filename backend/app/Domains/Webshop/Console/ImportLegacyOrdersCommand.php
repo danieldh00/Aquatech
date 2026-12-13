@@ -33,6 +33,7 @@ final class ImportLegacyOrdersCommand extends Command
         if ($auto) {
             if ($articles->any()) {
                 $this->takeOverShopTerms($terms);
+                $this->takeOverCategoryNames($terms);
             }
             // Runs at every start of the migrate container: once, and only when customers and articles are here, so
             // the orders can be linked to them. Never stops the start; a failure is shown in Beheer and tried again.
@@ -75,6 +76,31 @@ final class ImportLegacyOrdersCommand extends Command
         }
         $settings->set('shopTermsImport', ['at' => now()->toIso8601String(), ...$counts]);
         $this->info('Artikelen in de webshop overgenomen: '.json_encode($counts));
+    }
+
+    /**
+     * After the terms: the old shop category names of articles without an own category, for display only (TAK-0005:
+     * the article category stays empty). Remembered in `shopCategoryNamesImport`; a failure never stops the start.
+     */
+    private function takeOverCategoryNames(LegacyShopTermsImport $terms): void
+    {
+        $settings = new Settings;
+        if ($settings->isStored('shopCategoryNamesImport') || ! $settings->isStored('shopTermsImport')) {
+            return;
+        }
+        try {
+            $legacy = LegacySchema::fromConfig();
+            if (! $legacy->has('stock_items')) {
+                return;
+            }
+            $counts = $terms->categoryNames($legacy, $legacy->mainTenantId());
+        } catch (Throwable $exception) {
+            $this->warn('Oude webshopcategorieën overnemen mislukt: '.Takeover::failed('webshop', $exception));
+
+            return;
+        }
+        $settings->set('shopCategoryNamesImport', ['at' => now()->toIso8601String(), ...$counts]);
+        $this->info('Oude webshopcategorieën overgenomen (alleen voor de weergave): '.json_encode($counts));
     }
 
     private function takeOver(LegacyOrderImporter $importer, bool $auto): int

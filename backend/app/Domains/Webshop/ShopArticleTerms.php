@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $pack_size
  * @property int $min_qty
  * @property list<array{min_qty: int, discount_bp: int}> $price_tiers
+ * @property list<string>|null $legacy_category_names shop category names from the old app; display only (migration 0545)
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
@@ -31,7 +32,7 @@ final class ShopArticleTerms extends Model
     protected $table = 'shop_article_terms';
 
     /** The columns every reader needs; never SELECT *. */
-    public const array COLUMNS = ['id', 'article_id', 'published', 'promo_kind', 'promo_value', 'promo_from', 'promo_until', 'pack_size', 'min_qty', 'price_tiers'];
+    public const array COLUMNS = ['id', 'article_id', 'published', 'promo_kind', 'promo_value', 'promo_from', 'promo_until', 'pack_size', 'min_qty', 'price_tiers', 'legacy_category_names'];
 
     /**
      * @var array<string, mixed>
@@ -60,6 +61,7 @@ final class ShopArticleTerms extends Model
             'pack_size' => 'integer',
             'min_qty' => 'integer',
             'price_tiers' => 'array',
+            'legacy_category_names' => 'array',
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',
         ];
