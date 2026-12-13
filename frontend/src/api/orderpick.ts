@@ -64,6 +64,21 @@ const orderSchema = z.object({
   lines: z.array(lineSchema),
   shipments: z.array(shipmentSchema),
   label: z.object({ needed: z.boolean(), available: z.boolean() }),
+  /** What stayed behind at earlier picks, and why (older answers have none). */
+  backorder_log: z.optional(
+    z.array(
+      z.object({
+        line_code: z.string(),
+        line_name: z.string(),
+        qty: z.int(),
+        reason: z.string(),
+        actor_name: z.string(),
+        at: z.string(),
+        stock_before: z.nullable(z.int()),
+        stock_after: z.nullable(z.int()),
+      }),
+    ),
+  ),
 })
 export type PickOrder = z.infer<typeof orderSchema>
 
@@ -80,10 +95,25 @@ export async function fetchPickOrder(id: string, client: ApiClient = api): Promi
 }
 
 /** Ships the picked pieces; `shipmentCount` is what the screen knew, so a pick on a changed order is refused (409). */
-export function pickOrder(id: string, lines: { line_id: string; qty: number }[], shipmentCount: number, client: ApiClient = api): Promise<PickResult> {
+export type BackorderReason = 'onvoldoende_voorraad' | 'voorraad_klopte_niet'
+
+/** Why a line stays on backorder; with `voorraad_klopte_niet` the stock is corrected to `actual_stock`. */
+export interface BackorderChoice {
+  line_id: string
+  reason: BackorderReason
+  actual_stock?: number
+}
+
+export function pickOrder(
+  id: string,
+  lines: { line_id: string; qty: number }[],
+  shipmentCount: number,
+  backorder: BackorderChoice[] = [],
+  client: ApiClient = api,
+): Promise<PickResult> {
   return client.request(`/api/orderpick/orders/${encodeURIComponent(id)}/pick`, {
     method: 'POST',
-    body: { lines, shipment_count: shipmentCount },
+    body: backorder.length > 0 ? { lines, shipment_count: shipmentCount, backorder } : { lines, shipment_count: shipmentCount },
     schema: pickResultSchema,
   })
 }

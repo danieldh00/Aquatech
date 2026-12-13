@@ -2,7 +2,9 @@
 
 namespace App\Domains\Orderpick\Http;
 
+use App\Domains\Orderpick\BackorderEntry;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 /**
  * A pick: per order line the pieces in this shipment (0 or left out = stays on backorder) and the number of shipments
@@ -20,6 +22,11 @@ final class PickOrderRequest extends FormRequest
             'lines.*' => ['array:line_id,qty'],
             'lines.*.line_id' => ['required', 'uuid'],
             'lines.*.qty' => ['required', 'integer', 'min:0', 'max:1000000'],
+            'backorder' => ['nullable', 'array', 'max:500'],
+            'backorder.*' => ['array:line_id,reason,actual_stock'],
+            'backorder.*.line_id' => ['required', 'uuid'],
+            'backorder.*.reason' => ['required', 'string', Rule::in(BackorderEntry::REASONS)],
+            'backorder.*.actual_stock' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'shipment_count' => ['required', 'integer', 'min:0', 'max:1000'],
         ];
     }
@@ -37,6 +44,24 @@ final class PickOrderRequest extends FormRequest
         }
 
         return $lines;
+    }
+
+    /**
+     * The reason per line that stays on backorder, with the stock the picker counted when the stock was wrong.
+     *
+     * @return array<string, array{reason: string, actual_stock: int|null}>
+     */
+    public function reasons(): array
+    {
+        $reasons = [];
+        foreach ((array) $this->validated('backorder', []) as $entry) {
+            if (is_array($entry) && is_string($entry['line_id'] ?? null) && is_string($entry['reason'] ?? null)) {
+                $actual = $entry['actual_stock'] ?? null;
+                $reasons[strtolower($entry['line_id'])] = ['reason' => $entry['reason'], 'actual_stock' => is_int($actual) ? $actual : null];
+            }
+        }
+
+        return $reasons;
     }
 
     public function shipmentCount(): int

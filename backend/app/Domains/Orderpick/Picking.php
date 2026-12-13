@@ -137,6 +137,7 @@ final class Picking
             'shipment_count' => count($shipments),
             'lines' => $lines,
             'shipments' => $shipments,
+            'backorder_log' => $this->backorderLog($order),
             'label' => ['needed' => $this->labels->needed($order), 'available' => $this->labels->available($order)],
         ];
     }
@@ -146,13 +147,14 @@ final class Picking
      * the meantime nothing happens (409 `changed`).
      *
      * @param  list<array{line_id: string, qty: int}>  $picked
+     * @param  array<string, array{reason: string, actual_stock: int|null}>  $reasons  why a line stays on backorder (default: too little stock)
      * @return array{shipment: array<string, mixed>, complete: bool, number: string}
      *
      * @throws ShipmentRefused
      */
-    public function pick(string $id, array $picked, int $shipmentCount, User $actor): array
+    public function pick(string $id, array $picked, int $shipmentCount, User $actor, array $reasons = []): array
     {
-        $result = DB::transaction(function () use ($id, $picked, $shipmentCount, $actor): array {
+        $result = DB::transaction(function () use ($id, $picked, $shipmentCount, $actor, $reasons): array {
             $order = $this->orders->lockForShipping($id) ?? throw new ShipmentRefused(404, 'not_found');
             if (! $order->pickable) {
                 throw new ShipmentRefused(409, 'not_pickable');
@@ -196,6 +198,7 @@ final class Picking
                 $out[$line->articleId] = ($out[$line->articleId] ?? 0) + ($wanted[$line->id] ?? 0) * $line->stockPer;
                 $left[$line->articleId] = ($left[$line->articleId] ?? 0) + max(0, $after) * $line->stockPer;
             }
+            $this->logBackorder($order, $wanted, $shipped, $reasons, $actor);
             $shipment = Shipments::create($order, $count + 1, $wanted, $actor);
             $this->stock->issue($order->id, $order->number, array_filter($out, static fn (int $qty): bool => $qty > 0), $left, $actor);
             if ($complete) {
@@ -214,6 +217,74 @@ final class Picking
         }
 
         return ['shipment' => $result['shipment'], 'complete' => $result['complete'], 'number' => $result['number']];
+    }
+
+    /**
+     * The backorder history of an order (newest first): what stayed behind, why, who and when.
+     *
+     * @return list<array{line_code: string, line_name: string, qty: int, reason: string, actor_name: string, at: string, stock_before: int|null, stock_after: int|null}>
+     */
+    private function backorderLog(PickOrder $order): array
+    {
+        $names = [];
+        foreach ($order->lines as $line) {
+            $names[$line->id] = ['code' => $line->code, 'name' => $line->name];
+        }
+        $log = [];
+        foreach (BackorderEntry::query()->where('web_order_id', $order->id)->orderByDesc('created_at')->limit(100)->get() as $entry) {
+            $log[] = [
+                'line_code' => $names[$entry->web_order_line_id]['code'] ?? '', 'line_name' => $names[$entry->web_order_line_id]['name'] ?? '',
+                'qty' => $entry->qty, 'reason' => $entry->reason, 'actor_name' => $entry->actor_name,
+                'at' => $entry->created_at?->toIso8601String() ?? '', 'stock_before' => $entry->stock_before, 'stock_after' => $entry->stock_after,
+            ];
+        }
+
+        return $log;
+    }
+
+    /**
+     * Writes the backorder log for every line that does not get its full remaining quantity now. When the stock was
+     * wrong, the stock is first corrected to what the picker counted (never lower than what is in this shipment).
+     *
+     * @param  array<string, int>  $wanted  line id => pieces in this shipment
+     * @param  array<string, int>  $shipped
+     * @param  array<string, array{reason: string, actual_stock: int|null}>  $reasons
+     *
+     * @throws ShipmentRefused
+     */
+    private function logBackorder(PickOrder $order, array $wanted, array $shipped, array $reasons, User $actor): void
+    {
+        $corrected = [];
+        foreach ($order->lines as $line) {
+            $left = $line->qty - ($shipped[$line->id] ?? 0) - ($wanted[$line->id] ?? 0);
+            if ($left <= 0) {
+                continue;
+            }
+            $reason = $reasons[$line->id]['reason'] ?? BackorderEntry::REASON_SHORT;
+            $actual = $reasons[$line->id]['actual_stock'] ?? null;
+            $before = null;
+            $after = null;
+            if ($reason === BackorderEntry::REASON_WRONG && $actual !== null && $line->articleId !== null && ! isset($corrected[$line->articleId])) {
+                $inShipment = 0;
+                foreach ($order->lines as $other) {
+                    if ($other->articleId === $line->articleId) {
+                        $inShipment += ($wanted[$other->id] ?? 0) * $other->stockPer;
+                    }
+                }
+                if ($actual < $inShipment) {
+                    throw new ShipmentRefused(422, 'actual_stock_low', ['line_id' => $line->id], ['code' => $line->code]);
+                }
+                $corrected[$line->articleId] = $this->stock->correct($line->articleId, $actual, $order->number, $actor);
+            }
+            if ($line->articleId !== null && isset($corrected[$line->articleId])) {
+                $before = $corrected[$line->articleId]['before'];
+                $after = $corrected[$line->articleId]['after'];
+            }
+            BackorderEntry::query()->create([
+                'web_order_id' => $order->id, 'web_order_line_id' => $line->id, 'qty' => $left, 'reason' => $reason,
+                'actor_id' => $actor->id, 'actor_name' => mb_substr($actor->name, 0, 120), 'stock_before' => $before, 'stock_after' => $after,
+            ]);
+        }
     }
 
     /**

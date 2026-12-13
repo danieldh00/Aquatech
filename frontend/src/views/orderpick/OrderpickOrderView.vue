@@ -8,6 +8,8 @@ import {
   downloadPackingSlip,
   fetchPickOrder,
   pickOrder,
+  type BackorderChoice,
+  type BackorderReason,
   scanMatches,
   shippingLabel,
   type PickLine,
@@ -22,6 +24,7 @@ import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
 
 import './orderpick.css'
 
@@ -72,7 +75,7 @@ const openCount = computed(() => lines.value.filter((line) => states.value[line.
 const pickedLines = computed(() =>
   lines.value.filter((line) => states.value[line.id] === 'ok').map((line) => ({ line_id: line.id, qty: quantityOf(line) })).filter((line) => line.qty > 0),
 )
-const canFinish = computed(() => order.value?.pickable === true && openCount.value === 0 && pickedLines.value.length > 0 && result.value === null)
+const canFinish = computed(() => order.value?.pickable === true && openCount.value === 0 && pickedLines.value.length > 0 && result.value === null && reasonsComplete.value)
 const currentLineId = computed(() => lines.value.find((line) => states.value[line.id] === 'open')?.id ?? null)
 
 function errorText(error: unknown): string {
@@ -95,6 +98,8 @@ function reset(found: PickOrder): void {
   }
   states.value = nextStates
   quantities.value = nextQuantities
+  reasons.value = {}
+  actualStock.value = {}
 }
 
 async function load(id: string): Promise<void> {
@@ -153,6 +158,44 @@ function submitScan(): void {
   focusScan()
 }
 
+const reasonOptions = [
+  { value: 'onvoldoende_voorraad', label: 'Onvoldoende voorraad' },
+  { value: 'voorraad_klopte_niet', label: 'Voorraad klopte niet' },
+]
+const reasons = ref<Record<string, BackorderReason>>({})
+const actualStock = ref<Record<string, string>>({})
+
+/** A line that does not get its full remaining quantity in this shipment stays on backorder and needs a reason. */
+function staysBehind(line: PickLine): boolean {
+  const state = states.value[line.id]
+  return state === 'missing' || (state === 'ok' && quantityOf(line) < line.remaining)
+}
+
+function reasonOf(line: PickLine): BackorderReason {
+  return reasons.value[line.id] ?? 'onvoldoende_voorraad'
+}
+
+function setReason(line: PickLine, value: string): void {
+  reasons.value = { ...reasons.value, [line.id]: value === 'voorraad_klopte_niet' ? 'voorraad_klopte_niet' : 'onvoldoende_voorraad' }
+}
+
+function setActual(line: PickLine, value: string): void {
+  actualStock.value = { ...actualStock.value, [line.id]: value }
+}
+
+const backorderChoices = computed<BackorderChoice[]>(() =>
+  lines.value.filter(staysBehind).map((line) => {
+    const reason = reasonOf(line)
+    const actual = Number((actualStock.value[line.id] ?? '').trim())
+    return reason === 'voorraad_klopte_niet' && actualStock.value[line.id]?.trim() !== '' && Number.isInteger(actual) && actual >= 0
+      ? { line_id: line.id, reason, actual_stock: actual }
+      : { line_id: line.id, reason: 'onvoldoende_voorraad' as const }
+  }),
+)
+const reasonsComplete = computed(() =>
+  lines.value.filter(staysBehind).every((line) => reasonOf(line) !== 'voorraad_klopte_niet' || /^\d+$/.test((actualStock.value[line.id] ?? '').trim())),
+)
+
 function mark(line: PickLine, state: LineState): void {
   states.value = { ...states.value, [line.id]: state }
   focusScan()
@@ -205,7 +248,7 @@ async function finish(): Promise<void> {
   sending.value = true
   sendError.value = null
   try {
-    result.value = await pickOrder(current.id, pickedLines.value, current.shipment_count)
+    result.value = await pickOrder(current.id, pickedLines.value, current.shipment_count, backorderChoices.value)
     stopCamera()
   } catch (error) {
     sendError.value = errorText(error)
@@ -432,6 +475,39 @@ onBeforeUnmount(() => {
                 Niet aanwezig
               </UiButton>
             </div>
+            <div
+              v-if="order.pickable && staysBehind(line)"
+              class="op-line-actions"
+            >
+              <UiField
+                v-slot="{ id, describedBy }"
+                label="Reden backorder"
+              >
+                <UiSelect
+                  :id="id"
+                  :model-value="reasonOf(line)"
+                  :described-by="describedBy"
+                  :options="reasonOptions"
+                  @update:model-value="setReason(line, $event)"
+                />
+              </UiField>
+              <UiField
+                v-if="reasonOf(line) === 'voorraad_klopte_niet'"
+                v-slot="{ id, describedBy }"
+                label="Werkelijke voorraad"
+                hint="De voorraad wordt hierop gecorrigeerd."
+              >
+                <UiInput
+                  :id="id"
+                  class="op-qty"
+                  :model-value="actualStock[line.id] ?? ''"
+                  :described-by="describedBy"
+                  type="number"
+                  inputmode="numeric"
+                  @update:model-value="setActual(line, $event)"
+                />
+              </UiField>
+            </div>
           </li>
         </ul>
       </UiCard>
@@ -450,6 +526,21 @@ onBeforeUnmount(() => {
             {{ openCount > 0 ? `Nog ${String(openCount)} ${openCount === 1 ? 'regel' : 'regels'} te doen.` : pickedLines.length === 0 ? 'Er is niets gepickt.' : 'Alle regels zijn behandeld.' }}
           </span>
         </div>
+      </UiCard>
+
+      <UiCard
+        v-if="(order.backorder_log ?? []).length > 0"
+        title="Backorder-historie"
+      >
+        <ul class="op-sub">
+          <li
+            v-for="(entry, index) in order.backorder_log"
+            :key="index"
+          >
+            {{ dateFormat.format(new Date(entry.at)) }} · {{ entry.actor_name }}: {{ entry.qty }} × {{ entry.line_name }} op backorder
+            ({{ entry.reason === 'voorraad_klopte_niet' ? 'voorraad klopte niet' : 'onvoldoende voorraad' }}<template v-if="entry.stock_before !== null">, voorraad {{ entry.stock_before }} naar {{ entry.stock_after }}</template>)
+          </li>
+        </ul>
       </UiCard>
 
       <UiCard

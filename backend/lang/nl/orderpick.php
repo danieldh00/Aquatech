@@ -10,6 +10,7 @@ return [
     'too_many' => 'Van :code staan nog :remaining stuks open; meer kan niet in deze zending.',
     'nothing_picked' => 'Er is niets gepickt. Vul bij minstens één regel een aantal in.',
     'not_enough_stock' => 'Volgens de voorraad is er niet genoeg van een artikel. Tel het na of laat het op backorder.',
+    'actual_stock_low' => 'Het getelde aantal van :code is lager dan wat je in deze zending hebt gepickt.',
     'article_refused' => 'Een artikel kan niet worden afgeboekt.',
     'label_not_needed' => 'Deze bestelling gaat niet met DPD: er is geen label nodig.',
     'label_not_configured' => 'De DPD-koppeling is nog niet ingesteld (Beheer > Koppelingen > DPD verzendlabels).',
