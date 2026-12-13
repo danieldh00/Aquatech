@@ -141,6 +141,7 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Google Drive', to: { name: 'google-drive' }, icon: 'folder', right: 'beheer', section: 'Koppelingen' },
       { label: 'Auditlog', to: { name: 'audit' }, icon: 'shield', right: 'beheer', section: 'Toegang & beveiliging' },
       { label: 'Back-ups', to: { name: 'backups' }, icon: 'shield', right: 'beheer', section: 'Systeem' },
+      { label: 'Archief', to: { name: 'archive' }, icon: 'table', right: 'beheer', section: 'Systeem' },
       { label: 'Logboek', to: { name: 'logboek' }, icon: 'table', right: 'beheer', section: 'Systeem' },
       { label: 'AI-kosten', to: { name: 'ai-usage' }, icon: 'chart', right: 'beheer', section: 'Systeem' },
       { label: 'Bewaking', to: { name: 'monitoring' }, icon: 'alert', right: 'beheer', section: 'Systeem' },

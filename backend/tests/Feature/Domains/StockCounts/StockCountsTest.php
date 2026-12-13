@@ -171,10 +171,13 @@ final class StockCountsTest extends TestCase
         $count = $this->startCount();
         $line = $this->lineId($count);
 
+        $this->putJson("/api/articles/{$article->id}/packagings", ['packagings' => [['code' => 'ZAK', 'name' => 'Zak van 10', 'factor' => 10, 'audience' => 'iedereen', 'sale_price_cents' => 900]]])->assertOk();
+
         $this->actingAs(User::factory()->withRole('picker')->create());
         $this->getJson('/api/stock-counts/open')->assertOk()->assertJsonPath('data.id', $count)
-            ->assertJsonPath('data.locations.0.location', 'A-01')->assertJsonPath('data.locations.0.open', 1);
-        $lines = $this->getJson("/api/stock-counts/{$count}/blind-lines?location=A-01")->assertOk()->assertJsonCount(1, 'data');
+            ->assertJsonPath('data.locations.0.location', 'A-01')->assertJsonPath('data.locations.0.open', 1)->assertJsonPath('data.locations.0.recount', 0);
+        $lines = $this->getJson("/api/stock-counts/{$count}/blind-lines?location=A-01")->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.packagings', [['name' => 'Zak van 10', 'factor' => 10]]);
         $this->assertBlind($lines);
         $answer = $this->postJson("/api/stock-counts/{$count}/blind-lines/{$line}/count", ['quantity' => '9', 'client_id' => 'scanner-0001'])
             ->assertOk()->assertJsonPath('counted_qty', '9')->assertJsonPath('status', 'geteld');

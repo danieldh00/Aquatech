@@ -93,6 +93,20 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
       },
     }),
   )
+  await page.route((url) => url.pathname.endsWith('/api/admin/archive'), (route) =>
+    route.fulfill({ json: { kinds: [{ kind: 'plannen', label: 'Plannen', active: 12, archived: 3 }, { kind: 'offertes', label: 'Offertes', active: 8, archived: 5 }, { kind: 'werkorders', label: 'Werkorders', active: 4, archived: 9 }, { kind: 'klanten', label: 'Klanten', active: 40, archived: 2 }] } }),
+  )
+  await page.route('**/api/admin/archive/list?**', (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          { id: 'a1', title: 'Tuin Jansen', subtitle: 'Jansen', archived_at: '2026-12-10T09:00:00Z' },
+          { id: 'a2', title: 'Tuin Pieters', subtitle: 'Pieters', archived_at: '2026-12-09T09:00:00Z' },
+        ],
+        total: 2, page: 1, per_page: 50,
+      },
+    }),
+  )
   await page.route('**/api/admin/logs?**', (route) =>
     route.fulfill({
       json: {
@@ -619,6 +633,19 @@ const receiptOrder = {
 
 /** Orderpick (list and one order), goods receipt and the DPD connection in Beheer > Koppelingen. */
 async function mockOrderpick(page: Page): Promise<void> {
+  await page.route((url) => url.pathname.endsWith('/api/stock-counts/open'), (route) =>
+    route.fulfill({ json: { data: { id: countId, number: 'T2026-0003', kind: 'tussentijds', reference_date: '2026-12-13', locations: [{ location: 'A-01', lines: 2, open: 1, recount: 0 }, { location: '', lines: 1, open: 1, recount: 1 }] } } }),
+  )
+  await page.route((url) => url.pathname.endsWith(`/api/stock-counts/${countId}/blind-lines`), (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          { id: '0193a1c2-7d4e-7f00-8a00-000000100021', code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', ean: '8712345678906', location: 'A-01', status: 'geteld', counted_qty: '12', packagings: [] },
+          { id: '0193a1c2-7d4e-7f00-8a00-000000100022', code: 'SL.16', name: 'Slang 16 mm', unit: 'm', ean: '', location: 'A-01', status: 'open', counted_qty: null, packagings: [{ name: 'Rol', factor: 50 }] },
+        ],
+      },
+    }),
+  )
   await page.route((url) => url.pathname.endsWith('/api/orderpick/receipts'), (route) => route.fulfill({ json: { data: [receiptSummary] } }))
   await page.route((url) => url.pathname.endsWith(`/api/orderpick/receipts/${receiptId}`), (route) => route.fulfill({ json: { order: receiptOrder } }))
   await page.route((url) => url.pathname.endsWith('/api/orderpick/orders'), (route) =>

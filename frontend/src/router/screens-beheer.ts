@@ -33,6 +33,7 @@ export const beheerScreens = {
   'ai-usage': { load: () => import('../views/AiKostenView.vue'), data: [] },
   audit: { load: () => import('../views/AuditView.vue'), data: [] },
   'plan-requests': { load: () => import('../views/AanvragenView.vue'), data: [] },
+  archive: { load: () => import('../views/ArchiefView.vue'), data: [] },
   logboek: { load: () => import('../views/LogboekView.vue'), data: [] },
   monitoring: { load: () => import('../views/BewakingView.vue'), data: ['/api/admin/monitoring'], warm: () => void import('@/api/monitoring').then((monitoring) => { monitoring.monitoringPreload.warm() }) },
   settings: { load: () => import('../views/InstellingenView.vue'), data: ['/api/admin/settings'], warm: () => void import('@/api/settings').then((settings) => { settings.settingsPreload.warm() }) },

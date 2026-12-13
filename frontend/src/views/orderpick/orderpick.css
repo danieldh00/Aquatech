@@ -125,9 +125,26 @@
 }
 
 .op-location {
+  display: block;
+  width: fit-content;
+  margin-bottom: 4px;
+  padding: 4px 14px;
+  border-radius: var(--radius-md);
+  background: var(--at-navy);
+  color: #fff;
   font-size: 1.25rem;
   font-weight: 700;
-  color: var(--at-navy);
+}
+
+/* Full-width action buttons in the current-line card, as in the old app. */
+.op-actions-block {
+  display: grid;
+  gap: 8px;
+}
+
+.op-actions-block > button {
+  width: 100%;
+  justify-content: center;
 }
 
 .op-line-actions {
@@ -170,29 +187,33 @@
   gap: 8px;
 }
 
-/* Mode tabs (Picken, Ontvangen, Tellen). */
+/* Mode tabs (Picken, Ontvangen, Tellen): one segmented bar, as in the old app. */
 .op-modes {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  gap: 4px;
   margin: 0 0 16px;
+  padding: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
 }
 
 .op-mode {
   display: inline-flex;
+  flex: 1 1 0;
   align-items: center;
+  justify-content: center;
   min-height: 44px;
-  padding: 0 16px;
-  border: 1px solid var(--color-border);
+  padding: 0 12px;
+  border: 0;
   border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: inherit;
+  background: transparent;
+  color: var(--color-text-muted);
   font-weight: 600;
   text-decoration: none;
 }
 
 .op-mode.active {
-  border-color: var(--at-navy);
   background: var(--at-navy);
   color: #fff;
 }
