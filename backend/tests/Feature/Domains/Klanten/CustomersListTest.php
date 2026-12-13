@@ -121,9 +121,6 @@ final class CustomersListTest extends TestCase
             ->assertJsonPath('total', 3)->assertJsonPath('page', 2)->assertJsonPath('data.0.name', 'Klant 3');
     }
 
-    /**
-     * @param  array<string, mixed>  $fields
-     */
     public function test_export_needs_a_login_and_the_right(): void
     {
         $this->getJson('/api/customers/export')->assertUnauthorized();
@@ -142,6 +139,9 @@ final class CustomersListTest extends TestCase
         $this->getJson('/api/customers/export?group=vip')->assertUnprocessable();
     }
 
+    /**
+     * @param  array<string, mixed>  $fields
+     */
     private function customer(array $fields): Customer
     {
         $customer = new Customer;
