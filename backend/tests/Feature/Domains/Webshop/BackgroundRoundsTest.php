@@ -2,7 +2,10 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
+use App\Domains\Settings\Settings;
 use App\Domains\Stock\StockReservation;
+use App\Domains\Webshop\Orders\OrderPaymentReminderMail;
+use App\Domains\Webshop\Orders\OrderPaymentReminders;
 use App\Domains\Webshop\Orders\PaymentGateway;
 use App\Domains\Webshop\Orders\ProviderPayment;
 use App\Domains\Webshop\Orders\ShipmentMail;
@@ -83,7 +86,7 @@ final class BackgroundRoundsTest extends TestCase
     {
         $this->stocked('SPR-1', '10');
         $order = $this->onlineOrder();
-        app(PaymentOptions::class)->save(['online' => true, 'on_account' => 'iedereen', 'hold_hours' => 2]);
+        app(PaymentOptions::class)->save(['online' => true, 'on_account' => 'iedereen', 'hold_hours' => 2, 'payment_reminder' => true]);
 
         $this->travel(1)->hours();
         $this->assertSame(0, app(UnpaidOrders::class)->expire());
@@ -138,6 +141,40 @@ final class BackgroundRoundsTest extends TestCase
         $this->assertSame(WebOrder::NEW, $row->status);
         $this->assertSame(WebOrder::PAY_PAID, $row->pay_status);
         $this->assertTrue(StockReservation::query()->where('web_order_id', $order)->exists());
+    }
+
+    public function test_an_unpaid_online_order_gets_one_reminder_after_an_hour(): void
+    {
+        Mail::fake();
+        config(['services.microsoft_graph.tenant_id' => 'tenant', 'services.microsoft_graph.client_id' => 'client', 'services.microsoft_graph.client_secret' => 'secret', 'mail.from.address' => 'shop@example.nl']);
+        app(Settings::class)->set('shopPublicUrl', 'https://shop.test/');
+        $this->stocked('SPR-1', '10');
+        $order = $this->onlineOrder();
+
+        $this->assertSame(0, app(OrderPaymentReminders::class)->send());
+        $this->travel(61)->minutes();
+        $this->assertSame(1, app(OrderPaymentReminders::class)->send());
+        $this->assertSame(0, app(OrderPaymentReminders::class)->send());
+        Mail::assertQueued(OrderPaymentReminderMail::class, 1);
+        $this->assertNotNull(WebOrder::query()->findOrFail($order)->payment_reminder_sent_at);
+    }
+
+    public function test_no_reminder_when_switched_off_or_when_the_order_is_paid(): void
+    {
+        Mail::fake();
+        config(['services.microsoft_graph.tenant_id' => 'tenant', 'services.microsoft_graph.client_id' => 'client', 'services.microsoft_graph.client_secret' => 'secret', 'mail.from.address' => 'shop@example.nl']);
+        app(Settings::class)->set('shopPublicUrl', 'https://shop.test/');
+        $this->stocked('SPR-1', '10');
+        $paid = $this->onlineOrder();
+        DB::table('web_orders')->where('id', $paid)->update(['pay_status' => WebOrder::PAY_PAID]);
+        $this->onlineOrder();
+        $this->travel(2)->hours();
+        app(PaymentOptions::class)->save(['online' => true, 'on_account' => 'iedereen', 'hold_hours' => 24, 'payment_reminder' => false]);
+        $this->assertSame(0, app(OrderPaymentReminders::class)->send());
+
+        app(PaymentOptions::class)->save(['online' => true, 'on_account' => 'iedereen', 'hold_hours' => 24, 'payment_reminder' => true]);
+        $this->assertSame(1, app(OrderPaymentReminders::class)->send());
+        Mail::assertQueued(OrderPaymentReminderMail::class, 1);
     }
 
     public function test_each_shipment_gets_one_mail_with_track_and_trace(): void

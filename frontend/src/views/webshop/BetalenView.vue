@@ -22,6 +22,7 @@ import { useSubmit } from '@/composables/useSubmit'
 const online = ref(true)
 const onAccount = ref<PaymentOptions['on_account']>('iedereen')
 const holdHours = ref('24')
+const paymentReminder = ref(true)
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 const formError = ref<string | null>(null)
@@ -38,6 +39,7 @@ function fill(options: PaymentOptions): void {
   online.value = options.online
   onAccount.value = options.on_account
   holdHours.value = String(options.hold_hours)
+  paymentReminder.value = options.payment_reminder
 }
 
 onMounted(async () => {
@@ -54,6 +56,10 @@ function setOnline(event: Event): void {
   online.value = (event.target as HTMLInputElement).checked
 }
 
+function setReminder(event: Event): void {
+  paymentReminder.value = (event.target as HTMLInputElement).checked
+}
+
 function setOnAccount(value: string): void {
   if (value === 'iedereen' || value === 'zakelijk' || value === 'nooit') onAccount.value = value
 }
@@ -67,7 +73,7 @@ async function submit(): Promise<void> {
     return
   }
   const ok = await saving.run(async () => {
-    fill(await savePaymentOptions({ online: online.value, on_account: onAccount.value, hold_hours: hours }))
+    fill(await savePaymentOptions({ online: online.value, on_account: onAccount.value, hold_hours: hours, payment_reminder: paymentReminder.value }))
   })
   if (ok) notice.value = 'De betaalinstellingen zijn opgeslagen.'
 }
@@ -146,6 +152,18 @@ async function submit(): Promise<void> {
             />
           </UiField>
         </div>
+        <label class="toggle reminder">
+          <input
+            type="checkbox"
+            name="payment_reminder"
+            :checked="paymentReminder"
+            @change="setReminder"
+          >
+          <span class="toggle-label">Eén herinnering sturen bij een niet afgeronde betaling</span>
+        </label>
+        <p class="hint">
+          Een uur na het plaatsen krijgt de klant één mail met een link naar de bestelling, zolang de voorraad nog vastgehouden wordt.
+        </p>
         <div class="actions">
           <UiButton
             type="submit"
@@ -176,6 +194,16 @@ async function submit(): Promise<void> {
 .actions {
   display: flex;
   margin-top: 14px;
+}
+
+.reminder {
+  margin-top: 14px;
+}
+
+.hint {
+  margin: 4px 0 0 34px;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
 }
 
 .toggle {

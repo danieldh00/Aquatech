@@ -682,7 +682,7 @@ async function mockWebshopSettings(page: Page): Promise<void> {
   await page.route((url) => url.pathname.endsWith('/api/webshop/shipping'), (route) =>
     route.fulfill({ json: { shipping: { pickup: { enabled: true, label: 'Afhalen in Nunspeet', note: '', lead_days: { min: 0, max: 0 }, day_type: 'calendar' }, default_weight_grams: 1000, carriers: { dpd: carrier(true, 'Bezorging door DPD'), pallet: carrier(false, 'Bezorging per pallet'), eigen: carrier(false, 'Eigen transport') } } } }),
   )
-  await page.route((url) => url.pathname.endsWith('/api/webshop/payment'), (route) => route.fulfill({ json: { payment: { online: true, on_account: 'iedereen', hold_hours: 24 } } }))
+  await page.route((url) => url.pathname.endsWith('/api/webshop/payment'), (route) => route.fulfill({ json: { payment: { online: true, on_account: 'iedereen', hold_hours: 24, payment_reminder: true } } }))
   await page.route((url) => url.pathname.endsWith('/api/webshop/seo'), (route) => route.fulfill({ json: { seo: { indexing: false } } }))
   await page.route((url) => url.pathname.endsWith('/api/webshop/delivery-rules'), (route) =>
     route.fulfill({ json: { categories: [{ category_id: categoryId, rules: [{ method: 'dpd', min_qty: 1, max_qty: 99 }, { method: 'pallet', min_qty: 100, max_qty: null }] }] } }),
