@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
+use App\Domains\Webshop\CatalogueFeed;
 use App\Domains\Webshop\ShopClient;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
@@ -86,7 +87,7 @@ final class WebshopAdminTest extends TestCase
         $this->putJson($url, $valid)->assertOk()->assertJsonPath('brand', 'Hunter');
         $this->putJson($url, [...$valid, 'brand' => ''])->assertOk()->assertJsonPath('brand', '')->assertJsonPath('seo_title', 'Sproeier');
 
-        $feed = collect(app(\App\Domains\Webshop\CatalogueFeed::class)->build()['articles'])->firstWhere('id', $article->id);
+        $feed = collect(app(CatalogueFeed::class)->build()['articles'])->firstWhere('id', $article->id);
         $this->assertIsArray($feed);
         $this->assertNull($feed['brand']);
         $this->assertSame('Sproeier', $feed['seo_title']);
