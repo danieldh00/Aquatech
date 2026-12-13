@@ -26,9 +26,11 @@ import {
   WORK_ORDER_STATUSES,
   workOrderDate,
   type HourKind,
+  type PlannedMaterial,
   type StaffMember,
   type WorkOrder,
   type WorkOrderInput,
+  type WorkOrderStep,
 } from '@/api/workorders'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -190,17 +192,58 @@ const materialColumns = [
   { key: 'quantity', label: 'Aantal', align: 'right' as const },
   { key: 'actions', label: 'Acties' },
 ]
-const plannedColumns = [
-  { key: 'article', label: 'Artikel' },
-  { key: 'quantity', label: 'Aantal', align: 'right' as const },
-]
 
 const hoursPreview = computed(() => spanMinutes(hoursForm.start, hoursForm.end, Number(hoursForm.pause) || 0))
 const loggedMinutes = computed(() => (workOrder.value?.hours ?? []).reduce((sum, hour) => sum + hour.minutes, 0))
 
 /** Puts the work order in the form; one from the server is also kept for offline reading (`remember`). */
+const stepList = ref<WorkOrderStep[]>([])
+const materialList = ref<PlannedMaterial[]>([])
+const PHASES = [
+  { key: 'voorbereiding', label: 'Voorbereiding' },
+  { key: 'uitvoering', label: 'Uitvoering' },
+  { key: 'oplevering', label: 'Oplevering' },
+] as const
+
+/** The steps of one phase. */
+function stepsOf(phase: string): WorkOrderStep[] {
+  return stepList.value.filter((step) => step.phase === phase)
+}
+
+/** Adds an empty step to a phase. */
+function addStep(phase: string): void {
+  stepList.value.push({ id: crypto.randomUUID().slice(0, 8), phase, title: '', details: '', hours: 0, actual_hours: null, done: false })
+}
+
+/** Removes a step from the list (saved with Opslaan). */
+function removeStep(stepId: string): void {
+  stepList.value = stepList.value.filter((step) => step.id !== stepId)
+}
+
+/** Reads an hours field: empty is nothing, otherwise a number of hours. */
+function hoursOf(value: string): number | null {
+  const number = Number(value.replace(',', '.'))
+  return value.trim() === '' || !Number.isFinite(number) ? null : Math.max(0, number)
+}
+
+/** Adds an empty planned material. */
+function addPlannedMaterial(): void {
+  materialList.value.push({ id: crypto.randomUUID().slice(0, 8), article_id: null, code: '', description: '', quantity_hundredths: 100, unit: 'st', picked: false })
+}
+
+/** Removes a planned material from the list (saved with Opslaan). */
+function removePlannedMaterial(materialId: string): void {
+  materialList.value = materialList.value.filter((material) => material.id !== materialId)
+}
+
+const plannedHours = computed(() => stepList.value.reduce((sum, step) => sum + step.hours, 0))
+const actualHours = computed(() => stepList.value.reduce((sum, step) => sum + (step.actual_hours ?? 0), 0))
+const pickedCount = computed(() => materialList.value.filter((material) => material.picked).length)
+
 function fill(current: WorkOrder, remember = true): void {
   workOrder.value = current
+  stepList.value = current.data.steps.map((step) => ({ ...step }))
+  materialList.value = current.data.materials.map((material) => ({ ...material }))
   offlineSince.value = null
   if (remember && userId() !== '') rememberWorkOrder(userId(), current)
   form.title = current.title
@@ -291,6 +334,7 @@ function input(): WorkOrderInput {
     site_notes: form.siteNotes,
     internal_note: form.internalNote,
   }
+  if (!isNew.value) result.data = { steps: stepList.value, materials: materialList.value }
   if (canPlan) {
     result.planned_date = form.plannedDate || null
     result.start_time = form.startTime || null
@@ -319,12 +363,11 @@ async function save(): Promise<void> {
   if (done) saved.value = 'Opgeslagen.'
 }
 
-async function toggleStep(stepId: string, checked: boolean): Promise<void> {
+async function toggleDone(): Promise<void> {
   const current = workOrder.value
   if (!current) return
-  const steps = current.data.steps.map((step) => (step.id === stepId ? { ...step, done: checked } : step))
   await saving.run(async () => {
-    fill(await updateWorkOrder(current.id, { data: { steps }, revision: current.revision }))
+    fill(await updateWorkOrder(current.id, { data: { steps: stepList.value, materials: materialList.value }, revision: current.revision }))
   })
 }
 
@@ -917,55 +960,130 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
       <template v-if="workOrder">
 
         <UiCard title="Werkstappen">
-          <p
-            v-if="workOrder.data.steps.length === 0"
-            class="wo-sub"
+          <template #actions>
+            <span class="wo-sub">Gepland {{ plannedHours }} u · werkelijk {{ actualHours }} u</span>
+          </template>
+          <div
+            v-for="phase in PHASES"
+            :key="phase.key"
+            class="wo-phase"
           >
-            Geen werkstappen.
-          </p>
-          <ul
-            v-else
-            class="wo-steps"
-          >
-            <li
-              v-for="step in workOrder.data.steps"
+            <h3>{{ phase.label }}</h3>
+            <div
+              v-for="step in stepsOf(phase.key)"
               :key="step.id"
+              class="wo-step"
             >
-              <label class="wo-check">
-                <input
-                  type="checkbox"
-                  :checked="step.done"
-                  :disabled="saving.busy.value || workOrder.locked"
-                  @change="toggleStep(step.id, ($event.target as HTMLInputElement).checked)"
-                >
-                <span>
-                  <span class="wo-name">{{ step.title }}</span>
-                  <span class="wo-sub">{{ step.hours }} uur gepland<template v-if="step.details"> · {{ step.details }}</template></span>
-                </span>
-              </label>
-            </li>
-          </ul>
+              <input
+                v-model="step.done"
+                type="checkbox"
+                class="wo-tick"
+                :aria-label="`Gedaan: ${step.title}`"
+                :disabled="saving.busy.value || workOrder.locked"
+                @change="toggleDone"
+              >
+              <div class="wo-step__text">
+                <UiInput
+                  v-model="step.title"
+                  :aria-label="`Werkstap ${phase.label}`"
+                  :class="{ 'wo-done': step.done }"
+                />
+                <UiInput
+                  v-model="step.details"
+                  placeholder="Toelichting (optioneel)"
+                  aria-label="Toelichting"
+                />
+              </div>
+              <UiInput
+                :model-value="String(step.hours || '')"
+                inputmode="decimal"
+                class="wo-hours"
+                placeholder="–"
+                aria-label="Geplande uren"
+                @update:model-value="step.hours = hoursOf($event) ?? 0"
+              />
+              <UiInput
+                :model-value="step.actual_hours === null ? '' : String(step.actual_hours)"
+                inputmode="decimal"
+                class="wo-hours"
+                placeholder="–"
+                aria-label="Werkelijke uren"
+                @update:model-value="step.actual_hours = hoursOf($event)"
+              />
+              <UiButton
+                variant="ghost"
+                aria-label="Werkstap verwijderen"
+                @click="removeStep(step.id)"
+              >
+                ×
+              </UiButton>
+            </div>
+            <UiButton
+              variant="secondary"
+              @click="addStep(phase.key)"
+            >
+              + Stap {{ phase.label.toLowerCase() }}
+            </UiButton>
+          </div>
         </UiCard>
 
-        <UiCard
-          v-if="workOrder.data.materials.length > 0"
-          title="Gepland materiaal"
-        >
-          <UiTable
-            :columns="plannedColumns"
-            :rows="workOrder.data.materials"
-            :row-key="(material) => material.id"
-            caption="Gepland materiaal"
-            empty="Geen materiaal gepland."
+        <UiCard title="Materialen">
+          <template #actions>
+            <span class="wo-sub">{{ pickedCount }} van {{ materialList.length }} verzameld</span>
+          </template>
+          <p
+            v-if="materialList.length === 0"
+            class="wo-sub"
           >
-            <template #cell-article="{ row }">
-              <span class="wo-name">{{ row.description }}</span>
-              <span class="wo-sub">{{ row.code }}</span>
-            </template>
-            <template #cell-quantity="{ row }">
-              {{ formatHundredths(row.quantity_hundredths) }} {{ row.unit }}
-            </template>
-          </UiTable>
+            Geen materiaal gepland.
+          </p>
+          <div
+            v-for="material in materialList"
+            :key="material.id"
+            class="wo-mat"
+          >
+            <input
+              v-model="material.picked"
+              type="checkbox"
+              class="wo-tick"
+              :aria-label="`Verzameld: ${material.description}`"
+              :disabled="saving.busy.value || workOrder.locked"
+              @change="toggleDone"
+            >
+            <div class="wo-step__text">
+              <UiInput
+                v-model="material.description"
+                aria-label="Omschrijving materiaal"
+                :class="{ 'wo-done': material.picked }"
+              />
+              <span class="wo-sub">{{ material.code }}</span>
+            </div>
+            <UiInput
+              :model-value="formatHundredths(material.quantity_hundredths)"
+              inputmode="decimal"
+              class="wo-hours"
+              aria-label="Aantal"
+              @update:model-value="material.quantity_hundredths = Math.round((hoursOf($event) ?? 0) * 100)"
+            />
+            <UiInput
+              v-model="material.unit"
+              class="wo-hours"
+              aria-label="Eenheid"
+            />
+            <UiButton
+              variant="ghost"
+              aria-label="Materiaal verwijderen"
+              @click="removePlannedMaterial(material.id)"
+            >
+              ×
+            </UiButton>
+          </div>
+          <UiButton
+            variant="secondary"
+            @click="addPlannedMaterial"
+          >
+            + Materiaal
+          </UiButton>
         </UiCard>
 
         <UiCard title="Uren">
