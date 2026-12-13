@@ -142,4 +142,10 @@ describe('PrijsfactorView', () => {
     expect(calls).toContain('GET /api/articles/price-overview/export')
     vi.doUnmock('@/utils/save-file')
   })
+
+  it('keeps the form when only the overview fails', async () => {
+    const { wrapper } = await mountWith({ 'GET /api/articles/price-overview': [500, { message: 'stuk' }] })
+    expect(wrapper.text()).toContain('12 artikelen volgen de factor')
+    expect(wrapper.text()).toContain('Geen artikelen die de factor volgen.')
+  })
 })

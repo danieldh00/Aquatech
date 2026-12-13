@@ -174,6 +174,8 @@ final class QuoteFlow
         });
         if ($answer === Quote::ACCEPTED) {
             QuoteAccepted::dispatch($done->id, null);
+        } else {
+            QuoteDeclined::dispatch($done->id);
         }
 
         return $done;

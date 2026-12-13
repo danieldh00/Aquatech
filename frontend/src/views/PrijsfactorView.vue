@@ -87,11 +87,20 @@ onMounted(async () => {
     const [loaded, loadedCatalogue] = await priceSettingsPreload.take()
     catalogue.value = loadedCatalogue
     fill(loaded)
-    overview.value = await fetchPriceOverview()
   } catch (error) {
     loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
   }
+  await loadOverview()
 })
+
+/** The overview loads apart from the settings: when it fails the form still works. */
+async function loadOverview(): Promise<void> {
+  try {
+    overview.value = await fetchPriceOverview()
+  } catch {
+    overview.value = []
+  }
+}
 
 const labels = computed(() => categoryLabels(catalogue.value?.categories ?? []))
 const categoryRows = computed(() =>
@@ -138,6 +147,7 @@ async function save(): Promise<void> {
   })
   if (!ok || result.saved === null) return
   fill(result.saved)
+  await loadOverview()
   notice.value = `Opgeslagen. ${String(result.saved.repriced ?? 0)} verkoopprijzen bijgewerkt.`
 }
 </script>
