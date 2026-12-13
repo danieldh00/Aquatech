@@ -85,14 +85,14 @@ new_env="APP_IMAGE=$new_app"$'\n'"WEB_IMAGE=$new_web"
 # locally under a tag compose could use. No verified digest = keep the previous one; never a first start without.
 verified_old_app() {
   local output digest
-  command -v cosign >/dev/null 2>&1 || { log "cosign ontbreekt (oude servertaak 011); oude app niet bijgewerkt"; return 1; }
+  command -v cosign >/dev/null 2>&1 || { log "cosign ontbreekt (oude servertaak 011); oude app niet bijgewerkt" >&2; return 1; }
   output="$(cosign verify \
     --certificate-identity-regexp '^https://github\.com/danieldh00/[Aa]quatech/\.github/workflows/release\.yml@refs/heads/master$' \
     --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' "$1:latest" 2>/dev/null)" \
-    || { log "handtekening van $1:latest niet bevestigd; oude app niet bijgewerkt"; return 1; }
+    || { log "handtekening van $1:latest niet bevestigd; oude app niet bijgewerkt" >&2; return 1; }
   digest="$(grep -oE '"docker-manifest-digest": *"sha256:[0-9a-f]{64}"' <<<"$output" | grep -oE 'sha256:[0-9a-f]{64}' | sort -u)"
-  [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { log "geen eenduidige digest uit cosign; oude app niet bijgewerkt"; return 1; }
-  docker pull --quiet "$1@$digest" >/dev/null || { log "pull van $1@$digest mislukt; oude app niet bijgewerkt"; return 1; }
+  [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { log "geen eenduidige digest uit cosign; oude app niet bijgewerkt" >&2; return 1; }
+  docker pull --quiet "$1@$digest" >/dev/null || { log "pull van $1@$digest mislukt; oude app niet bijgewerkt" >&2; return 1; }
   printf '%s@%s' "$1" "$digest"
 }
 new_old=""

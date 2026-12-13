@@ -158,6 +158,7 @@ echo tunnelnet >"$FAKE_STATE/networks"; echo "$OLD1" >"$FAKE_STATE/olddigest"
 touch "$FAKE_STATE/cosignfail"; n=$(ups)
 if proef; then fail "first run without a verified old app must fail"; fi
 grep -q 'geen gecontroleerde versie van de oude app' "$WORK/out" || fail "unverified first run message"
+grep -q 'handtekening van .* niet bevestigd' "$WORK/out" || fail "reason of the failed check is logged"
 [ "$(ups)" = "$n" ] || fail "unverified first run must not start anything"; [ ! -s "$PROEF/images.env" ] || fail "images.env untouched"
 rm "$FAKE_STATE/cosignfail"; pass "the test stack never starts an old app without a verified signature"
 proef || fail "proef update"
