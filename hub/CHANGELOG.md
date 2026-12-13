@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.65.7
+
+Nieuwe stack: migratie 0168 (code verpakking `varchar(40)`), `ArticleData` geeft per verpakking `stock` en `cost_price_cents` plus `stock_split` en `stock_loose`; migratie 0169 `articles.stock_display` en `stock_display_days`, catalogusfeed `stock.display` en `stock.display_days` (met overerving van de groep via `ArticleDirectory::stockDisplays`), de Node-shop leest ze nu uit de feed in plaats van altijd `auto`. Melding: TAK-0010, TAK-0011.
+
+## 1.65.6
+
+- `web_orders.allow_partial` (standaard aan), `PUT /api/webshop/orders/{order}/allow-partial` (alleen status nieuw), picken weigert met 409 `partial_not_allowed` als er minder dan het restant wordt gepickt. Melding: TAK-0023.
+
 ## 1.65.5
 
 - Nieuwe stack, Melding: TAK-0015 (ADR 0127): migratie 0274 (`supplier_discount_rules`, `supplier_price_changes`, `supplier_price_lists.effective_on|archived`); `PriceListImport` met kortingsregels, `effective_on`, `links`/`creates`/`archive`, voorstellen en vervallen artikelen; routes `/api/purchasing/suppliers/{id}/discount-rules` en `/api/purchasing/price-changes`; uurronde `inkoop-prijswijzigingen`; `inkoop:import-oud` neemt kortingsregels en klaargezette prijzen mee.
