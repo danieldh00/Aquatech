@@ -15,3 +15,10 @@ Now:
 
 Not done: quote orders (offerte → bestelling) carry no ETA, as in the old app. The Vue order detail in Beheer does not
 show it (the old Beheer did not either).
+
+## Return completion mail and the credit note number (same PR)
+
+The completion mail (`afgerond`) was queued right after the return moved to completed, while the credit note is made
+by the queued listener `CreditCompletedWebReturn` after that, so the mail always said "Je ontvangt de creditnota van
+ons" instead of the old "Je creditnota <nummer> is aangemaakt ...". Now that listener sends the completion mail after
+crediting (also when no credit is needed); when every try fails, `failed()` still sends it without the number.
