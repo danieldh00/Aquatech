@@ -273,9 +273,10 @@
   font-size: 1.125rem;
 }
 
-.op-scaninput:focus {
+.op-scaninput:focus-visible {
   border-color: var(--at-teal);
-  outline: none;
+  outline: 2px solid var(--at-teal);
+  outline-offset: 2px;
 }
 
 /* Line rows as in the old app: status mark, name with sub line, quantity. */
