@@ -7,6 +7,7 @@ import './ui/sidebar.css'
 
 import { createMemoryHistory, createRouter } from 'vue-router'
 
+import { search } from '@/api/search'
 import { NAV_ICONS } from '@/components/nav-icons'
 import { blocksOf, navigation, visibleNavigation, type NavGroup, type NavItem } from '@/navigation'
 import { routes } from '@/router/routes'
@@ -14,6 +15,9 @@ import { routes } from '@/router/routes'
 /** Only resolves paths (no guards, no browser history), so the planner page does not load the app's router. */
 const resolver = createRouter({ history: createMemoryHistory(), routes })
 
+const SEARCH_HTML = `<div class="at-nav-search" role="search"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input type="search" class="at-search-input" placeholder="Zoeken (Ctrl+K)" aria-label="Zoeken in klanten, offertes, werkorders, facturen en artikelen" autocomplete="off" spellcheck="false" maxlength="80" aria-controls="at-search-results" aria-expanded="false">
+    <div class="at-search-results" id="at-search-results" role="listbox" hidden></div></div>`
 const COMPACT_KEY = 'aquatech_nav_compact'
 const LOGO = '/app/logo-white.png'
 const LOGO_MARK = '/app/logo-icon.png'
@@ -43,6 +47,65 @@ function escapeHtml(text: string): string {
 function hrefOf(item: NavItem): string {
   if (item.href !== undefined) return item.href
   return item.to === undefined ? '#' : import.meta.env.BASE_URL.replace(/\/$/, '') + resolver.resolve(item.to).href
+}
+
+/**
+ * Search field of the sidebar (same as in the app): types after a pause, groups per kind, Ctrl+K or / focuses it.
+ * @param nav the sidebar element
+ * @param expand opens the rail when the field is used while it is folded
+ */
+function mountSearch(nav: HTMLElement, expand: () => void): void {
+  const input = nav.querySelector<HTMLInputElement>('.at-search-input')
+  const panel = nav.querySelector<HTMLElement>('.at-search-results')
+  if (input === null || panel === null) return
+  const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let controller: AbortController | undefined
+  const show = (html: string): void => {
+    panel.innerHTML = html
+    panel.hidden = false
+    input.setAttribute('aria-expanded', 'true')
+  }
+  const hide = (): void => {
+    panel.hidden = true
+    input.setAttribute('aria-expanded', 'false')
+  }
+  const run = async (): Promise<void> => {
+    controller?.abort()
+    const text = input.value.trim()
+    if (text.length < 2) {
+      hide()
+      return
+    }
+    controller = new AbortController()
+    try {
+      const groups = await search(text, controller.signal)
+      show(groups.map((group) => `<div class="at-search-group" role="group" aria-label="${escapeHtml(group.title)}"><div class="at-search-title">${escapeHtml(group.title)}</div>${group.items.map((entry) => `<a class="at-search-item" href="${escapeHtml(base + entry.href)}"><span class="at-search-main">${escapeHtml(entry.title)}</span>${entry.subtitle === '' ? '' : `<span class="at-search-sub">${escapeHtml(entry.subtitle)}</span>`}</a>`).join('')}</div>`).join('') || '<div class="at-search-empty">Niets gevonden.</div>')
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      show('<div class="at-search-empty">Zoeken lukt nu niet.</div>')
+    }
+  }
+  input.addEventListener('input', () => {
+    clearTimeout(timer)
+    timer = setTimeout(() => void run(), 250)
+  })
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') hide()
+  })
+  document.addEventListener('click', (event) => {
+    if (event.target instanceof Node && !nav.querySelector('.at-nav-search')?.contains(event.target)) hide()
+  })
+  document.addEventListener('keydown', (event) => {
+    const target = event.target
+    const typing = target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+    const ctrlK = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k'
+    if (ctrlK || (event.key === '/' && !typing)) {
+      event.preventDefault()
+      expand()
+      input.focus()
+    }
+  })
 }
 
 /** The icon of an entry as inline SVG. */
@@ -88,6 +151,7 @@ export function mountPlannerNav(user: NavUser): void {
   nav.innerHTML = `<div class="at-nav-head">
     <a class="at-nav-brand" href="/app/" title="Overzicht"><img class="at-nav-logo" src="${LOGO}" alt="AquaTech Service"><img class="at-nav-mark" src="${LOGO_MARK}" alt="AquaTech Service"></a>
     <button type="button" class="at-nav-close" aria-label="Menu sluiten" title="Menu sluiten">✕</button></div>
+    ${SEARCH_HTML}
     ${top.map((group) => `<div class="at-nav-list at-nav-top">${group.items.map((item) => linkOf(item, user)).join('')}</div>`).join('')}
     ${sections.map((group) => sectionOf(group, user)).join('')}
     <div class="at-nav-list at-nav-foot">${footer.map((group) => group.items.map((item) => linkOf(item, user)).join('')).join('')}</div>
@@ -133,6 +197,10 @@ export function mountPlannerNav(user: NavUser): void {
       // No storage: the choice does not survive a reload.
     }
     window.dispatchEvent(new Event('resize'))
+  })
+
+  mountSearch(nav, () => {
+    if (body.classList.contains('nav-compact') && window.innerWidth >= 900) body.classList.remove('nav-compact')
   })
 
   // The top bar height sets the height of the sidebar head, so the line under the logo meets the top bar.
