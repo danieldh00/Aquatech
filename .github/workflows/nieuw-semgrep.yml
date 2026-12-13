@@ -6,6 +6,7 @@
 name: "Nieuwe stack: Semgrep"
 
 on:
+  merge_group:
   pull_request:
   push:
     branches: [master]

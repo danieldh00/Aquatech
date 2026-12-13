@@ -5,6 +5,7 @@
 name: "Nieuwe stack: vangrails"
 
 on:
+  merge_group:
   pull_request:
   push:
     branches: [master]

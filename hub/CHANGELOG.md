@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.73.0
+
+CI: verplichte workflows draaien ook op `merge_group`; de Claude-reviews hergebruiken een eerder akkoord als de eigen diff van de PR (patch-id) gelijk blijft (`.github/scripts/review-cache.sh`). Alleen CI/documentatie, geen effect op de app.
+
 ## 1.72.9
 
 Archief (nieuwe app, ADR 0134): `ArchiveKind`-register en routes `/api/admin/archive[...]` (recht `beheer`, zonder migratie) en scherm Beheer > Systeem > Archief.

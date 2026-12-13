@@ -5,6 +5,7 @@
 name: "Nieuwe stack: E2E"
 
 on:
+  merge_group:
   pull_request:
   push:
     branches: [master]
