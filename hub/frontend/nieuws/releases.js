@@ -13,6 +13,22 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.73.2',
+      date: '2026-12-13',
+      title: 'Mutaties als Excel downloaden',
+      items: [
+        { text: 'Op Artikelen > Mutaties staat de knop "Excel-export": alle mutaties van de gekozen soort en periode in één Excel-bestand (hoogstens de nieuwste 20.000).' },
+      ],
+    },
+    {
+      version: '1.73.1',
+      date: '2026-12-13',
+      title: 'Specificaties van een artikel uit de PDF\'s lezen',
+      items: [
+        { text: 'Bij een artikel met PDF\'s staat de knop "Specificaties uit PDF lezen". De AI van je organisatie leest de technische kenmerken (werkdruk, aansluiting, materiaal) uit de PDF\'s. Alleen wat letterlijk in het document staat en nog niet bij het artikel staat wordt toegevoegd; eigen specificaties blijven altijd staan.' },
+      ],
+    },
+    {
       version: '1.73.0',
       date: '2026-12-13',
       title: 'Snellere CI met merge queue en review-cache',

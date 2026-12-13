@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.73.2
+
+Voorraad: GET /api/stock/movements/export met dezelfde filters als de lijst (artikel, soort, periode), recht voorraad.
+
+## 1.73.1
+
+Artikelen: POST /api/articles/{article}/documents/specs (recht voorraad), eigen API-sleutel van de organisatie, deelt het dagelijkse AI-maximum, verbruik als "Specificaties uit PDF lezen" in AI-kosten. Een kenmerk telt alleen met bronbestand, bronzin en de getallen uit die zin.
+
 ## 1.73.0
 
 CI: verplichte workflows draaien ook op `merge_group`; de Claude-reviews hergebruiken een eerder akkoord als de eigen diff van de PR (patch-id) gelijk blijft (`.github/scripts/review-cache.sh`). Alleen CI/documentatie, geen effect op de app.
