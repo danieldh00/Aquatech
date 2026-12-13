@@ -392,8 +392,12 @@ final class OrderpickTest extends TestCase
         $this->stocked('SPR-1', '5');
         $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]]);
         $line = $this->lineId($order, 'SPR-1');
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $shipment = $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 1]], 'shipment_count' => 0])->assertCreated()->json('shipment.id');
+        $this->assertIsString($shipment);
         $other = Tenant::query()->create(['name' => 'Andere organisatie'])->id;
         DB::table('web_order_lines')->where('web_order_id', $order)->update(['tenant_id' => $other]);
+        DB::table('web_order_shipments')->where('web_order_id', $order)->update(['tenant_id' => $other]);
         DB::table('web_orders')->where('id', $order)->update(['tenant_id' => $other]);
         $this->actingAs(User::factory()->withRole('picker')->create());
 
@@ -401,6 +405,7 @@ final class OrderpickTest extends TestCase
         $this->getJson('/api/orderpick/orders/'.$order)->assertNotFound();
         $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 1]], 'shipment_count' => 0])->assertNotFound();
         $this->getJson('/api/orderpick/orders/'.$order.'/shipments/00000000-0000-4000-8000-000000000000/packing-slip.pdf')->assertNotFound();
+        $this->putJson('/api/orderpick/orders/'.$order.'/shipments/'.$shipment.'/tracking', ['tracking_code' => 'X1'])->assertNotFound();
 
         $this->actingAs(User::factory()->admin()->create());
         $this->putJson("/api/webshop/orders/{$order}/allow-partial", ['allow' => false])->assertNotFound();
