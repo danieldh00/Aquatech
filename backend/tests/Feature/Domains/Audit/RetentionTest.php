@@ -66,6 +66,17 @@ final class RetentionTest extends TestCase
                 DB::table('audit_log')->where('id', $recent)->delete();
             });
         });
+        // Another role that sets the flag itself (a stolen runtime session) may not delete an old entry either: the
+        // trigger also wants the owner of the retention function.
+        $this->assertRefused(function () use ($old): void {
+            DB::transaction(function () use ($old): void {
+                DB::statement('CREATE ROLE aqt_retention_probe NOLOGIN');
+                DB::statement('GRANT SELECT, DELETE ON audit_log TO aqt_retention_probe');
+                DB::statement('SET LOCAL ROLE aqt_retention_probe');
+                DB::select("select set_config('aquatech.audit_retention', 'on', true)");
+                DB::table('audit_log')->where('id', $old)->delete();
+            });
+        });
         $this->assertSame(2, AuditEntry::query()->count());
     }
 

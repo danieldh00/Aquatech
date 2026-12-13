@@ -9,7 +9,9 @@ use Illuminate\Support\Facades\DB;
  * and can only:
  * - empty the IP address of entries older than the IP retention (at least 1 day), nothing else on the row;
  * - delete entries older than the audit retention (at least 30 days).
- * The trigger allows exactly that while the function runs (transaction-local flag) and refuses everything else.
+ * The trigger allows exactly that while the function runs (transaction-local flag) and refuses everything else. The
+ * flag alone is not enough: any session can set it, so the trigger also requires that the statement runs as the owner
+ * of the function, which for the runtime role `app` is only true inside the SECURITY DEFINER function.
  */
 return new class extends Migration
 {
@@ -18,7 +20,11 @@ return new class extends Migration
         DB::statement(<<<'SQL'
             CREATE OR REPLACE FUNCTION audit_log_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
             BEGIN
-                IF current_setting('aquatech.audit_retention', true) = 'on' THEN
+                IF current_setting('aquatech.audit_retention', true) = 'on'
+                    AND current_user = (
+                        SELECT pg_get_userbyid(proowner) FROM pg_proc
+                        WHERE oid = to_regprocedure('audit_log_apply_retention(uuid, integer, integer)')
+                    ) THEN
                     IF TG_OP = 'UPDATE'
                         AND NEW.ip_address IS NULL
                         AND NEW.id = OLD.id AND NEW.tenant_id = OLD.tenant_id AND NEW.event = OLD.event
