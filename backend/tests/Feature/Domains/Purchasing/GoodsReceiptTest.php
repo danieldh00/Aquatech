@@ -117,4 +117,24 @@ final class GoodsReceiptTest extends TestCase
         $this->postJson("/api/orderpick/receipts/{$id}/receive", ['lines' => [['line_id' => $line, 'quantity' => '1', 'seen' => '0']]])
             ->assertConflict()->assertJsonPath('code', 'not_receivable');
     }
+
+    public function test_the_purchasing_receive_route_refuses_a_supplier_delivery_to_the_customer(): void
+    {
+        $this->fakeStock();
+        $this->stockUser();
+        $bosta = $this->supplier('Bosta');
+        $article = $this->article('A-1');
+        $this->link($article, [[$bosta, 1100]]);
+        $order = $this->order($bosta, [['article_id' => $article, 'quantity' => '2']]);
+        $id = $this->text($order, 'id');
+        $line = $this->text($order, 'lines.0.id');
+        $this->postJson("/api/purchasing/orders/{$id}/place")->assertOk();
+        DB::table('purchase_orders')->where('id', $id)->update(['web_order_id' => (string) Str::uuid7(), 'delivery_kind' => PurchaseOrder::TO_CUSTOMER]);
+
+        $this->postJson("/api/purchasing/orders/{$id}/receive", ['lines' => [['line_id' => $line, 'quantity' => '1', 'seen' => '0']]])
+            ->assertConflict()->assertJsonPath('code', 'not_receivable');
+
+        DB::table('purchase_orders')->where('id', $id)->update(['delivery_kind' => PurchaseOrder::TO_WAREHOUSE]);
+        $this->postJson("/api/purchasing/orders/{$id}/receive", ['lines' => [['line_id' => $line, 'quantity' => '1', 'seen' => '0']]])->assertOk();
+    }
 }

@@ -7,3 +7,4 @@ titel: Prijzen van artikelen in bulk wijzigen met controle vooraf
 
 ## Changelog
 Artikelen: POST /api/articles/bulk-prices/preview en POST /api/articles/bulk-prices, dialoog Prijzen wijzigen in de bulkbalk.
+Inkoop: ontvangen via het inkoopscherm weigert een leverancierslevering rechtstreeks naar de klant (409 not_receivable), zoals Orderpick Ontvangen.
