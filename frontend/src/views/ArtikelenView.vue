@@ -64,7 +64,11 @@ const columns = [
   { key: 'code', label: 'Code' },
   { key: 'name', label: 'Naam' },
   { key: 'category', label: 'Categorie' },
-  { key: 'unit', label: 'Eenheid' },
+  { key: 'on_hand', label: 'Voorraad', align: 'right' as const },
+  { key: 'reserved', label: 'Gereserveerd', align: 'right' as const },
+  { key: 'available', label: 'Beschikbaar', align: 'right' as const },
+  { key: 'min_qty', label: 'Minimum', align: 'right' as const },
+  { key: 'location', label: 'Locatie' },
   { key: 'cost', label: 'Inkoopprijs', align: 'right' as const },
   { key: 'sale', label: 'Verkoopprijs', align: 'right' as const },
   { key: 'status', label: 'Status' },
@@ -428,6 +432,21 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
           <template #cell-category="{ row }">
             {{ row.category_id === null ? '–' : (labels.get(row.category_id) ?? '–') }}
           </template>
+          <template #cell-on_hand="{ row }">
+            {{ row.stock === null || row.stock === undefined ? '' : `${row.stock.on_hand} ${row.unit}` }}
+          </template>
+          <template #cell-reserved="{ row }">
+            {{ row.stock?.reserved ?? '' }}
+          </template>
+          <template #cell-available="{ row }">
+            {{ row.stock?.available ?? '' }}
+          </template>
+          <template #cell-min_qty="{ row }">
+            {{ row.stock?.min_qty ?? '' }}
+          </template>
+          <template #cell-location="{ row }">
+            {{ row.stock?.location ?? '' }}
+          </template>
           <template #cell-cost="{ row }">
             {{ row.is_group ? '' : formatCents(row.cost_price_cents) }}
           </template>
@@ -436,7 +455,13 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
           </template>
           <template #cell-status="{ row }">
             <UiPill
-              v-if="row.archived"
+              v-if="row.stock?.below_minimum === true"
+              tone="warning"
+            >
+              Onder minimum
+            </UiPill>
+            <UiPill
+              v-else-if="row.archived"
               tone="danger"
             >
               Gearchiveerd
