@@ -44,8 +44,7 @@ final class QuotesTest extends TestCase
     {
         $this->actingAs(User::factory()->admin()->create());
 
-        $unknown = $this->draft();
-        $unknown['customer']['address'] = "Dorpsstraat 1\n8071 AA Nunspeet";
+        $unknown = ['customer' => ['name' => 'Jan Tuin', 'address' => "Dorpsstraat 1\n8071 AA Nunspeet"]] + $this->draft();
         $this->postJson('/api/quotes', $unknown)->assertUnprocessable()->assertJsonValidationErrors('customer.address');
 
         $delivery = $this->draft() + ['delivery_same' => false, 'delivery_address' => "Hoofdstraat 99\n8071 AB Nunspeet"];
@@ -64,8 +63,7 @@ final class QuotesTest extends TestCase
         $this->pdokDown = true;
         $this->putJson('/api/quotes/'.$id, $draft)->assertOk();
 
-        $changed = $draft;
-        $changed['customer']['address'] = "Amersfoortseweg 5\n3811 AB Amersfoort";
+        $changed = ['customer' => ['name' => 'Jan Tuin', 'address' => "Amersfoortseweg 5\n3811 AB Amersfoort"]] + $draft;
         $this->putJson('/api/quotes/'.$id, $changed)->assertUnprocessable()->assertJsonValidationErrors('customer.address');
     }
 

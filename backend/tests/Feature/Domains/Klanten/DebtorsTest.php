@@ -62,7 +62,13 @@ final class DebtorsTest extends TestCase
         $this->invoice($debtor, Invoice::FINAL, -2100, '2026-02-01');
         $this->actingAs(User::factory()->admin()->create());
 
-        $rows = collect($this->getJson('/api/debtors')->assertOk()->json('data'))->keyBy('id');
+        $list = $this->getJson('/api/debtors')->assertOk()->json('data');
+        $this->assertIsArray($list);
+        $rows = [];
+        foreach ($list as $item) {
+            $this->assertIsArray($item);
+            $rows[$item['id']] = $item;
+        }
         $this->assertSame(3, $rows[$debtor->id]['invoice_count']);
         $this->assertSame(10000, $rows[$debtor->id]['open_cents']);
         $this->assertSame('2026-04-02', $rows[$debtor->id]['last_invoice']);
