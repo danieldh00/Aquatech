@@ -36,6 +36,7 @@ function makeRouter() {
       { path: '/beheer/etiketten', name: 'label-templates', component: { template: '<div />' } },
       { path: '/beheer/koppelingen/google-drive', name: 'google-drive', component: { template: '<div />' } },
       { path: '/beheer/systeem/back-ups', name: 'backups', component: { template: '<div />' } },
+      { path: '/beheer/systeem/ai-kosten', name: 'ai-usage', component: { template: '<div />' } },
       { path: '/beheer/beveiliging/auditlog', name: 'audit', component: { template: '<div />' } },
       { path: '/beheer/systeem/logboek', name: 'logboek', component: { template: '<div />' } },
       { path: '/beheer/systeem/bewaking', name: 'monitoring', component: { template: '<div />' } },

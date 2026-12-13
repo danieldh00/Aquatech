@@ -11,6 +11,7 @@ import './ui/app.css'
 import { readCookie } from '@/api/http'
 import { token as captchaToken } from '@/planner/captcha'
 import { loadExcel } from '@/planner/excel'
+import { mountPlannerNav } from '@/planner/nav'
 import { install as installBom } from '@/planner/kern/bom.js'
 import { install as installCatalog } from '@/planner/kern/catalog.js'
 import { install as installConcept } from '@/planner/kern/concept.js'
@@ -43,6 +44,8 @@ interface Me {
   email: string
   rights: string[]
   modules?: Record<string, boolean>
+  news_unread?: number
+  role?: { kind?: string } | null
 }
 
 /** /api/me in the shape the old planner reads (`me.user`, `me.rights`). */
@@ -113,6 +116,7 @@ async function loadMe(): Promise<OldMe | null> {
     window.location.replace('/app/')
     return null
   }
+  if (me.role?.kind !== 'klant') mountPlannerNav({ rights: me.rights, modules: me.modules, news_unread: me.news_unread })
   return { user: { id: me.id, name: me.name, displayName: me.name, email: me.email }, rights: me.rights, shop: plannerShopOf(me.modules) }
 }
 

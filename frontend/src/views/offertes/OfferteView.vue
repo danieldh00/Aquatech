@@ -1427,27 +1427,37 @@ async function send(): Promise<void> {
                       :options="vatOptions"
                     />
                   </UiField>
-                  <UiButton
-                    variant="ghost"
-                    @click="removeLine(line.id)"
-                  >
-                    Weg
-                  </UiButton>
-                </div>
-                <div class="qt-line-extra">
                   <UiField
                     v-slot="{ id, describedBy }"
                     label="Soort regel"
-                    hint="Een optie kiest de klant zelf; Optie (aan) staat standaard aangevinkt."
                   >
                     <UiSelect
                       :id="id"
                       :model-value="kindOf(line)"
+                      title="Een optie kiest de klant zelf; Optie (aan) staat standaard aangevinkt."
                       :described-by="describedBy"
                       :options="kindOptions"
                       @update:model-value="setKind(line, $event)"
                     />
                   </UiField>
+                  <UiField
+                    v-slot="{ id }"
+                    label="Totaal"
+                  >
+                    <output
+                      :id="id"
+                      class="qt-line-total"
+                    >{{ amountOf(line) === null ? '' : formatCents(amountOf(line)) }}</output>
+                  </UiField>
+                  <UiButton
+                    variant="ghost"
+                    aria-label="Regel verwijderen"
+                    @click="removeLine(line.id)"
+                  >
+                    ×
+                  </UiButton>
+                </div>
+                <div class="qt-line-extra">
                   <UiField
                     v-slot="{ id, describedBy }"
                     label="Interne notitie bij de regel"
@@ -1470,13 +1480,10 @@ async function send(): Promise<void> {
                   </label>
                 </div>
                 <p
-                  v-if="amountOf(line) !== null"
+                  v-if="marginText(line)"
                   class="qt-sub"
                 >
-                  Bedrag {{ formatCents(amountOf(line)) }}
-                  <template v-if="marginText(line)">
-                    · <span :class="{ 'qt-low': marginLow(line) }">{{ marginText(line) }}</span>
-                  </template>
+                  <span :class="{ 'qt-low': marginLow(line) }">{{ marginText(line) }}</span>
                 </p>
               </div>
             </div>

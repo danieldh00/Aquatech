@@ -771,7 +771,7 @@ async function mockInvoices(page: Page): Promise<void> {
       json: {
         settings: {
           prefix: 'F', payment_days: 14, payment_text: 'Wij verzoeken u het totaalbedrag binnen {dagen} dagen over te maken.', footer: '', auto_send: false,
-          mail_subject: '{soort} {nummer} van {bedrijf}', mail_text: 'Beste {klant},', web_orders: true, web_orders_finalize: true,
+          mail_subject: '{soort} {nummer} van {bedrijf}', mail_text: 'Beste {klant},', web_orders: true, web_orders_finalize: true, web_credit_on_approval: false, debtor_start: 1000, draft_on_done: true,
           categories: {
             'producten:21': category('Omzet producten hoog tarief', '8000'), 'producten:9': category('Omzet producten laag tarief', '8010'),
             'arbeid:21': category('Omzet diensten hoog tarief', '8140'), 'overig:21': category('Overige omzet', '8900'),
@@ -1169,8 +1169,13 @@ async function mockPortal(page: Page): Promise<void> {
           planned_date: '2026-12-10', completed_on: '2026-12-15', quote_number: 'O2026-0001',
           report: { notes: 'Alles getest, alle zones werken.', completed_on: '2026-12-15', signed_by: 'Jan Tuin' },
           design: { lawn_m2: 120, sprinklers: 14, zones: 3, pressure_bar: 3.5, flow_m3h: 1.8 },
-          zones: [{ name: 'Zone 1 gazon voor', kind: 'gazon', parts: '6 sproeiers' }],
-          photos: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000c0101', kind: 'na', caption: 'Na de aanleg' }],
+          zones: [{ name: 'Zone 1 gazon voor', kind: 'gazon', parts: '6 sproeiers', flow_lph: 1424, pipe_m: 48.9, pressure_bar: 2.9, ok: true }],
+          photos: [
+            { id: '0193a1c2-7d4e-7f00-8a00-0000000c0101', kind: 'oplevering', caption: 'Na de aanleg', customer_visible: true, taken_at: null, created_at: '2026-12-15T10:00:00+01:00' },
+            { id: '0193a1c2-7d4e-7f00-8a00-0000000c0102', kind: 'tijdens', caption: 'Leidingen gelegd', customer_visible: false, taken_at: null, created_at: '2026-12-14T10:00:00+01:00' },
+          ],
+          address: 'Dorpsstraat 1, 8071 AA Nunspeet', quote_id: '0193a1c2-7d4e-7f00-8a00-0000000d0001', plan_id: null, plan_title: '', installer: 'Ivo', assignee_name: 'Iris',
+          materials: [{ code: 'KBI.20.12', description: 'Koppelstuk binnendraad 20 mm x 1/2 inch', unit: 'st', placed_hundredths: 1200 }],
         }],
         plans: [{ title: 'Achtertuin', work_order_number: 'WO-2026-0007' }],
         quotes: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000d0001', number: 'O2026-0001', status: 'akkoord', title: 'Beregening achtertuin', quote_date: '2026-12-01', total_cents: 261533 }],

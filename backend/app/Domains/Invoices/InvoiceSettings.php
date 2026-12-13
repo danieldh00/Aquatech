@@ -10,7 +10,7 @@ use App\Domains\Settings\Settings;
  * Defaults follow the old app (hub/frontend/facturen/invoice-core.js).
  *
  * @phpstan-type Category array{name: string, account: string}
- * @phpstan-type InvoicingSettings array{prefix: string, payment_days: int, payment_text: string, footer: string, auto_send: bool, mail_subject: string, mail_text: string, web_orders: bool, web_orders_finalize: bool, categories: array<string, Category>}
+ * @phpstan-type InvoicingSettings array{prefix: string, payment_days: int, payment_text: string, footer: string, auto_send: bool, mail_subject: string, mail_text: string, web_orders: bool, web_orders_finalize: bool, web_credit_on_approval: bool, debtor_start: int, draft_on_done: bool, categories: array<string, Category>}
  * @phpstan-type CompanyProfile array{company_name: string, address: string, email: string, phone: string, website: string, kvk: string, vat_number: string, iban: string, bic: string}
  */
 final class InvoiceSettings
@@ -25,6 +25,11 @@ final class InvoiceSettings
 
     /** Known names and ledger accounts of the chart of accounts of Visma eAccounting; the rest is filled in by the owner. */
     private const array KNOWN = ['arbeid:21' => ['name' => 'Omzet diensten hoog tarief', 'account' => '8140']];
+
+    /** First debtor number of the organisation (as in the old app: 1000); the number is the highest plus one, but at least this. */
+    public const int DEFAULT_DEBTOR_START = 1000;
+
+    public const int MAX_DEBTOR_START = 99999999;
 
     private const array RATE_NAMES = [21 => 'hoog (21%)', 9 => 'laag (9%)', 0 => '0%'];
 
@@ -105,6 +110,7 @@ final class InvoiceSettings
         $subject = trim(str_replace(["\r", "\n"], ' ', self::text($raw['mail_subject'] ?? null, 200)));
         $mail = trim(self::text($raw['mail_text'] ?? null, 4000));
         $paymentText = $raw['payment_text'] ?? null;
+        $start = $raw['debtor_start'] ?? null;
 
         return [
             'prefix' => $prefix,
@@ -116,6 +122,9 @@ final class InvoiceSettings
             'mail_text' => $mail !== '' ? $mail : self::DEFAULT_MAIL,
             'web_orders' => ($raw['web_orders'] ?? true) !== false,
             'web_orders_finalize' => ($raw['web_orders_finalize'] ?? true) !== false,
+            'web_credit_on_approval' => ($raw['web_credit_on_approval'] ?? false) === true,
+            'debtor_start' => is_int($start) ? max(1, min(self::MAX_DEBTOR_START, $start)) : self::DEFAULT_DEBTOR_START,
+            'draft_on_done' => ($raw['draft_on_done'] ?? true) !== false,
             'categories' => $categories,
         ];
     }

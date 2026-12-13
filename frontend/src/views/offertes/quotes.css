@@ -58,14 +58,22 @@
 
 .qt-line-main {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 0.8fr) minmax(0, 0.7fr) minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 1.2fr) minmax(0, 1fr) auto;
   gap: 8px;
   align-items: end;
 }
 
+.qt-line-total {
+  display: block;
+  min-height: 44px;
+  line-height: 44px;
+  text-align: right;
+  white-space: nowrap;
+}
+
 .qt-line-extra {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px 16px;
   align-items: center;
 }

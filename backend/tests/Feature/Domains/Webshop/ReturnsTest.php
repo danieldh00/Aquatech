@@ -13,6 +13,7 @@ use App\Domains\Webshop\Refunds\Refunds;
 use App\Domains\Webshop\Refunds\WebOrderRefund;
 use App\Domains\Webshop\Refunds\WebOrderRefunded;
 use App\Domains\Webshop\Returns\ReturnStatusMail;
+use App\Domains\Webshop\Returns\WebReturnApproved;
 use App\Domains\Webshop\Returns\WebReturnCompleted;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -118,7 +119,7 @@ final class ReturnsTest extends TestCase
 
     public function test_partial_approval_and_completion_with_restock(): void
     {
-        Event::fake([WebReturnCompleted::class]);
+        Event::fake([WebReturnCompleted::class, WebReturnApproved::class]);
         $order = $this->shippedOrder();
         $article = Article::query()->where('code', 'SPR-1')->sole();
         $this->getJson('/api/shop/orders/'.$order.'/returns?customer_id='.$this->customerId, $this->shopHeaders())
@@ -142,6 +143,7 @@ final class ReturnsTest extends TestCase
         $this->assertEquals(8, $this->onHandOf($article->id));
         $this->assertSame(1, StockMovement::query()->where('kind', StockMovement::RETURN)->where('source', 'like', 'retour:%')->count());
         Event::assertDispatchedTimes(WebReturnCompleted::class, 1);
+        Event::assertDispatchedTimes(WebReturnApproved::class, 1);
         // The refused piece cannot be asked again.
         $this->getJson('/api/shop/orders/'.$order.'/returns?customer_id='.$this->customerId, $this->shopHeaders())
             ->assertOk()->assertJsonPath('eligibility.lines.0.returnable', 1)->assertJsonCount(1, 'returns');
@@ -150,6 +152,7 @@ final class ReturnsTest extends TestCase
 
     public function test_refusal_needs_a_note_and_withdraw_only_by_its_customer(): void
     {
+        Event::fake([WebReturnApproved::class]);
         $order = $this->shippedOrder();
         $return = $this->askReturn($order, 1);
         $this->postJson('/api/shop/orders/'.$order.'/returns/'.$return.'/withdraw', ['customer_id' => $this->customer()->id], $this->shopHeaders())->assertNotFound();
@@ -161,6 +164,7 @@ final class ReturnsTest extends TestCase
         $this->asAdmin();
         $this->postJson('/api/webshop/returns/'.$second.'/decision', ['approve' => false])->assertUnprocessable()->assertJsonPath('code', 'note_required');
         $this->postJson('/api/webshop/returns/'.$second.'/decision', ['approve' => false, 'note' => 'Buiten de voorwaarden.'])->assertOk()->assertJsonPath('return.status', 'afgewezen');
+        Event::assertNotDispatched(WebReturnApproved::class);
         $this->postJson('/api/shop/orders/'.$order.'/returns/'.$second.'/withdraw', ['customer_id' => $this->customerId], $this->shopHeaders())->assertConflict();
     }
 

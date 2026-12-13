@@ -80,9 +80,9 @@ function cellText(row: Row, key: string): string {
                 @click="toggleSort(column.key)"
               >
                 {{ column.label }}<span
-                  class="ui-table__arrow"
+                  :class="['ui-table__arrow', sort?.key !== column.key && 'ui-table__arrow--idle']"
                   aria-hidden="true"
-                >{{ sort?.key === column.key ? (sort.direction === 'asc' ? ' ▲' : ' ▼') : '' }}</span>
+                >{{ sort?.key === column.key ? (sort.direction === 'asc' ? ' ▲' : ' ▼') : ' ↕' }}</span>
               </button>
               <template v-else>
                 {{ column.label }}
@@ -158,6 +158,11 @@ function cellText(row: Row, key: string): string {
   letter-spacing: inherit;
   text-transform: inherit;
   cursor: pointer;
+}
+
+.ui-table__arrow--idle {
+  font-size: 10px;
+  opacity: 0.35;
 }
 
 .ui-table__sort:hover {
