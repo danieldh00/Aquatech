@@ -2,6 +2,7 @@
 
 namespace App\Domains\Monitoring;
 
+use App\Domains\Logboek\AppLog;
 use App\Domains\Settings\Settings;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -263,6 +264,7 @@ final class Monitor
                 ]));
                 $opened = true;
                 $kind = 'open';
+                app(AppLog::class)->record($severity === 'fout' ? 'error' : 'warn', 'bewaking', $cleanTitle.($message === '' ? '' : ': '.$message), data: ['controle' => $key]);
             } catch (UniqueConstraintViolationException) {
                 // Another process was just earlier (unique index on the open incident): update that one.
                 $raced = MonitorIncident::query()->where('check_key', $key)->where('state', MonitorIncident::OPEN)->firstOrFail(MonitorIncident::COLUMNS);

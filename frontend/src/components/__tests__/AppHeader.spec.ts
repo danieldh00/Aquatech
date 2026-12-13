@@ -38,6 +38,7 @@ function makeRouter() {
       { path: '/beheer/systeem/back-ups', name: 'backups', component: { template: '<div />' } },
       { path: '/beheer/systeem/ai-kosten', name: 'ai-usage', component: { template: '<div />' } },
       { path: '/beheer/beveiliging/auditlog', name: 'audit', component: { template: '<div />' } },
+      { path: '/beheer/systeem/logboek', name: 'logboek', component: { template: '<div />' } },
       { path: '/beheer/systeem/bewaking', name: 'monitoring', component: { template: '<div />' } },
       { path: '/beheer/captcha', name: 'captcha', component: { template: '<div />' } },
       { path: '/beheer/webshop/levermethodes', name: 'webshop-delivery-rules', component: { template: '<div />' } },

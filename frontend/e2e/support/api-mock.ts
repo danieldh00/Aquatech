@@ -78,6 +78,17 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   await mockReturns(page)
   await mockBackups(page)
   await mockMonitoring(page)
+  await page.route('**/api/admin/logs?**', (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          { id: 'l1', logged_at: '2026-12-13T10:00:00Z', level: 'error', source: 'fout', message: 'RuntimeException: Mail niet verzonden', error_id: 'a1b2c3d4', request_id: null, duration_ms: null },
+          { id: 'l2', logged_at: '2026-12-13T09:00:00Z', level: 'warn', source: 'traag', message: 'GET /api/quotes duurde 2100 ms', error_id: null, request_id: null, duration_ms: 2100 },
+        ],
+        total: 2, page: 1, per_page: 50,
+      },
+    }),
+  )
   await mockPlanner(page)
   await mockWorkOrders(page)
   return state

@@ -1,0 +1,11 @@
+<?php
+
+use App\Domains\Logboek\Http\ExportLogController;
+use App\Domains\Logboek\Http\ListLogController;
+use Illuminate\Support\Facades\Route;
+
+/* Logboek: Beheer > Systeem > Logboek. Read only, right `beheer`. */
+Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('admin/logs')->group(function (): void {
+    Route::get('/', ListLogController::class)->name('logboek.index');
+});
+Route::middleware(['auth:sanctum', 'throttle:20,1', 'right:beheer'])->get('admin/logs.xlsx', ExportLogController::class)->name('logboek.export');
