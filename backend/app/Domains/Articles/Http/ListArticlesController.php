@@ -7,6 +7,7 @@ use App\Domains\Articles\ArticleAlias;
 use App\Domains\Articles\ArticleSupplier;
 use App\Domains\Articles\Category;
 use App\Domains\Stock\StockDirectory;
+use App\Domains\Webshop\ArticlePromos;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 
@@ -16,7 +17,7 @@ use Illuminate\Http\JsonResponse;
  */
 final class ListArticlesController
 {
-    public function __invoke(ListArticlesRequest $request, StockDirectory $stock): JsonResponse
+    public function __invoke(ListArticlesRequest $request, StockDirectory $stock, ArticlePromos $promos): JsonResponse
     {
         $query = Article::query()
             ->select(['id', 'code', 'name', 'unit', 'ean', 'category_id', 'sub_group_id', 'is_group', 'group_id', 'cost_price_cents', 'sale_price_cents', 'price_mode', 'archived_at'])
@@ -61,9 +62,11 @@ final class ListArticlesController
 
         $page = $query->orderBy('code')->orderBy('id')->paginate(perPage: $request->perPage(), page: $request->pageNumber());
 
+        $items = $page->items();
+        $promoStatus = $promos->statusOf(array_values(array_map(static fn (Article $article): string => $article->id, $items)));
         $data = [];
-        foreach ($page->items() as $article) {
-            $data[] = ArticleData::summary($article);
+        foreach ($items as $article) {
+            $data[] = [...ArticleData::summary($article), 'promo' => $promoStatus[$article->id] ?? null];
         }
 
         return new JsonResponse(['data' => $data, 'total' => $page->total(), 'page' => $page->currentPage(), 'per_page' => $page->perPage()]);

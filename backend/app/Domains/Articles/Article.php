@@ -31,6 +31,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $vat_rate
  * @property string $revenue_group
  * @property int|null $cost_price_cents
+ * @property int|null $transport_cost_cents
  * @property int|null $sale_price_cents
  * @property int|null $business_price_cents
  * @property string $price_mode
@@ -61,7 +62,7 @@ final class Article extends Model
     public const array EDITABLE = [
         'name', 'unit', 'ean', 'description', 'notes', 'category_id', 'options', 'vat_rate', 'revenue_group',
         'cost_price_cents', 'sale_price_cents', 'business_price_cents', 'price_mode', 'price_factor', 'weight_grams',
-        'unit_content', 'stock_managed', 'specifications',
+        'unit_content', 'stock_managed', 'specifications', 'transport_cost_cents',
     ];
 
     /** @var list<string> */
@@ -78,6 +79,7 @@ final class Article extends Model
             'sub_values' => 'array',
             'vat_rate' => 'integer',
             'cost_price_cents' => 'integer',
+            'transport_cost_cents' => 'integer',
             'sale_price_cents' => 'integer',
             'business_price_cents' => 'integer',
             'price_factor' => 'decimal:4',

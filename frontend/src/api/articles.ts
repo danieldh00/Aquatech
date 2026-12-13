@@ -27,6 +27,8 @@ export const articleSummarySchema = z.object({
   sale_price_cents: z.nullable(z.int()),
   price_mode: z.string(),
   archived: z.boolean(),
+  /** The temporary price change for private customers (Melding: TAK-0013); absent or null without one. */
+  promo: z.optional(z.nullable(z.object({ lowered: z.boolean(), status: z.enum(['gepland', 'actief', 'verlopen']) }))),
 })
 export type ArticleSummary = z.infer<typeof articleSummarySchema>
 
@@ -44,6 +46,7 @@ export const articleSchema = z.extend(articleSummarySchema, {
   vat_rate: z.int(),
   revenue_group: z.nullable(z.string()),
   business_price_cents: z.nullable(z.int()),
+  transport_cost_cents: z.optional(z.nullable(z.int())),
   price_factor: factorSchema,
   weight_grams: z.nullable(z.int()),
   unit_content: z.nullable(z.string()),
@@ -201,6 +204,8 @@ export interface ArticleInput {
   vat_rate: number
   revenue_group: string | null
   cost_price_cents: number | null
+  /** Internal transport cost per unit (Melding: TAK-0007); left out = unchanged. */
+  transport_cost_cents?: number | null
   sale_price_cents: number | null
   business_price_cents: number | null
   price_mode: string

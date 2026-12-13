@@ -46,7 +46,7 @@ final class LegacyArticleImportTest extends TestCase
                 postal_code text, city text, country text, customer_no text, vat_no text, chamber_no text, iban text, payment_days int, min_order_amount double precision,
                 franco_amount double precision, default_discount_pct double precision, notes text, archived int, created_at timestamptz);
             CREATE TABLE legacy_hub.stock_items (id uuid, tenant_id uuid, code text, name text, unit text, ean text, description text, notes text, category_id uuid, main_group_id uuid,
-                sub_group_id uuid, is_group int, group_id uuid, attributes text, sub_values text, vat_rate int, revenue_group text, cost_price double precision,
+                sub_group_id uuid, is_group int, group_id uuid, attributes text, sub_values text, vat_rate int, revenue_group text, cost_price double precision, transport_cost double precision,
                 sale_price double precision, business_price double precision, price_mode text, price_factor double precision, weight_grams int, unit_content double precision,
                 stock_managed int, specifications text, delivery_rules text, lead_days_min int, lead_days_max int, archived int, created_at timestamptz, updated_at timestamptz);
             CREATE TABLE legacy_hub.item_aliases (id uuid, tenant_id uuid, item_id uuid, alias text, kind text, created_at timestamptz);
@@ -82,6 +82,7 @@ final class LegacyArticleImportTest extends TestCase
                     NULL, NULL, NULL, 0, 'kapot', 1, now(), now());
             UPDATE legacy_hub.stock_items SET delivery_rules = '[{"method":"pallet","minQty":100,"maxQty":null},{"method":"drone","minQty":1}]', lead_days_min = 3, lead_days_max = 5 WHERE id = '{s}';
             UPDATE legacy_hub.stock_items SET lead_days_min = 4 WHERE id = '{l}';
+            UPDATE legacy_hub.stock_items SET transport_cost = 0.35 WHERE id = '{s}';
             INSERT INTO legacy_hub.item_aliases VALUES
                 (gen_random_uuid(), '{t}', '{l}', 'OUD-1', 'oud', now()),
                 (gen_random_uuid(), '{t}', '{l}', 'UD.KBI', 'oud', now()),
@@ -108,6 +109,7 @@ final class LegacyArticleImportTest extends TestCase
         $sub = Article::query()->findOrFail(self::SUB);
         $this->assertSame(self::GROUP, $sub->group_id);
         $this->assertSame(810, $sub->cost_price_cents);
+        $this->assertSame(35, $sub->transport_cost_cents);
         $this->assertSame(1495, $sub->sale_price_cents);
         $this->assertSame([['name' => 'Materiaal', 'value' => 'PE']], $sub->specifications);
         $this->assertSame(['Diameter' => '20'], $sub->sub_values);

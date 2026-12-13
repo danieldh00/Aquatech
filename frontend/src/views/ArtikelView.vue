@@ -20,6 +20,7 @@ import {
 import ArticleAliases from '@/components/articles/ArticleAliases.vue'
 import ArticleLabels from '@/components/articles/ArticleLabels.vue'
 import ArticlePackagings from '@/components/articles/ArticlePackagings.vue'
+import ArticleShopTerms from '@/components/articles/ArticleShopTerms.vue'
 import ArticleSubItems from '@/components/articles/ArticleSubItems.vue'
 import ArticleSuppliers from '@/components/articles/ArticleSuppliers.vue'
 import FreightRuleCard from '@/components/articles/FreightRuleCard.vue'
@@ -75,6 +76,7 @@ const form = ref({
   description: '',
   notes: '',
   cost: '',
+  transport: '',
   sale: '',
   business: '',
   priceMode: 'vast',
@@ -126,6 +128,7 @@ function fillForm(source: Article): void {
     description: source.description ?? '',
     notes: source.notes ?? '',
     cost: centsToInput(source.cost_price_cents),
+    transport: centsToInput(source.transport_cost_cents),
     sale: centsToInput(source.sale_price_cents),
     business: centsToInput(source.business_price_cents),
     priceMode: source.price_mode,
@@ -181,14 +184,16 @@ async function saveForm(): Promise<void> {
   const values = form.value
   priceErrors.value = {}
   const cost = inputToCents(values.cost)
+  const transport = inputToCents(values.transport)
   const sale = inputToCents(values.sale)
   const business = inputToCents(values.business)
   const weight = inputToInt(values.weight)
   if (cost === undefined) priceErrors.value.cost = 'Geen geldig bedrag'
+  if (transport === undefined) priceErrors.value.transport = 'Geen geldig bedrag'
   if (sale === undefined) priceErrors.value.sale = 'Geen geldig bedrag'
   if (business === undefined) priceErrors.value.business = 'Geen geldig bedrag'
   if (weight === undefined) priceErrors.value.weight = 'Geen geldig aantal gram'
-  if (cost === undefined || sale === undefined || business === undefined || weight === undefined) {
+  if (cost === undefined || transport === undefined || sale === undefined || business === undefined || weight === undefined) {
     cardState.openAllToken += 1
     return
   }
@@ -204,6 +209,7 @@ async function saveForm(): Promise<void> {
     vat_rate: Number(values.vat),
     revenue_group: optional(values.revenueGroup),
     cost_price_cents: cost,
+    transport_cost_cents: isGroup.value ? null : transport,
     sale_price_cents: sale,
     business_price_cents: business,
     price_mode: values.priceMode,
@@ -521,6 +527,20 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
               </UiField>
               <UiField
                 v-slot="{ id, describedBy, invalid }"
+                label="Transportkosten inkoop"
+                hint="€ per eenheid, alleen intern. Volgt de vracht van de laatste levering."
+                :error="priceErrors.transport ?? saving.fieldError('transport_cost_cents')"
+              >
+                <UiInput
+                  :id="id"
+                  v-model="form.transport"
+                  inputmode="decimal"
+                  :described-by="describedBy"
+                  :invalid="invalid"
+                />
+              </UiField>
+              <UiField
+                v-slot="{ id, describedBy, invalid }"
                 label="Verkoopprijs"
                 :error="priceErrors.sale ?? saving.fieldError('sale_price_cents')"
               >
@@ -627,6 +647,10 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
       <ArticleLabels
         v-if="!isGroup && moduleOn('etiketten')"
         :article="article"
+      />
+      <ArticleShopTerms
+        v-if="!isGroup"
+        :article-id="article.id"
       />
       <ArticleSuppliers
         v-if="!isGroup"
