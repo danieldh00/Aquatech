@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Settings\Http\ExportAiUsageController;
+use App\Domains\Settings\Http\PreviewDocumentLayoutController;
 use App\Domains\Settings\Http\ShowAiUsageController;
 use App\Domains\Settings\Http\ShowCaptchaController;
 use App\Domains\Settings\Http\ShowDocumentLayoutController;
@@ -40,6 +41,7 @@ Route::middleware(['auth:sanctum', 'throttle:20,1,settings-write', 'right:beheer
 Route::middleware(['auth:sanctum', 'throttle:10,1,settings-test-key', 'right:beheer'])->prefix('admin')->group(function (): void {
     Route::post('/settings/test-ai', TestAiKeyController::class)->name('settings.test-ai');
     Route::post('/captcha/test', TestCaptchaSecretController::class)->name('settings.captcha.test');
+    Route::post('/document-layout/preview', PreviewDocumentLayoutController::class)->name('settings.document-layout.preview');
 });
 
 // Public on purpose: the sign-in page uses the colours too. Only colours, nothing secret.

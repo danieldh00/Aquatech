@@ -31,6 +31,22 @@ describe('DocumentopmaakView', () => {
     expect(wrapper.find('input[type="file"]').exists()).toBe(true)
   })
 
+  it('shows a sample PDF of the layout in the form, also when it is not saved', async () => {
+    const urlApi = URL as unknown as { createObjectURL: (blob: Blob) => string; revokeObjectURL: (url: string) => void }
+    urlApi.createObjectURL = () => 'blob:voorbeeld'
+    urlApi.revokeObjectURL = () => undefined
+    const { wrapper, fetchSpy } = await mountWith({
+      'GET /api/admin/document-layout': [200, overview],
+      'POST /api/admin/document-layout/preview': [200, {}],
+    })
+    await wrapper.get('input[name="pageNumbers"]').setValue(false)
+    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Voorbeeld-PDF')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('iframe').attributes('src')).toBe('blob:voorbeeld')
+    const call = (fetchSpy.mock.calls as [string, RequestInit | undefined][]).find(([, init]) => init?.method === 'POST')
+    expect(JSON.parse(call?.[1]?.body as string)).toMatchObject({ pageNumbers: false })
+  })
+
   it('saves the whole layout and shows a field error', async () => {
     const { wrapper, fetchSpy } = await mountWith({
       'GET /api/admin/document-layout': [200, overview],

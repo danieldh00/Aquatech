@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 import { ApiError } from '@/api/errors'
-import { documentLayoutPreload, updateDocumentLayout, type DocumentLayout, type DocumentLayoutOverview } from '@/api/settings'
+import { documentLayoutPreload, previewDocumentLayout, updateDocumentLayout, type DocumentLayout, type DocumentLayoutOverview } from '@/api/settings'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -122,6 +122,26 @@ async function submit(): Promise<void> {
     notice.value = 'De documentopmaak is opgeslagen.'
   }
 }
+
+// The sample PDF of the layout in the form, shown in the page (an address of the browser, revoked when replaced).
+const previewUrl = ref<string | null>(null)
+const previewing = useSubmit()
+
+async function preview(): Promise<void> {
+  const current = layout.value
+  if (current === null) return
+  const result: { blob: Blob | null } = { blob: null }
+  const ok = await previewing.run(async () => {
+    result.blob = await previewDocumentLayout(current)
+  })
+  if (!ok || result.blob === null) return
+  if (previewUrl.value !== null) URL.revokeObjectURL(previewUrl.value)
+  previewUrl.value = URL.createObjectURL(result.blob)
+}
+
+onBeforeUnmount(() => {
+  if (previewUrl.value !== null) URL.revokeObjectURL(previewUrl.value)
+})
 
 function reset(): void {
   if (defaults.value !== null) layout.value = { ...defaults.value }
@@ -336,9 +356,25 @@ function reset(): void {
         </UiFormGrid>
       </UiCard>
 
-      <p class="muted">
-        Een voorbeeld-PDF volgt zodra de documenten in de nieuwe app worden gemaakt.
-      </p>
+      <UiCard
+        v-if="previewUrl !== null"
+        title="Voorbeeld"
+      >
+        <iframe
+          class="preview"
+          title="Voorbeeld van de documentopmaak"
+          :src="previewUrl"
+        />
+        <p class="muted">
+          Een voorbeeld met verzonnen gegevens in de opmaak hierboven, ook als die nog niet is opgeslagen.
+        </p>
+      </UiCard>
+      <UiAlert
+        v-if="previewing.error.value"
+        tone="error"
+      >
+        {{ previewing.error.value }}
+      </UiAlert>
 
       <UiAlert
         v-if="saving.error.value"
@@ -352,6 +388,12 @@ function reset(): void {
           @click="reset"
         >
           Standaardopmaak
+        </UiButton>
+        <UiButton
+          :busy="previewing.busy.value"
+          @click="preview"
+        >
+          Voorbeeld-PDF
         </UiButton>
         <UiButton
           variant="primary"
@@ -422,5 +464,12 @@ function reset(): void {
 
 .toggle-label {
   font-weight: 500;
+}
+.preview {
+  width: 100%;
+  height: 70vh;
+  min-height: 420px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
 }
 </style>
