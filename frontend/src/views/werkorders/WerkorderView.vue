@@ -418,7 +418,11 @@ async function toggleDone(): Promise<void> {
   const current = workOrder.value
   if (!current) return
   await saving.run(async () => {
-    fill(await updateWorkOrder(current.id, { data: { steps: stepList.value, materials: materialList.value }, revision: current.revision }), true, true)
+    const saved = await updateWorkOrder(current.id, { data: { steps: stepList.value, materials: materialList.value }, revision: current.revision })
+    fill(saved, true, true)
+    // The lists are what was just saved (cleaned by the server); the revision always belongs to them.
+    stepList.value = saved.data.steps.map((step) => ({ ...step }))
+    materialList.value = saved.data.materials.map((material) => ({ ...material }))
   })
 }
 
