@@ -60,6 +60,7 @@ const orderSchema = z.object({
   shipping_method: z.string(),
   pickup: z.boolean(),
   pickable: z.boolean(),
+  allow_partial: z.boolean(),
   shipment_count: z.int(),
   lines: z.array(lineSchema),
   shipments: z.array(shipmentSchema),

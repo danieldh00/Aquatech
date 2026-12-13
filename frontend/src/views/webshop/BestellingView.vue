@@ -5,6 +5,7 @@ import { RouterLink, useRoute } from 'vue-router'
 import { ApiError } from '@/api/errors'
 import {
   cancelOrder,
+  setAllowPartial,
   fetchOrder,
   orderMoment,
   paymentLabel,
@@ -121,6 +122,19 @@ async function confirmCancel(): Promise<void> {
   if (!ok || result.order === null) return
   detail.value = { ...detail.value, order: result.order }
   confirmOpen.value = false
+}
+
+// Partial delivery: a checkbox on a new order; off means the order ships in one go or not at all.
+const partial = useSubmit()
+
+async function togglePartial(allow: boolean): Promise<void> {
+  const current = order.value
+  if (current === null || detail.value === null) return
+  const result: { order: OrderDetail['order'] | null } = { order: null }
+  const ok = await partial.run(async () => {
+    result.order = await setAllowPartial(current.id, allow)
+  })
+  if (ok && result.order !== null) detail.value = { ...detail.value, order: result.order }
 }
 
 // Refund without a return: an amount in euros (sent as cents) and an optional note; the API guards the maximum.
@@ -250,6 +264,24 @@ async function confirmRefund(): Promise<void> {
           class="wo-muted"
         >
           Geannuleerd op {{ orderMoment(order.cancelled_at) }}
+        </p>
+        <label
+          v-if="order.status === 'nieuw'"
+          class="wo-partial"
+        >
+          <input
+            type="checkbox"
+            :checked="order.allow_partial"
+            :disabled="partial.busy.value"
+            @change="togglePartial(($event.target as HTMLInputElement).checked)"
+          >
+          Deellevering toestaan
+        </label>
+        <p
+          v-if="partial.error.value"
+          class="wo-muted"
+        >
+          {{ partial.error.value }}
         </p>
         <UiButton
           v-if="canCancel"

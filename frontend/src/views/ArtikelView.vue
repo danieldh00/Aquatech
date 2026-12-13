@@ -64,6 +64,16 @@ const catalogue = ref<Catalogue | null>(null)
 const loadError = ref<string | null>(null)
 const notice = ref<string | null>(null)
 
+/** How the shop shows the stock (Melding: TAK-0011); `auto` follows the stock. */
+const STOCK_DISPLAYS = [
+  { value: 'auto', label: 'Automatisch (volgens voorraad)' },
+  { value: 'op_voorraad', label: 'Op voorraad' },
+  { value: 'met_aantal', label: 'Op voorraad met aantal' },
+  { value: 'nalevering', label: 'In nalevering' },
+  { value: 'niet_leverbaar', label: 'Niet leverbaar' },
+  { value: 'samengesteld', label: 'Wordt samengesteld' },
+]
+
 const form = ref({
   name: '',
   unit: '',
@@ -75,6 +85,8 @@ const form = ref({
   unitContent: '',
   stockManaged: true,
   supplierDelivers: false,
+  stockDisplay: 'auto',
+  stockDisplayDays: '',
   description: '',
   notes: '',
   cost: '',
@@ -128,6 +140,8 @@ function fillForm(source: Article): void {
     unitContent: source.unit_content ?? '',
     stockManaged: source.stock_managed,
     supplierDelivers: source.supplier_delivers ?? false,
+    stockDisplay: source.stock_display,
+    stockDisplayDays: source.stock_display_days === null ? '' : String(source.stock_display_days),
     description: source.description ?? '',
     notes: source.notes ?? '',
     cost: centsToInput(source.cost_price_cents),
@@ -191,12 +205,14 @@ async function saveForm(): Promise<void> {
   const sale = inputToCents(values.sale)
   const business = inputToCents(values.business)
   const weight = inputToInt(values.weight)
+  const displayDays = inputToInt(values.stockDisplayDays)
+  if (displayDays === undefined) priceErrors.value.displayDays = 'Geen geldig aantal dagen'
   if (cost === undefined) priceErrors.value.cost = 'Geen geldig bedrag'
   if (transport === undefined) priceErrors.value.transport = 'Geen geldig bedrag'
   if (sale === undefined) priceErrors.value.sale = 'Geen geldig bedrag'
   if (business === undefined) priceErrors.value.business = 'Geen geldig bedrag'
   if (weight === undefined) priceErrors.value.weight = 'Geen geldig aantal gram'
-  if (cost === undefined || transport === undefined || sale === undefined || business === undefined || weight === undefined) {
+  if (cost === undefined || transport === undefined || sale === undefined || business === undefined || weight === undefined || displayDays === undefined) {
     cardState.openAllToken += 1
     return
   }
@@ -221,6 +237,8 @@ async function saveForm(): Promise<void> {
     unit_content: optional(values.unitContent),
     stock_managed: values.stockManaged,
     supplier_delivers: !isGroup.value && values.supplierDelivers,
+    stock_display: values.stockDisplay,
+    stock_display_days: values.stockDisplay === 'nalevering' ? displayDays : null,
     specifications: current.specifications,
   }
   const result: { article: Article | null } = { article: null }
@@ -502,6 +520,34 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
                 Een webshopbestelling met dit artikel zet een inkooporder klaar bij de voorkeursleverancier, met het adres van de klant.
               </p>
             </div>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Voorraadweergave in de webshop"
+              :hint="isGroup ? 'Geldt ook voor de subartikelen die op automatisch staan.' : undefined"
+              :error="saving.fieldError('stock_display')"
+            >
+              <UiSelect
+                :id="id"
+                v-model="form.stockDisplay"
+                :described-by="describedBy"
+                :invalid="invalid"
+                :options="STOCK_DISPLAYS"
+              />
+            </UiField>
+            <UiField
+              v-if="form.stockDisplay === 'nalevering'"
+              v-slot="{ id, describedBy, invalid }"
+              label="Levertijd bij nalevering (dagen)"
+              :error="priceErrors.displayDays ?? saving.fieldError('stock_display_days')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.stockDisplayDays"
+                inputmode="numeric"
+                :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
             <UiField
               v-slot="{ id, describedBy, invalid }"
               class="full"

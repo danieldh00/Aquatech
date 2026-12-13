@@ -112,6 +112,37 @@ final class ArticleDirectory
     }
 
     /**
+     * How the shop shows the stock of the articles (Melding: TAK-0011): the own setting, or for `auto` that of the
+     * article group the sub-article belongs to.
+     *
+     * @param  list<string>  $ids
+     * @return array<string, array{display: string, days: int|null}>
+     */
+    public function stockDisplays(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $articles = Article::query()->select(['id', 'group_id', 'stock_display', 'stock_display_days'])->whereIn('id', $ids)->get();
+        $groupIds = $articles->pluck('group_id')->filter(fn ($groupId): bool => is_string($groupId))->unique()->values()->all();
+        /** @var array<string, Article> $groups */
+        $groups = $groupIds === [] ? [] : Article::query()->select(['id', 'stock_display', 'stock_display_days'])->whereIn('id', $groupIds)->get()->keyBy('id')->all();
+        $result = [];
+        foreach ($articles as $article) {
+            $source = $article;
+            if ($article->stock_display === 'auto' && $article->group_id !== null) {
+                $group = $groups[$article->group_id] ?? null;
+                if ($group instanceof Article) {
+                    $source = $group;
+                }
+            }
+            $result[$article->id] = ['display' => $source->stock_display, 'days' => $source->stock_display_days];
+        }
+
+        return $result;
+    }
+
+    /**
      * Article groups (not archived) by id.
      *
      * @param  list<string>  $ids

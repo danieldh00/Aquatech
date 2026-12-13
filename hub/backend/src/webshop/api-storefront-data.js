@@ -108,7 +108,7 @@ function rowsOf(feed) {
     sub_values: JSON.stringify(article.sub_values || {}), stock_managed: article.stock && article.stock.managed ? 1 : 0, on_hand: article.stock ? Number(article.stock.available) || 0 : 0, reserved: 0, shop_in_stock: null,
     sale_price: euros(article.price.excl_cents), business_price: null, promo_kind: null, promo_value: null, promo_from: null, promo_until: null, vat_rate: article.vat_rate,
     image: '', image_id: null, order_pack_size: article.wholesale ? article.wholesale.pack_size : 1, order_min_qty: article.wholesale ? article.wholesale.minimum : 1, price_tiers: tiersJson(article.wholesale),
-    stock_display: 'auto', stock_display_days: null, updated_at: '', categories: categoryNamesJson(categories, article.category_id), aliases: (article.aliases || []).join(' '),
+    stock_display: article.stock && article.stock.display ? article.stock.display : 'auto', stock_display_days: article.stock && article.stock.display_days != null ? article.stock.display_days : null, updated_at: '', categories: categoryNamesJson(categories, article.category_id), aliases: (article.aliases || []).join(' '),
   }));
   return [...groups, ...articles];
 }

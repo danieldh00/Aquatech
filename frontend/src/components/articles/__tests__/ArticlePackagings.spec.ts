@@ -18,11 +18,13 @@ const packaging = (extra: Record<string, unknown> = {}) => ({
   ean: null,
   audience: 'iedereen',
   active: true,
+  stock: 4,
+  cost_price_cents: 3000,
   ...extra,
 })
 
-function mountIt(packagings: unknown[] = []) {
-  return mount(ArticlePackagings, { props: { article: article({ packagings }) as unknown as Article }, attachTo: document.body })
+function mountIt(packagings: unknown[] = [], extra: Record<string, unknown> = {}) {
+  return mount(ArticlePackagings, { props: { article: article({ packagings, ...extra }) as unknown as Article }, attachTo: document.body })
 }
 
 describe('ArticlePackagings', () => {
@@ -42,6 +44,18 @@ describe('ArticlePackagings', () => {
     const wrapper = mountIt([packaging(), packaging({ id: ids.packagingTwo, code: 'PALLET', name: 'Pallet', parent_code: 'DOOS', parent_qty: 40, factor: 480, ean: '123' })])
     const quantities = wrapper.findAll('input[aria-label="Aantal"]').map((input) => (input.element as HTMLInputElement).value)
     expect(quantities).toEqual(['12', '40'])
+  })
+
+  it('shows the derived stock and cost per packaging and the stock split', () => {
+    const wrapper = mountIt([packaging()], { stock_split: [{ code: 'DOOS', name: 'Doos 12', qty: 4 }], stock_loose: 3 })
+    expect(wrapper.text()).toMatch(/€\s30,00/)
+    expect(wrapper.text()).toContain('Voorraad in verpakkingen: 4 × Doos 12 + 3 los')
+  })
+
+  it('shows dashes and no split without a stock figure', () => {
+    const wrapper = mountIt([packaging({ stock: null, cost_price_cents: null })])
+    expect(wrapper.text()).not.toContain('Voorraad in verpakkingen')
+    expect(wrapper.findAll('td').filter((cell) => cell.text() === '–')).toHaveLength(2)
   })
 
   it('adds an empty row and removes one', async () => {

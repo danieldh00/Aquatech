@@ -8,4 +8,4 @@ titel: Klantorder laten leveren door de leverancier
 - [voorraad] Vul je de volgcode van de leverancier in, dan krijgt de klant die per mail. In de webshopbestelling zie je welke leveranciersbestellingen erbij horen.
 
 ## Changelog
-- Nieuwe stack, Melding: TAK-0022 (ADR 0128): klantorder → leveranciersbestelling met PDF, mail en volgcode; migraties 0141, 0168 en 0275; PDF en mail in Nederlands, Engels of Duits.
+- Nieuwe stack, Melding: TAK-0022 (ADR 0128): klantorder → leveranciersbestelling met PDF, mail en volgcode; migraties 0141, 0170 en 0275; PDF en mail in Nederlands, Engels of Duits.

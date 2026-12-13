@@ -13,6 +13,24 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.65.7',
+      date: '2026-12-13',
+      title: 'Verpakkingen en voorraadweergave in de nieuwe app',
+      items: [
+        { text: 'Verpakkingscode mag zo lang zijn als een artikelcode (tot 40 tekens, met punt en streepje).', for: ['voorraad'] },
+        { text: 'Per verpakking zie je de voorraad (basisvoorraad gedeeld door het aantal, naar beneden afgerond) en de kostprijs (kostprijs basis maal aantal), alleen ter info. Onder het blok staat de voorraad in verpakkingen, bijvoorbeeld 12 × Doos + 4 × Zak + 3 los.', for: ['voorraad'] },
+        { text: 'Per artikel of artikelgroep kies je hoe de webshop de voorraad toont: automatisch, op voorraad, met aantal, in nalevering (met dagen), niet leverbaar of wordt samengesteld. Een subartikel op automatisch volgt zijn artikelgroep.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.65.6',
+      date: '2026-12-13',
+      title: 'Deellevering per bestelling aan of uit',
+      items: [
+        { text: 'Bij een open bestelling kun je nu aanvinken of een deellevering is toegestaan. Staat het uit, dan kan de picker alleen de hele bestelling in één keer klaarzetten.' },
+      ],
+    },
+    {
       version: '1.65.5',
       date: '2026-12-13',
       title: 'Prijslijst van een leverancier met kortingen en ingangsdatum',

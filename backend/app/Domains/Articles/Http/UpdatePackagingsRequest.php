@@ -31,9 +31,9 @@ final class UpdatePackagingsRequest extends FormRequest
         return [
             'packagings' => ['present', 'array', 'max:10'],
             'packagings.*' => ['array:code,name,parent_code,parent_qty,factor,sale_price_cents,business_price_cents,ean,audience,active'],
-            'packagings.*.code' => ['required', 'string', 'regex:/^[A-Za-z0-9]{1,10}$/'],
+            'packagings.*.code' => ['required', 'string', 'regex:/^[A-Za-z0-9._-]{1,40}$/'],
             'packagings.*.name' => ['required', 'string', 'max:60'],
-            'packagings.*.parent_code' => ['nullable', 'string', 'max:10'],
+            'packagings.*.parent_code' => ['nullable', 'string', 'max:40'],
             'packagings.*.parent_qty' => ['nullable', 'integer', 'min:2', 'max:100000'],
             'packagings.*.factor' => ['nullable', 'integer', 'min:2', 'max:1000000'],
             'packagings.*.sale_price_cents' => $cents,

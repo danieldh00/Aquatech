@@ -4,6 +4,8 @@ namespace App\Domains\Articles\Http;
 
 use App\Domains\Articles\Article;
 use App\Domains\Articles\PriceFactors;
+use App\Domains\Stock\Quantity;
+use App\Domains\Stock\StockLevel;
 use App\Domains\Suppliers\SupplierDirectory;
 use Illuminate\Http\JsonResponse;
 
@@ -30,6 +32,17 @@ final class ArticleResponse
         }
         $names = $this->suppliers->names(array_map(strval(...), array_keys($supplierIds)));
 
-        return new JsonResponse(ArticleData::detail($article, $this->prices->forArticle($article), $names), $status);
+        return new JsonResponse(ArticleData::detail($article, $this->prices->forArticle($article), $names, $this->onHand($article)), $status);
+    }
+
+    /** Stock on hand in ten-thousandths; null for an article without stock or a group. */
+    private function onHand(Article $article): ?int
+    {
+        if (! $article->stock_managed || $article->is_group) {
+            return null;
+        }
+        $level = StockLevel::query()->where('article_id', $article->id)->value('on_hand');
+
+        return Quantity::fromDatabase($level) ?? 0;
     }
 }

@@ -53,6 +53,8 @@ export const articleSchema = z.extend(articleSummarySchema, {
   stock_managed: z.boolean(),
   /** Delivered by the supplier straight to the customer (Melding: TAK-0022). */
   supplier_delivers: z.optional(z.boolean()),
+  stock_display: z.string(),
+  stock_display_days: z.nullable(z.int()),
   specifications: z.nullable(z.array(specificationSchema)),
   price: z.object({
     factor: factorSchema,
@@ -87,7 +89,11 @@ export const articleSchema = z.extend(articleSummarySchema, {
     ean: z.nullable(z.string()),
     audience: z.string(),
     active: z.boolean(),
+    stock: z.nullable(z.int()),
+    cost_price_cents: z.nullable(z.int()),
   })),
+  stock_split: z.array(z.object({ code: z.string(), name: z.string(), qty: z.int() })),
+  stock_loose: z.nullable(z.int()),
   sub_items: z.array(z.object({
     id: z.uuid(),
     code: z.string(),
@@ -217,6 +223,9 @@ export interface ArticleInput {
   stock_managed: boolean
   /** Delivered by the supplier straight to the customer (Melding: TAK-0022); left out = unchanged. */
   supplier_delivers?: boolean
+  /** How the shop shows the stock (Melding: TAK-0011); left out = unchanged. */
+  stock_display?: string
+  stock_display_days?: number | null
   specifications: { name: string; value: string }[] | null
 }
 

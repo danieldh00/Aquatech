@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Articles;
 
 use App\Domains\Articles\ArticlePackaging;
+use App\Domains\Stock\StockLevel;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -115,6 +116,41 @@ final class ArticleLinksTest extends TestCase
 
         // The EAN of a packaging is taken for articles too.
         $this->postJson('/api/articles', $this->articleInput(['code' => 'X', 'ean' => '4006381333931']))->assertUnprocessable()->assertJsonValidationErrors('ean');
+    }
+
+    public function test_packagings_show_derived_stock_and_cost_and_a_long_code_fits(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => 'ATN.PF230V13A', 'cost_price_cents' => 250])));
+        $level = new StockLevel;
+        $level->forceFill(['article_id' => $article, 'on_hand' => '1304.0000', 'min_qty' => '0.0000', 'location' => ''])->save();
+
+        $response = $this->putJson("/api/articles/{$article}/packagings", ['packagings' => [
+            ['code' => 'ATN.PF230V13A-ZAK', 'name' => 'Zak van 100', 'factor' => 100, 'audience' => 'iedereen'],
+            ['code' => 'ATN.PF230V13A-D13', 'name' => 'Doos van 13 zakken', 'parent_code' => 'ATN.PF230V13A-ZAK', 'parent_qty' => 13, 'audience' => 'iedereen'],
+        ]])->assertOk();
+
+        // Stock is the base stock divided by the factor, rounded down; cost is the base cost times the factor.
+        $response->assertJsonPath('packagings.0.stock', 13)->assertJsonPath('packagings.0.cost_price_cents', 25000)
+            ->assertJsonPath('packagings.1.stock', 1)->assertJsonPath('packagings.1.cost_price_cents', 325000)
+            ->assertJsonPath('stock_split.0.code', 'ATN.PF230V13A-D13')->assertJsonPath('stock_split.0.qty', 1)
+            ->assertJsonCount(1, 'stock_split')
+            ->assertJsonPath('stock_loose', 4);
+    }
+
+    public function test_the_stock_display_needs_days_for_nalevering_and_is_kept_when_left_out(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->idOf($this->postJson('/api/articles', $this->articleInput()));
+
+        $this->putJson("/api/articles/{$article}", $this->articleInput(['stock_display' => 'nalevering']))->assertUnprocessable()->assertJsonValidationErrors('stock_display_days');
+        $this->putJson("/api/articles/{$article}", $this->articleInput(['stock_display' => 'bestaat niet']))->assertUnprocessable()->assertJsonValidationErrors('stock_display');
+        $this->putJson("/api/articles/{$article}", $this->articleInput(['stock_display' => 'nalevering', 'stock_display_days' => 10]))
+            ->assertOk()->assertJsonPath('stock_display', 'nalevering')->assertJsonPath('stock_display_days', 10);
+        // Left out: unchanged. Another status clears the days.
+        $this->putJson("/api/articles/{$article}", $this->articleInput(['name' => 'Nieuwe naam']))->assertOk()->assertJsonPath('stock_display', 'nalevering');
+        $this->putJson("/api/articles/{$article}", $this->articleInput(['stock_display' => 'met_aantal', 'stock_display_days' => 10]))
+            ->assertOk()->assertJsonPath('stock_display', 'met_aantal')->assertJsonPath('stock_display_days', null);
     }
 
     public function test_a_group_has_no_suppliers_or_packagings(): void
