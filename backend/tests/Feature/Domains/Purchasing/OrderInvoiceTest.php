@@ -200,6 +200,27 @@ final class OrderInvoiceTest extends TestCase
         $this->assertSame([90, 110], StockLayer::query()->where('article_id', $article)->where('source', StockMovement::RECEIPT)->orderBy('unit_cost_cents')->pluck('unit_cost_cents')->all());
     }
 
+    public function test_two_packs_at_the_same_price_each_revise_their_own_layer(): void
+    {
+        $this->stockUser();
+        $supplier = $this->supplier();
+        $article = $this->article('A-1');
+        $this->link($article, [[$supplier, 100]]);
+        $order = $this->text($this->postJson('/api/purchasing/orders/received', ['supplier_id' => $supplier->id, 'lines' => [
+            ['article_id' => $article, 'quantity' => '40', 'unit_cost_cents' => 100, 'pack_name' => 'doos', 'pack_qty' => 40],
+            ['article_id' => $article, 'quantity' => '20', 'unit_cost_cents' => 100, 'pack_name' => 'zak', 'pack_qty' => 10],
+        ]])->assertCreated(), 'id');
+        $box = PurchaseOrderLine::query()->where('order_id', $order)->where('pack_name', 'doos')->sole();
+        $bag = PurchaseOrderLine::query()->where('order_id', $order)->where('pack_name', 'zak')->sole();
+
+        $this->postJson("/api/purchasing/orders/{$order}/invoice/apply", ['lines' => [
+            ['line_id' => $bag->id, 'unit_cost_cents' => 110],
+            ['line_id' => $box->id, 'unit_cost_cents' => 95],
+        ]])->assertOk()->assertJsonPath('changed', 2);
+        $layers = StockLayer::query()->where('article_id', $article)->where('source', StockMovement::RECEIPT)->get();
+        $this->assertSame(['20.0000' => 110, '40.0000' => 95], $layers->mapWithKeys(fn (StockLayer $layer): array => [$layer->quantity => $layer->unit_cost_cents])->sortKeys()->all());
+    }
+
     public function test_an_unclear_choice_between_two_packs_is_never_a_sure_match(): void
     {
         $this->stockUser();
