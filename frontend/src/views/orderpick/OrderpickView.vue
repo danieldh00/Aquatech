@@ -9,7 +9,6 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
-import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 
 import OrderpickModes from './OrderpickModes.vue'
@@ -94,19 +93,16 @@ watch(() => queueState.tick, () => { void load(true) })
 <template>
   <div class="op">
     <OrderpickModes active="pick" />
-    <UiPageHeader
-      title="Orderpick"
-      subtitle="Bestellingen die klaarstaan om te picken, de oudste eerst."
-    >
-      <template #actions>
-        <UiButton
-          :busy="loading"
-          @click="load(true)"
-        >
-          Vernieuwen
-        </UiButton>
-      </template>
-    </UiPageHeader>
+    <div class="op-head">
+      <h1>Te picken</h1>
+      <UiButton
+        :busy="loading"
+        @click="load(true)"
+      >
+        Vernieuwen
+      </UiButton>
+    </div>
+    <p class="op-sub op-note">Bestellingen die klaarstaan om te picken, de oudste eerst.</p>
 
     <div
       class="op-stack"

@@ -15,7 +15,7 @@ import { useSubmit } from '@/composables/useSubmit'
 import { centsToInput, inputToCents } from '@/utils/money'
 
 /**
- * Card "Webshop" of an article (ADR 0045, Melding: TAK-0013): in the shop or not, the temporary price change for
+ * Cards "Webshop" and "Tijdelijke prijsaanpassing" of an article (one state, one save) (ADR 0045, Melding: TAK-0013): in the shop or not, the temporary price change for
  * private customers (lower or raise, percentage or fixed amount excluding VAT, optional first and last day) and the
  * wholesale pack size and minimum. The sale price itself never changes; the server applies the change only within the
  * period. Price tiers are kept as they are (the import and the old screen set them).
@@ -134,18 +134,33 @@ function clearPromo(): void {
 </script>
 
 <template>
-  <UiCard title="Webshop">
-    <UiAlert
-      v-if="loadError"
-      tone="error"
-    >
+  <UiCard
+    v-if="loadError"
+    title="Webshop"
+  >
+    <UiAlert tone="error">
       De webshopinstellingen konden niet worden geladen: {{ loadError }}
     </UiAlert>
-    <form
-      v-else-if="loaded"
-      novalidate
-      @submit.prevent="save"
+  </UiCard>
+  <form
+    v-else-if="loaded"
+    class="terms"
+    novalidate
+    @submit.prevent="save"
+  >
+    <UiAlert
+      v-if="notice"
+      tone="success"
     >
+      {{ notice }}
+    </UiAlert>
+    <UiAlert
+      v-if="saving.error.value && Object.keys(saving.fieldErrors.value).length === 0"
+      tone="error"
+    >
+      {{ saving.error.value }}
+    </UiAlert>
+    <UiCard title="Webshop">
       <div class="checkbox">
         <label>
           <input
@@ -207,14 +222,58 @@ function clearPromo(): void {
       </UiFormGrid>
 
       <h3 class="subtitle">
-        Tijdelijke prijsaanpassing
-        <UiPill
-          v-if="status"
-          :tone="STATUS_TONES[status]"
+        Groothandel
+      </h3>
+      <UiFormGrid :columns="3">
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Bestellen per"
+          :error="saving.fieldError('pack_size')"
         >
+          <UiInput
+            :id="id"
+            v-model="packSize"
+            inputmode="numeric"
+            autocomplete="off"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Minimale afname"
+          :error="saving.fieldError('min_qty')"
+        >
+          <UiInput
+            :id="id"
+            v-model="minQty"
+            inputmode="numeric"
+            autocomplete="off"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+      </UiFormGrid>
+      <div class="actions">
+        <UiButton
+          variant="primary"
+          type="submit"
+          :busy="saving.busy.value"
+        >
+          Webshop opslaan
+        </UiButton>
+      </div>
+    </UiCard>
+
+    <UiCard title="Tijdelijke prijsaanpassing">
+      <p
+        v-if="status"
+        class="status"
+      >
+        <UiPill :tone="STATUS_TONES[status]">
           {{ status }}
         </UiPill>
-      </h3>
+      </p>
       <UiFormGrid :columns="3">
         <UiField
           v-slot="{ id, describedBy, invalid }"
@@ -291,52 +350,6 @@ function clearPromo(): void {
         klanten krijgen hun korting over de gewone prijs en betalen nooit meer dan de actieprijs.
       </p>
 
-      <h3 class="subtitle">
-        Groothandel
-      </h3>
-      <UiFormGrid :columns="3">
-        <UiField
-          v-slot="{ id, describedBy, invalid }"
-          label="Bestellen per"
-          :error="saving.fieldError('pack_size')"
-        >
-          <UiInput
-            :id="id"
-            v-model="packSize"
-            inputmode="numeric"
-            autocomplete="off"
-            :described-by="describedBy"
-            :invalid="invalid"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy, invalid }"
-          label="Minimale afname"
-          :error="saving.fieldError('min_qty')"
-        >
-          <UiInput
-            :id="id"
-            v-model="minQty"
-            inputmode="numeric"
-            autocomplete="off"
-            :described-by="describedBy"
-            :invalid="invalid"
-          />
-        </UiField>
-      </UiFormGrid>
-
-      <UiAlert
-        v-if="notice"
-        tone="success"
-      >
-        {{ notice }}
-      </UiAlert>
-      <UiAlert
-        v-if="saving.error.value && Object.keys(saving.fieldErrors.value).length === 0"
-        tone="error"
-      >
-        {{ saving.error.value }}
-      </UiAlert>
       <div class="actions">
         <UiButton
           type="button"
@@ -349,14 +362,23 @@ function clearPromo(): void {
           type="submit"
           :busy="saving.busy.value"
         >
-          Webshop opslaan
+          Aanpassing opslaan
         </UiButton>
       </div>
-    </form>
-  </UiCard>
+    </UiCard>
+  </form>
 </template>
 
 <style scoped>
+.terms {
+  display: grid;
+  gap: 16px;
+}
+
+.status {
+  margin: 0 0 8px;
+}
+
 .checkbox label {
   display: inline-flex;
   align-items: center;

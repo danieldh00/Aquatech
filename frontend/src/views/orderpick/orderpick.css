@@ -43,10 +43,6 @@
   overflow-wrap: anywhere;
 }
 
-.op-back {
-  margin: 0 0 16px;
-}
-
 .op-scan {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -426,6 +422,11 @@
   }
 }
 
+/* A muted line under the head of a list screen. */
+.op-note {
+  margin: 0 0 12px;
+}
+
 /* Head of a detail screen: back button, title and a muted note on one line (old app). */
 .op-head {
   display: flex;
@@ -435,7 +436,8 @@
   margin-bottom: 12px;
 }
 
-.op-head h1 {
+.op .op-head h1 {
+  color: var(--color-text);
   flex: 1;
   min-width: 0;
   margin: 0;
