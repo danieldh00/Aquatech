@@ -7,6 +7,7 @@ use App\Domains\Klanten\Http\BulkCustomersController;
 use App\Domains\Klanten\Http\CheckCustomerVatController;
 use App\Domains\Klanten\Http\DisableCustomerLoginController;
 use App\Domains\Klanten\Http\EnableCustomerLoginController;
+use App\Domains\Klanten\Http\ExportCustomersController;
 use App\Domains\Klanten\Http\ImportCustomersController;
 use App\Domains\Klanten\Http\ImportTemplateController;
 use App\Domains\Klanten\Http\InviteCustomerController;
@@ -35,6 +36,7 @@ Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:klanten'])->prefix('c
     Route::post('/{customer}/restore', RestoreCustomerController::class)->whereUuid('customer')->name('customers.restore');
     Route::post('/{customer}/login/disable', DisableCustomerLoginController::class)->whereUuid('customer')->name('customers.login.disable');
     Route::post('/{customer}/login/enable', EnableCustomerLoginController::class)->whereUuid('customer')->name('customers.login.enable');
+    Route::get('/export', ExportCustomersController::class)->name('customers.export');
     Route::post('/bulk', BulkCustomersController::class)->name('customers.bulk');
     // The rights of the person (AVG): administrators only, checked in the controllers (AdminOnly).
     Route::get('/{customer}/privacy-export', PrivacyExportController::class)->whereUuid('customer')->name('customers.privacy-export');

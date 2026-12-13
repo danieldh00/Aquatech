@@ -309,6 +309,11 @@ export function applyCustomerImport(file: File, skipErrors: boolean, client: Api
   return client.request('/api/customers/import', { method: 'POST', body: importBody(file, true, skipErrors), schema: importDoneSchema })
 }
 
+/** The customers of the current filter as an Excel file. */
+export function downloadCustomerExport(query: Omit<CustomerQuery, 'page' | 'perPage'> = {}, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download(customersPath(query).replace('/api/customers?', '/api/customers/export?'))
+}
+
 /** The example Excel file for the import. */
 export function downloadImportTemplate(client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
   return client.download('/api/customers/import/template')

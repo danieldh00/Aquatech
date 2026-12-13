@@ -124,6 +124,24 @@ final class CustomersListTest extends TestCase
     /**
      * @param  array<string, mixed>  $fields
      */
+    public function test_export_needs_a_login_and_the_right(): void
+    {
+        $this->getJson('/api/customers/export')->assertUnauthorized();
+        $this->actingAs(User::factory()->withRole('picker')->create())->getJson('/api/customers/export')->assertForbidden();
+    }
+
+    public function test_export_is_an_excel_file_and_follows_the_filter(): void
+    {
+        $this->customer(['name' => 'Jan Jansen']);
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+
+        $response = $this->get('/api/customers/export?q=jansen')->assertOk();
+
+        $this->assertStringContainsString('spreadsheetml', (string) $response->headers->get('content-type'));
+        $this->assertStringStartsWith('PK', (string) $response->getContent());
+        $this->getJson('/api/customers/export?group=vip')->assertUnprocessable();
+    }
+
     private function customer(array $fields): Customer
     {
         $customer = new Customer;

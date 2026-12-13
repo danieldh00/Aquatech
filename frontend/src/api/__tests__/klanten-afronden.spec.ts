@@ -8,6 +8,7 @@ import {
   anonymizeCustomer,
   applyCustomerImport,
   bulkCustomers,
+  downloadCustomerExport,
   downloadImportTemplate,
   fetchAnonymizePreview,
   lookupAddress,
@@ -66,6 +67,19 @@ describe('klanten api: bulk, address, import and privacy', () => {
     const result = await downloadImportTemplate(client)
     expect(result.filename).toBe('klanten-importvoorbeeld.xlsx')
     expect(await result.blob.text()).toBe('PK')
+  })
+
+  it('asks the export for the same filters as the list, without paging', async () => {
+    const paths: string[] = []
+    const fetcher = (input: RequestInfo | URL): Promise<Response> => {
+      paths.push(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
+      return Promise.resolve(new Response('PK', { status: 200, headers: { 'Content-Disposition': 'attachment; filename="klanten.xlsx"' } }))
+    }
+    const { createApiClient } = await import('../http')
+    const client = createApiClient({ fetcher: fetcher, readCookies: () => 'XSRF-TOKEN=t' })
+    const result = await downloadCustomerExport({ search: 'jan', group: 'zakelijk', archive: 'alles' }, client)
+    expect(result.filename).toBe('klanten.xlsx')
+    expect(paths[0]).toContain('/api/customers/export?q=jan&group=zakelijk&archive=alles')
   })
 
   it('reads the erase preview and erases with name and password', async () => {

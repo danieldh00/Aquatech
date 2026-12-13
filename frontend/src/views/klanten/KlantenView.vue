@@ -7,6 +7,7 @@ import {
   bulkCustomers,
   createCustomer,
   customersPreload,
+  downloadCustomerExport,
   fetchCustomers,
   PER_PAGE,
   type ArchiveFilter,
@@ -15,6 +16,7 @@ import {
   type Customer,
   type CustomerGroupFilter,
 } from '@/api/klanten'
+import { saveFile } from '@/utils/save-file'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
@@ -48,6 +50,7 @@ const loading = ref(true)
 const loadError = ref<string | null>(null)
 
 const search = ref('')
+const exporting = ref(false)
 const groupFilter = ref<CustomerGroupFilter>('')
 const archiveFilter = ref<ArchiveFilter>('verberg')
 const page = ref(1)
@@ -178,6 +181,19 @@ const newForm = ref(emptyCustomerForm())
 const creating = useSubmit()
 const newGeneralError = computed(() => (Object.keys(creating.fieldErrors.value).length > 0 ? null : creating.error.value))
 
+/** Downloads the customers of the current search and filters as an Excel file. */
+async function exportExcel(): Promise<void> {
+  exporting.value = true
+  try {
+    const file = await downloadCustomerExport({ search: search.value, group: groupFilter.value, archive: archiveFilter.value })
+    saveFile(file.blob, file.filename)
+  } catch (error) {
+    loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+  } finally {
+    exporting.value = false
+  }
+}
+
 function openNew(): void {
   newForm.value = emptyCustomerForm()
   creating.error.value = null
@@ -240,6 +256,12 @@ async function submitNew(): Promise<void> {
       @click="openNew"
     >
       Nieuwe klant
+    </UiButton>
+    <UiButton
+      :disabled="exporting"
+      @click="exportExcel"
+    >
+      Exporteer naar Excel
     </UiButton>
     <RouterLink
       class="klanten-import"
