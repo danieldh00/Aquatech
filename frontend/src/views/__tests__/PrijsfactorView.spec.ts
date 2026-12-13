@@ -146,6 +146,7 @@ describe('PrijsfactorView', () => {
   it('keeps the form when only the overview fails', async () => {
     const { wrapper } = await mountWith({ 'GET /api/articles/price-overview': [500, { message: 'stuk' }] })
     expect(wrapper.text()).toContain('12 artikelen volgen de factor')
-    expect(wrapper.text()).toContain('Geen artikelen die de factor volgen.')
+    expect(wrapper.text()).toContain('Het overzicht kon niet worden geladen.')
+    expect(wrapper.text()).not.toContain('Geen artikelen die de factor volgen.')
   })
 })

@@ -98,7 +98,7 @@ final class QuoteDecisionNotifier
 
         $local = $at->setTimezone('Europe/Amsterdam')->locale($language);
 
-        return $local instanceof CarbonImmutable ? $local->isoFormat('D MMMM YYYY [om] HH:mm') : $at->format('d-m-Y H:i');
+        return $local instanceof CarbonImmutable ? $local->isoFormat($language === 'en' ? 'D MMMM YYYY [at] HH:mm' : 'D MMMM YYYY [om] HH:mm') : $at->format('d-m-Y H:i');
     }
 
     private function amount(int $cents, string $language): string
