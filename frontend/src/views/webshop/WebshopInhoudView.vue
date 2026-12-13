@@ -8,17 +8,19 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 
 import ImagesTab from './inhoud/ImagesTab.vue'
+import MenuEditor from './inhoud/MenuEditor.vue'
 import PagesTab from './inhoud/PagesTab.vue'
 import SiteForm from './inhoud/SiteForm.vue'
 import './inhoud/content.css'
 
 /**
  * Beheer > Webshop-inhoud (ADR 0138): the texts and pictures of the shop, as in the old screen. Every change stays a
- * draft until Publiceren; Voorbeeld bekijken shows the draft in the shop. Tabs: home page and details, pages, pictures.
+ * draft until Publiceren; Voorbeeld bekijken shows the draft in the shop. Tabs: home page and details, menu tree, pages,
+ * pictures. The menu editor stays mounted, so unsaved changes to the tree survive a switch of tab (as in the old screen).
  */
-type Tab = 'site' | 'pages' | 'images'
+type Tab = 'site' | 'menu' | 'pages' | 'images'
 
-const TABS: [Tab, string][] = [['site', 'Startpagina en gegevens'], ['pages', "Pagina's"], ['images', 'Afbeeldingen']]
+const TABS: [Tab, string][] = [['site', 'Startpagina en gegevens'], ['menu', 'Menu'], ['pages', "Pagina's"], ['images', 'Afbeeldingen']]
 
 const view = ref<ContentView | null>(null)
 const loadError = ref<string | null>(null)
@@ -104,6 +106,13 @@ function choose(next: Tab): void {
       {{ notice.text }}
     </UiAlert>
 
+    <MenuEditor
+      v-show="tab === 'menu'"
+      :view="view"
+      @adopt="adopt"
+      @images="setImages"
+      @notify="notify"
+    />
     <SiteForm
       v-if="tab === 'site'"
       :view="view"
@@ -120,7 +129,7 @@ function choose(next: Tab): void {
       @editing="editingPage = $event"
     />
     <ImagesTab
-      v-else
+      v-else-if="tab === 'images'"
       :view="view"
       @images="setImages"
       @notify="notify"

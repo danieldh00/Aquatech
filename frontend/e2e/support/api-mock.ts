@@ -716,6 +716,7 @@ function webshopContentView(): Record<string, unknown> {
     groups: defaults.groups,
     defaults: { site: defaults.site, menu: defaults.menu, about_body: defaults.aboutBody, legal: defaults.legal },
     assets: defaults.assets,
+    unplaced: [{ name: 'Zwembadtechniek', count: 4, group: 'beregening' }],
     limits: { pages: 30, images: 100, image_bytes: 4194304 },
   }
 }

@@ -104,6 +104,31 @@ final class ShopContentTest extends TestCase
         $this->getJson('/api/shop/content', $this->shopHeaders())->assertJsonPath('menu.roots.1.name', 'Stroom');
     }
 
+    public function test_categories_the_tree_does_not_place_are_listed(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $loose = $this->category('Zwembadtechniek');
+        $this->shopArticle('ZW.1', 1000, ['category_id' => $loose->id]);
+        $this->shopArticle('ZW.2', 1000, ['category_id' => $this->category('Filters', $loose)->id]);
+        $this->shopArticle('ZW.3', 1000, ['category_id' => $loose->id], published: false);
+        $this->shopArticle('KB.1', 1000, ['category_id' => $this->category('Kabels')->id]);
+        $this->shopArticle('OUD.1', 1000, [], ['legacy_category_names' => ['Tuinverlichting']]);
+
+        $this->getJson('/api/webshop/content')->assertOk()
+            ->assertJsonPath('unplaced', [
+                ['name' => 'Filters', 'count' => 1, 'group' => null],
+                ['name' => 'Kabels', 'count' => 1, 'group' => null],
+                ['name' => 'Tuinverlichting', 'count' => 1, 'group' => null],
+                ['name' => 'Zwembadtechniek', 'count' => 1, 'group' => null],
+            ]);
+
+        // Once the tree has a node for them, the products are placed (also via the parent category).
+        $this->putJson('/api/webshop/content/menu', ['roots' => [['group' => 'elektra', 'name' => 'Elektra', 'slug' => 'elektra', 'children' => [
+            ['name' => 'Zwembad', 'match' => ['Zwembadtechniek']], ['name' => 'Kabels'],
+        ]]]])->assertOk();
+        $this->getJson('/api/webshop/content')->assertJsonPath('unplaced', [['name' => 'Tuinverlichting', 'count' => 1, 'group' => null]]);
+    }
+
     public function test_pictures_are_checked_encrypted_and_kept_while_used(): void
     {
         $admin = User::factory()->admin()->create();

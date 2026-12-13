@@ -7,14 +7,15 @@ use App\Domains\Webshop\Content\ContentSanitizer;
 use App\Domains\Webshop\Content\ShopContent;
 use App\Domains\Webshop\Content\ShopContentItem;
 use App\Domains\Webshop\Content\ShopImages;
+use App\Domains\Webshop\Content\UnplacedCategories;
 
 /**
- * The whole state of the webshop content for Beheer > Webshop-inhoud (ADR 0138): blocks, menu tree and pages with
+ * The whole state of the webshop content for Beheer > Webshop-inhoud (ADR 0138): blocks, menu tree (with the shop categories it does not place yet) and pages with
  * draft and published version, the pictures and what the editor needs (defaults, colours, groups, shop files).
  */
 final class ShopContentView
 {
-    public function __construct(private readonly ShopContent $content, private readonly ShopImages $images) {}
+    public function __construct(private readonly ShopContent $content, private readonly ShopImages $images, private readonly UnplacedCategories $unplaced) {}
 
     /**
      * @return array<string, mixed>
@@ -35,10 +36,15 @@ final class ShopContentView
         }
         $current = $site['draft'] ?? $site['published'] ?? ContentDefaults::site();
         $contact = is_array($current['contact'] ?? null) ? $current['contact'] : [];
+        $menuItem = $items[ShopContent::MENU] ?? null;
+        $tree = $menuItem?->draft['roots'] ?? $menuItem?->published['roots'] ?? null;
+        $roots = is_array($tree) ? array_values(array_filter($tree, 'is_array')) : ContentDefaults::menuRoots();
 
         return [
             'site' => $site,
-            'menu' => $this->part($items[ShopContent::MENU] ?? null),
+            'menu' => $this->part($menuItem),
+            // Shop categories the tree does not place yet ("Nog niet ingedeeld" in the menu editor).
+            'unplaced' => $this->unplaced->of($roots),
             'pages' => $pages,
             'images' => $this->images->list(),
             'notice_colors' => ContentDefaults::noticeColors(),
