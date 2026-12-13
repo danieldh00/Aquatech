@@ -45,19 +45,12 @@ final class GlobalSearch
         if (mb_strlen($query) < self::MIN_LENGTH) {
             return ['groups' => []];
         }
-        /** @var list<array{key: string, title: string, items: list<array{id: string, title: string, subtitle: string, href: string}>}> $groups */
         $groups = [];
-        /** @param list<array{id: string, title: string, subtitle: string, href: string}> $items */
-        $add = static function (string $key, string $title, array $items) use (&$groups): void {
-            if ($items !== []) {
-                $groups[] = ['key' => $key, 'title' => $title, 'items' => $items];
-            }
-        };
 
         if ($this->allowed($user, 'klanten', null)) {
             $rows = $this->base('customers')->whereNull('archived_at')->tap(fn ($q) => $this->match($q, $words, ['name', 'company_name', 'email', 'phone']))
                 ->orderBy('name')->limit(self::PER_GROUP)->get(['id', 'name', 'company_name', 'email', 'phone']);
-            $add('klanten', 'Klanten', $this->items($rows, '/klanten/', static fn (object $row): array => [Cells::text($row, 'name'), [Cells::text($row, 'company_name'), Cells::text($row, 'email'), Cells::text($row, 'phone')]]));
+            $this->push($groups, 'klanten', 'Klanten', $this->items($rows, '/klanten/', static fn (object $row): array => [Cells::text($row, 'name'), [Cells::text($row, 'company_name'), Cells::text($row, 'email'), Cells::text($row, 'phone')]]));
         }
         if ($this->allowed($user, 'offertes', 'offertes')) {
             $q = $this->base('quotes')->whereNull('deleted_at');
@@ -66,28 +59,41 @@ final class GlobalSearch
             }
             $this->match($q, $words, ['number', 'title', 'customer_name']);
             $rows = $q->orderByRaw('CASE WHEN lower(number) = ? THEN 0 ELSE 1 END', [$query])->orderByDesc('updated_at')->limit(self::PER_GROUP)->get(['id', 'number', 'title', 'customer_name', 'status']);
-            $add('offertes', 'Offertes', $this->items($rows, '/offertes/', static fn (object $row): array => [Cells::text($row, 'number'), [Cells::text($row, 'title'), Cells::text($row, 'customer_name'), Cells::text($row, 'status')]]));
+            $this->push($groups, 'offertes', 'Offertes', $this->items($rows, '/offertes/', static fn (object $row): array => [Cells::text($row, 'number'), [Cells::text($row, 'title'), Cells::text($row, 'customer_name'), Cells::text($row, 'status')]]));
         }
         if ($this->allowed($user, 'werkorders', 'werkorders')) {
             $q = $this->base('work_orders')->whereNull('deleted_at');
             $this->match($q, $words, ['number', 'title', 'customer_name', 'address']);
             $rows = $q->orderByRaw('CASE WHEN lower(number) = ? THEN 0 ELSE 1 END', [$query])->orderByDesc('updated_at')->limit(self::PER_GROUP)->get(['id', 'number', 'title', 'customer_name', 'address']);
-            $add('werkorders', 'Werkorders', $this->items($rows, '/werkorders/', static fn (object $row): array => [Cells::text($row, 'number'), [Cells::text($row, 'title'), Cells::text($row, 'customer_name'), Cells::text($row, 'address')]]));
+            $this->push($groups, 'werkorders', 'Werkorders', $this->items($rows, '/werkorders/', static fn (object $row): array => [Cells::text($row, 'number'), [Cells::text($row, 'title'), Cells::text($row, 'customer_name'), Cells::text($row, 'address')]]));
         }
         if ($this->allowed($user, 'facturen', 'facturen')) {
             $q = $this->base('invoices');
             $this->match($q, $words, ['number', 'customer_name']);
             $rows = $q->orderByRaw('CASE WHEN lower(number) = ? THEN 0 ELSE 1 END', [$query])->orderByDesc('invoice_date')->limit(self::PER_GROUP)->get(['id', 'number', 'customer_name', 'status', 'total_cents']);
-            $add('facturen', 'Facturen', $this->items($rows, '/facturen/', static fn (object $row): array => [Cells::text($row, 'number') !== '' ? Cells::text($row, 'number') : 'Concept', [Cells::text($row, 'customer_name'), Cells::text($row, 'status'), number_format(Cells::int($row, 'total_cents') / 100, 2, ',', '.')]]));
+            $this->push($groups, 'facturen', 'Facturen', $this->items($rows, '/facturen/', static fn (object $row): array => [Cells::text($row, 'number') !== '' ? Cells::text($row, 'number') : 'Concept', [Cells::text($row, 'customer_name'), Cells::text($row, 'status'), number_format(Cells::int($row, 'total_cents') / 100, 2, ',', '.')]]));
         }
         if ($this->allowed($user, 'voorraad', 'voorraad')) {
             $q = $this->base('articles')->whereNull('archived_at');
             $this->match($q, $words, ['code', 'name', 'ean']);
             $rows = $q->orderByRaw('CASE WHEN lower(code) = ? THEN 0 ELSE 1 END', [$query])->orderByRaw('lower(name)')->limit(self::PER_GROUP)->get(['id', 'code', 'name']);
-            $add('artikelen', 'Artikelen', $this->items($rows, '/artikelen/artikel/', static fn (object $row): array => [trim(Cells::text($row, 'code').' '.Cells::text($row, 'name')), []]));
+            $this->push($groups, 'artikelen', 'Artikelen', $this->items($rows, '/artikelen/artikel/', static fn (object $row): array => [trim(Cells::text($row, 'code').' '.Cells::text($row, 'name')), []]));
         }
 
         return ['groups' => $groups];
+    }
+
+    /**
+     * Adds a group when it has at least one hit.
+     *
+     * @param  list<array{key: string, title: string, items: list<array{id: string, title: string, subtitle: string, href: string}>}>  $groups
+     * @param  list<array{id: string, title: string, subtitle: string, href: string}>  $items
+     */
+    private function push(array &$groups, string $key, string $title, array $items): void
+    {
+        if ($items !== []) {
+            $groups[] = ['key' => $key, 'title' => $title, 'items' => $items];
+        }
     }
 
     /** The user needs the right and the module of that screen must be on. */
@@ -113,7 +119,8 @@ final class GlobalSearch
             $pattern = '%'.addcslashes($word, '\\%_').'%';
             $query->where(function (Builder $inner) use ($columns, $pattern): void {
                 foreach ($columns as $column) {
-                    $inner->orWhereRaw("lower({$column}) LIKE ? ESCAPE '\\'", [$pattern]);
+                    // The column names are fixed in this class (never input), so the interpolation is safe.
+                    $inner->orWhereRaw("lower({$column}) LIKE ? ESCAPE '\\'", [$pattern]); // @phpstan-ignore argument.type
                 }
             });
         }
