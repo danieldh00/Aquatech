@@ -54,8 +54,8 @@ final class ShopImages
         $name = ContentSanitizer::text((string) preg_replace('/^.*[\\\\\/]/', '', $name), 80);
 
         return DB::transaction(function () use ($image, $name, $userId): array {
-            // Two uploads at the same time must not pass the limit together.
-            DB::statement('lock table shop_images in share row exclusive mode');
+            // Two uploads at the same time must not pass the limit together; other organisations do not wait.
+            $this->content->lock('images');
             if (ShopImage::query()->count() >= self::MAX_IMAGES) {
                 throw ContentRefused::because('too_many_images');
             }
@@ -96,6 +96,8 @@ final class ShopImages
     public function remove(string $id): void
     {
         DB::transaction(function () use ($id): void {
+            // Under the content lock no part can start to use the picture between the check and the delete.
+            $this->content->lock('content');
             $row = ShopImage::query()->whereKey($id)->lockForUpdate()->first(['id']);
             if ($row === null) {
                 throw ContentRefused::because('not_found', 'Afbeelding niet gevonden.');

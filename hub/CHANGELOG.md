@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.72.4
+
+Artikelen: GET /api/articles/merge-suggestions en POST /api/articles/merge, scherm Artikelen samenvoegen (voorstellen op naam, zelfde eenheid, btw en omzetgroep).
+
+## 1.72.3
+
+Goederenontvangst in de orderpick-app (`/api/orderpick/receipts`), zonder prijzen; boeken via de bestaande inkoopontvangst.
+
+## 1.72.2
+
+Artikelscherm: kaart Voorraad en locatie, kaartvolgorde als oud. Offerte- en afspraakmail: bcc naar de verzender bij voorkeur mailCopy.
+
 ## 1.72.1
 
 Te picken: knop Afdrukken primair, Naar Orderpick secundair; pakbon-id's worden hoofdletterongevoelig ontdubbeld.
