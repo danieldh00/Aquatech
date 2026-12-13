@@ -1003,7 +1003,7 @@ const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXB
 /** Werkorders: list, one work order, staff and the timesheet. */
 async function mockWorkOrders(page: Page): Promise<void> {
   const one = workOrder()
-  await page.route((url) => url.pathname.endsWith('/api/workorders'), (route) => route.fulfill({ json: { data: [one], total: 1, page: 1, per_page: 50 } }))
+  await page.route((url) => url.pathname.endsWith('/api/workorders'), (route) => route.fulfill({ json: { data: [one], total: 1, counts: { open: 0, gepland: 1, bezig: 0, gereed: 0, geannuleerd: 0, soon: 1, unlinked: 0 }, page: 1, per_page: 50 } }))
   await page.route((url) => /\/api\/workorders\/[0-9a-f-]{36}$/.test(url.pathname), (route) => route.fulfill({ json: one }))
   await page.route('**/api/workorder-staff', (route) => route.fulfill({ json: { data: [{ id: owner.id, name: 'Eigenaar' }] } }))
   await page.route((url) => /\/api\/workorders\/[0-9a-f-]{36}\/costing$/.test(url.pathname), (route) => route.fulfill({ json: costing }))

@@ -21,6 +21,8 @@ final class WorkOrderJson
      */
     public static function item(WorkOrder $workOrder, ?array $logged = null, ?string $assigneeName = null): array
     {
+        $appointment = Appointments::stateOf($workOrder);
+
         return [
             'id' => $workOrder->id,
             'number' => $workOrder->number,
@@ -41,7 +43,9 @@ final class WorkOrderJson
             'summary' => WorkOrderData::summary($workOrder->instructions, $workOrder->data),
             'progress' => WorkOrderData::progress(WorkOrderData::clean($workOrder->data)),
             // State of the appointment with the customer (geen, niet_gedeeld, wacht, bevestigd, ander_moment).
-            'appointment_state' => Appointments::stateOf($workOrder)['state'],
+            'appointment_state' => $appointment['state'],
+            // What the customer wrote when asking for another moment (the planning shows it next to the work order).
+            'appointment_reason' => $appointment['state'] === 'ander_moment' ? ($appointment['response']['reason'] ?? '') : '',
             'logged' => $logged ?? ['minutes' => 0, 'materials' => 0],
             'revision' => $workOrder->revision,
             'updated_at' => $workOrder->updated_at?->toIso8601String(),
