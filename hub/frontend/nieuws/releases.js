@@ -13,6 +13,45 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.66.5',
+      date: '2026-12-13',
+      title: 'Nieuwe app: zoeken in het menu, bel en openstaande taken',
+      items: [],
+    },
+    {
+      version: '1.66.4',
+      date: '2026-12-13',
+      title: 'Nieuwe app, tabelkoppen kunnen sorteren',
+      items: [
+        { text: 'Tabellen in de nieuwe app: kolomkoppen zijn klikbaar om te sorteren (waar het scherm dat aanzet).' },
+      ],
+    },
+    {
+      version: '1.66.3',
+      date: '2026-12-13',
+      title: 'Nieuwe app: componenten en Klanten gelijk aan de oude',
+      items: [
+        { text: 'De knoppen, velden, tabellen en labels in de nieuwe app zien er nu hetzelfde uit als in de oude.' },
+        { text: 'Klanten heeft dezelfde indeling als de oude app: filters op één rij, selectiebalk en paginering.' },
+      ],
+    },
+    {
+      version: '1.66.2',
+      date: '2026-12-13',
+      title: 'Nieuwe app, Artikelen en Voorraad zien eruit als de oude',
+      items: [
+        { text: 'Artikelen en Voorraad: figuurkaarten bovenaan en een filterrij zonder kader, zoals in de oude app.' },
+      ],
+    },
+    {
+      version: '1.66.1',
+      date: '2026-12-13',
+      title: 'Nieuwe app, Artikelen toont voorraad in de lijst',
+      items: [
+        { text: 'Artikelen: de lijst toont nu ook voorraad, gereserveerd, beschikbaar, minimum en locatie, zoals "Alle artikelen" in de oude app.' },
+      ],
+    },
+    {
       version: '1.66.0',
       date: '2026-12-13',
       title: 'Klantorder laten leveren door de leverancier',

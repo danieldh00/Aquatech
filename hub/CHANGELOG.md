@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.66.5
+
+Nieuwe stack: `GET /api/search` en `GET /api/tasks`, zoekveld in de zijbalk, bel en blok Openstaande taken (ADR 0125).
+
+## 1.66.4
+
+- UiTable: optionele kolom-eigenschap `sortable` en `v-model:sort` ({ key, direction }), met aria-sort op de kop.
+
+## 1.66.3
+
+- Gedeelde componenten (knop, veld, keuzelijst, tabel, label, kaart, paginering) naar het oude uiterlijk.
+- Klanten: oude indeling; smalle kopbalk met paginatitel op modulepagina's.
+
+## 1.66.2
+
+- Nieuw gedeeld onderdeel UiStats (figuurkaarten) in de Vue-app, gebruikt door Artikelen, Voorraad en Telling.
+- Filterrij van Artikelen en Voorraad inline zonder kaartomlijsting.
+
+## 1.66.1
+
+- GET /api/articles geeft per voorraadartikel een veld `stock` mee (voorraad, gereserveerd, beschikbaar, minimum, locatie, onder minimum).
+
 ## 1.66.0
 
 - Nieuwe stack, Melding: TAK-0022 (ADR 0128): klantorder → leveranciersbestelling met PDF, mail en volgcode; migraties 0141, 0170 en 0275; PDF en mail in Nederlands, Engels of Duits.
