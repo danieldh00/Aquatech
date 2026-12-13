@@ -240,6 +240,118 @@ export function summarizePlan(planData, tenantData = {}) {
   });
 }
 
+/** Standaardinstellingen van een plan dat ze niet zelf bewaart (zoals de planner ze toepast). */
+const WORKORDER_PLAN_DEFAULTS = {
+  pressure: 3.5, flow: 2.0, level: 'expert', targetMm: 20, sessions: 3, sprinklerType: 'rotator', radius: null,
+  methods: { bed: 'dripline', hedge: 'dripline', planter: 'drippers' }, bedSprinklerType: 'spray',
+};
+/** Windrichtingen op de tekening, 45° per stap vanaf rechts (met de klok mee). */
+const DIRECTIONS = ['rechts', 'rechtsonder', 'onder', 'linksonder', 'links', 'linksboven', 'boven', 'rechtsboven'];
+
+/**
+ * Richting op de tekening als tekst (0° = rechts, met de klok mee).
+ * @param {number} degrees Hoek in graden.
+ * @returns {string} Bijvoorbeeld "90° (onder)".
+ */
+const directionText = (degrees) => {
+  const turned = ((Math.round(degrees) % 360) + 360) % 360;
+  return `${turned}° (${DIRECTIONS[Math.round(turned / 45) % 8]})`;
+};
+
+/**
+ * Getal in Nederlandse notatie.
+ * @param {number} value Het getal.
+ * @param {number} decimals Maximaal aantal decimalen.
+ * @returns {string} Bijvoorbeeld "12,5".
+ */
+const dutchNumber = (value, decimals = 0) => Number(value).toLocaleString('nl-NL', { maximumFractionDigits: decimals });
+
+/**
+ * Zone-indeling en afstelling van de koppen uit een bewaard plan, voor de werkorder (zelfde uitkomst als
+ * WorkOrderCore.zonesFromPlan van de oude app): per zone wat erop zit, het debiet, de leidinglengte en de druk, het
+ * ontwerp in het kort en per kop de afstelling. Sleutels in de vorm van de werkorder (snake_case).
+ * @param {object} planData Het bewaarde plan (de data van het plan).
+ * @param {{ catalog?: object|null, library?: object|null }} tenantData Assortiment en eigen sproeiers van de organisatie.
+ * @returns {{ zones: object[], design: object|null, heads: object[], warnings: string[] }} De indeling.
+ */
+export function workOrderZones(planData, tenantData = {}) {
+  const lab = loadLab(tenantData);
+  const { Catalog, Hydraulics, Geo } = lab;
+  const state = plain(planData);
+  state.settings = { ...WORKORDER_PLAN_DEFAULTS, ...(state.settings || {}) };
+  state.settings.methods = { ...WORKORDER_PLAN_DEFAULTS.methods, ...(state.settings.methods || {}) };
+  for (const key of ['areas', 'elements', 'sprinklers', 'zones']) if (!Array.isArray(state[key])) state[key] = [];
+  state.areas = state.areas.filter((area) => area && Array.isArray(area.pts) && area.pts.length >= 3 && area.pts.every((point) => point && Number.isFinite(point.x) && Number.isFinite(point.y)));
+  state.calc = null;
+  if (!state.zones.length && Hydraulics.hasIrrigation(state)) Hydraulics.autoZones(state);
+  if (!state.zones.length) return { zones: [], design: null, heads: [], warnings: [] };
+  const calc = Hydraulics.calculate(state);
+  const zones = [];
+  for (const result of calc.zones) {
+    if (result.empty) continue;
+    const counts = {};
+    const drip = [];
+    for (const member of result.members) {
+      if (member.kind === 'spr') {
+        const type = Catalog.sprinklerTypes[member.ref.type];
+        const label = type ? type.short || type.label : member.ref.type;
+        counts[label] = (counts[label] || 0) + 1;
+      } else if (member.drip) {
+        const areaType = Catalog.areaTypes[member.ref.type];
+        const where = areaType ? areaType.label.toLowerCase() : 'beplanting';
+        drip.push(member.drip.method === 'drippers' ? `${member.drip.count} druppelaars (${where})` : `${dutchNumber(member.drip.lengthM || 0)} m druppelslang (${where})`);
+      }
+    }
+    const parts = [...Object.entries(counts).map(([label, count]) => `${count}× ${label}`), ...drip];
+    const kinds = new Set(result.members.map((member) => (member.kind === 'spr' ? (member.ref.areaId ? 'Sproeiers in beplanting' : 'Gazon') : 'Druppelirrigatie')));
+    zones.push({
+      name: result.zone.name || `Zone ${zones.length + 1}`,
+      kind: [...kinds].join(' + '),
+      parts: parts.join(', '),
+      flow_lph: Math.round(result.q),
+      pipe_m: round2((result.edges || []).reduce((sum, edge) => sum + edge.len, 0)),
+      pressure_bar: round2(result.critical),
+      required_bar: round2(result.required),
+      ok: result.ok !== false,
+    });
+  }
+  const level = Catalog.levels && Catalog.levels[state.settings.level];
+  const design = {
+    lawn_m2: round2(state.areas.filter((shape) => shape.type === 'lawn').reduce((sum, shape) => sum + Geo.area(shape.pts), 0)),
+    sprinklers: state.sprinklers.length,
+    zones: zones.length,
+    pressure_bar: round2(state.settings.pressure),
+    flow_m3h: round2(state.settings.flow),
+    main_pipe: calc.mainPipe ? `PE ${calc.mainPipe.dn} mm, ${dutchNumber(calc.mainLen, 1)} m` : '',
+    level: level ? level.label : '',
+  };
+  const zoneName = new Map(calc.zones.map((result, index) => [result.zone.id, result.zone.name || `Zone ${index + 1}`]));
+  const heads = [];
+  state.sprinklers.forEach((sprinkler, index) => {
+    const type = Catalog.sprinklerTypes[sprinkler.type];
+    if (!type) return;
+    const head = { nr: index + 1, zone: zoneName.get(sprinkler.zone) || '', kind: type.short || type.label, x: sprinkler.x, y: sprinkler.y };
+    if (sprinkler.type === 'strip') {
+      Object.assign(head, { nozzle: 'Strook', sector: '', arc: 0, r: sprinkler.len, left: sprinkler.start, left_text: `${dutchNumber(sprinkler.width, 1)} × ${dutchNumber(sprinkler.len, 1)} m` });
+    } else {
+      let nozzle = '';
+      let sector = '';
+      const info = Catalog.nozzleOf ? (Catalog.fitHead(sprinkler), Catalog.nozzleOf(sprinkler)) : null;
+      if (info) {
+        const arcSet = Catalog.rotatorArcSet(info.key, sprinkler.arc);
+        nozzle = info.name;
+        sector = arcSet[0] === arcSet[1] ? `${arcSet[0]}°` : `${arcSet[0]}–${arcSet[1]}°`;
+      }
+      const body = Catalog.bodyOf ? Catalog.bodyOf(sprinkler) : null;
+      if (body) head.body = body.name;
+      Object.assign(head, { nozzle, sector, arc: sprinkler.arc, r: sprinkler.r, left: sprinkler.arc >= 360 ? 0 : sprinkler.start, left_text: sprinkler.arc >= 360 ? 'rondom' : directionText(sprinkler.start) });
+    }
+    heads.push(head);
+  });
+  heads.sort((left, right) => left.zone.localeCompare(right.zone, 'nl', { numeric: true }) || left.nr - right.nr);
+  return plain({ zones, design, heads, warnings: (calc.warnings || []).slice() });
+}
+
 /**
  * Controleert een ingelezen sproeierbibliotheek (Beheer > Sproeiers) met dezelfde regels als de planner, en houdt alleen
  * de regels over die afwijken van de standaard (zelfde regel als sprinklers.js van de oude app).

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPlan, quoteLinesFromPlan, summarizePlan } from '../kern/plan-builder.js'
+import { buildPlan, quoteLinesFromPlan, summarizePlan, workOrderZones } from '../kern/plan-builder.js'
 
 const garden = {
   naam: 'Test',
@@ -19,6 +19,16 @@ describe('plannerkern', () => {
     expect(built.report?.zones.length).toBeGreaterThan(0)
     expect(built.report?.stuklijst.some((row) => row.code === 'PE-25')).toBe(true)
     expect(summarizePlan(built.state ?? { areas: [], elements: [], sprinklers: [], zones: [] }).naam).toBe('Test')
+  })
+
+  it('geeft zones, ontwerp en kopafstelling voor een werkorder', () => {
+    const built = buildPlan(garden)
+    const result = workOrderZones(built.state ?? { areas: [], elements: [], sprinklers: [], zones: [] })
+    expect(result.zones.length).toBeGreaterThan(0)
+    expect(result.zones[0]?.parts).not.toBe('')
+    expect(result.design?.sprinklers).toBe(built.report?.sproeiers.totaal)
+    expect(result.heads.length).toBe(result.design?.sprinklers)
+    expect(workOrderZones({ areas: [], elements: [], sprinklers: [], zones: [] }).zones).toEqual([])
   })
 
   it('gebruikt alleen het eigen assortiment met de eigen prijs', () => {

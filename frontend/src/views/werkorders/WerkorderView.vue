@@ -20,6 +20,8 @@ import {
   KIND_LABELS,
   parseHundredths,
   purgeWorkOrder,
+  refreshMaterials,
+  refreshZones,
   removeHours,
   removeMaterial,
   updateHours,
@@ -71,6 +73,7 @@ import WerkorderAfspraak from './WerkorderAfspraak.vue'
 import WerkorderFotos from './WerkorderFotos.vue'
 
 // Costing has its own data and is only for the right `nacalculatie`: its own chunk, loaded when shown.
+const WerkorderPrint = defineAsyncComponent(() => import('./WerkorderPrint.vue'))
 const WerkorderNacalculatie = defineAsyncComponent(() => import('./WerkorderNacalculatie.vue'))
 import './workorders.css'
 
@@ -97,6 +100,9 @@ const loadError = ref<string | null>(null)
 const saved = ref<string | null>(null)
 const confirmDelete = ref(false)
 const confirmWipe = ref(false)
+const confirmMaterials = ref(false)
+/** Points of attention of the plan after taking over the zones again. */
+const planWarnings = ref<string[]>([])
 /** Set while the screen shows the last saved copy because the server cannot be reached (ADR 0082). */
 const offlineSince = ref<string | null>(null)
 const queued = ref<QueuedBooking[]>([])
@@ -388,13 +394,17 @@ async function bookAllReserved(): Promise<void> {
   const current = workOrder.value
   if (!current) return
   await booking.run(async () => {
-    for (const row of stockRows.value) {
-      const quantity = Math.round(Number(row.reserved) * 100)
-      if (quantity <= 0) continue
-      await addMaterial(current.id, { used_on: today(), code: row.code, description: row.name, unit: row.unit, quantity_hundredths: quantity, note: '', client_id: crypto.randomUUID() })
+    try {
+      for (const row of stockRows.value) {
+        const quantity = Math.round(Number(row.reserved) * 100)
+        if (quantity <= 0) continue
+        await addMaterial(current.id, { used_on: today(), code: row.code, description: row.name, unit: row.unit, quantity_hundredths: quantity, note: '', client_id: crypto.randomUUID() })
+      }
+    } finally {
+      // After a half failure the lines that did get booked must show, or a retry books them twice.
+      await refreshBookings(current.id)
+      await loadStock(current.id)
     }
-    await refreshBookings(current.id)
-    await loadStock(current.id)
   })
 }
 
@@ -688,6 +698,30 @@ async function makeInvoice(): Promise<void> {
   if (done) await router.push({ name: 'invoice', params: { id: invoiceId } })
 }
 
+/** Takes over zones, design and nozzle settings from the plan again. */
+async function reZones(): Promise<void> {
+  const current = workOrder.value
+  if (!current) return
+  planWarnings.value = []
+  const done = await acting.run(async () => {
+    const result = await refreshZones(current.id)
+    fill(result)
+    planWarnings.value = result.warnings
+  })
+  if (done) saved.value = 'Zone-indeling bijgewerkt uit het plan.'
+}
+
+/** Takes over the planned material from the quote again, after confirmation. */
+async function reMaterials(): Promise<void> {
+  const current = workOrder.value
+  if (!current) return
+  const done = await acting.run(async () => {
+    fill(await refreshMaterials(current.id))
+  })
+  confirmMaterials.value = false
+  if (done) saved.value = 'Materialen bijgewerkt uit de offerte.'
+}
+
 /** Wipes the work order for good and goes back to the overview. */
 async function wipe(): Promise<void> {
   const current = workOrder.value
@@ -788,6 +822,22 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
             Plan openen in de planner
           </button>
         </li>
+        <li v-if="workOrder.plan_id">
+          <button
+            type="button"
+            @click="menuOpen = false; reZones()"
+          >
+            Zones en afstelling opnieuw uit het plan
+          </button>
+        </li>
+        <li v-if="workOrder.quote_id">
+          <button
+            type="button"
+            @click="menuOpen = false; confirmMaterials = true"
+          >
+            Materialen opnieuw uit de offerte
+          </button>
+        </li>
         <li v-if="workOrder.quote_id">
           <button
             type="button"
@@ -824,6 +874,13 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
       tone="error"
     >
       De werkorder kon niet worden geladen: {{ loadError }}
+    </UiAlert>
+
+    <UiAlert
+      v-if="planWarnings.length > 0"
+      tone="warning"
+    >
+      Aandachtspunten van het plan: {{ planWarnings.join(' ') }}
     </UiAlert>
 
     <UiAlert
@@ -1911,6 +1968,11 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
     </template>
   </div>
 
+  <WerkorderPrint
+    v-if="workOrder"
+    :work-order="workOrder"
+  />
+
   <UiDialog
     v-model:open="confirmDelete"
     title="Werkorder verwijderen?"
@@ -1944,6 +2006,24 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
         @click="wipe"
       >
         Definitief wissen
+      </UiButton>
+    </template>
+  </UiDialog>
+  <UiDialog
+    v-model:open="confirmMaterials"
+    title="Materialen opnieuw uit de offerte?"
+  >
+    <p>De materiaallijst wordt opnieuw uit de offerte overgenomen. Eigen wijzigingen en afvinkingen in de materialen gaan verloren.</p>
+    <template #actions>
+      <UiButton @click="confirmMaterials = false">
+        Annuleren
+      </UiButton>
+      <UiButton
+        variant="danger"
+        :busy="acting.busy.value"
+        @click="reMaterials"
+      >
+        Overnemen
       </UiButton>
     </template>
   </UiDialog>

@@ -825,9 +825,115 @@
   }
 }
 
+/* Werkbon: on screen hidden, when printing only this sheet. */
+.wo-print {
+  display: none;
+}
+
 @media print {
-  .wo-menu {
-    display: none;
+  body * {
+    visibility: hidden;
+  }
+
+  .wo-print,
+  .wo-print * {
+    visibility: visible;
+  }
+
+  .wo-print {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    color: CanvasText;
+    font-size: 10pt;
+  }
+
+  .wo-print h1 {
+    margin: 0;
+    font-size: 20pt;
+  }
+
+  .wo-print h2 {
+    margin: 14pt 0 4pt;
+    padding-bottom: 2pt;
+    border-bottom: 1pt solid CanvasText;
+    font-size: 11pt;
+    text-transform: uppercase;
+  }
+
+  .wo-print__head {
+    display: flex;
+    justify-content: space-between;
+    gap: 16pt;
+    margin-bottom: 8pt;
+  }
+
+  .wo-print__info td {
+    padding: 1pt 8pt 1pt 0;
+  }
+
+  .wo-print__text {
+    white-space: pre-line;
+  }
+
+  .wo-print__note {
+    color: GrayText;
+    font-size: 8.5pt;
+  }
+
+  .wo-print__lines {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .wo-print__lines th,
+  .wo-print__lines td {
+    padding: 3pt 4pt;
+    border-bottom: 0.5pt solid GrayText;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .wo-print__lines .num {
+    text-align: right;
+  }
+
+  .wo-print__section td {
+    background: color-mix(in srgb, CanvasText 10%, Canvas);
+    font-weight: 700;
+  }
+
+  .wo-print__box span {
+    display: inline-block;
+    width: 11pt;
+    height: 11pt;
+    border: 1pt solid CanvasText;
+    line-height: 11pt;
+    text-align: center;
+  }
+
+  .wo-print__end {
+    break-inside: avoid;
+  }
+
+  .wo-print__notes {
+    min-height: 60pt;
+    border: 0.5pt solid GrayText;
+    padding: 4pt;
+  }
+
+  .wo-print__sign {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24pt;
+    margin-top: 40pt;
+  }
+
+  .wo-print__sign div {
+    padding-top: 4pt;
+    border-top: 1pt solid CanvasText;
   }
 }
 

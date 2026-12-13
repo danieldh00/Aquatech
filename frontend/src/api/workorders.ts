@@ -364,6 +364,16 @@ export function updateWorkOrder(id: string, input: WorkOrderInput, client: ApiCl
   return client.request(one(id), { method: 'PUT', body: input, schema: workOrderSchema })
 }
 
+/** Takes over the zones, the design and the nozzle settings from the plan again; also gives the plan's points of attention. */
+export function refreshZones(id: string, client: ApiClient = api): Promise<WorkOrder & { warnings: string[] }> {
+  return client.request(`${one(id)}/rezones`, { method: 'POST', schema: z.extend(workOrderSchema, { warnings: z.array(z.string()) }) })
+}
+
+/** Takes over the planned material from the quote again; own changes and ticks are lost. */
+export function refreshMaterials(id: string, client: ApiClient = api): Promise<WorkOrder> {
+  return client.request(`${one(id)}/rematerials`, { method: 'POST', schema: workOrderSchema })
+}
+
 export function deleteWorkOrder(id: string, client: ApiClient = api): Promise<void> {
   return client.request(one(id), { method: 'DELETE' })
 }

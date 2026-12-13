@@ -7,6 +7,8 @@ use App\Domains\Klanten\Customer;
 use App\Domains\Settings\Settings;
 use App\Domains\Stock\StockLevel;
 use App\Domains\Team\Role;
+use App\Domains\WorkOrders\PlanSource;
+use App\Domains\WorkOrders\QuoteSource;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
@@ -306,6 +308,39 @@ final class WorkOrdersTest extends TestCase
         $next = $this->postJson('/api/workorders', ['title' => 'Nieuw'])->assertCreated()->json('number');
         $this->assertNotSame($number, $next);
         $this->postJson('/api/workorders/'.$id.'/restore')->assertNotFound();
+    }
+
+    /** Zones and nozzle settings again from the plan, material again from the quote; without them 409. */
+    public function test_zones_and_material_can_be_taken_over_again(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Opnieuw'])->assertCreated());
+        $this->postJson('/api/workorders/'.$id.'/rezones')->assertConflict()->assertJsonPath('code', 'no_plan');
+        $this->postJson('/api/workorders/'.$id.'/rematerials')->assertConflict()->assertJsonPath('code', 'no_quote');
+
+        $planId = (string) Str::uuid();
+        $quoteId = (string) Str::uuid();
+        DB::table('work_orders')->where('id', $id)->update(['plan_id' => $planId, 'quote_id' => $quoteId]);
+        $this->mock(PlanSource::class, function ($mock): void {
+            $mock->shouldReceive('zones')->andReturn([
+                'title' => 'Tuin', 'warnings' => ['Druk is krap.'], 'design' => null,
+                'zones' => [['name' => 'Zone 1', 'kind' => 'Gazon', 'parts' => '3× Rotor', 'flow_lph' => 900, 'pipe_m' => 12.5, 'pressure_bar' => 3.1, 'required_bar' => 2.8, 'ok' => true]],
+                'heads' => [['nr' => 1, 'zone' => 'Zone 1', 'kind' => 'Rotor', 'nozzle' => 'MP2000', 'sector' => '90°', 'arc' => 90, 'r' => 6.5, 'left' => 0, 'left_text' => 'rechts', 'x' => 1.0, 'y' => 2.0]],
+            ]);
+        });
+        $this->mock(QuoteSource::class, function ($mock) use ($quoteId): void {
+            $mock->shouldReceive('forWorkOrder')->andReturn([
+                'id' => $quoteId, 'number' => 'OF-1', 'status' => 'akkoord', 'title' => 'T', 'owner_id' => null, 'customer_id' => null, 'customer' => [],
+                'plan_id' => null, 'plan_title' => null, 'internal_note' => null,
+                'lines' => [['section' => 'materiaal', 'article_id' => null, 'code' => 'PE-25', 'description' => 'Buis', 'quantity_hundredths' => 5000, 'unit' => 'm']],
+            ]);
+        });
+
+        $zones = $this->postJson('/api/workorders/'.$id.'/rezones')->assertOk();
+        $zones->assertJsonPath('data.zones.0.name', 'Zone 1')->assertJsonPath('data.heads.0.nozzle', 'MP2000')->assertJsonPath('warnings.0', 'Druk is krap.')->assertJsonPath('plan_title', 'Tuin');
+        $materials = $this->postJson('/api/workorders/'.$id.'/rematerials')->assertOk();
+        $materials->assertJsonPath('data.materials.0.code', 'PE-25')->assertJsonPath('data.zones.0.name', 'Zone 1');
+        $this->assertSame(2, $materials->json('revision'));
     }
 
     /** One work order exports to Excel. */
