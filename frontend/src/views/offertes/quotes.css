@@ -172,7 +172,13 @@
 }
 
 .qt-section-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
   margin: 0;
+  padding-bottom: 4px;
+  border-bottom: 2px solid var(--color-border);
+  color: var(--at-navy);
   font-size: 1rem;
 }
 

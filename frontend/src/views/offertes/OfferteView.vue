@@ -478,6 +478,11 @@ onBeforeUnmount(() => {
 
 const totals = computed(() => (locked.value ? quote.value : (preview.value ?? quote.value)))
 
+/** The total of a section as the server calculated it (0 for an empty section). */
+function sectionAmount(section: string): number {
+  return totals.value?.sections.find((row) => row.section === section)?.amount_cents ?? 0
+}
+
 /** The amount of a line as the server calculated it (preview, or the saved quote). */
 function amountOf(line: LineForm): number | null {
   const index = filledLines.value.indexOf(line)
@@ -1279,7 +1284,8 @@ async function send(): Promise<void> {
             :key="section"
           >
             <h3 class="qt-section-title">
-              {{ SECTION_LABELS[section] }}
+              <span>{{ SECTION_LABELS[section] }}</span>
+              <span>{{ formatCents(sectionAmount(section)) }}</span>
             </h3>
             <div class="qt-lines">
               <div
@@ -1406,7 +1412,7 @@ async function send(): Promise<void> {
             </div>
             <div class="qt-actions">
               <UiButton @click="addLine(section)">
-                Regel toevoegen
+                + Regel {{ SECTION_LABELS[section].toLowerCase() }}
               </UiButton>
             </div>
           </template>
