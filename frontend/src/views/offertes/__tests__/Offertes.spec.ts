@@ -47,6 +47,7 @@ async function router(path: string): Promise<Router> {
       { path: '/', name: 'home', component: empty },
       { path: '/offertes', name: 'quotes', component: empty },
       { path: '/offertes/instellingen', name: 'quote-settings', component: empty },
+      { path: '/facturen/instellingen', name: 'invoice-settings', component: empty },
       { path: '/offertes/:id', name: 'quote', component: empty },
       { path: '/facturen/:id', name: 'invoice', component: empty },
     ],

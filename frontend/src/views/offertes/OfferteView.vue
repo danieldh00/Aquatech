@@ -1434,6 +1434,7 @@ async function send(): Promise<void> {
                     <UiSelect
                       :id="id"
                       :model-value="kindOf(line)"
+                      title="Een optie kiest de klant zelf; Optie (aan) staat standaard aangevinkt."
                       :described-by="describedBy"
                       :options="kindOptions"
                       @update:model-value="setKind(line, $event)"
