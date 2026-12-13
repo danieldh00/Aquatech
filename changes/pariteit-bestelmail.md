@@ -3,8 +3,8 @@ titel: Bestelbevestiging webshop gelijk aan de oude app
 ---
 
 ## Nieuws
-- [webshop] De bestelbevestiging heeft weer de tekst van de oude webshop: regels met artikelnummer, totalen (zakelijk excl. btw met btw per tarief), verzending, aflever- en factuuradres, je opmerking en onderaan de tekst over het herroepingsrecht.
-- [webshop] Bij elke nieuwe webshopbestelling krijgt het bedrijfsadres weer een melding met de gegevens van de bestelling.
+- [beheer] De bestelbevestiging heeft weer de tekst van de oude webshop: regels met artikelnummer, totalen (zakelijk excl. btw met btw per tarief), verzending, aflever- en factuuradres, je opmerking en onderaan de tekst over het herroepingsrecht.
+- [beheer] Bij elke nieuwe webshopbestelling krijgt het bedrijfsadres weer een melding met de gegevens van de bestelling.
 
 ## Changelog
 - `OrderConfirmationText`: onderwerp en alinea's van mailtypes `order_betaald`/`order_rekening` en de melding aan het bedrijf, woord voor woord als oud `web-orders-mail.js` `sendPlaced`; persoonlijke link alleen voor een gast, antwoorden naar het bedrijfsadres.
