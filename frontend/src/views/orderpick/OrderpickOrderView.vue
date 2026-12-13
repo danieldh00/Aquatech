@@ -25,7 +25,6 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
-import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 
 import { newClientId } from './counting-core'
@@ -82,7 +81,20 @@ const pickedLines = computed(() =>
   lines.value.filter((line) => states.value[line.id] === 'ok').map((line) => ({ line_id: line.id, qty: quantityOf(line) })).filter((line) => line.qty > 0),
 )
 const canFinish = computed(() => order.value?.pickable === true && openCount.value === 0 && pickedLines.value.length > 0 && result.value === null && !queuedPick.value && reasonsComplete.value)
-const currentLineId = computed(() => lines.value.find((line) => states.value[line.id] === 'open')?.id ?? null)
+const scanned = ref<Record<string, boolean>>({})
+const selectedId = ref<string | null>(null)
+/** The line being picked: the one the picker opened or scanned, otherwise the first line still open. */
+const current = computed<PickLine | null>(() => {
+  const chosen = lines.value.find((line) => line.id === selectedId.value && states.value[line.id] === 'open')
+  return chosen ?? lines.value.find((line) => states.value[line.id] === 'open') ?? null
+})
+const currentId = computed(() => current.value?.id ?? null)
+const canConfirm = computed(() => current.value !== null && (scanned.value[current.value.id] === true || current.value.scan_codes.length === 0))
+const totals = computed(() => ({
+  pieces: pickedLines.value.reduce((sum, line) => sum + line.qty, 0),
+  shortLines: lines.value.filter(staysBehind).length,
+  shortPieces: lines.value.filter(staysBehind).reduce((sum, line) => sum + line.remaining - (states.value[line.id] === 'ok' ? quantityOf(line) : 0), 0),
+}))
 
 function errorText(error: unknown): string {
   return error instanceof ApiError ? error.userMessage : 'Onbekende fout'
@@ -104,6 +116,8 @@ function reset(found: PickOrder): void {
   }
   states.value = nextStates
   quantities.value = nextQuantities
+  scanned.value = {}
+  selectedId.value = null
   reasons.value = {}
   actualStock.value = {}
 }
@@ -164,7 +178,8 @@ function handleScan(raw: string): void {
     signal(false)
     return
   }
-  states.value = { ...states.value, [line.id]: 'ok' }
+  selectedId.value = line.id
+  scanned.value = { ...scanned.value, [line.id]: true }
   scanFeedback.value = { ok: true, text: `${line.name}: ${String(quantityOf(line))} ${line.unit}`.trim() }
   signal(true)
 }
@@ -218,7 +233,32 @@ const reasonsComplete = computed(() =>
 
 function mark(line: PickLine, state: LineState): void {
   states.value = { ...states.value, [line.id]: state }
+  selectedId.value = null
   focusScan()
+}
+
+/** Opens a handled line again so its quantity or choice can be changed. */
+function openLine(line: PickLine): void {
+  if (line.ready <= 0) return
+  states.value = { ...states.value, [line.id]: 'open' }
+  selectedId.value = line.id
+  focusScan()
+}
+
+function step(line: PickLine, delta: number): void {
+  setQuantity(line, String(Math.max(0, Math.min(line.ready, quantityOf(line) + delta))))
+}
+
+function lineMark(line: PickLine): string {
+  if (line.ready <= 0 && states.value[line.id] === 'missing') return '⏳'
+  return states.value[line.id] === 'ok' ? '✓' : states.value[line.id] === 'missing' ? '✗' : '○'
+}
+
+function lineRight(line: PickLine): string {
+  if (line.ready <= 0) return 'wacht op voorraad'
+  if (states.value[line.id] === 'ok') return `${String(quantityOf(line))} ${line.unit}`.trim()
+  if (states.value[line.id] === 'missing') return 'niet aanwezig'
+  return `${String(line.ready)} ${line.unit}`.trim()
 }
 
 function setQuantity(line: PickLine, value: string): void {
@@ -450,123 +490,164 @@ onBeforeUnmount(() => {
         </div>
 
         <UiCard
-          v-if="result === null && lines.length > 0"
-          title="Regels"
+          v-if="order.pickable && result === null && current !== null"
+          class="op-current"
         >
-          <ul class="op-lines">
-            <li
-              v-for="line in lines"
-              :key="line.id"
-              class="op-line"
-              :class="{
-                'op-line--ok': states[line.id] === 'ok',
-                'op-line--missing': states[line.id] === 'missing',
-                'op-line--current': line.id === currentLineId,
-              }"
+          <span class="op-location">{{ current.location || 'Geen locatie' }}</span>
+          <span class="op-strong">{{ current.name }}</span>
+          <span class="op-sub">{{ current.code }}{{ current.packaging ? ` · verpakking van ${current.packaging.factor}` : '' }}</span>
+          <span class="op-sub">
+            Nog te leveren {{ current.remaining }} {{ current.unit }}<template v-if="current.shipped > 0"> · eerder geleverd {{ current.shipped }}</template>
+          </span>
+          <p
+            class="op-scan-state"
+            :class="{ 'op-scan-state--good': scanned[current.id] }"
+          >
+            {{ scanned[current.id] ? '✓ Gescand' : current.scan_codes.length === 0 ? 'Van dit artikel is geen EAN of code bekend: bevestig het aantal met OK.' : 'Scan het artikel' }}
+          </p>
+          <div class="op-line-actions">
+            <UiButton
+              aria-label="Eén minder"
+              @click="step(current, -1)"
             >
-              <div class="op-line-head">
-                <span>
-                  <span class="op-location">{{ line.location || 'Geen locatie' }}</span>
-                  <span class="op-strong">{{ line.name }}</span>
-                  <span class="op-sub">{{ line.code }}{{ line.packaging ? ` · verpakking van ${line.packaging.factor}` : '' }}</span>
-                  <span class="op-sub">
-                    Nog te leveren {{ line.remaining }} {{ line.unit }}<template v-if="line.shipped > 0"> (eerder {{ line.shipped }})</template>
-                    · op voorraad {{ line.ready }}
-                  </span>
-                </span>
-                <UiPill
-                  v-if="states[line.id] === 'ok'"
-                  tone="success"
-                >OK</UiPill>
-                <UiPill
-                  v-else-if="states[line.id] === 'missing'"
-                  tone="warning"
-                >Backorder</UiPill>
-              </div>
-              <div
-                v-if="order.pickable"
-                class="op-line-actions"
-              >
-                <UiField
-                  v-slot="{ id, describedBy }"
-                  label="Aantal"
-                >
-                  <UiInput
-                    :id="id"
-                    class="op-qty"
-                    :model-value="quantities[line.id] ?? ''"
-                    :described-by="describedBy"
-                    type="number"
-                    inputmode="numeric"
-                    @update:model-value="setQuantity(line, $event)"
-                  />
-                </UiField>
-                <UiButton
-                  v-if="states[line.id] !== 'ok'"
-                  variant="primary"
-                  @click="mark(line, 'ok')"
-                >
-                  OK
-                </UiButton>
-                <UiButton
-                  v-if="states[line.id] !== 'missing'"
-                  @click="mark(line, 'missing')"
-                >
-                  Niet aanwezig
-                </UiButton>
-              </div>
-              <div
-                v-if="order.pickable && staysBehind(line)"
-                class="op-line-actions"
-              >
-                <UiField
-                  v-slot="{ id, describedBy }"
-                  label="Reden backorder"
-                >
-                  <UiSelect
-                    :id="id"
-                    :model-value="reasonOf(line)"
-                    :described-by="describedBy"
-                    :options="reasonOptions"
-                    @update:model-value="setReason(line, $event)"
-                  />
-                </UiField>
-                <UiField
-                  v-if="reasonOf(line) === 'voorraad_klopte_niet'"
-                  v-slot="{ id, describedBy }"
-                  label="Werkelijke voorraad"
-                  hint="De voorraad wordt hierop gecorrigeerd."
-                >
-                  <UiInput
-                    :id="id"
-                    class="op-qty"
-                    :model-value="actualStock[line.id] ?? ''"
-                    :described-by="describedBy"
-                    type="number"
-                    inputmode="numeric"
-                    @update:model-value="setActual(line, $event)"
-                  />
-                </UiField>
-              </div>
-            </li>
-          </ul>
+              −
+            </UiButton>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Gepickt aantal"
+              :hint="`van ${String(current.ready)} ${current.unit}`.trim()"
+            >
+              <UiInput
+                :id="id"
+                class="op-qty"
+                :model-value="quantities[current.id] ?? ''"
+                :described-by="describedBy"
+                type="number"
+                inputmode="numeric"
+                @update:model-value="setQuantity(current, $event)"
+              />
+            </UiField>
+            <UiButton
+              aria-label="Eén meer"
+              @click="step(current, 1)"
+            >
+              +
+            </UiButton>
+          </div>
+          <div class="op-actions-block">
+            <UiButton
+              variant="primary"
+              :disabled="!canConfirm"
+              @click="mark(current, 'ok')"
+            >
+              OK
+            </UiButton>
+            <UiButton @click="mark(current, 'missing')">
+              Niet aanwezig
+            </UiButton>
+            <UiButton
+              v-if="!canConfirm"
+              @click="scanned = { ...scanned, [current.id]: true }"
+            >
+              Barcode werkt niet? Bevestig zonder scan
+            </UiButton>
+          </div>
         </UiCard>
+        <UiAlert
+          v-else-if="order.pickable && result === null && lines.length > 0"
+          tone="info"
+        >
+          Alle regels zijn behandeld. Controleer hieronder en meld de order af.
+        </UiAlert>
 
-        <UiCard v-if="order.pickable && result === null && lines.length > 0">
+        <UiCard v-if="order.pickable && result === null && lines.length > 0 && openCount === 0">
+          <p>
+            <strong>{{ totals.pieces }} stuks</strong> gepickt{{ totals.shortLines > 0 ? `, ${String(totals.shortPieces)} stuks gaan op backorder (${String(totals.shortLines)} ${totals.shortLines === 1 ? 'regel' : 'regels'}).` : '.' }}
+          </p>
+          <template v-if="reasonOptions.length > 1">
+            <div
+              v-for="line in lines.filter(staysBehind)"
+              :key="line.id"
+              class="op-line-actions"
+            >
+              <UiField
+                v-slot="{ id, describedBy }"
+                :label="`Reden backorder: ${line.name}`"
+              >
+                <UiSelect
+                  :id="id"
+                  :model-value="reasonOf(line)"
+                  :described-by="describedBy"
+                  :options="reasonOptions"
+                  @update:model-value="setReason(line, $event)"
+                />
+              </UiField>
+              <UiField
+                v-if="reasonOf(line) === 'voorraad_klopte_niet'"
+                v-slot="{ id, describedBy }"
+                label="Werkelijke voorraad"
+                hint="De voorraad wordt hierop gecorrigeerd."
+              >
+                <UiInput
+                  :id="id"
+                  class="op-qty"
+                  :model-value="actualStock[line.id] ?? ''"
+                  :described-by="describedBy"
+                  type="number"
+                  inputmode="numeric"
+                  @update:model-value="setActual(line, $event)"
+                />
+              </UiField>
+            </div>
+          </template>
+          <UiAlert
+            v-if="!order.allow_partial && totals.shortLines > 0"
+            tone="warning"
+          >
+            Deellevering is niet toegestaan voor deze bestelling. Pick alle regels volledig of vraag het kantoor.
+          </UiAlert>
           <div class="op-finish">
             <UiButton
               variant="primary"
               :busy="sending"
-              :disabled="!canFinish"
+              :disabled="!canFinish || (!order.allow_partial && totals.shortLines > 0)"
               @click="finish"
             >
               Order gepickt
             </UiButton>
-            <span class="op-sub">
-              {{ openCount > 0 ? `Nog ${String(openCount)} ${openCount === 1 ? 'regel' : 'regels'} te doen.` : pickedLines.length === 0 ? 'Er is niets gepickt.' : 'Alle regels zijn behandeld.' }}
-            </span>
           </div>
         </UiCard>
+
+        <template v-if="result === null && lines.length > 0">
+          <h2 class="op-section">
+            Alle regels
+          </h2>
+          <ul class="op-lines">
+            <li
+              v-for="line in lines"
+              :key="line.id"
+            >
+              <button
+                type="button"
+                class="op-row"
+                :class="{
+                  'op-row--ok': states[line.id] === 'ok',
+                  'op-row--missing': states[line.id] === 'missing',
+                  'op-row--current': line.id === currentId,
+                }"
+                :disabled="!order.pickable || line.ready <= 0"
+                @click="openLine(line)"
+              >
+                <span class="op-row-mark">{{ lineMark(line) }}</span>
+                <span class="op-row-main">
+                  {{ line.name }}
+                  <span class="op-row-sub">{{ line.location || 'geen locatie' }} · {{ line.code }}</span>
+                </span>
+                <span class="op-row-qty">{{ lineRight(line) }}</span>
+              </button>
+            </li>
+          </ul>
+        </template>
 
         <UiCard
           v-if="(order.backorder_log ?? []).length > 0"
