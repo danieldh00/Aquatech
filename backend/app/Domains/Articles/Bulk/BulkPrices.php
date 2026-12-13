@@ -134,7 +134,7 @@ final class BulkPrices
         if (isset($changes['cost'])) {
             $next = $this->cents($cost, $changes['cost']);
             if ($next === null) {
-                return [...$plan, 'skip' => $cost === null ? ArticleText::get('bulkprice_no_cost') : ArticleText::get('bulkprice_zero')];
+                return [...$plan, 'patch' => [], 'after' => $plan['before'], 'skip' => $cost === null ? ArticleText::get('bulkprice_no_cost') : ArticleText::get('bulkprice_zero')];
             }
             $cost = $next;
             $plan['patch']['cost_price_cents'] = $next;
@@ -143,7 +143,7 @@ final class BulkPrices
         if (isset($changes['sale'])) {
             $next = $this->cents($plan['before']['sale'], $changes['sale']);
             if ($next === null) {
-                return [...$plan, 'patch' => [], 'skip' => $plan['before']['sale'] === null ? ArticleText::get('bulkprice_no_sale') : ArticleText::get('bulkprice_zero')];
+                return [...$plan, 'patch' => [], 'after' => $plan['before'], 'skip' => $plan['before']['sale'] === null ? ArticleText::get('bulkprice_no_sale') : ArticleText::get('bulkprice_zero')];
             }
             $plan['patch']['sale_price_cents'] = $next;
             $plan['patch']['price_mode'] = Article::PRICE_FIXED;
@@ -156,7 +156,7 @@ final class BulkPrices
             $base = $plan['before']['factor'] ?? $resolvedFactor;
             $next = $this->factor($base, $changes['factor']);
             if ($next === null) {
-                return [...$plan, 'patch' => [], 'skip' => $base === null ? ArticleText::get('bulkprice_no_factor') : ArticleText::get('bulkprice_factor_range')];
+                return [...$plan, 'patch' => [], 'after' => $plan['before'], 'skip' => $base === null ? ArticleText::get('bulkprice_no_factor') : ArticleText::get('bulkprice_factor_range')];
             }
             $plan['patch']['price_factor'] = $next;
             $plan['patch']['price_mode'] = Article::PRICE_FACTOR;

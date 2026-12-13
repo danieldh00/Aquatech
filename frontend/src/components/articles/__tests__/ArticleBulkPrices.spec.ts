@@ -62,4 +62,50 @@ describe('ArticleBulkPrices', () => {
     expect(wrapper.text()).toContain('Kies óf een verkoopprijs óf een factor')
     expect(calls).toEqual([])
   })
+  it('asks for a valid amount and a valid number', async () => {
+    const calls = stubFetch({})
+    const wrapper = mount(ArticleBulkPrices, { props: { ids, open: true }, attachTo: document.body })
+    const modes = wrapper.findAll('select')
+    await modes[0]?.setValue('set')
+    await wrapper.find('input').setValue('abc')
+    await wrapper.find('form').trigger('submit')
+    expect(wrapper.text()).toContain('Inkoopprijs: vul een bedrag groter dan 0 in.')
+    await modes[0]?.setValue('')
+    await modes[2]?.setValue('raise')
+    await wrapper.find('input').setValue('0')
+    await wrapper.find('form').trigger('submit')
+    expect(wrapper.text()).toContain('Factor: vul een getal groter dan 0 in.')
+    expect(calls).toEqual([])
+  })
+
+  it('shows skipped and deviating articles, goes back and shows a server error', async () => {
+    const rich = {
+      changing: 2,
+      skipped: 3,
+      unknown: 0,
+      rows: [
+        { id: ids[0], code: 'A-1', name: 'Artikel', before: { cost: null, sale: 2000, factor: '2.0' }, after: { cost: 900, sale: 2200, factor: '2.2' }, skip: null },
+        { id: '0193a1c2-7d4e-7f00-8a00-0000000000d2', code: 'A-2', name: 'Groep', before: { cost: 1, sale: 1, factor: null }, after: { cost: 1, sale: 1, factor: null }, skip: 'Artikelgroep' },
+      ],
+      deviating: { common: '2.0', items: Array.from({ length: 6 }, (_, index) => ({ code: `D-${String(index)}`, name: 'Naam', factor: '3.0' })) },
+    }
+    stubFetch({
+      'POST /api/articles/bulk-prices/preview': [200, rich],
+      'POST /api/articles/bulk-prices': [500, { message: 'Mislukt' }],
+    })
+    const wrapper = mount(ArticleBulkPrices, { props: { ids, open: true }, attachTo: document.body })
+    await wrapper.findAll('select')[0]?.setValue('raise')
+    await wrapper.find('input').setValue('5')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('3 blijven staan')
+    expect(wrapper.text()).toContain('en meer')
+    expect(wrapper.text()).toContain('Artikelgroep')
+    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Doorvoeren')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.emitted('done')).toBeUndefined()
+    expect(wrapper.find('[role="alert"], .alert').exists()).toBe(true)
+    await wrapper.findAll('button').find((candidate) => candidate.text() === 'Terug')?.trigger('click')
+    expect(wrapper.find('form').exists()).toBe(true)
+  })
 })
