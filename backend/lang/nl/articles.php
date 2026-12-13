@@ -77,4 +77,13 @@ return [
     'merge_in_group' => ':code is al een subartikel van een artikelgroep.',
     'merge_is_group' => ':code is zelf al een artikelgroep.',
     'merge_unlike' => 'De artikelen hebben niet dezelfde eenheid, btw en omzetgroep. Een subartikel volgt die van de artikelgroep; pas ze eerst aan.',
+    'bulkprice_group' => 'Een artikelgroep heeft geen eigen prijs: kies de subartikelen.',
+    'bulkprice_archived' => 'Het artikel is gearchiveerd.',
+    'bulkprice_no_cost' => 'Inkoopprijs: er is geen inkoopprijs om over te rekenen.',
+    'bulkprice_no_sale' => 'Verkoopprijs: er is geen verkoopprijs om over te rekenen.',
+    'bulkprice_no_factor' => 'Factor: er is geen factor om over te rekenen.',
+    'bulkprice_factor_range' => 'Factor: de nieuwe factor valt buiten 0,1 tot 50.',
+    'bulkprice_zero' => 'De nieuwe prijs zou nul of lager worden.',
+    'bulkprice_both' => 'Kies óf een verkoopprijs óf een factor: de verkoopprijs wordt dan uit de factor berekend.',
+    'bulkprice_none' => 'Kies minstens één wijziging.',
 ];

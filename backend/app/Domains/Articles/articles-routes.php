@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Articles\Http\ApplyBulkPricesController;
 use App\Domains\Articles\Http\ArchiveArticleController;
 use App\Domains\Articles\Http\BulkArticlesController;
 use App\Domains\Articles\Http\CatalogueController;
@@ -16,6 +17,7 @@ use App\Domains\Articles\Http\ImportTemplateController;
 use App\Domains\Articles\Http\ListArticlesController;
 use App\Domains\Articles\Http\MergeArticlesController;
 use App\Domains\Articles\Http\NewImportTemplateController;
+use App\Domains\Articles\Http\PreviewBulkPricesController;
 use App\Domains\Articles\Http\RestoreArticleController;
 use App\Domains\Articles\Http\ShowArticleController;
 use App\Domains\Articles\Http\ShowArticleDeliveryController;
@@ -57,6 +59,8 @@ use Illuminate\Support\Facades\Route;
 Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix('articles')->group(function (): void {
     Route::get('/', ListArticlesController::class)->name('articles.index');
     Route::post('/bulk', BulkArticlesController::class)->name('articles.bulk');
+    Route::post('/bulk-prices/preview', PreviewBulkPricesController::class)->name('articles.bulk-prices.preview');
+    Route::post('/bulk-prices', ApplyBulkPricesController::class)->middleware('throttle:10,1,articles-bulk-prices')->name('articles.bulk-prices.apply');
     Route::post('/', StoreArticleController::class)->name('articles.store');
     Route::get('/catalogue', CatalogueController::class)->name('articles.catalogue');
     Route::get('/merge-suggestions', SuggestMergesController::class)->name('articles.merge-suggestions');
