@@ -46,6 +46,7 @@ function makeRouter() {
       { path: '/beheer/webshop/levermethodes', name: 'webshop-delivery-rules', component: { template: '<div />' } },
       { path: '/beheer/webshop/zakelijke-kortingen', name: 'webshop-category-discounts', component: { template: '<div />' } },
       { path: '/beheer/webshop/verzenden', name: 'webshop-shipping', component: { template: '<div />' } },
+      { path: '/beheer/webshop/betalen', name: 'webshop-payment', component: { template: '<div />' } },
       { path: '/beheer/webshop/zoekmachines', name: 'webshop-seo', component: { template: '<div />' } },
       { path: '/beheer/systeem/overname', name: 'takeover', component: { template: '<div />' } },
       { path: '/werkorders', name: 'workorders', component: { template: '<div />' } },

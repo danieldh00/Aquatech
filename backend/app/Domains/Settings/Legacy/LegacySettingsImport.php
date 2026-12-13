@@ -24,6 +24,7 @@ use App\Domains\Settings\Spam\CaptchaSettings;
 use App\Domains\Settings\Theme;
 use App\Domains\Webshop\CategoryDiscount;
 use App\Domains\Webshop\DeliveryTerms;
+use App\Domains\Webshop\PaymentOptions;
 use App\Domains\Webshop\SeoSettings;
 use App\Domains\Webshop\ShippingSettings;
 use App\Support\Legacy\LegacySchema;
@@ -119,6 +120,7 @@ final class LegacySettingsImport
         $this->publicUrl('appPublicUrl', $this->field('appPublicUrl', 'url'), 'appPublicUrl');
         $this->publicUrl('shopPayment', $this->field('shopPayment', 'publicUrl'), 'shopPublicUrl');
         $this->quoteRequestMin();
+        $this->paymentOptions();
         $this->modules();
         $this->companyProfile();
         $this->invoicing();
@@ -598,6 +600,33 @@ final class LegacySettingsImport
         $euros = (int) round((float) $value);
         if ($euros >= 1 && $euros <= 1000000 && ! $this->dryRun) {
             $this->settings->set('shopQuoteRequestMinEuro', $euros);
+        }
+    }
+
+    /**
+     * How customers may pay (Beheer > Webshop > Betalen): `shopPayment.online`, `onAccount` and `holdHours` of the old
+     * shop. Part of `shopPayment`, so it does not change that outcome; a value that does not fit is left out.
+     */
+    private function paymentOptions(): void
+    {
+        if ($this->settings->isStored(PaymentOptions::KEY)) {
+            return;
+        }
+        $options = [];
+        $online = $this->field('shopPayment', 'online');
+        if (is_bool($online)) {
+            $options['online'] = $online;
+        }
+        $onAccount = $this->field('shopPayment', 'onAccount');
+        if (is_string($onAccount) && in_array($onAccount, PaymentOptions::ON_ACCOUNT, true)) {
+            $options['on_account'] = $onAccount;
+        }
+        $hours = $this->field('shopPayment', 'holdHours');
+        if (is_numeric($hours) && (int) $hours >= 1 && (int) $hours <= PaymentOptions::MAX_HOLD_HOURS) {
+            $options['hold_hours'] = (int) $hours;
+        }
+        if ($options !== [] && ! $this->dryRun) {
+            $this->settings->set(PaymentOptions::KEY, $options);
         }
     }
 

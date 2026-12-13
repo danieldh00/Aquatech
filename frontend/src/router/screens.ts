@@ -64,6 +64,7 @@ export const screens = {
   'webshop-delivery-rules': { load: () => import('../views/webshop/LevermethodesView.vue') },
   'webshop-category-discounts': { load: () => import('../views/webshop/ZakelijkeKortingenView.vue') },
   'webshop-shipping': { load: () => import('../views/webshop/VerzendenView.vue') },
+  'webshop-payment': { load: () => import('../views/webshop/BetalenView.vue') },
   'webshop-seo': { load: () => import('../views/webshop/ZoekmachinesView.vue') },
   dpd: { load: () => import('../views/koppelingen/DpdView.vue'), warm: () => void import('@/api/dpd').then((dpd) => { dpd.dpdPreload.warm() }) },
   takeover: { load: () => import('../views/OvernameView.vue'), data: ['/api/admin/overname'], warm: () => void import('@/api/takeover').then((takeover) => { takeover.takeoverPreload.warm() }) },
