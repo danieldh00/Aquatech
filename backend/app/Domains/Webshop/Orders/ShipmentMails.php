@@ -4,6 +4,8 @@ namespace App\Domains\Webshop\Orders;
 
 use App\Domains\Mail\MailAccount;
 use App\Domains\Orderpick\Shipments;
+use App\Domains\Settings\CompanyProfile;
+use App\Domains\Webshop\IncomingDeliveries;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
@@ -19,7 +21,12 @@ final class ShipmentMails
 {
     private const int BATCH = 50;
 
-    public function __construct(private readonly MailAccount $mail) {}
+    public function __construct(
+        private readonly MailAccount $mail,
+        private readonly CompanyProfile $company,
+        private readonly OrderConfirmations $confirmations,
+        private readonly IncomingDeliveries $incoming,
+    ) {}
 
     /** Public track & trace page of DPD for a parcel number (as in the old shop). */
     public static function trackingUrl(string $carrier, ?string $code): ?string
@@ -58,7 +65,7 @@ final class ShipmentMails
      */
     private function queue(array $shipment): bool
     {
-        $order = WebOrder::query()->select(['id', 'number', 'name', 'email', 'status', 'shipping_method', 'dropshipping', 'dropship_proof_email'])->find($shipment['web_order_id']);
+        $order = WebOrder::query()->select(['id', 'number', 'name', 'email', 'status', 'customer_id', 'customer_group', 'shipping_method', 'dropshipping', 'dropship_proof_email', 'guest_token_sealed'])->find($shipment['web_order_id']);
         if ($order === null || ! Shipments::claimMail($shipment['id'])) {
             return false;
         }
@@ -78,37 +85,58 @@ final class ShipmentMails
      */
     private function deliver(WebOrder $order, array $shipment): void
     {
-        $lines = [];
-        foreach (WebOrderLine::query()->select(['id', 'name', 'unit'])->whereIn('id', array_keys($shipment['lines']))->orderBy('position')->get() as $line) {
-            $lines[] = ['name' => $line->name, 'qty' => $shipment['lines'][$line->id], 'unit' => $line->unit];
+        $orderLines = WebOrderLine::query()->select(['id', 'article_id', 'code', 'name', 'qty', 'line_excl_cents', 'line_incl_cents'])
+            ->where('web_order_id', $order->id)->orderBy('position')->get();
+        $shippedSoFar = Shipments::shippedPerLine(array_values(array_map(static fn (WebOrderLine $line): string => $line->id, $orderLines->all())));
+        $shipped = [];
+        $backorder = [];
+        foreach ($orderLines as $line) {
+            if (isset($shipment['lines'][$line->id])) {
+                $shipped[] = ['qty' => $shipment['lines'][$line->id], 'name' => $line->name, 'code' => $line->code];
+            }
+            $left = max(0, $line->qty - ($shippedSoFar[$line->id] ?? 0));
+            if ($left > 0) {
+                $backorder[] = ['qty' => $left, 'name' => $line->name, 'code' => $line->code, 'article_id' => $line->article_id];
+            }
         }
-        $remaining = $this->remaining($order->id);
+        $expected = $backorder === [] ? [] : $this->incoming->expectedOn(array_values(array_filter(array_column($backorder, 'article_id'), 'is_string')));
+        $pickup = $shipment['carrier'] === 'ophalen';
+        $tracking = $shipment['carrier'] === 'dpd' ? $shipment['tracking_code'] : null;
+        $profile = $this->company->get();
+        $replyTo = filter_var($profile['email'], FILTER_VALIDATE_EMAIL) !== false ? $profile['email'] : null;
+        $text = ShipmentText::customer([
+            'number' => $order->number,
+            'name' => $order->name,
+            'carrier' => $shipment['carrier'],
+            'tracking_code' => $tracking,
+            'tracking_url' => self::trackingUrl($shipment['carrier'], $tracking),
+            'partial' => $backorder !== [],
+            'only_shipment' => $backorder === [] && $shipment['number'] === 1,
+            'business' => $order->customer_group === 'zakelijk',
+            'order_lines' => array_map(static fn (WebOrderLine $line): array => [
+                'code' => $line->code, 'name' => $line->name, 'qty' => $line->qty, 'line_excl_cents' => $line->line_excl_cents, 'line_incl_cents' => $line->line_incl_cents,
+            ], array_values($orderLines->all())),
+            'shipped' => $shipped,
+            'backorder' => array_map(static fn (array $line): array => [
+                'qty' => $line['qty'], 'name' => $line['name'], 'code' => $line['code'], 'expected' => is_string($line['article_id']) ? ($expected[$line['article_id']] ?? null) : null,
+            ], $backorder),
+            'pickup_address' => $profile['address'],
+            // As in the old shop: the personal link only for a guest; an account logs in.
+            'link' => $order->customer_id === null ? $this->confirmations->pageLink($order) : null,
+        ]);
         Mail::to($order->email)->queue(new ShipmentMail(
             number: $order->number,
-            name: $order->name,
-            pickup: $shipment['carrier'] === 'ophalen',
-            complete: $remaining === 0,
-            lines: $lines,
-            trackingCode: $shipment['carrier'] === 'dpd' ? $shipment['tracking_code'] : null,
-            trackingUrl: self::trackingUrl($shipment['carrier'], $shipment['tracking_code']),
+            pickup: $pickup,
+            complete: $backorder === [],
+            trackingCode: $tracking,
+            mailSubject: $text['subject'],
+            paragraphs: $text['paragraphs'],
+            replyAddress: $replyTo,
         ));
         $proof = $order->dropship_proof_email;
         if ($order->dropshipping && $shipment['carrier'] !== 'ophalen' && is_string($proof) && $proof !== '' && strcasecmp($proof, $order->email) !== 0) {
             $code = $shipment['carrier'] === 'dpd' ? $shipment['tracking_code'] : null;
             Mail::to($proof)->queue(new ShipmentProofMail($order->number, $code, self::trackingUrl($shipment['carrier'], $code)));
         }
-    }
-
-    /** Pieces of the order not shipped yet. */
-    private function remaining(string $orderId): int
-    {
-        $lines = WebOrderLine::query()->select(['id', 'qty'])->where('web_order_id', $orderId)->get();
-        $shipped = Shipments::shippedPerLine(array_values(array_map(static fn (WebOrderLine $line): string => $line->id, $lines->all())));
-        $left = 0;
-        foreach ($lines as $line) {
-            $left += max(0, $line->qty - ($shipped[$line->id] ?? 0));
-        }
-
-        return $left;
     }
 }

@@ -253,8 +253,10 @@ final class BackgroundRoundsTest extends TestCase
         $this->assertSame(1, app(ShipmentMails::class)->send());
         $this->assertSame(0, app(ShipmentMails::class)->send());
         Mail::assertQueued(ShipmentMail::class, fn (ShipmentMail $mail): bool => $mail->hasTo('jan@example.nl')
-            && $mail->trackingUrl === 'https://tracking.dpd.de/status/nl_NL/parcel/05222000000001'
-            && ! $mail->complete && $mail->lines[0]['qty'] === 2);
+            && $mail->mailSubject === 'Een deel van je bestelling '.WebOrder::query()->findOrFail($order)->number.' is onderweg'
+            && str_contains($mail->paragraphs[1], 'https://tracking.dpd.de/status/nl_NL/parcel/05222000000001')
+            && ! $mail->complete && str_starts_with($mail->paragraphs[3], '2 × ')
+            && str_starts_with($mail->paragraphs[4], "Nog niet geleverd (backorder):\n1 × "));
 
         // The rest without a code: after two hours it goes anyway, now as complete.
         $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 1]], 'shipment_count' => 1])->assertCreated();
@@ -277,6 +279,6 @@ final class BackgroundRoundsTest extends TestCase
         Mail::assertNothingQueued();
         config(['services.microsoft_graph.tenant_id' => 'tenant', 'services.microsoft_graph.client_id' => 'client', 'services.microsoft_graph.client_secret' => 'secret', 'mail.from.address' => 'shop@example.nl']);
         $this->assertSame(1, app(ShipmentMails::class)->send());
-        Mail::assertQueued(ShipmentMail::class, fn (ShipmentMail $mail): bool => $mail->pickup && $mail->complete && $mail->envelope()->subject === 'Bestelling '.WebOrder::query()->findOrFail($order)->number.' ligt klaar om af te halen');
+        Mail::assertQueued(ShipmentMail::class, fn (ShipmentMail $mail): bool => $mail->pickup && $mail->complete && $mail->envelope()->subject === 'Je bestelling '.WebOrder::query()->findOrFail($order)->number.' staat klaar');
     }
 }
