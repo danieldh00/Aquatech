@@ -163,6 +163,8 @@ final class SalesReport
         }
         $rows = WebReturnLine::query()->select(['web_return_id', 'web_order_line_id', 'qty'])->whereIn('web_return_id', $returns->keys()->all())->where('qty', '>', 0)->get();
         $orderLines = $this->orderLines(array_values(array_unique($rows->pluck('web_order_line_id')->all())));
+        $orderNumbers = $this->orders(array_values(array_unique($returns->pluck('web_order_id')->all())));
+        $saleCosts = $this->issueCosts(array_values($orderNumbers));
         $restock = $this->returnCosts(array_values($returns->filter(static fn (WebReturn $return): bool => $return->restocked === true)->map(static fn (WebReturn $return): string => $return->number)->all()));
         $lines = [];
         foreach ($rows as $row) {
@@ -173,11 +175,14 @@ final class SalesReport
             }
             $revenue = -$row->qty * $orderLine->unit_excl_cents;
             $baseQty = $row->qty * max(1, $orderLine->stock_per);
+            $key = $orderLine->article_id === null ? null : ($orderNumbers[$return->web_order_id] ?? '').'|'.$orderLine->article_id;
+            // Known only when the original sale had a known purchase price (that sale counted its revenue as known).
+            $saleKnown = $key !== null && isset($saleCosts[$key]);
             $unit = $orderLine->article_id === null ? null : ($restock[$return->number.'|'.$orderLine->article_id] ?? null);
             $lines[] = [
                 'at' => $return->completed_at ?? $start, 'article_id' => $orderLine->article_id, 'code' => $orderLine->base_code, 'name' => $orderLine->name,
                 'order_id' => $return->web_order_id, 'qty' => (float) -$baseQty, 'revenue_cents' => $revenue,
-                'cost_cents' => $unit === null ? 0 : -(int) round($unit * $baseQty), 'known_revenue_cents' => $revenue,
+                'cost_cents' => $unit === null ? 0 : -(int) round($unit * $baseQty), 'known_revenue_cents' => $saleKnown ? $revenue : 0,
                 'unknown_qty' => 0.0, 'return' => true,
             ];
         }
