@@ -815,7 +815,7 @@ function quote(status: 'concept' | 'verzonden') {
 const publicQuote = {
     number: 'O2026-0001', title: 'Beregening achtertuin', status: 'verzonden', status_label: 'Verzonden', quote_date: '2026-12-01', valid_until: '2026-12-31', expired: false,
     language: 'nl', company: { name: 'AquaTech Service', address: 'Industrieweg 1\nNunspeet', email: 'info@example.com', phone: null, website: null, kvk: null, vat_number: null, iban: null },
-    customer: { name: 'Tuinen van Dijk B.V.', address: 'Dorpsstraat 1' }, delivery_address: null, intro: 'Hierbij onze offerte.', terms: 'Betaling binnen 14 dagen.', layout: 'specificatie',
+    customer: { name: 'Tuinen van Dijk B.V.', address: 'Dorpsstraat 1' }, delivery_address: null, reference: 'Achtertuin Van Dijk', plan: { title: 'Achtertuin', lawn_m2: 120, sprinklers: 6, zones: 2 }, intro: 'Hierbij onze offerte.', terms: 'Betaling binnen 14 dagen.', layout: 'specificatie',
     lines: [
       { key: 'k1', section: 'materiaal', section_label: 'Materiaal', code: null, description: 'Pop-up sproeier met een lange omschrijving', quantity: '12', unit: 'st', unit_price_cents: 1500, amount_cents: 18000, vat_rate: 21, optional: false, selected: true },
       { key: 'k2', section: 'overig', section_label: 'Overig', code: null, description: 'Extra pomp', quantity: '1', unit: 'st', unit_price_cents: 20000, amount_cents: 20000, vat_rate: 21, optional: true, selected: false },
