@@ -26,6 +26,8 @@ const proposalsSchema = z.object({
   items: z.array(itemSchema),
   converted: z.int(),
   open: z.int(),
+  /** Code to continue after for the next series of proposals; null when this series was the last. */
+  next_after: z.nullable(z.string()),
   kinds: z.array(z.object({ id: z.string(), label: z.string() })),
 })
 export type ConversionProposals = z.infer<typeof proposalsSchema>
@@ -53,8 +55,10 @@ export interface ConversionLine {
   thread: string
 }
 
-export function fetchConversion(client: ApiClient = api): Promise<ConversionProposals> {
-  return client.request('/api/articles/code-conversion', { schema: proposalsSchema })
+/** One series of proposals; `after` is the `next_after` of the previous series (empty = from the start). */
+export function fetchConversion(after = '', client: ApiClient = api): Promise<ConversionProposals> {
+  const query = after === '' ? '' : `?after=${encodeURIComponent(after)}`
+  return client.request(`/api/articles/code-conversion${query}`, { schema: proposalsSchema })
 }
 
 export function applyConversion(rows: ConversionLine[], client: ApiClient = api): Promise<ConversionOutcome> {

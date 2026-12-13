@@ -7,6 +7,7 @@ use App\Domains\Articles\ArticleAlias;
 use App\Domains\Articles\ArticleCode;
 use App\Domains\Articles\Brand;
 use App\Domains\Articles\Kind;
+use App\Support\Tenancy\Tenancy;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -24,15 +25,23 @@ final class CodeConversion
     /** Most articles in one proposal and in one apply. */
     public const int MAX_ROWS = 1000;
 
+    public function __construct(private readonly Tenancy $tenancy) {}
+
     /**
-     * @return array{items: list<array<string, mixed>>, converted: int, open: int, kinds: list<array{id: string, label: string}>}
+     * One series of proposals: at most MAX_ROWS articles without a kind, in code order, starting after the code `$after`
+     * (the `next_after` of the previous series) so rows that cannot be converted do not block the ones behind them.
+     *
+     * @return array{items: list<array<string, mixed>>, converted: int, open: int, next_after: string|null, kinds: list<array{id: string, label: string}>}
      */
-    public function proposals(): array
+    public function proposals(?string $after = null): array
     {
         [$brands, $kinds] = $this->groups();
         $taken = $this->taken();
         $query = Article::query()->whereNull('sub_group_id')->whereNull('archived_at');
         $open = (clone $query)->count();
+        if ($after !== null && $after !== '') {
+            $query->where('code', '>', $after);
+        }
         $rows = $query->select(['id', 'code', 'name', 'is_group', 'group_id', 'sub_values'])->orderBy('code')->limit(self::MAX_ROWS)->get();
         $batch = [];
         $items = [];
@@ -61,7 +70,9 @@ final class CodeConversion
             'label' => implode('.', array_filter([$kind['main_group_id'] === null ? '' : ($brandCodes[$kind['main_group_id']] ?? ''), $kind['code']], static fn (string $part): bool => $part !== '')).' – '.$kind['name'],
         ], $kinds);
 
-        return ['items' => $items, 'converted' => Article::query()->whereNotNull('sub_group_id')->count(), 'open' => $open, 'kinds' => $options];
+        $next = count($rows) === self::MAX_ROWS ? $rows->last()?->code : null;
+
+        return ['items' => $items, 'converted' => Article::query()->whereNotNull('sub_group_id')->count(), 'open' => $open, 'next_after' => $next, 'kinds' => $options];
     }
 
     /**
@@ -73,6 +84,9 @@ final class CodeConversion
     public function apply(array $lines): array
     {
         return DB::transaction(function () use ($lines): array {
+            // One conversion at a time per organisation: the taken codes below are read after the lock, so two
+            // applies cannot both hand out the same code.
+            DB::select('select pg_advisory_xact_lock(hashtext(?))', ['article-code-conversion:'.$this->tenancy->id()]);
             [$brands, $kinds] = $this->groups();
             $taken = $this->taken();
             $batch = [];

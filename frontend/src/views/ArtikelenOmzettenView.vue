@@ -39,11 +39,16 @@ function toLine(item: ConversionItem): Line {
   return reactive({ item, chosen: item.status === 'klaar', kind: item.sub_group_id, diameter: item.diameter, thread: item.thread, result: null })
 }
 
-async function load(): Promise<void> {
+/** Code the shown series starts after; empty is the first series. */
+const after = ref('')
+
+async function load(from = ''): Promise<void> {
   loading.value = true
   loadError.value = null
+  after.value = from
+  notice.value = null
   try {
-    proposals.value = await fetchConversion()
+    proposals.value = await fetchConversion(from)
     lines.value = proposals.value.items.map(toLine)
   } catch (error) {
     loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
@@ -52,7 +57,7 @@ async function load(): Promise<void> {
   }
 }
 
-onMounted(load)
+onMounted(() => load())
 
 function toggleAll(on: boolean): void {
   for (const line of lines.value) line.chosen = on
@@ -102,10 +107,24 @@ async function apply(): Promise<void> {
     :title="`${String(proposals.open)} artikelen zonder soort, ${String(proposals.converted)} al omgezet`"
   >
     <UiAlert
-      v-if="proposals.open > lines.length"
+      v-if="proposals.next_after !== null || after !== ''"
       tone="info"
     >
-      Eerst de eerste {{ lines.length }} artikelen; zet ze om en open dit scherm opnieuw voor de volgende.
+      Een reeks van {{ lines.length }} artikelen. Zet ze om, of ga naar de volgende reeks om er ook de artikelen achter te zien die nu niet kunnen.
+      <UiButton
+        v-if="proposals.next_after !== null"
+        :busy="loading"
+        @click="load(proposals.next_after ?? '')"
+      >
+        Volgende reeks
+      </UiButton>
+      <UiButton
+        v-if="after !== ''"
+        :busy="loading"
+        @click="load()"
+      >
+        Naar de eerste reeks
+      </UiButton>
     </UiAlert>
     <UiAlert
       v-if="notice"

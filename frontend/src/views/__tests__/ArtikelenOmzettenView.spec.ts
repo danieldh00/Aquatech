@@ -13,6 +13,7 @@ const kindId = '0193a1c2-7d4e-7f00-8a00-0000000000c1'
 const base = { is_sub_item: false, thread: '', note: '' }
 const proposals = {
   open: 3,
+  next_after: null,
   converted: 1,
   kinds: [{ id: kindId, label: 'UD.KBI – Koppeling binnendraad' }],
   items: [
@@ -35,13 +36,31 @@ describe('ArtikelenOmzettenView', () => {
   })
 
   it('shows a message without articles to convert', async () => {
-    const { wrapper } = await mountWith({ 'GET /api/articles/code-conversion': [200, { items: [], converted: 0, open: 0, kinds: [] }] })
+    const { wrapper } = await mountWith({ 'GET /api/articles/code-conversion': [200, { items: [], converted: 0, open: 0, next_after: null, kinds: [] }] })
     expect(wrapper.text()).toContain('Geen artikelen om om te zetten.')
   })
 
   it('shows a load error', async () => {
     const { wrapper } = await mountWith({ 'GET /api/articles/code-conversion': [500, { message: 'stuk' }] })
     expect(wrapper.text()).toContain('De voorstellen konden niet worden geladen')
+  })
+
+  it('walks through the series with the cursor', async () => {
+    const { wrapper, calls } = await mountWith({
+      'GET /api/articles/code-conversion': [200, { ...proposals, next_after: 'OUD-9' }],
+      'GET /api/articles/code-conversion?after=OUD-9': [200, { ...proposals, next_after: null }],
+    })
+    const next = wrapper.findAll('button').find((candidate) => candidate.text() === 'Volgende reeks')
+    expect(next).toBeDefined()
+    expect(wrapper.text()).not.toContain('Naar de eerste reeks')
+    await next?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain('GET /api/articles/code-conversion?after=OUD-9')
+    expect(wrapper.text()).not.toContain('Volgende reeks')
+    const first = wrapper.findAll('button').find((candidate) => candidate.text() === 'Naar de eerste reeks')
+    await first?.trigger('click')
+    await flushPromises()
+    expect(calls.filter((call) => call === 'GET /api/articles/code-conversion')).toHaveLength(2)
   })
 
   it('ticks ready lines, converts them and shows the outcome per line', async () => {
@@ -65,10 +84,10 @@ describe('ArtikelenOmzettenView', () => {
 
   it('lets the user tick everything and fix a line, and shows a refused request', async () => {
     const { wrapper } = await mountWith({
-      'GET /api/articles/code-conversion': [200, { ...proposals, open: 5 }],
+      'GET /api/articles/code-conversion': [200, { ...proposals, open: 5, next_after: 'GRP-1' }],
       'POST /api/articles/code-conversion': [422, { message: 'x', errors: { rows: ['Er zijn geen regels.'] } }],
     })
-    expect(wrapper.text()).toContain('Eerst de eerste 3 artikelen')
+    expect(wrapper.text()).toContain('Een reeks van 3 artikelen')
     await wrapper.get('input[aria-label="Alles kiezen"]').setValue(true)
     await wrapper.get('input[aria-label="Alles kiezen"]').setValue(false)
     expect(wrapper.findAll('button').find((candidate) => candidate.text().includes('omzetten'))?.attributes('disabled')).toBeDefined()
