@@ -51,6 +51,15 @@ const settings = {
 const baseRoutes: Routes = {
   'GET /api/articles/price-settings': [200, settings],
   'GET /api/articles/catalogue': [200, catalogue],
+  'GET /api/articles/price-overview': [
+    200,
+    {
+      data: [
+        { id: ids.sub, code: 'A1', name: 'Sproeier', unit: 'stuk', cost_price_cents: null, factor: '1.8500', source: 'standaard', sale_price_cents: 500, new_price_cents: null, margin_pct: null, new_margin_pct: null, problem: 'Geen inkoopprijs' },
+        { id: ids.category, code: 'B2', name: 'Slang', unit: 'm', cost_price_cents: 100, factor: null, source: null, sale_price_cents: null, new_price_cents: 185, margin_pct: 20, new_margin_pct: 45.9, problem: '' },
+      ],
+    },
+  ],
 }
 
 async function mountWith(routes: Routes = {}) {
@@ -113,5 +122,24 @@ describe('PrijsfactorView', () => {
     expect(wrapper.text()).toContain('Alleen een beheerder kan de factoren wijzigen.')
     expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
     expect(wrapper.findAll('input')[0]?.attributes('disabled')).toBeDefined()
+  })
+
+  it('lists the factor overview with margins and dashes', async () => {
+    const { wrapper } = await mountWith()
+    const text = wrapper.text()
+    expect(text).toContain('Geen inkoopprijs')
+    expect(text).toContain('45,9%')
+    expect(text).toContain('–')
+  })
+
+  it('downloads the overview as Excel', async () => {
+    const save = vi.fn()
+    vi.doMock('@/utils/save-file', () => ({ saveFile: save }))
+    const { wrapper, calls } = await mountWith({ 'GET /api/articles/price-overview/export': [200, 'x'] })
+    const button = wrapper.findAll('button').find((candidate) => candidate.text() === 'Excel-export')
+    await button?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain('GET /api/articles/price-overview/export')
+    vi.doUnmock('@/utils/save-file')
   })
 })

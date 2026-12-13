@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Articles;
 use App\Domains\Articles\Article;
 use App\Domains\Audit\AuditEntry;
 use App\Models\User;
+use App\Support\Spreadsheet\XlsxReader;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -48,6 +49,30 @@ final class PriceFactorTest extends TestCase
         $this->putJson('/api/articles/price-settings', $this->settings(['rounding_mode' => 'x.50']))->assertUnprocessable()->assertJsonValidationErrors('rounding_mode');
         $this->putJson('/api/articles/price-settings', $this->settings(['suppliers' => [['id' => '019b0000-0000-7000-8000-000000000000', 'factor' => 2]]]))
             ->assertUnprocessable()->assertJsonValidationErrors('suppliers');
+    }
+
+    public function test_the_overview_lists_factor_articles_with_remarks_first_and_exports_to_excel(): void
+    {
+        $this->getJson('/api/articles/price-overview')->assertUnauthorized();
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->getJson('/api/articles/price-overview')->assertForbidden();
+        $this->getJson('/api/articles/price-overview/export')->assertForbidden();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/articles/price-settings', $this->settings(['default_factor' => null]))->assertOk();
+        $this->postJson('/api/articles', $this->articleInput(['code' => 'A', 'price_mode' => 'factor', 'cost_price_cents' => 1000, 'price_factor' => 2]))->assertCreated();
+        $this->postJson('/api/articles', $this->articleInput(['code' => 'B', 'price_mode' => 'factor', 'cost_price_cents' => 1000]))->assertCreated();
+        $this->postJson('/api/articles', $this->articleInput(['code' => 'C', 'cost_price_cents' => 1000, 'sale_price_cents' => 1500]))->assertCreated();
+
+        $this->getJson('/api/articles/price-overview')->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.code', 'B')->assertJsonPath('data.0.problem', 'Geen factor ingesteld')
+            ->assertJsonPath('data.1.code', 'A')->assertJsonPath('data.1.new_price_cents', 2000)->assertJsonPath('data.1.problem', '');
+
+        $file = $this->get('/api/articles/price-overview/export')->assertOk();
+        $table = (new XlsxReader)->read((string) $file->getContent());
+        $this->assertSame('Code', $table['headers'][0]);
+        $this->assertCount(2, $table['rows']);
     }
 
     public function test_the_most_specific_factor_wins_and_prices_follow_at_once(): void
