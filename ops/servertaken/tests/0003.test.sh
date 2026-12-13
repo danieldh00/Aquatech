@@ -66,7 +66,9 @@ esac
 SH
 printf '#!/usr/bin/env bash\necho "$*" >>"%s/systemctl"\n' "$FAKE_STATE" >"$WORK/bin/systemctl"
 printf '#!/usr/bin/env bash\ncat "%s/uid" 2>/dev/null || echo 0\n' "$FAKE_STATE" >"$WORK/bin/id"
-chmod +x "$WORK/bin/docker" "$WORK/bin/systemctl" "$WORK/bin/id"
+# Fake cosign for 0002: the old app's signature is valid (0002.test.sh tests the failing cases).
+printf '#!/usr/bin/env bash\necho %s\n' "'[{\"critical\":{\"image\":{\"docker-manifest-digest\":\"sha256:$(printf 'a%.0s' {1..64})\"}}}]'" >"$WORK/bin/cosign"
+chmod +x "$WORK/bin/docker" "$WORK/bin/systemctl" "$WORK/bin/id" "$WORK/bin/cosign"
 export PATH="$WORK/bin:$PATH" DOCKER_DATA_ROOT="$WORK"
 
 run() { bash "$TASK" "$@" >"$WORK/out" 2>&1; }

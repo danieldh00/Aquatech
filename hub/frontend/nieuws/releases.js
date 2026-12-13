@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.69.9',
+      date: '2026-12-13',
+      title: 'Proefomgeving volgt nieuwe versies van de huidige app',
+      items: [
+        { text: 'Nieuwe servertaak voor de proefomgeving: daarna haalt de proef ook nieuwe versies van de huidige app (zoals de webshop) zelf op.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.69.8',
       date: '2026-12-13',
       title: 'Werkorder: zones en materialen opnieuw overnemen, werkbon afdrukken',
