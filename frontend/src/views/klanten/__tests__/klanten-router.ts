@@ -11,6 +11,9 @@ export async function klantenRouter(path: string): Promise<Router> {
       { path: '/klanten/importeren', name: 'customer-import', component: empty },
       { path: '/klanten/:id', name: 'customer', component: empty },
       { path: '/debiteuren', name: 'debtors', component: empty },
+      { path: '/facturen', name: 'invoices', component: empty },
+      { path: '/facturen/instellingen', name: 'invoice-settings', component: empty },
+      { path: '/koppelingen/visma', name: 'visma', component: empty },
     ],
   })
   await router.push(path)

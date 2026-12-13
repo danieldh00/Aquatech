@@ -15,6 +15,7 @@ import OpenbareOfferteView from '../OpenbareOfferteView.vue'
 const ID = '0193a1c2-7d4e-7f00-8a00-0000000b0001'
 const vat = [{ rate: 21, excl_cents: 10000, vat_cents: 2100 }]
 
+const stats = { open_cents: 0, open_count: 0, won_cents: 0, won_count: 0 }
 const summary = {
   id: ID, number: 'O2026-0001', status: 'concept', status_label: 'Concept', title: 'Beregening', customer_id: null, customer_name: 'Jan Tuin',
   quote_date: '2026-12-01', valid_until: '2026-12-31', expired: false, excl_cents: 10000, total_cents: 12100, owner: null, sent_at: null,
@@ -74,18 +75,18 @@ describe('Offertes', () => {
 
   it('lists quotes with a link and the archive switch', async () => {
     const calls = stubFetch({
-      [`GET ${quotesPath()}`]: [200, { data: [summary], total: 1, page: 1, per_page: 50 }],
-      [`GET ${quotesPath({ archived: true })}`]: [200, { data: [], total: 0, page: 1, per_page: 50 }],
+      [`GET ${quotesPath({ all: false })}`]: [200, { data: [summary], total: 1, page: 1, per_page: 50, stats }],
+      [`GET ${quotesPath({ archive: 'alleen', all: false })}`]: [200, { data: [], total: 0, page: 1, per_page: 50, stats }],
     })
     const wrapper = mount(OffertesView, { attachTo: document.body, global: { plugins: [await router('/offertes')] } })
     await flushPromises()
     const row = wrapper.get('tbody tr')
     expect(row.get('a').attributes('href')).toBe(`/offertes/${ID}`)
     expect(row.text()).toContain('121,00')
-    await wrapper.get('input[type="checkbox"]').setValue(true)
+    await wrapper.get('#q-archive').setValue('alleen')
     await flushPromises()
-    expect(calls).toContain(`GET ${quotesPath({ archived: true })}`)
-    expect(wrapper.text()).toContain('Geen offertes gevonden.')
+    expect(calls).toContain(`GET ${quotesPath({ archive: 'alleen', all: false })}`)
+    expect(wrapper.text()).toContain('Nog geen offertes.')
   })
 
   it('edits a quote with totals from the server', async () => {
@@ -243,7 +244,7 @@ describe('quote api helpers', () => {
     expect(quoteSchema.safeParse(full).success).toBe(true)
     expect(quoteSchema.safeParse({ ...full, total_cents: 'x' }).success).toBe(false)
     expect(publicQuoteSchema.safeParse({ number: 1 }).success).toBe(false)
-    expect(quotesPath({ search: ' tuin ', status: 'akkoord', archived: true, page: 2 })).toBe('/api/quotes?search=tuin&status=akkoord&archived=1&page=2')
+    expect(quotesPath({ search: ' tuin ', status: 'akkoord', archived: true, page: 2, archive: 'toon', all: true })).toBe('/api/quotes?search=tuin&status=akkoord&archived=1&archive=toon&all=1&page=2')
     expect(tokenFromHash('#t=abc')).toBe('abc')
     expect(tokenFromHash('')).toBe('')
     expect(statusTone({ status: 'verzonden', expired: true })).toBe('warning')

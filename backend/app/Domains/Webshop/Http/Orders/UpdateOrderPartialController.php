@@ -22,12 +22,12 @@ final class UpdateOrderPartialController
         if ($found === null) {
             return new JsonResponse(['message' => __('webshop.order_not_found'), 'code' => 'not_found'], 404);
         }
-        if ($found->status !== WebOrder::NEW) {
+        $allow = $request->boolean('allow');
+        // Conditional on the status so an order shipped in the meantime keeps its flag.
+        $changed = WebOrder::query()->whereKey($found->id)->where('status', WebOrder::NEW)->update(['allow_partial' => $allow]);
+        if ($changed === 0) {
             return new JsonResponse(['message' => __('webshop.not_open_for_partial'), 'code' => 'not_open'], 409);
         }
-
-        $allow = $request->boolean('allow');
-        WebOrder::query()->whereKey($found->id)->update(['allow_partial' => $allow]);
         /** @var User $actor */
         $actor = $request->user();
         $audit->record('webshop.order_partial_changed', $actor->id, ['order' => $found->number, 'allow' => $allow]);

@@ -11,6 +11,8 @@ import UiDialog from '@/components/ui/UiDialog.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
+import SalesTabs from '../sales/SalesTabs.vue'
+import { INVOICE_TABS } from '../facturen/invoice-tabs'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPager from '@/components/ui/UiPager.vue'
 import UiTable from '@/components/ui/UiTable.vue'
@@ -164,6 +166,12 @@ async function submitEdit(): Promise<void> {
 </script>
 
 <template>
+  <SalesTabs
+    label="Facturen"
+    current="debtors"
+    :items="INVOICE_TABS"
+  />
+
   <UiPageHeader
     title="Debiteuren"
     subtitle="Factuurpartijen met hun debiteurnummer. Een debiteur ontstaat vanzelf bij de eerste definitieve factuur."

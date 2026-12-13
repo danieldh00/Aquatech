@@ -377,6 +377,10 @@ final class OrderpickTest extends TestCase
         $this->getJson('/api/orderpick/orders/'.$order)->assertNotFound();
         $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 1]], 'shipment_count' => 0])->assertNotFound();
         $this->getJson('/api/orderpick/orders/'.$order.'/shipments/00000000-0000-4000-8000-000000000000/packing-slip.pdf')->assertNotFound();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson("/api/webshop/orders/{$order}/allow-partial", ['allow' => false])->assertNotFound();
+        $this->assertTrue((bool) DB::table('web_orders')->where('id', $order)->value('allow_partial'));
     }
 
     public function test_packing_slip_of_a_shipment(): void
