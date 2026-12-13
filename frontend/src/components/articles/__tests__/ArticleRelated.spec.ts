@@ -51,7 +51,7 @@ describe('ArticleRelated', () => {
     await wrapper.get('button[aria-label="B-1 verwijderen"]').trigger('click')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(calls.at(-1)).toEqual({ method: 'PUT', path: `/api/articles/${ids.article}/related`, body: { related: [third] } })
+    expect(calls[calls.length - 1]).toEqual({ method: 'PUT', path: `/api/articles/${ids.article}/related`, body: { related: [third] } })
     expect(wrapper.text()).toContain('De Past bij-lijst is opgeslagen.')
   })
 
