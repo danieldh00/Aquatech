@@ -3,6 +3,7 @@ import { computed, onMounted, provide, reactive, ref, shallowRef, watch, type Co
 import { useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
+import { fetchStockArticle, type StockArticle } from '@/api/stock'
 import {
   archiveArticle,
   cataloguePreload,
@@ -22,6 +23,8 @@ import ArticleLabels from '@/components/articles/ArticleLabels.vue'
 import ArticlePackagings from '@/components/articles/ArticlePackagings.vue'
 import ArticleShopTerms from '@/components/articles/ArticleShopTerms.vue'
 import ArticleSubItems from '@/components/articles/ArticleSubItems.vue'
+import ArticleStockHead from '@/components/articles/ArticleStockHead.vue'
+import ArticleStockHistory from '@/components/articles/ArticleStockHistory.vue'
 import ArticleStockSettings from '@/components/articles/ArticleStockSettings.vue'
 import ArticleSuppliers from '@/components/articles/ArticleSuppliers.vue'
 import FreightRuleCard from '@/components/articles/FreightRuleCard.vue'
@@ -63,6 +66,8 @@ const router = useRouter()
 const article = ref<Article | null>(null)
 const catalogue = ref<Catalogue | null>(null)
 const loadError = ref<string | null>(null)
+/** Stock line of this article (figures, layers, reservations, movements); null for a group or without the right voorraad. */
+const stockLine = ref<StockArticle | null>(null)
 const notice = ref<string | null>(null)
 
 /** How the shop shows the stock (Melding: TAK-0011); `auto` follows the stock. */
@@ -163,6 +168,17 @@ function replaceArticle(changed: Article, message: string | null): void {
   if (message !== null) notice.value = message
 }
 
+/** Loads the stock line next to the article; a failure only hides the stock blocks. */
+async function loadStock(source: Article): Promise<void> {
+  stockLine.value = null
+  if (source.is_group || !source.stock_managed || !can('voorraad')) return
+  try {
+    stockLine.value = await fetchStockArticle(source.id)
+  } catch {
+    stockLine.value = null
+  }
+}
+
 async function load(id: string, first: boolean): Promise<void> {
   loadError.value = null
   try {
@@ -172,6 +188,7 @@ async function load(id: string, first: boolean): Promise<void> {
     ])
     catalogue.value = loadedCatalogue
     replaceArticle(loaded, null)
+    void loadStock(loaded)
   } catch (error) {
     loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
   }
@@ -351,6 +368,12 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
       >
         {{ actionError }}
       </UiAlert>
+
+      <ArticleStockHead
+        v-if="stockLine"
+        :stock="stockLine"
+        @booked="loadStock(article)"
+      />
 
       <form
         novalidate
@@ -734,6 +757,10 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         :article="article"
         :catalogue="catalogue"
         @saved="replaceArticle($event, 'De leveranciers zijn opgeslagen.')"
+      />
+      <ArticleStockHistory
+        v-if="stockLine"
+        :stock="stockLine"
       />
       <ArticleAliases
         :article="article"
