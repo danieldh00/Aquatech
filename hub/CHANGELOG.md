@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.70.7
+
+- Offerte-instellingen: blok Bedrijfsgegevens met link; soort-regel keuze in de offerte-editor heeft weer een uitleg bij de optie.
+
+## 1.70.6
+
+- Facturen: instellingen debiteurnummer-start, conceptfactuur bij werkorder Gereed (alleen met geboekte regels) en creditfactuur bij goedkeuren van een retour; overname uit de oude app.
+
 ## 1.70.5
 
 - Offerteregel: soort en regeltotaal als kolommen in de regelrij; verwijderen met een kruisje.

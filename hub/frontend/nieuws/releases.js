@@ -13,6 +13,22 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.70.7',
+      date: '2026-12-13',
+      title: 'Offerte-instellingen verwijzen naar de bedrijfsgegevens',
+      items: [
+        { text: 'In de offerte-instellingen staat een blok Bedrijfsgegevens dat naar de gedeelde gegevens bij Facturen > Instellingen verwijst.' },
+      ],
+    },
+    {
+      version: '1.70.6',
+      date: '2026-12-13',
+      title: 'Factuurinstellingen van de oude app overgenomen',
+      items: [
+        { text: 'Facturen > Instellingen heeft weer het eerste debiteurnummer, de keuze om bij Gereed een conceptfactuur klaar te zetten en de keuze om een creditfactuur van een retour direct bij goedkeuren te maken.' },
+      ],
+    },
+    {
       version: '1.70.5',
       date: '2026-12-13',
       title: 'Compacte offerteregels',
