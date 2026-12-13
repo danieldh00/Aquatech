@@ -6,15 +6,13 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * A bulk action on a selection of customers from the list: archive, bring back or delete (administrator, with the password again), one to 100 customers.
+ * A bulk action on a selection of customers from the list: archive or bring back, one to 100 customers.
  */
 final class BulkCustomersRequest extends FormRequest
 {
     public const string ARCHIVE = 'archive';
 
     public const string RESTORE = 'restore';
-
-    public const string DELETE = 'delete';
 
     public const int MAX = 100;
 
@@ -24,8 +22,7 @@ final class BulkCustomersRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'action' => ['required', 'string', Rule::in([self::ARCHIVE, self::RESTORE, self::DELETE])],
-            'password' => ['required_if:action,'.self::DELETE, 'nullable', 'string', 'max:200'],
+            'action' => ['required', 'string', Rule::in([self::ARCHIVE, self::RESTORE])],
             'ids' => ['required', 'array', 'min:1', 'max:'.self::MAX],
             'ids.*' => ['required', 'uuid', 'distinct'],
         ];

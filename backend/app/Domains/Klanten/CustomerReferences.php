@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * What hangs on a customer in the database, without Klanten knowing the other domains: every table with a foreign
  * key to `customers` is found in the catalogue. Documents (quotes, work orders, invoices, orders, requests, plans)
- * keep the customer, so a customer that is referred to is never deleted. Debtors and sent reminders belong to the
+ * keep the customer (as does a Visma link of its debtor), so a customer that is referred to is never deleted. Debtors and sent reminders belong to the
  * customer itself and go with it.
  */
 final class CustomerReferences
@@ -37,13 +37,10 @@ final class CustomerReferences
                 }
             }
         }
-        // A debtor that invoices refer to keeps its customer too.
+        // A debtor that invoices or the bookkeeping link (Visma) refer to keeps its customer too.
         $debtorOwner = DB::table('debtors')->whereIn('customer_id', $customerIds)->pluck('customer_id', 'id');
         if ($debtorOwner->isNotEmpty()) {
             foreach ($this->references('debtors') as [$table, $column]) {
-                if ($table === 'visma_customers') {
-                    continue;
-                }
                 foreach (DB::table($table)->whereIn($column, $debtorOwner->keys()->all())->distinct()->pluck($column) as $debtorId) {
                     $owner = is_string($debtorId) ? $debtorOwner->get($debtorId) : null;
                     if (is_string($owner)) {
@@ -86,6 +83,9 @@ final class CustomerReferences
         );
         $references = [];
         foreach ($rows as $row) {
+            if (! is_object($row)) {
+                continue;
+            }
             $values = get_object_vars($row);
             $table = $values['table_name'] ?? null;
             $column = $values['column_name'] ?? null;

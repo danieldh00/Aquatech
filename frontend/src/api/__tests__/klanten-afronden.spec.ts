@@ -28,14 +28,14 @@ const preview = {
 describe('klanten api: bulk, address, import and privacy', () => {
   it('sends a bulk action and validates the answer', async () => {
     const client = fakeApi({ 'POST /api/customers/bulk': [200, { action: 'archive', done: 1, blocked: [{ id: 'x', name: 'Jan', reason: 'Heeft inlog' }] }] })
-    const result = await bulkCustomers('archive', [customerPrivate.id], undefined, client)
+    const result = await bulkCustomers('archive', [customerPrivate.id], client)
     expect(result.done).toBe(1)
     expect(result.blocked[0]?.reason).toBe('Heeft inlog')
   })
 
   it('rejects a bulk answer with an unknown action', async () => {
     const client = fakeApi({ 'POST /api/customers/bulk': [200, { action: 'wissen', done: 1, blocked: [] }] })
-    await expect(bulkCustomers('archive', [customerPrivate.id], undefined, client)).rejects.toBeInstanceOf(ApiContractError)
+    await expect(bulkCustomers('archive', [customerPrivate.id], client)).rejects.toBeInstanceOf(ApiContractError)
   })
 
   it('looks up an address by postcode and number', async () => {

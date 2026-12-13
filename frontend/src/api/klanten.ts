@@ -235,12 +235,14 @@ const bulkResultSchema = z.object({
 })
 export type BulkResult = z.infer<typeof bulkResultSchema>
 
-/**
- * Archives, restores or (administrator, with the password again) deletes up to 100 customers at once; the server says
- * which ones it left alone.
- */
-export function bulkCustomers(action: BulkAction, ids: readonly string[], password?: string, client: ApiClient = api): Promise<BulkResult> {
-  return client.request('/api/customers/bulk', { method: 'POST', body: password === undefined ? { action, ids } : { action, ids, password }, schema: bulkResultSchema })
+/** Archives or restores up to 100 customers at once; the server says which ones it left alone. */
+export function bulkCustomers(action: Exclude<BulkAction, 'delete'>, ids: readonly string[], client: ApiClient = api): Promise<BulkResult> {
+  return client.request('/api/customers/bulk', { method: 'POST', body: { action, ids }, schema: bulkResultSchema })
+}
+
+/** Deletes up to 100 customers for good (administrator, password again); customers with a sign-in or documents stay. */
+export function deleteCustomers(ids: readonly string[], password: string, client: ApiClient = api): Promise<BulkResult> {
+  return client.request('/api/customers/bulk-delete', { method: 'POST', body: { ids, password }, schema: bulkResultSchema })
 }
 
 const addressLookupSchema = z.object({

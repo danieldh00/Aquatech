@@ -59,7 +59,7 @@ describe('Klanten: bulk, import, adres en privacy', () => {
 
   it('deletes for good only after the password, and shows the result', async () => {
     const wrapper = await mountList({
-      'POST /api/customers/bulk': [200, { action: 'delete', done: 1, blocked: [{ id: customerBusiness.id, name: 'Tuinen van Dijk', reason: 'Deze klant heeft nog stukken' }] }],
+      'POST /api/customers/bulk-delete': [200, { action: 'delete', done: 1, blocked: [{ id: customerBusiness.id, name: 'Tuinen van Dijk', reason: 'Deze klant heeft nog stukken' }] }],
     })
     await wrapper.findAll('tbody input[type="checkbox"]')[0]?.setValue(true)
     await button(wrapper, 'Verwijderen…').trigger('click')

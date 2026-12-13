@@ -5,6 +5,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ApiError } from '@/api/errors'
 import {
   bulkCustomers,
+  deleteCustomers,
   createCustomer,
   customersPreload,
   downloadCustomerExport,
@@ -106,8 +107,12 @@ async function runBulk(action: BulkAction, password?: string): Promise<boolean> 
   bulkBusy.value = true
   bulkError.value = null
   try {
-    bulkResult.value = await bulkCustomers(action, selected.value, password)
-    selected.value = action === 'delete' ? [] : selected.value
+    if (action === 'delete') {
+      bulkResult.value = await deleteCustomers(selected.value, password ?? '')
+      selected.value = []
+    } else {
+      bulkResult.value = await bulkCustomers(action, selected.value)
+    }
     await load()
     return true
   } catch (error) {
