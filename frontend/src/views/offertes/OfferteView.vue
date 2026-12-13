@@ -556,7 +556,7 @@ async function saveNewCustomer(): Promise<void> {
       name: newCustomer.name.trim(),
       email: newCustomer.email.trim() === '' ? null : newCustomer.email.trim(),
       phone: newCustomer.phone.trim() === '' ? null : newCustomer.phone.trim(),
-      address: newCustomer.address.trim() === '' ? null : newCustomer.address,
+      address: newCustomer.address.trim() === '' ? null : newCustomer.address.trim(),
       customer_group: 'particulier',
       company_name: null,
       kvk_number: null,
