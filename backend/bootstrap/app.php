@@ -12,7 +12,6 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Log;
-use Throwable;
 
 /*
  * The backend is a pure JSON API for the Vue SPA in ../frontend (ADR 0010).
@@ -47,7 +46,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(fn (Request $request) => true);
         // Every reported error becomes a Logboek line with a short error code (ADR 0132); the file log keeps the trace.
-        $exceptions->report(function (Throwable $error): void {
+        $exceptions->report(function (\Throwable $error): void {
             $errorId = AppLog::newErrorId();
             Log::error('[fout '.$errorId.'] '.$error->getMessage(), ['exception' => $error]);
             $request = request();
