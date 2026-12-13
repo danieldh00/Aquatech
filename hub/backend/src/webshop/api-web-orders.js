@@ -103,6 +103,16 @@ function splitStreet(street) {
 }
 
 /**
+ * De levertijd van een bestelling uit de API in de vorm van `data.shipping.eta` (delivery-times.js).
+ * @param {?{ text?: string, min?: ?number, max?: ?number, day_type?: ?string }} eta De momentopname uit de API, of null.
+ * @returns {?{ text: string, min: ?number, max: ?number, dayType: ?string, indicative: boolean }} De levertijd, of null.
+ */
+function etaFromApi(eta) {
+  if (!eta || typeof eta !== 'object') return null;
+  return { text: String(eta.text || ''), min: eta.min ?? null, max: eta.max ?? null, dayType: eta.day_type || null, indicative: true };
+}
+
+/**
  * Zet een bestelling uit de API om naar de vorm van de bestelpagina's (storefront-order-pages.js).
  * @param {object} order De bestelling (`OrderData::full`).
  * @param {{ shippingLabel?: string }} [extra] Het label van de verzendmethode.
@@ -129,7 +139,7 @@ function orderFromApi(order, { shippingLabel = '' } = {}) {
     customerName: order.name, email: order.email, total: euros(order.total_incl_cents), createdAt: order.created_at, updatedAt: order.created_at,
     lines, customer: { name: order.name, company: String(order.address && order.address.company || ''), email: order.email, phone: order.phone || '' },
     address, billingAddress: pickup ? null : billing || address, deliverySame: pickup || !billing || JSON.stringify(billing) === JSON.stringify(address),
-    note: order.note || '', totals, history: [], shipping: { method: order.shipping_method, label: shippingLabel, price: Math.round((shippingExcl + shippingVat) * 100) / 100, priceExcl: shippingExcl, tracking: null, eta: null },
+    note: order.note || '', totals, history: [], shipping: { method: order.shipping_method, label: shippingLabel, price: Math.round((shippingExcl + shippingVat) * 100) / 100, priceExcl: shippingExcl, tracking: null, eta: etaFromApi(order.eta) },
     // Btw verlegd (ADR 0092): het goedgekeurde nummer en de vlag, zoals de bestelpagina en de mail ze kennen.
     customerGroup: order.customer_group || '', vat: business ? { number: String(order.vat_number || ''), shifted } : null, payment: online ? 'online' : 'op rekening',
     pay: online ? { status: order.pay_status || 'open', paidAt: order.paid_at || null, id: order.pay_status === 'open' ? 'api' : null } : null,
@@ -332,6 +342,8 @@ function createApiOrders({ api, local }) {
       lines: (wanted || []).map((line) => ({ code: String(line.code), qty: Math.floor(Number(line.qty)) })),
       // Btw verleggen (ADR 0092): de shop vraagt het alleen als zijn eigen berekening het zegt; de API controleert alles opnieuw.
       ...(calculated.shifted ? { vat_shift: true } : {}),
+      // De indicatieve levertijd die de klant zag (oud data.shipping.eta): de API bewaart hem voor de mail en de bestelpagina.
+      eta: { text: String(option.leadText || '').slice(0, 40), min: option.lead ? option.lead.min : null, max: option.lead ? option.lead.max : null, day_type: option.lead ? option.lead.dayType : null },
     };
     // Eén sleutel per afrekenpoging (ADR 0090): na een time-out vraagt de shop één keer opnieuw met dezelfde sleutel, en een
     // tweede klik op het formulier stuurt hem ook mee; de API geeft dan de eerste bestelling terug in plaats van een tweede.

@@ -240,7 +240,7 @@ function createShopApiFake({ online = true } = {}) {
         id: crypto.randomUUID(), number: `W2026-${String(orderCounter).padStart(4, '0')}`, customer_id: body.customer_id, customer_group: buyer && buyer.group === 'zakelijk' ? 'zakelijk' : 'particulier', status: 'nieuw',
         payment_method: body.payment_method, pay_status: body.payment_method === 'online' ? 'open' : null, name: body.name, email: body.email, phone: body.phone,
         shipping_method: body.shipping_method, address: body.address, billing_address: body.billing_address, shipping_excl_cents: body.shipping_excl_cents, shipping_vat_cents: shippingVat,
-        total_incl_cents: linesIncl + body.shipping_excl_cents + shippingVat, vat_shifted: shifted, vat_number: shifted ? buyer.vatNumber : null, paid_at: null, created_at: new Date().toISOString(), guest: !body.customer_id, note: body.note,
+        total_incl_cents: linesIncl + body.shipping_excl_cents + shippingVat, vat_shifted: shifted, vat_number: shifted ? buyer.vatNumber : null, paid_at: null, created_at: new Date().toISOString(), guest: !body.customer_id, note: body.note, eta: body.eta || null,
         lines: priced.lines.map((line) => ({ ...line, id: crypto.randomUUID() })), guestToken, shipped: false, returns: [], invoice: null,
         dropshipping: body.dropshipping ? { proof_email: body.dropship_proof_email, slip: null } : null,
       };

@@ -261,17 +261,24 @@ final class ShopAccountsTest extends TestCase
         Mail::assertNotQueued(OrderConfirmationMail::class);
         $this->withMail();
         app(Settings::class)->set('quoteProfile', ['companyName' => 'AquaTech Service', 'email' => 'info@aquatech.test']);
-        $this->postJson('/api/shop/orders', $order, $this->sessionHeaders($session))->assertCreated();
+        // The delivery time the shop showed is kept with the order (old data.shipping.eta) and goes into both mails.
+        $this->postJson('/api/shop/orders', [...$order, 'eta' => ['text' => '1-2 dagen', 'min' => 2, 'max' => 1, 'day_type' => 'calendar']], $this->sessionHeaders($session))
+            ->assertUnprocessable()->assertJsonValidationErrors('eta.max');
+        $eta = ['text' => '1-2 dagen', 'min' => 1, 'max' => 2, 'day_type' => 'calendar'];
+        $placed = $this->postJson('/api/shop/orders', [...$order, 'eta' => $eta], $this->sessionHeaders($session))->assertCreated();
+        $this->assertEquals($eta, $placed->json('order.eta'));
         // The text of the old shop: on account, the legal withdrawal text at the bottom, no personal link for an
         // account, replies to the company; and a notice of the new order to the company address.
         Mail::assertQueued(OrderConfirmationMail::class, fn (OrderConfirmationMail $mail): bool => $mail->hasTo('jan@example.nl') && ! $mail->paid
             && $mail->url === null && $mail->hasReplyTo('info@aquatech.test')
             && str_starts_with($mail->mailSubject, 'Bevestiging van je bestelling ')
             && str_contains(implode("\n", $mail->paragraphs), 'Je bestelling gaat op rekening')
+            && in_array('Verwachte levertijd: ca. 1-2 dagen. Dit is een indicatie en geen toezegging: we zijn afhankelijk van externe partijen.', $mail->paragraphs, true)
             && str_starts_with((string) array_last($mail->paragraphs), 'Als consument kun je binnen 14 dagen na ontvangst herroepen: log in'));
         Mail::assertQueued(OrderNoticeMail::class, fn (OrderNoticeMail $mail): bool => $mail->hasTo('info@aquatech.test')
             && str_starts_with($mail->mailSubject, 'Nieuwe webshopbestelling ')
-            && str_contains($mail->paragraphs[0], '(jan@example.nl).'));
+            && str_contains($mail->paragraphs[0], '(jan@example.nl).')
+            && str_starts_with((string) array_last($mail->paragraphs), 'Aan de klant doorgegeven: Verwachte levertijd: ca. 1-2 dagen.'));
     }
 
     public function test_guests_are_limited_per_address(): void

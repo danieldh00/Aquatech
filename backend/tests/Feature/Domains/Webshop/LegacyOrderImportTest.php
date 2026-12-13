@@ -57,7 +57,7 @@ final class LegacyOrderImportTest extends TestCase
             'customer' => ['name' => 'J. Bosch', 'company' => 'Bosch BV', 'email' => 'Info@Bosch.example', 'phone' => '0612345678'],
             'address' => ['street' => 'Hoofdstraat 12 A', 'postcode' => '8071 AA', 'city' => 'Nunspeet', 'country' => 'NL'],
             'billingAddress' => ['street' => 'Kade 3', 'postcode' => '8071 BB', 'city' => 'Nunspeet', 'country' => 'NL'],
-            'shipping' => ['method' => 'dpd', 'label' => 'DPD', 'price' => 6.05, 'priceExcl' => 5.0, 'vatRate' => 21],
+            'shipping' => ['method' => 'dpd', 'label' => 'DPD', 'price' => 6.05, 'priceExcl' => 5.0, 'vatRate' => 21, 'eta' => ['text' => '1-2 dagen', 'min' => 1, 'max' => 2, 'dayType' => 'calendar', 'indicative' => true]],
             'customerGroup' => 'zakelijk', 'payment' => 'online',
             'pay' => ['provider' => 'mollie', 'status' => 'betaald', 'id' => 'tr_second', 'ids' => ['tr_first', 'tr_second'], 'paidAt' => '2026-03-02T10:00:00Z', 'checkoutUrl' => 'https://mollie.example/x'],
             'totals' => ['total' => 251.32, 'byRate' => [['rate' => 21, 'excl' => 205.0, 'vat' => 43.05, 'incl' => 248.05], ['rate' => 9, 'excl' => 3.0, 'vat' => 0.27, 'incl' => 3.27]]],
@@ -131,6 +131,7 @@ final class LegacyOrderImportTest extends TestCase
         $this->assertSame('J. Bosch', $paid->name);
         $this->assertSame('info@bosch.example', $paid->email);
         $this->assertSame('dpd', $paid->shipping_method);
+        $this->assertEquals(['text' => '1-2 dagen', 'min' => 1, 'max' => 2, 'day_type' => 'calendar'], $paid->eta);
         $this->assertSame(500, $paid->shipping_excl_cents);
         $this->assertSame(105, $paid->shipping_vat_cents);
         $this->assertSame(25132, $paid->total_incl_cents);
@@ -173,6 +174,7 @@ final class LegacyOrderImportTest extends TestCase
         $this->assertSame('open', $guest->pay_status);
         $this->assertSame('BE', $guest->address['country']);
         $this->assertSame('pallet', $guest->shipping_method);
+        $this->assertNull($guest->eta);
         $this->assertSame(1210, $guest->total_incl_cents);
         $this->assertSame('expired', WebOrderPayment::query()->where('provider_id', 'tr_open')->value('status'));
         $this->assertNull(WebOrderLine::query()->where('web_order_id', self::GUEST)->value('article_id'));

@@ -114,6 +114,7 @@ final class OrderConfirmations
             'billing_address' => $order->billing_address !== null ? self::place($order->billing_address) : null,
             'note' => $order->note,
             'link' => $order->customer_id === null ? $this->pageLink($order) : null,
+            'eta' => $order->eta,
         ];
     }
 

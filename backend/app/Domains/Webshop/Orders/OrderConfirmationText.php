@@ -8,11 +8,11 @@ use App\Domains\Mail\MailTemplate;
  * The texts of the order confirmation, word for word as the old shop sent them (hub/backend/src/webshop/
  * web-orders-mail.js `sendPlaced`, mail types `order_betaald` and `order_rekening`): to the customer the lines, the
  * totals (a business customer excl. VAT with the VAT per rate, or "btw verlegd"), shipping, delivery and billing
- * address, the note, the personal link of a guest and the legal withdrawal text; to the company a notice with the same
+ * address, the note, the indicative delivery time, the personal link of a guest and the legal withdrawal text; to the company a notice with the same
  * details. `tests/Unit/Pariteit/BestelmailTest.php` holds it to the old output.
  *
  * @phpstan-type Place array{street: string, postcode: string, city: string}
- * @phpstan-type ConfirmedOrder array{number: string, name: string, company: string, email: string, paid: bool, business: bool, vat_shifted: bool, vat_number: ?string, lines: list<array{code: string, name: string, qty: int, line_excl_cents: int, line_incl_cents: int}>, total_incl_cents: int, by_rate: list<array{rate: int, excl_cents: int, vat_cents: int}>, shipping: array{method: string, label: string, excl_cents: int, incl_cents: int}|null, address: Place, billing_address: Place|null, note: ?string, link: ?string}
+ * @phpstan-type ConfirmedOrder array{number: string, name: string, company: string, email: string, paid: bool, business: bool, vat_shifted: bool, vat_number: ?string, lines: list<array{code: string, name: string, qty: int, line_excl_cents: int, line_incl_cents: int}>, total_incl_cents: int, by_rate: list<array{rate: int, excl_cents: int, vat_cents: int}>, shipping: array{method: string, label: string, excl_cents: int, incl_cents: int}|null, address: Place, billing_address: Place|null, note: ?string, link: ?string, eta?: array{text: string, min: int|null, max: int|null, day_type: string|null}|null}
  */
 final class OrderConfirmationText
 {
@@ -39,7 +39,7 @@ final class OrderConfirmationText
             'nummer' => $order['number'],
             'bedrag' => self::euro($order['total_incl_cents']),
             'bestelling' => self::details($order),
-            'levertijd' => '',
+            'levertijd' => self::etaSentence($order),
             'statuslink' => $link !== '' ? "Bekijk de status van je bestelling, download de factuur of vraag een retour aan via deze persoonlijke link (bewaar deze mail en deel de link niet):\n".$link : '',
         ];
         // The withdrawal text is legal and always stands at the bottom.
@@ -61,14 +61,36 @@ final class OrderConfirmationText
     public static function company(array $order): array
     {
         $who = $order['company'] !== '' ? $order['company'] : $order['name'];
+        $eta = self::etaSentence($order);
 
         return [
             'subject' => 'Nieuwe webshopbestelling '.$order['number'],
             'paragraphs' => [
                 'Nieuwe webshopbestelling '.$order['number'].' van '.$who.' ('.$order['email'].')'.($order['paid'] ? ', online betaald' : '').'.',
                 self::details($order),
+                ...($eta !== '' ? ['Aan de klant doorgegeven: '.$eta] : []),
             ],
         ];
+    }
+
+    /**
+     * The delivery-time sentence of the old shop (delivery-times.js `etaSentence`): nothing for pickup or without a
+     * snapshot, "op aanvraag" without days, otherwise the range, always with the note that it is indicative.
+     *
+     * @param  ConfirmedOrder  $order
+     */
+    public static function etaSentence(array $order): string
+    {
+        $eta = $order['eta'] ?? null;
+        if ($eta === null || $order['shipping'] === null || $order['shipping']['method'] === 'ophalen') {
+            return '';
+        }
+        if ($eta['min'] === null || $eta['max'] === null) {
+            return 'Levertijd op aanvraag: we laten je weten wanneer je bestelling geleverd kan worden.';
+        }
+        $start = $eta['max'] === 0 ? 'Je bestelling kan direct worden verzonden' : 'Verwachte levertijd: '.trim('ca. '.trim($eta['text']));
+
+        return $start.'. Dit is een indicatie en geen toezegging: we zijn afhankelijk van externe partijen.';
     }
 
     /**

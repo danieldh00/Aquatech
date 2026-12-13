@@ -169,6 +169,9 @@ test('shop-API: verzendmethodes en vrijgave voor zoekmachines komen uit Beheer v
   const placed = await postCheckout(base, shopper, { ...PERSON, guest: 'ja', paymentMethod: 'online', shippingMethod: 'dpd' });
   assert.strictEqual(placed.status, 303, placed.text.slice(0, 500));
   assert.strictEqual([...api.orders.values()][0].shipping_excl_cents, 1000, 'tarief uit de API: 12,10 incl. btw');
+  assert.deepStrictEqual([...api.orders.values()][0].eta, { text: '1-2 dagen', min: 1, max: 2, day_type: 'calendar' }, 'de getoonde levertijd gaat mee naar de API');
+  const orderPage = await shopper.get(placed.location.replace(/^\.\./, ''));
+  assert.match(orderPage.text, /Ca\. 1-2 dagen/, 'de bestelpagina toont de levertijd uit de API');
 
   api.state.seo = { indexing: false };
   api.state.shipping = null;
