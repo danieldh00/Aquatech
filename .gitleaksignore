@@ -1,0 +1,5 @@
+# Eenmalige vondsten in de historie: nagebootste locatiesleutels in een test (geen geheimen).
+# Alleen deze exacte vingerafdrukken (commit:bestand:regel:regelnummer); de scanner zelf blijft ongewijzigd.
+aaec2cd0f843a45aa51c1913e06c66375967d675:frontend/src/views/klantdossiers/__tests__/Klantdossiers.spec.ts:generic-api-key:11
+aaec2cd0f843a45aa51c1913e06c66375967d675:frontend/src/views/klantdossiers/__tests__/Klantdossiers.spec.ts:generic-api-key:47
+aaec2cd0f843a45aa51c1913e06c66375967d675:frontend/src/views/klantdossiers/__tests__/Klantdossiers.spec.ts:generic-api-key:64
