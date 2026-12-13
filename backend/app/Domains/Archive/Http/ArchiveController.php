@@ -161,7 +161,7 @@ final class ArchiveController
     }
 
     /**
-     * Checks the password and, when the account has confirmed two-factor authentication, the code.
+     * Checks the password and the code of the authenticator app; without confirmed two-factor authentication nothing is removed.
      *
      * @throws ValidationException
      */
@@ -171,7 +171,7 @@ final class ArchiveController
             throw ValidationException::withMessages(['password' => 'Het wachtwoord klopt niet.']);
         }
         if ($user->two_factor_confirmed_at === null || $user->two_factor_secret === null) {
-            return;
+            throw ValidationException::withMessages(['code' => 'Zet eerst tweestapsverificatie aan in Mijn profiel om definitief te verwijderen.']);
         }
         try {
             $valid = $code !== '' && app(TwoFactorAuthenticationProvider::class)->verify(decrypt($user->two_factor_secret), $code);
