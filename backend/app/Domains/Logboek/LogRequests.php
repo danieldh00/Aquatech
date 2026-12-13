@@ -18,7 +18,10 @@ final class LogRequests
     {
         $request->attributes->set('log_started_at', hrtime(true));
 
-        return $next($request);
+        /** @var Response $response */
+        $response = $next($request);
+
+        return $response;
     }
 
     public function terminate(Request $request, Response $response): void
@@ -28,7 +31,7 @@ final class LogRequests
             return;
         }
         $milliseconds = intdiv(hrtime(true) - $started, 1_000_000);
-        if ($milliseconds < (int) config('logboek.slow_request_ms', 1000)) {
+        if ($milliseconds < config()->integer('logboek.slow_request_ms', 1000)) {
             return;
         }
         $path = self::normalize($request->path());

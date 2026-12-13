@@ -39,6 +39,6 @@ final class ErrorRetention
         $others = AppLogEntry::query()->where('level', '!=', 'error')->where('logged_at', '<', $now->subDays($this->settings->int('logRetentionDays')))->delete();
         $errors = AppLogEntry::query()->where('level', 'error')->where('logged_at', '<', $now->subDays($errorDays))->delete();
 
-        return $others + $errors;
+        return (int) $others + (int) $errors;
     }
 }

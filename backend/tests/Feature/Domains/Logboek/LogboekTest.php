@@ -36,7 +36,7 @@ final class LogboekTest extends TestCase
         $this->assertStringNotContainsString('jan@example.nl', $line->message);
         $this->assertStringNotContainsString('NL91', $line->message);
         $this->assertStringNotContainsString('geheim', $line->message);
-        $this->assertSame('***', $line->data['token']);
+        $this->assertSame('***', ($line->data ?? [])['token'] ?? null);
         $this->assertSame('/api/x', $line->data['pad']);
     }
 
@@ -61,7 +61,7 @@ final class LogboekTest extends TestCase
         $list = $this->getJson('/api/admin/logs')->assertOk();
         $this->assertSame(1, $list->json('total'));
         $this->assertStringNotContainsString('Vreemde fout', (string) $list->getContent());
-        $this->assertStringNotContainsString('Vreemde fout', $this->get('/api/admin/logs.xlsx')->assertOk()->getContent());
+        $this->assertStringNotContainsString('Vreemde fout', (string) $this->get('/api/admin/logs.xlsx')->assertOk()->getContent());
     }
 
     public function test_writing_without_a_signed_in_user_does_not_fail(): void
@@ -108,7 +108,7 @@ final class LogboekTest extends TestCase
 
         $response = $this->get('/api/admin/logs.xlsx')->assertOk();
         $this->assertStringContainsString('spreadsheetml', (string) $response->headers->get('Content-Type'));
-        $this->assertStringStartsWith('PK', $response->getContent());
+        $this->assertStringStartsWith('PK', (string) $response->getContent());
     }
 
     public function test_paths_are_normalised(): void
