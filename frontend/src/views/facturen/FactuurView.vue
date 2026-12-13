@@ -29,6 +29,8 @@ import {
   type Invoice,
   type InvoicePreview,
   type RevenueGroup,
+  searchInvoiceArticles,
+  type InvoiceArticleHit,
 } from '@/api/invoices'
 import { fetchCustomers, type Customer } from '@/api/klanten'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -314,6 +316,52 @@ function clearCustomer(): void {
   form.customer_id = null
   reverseChargeAllowed.value = false
   form.vat_reverse_charge = false
+}
+
+// Article search: a hit becomes a new line with code, name, unit and sale price.
+const articleSearch = ref('')
+const articleResults = ref<InvoiceArticleHit[]>([])
+let articleTimer: ReturnType<typeof setTimeout> | undefined
+
+watch(articleSearch, (text) => {
+  clearTimeout(articleTimer)
+  if (text.trim().length < 2) {
+    articleResults.value = []
+    return
+  }
+  articleTimer = setTimeout(() => {
+    searchInvoiceArticles(text.trim())
+      .then((hits) => {
+        articleResults.value = hits
+      })
+      .catch(() => {
+        articleResults.value = []
+      })
+  }, 300)
+})
+onBeforeUnmount(() => {
+  clearTimeout(articleTimer)
+})
+
+function pickArticle(hit: InvoiceArticleHit): void {
+  const line = blankLine()
+  line.article_id = hit.id
+  line.code = hit.code ?? ''
+  line.description = hit.name
+  line.unit = hit.unit ?? ''
+  line.price = centsToInput(hit.unit_price_cents)
+  line.vat_rate = String(hit.vat_rate)
+  const empty = lines.value.length === 1 && lines.value[0]?.description === '' && lines.value[0].price === ''
+  lines.value = empty ? [line] : [...lines.value, line]
+  articleSearch.value = ''
+  articleResults.value = []
+}
+
+/** The amount of a line as the server calculated it while typing; empty lines have none. */
+function amountOf(line: LineForm): number | null {
+  const filled = lines.value.filter((candidate) => candidate.description.trim() !== '')
+  const index = filled.indexOf(line)
+  return index < 0 ? null : (preview.value?.lines?.[index] ?? null)
 }
 
 function addLine(): void {
@@ -713,6 +761,38 @@ function lineError(index: number, field: string): string | undefined {
         >
           {{ saving.fieldError('lines') }}
         </UiAlert>
+        <div class="iv-article">
+          <UiField
+            v-slot="{ id, describedBy }"
+            label="Artikel zoeken"
+            hint="Een artikel wordt een nieuwe regel."
+          >
+            <UiInput
+              :id="id"
+              v-model="articleSearch"
+              type="search"
+              :described-by="describedBy"
+              placeholder="Code of naam"
+              autocomplete="off"
+            />
+          </UiField>
+          <ul
+            v-if="articleResults.length > 0"
+            class="iv-results"
+          >
+            <li
+              v-for="hit in articleResults"
+              :key="hit.id"
+            >
+              <UiButton
+                variant="ghost"
+                @click="pickArticle(hit)"
+              >
+                {{ hit.code ? `${hit.code} · ` : '' }}{{ hit.name }} · {{ formatCents(hit.unit_price_cents) }}
+              </UiButton>
+            </li>
+          </ul>
+        </div>
         <div class="iv-lines">
           <div
             v-for="(line, index) in lines"
@@ -720,7 +800,20 @@ function lineError(index: number, field: string): string | undefined {
             class="iv-line"
           >
             <UiField
+              v-slot="{ id, describedBy }"
+              label="Code"
+              :error="lineError(index, 'code')"
+            >
+              <UiInput
+                :id="id"
+                v-model="line.code"
+                :described-by="describedBy"
+                :maxlength="40"
+              />
+            </UiField>
+            <UiField
               v-slot="{ id, describedBy, invalid }"
+              class="iv-line-description"
               label="Omschrijving"
               :error="lineError(index, 'description')"
             >
@@ -742,6 +835,18 @@ function lineError(index: number, field: string): string | undefined {
                 inputmode="decimal"
                 :described-by="describedBy"
                 :invalid="invalid"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              label="Eenh."
+              :error="lineError(index, 'unit')"
+            >
+              <UiInput
+                :id="id"
+                v-model="line.unit"
+                :described-by="describedBy"
+                :maxlength="12"
               />
             </UiField>
             <UiField
@@ -770,7 +875,7 @@ function lineError(index: number, field: string): string | undefined {
             </UiField>
             <UiField
               v-slot="{ id, describedBy }"
-              label="Soort"
+              label="Omzetgroep"
             >
               <UiSelect
                 :id="id"
@@ -779,11 +884,22 @@ function lineError(index: number, field: string): string | undefined {
                 :options="groupOptions"
               />
             </UiField>
+            <UiField
+              v-slot="{ id }"
+              label="Totaal"
+            >
+              <output
+                :id="id"
+                class="iv-line-total"
+              >{{ amountOf(line) === null ? '' : formatCents(amountOf(line)) }}</output>
+            </UiField>
             <UiButton
+              class="iv-line-remove"
               variant="ghost"
+              aria-label="Regel verwijderen"
               @click="removeLine(line.key)"
             >
-              Weg
+              ×
             </UiButton>
           </div>
         </div>

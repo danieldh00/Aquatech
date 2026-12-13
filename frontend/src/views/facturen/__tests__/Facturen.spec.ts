@@ -175,6 +175,26 @@ describe('Facturen', () => {
     expect(wrapper.text()).toContain('Factuur F2026-0001 is definitief.')
   })
 
+  it('turns a found article into a line with code, unit and price', async () => {
+    vi.useFakeTimers()
+    const calls = stubFetch({
+      [`GET /api/invoices/${ID}`]: [200, draft],
+      'POST /api/invoices/preview': [200, preview],
+      'GET /api/invoices/articles?q=sproe': [200, { data: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000b0001', code: 'SPR.12', name: 'Sproeier 12', unit: 'st', unit_price_cents: 1250, vat_rate: 21 }] }],
+    })
+    const wrapper = mount(FactuurView, { attachTo: document.body, global: { plugins: [await router(`/facturen/${ID}`)] } })
+    await flushPromises()
+    await wrapper.find('input[placeholder="Code of naam"]').setValue('sproe')
+    await vi.advanceTimersByTimeAsync(400)
+    await flushPromises()
+    expect(calls).toContain('GET /api/invoices/articles?q=sproe')
+    await wrapper.findAll('button').find((button) => button.text().includes('SPR.12'))?.trigger('click')
+    const values = wrapper.findAll('input').map((input) => (input.element as HTMLInputElement).value)
+    expect(values).toContain('SPR.12')
+    expect(values).toContain('Sproeier 12')
+    expect(values).toContain('12,50')
+  })
+
   it('loads and saves the settings', async () => {
     const settings = {
       settings: {

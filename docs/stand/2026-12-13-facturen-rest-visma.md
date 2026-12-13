@@ -5,3 +5,5 @@
 **Wat nog niet:** het concept-factuurformulier is niet verder aangepast in deze PR.
 
 **Handwerk voor de eigenaar:** geen.
+
+**Conceptfactuurformulier:** de regels hebben Code, Eenh., Omzetgroep en een regeltotaal (uit de preview van de server); een zoekveld *Artikel zoeken* (`GET /api/invoices/articles`, dezelfde zoekactie als in de offerte, recht `facturen`) maakt van een artikel een regel; het × per regel heeft een raakvlak van 44 px. De vervaldatum blijft afgeleid uit de betaaltermijn.
