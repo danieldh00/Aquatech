@@ -230,7 +230,12 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
     <template v-else-if="quote">
       <div class="qt-banner">
         <p>
-          Bekijk de offerte en geef onderaan uw akkoord.<template v-if="quote.valid_until">
+          <template v-if="quote.can_respond">
+            Bekijk de offerte en geef onderaan uw akkoord.
+          </template>
+          <template v-else>
+            Bekijk de offerte.
+          </template><template v-if="quote.valid_until">
             Geldig tot {{ quoteDate(quote.valid_until) }}.
           </template>
         </p>
@@ -382,7 +387,7 @@ async function respond(answer: 'akkoord' | 'afgewezen'): Promise<void> {
               </td>
             </tr>
             <tr
-              v-if="group.total !== null"
+              v-if="showPrices && group.total !== null"
               class="qt-doc-subtotal"
             >
               <td>Totaal {{ group.label.toLowerCase() }}</td>

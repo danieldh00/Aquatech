@@ -254,9 +254,9 @@
   justify-content: space-between;
   gap: 12px;
   padding: 12px 16px;
-  border: 1px solid #c9d8ee;
+  border: 1px solid color-mix(in srgb, var(--at-navy) 20%, var(--color-surface));
   border-radius: var(--radius-sm);
-  background: #e8f0fb;
+  background: color-mix(in srgb, var(--at-navy) 8%, var(--color-surface));
 }
 
 .qt-banner p {
@@ -279,8 +279,8 @@
   gap: 12px;
   padding: 18px 12px;
   border-radius: var(--radius-sm);
-  background: var(--at-navy, #1b3768);
-  color: #fff;
+  background: var(--at-navy);
+  color: var(--color-on-primary, var(--color-surface));
 }
 
 .qt-doc-meta {
@@ -314,7 +314,7 @@
 
 .qt-doc-title {
   margin: 8px 0 0;
-  color: var(--at-navy, #1b3768);
+  color: var(--at-navy);
   font-size: 1.5rem;
 }
 
@@ -332,8 +332,8 @@
 
 .qt-doc-table th {
   padding: 6px 8px;
-  background: var(--at-navy, #1b3768);
-  color: #fff;
+  background: var(--at-navy);
+  color: var(--color-on-primary, var(--color-surface));
   text-align: left;
 }
 
@@ -348,8 +348,8 @@
 }
 
 .qt-doc-section td {
-  background: #eef2f8;
-  color: var(--at-navy, #1b3768);
+  background: color-mix(in srgb, var(--at-navy) 6%, var(--color-surface));
+  color: var(--at-navy);
   font-weight: 700;
 }
 
@@ -373,9 +373,9 @@
 
 .qt-doc-tag {
   padding: 0 6px;
-  border: 1px solid var(--at-teal, #37bac8);
+  border: 1px solid var(--at-teal);
   border-radius: 4px;
-  color: #1d7f8a;
+  color: color-mix(in srgb, var(--at-teal) 60%, var(--color-text));
   font-size: 0.6875rem;
   text-transform: uppercase;
 }
@@ -407,14 +407,14 @@
 
 .qt-doc-totals .qt-doc-grand {
   padding: 4px 8px;
-  background: var(--at-green, #137a41);
-  color: #fff;
+  background: var(--at-green);
+  color: var(--color-on-primary, var(--color-surface));
   font-weight: 700;
 }
 
 .qt-doc-heading {
   margin: 8px 0 0;
-  color: var(--at-navy, #1b3768);
+  color: var(--at-navy);
   font-size: 0.8125rem;
   text-transform: uppercase;
 }
@@ -435,14 +435,14 @@
 
 .qt-doc-foot {
   padding-top: 6px;
-  border-top: 2px solid var(--at-teal, #37bac8);
+  border-top: 2px solid var(--at-teal);
   color: var(--color-text-muted);
   font-size: 0.75rem;
   text-align: center;
 }
 
 .qt-accent {
-  color: var(--at-green, #137a41);
+  color: var(--at-green);
 }
 
 @media (width <= 900px) {
@@ -468,7 +468,7 @@
 .qt-doc-design {
   margin: 0;
   padding: 6px 10px;
-  border-left: 3px solid var(--at-green, #137a41);
-  background: #e8f5ee;
+  border-left: 3px solid var(--at-green);
+  background: color-mix(in srgb, var(--at-green) 10%, var(--color-surface));
   font-size: 0.75rem;
 }

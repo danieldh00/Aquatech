@@ -185,7 +185,7 @@ describe('OpenbareOfferteView', () => {
       { key: 'k1', section: 'materiaal', section_label: 'Materiaal', code: null, description: 'Sproeier', quantity: '2', unit: 'st', unit_price_cents: 5000, amount_cents: 10000, vat_rate: 21, optional: false, selected: true },
       { key: 'k2', section: 'overig', section_label: 'Overig', code: null, description: 'Extra pomp', quantity: '1', unit: 'st', unit_price_cents: 20000, amount_cents: 20000, vat_rate: 21, optional: true, selected: false },
     ],
-    sections: [], discount_type: 'pct', discount_bp: 0, discount_note: null, subtotal_cents: 10000, discount_total_cents: 0, excl_cents: 10000,
+    sections: [{ section: 'materiaal', label: 'Materiaal', amount_cents: 10000 }], discount_type: 'pct', discount_bp: 0, discount_note: null, subtotal_cents: 10000, discount_total_cents: 0, excl_cents: 10000,
     vat_cents: 2100, total_cents: 12100, vat, vat_reverse_charge: false, deposit_amount_cents: 0, payment_days: 14, version: 'v1', can_respond: true, acceptance: null,
   }
 
@@ -230,6 +230,25 @@ describe('OpenbareOfferteView', () => {
     const agree = wrapper.findAll('button').find((button) => button.text() === 'Akkoord geven')
     await agree?.trigger('click')
     expect(wrapper.text()).toContain('Zet je handtekening.')
+  })
+
+  it('groups lines per section with a section total, and hides prices with the layout totaal', async () => {
+    history.replaceState(null, '', '/offerte#t=geheim')
+    let body: unknown = publicQuote
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify(body), { status: 200 })))
+    const specification = mount(OpenbareOfferteView, { attachTo: document.body })
+    await flushPromises()
+    expect(specification.findAll('.qt-doc-section').map((row) => row.text())).toEqual(['Materiaal', 'Overig'])
+    expect(specification.find('.qt-doc-subtotal').text()).toContain('100,00')
+    expect(specification.find('.qt-doc-optional').text()).toContain('Extra pomp')
+    specification.unmount()
+
+    history.replaceState(null, '', '/offerte#t=geheim')
+    body = { ...publicQuote, layout: 'totaal' }
+    const totalOnly = mount(OpenbareOfferteView, { attachTo: document.body })
+    await flushPromises()
+    expect(totalOnly.find('.qt-doc-subtotal').exists()).toBe(false)
+    expect(totalOnly.text()).not.toContain('50,00')
   })
 
   it('shows an error without a token', async () => {
