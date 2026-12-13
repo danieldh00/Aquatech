@@ -7,6 +7,7 @@ use App\Domains\Settings\AiUsage;
 use App\Domains\Settings\Settings;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 
 /**
  * GET /api/admin/ai-usage: the AI costs of the period in total and per function, model and user, plus a page of the
@@ -23,7 +24,7 @@ final class ShowAiUsageController
         $sums = 'COUNT(*) AS requests, COALESCE(SUM(input_tokens), 0) AS input_tokens, COALESCE(SUM(output_tokens), 0) AS output_tokens, COALESCE(SUM(cost_usd_micro), 0) AS cost_usd_micro, COALESCE(SUM(cost_eur_micro), 0) AS cost_eur_micro';
         $group = static function (string $column) use ($period, $sums): array {
             $rows = [];
-            foreach ($period()->toBase()->selectRaw("{$column} AS grp, {$sums}")->groupBy($column)->orderByDesc('cost_eur_micro')->get() as $row) {
+            foreach ($period()->toBase()->select(DB::raw("{$column} AS grp"))->selectRaw($sums)->groupBy($column)->orderByDesc('cost_eur_micro')->get() as $row) {
                 $rows[] = [
                     'key' => is_string($row->grp) ? $row->grp : '',
                     'requests' => self::int($row->requests),

@@ -44,8 +44,8 @@ final class AiUsageTest extends TestCase
 
         $answer = $this->getJson('/api/admin/ai-usage')->assertOk();
         $this->assertSame(2, $answer->json('total.requests'));
-        $this->assertSame(7.0, (float) $answer->json('total.cost_usd'));
-        $this->assertSame(['Plan herkennen', 'Inkoopdocument inlezen'], array_column($answer->json('by_feature'), 'label'));
+        $this->assertEquals(7.0, $answer->json('total.cost_usd'));
+        $this->assertSame(['Plan herkennen', 'Inkoopdocument inlezen'], array_column((array) $answer->json('by_feature'), 'label'));
         $this->assertSame($admin->name, $answer->json('by_user.0.label'));
         $this->assertSame(2, $answer->json('requests.total'));
 
