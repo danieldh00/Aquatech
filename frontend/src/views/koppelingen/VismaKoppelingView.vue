@@ -25,6 +25,8 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
+import SalesTabs from '../sales/SalesTabs.vue'
+import { INVOICE_TABS } from '../facturen/invoice-tabs'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
@@ -191,6 +193,12 @@ function onErrorsChange(): void {
 </script>
 
 <template>
+  <SalesTabs
+    label="Facturen"
+    current="visma"
+    :items="INVOICE_TABS"
+  />
+
   <UiPageHeader
     title="Visma eAccounting"
     subtitle="Definitieve facturen en debiteuren doorsturen naar de boekhouding."
