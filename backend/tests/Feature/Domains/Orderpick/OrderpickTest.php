@@ -136,11 +136,27 @@ final class OrderpickTest extends TestCase
         $this->assertEquals(8, $this->onHand($article));
     }
 
-    public function test_wrong_stock_is_corrected_to_the_counted_quantity_and_logged(): void
+    public function test_a_picker_without_the_right_voorraad_cannot_correct_the_stock(): void
     {
         $article = $this->stocked('SPR-1', '10');
         $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 5]]);
         $this->actingAs(User::factory()->withRole('picker')->create());
+        $line = $this->lineId($order, 'SPR-1');
+
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', [
+            'lines' => [['line_id' => $line, 'qty' => 1]], 'shipment_count' => 0,
+            'backorder' => [['line_id' => $line, 'reason' => 'voorraad_klopte_niet', 'actual_stock' => 1000000]],
+        ])->assertForbidden()->assertJsonPath('code', 'stock_right');
+        $this->assertEquals(10, $this->onHand($article));
+        $this->assertSame(0, StockMovement::query()->where('kind', StockMovement::CORRECTION)->count());
+        $this->assertSame(0, DB::table('web_order_backorder_log')->count());
+    }
+
+    public function test_wrong_stock_is_corrected_to_the_counted_quantity_and_logged(): void
+    {
+        $article = $this->stocked('SPR-1', '10');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 5]]);
+        $this->actingAs(User::factory()->admin()->create());
         $line = $this->lineId($order, 'SPR-1');
 
         $this->postJson('/api/orderpick/orders/'.$order.'/pick', [
@@ -160,7 +176,7 @@ final class OrderpickTest extends TestCase
     {
         $article = $this->stocked('SPR-1', '10');
         $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 5]]);
-        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->actingAs(User::factory()->admin()->create());
         $line = $this->lineId($order, 'SPR-1');
 
         $this->postJson('/api/orderpick/orders/'.$order.'/pick', [

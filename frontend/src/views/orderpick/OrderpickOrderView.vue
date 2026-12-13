@@ -17,6 +17,7 @@ import {
   type PickResult,
   type Shipment,
 } from '@/api/orderpick'
+import { can } from '@/session'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -158,10 +159,13 @@ function submitScan(): void {
   focusScan()
 }
 
-const reasonOptions = [
-  { value: 'onvoldoende_voorraad', label: 'Onvoldoende voorraad' },
-  { value: 'voorraad_klopte_niet', label: 'Voorraad klopte niet' },
-]
+// Only someone with the right Voorraad may correct the stock; a picker can only report too little stock.
+const reasonOptions = can('voorraad')
+  ? [
+      { value: 'onvoldoende_voorraad', label: 'Onvoldoende voorraad' },
+      { value: 'voorraad_klopte_niet', label: 'Voorraad klopte niet (voorraad corrigeren)' },
+    ]
+  : [{ value: 'onvoldoende_voorraad', label: 'Onvoldoende voorraad' }]
 const reasons = ref<Record<string, BackorderReason>>({})
 const actualStock = ref<Record<string, string>>({})
 
