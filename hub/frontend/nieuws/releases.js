@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.70.8',
+      date: '2026-12-13',
+      title: 'Logboek in Beheer',
+      items: [
+        { text: 'Beheer > Systeem > Logboek toont fouten, trage verzoeken, mislukte taken en bewakingsmeldingen; zoek op foutcode of verzoek-id en exporteer naar Excel.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.70.7',
       date: '2026-12-13',
       title: 'Offerte-instellingen verwijzen naar de bedrijfsgegevens',

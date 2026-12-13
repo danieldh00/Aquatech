@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.70.8
+
+Logboek (nieuwe app, ADR 0132): tabel `app_logs` (migratie 0602), schrijven via `AppLog` (schoongemaakt: geen geheimen, e-mailadressen of IBAN's) vanuit gerapporteerde uitzonderingen (met foutcode), trage verzoeken (`LOG_SLOW_REQUEST_MS`), mislukte jobs en nieuwe bewakingsincidenten. `GET /api/admin/logs` en `/api/admin/logs.xlsx` met het recht `beheer`; bewaartermijn via `logErrorRetentionDays` (foutregels) en `logRetentionDays` (rest). Scherm Beheer > Systeem > Logboek.
+
 ## 1.70.7
 
 - Offerte-instellingen: blok Bedrijfsgegevens met link; soort-regel keuze in de offerte-editor heeft weer een uitleg bij de optie.
