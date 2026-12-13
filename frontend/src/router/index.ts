@@ -32,10 +32,11 @@ const router = createRouter({
     // Links of the old app (ADR 0081): same token in the fragment, new page.
     { path: '/openbaar/afspraak.html', redirect: (to) => ({ path: '/afspraak', hash: to.hash }) },
     { path: '/portaal', name: 'portal', component: screens.portal.load, meta: { right: 'portaal' } },
-    { path: '/portaal/werkorders/:id', name: 'portal-workorder', component: screens.portalWorkOrder.load, meta: { right: 'portaal' } },
+    // Old app opens these as windows over Mijn portaal: the former pages redirect to that window.
+    { path: '/portaal/werkorders/:id', name: 'portal-workorder', redirect: (to) => ({ name: 'portal', hash: `#wo=${String(to.params.id)}` }), meta: { right: 'portaal' } },
     { path: '/portaal/offertes/:id', name: 'portal-quote', component: screens.portalQuote.load, meta: { right: 'portaal' } },
-    { path: '/portaal/meldingen/nieuw', name: 'portal-melding-new', component: screens.portalNewMelding.load, meta: { right: 'portaal' } },
-    { path: '/portaal/meldingen/:id', name: 'portal-melding', component: screens.portalMelding.load, meta: { right: 'portaal' } },
+    { path: '/portaal/meldingen/nieuw', name: 'portal-melding-new', redirect: (to) => ({ name: 'portal', query: to.query, hash: '#melden' }), meta: { right: 'portaal' } },
+    { path: '/portaal/meldingen/:id', name: 'portal-melding', redirect: (to) => ({ name: 'portal', hash: `#melding=${String(to.params.id)}` }), meta: { right: 'portaal' } },
     { path: '/portaal/locaties/:key', name: 'portal-location', component: screens.portalLocation.load, meta: { right: 'portaal' } },
     { path: '/meldingen', name: 'meldingen', component: screens.meldingen.load, meta: { right: 'werkorders' } },
     { path: '/meldingen/seizoensherinneringen', name: 'season-reminders', component: screens.seasonReminders.load, meta: { right: 'beheer' } },

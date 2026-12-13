@@ -26,6 +26,12 @@ const summarySchema = z.object({
   work_order_id: z.nullable(z.string()),
   created_at: z.nullable(z.string()),
   updated_at: z.nullable(z.string()),
+  // Only in the list of Mijn portaal: what the card shows without opening the melding.
+  photo_count: z.optional(z.int()),
+  reply: z.optional(z.string()),
+  address: z.optional(z.string()),
+  location: z.optional(z.nullable(z.string())),
+  work_order_planned_date: z.optional(z.nullable(z.string())),
 })
 export type MeldingSummary = z.infer<typeof summarySchema>
 
@@ -87,6 +93,7 @@ export interface NewMelding {
   phone: string
   email: string
   preferred: string
+  installation_id?: string | null
 }
 
 const portalBase = '/api/portal/requests'
