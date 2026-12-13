@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Quotes;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceMail;
 use App\Domains\Klanten\Customer;
+use App\Domains\Klanten\VatChecker;
 use App\Domains\Planner\Plan;
 use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteAccepted;
@@ -16,6 +17,7 @@ use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -65,6 +67,34 @@ final class QuotesTest extends TestCase
 
         $changed = ['customer' => ['name' => 'Jan Tuin', 'address' => "Amersfoortseweg 5\n3811 AB Amersfoort"]] + $draft;
         $this->putJson('/api/quotes/'.$id, $changed)->assertUnprocessable()->assertJsonValidationErrors('customer.address');
+    }
+
+    public function test_a_foreign_address_is_accepted_only_with_a_valid_foreign_vat_number_and_at_most_20_vies_questions_a_minute(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $vies = ['valid' => true, 'name' => 'Jardin SA', 'requestIdentifier' => 'WAPIAAAAZ1x2y3'];
+        Http::fake([VatChecker::URL => function () use (&$vies) {
+            return Http::response($vies);
+        }]);
+        $foreign = ['customer' => ['name' => 'Jardin SA', 'address' => "Rue de la Paix 1\n75002 Paris", 'vat_number' => 'FR40303265045']] + $this->draft();
+
+        $this->postJson('/api/quotes', $foreign)->assertCreated();
+
+        $vies['valid'] = false;
+        $this->postJson('/api/quotes', $foreign)->assertUnprocessable()->assertJsonValidationErrors('customer.address');
+
+        $withoutNumber = ['customer' => ['name' => 'Jardin SA', 'address' => "Rue de la Paix 1\n75002 Paris"]] + $this->draft();
+        $this->postJson('/api/quotes', $withoutNumber)->assertUnprocessable()->assertJsonValidationErrors('customer.address');
+
+        // The valid answers stop at the limit: from the 21st question on the BAG rule applies and a foreign address is refused.
+        $vies['valid'] = true;
+        for ($question = 0; $question < 25; $question++) {
+            $status = $this->postJson('/api/quotes', $foreign)->status();
+            if ($question < 17) {
+                $this->assertSame(201, $status, 'question '.$question);
+            }
+        }
+        $this->postJson('/api/quotes', $foreign)->assertUnprocessable()->assertJsonValidationErrors('customer.address');
     }
 
     public function test_routes_need_sign_in_and_the_right_offertes(): void

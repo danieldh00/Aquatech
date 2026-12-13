@@ -9,6 +9,7 @@ use App\Domains\Klanten\Http\DeleteCustomersController;
 use App\Domains\Klanten\Http\DisableCustomerLoginController;
 use App\Domains\Klanten\Http\EnableCustomerLoginController;
 use App\Domains\Klanten\Http\ExportCustomersController;
+use App\Domains\Klanten\Http\ExportDebtorsController;
 use App\Domains\Klanten\Http\ImportCustomersController;
 use App\Domains\Klanten\Http\ImportTemplateController;
 use App\Domains\Klanten\Http\InviteCustomerController;
@@ -69,6 +70,7 @@ Route::middleware(['auth:sanctum', 'throttle:5,1,klanten-invite', 'right:klanten
 
 Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:facturen'])->prefix('debtors')->group(function (): void {
     Route::get('/', ListDebtorsController::class)->name('debtors.index');
+    Route::get('/export', ExportDebtorsController::class)->name('debtors.export');
     Route::get('/{debtor}', ShowDebtorController::class)->whereUuid('debtor')->name('debtors.show');
     Route::put('/{debtor}', UpdateDebtorController::class)->whereUuid('debtor')->name('debtors.update');
 });

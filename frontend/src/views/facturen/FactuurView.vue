@@ -88,6 +88,7 @@ const form = reactive({
   email: '',
   vat_number: '',
   invoice_date: today(),
+  due_date: '',
   payment_days: '',
   reference: '',
   language: 'nl',
@@ -145,6 +146,7 @@ function fill(source: Invoice): void {
   form.email = draft.customer.email ?? ''
   form.vat_number = draft.customer.vat_number ?? ''
   form.invoice_date = draft.invoice_date ?? today()
+  form.due_date = draft.due_date ?? ''
   form.payment_days = draft.payment_days === null || draft.payment_days === undefined ? '' : String(draft.payment_days)
   form.reference = draft.reference ?? ''
   form.language = draft.language ?? 'nl'
@@ -171,6 +173,17 @@ function fill(source: Invoice): void {
   }))
 }
 
+/** A new invoice date or payment term makes the expiry date follow again: an own expiry date is cleared. */
+function setInvoiceDate(value: string): void {
+  form.invoice_date = value
+  form.due_date = ''
+}
+
+function setPaymentDays(value: string): void {
+  form.payment_days = value
+  form.due_date = ''
+}
+
 /** Reads a price typed with or without a minus sign (credit lines are negative). */
 function priceCents(text: string): number {
   const trimmed = text.trim()
@@ -187,6 +200,7 @@ function draft(): Draft {
   return {
     customer_id: form.customer_id,
     invoice_date: form.invoice_date || null,
+    due_date: form.due_date || null,
     payment_days: Number.isInteger(days) ? days : null,
     language: form.language === 'en' ? 'en' : 'nl',
     reference: form.reference || null,
@@ -668,10 +682,11 @@ function lineError(index: number, field: string): string | undefined {
           >
             <UiInput
               :id="id"
-              v-model="form.invoice_date"
+              :model-value="form.invoice_date"
               type="date"
               :described-by="describedBy"
               :invalid="invalid"
+              @update:model-value="setInvoiceDate"
             />
           </UiField>
           <UiField
@@ -682,8 +697,23 @@ function lineError(index: number, field: string): string | undefined {
           >
             <UiInput
               :id="id"
-              v-model="form.payment_days"
+              :model-value="form.payment_days"
               inputmode="numeric"
+              :described-by="describedBy"
+              :invalid="invalid"
+              @update:model-value="setPaymentDays"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy, invalid }"
+            label="Vervaldatum"
+            hint="Leeg = factuurdatum + betaaltermijn"
+            :error="saving.fieldError('due_date')"
+          >
+            <UiInput
+              :id="id"
+              v-model="form.due_date"
+              type="date"
               :described-by="describedBy"
               :invalid="invalid"
             />

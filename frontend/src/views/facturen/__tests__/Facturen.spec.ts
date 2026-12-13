@@ -195,6 +195,16 @@ describe('Facturen', () => {
     expect(values).toContain('12,50')
   })
 
+  it('shows the expiry date and lets a new payment term make it follow again', async () => {
+    stubFetch({ [`GET /api/invoices/${ID}`]: [200, draft], 'POST /api/invoices/preview': [200, preview] })
+    const wrapper = mount(FactuurView, { attachTo: document.body, global: { plugins: [await router(`/facturen/${ID}`)] } })
+    await flushPromises()
+    const dates = () => wrapper.findAll('input[type="date"]').map((input) => (input.element as HTMLInputElement).value)
+    expect(dates()).toEqual(['2026-12-01', '2026-12-15'])
+    await wrapper.find('input[inputmode="numeric"]').setValue('30')
+    expect(dates()).toEqual(['2026-12-01', ''])
+  })
+
   it('loads and saves the settings', async () => {
     const settings = {
       settings: {
