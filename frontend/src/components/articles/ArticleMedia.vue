@@ -7,6 +7,7 @@ import {
   downloadDocument,
   fetchMedia,
   imageUrl,
+  lookupSpecs,
   readSpecs,
   setDocumentPublic,
   uploadDocument,
@@ -18,7 +19,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import { useSubmit } from '@/composables/useSubmit'
-import { resizedImage } from '@/utils/resize-image'
+import { resizedImage, thumbnailImage } from '@/utils/resize-image'
 import { saveFile } from '@/utils/save-file'
 
 import { allMessages } from './submit-errors'
@@ -54,7 +55,7 @@ async function pickImage(event: Event): Promise<void> {
   const file = chosen(event)
   if (file === null) return
   await submit.run(async () => {
-    media.value = await uploadImage(props.articleId, await resizedImage(file))
+    media.value = await uploadImage(props.articleId, await resizedImage(file), await thumbnailImage(file))
   })
 }
 
@@ -74,12 +75,21 @@ async function pickDocument(event: Event): Promise<void> {
 }
 
 async function readFromPdfs(): Promise<void> {
+  await fetchSpecs(readSpecs, 'Geen nieuwe specificaties gevonden die het document bewijst.')
+}
+
+/** Looks the specifications up on the internet; what a page of the search results proves is added. */
+async function lookUp(): Promise<void> {
+  await fetchSpecs(lookupSpecs, 'Geen nieuwe specificaties gevonden die een bron bewijst.')
+}
+
+async function fetchSpecs(action: typeof readSpecs, nothing: string): Promise<void> {
   specsNote.value = ''
   await submit.run(async () => {
-    const result = await readSpecs(props.articleId)
+    const result = await action(props.articleId)
     emit('specifications', result.specifications)
     specsNote.value = result.added.length === 0
-      ? 'Geen nieuwe specificaties gevonden die het document bewijst.'
+      ? nothing
       : `${String(result.added.length)} specificatie(s) toegevoegd${result.skipped > 0 ? `, ${String(result.skipped)} overgeslagen` : ''}.`
   })
 }
@@ -219,12 +229,19 @@ function size(bytes: number): string {
             @change="pickDocument"
           >
         </UiField>
-        <div v-if="media && media.documents.length > 0">
+        <div class="media__actions">
           <UiButton
+            v-if="media && media.documents.length > 0"
             :busy="submit.busy.value"
             @click="readFromPdfs"
           >
             Specificaties uit PDF lezen
+          </UiButton>
+          <UiButton
+            :busy="submit.busy.value"
+            @click="lookUp"
+          >
+            Kenmerken opzoeken
           </UiButton>
         </div>
         <p
@@ -255,6 +272,12 @@ function size(bytes: number): string {
 .media {
   display: grid;
   gap: 24px;
+}
+
+.media__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .media__block {

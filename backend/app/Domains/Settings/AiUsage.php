@@ -31,6 +31,7 @@ final class AiUsage extends Model
         'plan_analyse' => 'Plan herkennen',
         'inkoop_inlezen' => 'Inkoopdocument inlezen',
         'kenmerken_pdf' => 'Specificaties uit PDF lezen',
+        'kenmerken_zoeken' => 'Kenmerken opzoeken op internet',
     ];
 
     public $timestamps = false;

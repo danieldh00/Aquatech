@@ -59,9 +59,32 @@ describe('ArticleMedia', () => {
     expect(wrapper.find('img').exists()).toBe(false)
   })
 
+  it('sends the picture and its small picture in the fields the server reads', async () => {
+    const fields: string[] = []
+    const { wrapper } = await mountWith({})
+    const real = globalThis.fetch
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'POST' && init.body instanceof FormData) {
+        for (const key of init.body.keys()) fields.push(`${typeof input === 'string' ? input : 'url'}:${key}`)
+        return Promise.resolve(new Response(JSON.stringify({ image, documents: [] }), { status: 200 }))
+      }
+      return real(input, init)
+    })
+    const picture = wrapper.get('input[accept*="image"]')
+    Object.defineProperty(picture.element, 'files', { value: [new File(['x'], 'a.png', { type: 'image/png' })] })
+    await picture.trigger('change')
+    await flushPromises()
+    const pdfInput = wrapper.get('input[accept="application/pdf"]')
+    Object.defineProperty(pdfInput.element, 'files', { value: [new File(['%PDF-'], 'x.pdf', { type: 'application/pdf' })] })
+    await pdfInput.trigger('change')
+    await flushPromises()
+    expect(fields).toContain(`/api/articles/${articleId}/image:image`)
+    expect(fields).toContain(`/api/articles/${articleId}/documents:document`)
+  })
+
   it('shows the reason the server gives for a refused PDF', async () => {
     const { wrapper } = await mountWith({
-      [`POST /api/articles/${articleId}/documents`]: [422, { message: 'Controleer de invoer.', errors: { file: ['Deze PDF bevat actieve onderdelen.'] } }],
+      [`POST /api/articles/${articleId}/documents`]: [422, { message: 'Controleer de invoer.', errors: { document: ['Deze PDF bevat actieve onderdelen.'] } }],
     })
     const input = wrapper.get('input[accept="application/pdf"]')
     Object.defineProperty(input.element, 'files', { value: [new File(['%PDF-'], 'x.pdf', { type: 'application/pdf' })] })
@@ -90,6 +113,21 @@ describe('ArticleMedia specifications', () => {
     expect(calls).toContain(`POST /api/articles/${articleId}/documents/specs`)
     expect(wrapper.emitted('specifications')?.[0]).toEqual([[{ name: 'Werkdruk', value: '6 bar' }]])
     expect(wrapper.text()).toContain('1 specificatie(s) toegevoegd, 2 overgeslagen.')
+  })
+
+  it('looks the specifications up on the internet, also without PDFs', async () => {
+    const calls = stubFetch({
+      [`GET /api/articles/${articleId}/media`]: [200, { image: null, documents: [] }],
+      [`POST /api/articles/${articleId}/specs/lookup`]: [200, { added: [{ name: 'Werkdruk', value: '6 bar' }], skipped: 0, specifications: [{ name: 'Werkdruk', value: '6 bar' }] }],
+    })
+    const wrapper = mount(ArticleMedia, { props: { articleId }, attachTo: document.body })
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Specificaties uit PDF lezen')
+    await wrapper.findAll('button').find((button) => button.text() === 'Kenmerken opzoeken')?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`POST /api/articles/${articleId}/specs/lookup`)
+    expect(wrapper.emitted('specifications')?.[0]).toEqual([[{ name: 'Werkdruk', value: '6 bar' }]])
+    expect(wrapper.text()).toContain('1 specificatie(s) toegevoegd.')
   })
 
   it('says so when nothing new is proven and hides the button without PDFs', async () => {

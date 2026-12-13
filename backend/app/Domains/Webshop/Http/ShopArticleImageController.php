@@ -9,13 +9,14 @@ use Illuminate\Http\Response;
 
 /**
  * The picture of an article in the webshop catalogue, for the server-rendered shop (ADR 0060). The shop asks for it
- * once per hash from the catalogue and keeps it; an ETag answers a repeat with 304.
+ * once per hash from the catalogue and keeps it; an ETag answers a repeat with 304. `?size=klein` gives the small
+ * picture for the cards when there is one.
  */
 final class ShopArticleImageController
 {
     public function __invoke(Request $request, string $article, ShopVisibility $visibility, ArticleMedia $media): Response
     {
-        $image = $visibility->visible($article) ? $media->imageOfArticle($article) : null;
+        $image = $visibility->visible($article) ? $media->imageOfArticle($article, $request->query('size') === 'klein') : null;
         if ($image === null) {
             abort(404);
         }

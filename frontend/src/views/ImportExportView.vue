@@ -11,6 +11,7 @@ import {
   type TransferPreview,
   type TransferStatus,
 } from '@/api/articleTransfer'
+import ArticleThumbsCard from '@/components/articles/ArticleThumbsCard.vue'
 import NewArticleImportCard from '@/components/articles/NewArticleImportCard.vue'
 import CountImportCard from '@/components/articles/CountImportCard.vue'
 import PriceListImportCard from '@/components/purchasing/PriceListImportCard.vue'
@@ -283,6 +284,8 @@ function apply(): Promise<void> | undefined {
     <CountImportCard />
 
     <PriceListImportCard />
+
+    <ArticleThumbsCard />
   </div>
 </template>
 

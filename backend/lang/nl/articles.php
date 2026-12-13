@@ -89,4 +89,6 @@ return [
     'related_sub_item' => 'Een subartikel heeft geen eigen Past bij-lijst: gebruik de artikelgroep.',
     'related_self' => 'Een artikel past niet bij zichzelf.',
     'related_unknown' => 'Een van de gekozen artikelen bestaat niet of is een subartikel.',
+    'thumb_invalid' => 'Een miniatuur is een WebP of JPEG van hoogstens 480 pixels en 100 kB.',
+    'image_missing' => 'Dit artikel heeft geen afbeelding.',
 ];
