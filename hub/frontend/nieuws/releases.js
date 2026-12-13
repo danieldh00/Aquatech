@@ -13,6 +13,30 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.68.5',
+      date: '2026-12-13',
+      title: 'Nieuwe app: klanten verwijderen vanuit de lijst',
+      items: [
+        { text: 'Klanten: knop Verwijderen… bij een selectie (alleen beheerders, met uw wachtwoord). Klanten met stukken of een inlog blijven bewaard en komen terug met de reden.' },
+      ],
+    },
+    {
+      version: '1.68.4',
+      date: '2026-12-13',
+      title: 'Inkoopverpakking op de regel van een inkooporder',
+      items: [
+        { text: 'Bestelt het bestelvoorstel in dozen of zakken van de leverancier, dan staat elke verpakking nu als eigen regel op de inkooporder ("1 × doos van 40 st"), met het artikelnummer van die verpakking. De bestelbon voor de leverancier toont het aantal verpakkingen en de prijs per verpakking. Voeg je zelf een artikel toe, dan kies je meteen *Los* of een verpakking van de leverancier. Voorraad en kostprijs blijven per stuk.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.68.3',
+      date: '2026-12-13',
+      title: 'Latere factuur inlezen op een ontvangen inkooporder',
+      items: [
+        { text: 'Komt de factuur van de leverancier later dan de levering? Lees hem in op de ontvangen inkooporder (kaart *Factuur inlezen*). Je ziet per regel de afwijking in aantal en prijs; na bevestigen worden de inkoopprijs, de kostprijs van de voorraad die er nog ligt en de inkoopprijs van het artikel bijgewerkt. Wat al verkocht is houdt zijn kostprijs.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.68.2',
       date: '2026-12-13',
       title: 'Werkorder-scherm: Oplevering en foto\'s gelijk aan de oude app',

@@ -67,6 +67,11 @@ export function updateOrderTracking(id: string, code: string, client: ApiClient 
   return client.request(`${orderPath(id)}/tracking`, { method: 'POST', body: { code }, schema: trackingSchema })
 }
 
+/** The lines as an Excel sheet for the supplier. */
+export function downloadOrderExcel(id: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download(`${orderPath(id)}/excel`)
+}
+
 /** The PDF as the supplier gets it. */
 export function downloadOrderPdf(id: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
   return client.download(`${orderPath(id)}/pdf`)

@@ -47,6 +47,8 @@ export const screens = {
   appointment: { load: () => import('../views/werkorders/AfspraakView.vue') },
   portal: { load: () => import('../views/portaal/PortaalView.vue'), data: ['/api/portal', '/api/portal/invoices', '/api/portal/requests'] },
   portalQuote: { load: () => import('../views/portaal/PortaalOfferteView.vue') },
+  klantdossiers: { load: () => import('../views/klantdossiers/KlantdossiersView.vue') },
+  klantdossier: { load: () => import('../views/klantdossiers/KlantdossierView.vue') },
   portalLocation: { load: () => import('../views/portaal/PortaalLocatieView.vue') },
   meldingen: { load: () => import('../views/meldingen/MeldingenView.vue'), data: ['/api/service-requests?open=1'] },
   melding: { load: () => import('../views/meldingen/MeldingView.vue') },

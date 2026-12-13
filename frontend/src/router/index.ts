@@ -25,6 +25,8 @@ const router = createRouter({
     // Links of the old app (ADR 0070): same token in the fragment, new page.
     { path: '/openbaar/offerte.html', redirect: (to) => ({ path: '/offerte', hash: to.hash }) },
     { path: '/debiteuren', name: 'debtors', component: screens.debtors.load, meta: { right: 'facturen' } },
+    { path: '/klantdossiers', name: 'klantdossiers', component: screens.klantdossiers.load, meta: { right: 'werkorders' } },
+    { path: '/klantdossiers/:key', name: 'klantdossier', component: screens.klantdossier.load, meta: { right: 'werkorders' } },
     { path: '/werkorders', name: 'workorders', component: screens.workOrders.load, meta: { right: 'werkorders' } },
     { path: '/werkorders/urenstaat', name: 'timesheet', component: screens.timesheet.load, meta: { right: 'werkorders' } },
     { path: '/planning', name: 'planning', component: screens.planning.load, meta: { right: 'planning' } },

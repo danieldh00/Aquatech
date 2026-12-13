@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.68.5
+
+- API: `POST /api/customers/bulk` kent de actie `delete` (wachtwoord verplicht, alleen recht beheer). Wat aan een klant hangt wordt uit de databasecatalogus gehaald (`CustomerReferences`), zodat nieuwe domeinen vanzelf meetellen.
+
+## 1.68.4
+
+- Nieuwe stack, Melding: TAK-0030 (ADR 0131, migratie 0278): `purchase_order_lines.pack_name|pack_qty`, unieke index per artikel en verpakking; `AutoProposals::linesOf` maakt per verpakking een regel (prijs per stuk), `PurchaseOrders` neemt `pack_name`/`pack_qty` aan en vult artikelnummer en prijs uit `PurchasePrices::supplierPacks`; `OrderData` geeft `pack` {name, qty, count}; bestel-PDF per verpakking; oude import neemt verpakkingen mee; `GET /api/purchasing/suppliers/{supplier}/packs` voor de keuze in het scherm. Reviewpunten ADR 0130: factuurregel koppelt per artikel aan de regel met hetzelfde aantal, niet-ontvangen regels tellen niet als ontbrekend, artikelrij vergrendeld vóór de controle op nieuwste ontvangst, `changed` telt alleen echte wijzigingen.
+
+## 1.68.3
+
+- Nieuwe stack, Melding: TAK-0021 (ADR 0130): `POST /api/purchasing/orders/{order}/invoice/read` vergelijkt een ingelezen factuur met de ontvangst (`InvoiceComparison`, schrijft niets); `POST …/invoice/apply` zet bevestigde prijzen door (`InvoicePrices`: orderregel, `CostLayers::reviseUnitCost` op de lagen van de order, artikelprijs alleen bij de nieuwste ontvangst en geen back-upleverancier). Lezen met AI gedeeld in `SupplierDocumentReading`; `OrderDocumentMatcher::match` kan een vaste leverancier krijgen. Kaart `OrderInvoiceCard` op de inkooporder.
+
 ## 1.68.2
 
 - Frontend: `data.report` bewerkbaar en opgeslagen met Opslaan; fotoblok herindeeld.
