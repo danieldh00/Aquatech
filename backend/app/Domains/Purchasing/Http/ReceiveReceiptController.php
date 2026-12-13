@@ -20,6 +20,7 @@ final class ReceiveReceiptController
     {
         /** @var User $actor */
         $actor = $request->user();
+        $receipts->assertReceivable($order);
         $entries = $request->entries();
         $order = $orders->receive($order, $entries, $request->boolean('allow_over'), $actor->id);
         $pieces = 0;

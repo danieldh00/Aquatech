@@ -29,7 +29,7 @@ final class GoodsReceipts
      */
     public function list(): array
     {
-        $orders = PurchaseOrder::query()->whereIn('status', self::receivable())
+        $orders = PurchaseOrder::query()->atWarehouse()->whereIn('status', self::receivable())
             ->orderByRaw('expected_on asc nulls last')->orderBy('ordered_at')->orderBy('number')->limit(200)->get();
 
         return $this->summaries(array_values($orders->all()));
@@ -49,7 +49,7 @@ final class GoodsReceipts
             return ['kind' => 'none', 'orders' => []];
         }
         $kind = 'order';
-        $orders = PurchaseOrder::query()->whereIn('status', self::receivable())
+        $orders = PurchaseOrder::query()->atWarehouse()->whereIn('status', self::receivable())
             ->where(fn ($match) => $match->whereRaw('upper(number) = ?', [$code])->orWhereRaw('upper(supplier_reference) = ?', [$code]))
             ->limit(self::LOOKUP_LIMIT)->get();
         if ($orders->isEmpty()) {
@@ -58,7 +58,7 @@ final class GoodsReceipts
             $orderIds = PurchaseOrderLine::query()->whereColumn('received_quantity', '<', 'quantity')
                 ->where(fn ($match) => $match->whereRaw('upper(code) = ?', [$code])->orWhereRaw('upper(supplier_sku) = ?', [$code])->orWhereIn('article_id', $articleIds))
                 ->pluck('order_id')->unique()->values()->all();
-            $orders = PurchaseOrder::query()->whereIn('id', $orderIds)->whereIn('status', self::receivable())->orderBy('number')->limit(self::LOOKUP_LIMIT)->get();
+            $orders = PurchaseOrder::query()->atWarehouse()->whereIn('id', $orderIds)->whereIn('status', self::receivable())->orderBy('number')->limit(self::LOOKUP_LIMIT)->get();
         }
         if ($orders->isEmpty()) {
             return ['kind' => 'none', 'orders' => []];
@@ -77,9 +77,7 @@ final class GoodsReceipts
      */
     public function detail(PurchaseOrder $order): array
     {
-        if (! in_array($order->status, self::receivable(), true)) {
-            throw new PurchasingConflict('not_receivable', PurchasingText::get('only_ordered_receive'));
-        }
+        $this->assertReceivable($order);
         $lines = PurchaseOrderLine::query()->where('order_id', $order->id)->orderBy('position')->orderBy('id')->get();
         $articleIds = Ids::list($lines->map(fn (PurchaseOrderLine $line): string => $line->article_id)->all());
         $articles = $this->articles->byIds($articleIds);
@@ -113,6 +111,20 @@ final class GoodsReceipts
         }
 
         return [...$this->summaries([$order])[0], 'lines' => $rows];
+    }
+
+    /**
+     * Refuses an order that is not open for receipt here: wrong status, or a supplier delivery to the customer (409
+     * `not_receivable`), whose goods never enter our stock.
+     *
+     * @throws PurchasingConflict
+     */
+    public function assertReceivable(PurchaseOrder $order): void
+    {
+        $atWarehouse = $order->web_order_id === null || $order->delivery_kind === PurchaseOrder::TO_WAREHOUSE;
+        if (! $atWarehouse || ! in_array($order->status, self::receivable(), true)) {
+            throw new PurchasingConflict('not_receivable', PurchasingText::get('only_ordered_receive'));
+        }
     }
 
     /**

@@ -293,7 +293,7 @@ final class ArticleDirectory
     }
 
     /**
-     * Ids of the articles with this EAN (capitals ignored); a scan at the goods receipt finds order lines through it.
+     * Ids of the articles with this EAN (exact match on the indexed column, also in capitals); a scan at the goods receipt finds order lines through it.
      *
      * @return list<string>
      */
@@ -303,7 +303,7 @@ final class ArticleDirectory
             return [];
         }
 
-        return array_values(array_filter(Article::query()->whereRaw('upper(ean) = ?', [mb_strtoupper($ean)])->pluck('id')->all(), is_string(...)));
+        return array_values(array_filter(Article::query()->whereIn('ean', array_unique([$ean, mb_strtoupper($ean)]))->pluck('id')->all(), is_string(...)));
     }
 
     /**

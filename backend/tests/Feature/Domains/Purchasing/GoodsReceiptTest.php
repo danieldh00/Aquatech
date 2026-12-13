@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\Domains\Purchasing;
 
+use App\Domains\Purchasing\PurchaseOrder;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -89,9 +91,30 @@ final class GoodsReceiptTest extends TestCase
     {
         $this->actingAs(User::factory()->admin()->create());
         $id = (string) Str::uuid7();
-        $this->postJson("/api/orderpick/receipts/{$id}/receive", ["lines" => []])->assertNotFound();
+        $this->postJson("/api/orderpick/receipts/{$id}/receive", ['lines' => []])->assertNotFound();
         $this->putJson('/api/admin/modules', ['flags' => ['ontvangst' => false]])->assertOk();
         $this->postJson("/api/orderpick/receipts/{$id}/receive", ['lines' => []])->assertStatus(409)->assertJsonPath('code', 'module_off');
         $this->getJson('/api/orderpick/receipts')->assertOk();
+    }
+
+    public function test_a_supplier_delivery_to_the_customer_is_not_receivable_here(): void
+    {
+        $this->fakeStock();
+        $this->stockUser();
+        $bosta = $this->supplier('Bosta');
+        $article = $this->article('A-1', ['ean' => '4006381333931']);
+        $this->link($article, [[$bosta, 1100]]);
+        $order = $this->order($bosta, [['article_id' => $article, 'quantity' => '2']]);
+        $id = $this->text($order, 'id');
+        $line = $this->text($order, 'lines.0.id');
+        $this->postJson("/api/purchasing/orders/{$id}/place")->assertOk();
+        DB::table('purchase_orders')->where('id', $id)->update(['web_order_id' => (string) Str::uuid7(), 'delivery_kind' => PurchaseOrder::TO_CUSTOMER]);
+
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->getJson('/api/orderpick/receipts')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/orderpick/receipts/lookup?code=4006381333931')->assertOk()->assertJsonPath('kind', 'none');
+        $this->getJson("/api/orderpick/receipts/{$id}")->assertConflict()->assertJsonPath('code', 'not_receivable');
+        $this->postJson("/api/orderpick/receipts/{$id}/receive", ['lines' => [['line_id' => $line, 'quantity' => '1', 'seen' => '0']]])
+            ->assertConflict()->assertJsonPath('code', 'not_receivable');
     }
 }
