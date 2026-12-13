@@ -36,6 +36,12 @@ case "$1" in
   network) grep -qx "$3" "$FAKE_STATE/networks" 2>/dev/null ;;
   compose)
     echo "$*" >>"$FAKE_STATE/compose"
+    # Like ${OLD_APP_IMAGE:?} in compose.proef.yaml: the proef overlay needs OLD_APP_IMAGE (shell or images.env).
+    if [[ " $* " == *compose.proef.yaml* && -z "${OLD_APP_IMAGE:-}" ]]; then
+      envfile="$(grep -oE -- '--env-file [^ ]*images.env' <<<"$*" | awk '{print $2}')"
+      grep -q '^OLD_APP_IMAGE=' "$envfile" 2>/dev/null || { echo "OLD_APP_IMAGE ontbreekt" >&2; exit 1; }
+    fi
+    if [[ " $* " == *" ps "* ]]; then cat "$FAKE_STATE/psout" 2>/dev/null; exit 0; fi
     if [[ " $* " == *" up "* ]]; then echo up >>"$FAKE_STATE/ups"; [ ! -e "$FAKE_STATE/fail" ] || exit 1; fi
     exit 0 ;;
   *) exit 0 ;;
@@ -179,6 +185,16 @@ grep -qx "OLD_APP_IMAGE=ghcr.io/danieldh00/aquatech@sha256:$OLD3" "$PROEF/images
 pass "rolling back to a version from before the pin keeps a verified old app"
 grep -q 'OLD_APP_IMAGE:?' "$HERE/../../compose.proef.yaml" || fail "compose.proef.yaml must not fall back to a tag"
 pass "compose.proef.yaml has no tag fallback for the old app"
+
+# A running test stack from before the old app was pinned (images.env without OLD_APP_IMAGE): the timer and
+# task 026 must see it running and pin the old app, not report it as stopped.
+printf 'APP_IMAGE=ghcr.io/x/app@sha256:ggg\nWEB_IMAGE=ghcr.io/x/web@sha256:ggg\n' >"$PROEF/images.env"; echo hhh >"$FAKE_STATE/digest"
+echo container1 >"$FAKE_STATE/psout"; n=$(ups)
+bash "$TASK" hub-proef >"$WORK/out" 2>&1 || fail "update of a running unpinned proef"
+if grep -q 'staat uit' "$WORK/out"; then fail "running unpinned proef seen as stopped"; fi
+grep -q '^OLD_APP_IMAGE=ghcr.io/danieldh00/aquatech@sha256:' "$PROEF/images.env" || fail "old app pinned on a running proef"
+[ "$(ups)" -gt "$n" ] || fail "running unpinned proef updated"; rm "$FAKE_STATE/psout"
+pass "a running test stack from before the pin is updated and gets a pinned old app"
 
 # A server task waits for a running update (HUB_UPDATE_WAIT) and fails visibly instead of reporting "done" while skipped.
 flock "$STACK_DIR/.update.lock" sleep 3 & holder=$!; sleep 0.3

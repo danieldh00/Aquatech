@@ -32,9 +32,15 @@ fi
 require_disk
 
 # The test stack is (re)started only by 0003 (fresh copy, memory check). The timer only updates it while it runs.
-if [ "$STACK" = hub-proef ] && [ "${HUB_UPDATE_LOCKED:-}" != 1 ] && [ -z "$(compose ps -q 2>/dev/null || true)" ]; then
-  log "proefomgeving staat uit; verversen (0003) start hem"
-  exit 0
+# compose needs every image variable to read the files; a stack from before a variable existed (OLD_APP_IMAGE) must
+# not look "stopped", so placeholders here (the shell environment wins over images.env) and a compose error stops.
+if [ "$STACK" = hub-proef ] && [ "${HUB_UPDATE_LOCKED:-}" != 1 ]; then
+  running="$(APP_IMAGE="${APP_IMAGE:-placeholder.invalid/app}" WEB_IMAGE="${WEB_IMAGE:-placeholder.invalid/web}" \
+    OLD_APP_IMAGE="${OLD_APP_IMAGE:-placeholder.invalid/oud}" compose ps -q)" || die "compose ps mislukt; proefomgeving niet bijgewerkt"
+  if [ -z "$running" ]; then
+    log "proefomgeving staat uit; verversen (0003) start hem"
+    exit 0
+  fi
 fi
 
 IMAGE_CHANNEL="$(env_get IMAGE_CHANNEL "$STACK_DIR/.env")"
