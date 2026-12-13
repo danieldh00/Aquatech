@@ -25,6 +25,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $postal_code
  * @property string $city
  * @property string $country
+ * @property string $language
  * @property string $customer_no
  * @property string $vat_no
  * @property string|null $vat_status
@@ -50,8 +51,11 @@ final class Supplier extends Model
     public const array FIELDS = [
         'name', 'code', 'contact_name', 'email', 'order_email', 'phone', 'website', 'address', 'postal_code', 'city',
         'country', 'customer_no', 'vat_no', 'chamber_no', 'iban', 'payment_days', 'min_order_amount_cents',
-        'franco_amount_cents', 'default_discount_pct', 'notes',
+        'franco_amount_cents', 'default_discount_pct', 'notes', 'language',
     ];
+
+    /** The languages of a purchase order (Dutch, English, German). */
+    public const array LANGUAGES = ['nl', 'en', 'de'];
 
     /** @var list<string> */
     protected $fillable = self::FIELDS;

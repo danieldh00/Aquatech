@@ -15,6 +15,7 @@ import {
   type OrderDetail,
 } from '@/api/webshop'
 import { fetchOrderRefunds, refundOrder, refundStatusLabel, type OrderRefunds } from '@/api/webshop-returns'
+import SupplierOrdersBlock from '@/components/purchasing/SupplierOrdersBlock.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -25,6 +26,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { can } from '@/session'
 import { formatCents, inputToCents } from '@/utils/money'
 
 import './web-orders.css'
@@ -329,6 +331,11 @@ async function confirmRefund(): Promise<void> {
         Opmerking van de klant: {{ order.note }}
       </p>
     </UiCard>
+
+    <SupplierOrdersBlock
+      v-if="order && can('voorraad')"
+      :web-order-id="order.id"
+    />
 
     <UiCard
       v-if="refunds && (refunds.refunds.length > 0 || canRefund)"

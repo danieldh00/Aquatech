@@ -198,6 +198,7 @@ final class OrderPlacer
         if ($replayed !== null) {
             return $replayed;
         }
+        WebOrderPlaced::dispatch($order->id);
 
         // An order on account is confirmed now; an online order once it is paid (OrderPayments).
         if ($method !== WebOrder::ONLINE) {

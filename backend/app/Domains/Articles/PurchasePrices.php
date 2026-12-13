@@ -152,6 +152,28 @@ final class PurchasePrices
     }
 
     /**
+     * The articles of the list that the supplier delivers to the customer (Melding: TAK-0022): flag "Laten leveren
+     * door leverancier", not archived and not a group.
+     *
+     * @param  list<string>  $articleIds
+     * @return list<string>
+     */
+    public function supplierDeliversAmong(array $articleIds): array
+    {
+        if ($articleIds === []) {
+            return [];
+        }
+
+        $ids = [];
+        foreach (Article::query()->whereIn('id', array_values(array_unique($articleIds)))->where('supplier_delivers', true)
+            ->where('is_group', false)->whereNull('archived_at')->select(['id'])->get() as $article) {
+            $ids[] = $article->id;
+        }
+
+        return $ids;
+    }
+
+    /**
      * Parent category per category id (null for a top category), to walk up from the category of an article.
      *
      * @return array<string, string|null>

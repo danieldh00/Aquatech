@@ -24,6 +24,7 @@ final class ShopIncomingDeliveries implements IncomingDeliveries
             ->whereIn('purchase_orders.status', [PurchaseOrder::ORDERED, PurchaseOrder::PARTLY_RECEIVED])
             ->whereColumn('purchase_order_lines.received_quantity', '<', 'purchase_order_lines.quantity')
             ->whereNotNull('purchase_orders.expected_on')
+            ->where(fn ($match) => $match->whereNull('purchase_orders.web_order_id')->orWhere('purchase_orders.delivery_kind', PurchaseOrder::TO_WAREHOUSE))
             ->groupBy('purchase_order_lines.article_id')
             ->selectRaw('purchase_order_lines.article_id, min(purchase_orders.expected_on) as expected_on')
             ->toBase()->get();

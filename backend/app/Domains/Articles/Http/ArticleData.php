@@ -71,6 +71,7 @@ final class ArticleData
             'weight_grams' => $article->weight_grams,
             'unit_content' => $article->unit_content,
             'stock_managed' => $article->stock_managed,
+            'supplier_delivers' => $article->supplier_delivers,
             'stock_display' => $article->stock_display,
             'stock_display_days' => $article->stock_display_days,
             'specifications' => $article->specifications,

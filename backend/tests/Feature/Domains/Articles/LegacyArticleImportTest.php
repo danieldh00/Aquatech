@@ -43,7 +43,7 @@ final class LegacyArticleImportTest extends TestCase
             CREATE TABLE legacy_hub.main_groups (id uuid, tenant_id uuid, code text, name text, sort int, archived int, created_at timestamptz);
             CREATE TABLE legacy_hub.sub_groups (id uuid, tenant_id uuid, main_group_id uuid, code text, name text, sort int, archived int, created_at timestamptz);
             CREATE TABLE legacy_hub.suppliers (id uuid, tenant_id uuid, name text, code text, contact_name text, email text, order_email text, phone text, website text, address text,
-                postal_code text, city text, country text, customer_no text, vat_no text, chamber_no text, iban text, payment_days int, min_order_amount double precision,
+                postal_code text, city text, country text, language text, customer_no text, vat_no text, chamber_no text, iban text, payment_days int, min_order_amount double precision,
                 franco_amount double precision, default_discount_pct double precision, notes text, archived int, created_at timestamptz);
             CREATE TABLE legacy_hub.stock_items (id uuid, tenant_id uuid, code text, name text, unit text, ean text, description text, notes text, category_id uuid, main_group_id uuid,
                 sub_group_id uuid, is_group int, group_id uuid, attributes text, sub_values text, vat_rate int, revenue_group text, cost_price double precision, transport_cost double precision,
@@ -70,8 +70,8 @@ final class LegacyArticleImportTest extends TestCase
                 ('{c1}', '{t}', NULL, 'Beregening', 1, 0, now());
             INSERT INTO legacy_hub.main_groups VALUES ('{d1}', '{t}', 'UD', 'Uni Drip', 1, 0, now());
             INSERT INTO legacy_hub.sub_groups VALUES ('{d2}', '{t}', '{d1}', 'KBI', 'Koppeling', 1, 0, now());
-            INSERT INTO legacy_hub.suppliers (id, tenant_id, name, code, country, min_order_amount, default_discount_pct, notes, archived, created_at)
-                VALUES ('{b}', '{t}', 'Bosta', 'BO', 'Nederland', 250.5, 12.5, 'let op', 0, now());
+            INSERT INTO legacy_hub.suppliers (id, tenant_id, name, code, country, language, min_order_amount, default_discount_pct, notes, archived, created_at)
+                VALUES ('{b}', '{t}', 'Bosta', 'BO', 'Nederland', 'de', 250.5, 12.5, 'let op', 0, now());
             INSERT INTO legacy_hub.stock_items (id, tenant_id, code, name, unit, ean, is_group, group_id, attributes, sub_values, vat_rate, revenue_group, cost_price, sale_price, price_mode,
                 category_id, main_group_id, sub_group_id, stock_managed, specifications, archived, created_at, updated_at) VALUES
                 ('{s}', '{t}', 'UD.KBI.20', 'Koppeling 20', 'stuk', NULL, 0, '{g}', NULL, '{"Diameter":"20"}', 21, 'producten', 8.1, 14.95, 'vast',
@@ -83,6 +83,8 @@ final class LegacyArticleImportTest extends TestCase
             UPDATE legacy_hub.stock_items SET delivery_rules = '[{"method":"pallet","minQty":100,"maxQty":null},{"method":"drone","minQty":1}]', lead_days_min = 3, lead_days_max = 5 WHERE id = '{s}';
             UPDATE legacy_hub.stock_items SET lead_days_min = 4 WHERE id = '{l}';
             UPDATE legacy_hub.stock_items SET transport_cost = 0.35 WHERE id = '{s}';
+            ALTER TABLE legacy_hub.stock_items ADD COLUMN supplier_delivers int NOT NULL DEFAULT 0;
+            UPDATE legacy_hub.stock_items SET supplier_delivers = 1 WHERE id = '{s}';
             INSERT INTO legacy_hub.item_aliases VALUES
                 (gen_random_uuid(), '{t}', '{l}', 'OUD-1', 'oud', now()),
                 (gen_random_uuid(), '{t}', '{l}', 'UD.KBI', 'oud', now()),
@@ -110,6 +112,8 @@ final class LegacyArticleImportTest extends TestCase
         $this->assertSame(self::GROUP, $sub->group_id);
         $this->assertSame(810, $sub->cost_price_cents);
         $this->assertSame(35, $sub->transport_cost_cents);
+        $this->assertTrue($sub->supplier_delivers);
+        $this->assertFalse($group->supplier_delivers);
         $this->assertSame(1495, $sub->sale_price_cents);
         $this->assertSame([['name' => 'Materiaal', 'value' => 'PE']], $sub->specifications);
         $this->assertSame(['Diameter' => '20'], $sub->sub_values);
@@ -128,6 +132,7 @@ final class LegacyArticleImportTest extends TestCase
         $this->assertSame(2, Category::query()->where('name', 'Sproeiers')->value('level'));
         $this->assertSame(1, Supplier::query()->count());
         $this->assertSame(25050, Supplier::query()->value('min_order_amount_cents'));
+        $this->assertSame('de', Supplier::query()->value('language'));
         $this->assertSame(1, $counts['brands']);
         $this->assertSame(1, $counts['kinds']);
         $this->assertContains('stuk', Unit::query()->pluck('name')->all());
