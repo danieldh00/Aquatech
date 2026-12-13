@@ -35,16 +35,34 @@ final class DocumentLayoutTest extends TestCase
     {
         $this->getJson('/api/admin/document-layout')->assertUnauthorized();
         $this->putJson('/api/admin/document-layout', self::LAYOUT)->assertUnauthorized();
+        $this->postJson('/api/admin/document-layout/preview', self::LAYOUT)->assertUnauthorized();
 
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $this->getJson('/api/admin/document-layout')->assertForbidden();
         $this->putJson('/api/admin/document-layout', self::LAYOUT)->assertForbidden();
+        $this->postJson('/api/admin/document-layout/preview', self::LAYOUT)->assertForbidden();
         $this->assertSame(0, DB::table('settings')->count());
     }
 
-    public function test_there_is_no_preview_yet(): void
+    public function test_the_preview_is_a_pdf_in_the_unsaved_layout_and_stores_nothing(): void
     {
-        $this->actingAs(User::factory()->admin()->create())->postJson('/api/admin/document-layout/preview', self::LAYOUT)->assertNotFound();
+        $this->actingAs(User::factory()->admin()->create());
+
+        foreach ([self::LAYOUT, [...self::LAYOUT, 'headerStyle' => 'band', 'logoMode' => 'default', 'logo' => '', 'font' => 'sans']] as $layout) {
+            $response = $this->postJson('/api/admin/document-layout/preview', $layout);
+            $response->assertOk()->assertHeader('Content-Type', 'application/pdf');
+            $this->assertStringStartsWith('%PDF', (string) $response->getContent());
+        }
+
+        $this->assertSame(0, DB::table('settings')->count());
+    }
+
+    public function test_the_preview_refuses_a_layout_that_a_save_would_refuse(): void
+    {
+        $this->actingAs(User::factory()->admin()->create())
+            ->postJson('/api/admin/document-layout/preview', [...self::LAYOUT, 'headerStyle' => 'band', 'headerColor' => '#ffff00'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('headerColor');
     }
 
     public function test_defaults(): void

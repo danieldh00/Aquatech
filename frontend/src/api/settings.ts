@@ -129,6 +129,11 @@ export function updateDocumentLayout(layout: DocumentLayout, client: ApiClient =
   return client.request('/api/admin/document-layout', { method: 'PUT', body: layout, schema: documentLayoutOverviewSchema })
 }
 
+/** A sample PDF in the layout of the form (not saved), to judge it before saving. */
+export async function previewDocumentLayout(layout: DocumentLayout, client: ApiClient = api): Promise<Blob> {
+  return (await client.download('/api/admin/document-layout/preview', undefined, 'POST', undefined, layout)).blob
+}
+
 const mailStatusSchema = z.object({
   /** Where the mail settings in use come from: Instellingen, the server environment, or nowhere yet. */
   source: z.enum(['settings', 'environment', 'none']),
