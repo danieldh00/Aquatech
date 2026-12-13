@@ -21,6 +21,7 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\Support\FakesPdok;
 use Tests\TestCase;
 
 /**
@@ -29,8 +30,44 @@ use Tests\TestCase;
  */
 final class QuotesTest extends TestCase
 {
+    use FakesPdok;
     use RefreshDatabase;
     use StockTestHelpers;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->fakePdok();
+    }
+
+    public function test_customer_and_delivery_address_must_be_exactly_the_bag_address(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+
+        $unknown = $this->draft();
+        $unknown['customer']['address'] = "Dorpsstraat 1\n8071 AA Nunspeet";
+        $this->postJson('/api/quotes', $unknown)->assertUnprocessable()->assertJsonValidationErrors('customer.address');
+
+        $delivery = $this->draft() + ['delivery_same' => false, 'delivery_address' => "Hoofdstraat 99\n8071 AB Nunspeet"];
+        $this->postJson('/api/quotes', $delivery)->assertUnprocessable()->assertJsonValidationErrors('delivery_address');
+
+        $good = $this->draft() + ['delivery_same' => false, 'delivery_address' => "Amersfoortseweg 5\n3811 AB Amersfoort"];
+        $this->postJson('/api/quotes', $good)->assertCreated();
+    }
+
+    public function test_an_unchanged_address_stays_valid_when_the_bag_is_down_and_the_customer_card_address_is_accepted(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $draft = $this->draft();
+        $id = $this->id($this->postJson('/api/quotes', $draft)->assertCreated());
+
+        $this->pdokDown = true;
+        $this->putJson('/api/quotes/'.$id, $draft)->assertOk();
+
+        $changed = $draft;
+        $changed['customer']['address'] = "Amersfoortseweg 5\n3811 AB Amersfoort";
+        $this->putJson('/api/quotes/'.$id, $changed)->assertUnprocessable()->assertJsonValidationErrors('customer.address');
+    }
 
     public function test_routes_need_sign_in_and_the_right_offertes(): void
     {
@@ -406,7 +443,7 @@ final class QuotesTest extends TestCase
     {
         return [
             'title' => 'Beregening achtertuin',
-            'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com', 'address' => "Dorpsstraat 1\n8071 AA Nunspeet"],
+            'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com', 'address' => "Hoofdstraat 1\n8071 AB Nunspeet"],
             'lines' => [
                 ['description' => 'Sproeier', 'quantity' => '2', 'unit' => 'st', 'unit_price_cents' => 1250, 'vat_rate' => 21, 'section' => 'materiaal', 'note' => 'intern'],
                 ['description' => 'Aanleg', 'quantity' => '1,5', 'unit' => 'uur', 'unit_price_cents' => 5500, 'vat_rate' => 21, 'section' => 'arbeid'],

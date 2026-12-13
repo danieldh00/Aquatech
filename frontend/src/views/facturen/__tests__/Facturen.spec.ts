@@ -81,7 +81,7 @@ async function router(path: string): Promise<Router> {
       { path: '/facturen', name: 'invoices', component: empty },
       { path: '/facturen/instellingen', name: 'invoice-settings', component: empty },
       { path: '/debiteuren', name: 'debtors', component: empty },
-      { path: '/beheer/koppelingen/visma', name: 'visma', component: empty },
+      { path: '/facturen/visma', name: 'visma', component: empty },
       { path: '/facturen/:id', name: 'invoice', component: empty },
     ],
   })

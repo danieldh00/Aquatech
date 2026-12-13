@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import {
@@ -39,6 +39,12 @@ import './visma.css'
  * Beheer > Visma (ADR 0051): the own app registration at Visma, connecting, the Visma article per revenue category,
  * automatic sending, pause and parts, what the connection does, and its log. As Facturen > Visma in the old app.
  */
+
+const props = withDefaults(defineProps<{
+  /** 'status' = Facturen > Visma (status, send now, log); 'settings' = Beheer > Koppelingen > Visma (connection and choices). */
+  view?: 'status' | 'settings'
+}>(), { view: 'settings' })
+const statusPart = computed(() => props.view === 'status')
 
 const route = useRoute()
 const state = ref<Visma | null>(null)
@@ -194,6 +200,7 @@ function onErrorsChange(): void {
 
 <template>
   <SalesTabs
+    v-if="statusPart"
     label="Facturen"
     current="visma"
     :items="INVOICE_TABS"
@@ -201,7 +208,7 @@ function onErrorsChange(): void {
 
   <UiPageHeader
     title="Visma eAccounting"
-    subtitle="Definitieve facturen en debiteuren doorsturen naar de boekhouding."
+    :subtitle="statusPart ? 'Stand van de koppeling, wachtende facturen doorsturen en het logboek.' : 'Verbinden, app-gegevens en keuzes van de koppeling met de boekhouding.'"
   />
 
   <div class="vm-stack">
@@ -228,14 +235,15 @@ function onErrorsChange(): void {
       <UiCard title="Verbinding">
         <template #actions>
           <UiButton
-            v-if="connected"
+            v-if="connected && statusPart"
             :busy="submit.busy.value"
+            :disabled="state.settings.paused"
             @click="sendNow"
           >
             Nu doorsturen
           </UiButton>
           <UiButton
-            v-if="connected"
+            v-if="connected && !statusPart"
             variant="danger"
             :busy="submit.busy.value"
             @click="disconnect"
@@ -243,7 +251,7 @@ function onErrorsChange(): void {
             Verbinding verbreken
           </UiButton>
           <UiButton
-            v-else
+            v-else-if="!statusPart"
             variant="primary"
             :busy="submit.busy.value"
             :disabled="!state.configured"
@@ -267,7 +275,19 @@ function onErrorsChange(): void {
           class="vm-line"
         >
           <UiPill>Niet verbonden</UiPill>
-          <span class="vm-muted">{{ state.configured ? 'Klik op Verbinden en meld je aan bij Visma.' : 'Vul eerst de app-gegevens hieronder in.' }}</span>
+          <span class="vm-muted">
+            <template v-if="statusPart">De koppeling is nog niet verbonden: verbind bij <RouterLink :to="{ name: 'visma-settings' }">Beheer &gt; Koppelingen &gt; Visma</RouterLink>.</template>
+            <template v-else>{{ state.configured ? 'Klik op Verbinden en meld je aan bij Visma.' : 'Vul eerst de app-gegevens hieronder in.' }}</template>
+          </span>
+        </p>
+        <p
+          v-if="connected && statusPart"
+          class="vm-line vm-muted"
+        >
+          {{ state.settings.paused ? 'De koppeling is gepauzeerd.' : state.settings.auto_sync ? 'Automatisch doorsturen staat aan' : 'Automatisch doorsturen staat uit; gebruik Nu doorsturen of de knop op een factuur' }}{{ state.settings.since ? `, facturen vanaf ${state.settings.since}` : '' }}.
+          <RouterLink :to="{ name: 'visma-settings' }">
+            Instellingen
+          </RouterLink>
         </p>
         <p class="vm-line">
           Wachtend: <strong>{{ state.pending }}</strong>
@@ -280,7 +300,10 @@ function onErrorsChange(): void {
         </p>
       </UiCard>
 
-      <UiCard title="Bediening">
+      <UiCard
+        v-if="!statusPart"
+        title="Bediening"
+      >
         <label class="vm-check">
           <input
             type="checkbox"
@@ -305,7 +328,10 @@ function onErrorsChange(): void {
         </label>
       </UiCard>
 
-      <UiCard title="Keuzes">
+      <UiCard
+        v-if="!statusPart"
+        title="Keuzes"
+      >
         <template #actions>
           <UiButton
             :busy="submit.busy.value"
@@ -378,7 +404,10 @@ function onErrorsChange(): void {
         </label>
       </UiCard>
 
-      <UiCard title="App-gegevens bij Visma">
+      <UiCard
+        v-if="!statusPart"
+        title="App-gegevens bij Visma"
+      >
         <template #actions>
           <UiButton
             variant="primary"
@@ -461,7 +490,10 @@ function onErrorsChange(): void {
         </label>
       </UiCard>
 
-      <UiCard title="Wat de koppeling doet">
+      <UiCard
+        v-if="!statusPart"
+        title="Wat de koppeling doet"
+      >
         <ul class="vm-list">
           <li
             v-for="part in state.overview.parts"
@@ -486,7 +518,10 @@ function onErrorsChange(): void {
         </ul>
       </UiCard>
 
-      <UiCard title="Logboek">
+      <UiCard
+        v-if="statusPart"
+        title="Logboek"
+      >
         <template #actions>
           <label class="vm-check vm-check--inline">
             <input

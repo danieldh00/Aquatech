@@ -11,7 +11,7 @@ use Illuminate\Http\JsonResponse;
  */
 final class StoreQuoteController
 {
-    public function __invoke(QuoteRequest $request, QuoteBook $book, QuoteAccess $access, AuditLog $audit): JsonResponse
+    public function __invoke(SaveQuoteRequest $request, QuoteBook $book, QuoteAccess $access, AuditLog $audit): JsonResponse
     {
         $user = QuoteAccess::user($request);
         $quote = $book->create($request->draft(), $user->id);

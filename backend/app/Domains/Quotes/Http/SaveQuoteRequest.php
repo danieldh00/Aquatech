@@ -1,0 +1,79 @@
+<?php
+
+namespace App\Domains\Quotes\Http;
+
+use App\Domains\Adres\AddressText;
+use App\Domains\Adres\AddressVerifier;
+use App\Domains\Adres\VerifiedAddress;
+use App\Domains\Klanten\Customer;
+use App\Domains\Klanten\VatChecker;
+use App\Domains\Klanten\VatCheckResult;
+use App\Domains\Klanten\VatNumber;
+use App\Domains\Quotes\Quote;
+use Closure;
+
+/**
+ * Saving a quote (new or changed): the content rules of QuoteRequest plus the address check. The server never trusts
+ * an address from the browser: customer and delivery address must be exactly what the BAG gives for the postcode and
+ * house number. Not checked: an address that did not change since it was stored, or the address of the chosen customer
+ * as it is on the customer card. A foreign address is accepted when the customer's foreign VAT number is valid at VIES
+ * (the same rule as on the customer card). The preview and margin calls do not save and skip this check.
+ */
+final class SaveQuoteRequest extends QuoteRequest
+{
+    /**
+     * @return array<string, list<mixed>>
+     */
+    public function rules(): array
+    {
+        $rules = parent::rules();
+        $quote = $this->route('quote');
+        $quote = $quote instanceof Quote ? $quote : null;
+        $customerAddress = null;
+        $customerId = $this->input('customer_id');
+        if (is_string($customerId) && preg_match('/^[0-9a-f-]{36}$/i', $customerId) === 1) {
+            $customerAddress = Customer::query()->whereKey($customerId)->value('address');
+        }
+        $stored = [
+            'customer.address' => [$quote?->customer['address'] ?? null, is_string($customerAddress) ? $customerAddress : null],
+            'delivery_address' => [$quote?->delivery_address, null],
+        ];
+        foreach ($stored as $field => [$own, $fromCustomer]) {
+            $rules[$field][] = $this->verified($own, $fromCustomer);
+        }
+
+        return $rules;
+    }
+
+    /**
+     * The BAG rule, with the addresses that stay valid as they are.
+     *
+     * @param  string|null  $own  the address as the quote has it now
+     * @param  string|null  $fromCustomer  the address of the chosen customer card
+     */
+    private function verified(?string $own, ?string $fromCustomer): Closure
+    {
+        $bag = new VerifiedAddress(app(AddressVerifier::class), $own, fn (): bool => $this->foreignVatAllowsAddress());
+
+        return static function (string $attribute, mixed $value, Closure $fail) use ($bag, $fromCustomer): void {
+            if (is_string($value) && $fromCustomer !== null && AddressText::comparable($fromCustomer) === AddressText::comparable(str_replace("\r", '', $value))) {
+                return;
+            }
+            $bag->validate($attribute, $value, $fail);
+        };
+    }
+
+    /**
+     * Whether the customer has a valid foreign VAT number at VIES, so a foreign address is fine.
+     */
+    private function foreignVatAllowsAddress(): bool
+    {
+        $customer = $this->input('customer');
+        $number = is_array($customer) && is_string($customer['vat_number'] ?? null) ? VatNumber::normalize($customer['vat_number']) : '';
+        if ($number === '' || str_starts_with($number, 'NL') || ! VatNumber::isValid($number)) {
+            return false;
+        }
+
+        return app(VatChecker::class)->check($number)->status === VatCheckResult::VALID;
+    }
+}

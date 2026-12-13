@@ -13,6 +13,7 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\Support\FakesPdok;
 use Tests\TestCase;
 
 /**
@@ -21,8 +22,15 @@ use Tests\TestCase;
  */
 class QuoteOrderTest extends TestCase
 {
+    use FakesPdok;
     use RefreshDatabase;
     use StockTestHelpers;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->fakePdok();
+    }
 
     public function test_routes_need_sign_in_beheer_and_the_own_organisation(): void
     {
@@ -146,7 +154,7 @@ class QuoteOrderTest extends TestCase
     {
         return [
             'title' => 'Beregening achtertuin',
-            'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com', 'address' => "Dorpsstraat 1\n8071 AA Nunspeet"],
+            'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com', 'address' => "Hoofdstraat 1\n8071 AB Nunspeet"],
             'lines' => [
                 ['article_id' => $articleId, 'code' => $articleId === null ? null : 'KBI.20.12', 'description' => 'Sproeier', 'quantity' => '2', 'unit' => 'st', 'unit_price_cents' => 1250, 'vat_rate' => 21, 'section' => 'materiaal'],
                 ['description' => 'Aanleg', 'quantity' => '1,5', 'unit' => 'uur', 'unit_price_cents' => 5500, 'vat_rate' => 21, 'section' => 'arbeid'],

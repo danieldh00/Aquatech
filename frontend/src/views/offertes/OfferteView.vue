@@ -1450,6 +1450,7 @@ async function send(): Promise<void> {
                     >{{ amountOf(line) === null ? '' : formatCents(amountOf(line)) }}</output>
                   </UiField>
                   <UiButton
+                    class="qt-line-remove"
                     variant="ghost"
                     aria-label="Regel verwijderen"
                     @click="removeLine(line.id)"

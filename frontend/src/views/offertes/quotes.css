@@ -604,3 +604,9 @@
     max-width: calc(100vw - 32px);
   }
 }
+
+/* The × per line: a touch target of at least 24 px in both directions, also when the grid cell is narrow. */
+.qt-line-remove {
+  min-width: 44px;
+  min-height: 44px;
+}
