@@ -853,6 +853,24 @@
   grid-template-columns: 24px minmax(0, 1fr) 80px 64px auto;
 }
 
+.wo-step {
+  grid-template-columns: 24px minmax(0, 1fr) 80px 80px 44px;
+}
+
+/* Kolomkoppen boven de werkstappen, zoals de oude app. */
+.wo-step--head {
+  padding: var(--space-1) 0;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.wo-step__num {
+  text-align: right;
+}
+
 .wo-tick {
   width: 24px;
   height: 24px;
@@ -873,6 +891,10 @@
   .wo-step,
   .wo-mat {
     grid-template-columns: 24px minmax(0, 1fr) 64px 64px auto;
+  }
+
+  .wo-step {
+    grid-template-columns: 24px minmax(0, 1fr) 64px 64px 44px;
   }
 }
 

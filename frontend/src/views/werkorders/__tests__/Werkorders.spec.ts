@@ -182,6 +182,27 @@ describe('Werkorders', () => {
     expect(savedRevision).toBe(3)
   })
 
+  it('changes a booked hours line with PUT instead of adding a new one', async () => {
+    document.cookie = 'XSRF-TOKEN=test'
+    const calls: string[] = []
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url
+      const key = `${init?.method ?? 'GET'} ${url}`
+      calls.push(key)
+      if (key === `GET /api/workorders/${ID}`) return Promise.resolve(new Response(JSON.stringify(detail), { status: 200 }))
+      if (key === `PUT /api/workorders/${ID}/hours/${detail.hours[0]?.id ?? ''}`) return Promise.resolve(new Response(JSON.stringify(detail.hours[0]), { status: 200 }))
+      if (key === 'GET /api/workorder-staff') return Promise.resolve(new Response(JSON.stringify({ data: [] }), { status: 200 }))
+      return Promise.resolve(new Response(JSON.stringify({ message: 'Not found' }), { status: 404 }))
+    })
+    const wrapper = mount(WerkorderView, { attachTo: document.body, global: { plugins: [await router(`/werkorders/${ID}`)] } })
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Wijzigen')?.trigger('click')
+    await wrapper.findAll('button').find((button) => button.text() === 'Wijziging opslaan')?.trigger('click')
+    await flushPromises()
+    expect(calls.some((call) => call.startsWith('PUT') && call.includes('/hours/'))).toBe(true)
+    expect(calls.some((call) => call === `POST /api/workorders/${ID}/hours`)).toBe(false)
+  })
+
   it('shows the timesheet per employee', async () => {
     stubFetch({
       'GET /api/workorder-staff': [200, { data: [{ id: owner.id, name: 'Eigenaar' }] }],

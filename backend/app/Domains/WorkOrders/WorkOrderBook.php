@@ -23,6 +23,9 @@ final class WorkOrderBook
 {
     public const string PREFIX = 'WO-';
 
+    /** The key in `data` of a wiped work order: it only keeps its number. */
+    public const string PURGED = 'purged';
+
     /** Customer fields on a work order and their maximum length. */
     public const array CUSTOMER_FIELDS = ['name' => 200, 'contact' => 200, 'address' => 400, 'email' => 200, 'phone' => 40];
 
@@ -178,6 +181,49 @@ final class WorkOrderBook
             $this->stock->sync($row, $actor);
 
             return $this->fresh($row->id);
+        });
+    }
+
+    /**
+     * Wipes a work order for good (a request under the privacy law): photos, hours and material go, the reservation is
+     * released and every personal field of the row is emptied. The empty row stays (marked `purged` in its data), so
+     * the number never comes back and the quote can get a new work order.
+     *
+     * @throws WorkOrderRefused
+     */
+    public function purge(string $id, ?User $actor): WorkOrder
+    {
+        return DB::transaction(function () use ($id, $actor): WorkOrder {
+            $row = WorkOrder::query()->select(WorkOrder::COLUMNS)->whereKey($id)->lockForUpdate()->first();
+            if ($row === null) {
+                throw WorkOrderRefused::because('not_found');
+            }
+            WorkOrderPhoto::query()->where('work_order_id', $id)->delete();
+            WorkOrderHour::query()->where('work_order_id', $id)->delete();
+            WorkOrderMaterial::query()->where('work_order_id', $id)->delete();
+            $row->deleted_at ??= CarbonImmutable::now();
+            $row->title = '';
+            $row->customer = [];
+            $row->customer_name = '';
+            $row->customer_id = null;
+            $row->address = '';
+            $row->quote_id = null;
+            $row->quote_number = null;
+            $row->plan_id = null;
+            $row->plan_title = null;
+            $row->assignee_id = null;
+            $row->crew = '';
+            $row->instructions = '';
+            $row->site_notes = '';
+            $row->internal_note = '';
+            $row->data = [self::PURGED => true];
+            $row->share_hash = null;
+            $row->share_token = null;
+            $row->appointment = [];
+            $row->save();
+            $this->stock->sync($row, $actor);
+
+            return $row;
         });
     }
 

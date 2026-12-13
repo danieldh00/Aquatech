@@ -284,6 +284,29 @@ final class WorkOrdersTest extends TestCase
         $this->assertStringStartsWith('PK', (string) $export->getContent());
     }
 
+    /** Wiping for good: only the administrator, registrations and personal data go, the number stays taken. */
+    public function test_purge_wipes_the_work_order_but_keeps_its_number(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $created = $this->postJson('/api/workorders', ['title' => 'Wissen', 'customer' => ['name' => 'Fam. Jansen']])->assertCreated();
+        $id = $this->id($created);
+        $number = (string) $created->json('number');
+        $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-05', 'minutes' => 60])->assertCreated();
+
+        $this->actingAs($this->worker());
+        $this->deleteJson('/api/admin/workorders/'.$id)->assertForbidden();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->deleteJson('/api/admin/workorders/'.Str::uuid())->assertNotFound();
+        $this->deleteJson('/api/admin/workorders/'.$id)->assertNoContent();
+        $this->getJson('/api/workorders/'.$id)->assertNotFound();
+        $this->getJson('/api/workorders-deleted')->assertOk()->assertJsonCount(0, 'data');
+        $this->assertSame(0, DB::table('work_order_hours')->where('work_order_id', $id)->count());
+        $this->assertSame('', (string) DB::table('work_orders')->where('id', $id)->value('customer_name'));
+        $next = (string) $this->postJson('/api/workorders', ['title' => 'Nieuw'])->assertCreated()->json('number');
+        $this->assertNotSame($number, $next);
+    }
+
     /** One work order exports to Excel. */
     public function test_one_work_order_exports_to_excel(): void
     {
