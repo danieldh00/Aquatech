@@ -360,7 +360,11 @@ async function confirmRefund(): Promise<void> {
           {{ pickCarrierLabel(row.carrier) }}
         </template>
         <template #cell-tracking="{ row }">
-          <span class="wo-tracking">
+          <span v-if="row.has_label">{{ row.tracking_code }}</span>
+          <span
+            v-else
+            class="wo-tracking"
+          >
             <UiInput
               v-model="trackingDraft[row.id]"
               :aria-label="`Volgcode van zending ${row.number}`"

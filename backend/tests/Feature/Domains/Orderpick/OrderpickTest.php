@@ -137,6 +137,10 @@ final class OrderpickTest extends TestCase
         $this->putJson('/api/orderpick/orders/'.$order.'/shipments/00000000-0000-4000-8000-000000000000/tracking', ['tracking_code' => 'X1'])->assertNotFound();
         $this->putJson('/api/orderpick/orders/00000000-0000-4000-8000-000000000000/shipments/'.$shipment.'/tracking', ['tracking_code' => 'X1'])->assertNotFound();
         $this->assertSame(2, DB::table('audit_log')->where('event', 'orderpick.tracking_set')->count());
+        // A shipment with a made label keeps the code of that label.
+        DB::table('web_order_shipments')->where('id', $shipment)->update(['label_at' => now(), 'tracking_code' => 'DPD123']);
+        $this->putJson($url, ['tracking_code' => 'OTHER1'])->assertConflict()->assertJsonPath('code', 'has_label');
+        $this->assertSame('DPD123', DB::table('web_order_shipments')->where('id', $shipment)->value('tracking_code'));
     }
 
     public function test_the_backorder_list_shows_open_lines_of_partly_shipped_orders_to_voorraad_only(): void

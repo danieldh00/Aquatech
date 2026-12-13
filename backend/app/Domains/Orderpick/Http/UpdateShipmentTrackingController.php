@@ -19,6 +19,10 @@ final class UpdateShipmentTrackingController
         if ($found === null) {
             return new JsonResponse(['message' => __('webshop.order_not_found'), 'code' => 'not_found'], 404);
         }
+        // The code of a made DPD label is the label's: changing it would put another code in the customer's mail.
+        if ($found->label_at !== null) {
+            return new JsonResponse(['message' => __('webshop.tracking_has_label'), 'code' => 'has_label'], 409);
+        }
         $found->tracking_code = $request->code();
         $found->save();
         $audit->record('orderpick.tracking_set', $request->user()?->id, ['order' => $order, 'shipment' => $found->number]);
