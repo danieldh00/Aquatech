@@ -477,8 +477,8 @@ async function exportExcel(): Promise<void> {
       </UiAlert>
       <dl class="details">
         <dt>Klant</dt>
-        <dt>Adres</dt>
         <dd>{{ selected.customer || '–' }}</dd>
+        <dt>Adres</dt>
         <dd>{{ selected.address || '–' }}</dd>
         <template v-if="selected.owner">
           <dt>Gebruiker</dt>
@@ -512,12 +512,12 @@ async function exportExcel(): Promise<void> {
           </dd>
         </template>
         <dt>Sproeiers</dt>
-        <dt>Zones</dt>
         <dd>{{ selected.summary.sprinklers }}</dd>
-        <dt>Aangemaakt</dt>
+        <dt>Zones</dt>
         <dd>{{ selected.summary.zones }}</dd>
-        <dt>Laatst gewijzigd</dt>
+        <dt>Aangemaakt</dt>
         <dd>{{ when(selected.createdAt) }}</dd>
+        <dt>Laatst gewijzigd</dt>
         <dd>{{ when(selected.updatedAt) }}</dd>
         <template v-if="selected.deletedAt">
           <dt>Verwijderd</dt>

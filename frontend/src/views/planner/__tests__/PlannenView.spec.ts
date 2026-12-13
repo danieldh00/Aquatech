@@ -76,6 +76,19 @@ describe('PlannenView', () => {
     expect(document.body.textContent).toContain('is goedgekeurd')
   })
 
+  it('pairs every detail label with its own value', async () => {
+    const { wrapper } = await mountWith({})
+    await button(wrapper, 'Tuin Jansen').trigger('click')
+    await flushPromises()
+    const list = document.querySelector('dl.details')
+    expect(list).not.toBeNull()
+    const children = Array.from(list?.children ?? [])
+    expect(children.length).toBeGreaterThan(0)
+    children.forEach((child, index) => {
+      expect(child.tagName).toBe(index % 2 === 0 ? 'DT' : 'DD')
+    })
+  })
+
   it('purges a plan only after a second click', async () => {
     const { wrapper, calls } = await mountWith({ [`DELETE /api/plans/${planId}/purge`]: [200, { ok: true }] })
     await button(wrapper, 'Tuin Jansen').trigger('click')
