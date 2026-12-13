@@ -7,6 +7,7 @@ use App\Domains\Klanten\Customer;
 use App\Domains\Settings\Settings;
 use App\Domains\Stock\StockLevel;
 use App\Domains\Team\Role;
+use App\Domains\WorkOrders\WorkOrder;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Carbon\CarbonImmutable;
@@ -285,6 +286,41 @@ final class WorkOrdersTest extends TestCase
 
         $this->actingAs($this->worker());
         $this->get('/api/planning.xlsx?from=2026-03-02&to=2026-03-06')->assertForbidden();
+    }
+
+    /** Archiving hides finished work orders from the list; open ones are skipped; only `beheer` may archive. */
+    public function test_archive_hides_finished_work_orders_and_skips_open_ones(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $done = $this->id($this->postJson('/api/workorders', ['title' => 'Klaar', 'customer' => ['name' => 'Fam. Jansen']])->assertCreated());
+        $open = $this->id($this->postJson('/api/workorders', ['title' => 'Open', 'customer' => ['name' => 'Fam. Jansen']])->assertCreated());
+        WorkOrder::query()->whereKey($done)->update(['status' => WorkOrder::DONE]);
+
+        $this->postJson('/api/workorders/archive', ['ids' => [$done, $open]])->assertOk()->assertJson(['changed' => 1, 'skipped' => 1]);
+        $this->assertSame([$open], array_column($this->arrayOf($this->getJson('/api/workorders')->json('data')), 'id'));
+        $this->assertSame([$done], array_column($this->arrayOf($this->getJson('/api/workorders?archief=alleen')->json('data')), 'id'));
+        $this->assertCount(2, $this->arrayOf($this->getJson('/api/workorders?archief=toon')->json('data')));
+
+        $this->postJson('/api/workorders/archive', ['ids' => [$done], 'restore' => true])->assertOk()->assertJson(['changed' => 1]);
+        $this->assertCount(2, $this->arrayOf($this->getJson('/api/workorders')->json('data')));
+
+        DB::table('work_orders')->where('id', $done)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
+        $this->postJson('/api/workorders/archive', ['ids' => [$done]])->assertOk()->assertJson(['changed' => 0]);
+        $this->assertNull(DB::table('work_orders')->where('id', $done)->value('archived_at'));
+
+        $this->actingAs($this->worker());
+        $this->postJson('/api/workorders/archive', ['ids' => [$open]])->assertForbidden();
+    }
+
+    public function test_reopening_an_archived_work_order_takes_it_out_of_the_archive(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Klaar', 'customer' => ['name' => 'Fam. Jansen']])->assertCreated());
+        WorkOrder::query()->whereKey($id)->update(['status' => WorkOrder::DONE]);
+        $this->postJson('/api/workorders/archive', ['ids' => [$id]])->assertOk()->assertJson(['changed' => 1]);
+
+        $this->putJson('/api/workorders/'.$id, ['status' => 'open'])->assertOk();
+        $this->assertSame([$id], array_column($this->arrayOf($this->getJson('/api/workorders')->json('data')), 'id'));
     }
 
     /**

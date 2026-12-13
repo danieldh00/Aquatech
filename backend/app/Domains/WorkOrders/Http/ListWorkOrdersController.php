@@ -51,6 +51,13 @@ final class ListWorkOrdersController
         /** @var User $user */
         $user = $request->user();
         $query->whereNull('deleted_at');
+        // Archive (like the old app): hidden unless asked for; the agenda and the quote link always see everything.
+        $archive = $request->string('archief')->toString();
+        if ($archive === 'alleen') {
+            $query->whereNotNull('archived_at');
+        } elseif ($archive !== 'toon' && ! $request->filled('from') && ! $request->filled('quote_id')) {
+            $query->whereNull('archived_at');
+        }
         foreach ($request->words() as $word) {
             $pattern = '%'.addcslashes($word, '%_\\').'%';
             $query->where(function (Builder $match) use ($pattern): void {
@@ -96,12 +103,12 @@ final class ListWorkOrdersController
     public static function counts(): array
     {
         $today = CarbonImmutable::now('Europe/Amsterdam')->toDateString();
-        $row = WorkOrder::query()->whereNull('deleted_at')->toBase()->selectRaw(
+        $row = WorkOrder::query()->whereNull('deleted_at')->whereNull('archived_at')->toBase()->selectRaw(
             "count(*) filter (where status = 'open') as open, count(*) filter (where status = 'gepland') as gepland,
              count(*) filter (where status = 'bezig') as bezig, count(*) filter (where status = 'gereed') as gereed,
              count(*) filter (where status = 'geannuleerd') as geannuleerd,
              count(*) filter (where status in ('open','gepland','bezig') and planned_date between ?::date and (?::date + 7)) as soon,
-             count(*) filter (where customer_id is null and archived_at is null and status <> 'geannuleerd') as unlinked", [$today, $today],
+             count(*) filter (where customer_id is null and status <> 'geannuleerd') as unlinked", [$today, $today],
         )->first();
 
         /** @var array<string, mixed> $values */

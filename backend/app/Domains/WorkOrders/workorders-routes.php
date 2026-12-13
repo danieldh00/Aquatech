@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\WorkOrders\Http\AppointmentController;
+use App\Domains\WorkOrders\Http\ArchiveWorkOrdersController;
 use App\Domains\WorkOrders\Http\CostingController;
 use App\Domains\WorkOrders\Http\DeleteWorkOrderController;
 use App\Domains\WorkOrders\Http\ExportPlanningController;
@@ -91,6 +92,11 @@ Route::middleware(['auth:sanctum', 'throttle:30,60,werkorders-afspraakmail', 'ri
 Route::prefix('public/appointment')->middleware('module:werkorders')->group(function (): void {
     Route::get('/', [PublicAppointmentController::class, 'show'])->middleware('throttle:30,1,afspraak-lezen')->name('public.appointment.show');
     Route::post('/respond', [PublicAppointmentController::class, 'respond'])->middleware('throttle:10,1,afspraak-reageren')->name('public.appointment.respond');
+});
+
+// The archive: rights werkorders and beheer.
+Route::middleware(['auth:sanctum', 'throttle:20,1,werkorders-archief', 'right:werkorders', 'right:beheer', 'module:werkorders'])->group(function (): void {
+    Route::post('/workorders/archive', ArchiveWorkOrdersController::class)->name('workorders.archive');
 });
 
 // Linking by name needs the right to see customers as well.
