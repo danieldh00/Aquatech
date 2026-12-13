@@ -56,19 +56,21 @@ const startPages = computed(() => {
   return options
 })
 
-onMounted(async () => {
-  // Without confirmed 2FA the server only allows the 2FA setup (403 two_factor_required): show just that section.
+/** Loads the profile; without confirmed 2FA the server allows only the 2FA setup (403), so nothing is loaded then. */
+async function loadProfile(): Promise<void> {
   try {
     if (!twoFactorEnabled.value) return
     const profile = await fetchProfile()
     Object.assign(form, profile, { current_password: '' })
     original.value = profile.email.toLowerCase()
+    loadError.value = null
   } catch {
     loadError.value = 'Je profiel kon niet worden geladen.'
   } finally {
     loading.value = false
   }
-})
+}
+onMounted(loadProfile)
 
 async function submit(): Promise<void> {
   notice.value = null
@@ -85,6 +87,7 @@ async function submit(): Promise<void> {
 async function onSecurityChanged(): Promise<void> {
   await security.run(async () => {
     await refreshSession()
+    if (twoFactorEnabled.value && original.value === '') await loadProfile()
   })
 }
 </script>

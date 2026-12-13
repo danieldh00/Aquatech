@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { owner, stubFetch } from '@/__tests__/fake-api'
+import TwoFactorSetup from '@/components/security/TwoFactorSetup.vue'
 import { refreshSession, resetSessionForTests } from '@/session'
 
 import ProfielView from '../ProfielView.vue'
@@ -42,5 +43,18 @@ describe('ProfielView', () => {
     expect(calls).not.toContain('GET /api/account/profile')
     expect(wrapper.text()).not.toContain('kon niet worden geladen')
     expect(wrapper.find('form').exists()).toBe(false)
+  })
+
+  it('loads the profile once 2FA gets confirmed on this page', async () => {
+    const me = { ...owner, two_factor_enabled: false }
+    const calls = stubFetch({ 'GET /api/me': [200, me], 'GET /api/account/profile': [200, profile] })
+    await refreshSession()
+    const wrapper = await mountView()
+    expect(calls).not.toContain('GET /api/account/profile')
+    me.two_factor_enabled = true
+    wrapper.findComponent(TwoFactorSetup).vm.$emit('changed')
+    await flushPromises()
+    expect(calls).toContain('GET /api/account/profile')
+    expect((wrapper.find('input[type="email"]').element as HTMLInputElement).value).toBe('bea@example.com')
   })
 })
