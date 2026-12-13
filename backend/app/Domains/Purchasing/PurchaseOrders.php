@@ -150,6 +150,10 @@ final class PurchaseOrders
             if (! in_array($order->status, [PurchaseOrder::ORDERED, PurchaseOrder::PARTLY_RECEIVED], true)) {
                 throw new PurchasingConflict('status', PurchasingText::get('only_ordered_receive'));
             }
+            // A supplier delivery straight to the customer never reaches our stock (same guard as the orderpick receipt).
+            if ($order->web_order_id !== null && $order->delivery_kind !== PurchaseOrder::TO_WAREHOUSE) {
+                throw new PurchasingConflict('not_receivable', PurchasingText::get('only_ordered_receive'));
+            }
             $this->book($order, $this->checkEntries($order, $entries, $allowOver), $actorId);
 
             return $order;

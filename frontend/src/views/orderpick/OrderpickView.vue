@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
-import { fetchPickList, pickListPreload, shippingLabel, type PickListItem } from '@/api/orderpick'
+import { fetchPickList, fetchPickOrder, pickListPreload, shippingLabel, type PickListItem } from '@/api/orderpick'
+import { cachedPickList, cachedPickOrder, isOffline, queuedPickOrderIds, rememberPickList, rememberPickOrder } from '@/offline/orderpick-offline'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -12,6 +13,7 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 
 import OrderpickModes from './OrderpickModes.vue'
+import { queueState, userId } from './useOrderpickQueue'
 import './orderpick.css'
 
 /**
@@ -31,6 +33,25 @@ function moment(iso: string): string {
   return Number.isNaN(date.getTime()) ? '' : dateFormat.format(date)
 }
 
+const offlineSince = ref<string | null>(null)
+const PREFETCH = 30
+const FRESH_MS = 10 * 60 * 1000
+
+/** Keeps the first orders for offline picking (a hall without reception); silent, one at a time. */
+async function prefetch(list: PickListItem[]): Promise<void> {
+  const id = userId()
+  if (id === '') return
+  for (const order of list.slice(0, PREFETCH)) {
+    const cached = cachedPickOrder(id, order.id)
+    if (cached !== null && Date.now() - new Date(cached.at).getTime() < FRESH_MS) continue
+    try {
+      rememberPickOrder(id, await fetchPickOrder(order.id))
+    } catch {
+      return
+    }
+  }
+}
+
 async function load(fresh: boolean): Promise<void> {
   loading.value = true
   try {
@@ -38,16 +59,36 @@ async function load(fresh: boolean): Promise<void> {
     orders.value = list.data
     truncated.value = list.truncated
     loadError.value = null
+    offlineSince.value = null
+    if (userId() !== '') rememberPickList(userId(), list)
+    void prefetch(list.data)
   } catch (error) {
-    loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+    const cached = userId() === '' ? null : cachedPickList(userId())
+    if (isOffline(error) && cached !== null) {
+      // Orders with a pick that waits to be sent are not offered again.
+      const waiting = queuedPickOrderIds(userId())
+      orders.value = cached.value.data.filter((order) => !waiting.has(order.id))
+      truncated.value = cached.value.truncated
+      offlineSince.value = cached.at
+      loadError.value = null
+    } else {
+      loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+    }
   } finally {
     loading.value = false
   }
 }
 
+function onOnline(): void {
+  void load(true)
+}
+
 onMounted(() => {
   void load(false)
+  window.addEventListener('online', onOnline)
 })
+onBeforeUnmount(() => { window.removeEventListener('online', onOnline) })
+watch(() => queueState.tick, () => { void load(true) })
 </script>
 
 <template>
@@ -75,6 +116,12 @@ onMounted(() => {
       tone="error"
     >
       De bestellingen konden niet worden geladen: {{ loadError }}
+    </UiAlert>
+    <UiAlert
+      v-if="offlineSince"
+      tone="warning"
+    >
+      Geen verbinding: dit is de lijst van {{ moment(offlineSince) }}. Je kunt de bestellingen hieronder wel picken; het wordt verstuurd zodra er weer verbinding is. Pakbon en label vragen verbinding.
     </UiAlert>
     <UiAlert
       v-if="truncated"

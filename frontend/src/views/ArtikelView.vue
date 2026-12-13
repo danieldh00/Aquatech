@@ -517,47 +517,6 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
             </div>
             <UiField
               v-slot="{ id, describedBy, invalid }"
-              label="Voorraadweergave in de webshop"
-              :hint="isGroup ? 'Geldt ook voor de subartikelen die op automatisch staan.' : undefined"
-              :error="saving.fieldError('stock_display')"
-            >
-              <UiSelect
-                :id="id"
-                v-model="form.stockDisplay"
-                :described-by="describedBy"
-                :invalid="invalid"
-                :options="STOCK_DISPLAYS"
-              />
-            </UiField>
-            <UiField
-              v-if="form.stockDisplay === 'nalevering'"
-              v-slot="{ id, describedBy, invalid }"
-              label="Levertijd bij nalevering (dagen)"
-              :error="priceErrors.displayDays ?? saving.fieldError('stock_display_days')"
-            >
-              <UiInput
-                :id="id"
-                v-model="form.stockDisplayDays"
-                inputmode="numeric"
-                :described-by="describedBy"
-                :invalid="invalid"
-              />
-            </UiField>
-            <UiField
-              v-slot="{ id, describedBy, invalid }"
-              class="full"
-              label="Omschrijving"
-              :error="saving.fieldError('description')"
-            >
-              <DescriptionEditor
-                :id="id"
-                v-model="form.description"
-                :described-by="describedBy"
-                :invalid="invalid"
-              />
-            </UiField>
-            <UiField
-              v-slot="{ id, describedBy, invalid }"
               class="full"
               label="Notities"
               :error="saving.fieldError('notes')"
@@ -691,6 +650,52 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
               </li>
             </ul>
           </template>
+        </UiCard>
+
+        <UiCard title="Webshoptekst en weergave">
+          <UiFormGrid>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              label="Voorraadweergave in de webshop"
+              :hint="isGroup ? 'Geldt ook voor de subartikelen die op automatisch staan.' : undefined"
+              :error="saving.fieldError('stock_display')"
+            >
+              <UiSelect
+                :id="id"
+                v-model="form.stockDisplay"
+                :described-by="describedBy"
+                :invalid="invalid"
+                :options="STOCK_DISPLAYS"
+              />
+            </UiField>
+            <UiField
+              v-if="form.stockDisplay === 'nalevering'"
+              v-slot="{ id, describedBy, invalid }"
+              label="Levertijd bij nalevering (dagen)"
+              :error="priceErrors.displayDays ?? saving.fieldError('stock_display_days')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.stockDisplayDays"
+                inputmode="numeric"
+                :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
+              class="full"
+              label="Omschrijving"
+              :error="saving.fieldError('description')"
+            >
+              <DescriptionEditor
+                :id="id"
+                v-model="form.description"
+                :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
+          </UiFormGrid>
         </UiCard>
 
         <div>

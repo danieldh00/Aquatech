@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.72.8
+
+Blind tellen in de orderpick-app; de blinde telregels geven verpakkingen (naam en factor, geen prijzen) en per locatie het aantal te hertellen regels.
+
+## 1.72.7
+
+Artikelen: POST /api/articles/bulk-prices/preview en POST /api/articles/bulk-prices, dialoog Prijzen wijzigen in de bulkbalk.
+Inkoop: ontvangen via het inkoopscherm weigert een leverancierslevering rechtstreeks naar de klant (409 not_receivable), zoals Orderpick Ontvangen.
+
+## 1.72.6
+
+Artikelscherm: velden voorraadweergave en omschrijving verplaatst naar een eigen kaart (geen functionele wijziging).
+
+## 1.72.5
+
+Orderpick: cache en wachtrij voor picken en tellen (ADR 0142).
+
+## 1.72.4
+
+Artikelen: GET /api/articles/merge-suggestions en POST /api/articles/merge, scherm Artikelen samenvoegen (voorstellen op naam, zelfde eenheid, btw en omzetgroep).
+
+## 1.72.3
+
+Goederenontvangst in de orderpick-app (`/api/orderpick/receipts`), zonder prijzen; boeken via de bestaande inkoopontvangst.
+
+## 1.72.2
+
+Artikelscherm: kaart Voorraad en locatie, kaartvolgorde als oud. Offerte- en afspraakmail: bcc naar de verzender bij voorkeur mailCopy.
+
 ## 1.72.1
 
 Te picken: knop Afdrukken primair, Naar Orderpick secundair; pakbon-id's worden hoofdletterongevoelig ontdubbeld.

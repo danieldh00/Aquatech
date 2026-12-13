@@ -74,6 +74,37 @@ final class PriceFactors
     }
 
     /**
+     * The factor, its source and the price it gives for many articles at once (one read of the context and of the
+     * preferred suppliers), keyed by article id. Same answer as `forArticle` per article.
+     *
+     * @param  iterable<Article>  $articles
+     * @return array<string, array{factor: string|null, source: string|null, price_cents: int|null}>
+     */
+    public function forArticles(iterable $articles): array
+    {
+        $list = [];
+        foreach ($articles as $article) {
+            $list[] = $article;
+        }
+        $preferred = [];
+        if ($list !== []) {
+            foreach (ArticleSupplier::query()->select(['article_id', 'supplier_id'])->where('preferred', true)->whereIn('article_id', array_map(static fn (Article $article): string => $article->id, $list))->get() as $link) {
+                $preferred[$link->article_id] = $link->supplier_id;
+            }
+        }
+        $context = $this->context();
+        $answers = [];
+        foreach ($list as $article) {
+            $found = self::resolve($article->price_factor, $preferred[$article->id] ?? null, $article->category_id, $context['categories'], $context['suppliers'], $context['settings']->default_factor);
+            $answers[$article->id] = $found === null
+                ? ['factor' => null, 'source' => null, 'price_cents' => null]
+                : ['factor' => $found['factor'], 'source' => $found['source'], 'price_cents' => PriceRounding::priceFrom($article->cost_price_cents, $found['factor'], $context['settings']->rounding_mode, $context['settings']->rounding_direction)];
+        }
+
+        return $answers;
+    }
+
+    /**
      * Puts the sale price of every article in price mode `factor` (or of the given ones) right. A fixed amount of
      * queries for the whole organisation; only changed prices are written. Returns the number of changed articles.
      *

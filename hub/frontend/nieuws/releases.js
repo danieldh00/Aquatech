@@ -13,6 +13,63 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.72.8',
+      date: '2026-12-13',
+      title: 'Orderpick: Tellen',
+      items: [
+        { text: 'In Orderpick staat nu het tabblad Tellen: kies een locatie van de lopende voorraadtelling, scan of tik een artikel en vul in wat je ziet. Je ziet nooit hoeveel er volgens de administratie ligt.', for: ['orderpick'] },
+      ],
+    },
+    {
+      version: '1.72.7',
+      date: '2026-12-13',
+      title: 'Prijzen van artikelen in bulk wijzigen met controle vooraf',
+      items: [
+        { text: 'In de artikellijst staat bij gekozen artikelen de knop "Prijzen wijzigen": inkoopprijs, verkoopprijs of factor wijzigen naar, verhogen met of verlagen met (€ of %). Je ziet eerst per artikel de oude en nieuwe waarde en een waarschuwing bij afwijkende factoren; pas daarna voer je door. De verkoopprijs van artikelen op factor volgt vanzelf.' },
+      ],
+    },
+    {
+      version: '1.72.6',
+      date: '2026-12-13',
+      title: 'Artikelscherm: webshoptekst en voorraadweergave in eigen blok',
+      items: [
+        { text: 'Op het artikelscherm staan voorraadweergave in de webshop en de omschrijving nu in een eigen blok "Webshoptekst en weergave", zoals in de oude app; Basis houdt de gewone gegevens en notities.' },
+      ],
+    },
+    {
+      version: '1.72.5',
+      date: '2026-12-13',
+      title: 'Orderpick werkt zonder verbinding',
+      items: [
+        { text: 'Orderpick werkt nu ook zonder verbinding: picks en tellingen wachten en worden verstuurd zodra er weer verbinding is.', for: ['orderpick'] },
+      ],
+    },
+    {
+      version: '1.72.4',
+      date: '2026-12-13',
+      title: 'Artikelen samenvoegen tot een artikelgroep',
+      items: [
+        { text: 'Nieuw onder Artikelen > Beheer: Samenvoegen. De app stelt voor om losse artikelen die alleen in maat of kleur verschillen (bijvoorbeeld PE-buis 16 mm, 20 mm en 25 mm) samen te voegen tot één artikelgroep met subartikelen. Je past code, omschrijving, kenmerk en waarden aan voordat je samenvoegt. Code, voorraad en prijzen van de artikelen blijven gelijk.' },
+      ],
+    },
+    {
+      version: '1.72.3',
+      date: '2026-12-13',
+      title: 'Orderpick: Goederen ontvangen',
+      items: [
+        { text: 'In Orderpick staat nu het tabblad Ontvangen: kies een bestelde inkooporder of scan het ordernummer, de referentie of een artikel, scan de artikelen en boek de ontvangst.', for: ['orderpick'] },
+      ],
+    },
+    {
+      version: '1.72.2',
+      date: '2026-12-13',
+      title: 'Artikelkaart met Voorraad en locatie, kopie van verstuurde mail',
+      items: [
+        { text: 'Op het artikel staat weer het blok "Voorraad en locatie" (locatie, minimumvoorraad, bestellen tot), net als in de oude app.' },
+        { text: 'Heb je bij Mijn profiel "Stuur mij een kopie van verstuurde mail" aan, dan krijg je een blinde kopie van offertes en afspraakmails die je verstuurt.' },
+      ],
+    },
+    {
       version: '1.72.1',
       date: '2026-12-13',
       title: 'Te picken: Afdrukken zoals voorheen',
