@@ -28,6 +28,7 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPager from '@/components/ui/UiPager.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
+import type { SortState } from '@/components/ui/sort'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { formatCents } from '@/utils/money'
@@ -77,16 +78,19 @@ const tab = computed(() => (route.query.tab === 'export' ? 'export' : 'list'))
 
 const columns = [
   { key: 'select', label: '' },
-  { key: 'number', label: 'Nummer' },
-  { key: 'date', label: 'Datum' },
-  { key: 'customer', label: 'Klant' },
-  { key: 'status', label: 'Status' },
-  { key: 'due', label: 'Vervalt' },
-  { key: 'excl', label: 'Excl. btw', align: 'right' as const },
-  { key: 'total', label: 'Totaal', align: 'right' as const },
-  { key: 'sent', label: 'Verstuurd' },
+  { key: 'number', label: 'Nummer', sortable: true },
+  { key: 'date', label: 'Datum', sortable: true },
+  { key: 'customer', label: 'Klant', sortable: true },
+  { key: 'status', label: 'Status', sortable: true },
+  { key: 'due', label: 'Vervalt', sortable: true },
+  { key: 'excl', label: 'Excl. btw', align: 'right' as const, sortable: true },
+  { key: 'total', label: 'Totaal', align: 'right' as const, sortable: true },
+  { key: 'sent', label: 'Verstuurd', sortable: true },
   { key: 'books', label: 'Boekhouding' },
 ]
+
+/** The chosen sort of the table; the server sorts, so a new choice reloads from page 1. */
+const sort = ref<SortState | undefined>(undefined)
 
 const cards = computed(() => {
   const figures = stats.value
@@ -134,7 +138,7 @@ async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const result = await fetchInvoices({ search: search.value, status: status.value, from: from.value, to: to.value, page: page.value, perPage: pageSize.value })
+    const result = await fetchInvoices({ search: search.value, status: status.value, from: from.value, to: to.value, sort: sort.value, page: page.value, perPage: pageSize.value })
     if (current !== requestNumber) return
     invoices.value = result.data
     total.value = result.total
@@ -159,7 +163,7 @@ watch(search, () => {
     void load()
   }, SEARCH_DELAY_MS)
 })
-watch([status, from, to], () => {
+watch([status, from, to, sort], () => {
   if (page.value === 1) void load()
   else page.value = 1
 })
@@ -360,6 +364,7 @@ async function mailSelected(): Promise<void> {
 
     <div :aria-busy="loading ? 'true' : 'false'">
       <UiTable
+        v-model:sort="sort"
         :columns="columns"
         :rows="invoices"
         :row-key="(invoice) => invoice.id"

@@ -257,6 +257,8 @@ export interface QuoteQuery {
   archive?: ArchiveMode
   /** Quotes of all users (default for a user who may see them) or only the own ones. */
   all?: boolean
+  /** A sortable column of the overview and its direction (default: newest first). */
+  sort?: { key: string; direction: 'asc' | 'desc' }
   page?: number
 }
 
@@ -271,6 +273,10 @@ export function quotesPath(query: QuoteQuery = {}): string {
   params.set('archived', query.archived === true ? '1' : '0')
   if (query.archive !== undefined) params.set('archive', query.archive)
   if (query.all !== undefined) params.set('all', query.all ? '1' : '0')
+  if (query.sort !== undefined) {
+    params.set('sort', query.sort.key)
+    params.set('dir', query.sort.direction)
+  }
   params.set('page', String(query.page ?? 1))
   return `${base}?${params.toString()}`
 }

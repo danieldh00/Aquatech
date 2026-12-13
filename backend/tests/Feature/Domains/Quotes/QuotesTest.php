@@ -90,6 +90,19 @@ final class QuotesTest extends TestCase
         $this->getJson('/api/quotes?archive=toon&all=1')->assertJsonPath('total', 2);
     }
 
+    public function test_the_list_sorts_on_a_chosen_column_and_refuses_an_unknown_one(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $first = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+        $second = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+        DB::table('quotes')->where('id', $first)->update(['excl_cents' => 100]);
+        DB::table('quotes')->where('id', $second)->update(['excl_cents' => 900]);
+
+        $this->getJson('/api/quotes?sort=excl&dir=asc')->assertOk()->assertJsonPath('data.0.id', $first);
+        $this->getJson('/api/quotes?sort=excl&dir=desc')->assertOk()->assertJsonPath('data.0.id', $second);
+        $this->getJson('/api/quotes?sort=owner_id')->assertUnprocessable();
+    }
+
     public function test_unknown_or_foreign_quote_gives_404(): void
     {
         $this->actingAs(User::factory()->admin()->create());

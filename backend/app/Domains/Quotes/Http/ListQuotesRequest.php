@@ -8,11 +8,17 @@ use Illuminate\Validation\Rule;
 
 /**
  * Filters of the quote list: search (number, title, customer), status, archive (hide, also show, only), all users or
- * only the own quotes, and the page.
+ * only the own quotes, the sort and the page.
  */
 final class ListQuotesRequest extends FormRequest
 {
     public const int PER_PAGE = 50;
+
+    /** The sortable columns of the overview: the key of the screen and the database column behind it. */
+    public const array SORTS = [
+        'number' => 'number', 'title' => 'title', 'status' => 'status', 'excl' => 'excl_cents', 'incl' => 'total_cents',
+        'valid' => 'valid_until', 'updated' => 'updated_at',
+    ];
 
     /**
      * @return array<string, list<mixed>>
@@ -25,6 +31,8 @@ final class ListQuotesRequest extends FormRequest
             'archived' => ['nullable', 'boolean'],
             'archive' => ['nullable', Rule::in(['verberg', 'toon', 'alleen'])],
             'all' => ['nullable', 'boolean'],
+            'sort' => ['nullable', Rule::in(array_keys(self::SORTS))],
+            'dir' => ['nullable', Rule::in(['asc', 'desc'])],
             'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
         ];
     }
@@ -48,6 +56,19 @@ final class ListQuotesRequest extends FormRequest
     public function wantsAll(): bool
     {
         return ! $this->has('all') || $this->boolean('all');
+    }
+
+    /** The chosen sort column, or null for the default (newest first). */
+    public function sortColumn(): ?string
+    {
+        $key = $this->filter('sort');
+
+        return $key === '' ? null : (self::SORTS[$key] ?? null);
+    }
+
+    public function sortDescending(): bool
+    {
+        return $this->filter('dir') === 'desc';
     }
 
     public function pageNumber(): int
