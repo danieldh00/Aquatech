@@ -547,7 +547,6 @@ onBeforeUnmount(() => {
             </UiButton>
             <UiButton
               v-if="!canConfirm"
-              
               @click="scanned = { ...scanned, [current.id]: true }"
             >
               Barcode werkt niet? Bevestig zonder scan
