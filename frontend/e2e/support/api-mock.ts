@@ -509,6 +509,9 @@ async function mockArticles(page: Page): Promise<void> {
   await page.route((url) => url.pathname.endsWith(`/api/articles/${articleId}/media`), (route) =>
     route.fulfill({ json: { image: null, documents: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0099', name: 'handleiding', size_bytes: 250000, public: true }] } }),
   )
+  await page.route((url) => url.pathname.endsWith(`/api/articles/${articleId}/related`), (route) =>
+    route.fulfill({ json: { related: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0098', code: 'KBI.25.12', name: 'Koppeling 25 mm', archived: false }], max: 8 } }),
+  )
   await page.route((url) => url.pathname.endsWith(`/api/webshop/articles/${articleId}/terms`), (route) =>
     route.fulfill({
       json: { article_id: articleId, published: true, promo: { kind: 'pct', value: -2000, from: null, until: '2026-07-31', status: 'actief' }, pack_size: 1, min_qty: 1, price_tiers: [] },

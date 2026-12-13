@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.75.4
+
+Backend: tabel `article_related` (migratie 0604), `GET|PUT /api/articles/{article}/related` (module `gerelateerde-artikelen`: schrijven geeft 409 `module_off` als de module uit staat; subartikelen en zichzelf worden geweigerd). Frontend: kaart `ArticleRelated.vue`, verborgen als de module uit staat.
+
+## 1.75.3
+
+- `OrderConfirmationText`: onderwerp en alinea's van mailtypes `order_betaald`/`order_rekening` en de melding aan het bedrijf, woord voor woord als oud `web-orders-mail.js` `sendPlaced`; persoonlijke link alleen voor een gast, antwoorden naar het bedrijfsadres.
+- `OrderNoticeMail` (nieuw): melding "Nieuwe webshopbestelling" aan het e-mailadres uit het bedrijfsprofiel.
+- `MailTemplate` (nieuw, domein Mail): alinea's vullen en tonen zoals oud `fillParagraphs`/`renderMail`.
+- Test: `tests/Unit/Pariteit/BestelmailTest.php` met 80 gouden bestellingen uit de oude app (`scripts/omzetting/pariteit/bestelmail.mjs`).
+- Nog niet: de levertijdzin (`{levertijd}`); de nieuwe stack bewaart de verwachte levertijd nog niet bij de bestelling.
+
 ## 1.75.2
 
 - `InvoiceSender::values`/`draft`: zelfde invulwaarden als oud `invoice-mail.js` `valuesOf`: Engels onderwerp en Engelse tekst voor een Engels document (de ingestelde teksten zijn Nederlands), `{soort_klein}` zonder "de", `{betaling}` voor credit en betaald, `{klant}` valt terug op "klant", `{datum}`/`{vervaldatum}` als 5-3-2026 (nl) of 05/03/2026 (en), `{bedrag}` in de notatie van de documenttaal met vaste spatie.

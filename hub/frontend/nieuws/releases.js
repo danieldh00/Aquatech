@@ -13,6 +13,23 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.75.4',
+      date: '2026-12-13',
+      title: 'Past bij per artikel',
+      items: [
+        { text: 'Op de artikelkaart kun je nu per artikel of artikelgroep kiezen welke artikelen erbij passen (Past bij, hoogstens 8), als in de oude app.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.75.3',
+      date: '2026-12-13',
+      title: 'Bestelbevestiging webshop gelijk aan de oude app',
+      items: [
+        { text: 'De bestelbevestiging heeft weer de tekst van de oude webshop: regels met artikelnummer, totalen (zakelijk excl. btw met btw per tarief), verzending, aflever- en factuuradres, je opmerking en onderaan de tekst over het herroepingsrecht.', for: ['beheer'] },
+        { text: 'Bij elke nieuwe webshopbestelling krijgt het bedrijfsadres weer een melding met de gegevens van de bestelling.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.75.2',
       date: '2026-12-13',
       title: 'Factuurmail gelijk aan de oude app',
