@@ -371,6 +371,14 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
       return undefined;
     }));
   }
+  // De inhoud uit de webshop-API (ADR 0137) alvast ophalen als hij verlopen is: blokken, menu en pagina's lezen hem daarna
+  // zonder te wachten. De eigen opslag heeft geen `ensure` en slaat dit over.
+  router.use((req, res, next) => {
+    if (!content || !content.ensure || !['GET', 'HEAD', 'POST'].includes(req.method) || /^\/(assets|media|artikelfoto|artikel-pdf)\//.test(req.path)) return next();
+    content.ensure(tenantId, { preview: isPreview(req) }).then(() => next(), () => next());
+    return undefined;
+  });
+
   // De catalogus alvast ophalen via de pool (data.warm), zodat een pagina met een koude cache de hoofdthread niet
   // stilzet. Ook bij een POST (winkelwagen, afrekenen): die rekent de prijzen met de kortingen uit de catalogus. Niet voor
   // bestanden en afbeeldingen, en niet bij een voorbeeld (dat wordt niet onthouden).
@@ -1695,8 +1703,8 @@ function createStorefront({ addressLookup = null, addressGuard = null, db, tenan
   });
 
   // Afbeeldingen die in Beheer zijn geüpload; het id is onraadbaar en de afbeelding verandert nooit.
-  router.get('/media/:id', (req, res) => {
-    const file = content && /^[0-9a-f-]{36}$/.test(req.params.id) ? content.imageFile(tenantId, req.params.id) : null;
+  router.get('/media/:id', async (req, res) => {
+    const file = content && /^[0-9a-f-]{36}$/.test(req.params.id) ? await content.imageFile(tenantId, req.params.id) : null;
     if (!file) return res.status(404).end();
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     res.type(file.mime).send(file.body);

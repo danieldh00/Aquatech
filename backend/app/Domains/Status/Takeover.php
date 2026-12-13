@@ -22,6 +22,7 @@ final class Takeover
         ['key' => 'voorraad', 'label' => 'Voorraad', 'setting' => 'stockImport'],
         ['key' => 'inkoop', 'label' => 'Inkoop', 'setting' => 'purchasingImport'],
         ['key' => 'webshop', 'label' => 'Webshopbestellingen', 'setting' => 'webshopImport'],
+        ['key' => 'webshop-inhoud', 'label' => "Webshop-inhoud (blokken, menu, pagina's)", 'setting' => 'shopContentImport'],
         ['key' => 'facturen', 'label' => 'Facturen', 'setting' => 'invoicesImport'],
         ['key' => 'visma', 'label' => 'Visma-koppeling', 'setting' => 'vismaImport'],
         ['key' => 'factuurbetalingen', 'label' => 'Online factuurbetalingen en betalingsherinneringen', 'setting' => 'invoicePaymentsImport'],
