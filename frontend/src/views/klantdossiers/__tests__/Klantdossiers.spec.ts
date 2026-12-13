@@ -57,6 +57,42 @@ describe('Klantdossiers', () => {
     expect(wrapper.text()).toContain('Kerkpad 4, Elburg')
   })
 
+  it('groups the addresses per customer and exports to Excel', async () => {
+    stubFetch({
+      'GET /api/locations': [200, { items: [
+        { key: KEY, address: 'Dorpsstraat 1, Nunspeet', customers: ['Jan Tuin'], installations: 2, completed: 1, photos: 3, requests: 2, open_requests: 1, last_completed_on: '', last_activity: '' },
+        { key: 'l-fedcba9876543210', address: 'Kerkpad 4, Elburg', customers: ['Jan Tuin'], installations: 1, completed: 0, photos: 1, requests: 0, open_requests: 0, last_completed_on: '', last_activity: '' },
+      ] }],
+      'GET /api/locations/export': [200, 'PK'],
+    })
+    const wrapper = mount(KlantdossiersView, { attachTo: document.body, global: { plugins: [await router('/klantdossiers')] } })
+    await flushPromises()
+    await wrapper.get('select').setValue('klant')
+    const rows = wrapper.findAll('tbody tr')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.text()).toContain('Jan Tuin')
+    expect(rows[0]?.text()).toContain('Kerkpad 4, Elburg')
+    expect(rows[0]?.findAll('td')[2]?.text()).toBe('3')
+    const urlApi = URL as unknown as { createObjectURL: (blob: Blob) => string; revokeObjectURL: (url: string) => void }
+    urlApi.createObjectURL = vi.fn(() => 'blob:x')
+    urlApi.revokeObjectURL = vi.fn()
+    await wrapper.findAll('button').find((button) => button.text() === 'Excel')?.trigger('click')
+    await flushPromises()
+    expect(urlApi.createObjectURL).toHaveBeenCalled()
+  })
+
+  it('prints the dossier as delivery report', async () => {
+    stubFetch({
+      [`GET /api/locations/${KEY}`]: [200, { key: KEY, address: 'Dorpsstraat 1', customers: [], installations: [], plans: [], quotes: [], requests: [], materials: [] }],
+    })
+    const print = vi.fn()
+    vi.stubGlobal('print', print)
+    const wrapper = mount(KlantdossierView, { attachTo: document.body, global: { plugins: [await router(`/klantdossiers/${KEY}`)] } })
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text().includes('Opleverrapport'))?.trigger('click')
+    expect(print).toHaveBeenCalled()
+  })
+
   it('shows a dossier with customer link, installation, photo, offer total and material', async () => {
     stubFetch({
       [`GET /api/locations/${KEY}`]: [200, {

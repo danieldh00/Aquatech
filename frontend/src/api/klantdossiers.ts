@@ -54,6 +54,10 @@ export async function fetchLocations(client: ApiClient = api): Promise<LocationS
   return result.items
 }
 
+export function downloadLocations(client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download('/api/locations/export')
+}
+
 export function fetchLocation(key: string, client: ApiClient = api): Promise<LocationDossier> {
   return client.request(`/api/locations/${encodeURIComponent(key)}`, { schema: dossierSchema })
 }

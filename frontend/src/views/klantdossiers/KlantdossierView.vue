@@ -9,6 +9,7 @@ import { QUOTE_STATUS_LABELS } from '@/api/portal'
 import { formatHundredths, PHOTO_KINDS, photoUrl, workOrderDate } from '@/api/workorders'
 import { formatCents } from '@/utils/money'
 import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
@@ -41,6 +42,11 @@ onMounted(async () => {
 function photoLabel(photo: { kind: string; caption: string }): string {
   return photo.caption || PHOTO_KINDS[photo.kind as keyof typeof PHOTO_KINDS] || 'Foto'
 }
+
+/** The browser prints the dossier as a delivery report; "Save as PDF" gives the PDF (like the old app). */
+function printReport(): void {
+  window.print()
+}
 </script>
 
 <template>
@@ -53,7 +59,17 @@ function photoLabel(photo: { kind: string; caption: string }): string {
   <UiPageHeader
     title="Installatiedossier"
     :subtitle="location?.address"
-  />
+  >
+    <template #actions>
+      <UiButton
+        variant="secondary"
+        :disabled="location === null"
+        @click="printReport"
+      >
+        Opleverrapport (PDF)
+      </UiButton>
+    </template>
+  </UiPageHeader>
   <p
     v-if="location && location.customers.length > 0"
     class="pt-sub"

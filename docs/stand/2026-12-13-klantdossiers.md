@@ -2,4 +2,4 @@
 
 - Lijst `/app/klantdossiers` (zoeken, open meldingen) en dossier `/app/klantdossiers/:key`; menu Verkoop, recht werkorders, module klantdossier.
 - Mijn portaal stond al in het menu (alleen voor de rol klant, zoals oud).
-- Nog open t.o.v. oud: Excel-export van het overzicht, opleverrapport (PDF) per dossier, weergave per klant (oud had twee weergaven: per klant en per locatie; nu alleen per locatie).
+- Ook af: Excel van het overzicht (`GET /api/locations/export`), weergave Per locatie / Per klant (klant-groepering in de browser, een adres met meerdere klanten telt bij elk), opleverrapport via afdrukken van het dossier (Opslaan als PDF), zoals de oude app.
