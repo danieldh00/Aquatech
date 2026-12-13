@@ -350,6 +350,25 @@ export function addMaterial(id: string, input: MaterialInput, client: ApiClient 
   return client.request(`${one(id)}/materials`, { method: 'POST', body: input, schema: materialSchema })
 }
 
+const stockRowSchema = z.object({
+  article_id: z.uuid(),
+  code: z.string(),
+  name: z.string(),
+  unit: z.string(),
+  planned: z.string(),
+  used: z.string(),
+  reserved: z.string(),
+  on_hand: z.string(),
+  free: z.string(),
+  booked_off: z.boolean(),
+})
+export type StockRow = z.infer<typeof stockRowSchema>
+
+/** The stock picture of a work order: per planned article planned, booked off, reserved and in the warehouse. */
+export function fetchStockPanel(id: string, client: ApiClient = api): Promise<StockRow[]> {
+  return client.request(`${one(id)}/stock`, { schema: z.object({ data: z.array(stockRowSchema) }) }).then((result) => result.data)
+}
+
 export function removeMaterial(id: string, entryId: string, client: ApiClient = api): Promise<void> {
   return client.request(`${one(id)}/materials/${encodeURIComponent(entryId)}`, { method: 'DELETE' })
 }

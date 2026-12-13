@@ -879,3 +879,10 @@
 .wo-phase {
   margin-bottom: var(--space-3);
 }
+
+.wo-bookrow {
+  display: grid;
+  grid-template-columns: 72px auto auto;
+  gap: var(--space-1);
+  align-items: center;
+}

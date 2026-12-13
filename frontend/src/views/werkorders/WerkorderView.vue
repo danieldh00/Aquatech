@@ -10,6 +10,7 @@ import {
   createWorkOrder,
   deleteWorkOrder,
   fetchStaff,
+  fetchStockPanel,
   fetchWorkOrder,
   formatHundredths,
   formatMinutes,
@@ -28,6 +29,7 @@ import {
   type HourKind,
   type PlannedMaterial,
   type StaffMember,
+  type StockRow,
   type WorkOrder,
   type WorkOrderInput,
   type WorkOrderStep,
@@ -39,6 +41,7 @@ import UiDialog from '@/components/ui/UiDialog.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
+import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
@@ -193,10 +196,22 @@ const materialColumns = [
   { key: 'actions', label: 'Acties' },
 ]
 
+const stockColumns = [
+  { key: 'article', label: 'Artikel' },
+  { key: 'planned', label: 'Gepland', align: 'right' as const },
+  { key: 'used', label: 'Afgeboekt', align: 'right' as const },
+  { key: 'reserved', label: 'Gereserveerd', align: 'right' as const },
+  { key: 'free', label: 'Voorraad', align: 'right' as const },
+  { key: 'state', label: 'Status' },
+  { key: 'book', label: 'Boeken' },
+]
+
 const hoursPreview = computed(() => spanMinutes(hoursForm.start, hoursForm.end, Number(hoursForm.pause) || 0))
 const loggedMinutes = computed(() => (workOrder.value?.hours ?? []).reduce((sum, hour) => sum + hour.minutes, 0))
 
 /** Puts the work order in the form; one from the server is also kept for offline reading (`remember`). */
+const stockRows = ref<StockRow[]>([])
+const stockQuantity = reactive<Record<string, string>>({})
 const stepList = ref<WorkOrderStep[]>([])
 const materialList = ref<PlannedMaterial[]>([])
 const PHASES = [
@@ -265,13 +280,38 @@ function fill(current: WorkOrder, remember = true): void {
   form.internalNote = current.internal_note ?? ''
 }
 
+/** Reads the stock picture; a failure leaves the panel empty. */
+async function loadStock(workOrderId: string): Promise<void> {
+  stockRows.value = await fetchStockPanel(workOrderId).catch(() => [])
+}
+
+/** Books a quantity off the stock (or back with `returned`) as material on this work order. */
+async function bookStock(row: StockRow, returned: boolean): Promise<void> {
+  const current = workOrder.value
+  if (!current) return
+  const quantity = parseHundredths(stockQuantity[row.article_id] ?? '') ?? 0
+  if (quantity <= 0) {
+    booking.error.value = 'Vul een aantal in, met hoogstens twee decimalen.'
+    return
+  }
+  const done = await booking.run(async () => {
+    await addMaterial(current.id, { used_on: today(), code: row.code, description: row.name, unit: row.unit, quantity_hundredths: returned ? -quantity : quantity, note: '', client_id: crypto.randomUUID() })
+    fill(await fetchWorkOrder(current.id))
+    await loadStock(current.id)
+  })
+  if (done) stockQuantity[row.article_id] = ''
+}
+
 async function load(): Promise<void> {
   loading.value = true
   loadError.value = null
   try {
     const [current, members] = await Promise.all([isNew.value ? Promise.resolve(null) : fetchWorkOrder(id.value), fetchStaff().catch(() => [])])
     staff.value = members
-    if (current) fill(current)
+    if (current) {
+      fill(current)
+      void loadStock(current.id)
+    }
   } catch (error) {
     const cached = isOffline(error) && !isNew.value ? cachedWorkOrder(userId(), id.value) : null
     if (cached) {
@@ -1084,6 +1124,53 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
           >
             + Materiaal
           </UiButton>
+        </UiCard>
+
+        <UiCard
+          v-if="stockRows.length > 0"
+          title="Voorraad"
+        >
+          <UiTable
+            :columns="stockColumns"
+            :rows="stockRows"
+            :row-key="(row) => row.article_id"
+            caption="Voorraad bij deze werkorder"
+          >
+            <template #cell-article="{ row }">
+              <span class="wo-name">{{ row.code }}</span>
+              <span class="wo-sub">{{ row.name }}</span>
+            </template>
+            <template #cell-planned="{ row }">
+              {{ row.planned }} {{ row.unit }}
+            </template>
+            <template #cell-state="{ row }">
+              <UiPill :tone="row.booked_off ? 'success' : 'neutral'">
+                {{ row.booked_off ? 'Afgeboekt' : '–' }}
+              </UiPill>
+            </template>
+            <template #cell-free="{ row }">
+              {{ row.on_hand }}
+              <span class="wo-sub">vrij {{ row.free }}</span>
+            </template>
+            <template #cell-book="{ row }">
+              <div class="wo-bookrow">
+                <UiInput
+                  v-model="stockQuantity[row.article_id]"
+                  inputmode="decimal"
+                  aria-label="Aantal"
+                />
+                <UiButton @click="bookStock(row, false)">
+                  Afboeken
+                </UiButton>
+                <UiButton
+                  variant="ghost"
+                  @click="bookStock(row, true)"
+                >
+                  Retour
+                </UiButton>
+              </div>
+            </template>
+          </UiTable>
         </UiCard>
 
         <UiCard title="Uren">
