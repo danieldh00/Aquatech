@@ -13,6 +13,16 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.65.5',
+      date: '2026-12-13',
+      title: 'Prijslijst van een leverancier met kortingen en ingangsdatum',
+      items: [
+        { text: 'Bij een leverancier leg je inkoopkortingen vast per categorie of per artikel. Een prijslijst met brutoprijzen rekent per artikel met de juiste korting.', for: ['voorraad'] },
+        { text: 'Een prijslijst kan een ingangsdatum krijgen. Ligt die later, dan worden de prijzen klaargezet en gaan ze op die dag vanzelf in. Klaargezette prijzen zie en schrap je bij het inlezen.', for: ['voorraad'] },
+        { text: 'Een onbekende regel uit de prijslijst kun je koppelen aan een bestaand artikel (met voorstellen op naam) of toevoegen als nieuw artikel. Artikelen die niet meer in de lijst staan kun je archiveren.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.65.4',
       date: '2026-12-13',
       title: 'Opmaak in de webshoptekst van een artikel',

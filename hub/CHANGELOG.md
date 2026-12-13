@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.65.5
+
+- Nieuwe stack, Melding: TAK-0015 (ADR 0127): migratie 0274 (`supplier_discount_rules`, `supplier_price_changes`, `supplier_price_lists.effective_on|archived`); `PriceListImport` met kortingsregels, `effective_on`, `links`/`creates`/`archive`, voorstellen en vervallen artikelen; routes `/api/purchasing/suppliers/{id}/discount-rules` en `/api/purchasing/price-changes`; uurronde `inkoop-prijswijzigingen`; `inkoop:import-oud` neemt kortingsregels en klaargezette prijzen mee.
+
 ## 1.65.4
 
 Nieuwe stack: `DescriptionEditor` met knoppenbalk en voorbeeld (geen v-html), parser `utils/description-format.ts` met dezelfde regels als de shop. Melding: TAK-0003.
