@@ -61,12 +61,15 @@ final class ArchiveController
     {
         /** @var User $user */
         $user = $request->user();
+        /** @var list<array{kind: string, label: string, count: int}> $done */
         $done = [];
+        $amounts = [];
         foreach ($request->kinds() as $kind) {
             $changed = $request->narrow(ArchiveKind::archivable($kind), $kind)->update(['archived_at' => now()]);
             $done[] = ['kind' => $kind, 'label' => ArchiveKind::LABELS[$kind], 'count' => $changed];
+            $amounts[$kind] = $changed;
         }
-        $this->audit->record('archief_gearchiveerd', $user->id, ['aantallen' => array_column($done, 'count', 'kind')]);
+        $this->audit->record('archief_gearchiveerd', $user->id, $amounts);
 
         return new JsonResponse(['kinds' => $done, 'total' => array_sum(array_column($done, 'count'))]);
     }
@@ -74,13 +77,13 @@ final class ArchiveController
     /** GET /api/admin/archive/list: a page of the archived records of one kind, most recently archived first. */
     public function list(Request $request): JsonResponse
     {
-        $data = $request->validate([
+        $request->validate([
             'kind' => ['required', Rule::in(ArchiveKind::KINDS)],
             'q' => ['sometimes', 'nullable', 'string', 'max:100'],
             'page' => ['sometimes', 'integer', 'min:1'],
         ]);
-        $kind = (string) $data['kind'];
-        $query = ArchiveFilterRequest::search(ArchiveKind::archived($kind), $kind, is_string($data['q'] ?? null) ? $data['q'] : '');
+        $kind = $request->string('kind')->toString();
+        $query = ArchiveFilterRequest::search(ArchiveKind::archived($kind), $kind, $request->string('q')->toString());
         $page = $query->orderByDesc('archived_at')->orderBy('id')->paginate(50);
 
         return new JsonResponse([
@@ -101,8 +104,8 @@ final class ArchiveController
     {
         /** @var User $user */
         $user = $request->user();
-        $data = $request->validate(['kind' => ['required', Rule::in(ArchiveKind::KINDS)], 'ids' => ['required', 'array', 'min:1', 'max:500'], 'ids.*' => ['uuid']]);
-        $kind = (string) $data['kind'];
+        $request->validate(['kind' => ['required', Rule::in(ArchiveKind::KINDS)], 'ids' => ['required', 'array', 'min:1', 'max:500'], 'ids.*' => ['uuid']]);
+        $kind = $request->string('kind')->toString();
         $changed = ArchiveKind::archived($kind)->whereIn('id', $this->ids($request))->update(['archived_at' => null]);
         if ($changed > 0) {
             $this->audit->record('archief_teruggezet', $user->id, ['soort' => $kind, 'aantal' => $changed]);
@@ -174,7 +177,8 @@ final class ArchiveController
             throw ValidationException::withMessages(['code' => 'Zet eerst tweestapsverificatie aan in Mijn profiel om definitief te verwijderen.']);
         }
         try {
-            $valid = $code !== '' && app(TwoFactorAuthenticationProvider::class)->verify(decrypt($user->two_factor_secret), $code);
+            $secret = decrypt($user->two_factor_secret);
+            $valid = $code !== '' && is_string($secret) && app(TwoFactorAuthenticationProvider::class)->verify($secret, $code);
         } catch (Throwable) {
             $valid = false;
         }

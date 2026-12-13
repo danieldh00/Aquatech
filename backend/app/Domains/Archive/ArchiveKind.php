@@ -8,6 +8,7 @@ use App\Domains\Quotes\Quote;
 use App\Domains\WorkOrders\WorkOrder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 
 /**
  * The kinds of records the Archief screen can move to the archive and back (ADR 0134): plans, quotes, work orders and
@@ -44,7 +45,7 @@ final class ArchiveKind
     /**
      * All rows of a kind that are not deleted, archived or not.
      *
-     * @return Builder<Model>
+     * @return Builder<covariant Model>
      */
     public static function all(string $kind): Builder
     {
@@ -60,7 +61,7 @@ final class ArchiveKind
      * The rows that may go to the archive: a quote that is closed, a work order that is done or cancelled, a customer
      * without a login or anonymisation. A plan can always go.
      *
-     * @return Builder<Model>
+     * @return Builder<covariant Model>
      */
     public static function archivable(string $kind): Builder
     {
@@ -77,7 +78,7 @@ final class ArchiveKind
     /**
      * The archived rows of a kind. A customer that is anonymised stays archived for good.
      *
-     * @return Builder<Model>
+     * @return Builder<covariant Model>
      */
     public static function archived(string $kind): Builder
     {
@@ -119,14 +120,14 @@ final class ArchiveKind
     /**
      * Rows of a kind that the purge may remove for good: archived ones, and only when no other record points to them (a customer also needs to be without a login).
      *
-     * @return Builder<Model>
+     * @return Builder<covariant Model>
      */
     public static function purgeable(string $kind): Builder
     {
         $query = self::archived($kind);
         $table = self::TABLES[$kind];
         foreach (self::REFERENCES[$kind] as [$other, $column]) {
-            $query->whereNotExists(static fn ($inner) => $inner->from($other)->whereColumn($other.'.'.$column, $table.'.id'));
+            $query->whereNotExists(static fn (QueryBuilder $inner) => $inner->from($other)->whereColumn($other.'.'.$column, $table.'.id'));
         }
 
         return $kind === self::CUSTOMERS ? $query->whereNull('user_id') : $query;

@@ -50,6 +50,7 @@ final class ArchiveTest extends TestCase
         $this->plan('Tuin Pieters');
         $this->customer('Klant zonder login');
 
+        /** @var list<array{kind: string, active: int, archived: int}> $counts */
         $counts = $this->getJson('/api/admin/archive')->assertOk()->json('kinds');
         $this->assertSame(['plannen', 'offertes', 'werkorders', 'klanten'], array_column($counts, 'kind'));
         $this->assertSame([2, 0], [$counts[0]['active'], $counts[0]['archived']]);
@@ -122,8 +123,10 @@ final class ArchiveTest extends TestCase
     {
         $this->actingAs(User::factory()->admin()->create());
         $planId = $this->plan('Tuin');
-        $quoteId = (string) $this->postJson('/api/quotes', ['title' => 'Offerte', 'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com', 'address' => "Hoofdstraat 1\n8071 AB Nunspeet"], 'lines' => [['description' => 'Sproeier', 'quantity' => '2', 'unit' => 'st', 'unit_price_cents' => 1250, 'vat_rate' => 21, 'section' => 'materiaal']]])->assertCreated()->json('id');
-        $workOrderId = (string) $this->postJson('/api/workorders', ['title' => 'Aanleg', 'customer' => ['name' => 'Jan Tuin']])->assertCreated()->json('id');
+        /** @var string $quoteId */
+        $quoteId = $this->postJson('/api/quotes', ['title' => 'Offerte', 'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com', 'address' => "Hoofdstraat 1\n8071 AB Nunspeet"], 'lines' => [['description' => 'Sproeier', 'quantity' => '2', 'unit' => 'st', 'unit_price_cents' => 1250, 'vat_rate' => 21, 'section' => 'materiaal']]])->assertCreated()->json('id');
+        /** @var string $workOrderId */
+        $workOrderId = $this->postJson('/api/workorders', ['title' => 'Aanleg', 'customer' => ['name' => 'Jan Tuin']])->assertCreated()->json('id');
         DB::table('work_orders')->where('id', $workOrderId)->update(['plan_id' => $planId, 'quote_id' => $quoteId]);
         DB::table('plans')->where('id', $planId)->update(['archived_at' => now()]);
         DB::table('quotes')->where('id', $quoteId)->update(['archived_at' => now()]);

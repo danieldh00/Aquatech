@@ -41,8 +41,8 @@ final class ArchiveFilterRequest extends FormRequest
     /**
      * Applies the date and the search text to a query of one kind.
      *
-     * @param  Builder<Model>  $query
-     * @return Builder<Model>
+     * @param  Builder<covariant Model>  $query
+     * @return Builder<covariant Model>
      */
     public function narrow(Builder $query, string $kind): Builder
     {
@@ -56,8 +56,8 @@ final class ArchiveFilterRequest extends FormRequest
     /**
      * Keeps the rows where one of the search columns contains the text (wildcards in the text are escaped).
      *
-     * @param  Builder<Model>  $query
-     * @return Builder<Model>
+     * @param  Builder<covariant Model>  $query
+     * @return Builder<covariant Model>
      */
     public static function search(Builder $query, string $kind, string $text): Builder
     {
