@@ -34,7 +34,9 @@ For PRs of the migration (`backend/`, `frontend/`, `ops/`). If the PR touches on
 8. Workflow files (`.github/workflows/`): a PR that changes them is **merged by the owner himself**. Preferably put such a
    change in a separate PR and report it, so the rest does not have to wait.
 9. Before every push, silently (no warning, no question to anyone): `git fetch -q origin master`; if
-   `git rev-list --count HEAD..origin/master` is above 0, `git merge --no-edit origin/master`, fix conflicts
-   yourself (take the next free migration number, ADR number), rerun the touched tests, then push. A PR that
+   `git rev-list --count HEAD..origin/master` is above 0, `git merge --no-edit origin/master`. Conflict-free or
+   numbering only (next free migration or ADR number): fix it yourself and push. Any other conflict (migration
+   content, frozen domain, security-relevant code): keep both sides' intent, never drop the other change, and
+   write what was resolved and how in the PR description. Rerun the touched tests, then push. A PR that
    shows BEHIND/BLOCKED with green checks gets the same merge and push. Daniël is never asked or notified for this.
 10. After the merge: delete the branch, stop. A next task starts fresh from `origin/master`.
