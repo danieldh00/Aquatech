@@ -92,4 +92,31 @@ describe('WebshopInhoudView', () => {
     await tab?.trigger('click')
     expect(wrapper.text()).toContain('Klantenservice')
   })
+
+  it('keeps a new page in the editor after its first save and refuses the name of an existing page', async () => {
+    const view = contentView()
+    const saved = { ...view, pages: [...view.pages, { slug: 'retour', ...part({ title: 'Retourneren', description: '', seoTitle: '', menu: false, footer: true, order: 100, blocks: [] }) }] }
+    stubFetch({ 'GET /api/webshop/content': [200, view], 'PUT /api/webshop/content/pages/retour': [200, saved] })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const wrapper = mount(WebshopInhoudView, { attachTo: document.body })
+    await flushPromises()
+    const tab = (name: string) => wrapper.findAll('[role="tab"]').find((button) => button.text() === name)
+    const button = (name: string) => wrapper.findAll('button').find((entry) => entry.text().startsWith(name) && entry.isVisible())
+    const titleInput = () => wrapper.findAll('input').find((input) => input.isVisible() && input.element.getAttribute('maxlength') === '120')
+    await tab("Pagina's")?.trigger('click')
+
+    await button('Nieuwe pagina')?.trigger('click')
+    await wrapper.find('input[placeholder="bijv. klantenservice"]').setValue('klantenservice')
+    await button('Concept opslaan')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Er bestaat al een pagina met deze naam')
+    expect((fetchSpy.mock.calls as [string, RequestInit | undefined][]).some(([, init]) => init?.method === 'PUT')).toBe(false)
+
+    await wrapper.find('input[placeholder="bijv. klantenservice"]').setValue('retour')
+    await titleInput()?.setValue('Retourneren')
+    await button('Concept opslaan')?.trigger('click')
+    await flushPromises()
+    expect((titleInput()?.element)?.value).toBe('Retourneren')
+    expect(wrapper.find('input[placeholder="bijv. klantenservice"]').attributes('readonly')).toBeDefined()
+  })
 })

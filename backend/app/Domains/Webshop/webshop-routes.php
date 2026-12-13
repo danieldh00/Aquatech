@@ -141,13 +141,6 @@ Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':
     Route::get('/content/images/{image}', [ShopContentFeedController::class, 'image'])->whereUuid('image')->name('shop.content.image');
 });
 
-// The content the shop shows (ADR 0138): blocks, menu tree, pages and their pictures. The shop keeps them in memory and
-// asks again every half minute, so the limit is roomy per shop and a picture is asked once per visitor that misses it.
-Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':content,240,24000'])->prefix('shop')->group(function (): void {
-    Route::get('/content', [ShopContentFeedController::class, 'show'])->name('shop.content');
-    Route::get('/content/images/{image}', [ShopContentFeedController::class, 'image'])->whereUuid('image')->name('shop.content.image');
-});
-
 // Contact page of the shop (ADR 0124): a mail to the company, guarded by SpamGuard.
 Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':contact,10,1000'])->prefix('shop')->group(function (): void {
     Route::post('/contact', ContactController::class)->name('shop.contact');

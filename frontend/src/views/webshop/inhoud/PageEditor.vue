@@ -73,6 +73,11 @@ async function act(action: 'save' | 'preview' | 'publish' | 'discard' | 'revert'
     actions.error.value = 'De naam in het adres bestaat uit 3 tot 60 kleine letters, cijfers en streepjes.'
     return
   }
+  // A new page never replaces the draft of an existing page with the same name.
+  if (props.isNew && action !== 'discard' && action !== 'revert' && props.view.pages.some((page) => page.slug === currentSlug())) {
+    actions.error.value = 'Er bestaat al een pagina met deze naam in het adres. Kies een andere naam of bewerk die pagina.'
+    return
+  }
   const ok = await actions.act(action)
   if (ok && (action === 'discard' || action === 'revert')) load()
 }
