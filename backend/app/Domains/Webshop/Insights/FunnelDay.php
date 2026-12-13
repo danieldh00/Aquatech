@@ -20,6 +20,8 @@ final class FunnelDay extends Model
 {
     use BelongsToTenant, HasUuids;
 
+    protected $table = 'shop_funnel_days';
+
     public $timestamps = false;
 
     /**

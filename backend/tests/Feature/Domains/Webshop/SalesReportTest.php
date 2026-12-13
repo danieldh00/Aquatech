@@ -61,7 +61,7 @@ final class SalesReportTest extends TestCase
             // Only SPR-1 has a purchase price: 3 x 4,00 against 30,00 revenue.
             ->assertJsonPath('totals.cost_cents', 1200)
             ->assertJsonPath('totals.profit_cents', 1800)
-            ->assertJsonPath('totals.margin_pct', 60.0)
+            ->assertJsonPath('totals.margin_pct', 60)
             ->assertJsonPath('totals.unknown_qty', 2.0)
             ->assertJsonCount(1, 'series')
             ->assertJsonPath('items.0.code', 'SPR-1')
@@ -114,7 +114,7 @@ final class SalesReportTest extends TestCase
             ->assertJsonPath('totals.revenue_cents', 2000)
             ->assertJsonPath('totals.cost_cents', 1200)
             ->assertJsonPath('totals.profit_cents', 800)
-            ->assertJsonPath('totals.margin_pct', 40.0)
+            ->assertJsonPath('totals.margin_pct', 40)
             ->assertJsonPath('totals.return_lines', 1);
     }
 
@@ -128,6 +128,6 @@ final class SalesReportTest extends TestCase
             ->assertJsonPath('totals.revenue_cents', 2000)
             ->assertJsonPath('totals.cost_cents', 800)
             ->assertJsonPath('totals.profit_cents', 1200)
-            ->assertJsonPath('totals.margin_pct', 60.0);
+            ->assertJsonPath('totals.margin_pct', 60);
     }
 }

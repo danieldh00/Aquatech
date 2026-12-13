@@ -21,6 +21,8 @@ final class SearchMiss extends Model
 {
     use BelongsToTenant, HasUuids;
 
+    protected $table = 'shop_search_misses';
+
     public $timestamps = false;
 
     /**
