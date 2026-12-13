@@ -42,8 +42,8 @@ describe('ArticleShopTerms', () => {
     await inputs[0]?.setValue('  Hunter ')
     await inputs[1]?.setValue('Sproeier voor de tuin')
     await inputs[2]?.setValue('Beregen je gazon')
-    await inputs[3]?.setValue('20')
-    await inputs[5]?.setValue('2026-07-31')
+    await inputs[5]?.setValue('20')
+    await inputs[7]?.setValue('2026-07-31')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(calls).toContain(`PUT /api/webshop/articles/${articleId}/terms`)
@@ -67,7 +67,7 @@ describe('ArticleShopTerms', () => {
     })
     const wrapper = mount(ArticleShopTerms, { props: { articleId }, attachTo: document.body })
     await flushPromises()
-    const value = wrapper.findAll('input:not([type="checkbox"])')[3]
+    const value = wrapper.findAll('input:not([type="checkbox"])')[5]
     expect((value?.element as HTMLInputElement).value).toBe('2,50')
     expect((wrapper.findAll('select')[0]?.element as HTMLSelectElement).value).toBe('omhoog')
     await value?.setValue('abc')
@@ -76,7 +76,7 @@ describe('ArticleShopTerms', () => {
     expect(wrapper.text()).toContain('Vul een getal groter dan 0 in')
     expect(calls.filter((call) => call.startsWith('PUT'))).toHaveLength(0)
     await wrapper.findAll('button').find((button) => button.text() === 'Aanpassing weghalen')?.trigger('click')
-    expect((wrapper.findAll('input:not([type="checkbox"])')[3]?.element as HTMLInputElement).value).toBe('')
+    expect((wrapper.findAll('input:not([type="checkbox"])')[5]?.element as HTMLInputElement).value).toBe('')
   })
 
   it('shows the brand and search texts the server sent', async () => {
