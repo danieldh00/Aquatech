@@ -112,5 +112,5 @@ a.tile:hover, a.tile:focus-visible { border-color: var(--at-green); box-shadow: 
 .recent-tile { max-width: 520px; }
 .recent .tile-icon, .myplans .tile-icon { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; background: var(--at-green-soft); color: var(--at-green); }
 .myplans .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 14px; }
-h2 .h2-link { margin-left: 8px; font-size: 12px; text-transform: none; letter-spacing: 0; color: var(--at-green); text-decoration: none; font-weight: 600; }
+h2 .h2-link { display: inline-flex; align-items: center; min-height: 24px; margin-left: 8px; font-size: 12px; text-transform: none; letter-spacing: 0; color: var(--at-green); text-decoration: none; font-weight: 600; }
 h2 .h2-link:hover { text-decoration: underline; }
