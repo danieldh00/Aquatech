@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.74.5
+
+Artikelenlijst (frontend): tegels uit GET /api/stock (alleen met recht voorraad), kolom Marge, kolom Artikel met code en naam onder elkaar; kolom Inkoopprijs en Categorie-kolom vervallen (categorie staat onder de naam).
+
+## 1.74.4
+
+ArtikelView splitst het formulier in drie formulieren (Basis, Prijzen, Webshoptekst) die dezelfde opslagactie gebruiken; foutmelding bovenaan; leveranciers staan onder het raster.
+
+## 1.74.3
+
+- Migratie 0548: `brand`, `seo_title`, `seo_description` op `shop_article_terms`; de catalogusfeed levert ze mee en de import van de oude app neemt ze over.
+- `GET /api/articles?concept=1` toont artikelen zonder gepubliceerde webshopvoorwaarden.
+
+## 1.74.2
+
+`OrderpickHead` (terugknop, titel, grijze notitie) vervangt de terugkoppeling en paginakop op de detailschermen Picken, Ontvangen en Tellen per locatie; navigatie-item Orderpick krijgt `under: ['/orderpick']` zodat de kopbalktitel op alle orderpick-schermen blijft staan.
+
+## 1.74.1
+
+GET /api/articles/code-conversion?after=<code> geeft de volgende reeks en `next_after`; POST /api/articles/code-conversion neemt per organisatie een adviesslot, zodat twee gelijktijdige aanvragen nooit dezelfde code uitgeven.
+
+## 1.74.0
+
+Pickscherm: kaart wordt groen na scan, naam 20 px, `Besteld`-regel, aantalkiezer met −/+ en "van N", knoppen naast elkaar (rood Niet aanwezig), samenvatting zonder kader, kolom 760 px breed. Het succesbericht na een scan vervalt (de kaart zelf toont het).
+Pick met een sleutel die al gebruikt is voor andere aantallen geeft 409 `changed` in plaats van de eerste zending; de SPA geeft andere aantallen of keuzes een nieuwe sleutel.
+
 ## 1.73.9
 
 Artikelscherm (frontend): kaarten Mutatie boeken, Inkoopprijs en voorraadlagen (FIFO), Gereserveerd op werkorders en Mutaties uit GET /api/stock/articles/{id}; geen nieuwe API.

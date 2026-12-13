@@ -13,6 +13,55 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.74.5',
+      date: '2026-12-13',
+      title: 'Artikelenlijst met voorraadtegels en marge',
+      items: [
+        { text: 'De artikelenlijst toont weer de voorraadtegels bovenaan en per artikel de code met naam, locatie, voorraad, gereserveerd, beschikbaar, minimum, verkoopprijs en marge, zoals in de oude app. De importknoppen zijn weer knoppen.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.74.4',
+      date: '2026-12-13',
+      title: 'Artikeldetail in twee kolommen',
+      items: [
+        { text: 'Het artikelscherm heeft weer twee kolommen: links Basis, Voorraad en locatie en Verpakkingen, rechts Prijzen en Afbeelding. Elke kaart heeft zijn eigen knop Opslaan.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.74.3',
+      date: '2026-12-13',
+      title: 'Artikel: merk, zoektitel, zoekomschrijving en filter Alleen concepten',
+      items: [
+        { text: 'Bij een artikel staan nu Merk, Titel voor zoekmachines en Omschrijving voor zoekmachines onder Webshop.' },
+        { text: 'De artikellijst heeft weer het filter Alleen concepten: artikelen die nog niet in de webshop staan.' },
+      ],
+    },
+    {
+      version: '1.74.2',
+      date: '2026-12-13',
+      title: 'Orderpick-schermen hebben dezelfde kop als voorheen',
+      items: [
+        { text: 'Bij picken, ontvangen en tellen staat bovenaan weer een knop "← Terug" naast het ordernummer, en de kopbalk toont "Orderpick" zoals in de oude app.', for: ['orderpick'] },
+      ],
+    },
+    {
+      version: '1.74.1',
+      date: '2026-12-13',
+      title: 'Artikelen omzetten in reeksen',
+      items: [
+        { text: 'Bij Artikelen > Omzetten kom je met Volgende reeks ook bij de artikelen die niet in de eerste 1000 pasten; artikelen die niet omgezet kunnen worden houden de rest niet meer tegen.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.74.0',
+      date: '2026-12-13',
+      title: 'Pickkaart ziet er uit als in de oude app',
+      items: [
+        { text: 'De open regel bij het picken is groen na een scan en heeft een grote aantalkiezer met grote knoppen OK en Niet aanwezig naast elkaar, zoals voorheen.', for: ['orderpick'] },
+      ],
+    },
+    {
       version: '1.73.9',
       date: '2026-12-13',
       title: 'Artikelkaart met voorraadcijfers en voorraadlagen',
