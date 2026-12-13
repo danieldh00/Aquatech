@@ -2,7 +2,10 @@
 
 namespace App\Domains\Settings;
 
-/** Logs one AI request with its cost at today's prices and the exchange rate of the settings (aiEurCentsPerUsd). */
+use Illuminate\Support\Facades\Log;
+use Throwable;
+
+/** Logs one AI request with its cost at today's prices and the exchange rate of the settings (aiEurCentsPerUsd). A failing log never fails the AI function: the request is paid and its result is ready. */
 final class AiUsageRecorder
 {
     public function __construct(private readonly Settings $settings) {}
@@ -11,6 +14,18 @@ final class AiUsageRecorder
      * @param  array{input?: int, output?: int, cache_read?: int, cache_write?: int}  $usage  tokens as the service reports them
      */
     public function record(string $feature, string $model, array $usage, ?string $userId): void
+    {
+        try {
+            $this->write($feature, $model, $usage, $userId);
+        } catch (Throwable $error) {
+            Log::warning('AI-kosten niet vastgelegd', ['feature' => $feature, 'error' => $error->getMessage()]);
+        }
+    }
+
+    /**
+     * @param  array{input?: int, output?: int, cache_read?: int, cache_write?: int}  $usage
+     */
+    private function write(string $feature, string $model, array $usage, ?string $userId): void
     {
         $input = $usage['input'] ?? 0;
         $output = $usage['output'] ?? 0;

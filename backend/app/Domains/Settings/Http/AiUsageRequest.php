@@ -25,13 +25,13 @@ final class AiUsageRequest extends FormRequest
     {
         $from = $this->input('from');
 
-        return is_string($from) && $from !== '' ? CarbonImmutable::parse($from, 'Europe/Amsterdam')->startOfDay() : CarbonImmutable::now('Europe/Amsterdam')->subDays(29)->startOfDay();
+        return is_string($from) && $from !== '' ? CarbonImmutable::parse($from, 'Europe/Amsterdam')->startOfDay()->utc() : CarbonImmutable::now('Europe/Amsterdam')->subDays(29)->startOfDay()->utc();
     }
 
     public function end(): CarbonImmutable
     {
         $to = $this->input('to');
 
-        return is_string($to) && $to !== '' ? CarbonImmutable::parse($to, 'Europe/Amsterdam')->endOfDay() : CarbonImmutable::now('Europe/Amsterdam')->endOfDay();
+        return is_string($to) && $to !== '' ? CarbonImmutable::parse($to, 'Europe/Amsterdam')->endOfDay()->utc() : CarbonImmutable::now('Europe/Amsterdam')->endOfDay()->utc();
     }
 }
