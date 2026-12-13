@@ -117,6 +117,28 @@ class QuoteOrderTest extends TestCase
         $this->assertSame(0, DB::table('web_orders')->count());
     }
 
+    public function test_discount_over_two_vat_rates_adds_up_and_a_broken_quote_is_refused(): void
+    {
+        Mail::fake();
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/admin/modules', ['flags' => ['werkorder-automatisch' => false]])->assertOk();
+        $draft = $this->draft();
+        $draft['lines'][] = ['description' => 'Graszaad', 'quantity' => '3', 'unit' => 'kg', 'unit_price_cents' => 999, 'vat_rate' => 9, 'section' => 'materiaal'];
+        $id = $this->id($this->postJson('/api/quotes', [...$draft, 'discount_type' => 'amount', 'discount_cents' => 1001])->assertCreated());
+        $quote = $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk()->json();
+        $this->assertIsArray($quote);
+
+        $orderId = $this->postJson('/api/quotes/'.$id.'/order')->assertCreated()->assertJsonPath('order.total_incl_cents', $quote['total_cents'])->json('order.id');
+        $this->assertSame(2, DB::table('web_order_lines')->where('web_order_id', $orderId)->where('line_excl_cents', '<', 0)->count());
+        $this->assertSame($quote['excl_cents'], (int) DB::table('web_order_lines')->where('web_order_id', $orderId)->sum('line_excl_cents'));
+
+        // A quote whose VAT rows are gone (old or damaged data) is refused, never a skewed order.
+        $other = $this->id($this->postJson('/api/quotes', [...$draft, 'discount_type' => 'amount', 'discount_cents' => 1001])->assertCreated());
+        $this->postJson('/api/quotes/'.$other.'/status', ['status' => 'akkoord'])->assertOk();
+        DB::table('quotes')->where('id', $other)->update(['vat_breakdown' => json_encode(['vat' => []])]);
+        $this->postJson('/api/quotes/'.$other.'/order')->assertConflict()->assertJsonPath('code', 'totals_mismatch');
+    }
+
     /**
      * @return array<string, mixed>
      */

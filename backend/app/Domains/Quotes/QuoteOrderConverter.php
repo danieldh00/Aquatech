@@ -32,6 +32,7 @@ final class QuoteOrderConverter
         'has_work_order' => 'Van deze offerte is al een werkorder gemaakt; omzetten naar een bestelling kan niet naast een werkorder. Verwijder de werkorder eerst als je liever een bestelling wilt.',
         'has_invoice' => 'Voor deze offerte is al een factuur of aanbetalingsfactuur gemaakt; de bestelling zou die niet verrekenen. Crediteer die factuur eerst of werk via de werkorder.',
         'empty' => 'Deze offerte heeft geen regels om te bestellen.',
+        'totals_mismatch' => 'De regels van deze offerte tellen niet op tot het totaal; open en sla de offerte opnieuw op en probeer het dan nog eens.',
     ];
 
     public function __construct(
@@ -72,6 +73,9 @@ final class QuoteOrderConverter
             $spec = $this->specOf($full);
             if ($spec['lines'] === []) {
                 throw self::refused('empty');
+            }
+            if (! self::addsUp($spec)) {
+                throw self::refused('totals_mismatch');
             }
 
             return $this->orders->create($spec);
@@ -202,6 +206,24 @@ final class QuoteOrderConverter
             'city' => mb_substr($city, 0, 80),
             'country' => preg_match('/^[A-Za-z]{2}$/', $country) === 1 ? mb_strtoupper($country) : 'NL',
         ];
+    }
+
+    /**
+     * The lines add up to the totals of the quote: excl. VAT exactly, incl. VAT within one cent per line (each line
+     * rounds its own VAT, the quote rounds per rate). Never an order whose lines and total differ.
+     *
+     * @param  QuoteOrderSpec  $spec
+     */
+    private static function addsUp(array $spec): bool
+    {
+        $excl = 0;
+        $incl = 0;
+        foreach ($spec['lines'] as $line) {
+            $excl += $line['line_excl_cents'];
+            $incl += $line['line_incl_cents'];
+        }
+
+        return $excl === $spec['excl_cents'] && abs($incl - $spec['total_incl_cents']) <= count($spec['lines']);
     }
 
     private static function refused(string $key): QuoteRefused
