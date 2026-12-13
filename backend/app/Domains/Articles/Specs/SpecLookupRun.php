@@ -19,6 +19,9 @@ final class SpecLookupRun
 
     private const string KEY = 'articles:spec-lookup-run';
 
+    /** A running round without progress for this many minutes counts as dead and may be replaced. */
+    private const int STALE_MINUTES = 30;
+
     /**
      * The state of the current or last round, with how many articles are still waiting for a lookup.
      *
@@ -47,13 +50,14 @@ final class SpecLookupRun
     public function start(int $limit): ?array
     {
         $current = $this->run();
-        if ($current !== null && $current['state'] === 'running') {
+        if ($current !== null && $current['state'] === 'running' && ! $this->isStale()) {
             return null;
         }
         $ids = $this->candidates()->orderBy('code')->limit(min(max($limit, 1), self::MAX_ARTICLES))->pluck('id')->map(fn (mixed $id): string => is_string($id) ? $id : '')->filter()->values()->all();
         $ids = array_values($ids);
         $id = (string) Str::uuid7();
         Cache::put(self::KEY, ['id' => $id, 'state' => $ids === [] ? 'done' : 'running', 'total' => count($ids), 'done' => 0, 'failed' => 0, 'added' => 0, 'reason' => null], now()->addDays(2));
+        Cache::put(self::KEY.':at', now()->getTimestamp(), now()->addDays(2));
         foreach ($ids as $articleId) {
             LookupArticleSpecsJob::dispatch($id, $articleId);
         }
@@ -64,10 +68,12 @@ final class SpecLookupRun
     /** Stops the running round: the jobs that have not started skip their article. */
     public function stop(string $reason = 'stopped'): void
     {
-        $run = $this->run();
-        if ($run !== null && $run['state'] === 'running') {
-            Cache::put(self::KEY, [...$run, 'state' => 'stopped', 'reason' => $reason], now()->addDays(2));
-        }
+        Cache::lock(self::KEY.':lock', 5)->block(5, function () use ($reason): void {
+            $run = $this->run();
+            if ($run !== null && $run['state'] === 'running') {
+                Cache::put(self::KEY, [...$run, 'state' => 'stopped', 'reason' => $reason], now()->addDays(2));
+            }
+        });
     }
 
     /** Whether the round with this id is still running (a job of an older or stopped round does nothing). */
@@ -81,17 +87,28 @@ final class SpecLookupRun
     /** Counts one finished article of the round; the round is done when all are. */
     public function finished(string $runId, bool $failed, int $added): void
     {
-        $run = $this->run();
-        if ($run === null || $run['id'] !== $runId) {
-            return;
-        }
-        $run['done']++;
-        $run['failed'] += $failed ? 1 : 0;
-        $run['added'] += $added;
-        if ($run['state'] === 'running' && $run['done'] >= $run['total']) {
-            $run['state'] = 'done';
-        }
-        Cache::put(self::KEY, $run, now()->addDays(2));
+        Cache::lock(self::KEY.':lock', 5)->block(5, function () use ($runId, $failed, $added): void {
+            $run = $this->run();
+            if ($run === null || $run['id'] !== $runId) {
+                return;
+            }
+            $run['done']++;
+            $run['failed'] += $failed ? 1 : 0;
+            $run['added'] += $added;
+            if ($run['state'] === 'running' && $run['done'] >= $run['total']) {
+                $run['state'] = 'done';
+            }
+            Cache::put(self::KEY, $run, now()->addDays(2));
+            Cache::put(self::KEY.':at', now()->getTimestamp(), now()->addDays(2));
+        });
+    }
+
+    /** Whether the running round has made no progress for `STALE_MINUTES` (its jobs died). */
+    private function isStale(): bool
+    {
+        $at = Cache::get(self::KEY.':at');
+
+        return ! is_int($at) || $at < now()->subMinutes(self::STALE_MINUTES)->getTimestamp();
     }
 
     /**

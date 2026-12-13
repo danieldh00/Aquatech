@@ -204,6 +204,17 @@ final class ArticleSpecResearchTest extends TestCase
         Queue::assertPushed(LookupArticleSpecsJob::class, 1);
     }
 
+    public function test_a_round_without_progress_for_half_an_hour_can_be_replaced(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->article(['code' => 'ONE.1']);
+        Queue::fake();
+
+        $this->postJson('/api/articles/spec-lookup-run')->assertStatus(202);
+        $this->travel(31)->minutes();
+        $this->postJson('/api/articles/spec-lookup-run')->assertStatus(202)->assertJsonPath('state', 'running');
+    }
+
     public function test_bulk_routes_need_the_right(): void
     {
         $this->postJson('/api/articles/spec-lookup-run')->assertUnauthorized();

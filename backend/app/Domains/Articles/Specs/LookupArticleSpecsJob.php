@@ -44,7 +44,18 @@ final class LookupArticleSpecsJob implements ShouldQueue
             $run->finished($this->runId, true, 0);
 
             return;
+        } catch (\Throwable $error) {
+            report($error);
+            $run->finished($this->runId, true, 0);
+
+            return;
         }
         $run->finished($this->runId, false, count($result['added']));
+    }
+
+    /** A job that died (timeout, worker kill) still counts, so the round can finish. */
+    public function failed(\Throwable $error): void
+    {
+        app(SpecLookupRun::class)->finished($this->runId, true, 0);
     }
 }
