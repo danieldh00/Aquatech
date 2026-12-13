@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Klanten;
 use App\Domains\Klanten\Customer;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -28,7 +29,8 @@ final class CustomerBulkTest extends TestCase
         $this->actingAs(User::factory()->withRole('installateur')->create());
 
         $this->postJson('/api/customers/bulk', ['ids' => [Str::uuid()->toString()]])->assertUnprocessable()->assertJsonValidationErrors('action');
-        $this->postJson('/api/customers/bulk', ['action' => 'delete', 'ids' => [Str::uuid()->toString()]])->assertUnprocessable()->assertJsonValidationErrors('action');
+        $this->postJson('/api/customers/bulk', ['action' => 'wissen', 'ids' => [Str::uuid()->toString()]])->assertUnprocessable()->assertJsonValidationErrors('action');
+        $this->postJson('/api/customers/bulk', ['action' => 'delete', 'ids' => [Str::uuid()->toString()]])->assertUnprocessable()->assertJsonValidationErrors('password');
         $this->postJson('/api/customers/bulk', ['action' => 'archive', 'ids' => []])->assertUnprocessable()->assertJsonValidationErrors('ids');
         $this->postJson('/api/customers/bulk', ['action' => 'archive', 'ids' => ['geen-uuid']])->assertUnprocessable()->assertJsonValidationErrors('ids.0');
     }
@@ -68,6 +70,40 @@ final class CustomerBulkTest extends TestCase
         $this->postJson('/api/customers/bulk', ['action' => 'restore', 'ids' => [$customer->id]])
             ->assertOk()->assertJsonPath('done', 0)->assertJsonPath('blocked.0.id', $customer->id);
         $this->assertTrue(Customer::query()->findOrFail($customer->id)->isArchived());
+    }
+
+    public function test_delete_is_for_administrators_with_the_password(): void
+    {
+        $customer = $this->customer('Jan Jansen');
+
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->postJson('/api/customers/bulk', ['action' => 'delete', 'ids' => [$customer->id], 'password' => 'password'])->assertForbidden();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/customers/bulk', ['action' => 'delete', 'ids' => [$customer->id], 'password' => 'fout'])
+            ->assertUnprocessable()->assertJsonValidationErrors('password');
+        $this->assertNotNull(Customer::query()->find($customer->id));
+    }
+
+    public function test_delete_removes_customers_without_documents_and_keeps_the_rest(): void
+    {
+        $clean = $this->customer('Jan Jansen');
+        $withPlan = $this->customer('Piet Pieters');
+        $withLogin = $this->customer('Klaas Klaassen');
+        $withLogin->forceFill(['user_id' => User::factory()->create()->id])->save();
+        DB::table('plans')->insert([
+            'id' => Str::uuid()->toString(), 'tenant_id' => $withPlan->tenant_id, 'customer_id' => $withPlan->id, 'title' => 'Tuin',
+            'data' => '{}', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->actingAs(User::factory()->admin()->create());
+
+        $response = $this->postJson('/api/customers/bulk', ['action' => 'delete', 'ids' => [$clean->id, $withPlan->id, $withLogin->id], 'password' => 'password'])->assertOk();
+
+        $response->assertJsonPath('done', 1)->assertJsonCount(2, 'blocked');
+        $this->assertNull(Customer::query()->find($clean->id));
+        $this->assertNotNull(Customer::query()->find($withPlan->id));
+        $this->assertNotNull(Customer::query()->find($withLogin->id));
+        $this->assertSame(1, DB::table('plans')->where('customer_id', $withPlan->id)->count());
     }
 
     private function customer(string $name): Customer

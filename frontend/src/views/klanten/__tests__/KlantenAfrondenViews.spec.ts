@@ -57,6 +57,21 @@ describe('Klanten: bulk, import, adres en privacy', () => {
     expect(wrapper.text()).toContain('Tuinen van Dijk: Heeft een inlog')
   })
 
+  it('deletes for good only after the password, and shows the result', async () => {
+    const wrapper = await mountList({
+      'POST /api/customers/bulk': [200, { action: 'delete', done: 1, blocked: [{ id: customerBusiness.id, name: 'Tuinen van Dijk', reason: 'Deze klant heeft nog stukken' }] }],
+    })
+    await wrapper.findAll('tbody input[type="checkbox"]')[0]?.setValue(true)
+    await button(wrapper, 'Verwijderen…').trigger('click')
+    const confirm = button(wrapper, 'Definitief verwijderen')
+    expect(confirm.attributes('disabled')).toBeDefined()
+    await wrapper.get('input[type="password"]').setValue('geheim')
+    await confirm.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('1 klanten verwijderd')
+    expect(wrapper.text()).toContain('Tuinen van Dijk: Deze klant heeft nog stukken')
+  })
+
   it('picks every customer on the page at once', async () => {
     const wrapper = await mountList()
     await wrapper.get('thead input[type="checkbox"]').setValue(true)
