@@ -756,23 +756,6 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
   min-width: 0;
 }
 
-.art-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: flex-start;
-}
-
-.art-filters .grow {
-  flex: 1 1 260px;
-  width: auto;
-}
-
-.art-filters .auto {
-  flex: 0 0 auto;
-  width: auto;
-}
-
 .muted {
   color: var(--color-text-muted);
 }

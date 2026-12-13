@@ -73,7 +73,6 @@ export const navigation: readonly NavGroup[] = [
     icon: 'box',
     items: [
       { label: 'Artikelen', to: { name: 'articles' }, icon: 'box', right: 'voorraad' },
-      { label: 'Leveranciers', to: { name: 'suppliers' }, icon: 'handshake', right: 'voorraad' },
       { label: 'Voorraad', to: { name: 'stock' }, icon: 'box', right: 'voorraad', section: 'Voorraad' },
       { label: 'Gereserveerd', to: { name: 'stock-reservations' }, icon: 'clipboard', right: 'voorraad', section: 'Voorraad' },
       { label: 'Mutaties', to: { name: 'stock-movements' }, icon: 'table', right: 'voorraad', section: 'Voorraad' },
@@ -87,8 +86,9 @@ export const navigation: readonly NavGroup[] = [
     title: 'Inkoop',
     icon: 'truck',
     items: [
-      { label: 'Inkooporders', to: { name: 'purchase-orders' }, icon: 'truck', right: 'voorraad' },
       { label: 'Bestelvoorstel', to: { name: 'purchase-proposal' }, icon: 'clipboard', right: 'voorraad' },
+      { label: 'Inkooporders', to: { name: 'purchase-orders' }, icon: 'truck', right: 'voorraad' },
+      { label: 'Leveranciers', to: { name: 'suppliers' }, icon: 'handshake', right: 'voorraad' },
       { label: 'Vracht', to: { name: 'freight' }, icon: 'tag', right: 'voorraad' },
     ],
   },

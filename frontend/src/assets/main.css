@@ -122,3 +122,21 @@ input[type='radio'] {
   margin: 0;
   accent-color: var(--color-accent);
 }
+
+/* Inline filter row above a list, like the old screens (search grows, selects keep their width). */
+.art-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.art-filters .grow {
+  flex: 1 1 260px;
+  width: auto;
+}
+
+.art-filters .auto {
+  flex: 0 0 auto;
+  width: auto;
+}

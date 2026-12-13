@@ -17,9 +17,6 @@ import {
 } from '@/api/purchasing'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
-import UiCard from '@/components/ui/UiCard.vue'
-import UiField from '@/components/ui/UiField.vue'
-import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPager from '@/components/ui/UiPager.vue'
@@ -159,45 +156,32 @@ onBeforeUnmount(() => {
       De inkooporders konden niet worden geladen: {{ loadError }}
     </UiAlert>
 
-    <UiCard>
-      <UiFormGrid :columns="3">
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Status"
-        >
-          <UiSelect
-            :id="id"
-            :model-value="status"
-            :described-by="describedBy"
-            :options="statusOptions"
-            @update:model-value="status = $event as OrderFilter"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Leverancier"
-        >
-          <UiSelect
-            :id="id"
-            v-model="supplierId"
-            :described-by="describedBy"
-            :options="[{ value: '', label: 'Alle leveranciers' }, ...supplierChoices]"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Zoeken"
-        >
-          <UiInput
-            :id="id"
-            v-model="search"
-            type="search"
-            :described-by="describedBy"
-            placeholder="Ordernummer of referentie"
-            autocomplete="off"
-          />
-        </UiField>
-      </UiFormGrid>
+    <div class="art-filters">
+      <UiInput
+        id="io-search"
+        v-model="search"
+        class="grow"
+        type="search"
+        aria-label="Zoeken"
+        placeholder="Ordernummer of referentie"
+        autocomplete="off"
+      />
+      <UiSelect
+        id="io-status"
+        class="auto"
+        aria-label="Status"
+        :model-value="status"
+        :options="statusOptions"
+        @update:model-value="status = $event as OrderFilter"
+      />
+      <UiSelect
+        id="io-supplier"
+        v-model="supplierId"
+        class="auto"
+        aria-label="Leverancier"
+        :options="[{ value: '', label: 'Alle leveranciers' }, ...supplierChoices]"
+      />
+    </div>
 
       <div
         class="list"
@@ -248,7 +232,6 @@ onBeforeUnmount(() => {
           :total="total"
         />
       </div>
-    </UiCard>
   </div>
 </template>
 
@@ -259,6 +242,10 @@ onBeforeUnmount(() => {
 }
 
 .list {
-  margin-top: 16px;
+  margin-top: 10px;
+}
+
+.stack > * {
+  min-width: 0;
 }
 </style>
