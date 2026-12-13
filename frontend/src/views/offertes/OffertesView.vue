@@ -111,6 +111,8 @@ const chosen = computed(() => quotes.value.filter((quote) => selected.value.incl
 /** Still open: a draft or a sent quote that is not turned into an order or invoice. */
 const isOpen = (quote: QuoteSummary): boolean => (quote.status === 'concept' || quote.status === 'verzonden') && !quote.invoiced
 const closable = computed(() => chosen.value.filter(isOpen))
+/** Only concepts go out in bulk: a quote that was already sent never mails the customer twice by accident. */
+const mailable = computed(() => chosen.value.filter((quote) => quote.status === 'concept'))
 const filteredPlans = computed(() => {
   const term = planSearch.value.trim().toLowerCase()
   return plans.value.filter((plan) => term === '' || [plan.title, plan.customer, plan.address, plan.owner?.displayName ?? ''].some((value) => value.toLowerCase().includes(term)))
@@ -258,14 +260,14 @@ async function exportList(): Promise<void> {
   })
 }
 
-/** Mails every open selected quote with the proposal for the mail; a quote without address is skipped. */
+/** Mails every selected concept quote with the proposal for the mail; a quote without address is skipped. */
 async function mailSelected(): Promise<void> {
   mailOpen.value = false
   bulkBusy.value = true
   bulkResult.value = null
   let done = 0
   const skipped: string[] = []
-  for (const quote of closable.value) {
+  for (const quote of mailable.value) {
     try {
       const draft = await fetchMailDraft(quote.id)
       if (draft.to === null || draft.to === '') {
@@ -388,11 +390,11 @@ async function closeSelected(): Promise<void> {
     <UiButton
       class="small"
       variant="primary"
-      :disabled="closable.length === 0 || closable.length > MAX_BULK_MAIL"
+      :disabled="mailable.length === 0 || mailable.length > MAX_BULK_MAIL"
       :busy="bulkBusy"
       @click="mailOpen = true"
     >
-      {{ closable.length > MAX_BULK_MAIL ? `Versturen per e-mail (max. ${String(MAX_BULK_MAIL)})` : `Versturen per e-mail (${String(closable.length)})` }}
+      {{ mailable.length > MAX_BULK_MAIL ? `Versturen per e-mail (max. ${String(MAX_BULK_MAIL)})` : `Versturen per e-mail (${String(mailable.length)})` }}
     </UiButton>
     <UiButton
       class="small"
@@ -510,7 +512,7 @@ async function closeSelected(): Promise<void> {
     title="Offertes versturen"
   >
     <p>
-      {{ closable.length }} {{ closable.length === 1 ? 'offerte' : 'offertes' }} nu per e-mail versturen aan de klant? Elke klant krijgt het standaardbericht met de link om de offerte te bekijken en akkoord te geven.
+      {{ mailable.length }} {{ mailable.length === 1 ? 'concept-offerte' : 'concept-offertes' }} nu per e-mail versturen aan de klant? Elke klant krijgt het standaardbericht met de link om de offerte te bekijken en akkoord te geven.
       Offertes zonder geldig e-mailadres worden overgeslagen.
     </p>
     <template #actions>
