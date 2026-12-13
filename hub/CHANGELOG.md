@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.66.0
+
+- Nieuwe stack, Melding: TAK-0022 (ADR 0128): klantorder → leveranciersbestelling met PDF, mail en volgcode; migraties 0141, 0170 en 0275; PDF en mail in Nederlands, Engels of Duits.
+
 ## 1.65.9
 
 - `GET /api/workorders` geeft `counts` (per status, komende 7 dagen, zonder klantrecord) en kent het filter `unlinked`.
