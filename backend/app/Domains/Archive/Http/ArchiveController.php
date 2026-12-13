@@ -140,10 +140,13 @@ final class ArchiveController
         $blocked = ArchiveKind::archived($kind)->whereIn('id', $ids)->count() - $purgeable->count();
         foreach ($purgeable as $id) {
             try {
-                DB::transaction(static function () use ($kind, $id): void {
-                    ArchiveKind::purgeable($kind)->where('id', $id)->delete();
+                // Lock the parent row first: a concurrent insert of a referencing row takes a key-share lock on it, so the reference check and the delete cannot interleave with it.
+                $deleted = DB::transaction(static function () use ($kind, $id): int {
+                    $locked = ArchiveKind::purgeable($kind)->where('id', $id)->lockForUpdate()->pluck('id');
+
+                    return $locked->isEmpty() ? 0 : ArchiveKind::purgeable($kind)->toBase()->where('id', $id)->delete();
                 });
-                $removed++;
+                $deleted > 0 ? $removed++ : $blocked++;
             } catch (QueryException $error) {
                 if ($error->getCode() !== '23503') {
                     throw $error;
