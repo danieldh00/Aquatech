@@ -8,12 +8,14 @@ use App\Domains\Invoices\WebReturnCreditor;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderLine;
 use App\Domains\Webshop\Orders\WebOrderPaid;
+use App\Domains\Webshop\Returns\ReturnStatusMail;
 use App\Domains\Webshop\Returns\WebReturn;
 use App\Domains\Webshop\Returns\WebReturnApproved;
 use App\Domains\Webshop\Returns\WebReturnCompleted;
 use App\Domains\Webshop\Returns\WebReturnLine;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 /**
@@ -41,6 +43,34 @@ final class WebReturnCreditTest extends TestCase
         $this->assertSame(['Sproeier'], $credit->lines->pluck('description')->all());
         $this->assertSame([-100], $credit->lines->pluck('quantity_hundredths')->all());
         $this->assertStringContainsString('retour R2026-0001', (string) $credit->intro);
+    }
+
+    public function test_the_completion_mail_names_the_credit_note_as_in_the_old_shop(): void
+    {
+        Mail::fake();
+        config(['services.microsoft_graph.tenant_id' => 'tenant', 'services.microsoft_graph.client_id' => 'client', 'services.microsoft_graph.client_secret' => 'secret', 'mail.from.address' => 'shop@example.nl']);
+        [$order, $lines] = $this->paidOrder();
+        $return = $this->completedReturn($order, [$lines[0]->id => 1], 'R2026-0001');
+
+        WebReturnCompleted::dispatch($return->id, $order->id);
+
+        $credit = Invoice::query()->where('web_return_id', $return->id)->sole();
+        $this->assertNotNull($credit->number);
+        Mail::assertQueued(ReturnStatusMail::class, fn (ReturnStatusMail $mail): bool => $mail->kind === 'afgerond'
+            && in_array('We hebben de artikelen van je retour ontvangen. Je creditnota '.$credit->number.' is aangemaakt en komt apart in je mailbox.', $mail->paragraphs, true));
+    }
+
+    public function test_without_a_credit_note_the_completion_mail_still_goes(): void
+    {
+        Mail::fake();
+        config(['services.microsoft_graph.tenant_id' => 'tenant', 'services.microsoft_graph.client_id' => 'client', 'services.microsoft_graph.client_secret' => 'secret', 'mail.from.address' => 'shop@example.nl']);
+        [$order, $lines] = $this->paidOrder(invoiced: false);
+        $return = $this->completedReturn($order, [$lines[0]->id => 1], 'R2026-0001');
+
+        WebReturnCompleted::dispatch($return->id, $order->id);
+
+        Mail::assertQueued(ReturnStatusMail::class, fn (ReturnStatusMail $mail): bool => $mail->kind === 'afgerond'
+            && in_array('We hebben de artikelen van je retour ontvangen. Je ontvangt de creditnota van ons.', $mail->paragraphs, true));
     }
 
     public function test_private_customer_sending_everything_back_gets_the_shipping_too(): void

@@ -67,6 +67,8 @@ final class OrderData
             'excl_cents' => $order->excl_cents,
             'vat_cents' => $order->vat_cents,
             'note' => $order->note,
+            // The indicative delivery time shown at checkout (old data.shipping.eta), or null.
+            'eta' => ($order->getAttributes()['eta'] ?? null) === null ? null : $order->eta,
             // VAT shifted to the buyer (ADR 0092): the approved number and the VIES evidence of the moment of ordering.
             'vat_shifted' => $order->vat_shifted,
             'vat_number' => $order->vat_number,

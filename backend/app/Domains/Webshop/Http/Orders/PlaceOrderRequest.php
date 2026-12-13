@@ -4,6 +4,7 @@ namespace App\Domains\Webshop\Http\Orders;
 
 use App\Domains\Webshop\Orders\OrderPlacer;
 use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\Webshop\ShippingSettings;
 use App\Domains\Webshop\ShopPricer;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -15,6 +16,7 @@ use Illuminate\Validation\ValidationException;
  *
  * @phpstan-import-type NewOrder from OrderPlacer
  * @phpstan-import-type Address from OrderPlacer
+ * @phpstan-import-type Eta from OrderPlacer
  */
 final class PlaceOrderRequest extends FormRequest
 {
@@ -39,6 +41,12 @@ final class PlaceOrderRequest extends FormRequest
             // Dropshipping with an own packing slip (ADR 0093): the shipping mail also goes to this address.
             'dropshipping' => ['sometimes', 'boolean'],
             'dropship_proof_email' => ['nullable', 'required_if_accepted:dropshipping', 'string', 'email:rfc', 'max:254'],
+            // The indicative delivery time the shop showed (old data.shipping.eta); the shop computes it from the catalogue feed.
+            'eta' => ['sometimes', 'nullable', 'array:text,min,max,day_type'],
+            'eta.text' => ['required_with:eta', 'string', 'max:40'],
+            'eta.min' => ['present_with:eta', 'nullable', 'integer', 'min:0', 'max:'.ShippingSettings::MAX_LEAD_DAYS],
+            'eta.max' => ['present_with:eta', 'nullable', 'integer', 'min:0', 'max:'.ShippingSettings::MAX_LEAD_DAYS, 'gte:eta.min'],
+            'eta.day_type' => ['present_with:eta', 'nullable', 'string', Rule::in(['calendar', 'working'])],
             'lines' => ['required', 'array', 'min:1', 'max:'.ShopPricer::MAX_LINES],
             'lines.*' => ['array:code,qty'],
             'lines.*.code' => ['required', 'string', 'max:60'],
@@ -118,6 +126,31 @@ final class PlaceOrderRequest extends FormRequest
             'dropship_proof_email' => $this->boolean('dropshipping') ? $this->string('dropship_proof_email')->trim()->lower()->value() : null,
             'lines' => $lines,
             'vat_shift' => $this->boolean('vat_shift'),
+            'eta' => $this->eta(),
+        ];
+    }
+
+    /**
+     * The delivery time snapshot, or null when the shop sent none.
+     *
+     * @return Eta|null
+     */
+    private function eta(): ?array
+    {
+        $value = $this->input('eta');
+        if (! is_array($value) || ! is_string($value['text'] ?? null)) {
+            return null;
+        }
+        $days = static fn (mixed $number): ?int => is_numeric($number) ? (int) $number : null;
+        $min = $days($value['min'] ?? null);
+        $max = $days($value['max'] ?? null);
+        $type = $value['day_type'] ?? null;
+
+        return [
+            'text' => trim($value['text']),
+            'min' => $min !== null && $max !== null ? $min : null,
+            'max' => $min !== null && $max !== null ? $max : null,
+            'day_type' => is_string($type) ? $type : null,
         ];
     }
 

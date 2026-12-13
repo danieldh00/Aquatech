@@ -24,6 +24,7 @@ use App\Domains\Webshop\SeoSettings;
 use App\Domains\Webshop\ShippingSettings;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Testing\PendingCommand;
@@ -365,6 +366,26 @@ final class ImportLegacySettingsTest extends TestCase
         $this->assertSame(0, DB::table('settings')->count());
         $this->assertSame(0, User::query()->count());
         $this->assertFalse(Role::query()->where('key', 'magazijn')->exists());
+    }
+
+    public function test_the_import_saving_preferences_in_a_later_second_still_lets_the_next_run_take_the_2fa_secret(): void
+    {
+        // Every clock read is one second later, so the preferences save always falls in another second than the insert.
+        $tick = 0;
+        Carbon::setTestNow(static function () use (&$tick): Carbon {
+            $tick++;
+
+            return Carbon::parse('2026-12-13T12:00:00Z')->addSeconds($tick);
+        });
+        config(['database.legacy_master_key_file' => '']);
+        $this->import(['--auto' => true])->assertSuccessful();
+
+        config(['database.legacy_master_key_file' => $this->keyFile]);
+        $this->import(['--auto' => true])->assertSuccessful();
+        Carbon::setTestNow();
+
+        $this->assertSame(1, (new Settings)->array('settingsImport')['two_factor_taken'] ?? null);
+        $this->assertNotNull(User::query()->where('email', 'piet@example.nl')->value('two_factor_confirmed_at'));
     }
 
     public function test_auto_without_master_key_takes_the_rest_and_tries_the_secrets_again(): void

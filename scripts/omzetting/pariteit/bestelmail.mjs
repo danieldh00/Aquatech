@@ -3,7 +3,8 @@
 // `sendPlaced`): the mail to the customer (subject and paragraphs, including the legal withdrawal text) and the notice
 // to the company, for the parity test of the new stack (OrderConfirmationText). The old mailer runs here with fake
 // settings and a fake mail server that only records what it would send. A seeded random generator makes the same
-// cases on every run. Delivery time ({levertijd}) is left out: the new stack does not keep it on the order yet.
+// cases on every run. The delivery time snapshot (data.shipping.eta, web_orders.eta) gives {levertijd} and the line
+// "Aan de klant doorgegeven" in the company notice.
 // Output: backend/tests/Fixtures/Pariteit/bestelmail.json (committed). Regenerate after a change in hub/:
 //   node scripts/omzetting/pariteit/bestelmail.mjs
 // Check mode: node scripts/omzetting/pariteit/bestelmail.mjs --check  (fails when the committed file is stale)
@@ -59,6 +60,14 @@ const SHIPPING = [
   { method: 'ophalen', label: 'Afhalen in Nunspeet' },
 ];
 
+const ETAS = [
+  { text: '1-2 dagen', min: 1, max: 2, dayType: 'calendar' },
+  { text: '3-5 werkdagen', min: 3, max: 5, dayType: 'working' },
+  { text: '1 dag', min: 1, max: 1, dayType: 'calendar' },
+  { text: 'Direct', min: 0, max: 0, dayType: 'calendar' },
+  { text: 'Levertijd op aanvraag', min: null, max: null, dayType: null },
+];
+
 /**
  * One random order in the shape of the new stack (cents) and of the old app (euros).
  * @param {number} index Case number (for the order number).
@@ -76,6 +85,7 @@ function makeCase(index) {
     return { code: `ART-${index}-${lineIndex}`, name: pick(['Sproeier', 'Druppelslang 16 mm', 'Koppelstuk ½"', 'Klep & spoel']), qty, rate, lineExcl, lineIncl };
   });
   const ship = random() < 0.2 ? null : pick(SHIPPING);
+  const eta = ship && random() < 0.8 ? pick(ETAS) : null;
   const shipExcl = ship && ship.method !== 'ophalen' && random() < 0.7 ? between(495, 9500) : 0;
   const shipIncl = shifted ? shipExcl : shipExcl + Math.round(shipExcl * 0.21);
   const byRate = new Map();
@@ -110,7 +120,7 @@ function makeCase(index) {
     lines: lines.map((line) => ({ qty: line.qty, name: line.name, code: line.code, lineTotal: euro(line.lineIncl), lineExcl: euro(line.lineExcl) })),
     totals: { total: euro(total), byRate: rows.map((row) => ({ rate: row.rate, excl: euro(row.excl), vat: euro(row.vat) })) },
     vat: shifted ? { shifted: true, number: 'BE0123456789' } : null,
-    shipping: ship ? { method: ship.method, label: ship.label, price: euro(shipIncl), priceExcl: euro(shipExcl) } : null,
+    shipping: ship ? { method: ship.method, label: ship.label, price: euro(shipIncl), priceExcl: euro(shipExcl), eta: eta ? { text: eta.text, min: eta.min, max: eta.max, dayType: eta.dayType, indicative: true } : null } : null,
     address, deliverySame: billing === null, billingAddress: billing, note, pay: paid ? { status: 'betaald' } : null,
   };
   const input = {
@@ -120,6 +130,7 @@ function makeCase(index) {
     by_rate: rows.map((row) => ({ rate: row.rate, excl_cents: row.excl, vat_cents: row.vat })),
     shipping: ship ? { method: ship.method, label: ship.label, excl_cents: shipExcl, incl_cents: shipIncl } : null,
     address, billing_address: billing, note: note || null, link: link || null,
+    eta: eta ? { text: eta.text, min: eta.min, max: eta.max, day_type: eta.dayType } : null,
   };
   return { input, order, link };
 }

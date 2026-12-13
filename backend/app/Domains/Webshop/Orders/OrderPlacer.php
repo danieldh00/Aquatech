@@ -20,7 +20,8 @@ use Illuminate\Support\Str;
  * is always a private customer and always pays online; an order of a customer may be on account.
  *
  * @phpstan-type Address array{name: string, company?: string|null, street: string, house_number: string, postcode: string, city: string, country: string}
- * @phpstan-type NewOrder array{customer_id: string|null, name: string, email: string, phone: string|null, address: Address, billing_address: Address|null, shipping_method: string, shipping_excl_cents: int, payment_method: string, note: string|null, dropship_proof_email?: string|null, lines: list<array{code: string, qty: int}>, vat_shift?: bool}
+ * @phpstan-type Eta array{text: string, min: int|null, max: int|null, day_type: string|null}
+ * @phpstan-type NewOrder array{customer_id: string|null, name: string, email: string, phone: string|null, address: Address, billing_address: Address|null, shipping_method: string, shipping_excl_cents: int, payment_method: string, note: string|null, dropship_proof_email?: string|null, lines: list<array{code: string, qty: int}>, vat_shift?: bool, eta?: Eta|null}
  */
 final class OrderPlacer
 {
@@ -163,6 +164,7 @@ final class OrderPlacer
                 'vat_check' => $evidence['check'] ?? null,
                 'dropshipping' => $proofEmail !== null,
                 'dropship_proof_email' => $proofEmail,
+                'eta' => $input['eta'] ?? null,
                 'guest_token_hash' => $guestToken === null ? null : WebOrder::hashToken($guestToken),
                 // Only for the link in the confirmation mail (ADR 0048); lookups use the hash.
                 'guest_token_sealed' => $guestToken === null ? null : Crypt::encryptString($guestToken),
