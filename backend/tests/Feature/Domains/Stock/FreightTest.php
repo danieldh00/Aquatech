@@ -178,6 +178,8 @@ final class FreightTest extends TestCase
         // Transportkosten inkoop of the article follows the freight per unit of the latest delivery (Melding: TAK-0007).
         $this->assertSame(133, Article::query()->findOrFail($article->id)->transport_cost_cents);
 
+        // A later moment, so layerOf() finds the new layer (both receipts in the same second sorted at random).
+        $this->travel(1)->seconds();
         $this->receive($article, '3', 100);
         $estimate = StockLayer::query()->findOrFail($this->layerOf($article));
         $this->assertSame([400, 'geschat'], [$estimate->freight_cents, $estimate->freight_source]);

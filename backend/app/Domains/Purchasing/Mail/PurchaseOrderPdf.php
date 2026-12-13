@@ -99,7 +99,10 @@ final class PurchaseOrderPdf
         $unpriced = false;
         /** @var PurchaseOrderLine $line */
         foreach ($order->lines()->get() as $line) {
-            $description = $pdf->wrap($line->name.' ('.$line->code.')', $nameWidth, 9);
+            // A purchase pack (Melding: TAK-0030) is ordered in packs at the pack price; the pieces per pack follow the name.
+            $packCount = $line->packCountUnits();
+            $packNote = $packCount === null ? '' : ', '.($line->pack_qty ?? 0).($line->unit !== '' ? ' '.PurchaseOrderLanguage::unit($line->unit, $language) : '').' / '.PurchaseOrderLanguage::unit($line->pack_name, $language);
+            $description = $pdf->wrap($line->name.' ('.$line->code.')'.$packNote, $nameWidth, 9);
             $rowHeight = count($description) * 11.5 + 5;
             if ($top + $rowHeight > $document->bottom()) {
                 $top = $document->newPage();
@@ -115,8 +118,12 @@ final class PurchaseOrderPdf
             foreach ($description as $index => $entry) {
                 $pdf->text($entry, $columns['name'], $top + $index * 11.5, 9);
             }
-            $pdf->text(PurchaseOrderLanguage::quantity($line->quantityUnits() / Quantity::SCALE, $language).($line->unit !== '' ? ' '.PurchaseOrderLanguage::unit($line->unit, $language) : ''), $columns['qty'], $top, 9, false, '#1d2733', 'right');
-            $pdf->text($line->unit_cost_cents === null ? '' : PurchaseOrderLanguage::money($line->unit_cost_cents, $language), $columns['price'], $top, 9, false, '#1d2733', 'right');
+            $quantityText = $packCount === null
+                ? PurchaseOrderLanguage::quantity($line->quantityUnits() / Quantity::SCALE, $language).($line->unit !== '' ? ' '.PurchaseOrderLanguage::unit($line->unit, $language) : '')
+                : PurchaseOrderLanguage::quantity($packCount / Quantity::SCALE, $language).' '.PurchaseOrderLanguage::unit($line->pack_name, $language);
+            $price = $line->unit_cost_cents === null ? null : $line->unit_cost_cents * ($packCount === null ? 1 : ($line->pack_qty ?? 1));
+            $pdf->text($quantityText, $columns['qty'], $top, 9, false, '#1d2733', 'right');
+            $pdf->text($price === null ? '' : PurchaseOrderLanguage::money($price, $language), $columns['price'], $top, 9, false, '#1d2733', 'right');
             $pdf->text($amount === null ? '' : PurchaseOrderLanguage::money($amount, $language), $columns['amount'], $top, 9, false, '#1d2733', 'right');
             $top += $rowHeight;
             $pdf->line($left, $top - 3, $right, $top - 3, $palette['line'], 0.4);

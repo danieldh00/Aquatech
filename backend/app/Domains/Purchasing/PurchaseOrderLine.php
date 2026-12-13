@@ -22,13 +22,15 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $quantity
  * @property int|null $unit_cost_cents
  * @property string $received_quantity
+ * @property string $pack_name
+ * @property int|null $pack_qty
  */
 final class PurchaseOrderLine extends Model
 {
     use BelongsToTenant, HasUuids;
 
     /** @var list<string> */
-    protected $fillable = ['order_id', 'article_id', 'position', 'code', 'name', 'unit', 'supplier_sku', 'quantity', 'unit_cost_cents', 'received_quantity'];
+    protected $fillable = ['order_id', 'article_id', 'position', 'code', 'name', 'unit', 'supplier_sku', 'quantity', 'unit_cost_cents', 'received_quantity', 'pack_name', 'pack_qty'];
 
     /**
      * @return array<string, string>
@@ -38,6 +40,7 @@ final class PurchaseOrderLine extends Model
         return [
             'position' => 'integer',
             'unit_cost_cents' => 'integer',
+            'pack_qty' => 'integer',
             'quantity' => 'decimal:4',
             'received_quantity' => 'decimal:4',
         ];
@@ -51,6 +54,20 @@ final class PurchaseOrderLine extends Model
     public function receivedUnits(): int
     {
         return Quantity::toUnits($this->received_quantity);
+    }
+
+    /**
+     * The number of packs of a pack line (Melding: TAK-0030): quantity divided by the pieces per pack, in ten-thousandths.
+     * Null for a plain line or when the quantity is no whole number of packs (then the screen shows pieces).
+     */
+    public function packCountUnits(): ?int
+    {
+        if ($this->pack_name === '' || $this->pack_qty === null || $this->pack_qty < 2) {
+            return null;
+        }
+        $perPack = $this->pack_qty * Quantity::SCALE;
+
+        return $this->quantityUnits() % $perPack === 0 ? intdiv($this->quantityUnits(), $perPack) * Quantity::SCALE : null;
     }
 
     /** What is still to come, never below zero. */

@@ -268,6 +268,26 @@ final class CostLayers
     }
 
     /**
+     * Sets the purchase price per unit of a received layer to the price of the invoice (Melding: TAK-0021). What was
+     * already issued from the layer keeps its cost; only what is left is valued at the new price. Runs inside the
+     * caller's transaction.
+     *
+     * @return bool|null whether the layer is the newest receipt of its article; null when it is no receipt layer here
+     */
+    public function reviseUnitCost(string $layerId, int $unitCostCents): ?bool
+    {
+        $layer = StockLayer::query()->select(['id', 'article_id', 'received_at'])->whereKey($layerId)
+            ->where('source', StockMovement::RECEIPT)->lockForUpdate()->first();
+        if ($layer === null) {
+            return null;
+        }
+        StockLayer::query()->whereKey($layer->id)->update(['unit_cost_cents' => max(0, $unitCostCents)]);
+
+        return ! StockLayer::query()->where('article_id', $layer->article_id)->where('source', StockMovement::RECEIPT)
+            ->where('received_at', '>', $layer->received_at)->exists();
+    }
+
+    /**
      * The freight of what is still in a layer: the same share of the freight as of the quantity, rounded to cents.
      * Taking the difference of two shares makes the issues of a layer add up exactly to its freight.
      */
