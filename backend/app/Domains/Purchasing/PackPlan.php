@@ -13,16 +13,23 @@ final class PackPlan
     public const int MAX_NEED = 50000;
 
     /**
-     * @param  int  $need  whole pieces (base units) to cover
-     * @param  list<array{name: string, qty: int, supplier_sku: string, cost_cents: int}>  $packs  every pack with its price
-     * @return list<array{name: string, qty: int, supplier_sku: string, cost_cents: int, count: int}>|null  null = no plan
+     * Need is in whole pieces (base units); every pack comes with its price; null means no plan.
+     *
+     * @param  int  $need
+     * @param  list<array{name: string, qty: int, supplier_sku: string, cost_cents: int}>  $packs
+     * @return list<array{name: string, qty: int, supplier_sku: string, cost_cents: int, count: int}>|null
      */
     public static function cheapest(int $need, array $packs): ?array
     {
         if ($need <= 0 || $need > self::MAX_NEED || $packs === []) {
             return null;
         }
-        $largest = max(array_column($packs, 'qty'));
+        $quantities = array_column($packs, 'qty');
+        $largest = max($quantities);
+        // A pack of zero pieces or one far beyond the cap makes no sensible plan (and would blow up the table).
+        if (min($quantities) < 1 || $largest > self::MAX_NEED) {
+            return null;
+        }
         $limit = $need + $largest;
         // best[pieces] = [cost, last pack index] for exactly that many pieces; unreachable pieces stay null.
         /** @var array<int, array{0: int, 1: int}|null> $best */

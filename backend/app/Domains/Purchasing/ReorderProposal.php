@@ -67,7 +67,7 @@ final class ReorderProposal
             $pack = $preferred['order_qty'] ?? 1;
             $orderUnits = max(
                 Quantity::roundUpToPack($numbers['target'] - $numbers['available'] - $onTheWay, $pack),
-                $open > 0 ? Quantity::roundUpToPack($open - $onTheWay, $pack) : 0,
+                $open > 0 ? Quantity::roundUpToPack($open - $onTheWay - max(0, $numbers['available']), $pack) : 0,
             );
             if ($orderUnits <= 0) {
                 continue;

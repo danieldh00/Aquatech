@@ -49,4 +49,13 @@ final class PackPlanTest extends TestCase
         $this->assertNull(PackPlan::cheapest(10, []));
         $this->assertNull(PackPlan::cheapest(PackPlan::MAX_NEED + 1, $this->packs()));
     }
+
+    public function test_packs_without_pieces_or_beyond_the_cap_give_no_plan(): void
+    {
+        $zero = ['name' => 'nul', 'qty' => 0, 'supplier_sku' => '', 'cost_cents' => 1];
+        $huge = ['name' => 'pallet', 'qty' => PackPlan::MAX_NEED + 1, 'supplier_sku' => '', 'cost_cents' => 1];
+
+        $this->assertNull(PackPlan::cheapest(10, [$zero]));
+        $this->assertNull(PackPlan::cheapest(10, [$huge]));
+    }
 }

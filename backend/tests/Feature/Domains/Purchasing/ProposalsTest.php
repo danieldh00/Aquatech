@@ -79,13 +79,13 @@ final class ProposalsTest extends TestCase
             {
                 return [
                     $this->below => ['units' => 40000, 'orders' => ['WEB-2026-0003']],
-                    $this->above => ['units' => 20000, 'orders' => ['WEB-2026-0004', 'WEB-2026-0005']],
+                    $this->above => ['units' => 100000, 'orders' => ['WEB-2026-0004', 'WEB-2026-0005']],
                 ];
             }
         });
 
         // Below the minimum: the normal 40 to reach twice the minimum, never less than the 4 of the backorder.
-        // Above the minimum: just the 2 of the backorder, with the order numbers.
+        // Above the minimum: only the 2 the stock of 8 does not cover of the backorder of 10, with the order numbers.
         $this->getJson('/api/purchasing/proposal')->assertOk()
             ->assertJsonCount(2, 'items')
             ->assertJsonPath('items.0.code', 'A-1')->assertJsonPath('items.0.order_quantity', '40')->assertJsonPath('items.0.backorder', '4')
