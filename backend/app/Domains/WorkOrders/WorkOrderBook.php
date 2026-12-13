@@ -170,7 +170,7 @@ final class WorkOrderBook
     {
         return DB::transaction(function () use ($id, $actor): WorkOrder {
             $row = WorkOrder::query()->select(WorkOrder::COLUMNS)->whereKey($id)->whereNotNull('deleted_at')->lockForUpdate()->first();
-            if ($row === null) {
+            if ($row === null || ($row->data[self::PURGED] ?? false) === true) {
                 throw WorkOrderRefused::because('not_found');
             }
             if ($row->quote_id !== null && WorkOrder::query()->where('quote_id', $row->quote_id)->whereNull('deleted_at')->exists()) {

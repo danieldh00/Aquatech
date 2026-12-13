@@ -305,6 +305,7 @@ final class WorkOrdersTest extends TestCase
         $this->assertSame('', (string) DB::table('work_orders')->where('id', $id)->value('customer_name'));
         $next = (string) $this->postJson('/api/workorders', ['title' => 'Nieuw'])->assertCreated()->json('number');
         $this->assertNotSame($number, $next);
+        $this->postJson('/api/workorders/'.$id.'/restore')->assertNotFound();
     }
 
     /** One work order exports to Excel. */
