@@ -359,6 +359,12 @@ final class QuotesTest extends TestCase
         return 'data:image/png;base64,'.base64_encode($png);
     }
 
+    public function test_a_blank_quote_can_be_created_at_once(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/quotes', ['lines' => []])->assertCreated()->assertJsonPath('status', 'concept')->assertJsonPath('lines', []);
+    }
+
     public function test_the_public_quote_shows_the_reference_and_only_the_design_line_of_the_plan(): void
     {
         $admin = User::factory()->admin()->create();

@@ -127,6 +127,16 @@ describe('Offertes', () => {
     expect(document.body.textContent).toContain('Akkoord')
   })
 
+  it('creates the quote at once for "Nieuwe offerte" and opens it', async () => {
+    const calls = stubFetch({ 'POST /api/quotes': [201, full], [`GET /api/quotes/${ID}`]: [200, full], 'POST /api/quotes/preview': [200, preview] })
+    const instance = await router('/offertes/nieuw')
+    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [instance] } })
+    await flushPromises()
+    expect(calls).toContain('POST /api/quotes')
+    expect(instance.currentRoute.value.params.id).toBe(ID)
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Opslaan')).toBe(false)
+  })
+
   it('applies and saves a template', async () => {
     await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'nacalculatie'] }] }))
     vi.useFakeTimers()

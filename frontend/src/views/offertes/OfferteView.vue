@@ -272,13 +272,17 @@ function draft(): Draft {
 async function load(id: string): Promise<void> {
   notice.value = null
   if (id === 'nieuw') {
+    // Like the old app: "Nieuwe offerte" creates the quote at once (the server fills dates, intro and terms from the
+    // settings) and opens it; everything after that saves itself.
     quote.value = null
-    loadError.value = null
-    lines.value = [blankLine()]
-    savedDraft = ''
-    form.quote_date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Amsterdam' }).format(new Date())
-    loading.value = false
-    schedulePreview()
+    loading.value = true
+    try {
+      const made = await createQuote({ lines: [] })
+      await router.replace({ name: 'quote', params: { id: made.id } })
+    } catch (error) {
+      loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+      loading.value = false
+    }
     return
   }
   loading.value = true
@@ -440,7 +444,10 @@ function scheduleAutosave(): void {
 async function autosave(): Promise<void> {
   const current = quote.value
   if (current === null || !hasUnsavedChanges()) return
-  if (saving.busy.value) { scheduleAutosave(); return; }
+  if (saving.busy.value) {
+    scheduleAutosave()
+    return
+  }
   const sent = JSON.stringify(draft())
   const holder: { saved: Quote | null } = { saved: null }
   const ok = await saving.run(async () => {
@@ -572,22 +579,6 @@ function linesOf(section: QuoteSection): LineForm[] {
 function lineError(line: LineForm, field: string): string | undefined {
   const index = filledLines.value.indexOf(line)
   return index < 0 ? undefined : saving.fieldError(`lines.${String(index)}.${field}`)
-}
-
-async function save(): Promise<Quote | null> {
-  const holder: { saved: Quote | null } = { saved: null }
-  const ok = await saving.run(async () => {
-    holder.saved = isNew.value ? await createQuote(draft()) : await updateQuote(String(route.params.id), draft())
-  })
-  const result = holder.saved
-  if (!ok || result === null) return null
-  quote.value = result
-  if (isNew.value) await router.replace({ name: 'quote', params: { id: result.id } })
-  else fill(result)
-  savedDraft = JSON.stringify(draft())
-  saveState.value = 'Opgeslagen'
-  notice.value = 'Opgeslagen.'
-  return result
 }
 
 /** Runs a server action that returns the changed quote and shows it. */
@@ -774,18 +765,10 @@ async function send(): Promise<void> {
         </select>
       </label>
       <span
-        v-if="saveState && !isNew"
+        v-if="saveState"
         class="qt-saved"
         role="status"
       >{{ saveState }}</span>
-      <UiButton
-        v-if="isNew"
-        :busy="saving.busy.value"
-        variant="primary"
-        @click="save"
-      >
-        Opslaan
-      </UiButton>
       <UiButton
         v-if="quote"
         :busy="acting.busy.value"
