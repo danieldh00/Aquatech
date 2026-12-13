@@ -1,52 +1,52 @@
 # backend/CLAUDE.md
 
-Backend van AquaTech Hub in de nieuwe stack (ADR 0010): Laravel 13 (PHP 8.5) als pure JSON-API. Geen Blade, geen webroutes.
-Alles onder `/api`, plus `/sanctum/csrf-cookie` en `/up`. De oude app in `hub/` draait ernaast (ADR 0012); voor `hub/` geldt de `CLAUDE.md` in de root.
+Backend of AquaTech Hub in the new stack (ADR 0010): Laravel 13 (PHP 8.5) as a pure JSON API. No Blade, no web routes.
+Everything under `/api`, plus `/sanctum/csrf-cookie` and `/up`. The old app in `hub/` runs next to it (ADR 0012); the root `CLAUDE.md` applies to `hub/`.
 
-Architectuur: `docs/ARCHITECTUUR-NIEUW.md`. Hoe een domein verhuist: `docs/OMZETTING.md`.
+Architecture: `docs/ARCHITECTUUR-NIEUW.md`. How a domain moves: `docs/OMZETTING.md`.
 
-## Structuur
+## Structure
 
-- `app/Domains/<Onderwerp>/` per domein:
-  - `<onderwerp>-routes.php` met de routes (automatisch geladen door `routes/api.php`)
-  - invokable controllers, FormRequests, Resources, models, services en policies van dat domein, elk in een klein bestand
-- `app/Models/User.php` blijft op de standaardplek (Laravel-auth verwacht hem daar).
-- `app/Support/Tenancy/`: `Tenant`, `Tenancy` en de trait `BelongsToTenant`.
-- Een domein gebruikt een ander domein alleen via een expliciete service, niet via diens models.
+- `app/Domains/<Topic>/` per domain:
+  - `<topic>-routes.php` with the routes (loaded automatically by `routes/api.php`)
+  - invokable controllers, FormRequests, Resources, models, services and policies of that domain, each in a small file
+- `app/Models/User.php` stays at the default place (Laravel auth expects it there).
+- `app/Support/Tenancy/`: `Tenant`, `Tenancy` and the trait `BelongsToTenant`.
+- A domain uses another domain only via an explicit service, not via its models.
 
-## Regels
+## Rules
 
-- **Tenancy (ADR 0011):** elk domeinmodel gebruikt `BelongsToTenant`, elke domeintabel heeft `tenant_id`.
-  Er is precies één organisatie. Een query buiten de modellen om filtert zelf op `tenant_id`.
-  `tests/Feature/Fundament/TenantColumnTest.php` bewaakt de kolom.
-- Elke route: `auth:sanctum` (tenzij bewust publiek), een `throttle`-limiet, en een FormRequest bij invoer.
-- Antwoorden bevatten alleen expliciet gekozen velden (API Resources of arrays), nooit een heel model.
-- Tests per route: 401, 403, 404, 422 en het geslaagde geval.
-- Datamodel: id's als uuid, tijden als timestamptz in UTC, geld in hele centen als integer (ADR 0016).
-- Geldkernen (offerte, factuur, prijzen, korting, btw) staan alleen hier, niet in de frontend (ADR 0016).
-- Migraties: nieuw bestand `NNNN_<omschrijving>.php` uit het blok van je domein (geen aparte markerfile).
-  `tests/Unit/MigrationNumberingTest.php` bewaakt dit. Nummers worden vooraf per domein uitgedeeld (ADR 0018).
-  Een migratie die op `master` staat wordt niet meer gewijzigd; eerst uitbreiden, later pas inkrimpen.
-- `tests/Feature/Fundament/DatabaseConventionsTest.php` bewaakt PostgreSQL, uuid en timestamptz.
-- Tests draaien op PostgreSQL (`app_test`), nooit SQLite; stel `DB_*` of `DB_URL` in via de omgeving.
-- Inloggen en 2FA: Fortify headless onder `/api/auth` (ADR 0013). Het auditlog is alleen-toevoegen.
-- Rechten (ADR 0020): de lijst staat in `app/Domains/Team/Rights.php`, rollen zijn rijen in `roles`.
-  Een route met een recht krijgt de middleware `right:<sleutel>` (bijv. `right:beheer`); in code `$user->hasRight('<sleutel>')`.
-  Bij meerdere gebruikers de rol vooraf laden (`with('role')`). 2FA is verplicht voor wie `beheer` heeft.
-  Een ander domein zoekt een rol via `Team\RoleLookup`, niet via het model.
-- Tests: `User::factory()->admin()` (beheerder met 2FA), `->withRole('<sleutel>')`, `->disabled()`, `->invited()`.
-- Mail gaat via de mailer `graph` en altijd via de queue (ADR 0019). Controle: `php artisan mail:test`.
-- PHPStan level max en Pint moeten schoon zijn; dekking minstens 80%.
-- Kernbestanden (`bootstrap/app.php`, `routes/api.php`, `config/*`, `app/Providers/*`, migraties) wijzigt alleen de kernthread (ADR 0018).
+- **Tenancy (ADR 0011):** every domain model uses `BelongsToTenant`, every domain table has `tenant_id`.
+  There is exactly one organization. A query outside the models filters on `tenant_id` itself.
+  `tests/Feature/Fundament/TenantColumnTest.php` guards the column.
+- Every route: `auth:sanctum` (unless deliberately public), a `throttle` limit, and a FormRequest for input.
+- Responses contain only explicitly chosen fields (API Resources or arrays), never a whole model.
+- Tests per route: 401, 403, 404, 422 and the success case.
+- Data model: ids as uuid, times as timestamptz in UTC, money in whole cents as integer (ADR 0016).
+- Money cores (quote, invoice, prices, discount, VAT) live only here, not in the frontend (ADR 0016).
+- Migrations: new file `NNNN_<description>.php` from the block of your domain (no separate marker file).
+  `tests/Unit/MigrationNumberingTest.php` guards this. Numbers are handed out per domain in advance (ADR 0018).
+  A migration that is on `master` is no longer changed; expand first, shrink later.
+- `tests/Feature/Fundament/DatabaseConventionsTest.php` guards PostgreSQL, uuid and timestamptz.
+- Tests run on PostgreSQL (`app_test`), never SQLite; set `DB_*` or `DB_URL` via the environment.
+- Login and 2FA: Fortify headless under `/api/auth` (ADR 0013). The audit log is append-only.
+- Rights (ADR 0020): the list is in `app/Domains/Team/Rights.php`, roles are rows in `roles`.
+  A route with a right gets the middleware `right:<key>` (e.g. `right:beheer`); in code `$user->hasRight('<key>')`.
+  With multiple users preload the role (`with('role')`). 2FA is required for whoever has `beheer`.
+  Another domain looks up a role via `Team\RoleLookup`, not via the model.
+- Tests: `User::factory()->admin()` (admin with 2FA), `->withRole('<key>')`, `->disabled()`, `->invited()`.
+- Mail goes via the mailer `graph` and always via the queue (ADR 0019). Check: `php artisan mail:test`.
+- PHPStan level max and Pint must be clean; coverage at least 80%.
+- Core files (`bootstrap/app.php`, `routes/api.php`, `config/*`, `app/Providers/*`, migrations) are changed only by the core thread (ADR 0018).
 
-## Commando's
+## Commands
 
 ```sh
 composer install && php artisan test
 vendor/bin/phpstan analyse && vendor/bin/pint --test
 ```
 
-In een cloudsessie (Ubuntu 24.04 heeft PHP 8.3) zet `bash scripts/php85-installeren.sh` PHP 8.5 en `vendor/` klaar:
-uit archieven in de projectbestanden (`/mnt/project-files/tools/`, ongeveer 20 seconden), anders gebouwd en daarna
-bewaard (eerste keer ongeveer 15 minuten). De SessionStart-hook `session-start-nieuw.sh` doet dit vanzelf als de archieven
-er zijn. Daarna draaien `php artisan test` en PHPStan lokaal; reken niet meer op een extra CI-ronde.
+In a cloud session (Ubuntu 24.04 has PHP 8.3) `bash scripts/php85-installeren.sh` sets up PHP 8.5 and `vendor/`:
+from archives in the project files (`/mnt/project-files/tools/`, about 20 seconds), otherwise built and then
+kept (first time about 15 minutes). The SessionStart hook `session-start-nieuw.sh` does this by itself if the archives
+are there. After that `php artisan test` and PHPStan run locally; do not count on an extra CI round.

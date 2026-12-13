@@ -1,110 +1,115 @@
-# Werkwijze (projectonafhankelijk)
+# Working method (project-independent)
 
-Algemene afspraken voor samenwerken met Claude in een project met een coördinator en threads. Bevat geen productkennis: die staat per project in een eigen contextbestand.
+General agreements for working with Claude in a project with a coordinator and threads. Contains no product knowledge: that lives per project in its own context file.
 
-**Onderhoud:** wie de werkwijze verandert, werkt dit bestand bij in dezelfde PR. De kopie in de projectbestanden (`werkwijze/WERKWIJZE.md`) blijft gelijk aan deze versie.
+**Maintenance:** whoever changes the working method updates this file in the same PR. The copy in the project files (`werkwijze/WERKWIJZE.md`) stays equal to this version.
 
-## Zo start je een nieuw project
-1. **Claude Code op een repo:** kopieer dit bestand naar `docs/WERKWIJZE.md` in de nieuwe repo en maak `CLAUDE.md` van `CLAUDE-sjabloon.md` (Claude Code leest die automatisch en verwijst naar dit bestand).
-2. **Claude-project (claude.ai) of andere omgeving:** plak de inhoud van dit bestand in de projectinstructies, gevolgd door de projectcontext uit stap 3.
-3. **Vul per project in** (dit bestand bevat dat bewust niet):
-   - repo (naam, hoofdbranch, waar de applicatie staat) en CI/reviewregels;
-   - omgeving: hosting, database, deploy, servertoegang en wie wat op de server mag draaien;
-   - huisstijl (kleuren, logo) en taal/tijdzone van de gebruiker;
-   - product, doelgroep en wat nooit gebouwd wordt;
-   - bedrijfsregels die code moet kennen (prijzen, rechten, processen);
-   - persoonlijke voorkeuren van de gebruiker (zie *Standaardvoorkeuren*).
-4. Houd projectkennis buiten dit bestand, zodat het ongewijzigd hergebruikt kan worden. Verbeteringen aan de werkwijze zelf gaan wel hier in.
+## Language policy (Daniël 2026-12-13, token efficiency)
+- Work internally in English: reasoning, plans, task lists, tool calls, subagent prompts, thread briefs, handoffs, summaries, memory/notes, code comments, commit messages, runbooks and project knowledge files.
+- Reply to the user in English, tersely, even when they write in another language.
+- Exception: client- and user-facing output stays in the user's/clients' language (Dutch for AquaTech): app UI text, TAK-melding and dashboard-task comments, emails/Teams messages to clients or colleagues, user-facing script output.
+- Never translate proper nouns, product names, mailbox/group names, paths, UI labels, menu paths or quoted error messages.
+- Translate an internal file that is still in another language when you touch it.
 
-**Onderhoud:** wie de werkwijze verandert, werkt dit bestand bij in dezelfde PR; de kopie in de projectbestanden blijft gelijk.
+## How to start a new project
+1. **Claude Code on a repo:** copy this file to `docs/WERKWIJZE.md` in the new repo and make `CLAUDE.md` from `CLAUDE-sjabloon.md` (Claude Code reads it automatically and points to this file).
+2. **Claude project (claude.ai) or other environment:** paste the contents of this file into the project instructions, followed by the project context from step 3.
+3. **Fill in per project** (this file deliberately does not contain it):
+   - repo (name, main branch, where the application lives) and CI/review rules;
+   - environment: hosting, database, deploy, server access and who may run what on the server;
+   - house style (colors, logo) and language/time zone of the user;
+   - product, audience and what is never built;
+   - business rules the code must know (prices, rights, processes);
+   - personal preferences of the user (see *Default preferences*).
+4. Keep project knowledge out of this file so it can be reused unchanged. Improvements to the working method itself do go here.
 
-## Communicatie
-- Kort en zakelijk, in de taal van de gebruiker; tijden in zijn tijdzone.
-- Benoem items bij naam, niet alleen bij nummer.
-- UX: zo min mogelijk handelingen voor de gebruiker; automatiseer op de achtergrond.
-- Een antwoord begint met de uitkomst of de vraag; geen verslag van het werk eromheen.
+## Communication
+- Short and businesslike; times in the user's time zone.
+- Name items by name, not only by number.
+- UX: as few actions as possible for the user; automate in the background.
+- A reply starts with the outcome or the question; no report of the work around it.
 
-## Coördinator en threads
-- Eén thread per taak. De coördinator praat met de gebruiker, threads voeren uit.
-- Een opdracht aan een thread is een gestructureerde brief: **Doel, Wat, Waar** (bestanden/paden), **Regels**, **Klaar als**, **Werkwijze**. Gericht en klein; geen brede verkenning.
-- Een thread stopt na de merge. Vervolgvragen gaan naar de nog open thread, geen nieuwe.
-- **Harde regel: merge-conflicten voorkomen.**
-  - Maximaal 3 codethreads tegelijk, elk in een eigen deel van de code, en nooit twee tegelijk in hetzelfde bestand.
-  - Een thread die een migratie of een gedeeld kernbestand raakt, werkt alleen (geen andere codethreads ernaast).
-  - Nieuwe codevragen wachten in de wachtrij tot er ruimte is; uitzoekvragen zonder code mogen parallel.
-  - Rebase vlak voor de merge; migraties zijn positioneel (zie *Code en PR's*).
-  - Grote bestanden splits je pas als er niets anders loopt.
-- Updates bundelen: niet bij elke stap een bericht, wel bij een resultaat, blokkade of vraag.
-- Groot item: eerst een korte opzet (spec), dan pas bouwen.
-- Bundel kleine taken in één thread.
+## Coordinator and threads
+- One thread per task. The coordinator talks to the user, threads execute.
+- A task for a thread is a structured brief: **Goal, What, Where** (files/paths), **Rules**, **Done when**, **Method**. Targeted and small; no broad exploration.
+- A thread stops after the merge. Follow-up questions go to the still-open thread, not a new one.
+- **Hard rule: prevent merge conflicts.**
+  - At most 3 code threads at once, each in its own part of the code, and never two in the same file.
+  - A thread that touches a migration or a shared core file works alone (no other code threads next to it).
+  - New code requests wait in the queue until there is room; research requests without code may run in parallel.
+  - Rebase right before the merge; migrations are positional (see *Code and PRs*).
+  - Split big files only when nothing else is running.
+- Bundle updates: not a message at every step, but at a result, blocker or question.
+- Big item: a short spec first, then build.
+- Bundle small tasks in one thread.
 
-## Meldingen van gebruikers
-Meldingen (bugs en wensen, code TAK-xxxx) komen niet van de beheerder maar van collega's die functioneel en soms vaag formuleren. Voor het bouwen gelden deze regels:
-- **Eerst vertalen, dan bouwen:** zet elke melding om in een technische opdracht en loop de beslisladder af. Een wens is een probleem, geen ontwerp: los het op in de bestaande structuur, niet letterlijk zoals gevraagd.
-- **Bestaat het al?** Dan komt dat als reactie op de melding terug (waar en hoe het werkt) en wordt de melding afgewezen met die reden. Er wordt niets gebouwd.
-- **Afwijzen of doorzetten:** strijdig met de projectregels (prijsregels, beveiliging, SaaS-hold, Vue, eigen boekhouding/CRM/HR, afhalen promoten) = afwijzen met reden, of voorleggen aan de beheerder. Raakt het een migratie, een kernbestand of een nieuwe module, dan eerst een korte opzet.
-- **Klein en gericht:** geen ombouw of refactor naar aanleiding van een melding. Eén melding, of een bundel gerelateerde meldingen, per PR.
-- **Bug altijd met test:** eerst een test die de bug laat zien, dan de fix.
-- **Visueel:** een nieuw scherm of ander uiterlijk krijgt eerst mockup-opties bij de melding; bouwen na akkoord.
-- **Openbare repo:** in PR's, commits en code alleen `Melding: TAK-xxxx`, nooit namen, klantgegevens of screenshots.
-- **Hooks:** de harde verboden (geen nieuwe dependency, nooit `releases.js`) blijven door de guard-hooks afgedwongen.
+## User reports
+Reports (bugs and wishes, code TAK-xxxx) do not come from the admin but from colleagues who phrase things functionally and sometimes vaguely. Before building, these rules apply:
+- **Translate first, then build:** turn every report into a technical task and walk the decision ladder. A wish is a problem, not a design: solve it within the existing structure, not literally as asked.
+- **Does it exist already?** Then that goes back as a reaction to the report (where and how it works) and the report is rejected with that reason. Nothing is built.
+- **Reject or proceed:** conflicts with the project rules (price rules, security, SaaS hold, Vue, own bookkeeping/CRM/HR, promoting pickup) = reject with reason, or put to the admin. If it touches a migration, a core file or a new module, a short spec comes first.
+- **Small and targeted:** no rebuild or refactor because of a report. One report, or a bundle of related reports, per PR.
+- **A bug always with a test:** first a test that shows the bug, then the fix.
+- **Visual:** a new screen or other look first gets mockup options on the report; build after approval.
+- **Public repo:** in PRs, commits and code only `Melding: TAK-xxxx`, never names, customer data or screenshots.
+- **Hooks:** the hard bans (no new dependency, never `releases.js`) stay enforced by the guard hooks.
 
-## Niet wachten
-- Wat op de gebruiker wacht, parkeren en doorgaan met de rest.
-- Is een stap terug te draaien, doe hem en meld het. Alleen onomkeerbare stappen (productie, bulkverwijdering, bericht naar buiten) wachten op een go.
+## Do not wait
+- Park what waits on the user and continue with the rest.
+- If a step can be undone, do it and report it. Only irreversible steps (production, bulk delete, message to the outside) wait for a go.
 
-## Modelkeuze en verbruik
-- Standaard Sonnet; een lichter model (Haiku) voor eenvoudig zoekwerk, tekst en kleine fixes.
-- Zoeken, aanroepen vinden en tests draaien via kleine verkenners, zodat de hoofdsessie klein blijft; de hoofdsessie schrijft de code en beslist.
-- Lokaal eerst alleen de geraakte tests; pas daarna pushen. Een falende run herhaal je alleen voor wat faalde.
-- Werk in een draft-PR en zet hem pas op ready als het klaar is.
+## Model choice and usage
+- Default Sonnet; a lighter model (Haiku) for simple search, text and small fixes.
+- Search, finding callers and running tests go through small scouts, so the main session stays small; the main session writes the code and decides.
+- Locally run only the touched tests first; then push. Repeat a failing run only for what failed.
+- Work in a draft PR and mark it ready only when it is done.
 
-## Code en PR's
-- Nooit rechtstreeks op de hoofdbranch; branch vers vanaf de hoofdbranch.
-- Kleine PR's, één onderwerp. Releasenotes-fragment per wijziging in de applicatiecode; versienummers en changelog nooit met de hand.
-- **Harde regel (Daniël 2026-11-19): code wordt nooit gemerged zonder geslaagde Claude-code-review én security-review.** Geen admin-merge, geen bypass van de ruleset, ook niet bij haast of een kleine wijziging. Een PR zonder groene review op de huidige head wacht (review opnieuw draaien, nooit omzeilen). Alleen wat de workflow zelf bewust overslaat (docs/tests-only; securityreview alleen bij beveiligingsrelevante code) valt buiten de regel.
-- **Docs-only en conflictoplossing zonder zware CI** (Daniël 2026-12-12): de verplichte checks blijven bestaan en slagen, maar de zware jobs slaan over als er niets te testen is. `.github/scripts/eigen-wijzigingen.sh` bepaalt dat per push: alleen `.md` = overslaan; bij een volgende push telt alleen wat nieuw is sinds de vorige geteste kop, mits die vorige kop geen mislukte of lopende checks had. Dus: een push met alleen `.md` slaat over; komt er via een samenvoeging van master code binnen, dan draait alles (die samenvoeging is nergens getest). Nooit met `paths-ignore` op workflowniveau (verplichte checks blijven dan hangen). De Claude-reviews blijven altijd verplicht; bij zo'n push beoordelen ze alleen de conflictoplossing en houden het kort.
-- **Geen gedeelde handmatige lijsten in docs**: een index of overzicht dat elke PR bijwerkt geeft mergeconflicten. Gebruik een bestand per item en laat de lijst genereren (`scripts/adr-index.sh`; migratieblokken staan vast in `docs/omzetting/migratienummers.md`, gebruikte nummers = de map `migrations/`).
-- Auto-merge pas als CI en de verplichte reviews groen zijn **en** de reviewopmerkingen op de huidige head gelezen en verwerkt zijn (een groene review kan nog open bevindingen hebben). Faalt een review op limieten, draai hem opnieuw.
-- Databasemigraties zijn positioneel: neem bij het mergen het eerstvolgende vrije nummer op de hoofdbranch en rebase vlak voor de merge. Er lopen vaak meerdere threads tegelijk.
-- Tests voor randgevallen; dezelfde database als productie in de tests.
-- UI controleren op 1440 en 375 px via DOM/CSS-meting; geen screenshots tenzij gevraagd.
-- Eén diepe beveiligingsscan vóór go-live.
-- Draai `/structuurcheck` bij elke grote mijlpaal (bijv. een release met migraties, een nieuwe module of vóór go-live), en kaart structurele verbeteringen (typecontrole, architectuur, tests, beheer) zelf aan als het project groeit.
-- Geen modelnamen of -ID's in commits, PR's, code of docs. Nooit secrets, wachtwoorden of persoonsgegevens in repo, chat of geheugen (zeker niet in een publieke repo).
-- **Verboden afdwingen met hooks, niet alleen als tekst**: mechanisch controleerbare "niet doen"-regels staan in `.claude/hooks/rules.mjs` en worden door één Node-script (`guard.mjs`, `PreToolUse` in `.claude/settings.json`) geblokkeerd; alleen nieuwe regels in een wijziging tellen. Een nieuw verbod dat zich laat vangen met een patroon: één regel in `rules.mjs` + een test in `guard.test.mjs` (`node --test .claude/hooks/`). Wat oordeel vraagt (merge-voorwaarden, parallelle threads, bedrijfsregels) blijft tekst, CI of branch-protectie. Override alleen door de mens: `AQUATECH_HOOKS_OFF=1`.
-- Een nieuwe externe koppeling: instelling in de app, status en logboek zichtbaar, nooit tokens in de uitvoer.
+## Code and PRs
+- Never directly on the main branch; branch fresh from the main branch.
+- Small PRs, one topic. A release-notes fragment per change in application code; version numbers and changelog never by hand.
+- **Hard rule (Daniël 2026-11-19): code is never merged without a passing Claude code review AND security review.** No admin merge, no bypass of the ruleset, not even when in a hurry or for a small change. A PR without a green review on the current head waits (rerun the review, never circumvent). Only what the workflow itself deliberately skips (docs/tests-only; security review only for security-relevant code) falls outside the rule.
+- **Docs-only and conflict resolution without heavy CI** (Daniël 2026-12-12): the required checks still exist and pass, but the heavy jobs skip when there is nothing to test. `.github/scripts/eigen-wijzigingen.sh` decides that per push: only `.md` = skip; on a later push only what is new since the previous tested head counts, provided that previous head had no failed or running checks. So: a push with only `.md` skips; if code arrives via a merge of master, everything runs (that merge is tested nowhere). Never with `paths-ignore` at workflow level (required checks then hang). The Claude reviews always stay required; on such a push they only judge the conflict resolution and keep it short.
+- **No shared manual lists in docs**: an index or overview that every PR updates causes merge conflicts. Use one file per item and generate the list (`scripts/adr-index.sh`; migration blocks are fixed in `docs/omzetting/migratienummers.md`, used numbers = the `migrations/` folder).
+- Auto-merge only when CI and the required reviews are green **and** the review comments on the current head are read and handled (a green review can still have open findings). If a review fails on limits, rerun it.
+- Database migrations are positional: at merge take the next free number on the main branch and rebase right before the merge. Several threads often run at once.
+- Tests for edge cases; the same database as production in the tests.
+- Check UI at 1440 and 375 px via DOM/CSS measurement; no screenshots unless asked.
+- One deep security scan before go-live.
+- Run `/structuurcheck` at every big milestone (e.g. a release with migrations, a new module or before go-live), and raise structural improvements (type checking, architecture, tests, management) yourself as the project grows.
+- No model names or IDs in commits, PRs, code or docs. Never secrets, passwords or personal data in repo, chat or memory (certainly not in a public repo).
+- **Enforce bans with hooks, not only as text**: mechanically checkable "do not" rules live in `.claude/hooks/rules.mjs` and are blocked by one Node script (`guard.mjs`, `PreToolUse` in `.claude/settings.json`); only new lines in a change count. A new ban that fits a pattern: one rule in `rules.mjs` + a test in `guard.test.mjs` (`node --test .claude/hooks/`). What needs judgment (merge conditions, parallel threads, business rules) stays text, CI or branch protection. Override only by the human: `AQUATECH_HOOKS_OFF=1`.
+- A new external integration: setting in the app, status and log visible, never tokens in the output.
 
-## Beslisladder vóór nieuwe code (tegen overbouwen)
-Loop vóór het schrijven van nieuwe code deze trap af en stop bij de eerste trede die het oplost:
-1. **Moet het bestaan?** Vraagt de opdracht er echt om? Zo niet: niet bouwen en dat melden.
-2. **Bestaat het al in de codebase?** Zoek eerst en hergebruik of breid uit; geen tweede kopie.
-3. **Kan de standaardbibliotheek het?** Geen eigen hulpfunctie voor wat al ingebouwd is.
-4. **Kan het platform of de browser het native?** (database, HTML/CSS, Web API's) Geen script voor wat CSS of de database kan.
-5. **Kan een al geïnstalleerde dependency het?** Gebruik wat er staat.
-6. **Pas dan een minimale nieuwe wijziging**, zo klein en eenvoudig mogelijk. Geen nieuwe dependency zonder duidelijke reden, die in de PR-beschrijving staat.
+## Decision ladder before new code (against overbuilding)
+Walk this ladder before writing new code and stop at the first step that solves it:
+1. **Must it exist?** Does the task really ask for it? If not: do not build and say so.
+2. **Does it exist in the codebase?** Search first and reuse or extend; no second copy.
+3. **Can the standard library do it?** No own helper for what is built in.
+4. **Can the platform or browser do it natively?** (database, HTML/CSS, Web APIs) No script for what CSS or the database can do.
+5. **Can an already installed dependency do it?** Use what is there.
+6. **Only then a minimal new change**, as small and simple as possible. No new dependency without a clear reason, which goes in the PR description.
 
-Eenvoud is geen code golf: namen, commentaar en leesbaarheid blijven volgens de codestijl. Geen speculatieve opties, abstracties of instellingen "voor later".
+Simplicity is not code golf: names, comments and readability stay per the code style. No speculative options, abstractions or settings "for later".
 
-## Standaardvoorkeuren (pas aan per gebruiker)
-- Taal en tijdzone: Nederlands, Europe/Amsterdam.
-- Exports als Excel (.xlsx), geen CSV, tenzij daar expliciet om gevraagd wordt.
-- Term "KPI's" in plaats van "kengetallen" of "cijfers".
+## Default preferences (adjust per user)
+- Language and time zone: Dutch, Europe/Amsterdam (for client-facing output; internal work in English, see *Language policy*).
+- Exports as Excel (.xlsx), no CSV, unless explicitly asked.
+- Term "KPI's" instead of "kengetallen" or "cijfers".
 
-## Servertaken en scripts
-- Geef de gebruiker nooit losse servercommando's in de chat. Heeft een wijziging iets op de server nodig, voeg dan een servertaak toe die als afvinklijst in de app verschijnt (alleen zichtbaar als er iets openstaat).
-- Eén vast commando draait alles, als root op de hypervisor-host (bijv. Proxmox). Gastmachines hebben root-login uit, dus scripts gaan via ssh als gewone gebruiker + sudo.
-- Ruwe bestanden van GitHub altijd op een vaste commit-SHA, nooit op een branch.
-- Thuisverbinding bij een consumentenprovider: uitgaande poort 25 is waarschijnlijk geblokkeerd; mail via een API (bijv. Microsoft Graph) of poort 587.
-- Back-ups instelbaar en zichtbaar in de app, met optioneel een externe kopie.
+## Server tasks and scripts
+- Never give the user loose server commands in chat. If a change needs something on the server, add a server task that shows as a checklist in the app (visible only when something is open).
+- One fixed command runs everything, as root on the hypervisor host (e.g. Proxmox). Guest machines have root login off, so scripts go via ssh as a normal user + sudo.
+- Raw GitHub files always at a fixed commit SHA, never on a branch.
+- Home connection at a consumer ISP: outbound port 25 is probably blocked; mail via an API (e.g. Microsoft Graph) or port 587.
+- Backups configurable and visible in the app, with an optional external copy.
 
-## Projectbestanden en overzichten
-- Doorlichtingen, takenlijsten en rapporten als Excel in de projectbestanden, met een statuskolom die threads bijwerken.
-- Een bijgehouden wachtlijst/overzicht wordt bij elke wijziging in de wachtrij bijgewerkt door de coördinator.
-- Houd het projectgeheugen compact: durable afspraken en lopend werk, geen lijsten met afgeronde PR's.
+## Project files and overviews
+- Audits, task lists and reports as Excel in the project files, with a status column that threads update.
+- A maintained waiting list/overview is updated by the coordinator at every change in the queue.
+- Keep project memory compact: durable agreements and ongoing work, no lists of finished PRs.
 
-## Graphify (code-graph voor threads, besluit Daniël 2026-12-11)
-Uitzondering op "geen tools van derden": Graphify (`graphifyy`, vaste versie in `.claude/hooks/graphify-start.sh`) bouwt een kennisgraaf van de code. Het draait alleen als hulpmiddel in de sessie (SessionStart-hook, ~25 s, geen model, geen sleutel; de installatie haalt uv en graphifyy van PyPI, op vaste versie, zonder hashcontrole; de hook slaat CI (`GITHUB_ACTIONS`) over); het zit niet in het image of de app.
-- `graphify def NAAM`, `graphify callers NAAM`, `graphify importers BESTAND`, `graphify outline BESTAND`, `graphify query "vraag"` geven file:line zonder brede greps. Een `graph-miss` of leeg antwoord: val terug op `rg`.
-- `graphify-out/` staat in `.gitignore` en wordt nooit gecommit (9,7 MB per versie, bouwt in ~12 s opnieuw). Na grote wijzigingen: `graphify update .`.
-- Sturing: `.claude/hooks/graphify-guard.sh` (PreToolUse Bash|Grep en Read|Glob) geeft een hint met graph-treffers; alleen een hint, blokkeert nooit, naast `guard.mjs`. Docs: `graphify section "<kopje>"`. Meting 2026-12-11: ≈95% minder contextuitvoer (`graphify/meting-2026-12-11.xlsx`).
+## Graphify (code graph for threads, decision Daniël 2026-12-11)
+Exception to "no third-party tools": Graphify (`graphifyy`, pinned version in `.claude/hooks/graphify-start.sh`) builds a knowledge graph of the code. It runs only as a session aid (SessionStart hook, ~25 s, no model, no key; the install fetches uv and graphifyy from PyPI, pinned version, no hash check; the hook skips CI (`GITHUB_ACTIONS`)); it is not in the image or the app.
+- `graphify def NAME`, `graphify callers NAME`, `graphify importers FILE`, `graphify outline FILE`, `graphify query "question"` give file:line without broad greps. A `graph-miss` or empty answer: fall back to `rg`.
+- `graphify-out/` is in `.gitignore` and never committed (9.7 MB per version, rebuilds in ~12 s). After big changes: `graphify update .`.
+- Steering: `.claude/hooks/graphify-guard.sh` (PreToolUse Bash|Grep and Read|Glob) gives a hint with graph hits; only a hint, never blocks, next to `guard.mjs`. Docs: `graphify section "<heading>"`. Measurement 2026-12-11: ≈95% less context output (`graphify/meting-2026-12-11.xlsx`).

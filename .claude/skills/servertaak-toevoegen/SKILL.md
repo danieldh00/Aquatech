@@ -1,14 +1,14 @@
 ---
 name: servertaak-toevoegen
-description: Een wijziging heeft iets op de server nodig (script, unit). Voeg een genummerde servertaak toe; nooit een los commando in de chat.
+description: A change needs something on the server (script, unit). Add a numbered server task; never a loose command in chat.
 ---
 
-# Servertaak toevoegen
+# Add server task
 
-Daniël krijgt nooit een los servercommando. Hij voert het ene vaste commando uit op de PVE-host; de taak staat als afvinklijst in Beheer > Systeem > Updates.
+Daniël never gets a loose server command. He runs the one fixed command on the PVE host; the task shows as a checklist in Beheer > Systeem > Updates.
 
-1. Zoek in `hub/backend/src/platform/host-tasks.js` (`HOST_TASKS`) het hoogste volgnummer en neem het volgende (`NNN-korte-naam`). Een bestaande id verandert nooit.
-2. Voeg toe aan `HOST_TASKS`: `id`, `title`, `description` (zelfde veldnamen als de bestaande regels), `addedAt` (vandaag).
-3. In `deploy/apps01/pve/servertaken.sh`: dezelfde id in `HOST_TASK_IDS` en een functie `hosttask_NNN_korte_naam`. Idempotent; bestanden ophalen via `fetch_task_file` op `$TASKS_REF` (vaste commit-SHA, nooit een branch). apps01 heeft `PermitRootLogin no`: gebruik `APPS01_SSH=daniel@apps01` + sudo.
-4. `cd hub/backend && node --test test/host-tasks.test.js` (bewaakt dat app-lijst en script gelijk zijn).
-5. Voeg `changes/<naam>.md` toe en noem de taak in de PR-beschrijving.
+1. In `hub/backend/src/platform/host-tasks.js` (`HOST_TASKS`) find the highest sequence number and take the next (`NNN-short-name`). An existing id never changes.
+2. Add to `HOST_TASKS`: `id`, `title`, `description` (same field names as the existing lines), `addedAt` (today).
+3. In `deploy/apps01/pve/servertaken.sh`: the same id in `HOST_TASK_IDS` and a function `hosttask_NNN_short_name`. Idempotent; fetch files via `fetch_task_file` at `$TASKS_REF` (fixed commit SHA, never a branch). apps01 has `PermitRootLogin no`: use `APPS01_SSH=daniel@apps01` + sudo.
+4. `cd hub/backend && node --test test/host-tasks.test.js` (guards that app list and script are equal).
+5. Add `changes/<name>.md` and name the task in the PR description.
