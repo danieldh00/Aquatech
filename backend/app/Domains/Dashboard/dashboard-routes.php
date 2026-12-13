@@ -2,8 +2,8 @@
 
 use App\Domains\Dashboard\Http\SearchController;
 use App\Domains\Dashboard\Http\ShowKpisController;
-use App\Domains\Dashboard\Http\ShowOpenTasksController;
 use App\Domains\Dashboard\Http\ShowKpiSettingsController;
+use App\Domains\Dashboard\Http\ShowOpenTasksController;
 use App\Domains\Dashboard\Http\UpdateKpiSettingsController;
 use Illuminate\Support\Facades\Route;
 

@@ -31,6 +31,7 @@ watch(
   () => {
     menuOpen.value = false
     userMenuOpen.value = false
+    bellOpen.value = false
   },
 )
 

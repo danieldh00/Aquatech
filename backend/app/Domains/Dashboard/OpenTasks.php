@@ -5,6 +5,7 @@ namespace App\Domains\Dashboard;
 use App\Domains\Settings\Modules;
 use App\Models\User;
 use App\Support\Tenancy\Tenancy;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -48,7 +49,7 @@ final class OpenTasks
         return array_values(array_filter($tasks, static fn (array $task): bool => $task['count'] > 0));
     }
 
-    private function base(string $table): \Illuminate\Database\Query\Builder
+    private function base(string $table): Builder
     {
         return DB::table($table)->where('tenant_id', $this->tenancy->id());
     }
@@ -58,7 +59,7 @@ final class OpenTasks
      * @param  (\Closure(object): array{label: string, meta: string, route: string})|null  $line
      * @return array{key: string, title: string, count: int, route: string, items: list<array{label: string, meta: string, route: string}>}
      */
-    private function task(string $key, string $title, \Illuminate\Database\Query\Builder $query, string $route, array $columns, ?\Closure $line): array
+    private function task(string $key, string $title, Builder $query, string $route, array $columns, ?\Closure $line): array
     {
         $count = (clone $query)->count();
         $items = [];

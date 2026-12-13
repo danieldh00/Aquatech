@@ -5,6 +5,7 @@ namespace App\Domains\Dashboard;
 use App\Domains\Settings\Modules;
 use App\Models\User;
 use App\Support\Tenancy\Tenancy;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -93,7 +94,7 @@ final class GlobalSearch
         return $user->hasRight($right) && $this->modules->isOn($module);
     }
 
-    private function base(string $table): \Illuminate\Database\Query\Builder
+    private function base(string $table): Builder
     {
         return DB::table($table)->where('tenant_id', $this->tenancy->id());
     }
@@ -104,7 +105,7 @@ final class GlobalSearch
      * @param  list<string>  $words
      * @param  list<string>  $columns  Fixed names from this class, never input.
      */
-    private function match(\Illuminate\Database\Query\Builder $query, array $words, array $columns): void
+    private function match(Builder $query, array $words, array $columns): void
     {
         foreach ($words as $word) {
             $pattern = '%'.addcslashes($word, '\\%_').'%';
