@@ -70,7 +70,10 @@ final class LocationsTest extends TestCase
         $installation = collect($this->rows($dossier, 'installations'))->firstWhere('id', $first);
         $this->assertIsArray($installation);
         $this->assertArrayHasKey('plan_id', $installation);
-        $this->assertSame(200, $installation['materials'][0]['placed_hundredths'] ?? null);
+        $installationMaterials = $installation['materials'] ?? null;
+        $this->assertIsArray($installationMaterials);
+        $this->assertIsArray($installationMaterials[0] ?? null);
+        $this->assertSame(200, $installationMaterials[0]['placed_hundredths'] ?? null);
 
         $this->getJson('/api/locations/l-0000000000000000')->assertNotFound();
         $this->getJson('/api/locations/onzin')->assertNotFound();
