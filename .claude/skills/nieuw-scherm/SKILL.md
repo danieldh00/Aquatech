@@ -40,3 +40,7 @@ the guardrail "no Vue" applies and you use `/layout-controleren`.
    alignment via DOM/CSS, no screenshots) and the axe check.
 6. Let the subagent `design` go through the touched screens.
 7. Run `npm test`, `npm run type-check` and `npm run lint` in `frontend/`.
+
+## Port of an existing screen
+
+6. A screen that exists in `hub/frontend/` is a port: run `/pariteit-check` (old vs new at 1440 and 375, fields and data) before the PR. A new decision (own component, own pattern) gets an ADR via `/adr-toevoegen`.
