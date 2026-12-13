@@ -13,6 +13,80 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.69.4',
+      date: '2026-12-13',
+      title: 'Openbare offerte: documentlayout zoals in de oude app',
+      items: [
+        { text: 'De openbare offerte toont het offertedocument zoals de klant het kent: kopbalk, klantblok, tabel per sectie met optieregels, groene totaalbalk, voorwaarden en een Akkoord-kaart met handtekeningvak.' },
+      ],
+    },
+    {
+      version: '1.69.3',
+      date: '2026-12-13',
+      title: 'Offerte - nieuwe klant aanmaken',
+      items: [
+        { text: 'In de offerte kun je bij Klant direct een nieuwe klant aanmaken (naam, e-mail, telefoon, adres via postcode en huisnummer); de klant wordt meteen gekozen.' },
+      ],
+    },
+    {
+      version: '1.69.2',
+      date: '2026-12-13',
+      title: 'Offerte-editor: kopknoppen en marge zoals in de oude app',
+      items: [
+        { text: 'De offerte heeft in de kop een statuskeuze, PDF / afdrukken, Excel en een menu ⋯ (Versturen, Kopie maken, Archiveren, Verwijderen), zoals in de oude app.' },
+        { text: 'De marge staat als drie kaarten (Opbrengst, Kosten, Marge) met een gele waarschuwing voor regels zonder kostprijs.' },
+      ],
+    },
+    {
+      version: '1.69.1',
+      date: '2026-12-13',
+      title: 'Nieuwe app: leveranciersvelden uit de oude app',
+      items: [
+        { text: 'Bij een leverancier kun je weer bank, BIC, crediteurnummer, valuta, ophaaladres, vooruitbetaling, aanbetaling, productie- en transporttijd, incoterm en een notitie over de korting vastleggen.' },
+        { text: 'Bij de overstap uit de oude app komen de bestaande waarden van deze velden mee.' },
+      ],
+    },
+    {
+      version: '1.69.0',
+      date: '2026-12-13',
+      title: 'Nieuwe app: Klantdossiers',
+      items: [
+        { text: 'Klantdossiers in het menu Verkoop: per adres alle installaties, foto\'s, meldingen, offertes en geplaatst materiaal, met zoeken op adres of klant.' },
+      ],
+    },
+    {
+      version: '1.68.9',
+      date: '2026-12-13',
+      title: 'Factuur in verpakkingen omrekenen naar stukprijs',
+      items: [
+        { text: 'Bij *Factuur inlezen* op een inkooporder: telt de factuur een verpakking per doos of zak, dan rekent de app aantal en prijs om naar stuks. Onder het aantal zie je wat er op de factuur stond.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.68.8',
+      date: '2026-12-13',
+      title: 'Nieuwe app: klant ziet alleen de kopbalk',
+      items: [
+        { text: 'Een klant in Mijn portaal ziet geen zijmenu meer, alleen de kopbalk met logo, "Mijn portaal" en het gebruikersmenu, zoals in de oude app.' },
+      ],
+    },
+    {
+      version: '1.68.7',
+      date: '2026-12-13',
+      title: 'Nieuwe app: vracht op de inkooporder',
+      items: [
+        { text: 'Een ontvangen inkooporder toont nu welke vracht in de kostprijs zit en laat een vrachtfactuur boeken, zoals in de oude app. De order heeft ook weer "Excel voor de leverancier".' },
+      ],
+    },
+    {
+      version: '1.68.6',
+      date: '2026-12-13',
+      title: 'Nieuwe app: telstaat met alleen verschillen',
+      items: [
+        { text: 'Bij een voorraadtelling kun je de telstaat ook downloaden met alleen de regels met een verschil.' },
+      ],
+    },
+    {
       version: '1.68.5',
       date: '2026-12-13',
       title: 'Nieuwe app: klanten verwijderen vanuit de lijst',
