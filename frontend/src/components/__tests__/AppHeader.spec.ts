@@ -16,6 +16,7 @@ function makeRouter() {
       { path: '/beveiliging', name: 'security', component: { template: '<div />' } },
       { path: '/nieuws', name: 'news', component: { template: '<div />' } },
       { path: '/klanten', name: 'customers', component: { template: '<div />' } },
+      { path: '/klantdossiers', name: 'klantdossiers', component: { template: '<div />' } },
       { path: '/debiteuren', name: 'debtors', component: { template: '<div />' } },
       { path: '/bestellingen', name: 'orders', component: { template: '<div />' } },
       { path: '/retouren', name: 'returns', component: { template: '<div />' } },
