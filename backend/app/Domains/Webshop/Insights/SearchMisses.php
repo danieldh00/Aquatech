@@ -78,6 +78,8 @@ final class SearchMisses
     /** Wipes the terms nobody searched for in 90 days, in every organisation. */
     public function prune(): int
     {
-        return SearchMiss::query()->withoutGlobalScopes()->where('last_at', '<', CarbonImmutable::now()->subDays(self::MAX_AGE_DAYS))->delete();
+        $deleted = SearchMiss::query()->withoutGlobalScopes()->where('last_at', '<', CarbonImmutable::now()->subDays(self::MAX_AGE_DAYS))->delete();
+
+        return is_int($deleted) ? $deleted : 0;
     }
 }

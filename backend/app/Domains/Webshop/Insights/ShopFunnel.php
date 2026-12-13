@@ -105,6 +105,8 @@ final class ShopFunnel
     /** Wipes the day counters older than 400 days, in every organisation. */
     public function prune(): int
     {
-        return FunnelDay::query()->withoutGlobalScopes()->where('day', '<', CarbonImmutable::now(self::TIME_ZONE)->subDays(self::MAX_AGE_DAYS)->format('Y-m-d'))->delete();
+        $deleted = FunnelDay::query()->withoutGlobalScopes()->where('day', '<', CarbonImmutable::now(self::TIME_ZONE)->subDays(self::MAX_AGE_DAYS)->format('Y-m-d'))->delete();
+
+        return is_int($deleted) ? $deleted : 0;
     }
 }

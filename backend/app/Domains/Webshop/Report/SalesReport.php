@@ -159,7 +159,7 @@ final class SalesReport
             }
         }
         $orderLines = $this->orderLines(array_values(array_unique(array_map(static fn (ShipmentLine $row): string => $row->web_order_line_id, $shipmentLines))));
-        $orderNumbers = $this->orders($shipments->map(static fn (Shipment $shipment): string => $shipment->web_order_id)->unique()->values()->all());
+        $orderNumbers = $this->orders(array_values($shipments->map(static fn (Shipment $shipment): string => $shipment->web_order_id)->unique()->all()));
         $costs = $this->issueCosts(array_values($orderNumbers));
 
         $lines = [];
@@ -197,8 +197,8 @@ final class SalesReport
             return [];
         }
         $rows = WebReturnLine::query()->select(['web_return_id', 'web_order_line_id', 'qty'])->whereIn('web_return_id', $returns->keys()->all())->where('qty', '>', 0)->get();
-        $orderLines = $this->orderLines($rows->map(static fn (WebReturnLine $row): string => $row->web_order_line_id)->unique()->values()->all());
-        $orderNumbers = $this->orders($returns->map(static fn (WebReturn $return): string => $return->web_order_id)->unique()->values()->all());
+        $orderLines = $this->orderLines(array_values($rows->map(static fn (WebReturnLine $row): string => $row->web_order_line_id)->unique()->all()));
+        $orderNumbers = $this->orders(array_values($returns->map(static fn (WebReturn $return): string => $return->web_order_id)->unique()->all()));
         $saleCosts = $this->issueCosts(array_values($orderNumbers));
         $restock = $this->returnCosts(array_values($returns->filter(static fn (WebReturn $return): bool => $return->restocked === true)->map(static fn (WebReturn $return): string => $return->number)->all()));
         $lines = [];

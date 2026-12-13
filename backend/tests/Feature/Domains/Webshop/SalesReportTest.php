@@ -98,6 +98,7 @@ final class SalesReportTest extends TestCase
         $return = $this->postJson('/api/shop/orders/'.$order.'/returns', [
             'customer_id' => $customer->id, 'lines' => [['line_id' => $line, 'qty' => 1]], 'reason' => 'verkeerd',
         ], $this->shopHeaders())->assertCreated()->json('return.id');
+        self::assertIsString($return);
         $this->actingAs(User::factory()->admin()->create());
         $this->postJson('/api/webshop/returns/'.$return.'/decision', ['approve' => true, 'lines' => [['line_id' => $line, 'qty' => 1]]])->assertOk();
         $this->postJson('/api/webshop/returns/'.$return.'/complete', ['restock' => $restock])->assertOk();
