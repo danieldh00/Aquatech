@@ -13,6 +13,22 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.68.2',
+      date: '2026-12-13',
+      title: 'Werkorder-scherm: Oplevering en foto\'s gelijk aan de oude app',
+      items: [
+        { text: 'Het werkorderscherm heeft een blok Oplevering (opmerkingen na uitvoering, opgeleverd op, afgetekend door de klant). De foto\'s staan per fase gegroepeerd met een label of de klant de foto ziet, met Foto maken, Foto\'s kiezen, fase en zichtbaarheid vooraf.', for: ['werkorders'] },
+      ],
+    },
+    {
+      version: '1.68.1',
+      date: '2026-12-13',
+      title: 'Werkorder-scherm: Excel per werkorder en nacalculatie-opmaak',
+      items: [
+        { text: 'In het menu van een werkorder staat Excel (gegevens, werkstappen, zones, materiaal, uren en materiaalverbruik) en, bij een werkorder uit een plan, Plan openen in de planner. De nacalculatie toont de marge in de kop, heeft Vernieuwen en een inklapbaar materiaaloverzicht.', for: ['werkorders'] },
+      ],
+    },
+    {
       version: '1.68.0',
       date: '2026-12-13',
       title: 'Webshop op de nieuwe API toont artikelen zonder categorie onder hun oude webshopcategorie',

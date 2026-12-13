@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.68.2
+
+- Frontend: `data.report` bewerkbaar en opgeslagen met Opslaan; fotoblok herindeeld.
+
+## 1.68.1
+
+- Nieuw: `GET /api/workorders/{id}.xlsx` (recht werkorders).
+- Frontend: menu-acties Excel en Plan openen; nacalculatie-opmaak.
+
 ## 1.68.0
 
 - Webshop in API-stand (`SHOP_API_URL`): een artikel zonder eigen categorie krijgt in de shop de oude webshopcategorie (`legacy_category_names` uit de catalogus van de nieuwe stack), zoals de shop zonder API al deed. Alleen weergave: de artikelcategorie blijft leeg (TAK-0005).
