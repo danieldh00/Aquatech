@@ -190,6 +190,11 @@ export interface ArticleQuery {
   category?: string
   supplier?: string
   show?: ArticleShow
+  /** The checkboxes of the list (old app): they combine, unlike the single `show` choice. */
+  archived?: boolean
+  low?: boolean
+  inStock?: boolean
+  withoutCategory?: boolean
   page?: number
   perPage?: number
 }
@@ -205,6 +210,10 @@ export function articlesPath(query: ArticleQuery = {}): string {
   if (query.show === 'alle' || query.show === 'archief') params.set('status', query.show)
   if (query.show === 'zonder-categorie') params.set('without_category', '1')
   if (query.show === 'met-voorraad' || query.show === 'onder-minimum') params.set('stock', query.show)
+  if (query.archived === true && query.show === undefined) params.set('status', 'alle')
+  if (query.withoutCategory === true) params.set('without_category', '1')
+  if (query.low === true) params.set('stock', 'onder-minimum')
+  else if (query.inStock === true) params.set('stock', 'met-voorraad')
   params.set('page', String(query.page ?? 1))
   params.set('per_page', String(query.perPage ?? ARTICLES_PER_PAGE))
   return `/api/articles?${params.toString()}`

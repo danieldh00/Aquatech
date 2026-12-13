@@ -56,6 +56,7 @@ async function mountWith(routes: Routes = {}) {
     history: createMemoryHistory(),
     routes: [
       { path: '/artikelen/overzicht', name: 'articles', component: ArtikelenView },
+      { path: '/artikelen/import-export', name: 'import-export', component: { template: '<div />' } },
       { path: '/artikelen/artikel/:id', name: 'article', component: { template: '<p>artikel</p>' } },
     ],
   })
@@ -87,10 +88,8 @@ describe('ArtikelenView', () => {
     document.body.innerHTML = ''
   })
 
-  it('shows the KPI tiles and the list with the category path', async () => {
+  it('shows the list with the category path', async () => {
     const { wrapper } = await mountWith()
-    expect(wrapper.text()).toContain('Artikelgroepen')
-    expect(wrapper.text()).toContain('12')
     const rows = wrapper.findAll('tbody tr')
     expect(rows).toHaveLength(2)
     expect(rows[0]?.text()).toContain('Beregening › Sproeiers')
@@ -108,14 +107,12 @@ describe('ArtikelenView', () => {
     expect(wrapper.findAll('tbody tr')[1]?.text()).not.toContain('Onder minimum')
   })
 
-  it('has no import or export buttons and one "Toon" choice instead of checkboxes', async () => {
+  it('has the filter checkboxes and the import/export buttons of the old list', async () => {
     const { wrapper } = await mountWith()
-    const texts = wrapper.findAll('button').map((candidate) => candidate.text().toLowerCase())
-    expect(texts.some((text) => text.includes('import') || text.includes('export'))).toBe(false)
-    // Only the selection checkboxes (one per row and "alles kiezen"), no filter checkboxes.
-    expect(wrapper.findAll('.list input[type="checkbox"]')).toHaveLength(3)
-    const show = wrapper.findAll('select')[2]
-    expect(show?.findAll('option').map((option) => option.text())).toEqual(['Alle actieve', 'Zonder categorie', 'Met voorraad', 'Onder minimum', 'Inclusief gearchiveerd', 'Alleen gearchiveerd'])
+    const labels = wrapper.findAll('.art-filters label.chk').map((label) => label.text())
+    expect(labels).toEqual(['Alleen onder minimum', 'Alleen met voorraad', 'Alleen zonder categorie', 'Ook gearchiveerd'])
+    const actions = [...wrapper.findAll('.art-filters button'), ...wrapper.findAll('.art-filters a')].map((candidate) => candidate.text())
+    expect(actions).toEqual(expect.arrayContaining(['+ Artikel', 'Excel-export', 'Telling importeren (Excel)', 'Importsjabloon downloaden', 'Artikelen importeren']))
   })
 
   it('counts a group apart in the bulk bar and posts the action with the chosen ids', async () => {
@@ -132,7 +129,7 @@ describe('ArtikelenView', () => {
 
   it('asks the server for archived articles too with "Inclusief gearchiveerd"', async () => {
     const { wrapper, calls } = await mountWith({ 'GET /api/articles?status=alle&page=1&per_page=50': [200, page([summary({ archived: true })])] })
-    await wrapper.findAll('select')[2]?.setValue('alle')
+    await wrapper.findAll('.art-filters label.chk input')[3]?.setValue(true)
     await flushPromises()
     expect(calls).toContain('GET /api/articles?status=alle&page=1&per_page=50')
     expect(wrapper.findAll('tbody tr')[0]?.text()).toContain('Gearchiveerd')
