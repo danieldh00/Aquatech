@@ -9,6 +9,7 @@ use App\Domains\Planner\Recognition\PlanRecognizer;
 use App\Domains\Planner\Recognition\RecognitionFailed;
 use App\Domains\Planner\Recognition\RecognitionPrompt;
 use App\Domains\Settings\AiModels;
+use App\Domains\Settings\AiUsageRecorder;
 use App\Domains\Settings\Settings;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -30,7 +31,7 @@ final class AnalyzePlanController
     /** Largest image side in pixels (as the old application). */
     private const int MAX_SIDE = 8000;
 
-    public function __invoke(Request $request, Settings $settings, AiDailyQuota $quota, PlanRecognitions $recognitions, PlanRecognizer $recognizer, AuditLog $audit): JsonResponse
+    public function __invoke(Request $request, Settings $settings, AiDailyQuota $quota, PlanRecognitions $recognitions, PlanRecognizer $recognizer, AuditLog $audit, AiUsageRecorder $usage): JsonResponse
     {
         $image = $request->input('image');
         $width = $request->input('width');
@@ -77,6 +78,7 @@ final class AnalyzePlanController
 
             return self::error($error->errorCode, $error->getMessage(), $error->status);
         }
+        $usage->record('plan_analyse', $read['model'], $read['usage'] ?? [], $user->id);
         $result = RecognitionPrompt::validate($read['answer'], $width, $height);
         $id = $recognitions->saveAi($user->id, $hash, $model, $version, $result);
         $audit->record('plan_herkend', $user->id, ['areas' => count($result['areas']), 'elements' => count($result['elements']), 'scale' => is_string($result['scale']['method'] ?? null) ? $result['scale']['method'] : '']);

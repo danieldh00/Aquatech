@@ -4,6 +4,7 @@ namespace App\Domains\Purchasing\Documents;
 
 use App\Domains\Planner\Recognition\AiDailyQuota;
 use App\Domains\Settings\AiModels;
+use App\Domains\Settings\AiUsageRecorder;
 use App\Domains\Settings\Settings;
 
 /**
@@ -13,10 +14,10 @@ use App\Domains\Settings\Settings;
  */
 final class SupplierDocumentReading
 {
-    public function __construct(private readonly Settings $settings, private readonly AiDailyQuota $quota, private readonly OrderDocumentReader $reader) {}
+    public function __construct(private readonly Settings $settings, private readonly AiDailyQuota $quota, private readonly OrderDocumentReader $reader, private readonly AiUsageRecorder $usage) {}
 
     /**
-     * @return array{answer: array<mixed>, model: string}
+     * @return array{answer: array<mixed>, model: string, usage?: array{input: int, output: int, cache_read: int, cache_write: int}}
      *
      * @throws OrderDocumentFailed when the file is no PDF, AI is off or not set up, the ceiling is reached or reading failed
      */
@@ -38,7 +39,10 @@ final class SupplierDocumentReading
             throw new OrderDocumentFailed('daily_limit', 'Het dagelijkse maximum voor AI-verzoeken is bereikt. Probeer het morgen opnieuw of vul de regels met de hand in.', 429);
         }
         try {
-            return $this->reader->read($apiKey, $model, base64_encode($bytes));
+            $read = $this->reader->read($apiKey, $model, base64_encode($bytes));
+            $this->usage->record('inkoop_inlezen', $read['model'], $read['usage'] ?? [], auth()->id() === null ? null : (string) auth()->id());
+
+            return $read;
         } catch (OrderDocumentFailed $error) {
             if (in_array($error->errorCode, ['auth', 'no_credit', 'rate_limited', 'api_error'], true)) {
                 $this->quota->release();
