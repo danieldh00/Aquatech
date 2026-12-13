@@ -32,6 +32,8 @@ final class ArticleSpecResearchTest extends TestCase
 
     public ?OrderDocumentFailed $failure = null;
 
+    public ?\RuntimeException $crash = null;
+
     /** @var list<array{label: string, value: string}> */
     public array $sent = [];
 
@@ -46,6 +48,9 @@ final class ArticleSpecResearchTest extends TestCase
             public function research(string $apiKey, string $model, array $fields): array
             {
                 $this->test->sent = $fields;
+                if ($this->test->crash !== null) {
+                    throw $this->test->crash;
+                }
                 if ($this->test->failure !== null) {
                     throw $this->test->failure;
                 }
@@ -190,6 +195,18 @@ final class ArticleSpecResearchTest extends TestCase
         $this->postJson('/api/articles/spec-lookup-run')->assertStatus(202);
         $status = $this->getJson('/api/articles/spec-lookup-run')->assertOk();
         $status->assertJsonPath('state', 'stopped')->assertJsonPath('reason', 'daily_limit')->assertJsonPath('failed', 1)->assertJsonPath('pending', 1);
+    }
+
+    public function test_an_article_that_crashes_is_marked_so_it_does_not_come_first_again(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $crashing = $this->article(['code' => 'CRASH.1']);
+        $this->article(['code' => 'CRASH.2']);
+        $this->crash = new \RuntimeException('unexpected payload');
+
+        $this->postJson('/api/articles/spec-lookup-run', ['limit' => 1])->assertStatus(202);
+        $this->getJson('/api/articles/spec-lookup-run')->assertJsonPath('failed', 1)->assertJsonPath('pending', 1);
+        $this->assertNotNull(Article::query()->findOrFail($crashing->id)->specs_looked_up_at);
     }
 
     public function test_the_round_can_be_stopped_and_only_one_runs_at_a_time(): void

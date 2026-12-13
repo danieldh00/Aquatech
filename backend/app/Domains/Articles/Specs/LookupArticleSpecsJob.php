@@ -46,6 +46,7 @@ final class LookupArticleSpecsJob implements ShouldQueue
             return;
         } catch (\Throwable $error) {
             report($error);
+            Article::query()->whereKey($this->articleId)->update(['specs_looked_up_at' => now()]);
             $run->finished($this->runId, true, 0);
 
             return;
