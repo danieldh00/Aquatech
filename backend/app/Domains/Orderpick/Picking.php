@@ -267,6 +267,7 @@ final class Picking
                 if ($first !== $again) {
                     throw new ShipmentRefused(409, 'changed');
                 }
+
                 return ['replay' => true, 'shipment' => $earlier, 'complete' => Shipments::isComplete($order), 'number' => $order->number];
             }
             if (! $order->pickable) {
