@@ -27,4 +27,9 @@ Verzenden staat nu als één kaart "Verzending" met de oude introtekst, Afhalen 
 
 ## Deel 2: voorraad vasthouden (ADR 0138)
 - Betalen heeft het veld "Voorraad reserveren bij bestelling op rekening (dagen)". Een ronde van 5 minuten geeft de voorraad van onbetaalde online bestellingen (na 30 min) en bestellingen op rekening (na de dagen) vrij; naar de betaalpagina gaan of betalen legt hem opnieuw vast.
-- Nog niet getoond in het orderdetail: tot wanneer de voorraad vastligt (de API geeft `reserved_until`, `stock_hold_until`, `reservation_released_at` al mee).
+- Het orderdetail toont tot wanneer de voorraad vastligt of wanneer hij is vrijgegeven.
+
+## Deel 2: voorraadmelding, zakelijke aanvraag, btw-controle (ADR 0139)
+- Voorraadmelding: `POST /api/shop/stock-alerts` (de Node-shop moet die vanaf een uitverkochte productpagina aanroepen), ronde elke 15 min, mail zodra er voorraad is.
+- Zakelijke aanvraag: Goedkeuren/Afwijzen op de klantkaart, mail naar het bedrijfsadres bij een nieuwe aanvraag.
+- Btw per bestelling: nummer en VIES-uitkomst in het orderdetail, knop Opnieuw controleren.

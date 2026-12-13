@@ -193,6 +193,49 @@ final class BusinessOrdersTest extends TestCase
             ->assertCreated()->assertJsonPath('order.vat_shifted', true)->assertJsonPath('order.vat_check.status', 'onbereikbaar');
     }
 
+    public function test_an_order_keeps_the_vat_evidence_without_shifting_and_it_can_be_checked_again(): void
+    {
+        $this->shopArticle('SPR-1', 1000);
+        $headers = $this->shopHeaders();
+        $this->vies = 'down';
+        $customer = $this->businessCustomer();
+        $id = $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id]), $headers)
+            ->assertCreated()
+            ->assertJsonPath('order.vat_shifted', false)
+            ->assertJsonPath('order.vat_number', 'BE0123456789')
+            ->assertJsonPath('order.vat_check.status', 'onbereikbaar')
+            ->json('order.id');
+        $this->assertIsString($id);
+
+        $this->postJson('/api/webshop/orders/'.$id.'/vat-check')->assertUnauthorized();
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->postJson('/api/webshop/orders/'.$id.'/vat-check')->assertForbidden();
+
+        $this->vies = 'geldig';
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/webshop/orders/'.$id.'/vat-check')
+            ->assertOk()
+            ->assertJsonPath('order.vat_check.status', 'geldig')
+            ->assertJsonPath('order.vat_cents', 630);
+        $this->postJson('/api/webshop/orders/00000000-0000-4000-8000-000000000000/vat-check')->assertNotFound();
+    }
+
+    public function test_an_order_without_a_vat_number_or_with_the_vat_shifted_cannot_be_checked_again(): void
+    {
+        $this->shopArticle('SPR-1', 1000);
+        $headers = $this->shopHeaders();
+        $this->actingAs(User::factory()->admin()->create());
+
+        $plain = $this->postJson('/api/shop/orders', $this->order(['customer_id' => $this->customer()->id]), $headers)->assertCreated()->json('order.id');
+        $this->assertIsString($plain);
+        $this->postJson('/api/webshop/orders/'.$plain.'/vat-check')->assertConflict()->assertJsonPath('code', 'invalid_state');
+
+        $customer = $this->businessCustomer();
+        $shifted = $this->postJson('/api/shop/orders', $this->order(['customer_id' => $customer->id, 'vat_shift' => true]), $headers)->assertCreated()->json('order.id');
+        $this->assertIsString($shifted);
+        $this->postJson('/api/webshop/orders/'.$shifted.'/vat-check')->assertConflict()->assertJsonPath('code', 'invalid_state');
+    }
+
     public function test_orders_keep_the_price_rules_private_never_category_discount_wholesale_highest(): void
     {
         $category = $this->category('Sproeiers', $this->category('Beregening'));

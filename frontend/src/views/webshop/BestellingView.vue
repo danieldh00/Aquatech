@@ -5,6 +5,7 @@ import { RouterLink, useRoute } from 'vue-router'
 import { ApiError } from '@/api/errors'
 import {
   cancelOrder,
+  recheckOrderVat,
   setAllowPartial,
   fetchOrder,
   orderMoment,
@@ -129,6 +130,23 @@ async function confirmCancel(): Promise<void> {
   if (!ok || result.order === null) return
   detail.value = { ...detail.value, order: result.order }
   confirmOpen.value = false
+}
+
+// The VAT number the customer gave, checked at VIES; checking again never changes the VAT of the order.
+const vatChecking = useSubmit()
+
+async function recheckVat(): Promise<void> {
+  const current = order.value
+  if (current === null || detail.value === null) return
+  const result: { order: OrderDetail['order'] | null } = { order: null }
+  const ok = await vatChecking.run(async () => {
+    result.order = await recheckOrderVat(current.id)
+  })
+  if (ok && result.order !== null) detail.value = { ...detail.value, order: result.order }
+}
+
+function vatCheckText(status: string): string {
+  return status === 'geldig' ? 'geldig bij VIES' : status === 'ongeldig' ? 'niet geldig bij VIES' : 'btw-nummer nog controleren (VIES was niet bereikbaar)'
 }
 
 // Partial delivery: a checkbox on a new order; off means the order ships in one go or not at all.
@@ -277,6 +295,30 @@ async function confirmRefund(): Promise<void> {
             Klantkaart
           </RouterLink>
         </p>
+        <p
+          v-if="order.vat_number && order.vat_check && !order.vat_shifted"
+          class="wo-vat"
+        >
+          <span class="wo-strong">Btw-nummer van de klant</span> {{ order.vat_number }} · {{ vatCheckText(order.vat_check.status) }}
+          <template v-if="order.vat_check.checked_at">
+            op {{ order.vat_check.checked_at.slice(0, 10) }}
+          </template>
+          <template v-if="order.vat_check.name">
+            · {{ order.vat_check.name }}
+          </template>. De bestelling is met 21% btw berekend.
+          <UiButton
+            :busy="vatChecking.busy.value"
+            @click="recheckVat"
+          >
+            Opnieuw controleren
+          </UiButton>
+        </p>
+        <UiAlert
+          v-if="vatChecking.error.value"
+          tone="error"
+        >
+          {{ vatChecking.error.value }}
+        </UiAlert>
       </UiCard>
       <UiCard title="Afleveradres">
         <p
@@ -315,6 +357,17 @@ async function confirmRefund(): Promise<void> {
           class="wo-muted"
         >
           Betaald op {{ orderMoment(order.paid_at) }}
+        </p>
+        <p
+          v-if="order.status === 'nieuw' && !order.paid_at && (order.stock_hold_until || order.reserved_until)"
+          class="wo-muted"
+        >
+          <template v-if="order.reservation_released_at">
+            Voorraad is vrijgegeven op {{ orderMoment(order.reservation_released_at) }}; bij betalen wordt hij opnieuw gereserveerd.
+          </template>
+          <template v-else>
+            Voorraad gereserveerd tot {{ orderMoment((order.stock_hold_until ?? order.reserved_until) as string) }}.
+          </template>
         </p>
         <p
           v-if="order.cancelled_at"

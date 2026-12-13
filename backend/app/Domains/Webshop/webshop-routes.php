@@ -30,6 +30,7 @@ use App\Domains\Webshop\Http\Orders\ListOrdersController;
 use App\Domains\Webshop\Http\Orders\PaymentWebhookController;
 use App\Domains\Webshop\Http\Orders\PlaceOrderController;
 use App\Domains\Webshop\Http\Orders\ShopOrderInvoicePdfController;
+use App\Domains\Webshop\Http\Orders\RecheckOrderVatController;
 use App\Domains\Webshop\Http\Orders\ShowOrderController;
 use App\Domains\Webshop\Http\Orders\ShowOrderSlipController;
 use App\Domains\Webshop\Http\Orders\ShowShopOrderController;
@@ -48,6 +49,7 @@ use App\Domains\Webshop\Http\ShowDeliveryRulesController;
 use App\Domains\Webshop\Http\ShowPaymentOptionsController;
 use App\Domains\Webshop\Http\ShowSeoController;
 use App\Domains\Webshop\Http\ShowShippingController;
+use App\Domains\Webshop\Http\StockAlerts\SubscribeStockAlertController;
 use App\Domains\Webshop\Http\StoreShopClientController;
 use App\Domains\Webshop\Http\ThrottleShopVisitors;
 use App\Domains\Webshop\Http\UpdateArticleTermsController;
@@ -126,6 +128,7 @@ Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':
 Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':events,120,12000'])->prefix('shop')->group(function (): void {
     Route::post('/events', RecordShopEventController::class)->name('shop.events');
     Route::post('/search-misses', RecordSearchMissController::class)->name('shop.search-misses');
+    Route::post('/stock-alerts', SubscribeStockAlertController::class)->name('shop.stock-alerts');
 });
 
 // Contact page of the shop (ADR 0124): a mail to the company, guarded by SpamGuard.
@@ -161,6 +164,7 @@ Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('we
     Route::get('/report.xlsx', ExportReportController::class)->name('webshop.report.export');
     Route::get('/orders/{order}', ShowOrderController::class)->whereUuid('order')->name('webshop.orders.show');
     Route::post('/orders/{order}/cancel', CancelOrderController::class)->whereUuid('order')->name('webshop.orders.cancel');
+    Route::post('/orders/{order}/vat-check', RecheckOrderVatController::class)->whereUuid('order')->middleware('throttle:20,1')->name('webshop.orders.vat-check');
     Route::put('/orders/{order}/allow-partial', UpdateOrderPartialController::class)->whereUuid('order')->name('webshop.orders.allow-partial');
 });
 

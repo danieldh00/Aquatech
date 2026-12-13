@@ -114,6 +114,9 @@ final class OrderPlacer
             $shift = $this->vatShift->decide($input['customer_id'], $buyer, $input['address']['country'], $input['shipping_method']);
         }
 
+        // A customer with a VAT number but no shift asked for: kept as evidence only, the order keeps its VAT.
+        $evidence = $shift === null ? $this->vatShift->recordOnly($input['customer_id']) : $shift;
+
         $shippingExcl = $input['shipping_excl_cents'];
         $shippingVat = $shift === null ? Money::vatOf($shippingExcl, WebOrder::SHIPPING_VAT_RATE) : 0;
         $totals = $cart['totals'];
@@ -121,7 +124,7 @@ final class OrderPlacer
         $guestToken = $input['customer_id'] === null ? 'gst_'.Str::random(40) : null;
 
         $replayed = null;
-        $order = DB::transaction(function () use ($input, $buyer, $cart, $totals, $shippingExcl, $shippingVat, $vatCents, $shift, $guestToken, $method, $keyHash, $requestHash, $proofEmail, &$replayed): WebOrder {
+        $order = DB::transaction(function () use ($input, $buyer, $cart, $totals, $shippingExcl, $shippingVat, $vatCents, $shift, $evidence, $guestToken, $method, $keyHash, $requestHash, $proofEmail, &$replayed): WebOrder {
             if ($keyHash !== null) {
                 // Serialised per key: a parallel retry waits here and then finds the first order.
                 DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['web_orders:idempotency:'.$this->tenancy->id().':'.$keyHash]);
@@ -156,8 +159,8 @@ final class OrderPlacer
                 'total_incl_cents' => $totals['excl_cents'] + $shippingExcl + $vatCents,
                 'note' => $input['note'],
                 'vat_shifted' => $shift !== null,
-                'vat_number' => $shift['number'] ?? null,
-                'vat_check' => $shift['check'] ?? null,
+                'vat_number' => $evidence['number'] ?? null,
+                'vat_check' => $evidence['check'] ?? null,
                 'dropshipping' => $proofEmail !== null,
                 'dropship_proof_email' => $proofEmail,
                 'guest_token_hash' => $guestToken === null ? null : WebOrder::hashToken($guestToken),
