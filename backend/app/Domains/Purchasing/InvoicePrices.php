@@ -77,6 +77,9 @@ final class InvoicePrices
                     }
                 }
                 if (($linesPerArticle[$line->article_id] ?? 0) > 1) {
+                    if (array_key_exists($line->id, $layersOfLines) && $layersOfLines[$line->id] === null) {
+                        throw new PurchasingConflict('layers_unclear', "De ontvangsten van {$line->code} zijn niet eenduidig aan de orderregels toe te wijzen: meer verpakkingen van dit artikel zijn in delen ontvangen tegen dezelfde prijs. Zet de prijzen van de andere regels door en laat deze regels ongewijzigd.");
+                    }
                     $targets = $layersOfLines[$line->id] ?? [];
                 }
                 $newest = false;
@@ -99,12 +102,13 @@ final class InvoicePrices
     /**
      * With more lines of one article on the order (packs, TAK-0030) a layer does not know its line, so the layers are
      * divided over the lines before any price changes: a layer belongs to a line of the same article booked at the
-     * same price. First every line takes a layer with exactly its received quantity; only then the lines without such
-     * a layer take the oldest remaining layers until their received quantity is covered.
+     * same price. First every line takes a layer with exactly its received quantity; only then a line without such a
+     * layer takes the remaining layers until its received quantity is covered. When two such lines share article and
+     * price the layers cannot be told apart and the invoice is refused (409 layers_unclear) instead of guessing.
      *
      * @param  list<PurchaseOrderLine>  $lines  the lines of articles that are on the order more than once
      * @param  list<StockLayer>  $layerRows  only layers of this order, oldest first
-     * @return array<string, list<string>> layer ids per line id
+     * @return array<string, list<string>|null> layer ids per line id; null = cannot be told apart from another line
      */
     private function assignLayers(array $lines, array $layerRows): array
     {
@@ -120,10 +124,15 @@ final class InvoicePrices
                 }
             }
         }
+        $guessing = [];
         foreach ($lines as $line) {
-            if (isset($assigned[$line->id])) {
+            if (isset($assigned[$line->id]) || $line->receivedUnits() === 0) {
                 continue;
             }
+            // Two lines of one article at the same price that were both received in parts cannot be told apart by
+            // quantity: refuse instead of guessing which layer is whose.
+            $key = $line->article_id.'|'.($line->unit_cost_cents ?? '');
+            $guessing[$key][] = $line->id;
             $assigned[$line->id] = [];
             $covered = 0;
             foreach ($layerRows as $layer) {
@@ -136,6 +145,14 @@ final class InvoicePrices
                 $claimed[$layer->id] = true;
                 $assigned[$line->id][] = $layer->id;
                 $covered += Quantity::toUnits($layer->quantity);
+            }
+        }
+
+        foreach ($guessing as $lineIds) {
+            if (count($lineIds) > 1) {
+                foreach ($lineIds as $lineId) {
+                    $assigned[$lineId] = null;
+                }
             }
         }
 
