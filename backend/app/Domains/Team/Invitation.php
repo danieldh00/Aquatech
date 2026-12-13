@@ -2,6 +2,7 @@
 
 namespace App\Domains\Team;
 
+use App\Domains\Webshop\Accounts\AccountMail;
 use App\Models\User;
 use Illuminate\Auth\Passwords\PasswordBroker;
 use Illuminate\Support\Facades\Mail;
@@ -23,6 +24,15 @@ final class Invitation
     public function send(User $user): void
     {
         Mail::to($user->email)->queue(new SetPasswordMail($user->name, $this->link($user), self::validDays()));
+    }
+
+    /**
+     * The invitation of a customer whose sign-in an employee set up: the same link, with the text the old app sent
+     * customers (`account_uitnodiging`, AccountMailText) instead of the staff text.
+     */
+    public function sendCustomer(User $user, string $company): void
+    {
+        Mail::to($user->email)->queue(new AccountMail(AccountMail::INVITE, $user->name, $this->link($user), $company));
     }
 
     /**

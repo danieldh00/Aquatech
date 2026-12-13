@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\Orders;
 
 use App\Domains\Mail\MailAccount;
+use App\Domains\Settings\CompanyProfile;
 use App\Domains\Webshop\PaymentOptions;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,7 @@ final class OrderPaymentReminders
         private readonly PaymentOptions $options,
         private readonly OrderConfirmations $confirmations,
         private readonly MailAccount $mail,
+        private readonly CompanyProfile $company,
     ) {}
 
     /**
@@ -79,7 +81,19 @@ final class OrderPaymentReminders
         if ($claimed !== 1) {
             return false;
         }
-        Mail::to($order->email)->queue(new OrderPaymentReminderMail($order->number, $order->name, $holdHours, $url));
+        $text = OrderPaymentReminderText::mail([
+            'number' => $order->number,
+            'name' => $order->name,
+            'total_incl_cents' => $order->total_incl_cents,
+            'failed' => $order->pay_status === WebOrder::PAY_FAILED,
+            // An online order can be paid until the hold time after placing (old `reservedUntilOf`).
+            'reserved_until' => ($order->reserved_until ?? ($holdHours > 0 ? $order->created_at?->addHours($holdHours) : null))?->toIso8601String(),
+            'released' => $order->reservation_released_at !== null,
+            'link' => $url,
+        ]);
+        $companyAddress = $this->company->get()['email'];
+        $replyTo = filter_var($companyAddress, FILTER_VALIDATE_EMAIL) !== false ? $companyAddress : null;
+        Mail::to($order->email)->queue(new OrderPaymentReminderMail($order->number, $text['subject'], $text['paragraphs'], $url, $replyTo));
 
         return true;
     }
