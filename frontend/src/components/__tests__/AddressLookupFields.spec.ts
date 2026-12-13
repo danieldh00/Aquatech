@@ -38,4 +38,13 @@ describe('AddressLookupFields', () => {
     const wrapper = mount(AddressLookupFields, { props: { modelValue: '', label: 'Adres' } })
     expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false)
   })
+
+  it('turns manual typing off again when it is no longer allowed', async () => {
+    const wrapper = mount(AddressLookupFields, { props: { modelValue: '', label: 'Adres', allowManual: true } })
+    await wrapper.find('input[type="checkbox"]').setValue(true)
+    expect(wrapper.find('textarea').attributes('readonly')).toBeUndefined()
+    await wrapper.setProps({ allowManual: false })
+    expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false)
+    expect(wrapper.find('textarea').attributes('readonly')).toBeDefined()
+  })
 })
