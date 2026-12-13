@@ -29,11 +29,10 @@ cat >"$WORK/bin/docker" <<'SH'
 #!/usr/bin/env bash
 case "$1" in
   pull) [ ! -e "$FAKE_STATE/pullfail" ] || exit 1
-    [[ "${@: -1}" != *:latest || ! -e "$FAKE_STATE/oldpullfail" ]] || exit 1; exit 0 ;;
+    [[ "${@: -1}" != *aquatech@* || ! -e "$FAKE_STATE/oldpullfail" ]] || exit 1
+    [[ "${@: -1}" != *aquatech:* ]] || exit 9; exit 0 ;;
   tag) echo "$2 $3" >>"$FAKE_STATE/tags"; exit 0 ;;
-  image) digest="$(cat "$FAKE_STATE/digest")"
-    [[ "${@: -1}" != *:latest ]] || digest="$(cat "$FAKE_STATE/olddigest" 2>/dev/null || echo old1)"
-    echo "${@: -1}@sha256:$digest" | sed -E 's/:(master|latest)@/@/' ;;
+  image) echo "${@: -1}@sha256:$(cat "$FAKE_STATE/digest")" | sed 's/:master@/@/' ;;
   network) grep -qx "$3" "$FAKE_STATE/networks" 2>/dev/null ;;
   compose)
     echo "$*" >>"$FAKE_STATE/compose"
@@ -43,8 +42,10 @@ case "$1" in
 esac
 SH
 chmod +x "$WORK/bin/docker"
-# Fake cosign: verification fails when $FAKE_STATE/cosignfail exists.
-printf '#!/usr/bin/env bash\necho "$*" >>"%s/cosign"\n[ ! -e "%s/cosignfail" ]\n' "$FAKE_STATE" "$FAKE_STATE" >"$WORK/bin/cosign"
+# Fake cosign: verifies the tag and prints the verified digest ($FAKE_STATE/olddigest) like cosign's JSON;
+# fails when $FAKE_STATE/cosignfail exists. A pull of an old-app tag (instead of a digest) exits 9 in fake docker.
+printf '#!/usr/bin/env bash\necho "$*" >>"%s/cosign"\n[ ! -e "%s/cosignfail" ] || exit 1\nprintf %s "$(cat "%s/olddigest")"\n' \
+  "$FAKE_STATE" "$FAKE_STATE" "'[{\"critical\":{\"image\":{\"docker-manifest-digest\":\"sha256:%s\"}}}]'" "$FAKE_STATE" >"$WORK/bin/cosign"
 chmod +x "$WORK/bin/cosign"
 # Fake id: root unless $FAKE_STATE/uid says otherwise.
 printf '#!/usr/bin/env bash\ncat "%s/uid" 2>/dev/null || echo 0\n' "$FAKE_STATE" >"$WORK/bin/id"
@@ -143,20 +144,26 @@ n=$(ups); bash "$TASK" hub-proef >"$WORK/out" 2>&1 || fail "proef stopped"
 grep -q 'proefomgeving staat uit' "$WORK/out" || fail "proef stopped message"; [ "$(ups)" = "$n" ] || fail "stopped proef must not start"
 pass "a stopped test stack is left off by the update timer"
 
-# hub-proef runs its own copy of the old app: a new, signed old-app release alone must update the stack.
+# hub-proef runs its own copy of the old app: only a cosign-verified digest, and a new signed release alone updates.
 OLD1=$(printf '1%.0s' {1..64}); OLD2=$(printf '2%.0s' {1..64}); OLD3=$(printf '3%.0s' {1..64})
 proef() { HUB_UPDATE_LOCKED=1 bash "$TASK" hub-proef >"$WORK/out" 2>&1; }
 for name in app_key db_migrate_password db_app_password; do echo secret >"$PROEF/secrets/$name"; done
 echo tunnelnet >"$FAKE_STATE/networks"; echo "$OLD1" >"$FAKE_STATE/olddigest"
+touch "$FAKE_STATE/cosignfail"; n=$(ups)
+if proef; then fail "first run without a verified old app must fail"; fi
+grep -q 'geen gecontroleerde versie van de oude app' "$WORK/out" || fail "unverified first run message"
+[ "$(ups)" = "$n" ] || fail "unverified first run must not start anything"; [ ! -s "$PROEF/images.env" ] || fail "images.env untouched"
+rm "$FAKE_STATE/cosignfail"; pass "the test stack never starts an old app without a verified signature"
 proef || fail "proef update"
 grep -qx "OLD_APP_IMAGE=ghcr.io/danieldh00/aquatech@sha256:$OLD1" "$PROEF/images.env" || fail "old app pinned to its digest"
 grep -q 'release\\.yml@refs/heads/master' "$FAKE_STATE/cosign" || fail "old app signature checked against release.yml"
+grep -q 'aquatech:latest' "$FAKE_STATE/cosign" || fail "cosign resolves the tag"
 n=$(ups); proef || fail "proef no-op"; [ "$(ups)" = "$n" ] || fail "same old app digest must not restart"
 echo "$OLD2" >"$FAKE_STATE/olddigest"; proef || fail "proef old app update"
 [ "$(ups)" -gt "$n" ] || fail "new old app release must restart"
 grep -qx "OLD_APP_IMAGE=ghcr.io/danieldh00/aquatech@sha256:$OLD2" "$PROEF/images.env" || fail "new old app digest"
 if grep -q OLD_APP_IMAGE "$STACK_DIR/images.env"; then fail "other stacks must not pin an old app"; fi
-pass "the test stack follows new, signed releases of the old app"
+pass "the test stack follows new, signed releases of the old app (pulled by digest, never by tag)"
 echo "$OLD3" >"$FAKE_STATE/olddigest"; touch "$FAKE_STATE/cosignfail"; n=$(ups); proef || fail "unsigned old app must not fail the update"
 grep -qx "OLD_APP_IMAGE=ghcr.io/danieldh00/aquatech@sha256:$OLD2" "$PROEF/images.env" || fail "unsigned old app must keep the previous digest"
 [ "$(ups)" = "$n" ] || fail "unsigned old app alone must not restart"; rm "$FAKE_STATE/cosignfail"
@@ -165,6 +172,14 @@ touch "$FAKE_STATE/oldpullfail"; echo ddd >"$FAKE_STATE/digest"; proef || fail "
 grep -q 'sha256:ddd' "$PROEF/images.env" || fail "new stack updated despite old app pull failure"
 grep -qx "OLD_APP_IMAGE=ghcr.io/danieldh00/aquatech@sha256:$OLD2" "$PROEF/images.env" || fail "old app kept on pull failure"
 rm "$FAKE_STATE/oldpullfail"; pass "a failed old-app pull keeps the old app and still updates the new stack"
+# A previous version from before the pin gets the verified old app, so a rollback never runs without one.
+printf 'APP_IMAGE=ghcr.io/x/app@sha256:eee\nWEB_IMAGE=ghcr.io/x/web@sha256:eee\n' >"$PROEF/images.env"; echo fff >"$FAKE_STATE/digest"
+proef || fail "update from an unpinned version"
+grep -qx "OLD_APP_IMAGE=ghcr.io/danieldh00/aquatech@sha256:$OLD3" "$PROEF/images.prev.env" || fail "prev env gets the verified old app"
+pass "rolling back to a version from before the pin keeps a verified old app"
+grep -q 'OLD_APP_IMAGE:?' "$HERE/../../compose.proef.yaml" || fail "compose.proef.yaml must not fall back to a tag"
+pass "compose.proef.yaml has no tag fallback for the old app"
+
 # A server task waits for a running update (HUB_UPDATE_WAIT) and fails visibly instead of reporting "done" while skipped.
 flock "$STACK_DIR/.update.lock" sleep 3 & holder=$!; sleep 0.3
 if HUB_UPDATE_WAIT=1 bash "$TASK" hub-test >"$WORK/out" 2>&1; then fail "busy lock with HUB_UPDATE_WAIT must fail"; fi

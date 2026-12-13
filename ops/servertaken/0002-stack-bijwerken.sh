@@ -69,32 +69,34 @@ resolve() {
 }
 new_app="$(resolve "$APP_IMAGE_REPO")" || die "pull van $APP_IMAGE_REPO:$IMAGE_CHANNEL mislukt"
 new_web="$(resolve "$WEB_IMAGE_REPO")" || die "pull van $WEB_IMAGE_REPO:$IMAGE_CHANNEL mislukt"
-new_old=""
 new_env="APP_IMAGE=$new_app"$'\n'"WEB_IMAGE=$new_web"
 # The test stack runs its own copy of the old app (service oudeapp). It follows the newest release of the old
 # app on its own; without this it kept the image it first started with, because `up` never pulls and the host's
 # :latest only moves when production updates.
-# Like production (deploy/apps01/update.sh), a new old-app image only runs with a valid cosign signature from
-# release.yml on master: the test stack holds a copy of the production database and the old master key.
-# A failed pull or check keeps the previous old-app image and never stops the update of the new stack.
-verify_old_app() {
+# Like production (deploy/apps01/update.sh), the old app only runs with a valid cosign signature from release.yml
+# on master: the test stack holds a copy of the production database and the old master key. cosign resolves
+# :latest and verifies that digest; only then is exactly that digest pulled, so no unverified image ever lands
+# locally under a tag compose could use. No verified digest = keep the previous one; never a first start without.
+verified_old_app() {
+  local output digest
   command -v cosign >/dev/null 2>&1 || { log "cosign ontbreekt (oude servertaak 011); oude app niet bijgewerkt"; return 1; }
-  [[ "$1" =~ @sha256:[0-9a-f]{64}$ ]] || { log "geen digest voor $1; oude app niet bijgewerkt"; return 1; }
-  cosign verify \
+  output="$(cosign verify \
     --certificate-identity-regexp '^https://github\.com/danieldh00/[Aa]quatech/\.github/workflows/release\.yml@refs/heads/master$' \
-    --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' "$1" >/dev/null 2>&1 \
-    || { log "handtekening van ${1##*@} niet bevestigd; oude app niet bijgewerkt"; return 1; }
+    --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' "$1:latest" 2>/dev/null)" \
+    || { log "handtekening van $1:latest niet bevestigd; oude app niet bijgewerkt"; return 1; }
+  digest="$(grep -oE '"docker-manifest-digest": *"sha256:[0-9a-f]{64}"' <<<"$output" | grep -oE 'sha256:[0-9a-f]{64}' | sort -u)"
+  [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { log "geen eenduidige digest uit cosign; oude app niet bijgewerkt"; return 1; }
+  docker pull --quiet "$1@$digest" >/dev/null || { log "pull van $1@$digest mislukt; oude app niet bijgewerkt"; return 1; }
+  printf '%s@%s' "$1" "$digest"
 }
+new_old=""
 if [ "$DB_MODE" = proef ]; then
   OLD_APP_IMAGE_REPO="$(env_get OLD_APP_IMAGE_REPO "$STACK_DIR/.env" 2>/dev/null || true)"
   OLD_APP_IMAGE_REPO="${OLD_APP_IMAGE_REPO:-ghcr.io/danieldh00/aquatech}"
   new_old="$(env_get OLD_APP_IMAGE "$STACK_DIR/images.env" 2>/dev/null || true)"
-  if ! candidate="$(resolve "$OLD_APP_IMAGE_REPO" latest)"; then
-    log "pull van $OLD_APP_IMAGE_REPO:latest mislukt; oude app blijft op de vorige versie"
-  elif [ "$candidate" != "$new_old" ] && verify_old_app "$candidate"; then
-    new_old="$candidate"
-  fi
-  [ -z "$new_old" ] || new_env+=$'\n'"OLD_APP_IMAGE=$new_old"
+  if candidate="$(verified_old_app "$OLD_APP_IMAGE_REPO")"; then new_old="$candidate"; fi
+  [ -n "$new_old" ] || die "geen gecontroleerde versie van de oude app; de proefomgeving is niet bijgewerkt"
+  new_env+=$'\n'"OLD_APP_IMAGE=$new_old"
 fi
 
 # Images that failed before are not retried every run; the run stays failed so it is visible.
@@ -112,6 +114,10 @@ fi
 # (a --force on the same digests must not overwrite images.prev.env).
 if [ "$new_env" != "$(cat "$STACK_DIR/images.env" 2>/dev/null)" ]; then
   cp "$STACK_DIR/images.env" "$STACK_DIR/images.prev.env" 2>/dev/null || true
+  # A previous version from before the old app was pinned: roll back with the verified old app, never without one.
+  if [ -n "$new_old" ] && grep -q '^APP_IMAGE=' "$STACK_DIR/images.prev.env" 2>/dev/null && ! grep -q '^OLD_APP_IMAGE=' "$STACK_DIR/images.prev.env"; then
+    printf 'OLD_APP_IMAGE=%s\n' "$new_old" >>"$STACK_DIR/images.prev.env"
+  fi
 fi
 printf '%s\n' "$new_env" >"$STACK_DIR/images.env"
 log "nieuw: ${new_app##*@} / ${new_web##*@}${new_old:+ / oude app ${new_old##*@}}"
