@@ -119,6 +119,23 @@ final class OrderpickTest extends TestCase
             ->assertConflict()->assertJsonPath('code', 'not_pickable');
     }
 
+    public function test_the_backorder_list_shows_open_lines_of_partly_shipped_orders_to_voorraad_only(): void
+    {
+        $this->stocked('SPR-1', '10');
+        $this->stocked('SPR-2', '10');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 5]]);
+        $this->placeOrder([['code' => 'SPR-2', 'qty' => 1]]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 2]], 'shipment_count' => 0])->assertCreated();
+        $this->getJson('/api/orderpick/backorders')->assertForbidden();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $rows = $this->getJson('/api/orderpick/backorders')->assertOk()->assertJsonCount(1, 'data')->json('data');
+        $this->assertSame(3, $rows[0]['remaining']);
+        $this->assertSame(2, $rows[0]['shipped']);
+        $this->assertSame('onvoldoende_voorraad', $rows[0]['reason']);
+    }
+
     public function test_a_line_left_on_backorder_is_logged_with_its_reason(): void
     {
         $article = $this->stocked('SPR-1', '10');

@@ -76,6 +76,7 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Voorraad', to: { name: 'stock' }, icon: 'box', right: 'voorraad' },
       { label: 'Gereserveerd', to: { name: 'stock-reservations' }, icon: 'clipboard', right: 'voorraad' },
       { label: 'Mutaties', to: { name: 'stock-movements' }, icon: 'table', right: 'voorraad' },
+      { label: 'Backorders', to: { name: 'backorders' }, icon: 'truck', right: 'voorraad' },
       { label: 'Telling', to: { name: 'stock-counts' }, icon: 'table', right: 'voorraad' },
       { label: 'Leveranciers', to: { name: 'suppliers' }, icon: 'handshake', right: 'voorraad' },
       { label: 'Indeling', to: { name: 'classification' }, icon: 'tag', right: 'voorraad' },

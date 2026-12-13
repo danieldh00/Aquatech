@@ -86,6 +86,7 @@ const router = createRouter({
     { path: '/artikelen/voorraad', name: 'stock', component: screens.stock.load, meta: { right: 'voorraad' } },
     { path: '/artikelen/mutaties', name: 'stock-movements', component: screens['stock-movements'].load, meta: { right: 'voorraad' } },
     { path: '/artikelen/gereserveerd', name: 'stock-reservations', component: screens['stock-reservations'].load, meta: { right: 'voorraad' } },
+    { path: '/artikelen/backorders', name: 'backorders', component: screens.backorders.load, meta: { right: 'voorraad' } },
     { path: '/artikelen/telling', name: 'stock-counts', component: screens['stock-counts'].load, meta: { right: 'voorraad' } },
     { path: '/artikelen/telling/:id', name: 'stock-count', component: screens['stock-count'].load, meta: { right: 'voorraad' } },
     { path: '/leveranciers', name: 'suppliers', component: screens.suppliers.load, meta: { right: 'voorraad' } },
