@@ -30,7 +30,7 @@ export async function flushQueue(): Promise<void> {
   queueState.flushing = true
   try {
     const result = await flushWork(id, {
-      pick: (work) => pickOrder(work.orderId, work.lines, work.shipmentCount, work.backorder),
+      pick: (work) => pickOrder(work.orderId, work.lines, work.shipmentCount, work.backorder, work.clientId),
       count: (work) => recordBlindCount(work.countId, work.lineId, work.quantity, work.clientId, work.countedAt),
     })
     if (result.sent > 0 || result.failed > 0) queueState.tick += 1

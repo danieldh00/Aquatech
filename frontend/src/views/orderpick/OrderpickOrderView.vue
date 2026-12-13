@@ -262,21 +262,28 @@ function stopCamera(): void {
   cameraOn.value = false
 }
 
+/** Key of the pick being sent: a repeat of the same pick (lost answer, queue retry) carries the same key. */
+let pickKey: string | null = null
+
 async function finish(): Promise<void> {
   const current = order.value
   if (current === null || !canFinish.value || sending.value) return
   sending.value = true
   sendError.value = null
+  pickKey ??= newClientId()
+  const clientId = pickKey
   try {
-    result.value = await pickOrder(current.id, pickedLines.value, current.shipment_count, backorderChoices.value)
+    result.value = await pickOrder(current.id, pickedLines.value, current.shipment_count, backorderChoices.value, clientId)
+    pickKey = null
     stopCamera()
   } catch (error) {
     if (isOffline(error) && userId() !== '') {
       // No connection: the pick waits in the queue and is sent when the browser is online again (packing slip and label need the server).
       enqueueWork(userId(), {
-        kind: 'pick', clientId: newClientId(), orderId: current.id, orderNumber: current.number, lines: pickedLines.value,
+        kind: 'pick', clientId, orderId: current.id, orderNumber: current.number, lines: pickedLines.value,
         shipmentCount: current.shipment_count, backorder: backorderChoices.value, queuedAt: new Date().toISOString(),
       })
+      pickKey = null
       refreshQueue()
       queuedPick.value = true
       stopCamera()

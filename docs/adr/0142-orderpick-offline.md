@@ -17,5 +17,5 @@ The old orderpick app worked without a connection through a service worker (pick
 - A pick that was refused (409 `changed`) stays visible with Weggooien.
 
 ## Known limits
-- A queued pick has no idempotency key. If the first request reached the server but its answer was lost, the flush gets 409 `changed` and the item shows as refused: the order is already picked; the picker discards it. No data is lost.
+- A queued pick carries a `client_id` (migration 0522, unique per order): the same key again returns the first shipment and books nothing, so a lost answer never double-books or shows a false refusal.
 - Up to 60 location line sets are cached; a count with more locations drops the oldest.

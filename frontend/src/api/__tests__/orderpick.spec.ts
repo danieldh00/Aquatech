@@ -46,10 +46,12 @@ describe('pickOrder', () => {
     })
     const lineId = '0193a1c2-7d4e-7f00-8a00-0000000000b1'
 
-    await pickOrder('0193a1c2-7d4e-7f00-8a00-0000000000c1', [{ line_id: lineId, qty: 1 }], 0, [], client)
-    await pickOrder('0193a1c2-7d4e-7f00-8a00-0000000000c1', [{ line_id: lineId, qty: 1 }], 0, [{ line_id: lineId, reason: 'voorraad_klopte_niet', actual_stock: 1 }], client)
+    await pickOrder('0193a1c2-7d4e-7f00-8a00-0000000000c1', [{ line_id: lineId, qty: 1 }], 0, [], undefined, client)
+    await pickOrder('0193a1c2-7d4e-7f00-8a00-0000000000c1', [{ line_id: lineId, qty: 1 }], 0, [{ line_id: lineId, reason: 'voorraad_klopte_niet', actual_stock: 1 }], undefined, client)
+    await pickOrder('0193a1c2-7d4e-7f00-8a00-0000000000c1', [{ line_id: lineId, qty: 1 }], 0, [], '0193a1c2-7d4e-7f00-8a00-0000000000d1', client)
 
     expect(bodies[0]).toEqual({ lines: [{ line_id: lineId, qty: 1 }], shipment_count: 0 })
     expect(bodies[1]).toMatchObject({ backorder: [{ line_id: lineId, reason: 'voorraad_klopte_niet', actual_stock: 1 }] })
+    expect(bodies[2]).toMatchObject({ client_id: '0193a1c2-7d4e-7f00-8a00-0000000000d1' })
   })
 })

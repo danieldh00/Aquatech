@@ -27,6 +27,7 @@ final class PickOrderRequest extends FormRequest
             'backorder.*.line_id' => ['required', 'uuid'],
             'backorder.*.reason' => ['required', 'string', Rule::in(BackorderEntry::REASONS)],
             'backorder.*.actual_stock' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'client_id' => ['nullable', 'uuid'],
             'shipment_count' => ['required', 'integer', 'min:0', 'max:1000'],
         ];
     }
@@ -62,6 +63,14 @@ final class PickOrderRequest extends FormRequest
         }
 
         return $reasons;
+    }
+
+    /** The key of this pick from the device (queued picks), or null. */
+    public function clientId(): ?string
+    {
+        $key = $this->validated('client_id');
+
+        return is_string($key) ? strtolower($key) : null;
     }
 
     public function shipmentCount(): int
