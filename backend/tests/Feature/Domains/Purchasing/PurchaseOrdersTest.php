@@ -195,7 +195,9 @@ final class PurchaseOrdersTest extends TestCase
         $this->post("/api/purchasing/orders/{$id}/document", ['file' => UploadedFile::fake()->createWithContent('bevestiging.pdf', $pdf)], ['Accept' => 'application/json'])
             ->assertCreated()->assertJsonPath('document.size', strlen($pdf));
         $this->getJson("/api/purchasing/orders/{$id}")->assertOk()->assertJsonPath('document.size', strlen($pdf));
-        $this->assertNotSame($pdf, (string) DB::table('purchase_order_documents')->value('data'));
+        $stored = DB::table('purchase_order_documents')->value('data');
+        $this->assertIsString($stored);
+        $this->assertNotSame($pdf, $stored);
         $response = $this->get("/api/purchasing/orders/{$id}/document")->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->assertSame($pdf, $response->getContent());
 

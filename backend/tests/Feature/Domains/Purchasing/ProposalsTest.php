@@ -67,7 +67,7 @@ final class ProposalsTest extends TestCase
         $above = $this->article('B-2', ['cost_price_cents' => 100]);
         $none = $this->article('C-3');
         $this->fakeStock([
-            $below => $this->level('0', '20'),
+            $below => $this->level('0', '20', null, '4'),
             $above => $this->level('8', '0', null, '10'),
             $none => $this->level('9', '5'),
         ]);
@@ -84,11 +84,11 @@ final class ProposalsTest extends TestCase
             }
         });
 
-        // Below the minimum: the normal 40 to reach twice the minimum, never less than the 4 of the backorder.
+        // Below the minimum: the 40 to reach twice the minimum plus the 4 already reserved for the backorder.
         // Above the minimum: only the 2 that the stock of 8 does not cover of the reserved backorder of 10, with the order numbers.
         $this->getJson('/api/purchasing/proposal')->assertOk()
             ->assertJsonCount(2, 'items')
-            ->assertJsonPath('items.0.code', 'A-1')->assertJsonPath('items.0.order_quantity', '40')->assertJsonPath('items.0.backorder', '4')
+            ->assertJsonPath('items.0.code', 'A-1')->assertJsonPath('items.0.order_quantity', '44')->assertJsonPath('items.0.backorder', '4')
             ->assertJsonPath('items.0.backorder_orders', ['WEB-2026-0003'])
             ->assertJsonPath('items.1.code', 'B-2')->assertJsonPath('items.1.order_quantity', '2')->assertJsonPath('items.1.backorder_orders', ['WEB-2026-0004', 'WEB-2026-0005']);
     }

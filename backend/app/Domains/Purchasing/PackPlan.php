@@ -47,9 +47,12 @@ final class PackPlan
             }
         }
         $choice = null;
+        $choiceCost = 0;
         for ($pieces = $need; $pieces <= $limit; $pieces++) {
-            if ($best[$pieces] !== null && ($choice === null || $best[$pieces][0] < $best[$choice][0])) {
+            $entry = $best[$pieces];
+            if ($entry !== null && ($choice === null || $entry[0] < $choiceCost)) {
                 $choice = $pieces;
+                $choiceCost = $entry[0];
             }
         }
         if ($choice === null) {
