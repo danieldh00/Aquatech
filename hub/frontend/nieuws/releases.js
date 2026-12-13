@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.71.9',
+      date: '2026-12-13',
+      title: 'Pakbonnen in bulk afdrukken en factuur bij verzenden van een bestelling op rekening',
+      items: [
+        { text: 'Bij Te picken kies je meerdere bestellingen en maak je er één PDF met pakbonnen van, op volgorde van de magazijnlocatie. Een bestelling waarvan de pakbon al is afgedrukt krijgt het label Pakbon afgedrukt.', for: ['orderpick'] },
+        { text: 'Een bestelling op rekening krijgt vanzelf een factuur zodra hij helemaal is verzonden. In het orderdetail zie je de factuur en kun je hem zo nodig zelf maken.', for: ['facturen'] },
+      ],
+    },
+    {
       version: '1.71.8',
       date: '2026-12-13',
       title: 'Voorraadmelding, zakelijke aanvraag beantwoorden en btw-nummer opnieuw controleren',

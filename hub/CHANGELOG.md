@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.71.9
+
+`POST /api/orderpick/packing-slips` (`PrePickSlips`, `web_orders.packing_slip_printed_at`, migratie 0526), `InvoiceShippedWebOrder` bij `OrderShipped`, `WebOrderInvoicer` maakt ook een factuur voor een verzonden bestelling op rekening, `GET|POST /api/webshop/orders/{order}/invoice`. ADR 0140.
+
 ## 1.71.8
 
 Voorraadmelding (`shop_stock_alerts`, migratie 0525, `POST /api/shop/stock-alerts`, ronde `webshop-voorraadmelding` elke 15 min), `business_decision` op `PATCH /api/customers/{id}` plus melding aan het bedrijfsadres (`BusinessRequestNotice`), btw-bewijs op bestellingen zonder verlegging en `POST /api/webshop/orders/{id}/vat-check`. ADR 0139.
