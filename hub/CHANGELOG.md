@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.76.4
+
+- De afhandelmail van een retour gaat niet meer direct na het afronden, maar uit `CreditCompletedWebReturn` nadat de creditnota is gemaakt (of niet nodig is); zo staat het nummer erin. Lukt crediteren na alle pogingen niet, dan gaat de mail toch (`failed`), zonder nummer.
+- Test: `WebReturnCreditTest` (mail met creditnotanummer; zonder definitieve factuur "Je ontvangt de creditnota van ons").
+
+## 1.76.3
+
+- Migratie `0528`: `web_orders.eta` (jsonb, nullable) met `{text, min, max, day_type}`, zoals oud `data.shipping.eta`.
+- `POST /api/shop/orders` neemt `eta` aan (tekst ≤ 40, dagen 0-365 of null, `max ≥ min`, `calendar|working`); `OrderData::full` geeft `eta` terug. De shop (`api-web-orders.js`) stuurt de levertijd van de gekozen verzendoptie mee en zet `eta` weer om naar `shipping.eta` voor de bestelpagina.
+- `OrderConfirmationText::etaSentence` = oud `DeliveryTimes.etaSentence`: `{levertijd}` in de bevestiging en "Aan de klant doorgegeven: …" in de melding aan het bedrijf.
+- `webshop:import-oud` neemt `data.shipping.eta` over.
+- Gouden test `bestelmail.json` opnieuw gemaakt met levertijden (80 gevallen).
+
+## 1.76.2
+
+CI: in `claude-review.yml` komt de checkout van `basis/` (cache-script) na de volledige checkout, die de map eerder opruimde waardoor de review-cache nooit een sleutel kreeg.
+
 ## 1.76.1
 
 - Mislukte artikelen krijgen een opzoekmarkering; het starten van een ronde is vergrendeld.

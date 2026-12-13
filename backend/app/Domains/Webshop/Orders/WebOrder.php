@@ -47,6 +47,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property string|null $quote_id
  * @property CarbonImmutable|null $payment_reminder_sent_at
  * @property CarbonImmutable|null $stock_hold_until
+ * @property array{text: string, min: int|null, max: int|null, day_type: string|null}|null $eta
  * @property CarbonImmutable|null $reserved_until
  * @property CarbonImmutable|null $reservation_released_at
  * @property CarbonImmutable|null $paid_at
@@ -92,7 +93,7 @@ final class WebOrder extends Model
         'phone', 'address', 'billing_address', 'shipping_method', 'shipping_excl_cents', 'shipping_vat_cents', 'prices_excl',
         'excl_cents', 'vat_cents', 'total_incl_cents', 'note', 'vat_shifted', 'vat_number', 'vat_check', 'paid_at', 'cancelled_at',
         'created_at', 'updated_at', 'dropshipping', 'dropship_proof_email', 'allow_partial', 'quote_id',
-        'stock_hold_until', 'reserved_until', 'reservation_released_at',
+        'stock_hold_until', 'reserved_until', 'reservation_released_at', 'eta',
     ];
 
     /** The columns of an order list. */
@@ -116,6 +117,7 @@ final class WebOrder extends Model
             'packing_slip_printed_at' => 'datetime',
             'address' => 'array',
             'billing_address' => 'array',
+            'eta' => 'array',
             'shipping_excl_cents' => 'integer',
             'shipping_vat_cents' => 'integer',
             'excl_cents' => 'integer',

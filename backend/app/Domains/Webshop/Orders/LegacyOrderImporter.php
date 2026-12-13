@@ -230,6 +230,7 @@ final class LegacyOrderImporter
             'vat_cents' => $totalIncl - $excl,
             'total_incl_cents' => $totalIncl,
             'note' => $note,
+            'eta' => $this->eta($shipping['eta'] ?? null),
             'guest_token_hash' => $hash,
             'paid_at' => $payStatus === WebOrder::PAY_PAID ? ($this->moment($pay['paidAt'] ?? null) ?? $updatedAt) : null,
             'cancelled_at' => $cancelledAt,
@@ -463,6 +464,27 @@ final class LegacyOrderImporter
         $object = $this->map($decoded);
 
         return $object === [] ? null : $object;
+    }
+
+    /**
+     * The delivery time snapshot of an old order (data.shipping.eta) in the shape of web_orders.eta, or null.
+     *
+     * @return array{text: string, min: int|null, max: int|null, day_type: string|null}|null
+     */
+    private function eta(mixed $value): ?array
+    {
+        $eta = $this->map($value);
+        $text = $this->text($eta['text'] ?? null, 40);
+        if ($text === null) {
+            return null;
+        }
+        $days = static fn (mixed $number): ?int => is_numeric($number) && $number >= 0 ? (int) $number : null;
+        $min = $days($eta['min'] ?? null);
+        $max = $days($eta['max'] ?? null);
+        $known = $min !== null && $max !== null && $max >= $min;
+        $type = $eta['dayType'] ?? null;
+
+        return ['text' => $text, 'min' => $known ? $min : null, 'max' => $known ? $max : null, 'day_type' => in_array($type, ['calendar', 'working'], true) ? $type : null];
     }
 
     /**

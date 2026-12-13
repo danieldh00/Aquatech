@@ -294,6 +294,9 @@ final class LegacyTeamImport
             return;
         }
         foreach (User::query()->whereNull('preferences')->whereIn(DB::raw('lower(email)'), array_keys($byEmail))->get(['id', 'email']) as $user) {
+            // Part of the import itself, so updated_at stays: untouchedSinceImport() must still let a later run take the
+            // 2FA secret, also when this save falls in the next second.
+            $user->timestamps = false;
             $user->forceFill(['preferences' => $byEmail[Str::lower($user->email)]])->save();
             $counts['preferences_taken']++;
         }

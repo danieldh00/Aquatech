@@ -323,7 +323,9 @@ final class Returns
             $change($return);
             $return->forceFill(['status' => $status])->save();
             $this->audit->record('webshop.return_'.$status, $actor?->id, ['return' => $return->number]);
-            if ($status !== WebReturn::WITHDRAWN) {
+            // The completion mail waits for the credit note, so it can name it (as the old shop did): it goes from
+            // the queued CreditCompletedWebReturn once the credit is made or not needed.
+            if ($status !== WebReturn::WITHDRAWN && $status !== WebReturn::COMPLETED) {
                 $returnId = $return->id;
                 DB::afterCommit(fn () => $this->mails->send($returnId));
             }
