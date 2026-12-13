@@ -1,5 +1,42 @@
 # Changelog
 
+## 1.75.2
+
+- `InvoiceSender::values`/`draft`: zelfde invulwaarden als oud `invoice-mail.js` `valuesOf`: Engels onderwerp en Engelse tekst voor een Engels document (de ingestelde teksten zijn Nederlands), `{soort_klein}` zonder "de", `{betaling}` voor credit en betaald, `{klant}` valt terug op "klant", `{datum}`/`{vervaldatum}` als 5-3-2026 (nl) of 05/03/2026 (en), `{bedrag}` in de notatie van de documenttaal met vaste spatie.
+- `InvoicePdf::money`/`date`: notatie per documenttaal; een Engelse PDF toont bedragen weer als €1,234.50.
+- Test: `tests/Feature/Pariteit/FactuurmailTest.php` met 120 gouden gevallen uit de oude app (`scripts/omzetting/pariteit/factuurmail.mjs`).
+
+## 1.75.1
+
+Lijstschermen van Orderpick gebruiken `.op-head` (titel + Vernieuwen) in plaats van de gedeelde paginakop; titelkleur alleen binnen Orderpick; ongebruikte `.op-back` verwijderd.
+
+## 1.75.0
+
+- Pariteitstest: `scripts/omzetting/pariteit/artikelcode-levering.mjs` legt de oude regels voor sprekende artikelcodes (`article-code.js`) en geblokkeerde levermethodes (`delivery-rules.js` `blockedMethods`) vast; `tests/Unit/Pariteit/ArtikelcodeLeveringTest.php` vergelijkt `ArticleCode` en `DeliveryTerms::blockedMethods`. Geen verschillen, behalve de bewuste volgorde van een kale artikelgroepcode.
+
+## 1.74.9
+
+Frontend: `ArticleShopTerms.vue` toont twee kaarten (Webshop, Tijdelijke prijsaanpassing) met één gedeelde staat en één opslagactie.
+
+## 1.74.8
+
+- `InvoiceExport`: werkboek met de vier bladen van de oude export (`Omzetregels`, `Facturen`, `Totalen per categorie`, `Debiteuren`); de nieuwe export had alleen de omzetregels.
+- `QuoteInvoicer`: aanbetalingsfactuur en aftrekregel op de eindfactuur in omzetgroep `overig` (oud `invoice-core` `fromQuoteDeposit`/`fromWorkOrder`); nieuw boekte ze op `producten`, dus op een andere grootboekrekening.
+- `VismaPayload::invoice`: kortingsfractie per regel is korting / gewoon subtotaal met teken; op een creditfactuur werd hij negatief (oud `visma.js` positief).
+- Tests: `tests/Unit/Pariteit/VismaFactuurTest.php`, uitbreiding `QuotesTest` en `InvoicesTest`.
+
+## 1.74.7
+
+Scanveld 52 px hoog, pickkop zonder verzendmethode (alleen "nalevering" als notitie).
+
+## 1.74.6
+
+- Pariteitstest rekenkernen: `scripts/omzetting/pariteit/rekenkernen.mjs` maakt met de oude kernen (`invoice-core`, `quote-core`, `price-factor`, `item-promo`, `wholesale`) een vaste set gevallen in `backend/tests/Fixtures/Pariteit/rekenkernen.json`; `tests/Unit/Pariteit/RekenkernenTest.php` legt de nieuwe PHP-kernen ernaast.
+- `InvoiceMath`: korting in procenten per omzetcategorie zelf (zoals oud per regel) en btw per categorie via `rateShares`; regels die elkaar bijna opheffen gaven tientallen centen verschil per categorie en tot 8 cent in de btw.
+- `PriceRounding::priceFrom`: inkoopprijs x factor in hele getallen (839,70 x 1,15 = 965,66, was 965,65).
+- `Promo::apply`: rondt de actieprijs af, niet de korting (2989,31 -50% = 1494,66, was 1494,65).
+- Bewust verschil (ADR 0009): btw per tarief en totaal hoogstens 1 cent anders, omdat de nieuwe app de btw over het getoonde, afgeronde bedrag neemt.
+
 ## 1.74.5
 
 Artikelenlijst (frontend): tegels uit GET /api/stock (alleen met recht voorraad), kolom Marge, kolom Artikel met code en naam onder elkaar; kolom Inkoopprijs en Categorie-kolom vervallen (categorie staat onder de naam).

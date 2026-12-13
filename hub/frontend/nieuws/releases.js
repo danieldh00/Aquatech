@@ -13,6 +13,62 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.75.2',
+      date: '2026-12-13',
+      title: 'Factuurmail gelijk aan de oude app',
+      items: [
+        { text: 'Een factuur voor een Engelstalige klant krijgt weer een Engelse mail, met datum en bedrag in Engelse schrijfwijze.', for: ['facturen'] },
+        { text: 'Bij een creditfactuur staat in de mail weer "Het bedrag verrekenen wij met u.", bij een al betaalde factuur "Deze factuur is al voldaan, dank u wel."', for: ['facturen'] },
+      ],
+    },
+    {
+      version: '1.75.1',
+      date: '2026-12-13',
+      title: 'Orderpick-lijsten met dezelfde kop als voorheen',
+      items: [
+        { text: 'Te picken, Goederen ontvangen en Voorraad tellen hebben weer de titel met de knop Vernieuwen ernaast, in de donkere titelkleur van de oude app.', for: ['orderpick'] },
+      ],
+    },
+    {
+      version: '1.75.0',
+      date: '2026-12-13',
+      title: 'Pariteitstest artikelcodes en levermethodes',
+      items: [],
+    },
+    {
+      version: '1.74.9',
+      date: '2026-12-13',
+      title: 'Tijdelijke prijsaanpassing als eigen kaart',
+      items: [
+        { text: 'Op de artikelkaart staat de tijdelijke prijsaanpassing nu in een eigen kaart, net als in de oude app. De groothandelsinstellingen staan bij Webshop.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.74.8',
+      date: '2026-12-13',
+      title: 'Boekhoudexport en Visma gelijk aan de oude app',
+      items: [
+        { text: 'De Excel-export voor de boekhouding heeft weer vier tabbladen: omzetregels, facturen, totalen per omzetcategorie en debiteuren.', for: ['facturen'] },
+        { text: 'Aanbetalingen boeken weer op de omzetcategorie Overig, zoals in de oude app.', for: ['facturen'] },
+      ],
+    },
+    {
+      version: '1.74.7',
+      date: '2026-12-13',
+      title: 'Orderpick-kop en scanveld nog dichter bij de oude app',
+      items: [
+        { text: 'Het scanveld bij picken is weer even hoog als voorheen en de kop toont alleen het ordernummer.', for: ['orderpick'] },
+      ],
+    },
+    {
+      version: '1.74.6',
+      date: '2026-12-13',
+      title: 'Bedragen rekenen gelijk aan de oude app',
+      items: [
+        { text: 'Factuur- en offertetotalen, prijsfactor en actieprijzen zijn naast de oude app gelegd en rekenen nu gelijk. Drie afrondingsverschillen zijn rechtgezet.', for: ['facturen', 'beheer'] },
+      ],
+    },
+    {
       version: '1.74.5',
       date: '2026-12-13',
       title: 'Artikelenlijst met voorraadtegels en marge',
