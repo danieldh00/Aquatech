@@ -148,6 +148,15 @@ function refreshNow(): Promise<void> {
   })
 }
 
+/** Makes the concept orders from what is below the minimum (refreshes the automatic proposals), then goes to them. */
+async function makeConcepts(): Promise<void> {
+  await act(async () => {
+    await refreshProposals()
+    notice.value = 'De concept-orders zijn bijgewerkt: u vindt ze onder Automatische voorstellen.'
+  })
+  document.getElementById('automatische-voorstellen')?.scrollIntoView({ block: 'start' })
+}
+
 /** Downloads the live proposal as an Excel file. */
 function exportLive(): Promise<void> {
   return act(async () => {
@@ -215,7 +224,10 @@ onMounted(async () => {
       {{ message }}
     </UiAlert>
 
-    <PlainSection title="Automatische voorstellen">
+    <PlainSection
+      id="automatische-voorstellen"
+      title="Automatische voorstellen"
+    >
       <template #actions>
         <UiButton
           :busy="busy"
@@ -349,6 +361,13 @@ onMounted(async () => {
 
     <PlainSection title="Onder de minimumvoorraad">
       <template #actions>
+        <UiButton
+          variant="primary"
+          :busy="busy"
+          @click="makeConcepts"
+        >
+          Concept-orders maken
+        </UiButton>
         <UiButton
           :busy="busy"
           @click="exportLive"

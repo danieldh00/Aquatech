@@ -102,4 +102,13 @@ describe('BestelvoorstelView', () => {
     expect(calls).toContain(`GET ${base}/proposal/export`)
     expect(saveFile).toHaveBeenCalled()
   })
+
+  it('makes the concept orders on request', async () => {
+    Element.prototype.scrollIntoView = vi.fn()
+    const { wrapper, calls } = await mountWith()
+    await button(wrapper, 'Concept-orders maken').trigger('click')
+    await flushPromises()
+    expect(calls.filter((call) => call === `POST ${base}/proposals/refresh`)).toHaveLength(2)
+    expect(wrapper.text()).toContain('De concept-orders zijn bijgewerkt')
+  })
 })
