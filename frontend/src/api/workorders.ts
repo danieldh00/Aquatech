@@ -131,6 +131,27 @@ const shareSchema = z.object({
 })
 export type AppointmentShare = z.infer<typeof shareSchema>
 
+const designSchema = z.object({
+  lawn_m2: z.number(),
+  sprinklers: z.int(),
+  zones: z.int(),
+  pressure_bar: z.number(),
+  flow_m3h: z.number(),
+  main_pipe: z.string(),
+  level: z.string(),
+})
+
+const zoneSchema = z.object({
+  name: z.string(),
+  kind: z.string(),
+  parts: z.string(),
+  flow_lph: z.int(),
+  pipe_m: z.number(),
+  pressure_bar: z.number(),
+  required_bar: z.number(),
+  ok: z.boolean(),
+})
+
 export const workOrderSchema = z.extend(itemSchema, {
   owner_id: z.nullable(z.uuid()),
   plan_id: z.nullable(z.uuid()),
@@ -141,6 +162,8 @@ export const workOrderSchema = z.extend(itemSchema, {
   site_notes: z.nullable(z.string()),
   internal_note: z.nullable(z.string()),
   data: z.object({
+    design: z.optional(z.nullable(designSchema)),
+    zones: z.optional(z.array(zoneSchema)),
     steps: z.array(stepSchema),
     materials: z.array(plannedMaterialSchema),
     report: z.object({ notes: z.string(), completed_on: z.nullable(z.string()), signed_by: z.string() }),

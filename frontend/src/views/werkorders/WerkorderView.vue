@@ -196,6 +196,15 @@ const materialColumns = [
   { key: 'actions', label: 'Acties' },
 ]
 
+const zoneColumns = [
+  { key: 'zone', label: 'Zone' },
+  { key: 'parts', label: 'Onderdelen' },
+  { key: 'flow_lph', label: 'Debiet (l/u)', align: 'right' as const },
+  { key: 'pipe_m', label: 'Leiding (m)', align: 'right' as const },
+  { key: 'pressure_bar', label: 'Druk (bar)', align: 'right' as const },
+  { key: 'required_bar', label: 'Nodig (bar)', align: 'right' as const },
+  { key: 'state', label: 'Status' },
+]
 const stockColumns = [
   { key: 'article', label: 'Artikel' },
   { key: 'planned', label: 'Gepland', align: 'right' as const },
@@ -998,6 +1007,35 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
       </UiCard>
 
       <template v-if="workOrder">
+
+        <UiCard
+          v-if="(workOrder.data.zones ?? []).length > 0 || workOrder.data.design"
+          title="Omzetting en zone-indeling"
+        >
+          <p
+            v-if="workOrder.data.design"
+            class="wo-sub"
+          >
+            {{ workOrder.data.design.lawn_m2 }} m² gazon · {{ workOrder.data.design.sprinklers }} sproeiers · {{ workOrder.data.design.zones }} zones ·
+            {{ workOrder.data.design.pressure_bar }} bar · {{ workOrder.data.design.flow_m3h }} m³/u<template v-if="workOrder.data.design.main_pipe"> · hoofdleiding {{ workOrder.data.design.main_pipe }}</template>
+          </p>
+          <UiTable
+            :columns="zoneColumns"
+            :rows="workOrder.data.zones ?? []"
+            :row-key="(zone) => zone.name"
+            caption="Zone-indeling"
+          >
+            <template #cell-zone="{ row }">
+              <span class="wo-name">{{ row.name }}</span>
+              <span class="wo-sub">{{ row.kind }}</span>
+            </template>
+            <template #cell-state="{ row }">
+              <UiPill :tone="row.ok ? 'success' : 'warning'">
+                {{ row.ok ? 'Druk is genoeg' : 'Te weinig druk' }}
+              </UiPill>
+            </template>
+          </UiTable>
+        </UiCard>
 
         <UiCard title="Werkstappen">
           <template #actions>

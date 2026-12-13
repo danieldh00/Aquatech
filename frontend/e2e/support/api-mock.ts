@@ -1000,6 +1000,8 @@ function workOrder() {
     customer: { name: 'Familie Van den Tuinbouwer-Groenewoud', address: 'Dorpsstraat 1, 8071 AA Nunspeet', phone: '0612345678' },
     crew: null, instructions: 'Eerst de sleuven, dan de leidingen.', site_notes: null, internal_note: null,
     data: {
+      design: { lawn_m2: 180, sprinklers: 9, zones: 2, pressure_bar: 3, flow_m3h: 2.4, main_pipe: '32 mm', level: '' },
+      zones: [{ name: 'Zone 1', kind: 'gazon', parts: '5 sproeiers', flow_lph: 1200, pipe_m: 30, pressure_bar: 3, required_bar: 2.5, ok: true }],
       steps: [
         { id: 's1', phase: 'uitvoering', title: 'Sleuven graven', details: 'Diepte 30 cm', hours: 4, actual_hours: null, done: true },
         { id: 's2', phase: 'uitvoering', title: 'Leidingen leggen', details: '', hours: 2, actual_hours: null, done: false },

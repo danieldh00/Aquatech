@@ -181,6 +181,16 @@ final class WorkOrdersTest extends TestCase
         $this->assertSame(0, DB::table('stock_reservations')->where('work_order_id', $id)->count());
     }
 
+    public function test_saving_steps_keeps_the_design_and_zones_of_the_plan(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/workorders', [
+            'title' => 'Tuin', 'data' => ['zones' => [['name' => 'Zone 1', 'kind' => 'gazon', 'parts' => '3 sproeiers', 'flow_lph' => 900, 'pipe_m' => 12, 'pressure_bar' => 3, 'required_bar' => 2.5, 'ok' => true]]],
+        ])->assertCreated());
+        $this->putJson('/api/workorders/'.$id, ['data' => ['steps' => [['id' => 'a', 'phase' => 'uitvoering', 'title' => 'Graven', 'hours' => 2]]]])->assertOk()
+            ->assertJsonPath('data.zones.0.name', 'Zone 1')->assertJsonPath('data.steps.0.title', 'Graven');
+    }
+
     public function test_stock_panel_shows_planned_used_and_free(): void
     {
         $this->actingAs(User::factory()->admin()->create());
