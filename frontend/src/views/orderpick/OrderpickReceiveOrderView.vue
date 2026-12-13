@@ -11,7 +11,6 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
-import UiPill from '@/components/ui/UiPill.vue'
 
 import {
   canFinish,
@@ -269,253 +268,248 @@ onBeforeUnmount(() => { camera.stop() })
 </script>
 
 <template>
-  <p class="op-back">
-    <RouterLink :to="{ name: 'orderpick-receive' }">
-      ← Terug naar de lijst
-    </RouterLink>
-  </p>
+  <div class="op">
+    <p class="op-back">
+      <RouterLink :to="{ name: 'orderpick-receive' }">
+        ← Terug naar de lijst
+      </RouterLink>
+    </p>
 
-  <UiAlert
-    v-if="loadError"
-    tone="error"
-  >
-    De inkooporder kon niet worden geladen: {{ loadError }}
-  </UiAlert>
-  <p v-else-if="loading && order === null">
-    Inkooporder laden…
-  </p>
+    <UiAlert
+      v-if="loadError"
+      tone="error"
+    >
+      De inkooporder kon niet worden geladen: {{ loadError }}
+    </UiAlert>
+    <p v-else-if="loading && order === null">
+      Inkooporder laden…
+    </p>
 
-  <template v-if="order !== null">
-    <UiPageHeader
-      :title="order.number"
-      :subtitle="[order.supplier_name, order.supplier_reference, order.expected_on ? `verwacht ${order.expected_on}` : ''].filter(Boolean).join(' · ')"
-    />
+    <template v-if="order !== null">
+      <UiPageHeader
+        :title="order.number"
+        :subtitle="[order.supplier_name, order.supplier_reference, order.expected_on ? `verwacht ${order.expected_on}` : ''].filter(Boolean).join(' · ')"
+      />
 
-    <div class="op-stack">
-      <UiAlert
-        v-if="sendError"
-        tone="error"
-      >
-        {{ sendError }}
-      </UiAlert>
-
-      <UiCard
-        v-if="result !== null"
-        :title="`${result.number} ontvangen`"
-      >
-        <UiAlert tone="success">
-          {{ result.pieces }} stuks ingeboekt in de voorraad{{ result.complete ? ': de inkooporder is volledig ontvangen.' : '. De rest van de order staat nog open.' }}
-        </UiAlert>
-        <div class="op-links">
-          <RouterLink
-            class="op-link"
-            :to="{ name: 'orderpick-receive' }"
-          >
-            Volgende ontvangst
-          </RouterLink>
-          <RouterLink
-            class="op-link"
-            :to="{ name: 'orderpick' }"
-          >
-            Naar picken
-          </RouterLink>
-        </div>
-      </UiCard>
-
-      <template v-else>
-        <UiCard title="Scannen">
-          <form
-            ref="scanField"
-            class="op-scan"
-            @submit.prevent="submitScan"
-          >
-            <UiField
-              v-slot="{ id, describedBy }"
-              label="Streepjescode"
-              hint="Scan met de scanner of typ de code en druk op Enter."
-            >
-              <UiInput
-                :id="id"
-                v-model="scanText"
-                :described-by="describedBy"
-                autocomplete="off"
-              />
-            </UiField>
-            <UiButton
-              type="submit"
-              variant="primary"
-            >
-              Zoek
-            </UiButton>
-          </form>
-          <div
-            v-if="camera.supported"
-            class="op-camera"
-          >
-            <UiButton @click="camera.on.value ? camera.stop() : camera.start()">
-              {{ camera.on.value ? 'Camera stoppen' : 'Camera gebruiken' }}
-            </UiButton>
-            <video
-              v-if="camera.on.value"
-              :ref="(element) => { camera.video.value = element as HTMLVideoElement | null }"
-              class="op-video"
-              muted
-              playsinline
-              aria-label="Camerabeeld om streepjescodes te scannen"
-            />
-          </div>
-          <UiAlert
-            v-if="camera.error.value"
-            tone="error"
-          >
-            {{ camera.error.value }}
-          </UiAlert>
-          <p
-            v-if="scanFeedback"
-            class="op-scan-result"
-            :class="scanFeedback.ok ? 'op-scan-result--ok' : 'op-scan-result--wrong'"
-            role="status"
-          >
-            {{ scanFeedback.text }}
-          </p>
-        </UiCard>
-
-        <UiCard
-          v-if="current !== null && currentState !== null"
-          class="op-current"
-        >
-          <span class="op-location">{{ current.location || 'Geen locatie' }}</span>
-          <span class="op-strong">{{ current.name }}</span>
-          <span class="op-sub">{{ current.code }}{{ current.supplier_sku ? ` · leverancier ${current.supplier_sku}` : '' }}</span>
-          <span class="op-sub">
-            Besteld {{ quantityText(current, current.ordered) }}<template v-if="Number(current.received) > 0"> · eerder ontvangen {{ quantityText(current, current.received) }}</template>
-          </span>
-          <p
-            class="op-scan-state"
-            :class="{ 'op-scan-state--good': currentState.scanned }"
-          >
-            {{ currentState.scanned ? '✓ Gescand' : current.scan_codes.length === 0 ? 'Van dit artikel is geen EAN of code bekend: bevestig het aantal met OK.' : 'Scan het artikel' }}
-          </p>
-          <div class="op-line-actions">
-            <UiButton
-              aria-label="Eén minder"
-              @click="step(-1)"
-            >
-              −
-            </UiButton>
-            <UiField
-              v-slot="{ id, describedBy }"
-              label="Ontvangen aantal"
-              :hint="`van ${quantityText(current, current.open)} open`"
-            >
-              <UiInput
-                :id="id"
-                class="op-qty"
-                :model-value="String(currentState.qty)"
-                :described-by="describedBy"
-                type="number"
-                inputmode="decimal"
-                @update:model-value="setQuantity"
-              />
-            </UiField>
-            <UiButton
-              aria-label="Eén meer"
-              @click="step(1)"
-            >
-              +
-            </UiButton>
-          </div>
-          <UiAlert
-            v-if="overText"
-            tone="warning"
-          >
-            Let op: {{ overText }} meer dan besteld.
-          </UiAlert>
-          <div class="op-actions-block">
-            <UiButton
-              variant="primary"
-              :disabled="!canConfirm"
-              @click="confirmLine"
-            >
-              OK
-            </UiButton>
-            <UiButton @click="skipLine">
-              Niet geleverd
-            </UiButton>
-            <UiButton
-              v-if="!canConfirm"
-              @click="confirmWithoutScan"
-            >
-              Bevestig zonder scan
-            </UiButton>
-          </div>
-        </UiCard>
+      <div class="op-stack">
         <UiAlert
-          v-else
-          tone="info"
+          v-if="sendError"
+          tone="error"
         >
-          {{ receivableLines(order).length > 0 ? 'Alle regels zijn behandeld. Controleer hieronder en boek de ontvangst.' : 'Deze order is helemaal ontvangen.' }}
+          {{ sendError }}
         </UiAlert>
 
         <UiCard
-          v-if="totals !== null && totals.open === 0"
-          title="Ontvangst boeken"
+          v-if="result !== null"
+          :title="`${result.number} ontvangen`"
         >
-          <p>
-            <strong>{{ totals.pieces }} stuks</strong> ontvangen{{ totals.shortPieces > 0 ? `, ${String(totals.shortPieces)} stuks moeten nog komen.` : '.' }}
-          </p>
-          <UiAlert
-            v-if="totals.overLines > 0"
-            tone="warning"
-          >
-            Bij {{ totals.overLines }} {{ totals.overLines === 1 ? 'regel' : 'regels' }} is meer ontvangen dan besteld ({{ totals.overPieces }} stuks extra). Controleer dat voor je boekt.
+          <UiAlert tone="success">
+            {{ result.pieces }} stuks ingeboekt in de voorraad{{ result.complete ? ': de inkooporder is volledig ontvangen.' : '. De rest van de order staat nog open.' }}
           </UiAlert>
-          <UiAlert
-            v-if="!finish.ok"
-            tone="warning"
-          >
-            {{ finish.reason }}
-          </UiAlert>
-          <div class="op-finish">
-            <UiButton
-              variant="primary"
-              :busy="sending"
-              :disabled="!finish.ok"
-              @click="book"
+          <div class="op-links">
+            <RouterLink
+              class="op-link"
+              :to="{ name: 'orderpick-receive' }"
             >
-              Ontvangst boeken
-            </UiButton>
+              Volgende ontvangst
+            </RouterLink>
+            <RouterLink
+              class="op-link"
+              :to="{ name: 'orderpick' }"
+            >
+              Naar picken
+            </RouterLink>
           </div>
         </UiCard>
 
-        <UiCard title="Regels">
+        <template v-else>
+          <div
+        class="op-scanbox"
+      >
+            <form
+              ref="scanField"
+              class="op-scan"
+              @submit.prevent="submitScan"
+            >
+              <UiInput
+            v-model="scanText"
+            class="op-scaninput"
+            placeholder="Scan of typ de code en druk op Enter"
+            aria-label="Streepjescode"
+            autocomplete="off"
+            inputmode="text"
+          />
+            </form>
+            <div
+              v-if="camera.supported"
+              class="op-camera"
+            >
+              <UiButton @click="camera.on.value ? camera.stop() : camera.start()">
+                {{ camera.on.value ? 'Camera stoppen' : 'Camera gebruiken' }}
+              </UiButton>
+              <video
+                v-if="camera.on.value"
+                :ref="(element) => { camera.video.value = element as HTMLVideoElement | null }"
+                class="op-video"
+                muted
+                playsinline
+                aria-label="Camerabeeld om streepjescodes te scannen"
+              />
+            </div>
+            <UiAlert
+              v-if="camera.error.value"
+              tone="error"
+            >
+              {{ camera.error.value }}
+            </UiAlert>
+            <p
+              v-if="scanFeedback"
+              class="op-scan-result"
+              :class="scanFeedback.ok ? 'op-scan-result--ok' : 'op-scan-result--wrong'"
+              role="status"
+            >
+              {{ scanFeedback.text }}
+            </p>
+          </div>
+
+          <UiCard
+            v-if="current !== null && currentState !== null"
+            class="op-current"
+          >
+            <span class="op-location">{{ current.location || 'Geen locatie' }}</span>
+            <span class="op-strong">{{ current.name }}</span>
+            <span class="op-sub">{{ current.code }}{{ current.supplier_sku ? ` · leverancier ${current.supplier_sku}` : '' }}</span>
+            <span class="op-sub">
+              Besteld {{ quantityText(current, current.ordered) }}<template v-if="Number(current.received) > 0"> · eerder ontvangen {{ quantityText(current, current.received) }}</template>
+            </span>
+            <p
+              class="op-scan-state"
+              :class="{ 'op-scan-state--good': currentState.scanned }"
+            >
+              {{ currentState.scanned ? '✓ Gescand' : current.scan_codes.length === 0 ? 'Van dit artikel is geen EAN of code bekend: bevestig het aantal met OK.' : 'Scan het artikel' }}
+            </p>
+            <div class="op-line-actions">
+              <UiButton
+                aria-label="Eén minder"
+                @click="step(-1)"
+              >
+                −
+              </UiButton>
+              <UiField
+                v-slot="{ id, describedBy }"
+                label="Ontvangen aantal"
+                :hint="`van ${quantityText(current, current.open)} open`"
+              >
+                <UiInput
+                  :id="id"
+                  class="op-qty"
+                  :model-value="String(currentState.qty)"
+                  :described-by="describedBy"
+                  type="number"
+                  inputmode="decimal"
+                  @update:model-value="setQuantity"
+                />
+              </UiField>
+              <UiButton
+                aria-label="Eén meer"
+                @click="step(1)"
+              >
+                +
+              </UiButton>
+            </div>
+            <UiAlert
+              v-if="overText"
+              tone="warning"
+            >
+              Let op: {{ overText }} meer dan besteld.
+            </UiAlert>
+            <div class="op-actions-block">
+              <UiButton
+                variant="primary"
+                :disabled="!canConfirm"
+                @click="confirmLine"
+              >
+                OK
+              </UiButton>
+              <UiButton @click="skipLine">
+                Niet geleverd
+              </UiButton>
+              <UiButton
+                v-if="!canConfirm"
+                @click="confirmWithoutScan"
+              >
+                Bevestig zonder scan
+              </UiButton>
+            </div>
+          </UiCard>
+          <UiAlert
+            v-else
+            tone="info"
+          >
+            {{ receivableLines(order).length > 0 ? 'Alle regels zijn behandeld. Controleer hieronder en boek de ontvangst.' : 'Deze order is helemaal ontvangen.' }}
+          </UiAlert>
+
+          <UiCard
+            v-if="totals !== null && totals.open === 0"
+            title="Ontvangst boeken"
+          >
+            <p>
+              <strong>{{ totals.pieces }} stuks</strong> ontvangen{{ totals.shortPieces > 0 ? `, ${String(totals.shortPieces)} stuks moeten nog komen.` : '.' }}
+            </p>
+            <UiAlert
+              v-if="totals.overLines > 0"
+              tone="warning"
+            >
+              Bij {{ totals.overLines }} {{ totals.overLines === 1 ? 'regel' : 'regels' }} is meer ontvangen dan besteld ({{ totals.overPieces }} stuks extra). Controleer dat voor je boekt.
+            </UiAlert>
+            <UiAlert
+              v-if="!finish.ok"
+              tone="warning"
+            >
+              {{ finish.reason }}
+            </UiAlert>
+            <div class="op-finish">
+              <UiButton
+                variant="primary"
+                :busy="sending"
+                :disabled="!finish.ok"
+                @click="book"
+              >
+                Ontvangst boeken
+              </UiButton>
+            </div>
+          </UiCard>
+
+          <h2 class="op-section">
+            Alle regels
+          </h2>
           <ul class="op-lines">
             <li
               v-for="line in lines"
               :key="line.id"
-              class="op-line"
-              :class="{
-                'op-line--ok': states[line.id] === undefined || states[line.id]?.status === 'received',
-                'op-line--missing': states[line.id]?.status === 'skipped',
-                'op-line--current': line.id === currentId,
-              }"
             >
               <button
                 type="button"
-                class="op-line-button"
+                class="op-row"
+                :class="{
+                  'op-row--ok': states[line.id] === undefined || states[line.id]?.status === 'received',
+                  'op-row--missing': states[line.id]?.status === 'skipped',
+                  'op-row--current': line.id === currentId,
+                }"
                 :disabled="states[line.id] === undefined"
                 @click="openLine(line)"
               >
-                <span class="op-strong">{{ lineMark(line) }} {{ line.name }}</span>
-                <span class="op-sub">{{ line.location || 'geen locatie' }} · {{ line.code }}</span>
-                <UiPill :tone="states[line.id]?.status === 'skipped' ? 'warning' : 'info'">
-                  {{ lineRight(line) }}
-                </UiPill>
+                <span class="op-row-mark">{{ lineMark(line) }}</span>
+                <span class="op-row-main">
+                  {{ line.name }}
+                  <span class="op-row-sub">{{ line.location || 'geen locatie' }} · {{ line.code }}</span>
+                </span>
+                <span class="op-row-qty">{{ lineRight(line) }}</span>
               </button>
             </li>
           </ul>
-        </UiCard>
-      </template>
-    </div>
-  </template>
+        </template>
+      </div>
+    </template>
+  </div>
 </template>

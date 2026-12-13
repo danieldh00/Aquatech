@@ -339,323 +339,314 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <p class="op-back">
-    <RouterLink :to="{ name: 'orderpick' }">
-      ← Terug naar de lijst
-    </RouterLink>
-  </p>
+  <div class="op">
+    <p class="op-back">
+      <RouterLink :to="{ name: 'orderpick' }">
+        ← Terug naar de lijst
+      </RouterLink>
+    </p>
 
-  <UiAlert
-    v-if="loadError"
-    tone="error"
-  >
-    De bestelling kon niet worden geladen: {{ loadError }}
-  </UiAlert>
-  <p v-else-if="loading && order === null">
-    Bestelling laden…
-  </p>
+    <UiAlert
+      v-if="loadError"
+      tone="error"
+    >
+      De bestelling kon niet worden geladen: {{ loadError }}
+    </UiAlert>
+    <p v-else-if="loading && order === null">
+      Bestelling laden…
+    </p>
 
-  <template v-if="order !== null">
-    <UiPageHeader
-      :title="`Picken ${order.number}`"
-      :subtitle="`${shippingLabel(order.shipping_method)}${order.shipment_count > 0 ? ' · nalevering' : ''}`"
-    />
+    <template v-if="order !== null">
+      <UiPageHeader
+        :title="`Picken ${order.number}`"
+        :subtitle="`${shippingLabel(order.shipping_method)}${order.shipment_count > 0 ? ' · nalevering' : ''}`"
+      />
 
-    <div class="op-stack">
-      <UiAlert
-        v-if="sendError"
-        tone="error"
-      >
-        {{ sendError }}
-      </UiAlert>
-      <UiAlert
-        v-if="offlineSince && !queuedPick"
-        tone="warning"
-      >
-        Geen verbinding: dit is de bestelling van {{ moment(offlineSince) }}. Je kunt hem wel picken; het wordt verstuurd zodra er weer verbinding is.
-      </UiAlert>
-      <UiAlert
-        v-if="queuedPick"
-        tone="success"
-      >
-        Gepickt. Zonder verbinding: dit wordt verstuurd zodra er weer verbinding is. Pakbon en label maak je daarna in Picken.
-      </UiAlert>
-
-      <UiCard
-        v-if="result !== null"
-        title="Gepickt"
-      >
-        <UiAlert tone="success">
-          {{ result.complete ? 'De bestelling is verzonden.' : 'Deze zending is verzonden; de rest blijft op backorder.' }}
-        </UiAlert>
-      </UiCard>
-
-      <UiCard
-        v-if="order.pickable && result === null && lines.length > 0"
-        title="Scannen"
-      >
-        <form
-          ref="scanInput"
-          class="op-scan"
-          @submit.prevent="submitScan"
-        >
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Streepjescode"
-            hint="Scan met de scanner of typ de code en druk op Enter."
-          >
-            <UiInput
-              :id="id"
-              v-model="scanText"
-              :described-by="describedBy"
-              autocomplete="off"
-              inputmode="text"
-            />
-          </UiField>
-          <UiButton
-            type="submit"
-            variant="primary"
-          >
-            Zoek
-          </UiButton>
-        </form>
-        <div
-          v-if="cameraSupported"
-          class="op-camera"
-        >
-          <UiButton
-            v-if="!cameraOn"
-            @click="startCamera"
-          >
-            Camera gebruiken
-          </UiButton>
-          <template v-else>
-            <video
-              ref="video"
-              class="op-video"
-              muted
-              playsinline
-              aria-label="Camerabeeld om streepjescodes te scannen"
-            />
-            <UiButton @click="stopCamera">
-              Camera stoppen
-            </UiButton>
-          </template>
-        </div>
-        <p
-          v-if="scanFeedback"
-          class="op-scan-result"
-          :class="scanFeedback.ok ? 'op-scan-result--ok' : 'op-scan-result--wrong'"
-          role="status"
-        >
-          {{ scanFeedback.text }}
-        </p>
-      </UiCard>
-
-      <UiCard
-        v-if="result === null && lines.length > 0"
-        title="Regels"
-      >
-        <ul class="op-lines">
-          <li
-            v-for="line in lines"
-            :key="line.id"
-            class="op-line"
-            :class="{
-              'op-line--ok': states[line.id] === 'ok',
-              'op-line--missing': states[line.id] === 'missing',
-              'op-line--current': line.id === currentLineId,
-            }"
-          >
-            <div class="op-line-head">
-              <span>
-                <span class="op-location">{{ line.location || 'Geen locatie' }}</span>
-                <span class="op-strong">{{ line.name }}</span>
-                <span class="op-sub">{{ line.code }}{{ line.packaging ? ` · verpakking van ${line.packaging.factor}` : '' }}</span>
-                <span class="op-sub">
-                  Nog te leveren {{ line.remaining }} {{ line.unit }}<template v-if="line.shipped > 0"> (eerder {{ line.shipped }})</template>
-                  · op voorraad {{ line.ready }}
-                </span>
-              </span>
-              <UiPill
-                v-if="states[line.id] === 'ok'"
-                tone="success"
-              >OK</UiPill>
-              <UiPill
-                v-else-if="states[line.id] === 'missing'"
-                tone="warning"
-              >Backorder</UiPill>
-            </div>
-            <div
-              v-if="order.pickable"
-              class="op-line-actions"
-            >
-              <UiField
-                v-slot="{ id, describedBy }"
-                label="Aantal"
-              >
-                <UiInput
-                  :id="id"
-                  class="op-qty"
-                  :model-value="quantities[line.id] ?? ''"
-                  :described-by="describedBy"
-                  type="number"
-                  inputmode="numeric"
-                  @update:model-value="setQuantity(line, $event)"
-                />
-              </UiField>
-              <UiButton
-                v-if="states[line.id] !== 'ok'"
-                variant="primary"
-                @click="mark(line, 'ok')"
-              >
-                OK
-              </UiButton>
-              <UiButton
-                v-if="states[line.id] !== 'missing'"
-                @click="mark(line, 'missing')"
-              >
-                Niet aanwezig
-              </UiButton>
-            </div>
-            <div
-              v-if="order.pickable && staysBehind(line)"
-              class="op-line-actions"
-            >
-              <UiField
-                v-slot="{ id, describedBy }"
-                label="Reden backorder"
-              >
-                <UiSelect
-                  :id="id"
-                  :model-value="reasonOf(line)"
-                  :described-by="describedBy"
-                  :options="reasonOptions"
-                  @update:model-value="setReason(line, $event)"
-                />
-              </UiField>
-              <UiField
-                v-if="reasonOf(line) === 'voorraad_klopte_niet'"
-                v-slot="{ id, describedBy }"
-                label="Werkelijke voorraad"
-                hint="De voorraad wordt hierop gecorrigeerd."
-              >
-                <UiInput
-                  :id="id"
-                  class="op-qty"
-                  :model-value="actualStock[line.id] ?? ''"
-                  :described-by="describedBy"
-                  type="number"
-                  inputmode="numeric"
-                  @update:model-value="setActual(line, $event)"
-                />
-              </UiField>
-            </div>
-          </li>
-        </ul>
-      </UiCard>
-
-      <UiCard v-if="order.pickable && result === null && lines.length > 0">
-        <div class="op-finish">
-          <UiButton
-            variant="primary"
-            :busy="sending"
-            :disabled="!canFinish"
-            @click="finish"
-          >
-            Order gepickt
-          </UiButton>
-          <span class="op-sub">
-            {{ openCount > 0 ? `Nog ${String(openCount)} ${openCount === 1 ? 'regel' : 'regels'} te doen.` : pickedLines.length === 0 ? 'Er is niets gepickt.' : 'Alle regels zijn behandeld.' }}
-          </span>
-        </div>
-      </UiCard>
-
-      <UiCard
-        v-if="(order.backorder_log ?? []).length > 0"
-        title="Backorder-historie"
-      >
-        <ul class="op-sub">
-          <li
-            v-for="(entry, index) in order.backorder_log"
-            :key="index"
-          >
-            {{ dateFormat.format(new Date(entry.at)) }} · {{ entry.actor_name }}: {{ entry.qty }} × {{ entry.line_name }} op backorder
-            ({{ entry.reason === 'voorraad_klopte_niet' ? 'voorraad klopte niet' : 'onvoldoende voorraad' }}<template v-if="entry.stock_before !== null">, voorraad {{ entry.stock_before }} naar {{ entry.stock_after }}</template>)
-          </li>
-        </ul>
-      </UiCard>
-
-      <UiCard
-        v-if="shipmentsToShow.length > 0"
-        title="Zendingen"
-      >
+      <div class="op-stack">
         <UiAlert
-          v-if="documentError"
+          v-if="sendError"
           tone="error"
         >
-          {{ documentError }}
+          {{ sendError }}
         </UiAlert>
-        <ul class="op-shipments">
-          <li
-            v-for="shipment in shipmentsToShow"
-            :key="shipment.id"
+        <UiAlert
+          v-if="offlineSince && !queuedPick"
+          tone="warning"
+        >
+          Geen verbinding: dit is de bestelling van {{ moment(offlineSince) }}. Je kunt hem wel picken; het wordt verstuurd zodra er weer verbinding is.
+        </UiAlert>
+        <UiAlert
+          v-if="queuedPick"
+          tone="success"
+        >
+          Gepickt. Zonder verbinding: dit wordt verstuurd zodra er weer verbinding is. Pakbon en label maak je daarna in Picken.
+        </UiAlert>
+
+        <UiCard
+          v-if="result !== null"
+          title="Gepickt"
+        >
+          <UiAlert tone="success">
+            {{ result.complete ? 'De bestelling is verzonden.' : 'Deze zending is verzonden; de rest blijft op backorder.' }}
+          </UiAlert>
+        </UiCard>
+
+        <div
+        v-if="order.pickable && result === null && lines.length > 0"
+        class="op-scanbox"
+      >
+          <form
+            ref="scanInput"
+            class="op-scan"
+            @submit.prevent="submitScan"
           >
-            <span class="op-strong">Zending {{ shipment.number }}</span>
-            <span class="op-sub">
-              {{ moment(shipment.shipped_at) }}{{ shipment.shipped_by_name ? ` · ${shipment.shipped_by_name}` : '' }}{{ shipment.tracking_code ? ` · volgcode ${shipment.tracking_code}` : '' }}
-            </span>
-            <div class="op-links">
-              <a
-                v-if="linkOf('slip', shipment.id)"
-                class="op-link"
-                :href="linkOf('slip', shipment.id)?.url"
-                :download="linkOf('slip', shipment.id)?.filename"
-                target="_blank"
-                rel="noopener"
-              >Pakbon openen</a>
-              <UiButton
-                v-else
-                :busy="documentBusy === `slip:${shipment.id}`"
-                @click="fetchDocument('slip', shipment)"
-              >
-                Pakbon
+            <UiInput
+            v-model="scanText"
+            class="op-scaninput"
+            placeholder="Scan of typ de code en druk op Enter"
+            aria-label="Streepjescode"
+            autocomplete="off"
+            inputmode="text"
+          />
+          </form>
+          <div
+            v-if="cameraSupported"
+            class="op-camera"
+          >
+            <UiButton
+              v-if="!cameraOn"
+              @click="startCamera"
+            >
+              Camera gebruiken
+            </UiButton>
+            <template v-else>
+              <video
+                ref="video"
+                class="op-video"
+                muted
+                playsinline
+                aria-label="Camerabeeld om streepjescodes te scannen"
+              />
+              <UiButton @click="stopCamera">
+                Camera stoppen
               </UiButton>
-              <template v-if="order.label.needed">
+            </template>
+          </div>
+          <p
+            v-if="scanFeedback"
+            class="op-scan-result"
+            :class="scanFeedback.ok ? 'op-scan-result--ok' : 'op-scan-result--wrong'"
+            role="status"
+          >
+            {{ scanFeedback.text }}
+          </p>
+        </div>
+
+        <UiCard
+          v-if="result === null && lines.length > 0"
+          title="Regels"
+        >
+          <ul class="op-lines">
+            <li
+              v-for="line in lines"
+              :key="line.id"
+              class="op-line"
+              :class="{
+                'op-line--ok': states[line.id] === 'ok',
+                'op-line--missing': states[line.id] === 'missing',
+                'op-line--current': line.id === currentLineId,
+              }"
+            >
+              <div class="op-line-head">
+                <span>
+                  <span class="op-location">{{ line.location || 'Geen locatie' }}</span>
+                  <span class="op-strong">{{ line.name }}</span>
+                  <span class="op-sub">{{ line.code }}{{ line.packaging ? ` · verpakking van ${line.packaging.factor}` : '' }}</span>
+                  <span class="op-sub">
+                    Nog te leveren {{ line.remaining }} {{ line.unit }}<template v-if="line.shipped > 0"> (eerder {{ line.shipped }})</template>
+                    · op voorraad {{ line.ready }}
+                  </span>
+                </span>
+                <UiPill
+                  v-if="states[line.id] === 'ok'"
+                  tone="success"
+                >OK</UiPill>
+                <UiPill
+                  v-else-if="states[line.id] === 'missing'"
+                  tone="warning"
+                >Backorder</UiPill>
+              </div>
+              <div
+                v-if="order.pickable"
+                class="op-line-actions"
+              >
+                <UiField
+                  v-slot="{ id, describedBy }"
+                  label="Aantal"
+                >
+                  <UiInput
+                    :id="id"
+                    class="op-qty"
+                    :model-value="quantities[line.id] ?? ''"
+                    :described-by="describedBy"
+                    type="number"
+                    inputmode="numeric"
+                    @update:model-value="setQuantity(line, $event)"
+                  />
+                </UiField>
+                <UiButton
+                  v-if="states[line.id] !== 'ok'"
+                  variant="primary"
+                  @click="mark(line, 'ok')"
+                >
+                  OK
+                </UiButton>
+                <UiButton
+                  v-if="states[line.id] !== 'missing'"
+                  @click="mark(line, 'missing')"
+                >
+                  Niet aanwezig
+                </UiButton>
+              </div>
+              <div
+                v-if="order.pickable && staysBehind(line)"
+                class="op-line-actions"
+              >
+                <UiField
+                  v-slot="{ id, describedBy }"
+                  label="Reden backorder"
+                >
+                  <UiSelect
+                    :id="id"
+                    :model-value="reasonOf(line)"
+                    :described-by="describedBy"
+                    :options="reasonOptions"
+                    @update:model-value="setReason(line, $event)"
+                  />
+                </UiField>
+                <UiField
+                  v-if="reasonOf(line) === 'voorraad_klopte_niet'"
+                  v-slot="{ id, describedBy }"
+                  label="Werkelijke voorraad"
+                  hint="De voorraad wordt hierop gecorrigeerd."
+                >
+                  <UiInput
+                    :id="id"
+                    class="op-qty"
+                    :model-value="actualStock[line.id] ?? ''"
+                    :described-by="describedBy"
+                    type="number"
+                    inputmode="numeric"
+                    @update:model-value="setActual(line, $event)"
+                  />
+                </UiField>
+              </div>
+            </li>
+          </ul>
+        </UiCard>
+
+        <UiCard v-if="order.pickable && result === null && lines.length > 0">
+          <div class="op-finish">
+            <UiButton
+              variant="primary"
+              :busy="sending"
+              :disabled="!canFinish"
+              @click="finish"
+            >
+              Order gepickt
+            </UiButton>
+            <span class="op-sub">
+              {{ openCount > 0 ? `Nog ${String(openCount)} ${openCount === 1 ? 'regel' : 'regels'} te doen.` : pickedLines.length === 0 ? 'Er is niets gepickt.' : 'Alle regels zijn behandeld.' }}
+            </span>
+          </div>
+        </UiCard>
+
+        <UiCard
+          v-if="(order.backorder_log ?? []).length > 0"
+          title="Backorder-historie"
+        >
+          <ul class="op-sub">
+            <li
+              v-for="(entry, index) in order.backorder_log"
+              :key="index"
+            >
+              {{ dateFormat.format(new Date(entry.at)) }} · {{ entry.actor_name }}: {{ entry.qty }} × {{ entry.line_name }} op backorder
+              ({{ entry.reason === 'voorraad_klopte_niet' ? 'voorraad klopte niet' : 'onvoldoende voorraad' }}<template v-if="entry.stock_before !== null">, voorraad {{ entry.stock_before }} naar {{ entry.stock_after }}</template>)
+            </li>
+          </ul>
+        </UiCard>
+
+        <UiCard
+          v-if="shipmentsToShow.length > 0"
+          title="Zendingen"
+        >
+          <UiAlert
+            v-if="documentError"
+            tone="error"
+          >
+            {{ documentError }}
+          </UiAlert>
+          <ul class="op-shipments">
+            <li
+              v-for="shipment in shipmentsToShow"
+              :key="shipment.id"
+            >
+              <span class="op-strong">Zending {{ shipment.number }}</span>
+              <span class="op-sub">
+                {{ moment(shipment.shipped_at) }}{{ shipment.shipped_by_name ? ` · ${shipment.shipped_by_name}` : '' }}{{ shipment.tracking_code ? ` · volgcode ${shipment.tracking_code}` : '' }}
+              </span>
+              <div class="op-links">
                 <a
-                  v-if="linkOf('label', shipment.id)"
+                  v-if="linkOf('slip', shipment.id)"
                   class="op-link"
-                  :href="linkOf('label', shipment.id)?.url"
-                  :download="linkOf('label', shipment.id)?.filename"
+                  :href="linkOf('slip', shipment.id)?.url"
+                  :download="linkOf('slip', shipment.id)?.filename"
                   target="_blank"
                   rel="noopener"
-                >Label openen</a>
+                >Pakbon openen</a>
                 <UiButton
                   v-else
-                  :busy="documentBusy === `label:${shipment.id}`"
-                  :disabled="!order.label.available && !shipment.has_label"
-                  @click="fetchDocument('label', shipment)"
+                  :busy="documentBusy === `slip:${shipment.id}`"
+                  @click="fetchDocument('slip', shipment)"
                 >
-                  {{ shipment.has_label ? 'Label opnieuw' : 'DPD-label' }}
+                  Pakbon
                 </UiButton>
-              </template>
-            </div>
-          </li>
-        </ul>
-        <p
-          v-if="order.label.needed && !order.label.available"
-          class="op-sub"
-        >
-          De DPD-koppeling is nog niet ingesteld (Beheer > Koppelingen > DPD verzendlabels).
-        </p>
-      </UiCard>
+                <template v-if="order.label.needed">
+                  <a
+                    v-if="linkOf('label', shipment.id)"
+                    class="op-link"
+                    :href="linkOf('label', shipment.id)?.url"
+                    :download="linkOf('label', shipment.id)?.filename"
+                    target="_blank"
+                    rel="noopener"
+                  >Label openen</a>
+                  <UiButton
+                    v-else
+                    :busy="documentBusy === `label:${shipment.id}`"
+                    :disabled="!order.label.available && !shipment.has_label"
+                    @click="fetchDocument('label', shipment)"
+                  >
+                    {{ shipment.has_label ? 'Label opnieuw' : 'DPD-label' }}
+                  </UiButton>
+                </template>
+              </div>
+            </li>
+          </ul>
+          <p
+            v-if="order.label.needed && !order.label.available"
+            class="op-sub"
+          >
+            De DPD-koppeling is nog niet ingesteld (Beheer > Koppelingen > DPD verzendlabels).
+          </p>
+        </UiCard>
 
-      <UiAlert
-        v-if="!order.pickable && result === null"
-        tone="info"
-      >
-        Deze bestelling staat niet (meer) klaar om te picken. Pakbon en label van eerdere zendingen blijven beschikbaar.
-      </UiAlert>
-    </div>
-  </template>
+        <UiAlert
+          v-if="!order.pickable && result === null"
+          tone="info"
+        >
+          Deze bestelling staat niet (meer) klaar om te picken. Pakbon en label van eerdere zendingen blijven beschikbaar.
+        </UiAlert>
+      </div>
+    </template>
+  </div>
 </template>

@@ -20,7 +20,6 @@ import UiEmpty from '@/components/ui/UiEmpty.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
-import UiPill from '@/components/ui/UiPill.vue'
 
 import { findLine, locationName, newClientId, nextOpenLine, summarize, totalOf, parseQuantity } from './counting-core'
 import OrderpickModes from './OrderpickModes.vue'
@@ -236,255 +235,246 @@ onBeforeUnmount(() => { camera.stop() })
 </script>
 
 <template>
-  <OrderpickModes
-    v-if="location === null"
-    active="count"
-  />
-
-  <UiAlert
-    v-if="loadError"
-    tone="error"
-  >
-    De telling kon niet worden geladen: {{ loadError }}
-  </UiAlert>
-
-  <UiAlert
-    v-if="offlineSince"
-    tone="warning"
-  >
-    Geen verbinding: dit is de telling van {{ new Date(offlineSince).toLocaleString('nl-NL', { timeZone: 'Europe/Amsterdam' }) }}. Tel gewoon door; wat je invult wordt verstuurd zodra er weer verbinding is.
-  </UiAlert>
-
-  <!-- Locations of the running count -->
-  <template v-if="location === null">
-    <UiPageHeader
-      :title="count ? `Telling ${count.number}` : 'Voorraad tellen'"
-      :subtitle="count ? `Peildatum ${count.reference_date}. Kies een locatie en tel wat je daar ziet: je ziet niet hoeveel er volgens de administratie ligt.` : 'Tel de voorraad per locatie.'"
-    >
-      <template #actions>
-        <UiButton
-          :busy="loading"
-          @click="loadCount()"
-        >
-          Vernieuwen
-        </UiButton>
-      </template>
-    </UiPageHeader>
-    <UiCard>
-      <UiEmpty v-if="!loading && count === null && !loadError">
-        Er loopt nu geen voorraadtelling. Een beheerder start die in Artikelen.
-      </UiEmpty>
-      <ul
-        v-else-if="count"
-        class="op-orders"
-      >
-        <li
-          v-for="entry in count.locations"
-          :key="entry.location"
-        >
-          <RouterLink
-            class="op-order"
-            :to="{ name: 'orderpick-count', query: { locatie: entry.location } }"
-          >
-            <span>
-              <span class="op-strong">{{ locationName(entry.location) }}</span>
-              <span class="op-sub">{{ entry.lines }} {{ entry.lines === 1 ? 'artikel' : 'artikelen' }}</span>
-            </span>
-            <span>
-              <UiPill
-                v-if="entry.open === 0"
-                tone="success"
-              >Klaar</UiPill>
-              <UiPill
-                v-else
-                tone="info"
-              >{{ entry.lines - entry.open }} van {{ entry.lines }} geteld</UiPill>
-              <UiPill
-                v-if="entry.recount > 0"
-                tone="warning"
-              >{{ entry.recount }} hertellen</UiPill>
-            </span>
-          </RouterLink>
-        </li>
-      </ul>
-    </UiCard>
-  </template>
-
-  <!-- One location -->
-  <template v-else>
-    <p class="op-back">
-      <RouterLink :to="{ name: 'orderpick-count' }">
-        ← Terug naar de locaties
-      </RouterLink>
-    </p>
-    <UiPageHeader
-      :title="locationName(location)"
-      :subtitle="`${progress.counted} van ${progress.total} geteld${progress.recount > 0 ? ` · ${String(progress.recount)} hertellen` : ''}`"
+  <div class="op">
+    <OrderpickModes
+      v-if="location === null"
+      active="count"
     />
-    <div class="op-stack">
-      <UiCard title="Scannen">
-        <form
-          ref="scanField"
-          class="op-scan"
-          @submit.prevent="submitScan"
-        >
-          <UiField
-            v-slot="{ id, describedBy }"
-            label="Streepjescode"
-            hint="Scan met de scanner of typ de code en druk op Enter."
-          >
-            <UiInput
-              :id="id"
-              v-model="scanText"
-              :described-by="describedBy"
-              autocomplete="off"
-            />
-          </UiField>
-          <UiButton
-            type="submit"
-            variant="primary"
-          >
-            Zoek
-          </UiButton>
-        </form>
-        <div
-          v-if="camera.supported"
-          class="op-camera"
-        >
-          <UiButton @click="camera.on.value ? camera.stop() : camera.start()">
-            {{ camera.on.value ? 'Camera stoppen' : 'Camera gebruiken' }}
-          </UiButton>
-          <video
-            v-if="camera.on.value"
-            :ref="(element) => { camera.video.value = element as HTMLVideoElement | null }"
-            class="op-video"
-            muted
-            playsinline
-            aria-label="Camerabeeld om streepjescodes te scannen"
-          />
-        </div>
-        <p
-          v-if="feedback"
-          class="op-scan-result"
-          :class="feedback.ok ? 'op-scan-result--ok' : 'op-scan-result--wrong'"
-          role="status"
-        >
-          {{ feedback.text }}
-        </p>
-      </UiCard>
 
-      <UiCard
-        v-if="current"
-        class="op-current"
-      >
-        <span class="op-location">{{ locationName(location) }}</span>
-        <span class="op-strong">{{ current.name }}</span>
-        <span class="op-sub">{{ current.code }}{{ current.ean ? ` · ${current.ean}` : '' }}</span>
-        <p
-          class="op-scan-state"
-          :class="{ 'op-scan-state--good': current.status === 'geteld' }"
-        >
-          {{ current.status === 'hertellen' ? 'Tel dit artikel opnieuw' : current.status === 'geteld' ? `✓ Geteld: ${current.counted_qty ?? ''} ${current.unit}. Je kunt het opnieuw invullen.` : 'Tel het artikel en vul het aantal in' }}
-        </p>
-        <UiAlert
-          v-if="saveError"
-          tone="error"
-        >
-          {{ saveError }}
-        </UiAlert>
-        <div class="op-line-actions">
-          <UiField
-            v-for="(pack, index) in current.packagings ?? []"
-            :key="pack.name"
-            v-slot="{ id, describedBy }"
-            :label="`${pack.name} (${String(pack.factor)} ${current.unit})`"
-          >
-            <UiInput
-              :id="id"
-              class="op-qty"
-              :model-value="packs[index] ?? ''"
-              :described-by="describedBy"
-              type="number"
-              inputmode="numeric"
-              @update:model-value="packs[index] = $event"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id, describedBy }"
-            :label="(current.packagings ?? []).length > 0 ? 'Losse stuks' : `Aantal${current.unit ? ` (${current.unit})` : ''}`"
-          >
-            <UiInput
-              :id="id"
-              v-model="loose"
-              class="op-qty"
-              :described-by="describedBy"
-              type="number"
-              inputmode="decimal"
-              @keydown.enter.prevent="save(null)"
-            />
-          </UiField>
-        </div>
-        <p
-          v-if="(current.packagings ?? []).length > 0 && entered !== null"
-          class="op-sub"
-        >
-          Totaal: {{ entered }}{{ current.unit ? ` ${current.unit}` : '' }}
-        </p>
-        <div class="op-actions-block">
-          <UiButton
-            variant="primary"
-            :busy="saving"
-            @click="save(null)"
-          >
-            Opslaan
-          </UiButton>
-          <UiButton
-            :disabled="saving"
-            @click="save(0)"
-          >
-            Niets aanwezig (0)
-          </UiButton>
-        </div>
-      </UiCard>
-      <UiAlert
-        v-else-if="!loading"
-        tone="info"
-      >
-        {{ lines.length > 0 ? 'Alles op deze locatie is geteld. Kies een andere locatie of tik een artikel hieronder aan om opnieuw te tellen.' : 'Er staan geen artikelen op deze locatie.' }}
-      </UiAlert>
+    <UiAlert
+      v-if="loadError"
+      tone="error"
+    >
+      De telling kon niet worden geladen: {{ loadError }}
+    </UiAlert>
 
-      <UiCard
-        v-if="lines.length > 0"
-        title="Artikelen"
+    <UiAlert
+      v-if="offlineSince"
+      tone="warning"
+    >
+      Geen verbinding: dit is de telling van {{ new Date(offlineSince).toLocaleString('nl-NL', { timeZone: 'Europe/Amsterdam' }) }}. Tel gewoon door; wat je invult wordt verstuurd zodra er weer verbinding is.
+    </UiAlert>
+
+    <!-- Locations of the running count -->
+    <template v-if="location === null">
+      <UiPageHeader
+        :title="count ? `Telling ${count.number}` : 'Voorraad tellen'"
+        :subtitle="count ? `Peildatum ${count.reference_date}. Kies een locatie en tel wat je daar ziet: je ziet niet hoeveel er volgens de administratie ligt.` : 'Tel de voorraad per locatie.'"
       >
-        <ul class="op-lines">
+        <template #actions>
+          <UiButton
+            :busy="loading"
+            @click="loadCount()"
+          >
+            Vernieuwen
+          </UiButton>
+        </template>
+      </UiPageHeader>
+      <UiCard>
+        <UiEmpty v-if="!loading && count === null && !loadError">
+          Er loopt nu geen voorraadtelling. Een beheerder start die in Artikelen.
+        </UiEmpty>
+        <ul
+          v-else-if="count"
+          class="op-orders"
+        >
           <li
-            v-for="line in lines"
-            :key="line.id"
-            class="op-line"
-            :class="{
-              'op-line--ok': line.status === 'geteld',
-              'op-line--missing': line.status === 'hertellen',
-              'op-line--current': line.id === currentId,
-            }"
+            v-for="entry in count.locations"
+            :key="entry.location"
           >
-            <button
-              type="button"
-              class="op-line-button"
-              @click="pick(line)"
+            <RouterLink
+              class="op-order"
+              :to="{ name: 'orderpick-count', query: { locatie: entry.location } }"
             >
-              <span class="op-strong">{{ line.name }}</span>
-              <span class="op-sub">{{ line.code }}{{ line.ean ? ` · ${line.ean}` : '' }}</span>
-              <UiPill
-                v-if="lineRight(line)"
-                :tone="line.status === 'hertellen' ? 'warning' : 'success'"
-              >
-                {{ lineRight(line) }}
-              </UiPill>
-            </button>
+              <span>
+                <span class="op-strong">{{ locationName(entry.location) }}</span>
+                <span class="op-sub">{{ entry.lines }} {{ entry.lines === 1 ? 'artikel' : 'artikelen' }}</span>
+              </span>
+              <span>
+                <UiPill
+                  v-if="entry.open === 0"
+                  tone="success"
+                >Klaar</UiPill>
+                <UiPill
+                  v-else
+                  tone="info"
+                >{{ entry.lines - entry.open }} van {{ entry.lines }} geteld</UiPill>
+                <UiPill
+                  v-if="entry.recount > 0"
+                  tone="warning"
+                >{{ entry.recount }} hertellen</UiPill>
+              </span>
+            </RouterLink>
           </li>
         </ul>
       </UiCard>
-    </div>
-  </template>
+    </template>
+
+    <!-- One location -->
+    <template v-else>
+      <p class="op-back">
+        <RouterLink :to="{ name: 'orderpick-count' }">
+          ← Terug naar de locaties
+        </RouterLink>
+      </p>
+      <UiPageHeader
+        :title="locationName(location)"
+        :subtitle="`${progress.counted} van ${progress.total} geteld${progress.recount > 0 ? ` · ${String(progress.recount)} hertellen` : ''}`"
+      />
+      <div class="op-stack">
+        <div
+        class="op-scanbox"
+      >
+          <form
+            ref="scanField"
+            class="op-scan"
+            @submit.prevent="submitScan"
+          >
+            <UiInput
+            v-model="scanText"
+            class="op-scaninput"
+            placeholder="Scan of typ de code en druk op Enter"
+            aria-label="Streepjescode"
+            autocomplete="off"
+            inputmode="text"
+          />
+          </form>
+          <div
+            v-if="camera.supported"
+            class="op-camera"
+          >
+            <UiButton @click="camera.on.value ? camera.stop() : camera.start()">
+              {{ camera.on.value ? 'Camera stoppen' : 'Camera gebruiken' }}
+            </UiButton>
+            <video
+              v-if="camera.on.value"
+              :ref="(element) => { camera.video.value = element as HTMLVideoElement | null }"
+              class="op-video"
+              muted
+              playsinline
+              aria-label="Camerabeeld om streepjescodes te scannen"
+            />
+          </div>
+          <p
+            v-if="feedback"
+            class="op-scan-result"
+            :class="feedback.ok ? 'op-scan-result--ok' : 'op-scan-result--wrong'"
+            role="status"
+          >
+            {{ feedback.text }}
+          </p>
+        </div>
+
+        <UiCard
+          v-if="current"
+          class="op-current"
+        >
+          <span class="op-location">{{ locationName(location) }}</span>
+          <span class="op-strong">{{ current.name }}</span>
+          <span class="op-sub">{{ current.code }}{{ current.ean ? ` · ${current.ean}` : '' }}</span>
+          <p
+            class="op-scan-state"
+            :class="{ 'op-scan-state--good': current.status === 'geteld' }"
+          >
+            {{ current.status === 'hertellen' ? 'Tel dit artikel opnieuw' : current.status === 'geteld' ? `✓ Geteld: ${current.counted_qty ?? ''} ${current.unit}. Je kunt het opnieuw invullen.` : 'Tel het artikel en vul het aantal in' }}
+          </p>
+          <UiAlert
+            v-if="saveError"
+            tone="error"
+          >
+            {{ saveError }}
+          </UiAlert>
+          <div class="op-line-actions">
+            <UiField
+              v-for="(pack, index) in current.packagings ?? []"
+              :key="pack.name"
+              v-slot="{ id, describedBy }"
+              :label="`${pack.name} (${String(pack.factor)} ${current.unit})`"
+            >
+              <UiInput
+                :id="id"
+                class="op-qty"
+                :model-value="packs[index] ?? ''"
+                :described-by="describedBy"
+                type="number"
+                inputmode="numeric"
+                @update:model-value="packs[index] = $event"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy }"
+              :label="(current.packagings ?? []).length > 0 ? 'Losse stuks' : `Aantal${current.unit ? ` (${current.unit})` : ''}`"
+            >
+              <UiInput
+                :id="id"
+                v-model="loose"
+                class="op-qty"
+                :described-by="describedBy"
+                type="number"
+                inputmode="decimal"
+                @keydown.enter.prevent="save(null)"
+              />
+            </UiField>
+          </div>
+          <p
+            v-if="(current.packagings ?? []).length > 0 && entered !== null"
+            class="op-sub"
+          >
+            Totaal: {{ entered }}{{ current.unit ? ` ${current.unit}` : '' }}
+          </p>
+          <div class="op-actions-block">
+            <UiButton
+              variant="primary"
+              :busy="saving"
+              @click="save(null)"
+            >
+              Opslaan
+            </UiButton>
+            <UiButton
+              :disabled="saving"
+              @click="save(0)"
+            >
+              Niets aanwezig (0)
+            </UiButton>
+          </div>
+        </UiCard>
+        <UiAlert
+          v-else-if="!loading"
+          tone="info"
+        >
+          {{ lines.length > 0 ? 'Alles op deze locatie is geteld. Kies een andere locatie of tik een artikel hieronder aan om opnieuw te tellen.' : 'Er staan geen artikelen op deze locatie.' }}
+        </UiAlert>
+
+        <template v-if="lines.length > 0">
+          <h2 class="op-section">
+            Alle artikelen op deze locatie
+          </h2>
+          <ul class="op-lines">
+            <li
+              v-for="line in lines"
+              :key="line.id"
+            >
+              <button
+                type="button"
+                class="op-row"
+                :class="{
+                  'op-row--ok': line.status === 'geteld',
+                  'op-row--missing': line.status === 'hertellen',
+                  'op-row--current': line.id === currentId,
+                }"
+                @click="pick(line)"
+              >
+                <span class="op-row-mark">{{ line.status === 'geteld' ? '✓' : line.status === 'hertellen' ? '↻' : '○' }}</span>
+                <span class="op-row-main">
+                  {{ line.name }}
+                  <span class="op-row-sub">{{ line.code }}{{ line.ean ? ` · ${line.ean}` : '' }}</span>
+                </span>
+                <span class="op-row-qty">{{ lineRight(line) }}</span>
+              </button>
+            </li>
+          </ul>
+        </template>
+      </div>
+    </template>
+  </div>
 </template>
