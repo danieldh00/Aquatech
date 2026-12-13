@@ -67,6 +67,10 @@ final class LocationsTest extends TestCase
         $dossier = $this->getJson('/api/locations/'.$key)->assertOk()->assertJsonPath('customers.0.name', 'Jan Tuin');
         $this->assertEqualsCanonicalizing([$first, $second], array_column($this->rows($dossier, 'installations'), 'id'));
         $dossier->assertJsonPath('materials.0.placed_hundredths', 400)->assertJsonPath('materials.0.used_hundredths', 0);
+        $installation = collect($this->rows($dossier, 'installations'))->firstWhere('id', $first);
+        $this->assertIsArray($installation);
+        $this->assertArrayHasKey('plan_id', $installation);
+        $this->assertSame(200, $installation['materials'][0]['placed_hundredths'] ?? null);
 
         $this->getJson('/api/locations/l-0000000000000000')->assertNotFound();
         $this->getJson('/api/locations/onzin')->assertNotFound();

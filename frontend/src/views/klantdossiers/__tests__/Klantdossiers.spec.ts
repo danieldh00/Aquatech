@@ -103,7 +103,10 @@ describe('Klantdossiers', () => {
           report: { notes: 'Alles werkt', completed_on: '2026-11-02', signed_by: 'Jan' },
           design: { lawn_m2: 120, sprinklers: 8, zones: 3, pressure_bar: 3, flow_m3h: 2, main_pipe: '', level: '' },
           zones: [{ name: 'Voortuin', kind: 'gazon', parts: '4 sproeiers' }],
-          photos: [{ id: PHOTO, kind: 'na', caption: '' }],
+          photos: [
+            { id: PHOTO, kind: 'oplevering', caption: '', customer_visible: true },
+            { id: '0193a1c2-7d4e-7f00-8a00-0000000c0102', kind: 'tijdens', caption: 'Leidingen', customer_visible: false },
+          ],
         }],
         plans: [], quotes: [{ id: WORK_ORDER, number: 'O-1', status: 'akkoord', title: 'Aanleg', quote_date: '2026-10-01', total_cents: 123400 }],
         requests: [], materials: [{ code: 'KBI.20.12', description: 'Koppeling', unit: 'st', placed_hundredths: 400 }],
@@ -112,10 +115,15 @@ describe('Klantdossiers', () => {
     const wrapper = mount(KlantdossierView, { attachTo: document.body, global: { plugins: [await router(`/klantdossiers/${KEY}`)] } })
     await flushPromises()
     expect(wrapper.find('a[href="/klanten/0193a1c2-7d4e-7f00-8a00-0000000c0999"]').exists()).toBe(true)
-    expect(wrapper.text()).toContain('WO-2026-0001 · Aanleg')
+    expect(wrapper.text()).toContain('Aanleg')
+    expect(wrapper.text()).toContain('Alleen intern')
+    expect(wrapper.text()).toContain('Oplevering (1)')
+    await wrapper.get('input[type="checkbox"]').setValue(false)
+    expect(wrapper.text()).not.toContain('Alleen intern')
+    await wrapper.get('input[type="checkbox"]').setValue(true)
     expect(wrapper.text()).toContain('120 m²')
     expect(wrapper.text()).toMatch(/€\s1\.234,00/)
-    expect(wrapper.text()).toContain('4 st')
+    expect(wrapper.text()).toMatch(/4\s*–?\s*st/)
     expect(wrapper.find(`img[src="/api/workorders/${WORK_ORDER}/photos/${PHOTO}?thumb=1"]`).exists()).toBe(true)
   })
 

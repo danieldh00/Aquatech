@@ -239,11 +239,19 @@ final class Locations
                 'name' => is_array($zone) && is_string($zone['name'] ?? null) ? $zone['name'] : '',
                 'kind' => is_array($zone) && is_string($zone['kind'] ?? null) ? $zone['kind'] : '',
                 'parts' => is_array($zone) && is_string($zone['parts'] ?? null) ? $zone['parts'] : '',
+                ...($forCustomer ? [] : [
+                    'flow_lph' => is_array($zone) && is_numeric($zone['flow_lph'] ?? null) ? (int) $zone['flow_lph'] : 0,
+                    'pipe_m' => is_array($zone) && is_numeric($zone['pipe_m'] ?? null) ? (float) $zone['pipe_m'] : 0.0,
+                    'pressure_bar' => is_array($zone) && is_numeric($zone['pressure_bar'] ?? null) ? (float) $zone['pressure_bar'] : 0.0,
+                    'ok' => ! is_array($zone) || ($zone['ok'] ?? true) !== false,
+                ]),
             ], $zones)),
             'photos' => $photos,
         ];
         if (! $forCustomer) {
             $item['assignee_name'] = is_string($assignee) ? $assignee : '';
+            $item['plan_id'] = $workOrder->plan_id;
+            $item['materials'] = $this->materials([$workOrder], false);
             $item['steps'] = [
                 'total' => count($steps),
                 'done' => count(array_filter($steps, static fn (mixed $step): bool => is_array($step) && ($step['done'] ?? false) === true)),
