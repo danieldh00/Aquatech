@@ -297,12 +297,12 @@ final class WorkOrdersTest extends TestCase
         WorkOrder::query()->whereKey($done)->update(['status' => WorkOrder::DONE]);
 
         $this->postJson('/api/workorders/archive', ['ids' => [$done, $open]])->assertOk()->assertJson(['changed' => 1, 'skipped' => 1]);
-        $this->assertSame([$open], array_column($this->getJson('/api/workorders')->json('data'), 'id'));
-        $this->assertSame([$done], array_column($this->getJson('/api/workorders?archief=alleen')->json('data'), 'id'));
-        $this->assertCount(2, $this->getJson('/api/workorders?archief=toon')->json('data'));
+        $this->assertSame([$open], array_column($this->arrayOf($this->getJson('/api/workorders')->json('data')), 'id'));
+        $this->assertSame([$done], array_column($this->arrayOf($this->getJson('/api/workorders?archief=alleen')->json('data')), 'id'));
+        $this->assertCount(2, $this->arrayOf($this->getJson('/api/workorders?archief=toon')->json('data')));
 
         $this->postJson('/api/workorders/archive', ['ids' => [$done], 'restore' => true])->assertOk()->assertJson(['changed' => 1]);
-        $this->assertCount(2, $this->getJson('/api/workorders')->json('data'));
+        $this->assertCount(2, $this->arrayOf($this->getJson('/api/workorders')->json('data')));
 
         DB::table('work_orders')->where('id', $done)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
         $this->postJson('/api/workorders/archive', ['ids' => [$done]])->assertOk()->assertJson(['changed' => 0]);
@@ -320,7 +320,7 @@ final class WorkOrdersTest extends TestCase
         $this->postJson('/api/workorders/archive', ['ids' => [$id]])->assertOk()->assertJson(['changed' => 1]);
 
         $this->putJson('/api/workorders/'.$id, ['status' => 'open'])->assertOk();
-        $this->assertSame([$id], array_column($this->getJson('/api/workorders')->json('data'), 'id'));
+        $this->assertSame([$id], array_column($this->arrayOf($this->getJson('/api/workorders')->json('data')), 'id'));
     }
 
     /**

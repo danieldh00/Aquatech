@@ -22,7 +22,7 @@ final class ArchiveWorkOrdersController
         $user = $request->user();
         $data = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:500'], 'ids.*' => ['uuid'], 'restore' => ['nullable', 'boolean']]);
         /** @var list<string> $ids */
-        $ids = array_values(array_unique($data['ids']));
+        $ids = array_values(array_unique($request->array('ids')));
         $restore = (bool) ($data['restore'] ?? false);
         $query = WorkOrder::query()->whereIn('id', $ids)->whereNull('deleted_at');
         if ($restore) {
