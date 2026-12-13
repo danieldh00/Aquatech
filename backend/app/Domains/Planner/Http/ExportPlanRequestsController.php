@@ -42,7 +42,7 @@ final class ExportPlanRequestsController
                 self::text($entry, 'customer_name'),
                 self::text($entry, 'address'),
                 $entry->getAttribute('plan_row_id') === null || $entry->getAttribute('plan_deleted_at') !== null ? 'ja' : 'nee',
-                $summary['areas'] ?? '', $summary['totalM2'] ?? '', $summary['sprinklers'] ?? '', $summary['zones'] ?? '',
+                self::number($summary, 'areas'), self::number($summary, 'totalM2'), self::number($summary, 'sprinklers'), self::number($summary, 'zones'),
             ];
         }
         /** @var User $actor */
@@ -59,6 +59,18 @@ final class ExportPlanRequestsController
             'Content-Disposition' => 'attachment; filename="aanvragen.xlsx"',
             'Cache-Control' => 'no-store',
         ]);
+    }
+
+    /**
+     * A number from the plan summary, or an empty cell when it is absent.
+     *
+     * @param  array<string, mixed>  $summary
+     */
+    private static function number(array $summary, string $key): int|float|string
+    {
+        $value = $summary[$key] ?? null;
+
+        return is_int($value) || is_float($value) ? $value : '';
     }
 
     private static function text(PlanHistory $entry, string $column): string

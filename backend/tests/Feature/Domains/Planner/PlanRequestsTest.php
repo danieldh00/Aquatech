@@ -43,8 +43,10 @@ final class PlanRequestsTest extends TestCase
     {
         $drawer = $this->drawer();
         $this->actingAs($drawer);
+        /** @var string $keep */
         $keep = $this->postJson('/api/plans', ['data' => $this->drawing('Tuin Jansen', 'Jansen')])->assertCreated()->json('id');
-        $gone = (string) $this->postJson('/api/plans', ['data' => $this->drawing('Tuin Pieters', 'Pieters')])->assertCreated()->json('id');
+        /** @var string $gone */
+        $gone = $this->postJson('/api/plans', ['data' => $this->drawing('Tuin Pieters', 'Pieters')])->assertCreated()->json('id');
         $this->deleteJson("/api/plans/{$gone}")->assertOk();
 
         $this->actingAs(User::factory()->admin()->create());
@@ -68,7 +70,9 @@ final class PlanRequestsTest extends TestCase
         $this->assertSame('Dorpsstraat 1', $row['address']);
         $this->assertFalse($row['plan_deleted']);
         $this->assertSame($drawer->name, $rowUser['displayName']);
-        $this->assertTrue(collect($this->getJson('/api/admin/plan-requests?q=pieters')->json('data'))->every(static fn (array $entry): bool => $entry['plan_deleted'] === true));
+        /** @var list<array<string, mixed>> $goneRows */
+        $goneRows = $this->getJson('/api/admin/plan-requests?q=pieters')->json('data');
+        $this->assertTrue(collect($goneRows)->every(static fn (array $entry): bool => $entry['plan_deleted'] === true));
     }
 
     public function test_the_timeline_of_another_organisation_stays_out(): void
