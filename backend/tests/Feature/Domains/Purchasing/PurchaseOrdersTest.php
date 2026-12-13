@@ -90,7 +90,7 @@ final class PurchaseOrdersTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('lines.0.quantity');
         $this->postJson('/api/purchasing/orders', ['supplier_id' => $supplier->id, 'lines' => [
             ['article_id' => $article, 'quantity' => '1'], ['article_id' => $article, 'quantity' => '2'],
-        ]])->assertUnprocessable()->assertJsonValidationErrors('lines.0.article_id');
+        ]])->assertUnprocessable()->assertJsonValidationErrors('lines');
         $this->postJson('/api/purchasing/orders', ['supplier_id' => $supplier->id, 'lines' => [['article_id' => (string) Str::uuid7(), 'quantity' => '1']]])
             ->assertUnprocessable();
         $this->getJson('/api/purchasing/orders?status=onzin')->assertUnprocessable()->assertJsonValidationErrors('status');

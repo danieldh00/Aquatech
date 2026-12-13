@@ -71,6 +71,7 @@ export const orderLineSchema = z.object({
   unit_cost_cents: centsSchema,
   amount_cents: centsSchema,
   backup: z.nullable(backupSchema),
+  pack: z.nullable(z.object({ name: z.string(), qty: z.int(), count: z.nullable(quantitySchema) })),
 })
 export type OrderLine = z.infer<typeof orderLineSchema>
 
@@ -264,6 +265,9 @@ export interface OrderLineInput {
   quantity: string
   unit_cost_cents: number | null
   supplier_sku: string
+  /** Purchase pack the supplier delivers in; quantity and price stay per piece. */
+  pack_name?: string
+  pack_qty?: number
 }
 
 export interface OrderInput {

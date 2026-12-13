@@ -129,6 +129,11 @@ final class OrderData
                     'name' => $line->name,
                     'unit' => $line->unit,
                     'supplier_sku' => $line->supplier_sku,
+                    'pack' => $line->pack_name === '' || $line->pack_qty === null ? null : [
+                        'name' => $line->pack_name,
+                        'qty' => $line->pack_qty,
+                        'count' => ($count = $line->packCountUnits()) === null ? null : Quantity::format($count),
+                    ],
                     'quantity' => Quantity::format($line->quantityUnits()),
                     'received_quantity' => Quantity::format($line->receivedUnits()),
                     'open_quantity' => Quantity::format($line->openUnits()),

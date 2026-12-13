@@ -70,6 +70,8 @@ interface LineRow {
   price: string
   line: OrderLine | null
   receiveNow: string
+  /** Purchase pack of the line (quantity and price stay per piece); null = loose pieces. */
+  pack: { name: string; qty: number } | null
 }
 
 const order = ref<Order | null>(null)
@@ -144,6 +146,14 @@ function errorText(error: unknown): string {
   return error instanceof ApiError ? error.userMessage : 'Onbekende fout'
 }
 
+/** Describes the purchase pack of a line: "2 × zak van 10 stuks" (count only when whole packs). */
+function packText(row: LineRow): string {
+  if (row.pack === null) return ''
+  const count = row.line?.pack?.count ?? null
+  const inner = `${row.pack.name} van ${String(row.pack.qty)} ${row.unit}`
+  return count === null ? `Verpakking: ${inner}` : `${formatQuantity(count)} × ${inner}`
+}
+
 function rowOf(line: OrderLine): LineRow {
   const open = Number(line.open_quantity) > 0
   return {
@@ -157,6 +167,7 @@ function rowOf(line: OrderLine): LineRow {
     price: centsToInput(line.unit_cost_cents),
     line,
     receiveNow: open ? formatQuantity(line.open_quantity) : '',
+    pack: line.pack ? { name: line.pack.name, qty: line.pack.qty } : null,
   }
 }
 
@@ -240,7 +251,7 @@ watch(articleSearch, () => {
 
 function addArticle(article: ArticleSummary): void {
   localError.value = null
-  if (lines.value.some((row) => row.articleId === article.id)) {
+  if (lines.value.some((row) => row.articleId === article.id && row.pack === null)) {
     localError.value = `${article.code} staat al op de order.`
     return
   }
@@ -255,6 +266,7 @@ function addArticle(article: ArticleSummary): void {
     price: centsToInput(article.cost_price_cents),
     line: null,
     receiveNow: '',
+    pack: null,
   })
   articleSearch.value = ''
   articleResults.value = []
@@ -280,7 +292,7 @@ async function onDocument(event: Event): Promise<void> {
   let added = 0
   const skipped: string[] = []
   for (const line of proposal.lines) {
-    if (line.article_id === null || line.article_code === null || lines.value.some((row) => row.articleId === line.article_id)) {
+    if (line.article_id === null || line.article_code === null || lines.value.some((row) => row.articleId === line.article_id && row.pack === null)) {
       skipped.push(line.supplier_sku !== '' ? line.supplier_sku : line.description)
       continue
     }
@@ -295,6 +307,7 @@ async function onDocument(event: Event): Promise<void> {
       price: centsToInput(line.unit_cost_cents),
       line: null,
       receiveNow: '',
+    pack: null,
     })
     added++
   }
@@ -341,7 +354,13 @@ function inputOf(): OrderInput | null {
       localError.value = `${row.code}: de prijs is geen geldig bedrag.`
       return null
     }
-    body.lines.push({ article_id: row.articleId, quantity, unit_cost_cents: cents, supplier_sku: row.sku.trim() })
+    body.lines.push({
+      article_id: row.articleId,
+      quantity,
+      unit_cost_cents: cents,
+      supplier_sku: row.sku.trim(),
+      ...(row.pack ? { pack_name: row.pack.name, pack_qty: row.pack.qty } : {}),
+    })
   }
   return body
 }
@@ -684,6 +703,12 @@ onBeforeUnmount(() => {
               <span class="code">{{ row.code }}</span> {{ row.name }}
               <span class="muted">({{ row.unit }})</span>
               <p
+                v-if="row.pack"
+                class="pack"
+              >
+                {{ packText(row) }}
+              </p>
+              <p
                 v-if="row.line?.backup"
                 class="backup"
               >
@@ -965,6 +990,7 @@ onBeforeUnmount(() => {
   color: var(--color-text-muted);
 }
 
+.pack,
 .backup {
   margin: 4px 0 0;
   color: var(--color-text);

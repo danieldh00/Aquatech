@@ -110,6 +110,26 @@ describe('InkooporderView', () => {
     expect(wrapper.text()).toMatch(/€\s0,15/)
   })
 
+  it('shows the purchase pack of a line and keeps it when saving', async () => {
+    const packed = orderDetail({ status: 'concept' }, { quantity: '40', open_quantity: '40', unit_cost_cents: 90, amount_cents: 3600, pack: { name: 'doos', qty: 40, count: '1' } })
+    const { wrapper, bodies } = await mountAt(orderId, {
+      [show]: [200, packed],
+      [`PUT /api/purchasing/orders/${orderId}`]: [200, packed],
+    })
+    expect(wrapper.text()).toContain('1 × doos van 40 st')
+    await button(wrapper, 'Opslaan').trigger('click')
+    await flushPromises()
+    const body = bodies[bodies.length - 1] as { lines: Record<string, unknown>[] }
+    expect(body.lines[0]).toMatchObject({ article_id: articleId, quantity: '40', unit_cost_cents: 90, pack_name: 'doos', pack_qty: 40 })
+  })
+
+  it('shows a pack without a whole number of packs', async () => {
+    const { wrapper } = await mountAt(orderId, {
+      [show]: [200, orderDetail({ status: 'concept' }, { pack: { name: 'zak', qty: 10, count: null } })],
+    })
+    expect(wrapper.text()).toContain('Verpakking: zak van 10 st')
+  })
+
   it('creates a receipt without an order from a searched article', async () => {
     const article = {
       id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling', unit: 'st', ean: null, category_id: null, sub_group_id: null, is_group: false, group_id: null,

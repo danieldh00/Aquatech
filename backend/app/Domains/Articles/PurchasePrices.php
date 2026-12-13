@@ -71,6 +71,32 @@ final class PurchasePrices
     }
 
     /**
+     * The purchase packs of one supplier per article (Melding: TAK-0030), for a purchase order line that is a pack.
+     *
+     * @param  list<string>  $articleIds
+     * @return array<string, list<array{name: string, qty: int, supplier_sku: string, cost_price_cents: int|null}>>
+     */
+    public function supplierPacks(string $supplierId, array $articleIds): array
+    {
+        if ($articleIds === []) {
+            return [];
+        }
+        $links = [];
+        foreach (ArticleSupplier::query()->select(['id', 'article_id'])->where('supplier_id', $supplierId)->whereIn('article_id', $articleIds)->get() as $link) {
+            $links[$link->id] = $link->article_id;
+        }
+        if ($links === []) {
+            return [];
+        }
+        $packs = [];
+        foreach (ArticleSupplierPack::query()->select(['article_supplier_id', 'name', 'qty', 'supplier_sku', 'cost_price_cents'])->whereIn('article_supplier_id', array_keys($links))->orderBy('sort')->orderBy('id')->get() as $pack) {
+            $packs[$links[$pack->article_supplier_id]][] = ['name' => $pack->name, 'qty' => $pack->qty, 'supplier_sku' => $pack->supplier_sku, 'cost_price_cents' => $pack->cost_price_cents];
+        }
+
+        return $packs;
+    }
+
+    /**
      * The purchase packs of the preferred supplier link per article (cheapest-combination input), in the order the buyer set.
      *
      * @param  list<string>  $articleIds
