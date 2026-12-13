@@ -27,6 +27,13 @@ final class OrderStockSpy implements OrderStock
         $this->reserved[] = $lines;
     }
 
+    public function reserveAvailable(WebOrder $order, array $lines): array
+    {
+        $this->reserved[] = $lines;
+
+        return [];
+    }
+
     public function release(WebOrder $order): void
     {
         $this->released++;

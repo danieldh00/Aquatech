@@ -30,6 +30,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $tracking_code
  * @property CarbonImmutable|null $tracking_at
  * @property CarbonImmutable|null $tracking_mailed_at
+ * @property string $tracking_mailed_code
  * @property CarbonImmutable|null $mail_sent_at
  * @property string $mail_sent_to
  * @property string|null $mail_sent_by
@@ -80,7 +81,7 @@ final class PurchaseOrder extends Model
 
     /** @var list<string> */
     protected $fillable = ['number', 'supplier_id', 'status', 'origin', 'expected_on', 'supplier_reference', 'notes', 'created_by', 'ordered_at', 'closed_at', 'freight_cents', 'freight_note',
-        'web_order_id', 'delivery_kind', 'delivery_to', 'tracking_code', 'tracking_at', 'tracking_mailed_at', 'mail_sent_at', 'mail_sent_to', 'mail_sent_by'];
+        'web_order_id', 'delivery_kind', 'delivery_to', 'tracking_code', 'tracking_at', 'tracking_mailed_at', 'tracking_mailed_code', 'mail_sent_at', 'mail_sent_to', 'mail_sent_by'];
 
     /**
      * @return array<string, string>

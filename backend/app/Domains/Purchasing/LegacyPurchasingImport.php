@@ -189,7 +189,7 @@ final class LegacyPurchasingImport
      * The customer order fields of an old order (Melding: TAK-0022): the old columns exist only after its migration 121,
      * the mail columns after migration 77. The delivery address is JSON text there, jsonb here (without the kind).
      *
-     * @return array{web_order_id: string|null, delivery_kind: string, delivery_to: string|null, tracking_code: string, tracking_at: CarbonImmutable|null, tracking_mailed_at: CarbonImmutable|null, mail_sent_at: CarbonImmutable|null, mail_sent_to: string}
+     * @return array{web_order_id: string|null, delivery_kind: string, delivery_to: string|null, tracking_code: string, tracking_at: CarbonImmutable|null, tracking_mailed_at: CarbonImmutable|null, tracking_mailed_code: string, mail_sent_at: CarbonImmutable|null, mail_sent_to: string}
      */
     private function customerOrderFields(object $old): array
     {
@@ -208,7 +208,8 @@ final class LegacyPurchasingImport
             'delivery_to' => $address === null ? null : (string) json_encode($address),
             'tracking_code' => LegacyValue::text($old->tracking_code ?? '', 60),
             'tracking_at' => LegacyValue::moment($old->tracking_at ?? null),
-            'tracking_mailed_at' => LegacyValue::moment($old->tracking_mailed_at ?? null),
+            'tracking_mailed_at' => $mailedAt = LegacyValue::moment($old->tracking_mailed_at ?? null),
+            'tracking_mailed_code' => $mailedAt !== null ? LegacyValue::text($old->tracking_code ?? '', 60) : '',
             'mail_sent_at' => LegacyValue::moment($old->mail_sent_at ?? null),
             'mail_sent_to' => LegacyValue::text($old->mail_sent_to ?? '', 400),
         ];

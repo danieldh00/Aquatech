@@ -1,0 +1,146 @@
+<?php
+
+namespace Tests\Feature\Domains\Quotes;
+
+use App\Domains\Webshop\Orders\WebOrderPlaced;
+use App\Models\User;
+use App\Support\Tenancy\Tenant;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\TestCase;
+
+/**
+ * An accepted quote becomes a webshop order (ADR 0129): the same totals, the discount as a line, a line in hours as
+ * one line amount, free stock reserved and the rest waiting, never twice and never next to a work order or invoice.
+ */
+class QuoteOrderTest extends TestCase
+{
+    use RefreshDatabase;
+    use StockTestHelpers;
+
+    public function test_routes_need_sign_in_beheer_and_the_own_organisation(): void
+    {
+        $this->getJson('/api/quotes/'.Str::uuid()->toString().'/order')->assertUnauthorized();
+        $this->postJson('/api/quotes/'.Str::uuid()->toString().'/order')->assertUnauthorized();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+
+        // An installateur has offertes but not beheer: may see whether there is an order, not convert.
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->getJson('/api/quotes/'.$id.'/order')->assertOk()->assertJsonPath('order', null);
+        $this->postJson('/api/quotes/'.$id.'/order')->assertForbidden();
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->getJson('/api/quotes/'.$id.'/order')->assertForbidden();
+
+        // Another organisation: 404.
+        $this->actingAs(User::factory()->admin()->create());
+        DB::table('quotes')->where('id', $id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
+        $this->getJson('/api/quotes/'.$id.'/order')->assertNotFound();
+        $this->postJson('/api/quotes/'.$id.'/order')->assertNotFound();
+    }
+
+    public function test_accepted_quote_becomes_an_order_with_the_same_totals(): void
+    {
+        Mail::fake();
+        Event::fake([WebOrderPlaced::class]);
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson('/api/admin/modules', ['flags' => ['werkorder-automatisch' => false]])->assertOk();
+        $article = $this->article('KBI.20.12');
+        $this->receive($article, '1');
+
+        $draft = [...$this->draft($article->id), 'discount_type' => 'pct', 'discount_bp' => 1000, 'discount_note' => 'vaste klant'];
+        $id = $this->id($this->postJson('/api/quotes', $draft)->assertCreated());
+        $this->postJson('/api/quotes/'.$id.'/order')->assertConflict()->assertJsonPath('code', 'not_accepted');
+
+        $quote = $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk()->json();
+        $this->assertIsArray($quote);
+        $made = $this->postJson('/api/quotes/'.$id.'/order')->assertCreated()
+            ->assertJsonPath('order.status', 'nieuw')
+            ->assertJsonPath('order.total_incl_cents', $quote['total_cents'])
+            // One sprinkler in stock, two wanted: one reserved, one waits.
+            ->assertJsonPath('shortages.0.article_id', $article->id)
+            ->assertJsonPath('shortages.0.wanted', 2)
+            ->assertJsonPath('shortages.0.reserved', 1);
+        $orderId = $made->json('order.id');
+        $this->assertIsString($orderId);
+        Event::assertDispatched(WebOrderPlaced::class);
+
+        $order = DB::table('web_orders')->where('id', $orderId)->first(['quote_id', 'payment_method', 'excl_cents', 'vat_cents', 'total_incl_cents', 'note']);
+        $this->assertNotNull($order);
+        $this->assertSame($id, $order->quote_id);
+        $this->assertSame('rekening', $order->payment_method);
+        $this->assertSame($quote['excl_cents'], $order->excl_cents);
+        $this->assertSame($quote['vat_cents'], $order->vat_cents);
+
+        $lines = DB::table('web_order_lines')->where('web_order_id', $orderId)->orderBy('position')->get(['article_id', 'name', 'qty', 'line_excl_cents']);
+        $this->assertCount(3, $lines);
+        $this->assertSame($article->id, $lines[0]->article_id);
+        $this->assertSame(2, $lines[0]->qty);
+        $this->assertSame(2500, $lines[0]->line_excl_cents);
+        // 1,5 hours: one line amount, no article, quantity in the name.
+        $this->assertNull($lines[1]->article_id);
+        $this->assertSame('Aanleg (1,5 uur)', $lines[1]->name);
+        $this->assertSame(1, $lines[1]->qty);
+        $this->assertSame(8250, $lines[1]->line_excl_cents);
+        // The discount as one line; the lines add up to the quote.
+        $this->assertSame('Korting: vaste klant', $lines[2]->name);
+        $this->assertSame(-1075, $lines[2]->line_excl_cents);
+        $this->assertSame($quote['excl_cents'], (int) DB::table('web_order_lines')->where('web_order_id', $orderId)->sum('line_excl_cents'));
+        $this->assertSame(1, DB::table('audit_log')->where('event', 'offerte_omgezet')->count());
+
+        $this->getJson('/api/quotes/'.$id.'/order')->assertOk()->assertJsonPath('order.id', $orderId);
+        $this->postJson('/api/quotes/'.$id.'/order')->assertConflict()->assertJsonPath('code', 'already_converted');
+        $this->getJson('/api/webshop/orders/'.$orderId)->assertOk()->assertJsonPath('order.quote_id', $id);
+    }
+
+    public function test_never_next_to_a_work_order_or_an_invoice(): void
+    {
+        Mail::fake();
+        $this->actingAs(User::factory()->admin()->create());
+        // The automatic work order of an acceptance blocks the order, as in the old app.
+        $id = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+        $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk();
+        $this->postJson('/api/quotes/'.$id.'/order')->assertConflict()->assertJsonPath('code', 'has_work_order');
+
+        $this->putJson('/api/admin/modules', ['flags' => ['werkorder-automatisch' => false]])->assertOk();
+        $invoiced = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+        $this->postJson('/api/quotes/'.$invoiced.'/status', ['status' => 'akkoord'])->assertOk();
+        $this->postJson('/api/quotes/'.$invoiced.'/invoice')->assertCreated();
+        $this->postJson('/api/quotes/'.$invoiced.'/order')->assertConflict()->assertJsonPath('code', 'has_invoice');
+        $this->assertSame(0, DB::table('web_orders')->count());
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function draft(?string $articleId = null): array
+    {
+        return [
+            'title' => 'Beregening achtertuin',
+            'customer' => ['name' => 'Jan Tuin', 'email' => 'klant@example.com', 'address' => "Dorpsstraat 1\n8071 AA Nunspeet"],
+            'lines' => [
+                ['article_id' => $articleId, 'code' => $articleId === null ? null : 'KBI.20.12', 'description' => 'Sproeier', 'quantity' => '2', 'unit' => 'st', 'unit_price_cents' => 1250, 'vat_rate' => 21, 'section' => 'materiaal'],
+                ['description' => 'Aanleg', 'quantity' => '1,5', 'unit' => 'uur', 'unit_price_cents' => 5500, 'vat_rate' => 21, 'section' => 'arbeid'],
+                ['description' => 'Regensensor', 'quantity' => '1', 'unit' => 'st', 'unit_price_cents' => 2000, 'vat_rate' => 21, 'section' => 'materiaal', 'optional' => true, 'selected' => false],
+            ],
+        ];
+    }
+
+    /**
+     * @param  TestResponse<Response>  $response
+     */
+    private function id(TestResponse $response): string
+    {
+        $id = $response->json('id');
+        $this->assertIsString($id);
+
+        return $id;
+    }
+}

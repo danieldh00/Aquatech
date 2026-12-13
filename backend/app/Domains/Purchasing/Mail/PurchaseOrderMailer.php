@@ -134,10 +134,10 @@ final class PurchaseOrderMailer
             $locked->forceFill([
                 'tracking_code' => $code,
                 'tracking_at' => $code === '' ? null : ($changed ? now() : $locked->tracking_at),
-                'tracking_mailed_at' => $changed ? null : $locked->tracking_mailed_at,
             ])->save();
             $mailed = false;
-            if ($code !== '' && $locked->tracking_mailed_at === null && $locked->delivery_kind === PurchaseOrder::TO_CUSTOMER) {
+            // Once per code: the code that was mailed last is kept, so clearing and typing it again mails nothing.
+            if ($code !== '' && $code !== $locked->tracking_mailed_code && $locked->delivery_kind === PurchaseOrder::TO_CUSTOMER) {
                 $customer = $this->customerOrders->find($webOrderId);
                 if ($customer !== null && preg_match(MailPatterns::ADDRESS, $customer['email']) === 1) {
                     $greeting = $customer['name'] !== '' ? PurchasingText::get('mail.greeting', ['name' => $customer['name']]) : PurchasingText::get('mail.greeting_fallback');
@@ -147,7 +147,7 @@ final class PurchaseOrderMailer
                         PurchasingText::get('mail.closing')."\n".$this->profile->get()['name'],
                     ]);
                     Mail::to($customer['email'])->queue(new SupplierTrackingMail(PurchasingText::get('mail.tracking_subject', ['number' => $customer['number']]), $text));
-                    $locked->forceFill(['tracking_mailed_at' => now()])->save();
+                    $locked->forceFill(['tracking_mailed_at' => now(), 'tracking_mailed_code' => $code])->save();
                     $mailed = true;
                 }
             }

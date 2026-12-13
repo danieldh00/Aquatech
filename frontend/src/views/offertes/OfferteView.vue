@@ -43,6 +43,7 @@ import {
   type QuoteSection,
   type QuoteStatus,
 } from '@/api/quotes'
+import QuoteOrderCard from '@/components/quotes/QuoteOrderCard.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -1566,6 +1567,11 @@ async function send(): Promise<void> {
           </UiButton>
         </div>
       </UiCard>
+      <QuoteOrderCard
+        v-if="quote"
+        :quote-id="quote.id"
+        :accepted="quote.status === 'akkoord'"
+      />
     </template>
   </div>
 

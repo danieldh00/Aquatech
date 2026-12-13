@@ -41,6 +41,31 @@ final class StockOrderStock implements OrderStock
         $this->reservations->replace(Reservations::WEB_ORDER, $order->id, array_map(static fn (int $qty): int => $qty * Quantity::SCALE, $wanted));
     }
 
+    public function reserveAvailable(WebOrder $order, array $lines): array
+    {
+        $wanted = [];
+        foreach ($lines as $line) {
+            $wanted[$line['article_id']] = ($wanted[$line['article_id']] ?? 0) + $line['qty'];
+        }
+        if ($wanted === []) {
+            return [];
+        }
+        DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['stock_reserve:'.$this->tenancy->id()]);
+        $free = $this->stock->available(array_keys($wanted));
+        $reserve = [];
+        $short = [];
+        foreach ($wanted as $articleId => $qty) {
+            $reserved = max(0, min($qty, $free[$articleId] ?? 0));
+            $reserve[$articleId] = $reserved * Quantity::SCALE;
+            if ($reserved < $qty) {
+                $short[] = ['article_id' => $articleId, 'wanted' => $qty, 'reserved' => $reserved];
+            }
+        }
+        $this->reservations->replace(Reservations::WEB_ORDER, $order->id, $reserve);
+
+        return $short;
+    }
+
     public function release(WebOrder $order): void
     {
         $this->reservations->release(Reservations::WEB_ORDER, $order->id);

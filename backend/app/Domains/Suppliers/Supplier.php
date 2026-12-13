@@ -25,7 +25,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $postal_code
  * @property string $city
  * @property string $country
- * @property string $language
+ * @property string|null $language
  * @property string $customer_no
  * @property string $vat_no
  * @property string|null $vat_status

@@ -142,7 +142,9 @@ describe('SupplierOrderPanel: address, tracking and mailing again', () => {
     await flushPromises()
 
     expect(wrapper.text()).not.toContain('Afleveradres opslaan')
-    expect(wrapper.text()).toContain('Gemaild')
+    // The supplier got the order already; the customer has no tracking code yet.
+    expect(wrapper.text()).toContain('Gemaild op')
+    expect(wrapper.text()).not.toContain('Klant gemaild op')
     const inputs = wrapper.findAll('input')
     const field = inputs[inputs.length - 1]
     await field?.setValue(' 05212345678 ')

@@ -1,0 +1,219 @@
+<?php
+
+namespace App\Domains\Quotes;
+
+use App\Domains\Audit\AuditLog;
+use App\Domains\Invoices\QuoteInvoices;
+use App\Domains\Klanten\CustomerDirectory;
+use App\Domains\Webshop\Orders\QuoteOrderPlacer;
+use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\WorkOrders\QuoteWorkOrders;
+use App\Models\User;
+use App\Support\Money;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * An accepted quote becomes a webshop order (ADR 0129, "Offerte omzetten naar bestelling" in the old app): the counting
+ * lines with their prices, the discount as one line per VAT rate (so the order totals are exactly those of the
+ * quote), VAT reverse charge, the customer and the delivery address of the quote. The quote is locked while it is
+ * converted, so two clicks never make two orders. A quote with a work order or a deposit invoice is refused: the
+ * order would reserve and invoice next to them.
+ *
+ * @phpstan-import-type QuoteOrderSpec from QuoteOrderPlacer
+ * @phpstan-import-type QuoteOrderAddress from QuoteOrderPlacer
+ * @phpstan-import-type QuoteOrderLine from QuoteOrderPlacer
+ */
+final class QuoteOrderConverter
+{
+    /** @var array<string, string> */
+    private const array TEXTS = [
+        'already_converted' => 'Deze offerte is al omgezet naar een bestelling.',
+        'not_accepted' => 'Alleen een geaccordeerde offerte kan worden omgezet naar een bestelling.',
+        'has_work_order' => 'Van deze offerte is al een werkorder gemaakt; omzetten naar een bestelling kan niet naast een werkorder. Verwijder de werkorder eerst als je liever een bestelling wilt.',
+        'has_invoice' => 'Voor deze offerte is al een factuur of aanbetalingsfactuur gemaakt; de bestelling zou die niet verrekenen. Crediteer die factuur eerst of werk via de werkorder.',
+        'empty' => 'Deze offerte heeft geen regels om te bestellen.',
+    ];
+
+    public function __construct(
+        private readonly QuoteBook $book,
+        private readonly QuoteOrderPlacer $orders,
+        private readonly QuoteWorkOrders $workOrders,
+        private readonly QuoteInvoices $invoices,
+        private readonly CustomerDirectory $customers,
+        private readonly AuditLog $audit,
+    ) {}
+
+    /**
+     * Converts the quote.
+     *
+     * @return array{order: WebOrder, shortages: list<array{article_id: string, wanted: int, reserved: int}>}
+     *
+     * @throws QuoteRefused
+     */
+    public function convert(Quote $quote, User $actor): array
+    {
+        $result = DB::transaction(function () use ($quote): array {
+            $locked = $this->book->lock($quote->id);
+            if ($this->orders->orderOf($locked->id) !== null) {
+                throw self::refused('already_converted');
+            }
+            if ($locked->status !== Quote::ACCEPTED) {
+                throw self::refused('not_accepted');
+            }
+            if ($this->workOrders->exists($locked->id)) {
+                throw self::refused('has_work_order');
+            }
+            foreach ($this->invoices->forQuote($locked->id) as $invoice) {
+                if ($invoice['kind'] === 'factuur' && ! $invoice['credited']) {
+                    throw self::refused('has_invoice');
+                }
+            }
+            $full = $this->book->fresh($locked->id);
+            $spec = $this->specOf($full);
+            if ($spec['lines'] === []) {
+                throw self::refused('empty');
+            }
+
+            return $this->orders->create($spec);
+        });
+        $this->audit->record('offerte_omgezet', $actor->id, ['quote' => $quote->id, 'number' => $quote->number, 'order' => $result['order']->number]);
+
+        return $result;
+    }
+
+    /**
+     * The order as the quote has it. Amounts come from the quote, never priced again.
+     *
+     * @return QuoteOrderSpec
+     */
+    private function specOf(Quote $quote): array
+    {
+        $reverse = $quote->vat_reverse_charge;
+        $english = $quote->language === 'en';
+        $lines = [];
+        foreach ($quote->lines as $line) {
+            if (! $line->counts()) {
+                continue;
+            }
+            $rate = $reverse ? 0 : $line->vat_rate;
+            $name = trim($line->description) !== '' ? trim($line->description) : (string) $line->code;
+            $unit = (string) $line->unit;
+            // An order counts whole units; a quote line in metres or hours (2,5) becomes 1 x the line amount, as the
+            // import of old orders does. Such a line reserves no stock.
+            $whole = $line->quantity_hundredths % 100 === 0 && $line->quantity_hundredths > 0;
+            $qty = $whole ? intdiv($line->quantity_hundredths, 100) : 1;
+            if (! $whole) {
+                $name = mb_substr($name, 0, 170).' ('.self::quantity($line->quantity_hundredths).($unit !== '' ? ' '.$unit : '').')';
+            }
+            $unitExcl = $whole ? $line->unit_price_cents : $line->amount_cents;
+            $lines[] = [
+                'article_id' => $whole ? $line->article_id : null,
+                'code' => (string) $line->code,
+                'name' => $name !== '' ? $name : '-',
+                'unit' => $unit !== '' ? $unit : 'st',
+                'qty' => $qty,
+                'vat_rate' => $rate,
+                'unit_excl_cents' => $unitExcl,
+                'unit_incl_cents' => Money::incl($unitExcl, $rate),
+                'line_excl_cents' => $line->amount_cents,
+                'line_incl_cents' => Money::incl($line->amount_cents, $rate),
+            ];
+        }
+        // Per VAT rate the difference between the lines and the base after discount: that is the discount on the rate.
+        $rows = $quote->vat_breakdown['vat'] ?? [];
+        $word = $english ? 'Discount' : 'Korting';
+        $caption = $quote->discount_note !== null && trim($quote->discount_note) !== '' ? $word.': '.trim($quote->discount_note) : $word;
+        foreach ($rows as $row) {
+            $gross = 0;
+            foreach ($lines as $line) {
+                if ($line['vat_rate'] === $row['rate']) {
+                    $gross += $line['line_excl_cents'];
+                }
+            }
+            $discount = $row['excl_cents'] - $gross;
+            if ($discount === 0 || $lines === []) {
+                continue;
+            }
+            $lines[] = [
+                'article_id' => null, 'code' => '', 'name' => count($rows) > 1 ? $caption.' ('.$row['rate'].'% btw)' : $caption, 'unit' => '',
+                'qty' => 1, 'vat_rate' => $row['rate'], 'unit_excl_cents' => $discount, 'unit_incl_cents' => Money::incl($discount, $row['rate']),
+                'line_excl_cents' => $discount, 'line_incl_cents' => Money::incl($discount, $row['rate']),
+            ];
+        }
+
+        $customer = $quote->customer;
+        $company = trim((string) ($customer['name'] ?? ''));
+        $contact = trim((string) ($customer['contact'] ?? ''));
+        $name = $contact !== '' ? $contact : $company;
+        $companyName = $contact !== '' && $company !== '' ? $company : null;
+        $billing = self::address((string) ($customer['address'] ?? ''), $name, $companyName);
+        $separate = ! $quote->delivery_same && trim((string) $quote->delivery_address) !== '';
+        $profile = $quote->customer_id !== null ? $this->customers->pricingProfile($quote->customer_id) : null;
+
+        return [
+            'quote_id' => $quote->id,
+            'quote_number' => $quote->number,
+            'customer_id' => $profile !== null ? $quote->customer_id : null,
+            'business' => $reverse || ($profile['group'] ?? '') === 'zakelijk',
+            'name' => $name !== '' ? $name : $quote->number,
+            'email' => trim((string) ($customer['email'] ?? '')),
+            'phone' => ($customer['phone'] ?? null) !== null && trim((string) $customer['phone']) !== '' ? trim((string) $customer['phone']) : null,
+            'address' => $separate ? self::address((string) $quote->delivery_address, $name, $companyName) : $billing,
+            'billing_address' => $separate ? $billing : null,
+            'vat_shifted' => $reverse,
+            'vat_number' => ($customer['vat_number'] ?? null) !== null ? mb_substr(trim((string) $customer['vat_number']), 0, 40) : null,
+            'excl_cents' => $quote->excl_cents,
+            'vat_cents' => $quote->vat_cents,
+            'total_incl_cents' => $quote->total_cents,
+            'lines' => $lines,
+        ];
+    }
+
+    /**
+     * An address of the quote (lines: street and number, postcode and city, optionally the country) as the address of
+     * an order.
+     *
+     * @return QuoteOrderAddress
+     */
+    public static function address(string $text, string $name, ?string $company): array
+    {
+        $lines = array_values(array_filter(array_map('trim', preg_split('/\r?\n/', $text) ?: []), static fn (string $line): bool => $line !== ''));
+        $street = $lines[0] ?? '';
+        $number = '';
+        if (preg_match('/^(.*?\D)[\s,]+(\d+\s?[A-Za-z0-9\-\/]{0,6})$/u', $street, $match) === 1) {
+            $street = trim($match[1]);
+            $number = trim($match[2]);
+        }
+        $place = $lines[1] ?? '';
+        $postcode = '';
+        $city = $place;
+        if (preg_match('/^(\d{4}\s?[A-Za-z]{2})\s+(.+)$/u', $place, $match) === 1) {
+            $postcode = mb_strtoupper($match[1]);
+            $city = trim($match[2]);
+        }
+        $country = $lines[2] ?? '';
+
+        return [
+            'name' => mb_substr($name, 0, 160),
+            'company' => $company === null ? null : mb_substr($company, 0, 160),
+            'street' => mb_substr($street, 0, 160),
+            'house_number' => mb_substr($number, 0, 20),
+            'postcode' => mb_substr($postcode, 0, 12),
+            'city' => mb_substr($city, 0, 80),
+            'country' => preg_match('/^[A-Za-z]{2}$/', $country) === 1 ? mb_strtoupper($country) : 'NL',
+        ];
+    }
+
+    private static function refused(string $key): QuoteRefused
+    {
+        return new QuoteRefused(self::TEXTS[$key], 409, $key);
+    }
+
+    /** Hundredths as a Dutch quantity ("2,5"). */
+    private static function quantity(int $hundredths): string
+    {
+        $text = rtrim(rtrim(number_format($hundredths / 100, 2, ',', ''), '0'), ',');
+
+        return $text === '' ? '0' : $text;
+    }
+}

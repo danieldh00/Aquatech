@@ -74,6 +74,8 @@ final class OrderData
             'cancelled_at' => $order->cancelled_at?->toIso8601String(),
             'allow_partial' => $order->allow_partial,
             'dropshipping' => self::dropshipping($order),
+            // Made from an accepted quote (ADR 0129); read raw, so a reader that selected fewer columns still works.
+            'quote_id' => $order->getAttributes()['quote_id'] ?? null,
             'lines' => $rows,
         ];
     }
