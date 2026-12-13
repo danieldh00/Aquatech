@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { nextTick, ref, useTemplateRef } from 'vue'
+import { nextTick, onMounted, ref, useTemplateRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { completeTwoFactorChallenge, login, type Me } from '@/api/auth'
+import { fetchSetupOpen } from '@/api/setup'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { refreshSession, safeRedirect } from '@/session'
@@ -21,6 +22,15 @@ const code = ref('')
 const codeInput = useTemplateRef<HTMLInputElement>('codeInput')
 /** Coming from the set-password screen of an invitation. */
 const passwordSet = route.query.wachtwoord === 'ingesteld'
+
+/** A fresh install has no account yet: the first-start screen takes over (closed by the server once an account exists). */
+onMounted(async () => {
+  try {
+    if (await fetchSetupOpen()) await router.replace({ name: 'first-start' })
+  } catch {
+    // Not reachable or closed: stay on the sign-in page.
+  }
+})
 
 /**
  * The server session exists now; load it inside `run` so a failing /api/me shows a message instead

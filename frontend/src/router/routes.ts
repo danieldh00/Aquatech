@@ -106,6 +106,7 @@ const portaalRoutes: RouteRecordRaw[] = portaalScreens.map(([path, name, screen]
 export const routes: RouteRecordRaw[] = [
   { path: '/', name: 'home', component: screens.home.load },
   { path: '/inloggen', name: 'login', component: screens.login.load, meta: { public: true } },
+  { path: '/eerste-start', name: 'first-start', component: screens.firstStart.load, meta: { public: true } },
   // Address of the old app's sign-in page (bookmarks), so signing in works as before (ADR 0085).
   { path: '/login', redirect: (to) => ({ name: 'login', query: to.query }) },
   { path: '/beveiliging', name: 'security', component: screens.security.load },

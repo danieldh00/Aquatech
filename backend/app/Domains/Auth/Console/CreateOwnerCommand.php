@@ -2,11 +2,9 @@
 
 namespace App\Domains\Auth\Console;
 
-use App\Domains\Audit\AuditLog;
-use App\Domains\Team\RoleLookup;
+use App\Domains\Auth\OwnerSetup;
 use App\Models\User;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
@@ -24,7 +22,7 @@ final class CreateOwnerCommand extends Command
 
     protected $description = 'Maak het eerste account (de beheerder) aan; daarna inloggen en 2FA instellen';
 
-    public function handle(AuditLog $audit, RoleLookup $roles): int
+    public function handle(OwnerSetup $owners): int
     {
         if (User::query()->exists()) {
             $this->error('Er bestaat al een account. Meer accounts maak je in de app.');
@@ -56,19 +54,7 @@ final class CreateOwnerCommand extends Command
             return self::FAILURE;
         }
 
-        $user = DB::transaction(function () use ($email, $name, $password, $audit, $roles): ?User {
-            // Serializes concurrent runs: the second one waits, then sees the first account and stops.
-            DB::statement('SELECT pg_advisory_xact_lock(hashtext(?))', ['auth:create-owner']);
-            if (User::query()->exists()) {
-                return null;
-            }
-            $user = User::query()->create(['name' => $name, 'email' => $email, 'password' => $password]);
-            // The first account manages the organisation: role beheerder (ADR 0020).
-            $user->forceFill(['role_id' => $roles->idByKey(RoleLookup::ADMIN)])->save();
-            $audit->record('owner.created', $user->id, ['via' => 'cli']);
-
-            return $user;
-        });
+        $user = $owners->create($name, $email, $password, 'cli');
         if ($user === null) {
             $this->error('Er bestaat al een account. Meer accounts maak je in de app.');
 

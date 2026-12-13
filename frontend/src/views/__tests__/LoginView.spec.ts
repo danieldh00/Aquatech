@@ -18,6 +18,7 @@ async function mountAt(path: string, routes: Routes) {
       { path: '/beveiliging', name: 'security', component: stub },
       { path: '/projecten', name: 'projects', component: stub },
       { path: '/inloggen', name: 'login', component: LoginView },
+      { path: '/eerste-start', name: 'first-start', component: stub },
     ],
   })
   await router.push(path)
@@ -45,6 +46,18 @@ describe('LoginView', () => {
   it('confirms a password that was just set with an invitation', async () => {
     const { wrapper } = await mountAt('/inloggen?wachtwoord=ingesteld', {})
     expect(wrapper.get('[role="status"]').text()).toContain('Je wachtwoord is ingesteld.')
+  })
+
+  it('goes to the first-start screen while the server has no account yet', async () => {
+    const { router } = await mountAt('/inloggen', { 'GET /api/setup': [200, { data: { open: true } }] })
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('first-start')
+  })
+
+  it('stays on the sign-in page when the first start is closed', async () => {
+    const { router } = await mountAt('/inloggen', { 'GET /api/setup': [200, { data: { open: false } }] })
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('login')
   })
 
   it('asks for the code, then returns to the requested page', async () => {
