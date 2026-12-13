@@ -259,7 +259,7 @@ final class WorkOrderBook
         }
         if (isset($input['data'])) {
             // The screen sends steps, materials and report; the design, zones and heads from the plan stay as they are.
-            $workOrder->data = WorkOrderData::clean([...(is_array($workOrder->data) ? $workOrder->data : []), ...$input['data']]);
+            $workOrder->data = WorkOrderData::clean([...$workOrder->data, ...$input['data']]);
         }
         $workOrder->customer_name = trim($workOrder->customer['name'] ?? '');
         $workOrder->address = trim((string) preg_replace('/\s*\n\s*/', ', ', $workOrder->customer['address'] ?? ''));
