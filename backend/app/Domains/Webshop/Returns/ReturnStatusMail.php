@@ -4,6 +4,7 @@ namespace App\Domains\Webshop\Returns;
 
 use App\Domains\Mail\MailTemplate;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
@@ -13,9 +14,9 @@ use Illuminate\Mail\Mailables\Envelope;
 /**
  * A mail about a return (ADR 0090), with the texts of the old shop (ReturnText): asked (to the customer, and a note to
  * the shop), approved (with the address to send it to), refused (with the reason) and completed (with the credit note).
- * Replies go to the company address.
+ * Replies go to the company address. Encrypted in the queue: it carries the customer's name, address and note.
  */
-final class ReturnStatusMail extends Mailable implements ShouldQueue
+final class ReturnStatusMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 
