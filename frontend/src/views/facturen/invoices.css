@@ -114,3 +114,10 @@
   padding: 12px 0;
   border-bottom: 1px solid var(--color-border);
 }
+
+.iv-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
