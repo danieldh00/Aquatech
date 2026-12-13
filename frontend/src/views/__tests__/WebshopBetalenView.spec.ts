@@ -18,8 +18,8 @@ describe('BetalenView', () => {
   })
 
   it('shows the stored options and saves a change', async () => {
-    const stored = { payment: { online: true, on_account: 'iedereen', hold_hours: 24 } }
-    stubFetch({ 'GET /api/webshop/payment': [200, stored], 'PUT /api/webshop/payment': [200, { payment: { online: false, on_account: 'zakelijk', hold_hours: 48 } }] })
+    const stored = { payment: { online: true, on_account: 'iedereen', hold_hours: 24, payment_reminder: true } }
+    stubFetch({ 'GET /api/webshop/payment': [200, stored], 'PUT /api/webshop/payment': [200, { payment: { online: false, on_account: 'zakelijk', hold_hours: 48, payment_reminder: true } }] })
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
     const wrapper = mount(BetalenView, { attachTo: document.body })
     await flushPromises()
@@ -27,15 +27,16 @@ describe('BetalenView', () => {
 
     await wrapper.get('input[name="online"]').setValue(false)
     await wrapper.get('select').setValue('zakelijk')
+    await wrapper.get('input[name="payment_reminder"]').setValue(false)
     await wrapper.get('input[inputmode="numeric"]').setValue('48')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(putBody(fetchSpy)).toEqual({ online: false, on_account: 'zakelijk', hold_hours: 48 })
+    expect(putBody(fetchSpy)).toEqual({ online: false, on_account: 'zakelijk', hold_hours: 48, payment_reminder: false })
     expect(wrapper.text()).toContain('De betaalinstellingen zijn opgeslagen.')
   })
 
   it('refuses hold hours outside 1 to 168 without calling the server', async () => {
-    stubFetch({ 'GET /api/webshop/payment': [200, { payment: { online: true, on_account: 'iedereen', hold_hours: 24 } }] })
+    stubFetch({ 'GET /api/webshop/payment': [200, { payment: { online: true, on_account: 'iedereen', hold_hours: 24, payment_reminder: true } }] })
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
     const wrapper = mount(BetalenView, { attachTo: document.body })
     await flushPromises()

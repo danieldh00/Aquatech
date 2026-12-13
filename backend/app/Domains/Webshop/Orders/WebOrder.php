@@ -44,6 +44,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property string|null $dropship_proof_email
  * @property bool $allow_partial
  * @property string|null $quote_id
+ * @property CarbonImmutable|null $payment_reminder_sent_at
  * @property CarbonImmutable|null $paid_at
  * @property CarbonImmutable|null $cancelled_at
  * @property CarbonImmutable|null $created_at

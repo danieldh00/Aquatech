@@ -20,6 +20,7 @@ final class UpdatePaymentOptionsRequest extends FormRequest
             'online' => ['required', 'boolean'],
             'on_account' => ['required', Rule::in(PaymentOptions::ON_ACCOUNT)],
             'hold_hours' => ['required', 'integer', 'min:1', 'max:'.PaymentOptions::MAX_HOLD_HOURS],
+            'payment_reminder' => ['required', 'boolean'],
         ];
     }
 
@@ -28,6 +29,6 @@ final class UpdatePaymentOptionsRequest extends FormRequest
      */
     public function attributes(): array
     {
-        return ['online' => 'online betalen', 'on_account' => 'op rekening', 'hold_hours' => 'vasthouden (uren)'];
+        return ['online' => 'online betalen', 'on_account' => 'op rekening', 'hold_hours' => 'vasthouden (uren)', 'payment_reminder' => 'betalingsherinnering'];
     }
 }
