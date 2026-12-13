@@ -92,6 +92,22 @@ final class OrderDocumentReadTest extends TestCase
         $this->assertNull($proposal['lines'][2]['article_id']);
     }
 
+    public function test_a_supplier_number_of_another_supplier_is_never_a_sure_match(): void
+    {
+        $this->stockUser();
+        $supplier = $this->supplier();
+        $article = $this->article('FJ1A');
+        $this->link($article, [[$supplier, 11000]]);
+        ArticleSupplier::query()->where('article_id', $article)->update(['supplier_sku' => '1234']);
+        $this->answer = ['kind' => 'factuur', 'supplier_name' => 'Onbekende BV', 'document_number' => '1', 'document_date' => null, 'freight_amount' => null,
+            'lines' => [['supplier_sku' => '1234', 'ean' => null, 'description' => 'Iets', 'quantity' => 1, 'unit' => null, 'unit_price' => 10.0, 'discount_pct' => null]]];
+
+        $proposal = $this->upload()->assertOk()->json('proposal');
+
+        $this->assertNull($proposal['supplier_id']);
+        $this->assertSame('none', $proposal['lines'][0]['match']);
+    }
+
     public function test_ai_off_or_failing_gives_a_readable_error(): void
     {
         $this->stockUser();

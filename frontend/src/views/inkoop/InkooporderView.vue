@@ -564,6 +564,7 @@ onBeforeUnmount(() => {
           >
             <input
               :id="id"
+              class="file"
               type="file"
               accept="application/pdf"
               :aria-describedby="describedBy"
@@ -940,5 +941,12 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 8px;
+}
+
+.file {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: var(--target-min);
+  padding: 8px 0;
 }
 </style>

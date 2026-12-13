@@ -20,7 +20,7 @@ final class AnthropicOrderDocumentReader implements OrderDocumentReader
 
     private const string SYSTEM = 'Je leest een document van een leverancier (orderbevestiging, proforma, pakbon of factuur) voor een beregeningsbedrijf. '
         .'Geef alleen wat er letterlijk staat, verzin niets. Bedragen in euro excl. btw als getal. Een regel zonder aantal of prijs laat je leeg (null). '
-        .'Prijs per eenheid is de prijs na korting als die op het document staat, anders de brutoprijs met de korting in procenten apart. '
+        .'unit_price is de brutoprijs per eenheid vóór korting; discount_pct is de korting in procenten, apart. Zet nooit de nettoprijs na korting in unit_price. '
         .'Transport-, vracht- of verzendkosten staan in freight_amount, niet als regel. Het soort document: orderbevestiging, proforma, pakbon, factuur of overig.';
 
     /**

@@ -27,7 +27,8 @@ final class ReadOrderDocumentController
     {
         $request->validate(['file' => ['required', 'file', 'max:'.self::MAX_KILOBYTES]]);
         $file = $request->file('file');
-        $bytes = $file === null ? false : file_get_contents($file->getRealPath());
+        $path = $file?->getRealPath();
+        $bytes = is_string($path) ? file_get_contents($path) : false;
         if (! is_string($bytes) || ! str_starts_with($bytes, '%PDF-')) {
             return self::error('invalid_file', 'Alleen een PDF-bestand kan worden ingelezen.', 422);
         }

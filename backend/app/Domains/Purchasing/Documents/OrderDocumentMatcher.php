@@ -33,7 +33,7 @@ final class OrderDocumentMatcher
         $bySku = [];
         foreach ($links as $articleId => $articleLinks) {
             foreach ($articleLinks as $link) {
-                if ($link['supplier_sku'] !== '' && ($supplierId === null || $link['supplier_id'] === $supplierId)) {
+                if ($supplierId !== null && $link['supplier_sku'] !== '' && $link['supplier_id'] === $supplierId) {
                     $bySku[mb_strtolower($link['supplier_sku'])][$articleId] = true;
                 }
             }
