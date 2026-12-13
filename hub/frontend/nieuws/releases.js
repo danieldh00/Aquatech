@@ -13,6 +13,31 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.65.0',
+      date: '2026-12-13',
+      title: 'Nieuwe artikelen importeren met een vast sjabloon',
+      items: [
+        { text: 'Op Import en export staat nu "Nieuwe artikelen importeren": een Excel-sjabloon met twaalf kolommen en een blad met toegestane waarden. Je ziet eerst per regel wat nieuw, bestaand of fout is, kunt de fouten als Excel downloaden en daarna de goede regels opslaan. Nieuwe artikelen staan niet in de webshop; een bestaande code verandert alleen de inkoopprijs.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.64.9',
+      date: '2026-12-13',
+      title: 'Reden en historie bij backorder in de orderpick-app',
+      items: [
+        { text: 'Laat je bij het picken een regel op backorder staan, dan kies je de reden: onvoldoende voorraad, of voorraad klopte niet. Bij "voorraad klopte niet" vul je de werkelijke voorraad in en wordt de voorraad daarop gecorrigeerd. Op de bestelling staat een Backorder-historie met wie, wanneer en waarom.', for: ['orderpick'] },
+      ],
+    },
+    {
+      version: '1.64.8',
+      date: '2026-12-13',
+      title: 'Toolsoverzicht AI-koppeling en btw-controle bij leveranciers',
+      items: [
+        { text: 'Op het scherm AI-koppeling staat voor beheerders nu een overzicht van wat een AI-app kan: per tool de soort, het vereiste recht en of hij beschikbaar is.', for: ['beheer'] },
+        { text: 'Bij een leverancier kun je het btw-nummer controleren met VIES. Het resultaat, de datum en de naam die VIES kent blijven bij de leverancier staan.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.64.7',
       date: '2026-12-13',
       title: 'Nieuwe app: kopbalk, menu en dashboard als in de oude app',
