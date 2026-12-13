@@ -81,7 +81,8 @@ final class VismaPayload
         $credit = $invoice->isCredit();
         $regular = $invoice->lines->reject(static fn (InvoiceLine $line): bool => $line->is_deposit)->sum('amount_cents');
         // The discount as a fraction of the regular subtotal; a deducted deposit is an amount after discount already.
-        $fraction = is_numeric($regular) && (int) $regular !== 0 ? round($invoice->discount_total_cents / abs((int) $regular), 6) : 0.0;
+        // Discount and regular subtotal carry the same sign (both negative on a credit), so the fraction stays positive.
+        $fraction = is_numeric($regular) && (int) $regular !== 0 ? round($invoice->discount_total_cents / (int) $regular, 6) : 0.0;
         $rows = [[
             'LineNumber' => 0, 'IsTextRow' => true,
             'Text' => mb_substr(($credit ? 'Creditfactuur ' : 'Factuur ').$invoice->number.($invoice->reference !== null ? ' – '.$invoice->reference : ''), 0, 250),
