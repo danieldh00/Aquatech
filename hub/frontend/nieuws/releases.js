@@ -13,6 +13,31 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.72.4',
+      date: '2026-12-13',
+      title: 'Artikelen samenvoegen tot een artikelgroep',
+      items: [
+        { text: 'Nieuw onder Artikelen > Beheer: Samenvoegen. De app stelt voor om losse artikelen die alleen in maat of kleur verschillen (bijvoorbeeld PE-buis 16 mm, 20 mm en 25 mm) samen te voegen tot één artikelgroep met subartikelen. Je past code, omschrijving, kenmerk en waarden aan voordat je samenvoegt. Code, voorraad en prijzen van de artikelen blijven gelijk.' },
+      ],
+    },
+    {
+      version: '1.72.3',
+      date: '2026-12-13',
+      title: 'Orderpick: Goederen ontvangen',
+      items: [
+        { text: 'In Orderpick staat nu het tabblad Ontvangen: kies een bestelde inkooporder of scan het ordernummer, de referentie of een artikel, scan de artikelen en boek de ontvangst.', for: ['orderpick'] },
+      ],
+    },
+    {
+      version: '1.72.2',
+      date: '2026-12-13',
+      title: 'Artikelkaart met Voorraad en locatie, kopie van verstuurde mail',
+      items: [
+        { text: 'Op het artikel staat weer het blok "Voorraad en locatie" (locatie, minimumvoorraad, bestellen tot), net als in de oude app.' },
+        { text: 'Heb je bij Mijn profiel "Stuur mij een kopie van verstuurde mail" aan, dan krijg je een blinde kopie van offertes en afspraakmails die je verstuurt.' },
+      ],
+    },
+    {
       version: '1.72.1',
       date: '2026-12-13',
       title: 'Te picken: Afdrukken zoals voorheen',
