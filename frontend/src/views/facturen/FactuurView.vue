@@ -978,6 +978,23 @@ function lineError(index: number, field: string): string | undefined {
       v-if="totals"
       title="Totaal"
     >
+      <div
+        v-if="(totals.categories ?? []).length > 1"
+        class="iv-categories"
+      >
+        <p class="iv-sub">
+          Omzet per categorie (voor de boekhouding)
+        </p>
+        <dl class="iv-totals">
+          <template
+            v-for="row in totals.categories ?? []"
+            :key="`${row.group}-${String(row.rate)}`"
+          >
+            <dt>{{ GROUP_LABELS[row.group as RevenueGroup] ?? row.group }} ({{ row.rate }}%)</dt>
+            <dd>{{ formatCents(row.excl_cents) }}</dd>
+          </template>
+        </dl>
+      </div>
       <dl class="iv-totals">
         <template v-if="totals.discount_total_cents !== 0">
           <dt>Subtotaal</dt>

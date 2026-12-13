@@ -706,6 +706,7 @@ function invoice(status: 'concept' | 'definitief') {
     subtotal_cents: 54000,
     discount_total_cents: 0,
     vat: [{ rate: 21, excl_cents: 54000, vat_cents: 11340 }],
+    categories: [{ group: 'producten', rate: 21, excl_cents: 18000, vat_cents: 3780 }, { group: 'arbeid', rate: 21, excl_cents: 36000, vat_cents: 7560 }],
     paid_via: null,
     sent_to: null,
     send_error: null,
