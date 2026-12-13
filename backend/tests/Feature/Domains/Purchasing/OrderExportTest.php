@@ -1,0 +1,62 @@
+<?php
+
+namespace Tests\Feature\Domains\Purchasing;
+
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+/**
+ * The creation-date filter of the order list and the Excel exports of orders and of the proposal.
+ */
+final class OrderExportTest extends TestCase
+{
+    use PurchasingTestHelpers, RefreshDatabase;
+
+    public function test_the_exports_need_login_and_the_right_voorraad(): void
+    {
+        foreach (['/api/purchasing/orders/export', '/api/purchasing/proposal/export'] as $uri) {
+            $this->getJson($uri)->assertUnauthorized();
+        }
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        foreach (['/api/purchasing/orders/export', '/api/purchasing/proposal/export'] as $uri) {
+            $this->getJson($uri)->assertForbidden();
+        }
+    }
+
+    public function test_the_list_and_the_export_follow_the_date_range(): void
+    {
+        $this->stockUser();
+        $supplier = $this->supplier('Bosta');
+        $article = $this->article('A-1');
+        $old = $this->text($this->order($supplier, [['article_id' => $article, 'quantity' => '2']]), 'id');
+        $recent = $this->text($this->order($supplier, [['article_id' => $article, 'quantity' => '3']]), 'id');
+        DB::table('purchase_orders')->where('id', $old)->update(['created_at' => '2026-01-10 10:00:00']);
+        DB::table('purchase_orders')->where('id', $recent)->update(['created_at' => '2026-03-05 10:00:00']);
+
+        $this->getJson('/api/purchasing/orders?from=2026-03-01&to=2026-03-31')->assertOk()
+            ->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $recent);
+        $this->getJson('/api/purchasing/orders?to=2026-02-01')->assertOk()
+            ->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $old);
+        $this->getJson('/api/purchasing/orders?from=2026-03-31&to=2026-03-01')->assertUnprocessable();
+        $this->getJson('/api/purchasing/orders?from=31-03-2026')->assertUnprocessable();
+
+        $export = $this->get('/api/purchasing/orders/export?from=2026-03-01');
+        $export->assertOk()->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $this->assertStringContainsString('inkooporders.xlsx', (string) $export->headers->get('Content-Disposition'));
+        $this->assertStringStartsWith('PK', $export->getContent() ?: '');
+    }
+
+    public function test_the_proposal_exports_to_excel(): void
+    {
+        $this->stockUser();
+        $low = $this->article('A-1', ['cost_price_cents' => 200]);
+        $this->fakeStock([$low => ['on_hand' => '1', 'reserved' => '0', 'min_qty' => '5', 'reorder_qty' => null]]);
+
+        $export = $this->get('/api/purchasing/proposal/export');
+        $export->assertOk();
+        $this->assertStringContainsString('bestelvoorstel.xlsx', (string) $export->headers->get('Content-Disposition'));
+        $this->assertStringStartsWith('PK', $export->getContent() ?: '');
+    }
+}

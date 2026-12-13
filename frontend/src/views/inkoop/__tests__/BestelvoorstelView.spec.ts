@@ -6,7 +6,11 @@ import { fakeApi, owner, stubFetch, type Routes } from '@/__tests__/fake-api'
 import { articleId, orderDetail, orderId } from '@/__tests__/purchasing-fixtures'
 import { refreshSession, resetSessionForTests } from '@/session'
 
+import { saveFile } from '@/utils/save-file'
+
 import BestelvoorstelView from '../BestelvoorstelView.vue'
+
+vi.mock('@/utils/save-file', () => ({ saveFile: vi.fn() }))
 
 const base = '/api/purchasing'
 const proposal = orderDetail({ status: 'concept', origin: 'voorstel' })
@@ -84,5 +88,18 @@ describe('BestelvoorstelView', () => {
     await flushPromises()
     expect(calls).toContain(`POST ${base}/proposals/approve`)
     expect(wrapper.text()).toContain('Besteld: IO2026-0001.')
+  })
+
+  it('refreshes on request and exports the live proposal to Excel', async () => {
+    const { wrapper, calls } = await mountWith({ [`GET ${base}/proposal/export`]: [200, 'PK'] })
+    expect(wrapper.text()).toContain('Onder de minimumvoorraad')
+    await button(wrapper, 'Nu vernieuwen').trigger('click')
+    await flushPromises()
+    expect(calls.filter((call) => call === `POST ${base}/proposals/refresh`)).toHaveLength(2)
+    expect(wrapper.text()).toContain('De voorstellen zijn bijgewerkt.')
+    await button(wrapper, 'Excel-export').trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`GET ${base}/proposal/export`)
+    expect(saveFile).toHaveBeenCalled()
   })
 })

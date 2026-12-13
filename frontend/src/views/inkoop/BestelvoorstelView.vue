@@ -6,6 +6,7 @@ import { ApiError } from '@/api/errors'
 import {
   approveProposals,
   dismissProposal,
+  downloadProposalExport,
   fetchProposal,
   fetchProposals,
   formatDate,
@@ -25,8 +26,10 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { formatCents } from '@/utils/money'
+import { saveFile } from '@/utils/save-file'
 
 import { backupText } from './order-status'
+import PlainSection from './PlainSection.vue'
 
 /**
  * Inkoop > Bestelvoorstel: the automatic proposals (one concept per preferred supplier, never ordered without
@@ -137,6 +140,22 @@ function restore(article: DismissedArticle): Promise<void> {
   })
 }
 
+/** Brings the automatic proposals up to date on request (the old "Nu vernieuwen"). */
+function refreshNow(): Promise<void> {
+  return act(async () => {
+    await refreshProposals()
+    notice.value = 'De voorstellen zijn bijgewerkt.'
+  })
+}
+
+/** Downloads the live proposal as an Excel file. */
+function exportLive(): Promise<void> {
+  return act(async () => {
+    const file = await downloadProposalExport()
+    saveFile(file.blob, file.filename)
+  })
+}
+
 onMounted(async () => {
   const livePromise = loadLive(true)
   try {
@@ -196,22 +215,31 @@ onMounted(async () => {
       {{ message }}
     </UiAlert>
 
-    <p
-      v-if="loading"
-      class="muted"
-      role="status"
-    >
-      Voorstellen bijwerken…
-    </p>
-    <UiCard
-      v-else-if="proposals.length === 0 && !loadError"
-      title="Automatische voorstellen"
-    >
+    <PlainSection title="Automatische voorstellen">
+      <template #actions>
+        <UiButton
+          :busy="busy"
+          @click="refreshNow"
+        >
+          Nu vernieuwen
+        </UiButton>
+      </template>
       <p class="muted">
-        Er staan geen automatische voorstellen open.
+        Per voorkeursleverancier één concept met de artikelen onder hun minimum. Er wordt nooit besteld zonder uw goedkeuring.
       </p>
-    </UiCard>
-
+      <p
+        v-if="loading"
+        class="muted"
+        role="status"
+      >
+        Voorstellen bijwerken…
+      </p>
+      <p
+        v-else-if="proposals.length === 0 && !loadError"
+        class="muted"
+      >
+        Geen voorstellen: alles wat onder het minimum zit, is al besteld of staat op Niet bestellen.
+      </p>
     <UiCard
       v-for="proposal in proposals"
       :key="proposal.id"
@@ -288,7 +316,9 @@ onMounted(async () => {
       </div>
     </UiCard>
 
-    <UiCard
+    </PlainSection>
+
+    <PlainSection
       v-if="dismissed.length > 0"
       title="Afgewezen artikelen"
     >
@@ -315,9 +345,17 @@ onMounted(async () => {
           </UiButton>
         </template>
       </UiTable>
-    </UiCard>
+    </PlainSection>
 
-    <UiCard title="Alle artikelen onder het minimum">
+    <PlainSection title="Onder de minimumvoorraad">
+      <template #actions>
+        <UiButton
+          :busy="busy"
+          @click="exportLive"
+        >
+          Excel-export
+        </UiButton>
+      </template>
       <UiAlert
         v-if="liveError"
         tone="error"
@@ -329,7 +367,7 @@ onMounted(async () => {
         :rows="live?.items ?? []"
         :row-key="(item) => item.article_id"
         caption="Artikelen onder het minimum"
-        :empty="live === null ? 'Bestelvoorstel laden…' : 'Alle artikelen staan boven hun minimum.'"
+        :empty="live === null ? 'Bestelvoorstel laden…' : 'Niets te bestellen: alle artikelen zitten op of boven de minimumvoorraad.'"
       >
         <template #cell-article="{ row }">
           <span class="code">{{ row.code }}</span> {{ row.name }}
@@ -379,7 +417,7 @@ onMounted(async () => {
       >
         Totaal: <strong>{{ formatCents(live.total_cents) }}</strong>
       </p>
-    </UiCard>
+    </PlainSection>
   </div>
 </template>
 

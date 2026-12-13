@@ -6,6 +6,8 @@ use App\Domains\Purchasing\Http\CancelOrderController;
 use App\Domains\Purchasing\Http\CloseOrderController;
 use App\Domains\Purchasing\Http\DeleteOrderController;
 use App\Domains\Purchasing\Http\DismissProposalController;
+use App\Domains\Purchasing\Http\ExportOrdersController;
+use App\Domains\Purchasing\Http\ExportProposalController;
 use App\Domains\Purchasing\Http\GenerateCustomerOrdersController;
 use App\Domains\Purchasing\Http\ListCustomerOrdersController;
 use App\Domains\Purchasing\Http\ListOrdersController;
@@ -38,6 +40,7 @@ use Illuminate\Support\Facades\Route;
  */
 Route::middleware(['auth:sanctum', 'throttle:120,1,purchasing', 'right:voorraad'])->prefix('purchasing')->group(function (): void {
     Route::get('/orders', ListOrdersController::class)->name('purchasing.orders.index');
+    Route::get('/orders/export', ExportOrdersController::class)->name('purchasing.orders.export');
     Route::post('/orders', StoreOrderController::class)->name('purchasing.orders.store');
     Route::post('/orders/received', StoreReceivedOrderController::class)->name('purchasing.orders.store-received');
     Route::get('/orders/{order}', ShowOrderController::class)->whereUuid('order')->name('purchasing.orders.show');
@@ -60,6 +63,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,purchasing', 'right:voorraad'
     Route::post('/customer-orders/generate', GenerateCustomerOrdersController::class)->name('purchasing.customer-orders.generate');
 
     Route::get('/proposal', ShowProposalController::class)->name('purchasing.proposal');
+    Route::get('/proposal/export', ExportProposalController::class)->name('purchasing.proposal.export');
     Route::get('/proposals', ListProposalsController::class)->name('purchasing.proposals.index');
     Route::post('/proposals/approve', ApproveProposalsController::class)->name('purchasing.proposals.approve');
     Route::post('/proposals/restore', RestoreProposalsController::class)->name('purchasing.proposals.restore');

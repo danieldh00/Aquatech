@@ -238,6 +238,9 @@ export interface OrderQuery {
   status?: OrderFilter
   supplierId?: string
   origin?: OrderOrigin
+  /** Creation date range, `YYYY-MM-DD`, both included. */
+  from?: string
+  to?: string
   search?: string
   page?: number
   perPage?: number
@@ -251,11 +254,23 @@ export function ordersPath(query: OrderQuery = {}): string {
   if (status !== 'alle') params.set('status', status)
   if (query.supplierId !== undefined && query.supplierId !== '') params.set('supplier_id', query.supplierId)
   if (query.origin !== undefined) params.set('origin', query.origin)
+  if (query.from !== undefined && query.from !== '') params.set('from', query.from)
+  if (query.to !== undefined && query.to !== '') params.set('to', query.to)
   const search = query.search?.trim() ?? ''
   if (search !== '') params.set('q', search)
   params.set('page', String(query.page ?? 1))
   params.set('per_page', String(query.perPage ?? ORDERS_PER_PAGE))
   return `/api/purchasing/orders?${params.toString()}`
+}
+
+/** The orders of the current filter as an Excel file. */
+export function downloadOrderExport(query: Omit<OrderQuery, 'page' | 'perPage'> = {}, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download(ordersPath(query).replace('/api/purchasing/orders?', '/api/purchasing/orders/export?'))
+}
+
+/** The live purchase proposal as an Excel file. */
+export function downloadProposalExport(client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download('/api/purchasing/proposal/export')
 }
 
 export interface OrderLineInput {
