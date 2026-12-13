@@ -68,7 +68,7 @@ final class ShopInsightsTest extends TestCase
             ->assertJsonPath('steps.0.key', 'product')
             ->assertJsonPath('steps.0.count', 4)
             ->assertJsonPath('steps.1.count', 2)
-            ->assertJsonPath('steps.1.of_previous', 50.0)
+            ->assertJsonPath('steps.1.of_previous', 50)
             ->assertJsonPath('steps.2.count', 0)
             ->assertJsonPath('steps.3.of_previous', null)
             ->assertJsonPath('steps.4.count', 1)

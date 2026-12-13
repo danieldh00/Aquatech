@@ -62,7 +62,7 @@ final class SalesReportTest extends TestCase
             ->assertJsonPath('totals.cost_cents', 1200)
             ->assertJsonPath('totals.profit_cents', 1800)
             ->assertJsonPath('totals.margin_pct', 60)
-            ->assertJsonPath('totals.unknown_qty', 2.0)
+            ->assertJsonPath('totals.unknown_qty', 2)
             ->assertJsonCount(1, 'series')
             ->assertJsonPath('items.0.code', 'SPR-1')
             ->assertJsonPath('categories.0.name', 'Zonder categorie');
