@@ -3,12 +3,14 @@ import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, r
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
+import { fetchCustomers, lookupAddress, type Customer } from '@/api/klanten'
 import {
   addHours,
   addMaterial,
   createWorkOrder,
   deleteWorkOrder,
   fetchStaff,
+  fetchStockPanel,
   fetchWorkOrder,
   formatHundredths,
   formatMinutes,
@@ -20,15 +22,17 @@ import {
   removeMaterial,
   spanMinutes,
   STATUS_LABELS,
-  statusTone,
   today,
   updateWorkOrder,
   WORK_ORDER_STATUSES,
   workOrderDate,
   type HourKind,
+  type PlannedMaterial,
   type StaffMember,
+  type StockRow,
   type WorkOrder,
   type WorkOrderInput,
+  type WorkOrderStep,
 } from '@/api/workorders'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -37,7 +41,6 @@ import UiDialog from '@/components/ui/UiDialog.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
-import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
@@ -92,6 +95,8 @@ const userId = (): string => session.user?.id ?? ''
 const form = reactive({
   title: '',
   customerName: '',
+  customerContact: '',
+  customerEmail: '',
   customerAddress: '',
   customerPhone: '',
   status: 'open',
@@ -105,6 +110,61 @@ const form = reactive({
   siteNotes: '',
   internalNote: '',
 })
+
+const customerId = ref<string | null>(null)
+const customerSearch = ref('')
+const customerHits = ref<Customer[]>([])
+const menuOpen = ref(false)
+const postcode = ref('')
+const houseNumber = ref('')
+const suffix = ref('')
+const addressNote = ref('Vul postcode en huisnummer in, het adres volgt vanzelf.')
+
+const routeUrl = computed(() => (form.customerAddress.trim() === '' ? '' : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(form.customerAddress.replace(/\s*\n\s*/g, ', '))}`))
+
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(customerSearch, (text) => {
+  clearTimeout(searchTimer)
+  if (text.trim().length < 2) {
+    customerHits.value = []
+    return
+  }
+  searchTimer = setTimeout(() => {
+    void fetchCustomers({ search: text, perPage: 8 }).then((page) => { customerHits.value = page.data }).catch(() => { customerHits.value = [] })
+  }, 250)
+})
+
+/** Links the work order to a customer record and fills name, address, phone and e-mail from it. */
+function pickCustomer(hit: Customer): void {
+  customerId.value = hit.id
+  form.customerName = hit.company_name || hit.name
+  form.customerContact = hit.company_name ? hit.name : form.customerContact
+  form.customerAddress = hit.address ?? ''
+  form.customerPhone = hit.phone ?? ''
+  form.customerEmail = hit.email ?? ''
+  customerSearch.value = ''
+  customerHits.value = []
+}
+
+async function findAddress(): Promise<void> {
+  if (postcode.value.trim() === '' || houseNumber.value.trim() === '') return
+  try {
+    const result = await lookupAddress(postcode.value, houseNumber.value, suffix.value)
+    if (result.found && result.text !== undefined) {
+      form.customerAddress = result.text
+      addressNote.value = 'Adres ingevuld uit het BAG.'
+    } else {
+      addressNote.value = result.message ?? 'Dit adres staat niet in het BAG.'
+    }
+  } catch (error) {
+    addressNote.value = error instanceof ApiError ? error.userMessage : 'Opzoeken mislukt.'
+  }
+}
+
+/** Werkbon: the browser prints the page (print or save as PDF). */
+function printWorkOrder(): void {
+  window.print()
+}
 
 const hoursForm = reactive({ date: today(), start: '', end: '', pause: '0', minutes: '', kind: 'werk', note: '' })
 const materialForm = reactive({ date: today(), code: '', description: '', unit: '', quantity: '', note: '' })
@@ -135,21 +195,88 @@ const materialColumns = [
   { key: 'quantity', label: 'Aantal', align: 'right' as const },
   { key: 'actions', label: 'Acties' },
 ]
-const plannedColumns = [
+
+const zoneColumns = [
+  { key: 'zone', label: 'Zone' },
+  { key: 'parts', label: 'Onderdelen' },
+  { key: 'flow_lph', label: 'Debiet (l/u)', align: 'right' as const },
+  { key: 'pipe_m', label: 'Leiding (m)', align: 'right' as const },
+  { key: 'pressure_bar', label: 'Druk (bar)', align: 'right' as const },
+  { key: 'required_bar', label: 'Nodig (bar)', align: 'right' as const },
+  { key: 'state', label: 'Status' },
+]
+const stockColumns = [
   { key: 'article', label: 'Artikel' },
-  { key: 'quantity', label: 'Aantal', align: 'right' as const },
+  { key: 'planned', label: 'Gepland', align: 'right' as const },
+  { key: 'used', label: 'Afgeboekt', align: 'right' as const },
+  { key: 'reserved', label: 'Gereserveerd', align: 'right' as const },
+  { key: 'free', label: 'Voorraad', align: 'right' as const },
+  { key: 'state', label: 'Status' },
+  { key: 'book', label: 'Boeken' },
 ]
 
 const hoursPreview = computed(() => spanMinutes(hoursForm.start, hoursForm.end, Number(hoursForm.pause) || 0))
 const loggedMinutes = computed(() => (workOrder.value?.hours ?? []).reduce((sum, hour) => sum + hour.minutes, 0))
 
 /** Puts the work order in the form; one from the server is also kept for offline reading (`remember`). */
-function fill(current: WorkOrder, remember = true): void {
+const stockRows = ref<StockRow[]>([])
+const stockQuantity = reactive<Record<string, string>>({})
+const stepList = ref<WorkOrderStep[]>([])
+const materialList = ref<PlannedMaterial[]>([])
+const PHASES = [
+  { key: 'voorbereiding', label: 'Voorbereiding' },
+  { key: 'uitvoering', label: 'Uitvoering' },
+  { key: 'oplevering', label: 'Oplevering' },
+] as const
+
+/** The steps of one phase. */
+function stepsOf(phase: string): WorkOrderStep[] {
+  return stepList.value.filter((step) => step.phase === phase)
+}
+
+/** Adds an empty step to a phase. */
+function addStep(phase: string): void {
+  stepList.value.push({ id: crypto.randomUUID().slice(0, 8), phase, title: '', details: '', hours: 0, actual_hours: null, done: false })
+}
+
+/** Removes a step from the list (saved with Opslaan). */
+function removeStep(stepId: string): void {
+  stepList.value = stepList.value.filter((step) => step.id !== stepId)
+}
+
+/** Reads an hours field: empty is nothing, otherwise a number of hours. */
+function hoursOf(value: string): number | null {
+  const number = Number(value.replace(',', '.'))
+  return value.trim() === '' || !Number.isFinite(number) ? null : Math.max(0, number)
+}
+
+/** Adds an empty planned material. */
+function addPlannedMaterial(): void {
+  materialList.value.push({ id: crypto.randomUUID().slice(0, 8), article_id: null, code: '', description: '', quantity_hundredths: 100, unit: 'st', picked: false })
+}
+
+/** Removes a planned material from the list (saved with Opslaan). */
+function removePlannedMaterial(materialId: string): void {
+  materialList.value = materialList.value.filter((material) => material.id !== materialId)
+}
+
+const plannedHours = computed(() => stepList.value.reduce((sum, step) => sum + step.hours, 0))
+const actualHours = computed(() => stepList.value.reduce((sum, step) => sum + (step.actual_hours ?? 0), 0))
+const pickedCount = computed(() => materialList.value.filter((material) => material.picked).length)
+
+function fill(current: WorkOrder, remember = true, keepInput = false): void {
   workOrder.value = current
   offlineSince.value = null
   if (remember && userId() !== '') rememberWorkOrder(userId(), current)
+  // A tick or a booking refreshes the work order but keeps what is typed and not yet saved.
+  if (keepInput) return
+  stepList.value = current.data.steps.map((step) => ({ ...step }))
+  materialList.value = current.data.materials.map((material) => ({ ...material }))
   form.title = current.title
   form.customerName = current.customer.name ?? ''
+  form.customerContact = current.customer.contact ?? ''
+  form.customerEmail = current.customer.email ?? ''
+  customerId.value = current.customer_id
   form.customerAddress = current.customer.address ?? current.address ?? ''
   form.customerPhone = current.customer.phone ?? ''
   form.status = (WORK_ORDER_STATUSES as readonly string[]).includes(current.status) ? (current.status) : 'open'
@@ -164,13 +291,52 @@ function fill(current: WorkOrder, remember = true): void {
   form.internalNote = current.internal_note ?? ''
 }
 
+/**
+ * Refreshes the bookings (hours, material) after a booking, but keeps the revision and the plan data the form is
+ * based on: a save after a colleague's change then gets a conflict instead of silently undoing it.
+ */
+async function refreshBookings(workOrderId: string): Promise<void> {
+  const fresh = await fetchWorkOrder(workOrderId)
+  const base = workOrder.value
+  if (base === null) {
+    fill(fresh, true, true)
+    return
+  }
+  fill({ ...fresh, revision: base.revision, data: base.data }, true, true)
+}
+
+/** Reads the stock picture; a failure leaves the panel empty. */
+async function loadStock(workOrderId: string): Promise<void> {
+  stockRows.value = await fetchStockPanel(workOrderId).catch(() => [])
+}
+
+/** Books a quantity off the stock (or back with `returned`) as material on this work order. */
+async function bookStock(row: StockRow, returned: boolean): Promise<void> {
+  const current = workOrder.value
+  if (!current) return
+  const quantity = parseHundredths(stockQuantity[row.article_id] ?? '') ?? 0
+  if (quantity <= 0) {
+    booking.error.value = 'Vul een aantal in, met hoogstens twee decimalen.'
+    return
+  }
+  const done = await booking.run(async () => {
+    await addMaterial(current.id, { used_on: today(), code: row.code, description: row.name, unit: row.unit, quantity_hundredths: returned ? -quantity : quantity, note: '', client_id: crypto.randomUUID() })
+    await refreshBookings(current.id)
+    await loadStock(current.id)
+  })
+  if (done) stockQuantity[row.article_id] = ''
+}
+
 async function load(): Promise<void> {
   loading.value = true
   loadError.value = null
   try {
     const [current, members] = await Promise.all([isNew.value ? Promise.resolve(null) : fetchWorkOrder(id.value), fetchStaff().catch(() => [])])
     staff.value = members
-    if (current) fill(current)
+    if (current) {
+      fill(current)
+      void loadStock(current.id)
+    }
   } catch (error) {
     const cached = isOffline(error) && !isNew.value ? cachedWorkOrder(userId(), id.value) : null
     if (cached) {
@@ -225,13 +391,15 @@ watch(id, () => {
 function input(): WorkOrderInput {
   const result: WorkOrderInput = {
     title: form.title,
-    customer: { name: form.customerName, address: form.customerAddress, phone: form.customerPhone },
+    customer: { name: form.customerName, contact: form.customerContact, address: form.customerAddress, email: form.customerEmail, phone: form.customerPhone },
+    customer_id: customerId.value,
     status: WORK_ORDER_STATUSES.find((status) => status === form.status) ?? 'open',
     crew: form.crew,
     instructions: form.instructions,
     site_notes: form.siteNotes,
     internal_note: form.internalNote,
   }
+  if (!isNew.value) result.data = { steps: stepList.value, materials: materialList.value }
   if (canPlan) {
     result.planned_date = form.plannedDate || null
     result.start_time = form.startTime || null
@@ -260,12 +428,15 @@ async function save(): Promise<void> {
   if (done) saved.value = 'Opgeslagen.'
 }
 
-async function toggleStep(stepId: string, checked: boolean): Promise<void> {
+async function toggleDone(): Promise<void> {
   const current = workOrder.value
   if (!current) return
-  const steps = current.data.steps.map((step) => (step.id === stepId ? { ...step, done: checked } : step))
   await saving.run(async () => {
-    fill(await updateWorkOrder(current.id, { data: { steps }, revision: current.revision }))
+    const saved = await updateWorkOrder(current.id, { data: { steps: stepList.value, materials: materialList.value }, revision: current.revision })
+    fill(saved, true, true)
+    // The lists are what was just saved (cleaned by the server); the revision always belongs to them.
+    stepList.value = saved.data.steps.map((step) => ({ ...step }))
+    materialList.value = saved.data.materials.map((material) => ({ ...material }))
   })
 }
 
@@ -297,7 +468,7 @@ async function bookHours(): Promise<void> {
       refreshQueue()
       return
     }
-    fill(await fetchWorkOrder(current.id))
+    await refreshBookings(current.id)
   })
   if (done) Object.assign(hoursForm, { start: '', end: '', pause: '0', minutes: '', note: '' })
 }
@@ -336,7 +507,7 @@ async function bookMaterial(): Promise<void> {
       refreshQueue()
       return
     }
-    fill(await fetchWorkOrder(current.id))
+    await refreshBookings(current.id)
   })
   if (done) {
     Object.assign(materialForm, { code: '', description: '', unit: '', quantity: '', note: '' })
@@ -349,7 +520,7 @@ async function dropHours(entryId: string): Promise<void> {
   if (!current) return
   await booking.run(async () => {
     await removeHours(current.id, entryId)
-    fill(await fetchWorkOrder(current.id))
+    await refreshBookings(current.id)
   })
 }
 
@@ -358,7 +529,7 @@ async function dropMaterial(entryId: string): Promise<void> {
   if (!current) return
   await booking.run(async () => {
     await removeMaterial(current.id, entryId)
-    fill(await fetchWorkOrder(current.id))
+    await refreshBookings(current.id)
   })
 }
 
@@ -395,25 +566,78 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
 </script>
 
 <template>
-  <p class="wo-back">
-    <RouterLink :to="{ name: 'workorders' }">
-      Terug naar werkorders
-    </RouterLink>
-  </p>
-
-  <UiPageHeader
-    :title="isNew ? 'Nieuwe werkorder' : `Werkorder ${workOrder?.number ?? ''}`"
-    :subtitle="workOrder?.quote_number ? `Uit offerte ${workOrder.quote_number}` : 'Werkorder zonder offerte.'"
-  >
-    <template
-      v-if="workOrder"
-      #actions
+  <div class="wo-head">
+    <UiButton @click="router.push({ name: 'workorders' })">
+      ← Overzicht
+    </UiButton>
+    <h1>{{ isNew ? 'Nieuwe werkorder' : `Werkorder ${workOrder?.number ?? ''}` }}</h1>
+    <span
+      v-if="saved"
+      class="wo-sub"
+    >{{ saved }}</span>
+    <span class="wo-head__spacer" />
+    <label
+      v-if="workOrder || isNew"
+      class="wo-head__status"
     >
-      <UiPill :tone="statusTone(workOrder.status)">
-        {{ workOrder.status_label }}
-      </UiPill>
-    </template>
-  </UiPageHeader>
+      <span>Status</span>
+      <UiSelect
+        v-model="form.status"
+        aria-label="Status"
+        :options="statusOptions"
+      />
+    </label>
+    <UiButton
+      v-if="workOrder"
+      variant="primary"
+      @click="printWorkOrder"
+    >
+      Werkbon / PDF
+    </UiButton>
+    <div
+      v-if="workOrder"
+      class="wo-menu"
+    >
+      <UiButton
+        aria-haspopup="true"
+        :aria-expanded="menuOpen"
+        aria-label="Meer acties"
+        @click="menuOpen = !menuOpen"
+      >
+        ⋯
+      </UiButton>
+      <ul
+        v-if="menuOpen"
+        class="wo-menu__list"
+      >
+        <li v-if="canInvoice && workOrder.status !== 'geannuleerd'">
+          <button
+            type="button"
+            @click="menuOpen = false; makeInvoice()"
+          >
+            Factuur maken
+          </button>
+        </li>
+        <li v-if="workOrder.quote_id">
+          <button
+            type="button"
+            @click="menuOpen = false; router.push({ name: 'quote', params: { id: workOrder?.quote_id ?? '' } })"
+          >
+            Offerte openen
+          </button>
+        </li>
+        <li>
+          <button
+            type="button"
+            class="wo-menu__danger"
+            @click="menuOpen = false; confirmDelete = true"
+          >
+            Verwijderen
+          </button>
+        </li>
+      </ul>
+    </div>
+  </div>
 
   <div class="wo-stack">
     <UiAlert
@@ -461,185 +685,323 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
     </p>
 
     <template v-else-if="isNew || workOrder">
-      <UiCard title="Gegevens">
-        <UiFormGrid :columns="2">
-          <UiField
-            v-slot="{ id: fieldId, describedBy, invalid }"
-            label="Omschrijving"
-            :error="saving.fieldError('title')"
-            class="full"
-          >
-            <UiInput
-              :id="fieldId"
-              v-model="form.title"
-              :described-by="describedBy"
-              :invalid="invalid"
+      <div class="wo-cols">
+        <UiCard title="Klant en adres">
+          <div class="wo-fields">
+            <div class="wo-pick">
+              <label for="wo-cust-search">Klant uit de klantenlijst</label>
+              <UiInput
+                id="wo-cust-search"
+                v-model="customerSearch"
+                type="search"
+                autocomplete="off"
+                placeholder="Zoek op naam, bedrijf, e-mail, telefoon of adres"
+              />
+              <ul
+                v-if="customerHits.length > 0"
+                class="wo-pick__list"
+              >
+                <li
+                  v-for="hit in customerHits"
+                  :key="hit.id"
+                >
+                  <button
+                    type="button"
+                    @click="pickCustomer(hit)"
+                  >
+                    <b>{{ hit.name }}</b>
+                    <span class="wo-sub">{{ [hit.company_name, hit.address].filter(Boolean).join(' · ') }}</span>
+                  </button>
+                </li>
+              </ul>
+            </div>
+            <div
+              v-if="customerId"
+              class="wo-chosen"
+            >
+              <span>{{ form.customerName }} · <RouterLink :to="{ name: 'customer', params: { id: customerId } }">Klantkaart</RouterLink></span>
+              <UiButton @click="customerId = null">
+                Ontkoppelen
+              </UiButton>
+            </div>
+            <p
+              v-else
+              class="wo-sub"
+            >
+              Niet gekoppeld aan een klantrecord: de naam hieronder is alleen tekst. Kies een klant om hem te koppelen; adres, e-mail en telefoon worden dan ingevuld.
+            </p>
+            <UiField
+              v-slot="{ id: fieldId, describedBy }"
+              label="Naam / bedrijf"
+            >
+              <UiInput
+                :id="fieldId"
+                v-model="form.customerName"
+                :described-by="describedBy"
+                autocomplete="off"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id: fieldId, describedBy }"
+              label="Contactpersoon"
+            >
+              <UiInput
+                :id="fieldId"
+                v-model="form.customerContact"
+                :described-by="describedBy"
+                autocomplete="off"
+              />
+            </UiField>
+            <div class="wo-row3">
+              <UiField
+                v-slot="{ id: fieldId }"
+                label="Postcode"
+              >
+                <UiInput
+                  :id="fieldId"
+                  v-model="postcode"
+                  autocomplete="off"
+                  placeholder="1234 AB"
+                  @blur="findAddress"
+                />
+              </UiField>
+              <UiField
+                v-slot="{ id: fieldId }"
+                label="Huisnr."
+              >
+                <UiInput
+                  :id="fieldId"
+                  v-model="houseNumber"
+                  autocomplete="off"
+                  placeholder="12"
+                  @blur="findAddress"
+                />
+              </UiField>
+              <UiField
+                v-slot="{ id: fieldId }"
+                label="Toev."
+              >
+                <UiInput
+                  :id="fieldId"
+                  v-model="suffix"
+                  autocomplete="off"
+                  placeholder="A"
+                  @blur="findAddress"
+                />
+              </UiField>
+            </div>
+            <p class="wo-sub">
+              {{ addressNote }}
+            </p>
+            <UiField
+              v-slot="{ id: fieldId, describedBy }"
+              label="Adres van de klus"
+            >
+              <UiTextarea
+                :id="fieldId"
+                v-model="form.customerAddress"
+                :described-by="describedBy"
+                :rows="3"
+                :maxlength="400"
+              />
+            </UiField>
+            <div class="wo-row2">
+              <UiField
+                v-slot="{ id: fieldId, describedBy }"
+                label="Telefoon"
+              >
+                <UiInput
+                  :id="fieldId"
+                  v-model="form.customerPhone"
+                  type="tel"
+                  :described-by="describedBy"
+                  autocomplete="off"
+                />
+              </UiField>
+              <UiField
+                v-slot="{ id: fieldId, describedBy }"
+                label="E-mail"
+              >
+                <UiInput
+                  :id="fieldId"
+                  v-model="form.customerEmail"
+                  type="email"
+                  :described-by="describedBy"
+                  autocomplete="off"
+                />
+              </UiField>
+            </div>
+            <a
+              v-if="routeUrl"
+              :href="routeUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+            >Route naar dit adres</a>
+          </div>
+        </UiCard>
+
+        <UiCard title="Planning">
+          <div class="wo-fields">
+            <UiField
+              v-slot="{ id: fieldId, describedBy, invalid }"
+              label="Omschrijving"
+              :error="saving.fieldError('title')"
+            >
+              <UiInput
+                :id="fieldId"
+                v-model="form.title"
+                :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
+            <div class="wo-row2">
+              <UiField
+                v-slot="{ id: fieldId, describedBy, invalid }"
+                label="Datum"
+                :error="saving.fieldError('planned_date')"
+              >
+                <UiInput
+                  :id="fieldId"
+                  v-model="form.plannedDate"
+                  type="date"
+                  :described-by="describedBy"
+                  :invalid="invalid"
+                  :disabled="!canPlan"
+                />
+              </UiField>
+              <UiField
+                v-slot="{ id: fieldId, describedBy }"
+                label="Werkdagen"
+              >
+                <UiInput
+                  :id="fieldId"
+                  v-model="form.days"
+                  type="number"
+                  inputmode="numeric"
+                  :described-by="describedBy"
+                  :disabled="!canPlan"
+                />
+              </UiField>
+            </div>
+            <div class="wo-row2">
+              <UiField
+                v-slot="{ id: fieldId, describedBy, invalid }"
+                label="Van"
+                :error="saving.fieldError('start_time')"
+              >
+                <UiInput
+                  :id="fieldId"
+                  v-model="form.startTime"
+                  type="time"
+                  :described-by="describedBy"
+                  :invalid="invalid"
+                  :disabled="!canPlan"
+                />
+              </UiField>
+              <UiField
+                v-slot="{ id: fieldId, describedBy, invalid }"
+                label="Tot"
+                :error="saving.fieldError('end_time')"
+              >
+                <UiInput
+                  :id="fieldId"
+                  v-model="form.endTime"
+                  type="time"
+                  :described-by="describedBy"
+                  :invalid="invalid"
+                  :disabled="!canPlan"
+                />
+              </UiField>
+            </div>
+            <div class="wo-row2">
+              <UiField
+                v-slot="{ id: fieldId, describedBy }"
+                label="Uitvoerder"
+                :hint="canPlan ? undefined : 'Inplannen vraagt het recht Planning.'"
+              >
+                <UiSelect
+                  :id="fieldId"
+                  v-model="form.assigneeId"
+                  :described-by="describedBy"
+                  :options="staffOptions"
+                  :disabled="!canPlan"
+                />
+              </UiField>
+              <UiField
+                v-slot="{ id: fieldId, describedBy }"
+                label="Ploeg / extra mensen"
+              >
+                <UiInput
+                  :id="fieldId"
+                  v-model="form.crew"
+                  :described-by="describedBy"
+                  placeholder="Bijv. Jan en Kees"
+                />
+              </UiField>
+            </div>
+            <p
+              v-if="workOrder && (workOrder.quote_id || workOrder.plan_id)"
+              class="wo-sub"
+            >
+              <template v-if="workOrder.quote_id">
+                Uit offerte <RouterLink :to="{ name: 'quote', params: { id: workOrder.quote_id } }">
+                  {{ workOrder.quote_number }}
+                </RouterLink>
+              </template>
+              <template v-if="workOrder.plan_id">
+                · plan {{ workOrder.plan_title }}
+              </template>
+            </p>
+            <div
+              v-if="workOrder"
+              class="wo-progress"
+            >
+              <span
+                class="wo-bar wo-bar--wide"
+                :title="`${workOrder.progress.done} van ${workOrder.progress.steps} stappen klaar`"
+              ><span :style="{ width: `${workOrder.progress.pct}%` }" /></span>
+              <span class="wo-sub">{{ workOrder.progress.done }} van {{ workOrder.progress.steps }} stappen klaar</span>
+            </div>
+            <WerkorderAfspraak
+              v-if="workOrder"
+              class="wo-appt"
+              :work-order="workOrder"
+              :can-plan="canPlan"
+              @updated="fill"
             />
-          </UiField>
-          <UiField
-            v-slot="{ id: fieldId, describedBy }"
-            label="Klant"
-          >
-            <UiInput
-              :id="fieldId"
-              v-model="form.customerName"
-              :described-by="describedBy"
-              autocomplete="off"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id: fieldId, describedBy }"
-            label="Telefoon"
-          >
-            <UiInput
-              :id="fieldId"
-              v-model="form.customerPhone"
-              type="tel"
-              :described-by="describedBy"
-              autocomplete="off"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id: fieldId, describedBy }"
-            label="Werkadres"
-            class="full"
-          >
-            <UiInput
-              :id="fieldId"
-              v-model="form.customerAddress"
-              :described-by="describedBy"
-              autocomplete="off"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id: fieldId, describedBy }"
-            label="Status"
-          >
-            <UiSelect
-              :id="fieldId"
-              v-model="form.status"
-              :described-by="describedBy"
-              :options="statusOptions"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id: fieldId, describedBy }"
-            label="Uitvoerder"
-            :hint="canPlan ? undefined : 'Inplannen vraagt het recht Planning.'"
-          >
-            <UiSelect
-              :id="fieldId"
-              v-model="form.assigneeId"
-              :described-by="describedBy"
-              :options="staffOptions"
-              :disabled="!canPlan"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id: fieldId, describedBy, invalid }"
-            label="Datum"
-            :error="saving.fieldError('planned_date')"
-          >
-            <UiInput
-              :id="fieldId"
-              v-model="form.plannedDate"
-              type="date"
-              :described-by="describedBy"
-              :invalid="invalid"
-              :disabled="!canPlan"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id: fieldId, describedBy }"
-            label="Aantal werkdagen"
-          >
-            <UiInput
-              :id="fieldId"
-              v-model="form.days"
-              type="number"
-              inputmode="numeric"
-              :described-by="describedBy"
-              :disabled="!canPlan"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id: fieldId, describedBy, invalid }"
-            label="Begintijd"
-            :error="saving.fieldError('start_time')"
-          >
-            <UiInput
-              :id="fieldId"
-              v-model="form.startTime"
-              type="time"
-              :described-by="describedBy"
-              :invalid="invalid"
-              :disabled="!canPlan"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id: fieldId, describedBy, invalid }"
-            label="Eindtijd"
-            :error="saving.fieldError('end_time')"
-          >
-            <UiInput
-              :id="fieldId"
-              v-model="form.endTime"
-              type="time"
-              :described-by="describedBy"
-              :invalid="invalid"
-              :disabled="!canPlan"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id: fieldId, describedBy }"
-            label="Ploeg"
-            class="full"
-          >
-            <UiInput
-              :id="fieldId"
-              v-model="form.crew"
-              :described-by="describedBy"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id: fieldId, describedBy }"
-            label="Instructies"
-            class="full"
-          >
-            <UiTextarea
-              :id="fieldId"
-              v-model="form.instructions"
-              :described-by="describedBy"
-              :rows="4"
-              :maxlength="4000"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id: fieldId, describedBy }"
-            label="Notities van de locatie"
-          >
-            <UiTextarea
-              :id="fieldId"
-              v-model="form.siteNotes"
-              :described-by="describedBy"
-              :rows="3"
-              :maxlength="2000"
-            />
-          </UiField>
-          <UiField
-            v-slot="{ id: fieldId, describedBy }"
-            label="Interne notitie"
-            hint="Nooit zichtbaar voor de klant."
-          >
-            <UiTextarea
-              :id="fieldId"
-              v-model="form.internalNote"
-              :described-by="describedBy"
-              :rows="3"
-              :maxlength="2000"
-            />
-          </UiField>
-        </UiFormGrid>
+          </div>
+        </UiCard>
+      </div>
+
+      <div class="wo-cols">
+        <UiCard title="Werkinstructies">
+          <UiTextarea
+            v-model="form.instructions"
+            aria-label="Werkinstructies"
+            :rows="4"
+            :maxlength="4000"
+            placeholder="Wat moet de ploeg weten over de uitvoering: afwijkingen van het plan, afspraken met de klant, volgorde."
+          />
+        </UiCard>
+        <UiCard title="Bijzonderheden locatie">
+          <UiTextarea
+            v-model="form.siteNotes"
+            aria-label="Bijzonderheden locatie"
+            :rows="4"
+            :maxlength="2000"
+            placeholder="Bereikbaarheid, parkeren, sleutel, honden, kabels en leidingen, grondsoort."
+          />
+        </UiCard>
+      </div>
+
+      <UiCard title="Interne notitie">
+        <UiTextarea
+          v-model="form.internalNote"
+          aria-label="Interne notitie"
+          :rows="3"
+          :maxlength="2000"
+          placeholder="Alleen voor het kantoor (nooit zichtbaar voor de klant)."
+        />
         <UiAlert
           v-if="saving.error.value"
           tone="error"
@@ -653,12 +1015,6 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
             Opnieuw laden
           </UiButton>
         </UiAlert>
-        <UiAlert
-          v-if="saved"
-          tone="success"
-        >
-          {{ saved }}
-        </UiAlert>
         <div class="wo-actions">
           <UiButton
             variant="primary"
@@ -667,71 +1023,210 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
           >
             {{ isNew ? 'Werkorder maken' : 'Opslaan' }}
           </UiButton>
-          <UiButton
-            v-if="workOrder"
-            variant="danger"
-            @click="confirmDelete = true"
-          >
-            Verwijderen
-          </UiButton>
         </div>
       </UiCard>
 
       <template v-if="workOrder">
-        <WerkorderAfspraak
-          :work-order="workOrder"
-          :can-plan="canPlan"
-          @updated="fill"
-        />
 
-        <UiCard title="Werkstappen">
+        <UiCard
+          v-if="(workOrder.data.zones ?? []).length > 0 || workOrder.data.design"
+          title="Omzetting en zone-indeling"
+        >
           <p
-            v-if="workOrder.data.steps.length === 0"
+            v-if="workOrder.data.design"
             class="wo-sub"
           >
-            Geen werkstappen.
+            {{ workOrder.data.design.lawn_m2 }} m² gazon · {{ workOrder.data.design.sprinklers }} sproeiers · {{ workOrder.data.design.zones }} zones ·
+            {{ workOrder.data.design.pressure_bar }} bar · {{ workOrder.data.design.flow_m3h }} m³/u<template v-if="workOrder.data.design.main_pipe"> · hoofdleiding {{ workOrder.data.design.main_pipe }}</template>
           </p>
-          <ul
-            v-else
-            class="wo-steps"
+          <UiTable
+            :columns="zoneColumns"
+            :rows="workOrder.data.zones ?? []"
+            :row-key="(zone) => zone.name"
+            caption="Zone-indeling"
           >
-            <li
-              v-for="step in workOrder.data.steps"
+            <template #cell-zone="{ row }">
+              <span class="wo-name">{{ row.name }}</span>
+              <span class="wo-sub">{{ row.kind }}</span>
+            </template>
+            <template #cell-state="{ row }">
+              <UiPill :tone="row.ok ? 'success' : 'warning'">
+                {{ row.ok ? 'Druk is genoeg' : 'Te weinig druk' }}
+              </UiPill>
+            </template>
+          </UiTable>
+        </UiCard>
+
+        <UiCard title="Werkstappen">
+          <template #actions>
+            <span class="wo-sub">Gepland {{ plannedHours }} u · werkelijk {{ actualHours }} u</span>
+          </template>
+          <div
+            v-for="phase in PHASES"
+            :key="phase.key"
+            class="wo-phase"
+          >
+            <h3>{{ phase.label }}</h3>
+            <div
+              v-for="step in stepsOf(phase.key)"
               :key="step.id"
+              class="wo-step"
             >
-              <label class="wo-check">
-                <input
-                  type="checkbox"
-                  :checked="step.done"
-                  :disabled="saving.busy.value || workOrder.locked"
-                  @change="toggleStep(step.id, ($event.target as HTMLInputElement).checked)"
-                >
-                <span>
-                  <span class="wo-name">{{ step.title }}</span>
-                  <span class="wo-sub">{{ step.hours }} uur gepland<template v-if="step.details"> · {{ step.details }}</template></span>
-                </span>
-              </label>
-            </li>
-          </ul>
+              <input
+                v-model="step.done"
+                type="checkbox"
+                class="wo-tick"
+                :aria-label="`Gedaan: ${step.title}`"
+                :disabled="saving.busy.value || workOrder.locked"
+                @change="toggleDone"
+              >
+              <div class="wo-step__text">
+                <UiInput
+                  v-model="step.title"
+                  :aria-label="`Werkstap ${phase.label}`"
+                  :class="{ 'wo-done': step.done }"
+                />
+                <UiInput
+                  v-model="step.details"
+                  placeholder="Toelichting (optioneel)"
+                  aria-label="Toelichting"
+                />
+              </div>
+              <UiInput
+                :model-value="String(step.hours || '')"
+                inputmode="decimal"
+                class="wo-hours"
+                placeholder="–"
+                aria-label="Geplande uren"
+                @update:model-value="step.hours = hoursOf($event) ?? 0"
+              />
+              <UiInput
+                :model-value="step.actual_hours === null ? '' : String(step.actual_hours)"
+                inputmode="decimal"
+                class="wo-hours"
+                placeholder="–"
+                aria-label="Werkelijke uren"
+                @update:model-value="step.actual_hours = hoursOf($event)"
+              />
+              <UiButton
+                variant="ghost"
+                aria-label="Werkstap verwijderen"
+                @click="removeStep(step.id)"
+              >
+                ×
+              </UiButton>
+            </div>
+            <UiButton
+              variant="secondary"
+              @click="addStep(phase.key)"
+            >
+              + Stap {{ phase.label.toLowerCase() }}
+            </UiButton>
+          </div>
+        </UiCard>
+
+        <UiCard title="Materialen">
+          <template #actions>
+            <span class="wo-sub">{{ pickedCount }} van {{ materialList.length }} verzameld</span>
+          </template>
+          <p
+            v-if="materialList.length === 0"
+            class="wo-sub"
+          >
+            Geen materiaal gepland.
+          </p>
+          <div
+            v-for="material in materialList"
+            :key="material.id"
+            class="wo-mat"
+          >
+            <input
+              v-model="material.picked"
+              type="checkbox"
+              class="wo-tick"
+              :aria-label="`Verzameld: ${material.description}`"
+              :disabled="saving.busy.value || workOrder.locked"
+              @change="toggleDone"
+            >
+            <div class="wo-step__text">
+              <UiInput
+                v-model="material.description"
+                aria-label="Omschrijving materiaal"
+                :class="{ 'wo-done': material.picked }"
+              />
+              <span class="wo-sub">{{ material.code }}</span>
+            </div>
+            <UiInput
+              :model-value="formatHundredths(material.quantity_hundredths)"
+              inputmode="decimal"
+              class="wo-hours"
+              aria-label="Aantal"
+              @update:model-value="material.quantity_hundredths = Math.round((hoursOf($event) ?? 0) * 100)"
+            />
+            <UiInput
+              v-model="material.unit"
+              class="wo-hours"
+              aria-label="Eenheid"
+            />
+            <UiButton
+              variant="ghost"
+              aria-label="Materiaal verwijderen"
+              @click="removePlannedMaterial(material.id)"
+            >
+              ×
+            </UiButton>
+          </div>
+          <UiButton
+            variant="secondary"
+            @click="addPlannedMaterial"
+          >
+            + Materiaal
+          </UiButton>
         </UiCard>
 
         <UiCard
-          v-if="workOrder.data.materials.length > 0"
-          title="Gepland materiaal"
+          v-if="stockRows.length > 0"
+          title="Voorraad"
         >
           <UiTable
-            :columns="plannedColumns"
-            :rows="workOrder.data.materials"
-            :row-key="(material) => material.id"
-            caption="Gepland materiaal"
-            empty="Geen materiaal gepland."
+            :columns="stockColumns"
+            :rows="stockRows"
+            :row-key="(row) => row.article_id"
+            caption="Voorraad bij deze werkorder"
           >
             <template #cell-article="{ row }">
-              <span class="wo-name">{{ row.description }}</span>
-              <span class="wo-sub">{{ row.code }}</span>
+              <span class="wo-name">{{ row.code }}</span>
+              <span class="wo-sub">{{ row.name }}</span>
             </template>
-            <template #cell-quantity="{ row }">
-              {{ formatHundredths(row.quantity_hundredths) }} {{ row.unit }}
+            <template #cell-planned="{ row }">
+              {{ row.planned }} {{ row.unit }}
+            </template>
+            <template #cell-state="{ row }">
+              <UiPill :tone="row.booked_off ? 'success' : 'neutral'">
+                {{ row.booked_off ? 'Afgeboekt' : '–' }}
+              </UiPill>
+            </template>
+            <template #cell-free="{ row }">
+              {{ row.on_hand }}
+              <span class="wo-sub">vrij {{ row.free }}</span>
+            </template>
+            <template #cell-book="{ row }">
+              <div class="wo-bookrow">
+                <UiInput
+                  v-model="stockQuantity[row.article_id]"
+                  inputmode="decimal"
+                  aria-label="Aantal"
+                />
+                <UiButton @click="bookStock(row, false)">
+                  Afboeken
+                </UiButton>
+                <UiButton
+                  variant="ghost"
+                  @click="bookStock(row, true)"
+                >
+                  Retour
+                </UiButton>
+              </div>
             </template>
           </UiTable>
         </UiCard>

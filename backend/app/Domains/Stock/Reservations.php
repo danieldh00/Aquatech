@@ -43,4 +43,25 @@ final class Reservations
     {
         StockReservation::query()->where($ownerColumn, $ownerId)->delete();
     }
+
+    /**
+     * What one owner reserves per article, in ten-thousandths.
+     *
+     * @param  self::WORK_ORDER|self::WEB_ORDER  $ownerColumn
+     * @param  list<string>  $articleIds
+     * @return array<string, int>
+     */
+    public function totalsFor(string $ownerColumn, string $ownerId, array $articleIds = []): array
+    {
+        $query = StockReservation::query()->where($ownerColumn, $ownerId);
+        if ($articleIds !== []) {
+            $query->whereIn('article_id', $articleIds);
+        }
+        $totals = [];
+        foreach ($query->get(['article_id', 'quantity']) as $reservation) {
+            $totals[$reservation->article_id] = ($totals[$reservation->article_id] ?? 0) + Quantity::parse($reservation->quantity);
+        }
+
+        return $totals;
+    }
 }

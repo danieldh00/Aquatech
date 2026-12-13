@@ -139,6 +139,45 @@ final class WorkOrderStock
     }
 
     /**
+     * The stock picture of a work order for its screen: per planned article what the plan asks for, what is booked
+     * off, what this work order still reserves, and the stock of the warehouse.
+     *
+     * @return list<array{article_id: string, code: string, name: string, unit: string, planned: string, used: string, reserved: string, on_hand: string, free: string, booked_off: bool}>
+     */
+    public function panel(WorkOrder $workOrder): array
+    {
+        $planned = $this->planned($workOrder);
+        if ($planned === []) {
+            return [];
+        }
+        $ids = array_keys($planned);
+        $articles = $this->articles->byIds($ids);
+        $levels = $this->ledger->levels($ids);
+        $reservedAll = $this->ledger->reserved($ids);
+        $reservedHere = $this->reservations->totalsFor(Reservations::WORK_ORDER, $workOrder->id);
+        $used = $this->used($workOrder->id);
+        $rows = [];
+        foreach ($planned as $articleId => $quantity) {
+            $article = $articles[$articleId] ?? null;
+            if ($article === null) {
+                continue;
+            }
+            $onHand = Quantity::parse($levels[$articleId]['on_hand'] ?? '0');
+            $usedHere = $used[$articleId] ?? 0;
+            $rows[] = [
+                'article_id' => $articleId, 'code' => $article['code'], 'name' => $article['name'], 'unit' => $article['unit'],
+                'planned' => Quantity::format($quantity), 'used' => Quantity::format($usedHere),
+                'reserved' => Quantity::format($reservedHere[$articleId] ?? 0), 'on_hand' => Quantity::format($onHand),
+                'free' => Quantity::format($onHand - ($reservedAll[$articleId] ?? 0)),
+                'booked_off' => $usedHere >= $quantity,
+            ];
+        }
+        usort($rows, static fn (array $left, array $right): int => strcmp($left['code'], $right['code']));
+
+        return $rows;
+    }
+
+    /**
      * Gereed: what is still reserved is booked off, unless usage was booked; then only the reservation lapses.
      *
      * @throws WorkOrderRefused
