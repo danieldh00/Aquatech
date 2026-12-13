@@ -37,6 +37,16 @@ final class LogboekTest extends TestCase
         $this->assertSame('/api/x', $line->data['pad']);
     }
 
+    public function test_a_request_id_from_the_client_is_only_kept_when_it_is_plain(): void
+    {
+        $log = app(AppLog::class);
+        $log->record('warn', 'traag', 'Traag verzoek', requestId: 'req-1.a_B');
+        $log->record('warn', 'traag', 'Traag verzoek', requestId: '=HYPERLINK("http://x")');
+        $log->record('warn', 'traag', 'Traag verzoek', requestId: str_repeat('a', 41));
+
+        $this->assertSame(['req-1.a_B'], AppLogEntry::query()->whereNotNull('request_id')->pluck('request_id')->all());
+    }
+
     public function test_it_filters_on_level_source_period_and_code(): void
     {
         $this->actingAs(User::factory()->admin()->create());

@@ -36,7 +36,7 @@ final class AppLog
                 'source' => $source,
                 'message' => self::clean($message, self::MAX_MESSAGE),
                 'error_id' => $errorId,
-                'request_id' => $requestId === null ? null : mb_substr($requestId, 0, 40),
+                'request_id' => $requestId !== null && preg_match('/^[A-Za-z0-9._-]{1,40}$/', $requestId) === 1 ? $requestId : null,
                 'duration_ms' => $durationMs,
                 'data' => $data === [] ? null : self::cleanData($data),
             ]);
