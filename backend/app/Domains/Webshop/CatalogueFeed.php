@@ -81,6 +81,8 @@ final class CatalogueFeed
                 'group_id' => isset($groups[$article['group_id'] ?? '']) ? $article['group_id'] : null,
                 'sub_values' => (object) $article['sub_values'],
                 'category_id' => $article['category_id'],
+                // Without an own category: the shop category names from the old app, for display only (TAK-0005).
+                'legacy_category_names' => $article['category_id'] === null ? ($terms->legacy_category_names ?? []) : [],
                 'vat_rate' => $article['vat_rate'],
                 'weight_grams' => $article['weight_grams'],
                 'unit_content' => $article['unit_content'],

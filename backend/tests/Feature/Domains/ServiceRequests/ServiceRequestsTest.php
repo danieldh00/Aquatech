@@ -111,7 +111,8 @@ final class ServiceRequestsTest extends TestCase
         $this->post('/api/portal/requests/'.$id.'/photos', ['photo' => $this->png(), 'thumb' => $this->png()], ['Accept' => 'application/json'])->assertCreated();
 
         $this->actingAs($this->admin);
-        $this->getJson('/api/service-requests?open=1')->assertOk()->assertJsonPath('items.0.id', $id)->assertJsonPath('kinds.storing', 'Storing');
+        $this->getJson('/api/service-requests?open=1')->assertOk()->assertJsonPath('items.0.id', $id)->assertJsonPath('items.0.photo_count', 1)->assertJsonPath('kinds.storing', 'Storing');
+        $this->assertArrayHasKey('address', (array) $this->getJson('/api/service-requests?open=1')->json('items.0'));
         $this->putJson('/api/service-requests/'.$id, ['status' => 'ingepland'])->assertUnprocessable();
         $this->putJson('/api/service-requests/'.$id, ['status' => 'in_behandeling', 'reply' => 'We komen dinsdag.', 'note' => 'sleutel bij buren'])->assertOk()
             ->assertJsonPath('note', 'sleutel bij buren')->assertJsonPath('status_label', 'In behandeling');

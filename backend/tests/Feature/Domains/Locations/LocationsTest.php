@@ -67,9 +67,29 @@ final class LocationsTest extends TestCase
         $dossier = $this->getJson('/api/locations/'.$key)->assertOk()->assertJsonPath('customers.0.name', 'Jan Tuin');
         $this->assertEqualsCanonicalizing([$first, $second], array_column($this->rows($dossier, 'installations'), 'id'));
         $dossier->assertJsonPath('materials.0.placed_hundredths', 400)->assertJsonPath('materials.0.used_hundredths', 0);
+        $installation = collect($this->rows($dossier, 'installations'))->firstWhere('id', $first);
+        $this->assertIsArray($installation);
+        $this->assertArrayHasKey('plan_id', $installation);
+        $installationMaterials = $installation['materials'] ?? null;
+        $this->assertIsArray($installationMaterials);
+        $this->assertIsArray($installationMaterials[0] ?? null);
+        $this->assertSame(200, $installationMaterials[0]['placed_hundredths'] ?? null);
 
         $this->getJson('/api/locations/l-0000000000000000')->assertNotFound();
         $this->getJson('/api/locations/onzin')->assertNotFound();
+    }
+
+    public function test_the_overview_exports_to_excel_for_staff_only(): void
+    {
+        $this->getJson('/api/locations/export')->assertUnauthorized();
+        [$user, $customer] = $this->customerAccount();
+        $this->actingAs($user);
+        $this->getJson('/api/locations/export')->assertForbidden();
+        $this->actingAs($this->admin);
+        $this->workOrder($customer, self::ADDRESS, 'gereed');
+        $response = $this->get('/api/locations/export')->assertOk();
+        $this->assertStringContainsString('klantdossiers.xlsx', (string) $response->headers->get('Content-Disposition'));
+        $this->assertStringStartsWith('PK', (string) $response->getContent());
     }
 
     public function test_customer_sees_only_own_installations_and_shared_photos(): void
@@ -82,6 +102,11 @@ final class LocationsTest extends TestCase
         $shared = $this->photo($own, true);
         $this->photo($own, false);
         $onlyForeign = $this->workOrder($other, 'Kerkstraat 9, 8071 AB Nunspeet', 'gereed');
+        $stored = DB::table('work_orders')->where('id', $own)->value('data');
+        $ownData = (array) json_decode(is_string($stored) ? $stored : '{}', true);
+        $ownData['instructions'] = 'sleutel onder de mat';
+        $ownData['internal_note'] = 'geheim';
+        DB::table('work_orders')->where('id', $own)->update(['crew' => 'Ploeg Noord', 'data' => json_encode($ownData)]);
         $key = Locations::keyOf(self::ADDRESS);
         $this->assertIsString($key);
 
@@ -90,6 +115,7 @@ final class LocationsTest extends TestCase
         $portal->assertJsonPath('work_orders.0.location', $key);
         $dossier = $this->getJson('/api/portal/locations/'.$key)->assertOk()
             ->assertJsonMissingPath('customers')->assertJsonMissingPath('installations.0.assignee_name')->assertJsonMissingPath('materials.0.used_hundredths');
+        $dossier->assertJsonPath('installations.0.installer', 'Ploeg Noord')->assertJsonMissingPath('installations.0.instructions')->assertJsonMissingPath('installations.0.internal_note');
         $this->assertSame([$own], array_column($this->rows($dossier, 'installations'), 'id'));
         $this->assertNotContains($foreign, array_column($this->rows($dossier, 'installations'), 'id'));
         $photos = $dossier->json('installations.0.photos');

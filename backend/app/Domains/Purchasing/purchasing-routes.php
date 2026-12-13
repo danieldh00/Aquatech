@@ -1,20 +1,27 @@
 <?php
 
+use App\Domains\Purchasing\Http\ApplyOrderInvoiceController;
 use App\Domains\Purchasing\Http\ApplyPriceListController;
 use App\Domains\Purchasing\Http\ApproveProposalsController;
 use App\Domains\Purchasing\Http\CancelOrderController;
 use App\Domains\Purchasing\Http\CloseOrderController;
 use App\Domains\Purchasing\Http\DeleteOrderController;
 use App\Domains\Purchasing\Http\DismissProposalController;
+use App\Domains\Purchasing\Http\ExportOrdersController;
+use App\Domains\Purchasing\Http\ExportProposalController;
 use App\Domains\Purchasing\Http\GenerateCustomerOrdersController;
 use App\Domains\Purchasing\Http\ListCustomerOrdersController;
 use App\Domains\Purchasing\Http\ListOrdersController;
 use App\Domains\Purchasing\Http\ListProposalsController;
+use App\Domains\Purchasing\Http\ListSupplierPacksController;
+use App\Domains\Purchasing\Http\OrderExcelController;
 use App\Domains\Purchasing\Http\OrderPdfController;
 use App\Domains\Purchasing\Http\PlaceOrderController;
 use App\Domains\Purchasing\Http\PreviewPriceListController;
 use App\Domains\Purchasing\Http\PriceListFieldsController;
+use App\Domains\Purchasing\Http\ReadFreightInvoiceController;
 use App\Domains\Purchasing\Http\ReadOrderDocumentController;
+use App\Domains\Purchasing\Http\ReadOrderInvoiceController;
 use App\Domains\Purchasing\Http\ReceiveOrderController;
 use App\Domains\Purchasing\Http\RefreshProposalsController;
 use App\Domains\Purchasing\Http\RestoreProposalsController;
@@ -38,6 +45,7 @@ use Illuminate\Support\Facades\Route;
  */
 Route::middleware(['auth:sanctum', 'throttle:120,1,purchasing', 'right:voorraad'])->prefix('purchasing')->group(function (): void {
     Route::get('/orders', ListOrdersController::class)->name('purchasing.orders.index');
+    Route::get('/orders/export', ExportOrdersController::class)->name('purchasing.orders.export');
     Route::post('/orders', StoreOrderController::class)->name('purchasing.orders.store');
     Route::post('/orders/received', StoreReceivedOrderController::class)->name('purchasing.orders.store-received');
     Route::get('/orders/{order}', ShowOrderController::class)->whereUuid('order')->name('purchasing.orders.show');
@@ -50,16 +58,22 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,purchasing', 'right:voorraad'
     Route::post('/orders/{order}/close', CloseOrderController::class)->whereUuid('order')->name('purchasing.orders.close');
     Route::post('/orders/{order}/cancel', CancelOrderController::class)->whereUuid('order')->name('purchasing.orders.cancel');
 
+    Route::get('/orders/{order}/excel', OrderExcelController::class)->whereUuid('order')->name('purchasing.orders.excel');
     Route::get('/orders/{order}/pdf', OrderPdfController::class)->whereUuid('order')->name('purchasing.orders.pdf');
     Route::get('/orders/{order}/mail', ShowOrderMailController::class)->whereUuid('order')->name('purchasing.orders.mail');
     Route::put('/orders/{order}/delivery', UpdateOrderDeliveryController::class)->whereUuid('order')->name('purchasing.orders.delivery');
     Route::post('/orders/{order}/tracking', UpdateOrderTrackingController::class)->whereUuid('order')->name('purchasing.orders.tracking');
+    // Purchase packs of an article at a supplier, for adding a line by hand (Melding: TAK-0030).
+    Route::get('/suppliers/{supplier}/packs', ListSupplierPacksController::class)->whereUuid('supplier')->name('purchasing.suppliers.packs');
+    // Prices of a later invoice on a received order (Melding: TAK-0021).
+    Route::post('/orders/{order}/invoice/apply', ApplyOrderInvoiceController::class)->whereUuid('order')->name('purchasing.orders.invoice.apply');
 
     // Purchase orders for customer orders (Melding: TAK-0022, ADR 0128).
     Route::get('/customer-orders', ListCustomerOrdersController::class)->name('purchasing.customer-orders.index');
     Route::post('/customer-orders/generate', GenerateCustomerOrdersController::class)->name('purchasing.customer-orders.generate');
 
     Route::get('/proposal', ShowProposalController::class)->name('purchasing.proposal');
+    Route::get('/proposal/export', ExportProposalController::class)->name('purchasing.proposal.export');
     Route::get('/proposals', ListProposalsController::class)->name('purchasing.proposals.index');
     Route::post('/proposals/approve', ApproveProposalsController::class)->name('purchasing.proposals.approve');
     Route::post('/proposals/restore', RestoreProposalsController::class)->name('purchasing.proposals.restore');
@@ -71,6 +85,8 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,purchasing', 'right:voorraad'
 // Heavier: a whole proposal round or a price list of up to 5000 rows.
 Route::middleware(['auth:sanctum', 'throttle:10,1,purchasing-heavy', 'right:voorraad'])->prefix('purchasing')->group(function (): void {
     Route::post('/documents/read', ReadOrderDocumentController::class)->name('purchasing.documents.read');
+    Route::post('/orders/{order}/invoice/read', ReadOrderInvoiceController::class)->whereUuid('order')->name('purchasing.orders.invoice.read');
+    Route::post('/orders/{order}/freight-invoice/read', ReadFreightInvoiceController::class)->whereUuid('order')->name('purchasing.orders.freight-invoice.read');
     Route::post('/proposals/refresh', RefreshProposalsController::class)->name('purchasing.proposals.refresh');
     Route::post('/price-lists/{supplier}/preview', PreviewPriceListController::class)->whereUuid('supplier')->name('purchasing.price-lists.preview');
     Route::post('/price-lists/{supplier}/apply', ApplyPriceListController::class)->whereUuid('supplier')->name('purchasing.price-lists.apply');

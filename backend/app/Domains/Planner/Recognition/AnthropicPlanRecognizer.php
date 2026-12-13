@@ -2,6 +2,7 @@
 
 namespace App\Domains\Planner\Recognition;
 
+use App\Domains\Settings\AiUsageRecorder;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
@@ -81,7 +82,7 @@ final class AnthropicPlanRecognizer implements PlanRecognizer
         }
         $used = $response->json('model');
 
-        return ['answer' => $answer, 'model' => is_string($used) && $used !== '' ? $used : $model];
+        return ['answer' => $answer, 'model' => is_string($used) && $used !== '' ? $used : $model, 'usage' => AiUsageRecorder::tokensOf($response->json('usage'))];
     }
 
     /**

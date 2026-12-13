@@ -6,7 +6,11 @@ import { fakeApi, owner, stubFetch, type Routes } from '@/__tests__/fake-api'
 import { orderSummary, supplierId } from '@/__tests__/purchasing-fixtures'
 import { refreshSession, resetSessionForTests } from '@/session'
 
+import { saveFile } from '@/utils/save-file'
+
 import InkoopordersView from '../InkoopordersView.vue'
+
+vi.mock('@/utils/save-file', () => ({ saveFile: vi.fn() }))
 
 const firstPage = 'GET /api/purchasing/orders?status=open&page=1&per_page=25'
 const suppliers = 'GET /api/suppliers?page=1&per_page=200'
@@ -66,6 +70,29 @@ describe('InkoopordersView', () => {
     await supplier?.setValue(supplierId)
     await flushPromises()
     expect(calls).toContain(bySupplier)
+  })
+
+  it('shows only receipts without an order when asked', async () => {
+    const receipts = 'GET /api/purchasing/orders?status=open&origin=ontvangst&page=1&per_page=25'
+    const { wrapper, calls } = await mountWith({ [receipts]: [200, page([])] })
+    await wrapper.find('input[type="checkbox"]').setValue(true)
+    await flushPromises()
+    expect(calls).toContain(receipts)
+  })
+
+  it('filters on the creation date and exports the same filters to Excel', async () => {
+    const dated = 'GET /api/purchasing/orders?status=open&from=2026-03-01&to=2026-03-31&page=1&per_page=25'
+    const exported = 'GET /api/purchasing/orders/export?status=open&from=2026-03-01&to=2026-03-31&page=1&per_page=25'
+    const { wrapper, calls } = await mountWith({ [dated]: [200, page([])], [exported]: [200, 'PK'] })
+    await wrapper.find('#io-from').setValue('2026-03-01')
+    await wrapper.find('#io-to').setValue('2026-03-31')
+    await flushPromises()
+    expect(calls).toContain(dated)
+    const button = wrapper.findAll('button').find((candidate) => candidate.text() === 'Excel')
+    await button?.trigger('click')
+    await flushPromises()
+    expect(calls.some((call) => call.startsWith('GET /api/purchasing/orders/export?') && call.includes('from=2026-03-01'))).toBe(true)
+    expect(saveFile).toHaveBeenCalled()
   })
 
   it('starts a receipt without an order', async () => {

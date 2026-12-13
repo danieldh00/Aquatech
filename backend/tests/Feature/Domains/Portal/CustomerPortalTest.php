@@ -95,6 +95,26 @@ final class CustomerPortalTest extends TestCase
         $this->getJson('/api/portal/workorders/'.Str::uuid())->assertNotFound();
     }
 
+    public function test_dossier_shows_only_the_known_design_figures_and_new_overview_fields(): void
+    {
+        [$user, $customer] = $this->customerAccount();
+        $this->actingAs($this->admin);
+        $id = $this->workOrder($customer);
+        $stored = DB::table('work_orders')->where('id', $id)->value('data');
+        $data = (array) json_decode(is_string($stored) ? $stored : '{}', true);
+        $data['design'] = ['lawn_m2' => 120, 'sprinklers' => 8, 'cost_price' => 999, 'internal_note' => 'geheim'];
+        $data['materials'] = [['code' => 'KBI.20.12', 'description' => 'Koppeling', 'quantity_hundredths' => 400, 'unit' => 'st', 'cost_price' => 5]];
+        DB::table('work_orders')->where('id', $id)->update(['data' => json_encode($data)]);
+
+        $this->actingAs($user);
+        $dossier = $this->getJson('/api/portal/workorders/'.$id)->assertOk()
+            ->assertJsonPath('design.lawn_m2', 120)->assertJsonMissingPath('design.cost_price')->assertJsonMissingPath('design.internal_note')
+            ->assertJsonPath('materials.0.code', 'KBI.20.12')->assertJsonMissingPath('materials.0.cost_price');
+        $this->assertStringNotContainsString('999', (string) $dossier->getContent());
+        $overview = $this->getJson('/api/portal')->assertOk();
+        $this->assertArrayHasKey('progress', $this->rows($overview, 'work_orders')[0]);
+    }
+
     public function test_a_work_order_of_another_organisation_is_not_found(): void
     {
         [$user, $customer] = $this->customerAccount();

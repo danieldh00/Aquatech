@@ -314,6 +314,14 @@ async function save(): Promise<void> {
           Bij akkoord vanzelf een aanbetalingsfactuur maken
         </label>
       </UiCard>
+      <UiCard title="Bedrijfsgegevens">
+        <p>
+          De bedrijfsgegevens op offertes en facturen (naam, adres, KvK, btw-nummer, IBAN) zijn dezelfde en staan bij
+          <RouterLink :to="{ name: 'invoice-settings' }">
+            Facturen &gt; Instellingen
+          </RouterLink>.
+        </p>
+      </UiCard>
     </template>
   </div>
 </template>

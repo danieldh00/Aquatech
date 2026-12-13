@@ -71,6 +71,7 @@ export const orderLineSchema = z.object({
   unit_cost_cents: centsSchema,
   amount_cents: centsSchema,
   backup: z.nullable(backupSchema),
+  pack: z.nullable(z.object({ name: z.string(), qty: z.int(), count: z.nullable(quantitySchema) })),
 })
 export type OrderLine = z.infer<typeof orderLineSchema>
 
@@ -102,6 +103,14 @@ export const orderSchema = z.extend(orderSummarySchema, {
   /** The last mail of the order to the supplier. */
   mail_sent_at: z.optional(z.nullable(z.string())),
   mail_sent_to: z.optional(z.string()),
+  /** What an order that was (partly) received carries in freight (ADR 0120); null before anything came in. */
+  freight: z.optional(z.nullable(z.object({
+    declared_cents: z.nullable(z.int()),
+    note: z.nullable(z.string()),
+    amount_cents: z.int(),
+    sources: z.array(z.string()),
+    invoices: z.array(z.string()),
+  }))),
 })
 export type Order = z.infer<typeof orderSchema>
 
@@ -238,6 +247,9 @@ export interface OrderQuery {
   status?: OrderFilter
   supplierId?: string
   origin?: OrderOrigin
+  /** Creation date range, `YYYY-MM-DD`, both included. */
+  from?: string
+  to?: string
   search?: string
   page?: number
   perPage?: number
@@ -251,11 +263,33 @@ export function ordersPath(query: OrderQuery = {}): string {
   if (status !== 'alle') params.set('status', status)
   if (query.supplierId !== undefined && query.supplierId !== '') params.set('supplier_id', query.supplierId)
   if (query.origin !== undefined) params.set('origin', query.origin)
+  if (query.from !== undefined && query.from !== '') params.set('from', query.from)
+  if (query.to !== undefined && query.to !== '') params.set('to', query.to)
   const search = query.search?.trim() ?? ''
   if (search !== '') params.set('q', search)
   params.set('page', String(query.page ?? 1))
   params.set('per_page', String(query.perPage ?? ORDERS_PER_PAGE))
   return `/api/purchasing/orders?${params.toString()}`
+}
+
+/** The orders of the current filter as an Excel file. */
+export function downloadOrderExport(query: Omit<OrderQuery, 'page' | 'perPage'> = {}, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download(ordersPath(query).replace('/api/purchasing/orders?', '/api/purchasing/orders/export?'))
+}
+
+/** The live purchase proposal as an Excel file. */
+export function downloadProposalExport(client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download('/api/purchasing/proposal/export')
+}
+
+const supplierPackSchema = z.object({ name: z.string(), qty: z.int(), supplier_sku: z.string(), cost_price_cents: z.nullable(centsSchema) })
+export type SupplierPack = z.infer<typeof supplierPackSchema>
+
+/** The purchase packs of one article at a supplier, to offer when a line is added by hand (Melding: TAK-0030). */
+export async function fetchSupplierPacks(supplierId: string, articleId: string, client: ApiClient = api): Promise<SupplierPack[]> {
+  const path = `/api/purchasing/suppliers/${encodeURIComponent(supplierId)}/packs?article_id=${encodeURIComponent(articleId)}`
+  const answer = await client.request(path, { schema: z.object({ packs: z.array(supplierPackSchema) }) })
+  return answer.packs
 }
 
 export interface OrderLineInput {
@@ -264,6 +298,9 @@ export interface OrderLineInput {
   quantity: string
   unit_cost_cents: number | null
   supplier_sku: string
+  /** Purchase pack the supplier delivers in; quantity and price stay per piece. */
+  pack_name?: string
+  pack_qty?: number
 }
 
 export interface OrderInput {

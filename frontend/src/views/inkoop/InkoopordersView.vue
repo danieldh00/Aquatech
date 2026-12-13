@@ -4,6 +4,7 @@ import { RouterLink, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import {
+  downloadOrderExport,
   fetchOrders,
   formatDate,
   formatQuantity,
@@ -24,6 +25,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { formatCents } from '@/utils/money'
+import { saveFile } from '@/utils/save-file'
 
 import { statusTone } from './order-status'
 import { useSupplierOptions } from './supplier-options'
@@ -44,6 +46,10 @@ const loadError = ref<string | null>(null)
 
 const status = ref<OrderFilter>('open')
 const supplierId = ref('')
+const receiptsOnly = ref(false)
+const dateFrom = ref('')
+const dateTo = ref('')
+const exporting = ref(false)
 const search = ref('')
 const page = ref(1)
 const pageSize = ref(ORDERS_PER_PAGE)
@@ -72,13 +78,39 @@ function errorText(error: unknown): string {
   return error instanceof ApiError ? error.userMessage : 'Onbekende fout'
 }
 
+/** The filters as the list and the Excel export send them. */
+function filterQuery(): { status: OrderFilter; supplierId: string; origin?: 'ontvangst'; from: string; to: string; search: string } {
+  return {
+    status: status.value,
+    supplierId: supplierId.value,
+    ...(receiptsOnly.value ? { origin: 'ontvangst' as const } : {}),
+    from: dateFrom.value,
+    to: dateTo.value,
+    search: search.value,
+  }
+}
+
+/** Downloads the orders of the current filters as an Excel file. */
+async function exportExcel(): Promise<void> {
+  exporting.value = true
+  try {
+    const file = await downloadOrderExport(filterQuery())
+    saveFile(file.blob, file.filename)
+    loadError.value = null
+  } catch (error) {
+    loadError.value = errorText(error)
+  } finally {
+    exporting.value = false
+  }
+}
+
 let requestNumber = 0
 
 async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const result = await fetchOrders({ status: status.value, supplierId: supplierId.value, search: search.value, page: page.value, perPage: pageSize.value })
+    const result = await fetchOrders({ ...filterQuery(), page: page.value, perPage: pageSize.value })
     if (current !== requestNumber) return
     orders.value = result.data
     total.value = result.total
@@ -106,7 +138,7 @@ watch(search, () => {
   clearTimeout(searchTimer)
   searchTimer = setTimeout(reloadFromStart, SEARCH_DELAY_MS)
 })
-watch([status, supplierId], reloadFromStart)
+watch([status, supplierId, receiptsOnly, dateFrom, dateTo], reloadFromStart)
 watch([page, pageSize], () => {
   void load()
 })
@@ -143,7 +175,7 @@ onBeforeUnmount(() => {
         variant="primary"
         @click="router.push({ name: 'purchase-order', params: { id: 'nieuw' } })"
       >
-        Nieuwe inkooporder
+        + Inkooporder
       </UiButton>
     </template>
   </UiPageHeader>
@@ -181,6 +213,33 @@ onBeforeUnmount(() => {
         aria-label="Leverancier"
         :options="[{ value: '', label: 'Alle leveranciers' }, ...supplierChoices]"
       />
+      <UiInput
+        id="io-from"
+        v-model="dateFrom"
+        class="auto"
+        type="date"
+        aria-label="Van"
+      />
+      <UiInput
+        id="io-to"
+        v-model="dateTo"
+        class="auto"
+        type="date"
+        aria-label="Tot en met"
+      />
+      <label class="check">
+        <input
+          v-model="receiptsOnly"
+          type="checkbox"
+        >
+        Alleen ontvangstbonnen
+      </label>
+      <UiButton
+        :busy="exporting"
+        @click="exportExcel"
+      >
+        Excel
+      </UiButton>
     </div>
 
       <div
@@ -243,6 +302,13 @@ onBeforeUnmount(() => {
 
 .list {
   margin-top: 10px;
+}
+
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: var(--target-min);
 }
 
 .stack > * {

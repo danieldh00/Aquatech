@@ -12,7 +12,6 @@ import {
 } from '@/api/workorders'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
-import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
@@ -95,17 +94,18 @@ async function copy(url: string): Promise<void> {
 </script>
 
 <template>
-  <UiCard title="Afspraak met de klant">
-    <p class="wo-appointment-state">
+  <section class="wo-appt-box">
+    <h4 class="wo-appt-title">
+      Afspraak met de klant
       <UiPill :tone="appointmentTone(state)">
         {{ APPOINTMENT_LABELS[state] ?? state }}
       </UiPill>
-      <span
-        v-if="response"
-        class="wo-sub"
-      >
-        {{ response.answer === 'bevestigd' ? 'Bevestigd' : 'Ander moment gevraagd' }} door {{ response.name }} op {{ moment(response.at) }}<template v-if="!response.current"> (voor een eerder moment)</template>
-      </span>
+    </h4>
+    <p
+      v-if="response"
+      class="wo-sub"
+    >
+      {{ response.answer === 'bevestigd' ? 'Bevestigd' : 'Ander moment gevraagd' }} door <b>{{ response.name }}</b> op {{ moment(response.at) }}<template v-if="!response.current"> (voor een eerder moment)</template>
     </p>
     <p
       v-if="response && response.answer === 'ander_moment' && response.reason"
@@ -132,26 +132,29 @@ async function copy(url: string): Promise<void> {
         v-if="!planned"
         class="wo-sub"
       >
-        Plan eerst een datum; daarna kan de klant de afspraak via een link bevestigen.
+        Plan eerst een datum in; daarna kan de klant de afspraak via een link bevestigen.
       </p>
       <template v-else-if="share && share.active">
-        <p
+        <div
           v-if="share.url"
           class="wo-link"
         >
+          <UiInput
+            :model-value="share.url"
+            aria-label="Link naar de afspraak"
+            readonly
+          />
+          <UiButton @click="copy(share.url)">
+            {{ copied ? 'Gekopieerd' : 'Kopiëren' }}
+          </UiButton>
           <a
             class="tap-link"
             :href="share.url.replace('#', '?voorbeeld=1#')"
             target="_blank"
             rel="noopener"
-          >Afspraakpagina bekijken</a>
-          <UiButton
-            variant="ghost"
-            @click="copy(share.url)"
-          >
-            {{ copied ? 'Gekopieerd' : 'Link kopiëren' }}
-          </UiButton>
-        </p>
+            title="Openen zoals de klant hem ziet"
+          >Openen</a>
+        </div>
         <p
           v-else
           class="wo-sub"
@@ -159,15 +162,13 @@ async function copy(url: string): Promise<void> {
           De link komt uit de oude app en werkt voor de klant; maak een nieuwe als je hem opnieuw wilt delen.
         </p>
         <p class="wo-sub">
+          <template v-if="share.shared_at">
+            Link gemaakt {{ moment(share.shared_at) }}
+          </template>
           <template v-if="share.sent_at">
-            Verstuurd {{ moment(share.sent_at) }} naar {{ share.sent_to }}.
+            · verstuurd naar <b>{{ share.sent_to }}</b> op {{ moment(share.sent_at) }}
           </template>
-          <template v-if="share.viewed_at">
-            Geopend door de klant {{ moment(share.viewed_at) }}.
-          </template>
-          <template v-else>
-            Nog niet geopend.
-          </template>
+          · {{ share.viewed_at ? `geopend ${moment(share.viewed_at)}` : 'nog niet geopend' }}
         </p>
       </template>
 
@@ -180,7 +181,7 @@ async function copy(url: string): Promise<void> {
           :busy="mailing.busy.value"
           @click="compose"
         >
-          Afspraak mailen
+          {{ share?.sent_at || response ? 'Opnieuw naar de klant' : 'Afspraak naar de klant' }}
         </UiButton>
         <UiButton
           v-if="!share?.active"
@@ -272,5 +273,5 @@ async function copy(url: string): Promise<void> {
         </div>
       </form>
     </template>
-  </UiCard>
+  </section>
 </template>

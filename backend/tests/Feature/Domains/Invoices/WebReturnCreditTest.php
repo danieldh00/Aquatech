@@ -9,6 +9,7 @@ use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderLine;
 use App\Domains\Webshop\Orders\WebOrderPaid;
 use App\Domains\Webshop\Returns\WebReturn;
+use App\Domains\Webshop\Returns\WebReturnApproved;
 use App\Domains\Webshop\Returns\WebReturnCompleted;
 use App\Domains\Webshop\Returns\WebReturnLine;
 use Carbon\CarbonImmutable;
@@ -98,8 +99,30 @@ final class WebReturnCreditTest extends TestCase
         $this->assertNotNull($final->number);
     }
 
+    public function test_credit_on_approval_is_made_at_approval_only_with_the_setting_and_found_again_at_completion(): void
+    {
+        [$order, $lines] = $this->paidOrder();
+        $return = $this->completedReturn($order, [$lines[0]->id => 1], 'R2026-0001', WebReturn::APPROVED);
+
+        // Setting off (default): approval changes nothing.
+        WebReturnApproved::dispatch($return->id, $order->id);
+        $this->assertSame(0, Invoice::query()->where('kind', Invoice::CREDIT)->count());
+
+        $this->saveSettings(['web_credit_on_approval' => true]);
+        WebReturnApproved::dispatch($return->id, $order->id);
+        WebReturnApproved::dispatch($return->id, $order->id);
+        $credit = Invoice::query()->where('kind', Invoice::CREDIT)->sole();
+        $this->assertSame($return->id, $credit->web_return_id);
+        $this->assertSame(-1299, $credit->total_cents);
+
+        // The completion finds the same credit note.
+        $return->forceFill(['status' => WebReturn::COMPLETED])->save();
+        WebReturnCompleted::dispatch($return->id, $order->id);
+        $this->assertSame(1, Invoice::query()->where('kind', Invoice::CREDIT)->count());
+    }
+
     /**
-     * @param  array<string, bool>  $changes
+     * @param  array<string, bool|int>  $changes
      */
     private function saveSettings(array $changes): void
     {

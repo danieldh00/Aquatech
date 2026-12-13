@@ -8,6 +8,7 @@ import { blocksOf, navigation, visibleNavigation, type NavGroup, type NavItem } 
 import { can, moduleOn, session, signOut } from '@/session'
 
 import NavIcon from './NavIcon.vue'
+import NavLink from './NavLink.vue'
 import SidebarSearch from './SidebarSearch.vue'
 
 /*
@@ -58,6 +59,9 @@ const userMenuOpen = ref(false)
 const { busy, error, run } = useSubmit()
 
 const signedIn = computed(() => session.user !== null)
+/** A customer (role of the kind klant) gets no sidebar, like in the old app: only the navy top bar with the title "Mijn portaal". */
+const customerOnly = computed(() => session.user?.role?.kind === 'klant')
+const hasSidebar = computed(() => signedIn.value && !customerOnly.value)
 
 // The old app marks the page with these classes on <body>; the shell stylesheet keys its layout on them.
 /** Module pages get the slimmer top bar of the old app; the dashboard keeps the tall one. */
@@ -70,9 +74,9 @@ onBeforeUnmount(() => {
 
 watchEffect(() => {
   const body = document.body
-  body.classList.toggle('has-nav', signedIn.value)
-  body.classList.toggle('nav-compact', signedIn.value && compact.value)
-  body.classList.toggle('nav-open', signedIn.value && menuOpen.value)
+  body.classList.toggle('has-nav', hasSidebar.value)
+  body.classList.toggle('nav-compact', hasSidebar.value && compact.value)
+  body.classList.toggle('nav-open', hasSidebar.value && menuOpen.value)
 })
 onBeforeUnmount(() => {
   document.body.classList.remove('has-nav', 'nav-compact', 'nav-open')
@@ -86,6 +90,7 @@ const sections = computed(() => groups.value.filter((group) => group.place === u
 
 /** Whether this entry points at the page that is open now. */
 function isCurrent(item: NavItem): boolean {
+  if (item.to === undefined) return false
   try {
     const path = router.resolve(item.to).path
     return path === route.path || (item.under ?? []).some((prefix) => route.path === prefix || route.path.startsWith(`${prefix}/`))
@@ -96,6 +101,7 @@ function isCurrent(item: NavItem): boolean {
 
 /** Name of the open screen, shown in the top bar like the module title in the old app; empty on the overview. */
 const pageTitle = computed(() => {
+  if (customerOnly.value) return 'Mijn portaal'
   for (const group of navigation) {
     const match = group.items.find((item) => isCurrent(item))
     if (match) return match.title ?? match.label
@@ -216,7 +222,7 @@ async function onSignOut(): Promise<void> {
 <template>
   <header class="topbar">
     <button
-      v-if="signedIn"
+      v-if="hasSidebar"
       class="at-nav-toggle"
       type="button"
       title="Modules"
@@ -371,7 +377,7 @@ async function onSignOut(): Promise<void> {
     Uitloggen mislukt: {{ error }}
   </p>
   <nav
-    v-if="signedIn"
+    v-if="hasSidebar"
     id="app-sidebar"
     class="at-nav"
     :class="{ open: menuOpen }"
@@ -412,10 +418,10 @@ async function onSignOut(): Promise<void> {
       :key="group.place"
       class="at-nav-list at-nav-top"
     >
-      <RouterLink
+      <NavLink
         v-for="item in group.items"
         :key="item.label"
-        :to="item.to"
+        :item="item"
         class="at-nav-item"
         :title="item.label"
         :aria-current="isCurrent(item) ? 'page' : undefined"
@@ -425,7 +431,7 @@ async function onSignOut(): Promise<void> {
           class="news-count"
         >{{ countOf(item) }}<span class="hidden-label"> nieuw</span></span></span>
         <span class="at-nav-label">{{ item.label }}</span>
-      </RouterLink>
+      </NavLink>
     </div>
 
     <div
@@ -469,17 +475,17 @@ async function onSignOut(): Promise<void> {
             >
               {{ block.section }}
             </div>
-            <RouterLink
+            <NavLink
               v-for="item in block.items"
               :key="item.label"
-              :to="item.to"
+              :item="item"
               class="at-nav-item"
               :title="item.label"
               :aria-current="isCurrent(item) ? 'page' : undefined"
             >
               <span class="at-nav-ico"><NavIcon :name="item.icon" /></span>
               <span class="at-nav-label">{{ item.label }}</span>
-            </RouterLink>
+            </NavLink>
           </template>
         </div>
       </div>
@@ -490,17 +496,17 @@ async function onSignOut(): Promise<void> {
         v-for="group in footerGroups"
         :key="group.place"
       >
-        <RouterLink
+        <NavLink
           v-for="item in group.items"
           :key="item.label"
-          :to="item.to"
+          :item="item"
           class="at-nav-item"
           :title="item.label"
           :aria-current="isCurrent(item) ? 'page' : undefined"
         >
           <span class="at-nav-ico"><NavIcon :name="item.icon" /></span>
           <span class="at-nav-label">{{ item.label }}</span>
-        </RouterLink>
+        </NavLink>
       </template>
     </div>
     <button

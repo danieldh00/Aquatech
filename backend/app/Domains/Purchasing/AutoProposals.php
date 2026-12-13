@@ -50,12 +50,9 @@ final class AutoProposals
 
                     continue;
                 }
-                $bySupplier[$item['supplier_id']][] = [
-                    'article_id' => $item['article_id'],
-                    'quantity' => Quantity::format($item['order_units']),
-                    'unit_cost_cents' => $item['unit_cost_cents'],
-                    'supplier_sku' => '',
-                ];
+                foreach (self::linesOf($item) as $line) {
+                    $bySupplier[$item['supplier_id']][] = $line;
+                }
             }
 
             // First check every supplier, then write: a supplier whose lines do not check out (only with a change at
@@ -181,9 +178,45 @@ final class AutoProposals
     }
 
     /**
+     * The concept lines of one proposal item: one line per purchase pack of the cheapest combination (Melding: TAK-0030)
+     * with the price per piece of that pack, the loose article as a plain line; without a combination one plain line.
+     *
+     * @param  array{article_id: string, order_units: int, unit_cost_cents: int|null, pack_plan: list<array{name: string, qty: int, supplier_sku: string, cost_cents: int, count: int}>}  $item
+     * @return list<array{article_id: string, quantity: string, unit_cost_cents: int|null, supplier_sku: string, pack_name: string, pack_qty: int|null}>
+     */
+    public static function linesOf(array $item): array
+    {
+        if ($item['pack_plan'] === []) {
+            return [['article_id' => $item['article_id'], 'quantity' => Quantity::format($item['order_units']), 'unit_cost_cents' => $item['unit_cost_cents'], 'supplier_sku' => '', 'pack_name' => '', 'pack_qty' => null]];
+        }
+        $lines = [];
+        $loose = 0;
+        foreach ($item['pack_plan'] as $part) {
+            if ($part['name'] === '') {
+                $loose += $part['count'] * $part['qty'];
+
+                continue;
+            }
+            $lines[] = [
+                'article_id' => $item['article_id'],
+                'quantity' => Quantity::format($part['count'] * $part['qty'] * Quantity::SCALE),
+                'unit_cost_cents' => (int) round($part['cost_cents'] / $part['qty']),
+                'supplier_sku' => $part['supplier_sku'],
+                'pack_name' => $part['name'],
+                'pack_qty' => $part['qty'],
+            ];
+        }
+        if ($loose > 0) {
+            $lines[] = ['article_id' => $item['article_id'], 'quantity' => Quantity::format($loose * Quantity::SCALE), 'unit_cost_cents' => $item['unit_cost_cents'], 'supplier_sku' => '', 'pack_name' => '', 'pack_qty' => null];
+        }
+
+        return $lines;
+    }
+
+    /**
      * Whether the order already has exactly these lines, in this order.
      *
-     * @param  list<array{article_id: string, code: string, name: string, unit: string, supplier_sku: string, quantity: string, unit_cost_cents: int|null}>  $rows
+     * @param  list<array{article_id: string, code: string, name: string, unit: string, supplier_sku: string, quantity: string, unit_cost_cents: int|null, pack_name: string, pack_qty: int|null}>  $rows
      */
     private function sameLines(PurchaseOrder $order, array $rows): bool
     {
@@ -195,7 +228,8 @@ final class AutoProposals
             $row = $rows[$index];
             if ($line->article_id !== $row['article_id'] || $line->quantityUnits() !== Quantity::toUnits($row['quantity'])
                 || $line->unit_cost_cents !== $row['unit_cost_cents'] || $line->code !== $row['code'] || $line->name !== $row['name']
-                || $line->unit !== $row['unit'] || $line->supplier_sku !== $row['supplier_sku']) {
+                || $line->unit !== $row['unit'] || $line->supplier_sku !== $row['supplier_sku']
+                || $line->pack_name !== $row['pack_name'] || $line->pack_qty !== $row['pack_qty']) {
                 return false;
             }
         }

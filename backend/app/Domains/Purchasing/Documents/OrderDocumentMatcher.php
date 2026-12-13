@@ -21,12 +21,13 @@ final class OrderDocumentMatcher
 
     /**
      * @param  array<mixed>  $answer  the structured answer of the reader
+     * @param  string|null  $supplierId  the known supplier (an invoice on an existing order); null = recognise it by name
      * @return array{kind: string, supplier_id: string|null, supplier_name: string, document_number: string, document_date: string|null, freight_cents: int|null, lines: list<array{description: string, supplier_sku: string, ean: string, quantity: string|null, unit: string, unit_cost_cents: int|null, discount_pct: string|null, article_id: string|null, article_code: string|null, article_name: string|null, article_unit: string|null, match: string}>}
      */
-    public function match(array $answer): array
+    public function match(array $answer, ?string $supplierId = null): array
     {
         $supplierName = self::text($answer['supplier_name'] ?? null, 120);
-        $supplierId = $this->supplierId($supplierName);
+        $supplierId ??= $this->supplierId($supplierName);
         $all = $this->articles->allArticles();
         $ids = array_map('strval', array_keys($all));
         $links = $this->articles->supplierLinks($ids);

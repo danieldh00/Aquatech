@@ -21,10 +21,7 @@ import {
 } from '@/api/plans'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
-import UiCard from '@/components/ui/UiCard.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
-import UiField from '@/components/ui/UiField.vue'
-import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
@@ -75,20 +72,18 @@ const archiveOptions = [
   { value: 'alleen', label: 'Alleen archief' },
   { value: 'alles', label: 'Alles' },
 ]
-const deletedOptions = [
-  { value: 'nee', label: 'Zonder verwijderde plannen' },
-  { value: 'ja', label: 'Ook verwijderde plannen' },
-]
 
 const columns = computed(() => [
-  { key: 'title', label: 'Plan' },
-  { key: 'customer', label: 'Klant' },
+  { key: 'title', label: 'Projectnaam' },
+  { key: 'address', label: 'Adres' },
   ...(team ? [{ key: 'owner', label: 'Gebruiker' }] : []),
   { key: 'status', label: 'Status' },
-  { key: 'm2', label: 'm²', align: 'right' as const },
+  { key: 'lawn', label: 'Gazon m²', align: 'right' as const },
+  { key: 'm2', label: 'Totaal m²', align: 'right' as const },
+  { key: 'areas', label: 'Vlakken', align: 'right' as const },
   { key: 'sprinklers', label: 'Sproeiers', align: 'right' as const },
-  { key: 'updated', label: 'Gewijzigd' },
-  { key: 'actions', label: 'Acties', align: 'right' as const },
+  { key: 'zones', label: 'Zones', align: 'right' as const },
+  { key: 'created', label: 'Aangemaakt' },
 ])
 
 const ownerOptions = computed(() => {
@@ -109,8 +104,10 @@ const visible = computed(() => {
 const stats = computed(() => ({
   count: visible.value.length,
   inReview: visible.value.filter((plan) => plan.review.status === 'ter_controle').length,
-  approved: visible.value.filter((plan) => plan.review.status === 'goedgekeurd').length,
   m2: visible.value.reduce((sum, plan) => sum + plan.summary.totalM2, 0),
+  lawn: visible.value.reduce((sum, plan) => sum + (plan.summary.m2ByType.lawn ?? 0), 0),
+  sprinklers: visible.value.reduce((sum, plan) => sum + plan.summary.sprinklers, 0),
+  owners: new Set(visible.value.flatMap((plan) => (plan.owner ? [plan.owner.id] : []))).size,
 }))
 
 function errorText(error: unknown): string {
@@ -285,24 +282,9 @@ async function exportExcel(): Promise<void> {
 
 <template>
   <UiPageHeader
-    title="Plannen"
-    :subtitle="team ? 'Alle beregeningsplannen van de organisatie.' : 'Je eigen beregeningsplannen.'"
-  >
-    <template #actions>
-      <UiButton
-        :busy="exporting"
-        @click="exportExcel"
-      >
-        Exporteer naar Excel
-      </UiButton>
-      <UiButton
-        variant="primary"
-        @click="openNewPlan"
-      >
-        + Nieuw plan
-      </UiButton>
-    </template>
-  </UiPageHeader>
+    :title="team ? 'Alle plannen' : 'Mijn plannen'"
+    :subtitle="team ? 'Alle plannen van alle gebruikers. Klik op een plan voor de details en de historie van de aanvragen.' : 'Je eigen beregeningsplannen. Klik op een plan voor de details.'"
+  />
 
   <div class="stack">
     <UiAlert
@@ -329,88 +311,87 @@ async function exportExcel(): Promise<void> {
       class="kpis"
     >
       <div class="kpi">
-        <dt>Plannen</dt>
+        <dt>plannen</dt>
         <dd>{{ stats.count }}</dd>
       </div>
       <div class="kpi">
-        <dt>Ter controle</dt>
+        <dt>m² gazon</dt>
+        <dd>{{ number(stats.lawn) }}</dd>
+      </div>
+      <div class="kpi">
+        <dt>m² in totaal</dt>
+        <dd>{{ number(stats.m2) }}</dd>
+      </div>
+      <div class="kpi">
+        <dt>sproeiers</dt>
+        <dd>{{ stats.sprinklers }}</dd>
+      </div>
+      <div
+        v-if="team"
+        class="kpi"
+      >
+        <dt>gebruikers</dt>
+        <dd>{{ stats.owners }}</dd>
+      </div>
+      <div class="kpi">
+        <dt>ter controle</dt>
         <dd>{{ stats.inReview }}</dd>
-      </div>
-      <div class="kpi">
-        <dt>Goedgekeurd</dt>
-        <dd>{{ stats.approved }}</dd>
-      </div>
-      <div class="kpi">
-        <dt>Oppervlakte</dt>
-        <dd>{{ number(stats.m2) }} m²</dd>
       </div>
     </dl>
 
-    <UiCard>
-      <UiFormGrid :columns="team ? 4 : 3">
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Zoeken"
-        >
-          <UiInput
-            :id="id"
-            v-model="search"
-            type="search"
-            :described-by="describedBy"
-            placeholder="Plan, klant of adres"
-            autocomplete="off"
-          />
-        </UiField>
-        <UiField
+    <div class="plans-box">
+      <div class="filters">
+        <UiInput
+          v-model="search"
+          type="search"
+          class="f-search"
+          aria-label="Zoeken"
+          placeholder="Zoek op projectnaam, klant of adres"
+          autocomplete="off"
+        />
+        <UiSelect
           v-if="team"
-          v-slot="{ id, describedBy }"
-          label="Gebruiker"
+          v-model="owner"
+          class="f-select"
+          aria-label="Gebruiker"
+          :options="ownerOptions"
+        />
+        <UiSelect
+          :model-value="review"
+          class="f-select"
+          aria-label="Status"
+          :options="reviewOptions"
+          @update:model-value="review = $event as ReviewStatus | ''"
+        />
+        <label
+          v-if="admin"
+          class="check"
+        ><input
+          v-model="withDeleted"
+          type="checkbox"
+        > Ook verwijderde plannen</label>
+        <UiButton @click="openNewPlan">
+          Nieuw plan
+        </UiButton>
+        <UiButton
+          variant="primary"
+          :busy="exporting"
+          @click="exportExcel"
         >
+          Exporteer naar Excel
+        </UiButton>
+      </div>
+      <div class="filters">
+        <label class="archive">Archief
           <UiSelect
-            :id="id"
-            v-model="owner"
-            :described-by="describedBy"
-            :options="ownerOptions"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Status"
-        >
-          <UiSelect
-            :id="id"
-            :model-value="review"
-            :described-by="describedBy"
-            :options="reviewOptions"
-            @update:model-value="review = $event as ReviewStatus | ''"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Archief"
-        >
-          <UiSelect
-            :id="id"
             :model-value="archive"
-            :described-by="describedBy"
+            class="f-select"
+            aria-label="Archief"
             :options="archiveOptions"
             @update:model-value="archive = $event as ArchiveMode"
           />
-        </UiField>
-        <UiField
-          v-if="admin"
-          v-slot="{ id, describedBy }"
-          label="Verwijderd"
-        >
-          <UiSelect
-            :id="id"
-            :model-value="withDeleted ? 'ja' : 'nee'"
-            :described-by="describedBy"
-            :options="deletedOptions"
-            @update:model-value="withDeleted = $event === 'ja'"
-          />
-        </UiField>
-      </UiFormGrid>
+        </label>
+      </div>
 
       <div :aria-busy="loading ? 'true' : 'false'">
         <UiTable
@@ -435,12 +416,12 @@ async function exportExcel(): Promise<void> {
               Verwijderd
             </UiPill>
             <span
-              v-if="row.address"
-              class="muted"
-            >{{ row.address }}</span>
+              v-if="row.customer"
+              class="muted line"
+            >{{ row.customer }}</span>
           </template>
-          <template #cell-customer="{ row }">
-            {{ row.customer || '–' }}
+          <template #cell-address="{ row }">
+            {{ row.address || '–' }}
           </template>
           <template #cell-owner="{ row }">
             {{ row.owner?.displayName ?? 'Zonder account' }}
@@ -449,32 +430,35 @@ async function exportExcel(): Promise<void> {
             <UiPill :tone="statusTone(row.review.status)">
               {{ statusLabel(row.review.status) }}
             </UiPill>
+            <span
+              v-if="row.owner === null"
+              class="muted line"
+            >zonder account</span>
+          </template>
+          <template #cell-lawn="{ row }">
+            {{ number(row.summary.m2ByType.lawn ?? 0) }}
           </template>
           <template #cell-m2="{ row }">
             {{ number(row.summary.totalM2) }}
           </template>
+          <template #cell-areas="{ row }">
+            {{ row.summary.areas }}
+          </template>
           <template #cell-sprinklers="{ row }">
             {{ row.summary.sprinklers }}
           </template>
-          <template #cell-updated="{ row }">
-            {{ when(row.updatedAt) }}
+          <template #cell-zones="{ row }">
+            {{ row.summary.zones }}
           </template>
-          <template #cell-actions="{ row }">
-            <UiButton
-              v-if="!row.deletedAt"
-              variant="ghost"
-              :aria-label="`${row.title} openen in de planner`"
-              @click="openPlan(row)"
-            >
-              Openen
-            </UiButton>
+          <template #cell-created="{ row }">
+            {{ when(row.createdAt) }}
           </template>
         </UiTable>
         <p class="muted count">
           {{ visible.length }} van {{ plans.length }} plannen
         </p>
       </div>
-    </UiCard>
+    </div>
   </div>
 
   <UiDialog
@@ -646,12 +630,14 @@ async function exportExcel(): Promise<void> {
 
 .kpis {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 12px;
   margin: 0;
 }
 
 .kpi {
+  display: flex;
+  flex-direction: column-reverse;
   padding: 12px 16px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -660,13 +646,55 @@ async function exportExcel(): Promise<void> {
 
 .kpi dt {
   color: var(--color-text-muted);
-  font-size: 0.85rem;
 }
 
 .kpi dd {
-  margin: 4px 0 0;
-  font-size: 1.4rem;
-  font-weight: 600;
+  margin: 0;
+  color: var(--color-primary, var(--at-navy));
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.f-search {
+  flex: 1 1 240px;
+  width: auto;
+}
+
+.f-select {
+  flex: 0 1 200px;
+  width: auto;
+}
+
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.check input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.archive {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--color-text-muted);
+}
+
+.plans-box {
+  min-width: 0;
+  overflow-x: auto;
 }
 
 .link {

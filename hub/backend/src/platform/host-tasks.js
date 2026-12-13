@@ -179,6 +179,12 @@ const HOST_TASKS = [
     description: 'Start de nieuwe app (Laravel en Vue) als proefomgeving op apps01, op een verse kopie van de productiedatabase. De live app en haar database blijven ongemoeid: productie wordt alleen gelezen. Mail gaat alleen naar de afzendermailbox, Mollie-, Visma-, DPD- en Google-sleutels worden uit de kopie gewist en DPD live en Visma zijn van buitenaf dicht. Vooraf: de images van de nieuwe app staan in GHCR, en in Cloudflare de hostnaam aquatech-proef.den-hollander.com naar http://hub-proef-web:8080 met Cloudflare Access. De taak toont aan het eind eenmalige inloglinks. Verversen kan daarna met de knop Proefomgeving verversen hieronder.',
     addedAt: '2026-12-12',
   },
+  {
+    id: '026-proefomgeving-oude-app-bijwerken',
+    title: 'Proefomgeving: oude app laten meebewegen met nieuwe versies',
+    description: 'Zet de servertaken van de proefomgeving op de nieuwste versie en werkt de proef meteen bij. Daarna haalt de proefomgeving zelf (elk kwartier) ook nieuwe versies van de huidige app op, zoals de webshop; die bleef tot nu toe op de versie van de eerste start staan. De live app en haar database blijven ongemoeid.',
+    addedAt: '2026-12-13',
+  },
 ];
 
 const MAX_FILE_BYTES = 64 * 1024;

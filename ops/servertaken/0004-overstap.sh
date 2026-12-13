@@ -12,7 +12,7 @@
 #              --terugval  oude webshop terug op de eigen database en de nieuwe stack stoppen. De tunnel wijst daarna
 #                          weer naar de oude app (http://aquatech:3300). Wat in de nieuwe app is ingevoerd, staat niet
 #                          in de oude database.
-#            Eerste keer via servertaak 026 van de oude app (die roept 0001 met DB_MODE=bestaand aan en daarna deze).
+#            Eerste keer via servertaak 027 van de oude app (die roept 0001 met DB_MODE=bestaand aan en daarna deze).
 # Vereist:   0001 met DB_MODE=bestaand; root; de productiedatabase draait als container PROD_DB_CONTAINER (standaard
 #            aquatech-postgres); de oude app in OLD_APP_DIR (standaard /opt/apps/aquatech) met COMPOSE_FILE in .env;
 #            minstens HUB_MIN_FREE_MB (standaard 1200) beschikbaar geheugen nadat de proefomgeving is gestopt.
@@ -34,7 +34,7 @@ LEGACY_MASTER_KEY_SOURCE="${LEGACY_MASTER_KEY_SOURCE:-$OLD_APP_DIR/secrets/maste
 HUB_MIN_FREE_MB="${HUB_MIN_FREE_MB:-1200}"
 SHOP_OVERRIDE=compose.shop-api.yml
 
-[ -f "$STACK_DIR/.env" ] || die "$STACK_DIR/.env ontbreekt; draai eerst 0001 (servertaak 026 doet dat)"
+[ -f "$STACK_DIR/.env" ] || die "$STACK_DIR/.env ontbreekt; draai eerst 0001 (servertaak 027 doet dat)"
 [ "$(env_get DB_MODE "$STACK_DIR/.env")" = bestaand ] || die "DB_MODE in $STACK_DIR/.env moet bestaand zijn"
 [ -f "$OLD_APP_DIR/.env" ] || die "oude app niet gevonden in $OLD_APP_DIR"
 

@@ -5,6 +5,7 @@ use App\Domains\Klanten\Http\AnonymizePreviewController;
 use App\Domains\Klanten\Http\ArchiveCustomerController;
 use App\Domains\Klanten\Http\BulkCustomersController;
 use App\Domains\Klanten\Http\CheckCustomerVatController;
+use App\Domains\Klanten\Http\DeleteCustomersController;
 use App\Domains\Klanten\Http\DisableCustomerLoginController;
 use App\Domains\Klanten\Http\EnableCustomerLoginController;
 use App\Domains\Klanten\Http\ExportCustomersController;
@@ -46,6 +47,7 @@ Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:klanten'])->prefix('c
 // Erasing cannot be undone: a tight limit of its own (also against guessing the password).
 Route::middleware(['auth:sanctum', 'throttle:5,15,klanten-wissen', 'right:klanten'])->prefix('customers')->group(function (): void {
     Route::post('/{customer}/anonymize', AnonymizeCustomerController::class)->whereUuid('customer')->name('customers.anonymize');
+    Route::post('/bulk-delete', DeleteCustomersController::class)->name('customers.bulk-delete');
 });
 
 // The Excel import checks every address with the BAG: a limit of its own.

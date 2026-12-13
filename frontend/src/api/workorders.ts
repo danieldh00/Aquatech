@@ -152,6 +152,21 @@ const zoneSchema = z.object({
   ok: z.boolean(),
 })
 
+const headSchema = z.object({
+  nr: z.int(),
+  zone: z.string(),
+  kind: z.string(),
+  nozzle: z.string(),
+  body: z.string(),
+  sector: z.string(),
+  arc: z.int(),
+  r: z.number(),
+  left: z.int(),
+  left_text: z.string(),
+  x: z.number(),
+  y: z.number(),
+})
+
 export const workOrderSchema = z.extend(itemSchema, {
   owner_id: z.nullable(z.uuid()),
   plan_id: z.nullable(z.uuid()),
@@ -164,6 +179,7 @@ export const workOrderSchema = z.extend(itemSchema, {
   data: z.object({
     design: z.optional(z.nullable(designSchema)),
     zones: z.optional(z.array(zoneSchema)),
+    heads: z.optional(z.array(headSchema)),
     steps: z.array(stepSchema),
     materials: z.array(plannedMaterialSchema),
     report: z.object({ notes: z.string(), completed_on: z.nullable(z.string()), signed_by: z.string() }),
@@ -243,8 +259,11 @@ export interface HoursInput {
   break_minutes?: number
   minutes?: number | null
   kind?: HourKind
+  step_id?: string
   note?: string
   client_id?: string
+  /** Books for a colleague (right planning). */
+  user_id?: string | null
 }
 
 export interface MaterialInput {
@@ -345,8 +364,23 @@ export function updateWorkOrder(id: string, input: WorkOrderInput, client: ApiCl
   return client.request(one(id), { method: 'PUT', body: input, schema: workOrderSchema })
 }
 
+/** Takes over the zones, the design and the nozzle settings from the plan again; also gives the plan's points of attention. */
+export function refreshZones(id: string, client: ApiClient = api): Promise<WorkOrder & { warnings: string[] }> {
+  return client.request(`${one(id)}/rezones`, { method: 'POST', schema: z.extend(workOrderSchema, { warnings: z.array(z.string()) }) })
+}
+
+/** Takes over the planned material from the quote again; own changes and ticks are lost. */
+export function refreshMaterials(id: string, client: ApiClient = api): Promise<WorkOrder> {
+  return client.request(`${one(id)}/rematerials`, { method: 'POST', schema: workOrderSchema })
+}
+
 export function deleteWorkOrder(id: string, client: ApiClient = api): Promise<void> {
   return client.request(one(id), { method: 'DELETE' })
+}
+
+/** Wipes a work order for good, with photos, hours and material (right beheer). */
+export function purgeWorkOrder(id: string, client: ApiClient = api): Promise<void> {
+  return client.request(`/api/admin/workorders/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
 
 export function restoreWorkOrder(id: string, client: ApiClient = api): Promise<WorkOrderItem> {
@@ -363,6 +397,11 @@ export function fetchStaff(client: ApiClient = api): Promise<StaffMember[]> {
 
 export function addHours(id: string, input: HoursInput, client: ApiClient = api): Promise<WorkOrderHour> {
   return client.request(`${one(id)}/hours`, { method: 'POST', body: input, schema: hourSchema })
+}
+
+/** Changes a booked hours line. */
+export function updateHours(id: string, entryId: string, input: HoursInput, client: ApiClient = api): Promise<WorkOrderHour> {
+  return client.request(`${one(id)}/hours/${encodeURIComponent(entryId)}`, { method: 'PUT', body: input, schema: hourSchema })
 }
 
 export function removeHours(id: string, entryId: string, client: ApiClient = api): Promise<void> {
@@ -390,6 +429,11 @@ export type StockRow = z.infer<typeof stockRowSchema>
 /** The stock picture of a work order: per planned article planned, booked off, reserved and in the warehouse. */
 export function fetchStockPanel(id: string, client: ApiClient = api): Promise<StockRow[]> {
   return client.request(`${one(id)}/stock`, { schema: z.object({ data: z.array(stockRowSchema) }) }).then((result) => result.data)
+}
+
+/** Changes a booked material line. */
+export function updateMaterial(id: string, entryId: string, input: MaterialInput, client: ApiClient = api): Promise<WorkOrderMaterial> {
+  return client.request(`${one(id)}/materials/${encodeURIComponent(entryId)}`, { method: 'PUT', body: input, schema: materialSchema })
 }
 
 export function removeMaterial(id: string, entryId: string, client: ApiClient = api): Promise<void> {
@@ -618,4 +662,9 @@ export function workOrderDate(value: string | null): string {
 /** Today in Europe/Amsterdam as YYYY-MM-DD. */
 export function today(now: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Amsterdam' }).format(now)
+}
+
+/** Downloads one work order as an Excel file (data, steps, zones, material, booked hours and material). */
+export function downloadWorkOrder(id: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download(`${one(id)}.xlsx`)
 }

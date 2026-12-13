@@ -262,15 +262,16 @@ final class LegacySettingsImport
         $names = [
             'prefix' => 'prefix', 'paymentDays' => 'payment_days', 'paymentText' => 'payment_text', 'footer' => 'footer',
             'autoSend' => 'auto_send', 'mailSubject' => 'mail_subject', 'mailText' => 'mail_text', 'categories' => 'categories',
+            'debtorStart' => 'debtor_start', 'draftOnDone' => 'draft_on_done',
         ];
         $input = [];
         foreach ($names as $from => $to) {
             if (array_key_exists($from, $old)) {
-                $input[$to] = $from === 'paymentDays' && is_numeric($old[$from]) ? (int) round((float) $old[$from]) : $old[$from];
+                $input[$to] = in_array($from, ['paymentDays', 'debtorStart'], true) && is_numeric($old[$from]) ? (int) round((float) $old[$from]) : $old[$from];
             }
         }
         $webOrders = is_array($old['webOrders'] ?? null) ? $old['webOrders'] : [];
-        foreach (['enabled' => 'web_orders', 'finalize' => 'web_orders_finalize'] as $from => $to) {
+        foreach (['enabled' => 'web_orders', 'finalize' => 'web_orders_finalize', 'creditOnApproval' => 'web_credit_on_approval'] as $from => $to) {
             if (is_bool($webOrders[$from] ?? null)) {
                 $input[$to] = $webOrders[$from];
             }

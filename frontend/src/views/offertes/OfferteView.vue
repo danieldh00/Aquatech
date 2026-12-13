@@ -44,13 +44,16 @@ import {
   type QuoteStatus,
 } from '@/api/quotes'
 import QuoteOrderCard from '@/components/quotes/QuoteOrderCard.vue'
+import AddressLookupFields from '@/components/AddressLookupFields.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
+import { createCustomer } from '@/api/klanten'
 import UiDialog from '@/components/ui/UiDialog.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
+import { quoteWorkbook } from './quote-excel'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
@@ -70,6 +73,7 @@ import './quotes.css'
 
 /** Wait after the last change before asking the server for the totals. */
 const PREVIEW_DELAY_MS = 400
+const AUTOSAVE_DELAY_MS = 1500
 
 interface LineForm {
   id: number
@@ -137,6 +141,11 @@ const locked = computed(() => quote.value?.locked === true)
 const title = computed(() => (isNew.value ? 'Nieuwe offerte' : `Offerte ${quote.value?.number ?? ''}`))
 
 const vatOptions = VAT_RATES.map((rate) => ({ value: String(rate), label: `${String(rate)}%` }))
+const kindOptions = [
+  { value: 'vast', label: 'Vast' },
+  { value: 'optie', label: 'Optie' },
+  { value: 'aan', label: 'Optie (aan)' },
+]
 const sectionOptions = SECTIONS.map((section) => ({ value: section, label: SECTION_LABELS[section] }))
 const languageOptions = [{ value: 'nl', label: 'Nederlands' }, { value: 'en', label: 'Engels' }]
 const discountOptions = [{ value: 'pct', label: 'Percentage' }, { value: 'amount', label: 'Bedrag excl. btw' }]
@@ -267,21 +276,34 @@ function draft(): Draft {
   }
 }
 
+let autosaveTimer: ReturnType<typeof setTimeout> | undefined
+
 async function load(id: string): Promise<void> {
+  // A pending autosave belongs to the quote we are leaving: send it now, so nothing typed in the last moment is lost.
+  clearTimeout(autosaveTimer)
+  const leaving = quote.value
+  if (leaving !== null && leaving.id !== id && hasUnsavedChanges()) void updateQuote(leaving.id, draft()).catch(() => undefined)
   notice.value = null
   if (id === 'nieuw') {
+    // Like the old app: "Nieuwe offerte" creates the quote at once (the server fills dates, intro and terms from the
+    // settings) and opens it; everything after that saves itself.
     quote.value = null
-    loadError.value = null
-    lines.value = [blankLine()]
-    form.quote_date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Amsterdam' }).format(new Date())
-    loading.value = false
-    schedulePreview()
+    loading.value = true
+    try {
+      const made = await createQuote({ lines: [] })
+      if (route.params.id !== 'nieuw') return
+      await router.replace({ name: 'quote', params: { id: made.id } })
+    } catch (error) {
+      loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+      loading.value = false
+    }
     return
   }
   loading.value = true
   try {
     quote.value = await fetchQuote(id)
     fill(quote.value)
+    savedDraft = JSON.stringify(draft())
     loadError.value = null
   } catch (error) {
     quote.value = null
@@ -416,15 +438,64 @@ function schedulePreview(): void {
 
 watch([form, lines], schedulePreview, { deep: true })
 
+// Autosave like the old app: an existing, unlocked quote is saved a moment after the last change.
+/** The draft as last loaded or saved; a different draft means unsaved changes. */
+let savedDraft = ''
+const saveState = ref('')
+
+function hasUnsavedChanges(): boolean {
+  return quote.value !== null && !locked.value && savedDraft !== '' && JSON.stringify(draft()) !== savedDraft
+}
+
+function scheduleAutosave(): void {
+  clearTimeout(autosaveTimer)
+  if (!hasUnsavedChanges()) return
+  saveState.value = ''
+  autosaveTimer = setTimeout(() => void autosave(), AUTOSAVE_DELAY_MS)
+}
+
+async function autosave(): Promise<void> {
+  const current = quote.value
+  if (current === null || !hasUnsavedChanges()) return
+  if (saving.busy.value) {
+    scheduleAutosave()
+    return
+  }
+  const sent = JSON.stringify(draft())
+  const holder: { saved: Quote | null } = { saved: null }
+  const ok = await saving.run(async () => {
+    holder.saved = await updateQuote(current.id, draft())
+  })
+  if (!ok || holder.saved === null) return
+  // The route changed while the save was in flight: the form now shows another quote, so take nothing over.
+  if (current.id !== String(route.params.id)) return
+  // The form keeps what the user typed meanwhile; only the server's version and totals are taken over.
+  quote.value = holder.saved
+  savedDraft = sent
+  saveState.value = 'Opgeslagen'
+  scheduleAutosave()
+}
+
+watch([form, lines], scheduleAutosave, { deep: true })
+
 let customerTimer: ReturnType<typeof setTimeout> | undefined
 let articleTimer: ReturnType<typeof setTimeout> | undefined
 onBeforeUnmount(() => {
+  clearTimeout(autosaveTimer)
+  const current = quote.value
+  // Changes still waiting for the autosave are sent before the screen goes away.
+  if (current !== null && hasUnsavedChanges()) void updateQuote(current.id, draft()).catch(() => undefined)
   clearTimeout(previewTimer)
   clearTimeout(customerTimer)
   clearTimeout(articleTimer)
 })
 
 const totals = computed(() => (locked.value ? quote.value : (preview.value ?? quote.value)))
+
+/** The total of a section as the server calculated it (0 for an empty section). */
+function sectionAmount(section: string): number {
+  return totals.value?.sections.find((row) => row.section === section)?.amount_cents ?? 0
+}
 
 /** The amount of a line as the server calculated it (preview, or the saved quote). */
 function amountOf(line: LineForm): number | null {
@@ -469,6 +540,45 @@ function pickCustomer(hit: CustomerHit): void {
   form.language = hit.language === 'en' ? 'en' : 'nl'
   reverseChargeAllowed.value = hit.vat_valid
   if (!hit.vat_valid) form.vat_reverse_charge = false
+}
+
+// New customer from the quote, like the old app: made in the customer list and picked at once.
+const newCustomerOpen = ref(false)
+const creatingCustomer = useSubmit()
+const newCustomer = reactive({ name: '', email: '', phone: '', address: '' })
+const canCreateCustomer = computed(() => can('klanten'))
+
+function openNewCustomer(): void {
+  Object.assign(newCustomer, { name: '', email: '', phone: '', address: '' })
+  creatingCustomer.error.value = null
+  newCustomerOpen.value = true
+}
+
+async function saveNewCustomer(): Promise<void> {
+  const holder: { made: Awaited<ReturnType<typeof createCustomer>> | null } = { made: null }
+  const ok = await creatingCustomer.run(async () => {
+    holder.made = await createCustomer({
+      name: newCustomer.name.trim(),
+      email: newCustomer.email.trim() === '' ? null : newCustomer.email.trim(),
+      phone: newCustomer.phone.trim() === '' ? null : newCustomer.phone.trim(),
+      address: newCustomer.address.trim() === '' ? null : newCustomer.address.trim(),
+      customer_group: 'particulier',
+      company_name: null,
+      kvk_number: null,
+      vat_number: null,
+      payment_days: null,
+      document_language: 'nl',
+    })
+  })
+  const made = holder.made
+  if (!ok || made === null) return
+  newCustomerOpen.value = false
+  form.customer_id = made.id
+  form.name = made.name
+  form.address = made.address ?? ''
+  form.email = made.email ?? ''
+  form.phone = made.phone ?? ''
+  reverseChargeAllowed.value = false
 }
 
 function clearCustomer(): void {
@@ -517,6 +627,17 @@ function addLine(section: QuoteSection): void {
   lines.value.push(blankLine(section))
 }
 
+/** The kind of a line as the old app shows it: fixed, an option the customer ticks, or an option that starts ticked. */
+function kindOf(line: LineForm): string {
+  if (!line.optional) return 'vast'
+  return line.selected ? 'aan' : 'optie'
+}
+
+function setKind(line: LineForm, kind: string): void {
+  line.optional = kind !== 'vast'
+  line.selected = kind !== 'optie'
+}
+
 function removeLine(id: number): void {
   lines.value = lines.value.filter((line) => line.id !== id)
 }
@@ -530,20 +651,6 @@ function lineError(line: LineForm, field: string): string | undefined {
   return index < 0 ? undefined : saving.fieldError(`lines.${String(index)}.${field}`)
 }
 
-async function save(): Promise<Quote | null> {
-  const holder: { saved: Quote | null } = { saved: null }
-  const ok = await saving.run(async () => {
-    holder.saved = isNew.value ? await createQuote(draft()) : await updateQuote(String(route.params.id), draft())
-  })
-  const result = holder.saved
-  if (!ok || result === null) return null
-  quote.value = result
-  if (isNew.value) await router.replace({ name: 'quote', params: { id: result.id } })
-  else fill(result)
-  notice.value = 'Opgeslagen.'
-  return result
-}
-
 /** Runs a server action that returns the changed quote and shows it. */
 async function change(action: (current: Quote) => Promise<Quote>, message: string): Promise<boolean> {
   const current = quote.value
@@ -555,6 +662,7 @@ async function change(action: (current: Quote) => Promise<Quote>, message: strin
   if (ok && holder.next !== null) {
     quote.value = holder.next
     fill(holder.next)
+    savedDraft = JSON.stringify(draft())
     notice.value = message
   }
   return ok
@@ -594,11 +702,30 @@ async function copy(): Promise<void> {
   if (ok && holder.made !== null) await router.push({ name: 'quote', params: { id: holder.made.id } })
 }
 
+/** Excel of the quote as the server calculated it. */
+async function excel(): Promise<void> {
+  const current = quote.value
+  if (current === null) return
+  await acting.run(async () => {
+    const file = await quoteWorkbook(current)
+    saveFile(file.blob, file.filename)
+  })
+}
+
+/** A status chosen in the header select opens the confirmation; the select falls back to the real status until it is saved. */
+function chooseStatus(select: HTMLSelectElement): void {
+  const target = select.value as QuoteStatus
+  select.value = quote.value?.status ?? target
+  if (target !== quote.value?.status) askStatus(target)
+}
+
 async function archive(archived: boolean): Promise<void> {
   await change((current) => archiveQuote(current.id, archived), archived ? 'De offerte is gearchiveerd.' : 'De offerte staat niet meer in het archief.')
 }
 
 // Status
+/** Names in the status select, as the old app lists them. */
+const STATUS_NAMES: Record<QuoteStatus, string> = { concept: 'Concept', verzonden: 'Verzonden', akkoord: 'Akkoord', afgewezen: 'Afgewezen' }
 const statusTarget = ref<QuoteStatus | null>(null)
 const statusOpen = ref(false)
 const statusReason = ref('')
@@ -689,28 +816,80 @@ async function send(): Promise<void> {
 
   <UiPageHeader :title="title">
     <template #actions>
+      <label
+        v-if="quote"
+        class="qt-status-select"
+      >
+        Status
+        <select
+          :value="quote.status"
+          :disabled="acting.busy.value || statusActions.length === 0"
+          @change="chooseStatus(($event.target as HTMLSelectElement))"
+        >
+          <option :value="quote.status">{{ quote.status === 'verzonden' && quote.expired ? 'Verlopen' : quote.status_label }}</option>
+          <option
+            v-for="action in statusActions"
+            :key="action.target"
+            :value="action.target"
+          >{{ STATUS_NAMES[action.target] }}</option>
+        </select>
+      </label>
+      <span
+        v-if="saveState"
+        class="qt-saved"
+        role="status"
+      >{{ saveState }}</span>
       <UiButton
         v-if="quote"
         :busy="acting.busy.value"
         @click="pdf"
       >
-        PDF
-      </UiButton>
-      <UiButton
-        v-if="isNew || (quote && !locked)"
-        :busy="saving.busy.value"
-        variant="primary"
-        @click="save"
-      >
-        Opslaan
+        PDF / afdrukken
       </UiButton>
       <UiButton
         v-if="quote"
         :busy="acting.busy.value"
-        @click="openMail"
+        @click="excel"
       >
-        Versturen
+        Excel
       </UiButton>
+      <details
+        v-if="quote"
+        class="qt-menu"
+      >
+        <summary
+          aria-label="Meer acties"
+        >
+          ⋯
+        </summary>
+        <div class="qt-menu__list">
+          <button
+            type="button"
+            @click="openMail"
+          >
+            Versturen per e-mail
+          </button>
+          <button
+            type="button"
+            @click="copy"
+          >
+            Kopie maken
+          </button>
+          <button
+            type="button"
+            @click="archive(quote.archived_at === null)"
+          >
+            {{ quote.archived_at === null ? 'Archiveren' : 'Uit archief halen' }}
+          </button>
+          <button
+            type="button"
+            class="qt-menu__danger"
+            @click="deleteOpen = true"
+          >
+            Verwijderen
+          </button>
+        </div>
+      </details>
     </template>
   </UiPageHeader>
 
@@ -756,6 +935,52 @@ async function send(): Promise<void> {
     <template v-else-if="!loadError">
       <UiCard
         v-if="quote"
+        title="Digitale offerte"
+      >
+        <p class="qt-sub">
+          Maak een link waarmee de klant de offerte online bekijkt, eventuele opties kiest en digitaal akkoord geeft met naam, handtekening en akkoord op de voorwaarden.
+        </p>
+        <div class="qt-actions">
+          <UiButton
+            variant="primary"
+            :busy="acting.busy.value"
+            @click="openMail"
+          >
+            Versturen per e-mail
+          </UiButton>
+          <UiButton
+            v-if="!(quote.share.active && quote.share.url)"
+            :busy="acting.busy.value"
+            @click="makeLink"
+          >
+            Link maken
+          </UiButton>
+        </div>
+        <template v-if="quote.share.active && quote.share.url">
+          <div class="qt-link">
+            <code>{{ quote.share.url }}</code>
+            <UiButton @click="copyLink">
+              Kopiëren
+            </UiButton>
+            <UiButton
+              variant="danger"
+              :busy="acting.busy.value"
+              @click="revokeLink"
+            >
+              Link intrekken
+            </UiButton>
+          </div>
+          <p class="qt-sub">
+            Bekeken: {{ quote.share.view_count }}×
+            <template v-if="quote.share.last_viewed_at">
+              · laatst {{ quoteMoment(quote.share.last_viewed_at) }}
+            </template>
+          </p>
+        </template>
+      </UiCard>
+
+      <UiCard
+        v-if="quote && (quote.archived_at || quote.sent_to || quote.send_error)"
         title="Status"
       >
         <p>
@@ -779,74 +1004,6 @@ async function send(): Promise<void> {
         >
           Versturen mislukt: {{ quote.send_error }}
         </UiAlert>
-        <div class="qt-actions">
-          <UiButton
-            v-for="action in statusActions"
-            :key="action.target"
-            :busy="acting.busy.value"
-            @click="askStatus(action.target)"
-          >
-            {{ action.label }}
-          </UiButton>
-          <UiButton
-            :busy="acting.busy.value"
-            @click="copy"
-          >
-            Kopie maken
-          </UiButton>
-          <UiButton
-            :busy="acting.busy.value"
-            @click="archive(quote.archived_at === null)"
-          >
-            {{ quote.archived_at === null ? 'Archiveren' : 'Uit archief halen' }}
-          </UiButton>
-          <UiButton
-            variant="danger"
-            @click="deleteOpen = true"
-          >
-            Verwijderen
-          </UiButton>
-        </div>
-      </UiCard>
-
-      <UiCard
-        v-if="quote"
-        title="Link voor de klant"
-      >
-        <template v-if="quote.share.active && quote.share.url">
-          <div class="qt-link">
-            <code>{{ quote.share.url }}</code>
-            <UiButton @click="copyLink">
-              Kopiëren
-            </UiButton>
-            <UiButton
-              variant="danger"
-              :busy="acting.busy.value"
-              @click="revokeLink"
-            >
-              Link intrekken
-            </UiButton>
-          </div>
-          <p class="qt-sub">
-            Bekeken: {{ quote.share.view_count }}×
-            <template v-if="quote.share.last_viewed_at">
-              · laatst {{ quoteMoment(quote.share.last_viewed_at) }}
-            </template>
-          </p>
-        </template>
-        <template v-else>
-          <p class="qt-sub">
-            Er is geen link. Met een link kan de klant de offerte bekijken en akkoord geven.
-          </p>
-          <div class="qt-actions">
-            <UiButton
-              :busy="acting.busy.value"
-              @click="makeLink"
-            >
-              Link maken
-            </UiButton>
-          </div>
-        </template>
       </UiCard>
 
       <fieldset
@@ -886,6 +1043,14 @@ async function send(): Promise<void> {
                 </UiButton>
               </li>
             </ul>
+            <div v-if="canCreateCustomer && !form.customer_id">
+              <UiButton
+                variant="ghost"
+                @click="openNewCustomer"
+              >
+                + Nieuwe klant
+              </UiButton>
+            </div>
             <p
               v-if="form.customer_id"
               class="qt-sub"
@@ -923,17 +1088,11 @@ async function send(): Promise<void> {
                 :described-by="describedBy"
               />
             </UiField>
-            <UiField
-              v-slot="{ id, describedBy }"
+            <AddressLookupFields
+              v-model="form.address"
               label="Adres"
-            >
-              <UiTextarea
-                :id="id"
-                v-model="form.address"
-                :described-by="describedBy"
-                :rows="3"
-              />
-            </UiField>
+              :allow-manual="reverseChargeAllowed"
+            />
             <div class="qt-stack">
               <UiField
                 v-slot="{ id, describedBy, invalid }"
@@ -968,20 +1127,13 @@ async function send(): Promise<void> {
             >
             Afleveradres is gelijk aan het adres van de klant
           </label>
-          <UiField
+          <AddressLookupFields
             v-if="!form.delivery_same"
-            v-slot="{ id, describedBy, invalid }"
+            v-model="form.delivery_address"
             label="Afleveradres"
+            :allow-manual="reverseChargeAllowed"
             :error="saving.fieldError('delivery_address')"
-          >
-            <UiTextarea
-              :id="id"
-              v-model="form.delivery_address"
-              :described-by="describedBy"
-              :invalid="invalid"
-              :rows="3"
-            />
-          </UiField>
+          />
         </UiCard>
 
         <UiCard title="Gegevens">
@@ -1206,7 +1358,8 @@ async function send(): Promise<void> {
             :key="section"
           >
             <h3 class="qt-section-title">
-              {{ SECTION_LABELS[section] }}
+              <span>{{ SECTION_LABELS[section] }}</span>
+              <span>{{ formatCents(sectionAmount(section)) }}</span>
             </h3>
             <div class="qt-lines">
               <div
@@ -1274,31 +1427,37 @@ async function send(): Promise<void> {
                       :options="vatOptions"
                     />
                   </UiField>
+                  <UiField
+                    v-slot="{ id, describedBy }"
+                    label="Soort regel"
+                  >
+                    <UiSelect
+                      :id="id"
+                      :model-value="kindOf(line)"
+                      title="Een optie kiest de klant zelf; Optie (aan) staat standaard aangevinkt."
+                      :described-by="describedBy"
+                      :options="kindOptions"
+                      @update:model-value="setKind(line, $event)"
+                    />
+                  </UiField>
+                  <UiField
+                    v-slot="{ id }"
+                    label="Totaal"
+                  >
+                    <output
+                      :id="id"
+                      class="qt-line-total"
+                    >{{ amountOf(line) === null ? '' : formatCents(amountOf(line)) }}</output>
+                  </UiField>
                   <UiButton
                     variant="ghost"
+                    aria-label="Regel verwijderen"
                     @click="removeLine(line.id)"
                   >
-                    Weg
+                    ×
                   </UiButton>
                 </div>
                 <div class="qt-line-extra">
-                  <label class="qt-check">
-                    <input
-                      v-model="line.optional"
-                      type="checkbox"
-                    >
-                    Optie
-                  </label>
-                  <label
-                    v-if="line.optional"
-                    class="qt-check"
-                  >
-                    <input
-                      v-model="line.selected"
-                      type="checkbox"
-                    >
-                    Standaard geselecteerd
-                  </label>
                   <UiField
                     v-slot="{ id, describedBy }"
                     label="Interne notitie bij de regel"
@@ -1321,19 +1480,16 @@ async function send(): Promise<void> {
                   </label>
                 </div>
                 <p
-                  v-if="amountOf(line) !== null"
+                  v-if="marginText(line)"
                   class="qt-sub"
                 >
-                  Bedrag {{ formatCents(amountOf(line)) }}
-                  <template v-if="marginText(line)">
-                    · <span :class="{ 'qt-low': marginLow(line) }">{{ marginText(line) }}</span>
-                  </template>
+                  <span :class="{ 'qt-low': marginLow(line) }">{{ marginText(line) }}</span>
                 </p>
               </div>
             </div>
             <div class="qt-actions">
               <UiButton @click="addLine(section)">
-                Regel toevoegen
+                + Regel {{ SECTION_LABELS[section].toLowerCase() }}
               </UiButton>
             </div>
           </template>
@@ -1423,20 +1579,20 @@ async function send(): Promise<void> {
         <UiPill tone="neutral">
           Alleen intern
         </UiPill>
-        <dl class="qt-totals">
-          <dt>Opbrengst excl. btw</dt>
-          <dd>{{ formatCents(margin.revenue_cents) }}</dd>
-          <dt>Kosten</dt>
-          <dd>{{ formatCents(margin.cost_cents) }}</dd>
-          <dt class="qt-strong">
-            Marge
-          </dt>
-          <dd :class="['qt-strong', { 'qt-low': margin.low }]">
-            {{ formatCents(margin.margin_cents) }}<template v-if="margin.margin_bp !== null">
-              ({{ formatBp(margin.margin_bp) }})
-            </template>
-          </dd>
-        </dl>
+        <div class="qt-margin-cards">
+          <div>
+            <span>Opbrengst excl. btw</span>
+            <b>{{ formatCents(margin.revenue_cents) }}</b>
+          </div>
+          <div>
+            <span>Kosten</span>
+            <b>{{ formatCents(margin.cost_cents) }}</b>
+          </div>
+          <div>
+            <span>Marge</span>
+            <b :class="{ 'qt-low': margin.low }">{{ formatCents(margin.margin_cents) }}<template v-if="margin.margin_bp !== null"> · {{ formatBp(margin.margin_bp) }}</template></b>
+          </div>
+        </div>
         <UiAlert
           v-if="margin.low"
           tone="warning"
@@ -1445,9 +1601,9 @@ async function send(): Promise<void> {
         </UiAlert>
         <p
           v-if="margin.unknown.length > 0"
-          class="qt-sub"
+          class="qt-margin-warn"
         >
-          Zonder kostprijs (niet meegeteld): {{ margin.unknown.join(', ') }}
+          Geen kostprijs bekend voor {{ margin.unknown.join(', ') }}: die regels tellen niet mee.
         </p>
       </UiCard>
 
@@ -1622,6 +1778,73 @@ async function send(): Promise<void> {
         @click="confirmStatus"
       >
         Bevestigen
+      </UiButton>
+    </template>
+  </UiDialog>
+
+  <UiDialog
+    v-model:open="newCustomerOpen"
+    title="Nieuwe klant"
+  >
+    <UiAlert
+      v-if="creatingCustomer.error.value"
+      tone="error"
+    >
+      {{ creatingCustomer.error.value }}
+    </UiAlert>
+    <UiFormGrid :columns="2">
+      <UiField
+        v-slot="{ id, describedBy, invalid }"
+        label="Naam"
+        required
+        :error="creatingCustomer.fieldError('name')"
+      >
+        <UiInput
+          :id="id"
+          v-model="newCustomer.name"
+          :described-by="describedBy"
+          :invalid="invalid"
+        />
+      </UiField>
+      <UiField
+        v-slot="{ id, describedBy, invalid }"
+        label="E-mail"
+        :error="creatingCustomer.fieldError('email')"
+      >
+        <UiInput
+          :id="id"
+          v-model="newCustomer.email"
+          type="email"
+          :described-by="describedBy"
+          :invalid="invalid"
+        />
+      </UiField>
+      <UiField
+        v-slot="{ id, describedBy }"
+        label="Telefoon"
+      >
+        <UiInput
+          :id="id"
+          v-model="newCustomer.phone"
+          :described-by="describedBy"
+        />
+      </UiField>
+    </UiFormGrid>
+    <AddressLookupFields
+      v-model="newCustomer.address"
+      label="Adres"
+      :error="creatingCustomer.fieldError('address')"
+    />
+    <template #actions>
+      <UiButton @click="newCustomerOpen = false">
+        Annuleren
+      </UiButton>
+      <UiButton
+        variant="primary"
+        :busy="creatingCustomer.busy.value"
+        @click="saveNewCustomer"
+      >
+        Klant maken
       </UiButton>
     </template>
   </UiDialog>

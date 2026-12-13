@@ -79,8 +79,10 @@ echo "staging verwijderd" > "${path.join(root, 'staging-gedaan')}"
   fs.writeFileSync(path.join(opsTasks, 'lib.sh'), '# nep\n');
   fs.writeFileSync(path.join(opsTasks, '0001-stack-aanmaken.sh'), `#!/usr/bin/env bash
 mkdir -p "$HUB_ROOT/$1/repo/ops/servertaken"
-printf '%s\\n' "$1 $2 $DB_MODE $OLD_APP_NETWORK $APP_DOMAIN" > "${path.join(root, 'proef-0001')}"
+printf '%s\\n' "$1 $2 \${DB_MODE:-} \${OLD_APP_NETWORK:-} \${APP_DOMAIN:-}" >> "${path.join(root, 'proef-0001')}"
+touch "$HUB_ROOT/$1/.env"
 printf '#!/usr/bin/env bash\\necho "$*" > "%s"\\n' "${path.join(root, 'proef-0003')}" > "$HUB_ROOT/$1/repo/ops/servertaken/0003-proef-verversen.sh"
+printf '#!/usr/bin/env bash\\necho "$*" > "%s"\\n' "${path.join(root, 'proef-0002')}" > "$HUB_ROOT/$1/repo/ops/servertaken/0002-stack-bijwerken.sh"
 `, { mode: 0o755 });
   fs.writeFileSync(path.join(repo, 'grow-disk.sh'), `#!/usr/bin/env bash\necho "schijf vergroot" > "${path.join(root, 'schijf-gedaan')}"\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(repo, 'setup-app-update.sh'), `#!/usr/bin/env bash\necho "setup met \$SETUP_REF"\n${setupBody}\n`, { mode: 0o755 });
@@ -142,8 +144,11 @@ test('hostscript: openstaand voert de taak uit, legt hem vast en doet daarna nie
   assert.ok(fs.readFileSync(path.join(appDir, '.env'), 'utf8').split('\n').includes('IMAGE_SIGNATURE=required'), 'taak 019 maakt de handtekeningcontrole verplicht');
   assert.strictEqual(fs.statSync(path.join(appDir, '.env')).mode & 0o777, 0o600, 'taak 019: .env alleen voor de eigenaar');
   assert.ok(fs.existsSync(path.join(appDir, 'pg-backup.sh')), 'taak 004 installeert pg-backup.sh');
-  assert.strictEqual(fs.readFileSync(path.join(root, 'proef-0001'), 'utf8').trim(), `hub-proef ${REF} proef aquatech_default aquatech-proef.den-hollander.com`, 'taak 025 maakt de proefstack op de vaste commit, in het netwerk van de tunnel');
+  const proefRuns = fs.readFileSync(path.join(root, 'proef-0001'), 'utf8').trim().split('\n').map((line) => line.trim());
+  assert.strictEqual(proefRuns[0], `hub-proef ${REF} proef aquatech_default aquatech-proef.den-hollander.com`, 'taak 025 maakt de proefstack op de vaste commit, in het netwerk van de tunnel');
   assert.strictEqual(fs.readFileSync(path.join(root, 'proef-0003'), 'utf8').trim(), 'hub-proef --installeren', 'taak 025 richt de knop en de timer in en ververst');
+  assert.strictEqual(proefRuns[1], `hub-proef ${REF}`, 'taak 026 zet de servertaken van de proef op de vaste commit');
+  assert.strictEqual(fs.readFileSync(path.join(root, 'proef-0002'), 'utf8').trim(), 'hub-proef', 'taak 026 werkt de proef meteen bij');
   assert.ok(fs.existsSync(path.join(appDir, 'backup-gedraaid')), 'taak 004 maakt direct een back-up');
   assert.deepStrictEqual(fs.readdirSync(systemdDir).sort(), ['aquatech-restore-test-drive.path', 'aquatech-restore-test-drive.service', 'aquatech-restore-test.path', 'aquatech-restore-test.service', 'aquatech-restore-test.timer']);
   assert.match(fs.readFileSync(path.join(root, 'systemctl.log'), 'utf8'), /enable --now aquatech-restore-test\.timer aquatech-restore-test\.path aquatech-restore-test-drive\.path/);

@@ -4,10 +4,13 @@ namespace App\Domains\ServiceRequests\Http;
 
 use App\Domains\Audit\AuditLog;
 use App\Domains\Klanten\Customer;
+use App\Domains\Locations\Locations;
 use App\Domains\Portal\CustomerPortal;
 use App\Domains\ServiceRequests\ServiceRequest;
+use App\Domains\ServiceRequests\ServiceRequestPhoto;
 use App\Domains\ServiceRequests\ServiceRequestRefused;
 use App\Domains\ServiceRequests\ServiceRequests;
+use App\Domains\WorkOrders\WorkOrder;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,9 +28,22 @@ final class PortalServiceRequestsController
     public function index(Request $request): JsonResponse
     {
         $customer = $this->customer($request);
-        $items = ServiceRequest::query()->select(ServiceRequest::COLUMNS)->where('customer_id', $customer->id)
-            ->orderByDesc('created_at')->limit(200)->get()
-            ->map(static fn (ServiceRequest $item): array => ServiceRequests::summary($item))->values()->all();
+        $rows = ServiceRequest::query()->select(ServiceRequest::COLUMNS)->where('customer_id', $customer->id)
+            ->orderByDesc('created_at')->limit(200)->get();
+        $photoCounts = ServiceRequestPhoto::query()->whereIn('request_id', $rows->pluck('id')->all())->selectRaw('request_id, count(*) as total')
+            ->groupBy('request_id')->pluck('total', 'request_id')
+            ->map(static fn (mixed $total): int => is_numeric($total) ? (int) $total : 0)->all();
+        $planned = WorkOrder::query()->whereIn('id', $rows->pluck('work_order_id')->filter()->all())->whereNull('deleted_at')->get(['id', 'planned_date'])
+            ->mapWithKeys(static fn (WorkOrder $workOrder): array => [$workOrder->id => $workOrder->planned_date?->toDateString()]);
+        // The card of the portal also shows the photo count, the reply and the planned day of the work order.
+        $items = $rows->map(static fn (ServiceRequest $item): array => [
+            ...ServiceRequests::summary($item),
+            'photo_count' => $photoCounts[$item->id] ?? 0,
+            'reply' => $item->reply,
+            'address' => $item->address,
+            'location' => Locations::keyOf($item->address),
+            'work_order_planned_date' => $item->work_order_id === null ? null : ($planned[$item->work_order_id] ?? null),
+        ])->values()->all();
 
         return $this->json(['items' => $items]);
     }

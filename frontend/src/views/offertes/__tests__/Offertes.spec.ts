@@ -47,6 +47,7 @@ async function router(path: string): Promise<Router> {
       { path: '/', name: 'home', component: empty },
       { path: '/offertes', name: 'quotes', component: empty },
       { path: '/offertes/instellingen', name: 'quote-settings', component: empty },
+      { path: '/facturen/instellingen', name: 'invoice-settings', component: empty },
       { path: '/offertes/:id', name: 'quote', component: empty },
       { path: '/facturen/:id', name: 'invoice', component: empty },
     ],
@@ -89,6 +90,23 @@ describe('Offertes', () => {
     expect(wrapper.text()).toContain('Nog geen offertes.')
   })
 
+  it('sorts the list on the server when a column header is clicked', async () => {
+    const calls = stubFetch({
+      [`GET ${quotesPath({ all: false })}`]: [200, { data: [summary], total: 1, page: 1, per_page: 50, stats }],
+      [`GET ${quotesPath({ archive: 'verberg', all: false, sort: { key: 'excl', direction: 'asc' } })}`]: [200, { data: [summary], total: 1, page: 1, per_page: 50, stats }],
+      [`GET ${quotesPath({ archive: 'verberg', all: false, sort: { key: 'excl', direction: 'desc' } })}`]: [200, { data: [summary], total: 1, page: 1, per_page: 50, stats }],
+    })
+    const wrapper = mount(OffertesView, { attachTo: document.body, global: { plugins: [await router('/offertes')] } })
+    await flushPromises()
+    const header = wrapper.findAll('thead button').find((button) => button.text().startsWith('Excl. btw'))
+    await header?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`GET ${quotesPath({ archive: 'verberg', all: false, sort: { key: 'excl', direction: 'asc' } })}`)
+    await header?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`GET ${quotesPath({ archive: 'verberg', all: false, sort: { key: 'excl', direction: 'desc' } })}`)
+  })
+
   it('edits a quote with totals from the server', async () => {
     vi.useFakeTimers()
     const calls = stubFetch({
@@ -105,10 +123,114 @@ describe('Offertes', () => {
     await flushPromises()
     expect(calls).toContain('POST /api/quotes/preview')
     expect(wrapper.text()).toContain('121,00')
-    await wrapper.findAll('button').find((button) => button.text() === 'Opslaan')?.trigger('click')
+    // No Opslaan button for an existing quote: it saves itself a moment after the last change.
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Opslaan')).toBe(false)
+    await vi.advanceTimersByTimeAsync(2000)
     await flushPromises()
     expect(calls).toContain(`PUT /api/quotes/${ID}`)
-    expect(wrapper.text()).toContain('Opgeslagen.')
+    expect(wrapper.find('.qt-saved').text()).toBe('Opgeslagen')
+  })
+
+  it('does not take over a late autosave answer after the route moved to another quote', async () => {
+    vi.useFakeTimers()
+    const other = '0193a1c2-7d4e-7f00-8a00-0000000b0002'
+    const otherQuote = { ...full, id: other, number: 'O2026-0002', title: 'Andere' }
+    const calls = stubFetch({
+      [`GET /api/quotes/${ID}`]: [200, full],
+      [`GET /api/quotes/${other}`]: [200, otherQuote],
+      'POST /api/quotes/preview': [200, preview],
+      [`PUT /api/quotes/${ID}`]: [200, full],
+      [`PUT /api/quotes/${other}`]: [200, otherQuote],
+    })
+    const inner = globalThis.fetch
+    let release: () => void = () => undefined
+    const held = new Promise<void>((resolve) => { release = resolve })
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'PUT' && (input instanceof Request ? input.url : String(input)).includes(ID)) await held
+      return inner(input, init)
+    })
+    const instance = await router(`/offertes/${ID}`)
+    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [instance] } })
+    await flushPromises()
+    const description = wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === 'Sproeier')
+    await description?.setValue('Sproeier groot')
+    await vi.advanceTimersByTimeAsync(2000)
+    await instance.push(`/offertes/${other}`)
+    await flushPromises()
+    release()
+    await flushPromises()
+    expect(calls).toContain(`PUT /api/quotes/${ID}`)
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+    expect(wrapper.text()).toContain('Offerte O2026-0002')
+    expect(calls).not.toContain(`PUT /api/quotes/${other}`)
+  })
+
+  it('chooses the kind of a line like the old app: fixed, option or option ticked', async () => {
+    stubFetch({ [`GET /api/quotes/${ID}`]: [200, full], 'POST /api/quotes/preview': [200, preview] })
+    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })
+    await flushPromises()
+    const kind = wrapper.findAll('select').find((select) => select.findAll('option').map((option) => option.text()).join() === 'Vast,Optie,Optie (aan)')
+    expect(kind).toBeDefined()
+    expect((kind?.element as HTMLSelectElement).value).toBe('vast')
+    await kind?.setValue('optie')
+    expect((kind?.element as HTMLSelectElement).value).toBe('optie')
+    await kind?.setValue('aan')
+    expect((kind?.element as HTMLSelectElement).value).toBe('aan')
+    await kind?.setValue('vast')
+    expect((kind?.element as HTMLSelectElement).value).toBe('vast')
+  })
+
+  it('lists the header actions of the old app: status select, PDF / afdrukken, Excel and the menu', async () => {
+    stubFetch({ [`GET /api/quotes/${ID}`]: [200, full], 'POST /api/quotes/preview': [200, preview] })
+    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })
+    await flushPromises()
+    const labels = wrapper.findAll('button').map((button) => button.text())
+    expect(labels).toEqual(expect.arrayContaining(['PDF / afdrukken', 'Excel', 'Kopie maken', 'Archiveren', 'Verwijderen']))
+    const select = wrapper.find('.qt-status-select select')
+    expect(select.findAll('option').map((option) => option.text())).toEqual(['Concept', 'Akkoord', 'Afgewezen', 'Verzonden'])
+    await select.setValue('akkoord')
+    await flushPromises()
+    expect((select.element as HTMLSelectElement).value).toBe('concept')
+    expect(document.body.textContent).toContain('Akkoord')
+  })
+
+  it('creates the quote at once for "Nieuwe offerte" and opens it', async () => {
+    const calls = stubFetch({ 'POST /api/quotes': [201, full], [`GET /api/quotes/${ID}`]: [200, full], 'POST /api/quotes/preview': [200, preview] })
+    const instance = await router('/offertes/nieuw')
+    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [instance] } })
+    await flushPromises()
+    expect(calls).toContain('POST /api/quotes')
+    expect(instance.currentRoute.value.params.id).toBe(ID)
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Opslaan')).toBe(false)
+  })
+
+  it('creates a new customer from the quote and picks it at once', async () => {
+    const customer = {
+      id: '0193a1c2-7d4e-7f00-8a00-0000000c0001', name: 'Piet Nieuw', company_name: null, email: 'piet@example.nl', phone: null, address: null,
+      customer_group: 'particulier', kvk_number: null, vat_number: null, vat_check: null, business_requested: false, wholesale: false,
+      wholesale_discount_bp: 0, payment_days: null, document_language: 'nl', reminders_off: false, login: 'geen', archived: false,
+      anonymized: false, archived_at: null, created_at: null,
+    }
+    const calls = stubFetch({
+      [`GET /api/quotes/${ID}`]: [200, { ...full, customer: { name: '', contact: null, address: null, email: null, phone: null, vat_number: null } }],
+      'POST /api/quotes/preview': [200, preview],
+      'POST /api/customers': [201, { customer }],
+    })
+    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === '+ Nieuwe klant')?.trigger('click')
+    await flushPromises()
+    const name = Array.from(document.body.querySelectorAll('dialog input')).find((input) => (input as HTMLInputElement).type === 'text')
+    expect(name).toBeDefined()
+    ;(name as HTMLInputElement).value = 'Piet Nieuw'
+    name?.dispatchEvent(new Event('input'))
+    await flushPromises()
+    const make = Array.from(document.body.querySelectorAll('dialog button')).find((button) => button.textContent.trim() === 'Klant maken')
+    make?.dispatchEvent(new Event('click'))
+    await flushPromises()
+    expect(calls).toContain('POST /api/customers')
+    expect(wrapper.text()).toContain('Gekoppeld aan een klant.')
   })
 
   it('applies and saves a template', async () => {
@@ -185,7 +307,7 @@ describe('OpenbareOfferteView', () => {
       { key: 'k1', section: 'materiaal', section_label: 'Materiaal', code: null, description: 'Sproeier', quantity: '2', unit: 'st', unit_price_cents: 5000, amount_cents: 10000, vat_rate: 21, optional: false, selected: true },
       { key: 'k2', section: 'overig', section_label: 'Overig', code: null, description: 'Extra pomp', quantity: '1', unit: 'st', unit_price_cents: 20000, amount_cents: 20000, vat_rate: 21, optional: true, selected: false },
     ],
-    sections: [], discount_type: 'pct', discount_bp: 0, discount_note: null, subtotal_cents: 10000, discount_total_cents: 0, excl_cents: 10000,
+    sections: [{ section: 'materiaal', label: 'Materiaal', amount_cents: 10000 }], discount_type: 'pct', discount_bp: 0, discount_note: null, subtotal_cents: 10000, discount_total_cents: 0, excl_cents: 10000,
     vat_cents: 2100, total_cents: 12100, vat, vat_reverse_charge: false, deposit_amount_cents: 0, payment_days: 14, version: 'v1', can_respond: true, acceptance: null,
   }
 
@@ -201,7 +323,8 @@ describe('OpenbareOfferteView', () => {
     const headers: (string | null)[] = []
     document.cookie = 'XSRF-TOKEN=test'
     vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
-      headers.push(new Headers(init?.headers).get('X-Offerte-Token'))
+      // Only the public quote calls count: a timer of an earlier test (autosave) can still fire in this window.
+      if (input.includes('/api/public/quote')) headers.push(new Headers(init?.headers).get('X-Offerte-Token'))
       const body = init?.method === 'POST' ? { ...preview, total_cents: 36300 } : publicQuote
       return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }))
     })
@@ -209,7 +332,7 @@ describe('OpenbareOfferteView', () => {
     await flushPromises()
     expect(headers).toEqual(['geheim'])
     expect(location.hash).toBe('')
-    expect(wrapper.text()).toContain('Offerte O2026-0001')
+    expect(wrapper.text()).toContain('O2026-0001')
     expect(wrapper.text()).toContain('Hierbij onze offerte.')
     await wrapper.findAll('input[type="checkbox"]')[0]?.setValue(true)
     await flushPromises()
@@ -227,9 +350,29 @@ describe('OpenbareOfferteView', () => {
     const wrapper = mount(OpenbareOfferteView, { attachTo: document.body })
     await flushPromises()
     await wrapper.findAll('input[type="checkbox"]')[1]?.setValue(true)
-    const agree = wrapper.findAll('button').find((button) => button.text() === 'Akkoord')
+    const agree = wrapper.findAll('button').find((button) => button.text() === 'Akkoord geven')
     await agree?.trigger('click')
     expect(wrapper.text()).toContain('Zet je handtekening.')
+  })
+
+  it('groups lines per section with a section total, and hides line prices with the layout totaal', async () => {
+    history.replaceState(null, '', '/offerte#t=geheim')
+    let body: unknown = publicQuote
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify(body), { status: 200 })))
+    const specification = mount(OpenbareOfferteView, { attachTo: document.body })
+    await flushPromises()
+    expect(specification.findAll('.qt-doc-section').map((row) => row.text())).toEqual(['Materiaal', 'Overig'])
+    expect(specification.find('.qt-doc-subtotal').text()).toContain('100,00')
+    expect(specification.find('.qt-doc-optional').text()).toContain('Extra pomp')
+    specification.unmount()
+
+    history.replaceState(null, '', '/offerte#t=geheim')
+    body = { ...publicQuote, layout: 'totaal' }
+    const totalOnly = mount(OpenbareOfferteView, { attachTo: document.body })
+    await flushPromises()
+    // "Totaal per onderdeel" (as in the old app): the section total stays, the line prices go.
+    expect(totalOnly.find('.qt-doc-subtotal').text()).toContain('100,00')
+    expect(totalOnly.text()).not.toContain('50,00')
   })
 
   it('shows an error without a token', async () => {

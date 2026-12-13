@@ -11,19 +11,28 @@ import { api, type ApiClient } from './http'
 
 const quoteSchema = z.object({
   id: z.string(), number: z.string(), status: z.string(), title: z.string(), quote_date: z.string(), valid_until: z.string(),
-  total_cents: z.int(), open: z.boolean(),
+  total_cents: z.int(), open: z.boolean(), updated_at: z.optional(z.nullable(z.string())),
 })
 const workOrderSchema = z.object({
   id: z.string(), number: z.string(), title: z.string(), status: z.string(), status_label: z.string(),
   planned_date: z.nullable(z.string()), start_time: z.nullable(z.string()), end_time: z.nullable(z.string()), days: z.int(),
   appointment_state: z.string(),
   location: z.optional(z.nullable(z.string())),
+  address: z.optional(z.string()),
+  installer: z.optional(z.nullable(z.string())),
+  quote_id: z.optional(z.nullable(z.string())),
+  quote_number: z.optional(z.nullable(z.string())),
+  progress: z.optional(z.object({ steps: z.int(), done: z.int(), pct: z.int() })),
+  completed_on: z.optional(z.nullable(z.string())),
 })
 const invoiceSchema = z.object({
   id: z.string(), number: z.nullable(z.string()), status: z.string(), kind: z.string(), invoice_date: z.string(), due_date: z.string(),
   total_cents: z.int(),
 })
-const planSchema = z.object({ id: z.string(), title: z.string(), review_status: z.string(), updated_at: z.nullable(z.string()) })
+const planSchema = z.object({
+  id: z.string(), title: z.string(), review_status: z.string(), updated_at: z.nullable(z.string()),
+  address: z.optional(z.string()), summary: z.optional(z.object({ areas: z.int(), sprinklers: z.int() })),
+})
 
 const overviewSchema = z.object({
   customer: z.object({ name: z.string() }),
@@ -39,7 +48,12 @@ export type PortalWorkOrder = z.infer<typeof workOrderSchema>
 const dossierSchema = z.object({
   ...workOrderSchema.shape,
   appointment: publicAppointmentSchema,
-  steps: z.array(z.object({ title: z.string(), phase: z.string(), done: z.boolean() })),
+  steps: z.array(z.object({ title: z.string(), phase: z.string(), phase_label: z.optional(z.string()), done: z.boolean() })),
+  design: z.optional(z.nullable(z.object({
+    lawn_m2: z.number(), sprinklers: z.number(), zones: z.number(), pressure_bar: z.number(), flow_m3h: z.number(), main_pipe: z.string(),
+  }))),
+  zones: z.optional(z.array(z.object({ name: z.string(), kind: z.string(), parts: z.string() }))),
+  materials: z.optional(z.array(z.object({ code: z.string(), description: z.string(), quantity_hundredths: z.int(), unit: z.string() }))),
   report: z.object({ notes: z.string(), completed_on: z.string(), signed_by: z.string() }),
   photos: z.array(z.object({ id: z.string(), kind: z.string(), caption: z.string(), taken_at: z.nullable(z.string()), created_at: z.nullable(z.string()) })),
 })
@@ -117,7 +131,7 @@ const locationSchema = z.object({
   address: z.string(),
   installations: z.array(z.object({
     id: z.string(), number: z.string(), status: z.string(), status_label: z.string(), title: z.string(), address: z.string(),
-    planned_date: z.nullable(z.string()), completed_on: z.string(), quote_id: z.nullable(z.string()), quote_number: z.string(), plan_title: z.string(),
+    planned_date: z.nullable(z.string()), completed_on: z.string(), quote_id: z.nullable(z.string()), quote_number: z.string(), plan_title: z.string(), installer: z.optional(z.string()),
     report: z.object({ notes: z.string(), completed_on: z.string(), signed_by: z.string() }),
     design: z.nullable(z.object({
       lawn_m2: z.number(), sprinklers: z.number(), zones: z.number(), pressure_bar: z.number(), flow_m3h: z.number(), main_pipe: z.string(), level: z.string(),

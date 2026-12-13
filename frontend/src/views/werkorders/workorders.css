@@ -133,12 +133,13 @@
 }
 
 /* Appointment with the customer (ADR 0081). */
-.wo-appointment-state {
+.wo-appt-title {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin: 0 0 12px;
+  margin: 0 0 6px;
+  font-size: 14px;
 }
 
 .wo-appointment-reason {
@@ -151,8 +152,15 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin: 0 0 8px;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.wo-link > :first-child {
+  flex: 1;
+  min-width: 200px;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
 }
 
 /* Public appointment page: a narrow column, facts as label + value. */
@@ -708,8 +716,16 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
-  box-shadow: 0 4px 16px var(--color-shadow);
+  box-shadow: 0 8px 24px var(--color-shadow);
   list-style: none;
+  max-height: 280px;
+  overflow: auto;
+}
+
+.wo-pick__list button:hover,
+.wo-pick__list button:focus-visible {
+  border-radius: 6px;
+  background: var(--at-green-soft);
 }
 
 .wo-menu__list button {
@@ -795,9 +811,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
+  margin: 6px 0;
   padding: 8px 10px;
-  border-radius: var(--radius-md);
+  border-radius: 8px;
   background: var(--at-green-soft);
 }
 
@@ -812,11 +829,9 @@
 }
 
 .wo-appt {
-  border: 0;
+  margin-top: 14px;
+  padding-top: 12px;
   border-top: 1px solid var(--color-border);
-  border-radius: 0;
-  box-shadow: none;
-  padding-inline: 0;
 }
 
 @media (max-width: 900px) {
@@ -825,9 +840,115 @@
   }
 }
 
+/* Werkbon: on screen hidden, when printing only this sheet. */
+.wo-print {
+  display: none;
+}
+
 @media print {
-  .wo-menu {
-    display: none;
+  body * {
+    visibility: hidden;
+  }
+
+  .wo-print,
+  .wo-print * {
+    visibility: visible;
+  }
+
+  .wo-print {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    color: CanvasText;
+    font-size: 10pt;
+  }
+
+  .wo-print h1 {
+    margin: 0;
+    font-size: 20pt;
+  }
+
+  .wo-print h2 {
+    margin: 14pt 0 4pt;
+    padding-bottom: 2pt;
+    border-bottom: 1pt solid CanvasText;
+    font-size: 11pt;
+    text-transform: uppercase;
+  }
+
+  .wo-print__head {
+    display: flex;
+    justify-content: space-between;
+    gap: 16pt;
+    margin-bottom: 8pt;
+  }
+
+  .wo-print__info td {
+    padding: 1pt 8pt 1pt 0;
+  }
+
+  .wo-print__text {
+    white-space: pre-line;
+  }
+
+  .wo-print__note {
+    color: GrayText;
+    font-size: 8.5pt;
+  }
+
+  .wo-print__lines {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .wo-print__lines th,
+  .wo-print__lines td {
+    padding: 3pt 4pt;
+    border-bottom: 0.5pt solid GrayText;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .wo-print__lines .num {
+    text-align: right;
+  }
+
+  .wo-print__section td {
+    background: color-mix(in srgb, CanvasText 10%, Canvas);
+    font-weight: 700;
+  }
+
+  .wo-print__box span {
+    display: inline-block;
+    width: 11pt;
+    height: 11pt;
+    border: 1pt solid CanvasText;
+    line-height: 11pt;
+    text-align: center;
+  }
+
+  .wo-print__end {
+    break-inside: avoid;
+  }
+
+  .wo-print__notes {
+    min-height: 60pt;
+    border: 0.5pt solid GrayText;
+    padding: 4pt;
+  }
+
+  .wo-print__sign {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24pt;
+    margin-top: 40pt;
+  }
+
+  .wo-print__sign div {
+    padding-top: 4pt;
+    border-top: 1pt solid CanvasText;
   }
 }
 
@@ -853,6 +974,24 @@
   grid-template-columns: 24px minmax(0, 1fr) 80px 64px auto;
 }
 
+.wo-step {
+  grid-template-columns: 24px minmax(0, 1fr) 80px 80px 44px;
+}
+
+/* Kolomkoppen boven de werkstappen, zoals de oude app. */
+.wo-step--head {
+  padding: var(--space-1) 0;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.wo-step__num {
+  text-align: right;
+}
+
 .wo-tick {
   width: 24px;
   height: 24px;
@@ -874,6 +1013,10 @@
   .wo-mat {
     grid-template-columns: 24px minmax(0, 1fr) 64px 64px auto;
   }
+
+  .wo-step {
+    grid-template-columns: 24px minmax(0, 1fr) 64px 64px 44px;
+  }
 }
 
 .wo-phase {
@@ -885,4 +1028,81 @@
   grid-template-columns: 72px auto auto;
   gap: var(--space-1);
   align-items: center;
+}
+
+/* Tabs Uren / Materiaal in het boekingsblok, zoals de oude app. */
+.wo-lead {
+  margin: 0 0 12px;
+  color: var(--color-text-muted);
+}
+
+.wo-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.wo-tab {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wo-tab[aria-selected='true'] {
+  border-bottom-color: var(--at-green);
+  color: var(--at-navy);
+}
+
+/* Foto's: knoppenbalk boven, per fase een groep met label "Klant ziet dit" of "Alleen intern". */
+.wo-photo-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.wo-photo-bar__kind {
+  min-width: 160px;
+}
+
+.wo-photo-group h3 {
+  margin: 12px 0 8px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.wo-photo__badge {
+  justify-self: start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--at-green-soft);
+  color: var(--at-navy);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Nacalculatie: marge in de kop en het materiaaloverzicht inklapbaar, zoals de oude app. */
+.wo-costing__head {
+  font-weight: 600;
+  margin-right: 8px;
+}
+
+.wo-costing__materials {
+  margin: 12px 0;
+}
+
+.wo-costing__materials > summary {
+  min-height: 24px;
+  cursor: pointer;
+  font-weight: 600;
 }

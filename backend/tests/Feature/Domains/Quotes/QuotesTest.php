@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Quotes;
 use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceMail;
 use App\Domains\Klanten\Customer;
+use App\Domains\Planner\Plan;
 use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteAccepted;
 use App\Domains\Quotes\QuoteMail;
@@ -87,6 +88,19 @@ final class QuotesTest extends TestCase
         DB::table('quotes')->where('id', $mine)->update(['owner_id' => User::factory()->admin()->create()->id]);
         $this->getJson('/api/quotes?archive=toon&all=0')->assertJsonPath('total', 1);
         $this->getJson('/api/quotes?archive=toon&all=1')->assertJsonPath('total', 2);
+    }
+
+    public function test_the_list_sorts_on_a_chosen_column_and_refuses_an_unknown_one(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $first = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+        $second = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+        DB::table('quotes')->where('id', $first)->update(['excl_cents' => 100]);
+        DB::table('quotes')->where('id', $second)->update(['excl_cents' => 900]);
+
+        $this->getJson('/api/quotes?sort=excl&dir=asc')->assertOk()->assertJsonPath('data.0.id', $first);
+        $this->getJson('/api/quotes?sort=excl&dir=desc')->assertOk()->assertJsonPath('data.0.id', $second);
+        $this->getJson('/api/quotes?sort=owner_id')->assertUnprocessable();
     }
 
     public function test_unknown_or_foreign_quote_gives_404(): void
@@ -356,6 +370,33 @@ final class QuotesTest extends TestCase
             .$chunk('IDAT', (string) gzcompress("\0\0\0\0\0")).$chunk('IEND', '');
 
         return 'data:image/png;base64,'.base64_encode($png);
+    }
+
+    public function test_a_blank_quote_can_be_created_at_once(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/quotes', ['lines' => []])->assertCreated()->assertJsonPath('status', 'concept')->assertJsonPath('lines', []);
+    }
+
+    public function test_the_public_quote_shows_the_reference_and_only_the_design_line_of_the_plan(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+        $plan = new Plan;
+        $plan->forceFill(['owner_id' => $admin->id, 'title' => 'Achtertuin', 'address' => 'Geheimstraat 9', 'review_status' => Plan::APPROVED, 'data' => [
+            'areas' => [['type' => 'lawn', 'pts' => [['x' => 0, 'y' => 0], ['x' => 10, 'y' => 0], ['x' => 10, 'y' => 10], ['x' => 0, 'y' => 10]]]],
+            'sprinklers' => [[], [], []], 'zones' => [[]], 'elements' => [],
+        ]])->save();
+        $id = $this->id($this->postJson('/api/quotes', [...$this->draft(), 'reference' => 'Achtertuin Jansen', 'plan_id' => $plan->id, 'plan_title' => 'Achtertuin'])->assertCreated());
+        $url = $this->postJson('/api/quotes/'.$id.'/share')->assertOk()->json('share.url');
+        $this->assertIsString($url);
+        $token = substr($url, (int) strpos($url, '#t=') + 3);
+
+        $this->app['auth']->forgetGuards();
+        $public = $this->getJson('/api/public/quote', ['X-Offerte-Token' => $token])->assertOk()
+            ->assertJsonPath('reference', 'Achtertuin Jansen')
+            ->assertJsonPath('plan', ['title' => 'Achtertuin', 'lawn_m2' => 100, 'sprinklers' => 3, 'zones' => 1]);
+        $this->assertStringNotContainsString('Geheimstraat', (string) $public->getContent());
     }
 
     /**

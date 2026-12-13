@@ -2,6 +2,7 @@
 
 namespace App\Domains\Klanten;
 
+use App\Domains\Settings\Settings;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Support\Facades\DB;
 
@@ -11,7 +12,7 @@ use Illuminate\Support\Facades\DB;
  */
 final class DebtorRegistry
 {
-    public function __construct(private readonly Tenancy $tenancy) {}
+    public function __construct(private readonly Tenancy $tenancy, private readonly Settings $settings) {}
 
     /**
      * @param  array<string, string|null>  $data  name, contact, address, email, phone and vat_number of the invoice
@@ -60,11 +61,15 @@ final class DebtorRegistry
         });
     }
 
+    /** The next free debtor number: the highest plus one, at least the first number of the invoice settings (default 1000). */
     public function nextNumber(): int
     {
         $highest = Debtor::query()->max('number');
 
-        return max(is_numeric($highest) ? (int) $highest : 0, Debtor::FIRST_NUMBER - 1) + 1;
+        $start = $this->settings->array('invoicing')['debtor_start'] ?? null;
+        $first = is_int($start) && $start > 0 ? $start : Debtor::FIRST_NUMBER;
+
+        return max(is_numeric($highest) ? (int) $highest : 0, $first - 1) + 1;
     }
 
     private function find(?string $key, ?string $customerId, ?string $shopCustomerId): ?Debtor

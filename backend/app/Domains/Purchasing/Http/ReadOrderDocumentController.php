@@ -3,12 +3,9 @@
 namespace App\Domains\Purchasing\Http;
 
 use App\Domains\Audit\AuditLog;
-use App\Domains\Planner\Recognition\AiDailyQuota;
 use App\Domains\Purchasing\Documents\OrderDocumentFailed;
 use App\Domains\Purchasing\Documents\OrderDocumentMatcher;
-use App\Domains\Purchasing\Documents\OrderDocumentReader;
-use App\Domains\Settings\AiModels;
-use App\Domains\Settings\Settings;
+use App\Domains\Purchasing\Documents\SupplierDocumentReading;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,41 +18,17 @@ use Illuminate\Http\Request;
 final class ReadOrderDocumentController
 {
     /** Largest PDF in kilobytes. */
-    private const int MAX_KILOBYTES = 10240;
+    public const int MAX_KILOBYTES = 10240;
 
-    public function __invoke(Request $request, Settings $settings, AiDailyQuota $quota, OrderDocumentReader $reader, OrderDocumentMatcher $matcher, AuditLog $audit): JsonResponse
+    public function __invoke(Request $request, SupplierDocumentReading $reading, OrderDocumentMatcher $matcher, AuditLog $audit): JsonResponse
     {
-        $request->validate(['file' => ['required', 'file', 'max:'.self::MAX_KILOBYTES]]);
-        $file = $request->file('file');
-        $path = $file?->getRealPath();
-        $bytes = is_string($path) ? file_get_contents($path) : false;
-        if (! is_string($bytes) || ! str_starts_with($bytes, '%PDF-')) {
-            return self::error('invalid_file', 'Alleen een PDF-bestand kan worden ingelezen.', 422);
-        }
-        if (! $settings->bool('aiEnabled')) {
-            return self::error('disabled', 'Inlezen met AI staat uit (Beheer > Instellingen > AI). Vul de regels met de hand in.', 409);
-        }
-        $apiKey = $settings->string('anthropicApiKey');
-        if ($apiKey === '') {
-            return self::error('not_configured', 'Inlezen is niet ingesteld: een beheerder kan de API-sleutel invullen bij Beheer > Instellingen > AI.', 409);
-        }
-        $model = $settings->string('aiModel');
-        $model = array_key_exists($model, AiModels::SELECTABLE) ? $model : AiModels::DEFAULT;
-        if (! $quota->take()) {
-            return self::error('daily_limit', 'Het dagelijkse maximum voor AI-verzoeken is bereikt. Probeer het morgen opnieuw of vul de regels met de hand in.', 429);
-        }
-
         /** @var User $user */
         $user = $request->user();
+        $bytes = self::upload($request);
         try {
-            $read = $reader->read($apiKey, $model, base64_encode($bytes));
+            $read = $reading->read($bytes);
         } catch (OrderDocumentFailed $error) {
-            if (in_array($error->errorCode, ['auth', 'no_credit', 'rate_limited', 'api_error'], true)) {
-                $quota->release();
-            }
-            $audit->record('purchasing.document_read_failed', $user->id, ['code' => $error->errorCode]);
-
-            return self::error($error->errorCode, $error->getMessage(), $error->status);
+            return self::failed($error, $audit, $user, 'purchasing.document_read_failed');
         }
         $proposal = $matcher->match($read['answer']);
         $audit->record('purchasing.document_read', $user->id, ['kind' => $proposal['kind'], 'lines' => count($proposal['lines'])]);
@@ -63,8 +36,23 @@ final class ReadOrderDocumentController
         return new JsonResponse(['proposal' => $proposal, 'model' => $read['model']], 200, ['Cache-Control' => 'no-store']);
     }
 
-    private static function error(string $code, string $message, int $status): JsonResponse
+    /** The bytes of the uploaded file (validated: present, at most MAX_KILOBYTES); empty when it cannot be read. */
+    public static function upload(Request $request): string
     {
-        return new JsonResponse(['code' => $code, 'message' => $message], $status, ['Cache-Control' => 'no-store']);
+        $request->validate(['file' => ['required', 'file', 'max:'.self::MAX_KILOBYTES]]);
+        $path = $request->file('file')?->getRealPath();
+        $bytes = is_string($path) ? file_get_contents($path) : false;
+
+        return is_string($bytes) ? $bytes : '';
+    }
+
+    /** The answer for a failed read; a failure of the AI itself is written to the audit log (only the code). */
+    public static function failed(OrderDocumentFailed $error, AuditLog $audit, User $user, string $action): JsonResponse
+    {
+        if (! in_array($error->errorCode, ['invalid_file', 'disabled', 'not_configured', 'daily_limit'], true)) {
+            $audit->record($action, $user->id, ['code' => $error->errorCode]);
+        }
+
+        return new JsonResponse(['code' => $error->errorCode, 'message' => $error->getMessage()], $error->status, ['Cache-Control' => 'no-store']);
     }
 }

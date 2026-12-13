@@ -7,7 +7,10 @@ export interface NavItem {
   readonly label: string
   /** Title in the top bar when it differs from the menu label (the old module title, for example Webshopbestellingen). */
   readonly title?: string
-  readonly to: RouteLocationRaw
+  /** The screen in the app; an entry that leaves the app (the planner is its own page) has `href` instead. */
+  readonly to?: RouteLocationRaw
+  /** Address of a page outside the app, opened with a full page load. */
+  readonly href?: string
   /** Paths that also count as this entry (its tabs and detail pages), so the menu keeps marking it. */
   readonly under?: readonly string[]
   /** Icon name from `components/nav-icons.ts`; without one the module icon shows. */
@@ -62,6 +65,7 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Offertes', to: { name: 'quotes' }, icon: 'quote', right: 'offertes', module: 'offertes' },
       { label: 'Bestellingen', title: 'Webshopbestellingen', to: { name: 'orders' }, under: ['/bestellingen', '/retouren'], icon: 'box', right: 'beheer' },
       { label: 'Klanten', to: { name: 'customers' }, icon: 'user', right: 'klanten' },
+      { label: 'Klantdossiers', to: { name: 'klantdossiers' }, icon: 'folder', right: 'werkorders', module: 'klantdossier' },
       { label: 'Facturen', to: { name: 'invoices' }, icon: 'invoice', right: 'facturen', module: 'facturen' },
       { label: 'Debiteuren', to: { name: 'debtors' }, icon: 'invoice', right: 'facturen' },
     ],
@@ -100,6 +104,7 @@ export const navigation: readonly NavGroup[] = [
     title: 'Planner & werk',
     icon: 'sprinkler',
     items: [
+      { label: 'Beregeningsplanner', href: '/app/beregening/', icon: 'sprinkler', right: 'plannen', module: 'beregening' },
       { label: 'Plannen', to: { name: 'plans' }, icon: 'table', right: 'plannen', module: 'plannen' },
       { label: 'Werkorders', to: { name: 'workorders' }, icon: 'clipboard', right: 'werkorders', module: 'werkorders' },
       { label: 'Planning', to: { name: 'planning' }, icon: 'calendar', right: 'planning', module: 'werkorders' },
@@ -129,7 +134,9 @@ export const navigation: readonly NavGroup[] = [
       { label: 'DPD verzendlabels', to: { name: 'dpd' }, icon: 'truck', right: 'beheer', section: 'Koppelingen' },
       { label: 'Visma', to: { name: 'visma' }, icon: 'invoice', right: 'facturen', module: 'visma', section: 'Koppelingen' },
       { label: 'Google Drive', to: { name: 'google-drive' }, icon: 'folder', right: 'beheer', section: 'Koppelingen' },
+      { label: 'Auditlog', to: { name: 'audit' }, icon: 'shield', right: 'beheer', section: 'Toegang & beveiliging' },
       { label: 'Back-ups', to: { name: 'backups' }, icon: 'shield', right: 'beheer', section: 'Systeem' },
+      { label: 'AI-kosten', to: { name: 'ai-usage' }, icon: 'chart', right: 'beheer', section: 'Systeem' },
       { label: 'Bewaking', to: { name: 'monitoring' }, icon: 'alert', right: 'beheer', section: 'Systeem' },
       { label: 'Overname oude app', to: { name: 'takeover' }, icon: 'folder', right: 'beheer', section: 'Systeem' },
     ],

@@ -197,6 +197,11 @@ final class Returns
                 }
             }
             $return->forceFill(['decision_note' => $note, 'decided_by' => $actor->id, 'decided_at' => now()]);
+            if ($approve) {
+                $returnId = $return->id;
+                $orderId = $return->web_order_id;
+                DB::afterCommit(fn () => WebReturnApproved::dispatch($returnId, $orderId));
+            }
         });
     }
 

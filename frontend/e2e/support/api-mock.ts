@@ -478,6 +478,12 @@ const purchaseOrder = {
       id: '0193a1c2-7d4e-7f00-8a00-0000000f0002', article_id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', supplier_sku: 'GN-4711',
       quantity: '10', received_quantity: '4', open_quantity: '6', unit_cost_cents: 120, amount_cents: 1200,
       backup: { preferred_supplier_name: 'Hunter', extra_per_unit_cents: 15, extra_cents: 150 },
+      pack: null,
+    },
+    {
+      id: '0193a1c2-7d4e-7f00-8a00-0000000f0003', article_id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', supplier_sku: 'GN-4711-40',
+      quantity: '40', received_quantity: '0', open_quantity: '40', unit_cost_cents: 90, amount_cents: 3600,
+      backup: null, pack: { name: 'doos', qty: 40, count: '1' },
     },
   ],
 }
@@ -754,7 +760,7 @@ async function mockInvoices(page: Page): Promise<void> {
       json: {
         settings: {
           prefix: 'F', payment_days: 14, payment_text: 'Wij verzoeken u het totaalbedrag binnen {dagen} dagen over te maken.', footer: '', auto_send: false,
-          mail_subject: '{soort} {nummer} van {bedrijf}', mail_text: 'Beste {klant},', web_orders: true, web_orders_finalize: true,
+          mail_subject: '{soort} {nummer} van {bedrijf}', mail_text: 'Beste {klant},', web_orders: true, web_orders_finalize: true, web_credit_on_approval: false, debtor_start: 1000, draft_on_done: true,
           categories: {
             'producten:21': category('Omzet producten hoog tarief', '8000'), 'producten:9': category('Omzet producten laag tarief', '8010'),
             'arbeid:21': category('Omzet diensten hoog tarief', '8140'), 'overig:21': category('Overige omzet', '8900'),
@@ -809,7 +815,7 @@ function quote(status: 'concept' | 'verzonden') {
 const publicQuote = {
     number: 'O2026-0001', title: 'Beregening achtertuin', status: 'verzonden', status_label: 'Verzonden', quote_date: '2026-12-01', valid_until: '2026-12-31', expired: false,
     language: 'nl', company: { name: 'AquaTech Service', address: 'Industrieweg 1\nNunspeet', email: 'info@example.com', phone: null, website: null, kvk: null, vat_number: null, iban: null },
-    customer: { name: 'Tuinen van Dijk B.V.', address: 'Dorpsstraat 1' }, delivery_address: null, intro: 'Hierbij onze offerte.', terms: 'Betaling binnen 14 dagen.', layout: 'specificatie',
+    customer: { name: 'Tuinen van Dijk B.V.', address: 'Dorpsstraat 1' }, delivery_address: null, reference: 'Achtertuin Van Dijk', plan: { title: 'Achtertuin', lawn_m2: 120, sprinklers: 6, zones: 2 }, intro: 'Hierbij onze offerte.', terms: 'Betaling binnen 14 dagen.', layout: 'specificatie',
     lines: [
       { key: 'k1', section: 'materiaal', section_label: 'Materiaal', code: null, description: 'Pop-up sproeier met een lange omschrijving', quantity: '12', unit: 'st', unit_price_cents: 1500, amount_cents: 18000, vat_rate: 21, optional: false, selected: true },
       { key: 'k2', section: 'overig', section_label: 'Overig', code: null, description: 'Extra pomp', quantity: '1', unit: 'st', unit_price_cents: 20000, amount_cents: 20000, vat_rate: 21, optional: true, selected: false },
@@ -1055,6 +1061,7 @@ function workOrder() {
     data: {
       design: { lawn_m2: 180, sprinklers: 9, zones: 2, pressure_bar: 3, flow_m3h: 2.4, main_pipe: '32 mm', level: '' },
       zones: [{ name: 'Zone 1', kind: 'gazon', parts: '5 sproeiers', flow_lph: 1200, pipe_m: 30, pressure_bar: 3, required_bar: 2.5, ok: true }],
+      heads: [{ nr: 1, zone: 'Zone 1', kind: 'rotor', nozzle: 'MP2000', body: 'Hunter PGP', sector: '90°-180°', arc: 90, r: 6.5, left: 90, left_text: 'noordwest', x: 1.5, y: 2 }],
       steps: [
         { id: 's1', phase: 'uitvoering', title: 'Sleuven graven', details: 'Diepte 30 cm', hours: 4, actual_hours: null, done: true },
         { id: 's2', phase: 'uitvoering', title: 'Leidingen leggen', details: '', hours: 2, actual_hours: null, done: false },
@@ -1126,7 +1133,8 @@ async function mockPortal(page: Page): Promise<void> {
   const workOrder = {
     id: '0193a1c2-7d4e-7f00-8a00-0000000c0001', number: 'WO-2026-0007', title: 'Aanleg beregening achtertuin met druppelleiding langs de borders', status: 'gepland',
     status_label: 'Gepland', planned_date: '2026-12-14', start_time: '08:00', end_time: '16:00', days: 2, appointment_state: 'wacht',
-    location: 'l-aaaaaaaaaaaaaaaa',
+    location: 'l-aaaaaaaaaaaaaaaa', address: 'Dorpsstraat 1, 8071 AA Nunspeet', installer: 'Piet de Vries', quote_id: '0193a1c2-7d4e-7f00-8a00-0000000d0001',
+    quote_number: 'O2026-0001', progress: { steps: 2, done: 1, pct: 50 }, completed_on: null,
   }
   await page.route((url) => url.pathname.endsWith('/api/portal'), (route) =>
     route.fulfill({
@@ -1136,7 +1144,7 @@ async function mockPortal(page: Page): Promise<void> {
         quotes: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000d0001', number: 'O2026-0001', status: 'verzonden', title: 'Beregening achtertuin', quote_date: '2026-12-01', valid_until: '2026-12-31', total_cents: 21780, open: true }],
         work_orders: [workOrder],
         invoices: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0001', number: 'F2026-0003', status: 'definitief', kind: 'factuur', invoice_date: '2026-12-02', due_date: '2026-12-16', total_cents: 12100 }],
-        plans: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000f0001', title: 'Achtertuin', review_status: 'goedgekeurd', updated_at: '2026-11-30T10:00:00+01:00' }],
+        plans: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000f0001', title: 'Achtertuin', review_status: 'goedgekeurd', updated_at: '2026-11-30T10:00:00+01:00', address: 'Dorpsstraat 1, Nunspeet', summary: { areas: 4, sprinklers: 14 } }],
       },
     }),
   )
@@ -1148,7 +1156,10 @@ async function mockPortal(page: Page): Promise<void> {
           number: workOrder.number, status: 'gepland', title: workOrder.title, customer: 'Jan Tuin', address: 'Dorpsstraat 1, 8071 AA Nunspeet', planned_date: '2026-12-14',
           start_time: '08:00', end_time: '16:00', days: 2, dates: ['2026-12-14', '2026-12-15'], quote_number: 'O2026-0001', appointment: { state: 'wacht', response: null }, today: '2026-12-12',
         },
-        steps: [{ title: 'Sleuven graven', phase: 'uitvoering', done: true }, { title: 'Leidingen leggen', phase: 'uitvoering', done: false }],
+        steps: [{ title: 'Sleuven graven', phase: 'uitvoering', phase_label: 'Uitvoering', done: true }, { title: 'Leidingen leggen', phase: 'uitvoering', phase_label: 'Uitvoering', done: false }],
+        design: { lawn_m2: 120, sprinklers: 14, zones: 3, pressure_bar: 3.5, flow_m3h: 1.8, main_pipe: '32 mm PE', level: '' },
+        zones: [{ name: 'Zone 1 gazon voor', kind: 'gazon', parts: '6 sproeiers' }],
+        materials: [{ code: 'KBI.20.12', description: 'Koppelstuk binnendraad', quantity_hundredths: 1200, unit: 'st' }],
         report: { notes: '', completed_on: '', signed_by: '' },
         photos: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000c0101', kind: 'voor', caption: 'Achtertuin voor de aanleg', taken_at: null, created_at: '2026-12-10T09:00:00+01:00' }],
       },
@@ -1163,6 +1174,40 @@ async function mockPortal(page: Page): Promise<void> {
           id: '0193a1c2-7d4e-7f00-8a00-0000000e0001', number: 'F2026-0003', invoice_date: '2026-12-02', due_date: '2026-12-16', total_cents: 12100,
           outstanding_cents: 12100, status: 'definitief', overdue: false, paid_at: null, credited: false, payable: true,
         }],
+      },
+    }),
+  )
+  await page.route((url) => url.pathname === '/api/locations', (route) =>
+    route.fulfill({
+      json: {
+        items: [{
+          key: 'l-aaaaaaaaaaaaaaaa', address: 'Dorpsstraat 1, 8071 AA Nunspeet', customers: ['Familie De Vries'], installations: 2, completed: 1,
+          photos: 5, requests: 2, open_requests: 1, last_completed_on: '2026-12-15', last_activity: '2026-12-15',
+        }],
+      },
+    }),
+  )
+  await page.route((url) => /\/api\/locations\/l-[0-9a-f]{16}$/.test(url.pathname), (route) =>
+    route.fulfill({
+      json: {
+        key: 'l-aaaaaaaaaaaaaaaa', address: 'Dorpsstraat 1, 8071 AA Nunspeet', customers: [{ name: 'Familie De Vries', customer_id: null }],
+        installations: [{
+          id: '0193a1c2-7d4e-7f00-8a00-0000000e0101', number: 'WO-2026-0007', status: 'gereed', status_label: 'Gereed', title: 'Beregening achtertuin',
+          planned_date: '2026-12-10', completed_on: '2026-12-15', quote_number: 'O2026-0001',
+          report: { notes: 'Alles getest, alle zones werken.', completed_on: '2026-12-15', signed_by: 'Jan Tuin' },
+          design: { lawn_m2: 120, sprinklers: 14, zones: 3, pressure_bar: 3.5, flow_m3h: 1.8 },
+          zones: [{ name: 'Zone 1 gazon voor', kind: 'gazon', parts: '6 sproeiers', flow_lph: 1424, pipe_m: 48.9, pressure_bar: 2.9, ok: true }],
+          photos: [
+            { id: '0193a1c2-7d4e-7f00-8a00-0000000c0101', kind: 'oplevering', caption: 'Na de aanleg', customer_visible: true, taken_at: null, created_at: '2026-12-15T10:00:00+01:00' },
+            { id: '0193a1c2-7d4e-7f00-8a00-0000000c0102', kind: 'tijdens', caption: 'Leidingen gelegd', customer_visible: false, taken_at: null, created_at: '2026-12-14T10:00:00+01:00' },
+          ],
+          address: 'Dorpsstraat 1, 8071 AA Nunspeet', quote_id: '0193a1c2-7d4e-7f00-8a00-0000000d0001', plan_id: null, plan_title: '', installer: 'Ivo', assignee_name: 'Iris',
+          materials: [{ code: 'KBI.20.12', description: 'Koppelstuk binnendraad 20 mm x 1/2 inch', unit: 'st', placed_hundredths: 1200 }],
+        }],
+        plans: [{ title: 'Achtertuin', work_order_number: 'WO-2026-0007' }],
+        quotes: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000d0001', number: 'O2026-0001', status: 'akkoord', title: 'Beregening achtertuin', quote_date: '2026-12-01', total_cents: 261533 }],
+        requests: [],
+        materials: [{ code: 'KBI.20.12', description: 'Koppelstuk binnendraad 20 mm x 1/2 inch', unit: 'st', placed_hundredths: 1200 }],
       },
     }),
   )
@@ -1193,6 +1238,7 @@ async function mockMeldingen(page: Page): Promise<void> {
     id: '0193a1c2-7d4e-7f00-8a00-000000100001', number: 'M-2026-0001', customer_id: '0193a1c2-7d4e-7f00-8a00-000000000010', customer_name: 'Jan Tuin',
     kind: 'storing', kind_label: 'Storing', urgent: true, subject: 'Sproeier bij het terras blijft lekken na het uitzetten van de beregening',
     status: 'nieuw', status_label: 'Nieuw', work_order_id: null, created_at: '2026-12-12T09:00:00+01:00', updated_at: '2026-12-12T09:00:00+01:00',
+    photo_count: 1, reply: '', address: 'Dorpsstraat 1, 8071 AA Nunspeet', location: 'l-aaaaaaaaaaaaaaaa', work_order_planned_date: null,
   }
   const detail = {
     ...summary, description: 'De sproeier bij het terras lekt al twee dagen.\nOok als de beregening uit staat.', address: 'Dorpsstraat 1, 8071 AA Nunspeet',

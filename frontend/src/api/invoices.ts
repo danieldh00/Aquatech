@@ -191,6 +191,9 @@ export const settingsSchema = z.object({
     mail_text: z.string(),
     web_orders: z.boolean(),
     web_orders_finalize: z.boolean(),
+    web_credit_on_approval: z.boolean(),
+    debtor_start: z.int(),
+    draft_on_done: z.boolean(),
     categories: z.record(z.string(), categorySchema),
   }),
   profile: z.record(z.string(), z.nullable(z.string())),
@@ -235,6 +238,8 @@ export interface InvoiceQuery {
   kind?: 'factuur' | 'credit' | ''
   from?: string
   to?: string
+  /** A sortable column of the overview and its direction (default: newest first). */
+  sort?: { key: string; direction: 'asc' | 'desc' }
   page?: number
   perPage?: number
 }
@@ -250,6 +255,10 @@ export function invoicesPath(query: InvoiceQuery = {}): string {
   if (query.kind) params.set('kind', query.kind)
   if (query.from) params.set('from', query.from)
   if (query.to) params.set('to', query.to)
+  if (query.sort !== undefined) {
+    params.set('sort', query.sort.key)
+    params.set('dir', query.sort.direction)
+  }
   params.set('page', String(query.page ?? 1))
   params.set('per_page', String(query.perPage ?? PER_PAGE))
   return `${base}?${params.toString()}`

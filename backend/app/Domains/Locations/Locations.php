@@ -228,21 +228,30 @@ final class Locations
             'status_label' => WorkOrder::STATUSES[$workOrder->status] ?? $workOrder->status, 'title' => $workOrder->title, 'address' => $workOrder->address,
             'planned_date' => $workOrder->planned_date?->toDateString(), 'completed_on' => self::completedOn($workOrder),
             'quote_id' => $workOrder->quote_id, 'quote_number' => $workOrder->quote_number ?? '', 'plan_title' => $workOrder->plan_title ?? '',
+            'installer' => $workOrder->crew ?? '',
             'report' => [
                 'notes' => is_string($report['notes'] ?? null) ? $report['notes'] : '',
                 'completed_on' => is_string($report['completed_on'] ?? null) ? $report['completed_on'] : '',
                 'signed_by' => is_string($report['signed_by'] ?? null) ? $report['signed_by'] : '',
             ],
-            'design' => is_array($data['design'] ?? null) ? $data['design'] : null,
+            'design' => $forCustomer ? self::designOf($data['design'] ?? null) : (is_array($data['design'] ?? null) ? $data['design'] : null),
             'zones' => array_values(array_map(static fn (mixed $zone): array => [
                 'name' => is_array($zone) && is_string($zone['name'] ?? null) ? $zone['name'] : '',
                 'kind' => is_array($zone) && is_string($zone['kind'] ?? null) ? $zone['kind'] : '',
                 'parts' => is_array($zone) && is_string($zone['parts'] ?? null) ? $zone['parts'] : '',
+                ...($forCustomer ? [] : [
+                    'flow_lph' => is_array($zone) && is_numeric($zone['flow_lph'] ?? null) ? (int) $zone['flow_lph'] : 0,
+                    'pipe_m' => is_array($zone) && is_numeric($zone['pipe_m'] ?? null) ? (float) $zone['pipe_m'] : 0.0,
+                    'pressure_bar' => is_array($zone) && is_numeric($zone['pressure_bar'] ?? null) ? (float) $zone['pressure_bar'] : 0.0,
+                    'ok' => ! is_array($zone) || ($zone['ok'] ?? true) !== false,
+                ]),
             ], $zones)),
             'photos' => $photos,
         ];
         if (! $forCustomer) {
             $item['assignee_name'] = is_string($assignee) ? $assignee : '';
+            $item['plan_id'] = $workOrder->plan_id;
+            $item['materials'] = $this->materials([$workOrder], false);
             $item['steps'] = [
                 'total' => count($steps),
                 'done' => count(array_filter($steps, static fn (mixed $step): bool => is_array($step) && ($step['done'] ?? false) === true)),
@@ -379,5 +388,19 @@ final class Locations
         }
 
         return $location;
+    }
+
+    /**
+     * The design figures a customer may see, field by field: an internal field added to the design later never reaches the portal.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function designOf(mixed $design): ?array
+    {
+        if (! is_array($design)) {
+            return null;
+        }
+
+        return array_intersect_key($design, array_flip(['lawn_m2', 'sprinklers', 'zones', 'pressure_bar', 'flow_m3h', 'main_pipe', 'level']));
     }
 }
