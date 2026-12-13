@@ -498,6 +498,7 @@ function lineError(index: number, field: string): string | undefined {
 
     <!-- Draft: the form -->
     <template v-else-if="isDraft && !loadError">
+      <div class="iv-two">
       <UiCard title="Klant">
         <div
           v-if="canSearchCustomers"
@@ -610,8 +611,8 @@ function lineError(index: number, field: string): string | undefined {
         </UiFormGrid>
       </UiCard>
 
-      <UiCard title="Gegevens">
-        <UiFormGrid :columns="4">
+      <UiCard title="Factuur">
+        <UiFormGrid :columns="2">
           <UiField
             v-slot="{ id, describedBy, invalid }"
             label="Factuurdatum"
@@ -703,6 +704,7 @@ function lineError(index: number, field: string): string | undefined {
           </UiField>
         </UiFormGrid>
       </UiCard>
+      </div>
 
       <UiCard title="Regels">
         <UiAlert
