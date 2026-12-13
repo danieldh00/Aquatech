@@ -108,3 +108,16 @@ td:has(> .ml-bar) {
   width: 4px;
   background: var(--at-teal);
 }
+
+.ml-stack > * {
+  min-width: 0;
+}
+
+.ml-stack > [aria-busy] {
+  overflow-x: auto;
+}
+
+.ml-check input {
+  width: 24px;
+  height: 24px;
+}
