@@ -22,6 +22,7 @@ import ArticleLabels from '@/components/articles/ArticleLabels.vue'
 import ArticlePackagings from '@/components/articles/ArticlePackagings.vue'
 import ArticleShopTerms from '@/components/articles/ArticleShopTerms.vue'
 import ArticleSubItems from '@/components/articles/ArticleSubItems.vue'
+import ArticleStockSettings from '@/components/articles/ArticleStockSettings.vue'
 import ArticleSuppliers from '@/components/articles/ArticleSuppliers.vue'
 import FreightRuleCard from '@/components/articles/FreightRuleCard.vue'
 import DescriptionEditor from '@/components/articles/DescriptionEditor.vue'
@@ -39,7 +40,7 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import { useSubmit } from '@/composables/useSubmit'
-import { moduleOn } from '@/session'
+import { can, moduleOn } from '@/session'
 import { centsToInput, formatCents, formatFactor, inputToCents, inputToFactor } from '@/utils/money'
 
 // The picture and PDF card is only needed once the article is open, so it is its own chunk. It is loaded by hand
@@ -350,12 +351,6 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
       >
         {{ actionError }}
       </UiAlert>
-
-      <component
-        :is="mediaCard"
-        v-if="mediaCard"
-        :article-id="article.id"
-      />
 
       <form
         novalidate
@@ -709,13 +704,19 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         </div>
       </form>
 
-      <ArticleAliases
-        :article="article"
-        @saved="replaceArticle($event, 'De oude nummers zijn opgeslagen.')"
+      <component
+        :is="mediaCard"
+        v-if="mediaCard"
+        :article-id="article.id"
       />
-      <ArticleLabels
-        v-if="!isGroup && moduleOn('etiketten')"
+      <ArticleStockSettings
+        v-if="!isGroup && article.stock_managed && can('voorraad')"
+        :article-id="article.id"
+      />
+      <ArticlePackagings
+        v-if="!isGroup"
         :article="article"
+        @saved="replaceArticle($event, 'De verpakkingen zijn opgeslagen.')"
       />
       <ArticleShopTerms
         v-if="!isGroup"
@@ -727,10 +728,13 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         :catalogue="catalogue"
         @saved="replaceArticle($event, 'De leveranciers zijn opgeslagen.')"
       />
-      <ArticlePackagings
-        v-if="!isGroup"
+      <ArticleAliases
         :article="article"
-        @saved="replaceArticle($event, 'De verpakkingen zijn opgeslagen.')"
+        @saved="replaceArticle($event, 'De oude nummers zijn opgeslagen.')"
+      />
+      <ArticleLabels
+        v-if="!isGroup && moduleOn('etiketten')"
+        :article="article"
       />
       <FreightRuleCard
         subject="articles"

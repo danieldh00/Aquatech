@@ -318,6 +318,16 @@ final class QuotesTest extends TestCase
         Mail::assertQueued(QuoteMail::class, fn (QuoteMail $mail): bool => $mail->hasTo('klant@example.com') && str_contains($mail->text, '/app/offerte#t='));
     }
 
+    public function test_mail_copy_preference_adds_a_bcc_to_the_sent_quote(): void
+    {
+        Mail::fake();
+        $user = User::factory()->admin()->create(['email' => 'eigen@example.com', 'preferences' => ['mailCopy' => true]]);
+        $this->actingAs($user);
+        $id = $this->id($this->postJson('/api/quotes', $this->draft())->assertCreated());
+        $this->postJson('/api/quotes/'.$id.'/send', ['to' => 'klant@example.com'])->assertOk();
+        Mail::assertQueued(QuoteMail::class, fn (QuoteMail $mail): bool => $mail->hasTo('klant@example.com') && $mail->hasBcc('eigen@example.com'));
+    }
+
     public function test_invoice_and_deposit_invoice_from_an_accepted_quote(): void
     {
         Mail::fake();

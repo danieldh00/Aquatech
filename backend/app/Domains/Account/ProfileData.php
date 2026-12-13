@@ -11,6 +11,14 @@ use App\Models\User;
 final class ProfileData
 {
     /**
+     * Whether the user wants a blind copy (bcc) of the quotes and appointment mails they send.
+     */
+    public static function wantsCopy(User $user): bool
+    {
+        return (($user->preferences ?? [])['mailCopy'] ?? false) === true;
+    }
+
+    /**
      * @return array{name: string, email: string, phone: string, start_page: string, mail_copy: bool}
      */
     public static function of(User $user): array

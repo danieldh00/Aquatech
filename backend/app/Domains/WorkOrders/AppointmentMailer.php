@@ -2,11 +2,13 @@
 
 namespace App\Domains\WorkOrders;
 
+use App\Domains\Account\ProfileData;
 use App\Domains\Klanten\CustomerDirectory;
 use App\Domains\Mail\MailAccount;
 use App\Domains\Settings\CompanyProfile;
 use App\Domains\WorkOrders\Mail\AppointmentAnsweredMail;
 use App\Domains\WorkOrders\Mail\AppointmentMail;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
@@ -64,7 +66,7 @@ final class AppointmentMailer
      *
      * @throws WorkOrderRefused
      */
-    public function send(WorkOrder $workOrder, array $to, ?string $subject, ?string $text): WorkOrder
+    public function send(WorkOrder $workOrder, array $to, ?string $subject, ?string $text, ?User $actor = null): WorkOrder
     {
         if ($workOrder->planned_date === null) {
             throw WorkOrderRefused::because('not_planned');
@@ -83,7 +85,11 @@ final class AppointmentMailer
         }
         $draft = $this->draft($shared);
         try {
-            Mail::to($to)->queue(new AppointmentMail(
+            $pending = Mail::to($to);
+            if ($actor !== null && ProfileData::wantsCopy($actor) && $actor->email !== '') {
+                $pending->bcc($actor->email);
+            }
+            $pending->queue(new AppointmentMail(
                 mb_substr($subject ?? $draft['subject'], 0, 300), mb_substr($text ?? $draft['text'], 0, 5000),
                 self::TEXTS[$this->language($shared)]['button'], $url, $this->profile->get()['email'],
             ));

@@ -1,0 +1,152 @@
+<script setup lang="ts">
+import { ref, watch } from 'vue'
+
+import { ApiError } from '@/api/errors'
+import { fetchStockArticle, updateStockSettings, type StockArticle } from '@/api/stock'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import { useSubmit } from '@/composables/useSubmit'
+
+/**
+ * Card "Voorraad en locatie" on the article screen, as in the old form: location, minimum stock and "bestellen tot".
+ * It saves through the stock settings route (right voorraad); the stock figures themselves stay on the Voorraad screen.
+ */
+
+const props = defineProps<{ articleId: string }>()
+
+const loaded = ref<StockArticle | null>(null)
+const loadError = ref<string | null>(null)
+const notice = ref<string | null>(null)
+const location = ref('')
+const minimum = ref('')
+const reorder = ref('')
+const saving = useSubmit()
+
+/** Fills the three fields from the stock line. */
+function fill(line: StockArticle): void {
+  loaded.value = line
+  location.value = line.location
+  minimum.value = line.min_qty
+  reorder.value = line.reorder_qty ?? ''
+}
+
+watch(
+  () => props.articleId,
+  async (id) => {
+    loadError.value = null
+    notice.value = null
+    try {
+      fill(await fetchStockArticle(id))
+    } catch (error) {
+      loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+    }
+  },
+  { immediate: true },
+)
+
+async function save(): Promise<void> {
+  notice.value = null
+  const ok = await saving.run(async () => {
+    await updateStockSettings(props.articleId, {
+      min_qty: minimum.value.trim().replace(',', '.') || '0',
+      reorder_qty: reorder.value.trim() === '' ? null : reorder.value.trim().replace(',', '.'),
+      location: location.value.trim() === '' ? null : location.value.trim(),
+    })
+  })
+  if (ok) {
+    fill(await fetchStockArticle(props.articleId))
+    notice.value = 'De voorraadgegevens zijn opgeslagen.'
+  }
+}
+</script>
+
+<template>
+  <UiCard title="Voorraad en locatie">
+    <UiAlert
+      v-if="loadError"
+      tone="error"
+    >
+      De voorraadgegevens konden niet worden geladen: {{ loadError }}
+    </UiAlert>
+    <form
+      v-else-if="loaded"
+      novalidate
+      @submit.prevent="save"
+    >
+      <p class="muted">
+        Op voorraad {{ loaded.on_hand }}, gereserveerd {{ loaded.reserved }}, beschikbaar {{ loaded.available }} {{ loaded.unit }}.
+      </p>
+      <UiAlert
+        v-if="notice"
+        tone="success"
+      >
+        {{ notice }}
+      </UiAlert>
+      <UiAlert
+        v-if="saving.error.value"
+        tone="error"
+      >
+        {{ saving.error.value }}
+      </UiAlert>
+      <UiFormGrid :columns="3">
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Locatie"
+          :error="saving.fieldError('location')"
+        >
+          <UiInput
+            :id="id"
+            v-model="location"
+            maxlength="60"
+            autocomplete="off"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Minimumvoorraad"
+          :error="saving.fieldError('min_qty')"
+        >
+          <UiInput
+            :id="id"
+            v-model="minimum"
+            inputmode="decimal"
+            autocomplete="off"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Bestellen tot"
+          hint="Het bestelvoorstel vult aan tot dit aantal; leeg = 2× het minimum."
+          :error="saving.fieldError('reorder_qty')"
+        >
+          <UiInput
+            :id="id"
+            v-model="reorder"
+            inputmode="decimal"
+            autocomplete="off"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+      </UiFormGrid>
+      <UiButton
+        type="submit"
+        variant="primary"
+        :busy="saving.busy.value"
+      >
+        Voorraadgegevens opslaan
+      </UiButton>
+    </form>
+    <p v-else>
+      Voorraadgegevens laden…
+    </p>
+  </UiCard>
+</template>
