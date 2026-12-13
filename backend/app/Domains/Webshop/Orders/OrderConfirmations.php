@@ -3,6 +3,8 @@
 namespace App\Domains\Webshop\Orders;
 
 use App\Domains\Mail\MailAccount;
+use App\Domains\Settings\CompanyProfile;
+use App\Domains\Webshop\ShippingSettings;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
@@ -10,12 +12,20 @@ use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 /**
- * The confirmation mail of a webshop order (ADR 0048): on account at placing, online once it is paid. Through the
- * queue (ADR 0019), after the commit. Without mail settings nothing is queued (it would only fail in the queue).
+ * The confirmation mail of a webshop order (ADR 0048): on account at placing, online once it is paid, with the text of
+ * the old shop (OrderConfirmationText), plus the notice of the new order to the company address. Through the queue
+ * (ADR 0019), after the commit. Without mail settings nothing is queued (it would only fail in the queue).
+ *
+ * @phpstan-import-type ConfirmedOrder from OrderConfirmationText
  */
 final class OrderConfirmations
 {
-    public function __construct(private readonly ShopAddress $shop, private readonly MailAccount $mail) {}
+    public function __construct(
+        private readonly ShopAddress $shop,
+        private readonly MailAccount $mail,
+        private readonly CompanyProfile $company,
+        private readonly ShippingSettings $shipping,
+    ) {}
 
     public function send(string $orderId, bool $paid): void
     {
@@ -38,19 +48,86 @@ final class OrderConfirmations
         if ($order === null) {
             return;
         }
-        $lines = WebOrderLine::query()->select(['name', 'qty', 'unit', 'line_incl_cents'])
+        $lines = WebOrderLine::query()->select(['code', 'name', 'qty', 'vat_rate', 'line_excl_cents', 'line_incl_cents'])
             ->where('web_order_id', $order->id)->orderBy('position')->get();
-
+        $confirmed = $this->confirmed($order, array_values($lines->all()), $paid);
+        $companyAddress = $this->company->get()['email'];
+        $replyTo = filter_var($companyAddress, FILTER_VALIDATE_EMAIL) !== false ? $companyAddress : null;
+        $customer = OrderConfirmationText::customer($confirmed);
         Mail::to($order->email)->queue(new OrderConfirmationMail(
             number: $order->number,
-            name: $order->name,
             paid: $paid,
-            lines: array_values($lines->map(fn (WebOrderLine $line): array => ['name' => $line->name, 'qty' => $line->qty, 'unit' => $line->unit, 'incl_cents' => $line->line_incl_cents])->all()),
-            shippingInclCents: $order->shipping_excl_cents + $order->shipping_vat_cents,
-            totalInclCents: $order->total_incl_cents,
-            url: $this->pageLink($order),
+            mailSubject: $customer['subject'],
+            paragraphs: $customer['paragraphs'],
+            url: $confirmed['link'],
             vatShiftedNumber: $order->vat_shifted ? (string) $order->vat_number : null,
+            replyAddress: $replyTo,
         ));
+        if ($replyTo !== null) {
+            $notice = OrderConfirmationText::company($confirmed);
+            Mail::to($replyTo)->queue(new OrderNoticeMail($order->number, $notice['subject'], $notice['paragraphs']));
+        }
+    }
+
+    /**
+     * The order in the shape of the confirmation text. The personal link goes only to a guest (an account logs in), as
+     * in the old shop; the VAT per rate comes from the lines and the shipping cost.
+     *
+     * @param  list<WebOrderLine>  $lines
+     * @return ConfirmedOrder
+     */
+    private function confirmed(WebOrder $order, array $lines, bool $paid): array
+    {
+        $rates = [];
+        foreach ($lines as $line) {
+            $rates[$line->vat_rate] ??= ['rate' => $line->vat_rate, 'excl_cents' => 0, 'vat_cents' => 0];
+            $rates[$line->vat_rate]['excl_cents'] += $line->line_excl_cents;
+            $rates[$line->vat_rate]['vat_cents'] += $line->line_incl_cents - $line->line_excl_cents;
+        }
+        if ($order->shipping_excl_cents > 0) {
+            $rate = $order->vat_shifted ? 0 : 21;
+            $rates[$rate] ??= ['rate' => $rate, 'excl_cents' => 0, 'vat_cents' => 0];
+            $rates[$rate]['excl_cents'] += $order->shipping_excl_cents;
+            $rates[$rate]['vat_cents'] += $order->shipping_vat_cents;
+        }
+        krsort($rates);
+        $config = $this->shipping->config();
+        $label = $order->shipping_method === 'ophalen' ? $config['pickup']['label'] : ($config['carriers'][$order->shipping_method]['label'] ?? $order->shipping_method);
+        $address = $order->address ?? [];
+
+        return [
+            'number' => $order->number,
+            'name' => $order->name,
+            'company' => trim((string) ($address['company'] ?? '')),
+            'email' => $order->email,
+            'paid' => $paid,
+            'business' => $order->customer_group === 'zakelijk',
+            'vat_shifted' => $order->vat_shifted,
+            'vat_number' => $order->vat_number,
+            'lines' => array_map(static fn (WebOrderLine $line): array => [
+                'code' => $line->code, 'name' => $line->name, 'qty' => $line->qty, 'line_excl_cents' => $line->line_excl_cents, 'line_incl_cents' => $line->line_incl_cents,
+            ], $lines),
+            'total_incl_cents' => $order->total_incl_cents,
+            'by_rate' => array_values($rates),
+            'shipping' => ['method' => $order->shipping_method, 'label' => $label, 'excl_cents' => $order->shipping_excl_cents, 'incl_cents' => $order->shipping_excl_cents + $order->shipping_vat_cents],
+            'address' => self::place($address),
+            'billing_address' => $order->billing_address !== null ? self::place($order->billing_address) : null,
+            'note' => $order->note,
+            'link' => $order->customer_id === null ? $this->pageLink($order) : null,
+        ];
+    }
+
+    /**
+     * Street with house number, postcode and city of a stored address.
+     *
+     * @param  array<string, mixed>  $address
+     * @return array{street: string, postcode: string, city: string}
+     */
+    private static function place(array $address): array
+    {
+        $text = static fn (string $key): string => trim(is_scalar($address[$key] ?? null) ? (string) $address[$key] : '');
+
+        return ['street' => trim($text('street').' '.$text('house_number')), 'postcode' => $text('postcode'), 'city' => $text('city')];
     }
 
     /** The order page of the shop; for a guest with its token, so the link works in another browser. */
