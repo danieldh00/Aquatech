@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest'
+
+import type { WorkOrderItem } from '@/api/workorders'
+
+import { fitHours, layoutBlocks, minuteAt, timeRange, toMinutes, toTime, weekNumber } from '../planningGrid'
+
+function item(start: string | null, end: string | null, hours = 0): WorkOrderItem {
+  return {
+    id: '0193a1c2-7d4e-7f00-8a00-0000000b0001', number: 'WO-1', status: 'gepland', status_label: 'Gepland', title: 'Aanleg', customer_name: null,
+    address: null, customer_id: null, quote_id: null, quote_number: null, assignee_id: null, assignee_name: null, planned_date: '2026-12-14',
+    start_time: start, end_time: end, days: 1, summary: '', progress: { steps: 0, done: 0, pct: 0, hours, actual_hours: 0, materials: 0, picked: 0 },
+    logged: { minutes: 0, materials: 0 }, revision: 1, updated_at: null, deleted_at: null,
+  }
+}
+
+describe('planning grid', () => {
+  it('converts times and minutes', () => {
+    expect(toMinutes('08:30')).toBe(510)
+    expect(toMinutes('24:00')).toBeNull()
+    expect(toMinutes(null)).toBeNull()
+    expect(toTime(510)).toBe('08:30')
+  })
+
+  it('fits planned hours into work days of 8 hours, in quarters', () => {
+    expect(fitHours('08:00', 6.5)).toEqual({ endTime: '14:30', days: 1 })
+    expect(fitHours('08:00', 20)).toEqual({ endTime: '14:45', days: 3 })
+    expect(fitHours('08:00', 0)).toBeNull()
+  })
+
+  it('widens the visible hours around work outside 07-18', () => {
+    expect(timeRange([item('08:00', '12:00')])).toEqual({ start: 420, end: 1080 })
+    expect(timeRange([item('05:30', '20:15')])).toEqual({ start: 300, end: 1260 })
+  })
+
+  it('puts overlapping blocks side by side', () => {
+    const blocks = layoutBlocks([item('08:00', '12:00'), item('10:00', '11:00'), item('13:00', '14:00')])
+    expect(blocks.map((block) => [block.lane, block.lanes])).toEqual([[0, 2], [1, 2], [0, 1]])
+  })
+
+  it('snaps a dropped time to quarters', () => {
+    expect(minuteAt(0, 420)).toBe(420)
+    expect(minuteAt(60, 420)).toBe(480)
+    expect(minuteAt(13, 420)).toBe(435)
+  })
+
+  it('numbers the ISO week', () => {
+    expect(weekNumber('2026-12-07')).toBe(50)
+    expect(weekNumber('2026-01-01')).toBe(1)
+  })
+})

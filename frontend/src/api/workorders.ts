@@ -52,6 +52,7 @@ const itemSchema = z.object({
   updated_at: z.nullable(z.string()),
   deleted_at: z.nullable(z.string()),
   appointment_state: z.optional(z.string()),
+  appointment_reason: z.optional(z.string()),
 })
 export type WorkOrderItem = z.infer<typeof itemSchema>
 
@@ -275,6 +276,13 @@ export function fetchWorkOrders(query: WorkOrderQuery = {}, client: ApiClient = 
 /** The list as Excel: the same filters, no paging. */
 export function downloadWorkOrderList(query: WorkOrderQuery = {}, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
   return client.download(workOrdersPath(query).replace(base, `${base}.xlsx`))
+}
+
+/** The planning of a period as an Excel file: a row per work day, optionally for one installer (or 'none'). */
+export function downloadPlanning(from: string, to: string, assignee = '', client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  const query = new URLSearchParams({ from, to })
+  if (assignee !== '') query.set('assignee_id', assignee)
+  return client.download(`/api/planning.xlsx?${query.toString()}`)
 }
 
 const linkResultSchema = z.object({ linked: z.int(), ambiguous: z.int(), unmatched: z.int(), unlinked: z.int() })

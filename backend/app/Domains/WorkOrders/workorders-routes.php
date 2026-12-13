@@ -3,6 +3,7 @@
 use App\Domains\WorkOrders\Http\AppointmentController;
 use App\Domains\WorkOrders\Http\CostingController;
 use App\Domains\WorkOrders\Http\DeleteWorkOrderController;
+use App\Domains\WorkOrders\Http\ExportPlanningController;
 use App\Domains\WorkOrders\Http\ExportWorkOrdersController;
 use App\Domains\WorkOrders\Http\HoursController;
 use App\Domains\WorkOrders\Http\InvoiceWorkOrderController;
@@ -66,6 +67,7 @@ Route::middleware(['auth:sanctum', 'throttle:60,1,werkorders-nacalculatie', 'rig
 Route::middleware(['auth:sanctum', 'throttle:60,1,werkorders-planning', 'right:planning', 'module:werkorders'])->group(function (): void {
     Route::post('/workorders/{workOrder}/schedule', ScheduleWorkOrderController::class)->whereUuid('workOrder')->name('workorders.schedule');
     Route::get('/workorders-deleted', ListDeletedWorkOrdersController::class)->name('workorders.deleted');
+    Route::get('/planning.xlsx', ExportPlanningController::class)->name('planning.export');
     Route::post('/workorders/{workOrderId}/restore', RestoreWorkOrderController::class)->whereUuid('workOrderId')->name('workorders.restore');
     Route::post('/workorders/{workOrder}/share', [AppointmentController::class, 'share'])->whereUuid('workOrder')->name('workorders.share');
     Route::delete('/workorders/{workOrder}/share', [AppointmentController::class, 'unshare'])->whereUuid('workOrder')->name('workorders.unshare');

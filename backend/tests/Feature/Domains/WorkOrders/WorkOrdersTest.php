@@ -274,6 +274,21 @@ final class WorkOrdersTest extends TestCase
         $this->postJson('/api/workorders/link-customers')->assertForbidden();
     }
 
+    public function test_planning_excel_needs_planning_and_lists_the_work_days_in_the_period(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Aanleg'])->assertCreated());
+        $this->postJson('/api/workorders/'.$id.'/schedule', ['planned_date' => '2026-03-02', 'start_time' => '08:00', 'end_time' => '12:00', 'days' => 2])->assertOk();
+
+        $export = $this->get('/api/planning.xlsx?from=2026-03-02&to=2026-03-06');
+        $export->assertOk();
+        $this->assertStringStartsWith('PK', (string) $export->getContent());
+        $this->getJson('/api/workorders?from=2026-03-02&to=2026-03-06')->assertOk()->assertJsonPath('data.0.appointment_reason', '');
+
+        $this->actingAs($this->worker());
+        $this->get('/api/planning.xlsx?from=2026-03-02&to=2026-03-06')->assertForbidden();
+    }
+
     private function worker(): User
     {
         $role = new Role;
