@@ -43,10 +43,12 @@ final class SearchMisses
         $now = CarbonImmutable::now();
 
         DB::transaction(function () use ($tenant, $term, $now): void {
-            $known = DB::table('shop_search_misses')->where('tenant_id', $tenant)->where('term', $term)->exists();
-            if (! $known && DB::table('shop_search_misses')->where('tenant_id', $tenant)->count() >= self::MAX_TERMS) {
-                $oldest = DB::table('shop_search_misses')->where('tenant_id', $tenant)->orderBy('hits')->orderBy('last_at')->value('id');
-                DB::table('shop_search_misses')->where('id', $oldest)->delete();
+            $known = SearchMiss::query()->where('term', $term)->exists();
+            if (! $known && SearchMiss::query()->count() >= self::MAX_TERMS) {
+                // Full: the oldest term with the fewest searches makes room.
+                foreach (SearchMiss::query()->orderBy('hits')->orderBy('last_at')->limit(1)->get() as $oldest) {
+                    $oldest->delete();
+                }
             }
             DB::statement(
                 'INSERT INTO shop_search_misses (id, tenant_id, term, hits, first_at, last_at) VALUES (?, ?, ?, 1, ?, ?) '
@@ -65,20 +67,17 @@ final class SearchMisses
      */
     public function list(): array
     {
-        $rows = DB::table('shop_search_misses')->where('tenant_id', app(Tenancy::class)->id())
-            ->orderByDesc('hits')->orderByDesc('last_at')->limit(self::MAX_TERMS)->get(['term', 'hits', 'first_at', 'last_at']);
+        $items = [];
+        foreach (SearchMiss::query()->orderByDesc('hits')->orderByDesc('last_at')->limit(self::MAX_TERMS)->get() as $miss) {
+            $items[] = ['term' => $miss->term, 'hits' => $miss->hits, 'first_at' => $miss->first_at->toIso8601String(), 'last_at' => $miss->last_at->toIso8601String()];
+        }
 
-        return $rows->map(static fn (object $row): array => [
-            'term' => $row->term,
-            'hits' => (int) $row->hits,
-            'first_at' => CarbonImmutable::parse($row->first_at)->toIso8601String(),
-            'last_at' => CarbonImmutable::parse($row->last_at)->toIso8601String(),
-        ])->all();
+        return $items;
     }
 
     /** Wipes the terms nobody searched for in 90 days, in every organisation. */
     public function prune(): int
     {
-        return DB::table('shop_search_misses')->where('last_at', '<', CarbonImmutable::now()->subDays(self::MAX_AGE_DAYS))->delete();
+        return SearchMiss::query()->withoutGlobalScopes()->where('last_at', '<', CarbonImmutable::now()->subDays(self::MAX_AGE_DAYS))->delete();
     }
 }

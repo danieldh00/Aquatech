@@ -36,13 +36,13 @@ final class ShopInsightsTest extends TestCase
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $this->getJson('/api/webshop/search-misses')->assertForbidden();
         $this->actingAs(User::factory()->admin()->create());
-        $items = $this->getJson('/api/webshop/search-misses')->assertOk()->json('items');
-        $this->assertCount(1, $items);
-        $this->assertSame('sproeier o20', $items[0]['term']);
-        $this->assertSame(2, $items[0]['hits']);
+        $this->getJson('/api/webshop/search-misses')->assertOk()
+            ->assertJsonCount(1, 'items')
+            ->assertJsonPath('items.0.term', 'sproeier o20')
+            ->assertJsonPath('items.0.hits', 2);
 
         $file = $this->get('/api/webshop/search-misses.xlsx')->assertOk();
-        $table = (new XlsxReader)->read($file->getContent());
+        $table = (new XlsxReader)->read((string) $file->getContent());
         $this->assertSame(['Zoekterm', 'Keer gezocht', 'Eerste keer', 'Laatste keer'], $table['headers']);
     }
 
@@ -64,17 +64,21 @@ final class ShopInsightsTest extends TestCase
         $this->actingAs(User::factory()->admin()->create());
         $this->getJson('/api/webshop/funnel?days=0')->assertUnprocessable();
 
-        $report = $this->getJson('/api/webshop/funnel?days=7')->assertOk()->json();
-        $counts = array_column($report['steps'], 'count', 'key');
-        $this->assertSame(['product' => 4, 'cart_add' => 2, 'cart' => 0, 'checkout' => 0, 'order' => 1, 'paid' => 1], $counts);
-        $this->assertSame(50.0, $report['steps'][1]['of_previous']);
-        $this->assertNull($report['steps'][3]['of_previous']);
-        $this->assertSame(1, array_column($report['extra'], 'count', 'key')['checkout_login']);
-        $this->assertCount(1, $report['per_day']);
-        $this->assertSame(4, $report['per_day'][0]['product']);
+        $this->getJson('/api/webshop/funnel?days=7')->assertOk()
+            ->assertJsonPath('steps.0.key', 'product')
+            ->assertJsonPath('steps.0.count', 4)
+            ->assertJsonPath('steps.1.count', 2)
+            ->assertJsonPath('steps.1.of_previous', 50.0)
+            ->assertJsonPath('steps.2.count', 0)
+            ->assertJsonPath('steps.3.of_previous', null)
+            ->assertJsonPath('steps.4.count', 1)
+            ->assertJsonPath('steps.5.count', 1)
+            ->assertJsonPath('extra.0.count', 1)
+            ->assertJsonCount(1, 'per_day')
+            ->assertJsonPath('per_day.0.product', 4);
 
         $file = $this->get('/api/webshop/funnel.xlsx?days=7')->assertOk();
-        $table = (new XlsxReader)->read($file->getContent());
+        $table = (new XlsxReader)->read((string) $file->getContent());
         $this->assertSame(['Stap', 'Aantal', 'Ten opzichte van de vorige stap (%)'], $table['headers']);
     }
 
@@ -85,7 +89,7 @@ final class ShopInsightsTest extends TestCase
         DB::table('shop_funnel_days')->insert(['id' => (string) Str::uuid7(), 'tenant_id' => $other->id, 'day' => now()->format('Y-m-d'), 'step' => 'product', 'hits' => 9]);
         $this->actingAs(User::factory()->admin()->create());
 
-        $this->assertSame([], $this->getJson('/api/webshop/search-misses')->assertOk()->json('items'));
-        $this->assertSame(0, $this->getJson('/api/webshop/funnel')->assertOk()->json('steps.0.count'));
+        $this->getJson('/api/webshop/search-misses')->assertOk()->assertJsonCount(0, 'items');
+        $this->getJson('/api/webshop/funnel')->assertOk()->assertJsonPath('steps.0.count', 0);
     }
 }

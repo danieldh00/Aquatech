@@ -14,8 +14,8 @@ final class RecordSearchMissController
 {
     public function __invoke(Request $request, SearchMisses $misses): JsonResponse
     {
-        $input = $request->validate(['term' => ['required', 'string', 'max:200']]);
-        $misses->record($input['term']);
+        $request->validate(['term' => ['required', 'string', 'max:200']]);
+        $misses->record($request->string('term')->toString());
 
         return new JsonResponse(null, 204);
     }

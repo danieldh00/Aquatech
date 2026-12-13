@@ -13,8 +13,8 @@ final class ShowFunnelController
 {
     public function __invoke(Request $request, ShopFunnel $funnel): JsonResponse
     {
-        $input = $request->validate(['days' => ['nullable', 'integer', 'min:1', 'max:'.ShopFunnel::MAX_RANGE_DAYS]]);
+        $request->validate(['days' => ['nullable', 'integer', 'min:1', 'max:'.ShopFunnel::MAX_RANGE_DAYS]]);
 
-        return new JsonResponse($funnel->report((int) ($input['days'] ?? 30)), 200, ['Cache-Control' => 'no-store']);
+        return new JsonResponse($funnel->report($request->integer('days', 30)), 200, ['Cache-Control' => 'no-store']);
     }
 }

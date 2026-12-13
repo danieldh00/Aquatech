@@ -14,8 +14,8 @@ final class ExportFunnelController
 {
     public function __invoke(Request $request, ShopFunnel $funnel, XlsxWriter $writer): Response
     {
-        $input = $request->validate(['days' => ['nullable', 'integer', 'min:1', 'max:'.ShopFunnel::MAX_RANGE_DAYS]]);
-        $report = $funnel->report((int) ($input['days'] ?? 30));
+        $request->validate(['days' => ['nullable', 'integer', 'min:1', 'max:'.ShopFunnel::MAX_RANGE_DAYS]]);
+        $report = $funnel->report($request->integer('days', 30));
 
         $stepRows = [];
         foreach ([...$report['steps'], ...$report['extra']] as $step) {
@@ -23,7 +23,14 @@ final class ExportFunnelController
         }
         $keys = [...array_keys(ShopFunnel::STEPS), ...array_keys(ShopFunnel::EXTRA)];
         $labels = [...array_values(ShopFunnel::STEPS), ...array_values(ShopFunnel::EXTRA)];
-        $dayRows = array_map(static fn (array $row): array => [$row['day'], ...array_map(static fn (string $key): int => $row[$key], $keys)], $report['per_day']);
+        $dayRows = [];
+        foreach ($report['per_day'] as $dayCounts) {
+            $cells = [$dayCounts['day']];
+            foreach ($keys as $key) {
+                $cells[] = $dayCounts[$key] ?? 0;
+            }
+            $dayRows[] = $cells;
+        }
 
         return new Response($writer->build([
             ['name' => 'Funnel', 'header' => ['Stap', 'Aantal', 'Ten opzichte van de vorige stap (%)'], 'rows' => $stepRows],

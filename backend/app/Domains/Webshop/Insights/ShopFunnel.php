@@ -59,7 +59,7 @@ final class ShopFunnel
      * The overview of the last `$days` days (today included): per step the total and the share of the previous step,
      * and the numbers per day.
      *
-     * @return array{days: int, from: string, to: string, steps: list<array<string, mixed>>, extra: list<array<string, mixed>>, per_day: list<array<string, mixed>>}
+     * @return array{days: int, from: string, to: string, steps: list<array{key: string, label: string, count: int, of_previous: float|null}>, extra: list<array{key: string, label: string, count: int}>, per_day: list<array<string, int|string>>}
      */
     public function report(int $days): array
     {
@@ -68,14 +68,14 @@ final class ShopFunnel
         $from = $today->subDays($span - 1)->format('Y-m-d');
         $to = $today->format('Y-m-d');
 
+        /** @var array<string, int> $totals */
         $totals = [];
+        /** @var array<string, array<string, int>> $byDay */
         $byDay = [];
-        $rows = DB::table('shop_funnel_days')->where('tenant_id', app(Tenancy::class)->id())
-            ->where('day', '>=', $from)->where('day', '<=', $to)->orderBy('day')->get(['day', 'step', 'hits']);
-        foreach ($rows as $row) {
-            $day = substr((string) $row->day, 0, 10);
-            $totals[$row->step] = ($totals[$row->step] ?? 0) + (int) $row->hits;
-            $byDay[$day][$row->step] = (int) $row->hits;
+        foreach (FunnelDay::query()->where('day', '>=', $from)->where('day', '<=', $to)->orderBy('day')->get() as $row) {
+            $day = $row->day->format('Y-m-d');
+            $totals[$row->step] = ($totals[$row->step] ?? 0) + $row->hits;
+            $byDay[$day][$row->step] = $row->hits;
         }
 
         $previous = null;
@@ -92,11 +92,11 @@ final class ShopFunnel
         ksort($byDay);
         $perDay = [];
         foreach ($byDay as $day => $counts) {
-            $row = ['day' => $day];
+            $entry = ['day' => (string) $day];
             foreach ([...array_keys(self::STEPS), ...array_keys(self::EXTRA)] as $key) {
-                $row[$key] = $counts[$key] ?? 0;
+                $entry[$key] = $counts[$key] ?? 0;
             }
-            $perDay[] = $row;
+            $perDay[] = $entry;
         }
 
         return ['days' => $span, 'from' => $from, 'to' => $to, 'steps' => $steps, 'extra' => $extra, 'per_day' => $perDay];
@@ -105,6 +105,6 @@ final class ShopFunnel
     /** Wipes the day counters older than 400 days, in every organisation. */
     public function prune(): int
     {
-        return DB::table('shop_funnel_days')->where('day', '<', CarbonImmutable::now(self::TIME_ZONE)->subDays(self::MAX_AGE_DAYS)->format('Y-m-d'))->delete();
+        return FunnelDay::query()->withoutGlobalScopes()->where('day', '<', CarbonImmutable::now(self::TIME_ZONE)->subDays(self::MAX_AGE_DAYS)->format('Y-m-d'))->delete();
     }
 }

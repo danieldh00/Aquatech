@@ -47,7 +47,7 @@ final class ReportRequest extends FormRequest
         return $this->filled('to') ? $this->string('to')->toString() : now(SalesReport::TIME_ZONE)->format('Y-m-d');
     }
 
-    public function interval(): ?string
+    public function chartInterval(): ?string
     {
         return $this->filled('interval') ? $this->string('interval')->toString() : null;
     }

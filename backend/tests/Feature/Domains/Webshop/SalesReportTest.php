@@ -4,6 +4,7 @@ namespace Tests\Feature\Domains\Webshop;
 
 use App\Models\User;
 use App\Support\Spreadsheet\XlsxReader;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Feature\Domains\Orderpick\OrderpickTestHelpers;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
@@ -52,29 +53,33 @@ final class SalesReportTest extends TestCase
         $this->assertNotSame('', $notShipped);
         $this->actingAs(User::factory()->admin()->create());
 
-        $today = now('Europe/Amsterdam')->format('Y-m-d');
-        $report = $this->getJson('/api/webshop/report?from='.$today.'&to='.$today)->assertOk()->json();
-
-        $this->assertSame(1, $report['totals']['orders']);
-        // 3 x 10,00 + 2 x 5,00 excl. VAT.
-        $this->assertSame(4000, $report['totals']['revenue_cents']);
-        // Only SPR-1 has a purchase price: 3 x 4,00 against 30,00 revenue.
-        $this->assertSame(1200, $report['totals']['cost_cents']);
-        $this->assertSame(1800, $report['totals']['profit_cents']);
-        $this->assertSame(60.0, $report['totals']['margin_pct']);
-        $this->assertEquals(2, $report['totals']['unknown_qty']);
-        $this->assertCount(1, $report['series']);
-        $this->assertSame('SPR-1', $report['items'][0]['code']);
-        $this->assertSame('Zonder categorie', $report['categories'][0]['name']);
+        $today = $this->today();
+        $this->getJson('/api/webshop/report?from='.$today.'&to='.$today)->assertOk()
+            ->assertJsonPath('totals.orders', 1)
+            // 3 x 10,00 + 2 x 5,00 excl. VAT.
+            ->assertJsonPath('totals.revenue_cents', 4000)
+            // Only SPR-1 has a purchase price: 3 x 4,00 against 30,00 revenue.
+            ->assertJsonPath('totals.cost_cents', 1200)
+            ->assertJsonPath('totals.profit_cents', 1800)
+            ->assertJsonPath('totals.margin_pct', 60.0)
+            ->assertJsonPath('totals.unknown_qty', 2.0)
+            ->assertJsonCount(1, 'series')
+            ->assertJsonPath('items.0.code', 'SPR-1')
+            ->assertJsonPath('categories.0.name', 'Zonder categorie');
 
         $file = $this->get('/api/webshop/report.xlsx?from='.$today.'&to='.$today)->assertOk();
-        $table = (new XlsxReader)->read($file->getContent());
+        $table = (new XlsxReader)->read((string) $file->getContent());
         $this->assertSame(['Onderdeel', 'Waarde'], $table['headers']);
 
         // Another period has no sales.
-        $empty = $this->getJson('/api/webshop/report?from=2020-01-01&to=2020-02-01')->assertOk()->json();
-        $this->assertSame(0, $empty['totals']['revenue_cents']);
-        $this->assertNull($empty['totals']['margin_pct']);
+        $this->getJson('/api/webshop/report?from=2020-01-01&to=2020-02-01')->assertOk()
+            ->assertJsonPath('totals.revenue_cents', 0)
+            ->assertJsonPath('totals.margin_pct', null);
+    }
+
+    private function today(): string
+    {
+        return CarbonImmutable::now('Europe/Amsterdam')->format('Y-m-d');
     }
 
     /**
@@ -101,27 +106,27 @@ final class SalesReportTest extends TestCase
     public function test_a_return_without_restock_lowers_the_profit_by_its_revenue(): void
     {
         $this->returnedOrder(false);
-        $today = now('Europe/Amsterdam')->format('Y-m-d');
-        $totals = $this->getJson('/api/webshop/report?from='.$today.'&to='.$today)->assertOk()->json('totals');
+        $today = $this->today();
 
         // 3 x 10,00 sold, 1 returned: revenue 20,00, the purchase value of 3 pieces stays (the piece is gone), profit 8,00.
-        $this->assertSame(2000, $totals['revenue_cents']);
-        $this->assertSame(1200, $totals['cost_cents']);
-        $this->assertSame(800, $totals['profit_cents']);
-        $this->assertSame(40.0, $totals['margin_pct']);
-        $this->assertSame(1, $totals['return_lines']);
+        $this->getJson('/api/webshop/report?from='.$today.'&to='.$today)->assertOk()
+            ->assertJsonPath('totals.revenue_cents', 2000)
+            ->assertJsonPath('totals.cost_cents', 1200)
+            ->assertJsonPath('totals.profit_cents', 800)
+            ->assertJsonPath('totals.margin_pct', 40.0)
+            ->assertJsonPath('totals.return_lines', 1);
     }
 
     public function test_a_restocked_return_gives_its_purchase_value_back(): void
     {
         $this->returnedOrder(true);
-        $today = now('Europe/Amsterdam')->format('Y-m-d');
-        $totals = $this->getJson('/api/webshop/report?from='.$today.'&to='.$today)->assertOk()->json('totals');
+        $today = $this->today();
 
         // Revenue 20,00 and purchase value of 2 pieces (8,00): profit 12,00.
-        $this->assertSame(2000, $totals['revenue_cents']);
-        $this->assertSame(800, $totals['cost_cents']);
-        $this->assertSame(1200, $totals['profit_cents']);
-        $this->assertSame(60.0, $totals['margin_pct']);
+        $this->getJson('/api/webshop/report?from='.$today.'&to='.$today)->assertOk()
+            ->assertJsonPath('totals.revenue_cents', 2000)
+            ->assertJsonPath('totals.cost_cents', 800)
+            ->assertJsonPath('totals.profit_cents', 1200)
+            ->assertJsonPath('totals.margin_pct', 60.0);
     }
 }

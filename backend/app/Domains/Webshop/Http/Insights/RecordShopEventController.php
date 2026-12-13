@@ -16,8 +16,8 @@ final class RecordShopEventController
 {
     public function __invoke(Request $request, ShopFunnel $funnel): JsonResponse
     {
-        $input = $request->validate(['step' => ['required', 'string', Rule::in(ShopFunnel::SHOP_STEPS)]]);
-        $funnel->count($input['step']);
+        $request->validate(['step' => ['required', 'string', Rule::in(ShopFunnel::SHOP_STEPS)]]);
+        $funnel->count($request->string('step')->toString());
 
         return new JsonResponse(null, 204);
     }

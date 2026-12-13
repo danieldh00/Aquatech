@@ -11,6 +11,6 @@ final class ShowReportController
 {
     public function __invoke(ReportRequest $request, SalesReport $report): JsonResponse
     {
-        return new JsonResponse($report->build($request->from(), $request->to(), $request->interval()), 200, ['Cache-Control' => 'no-store']);
+        return new JsonResponse($report->build($request->from(), $request->to(), $request->chartInterval()), 200, ['Cache-Control' => 'no-store']);
     }
 }

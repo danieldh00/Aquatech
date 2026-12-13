@@ -7,33 +7,46 @@ use Illuminate\Http\Response;
 
 /**
  * GET /api/webshop/report.xlsx: the report as Excel: overview, per period, per article and per category. Amounts in euros.
+ *
+ * @phpstan-import-type Figures from SalesReport
  */
 final class ExportReportController
 {
+    private const array HEADER = ['Aantal', 'Omzet excl. btw', 'Inkoop (FIFO)', 'Brutowinst', 'Marge %', 'Inkoop onbekend (stuks)'];
+
     public function __invoke(ReportRequest $request, SalesReport $reports, XlsxWriter $writer): Response
     {
-        $report = $reports->build($request->from(), $request->to(), $request->interval());
-        $euro = static fn (int $cents): float => $cents / 100;
+        $report = $reports->build($request->from(), $request->to(), $request->chartInterval());
         $totals = $report['totals'];
-        $row = static fn (array $bucket, array $first): array => [
-            ...$first, $bucket['qty'], $bucket['revenue_cents'] / 100, $bucket['cost_cents'] / 100, $bucket['profit_cents'] / 100, $bucket['margin_pct'], $bucket['unknown_qty'],
-        ];
-        $header = ['Aantal', 'Omzet excl. btw', 'Inkoop (FIFO)', 'Brutowinst', 'Marge %', 'Inkoop onbekend (stuks)'];
+
+        $periodRows = [];
+        foreach ($report['series'] as $period) {
+            $periodRows[] = self::row($period, [$period['start']]);
+        }
+        $itemRows = [];
+        foreach ($report['items'] as $item) {
+            $itemRows[] = self::row($item, [$item['code'], $item['name'], $item['category']]);
+        }
+        $categoryRows = [];
+        foreach ($report['categories'] as $category) {
+            $categoryRows[] = self::row($category, [$category['name']]);
+        }
+
         $sheets = [
             ['name' => 'Overzicht', 'header' => ['Onderdeel', 'Waarde'], 'rows' => [
                 ['Periode', $report['from'].' t/m '.$report['to']],
                 ['Bestellingen', $totals['orders']],
                 ['Retourregels', $totals['return_lines']],
-                ['Omzet excl. btw', $euro($totals['revenue_cents'])],
-                ['Inkoopwaarde (FIFO)', $euro($totals['cost_cents'])],
-                ['Brutowinst', $euro($totals['profit_cents'])],
+                ['Omzet excl. btw', $totals['revenue_cents'] / 100],
+                ['Inkoopwaarde (FIFO)', $totals['cost_cents'] / 100],
+                ['Brutowinst', $totals['profit_cents'] / 100],
                 ['Marge %', $totals['margin_pct']],
-                ['Omzet zonder bekende inkoop', $euro($totals['revenue_cents'] - $totals['known_revenue_cents'])],
-                ['Voorraadwaarde nu (FIFO)', $euro($report['stock']['value_cents'])],
+                ['Omzet zonder bekende inkoop', ($totals['revenue_cents'] - $totals['known_revenue_cents']) / 100],
+                ['Voorraadwaarde nu (FIFO)', $report['stock']['value_cents'] / 100],
             ]],
-            ['name' => 'Per periode', 'header' => ['Periode', ...$header], 'rows' => array_map(static fn (array $period): array => $row($period, [$period['start']]), $report['series'])],
-            ['name' => 'Per artikel', 'header' => ['Artikelnummer', 'Omschrijving', 'Categorie', ...$header], 'rows' => array_map(static fn (array $item): array => $row($item, [$item['code'], $item['name'], $item['category']]), $report['items'])],
-            ['name' => 'Per categorie', 'header' => ['Categorie', ...$header], 'rows' => array_map(static fn (array $category): array => $row($category, [$category['name']]), $report['categories'])],
+            ['name' => 'Per periode', 'header' => ['Periode', ...self::HEADER], 'rows' => $periodRows],
+            ['name' => 'Per artikel', 'header' => ['Artikelnummer', 'Omschrijving', 'Categorie', ...self::HEADER], 'rows' => $itemRows],
+            ['name' => 'Per categorie', 'header' => ['Categorie', ...self::HEADER], 'rows' => $categoryRows],
         ];
 
         return new Response($writer->build($sheets), 200, [
@@ -41,5 +54,17 @@ final class ExportReportController
             'Content-Disposition' => 'attachment; filename="webshop-rapportage_'.$report['from'].'_'.$report['to'].'.xlsx"',
             'Cache-Control' => 'no-store',
         ]);
+    }
+
+    /**
+     * One row: the leading cells, then the figures of the bucket.
+     *
+     * @param  Figures  $bucket
+     * @param  list<string>  $first
+     * @return list<float|int|string|null>
+     */
+    private static function row(array $bucket, array $first): array
+    {
+        return [...$first, $bucket['qty'], $bucket['revenue_cents'] / 100, $bucket['cost_cents'] / 100, $bucket['profit_cents'] / 100, $bucket['margin_pct'], $bucket['unknown_qty']];
     }
 }

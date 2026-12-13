@@ -65,7 +65,8 @@ final class ListOrdersController
     {
         $counts = array_fill_keys(WebOrder::STATUSES, 0);
         foreach (WebOrder::query()->selectRaw('status, count(*) as total')->groupBy('status')->get() as $row) {
-            $counts[$row->status] = (int) $row->getAttribute('total');
+            $total = $row->getAttribute('total');
+            $counts[$row->status] = is_numeric($total) ? (int) $total : 0;
         }
 
         return $counts;
