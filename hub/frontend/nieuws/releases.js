@@ -13,6 +13,23 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.71.2',
+      date: '2026-12-13',
+      title: 'Offerte-opvolging in Beheer',
+      items: [
+        { text: 'Beheer > Instellingen > Offerte-opvolging: een gemailde offerte zonder reactie krijgt na het gekozen aantal dagen automatisch een vriendelijke herinnering met de link naar de offerte.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.71.1',
+      date: '2026-12-13',
+      title: 'Debiteuren naar Excel, vervaldatum aanpassen en VIES-limiet bij offertes',
+      items: [
+        { text: 'Debiteuren kunnen naar Excel, met dezelfde zoekopdracht als op het scherm.', for: ['facturen'] },
+        { text: 'Bij een conceptfactuur kun je de vervaldatum zelf kiezen. Leeg betekent factuurdatum plus betaaltermijn.', for: ['facturen'] },
+      ],
+    },
+    {
       version: '1.71.0',
       date: '2026-12-13',
       title: 'Aanvragen-historie in Beheer',

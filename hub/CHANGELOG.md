@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.71.2
+
+Offerte-opvolging (nieuwe app, ADR 0133): migratie 0603 (`quotes.followup_count`, `followup_at`), uurlijkse ronde `QuoteFollowUps`, instelling via `GET|PUT /api/admin/quote-follow-up` (recht `beheer`, module Automatische opvolging) en scherm Beheer > Instellingen > Offerte-opvolging.
+
+## 1.71.1
+
+`GET /api/debtors/export` (Excel, hoogstens 5000 rijen); veld `due_date` in het conceptfactuurformulier; `SaveQuoteRequest` stelt hoogstens 20 VIES-vragen per minuut per gebruiker; extra tests voor het buitenlandse offerteadres, een andere organisatie bij `invoices/articles` en bij debiteuren.
+
 ## 1.71.0
 
 Aanvragen (nieuwe app): `GET /api/admin/plan-requests` en `/api/admin/plan-requests.xlsx` (recht `beheer`) lezen `plan_history` samen met `plans` (geen migratie). Filters: actie, gebruiker, dag van/tot (Europe/Amsterdam), zoeken op titel, klant en adres. Export is begrensd op 5000 rijen en wordt in het auditlog vastgelegd (`aanvragen_export`). Scherm Beheer > Aanvragen.
