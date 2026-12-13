@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
+import type { SortState } from '../sort'
 import UiTable from '../UiTable.vue'
 
 interface Row {
@@ -60,7 +61,7 @@ describe('UiTable', () => {
 
   it('makes a sortable header a button with aria-sort and flips the direction', async () => {
     const sortable = [{ key: 'name', label: 'Naam', sortable: true }, { key: 'count', label: 'Aantal', sortable: true }, { key: 'flag', label: 'Vlag' }]
-    const wrapper = mount(UiTable<Row>, { props: { columns: sortable, rows, rowKey: (row: Row) => row.id, sort: undefined, 'onUpdate:sort': (value: unknown) => wrapper.setProps({ sort: value }) } })
+    const wrapper = mount(UiTable<Row>, { props: { columns: sortable, rows, rowKey: (row: Row) => row.id, sort: undefined, 'onUpdate:sort': (value: SortState | undefined) => wrapper.setProps({ sort: value }) } })
     const headers = wrapper.findAll('th')
     expect(headers.map((header) => header.attributes('aria-sort'))).toEqual(['none', 'none', undefined])
     expect(headers[2]?.find('button').exists()).toBe(false)

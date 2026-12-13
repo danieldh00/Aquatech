@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="Row">
 import UiEmpty from './UiEmpty.vue'
+import type { SortState } from './sort'
 
 /**
  * Typed table. Cells print `row[key]` when it is a string or number; a `cell-<key>` slot overrides that.
@@ -7,11 +8,6 @@ import UiEmpty from './UiEmpty.vue'
  * A `sortable` column gets a clickable header (aria-sort on the th); the table only reports the choice through
  * `v-model:sort`, the screen sorts (on the server or in the list).
  */
-export interface SortState {
-  key: string
-  direction: 'asc' | 'desc'
-}
-
 interface Column {
   key: string
   label: string

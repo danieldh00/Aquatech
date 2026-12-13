@@ -460,16 +460,16 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
           </template>
           <template #cell-status="{ row }">
             <UiPill
-              v-if="row.stock?.below_minimum === true"
-              tone="warning"
-            >
-              Onder minimum
-            </UiPill>
-            <UiPill
-              v-else-if="row.archived"
+              v-if="row.archived"
               tone="danger"
             >
               Gearchiveerd
+            </UiPill>
+            <UiPill
+              v-else-if="row.stock?.below_minimum === true"
+              tone="warning"
+            >
+              Onder minimum
             </UiPill>
             <UiPill
               v-else-if="row.is_group"
