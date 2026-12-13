@@ -4,6 +4,7 @@ namespace Tests\Feature\Domains\Webshop;
 
 use App\Domains\Articles\Article;
 use App\Domains\Settings\Settings;
+use App\Domains\Webshop\CatalogueFeed;
 use App\Domains\Webshop\LegacyShopTermsImport;
 use App\Domains\Webshop\Promo;
 use App\Domains\Webshop\ShopArticleTerms;
@@ -42,7 +43,9 @@ final class LegacyShopTermsImportTest extends TestCase
         DB::statement('create schema oude_app_test');
         DB::statement('create table oude_app_test.tenants (id uuid primary key, slug text, environment text, parent_id uuid, created_at timestamptz)');
         DB::statement('create table oude_app_test.stock_items (id uuid primary key, tenant_id uuid, is_group integer, archived integer, sale_price numeric(12,2),
-            shop_sync integer, order_pack_size integer, order_min_qty integer, price_tiers text, promo_kind text, promo_value numeric(12,2), promo_from text, promo_until text)');
+            shop_sync integer, order_pack_size integer, order_min_qty integer, price_tiers text, promo_kind text, promo_value numeric(12,2), promo_from text, promo_until text,
+            shop_product_id text, shop_categories text)');
+        DB::statement('create table oude_app_test.shop_products (id text, tenant_id uuid, categories text)');
         DB::table('oude_app_test.tenants')->insert(['id' => self::OLD_TENANT, 'slug' => 'aquatech', 'environment' => 'live', 'parent_id' => null, 'created_at' => '2026-01-01T00:00:00Z']);
 
         $this->old(self::IN_SHOP, ['shop_sync' => 1, 'sale_price' => 12.5, 'order_pack_size' => 10, 'order_min_qty' => 20,
@@ -108,6 +111,28 @@ final class LegacyShopTermsImportTest extends TestCase
         $this->assertFalse(ShopArticleTerms::query()->where('article_id', self::ONLY_OLD)->exists());
     }
 
+    public function test_old_shop_category_names_are_kept_for_display_only(): void
+    {
+        DB::table('oude_app_test.shop_products')->insert(['id' => 'wc-1', 'tenant_id' => self::OLD_TENANT, 'categories' => '["Beregening"," Sproeiers ","Sproeiers"]']);
+        DB::table('oude_app_test.stock_items')->where('id', self::IN_SHOP)->update(['shop_product_id' => 'wc-1', 'shop_categories' => '["Veld"]']);
+        DB::table('oude_app_test.stock_items')->where('id', self::GROUP)->update(['shop_categories' => '["Pompen"]']);
+        $import = app(LegacyShopTermsImport::class);
+        $import->run(LegacySchema::fromConfig(), self::OLD_TENANT);
+
+        $counts = $import->categoryNames(LegacySchema::fromConfig(), self::OLD_TENANT);
+
+        $this->assertSame(['named' => 2, 'without_names' => 4], $counts);
+        // The linked product goes before the old field; the article category stays empty.
+        $this->assertSame(['Beregening', 'Sproeiers'], $this->terms(self::IN_SHOP)->legacy_category_names);
+        $this->assertSame(['Pompen'], $this->terms(self::GROUP)->legacy_category_names);
+        $this->assertNull(Article::query()->whereKey(self::IN_SHOP)->value('category_id'));
+        $this->assertNull($this->terms(self::NOT_SYNCED)->legacy_category_names);
+
+        $feed = collect(app(CatalogueFeed::class)->build()['articles'])->keyBy('id');
+        $this->assertSame(['Beregening', 'Sproeiers'], $feed[self::IN_SHOP]['legacy_category_names']);
+        $this->assertSame([], $feed[self::ODD]['legacy_category_names']);
+    }
+
     public function test_terms_set_here_are_never_overwritten(): void
     {
         (new ShopArticleTerms)->forceFill(['article_id' => self::IN_SHOP, 'published' => false])->save();
@@ -124,6 +149,7 @@ final class LegacyShopTermsImportTest extends TestCase
 
         $this->assertTrue($this->terms(self::IN_SHOP)->published);
         $this->assertSame(3, (new Settings)->array('shopTermsImport')['published'] ?? null);
+        $this->assertTrue((new Settings)->isStored('shopCategoryNamesImport'));
 
         ShopArticleTerms::query()->where('article_id', self::IN_SHOP)->update(['published' => false]);
         $this->firstStart();

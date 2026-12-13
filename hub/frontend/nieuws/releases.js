@@ -13,6 +13,142 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.69.4',
+      date: '2026-12-13',
+      title: 'Openbare offerte: documentlayout zoals in de oude app',
+      items: [
+        { text: 'De openbare offerte toont het offertedocument zoals de klant het kent: kopbalk, klantblok, tabel per sectie met optieregels, groene totaalbalk, voorwaarden en een Akkoord-kaart met handtekeningvak.' },
+      ],
+    },
+    {
+      version: '1.69.3',
+      date: '2026-12-13',
+      title: 'Offerte - nieuwe klant aanmaken',
+      items: [
+        { text: 'In de offerte kun je bij Klant direct een nieuwe klant aanmaken (naam, e-mail, telefoon, adres via postcode en huisnummer); de klant wordt meteen gekozen.' },
+      ],
+    },
+    {
+      version: '1.69.2',
+      date: '2026-12-13',
+      title: 'Offerte-editor: kopknoppen en marge zoals in de oude app',
+      items: [
+        { text: 'De offerte heeft in de kop een statuskeuze, PDF / afdrukken, Excel en een menu ⋯ (Versturen, Kopie maken, Archiveren, Verwijderen), zoals in de oude app.' },
+        { text: 'De marge staat als drie kaarten (Opbrengst, Kosten, Marge) met een gele waarschuwing voor regels zonder kostprijs.' },
+      ],
+    },
+    {
+      version: '1.69.1',
+      date: '2026-12-13',
+      title: 'Nieuwe app: leveranciersvelden uit de oude app',
+      items: [
+        { text: 'Bij een leverancier kun je weer bank, BIC, crediteurnummer, valuta, ophaaladres, vooruitbetaling, aanbetaling, productie- en transporttijd, incoterm en een notitie over de korting vastleggen.' },
+        { text: 'Bij de overstap uit de oude app komen de bestaande waarden van deze velden mee.' },
+      ],
+    },
+    {
+      version: '1.69.0',
+      date: '2026-12-13',
+      title: 'Nieuwe app: Klantdossiers',
+      items: [
+        { text: 'Klantdossiers in het menu Verkoop: per adres alle installaties, foto\'s, meldingen, offertes en geplaatst materiaal, met zoeken op adres of klant.' },
+      ],
+    },
+    {
+      version: '1.68.9',
+      date: '2026-12-13',
+      title: 'Factuur in verpakkingen omrekenen naar stukprijs',
+      items: [
+        { text: 'Bij *Factuur inlezen* op een inkooporder: telt de factuur een verpakking per doos of zak, dan rekent de app aantal en prijs om naar stuks. Onder het aantal zie je wat er op de factuur stond.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.68.8',
+      date: '2026-12-13',
+      title: 'Nieuwe app: klant ziet alleen de kopbalk',
+      items: [
+        { text: 'Een klant in Mijn portaal ziet geen zijmenu meer, alleen de kopbalk met logo, "Mijn portaal" en het gebruikersmenu, zoals in de oude app.' },
+      ],
+    },
+    {
+      version: '1.68.7',
+      date: '2026-12-13',
+      title: 'Nieuwe app: vracht op de inkooporder',
+      items: [
+        { text: 'Een ontvangen inkooporder toont nu welke vracht in de kostprijs zit en laat een vrachtfactuur boeken, zoals in de oude app. De order heeft ook weer "Excel voor de leverancier".' },
+      ],
+    },
+    {
+      version: '1.68.6',
+      date: '2026-12-13',
+      title: 'Nieuwe app: telstaat met alleen verschillen',
+      items: [
+        { text: 'Bij een voorraadtelling kun je de telstaat ook downloaden met alleen de regels met een verschil.' },
+      ],
+    },
+    {
+      version: '1.68.5',
+      date: '2026-12-13',
+      title: 'Nieuwe app: klanten verwijderen vanuit de lijst',
+      items: [
+        { text: 'Klanten: knop Verwijderen… bij een selectie (alleen beheerders, met uw wachtwoord). Klanten met stukken of een inlog blijven bewaard en komen terug met de reden.' },
+      ],
+    },
+    {
+      version: '1.68.4',
+      date: '2026-12-13',
+      title: 'Inkoopverpakking op de regel van een inkooporder',
+      items: [
+        { text: 'Bestelt het bestelvoorstel in dozen of zakken van de leverancier, dan staat elke verpakking nu als eigen regel op de inkooporder ("1 × doos van 40 st"), met het artikelnummer van die verpakking. De bestelbon voor de leverancier toont het aantal verpakkingen en de prijs per verpakking. Voeg je zelf een artikel toe, dan kies je meteen *Los* of een verpakking van de leverancier. Voorraad en kostprijs blijven per stuk.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.68.3',
+      date: '2026-12-13',
+      title: 'Latere factuur inlezen op een ontvangen inkooporder',
+      items: [
+        { text: 'Komt de factuur van de leverancier later dan de levering? Lees hem in op de ontvangen inkooporder (kaart *Factuur inlezen*). Je ziet per regel de afwijking in aantal en prijs; na bevestigen worden de inkoopprijs, de kostprijs van de voorraad die er nog ligt en de inkoopprijs van het artikel bijgewerkt. Wat al verkocht is houdt zijn kostprijs.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.68.2',
+      date: '2026-12-13',
+      title: 'Werkorder-scherm: Oplevering en foto\'s gelijk aan de oude app',
+      items: [
+        { text: 'Het werkorderscherm heeft een blok Oplevering (opmerkingen na uitvoering, opgeleverd op, afgetekend door de klant). De foto\'s staan per fase gegroepeerd met een label of de klant de foto ziet, met Foto maken, Foto\'s kiezen, fase en zichtbaarheid vooraf.', for: ['werkorders'] },
+      ],
+    },
+    {
+      version: '1.68.1',
+      date: '2026-12-13',
+      title: 'Werkorder-scherm: Excel per werkorder en nacalculatie-opmaak',
+      items: [
+        { text: 'In het menu van een werkorder staat Excel (gegevens, werkstappen, zones, materiaal, uren en materiaalverbruik) en, bij een werkorder uit een plan, Plan openen in de planner. De nacalculatie toont de marge in de kop, heeft Vernieuwen en een inklapbaar materiaaloverzicht.', for: ['werkorders'] },
+      ],
+    },
+    {
+      version: '1.68.0',
+      date: '2026-12-13',
+      title: 'Webshop op de nieuwe API toont artikelen zonder categorie onder hun oude webshopcategorie',
+      items: [],
+    },
+    {
+      version: '1.67.9',
+      date: '2026-12-13',
+      title: 'Werkorder-scherm: uren en materiaal in één blok met tabbladen',
+      items: [
+        { text: 'Uren en materiaalverbruik staan op het werkorderscherm in één blok met kentallen (uren geboekt van gepland, materiaalregels) en tabbladen Uren en Materiaal. Bij uren boeken kies je optioneel de werkstap; die staat daarna in de lijst.', for: ['werkorders'] },
+      ],
+    },
+    {
+      version: '1.67.8',
+      date: '2026-12-13',
+      title: 'Offerte: blok Digitale offerte bovenaan',
+      items: [
+        { text: 'De offerte-editor opent met het blok Digitale offerte: uitleg, Versturen per e-mail en Link maken, zoals in de oude app.' },
+      ],
+    },
+    {
       version: '1.67.7',
       date: '2026-12-13',
       title: 'Werkorder-scherm: werkstappen en materialen bewerkbaar per fase',

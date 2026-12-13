@@ -40,6 +40,7 @@ final class WorkOrdersTest extends TestCase
         $this->actingAs(User::factory()->withRole('picker')->create());
         $this->getJson('/api/workorders')->assertForbidden();
         $this->getJson('/api/workorders/'.$id)->assertForbidden();
+        $this->get('/api/workorders/'.$id.'.xlsx')->assertForbidden();
         $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-01', 'minutes' => 60])->assertForbidden();
         $this->getJson('/api/worklog?from=2026-01-01&to=2026-01-31')->assertForbidden();
 
@@ -61,6 +62,7 @@ final class WorkOrdersTest extends TestCase
         foreach ([(string) Str::uuid(), $foreign] as $id) {
             $this->getJson('/api/workorders/'.$id)->assertNotFound();
             $this->getJson('/api/workorders/'.$id.'/stock')->assertNotFound();
+            $this->get('/api/workorders/'.$id.'.xlsx')->assertNotFound();
             $this->putJson('/api/workorders/'.$id, ['title' => 'X'])->assertNotFound();
             $this->deleteJson('/api/workorders/'.$id)->assertNotFound();
             $this->postJson('/api/workorders/'.$id.'/schedule', ['planned_date' => null])->assertNotFound();
@@ -279,6 +281,19 @@ final class WorkOrdersTest extends TestCase
         $export = $this->get('/api/workorders.xlsx?status=open_all');
         $export->assertOk();
         $this->assertStringContainsString('spreadsheetml', (string) $export->headers->get('Content-Type'));
+        $this->assertStringStartsWith('PK', (string) $export->getContent());
+    }
+
+    /** One work order exports to Excel. */
+    public function test_one_work_order_exports_to_excel(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Eerste', 'customer' => ['name' => 'Fam. Jansen']])->assertCreated());
+
+        $export = $this->get('/api/workorders/'.$id.'.xlsx');
+        $export->assertOk();
+        $this->assertStringContainsString('spreadsheetml', (string) $export->headers->get('Content-Type'));
+        $this->assertStringContainsString('.xlsx', (string) $export->headers->get('Content-Disposition'));
         $this->assertStringStartsWith('PK', (string) $export->getContent());
     }
 

@@ -34,7 +34,7 @@ describe('klanten api: bulk, address, import and privacy', () => {
   })
 
   it('rejects a bulk answer with an unknown action', async () => {
-    const client = fakeApi({ 'POST /api/customers/bulk': [200, { action: 'delete', done: 1, blocked: [] }] })
+    const client = fakeApi({ 'POST /api/customers/bulk': [200, { action: 'wissen', done: 1, blocked: [] }] })
     await expect(bulkCustomers('archive', [customerPrivate.id], client)).rejects.toBeInstanceOf(ApiContractError)
   })
 

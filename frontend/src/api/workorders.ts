@@ -243,6 +243,7 @@ export interface HoursInput {
   break_minutes?: number
   minutes?: number | null
   kind?: HourKind
+  step_id?: string
   note?: string
   client_id?: string
 }
@@ -618,4 +619,9 @@ export function workOrderDate(value: string | null): string {
 /** Today in Europe/Amsterdam as YYYY-MM-DD. */
 export function today(now: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Amsterdam' }).format(now)
+}
+
+/** Downloads one work order as an Excel file (data, steps, zones, material, booked hours and material). */
+export function downloadWorkOrder(id: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download(`${one(id)}.xlsx`)
 }

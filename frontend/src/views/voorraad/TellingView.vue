@@ -273,6 +273,11 @@ function differenceTone(line: CountLine): 'danger' | 'warning' | 'neutral' {
           data-test="statement"
         >Telstaat (PDF)</a>
         <a
+          :href="`/api/stock-counts/${count.id}/statement.pdf?only=differences`"
+          download
+          data-test="statement-differences"
+        >Alleen verschillen (PDF)</a>
+        <a
           :href="`/api/stock-counts/${count.id}/form.pdf`"
           download
           data-test="form"

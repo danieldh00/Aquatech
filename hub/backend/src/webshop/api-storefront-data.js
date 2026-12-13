@@ -68,11 +68,17 @@ const imageValueOf = (id, hash) => (UUID.test(String(id)) && IMAGE_HASH.test(Str
 
 /**
  * De categorienamen van een artikel zoals de oude catalogus ze gaf: eigen categorie, ouder, grootouder (de menuboom zoekt daarin).
+ * Zonder eigen categorie de webshopcategorie uit de oude app (`legacy_category_names`, alleen weergave, TAK-0005), zoals de oude shop.
  * @param {Map<string, { name: string, parent_id: ?string }>} categories De categorieën uit de API per id.
  * @param {*} categoryId De categorie van het artikel.
+ * @param {*} [legacyNames] De oude webshopcategorieën van het artikel (alleen zonder eigen categorie).
  * @returns {?string} De namen als JSON-tekst, of null zonder categorie.
  */
-function categoryNamesJson(categories, categoryId) {
+function categoryNamesJson(categories, categoryId, legacyNames) {
+  if (!categoryId && Array.isArray(legacyNames)) {
+    const legacy = legacyNames.filter((name) => typeof name === 'string' && name.trim());
+    if (legacy.length) return JSON.stringify(legacy);
+  }
   const names = [];
   let current = categoryId ? categories.get(String(categoryId)) : undefined;
   for (let depth = 0; current && depth < 3; depth++) {
@@ -108,7 +114,7 @@ function rowsOf(feed) {
     sub_values: JSON.stringify(article.sub_values || {}), stock_managed: article.stock && article.stock.managed ? 1 : 0, on_hand: article.stock ? Number(article.stock.available) || 0 : 0, reserved: 0, shop_in_stock: null,
     sale_price: euros(article.price.excl_cents), business_price: null, promo_kind: null, promo_value: null, promo_from: null, promo_until: null, vat_rate: article.vat_rate,
     image: '', image_id: null, order_pack_size: article.wholesale ? article.wholesale.pack_size : 1, order_min_qty: article.wholesale ? article.wholesale.minimum : 1, price_tiers: tiersJson(article.wholesale),
-    stock_display: article.stock && article.stock.display ? article.stock.display : 'auto', stock_display_days: article.stock && article.stock.display_days != null ? article.stock.display_days : null, updated_at: '', categories: categoryNamesJson(categories, article.category_id), aliases: (article.aliases || []).join(' '),
+    stock_display: article.stock && article.stock.display ? article.stock.display : 'auto', stock_display_days: article.stock && article.stock.display_days != null ? article.stock.display_days : null, updated_at: '', categories: categoryNamesJson(categories, article.category_id, article.legacy_category_names), aliases: (article.aliases || []).join(' '),
   }));
   return [...groups, ...articles];
 }

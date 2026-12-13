@@ -34,6 +34,7 @@ export const orderLine = {
   unit_cost_cents: 120,
   amount_cents: 1200,
   backup: null,
+  pack: null,
 }
 
 export function orderDetail(extra: Record<string, unknown> = {}, lineExtra: Record<string, unknown> = {}) {

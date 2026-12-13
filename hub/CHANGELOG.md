@@ -1,5 +1,80 @@
 # Changelog
 
+## 1.69.4
+
+- Frontend: OpenbareOfferteView in documentlayout (infobalk met PDF / afdrukken, sectietabel, totaalbalk, Voor akkoord); op smal scherm blijven omschrijving, aantal en totaal staan.
+- Backend: de openbare offerte (en Mijn portaal) geeft `reference` en `plan` {title, lawn_m2, sprinklers, zones} mee, alleen die velden van het gekoppelde plan; frontend toont "Uw referentie" en de ontwerpbalk.
+
+## 1.69.3
+
+- Offerte-editor: knop + Nieuwe klant met dialoog, zoals in de oude app.
+
+## 1.69.2
+
+- Frontend: autosave van een bestaande offerte (geen Opslaan-knop meer, "Opgeslagen" in de kop; Nieuwe offerte maakt de offerte meteen aan). OfferteView kop met statusselect (bevestigingsdialoog blijft), Excel-export (`quote-excel.ts`, bedragen uit de server), menu ⋯; kaart Status verdwijnt zonder verstuurd/fout/archief; margekaarten.
+- Frontend: adres en afleveradres van de offerte via postcode en huisnummer (BAG, `AddressLookupFields`); het adres zelf is alleen-lezen zoals in de oude app.
+- Frontend: sectiekop in de regels met het sectietotaal rechts; knoppen "+ Regel materiaal / arbeid / overig".
+
+## 1.69.1
+
+- Migratie 0143: elf kolommen op `suppliers`; `SupplierRequest` controleert ze.
+- `LegacyArticleImporter::importSuppliers` neemt de elf velden over uit de oude database.
+- Formulier in `LeveranciersView` uitgebreid.
+
+## 1.69.0
+
+- Nieuwe schermen `/klantdossiers` en `/klantdossiers/:key` op de bestaande `/api/locations` (recht werkorders, module klantdossier). Offertetotalen alleen zichtbaar met recht offertes (zoals de API al deed).
+
+## 1.68.9
+
+- Nieuwe stack, Melding: TAK-0030 (aanvulling ADR 0131, geen migratie): `InvoiceComparison` rekent een factuurregel in verpakkingen (eenheid = naam van de verpakking, of aantal × stuks per verpakking = geboekt) om naar stuks en stukprijs; `document_pack` in het antwoord en onder het aantal in `OrderInvoiceCard`. Koppelen op aantal houdt ook rekening met verpakkingen.
+
+## 1.68.8
+
+- `AppHeader`: rol-soort klant krijgt geen zijbalk, geen menuknop en vaste paginatitel "Mijn portaal".
+
+## 1.68.7
+
+- Inkooporder-detail: blok "Vracht in de kostprijs" (`OrderFreightPanel`) op `GET /api/purchasing/orders/{id}` (veld `freight`) en `POST …/freight-invoices`.
+- `GET /api/purchasing/orders/{id}/excel` (OrderExcelController) en knop in `SupplierOrderPanel`.
+
+## 1.68.6
+
+- Link "Alleen verschillen (PDF)" in `TellingView` op `statement.pdf?only=differences` (de API kon dit al).
+
+## 1.68.5
+
+- API: `POST /api/customers/bulk` kent de actie `delete` (wachtwoord verplicht, alleen recht beheer). Wat aan een klant hangt wordt uit de databasecatalogus gehaald (`CustomerReferences`), zodat nieuwe domeinen vanzelf meetellen.
+
+## 1.68.4
+
+- Nieuwe stack, Melding: TAK-0030 (ADR 0131, migratie 0278): `purchase_order_lines.pack_name|pack_qty`, unieke index per artikel en verpakking; `AutoProposals::linesOf` maakt per verpakking een regel (prijs per stuk), `PurchaseOrders` neemt `pack_name`/`pack_qty` aan en vult artikelnummer en prijs uit `PurchasePrices::supplierPacks`; `OrderData` geeft `pack` {name, qty, count}; bestel-PDF per verpakking; oude import neemt verpakkingen mee; `GET /api/purchasing/suppliers/{supplier}/packs` voor de keuze in het scherm. Reviewpunten ADR 0130: factuurregel koppelt per artikel aan de regel met hetzelfde aantal, niet-ontvangen regels tellen niet als ontbrekend, artikelrij vergrendeld vóór de controle op nieuwste ontvangst, `changed` telt alleen echte wijzigingen.
+
+## 1.68.3
+
+- Nieuwe stack, Melding: TAK-0021 (ADR 0130): `POST /api/purchasing/orders/{order}/invoice/read` vergelijkt een ingelezen factuur met de ontvangst (`InvoiceComparison`, schrijft niets); `POST …/invoice/apply` zet bevestigde prijzen door (`InvoicePrices`: orderregel, `CostLayers::reviseUnitCost` op de lagen van de order, artikelprijs alleen bij de nieuwste ontvangst en geen back-upleverancier). Lezen met AI gedeeld in `SupplierDocumentReading`; `OrderDocumentMatcher::match` kan een vaste leverancier krijgen. Kaart `OrderInvoiceCard` op de inkooporder.
+
+## 1.68.2
+
+- Frontend: `data.report` bewerkbaar en opgeslagen met Opslaan; fotoblok herindeeld.
+
+## 1.68.1
+
+- Nieuw: `GET /api/workorders/{id}.xlsx` (recht werkorders).
+- Frontend: menu-acties Excel en Plan openen; nacalculatie-opmaak.
+
+## 1.68.0
+
+- Webshop in API-stand (`SHOP_API_URL`): een artikel zonder eigen categorie krijgt in de shop de oude webshopcategorie (`legacy_category_names` uit de catalogus van de nieuwe stack), zoals de shop zonder API al deed. Alleen weergave: de artikelcategorie blijft leeg (TAK-0005).
+
+## 1.67.9
+
+- Frontend: blok Uren en materiaalverbruik met `UiStats` en tabbladen; `step_id` wordt bij het boeken van uren meegestuurd.
+
+## 1.67.8
+
+- Frontend: kaart "Link voor de klant" is "Digitale offerte" met knop Versturen per e-mail, en staat boven Status.
+
 ## 1.67.7
 
 - Frontend: werkstappen en gepland materiaal zijn bewerkbaar en worden met Opslaan (of bij afvinken) in `data` bewaard.

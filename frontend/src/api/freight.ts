@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { orderSchema, type Order } from './purchasing'
 
 /**
  * Client for freight in the cost price (ADR 0120), under /api/stock/freight and /api/stock/{articles|categories}/{id}/freight.
@@ -157,8 +158,24 @@ export function bookFreightInvoice(input: FreightInvoiceInput, client: ApiClient
 }
 
 /** Books a freight invoice on everything a purchase order received. */
-export function bookOrderFreightInvoice(orderId: string, input: Omit<FreightInvoiceInput, 'layer_ids'>, client: ApiClient = api): Promise<void> {
-  return client.request(`/api/purchasing/orders/${encodeURIComponent(orderId)}/freight-invoices`, { method: 'POST', body: input })
+export async function bookOrderFreightInvoice(orderId: string, input: Omit<FreightInvoiceInput, 'layer_ids'>, client: ApiClient = api): Promise<Order> {
+  const result = await client.request(`/api/purchasing/orders/${encodeURIComponent(orderId)}/freight-invoices`, { method: 'POST', body: input, schema: z.object({ order: orderSchema }) })
+  return result.order
+}
+
+const freightReadSchema = z.object({
+  amount_cents: z.nullable(z.int()),
+  carrier: z.string(),
+  invoice_number: z.string(),
+  invoice_date: z.string(),
+})
+export type FreightInvoiceRead = z.infer<typeof freightReadSchema>
+
+/** Reads the PDF of a carrier with the AI: a proposal for the freight form; nothing is booked. */
+export function readOrderFreightInvoice(orderId: string, file: File, client: ApiClient = api): Promise<FreightInvoiceRead> {
+  const form = new FormData()
+  form.set('file', file)
+  return client.request(`/api/purchasing/orders/${encodeURIComponent(orderId)}/freight-invoice/read`, { method: 'POST', body: form, schema: freightReadSchema })
 }
 
 export function fetchFreightRule(subject: FreightSubject, id: string, client: ApiClient = api): Promise<FreightRule> {

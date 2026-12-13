@@ -5,6 +5,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ApiError } from '@/api/errors'
 import {
   bulkCustomers,
+  deleteCustomers,
   createCustomer,
   customersPreload,
   downloadCustomerExport,
@@ -20,6 +21,7 @@ import { saveFile } from '@/utils/save-file'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
+import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
@@ -101,17 +103,46 @@ function toggleAll(on: boolean): void {
   selected.value = on ? customers.value.map((customer) => customer.id) : []
 }
 
-async function runBulk(action: BulkAction): Promise<void> {
+async function runBulk(action: BulkAction, password?: string): Promise<boolean> {
   bulkBusy.value = true
   bulkError.value = null
   try {
-    bulkResult.value = await bulkCustomers(action, selected.value)
+    if (action === 'delete') {
+      bulkResult.value = await deleteCustomers(selected.value, password ?? '')
+      selected.value = []
+    } else {
+      bulkResult.value = await bulkCustomers(action, selected.value)
+    }
     await load()
+    return true
   } catch (error) {
     bulkError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+    return false
   } finally {
     bulkBusy.value = false
   }
+}
+
+// Deleting for good: administrators only, with the password again (the old "Verwijderen…").
+const deleteOpen = ref(false)
+const deletePassword = ref('')
+
+function openDelete(): void {
+  deletePassword.value = ''
+  bulkError.value = null
+  deleteOpen.value = true
+}
+
+async function confirmDelete(): Promise<void> {
+  const done = await runBulk('delete', deletePassword.value)
+  deletePassword.value = ''
+  if (done) deleteOpen.value = false
+}
+
+const BULK_DONE: Record<BulkAction, string> = {
+  archive: 'klanten gearchiveerd',
+  restore: 'klanten uit het archief gehaald',
+  delete: 'klanten verwijderd',
 }
 
 // Only the answer of the newest request counts: an older, slower answer never overwrites a newer filter.
@@ -290,6 +321,13 @@ async function submitNew(): Promise<void> {
       Terughalen
     </UiButton>
     <UiButton
+      v-if="mayManage"
+      class="small"
+      @click="openDelete"
+    >
+      Verwijderen…
+    </UiButton>
+    <UiButton
       class="small"
       @click="selected = []"
     >
@@ -306,7 +344,7 @@ async function submitNew(): Promise<void> {
     v-else-if="bulkResult"
     :tone="bulkResult.blocked.length > 0 ? 'warning' : 'success'"
   >
-    {{ bulkResult.done }} {{ bulkResult.action === 'archive' ? 'klanten gearchiveerd' : 'klanten uit het archief gehaald' }}.
+    {{ bulkResult.done }} {{ BULK_DONE[bulkResult.action] }}.
     <ul v-if="bulkResult.blocked.length > 0">
       <li
         v-for="item in bulkResult.blocked"
@@ -377,6 +415,55 @@ async function submitNew(): Promise<void> {
       simple
     />
   </div>
+
+  <UiDialog
+    v-model:open="deleteOpen"
+    title="Klanten verwijderen"
+  >
+    <form
+      id="delete-customers-form"
+      novalidate
+      @submit.prevent="confirmDelete"
+    >
+      <p>
+        {{ selected.length }} {{ selected.length === 1 ? 'klant' : 'klanten' }} definitief verwijderen? Dat kan niet ongedaan worden gemaakt.
+        Klanten met offertes, werkorders, facturen, bestellingen of meldingen worden overgeslagen (bewaarplicht), net als klanten met een inlog.
+      </p>
+      <UiField
+        v-slot="{ id, describedBy, invalid }"
+        label="Uw wachtwoord"
+      >
+        <UiInput
+          :id="id"
+          v-model="deletePassword"
+          type="password"
+          :described-by="describedBy"
+          :invalid="invalid"
+          autocomplete="current-password"
+        />
+      </UiField>
+      <UiAlert
+        v-if="bulkError"
+        tone="error"
+      >
+        {{ bulkError }}
+      </UiAlert>
+    </form>
+    <template #actions>
+      <UiButton @click="deleteOpen = false">
+        Annuleren
+      </UiButton>
+      <UiButton
+        type="submit"
+        form="delete-customers-form"
+        variant="danger"
+        :busy="bulkBusy"
+        :disabled="deletePassword === ''"
+      >
+        Definitief verwijderen
+      </UiButton>
+    </template>
+  </UiDialog>
 
   <UiDialog
     v-model:open="newOpen"

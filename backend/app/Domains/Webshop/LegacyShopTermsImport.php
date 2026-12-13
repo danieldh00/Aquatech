@@ -4,6 +4,7 @@ namespace App\Domains\Webshop;
 
 use App\Domains\Articles\ArticleDirectory;
 use App\Support\Legacy\LegacySchema;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -60,6 +61,77 @@ final class LegacyShopTermsImport
         /** @var array{published: int, hidden: int, existing: int, promos: int, promos_dropped: int, tiers_dropped: int} $counts the closure only increments these keys */
 
         return $counts;
+    }
+
+    /**
+     * The old shop category names (categories of the linked WooCommerce product, else the old field "Webshopcategorie")
+     * on the terms of articles that have none yet. Display only: the shop shows an article without an own category under
+     * these names, like the old shop did; the article category stays empty (TAK-0005). Safe to run again.
+     *
+     * @return array{named: int, without_names: int}
+     */
+    public function categoryNames(LegacySchema $legacy, string $tenantId): array
+    {
+        $counts = ['named' => 0, 'without_names' => 0];
+        $open = ShopArticleTerms::query()->whereNull('legacy_category_names')->pluck('id', 'article_id')->all();
+        if ($open === [] || ! $legacy->has('stock_items')) {
+            return $counts;
+        }
+        $items = $legacy->table('stock_items');
+        $schemaTable = is_string($items->from) ? $items->from : 'stock_items';
+        $query = DB::table($schemaTable.' as i')->where('i.tenant_id', $tenantId)->orderBy('i.id');
+        $columns = ['i.id'];
+        if ($legacy->has('shop_products') && $legacy->hasColumn('stock_items', 'shop_product_id')) {
+            $products = $legacy->table('shop_products')->from;
+            $query->leftJoin((is_string($products) ? $products : 'shop_products').' as p', static function (JoinClause $join): void {
+                $join->on('p.tenant_id', '=', 'i.tenant_id')->on('p.id', '=', 'i.shop_product_id');
+            });
+            $columns[] = 'p.categories as product_categories';
+        }
+        if ($legacy->hasColumn('stock_items', 'shop_categories')) {
+            $columns[] = 'i.shop_categories';
+        }
+
+        DB::transaction(function () use ($query, $columns, $open, &$counts): void {
+            foreach ($query->select($columns)->cursor() as $row) {
+                $id = is_scalar($row->id) ? (string) $row->id : '';
+                if (! isset($open[$id])) {
+                    continue;
+                }
+                $names = $this->names($row->product_categories ?? null);
+                if ($names === []) {
+                    $names = $this->names($row->shop_categories ?? null);
+                }
+                if ($names === []) {
+                    $counts['without_names']++;
+
+                    continue;
+                }
+                ShopArticleTerms::query()->whereKey($open[$id])->whereNull('legacy_category_names')
+                    ->update(['legacy_category_names' => json_encode($names, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)]);
+                $counts['named']++;
+            }
+        });
+
+        return $counts;
+    }
+
+    /**
+     * Names from an old JSON list (`["Sproeiers","Pop-up sproeiers"]`), trimmed, in order, at most ten of 120 characters.
+     *
+     * @return list<string>
+     */
+    private function names(mixed $json): array
+    {
+        $list = is_string($json) ? json_decode($json, true) : null;
+        $names = [];
+        foreach (is_array($list) ? $list : [] as $name) {
+            if (is_string($name) && trim($name) !== '' && ! in_array(trim($name), $names, true)) {
+                $names[] = mb_substr(trim($name), 0, 120);
+            }
+        }
+
+        return array_slice($names, 0, 10);
     }
 
     /** In the old shop: not archived, and a group, or "in webshop" with a sale price. */

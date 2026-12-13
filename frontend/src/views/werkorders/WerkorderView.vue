@@ -7,6 +7,7 @@ import { fetchCustomers, lookupAddress, type Customer } from '@/api/klanten'
 import {
   addHours,
   addMaterial,
+  downloadWorkOrder,
   createWorkOrder,
   deleteWorkOrder,
   fetchStaff,
@@ -43,6 +44,7 @@ import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
+import UiStats from '@/components/ui/UiStats.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
@@ -58,6 +60,7 @@ import {
 } from '@/offline/werkorders-offline'
 import { can, moduleOn, session } from '@/session'
 import { formatCents } from '@/utils/money'
+import { saveFile } from '@/utils/save-file'
 
 import WerkorderAfspraak from './WerkorderAfspraak.vue'
 import WerkorderFotos from './WerkorderFotos.vue'
@@ -161,12 +164,29 @@ async function findAddress(): Promise<void> {
   }
 }
 
+/** Downloads this work order as an Excel file. */
+async function exportExcel(): Promise<void> {
+  const current = workOrder.value
+  if (!current) return
+  await booking.run(async () => {
+    const file = await downloadWorkOrder(current.id)
+    saveFile(file.blob, file.filename)
+  })
+}
+
+/** Opens the plan of this work order in the planner (still the old screen, next to this app). */
+function openPlanner(): void {
+  const planId = workOrder.value?.plan_id
+  if (planId) window.location.assign(`/app/beregening/?plan=${encodeURIComponent(planId)}`)
+}
+
 /** Werkbon: the browser prints the page (print or save as PDF). */
 function printWorkOrder(): void {
   window.print()
 }
 
-const hoursForm = reactive({ date: today(), start: '', end: '', pause: '0', minutes: '', kind: 'werk', note: '' })
+const hoursForm = reactive({ date: today(), start: '', end: '', pause: '0', minutes: '', kind: 'werk', stepId: '', note: '' })
+const reportForm = reactive({ notes: '', completedOn: '', signedBy: '' })
 const materialForm = reactive({ date: today(), code: '', description: '', unit: '', quantity: '', note: '' })
 
 const saving = useSubmit()
@@ -174,6 +194,11 @@ const booking = useSubmit()
 const acting = useSubmit()
 
 const statusOptions = WORK_ORDER_STATUSES.map((status) => ({ value: status, label: STATUS_LABELS[status] }))
+const stepOptions = computed(() => [{ value: '', label: '–' }, ...stepList.value.filter((step) => step.title.trim() !== '').map((step) => ({ value: step.id, label: step.title }))])
+/** Title of a work step by id, for the list of booked hours. */
+function stepTitle(stepId: string): string {
+  return stepList.value.find((step) => step.id === stepId)?.title ?? ''
+}
 const kindOptions = HOUR_KINDS.map((kind) => ({ value: kind, label: KIND_LABELS[kind] }))
 const staffOptions = computed(() => [{ value: '', label: 'Niemand' }, ...staff.value.map((member) => ({ value: member.id, label: member.name }))])
 const plannedOptions = computed(() => [
@@ -216,6 +241,7 @@ const stockColumns = [
 ]
 
 const hoursPreview = computed(() => spanMinutes(hoursForm.start, hoursForm.end, Number(hoursForm.pause) || 0))
+const bookTab = ref<'hours' | 'material'>('hours')
 const loggedMinutes = computed(() => (workOrder.value?.hours ?? []).reduce((sum, hour) => sum + hour.minutes, 0))
 
 /** Puts the work order in the form; one from the server is also kept for offline reading (`remember`). */
@@ -289,6 +315,9 @@ function fill(current: WorkOrder, remember = true, keepInput = false): void {
   form.instructions = current.instructions ?? ''
   form.siteNotes = current.site_notes ?? ''
   form.internalNote = current.internal_note ?? ''
+  reportForm.notes = current.data.report.notes
+  reportForm.completedOn = current.data.report.completed_on ?? ''
+  reportForm.signedBy = current.data.report.signed_by
 }
 
 /**
@@ -399,7 +428,11 @@ function input(): WorkOrderInput {
     site_notes: form.siteNotes,
     internal_note: form.internalNote,
   }
-  if (!isNew.value) result.data = { steps: stepList.value, materials: materialList.value }
+  if (!isNew.value) result.data = {
+    steps: stepList.value,
+    materials: materialList.value,
+    report: { notes: reportForm.notes, completed_on: reportForm.completedOn || null, signed_by: reportForm.signedBy },
+  }
   if (canPlan) {
     result.planned_date = form.plannedDate || null
     result.start_time = form.startTime || null
@@ -457,6 +490,7 @@ async function bookHours(): Promise<void> {
     break_minutes: Number(hoursForm.pause) || 0,
     minutes: typed !== null && Number.isFinite(typed) && typed > 0 ? typed : null,
     kind: HOUR_KINDS.find((kind) => kind === hoursForm.kind) ?? 'werk',
+    step_id: hoursForm.stepId,
     note: hoursForm.note,
   }
   const done = await booking.run(async () => {
@@ -470,7 +504,7 @@ async function bookHours(): Promise<void> {
     }
     await refreshBookings(current.id)
   })
-  if (done) Object.assign(hoursForm, { start: '', end: '', pause: '0', minutes: '', note: '' })
+  if (done) Object.assign(hoursForm, { start: '', end: '', pause: '0', minutes: '', stepId: '', note: '' })
 }
 
 watch(plannedPick, (code) => {
@@ -616,6 +650,22 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
             @click="menuOpen = false; makeInvoice()"
           >
             Factuur maken
+          </button>
+        </li>
+        <li>
+          <button
+            type="button"
+            @click="menuOpen = false; exportExcel()"
+          >
+            Excel
+          </button>
+        </li>
+        <li v-if="workOrder.plan_id">
+          <button
+            type="button"
+            @click="menuOpen = false; openPlanner()"
+          >
+            Plan openen in de planner
           </button>
         </li>
         <li v-if="workOrder.quote_id">
@@ -1231,7 +1281,50 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
           </UiTable>
         </UiCard>
 
-        <UiCard title="Uren">
+        <UiCard title="Uren en materiaalverbruik">
+          <p class="wo-lead">
+            Boek per dag de gewerkte uren en het materiaal dat je hebt verbruikt of retour neemt.
+          </p>
+          <UiStats
+            :items="[
+              { value: formatMinutes(loggedMinutes), label: `uur geboekt van ${plannedHours} gepland` },
+              { value: workOrder.materials.length, label: 'materiaalregels' },
+            ]"
+          />
+          <div
+            class="wo-tabs"
+            role="tablist"
+            aria-label="Uren of materiaal"
+          >
+            <button
+              id="wo-tab-hours"
+              type="button"
+              role="tab"
+              class="wo-tab"
+              :aria-selected="bookTab === 'hours'"
+              aria-controls="wo-panel-hours"
+              @click="bookTab = 'hours'"
+            >
+              Uren
+            </button>
+            <button
+              id="wo-tab-material"
+              type="button"
+              role="tab"
+              class="wo-tab"
+              :aria-selected="bookTab === 'material'"
+              aria-controls="wo-panel-material"
+              @click="bookTab = 'material'"
+            >
+              Materiaal
+            </button>
+          </div>
+          <div
+            v-show="bookTab === 'hours'"
+            id="wo-panel-hours"
+            role="tabpanel"
+            aria-labelledby="wo-tab-hours"
+          >
           <UiTable
             :columns="hourColumns"
             :rows="workOrder.hours"
@@ -1245,6 +1338,10 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
             </template>
             <template #cell-who="{ row }">
               {{ row.user_name || '–' }}
+              <span
+                v-if="row.step_id && stepTitle(row.step_id)"
+                class="wo-sub"
+              >{{ stepTitle(row.step_id) }}</span>
               <span
                 v-if="row.note"
                 class="wo-sub"
@@ -1347,8 +1444,20 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
             </UiField>
             <UiField
               v-slot="{ id: fieldId, describedBy }"
-              label="Notitie"
+              label="Werkstap (optioneel)"
               class="span-2"
+            >
+              <UiSelect
+                :id="fieldId"
+                v-model="hoursForm.stepId"
+                :described-by="describedBy"
+                :options="stepOptions"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id: fieldId, describedBy }"
+              label="Notitie"
+              class="full"
             >
               <UiInput
                 :id="fieldId"
@@ -1366,9 +1475,13 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
               Uren boeken
             </UiButton>
           </div>
-        </UiCard>
-
-        <UiCard title="Materiaalverbruik">
+          </div>
+          <div
+            v-show="bookTab === 'material'"
+            id="wo-panel-material"
+            role="tabpanel"
+            aria-labelledby="wo-tab-material"
+          >
           <UiTable
             :columns="materialColumns"
             :rows="workOrder.materials"
@@ -1488,6 +1601,45 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
               Materiaal boeken
             </UiButton>
           </div>
+          </div>
+        </UiCard>
+
+        <UiCard title="Oplevering">
+          <UiFormGrid :columns="2">
+            <UiField
+              v-slot="{ id: fieldId, describedBy }"
+              label="Opmerkingen na uitvoering"
+              class="full"
+            >
+              <UiTextarea
+                :id="fieldId"
+                v-model="reportForm.notes"
+                :described-by="describedBy"
+                :rows="3"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id: fieldId, describedBy }"
+              label="Opgeleverd op"
+            >
+              <UiInput
+                :id="fieldId"
+                v-model="reportForm.completedOn"
+                type="date"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id: fieldId, describedBy }"
+              label="Afgetekend door (klant)"
+            >
+              <UiInput
+                :id="fieldId"
+                v-model="reportForm.signedBy"
+                :described-by="describedBy"
+              />
+            </UiField>
+          </UiFormGrid>
         </UiCard>
 
         <WerkorderFotos :work-order-id="workOrder.id" />
