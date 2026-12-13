@@ -83,6 +83,20 @@ final class LogboekTest extends TestCase
         $this->assertSame('RuntimeException: boom', AppLog::describe(new \RuntimeException('boom')));
     }
 
+    public function test_a_failed_job_with_a_database_error_leaves_its_values_out(): void
+    {
+        $job = \Mockery::mock(\Illuminate\Contracts\Queue\Job::class);
+        $job->shouldReceive('resolveName')->andReturn('App\\Jobs\\SaveCustomer');
+        $job->shouldReceive('getQueue')->andReturn('default');
+        $error = new QueryException('pgsql', 'insert into customers (name) values (?)', ['Jan Jansen'], new \RuntimeException('boom'));
+
+        app(\App\Domains\Logboek\Listeners\LogFailedJob::class)->handle(new \Illuminate\Queue\Events\JobFailed('database', $job, $error));
+
+        $line = AppLogEntry::query()->where('source', 'taak')->firstOrFail();
+        $this->assertStringContainsString('SaveCustomer mislukt', $line->message);
+        $this->assertStringNotContainsString('Jan Jansen', $line->message);
+    }
+
     public function test_it_filters_on_level_source_period_and_code(): void
     {
         $this->actingAs(User::factory()->admin()->create());

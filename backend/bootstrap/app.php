@@ -48,7 +48,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Every reported error becomes a Logboek line with a short error code (ADR 0132); the file log keeps the trace.
         $exceptions->report(function (\Throwable $error): void {
             $errorId = AppLog::newErrorId();
-            Log::error('[fout '.$errorId.'] '.$error->getMessage(), ['exception' => $error]);
+            Log::error('[fout '.$errorId.'] '.AppLog::describe($error), ['exception' => $error]);
             $request = request();
             app(AppLog::class)->record('error', 'fout', AppLog::describe($error), $errorId, $request->header('X-Request-Id'), data: ['pad' => LogRequests::normalize($request->path())]);
         })->stop();
