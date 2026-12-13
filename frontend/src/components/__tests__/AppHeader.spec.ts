@@ -41,6 +41,7 @@ function makeRouter() {
       { path: '/beheer/beveiliging/auditlog', name: 'audit', component: { template: '<div />' } },
       { path: '/beheer/systeem/logboek', name: 'logboek', component: { template: '<div />' } },
       { path: '/beheer/systeem/bewaking', name: 'monitoring', component: { template: '<div />' } },
+      { path: '/beheer/instellingen/offerte-opvolging', name: 'quote-follow-up', component: { template: '<div />' } },
       { path: '/beheer/captcha', name: 'captcha', component: { template: '<div />' } },
       { path: '/beheer/webshop/levermethodes', name: 'webshop-delivery-rules', component: { template: '<div />' } },
       { path: '/beheer/webshop/zakelijke-kortingen', name: 'webshop-category-discounts', component: { template: '<div />' } },

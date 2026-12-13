@@ -124,6 +124,7 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Documentopmaak', to: { name: 'document-layout' }, icon: 'quote', right: 'beheer', section: 'Instellingen' },
       { label: 'Etiketten', to: { name: 'label-templates' }, icon: 'tag', right: 'beheer', module: 'etiketten', section: 'Instellingen' },
       { label: 'Mail-opmaak', to: { name: 'mail-layout' }, icon: 'news', right: 'beheer', section: 'Instellingen' },
+      { label: 'Offerte-opvolging', to: { name: 'quote-follow-up' }, icon: 'quote', right: 'beheer', module: 'offertes', section: 'Instellingen' },
       { label: 'Captcha en spam', to: { name: 'captcha' }, icon: 'shield', right: 'beheer', section: 'Instellingen' },
       { label: 'Levermethodes', to: { name: 'webshop-delivery-rules' }, icon: 'truck', right: 'beheer', section: 'Webshop' },
       { label: 'Zakelijke kortingen', to: { name: 'webshop-category-discounts' }, icon: 'tag', right: 'beheer', section: 'Webshop' },

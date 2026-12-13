@@ -81,6 +81,8 @@ final class SettingsRegistry
             'invoicesImport' => SettingDefinition::internal(),
             // Payment reminders (ADR 0053): steps, days and texts; on/off is the module Betalingsherinneringen. Only via /api/invoices/reminders.
             'paymentReminders' => SettingDefinition::internal(),
+            // Quote follow-up (ADR 0133): days and number of reminders; on/off is the module Automatische opvolging. Only via /api/admin/quote-follow-up.
+            'quoteFollowUp' => SettingDefinition::internal(),
             'seasonReminders' => SettingDefinition::internal(),
             'invoicePaymentsImport' => SettingDefinition::internal(),
             'vismaImport' => SettingDefinition::internal(),

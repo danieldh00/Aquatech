@@ -83,7 +83,7 @@ final class LegacySettingsMap
         'invoicing' => ['status' => self::TAKEN_OVER, 'note' => 'Facturen > Instellingen; debiteurstart, concept bij Gereed en WooCommerce-bestellingen in het archief.'],
         'seasonReminders' => ['status' => self::TAKEN_OVER, 'note' => 'Aan/uit naar module "Seizoensherinneringen"; herinneringen (datum en tekst) naar Meldingen > Seizoensherinneringen (meldingen:import-oud); portaaladres vervalt (adres van de app).'],
         'paymentReminders' => ['status' => self::TAKEN_OVER, 'note' => 'Aan/uit naar module "Betalingsherinneringen"; stappen en dagen naar Facturen > Instellingen > Betalingsherinneringen (factuurbetalingen:import-oud).'],
-        'quoteFollowUp' => ['status' => self::TAKEN_OVER, 'note' => 'Aan/uit naar module "Automatische opvolging"; termijnen en teksten in het archief.'],
+        'quoteFollowUp' => ['status' => self::TAKEN_OVER, 'note' => 'Aan/uit naar module "Automatische opvolging"; dagen en aantal herinneringen worden bij het eerste gebruik uit het archief gelezen (Beheer > Instellingen > Offerte-opvolging); de mailtekst is vast.'],
         'labelTemplates' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Etiketten (sjablonen); etiketten afdrukken vanuit Artikelen.'],
         'mailLayout' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Mail-opmaak: logo, kop, kleuren en voet van alle mails. De teksten factuur_herinnering/_aanmaning/_laatste_aanmaning gaan mee naar de betalingsherinneringen; de overige teksten per mailtype blijven in het archief.'],
         'documentLayout' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Documentopmaak (logo, kleuren, voet).'],

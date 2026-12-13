@@ -54,6 +54,7 @@ export const screens = {
   invoiceSettings: { load: () => import('../views/facturen/FactuurInstellingenView.vue') },
   orderpick: { load: () => import('../views/orderpick/OrderpickView.vue'), warm: () => void import('@/api/orderpick').then((orderpick) => { orderpick.pickListPreload.warm() }) },
   'orderpick-order': { load: () => import('../views/orderpick/OrderpickOrderView.vue') },
+  'quote-follow-up': { load: () => import('../views/OfferteOpvolgingView.vue'), warm: () => undefined },
   captcha: { load: () => import('../views/CaptchaView.vue'), warm: () => void import('@/api/captcha').then((captcha) => { captcha.captchaPreload.warm() }) },
   'webshop-delivery-rules': { load: () => import('../views/webshop/LevermethodesView.vue') },
   'webshop-category-discounts': { load: () => import('../views/webshop/ZakelijkeKortingenView.vue') },
