@@ -277,6 +277,10 @@ final class WorkOrderBook
         if (in_array($workOrder->status, [WorkOrder::OPEN, WorkOrder::PLANNED], true) && ! is_string($status) && WorkOrderData::progress($workOrder->data)['done'] > 0) {
             $workOrder->status = WorkOrder::BUSY;
         }
+        // An archived work order that is worked on again leaves the archive.
+        if ($workOrder->archived_at !== null && ! in_array($workOrder->status, [WorkOrder::DONE, WorkOrder::CANCELLED], true)) {
+            $workOrder->archived_at = null;
+        }
     }
 
     /**

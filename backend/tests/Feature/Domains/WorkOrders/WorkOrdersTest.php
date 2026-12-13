@@ -312,6 +312,17 @@ final class WorkOrdersTest extends TestCase
         $this->postJson('/api/workorders/archive', ['ids' => [$open]])->assertForbidden();
     }
 
+    public function test_reopening_an_archived_work_order_takes_it_out_of_the_archive(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Klaar', 'customer' => ['name' => 'Fam. Jansen']])->assertCreated());
+        WorkOrder::query()->whereKey($id)->update(['status' => WorkOrder::DONE]);
+        $this->postJson('/api/workorders/archive', ['ids' => [$id]])->assertOk()->assertJson(['changed' => 1]);
+
+        $this->putJson('/api/workorders/'.$id, ['status' => 'open'])->assertOk();
+        $this->assertSame([$id], array_column($this->getJson('/api/workorders')->json('data'), 'id'));
+    }
+
     /**
      * A staff member with work orders but without the right `planning`: own lines only.
      */
