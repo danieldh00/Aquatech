@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Dashboard\Http\SearchController;
 use App\Domains\Dashboard\Http\ShowKpisController;
 use App\Domains\Dashboard\Http\ShowKpiSettingsController;
 use App\Domains\Dashboard\Http\UpdateKpiSettingsController;
@@ -20,3 +21,6 @@ Route::middleware(['auth:sanctum', 'throttle:60,1,kpi-settings', 'right:beheer']
 Route::middleware(['auth:sanctum', 'throttle:20,1,settings-write', 'right:beheer'])->prefix('admin')->group(function (): void {
     Route::put('/dashboard-kpis', UpdateKpiSettingsController::class)->name('dashboard.kpi-settings.update');
 });
+
+/* The search box of the sidebar: one request per keystroke pause; every kind follows its own right and module. */
+Route::middleware(['auth:sanctum', 'throttle:60,1,search'])->get('/search', SearchController::class)->name('dashboard.search');

@@ -38,6 +38,11 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   await page.route('**/sanctum/csrf-cookie', (route) =>
     route.fulfill({ status: 204, headers: { 'set-cookie': 'XSRF-TOKEN=e2e; Path=/; SameSite=Lax' } }),
   )
+  await page.route('**/api/search**', (route) =>
+    route.fulfill({
+      json: { groups: [{ key: 'klanten', title: 'Klanten', items: [{ id: 'c1', title: 'Jan Jansen', subtitle: 'jan@example.com', href: '/klanten/c1' }] }] },
+    }),
+  )
   await page.route('**/api/me', (route) => {
     if (state.visitor === 'guest') {
       return route.fulfill({ status: 401, json: { message: 'Unauthenticated.' } })

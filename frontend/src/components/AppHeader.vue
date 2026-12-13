@@ -7,6 +7,7 @@ import { blocksOf, navigation, visibleNavigation, type NavGroup, type NavItem } 
 import { can, session, signOut } from '@/session'
 
 import NavIcon from './NavIcon.vue'
+import SidebarSearch from './SidebarSearch.vue'
 
 /*
  * Top bar and sidebar of the app, built like the old app (hub/frontend/shared/sidebar.js): logo in the sidebar,
@@ -288,6 +289,7 @@ async function onSignOut(): Promise<void> {
         ✕
       </button>
     </div>
+    <SidebarSearch />
 
     <div
       v-for="group in topGroups"
