@@ -43,6 +43,7 @@ import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
+import UiStats from '@/components/ui/UiStats.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 import { useSubmit } from '@/composables/useSubmit'
@@ -166,7 +167,7 @@ function printWorkOrder(): void {
   window.print()
 }
 
-const hoursForm = reactive({ date: today(), start: '', end: '', pause: '0', minutes: '', kind: 'werk', note: '' })
+const hoursForm = reactive({ date: today(), start: '', end: '', pause: '0', minutes: '', kind: 'werk', stepId: '', note: '' })
 const materialForm = reactive({ date: today(), code: '', description: '', unit: '', quantity: '', note: '' })
 
 const saving = useSubmit()
@@ -174,6 +175,11 @@ const booking = useSubmit()
 const acting = useSubmit()
 
 const statusOptions = WORK_ORDER_STATUSES.map((status) => ({ value: status, label: STATUS_LABELS[status] }))
+const stepOptions = computed(() => [{ value: '', label: '–' }, ...stepList.value.filter((step) => step.title.trim() !== '').map((step) => ({ value: step.id, label: step.title }))])
+/** Title of a work step by id, for the list of booked hours. */
+function stepTitle(stepId: string): string {
+  return stepList.value.find((step) => step.id === stepId)?.title ?? ''
+}
 const kindOptions = HOUR_KINDS.map((kind) => ({ value: kind, label: KIND_LABELS[kind] }))
 const staffOptions = computed(() => [{ value: '', label: 'Niemand' }, ...staff.value.map((member) => ({ value: member.id, label: member.name }))])
 const plannedOptions = computed(() => [
@@ -216,6 +222,7 @@ const stockColumns = [
 ]
 
 const hoursPreview = computed(() => spanMinutes(hoursForm.start, hoursForm.end, Number(hoursForm.pause) || 0))
+const bookTab = ref<'hours' | 'material'>('hours')
 const loggedMinutes = computed(() => (workOrder.value?.hours ?? []).reduce((sum, hour) => sum + hour.minutes, 0))
 
 /** Puts the work order in the form; one from the server is also kept for offline reading (`remember`). */
@@ -457,6 +464,7 @@ async function bookHours(): Promise<void> {
     break_minutes: Number(hoursForm.pause) || 0,
     minutes: typed !== null && Number.isFinite(typed) && typed > 0 ? typed : null,
     kind: HOUR_KINDS.find((kind) => kind === hoursForm.kind) ?? 'werk',
+    step_id: hoursForm.stepId,
     note: hoursForm.note,
   }
   const done = await booking.run(async () => {
@@ -470,7 +478,7 @@ async function bookHours(): Promise<void> {
     }
     await refreshBookings(current.id)
   })
-  if (done) Object.assign(hoursForm, { start: '', end: '', pause: '0', minutes: '', note: '' })
+  if (done) Object.assign(hoursForm, { start: '', end: '', pause: '0', minutes: '', stepId: '', note: '' })
 }
 
 watch(plannedPick, (code) => {
@@ -1231,7 +1239,50 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
           </UiTable>
         </UiCard>
 
-        <UiCard title="Uren">
+        <UiCard title="Uren en materiaalverbruik">
+          <p class="wo-lead">
+            Boek per dag de gewerkte uren en het materiaal dat je hebt verbruikt of retour neemt.
+          </p>
+          <UiStats
+            :items="[
+              { value: formatMinutes(loggedMinutes), label: `uur geboekt van ${plannedHours} gepland` },
+              { value: workOrder.materials.length, label: 'materiaalregels' },
+            ]"
+          />
+          <div
+            class="wo-tabs"
+            role="tablist"
+            aria-label="Uren of materiaal"
+          >
+            <button
+              id="wo-tab-hours"
+              type="button"
+              role="tab"
+              class="wo-tab"
+              :aria-selected="bookTab === 'hours'"
+              aria-controls="wo-panel-hours"
+              @click="bookTab = 'hours'"
+            >
+              Uren
+            </button>
+            <button
+              id="wo-tab-material"
+              type="button"
+              role="tab"
+              class="wo-tab"
+              :aria-selected="bookTab === 'material'"
+              aria-controls="wo-panel-material"
+              @click="bookTab = 'material'"
+            >
+              Materiaal
+            </button>
+          </div>
+          <div
+            v-show="bookTab === 'hours'"
+            id="wo-panel-hours"
+            role="tabpanel"
+            aria-labelledby="wo-tab-hours"
+          >
           <UiTable
             :columns="hourColumns"
             :rows="workOrder.hours"
@@ -1245,6 +1296,10 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
             </template>
             <template #cell-who="{ row }">
               {{ row.user_name || '–' }}
+              <span
+                v-if="row.step_id && stepTitle(row.step_id)"
+                class="wo-sub"
+              >{{ stepTitle(row.step_id) }}</span>
               <span
                 v-if="row.note"
                 class="wo-sub"
@@ -1347,8 +1402,20 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
             </UiField>
             <UiField
               v-slot="{ id: fieldId, describedBy }"
-              label="Notitie"
+              label="Werkstap (optioneel)"
               class="span-2"
+            >
+              <UiSelect
+                :id="fieldId"
+                v-model="hoursForm.stepId"
+                :described-by="describedBy"
+                :options="stepOptions"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id: fieldId, describedBy }"
+              label="Notitie"
+              class="full"
             >
               <UiInput
                 :id="fieldId"
@@ -1366,9 +1433,13 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
               Uren boeken
             </UiButton>
           </div>
-        </UiCard>
-
-        <UiCard title="Materiaalverbruik">
+          </div>
+          <div
+            v-show="bookTab === 'material'"
+            id="wo-panel-material"
+            role="tabpanel"
+            aria-labelledby="wo-tab-material"
+          >
           <UiTable
             :columns="materialColumns"
             :rows="workOrder.materials"
@@ -1487,6 +1558,7 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
             >
               Materiaal boeken
             </UiButton>
+          </div>
           </div>
         </UiCard>
 

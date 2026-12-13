@@ -243,6 +243,7 @@ export interface HoursInput {
   break_minutes?: number
   minutes?: number | null
   kind?: HourKind
+  step_id?: string
   note?: string
   client_id?: string
 }
