@@ -10,7 +10,7 @@ use Illuminate\Mail\Mailables\Envelope;
 
 /**
  * A short plain message about the answer to a quote: the confirmation to the customer or the notice to the company.
- * Paragraphs are separated by a blank line; a line `Label: https://…` is shown as a link. Queued (ADR 0019).
+ * Paragraphs are separated by a blank line; a link is written out as plain text. Queued (ADR 0019).
  */
 final class QuoteDecisionMail extends Mailable implements ShouldQueue
 {

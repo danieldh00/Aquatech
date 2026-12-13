@@ -36,7 +36,7 @@ class QuoteDecisionMailTest extends TestCase
 
         Mail::assertQueued(QuoteDecisionMail::class, 2);
         Mail::assertQueued(QuoteDecisionMail::class, fn (QuoteDecisionMail $mail): bool => $mail->hasTo('klant@example.com')
-            && str_contains($mail->mailSubject, 'approved') && str_contains($mail->text, 'Dear Jan Tuin') && str_contains($mail->text, '#t='.$token));
+            && str_contains($mail->mailSubject, 'approved') && str_contains($mail->text, 'Dear Jan Tuin') && str_contains($mail->text, ' at ') && ! str_contains($mail->text, ' om ') && str_contains($mail->text, '#t='.$token));
         Mail::assertQueued(QuoteDecisionMail::class, fn (QuoteDecisionMail $mail): bool => $mail->hasTo('info@aquatech.test')
             && str_contains($mail->mailSubject, 'geaccordeerd') && str_contains($mail->text, 'Jan Tuin heeft offerte'));
     }

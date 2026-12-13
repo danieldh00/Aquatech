@@ -44,6 +44,7 @@ const categoryFactors = ref<Record<string, string>>({})
 const supplierFactors = ref<Record<string, string>>({})
 
 const overview = ref<PriceOverviewRow[]>([])
+const overviewError = ref(false)
 const exporting = useSubmit()
 const overviewColumns = [
   { key: 'code', label: 'Code' },
@@ -95,10 +96,12 @@ onMounted(async () => {
 
 /** The overview loads apart from the settings: when it fails the form still works. */
 async function loadOverview(): Promise<void> {
+  overviewError.value = false
   try {
     overview.value = await fetchPriceOverview()
   } catch {
     overview.value = []
+    overviewError.value = true
   }
 }
 
@@ -283,7 +286,14 @@ async function save(): Promise<void> {
 
       <UiCard>
         <h2>Overzicht</h2>
+        <UiAlert
+          v-if="overviewError"
+          tone="error"
+        >
+          Het overzicht kon niet worden geladen.
+        </UiAlert>
         <UiTable
+          v-else
           :columns="overviewColumns"
           :rows="overview"
           :row-key="(row) => row.id"
