@@ -29,6 +29,7 @@ final class ExportPlanRequestsController
         /** @var list<PlanHistory> $entries */
         $entries = $request->requestQuery()->limit(self::MAX_ROWS)->get()->all();
         $names = PlanView::names(array_values(array_unique(array_filter(array_map(static fn (PlanHistory $entry): ?string => $entry->user_id, $entries)))));
+        /** @var list<list<scalar|null>> $rows */
         $rows = [];
         foreach ($entries as $entry) {
             $summary = $entry->summary;

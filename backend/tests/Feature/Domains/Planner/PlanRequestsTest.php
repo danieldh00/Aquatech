@@ -44,7 +44,7 @@ final class PlanRequestsTest extends TestCase
         $drawer = $this->drawer();
         $this->actingAs($drawer);
         $keep = $this->postJson('/api/plans', ['data' => $this->drawing('Tuin Jansen', 'Jansen')])->assertCreated()->json('id');
-        $gone = $this->postJson('/api/plans', ['data' => $this->drawing('Tuin Pieters', 'Pieters')])->assertCreated()->json('id');
+        $gone = (string) $this->postJson('/api/plans', ['data' => $this->drawing('Tuin Pieters', 'Pieters')])->assertCreated()->json('id');
         $this->deleteJson("/api/plans/{$gone}")->assertOk();
 
         $this->actingAs(User::factory()->admin()->create());
@@ -55,14 +55,19 @@ final class PlanRequestsTest extends TestCase
         $this->assertSame(3, $this->getJson('/api/admin/plan-requests?user='.$drawer->id)->json('total'));
         $this->assertSame(0, $this->getJson('/api/admin/plan-requests?user='.User::factory()->create()->id)->json('total'));
         $this->assertSame(0, $this->getJson('/api/admin/plan-requests?from=2999-01-01')->json('total'));
+        $this->assertSame(0, $this->getJson('/api/admin/plan-requests?to=2000-01-01')->json('total'));
+        $this->assertSame(3, $this->getJson('/api/admin/plan-requests?to=2999-01-01')->json('total'));
         $this->getJson('/api/admin/plan-requests?action=nope')->assertUnprocessable();
 
+        /** @var array<string, mixed> $row */
         $row = $this->getJson('/api/admin/plan-requests?q=jansen')->json('data.0');
+        /** @var array{displayName: string} $rowUser */
+        $rowUser = $row['user'];
         $this->assertSame($keep, $row['plan_id']);
         $this->assertSame('Jansen', $row['customer']);
         $this->assertSame('Dorpsstraat 1', $row['address']);
         $this->assertFalse($row['plan_deleted']);
-        $this->assertSame($drawer->name, $row['user']['displayName']);
+        $this->assertSame($drawer->name, $rowUser['displayName']);
         $this->assertTrue(collect($this->getJson('/api/admin/plan-requests?q=pieters')->json('data'))->every(static fn (array $entry): bool => $entry['plan_deleted'] === true));
     }
 

@@ -6,6 +6,7 @@ use App\Domains\Planner\PlanHistory;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Database\Eloquent\Builder as BuilderContract;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -45,7 +46,7 @@ final class PlanRequestFilterRequest extends FormRequest
     public function requestQuery(): Builder
     {
         $query = PlanHistory::query()
-            ->leftJoin('plans', static function ($join): void {
+            ->leftJoin('plans', static function (JoinClause $join): void {
                 $join->on('plans.id', '=', 'plan_history.plan_id')->on('plans.tenant_id', '=', 'plan_history.tenant_id');
             })
             ->select([
