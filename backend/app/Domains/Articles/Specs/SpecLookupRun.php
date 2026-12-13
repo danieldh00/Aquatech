@@ -50,7 +50,8 @@ final class SpecLookupRun
      */
     public function start(int $limit): ?array
     {
-        return Cache::lock($this->key().':lock', 5)->block(5, function () use ($limit): ?array {
+        /** @var array{ids: list<string>, run: string}|null $started */
+        $started = Cache::lock($this->key().':lock', 5)->block(5, function () use ($limit): ?array {
             $current = $this->run();
             if ($current !== null && $current['state'] === 'running' && ! $this->isStale()) {
                 return null;
@@ -60,12 +61,18 @@ final class SpecLookupRun
             $id = (string) Str::uuid7();
             Cache::put($this->key(), ['id' => $id, 'state' => $ids === [] ? 'done' : 'running', 'total' => count($ids), 'done' => 0, 'failed' => 0, 'added' => 0, 'reason' => null], now()->addDays(2));
             Cache::put($this->key().':at', now()->getTimestamp(), now()->addDays(2));
-            foreach ($ids as $articleId) {
-                LookupArticleSpecsJob::dispatch($id, $articleId);
-            }
 
-            return $ids;
+            return ['ids' => $ids, 'run' => $id];
         });
+        if ($started === null) {
+            return null;
+        }
+        // Dispatched after the lock is released: a synchronous queue runs the jobs right here, and they take the lock.
+        foreach ($started['ids'] as $articleId) {
+            LookupArticleSpecsJob::dispatch($started['run'], $articleId);
+        }
+
+        return $started['ids'];
     }
 
     /** Stops the running round: the jobs that have not started skip their article. */
