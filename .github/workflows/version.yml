@@ -6,6 +6,7 @@ name: Versie
 # wijzig hem alleen samen met die ruleset.
 
 on:
+  merge_group:
   pull_request:
     branches: [master]
     types: [opened, synchronize, reopened, labeled, unlabeled]
@@ -23,7 +24,9 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: "22"
+      # In de merge queue is dezelfde PR-diff al gecontroleerd (de PR-run); de queue-run meldt dan alleen groen.
       - name: Releasenotes en versie controleren
+        if: github.event_name == 'pull_request'
         env:
           PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: node hub/backend/tools/release-notes.js --pull-request "origin/${{ github.base_ref }}"
