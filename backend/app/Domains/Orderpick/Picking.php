@@ -66,6 +66,43 @@ final class Picking
     }
 
     /**
+     * The backorders (TAK-0023): open lines of orders that had a partial shipment or stayed behind at a pick, with the
+     * pieces still to ship, what is ready now and the last reason. No prices, no customer data.
+     *
+     * @return array{data: list<array<string, mixed>>, truncated: bool}
+     */
+    public function backorders(): array
+    {
+        $orders = $this->orders->withBackorders(self::LIST_LIMIT + 1);
+        $truncated = count($orders) > self::LIST_LIMIT;
+        $orders = array_slice($orders, 0, self::LIST_LIMIT);
+        $shipped = Shipments::shippedPerLine(self::lineIds($orders));
+        $logged = [];
+        foreach (BackorderEntry::query()->whereIn('web_order_id', array_map(static fn (PickOrder $order): string => $order->id, $orders))->orderBy('created_at')->get() as $entry) {
+            $logged[$entry->web_order_id][$entry->web_order_line_id] = ['reason' => $entry->reason, 'since' => $entry->created_at?->toIso8601String()];
+        }
+        $stock = $this->stock->snapshot(self::articleIds($orders));
+
+        $data = [];
+        foreach ($orders as $order) {
+            foreach (self::progress($order, $shipped, $stock) as $index => $progress) {
+                if ($progress['remaining'] <= 0) {
+                    continue;
+                }
+                $line = $order->lines[$index];
+                $data[] = [
+                    'order_id' => $order->id, 'order_number' => $order->number, 'ordered_at' => $order->createdAt->toIso8601String(),
+                    'code' => $line->code, 'name' => $line->name, 'unit' => $line->unit,
+                    'ordered' => $line->qty, 'shipped' => $progress['shipped'], 'remaining' => $progress['remaining'], 'ready' => $progress['ready'],
+                    'reason' => $logged[$order->id][$line->id]['reason'] ?? null, 'since' => $logged[$order->id][$line->id]['since'] ?? null,
+                ];
+            }
+        }
+
+        return ['data' => $data, 'truncated' => $truncated];
+    }
+
+    /**
      * One order to pick: the open lines with what is ready, sorted on warehouse location (ready lines first), the codes
      * that match a scan, the shipments so far and whether a label can be made.
      *

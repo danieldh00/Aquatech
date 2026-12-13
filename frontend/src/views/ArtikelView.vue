@@ -24,6 +24,7 @@ import ArticleShopTerms from '@/components/articles/ArticleShopTerms.vue'
 import ArticleSubItems from '@/components/articles/ArticleSubItems.vue'
 import ArticleSuppliers from '@/components/articles/ArticleSuppliers.vue'
 import FreightRuleCard from '@/components/articles/FreightRuleCard.vue'
+import DescriptionEditor from '@/components/articles/DescriptionEditor.vue'
 import ArticleTextarea from '@/components/articles/ArticleTextarea.vue'
 import CategoryQuickAdd from '@/components/articles/CategoryQuickAdd.vue'
 import { inputToInt } from '@/components/articles/submit-errors'
@@ -485,7 +486,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
               label="Omschrijving"
               :error="saving.fieldError('description')"
             >
-              <ArticleTextarea
+              <DescriptionEditor
                 :id="id"
                 v-model="form.description"
                 :described-by="describedBy"

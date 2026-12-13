@@ -52,7 +52,7 @@ trait OrderpickTestHelpers
             'payment_method' => 'rekening',
             'lines' => $lines,
             ...$fields,
-        ], $this->shopHeaders())->assertCreated()->json('order.id');
+        ], [...$this->shopHeaders(), 'X-Shop-Visitor' => bin2hex(random_bytes(8))])->assertCreated()->json('order.id');
         $this->assertIsString($id);
 
         return $id;

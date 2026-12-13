@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Orderpick\Http\ListBackordersController;
 use App\Domains\Orderpick\Http\ListPickOrdersController;
 use App\Domains\Orderpick\Http\PackingSlipController;
 use App\Domains\Orderpick\Http\PickOrderController;
@@ -27,6 +28,8 @@ Route::middleware(['auth:sanctum', 'throttle:30,1,orderpick-documents', 'right:o
     Route::get('/orders/{order}/shipments/{shipment}/packing-slip.pdf', PackingSlipController::class)->whereUuid(['order', 'shipment'])->name('orderpick.packing-slip');
     Route::post('/orders/{order}/shipments/{shipment}/label', ShipmentLabelController::class)->whereUuid(['order', 'shipment'])->name('orderpick.label');
 });
+
+Route::middleware(['auth:sanctum', 'throttle:60,1,backorders', 'right:voorraad'])->get('/orderpick/backorders', ListBackordersController::class)->name('orderpick.backorders');
 
 Route::middleware(['auth:sanctum', 'throttle:30,1,dpd', 'right:beheer'])->prefix('admin/dpd')->group(function (): void {
     Route::get('/', ShowDpdController::class)->name('admin.dpd.show');
