@@ -36,9 +36,11 @@ final class ErrorRetention
     private function pruneLog(int $errorDays): int
     {
         $now = CarbonImmutable::now();
+        /** @var int $others */
         $others = AppLogEntry::query()->where('level', '!=', 'error')->where('logged_at', '<', $now->subDays($this->settings->int('logRetentionDays')))->delete();
+        /** @var int $errors */
         $errors = AppLogEntry::query()->where('level', 'error')->where('logged_at', '<', $now->subDays($errorDays))->delete();
 
-        return (int) $others + (int) $errors;
+        return $others + $errors;
     }
 }

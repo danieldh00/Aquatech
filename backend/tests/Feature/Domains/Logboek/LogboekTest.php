@@ -16,6 +16,7 @@ use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Mockery;
+use Mockery\MockInterface;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -42,7 +43,7 @@ final class LogboekTest extends TestCase
         $this->assertStringNotContainsString('NL91', $line->message);
         $this->assertStringNotContainsString('geheim', $line->message);
         $this->assertSame('***', ($line->data ?? [])['token'] ?? null);
-        $this->assertSame('/api/x', $line->data['pad']);
+        $this->assertSame('/api/x', ($line->data ?? [])['pad'] ?? null);
     }
 
     public function test_a_request_id_from_the_client_is_only_kept_when_it_is_plain(): void
@@ -90,6 +91,7 @@ final class LogboekTest extends TestCase
 
     public function test_a_failed_job_with_a_database_error_leaves_its_values_out(): void
     {
+        /** @var Job&MockInterface $job */
         $job = Mockery::mock(Job::class);
         $job->shouldReceive('resolveName')->andReturn('App\\Jobs\\SaveCustomer');
         $job->shouldReceive('getQueue')->andReturn('default');
