@@ -18,6 +18,7 @@ use App\Domains\Articles\Http\ImportNewArticlesController;
 use App\Domains\Articles\Http\ImportTemplateController;
 use App\Domains\Articles\Http\ListArticlesController;
 use App\Domains\Articles\Http\ListCodeConversionController;
+use App\Domains\Articles\Http\LookupSpecsController;
 use App\Domains\Articles\Http\MergeArticlesController;
 use App\Domains\Articles\Http\NewImportTemplateController;
 use App\Domains\Articles\Http\PreviewBulkPricesController;
@@ -49,12 +50,14 @@ use App\Domains\Articles\Labels\Http\ShowLabelTemplatesController;
 use App\Domains\Articles\Labels\Http\UpdateLabelTemplatesController;
 use App\Domains\Articles\Media\Http\DeleteDocumentController;
 use App\Domains\Articles\Media\Http\DeleteImageController;
+use App\Domains\Articles\Media\Http\ListThumbsPendingController;
 use App\Domains\Articles\Media\Http\ReadDocumentSpecsController;
 use App\Domains\Articles\Media\Http\ShowDocumentController;
 use App\Domains\Articles\Media\Http\ShowImageController;
 use App\Domains\Articles\Media\Http\ShowMediaController;
 use App\Domains\Articles\Media\Http\StoreDocumentController;
 use App\Domains\Articles\Media\Http\StoreImageController;
+use App\Domains\Articles\Media\Http\StoreThumbController;
 use App\Domains\Articles\Media\Http\UpdateDocumentController;
 use Illuminate\Support\Facades\Route;
 
@@ -82,12 +85,14 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix(
     Route::post('/{article}/archive', ArchiveArticleController::class)->whereUuid('article')->name('articles.archive');
     Route::post('/{article}/restore', RestoreArticleController::class)->whereUuid('article')->name('articles.restore');
     Route::post('/{article}/sub-items', StoreSubItemController::class)->whereUuid('article')->name('articles.sub-items.store');
+    Route::post('/{article}/specs/lookup', LookupSpecsController::class)->middleware('throttle:20,1,articles-specs-lookup')->whereUuid('article')->name('articles.specs.lookup');
     Route::put('/{article}/aliases', UpdateAliasesController::class)->whereUuid('article')->name('articles.aliases.update');
     Route::put('/{article}/suppliers', UpdateArticleSuppliersController::class)->whereUuid('article')->name('articles.suppliers.update');
     Route::put('/{article}/packagings', UpdatePackagingsController::class)->whereUuid('article')->name('articles.packagings.update');
     Route::get('/{article}/delivery', ShowArticleDeliveryController::class)->whereUuid('article')->name('articles.delivery.show');
     Route::put('/{article}/delivery', UpdateArticleDeliveryController::class)->whereUuid('article')->name('articles.delivery.update');
 
+    Route::get('/image-thumbs', ListThumbsPendingController::class)->name('articles.image-thumbs');
     Route::get('/{article}/media', ShowMediaController::class)->whereUuid('article')->name('articles.media.show');
     Route::get('/{article}/image', ShowImageController::class)->whereUuid('article')->name('articles.image.show');
     Route::get('/{article}/documents/{document}', ShowDocumentController::class)->whereUuid(['article', 'document'])->name('articles.documents.show');
@@ -117,6 +122,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix(
 
 // Uploads are heavier than other calls and get a lower limit.
 Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:voorraad'])->prefix('articles')->group(function (): void {
+    Route::put('/{article}/image/thumb', StoreThumbController::class)->whereUuid('article')->name('articles.image.thumb');
     Route::post('/{article}/image', StoreImageController::class)->whereUuid('article')->name('articles.image.store');
     Route::post('/{article}/documents', StoreDocumentController::class)->whereUuid('article')->name('articles.documents.store');
     Route::post('/{article}/documents/specs', ReadDocumentSpecsController::class)->whereUuid('article')->name('articles.documents.specs');

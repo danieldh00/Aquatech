@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Articles;
 use App\Domains\Articles\Article;
 use App\Domains\Articles\Media\ArticleDocument;
 use App\Domains\Articles\Media\ArticleImage;
+use App\Domains\Articles\Media\ArticleMedia;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -120,6 +121,46 @@ final class ArticleMediaTest extends TestCase
         $webp = base64_decode(self::WEBP, true);
         $this->postJson("/api/articles/{$article->id}/image", ['image' => $this->upload('b.webp', $webp)])->assertOk()->assertJsonPath('image.mime', 'image/webp');
         $this->assertSame(1, ArticleImage::query()->where('article_id', $article->id)->count());
+    }
+
+    public function test_a_small_picture_comes_along_is_listed_as_pending_and_served_small(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $article = $this->article();
+        $jpeg = base64_decode(self::JPEG, true);
+        $webp = base64_decode(self::WEBP, true);
+
+        // Without a small picture the article is pending.
+        $this->postJson("/api/articles/{$article->id}/image", ['image' => $this->upload('foto.jpg', $jpeg)])->assertOk()->assertJsonPath('image.has_thumb', false);
+        $this->getJson('/api/articles/image-thumbs')->assertOk()->assertJsonPath('pending', 1)->assertJsonPath('ids.0', $article->id)->assertJsonPath('next', null);
+        $this->getJson('/api/articles/image-thumbs?after='.$article->id)->assertOk()->assertJsonCount(0, 'ids');
+
+        // The browser delivers it afterwards; PNG is no small picture.
+        $this->putJson("/api/articles/{$article->id}/image/thumb", ['thumb' => $this->upload('t.png', base64_decode(self::PNG, true))])->assertUnprocessable()->assertJsonValidationErrors('thumb');
+        $this->putJson("/api/articles/{$article->id}/image/thumb", [])->assertUnprocessable()->assertJsonValidationErrors('thumb');
+        $this->putJson("/api/articles/{$article->id}/image/thumb", ['thumb' => $this->upload('t.webp', $webp)])->assertOk()->assertJsonPath('image.has_thumb', true);
+        $this->getJson('/api/articles/image-thumbs')->assertOk()->assertJsonPath('pending', 0);
+        $stored = ArticleImage::query()->where('article_id', $article->id)->value('thumb');
+        $this->assertIsString($stored);
+        $this->assertStringNotContainsString('RIFF', $stored);
+
+        $media = app(ArticleMedia::class);
+        $small = $media->imageOfArticle($article->id, true);
+        $this->assertNotNull($small);
+        $this->assertSame('image/webp', $small['mime']);
+        $this->assertStringEndsWith('-klein', $small['hash']);
+        $this->assertSame('image/jpeg', $media->imageOfArticle($article->id)['mime'] ?? '');
+
+        // The same picture again keeps the small one; a different picture drops it; a new upload may bring its own.
+        $this->postJson("/api/articles/{$article->id}/image", ['image' => $this->upload('foto.jpg', $jpeg)])->assertOk()->assertJsonPath('image.has_thumb', true);
+        $this->postJson("/api/articles/{$article->id}/image", ['image' => $this->upload('b.webp', $webp)])->assertOk()->assertJsonPath('image.has_thumb', false);
+        $this->postJson("/api/articles/{$article->id}/image", ['image' => $this->upload('foto.jpg', $jpeg), 'thumb' => $this->upload('t.webp', $webp)])->assertOk()->assertJsonPath('image.has_thumb', true);
+        // A broken small picture is skipped; the picture itself counts.
+        $this->postJson("/api/articles/{$article->id}/image", ['image' => $this->upload('c.webp', $webp), 'thumb' => $this->upload('t.webp', 'geen plaatje')])->assertOk()->assertJsonPath('image.has_thumb', false);
+        // Without a picture there is nothing to attach it to.
+        $other = new Article;
+        $other->forceFill(['code' => 'MEDIA.2', 'name' => 'Leeg', 'unit' => 'st', 'vat_rate' => 21])->save();
+        $this->putJson("/api/articles/{$other->id}/image/thumb", ['thumb' => $this->upload('t.webp', $webp)])->assertUnprocessable();
     }
 
     public function test_something_that_is_not_a_picture_is_refused(): void

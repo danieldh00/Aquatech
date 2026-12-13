@@ -21,7 +21,17 @@ final class UploadRequest extends FormRequest
         return [
             'image' => ['sometimes', 'file', 'max:3000'],
             'document' => ['sometimes', 'file', 'max:10000'],
+            'thumb' => ['sometimes', 'file', 'max:100'],
         ];
+    }
+
+    /** The optional small picture that came with the picture, or null. */
+    public function thumbBytes(): ?string
+    {
+        $file = $this->file('thumb');
+        $bytes = $file instanceof UploadedFile ? $file->get() : false;
+
+        return is_string($bytes) && $bytes !== '' ? $bytes : null;
     }
 
     /**
