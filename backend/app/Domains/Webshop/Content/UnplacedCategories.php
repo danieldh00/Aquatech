@@ -2,8 +2,9 @@
 
 namespace App\Domains\Webshop\Content;
 
+use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleDirectory;
-use App\Domains\Webshop\ShopPricer;
+use App\Domains\Webshop\ShopArticleTerms;
 
 /**
  * The shop categories that the menu tree does not place yet, for the block "Nog niet ingedeeld" in Beheer >
@@ -14,7 +15,7 @@ use App\Domains\Webshop\ShopPricer;
  */
 final class UnplacedCategories
 {
-    public function __construct(private readonly ArticleDirectory $articles, private readonly ShopPricer $pricer) {}
+    public function __construct(private readonly ArticleDirectory $articles) {}
 
     /**
      * The loose categories with the number of products in them and the heading they fall under (null = none).
@@ -28,21 +29,29 @@ final class UnplacedCategories
         $categories = $this->articles->categories();
         $loose = [];
         $seen = [];
-        foreach ($this->pricer->published($this->articles->orderable()) as ['article' => $article, 'terms' => $terms]) {
+        // Only the columns the rule needs: the same products as the shop shows (orderable and published), without
+        // the large text columns of a full article row.
+        $published = ShopArticleTerms::query()->select('article_id')->where('published', true);
+        $articles = Article::query()->select(['id', 'group_id', 'category_id'])
+            ->where('is_group', false)->whereNull('archived_at')->whereNotNull('sale_price_cents')
+            ->whereIn('id', $published)
+            ->orderBy('name')->orderBy('code')->get();
+        $legacy = $this->legacyNames(array_values($articles->whereNull('category_id')->map(static fn (Article $article): string => $article->id)->all()));
+        foreach ($articles as $article) {
             // The shop shows an artikelgroep as one product.
-            $product = $article['group_id'] ?? $article['id'];
+            $product = $article->group_id ?? $article->id;
             if (isset($seen[$product])) {
                 continue;
             }
             $seen[$product] = true;
             $names = [];
-            $current = $article['category_id'] !== null ? ($categories[$article['category_id']] ?? null) : null;
+            $current = $article->category_id !== null ? ($categories[$article->category_id] ?? null) : null;
             for ($depth = 0; $current !== null && $depth < 3; $depth++) {
                 $names[] = $current['name'];
                 $current = $current['parent_id'] !== null ? ($categories[$current['parent_id']] ?? null) : null;
             }
             if ($names === []) {
-                $names = array_values(array_filter($terms->legacy_category_names ?? [], 'is_string'));
+                $names = $legacy[$article->id] ?? [];
             }
             if ($names === []) {
                 continue;
@@ -65,6 +74,27 @@ final class UnplacedCategories
         usort($list, static fn (array $left, array $right): int => strcmp($left['name'], $right['name']));
 
         return $list;
+    }
+
+    /**
+     * The old shop category names of these articles (used when an article has no own category).
+     *
+     * @param  list<string>  $articleIds
+     * @return array<string, list<string>>
+     */
+    private function legacyNames(array $articleIds): array
+    {
+        if ($articleIds === []) {
+            return [];
+        }
+        $names = [];
+        $terms = ShopArticleTerms::query()->select(['article_id', 'legacy_category_names'])
+            ->where('published', true)->whereIn('article_id', $articleIds)->get();
+        foreach ($terms as $term) {
+            $names[$term->article_id] = array_values(array_filter($term->legacy_category_names ?? [], 'is_string'));
+        }
+
+        return $names;
     }
 
     /** A comparable form of a category name, as `normalizeName` in the shop: small letters and digits, words split by a space. */

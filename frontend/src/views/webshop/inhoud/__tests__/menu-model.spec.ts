@@ -58,4 +58,10 @@ describe('menu model', () => {
     expect(added[added.length - 1]).toMatchObject({ name: 'Zwembadtechniek', match: ['Zwembadtechniek'], isNew: true })
     expect(looseCategories(unplaced, roots)).toEqual([])
   })
+
+  it('keeps a category with only the name of a heading loose, as the shop does', () => {
+    const roots = tree()
+    const heading = { name: 'Beregening', count: 3, group: 'beregening' }
+    expect(looseCategories([heading], roots)).toEqual([heading])
+  })
 })

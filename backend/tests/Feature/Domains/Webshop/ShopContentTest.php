@@ -142,6 +142,24 @@ final class ShopContentTest extends TestCase
         $this->getJson('/api/webshop/content')->assertJsonPath('unplaced', [['name' => 'Tuinverlichting', 'count' => 1, 'group' => null]]);
     }
 
+    public function test_unplaced_categories_count_only_this_organisation_and_a_heading_name_stays_loose(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $foreign = $this->category('Vreemde categorie');
+        $article = $this->shopArticle('VR.1', 1000, ['category_id' => $foreign->id]);
+        $this->shopArticle('VR.2', 1000, [], ['legacy_category_names' => ['Vreemd oud']]);
+        $other = Tenant::query()->create(['name' => 'Andere organisatie'])->id;
+        DB::table('item_categories')->where('id', $foreign->id)->update(['tenant_id' => $other]);
+        DB::table($article->getTable())->update(['tenant_id' => $other]);
+        DB::table('shop_article_terms')->update(['tenant_id' => $other]);
+
+        // A category with the name of a heading only: the shop keeps it loose under that heading.
+        $this->putJson('/api/webshop/content/menu', ['roots' => [['group' => 'elektra', 'name' => 'Elektra', 'slug' => 'elektra', 'children' => []]]])->assertOk();
+        $this->shopArticle('EL.1', 1000, ['category_id' => $this->category('Elektra')->id]);
+
+        $this->getJson('/api/webshop/content')->assertOk()->assertJsonPath('unplaced', [['name' => 'Elektra', 'count' => 1, 'group' => 'elektra']]);
+    }
+
     public function test_pictures_are_checked_encrypted_and_kept_while_used(): void
     {
         $admin = User::factory()->admin()->create();
