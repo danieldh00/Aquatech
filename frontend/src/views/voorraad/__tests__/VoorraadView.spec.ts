@@ -51,7 +51,7 @@ describe('VoorraadView', () => {
 
   it('shows the KPI tiles and the stock in Dutch notation', async () => {
     const { wrapper } = await mountWith()
-    const tiles = wrapper.findAll('.kpi').map((tile) => tile.text())
+    const tiles = wrapper.findAll('.ui-stat').map((tile) => tile.text())
     expect(tiles).toHaveLength(4)
     expect(tiles[1]).toContain('Onder minimum')
     expect(tiles[3]).toContain('1.234,56')

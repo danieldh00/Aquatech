@@ -27,6 +27,16 @@ export const articleSummarySchema = z.object({
   sale_price_cents: z.nullable(z.int()),
   price_mode: z.string(),
   archived: z.boolean(),
+  stock: z.optional(z.nullable(
+    z.object({
+      on_hand: z.string(),
+      reserved: z.string(),
+      available: z.string(),
+      min_qty: z.string(),
+      location: z.string(),
+      below_minimum: z.boolean(),
+    }),
+  )),
   /** The temporary price change for private customers (Melding: TAK-0013); absent or null without one. */
   promo: z.optional(z.nullable(z.object({ lowered: z.boolean(), status: z.enum(['gepland', 'actief', 'verlopen']) }))),
 })

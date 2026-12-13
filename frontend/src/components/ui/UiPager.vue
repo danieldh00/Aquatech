@@ -9,14 +9,18 @@ const props = withDefaults(
   defineProps<{
     total: number
     pageSizes?: readonly number[]
+    /** Word after the range ("1–2 van 2 klanten"). */
+    unit?: string
+    /** Like the old lists: always visible, without the page-size choice. */
+    simple?: boolean
   }>(),
-  { pageSizes: () => [25, 50, 100] },
+  { pageSizes: () => [25, 50, 100], unit: '', simple: false },
 )
 
 const page = defineModel<number>('page', { default: 1 })
 const pageSize = defineModel<number>('pageSize', { default: 25 })
 
-const visible = computed(() => props.total > Math.min(...props.pageSizes))
+const visible = computed(() => props.simple || props.total > Math.min(...props.pageSizes))
 const lastPage = computed(() => Math.max(1, Math.ceil(props.total / pageSize.value)))
 const from = computed(() => (props.total === 0 ? 0 : (page.value - 1) * pageSize.value + 1))
 const to = computed(() => Math.min(props.total, page.value * pageSize.value))
@@ -39,10 +43,11 @@ function setPageSize(value: string): void {
       class="ui-pager__range"
       aria-live="polite"
     >
-      {{ from }}–{{ to }} van {{ total }}
+      {{ from }}–{{ to }} van {{ total }}{{ unit === '' ? '' : ` ${unit}` }}
     </p>
     <div class="ui-pager__controls">
       <UiSelect
+        v-if="!simple"
         :model-value="String(pageSize)"
         :options="sizeOptions"
         aria-label="Aantal per pagina"
@@ -73,13 +78,13 @@ function setPageSize(value: string): void {
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
-  margin-top: 12px;
+  margin-top: 10px;
 }
 
 .ui-pager__range {
   margin: 0;
   color: var(--color-text-muted);
-  font-size: 0.875rem;
+  font-size: 13px;
 }
 
 .ui-pager__controls {

@@ -13,37 +13,39 @@ withDefaults(defineProps<{ tone?: 'neutral' | 'success' | 'warning' | 'danger' |
 </template>
 
 <style scoped>
+/* Like .pill of the old app: small, light tint, no bold. */
 .ui-pill {
   display: inline-block;
-  padding: 1px 10px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--tone) 12%, var(--color-surface));
-  color: var(--tone);
-  font-size: 0.75rem;
-  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--color-neutral-soft);
+  color: var(--color-text-muted);
+  font-size: 12px;
   white-space: nowrap;
 }
 
 .ui-pill--neutral {
-  --tone: var(--color-text-muted);
+  background: var(--color-neutral-soft);
+  color: var(--color-text-muted);
 }
 
 .ui-pill--success {
-  --tone: var(--at-green);
+  background: var(--color-ok-soft);
+  color: var(--color-ok);
 }
 
 .ui-pill--warning {
-  --tone: var(--color-warning);
-  /* Orange on its own tint stays under 4.5:1 (WCAG AA for small text); a touch of the text colour fixes that. */
-  color: color-mix(in srgb, var(--tone) 75%, var(--color-text));
+  background: var(--color-warn-soft);
+  color: var(--color-warn-text);
 }
 
 .ui-pill--danger {
-  --tone: var(--color-danger);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
 }
 
 .ui-pill--info {
-  --tone: var(--at-navy);
-  background: var(--color-column);
+  background: var(--color-info-soft);
+  color: var(--at-navy);
 }
 </style>

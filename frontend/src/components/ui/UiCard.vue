@@ -72,7 +72,7 @@ defineSlots<{
 <style scoped>
 .ui-card {
   min-width: 0;
-  padding: 16px 20px;
+  padding: 14px 16px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
@@ -93,7 +93,7 @@ defineSlots<{
 
 .ui-card__title {
   margin: 0;
-  font-size: 1.125rem;
+  font-size: 15px;
 }
 
 .ui-card__toggle {

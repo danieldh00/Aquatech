@@ -30,8 +30,9 @@ a {
 
 h1 {
   margin: 0;
-  font-size: 1.5rem;
+  font-size: 26px;
   font-weight: 700;
+  color: var(--at-navy);
 }
 
 /* Shared form building blocks (design C). Components use these classes instead of their own colours. */
@@ -120,4 +121,22 @@ input[type='radio'] {
   height: 24px;
   margin: 0;
   accent-color: var(--color-accent);
+}
+
+/* Inline filter row above a list, like the old screens (search grows, selects keep their width). */
+.art-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.art-filters .grow {
+  flex: 1 1 260px;
+  width: auto;
+}
+
+.art-filters .auto {
+  flex: 0 0 auto;
+  width: auto;
 }

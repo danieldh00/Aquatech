@@ -24,45 +24,52 @@ withDefaults(
 </template>
 
 <style scoped>
+/* Like .btn of the old app: 6px corners, a thin line, 7px 12px inside; a primary button is green. */
 .ui-button {
-  min-height: var(--target-min);
-  min-width: var(--target-min);
-  padding: 0 18px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  min-height: 0;
+  min-width: 0;
+  padding: 7px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text);
   font: inherit;
-  font-weight: 600;
   cursor: pointer;
 }
 
 .ui-button--primary {
+  border-color: var(--at-green);
   background: var(--at-green);
   color: var(--color-inverse-text);
 }
 
-.ui-button--secondary {
-  border-color: var(--color-border-strong);
-  background: var(--color-surface);
-  color: var(--color-text);
+.ui-button--secondary:hover:not(:disabled) {
+  background: var(--color-popup-hover);
 }
 
 .ui-button--danger {
-  background: var(--color-danger);
-  color: var(--color-inverse-text);
+  border-color: var(--color-danger-line);
+  background: var(--color-surface);
+  color: var(--color-danger);
+}
+
+.ui-button--danger:hover:not(:disabled) {
+  background: var(--color-danger-soft);
 }
 
 .ui-button--ghost {
+  border-color: transparent;
   background: transparent;
-  color: var(--color-accent);
+  color: var(--color-text);
 }
 
-.ui-button:hover:not(:disabled) {
-  filter: brightness(0.92);
+.ui-button--primary:hover:not(:disabled) {
+  background: var(--at-green-dark);
 }
 
 .ui-button:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+  opacity: 0.55;
+  cursor: default;
 }
 
 .ui-button[aria-busy='true'] {

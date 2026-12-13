@@ -32,7 +32,7 @@ defineSlots<{ actions?(): unknown }>()
   align-items: flex-end;
   justify-content: space-between;
   gap: 12px 16px;
-  margin-bottom: 16px;
+  margin-bottom: 20px;
 }
 
 .ui-page-header__text {

@@ -68,6 +68,11 @@
   --color-warn-soft: #fff3e0;
   --color-danger-soft: #ffebee;
   --color-note-soft: #fff8e1;
+  --color-th: #fafbfc;
+  --color-bulk-bg: #f1f6f8;
+  --color-danger-line: #f1c4bf;
+  --color-info-soft: #e7f5ed;
+  --color-warn-text: #b45309;
 }
 
 /* Smal scherm: dezelfde paginamarge als de oude app. */

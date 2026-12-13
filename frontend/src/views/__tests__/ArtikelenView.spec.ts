@@ -98,12 +98,22 @@ describe('ArtikelenView', () => {
     expect(rows[1]?.text()).toContain('4 subartikelen')
   })
 
+  it('shows the stock columns and flags an article under its minimum', async () => {
+    const stock = { on_hand: '3', reserved: '1', available: '2', min_qty: '5', location: 'B2', below_minimum: true }
+    const { wrapper } = await mountWith({ [firstPage]: [200, page([summary({ stock }), summary({ id: '0193a1c2-7d4e-7f00-8a00-0000000000a3', code: 'X.1', stock: null })])] })
+    const cells = wrapper.findAll('tbody tr')[0]?.text() ?? ''
+    expect(cells).toContain('3 st')
+    expect(cells).toContain('B2')
+    expect(cells).toContain('Onder minimum')
+    expect(wrapper.findAll('tbody tr')[1]?.text()).not.toContain('Onder minimum')
+  })
+
   it('has no import or export buttons and one "Toon" choice instead of checkboxes', async () => {
     const { wrapper } = await mountWith()
     const texts = wrapper.findAll('button').map((candidate) => candidate.text().toLowerCase())
     expect(texts.some((text) => text.includes('import') || text.includes('export'))).toBe(false)
     // Only the selection checkboxes (one per row and "alles kiezen"), no filter checkboxes.
-    expect(wrapper.findAll('.ui-card input[type="checkbox"]')).toHaveLength(3)
+    expect(wrapper.findAll('.list input[type="checkbox"]')).toHaveLength(3)
     const show = wrapper.findAll('select')[2]
     expect(show?.findAll('option').map((option) => option.text())).toEqual(['Alle actieve', 'Zonder categorie', 'Met voorraad', 'Onder minimum', 'Inclusief gearchiveerd', 'Alleen gearchiveerd'])
   })

@@ -6,7 +6,10 @@ use App\Domains\Articles\Article;
 use App\Domains\Articles\ArticleAlias;
 use App\Domains\Articles\ArticleSupplier;
 use App\Domains\Articles\Category;
+use App\Domains\Stock\Quantity;
 use App\Domains\Stock\StockDirectory;
+use App\Domains\Stock\StockLedger;
+use App\Domains\Stock\StockLevel;
 use App\Domains\Webshop\ArticlePromos;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -17,10 +20,10 @@ use Illuminate\Http\JsonResponse;
  */
 final class ListArticlesController
 {
-    public function __invoke(ListArticlesRequest $request, StockDirectory $stock, ArticlePromos $promos): JsonResponse
+    public function __invoke(ListArticlesRequest $request, StockDirectory $stock, StockLedger $ledger, ArticlePromos $promos): JsonResponse
     {
         $query = Article::query()
-            ->select(['id', 'code', 'name', 'unit', 'ean', 'category_id', 'sub_group_id', 'is_group', 'group_id', 'cost_price_cents', 'sale_price_cents', 'price_mode', 'archived_at'])
+            ->select(['id', 'code', 'name', 'unit', 'ean', 'category_id', 'sub_group_id', 'is_group', 'group_id', 'cost_price_cents', 'sale_price_cents', 'price_mode', 'stock_managed', 'archived_at'])
             ->withCount('subItems');
 
         $search = $request->search();
@@ -62,13 +65,46 @@ final class ListArticlesController
 
         $page = $query->orderBy('code')->orderBy('id')->paginate(perPage: $request->perPage(), page: $request->pageNumber());
 
-        $items = $page->items();
-        $promoStatus = $promos->statusOf(array_values(array_map(static fn (Article $article): string => $article->id, $items)));
+        $stockIds = [];
+        $articleIds = [];
+        foreach ($page->items() as $article) {
+            $articleIds[] = $article->id;
+            if ($article->stock_managed && ! $article->is_group) {
+                $stockIds[] = $article->id;
+            }
+        }
+        $levels = $stockIds === [] ? collect() : StockLevel::query()->select(['article_id', 'on_hand', 'min_qty', 'location'])->whereIn('article_id', $stockIds)->get()->keyBy('article_id');
+        $reserved = $ledger->reserved($stockIds);
+
+        $promoStatus = $promos->statusOf($articleIds);
         $data = [];
-        foreach ($items as $article) {
-            $data[] = [...ArticleData::summary($article), 'promo' => $promoStatus[$article->id] ?? null];
+        foreach ($page->items() as $article) {
+            $level = $levels->get($article->id);
+            $data[] = [...ArticleData::summary($article), 'promo' => $promoStatus[$article->id] ?? null, 'stock' => in_array($article->id, $stockIds, true)
+                ? self::stockOf($level instanceof StockLevel ? $level : null, $reserved[$article->id] ?? 0)
+                : null];
         }
 
         return new JsonResponse(['data' => $data, 'total' => $page->total(), 'page' => $page->currentPage(), 'per_page' => $page->perPage()]);
+    }
+
+    /**
+     * The stock columns of the list: on hand, reserved, available, minimum and location (null level = nothing in stock).
+     *
+     * @return array{on_hand: string, reserved: string, available: string, min_qty: string, location: string, below_minimum: bool}
+     */
+    private static function stockOf(?StockLevel $level, int $reserved): array
+    {
+        $onHand = $level === null ? 0 : Quantity::parse($level->on_hand);
+        $minimum = $level === null ? 0 : Quantity::parse($level->min_qty);
+
+        return [
+            'on_hand' => Quantity::format($onHand),
+            'reserved' => Quantity::format($reserved),
+            'available' => Quantity::format($onHand - $reserved),
+            'min_qty' => Quantity::format($minimum),
+            'location' => $level->location ?? '',
+            'below_minimum' => $minimum > 0 && $onHand - $reserved < $minimum,
+        ];
     }
 }

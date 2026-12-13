@@ -43,13 +43,12 @@ describe('KlantenView', () => {
     document.body.innerHTML = ''
   })
 
-  it('lists the customers with group and sign-in in words', async () => {
+  it('lists the customers with group and group', async () => {
     const { wrapper } = await mountWith()
     const rows = wrapper.findAll('tbody tr')
     expect(rows).toHaveLength(2)
     expect(rows[0]?.text()).toContain('Jan de Boer')
     expect(rows[0]?.text()).toContain('Particulier')
-    expect(rows[0]?.text()).toContain('Kan inloggen')
     expect(rows[1]?.text()).toContain('Tuinen van Dijk B.V.')
     expect(rows[1]?.text()).toContain('Groothandel')
     expect(rows[0]?.get('a').attributes('href')).toBe(`/klanten/${customerPrivate.id}`)

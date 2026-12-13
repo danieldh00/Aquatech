@@ -14,7 +14,12 @@ final class ListCustomersController
 {
     private const array SEARCHED = ['name', 'company_name', 'email', 'phone', 'address'];
 
-    public function __invoke(ListCustomersRequest $request): JsonResponse
+    /**
+     * The customers that match the search, group and archive filter of the request (shared with the Excel export).
+     *
+     * @return Builder<Customer>
+     */
+    public static function filtered(ListCustomersRequest $request): Builder
     {
         $query = Customer::query()->select(Customer::COLUMNS)->with('account');
 
@@ -43,7 +48,12 @@ final class ListCustomersController
             $query->whereNull('archived_at');
         }
 
-        $page = $query->orderByRaw('lower(name)')->orderBy('id')
+        return $query;
+    }
+
+    public function __invoke(ListCustomersRequest $request): JsonResponse
+    {
+        $page = self::filtered($request)->orderByRaw('lower(name)')->orderBy('id')
             ->paginate(perPage: $request->perPage(), page: $request->pageNumber());
 
         $data = [];
