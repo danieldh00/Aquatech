@@ -2,8 +2,11 @@
 
 namespace Tests\Feature\Domains\Stock;
 
+use App\Domains\Articles\Article;
+use App\Domains\Stock\StockMovement;
 use App\Models\User;
 use App\Support\Spreadsheet\XlsxReader;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -21,6 +24,18 @@ final class MovementsExportTest extends TestCase
         $this->getJson('/api/stock/movements/export')->assertForbidden();
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $this->getJson('/api/stock/movements/export?kind=onzin')->assertUnprocessable();
+    }
+
+    public function test_movements_of_another_tenant_are_not_exported(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $other = Tenant::query()->create(['name' => 'Andere organisatie']);
+        $foreign = (new Article)->forceFill(['tenant_id' => $other->id, 'code' => 'ANDERS.1', 'name' => 'Van een ander', 'unit' => 'st', 'vat_rate' => 21]);
+        $foreign->save();
+        (new StockMovement)->forceFill(['tenant_id' => $other->id, 'article_id' => $foreign->id, 'kind' => 'ontvangst', 'quantity' => '3', 'balance' => '3'])->save();
+
+        $table = (new XlsxReader)->read((string) $this->get('/api/stock/movements/export')->assertOk()->getContent());
+        $this->assertCount(0, $table['rows']);
     }
 
     public function test_the_export_follows_the_filters_of_the_list(): void

@@ -55,12 +55,20 @@ final class SpecValidator
         if ($quote === '' || ! in_array($source, $fileNames, true)) {
             return false;
         }
+        $quote = (string) preg_replace('/\s+/u', ' ', $quote);
         preg_match_all('/\d+(?:[.,]\d+)?/', $value, $numbers);
-        if ($numbers[0] === [] && ! str_contains((string) preg_replace('/\s+/u', ' ', $quote), mb_strtolower((string) preg_replace('/\s+/u', ' ', $value)))) {
-            return false;
+        if ($numbers[0] === []) {
+            return str_contains($quote, mb_strtolower((string) preg_replace('/\s+/u', ' ', $value)));
         }
         foreach ($numbers[0] as $number) {
-            if (! preg_match('/(?<![\d.,])'.preg_quote($number, '/').'(?![\d])/', $quote)) {
+            // A whole number only: 2 is not found in 2,5 or 12.
+            if (! preg_match('/(?<![\d.,])'.preg_quote($number, '/').'(?![\d]|[.,]\d)/', $quote)) {
+                return false;
+            }
+        }
+        // The words of the value (units, names) must be in the sentence too; tokens with digits are covered above.
+        foreach (preg_split('/\s+/u', mb_strtolower($value), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $word) {
+            if (preg_match('/\d/', $word) !== 1 && ! str_contains($quote, $word)) {
                 return false;
             }
         }

@@ -9,6 +9,7 @@ use App\Domains\Articles\Specs\SpecValidator;
 use App\Domains\Purchasing\Documents\OrderDocumentFailed;
 use App\Domains\Settings\Settings;
 use App\Models\User;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
@@ -128,17 +129,29 @@ final class ArticleSpecReadingTest extends TestCase
         $this->assertDatabaseMissing('ai_usage', ['feature' => 'kenmerken_pdf']);
     }
 
+    public function test_an_article_of_another_tenant_is_not_found(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $other = Tenant::query()->create(['name' => 'Andere organisatie']);
+        $foreign = (new Article)->forceFill(['tenant_id' => $other->id, 'code' => 'ANDERS.1', 'name' => 'Van een ander', 'unit' => 'st', 'vat_rate' => 21]);
+        $foreign->save();
+
+        $this->postJson("/api/articles/{$foreign->id}/documents/specs")->assertNotFound();
+    }
+
     public function test_validator_limits_and_number_matching(): void
     {
         $answer = ['specifications' => [
             ['name' => 'A', 'value' => '1,5 bar', 'source' => 'f.pdf', 'quote' => 'druk 1,5 bar'],
             ['name' => 'B', 'value' => '15 bar', 'source' => 'f.pdf', 'quote' => 'druk 1,5 bar'],
             ['name' => 'C', 'value' => 'goed', 'source' => 'f.pdf', 'quote' => 'goed'],
+            ['name' => 'D', 'value' => '2 kg', 'source' => 'f.pdf', 'quote' => 'gewicht 2,5 kg'],
+            ['name' => 'E', 'value' => '6 bar', 'source' => 'f.pdf', 'quote' => 'maximale 6 m3/h'],
             'rommel',
         ]];
         $result = SpecValidator::validate($answer, ['f.pdf'], []);
         $this->assertSame([['name' => 'A', 'value' => '1,5 bar'], ['name' => 'C', 'value' => 'goed']], $result['added']);
-        $this->assertSame(2, $result['skipped']);
+        $this->assertSame(4, $result['skipped']);
         $this->assertSame([], SpecValidator::validate([], ['f.pdf'], [])['added']);
     }
 }
