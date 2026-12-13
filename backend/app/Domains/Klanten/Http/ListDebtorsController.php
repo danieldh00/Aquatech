@@ -31,22 +31,27 @@ final class ListDebtorsController
         $page = $query->orderByDesc('number')->paginate(perPage: $request->perPage(), page: $request->pageNumber());
 
         $ids = array_map(static fn (Debtor $debtor): string => $debtor->id, $page->items());
-        $totals = $ids === [] ? [] : Invoice::query()
-            ->whereIn('debtor_id', $ids)
-            ->groupBy('debtor_id')
-            ->selectRaw('debtor_id, count(*) as invoice_count, coalesce(sum(case when status = ? then total_cents else 0 end), 0) as open_cents, max(invoice_date) as last_date', [Invoice::FINAL])
-            ->get()
-            ->keyBy('debtor_id')
-            ->all();
+        /** @var array<string, array{invoice_count: int, open_cents: int, last_invoice: string|null}> $totals */
+        $totals = [];
+        if ($ids !== []) {
+            $rows = Invoice::query()
+                ->whereIn('debtor_id', $ids)
+                ->groupBy('debtor_id')
+                ->selectRaw('debtor_id, count(*) as invoice_count, coalesce(sum(case when status = ? then total_cents else 0 end), 0) as open_cents, max(invoice_date) as last_date', [Invoice::FINAL])
+                ->toBase()
+                ->get();
+            foreach ($rows as $row) {
+                $totals[(string) $row->debtor_id] = [
+                    'invoice_count' => (int) $row->invoice_count,
+                    'open_cents' => (int) $row->open_cents,
+                    'last_invoice' => $row->last_date === null ? null : substr((string) $row->last_date, 0, 10),
+                ];
+            }
+        }
 
         $data = [];
         foreach ($page->items() as $debtor) {
-            $row = $totals[$debtor->id] ?? null;
-            $data[] = DebtorData::from($debtor) + [
-                'invoice_count' => $row === null ? 0 : (int) $row->invoice_count,
-                'open_cents' => $row === null ? 0 : (int) $row->open_cents,
-                'last_invoice' => $row === null || $row->last_date === null ? null : substr((string) $row->last_date, 0, 10),
-            ];
+            $data[] = DebtorData::from($debtor) + ($totals[$debtor->id] ?? ['invoice_count' => 0, 'open_cents' => 0, 'last_invoice' => null]);
         }
 
         return new JsonResponse([
