@@ -64,16 +64,12 @@ final class DebtorsTest extends TestCase
 
         $list = $this->getJson('/api/debtors')->assertOk()->json('data');
         $this->assertIsArray($list);
-        $rows = [];
-        foreach ($list as $item) {
-            $this->assertIsArray($item);
-            $rows[$item['id']] = $item;
-        }
-        $this->assertSame(3, $rows[$debtor->id]['invoice_count']);
-        $this->assertSame(10000, $rows[$debtor->id]['open_cents']);
-        $this->assertSame('2026-04-02', $rows[$debtor->id]['last_invoice']);
-        $this->assertSame(0, $rows[$empty->id]['invoice_count']);
-        $this->assertNull($rows[$empty->id]['last_invoice']);
+        $rows = array_column($list, null, 'id');
+        $this->assertSame(3, data_get($rows, $debtor->id.'.invoice_count'));
+        $this->assertSame(10000, data_get($rows, $debtor->id.'.open_cents'));
+        $this->assertSame('2026-04-02', data_get($rows, $debtor->id.'.last_invoice'));
+        $this->assertSame(0, data_get($rows, $empty->id.'.invoice_count'));
+        $this->assertNull(data_get($rows, $empty->id.'.last_invoice'));
     }
 
     public function test_show_and_update(): void

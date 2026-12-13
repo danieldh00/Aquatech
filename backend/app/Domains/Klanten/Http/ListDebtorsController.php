@@ -41,9 +41,9 @@ final class ListDebtorsController
                 ->toBase()
                 ->get();
             foreach ($rows as $row) {
-                $totals[strval($row->debtor_id)] = [
-                    'invoice_count' => intval($row->invoice_count),
-                    'open_cents' => intval($row->open_cents),
+                $totals[is_string($row->debtor_id) ? $row->debtor_id : ''] = [
+                    'invoice_count' => is_numeric($row->invoice_count) ? (int) $row->invoice_count : 0,
+                    'open_cents' => is_numeric($row->open_cents) ? (int) $row->open_cents : 0,
                     'last_invoice' => is_string($row->last_date) ? substr($row->last_date, 0, 10) : null,
                 ];
             }
