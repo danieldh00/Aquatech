@@ -71,3 +71,15 @@ export function deleteDocument(articleId: string, documentId: string, client: Ap
 export function downloadDocument(articleId: string, documentId: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
   return client.download(`${mediaPath(articleId)}/documents/${encodeURIComponent(documentId)}`)
 }
+
+const specsSchema = z.object({
+  added: z.array(z.object({ name: z.string(), value: z.string() })),
+  skipped: z.int(),
+  specifications: z.array(z.object({ name: z.string(), value: z.string() })),
+})
+export type SpecsReading = z.infer<typeof specsSchema>
+
+/** Lets the AI of the organisation read specifications from the PDFs of the article; only proven, new names are added. */
+export function readSpecs(articleId: string, client: ApiClient = api): Promise<SpecsReading> {
+  return client.request(`${mediaPath(articleId)}/documents/specs`, { method: 'POST', schema: specsSchema })
+}

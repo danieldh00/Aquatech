@@ -7,6 +7,7 @@ import {
   downloadDocument,
   fetchMedia,
   imageUrl,
+  readSpecs,
   setDocumentPublic,
   uploadDocument,
   uploadImage,
@@ -27,7 +28,9 @@ import { allMessages } from './submit-errors'
  * PDFs, each of which can be shown as a download on the product page. Loaded lazily with the article screen.
  */
 
-const props = defineProps<{ articleId: string }>()
+const props = defineProps<{ articleId: string; specifications?: ReadonlyArray<{ name: string; value: string }> }>()
+const emit = defineEmits<{ specifications: [rows: Array<{ name: string; value: string }>] }>()
+const specsNote = ref('')
 
 const media = ref<ArticleMediaState | null>(null)
 const submit = useSubmit()
@@ -67,6 +70,17 @@ async function pickDocument(event: Event): Promise<void> {
   if (file === null) return
   await submit.run(async () => {
     media.value = await uploadDocument(props.articleId, file)
+  })
+}
+
+async function readFromPdfs(): Promise<void> {
+  specsNote.value = ''
+  await submit.run(async () => {
+    const result = await readSpecs(props.articleId)
+    emit('specifications', result.specifications)
+    specsNote.value = result.added.length === 0
+      ? 'Geen nieuwe specificaties gevonden die het document bewijst.'
+      : `${String(result.added.length)} specificatie(s) toegevoegd${result.skipped > 0 ? `, ${String(result.skipped)} overgeslagen` : ''}.`
   })
 }
 
@@ -205,6 +219,33 @@ function size(bytes: number): string {
             @change="pickDocument"
           >
         </UiField>
+        <div v-if="media && media.documents.length > 0">
+          <UiButton
+            :busy="submit.busy.value"
+            @click="readFromPdfs"
+          >
+            Specificaties uit PDF lezen
+          </UiButton>
+        </div>
+        <p
+          v-if="specsNote"
+          class="media__empty"
+          role="status"
+        >
+          {{ specsNote }}
+        </p>
+        <ul
+          v-if="specifications && specifications.length > 0"
+          class="media__specs"
+          aria-label="Specificaties"
+        >
+          <li
+            v-for="row in specifications"
+            :key="row.name"
+          >
+            <strong>{{ row.name }}:</strong> {{ row.value }}
+          </li>
+        </ul>
       </section>
     </div>
   </UiCard>
@@ -274,6 +315,13 @@ function size(bytes: number): string {
   text-decoration: underline;
   cursor: pointer;
   overflow-wrap: anywhere;
+}
+
+.media__specs {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 20px;
 }
 
 .media__size {

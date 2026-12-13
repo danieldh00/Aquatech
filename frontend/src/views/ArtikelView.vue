@@ -713,6 +713,8 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         :is="mediaCard"
         v-if="mediaCard"
         :article-id="article.id"
+        :specifications="article.specifications"
+        @specifications="article = { ...article, specifications: $event }"
       />
       <ArticleStockSettings
         v-if="!isGroup && article.stock_managed && can('voorraad')"

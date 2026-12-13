@@ -1,0 +1,67 @@
+<?php
+
+namespace App\Domains\Articles\Specs;
+
+/**
+ * Keeps only the specifications that the supplied files prove: a known source file, a source sentence that contains
+ * the value, and every number of the value present in that sentence. Names that the article already has are never
+ * overwritten (own specifications go first).
+ */
+final class SpecValidator
+{
+    /** Longest list an article keeps (as in the article form). */
+    public const int MAX_SPECS = 50;
+
+    /**
+     * @param  array<mixed>  $answer  the AI answer: ['specifications' => [{name, value, source, quote}]]
+     * @param  list<string>  $fileNames
+     * @param  list<array{name: string, value: string}>  $existing
+     * @return array{added: list<array{name: string, value: string}>, skipped: int}
+     */
+    public static function validate(array $answer, array $fileNames, array $existing): array
+    {
+        $taken = [];
+        foreach ($existing as $row) {
+            $taken[mb_strtolower($row['name'])] = true;
+        }
+        $room = max(0, self::MAX_SPECS - count($existing));
+        $added = [];
+        $skipped = 0;
+        $rows = is_array($answer['specifications'] ?? null) ? $answer['specifications'] : [];
+        foreach ($rows as $row) {
+            $name = is_array($row) && is_string($row['name'] ?? null) ? trim($row['name']) : '';
+            $value = is_array($row) && is_string($row['value'] ?? null) ? trim($row['value']) : '';
+            if ($name === '' || $value === '' || mb_strlen($name) > 60 || mb_strlen($value) > 200
+                || isset($taken[mb_strtolower($name)]) || count($added) >= $room || ! self::proven($row, $value, $fileNames)) {
+                $skipped++;
+
+                continue;
+            }
+            $taken[mb_strtolower($name)] = true;
+            $added[] = ['name' => $name, 'value' => $value];
+        }
+
+        return ['added' => $added, 'skipped' => $skipped];
+    }
+
+    /**
+     * @param  array<mixed>  $row
+     * @param  list<string>  $fileNames
+     */
+    private static function proven(array $row, string $value, array $fileNames): bool
+    {
+        $source = is_string($row['source'] ?? null) ? $row['source'] : '';
+        $quote = is_string($row['quote'] ?? null) ? mb_strtolower(trim($row['quote'])) : '';
+        if ($quote === '' || ! in_array($source, $fileNames, true)) {
+            return false;
+        }
+        preg_match_all('/\d+(?:[.,]\d+)?/', $value, $numbers);
+        foreach ($numbers[0] as $number) {
+            if (! preg_match('/(?<![\d.,])'.preg_quote($number, '/').'(?![\d])/', $quote)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}
