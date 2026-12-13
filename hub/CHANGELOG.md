@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.69.5
+
+- Inkooporders in de Vue-app: filter op herkomst ontvangst (bestaande API-parameter origin).
+
 ## 1.69.4
 
 - Frontend: OpenbareOfferteView in documentlayout (infobalk met PDF / afdrukken, sectietabel, totaalbalk, Voor akkoord); op smal scherm blijven omschrijving, aantal en totaal staan.
