@@ -23,6 +23,9 @@ export type Promo = z.infer<typeof promoSchema>
 export const articleTermsSchema = z.object({
   article_id: z.uuid(),
   published: z.boolean(),
+  brand: z.optional(z.string()),
+  seo_title: z.optional(z.string()),
+  seo_description: z.optional(z.string()),
   promo: z.nullable(promoSchema),
   pack_size: z.int(),
   min_qty: z.int(),
@@ -32,6 +35,9 @@ export type ArticleTerms = z.infer<typeof articleTermsSchema>
 
 export interface ArticleTermsInput {
   published: boolean
+  brand: string
+  seo_title: string
+  seo_description: string
   promo: { kind: 'pct' | 'amount'; value: number; from: string | null; until: string | null } | null
   pack_size: number
   min_qty: number

@@ -71,6 +71,27 @@ final class WebshopAdminTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('rules.0.category_id');
     }
 
+    public function test_brand_and_search_texts_of_an_article(): void
+    {
+        $article = $this->shopArticle('B', 1000);
+        $url = "/api/webshop/articles/{$article->id}/terms";
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $valid = ['published' => true, 'promo' => null, 'pack_size' => 1, 'min_qty' => 1, 'price_tiers' => []];
+        $this->getJson($url)->assertOk()->assertJsonPath('brand', '')->assertJsonPath('seo_title', '')->assertJsonPath('seo_description', '');
+        $this->putJson($url, [...$valid, 'seo_title' => str_repeat('x', 71)])->assertUnprocessable()->assertJsonValidationErrors('seo_title');
+        $this->putJson($url, [...$valid, 'seo_description' => str_repeat('x', 161)])->assertUnprocessable()->assertJsonValidationErrors('seo_description');
+        $this->putJson($url, [...$valid, 'brand' => ' Hunter ', 'seo_title' => 'Sproeier', 'seo_description' => 'Een sproeier'])
+            ->assertOk()->assertJsonPath('brand', 'Hunter')->assertJsonPath('seo_title', 'Sproeier')->assertJsonPath('seo_description', 'Een sproeier');
+        // Without the keys they stay; an empty text clears one.
+        $this->putJson($url, $valid)->assertOk()->assertJsonPath('brand', 'Hunter');
+        $this->putJson($url, [...$valid, 'brand' => ''])->assertOk()->assertJsonPath('brand', '')->assertJsonPath('seo_title', 'Sproeier');
+
+        $feed = collect(app(\App\Domains\Webshop\CatalogueFeed::class)->build()['articles'])->firstWhere('id', $article->id);
+        $this->assertIsArray($feed);
+        $this->assertNull($feed['brand']);
+        $this->assertSame('Sproeier', $feed['seo_title']);
+    }
+
     public function test_article_terms(): void
     {
         $article = $this->shopArticle('A', 1000, published: false);

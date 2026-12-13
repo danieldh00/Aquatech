@@ -117,6 +117,44 @@ final class LegacyShopTermsImport
     }
 
     /**
+     * The brand and the search engine title and description of the old article form, on the terms that have none of
+     * them yet (a value set here is never overwritten). Longer texts are cut to the limits of this app. Safe to run again.
+     *
+     * @return array{filled: int}
+     */
+    public function seoFields(LegacySchema $legacy, string $tenantId): array
+    {
+        $counts = ['filled' => 0];
+        $columns = array_values(array_filter(['brand', 'seo_title', 'seo_description'], static fn (string $column): bool => $legacy->hasColumn('stock_items', $column)));
+        if ($columns === [] || ! $legacy->has('stock_items')) {
+            return $counts;
+        }
+        $open = ShopArticleTerms::query()->whereNull('brand')->whereNull('seo_title')->whereNull('seo_description')->pluck('id', 'article_id')->all();
+        $limits = ['brand' => 60, 'seo_title' => 70, 'seo_description' => 160];
+        DB::transaction(function () use ($legacy, $tenantId, $columns, $open, $limits, &$counts): void {
+            foreach ($legacy->table('stock_items')->select(['id', ...$columns])->where('tenant_id', $tenantId)->orderBy('id')->cursor() as $row) {
+                $id = is_scalar($row->id) ? (string) $row->id : '';
+                if (! isset($open[$id])) {
+                    continue;
+                }
+                $values = [];
+                foreach ($columns as $column) {
+                    $text = is_string($row->{$column} ?? null) ? trim($row->{$column}) : '';
+                    if ($text !== '') {
+                        $values[$column] = mb_substr($text, 0, $limits[$column]);
+                    }
+                }
+                if ($values !== []) {
+                    ShopArticleTerms::query()->whereKey($open[$id])->update($values);
+                    $counts['filled']++;
+                }
+            }
+        });
+
+        return $counts;
+    }
+
+    /**
      * Names from an old JSON list (`["Sproeiers","Pop-up sproeiers"]`), trimmed, in order, at most ten of 120 characters.
      *
      * @return list<string>

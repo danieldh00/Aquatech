@@ -135,7 +135,7 @@ describe('ArtikelenView', () => {
   it('has the filter checkboxes and the import/export buttons of the old list', async () => {
     const { wrapper } = await mountWith()
     const labels = wrapper.findAll('.art-filters label.chk').map((label) => label.text())
-    expect(labels).toEqual(['Alleen onder minimum', 'Alleen met voorraad', 'Alleen zonder categorie', 'Ook gearchiveerd'])
+    expect(labels).toEqual(['Alleen onder minimum', 'Alleen met voorraad', 'Alleen zonder categorie', 'Alleen concepten', 'Ook gearchiveerd'])
     const actions = [...wrapper.findAll('.art-filters button'), ...wrapper.findAll('.art-filters a')].map((candidate) => candidate.text())
     expect(actions).toEqual(expect.arrayContaining(['+ Artikel', 'Excel-export', 'Telling importeren (Excel)', 'Importsjabloon downloaden', 'Artikelen importeren']))
   })
@@ -152,9 +152,16 @@ describe('ArtikelenView', () => {
     expect(wrapper.text()).toContain('nog actieve subartikelen')
   })
 
+  it('asks the server for concepts only with "Alleen concepten"', async () => {
+    const { wrapper, calls } = await mountWith({ 'GET /api/articles?concept=1&page=1&per_page=50': [200, page([summary()])] })
+    await wrapper.findAll('.art-filters label.chk input')[3]?.setValue(true)
+    await flushPromises()
+    expect(calls).toContain('GET /api/articles?concept=1&page=1&per_page=50')
+  })
+
   it('asks the server for archived articles too with "Inclusief gearchiveerd"', async () => {
     const { wrapper, calls } = await mountWith({ 'GET /api/articles?status=alle&page=1&per_page=50': [200, page([summary({ archived: true })])] })
-    await wrapper.findAll('.art-filters label.chk input')[3]?.setValue(true)
+    await wrapper.findAll('.art-filters label.chk input')[4]?.setValue(true)
     await flushPromises()
     expect(calls).toContain('GET /api/articles?status=alle&page=1&per_page=50')
     expect(wrapper.findAll('tbody tr')[0]?.text()).toContain('Gearchiveerd')

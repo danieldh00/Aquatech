@@ -84,6 +84,7 @@ const archived = ref(false)
 const low = ref(false)
 const inStock = ref(false)
 const withoutCategory = ref(false)
+const concept = ref(false)
 const page = ref(1)
 const pageSize = ref(ARTICLES_PER_PAGE)
 
@@ -139,7 +140,7 @@ async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const result = await fetchArticles({ search: search.value, category: categoryFilter.value, supplier: supplierFilter.value, archived: archived.value, low: low.value, inStock: inStock.value, withoutCategory: withoutCategory.value, page: page.value, perPage: pageSize.value })
+    const result = await fetchArticles({ search: search.value, category: categoryFilter.value, supplier: supplierFilter.value, archived: archived.value, low: low.value, inStock: inStock.value, withoutCategory: withoutCategory.value, concept: concept.value, page: page.value, perPage: pageSize.value })
     if (current !== requestNumber) return
     articles.value = result.data
     total.value = result.total
@@ -163,7 +164,7 @@ watch(search, () => {
   }, SEARCH_DELAY_MS)
 })
 // A filter change resets the page; when the page was already 1 the page watcher does not fire, so load here.
-watch([categoryFilter, supplierFilter, archived, low, inStock, withoutCategory], () => {
+watch([categoryFilter, supplierFilter, archived, low, inStock, withoutCategory, concept], () => {
   if (page.value !== 1) {
     page.value = 1
     return
@@ -405,6 +406,10 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
         v-model="withoutCategory"
         type="checkbox"
       > Alleen zonder categorie</label>
+      <label class="chk"><input
+        v-model="concept"
+        type="checkbox"
+      > Alleen concepten</label>
       <label class="chk"><input
         v-model="archived"
         type="checkbox"
