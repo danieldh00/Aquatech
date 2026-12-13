@@ -73,7 +73,7 @@ export const navigation: readonly NavGroup[] = [
   {
     title: 'Magazijn',
     icon: 'box',
-    items: [{ label: 'Orderpick', to: { name: 'orderpick' }, icon: 'box', right: 'orderpick', module: 'orderpick' }],
+    items: [{ label: 'Orderpick', to: { name: 'orderpick' }, under: ['/orderpick'], icon: 'box', right: 'orderpick', module: 'orderpick' }],
   },
   {
     title: 'Artikelen',

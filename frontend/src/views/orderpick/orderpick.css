@@ -424,3 +424,36 @@
     grid-column: auto;
   }
 }
+
+/* Head of a detail screen: back button, title and a muted note on one line (old app). */
+.op-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.op-head h1 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 1.375rem;
+}
+
+.op-head-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 1rem;
+  text-decoration: none;
+}
+
+.op-head-back:hover {
+  background: var(--color-popup-hover);
+}

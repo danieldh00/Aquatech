@@ -10,7 +10,6 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
-import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 
 import {
   canFinish,
@@ -26,6 +25,7 @@ import {
   type ReceiptStates,
 } from './receiving-core'
 import { signalScan, useBarcodeCamera } from './useBarcodeCamera'
+import OrderpickHead from './OrderpickHead.vue'
 import './orderpick.css'
 
 /**
@@ -269,12 +269,6 @@ onBeforeUnmount(() => { camera.stop() })
 
 <template>
   <div class="op">
-    <p class="op-back">
-      <RouterLink :to="{ name: 'orderpick-receive' }">
-        ← Terug naar de lijst
-      </RouterLink>
-    </p>
-
     <UiAlert
       v-if="loadError"
       tone="error"
@@ -286,9 +280,10 @@ onBeforeUnmount(() => { camera.stop() })
     </p>
 
     <template v-if="order !== null">
-      <UiPageHeader
+      <OrderpickHead
         :title="order.number"
-        :subtitle="[order.supplier_name, order.supplier_reference, order.expected_on ? `verwacht ${order.expected_on}` : ''].filter(Boolean).join(' · ')"
+        :back-to="{ name: 'orderpick-receive' }"
+        :note="[order.supplier_name, order.supplier_reference, order.expected_on ? `verwacht ${order.expected_on}` : ''].filter(Boolean).join(' · ')"
       />
 
       <div class="op-stack">
