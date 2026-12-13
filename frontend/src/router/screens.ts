@@ -66,6 +66,7 @@ export const screens = {
   classification: { load: () => import('../views/IndelingView.vue'), warm: () => void import('@/api/articles').then((articles) => { articles.cataloguePreload.warm() }) },
   'price-factor': { load: () => import('../views/PrijsfactorView.vue'), warm: () => void import('@/api/articles').then((articles) => { articles.priceSettingsPreload.warm() }) },
   mergeArticles: { load: () => import('../views/ArtikelenSamenvoegenView.vue') },
+  convertCodes: { load: () => import('../views/ArtikelenOmzettenView.vue') },
   importExport: { load: () => import('../views/ImportExportView.vue') },
   freight: { load: () => import('../views/voorraad/VrachtView.vue'), warm: () => void import('@/api/freight').then((freight) => { freight.freightPreload.warm() }) },
   stock: { load: () => import('../views/voorraad/VoorraadView.vue'), warm: () => void import('@/api/stock').then((stock) => { stock.stockPreload.warm() }) },

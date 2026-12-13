@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Articles\Http\ApplyBulkPricesController;
+use App\Domains\Articles\Http\ApplyCodeConversionController;
 use App\Domains\Articles\Http\ArchiveArticleController;
 use App\Domains\Articles\Http\BulkArticlesController;
 use App\Domains\Articles\Http\CatalogueController;
@@ -16,6 +17,7 @@ use App\Domains\Articles\Http\ImportArticlesController;
 use App\Domains\Articles\Http\ImportNewArticlesController;
 use App\Domains\Articles\Http\ImportTemplateController;
 use App\Domains\Articles\Http\ListArticlesController;
+use App\Domains\Articles\Http\ListCodeConversionController;
 use App\Domains\Articles\Http\MergeArticlesController;
 use App\Domains\Articles\Http\NewImportTemplateController;
 use App\Domains\Articles\Http\PreviewBulkPricesController;
@@ -69,6 +71,8 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix(
     Route::get('/merge-suggestions', SuggestMergesController::class)->name('articles.merge-suggestions');
     Route::post('/merge', MergeArticlesController::class)->middleware('throttle:20,1,articles-merge')->name('articles.merge');
     Route::get('/code-proposal', CodeProposalController::class)->name('articles.code-proposal');
+    Route::get('/code-conversion', ListCodeConversionController::class)->name('articles.code-conversion');
+    Route::post('/code-conversion', ApplyCodeConversionController::class)->middleware('throttle:10,1,articles-code-conversion')->name('articles.code-conversion.apply');
 
     Route::get('/{article}', ShowArticleController::class)->whereUuid('article')->name('articles.show');
     Route::put('/{article}', UpdateArticleController::class)->whereUuid('article')->name('articles.update');
