@@ -118,6 +118,7 @@ td:has(> .ml-bar) {
 }
 
 .ml-check input {
+  flex: none;
   width: 24px;
   height: 24px;
 }
