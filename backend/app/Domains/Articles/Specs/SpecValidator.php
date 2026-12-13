@@ -66,9 +66,10 @@ final class SpecValidator
                 return false;
             }
         }
-        // The words of the value (units, names) must be in the sentence too; tokens with digits are covered above.
-        foreach (preg_split('/\s+/u', mb_strtolower($value), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $word) {
-            if (preg_match('/\d/', $word) !== 1 && ! str_contains($quote, $word)) {
+        // The letters of the value (units, names, also glued to a number as in 25mm) must be in the sentence too.
+        preg_match_all('/\pL+/u', mb_strtolower($value), $runs);
+        foreach ($runs[0] as $run) {
+            if (! str_contains($quote, $run)) {
                 return false;
             }
         }
