@@ -604,7 +604,8 @@ hosttask_026_proefomgeving_oude_app_bijwerken() {
   bash "$dir/0001-stack-aanmaken.sh" hub-proef "$TASKS_REF" || rc=$?
   rm -rf "$dir"
   [[ "$rc" -eq 0 ]] || return "$rc"
-  bash "$stack_dir/repo/ops/servertaken/0002-stack-bijwerken.sh" hub-proef
+  # Wait for a running timer update instead of skipping it, so "done" means the test stack really was updated.
+  HUB_UPDATE_WAIT=900 bash "$stack_dir/repo/ops/servertaken/0002-stack-bijwerken.sh" hub-proef
 }
 # Taak 020: de hersteltestscripts vernieuwen (de wegwerp-app zet de verplichte tweestapsverificatie uit, zelfde inrichting als taak 002)
 # en compose.yml vernieuwen (taak 001), zodat de noodschakelaar ADMIN_TOTP_REQUIRED uit .env de app bereikt.

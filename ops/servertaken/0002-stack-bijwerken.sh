@@ -22,7 +22,12 @@ require_cmd docker flock
 # Servertaak 0003 (proef verversen) holds this lock itself while it calls this task.
 if [ "${HUB_UPDATE_LOCKED:-}" != 1 ]; then
   exec 9>"$STACK_DIR/.update.lock"
-  flock -n 9 || { log "andere update loopt al"; exit 0; }
+  # HUB_UPDATE_WAIT (seconds): wait for a running update instead of skipping (a server task must really run).
+  if [[ "${HUB_UPDATE_WAIT:-}" =~ ^[0-9]+$ ]]; then
+    flock -w "$HUB_UPDATE_WAIT" 9 || die "andere update loopt nog na ${HUB_UPDATE_WAIT}s"
+  else
+    flock -n 9 || { log "andere update loopt al"; exit 0; }
+  fi
 fi
 require_disk
 
@@ -69,11 +74,27 @@ new_env="APP_IMAGE=$new_app"$'\n'"WEB_IMAGE=$new_web"
 # The test stack runs its own copy of the old app (service oudeapp). It follows the newest release of the old
 # app on its own; without this it kept the image it first started with, because `up` never pulls and the host's
 # :latest only moves when production updates.
+# Like production (deploy/apps01/update.sh), a new old-app image only runs with a valid cosign signature from
+# release.yml on master: the test stack holds a copy of the production database and the old master key.
+# A failed pull or check keeps the previous old-app image and never stops the update of the new stack.
+verify_old_app() {
+  command -v cosign >/dev/null 2>&1 || { log "cosign ontbreekt (oude servertaak 011); oude app niet bijgewerkt"; return 1; }
+  [[ "$1" =~ @sha256:[0-9a-f]{64}$ ]] || { log "geen digest voor $1; oude app niet bijgewerkt"; return 1; }
+  cosign verify \
+    --certificate-identity-regexp '^https://github\.com/danieldh00/[Aa]quatech/\.github/workflows/release\.yml@refs/heads/master$' \
+    --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' "$1" >/dev/null 2>&1 \
+    || { log "handtekening van ${1##*@} niet bevestigd; oude app niet bijgewerkt"; return 1; }
+}
 if [ "$DB_MODE" = proef ]; then
   OLD_APP_IMAGE_REPO="$(env_get OLD_APP_IMAGE_REPO "$STACK_DIR/.env" 2>/dev/null || true)"
   OLD_APP_IMAGE_REPO="${OLD_APP_IMAGE_REPO:-ghcr.io/danieldh00/aquatech}"
-  new_old="$(resolve "$OLD_APP_IMAGE_REPO" latest)" || die "pull van $OLD_APP_IMAGE_REPO:latest mislukt"
-  new_env+=$'\n'"OLD_APP_IMAGE=$new_old"
+  new_old="$(env_get OLD_APP_IMAGE "$STACK_DIR/images.env" 2>/dev/null || true)"
+  if ! candidate="$(resolve "$OLD_APP_IMAGE_REPO" latest)"; then
+    log "pull van $OLD_APP_IMAGE_REPO:latest mislukt; oude app blijft op de vorige versie"
+  elif [ "$candidate" != "$new_old" ] && verify_old_app "$candidate"; then
+    new_old="$candidate"
+  fi
+  [ -z "$new_old" ] || new_env+=$'\n'"OLD_APP_IMAGE=$new_old"
 fi
 
 # Images that failed before are not retried every run; the run stays failed so it is visible.
