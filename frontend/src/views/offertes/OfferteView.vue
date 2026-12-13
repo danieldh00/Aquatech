@@ -756,6 +756,52 @@ async function send(): Promise<void> {
     <template v-else-if="!loadError">
       <UiCard
         v-if="quote"
+        title="Digitale offerte"
+      >
+        <p class="qt-sub">
+          Maak een link waarmee de klant de offerte online bekijkt, eventuele opties kiest en digitaal akkoord geeft met naam, handtekening en akkoord op de voorwaarden.
+        </p>
+        <div class="qt-actions">
+          <UiButton
+            variant="primary"
+            :busy="acting.busy.value"
+            @click="openMail"
+          >
+            Versturen per e-mail
+          </UiButton>
+          <UiButton
+            v-if="!(quote.share.active && quote.share.url)"
+            :busy="acting.busy.value"
+            @click="makeLink"
+          >
+            Link maken
+          </UiButton>
+        </div>
+        <template v-if="quote.share.active && quote.share.url">
+          <div class="qt-link">
+            <code>{{ quote.share.url }}</code>
+            <UiButton @click="copyLink">
+              Kopiëren
+            </UiButton>
+            <UiButton
+              variant="danger"
+              :busy="acting.busy.value"
+              @click="revokeLink"
+            >
+              Link intrekken
+            </UiButton>
+          </div>
+          <p class="qt-sub">
+            Bekeken: {{ quote.share.view_count }}×
+            <template v-if="quote.share.last_viewed_at">
+              · laatst {{ quoteMoment(quote.share.last_viewed_at) }}
+            </template>
+          </p>
+        </template>
+      </UiCard>
+
+      <UiCard
+        v-if="quote"
         title="Status"
       >
         <p>
@@ -807,46 +853,6 @@ async function send(): Promise<void> {
             Verwijderen
           </UiButton>
         </div>
-      </UiCard>
-
-      <UiCard
-        v-if="quote"
-        title="Link voor de klant"
-      >
-        <template v-if="quote.share.active && quote.share.url">
-          <div class="qt-link">
-            <code>{{ quote.share.url }}</code>
-            <UiButton @click="copyLink">
-              Kopiëren
-            </UiButton>
-            <UiButton
-              variant="danger"
-              :busy="acting.busy.value"
-              @click="revokeLink"
-            >
-              Link intrekken
-            </UiButton>
-          </div>
-          <p class="qt-sub">
-            Bekeken: {{ quote.share.view_count }}×
-            <template v-if="quote.share.last_viewed_at">
-              · laatst {{ quoteMoment(quote.share.last_viewed_at) }}
-            </template>
-          </p>
-        </template>
-        <template v-else>
-          <p class="qt-sub">
-            Er is geen link. Met een link kan de klant de offerte bekijken en akkoord geven.
-          </p>
-          <div class="qt-actions">
-            <UiButton
-              :busy="acting.busy.value"
-              @click="makeLink"
-            >
-              Link maken
-            </UiButton>
-          </div>
-        </template>
       </UiCard>
 
       <fieldset
