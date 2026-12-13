@@ -8,7 +8,7 @@ import { refreshSession, resetSessionForTests } from '@/session'
 import KlantdossierView from '../KlantdossierView.vue'
 import KlantdossiersView from '../KlantdossiersView.vue'
 
-const KEY = 'l-0123456789abcdef'
+const KEY = 'l-dossier-een'
 const WORK_ORDER = '0193a1c2-7d4e-7f00-8a00-0000000c0201'
 const PHOTO = '0193a1c2-7d4e-7f00-8a00-0000000c0101'
 
@@ -44,7 +44,7 @@ describe('Klantdossiers', () => {
     stubFetch({
       'GET /api/locations': [200, { items: [
         { key: KEY, address: 'Dorpsstraat 1, Nunspeet', customers: ['Jan Tuin'], installations: 2, completed: 1, photos: 3, requests: 2, open_requests: 1, last_completed_on: '2026-11-02', last_activity: '2026-12-01T10:00:00Z' },
-        { key: 'l-fedcba9876543210', address: 'Kerkpad 4, Elburg', customers: ['Piet Gras'], installations: 1, completed: 0, photos: 0, requests: 0, open_requests: 0, last_completed_on: '', last_activity: '' },
+        { key: 'l-dossier-twee', address: 'Kerkpad 4, Elburg', customers: ['Piet Gras'], installations: 1, completed: 0, photos: 0, requests: 0, open_requests: 0, last_completed_on: '', last_activity: '' },
       ] }],
     })
     const wrapper = mount(KlantdossiersView, { attachTo: document.body, global: { plugins: [await router('/klantdossiers')] } })
@@ -61,7 +61,7 @@ describe('Klantdossiers', () => {
     stubFetch({
       'GET /api/locations': [200, { items: [
         { key: KEY, address: 'Dorpsstraat 1, Nunspeet', customers: ['Jan Tuin'], installations: 2, completed: 1, photos: 3, requests: 2, open_requests: 1, last_completed_on: '', last_activity: '' },
-        { key: 'l-fedcba9876543210', address: 'Kerkpad 4, Elburg', customers: ['Jan Tuin'], installations: 1, completed: 0, photos: 1, requests: 0, open_requests: 0, last_completed_on: '', last_activity: '' },
+        { key: 'l-dossier-twee', address: 'Kerkpad 4, Elburg', customers: ['Jan Tuin'], installations: 1, completed: 0, photos: 1, requests: 0, open_requests: 0, last_completed_on: '', last_activity: '' },
       ] }],
       'GET /api/locations/export': [200, 'PK'],
     })
