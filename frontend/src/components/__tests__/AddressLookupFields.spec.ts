@@ -24,4 +24,13 @@ describe('AddressLookupFields', () => {
     expect(calls).toEqual(['GET /api/address-lookup?postcode=8071AB&house_number=1'])
     expect(wrapper.find('textarea').element.value).toBe('Hoofdstraat 1\n8071 AB Nunspeet')
   })
+
+  it('frees the address for typing by hand', async () => {
+    const wrapper = mount(AddressLookupFields, { props: { modelValue: '', label: 'Adres', 'onUpdate:modelValue': (value: string) => wrapper.setProps({ modelValue: value }) } })
+    expect(wrapper.find('textarea').attributes('readonly')).toBeDefined()
+    await wrapper.find('input[type="checkbox"]').setValue(true)
+    expect(wrapper.find('textarea').attributes('readonly')).toBeUndefined()
+    await wrapper.find('textarea').setValue('Hauptstrasse 1\n10115 Berlin')
+    expect(wrapper.props('modelValue')).toBe('Hauptstrasse 1\n10115 Berlin')
+  })
 })

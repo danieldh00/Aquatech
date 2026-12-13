@@ -8,8 +8,8 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
 
 /**
- * Address by postcode and house number (BAG): the three fields fill the address text, which is shown read-only, because the
- * server only accepts the address as the BAG writes it. The lookup starts by itself once postcode and house number are
+ * Address by postcode and house number (BAG): the three fields fill the address text, which is shown read-only, so it is the BAG text;
+ * "Adres handmatig invullen" frees the field for a foreign address or one the BAG does not know. The lookup starts by itself once postcode and house number are
  * complete. Used for the customer address and the delivery address of a quote.
  */
 const props = defineProps<{ label: string; error?: string }>()
@@ -19,6 +19,8 @@ const postcode = ref('')
 const houseNumber = ref('')
 const suffix = ref('')
 const note = ref<string | null>(null)
+/** Typing the address by hand: for a foreign address or an address the BAG does not know. */
+const manual = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
 let asked = 0
 
@@ -107,9 +109,16 @@ onBeforeUnmount(() => {
         :described-by="describedBy"
         :invalid="invalid"
         :rows="3"
-        readonly
+        :readonly="!manual"
       />
     </UiField>
+    <label class="address-lookup__manual">
+      <input
+        v-model="manual"
+        type="checkbox"
+      >
+      Adres handmatig invullen
+    </label>
   </div>
 </template>
 
@@ -123,6 +132,18 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: 2fr 1fr 1fr;
   gap: 12px;
+}
+
+.address-lookup__manual {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+}
+
+.address-lookup__manual input {
+  width: 24px;
+  height: 24px;
 }
 
 .address-lookup__note {
