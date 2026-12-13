@@ -13,6 +13,49 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.70.5',
+      date: '2026-12-13',
+      title: 'Compacte offerteregels',
+      items: [
+        { text: 'In de offerte-editor staan omschrijving, aantal, eenheid, prijs, btw, soort en totaal per regel op één rij, zoals in de oude app.' },
+      ],
+    },
+    {
+      version: '1.70.4',
+      date: '2026-12-13',
+      title: 'Nieuwe app: AI-kosten in Beheer',
+      items: [
+        { text: 'Beheerders zien weer de AI-kosten per periode, functie, model en gebruiker, met de losse verzoeken en een Excel-export.' },
+      ],
+    },
+    {
+      version: '1.70.3',
+      date: '2026-12-13',
+      title: 'Offertes en facturen sorteren op kolomkop',
+      items: [
+        { text: 'In de overzichten van offertes en facturen sorteer je door op een kolomkop te klikken (nummer, omschrijving, status, bedragen, data); nog een klik draait de volgorde om.' },
+        { text: 'In de offerte-editor kies je per regel de soort: Vast, Optie of Optie (aan), zoals in de oude app.' },
+      ],
+    },
+    {
+      version: '1.70.2',
+      date: '2026-12-13',
+      title: 'Rollen als rechtenmatrix',
+      items: [
+        { text: 'Beheer > Rollen toont weer alle rechten per rol in één overzicht; een vinkje slaat direct op.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.70.1',
+      date: '2026-12-13',
+      title: 'Werkorder: afspraakblok, voorraadblok sorteren en pagineren, klantkeuze',
+      items: [
+        { text: 'Werkorder: het blok Afspraak met de klant ziet er weer uit zoals in de oude app (stand in de kop, linkregel met Kopiëren en Openen, knop Afspraak naar de klant).' },
+        { text: 'Werkorder: het voorraadblok sorteert op een kolomkop en pagineert bij veel artikelen.' },
+        { text: 'Werkorder: de klantkeuze heeft weer de oude opmaak (scrollende lijst, groene markering).' },
+      ],
+    },
+    {
       version: '1.70.0',
       date: '2026-12-13',
       title: 'Nieuwe app: Inkooporders met datumfilter en Excel, Bestelvoorstel als platte secties',

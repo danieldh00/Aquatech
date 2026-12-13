@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.70.5
+
+- Offerteregel: soort en regeltotaal als kolommen in de regelrij; verwijderen met een kruisje.
+
+## 1.70.4
+
+- Migratie 0601 `ai_usage`; elk AI-verzoek (plan herkennen, inkoopdocument inlezen) wordt met tokens en kosten vastgelegd (`AiUsageRecorder`, prijzen in `AiModels::PRICES`).
+- `GET /api/admin/ai-usage` en `/export` (recht `beheer`), scherm `AiKostenView` onder Beheer > Systeem.
+
+## 1.70.3
+
+- Offertes- en facturenlijst: sorteerbare kolomkoppen, sortering op de server zodat het over alle pagina's klopt (vaste volgorde bij gelijke waarden).
+- Offerte-editor: keuze Soort regel (Vast, Optie, Optie aan) in plaats van twee losse vinkjes.
+
+## 1.70.2
+
+Rollen (nieuwe app): rechtenmatrix boven de rollenlijst, zoals in de oude app. Een vinkje bewaart de rol meteen via `PUT /api/team/roles/{id}` met de rechten die het nodig heeft; de vaste rol en vaste rechten zijn uitgeschakeld, een recht dat niet bij de soort past toont een streepje.
+
+## 1.70.1
+
+- Frontend: `WerkorderAfspraak` als vlak blok zonder kaart, `UiTable` sorteren en `UiPager` in het voorraadblok, CSS van klantkeuze.
+
 ## 1.70.0
 
 - API: `GET /api/purchasing/orders` kent `from` en `to` (aanmaakdatum); `GET /api/purchasing/orders/export` en `GET /api/purchasing/proposal/export` geven Excel. Meer dan 5000 orders geeft een melding in plaats van een afgekapt bestand.
