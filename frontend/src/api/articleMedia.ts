@@ -15,6 +15,8 @@ const imageSchema = z.object({
   size_bytes: z.int(),
   /** Hash of the stored picture: a changed hash means a new picture (cache key). */
   hash: z.string(),
+  /** Whether the small picture for the webshop cards exists. */
+  has_thumb: z.optional(z.boolean()),
 })
 
 const documentSchema = z.object({
@@ -33,9 +35,11 @@ function mediaPath(articleId: string): string {
   return `/api/articles/${encodeURIComponent(articleId)}`
 }
 
-function upload(file: File): FormData {
+/** The server reads the file from the field named after its kind: `image`, `document` or `thumb`. */
+function upload(field: 'image' | 'document' | 'thumb', file: File, thumb?: File | null): FormData {
   const body = new FormData()
-  body.set('file', file)
+  body.set(field, file)
+  if (thumb) body.set('thumb', thumb)
   return body
 }
 
@@ -48,8 +52,28 @@ export function fetchMedia(articleId: string, client: ApiClient = api): Promise<
   return client.request(`${mediaPath(articleId)}/media`, { schema: mediaSchema })
 }
 
-export function uploadImage(articleId: string, file: File, client: ApiClient = api): Promise<ArticleMediaState> {
-  return client.request(`${mediaPath(articleId)}/image`, { method: 'POST', body: upload(file), schema: mediaSchema })
+/** Sets the picture; the small picture for the webshop cards goes along when the browser could make one. */
+export function uploadImage(articleId: string, file: File, thumb: File | null = null, client: ApiClient = api): Promise<ArticleMediaState> {
+  return client.request(`${mediaPath(articleId)}/image`, { method: 'POST', body: upload('image', file, thumb), schema: mediaSchema })
+}
+
+const thumbsSchema = z.object({ pending: z.int(), ids: z.array(z.uuid()), next: z.nullable(z.string()) })
+export type PendingThumbs = z.infer<typeof thumbsSchema>
+
+/** Which pictures still lack a small picture: how many in all and the next portion of article ids. */
+export function fetchPendingThumbs(after = '', client: ApiClient = api): Promise<PendingThumbs> {
+  const query = after === '' ? '' : `?after=${encodeURIComponent(after)}`
+  return client.request(`/api/articles/image-thumbs${query}`, { schema: thumbsSchema })
+}
+
+/** Stores the small picture of an existing picture. */
+export function uploadThumb(articleId: string, thumb: File, client: ApiClient = api): Promise<ArticleMediaState> {
+  return client.request(`${mediaPath(articleId)}/image/thumb`, { method: 'PUT', body: upload('thumb', thumb), schema: mediaSchema })
+}
+
+/** The picture itself, to make its small picture from. */
+export function downloadImage(articleId: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download(`${mediaPath(articleId)}/image`)
 }
 
 export function deleteImage(articleId: string, client: ApiClient = api): Promise<void> {
@@ -57,7 +81,7 @@ export function deleteImage(articleId: string, client: ApiClient = api): Promise
 }
 
 export function uploadDocument(articleId: string, file: File, client: ApiClient = api): Promise<ArticleMediaState> {
-  return client.request(`${mediaPath(articleId)}/documents`, { method: 'POST', body: upload(file), schema: mediaSchema })
+  return client.request(`${mediaPath(articleId)}/documents`, { method: 'POST', body: upload('document', file), schema: mediaSchema })
 }
 
 export function setDocumentPublic(articleId: string, documentId: string, isPublic: boolean, client: ApiClient = api): Promise<ArticleMediaState> {
@@ -70,4 +94,21 @@ export function deleteDocument(articleId: string, documentId: string, client: Ap
 
 export function downloadDocument(articleId: string, documentId: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
   return client.download(`${mediaPath(articleId)}/documents/${encodeURIComponent(documentId)}`)
+}
+
+const specsSchema = z.object({
+  added: z.array(z.object({ name: z.string(), value: z.string() })),
+  skipped: z.int(),
+  specifications: z.array(z.object({ name: z.string(), value: z.string() })),
+})
+export type SpecsReading = z.infer<typeof specsSchema>
+
+/** Lets the AI of the organisation read specifications from the PDFs of the article; only proven, new names are added. */
+export function readSpecs(articleId: string, client: ApiClient = api): Promise<SpecsReading> {
+  return client.request(`${mediaPath(articleId)}/documents/specs`, { method: 'POST', schema: specsSchema })
+}
+
+/** Looks the specifications up on the internet with the AI of the organisation; only proven, new names are added. */
+export function lookupSpecs(articleId: string, client: ApiClient = api): Promise<SpecsReading> {
+  return client.request(`${mediaPath(articleId)}/specs/lookup`, { method: 'POST', schema: specsSchema })
 }

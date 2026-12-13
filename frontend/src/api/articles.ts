@@ -195,6 +195,8 @@ export interface ArticleQuery {
   low?: boolean
   inStock?: boolean
   withoutCategory?: boolean
+  /** Only articles that are not published in the webshop (the old "Alleen concepten"). */
+  concept?: boolean
   page?: number
   perPage?: number
 }
@@ -212,6 +214,7 @@ export function articlesPath(query: ArticleQuery = {}): string {
   if (query.show === 'met-voorraad' || query.show === 'onder-minimum') params.set('stock', query.show)
   if (query.archived === true && query.show === undefined) params.set('status', 'alle')
   if (query.withoutCategory === true) params.set('without_category', '1')
+  if (query.concept === true) params.set('concept', '1')
   if (query.low === true) params.set('stock', 'onder-minimum')
   else if (query.inStock === true) params.set('stock', 'met-voorraad')
   params.set('page', String(query.page ?? 1))
@@ -497,4 +500,31 @@ export interface BulkArticleChanges {
 /** Archives, restores or changes up to 500 articles at once; the server says which ones it left alone. */
 export function bulkArticles(action: BulkArticleAction, ids: readonly string[], changes: BulkArticleChanges = {}, client: ApiClient = api): Promise<BulkArticlesResult> {
   return client.request('/api/articles/bulk', { method: 'POST', body: { action, ids, ...changes }, schema: bulkArticlesResultSchema })
+}
+
+const priceOverviewRowSchema = z.object({
+  id: z.string(),
+  code: z.string(),
+  name: z.string(),
+  unit: z.string(),
+  cost_price_cents: z.nullable(z.number()),
+  factor: z.nullable(z.string()),
+  source: z.nullable(z.string()),
+  sale_price_cents: z.nullable(z.number()),
+  new_price_cents: z.nullable(z.number()),
+  margin_pct: z.nullable(z.number()),
+  new_margin_pct: z.nullable(z.number()),
+  problem: z.string(),
+})
+export type PriceOverviewRow = z.infer<typeof priceOverviewRowSchema>
+
+/** Every article that follows the factor, with the price it gets and its margin; remarks first. */
+export async function fetchPriceOverview(client: ApiClient = api): Promise<PriceOverviewRow[]> {
+  const result = await client.request('/api/articles/price-overview', { schema: z.object({ data: z.array(priceOverviewRowSchema) }) })
+  return result.data
+}
+
+/** The same overview as an Excel file. */
+export function downloadPriceOverview(client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download('/api/articles/price-overview/export')
 }

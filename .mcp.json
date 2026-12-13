@@ -6,6 +6,13 @@
       "headers": {
         "Authorization": "Bearer ${DASHBOARD_MCP_TOKEN}"
       }
+    },
+    "laravel-boost": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "cd backend && php artisan boost:mcp"
+      ]
     }
   }
 }

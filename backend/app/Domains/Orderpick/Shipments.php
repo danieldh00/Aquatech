@@ -127,7 +127,7 @@ final class Shipments
      * @param  array<string, int>  $pieces  order line id => pieces
      * @return array<string, mixed>
      */
-    public static function create(PickOrder $order, int $number, array $pieces, User $actor): array
+    public static function create(PickOrder $order, int $number, array $pieces, User $actor, ?string $clientId = null): array
     {
         $shipment = Shipment::query()->create([
             'web_order_id' => $order->id,
@@ -135,6 +135,7 @@ final class Shipments
             'shipped_by' => $actor->id,
             'shipped_by_name' => mb_substr($actor->name, 0, 120),
             'carrier' => $order->shippingMethod,
+            'client_id' => $clientId,
         ]);
         foreach ($pieces as $lineId => $qty) {
             ShipmentLine::query()->create(['shipment_id' => $shipment->id, 'web_order_line_id' => $lineId, 'qty' => $qty]);
@@ -142,6 +143,32 @@ final class Shipments
         $shipment->load(['lines' => fn ($query) => $query->select(['id', 'shipment_id', 'web_order_line_id', 'qty'])]);
 
         return self::data($shipment);
+    }
+
+    /**
+     * The shipment a pick key made earlier on this order, or null.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function byClientId(string $orderId, string $clientId): ?array
+    {
+        $shipment = Shipment::query()->select(Shipment::COLUMNS)->where('web_order_id', $orderId)->where('client_id', $clientId)
+            ->with(['lines' => fn ($query) => $query->select(['id', 'shipment_id', 'web_order_line_id', 'qty'])])->first();
+
+        return $shipment === null ? null : self::data($shipment);
+    }
+
+    /** True when every line of the order is fully shipped. */
+    public static function isComplete(PickOrder $order): bool
+    {
+        $shipped = self::shippedPerLine(array_map(static fn ($line): string => $line->id, $order->lines));
+        foreach ($order->lines as $line) {
+            if ($line->qty - ($shipped[$line->id] ?? 0) > 0) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

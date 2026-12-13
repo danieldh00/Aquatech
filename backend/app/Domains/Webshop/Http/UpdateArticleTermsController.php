@@ -36,6 +36,13 @@ final class UpdateArticleTermsController
             'min_qty' => (new WholesaleTerms($packSize, $request->integer('min_qty'), []))->minimum(),
             'price_tiers' => $request->tiers(),
         ];
+        // A request without these keys (an older screen) leaves them as they are.
+        foreach (['brand', 'seo_title', 'seo_description'] as $field) {
+            if ($request->has($field)) {
+                $text = $request->string($field)->trim()->toString();
+                $values[$field] = $text === '' ? null : $text;
+            }
+        }
         $terms = ArticleTermsData::find($article) ?? new ShopArticleTerms;
         try {
             $terms->forceFill($values)->save();

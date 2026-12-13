@@ -17,6 +17,6 @@ final class PickOrderController
         /** @var User $actor */
         $actor = $request->user();
 
-        return new JsonResponse($picking->pick($order, $request->picked(), $request->shipmentCount(), $actor, $request->reasons()), 201);
+        return new JsonResponse($picking->pick($order, $request->picked(), $request->shipmentCount(), $actor, $request->reasons(), $request->clientId()), 201);
     }
 }

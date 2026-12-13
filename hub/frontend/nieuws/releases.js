@@ -13,6 +13,262 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.76.1',
+      date: '2026-12-13',
+      title: 'Kenmerken in bulk blijft niet hangen op een mislukt artikel',
+      items: [
+        { text: 'Het bulk opzoeken van kenmerken slaat een artikel dat onverwacht mislukt voortaan over in de volgende ronde.' },
+      ],
+    },
+    {
+      version: '1.76.0',
+      date: '2026-12-13',
+      title: 'Kenmerken van alle artikelen in één keer opzoeken',
+      items: [
+        { text: 'Op Import en export start je nu "Kenmerken opzoeken" voor alle artikelen zonder kenmerken. Het loopt op de achtergrond, je ziet de voortgang en kunt stoppen. Er geldt een dagelijks maximum.' },
+      ],
+    },
+    {
+      version: '1.75.9',
+      date: '2026-12-13',
+      title: 'Voorraadmelding, betalingsherinnering en accountmails gelijk aan de oude app',
+      items: [
+        { text: 'De mail "weer op voorraad", de betalingsherinnering van een onbetaalde webshopbestelling en de accountmails (e-mailadres bevestigen, nieuw wachtwoord, klantaccount staat klaar) hebben weer de tekst van de oude app.', for: ['beheer'] },
+        { text: 'De betalingsherinnering noemt weer het bedrag en tot wanneer de artikelen gereserveerd zijn of de bestelling nog afgerekend kan worden; een antwoord komt bij het bedrijfsadres.', for: ['beheer'] },
+        { text: 'Een klant die je uitnodigt krijgt weer de mail "Je klantaccount staat klaar" met de naam van je bedrijf, in plaats van de mail voor medewerkers.', for: ['klanten'] },
+      ],
+    },
+    {
+      version: '1.75.8',
+      date: '2026-12-13',
+      title: 'Artikelafbeeldingen uploaden en miniaturen',
+      items: [
+        { text: 'Een afbeelding of PDF bij een artikel uploaden werkt weer: het bestand ging onder de verkeerde naam naar de server.', for: ['voorraad'] },
+        { text: 'De webshopkaartjes krijgen kleine afbeeldingen. Nieuwe afbeeldingen krijgen er automatisch een; voor bestaande staat onder Artikelen > Import en export de knop Miniaturen aanmaken.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.75.7',
+      date: '2026-12-13',
+      title: 'Kenmerken van een artikel opzoeken met AI',
+      items: [
+        { text: 'Bij Afbeelding en PDF\'s staat de knop Kenmerken opzoeken: de AI van je organisatie zoekt technische kenmerken op internet (bij voorkeur bosta.com) en voegt alleen toe wat een gevonden pagina letterlijk bewijst. Eigen specificaties worden nooit overschreven.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.75.6',
+      date: '2026-12-13',
+      title: 'Verzendmail webshop gelijk aan de oude app',
+      items: [
+        { text: 'De verzendmail van de webshop heeft weer de tekst van de oude webshop: wat er in de zending zit (met artikelnummer), de volgcode, het ophaaladres bij afhalen en bij een deellevering wat nog op backorder staat, met de verwachte datum als die bekend is.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.75.5',
+      date: '2026-12-13',
+      title: 'Retourmails webshop gelijk aan de oude app',
+      items: [
+        { text: 'De mails bij een retour hebben weer de tekst van de oude webshop: ontvangen, goedgekeurd (met retouradres), afgewezen (met reden) en afgehandeld (met de creditnota), met per artikel het artikelnummer en wat wel en niet is goedgekeurd. De melding aan het bedrijf noemt reden en toelichting.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.75.4',
+      date: '2026-12-13',
+      title: 'Past bij per artikel',
+      items: [
+        { text: 'Op de artikelkaart kun je nu per artikel of artikelgroep kiezen welke artikelen erbij passen (Past bij, hoogstens 8), als in de oude app.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.75.3',
+      date: '2026-12-13',
+      title: 'Bestelbevestiging webshop gelijk aan de oude app',
+      items: [
+        { text: 'De bestelbevestiging heeft weer de tekst van de oude webshop: regels met artikelnummer, totalen (zakelijk excl. btw met btw per tarief), verzending, aflever- en factuuradres, je opmerking en onderaan de tekst over het herroepingsrecht.', for: ['beheer'] },
+        { text: 'Bij elke nieuwe webshopbestelling krijgt het bedrijfsadres weer een melding met de gegevens van de bestelling.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.75.2',
+      date: '2026-12-13',
+      title: 'Factuurmail gelijk aan de oude app',
+      items: [
+        { text: 'Een factuur voor een Engelstalige klant krijgt weer een Engelse mail, met datum en bedrag in Engelse schrijfwijze.', for: ['facturen'] },
+        { text: 'Bij een creditfactuur staat in de mail weer "Het bedrag verrekenen wij met u.", bij een al betaalde factuur "Deze factuur is al voldaan, dank u wel."', for: ['facturen'] },
+      ],
+    },
+    {
+      version: '1.75.1',
+      date: '2026-12-13',
+      title: 'Orderpick-lijsten met dezelfde kop als voorheen',
+      items: [
+        { text: 'Te picken, Goederen ontvangen en Voorraad tellen hebben weer de titel met de knop Vernieuwen ernaast, in de donkere titelkleur van de oude app.', for: ['orderpick'] },
+      ],
+    },
+    {
+      version: '1.75.0',
+      date: '2026-12-13',
+      title: 'Pariteitstest artikelcodes en levermethodes',
+      items: [],
+    },
+    {
+      version: '1.74.9',
+      date: '2026-12-13',
+      title: 'Tijdelijke prijsaanpassing als eigen kaart',
+      items: [
+        { text: 'Op de artikelkaart staat de tijdelijke prijsaanpassing nu in een eigen kaart, net als in de oude app. De groothandelsinstellingen staan bij Webshop.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.74.8',
+      date: '2026-12-13',
+      title: 'Boekhoudexport en Visma gelijk aan de oude app',
+      items: [
+        { text: 'De Excel-export voor de boekhouding heeft weer vier tabbladen: omzetregels, facturen, totalen per omzetcategorie en debiteuren.', for: ['facturen'] },
+        { text: 'Aanbetalingen boeken weer op de omzetcategorie Overig, zoals in de oude app.', for: ['facturen'] },
+      ],
+    },
+    {
+      version: '1.74.7',
+      date: '2026-12-13',
+      title: 'Orderpick-kop en scanveld nog dichter bij de oude app',
+      items: [
+        { text: 'Het scanveld bij picken is weer even hoog als voorheen en de kop toont alleen het ordernummer.', for: ['orderpick'] },
+      ],
+    },
+    {
+      version: '1.74.6',
+      date: '2026-12-13',
+      title: 'Bedragen rekenen gelijk aan de oude app',
+      items: [
+        { text: 'Factuur- en offertetotalen, prijsfactor en actieprijzen zijn naast de oude app gelegd en rekenen nu gelijk. Drie afrondingsverschillen zijn rechtgezet.', for: ['facturen', 'beheer'] },
+      ],
+    },
+    {
+      version: '1.74.5',
+      date: '2026-12-13',
+      title: 'Artikelenlijst met voorraadtegels en marge',
+      items: [
+        { text: 'De artikelenlijst toont weer de voorraadtegels bovenaan en per artikel de code met naam, locatie, voorraad, gereserveerd, beschikbaar, minimum, verkoopprijs en marge, zoals in de oude app. De importknoppen zijn weer knoppen.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.74.4',
+      date: '2026-12-13',
+      title: 'Artikeldetail in twee kolommen',
+      items: [
+        { text: 'Het artikelscherm heeft weer twee kolommen: links Basis, Voorraad en locatie en Verpakkingen, rechts Prijzen en Afbeelding. Elke kaart heeft zijn eigen knop Opslaan.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.74.3',
+      date: '2026-12-13',
+      title: 'Artikel: merk, zoektitel, zoekomschrijving en filter Alleen concepten',
+      items: [
+        { text: 'Bij een artikel staan nu Merk, Titel voor zoekmachines en Omschrijving voor zoekmachines onder Webshop.' },
+        { text: 'De artikellijst heeft weer het filter Alleen concepten: artikelen die nog niet in de webshop staan.' },
+      ],
+    },
+    {
+      version: '1.74.2',
+      date: '2026-12-13',
+      title: 'Orderpick-schermen hebben dezelfde kop als voorheen',
+      items: [
+        { text: 'Bij picken, ontvangen en tellen staat bovenaan weer een knop "← Terug" naast het ordernummer, en de kopbalk toont "Orderpick" zoals in de oude app.', for: ['orderpick'] },
+      ],
+    },
+    {
+      version: '1.74.1',
+      date: '2026-12-13',
+      title: 'Artikelen omzetten in reeksen',
+      items: [
+        { text: 'Bij Artikelen > Omzetten kom je met Volgende reeks ook bij de artikelen die niet in de eerste 1000 pasten; artikelen die niet omgezet kunnen worden houden de rest niet meer tegen.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.74.0',
+      date: '2026-12-13',
+      title: 'Pickkaart ziet er uit als in de oude app',
+      items: [
+        { text: 'De open regel bij het picken is groen na een scan en heeft een grote aantalkiezer met grote knoppen OK en Niet aanwezig naast elkaar, zoals voorheen.', for: ['orderpick'] },
+      ],
+    },
+    {
+      version: '1.73.9',
+      date: '2026-12-13',
+      title: 'Artikelkaart met voorraadcijfers en voorraadlagen',
+      items: [
+        { text: 'Op het artikel zie je bovenaan weer de voorraad, het gereserveerde aantal, wat beschikbaar is, de locatie en de waarde. Een ontvangst, telling of correctie boek je direct op het artikel. Onderaan staan de voorraadlagen met inkoopprijs, de reserveringen op werkorders en de mutaties van dit artikel.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.73.8',
+      date: '2026-12-13',
+      title: 'Bestaande artikelen omzetten naar sprekende codes',
+      items: [
+        { text: 'Artikelen > Omzetten: bestaande artikelen krijgen een sprekende code (merk.soort.diameter.draadmaat). Soort, diameter en draadmaat worden uit de omschrijving gelezen; u controleert en zet om. De oude code blijft als oud nummer vindbaar.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.73.7',
+      date: '2026-12-13',
+      title: 'Een wachtende pick wordt nooit dubbel geboekt',
+      items: [
+        { text: 'Een pick die zonder verbinding wacht en daarna opnieuw wordt verstuurd, boekt de voorraad niet twee keer af.', for: ['orderpick'] },
+        { text: 'Picken toont één open regel met grote knoppen en daaronder alle regels compact, zoals in de oude app.', for: ['orderpick'] },
+      ],
+    },
+    {
+      version: '1.73.6',
+      date: '2026-12-13',
+      title: 'Offertemail in het Engels zonder Nederlands woord',
+      items: [
+        { text: 'De bevestigingsmail van een Engelstalige offerte zegt nu "at" in plaats van "om" bij de tijd.', for: ['offertes'] },
+        { text: 'Artikelen > Prijsfactor meldt het als het overzicht niet laadt, in plaats van "geen artikelen" te tonen.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.73.5',
+      date: '2026-12-13',
+      title: 'Mail bij akkoord of afwijzing van een offerte',
+      items: [
+        { text: 'Zodra een klant een offerte accepteert, krijgt de klant een bevestiging (in de taal van de offerte) en krijgt het bedrijf een melding. Bij een afwijzing krijgt het bedrijf een melding met de reden.', for: ['offertes'] },
+        { text: 'Op Artikelen > Prijsfactor blijft het overzicht laden ook als de instellingen een fout geven, en het ververst na opslaan.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.73.4',
+      date: '2026-12-13',
+      title: 'Prijsfactor-overzicht met Excel-export',
+      items: [
+        { text: 'Artikelen > Prijsfactor toont een overzicht van alle artikelen die de factor volgen, met inkoop, factor, nieuwe verkoopprijs en marge. Artikelen met een opmerking staan bovenaan. Het overzicht is ook als Excel te downloaden.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.73.3',
+      date: '2026-12-13',
+      title: 'Orderpick ziet er weer uit als voorheen',
+      items: [
+        { text: 'Orderpick heeft weer dezelfde smalle kolom, een scanveld zonder kader en compacte regels met een vinkje of rondje als in de oude app.', for: ['orderpick'] },
+      ],
+    },
+    {
+      version: '1.73.2',
+      date: '2026-12-13',
+      title: 'Mutaties als Excel downloaden',
+      items: [
+        { text: 'Op Artikelen > Mutaties staat de knop "Excel-export": alle mutaties van de gekozen soort en periode in één Excel-bestand (hoogstens de nieuwste 20.000).' },
+      ],
+    },
+    {
+      version: '1.73.1',
+      date: '2026-12-13',
+      title: 'Specificaties van een artikel uit de PDF\'s lezen',
+      items: [
+        { text: 'Bij een artikel met PDF\'s staat de knop "Specificaties uit PDF lezen". De AI van je organisatie leest de technische kenmerken (werkdruk, aansluiting, materiaal) uit de PDF\'s. Alleen wat letterlijk in het document staat en nog niet bij het artikel staat wordt toegevoegd; eigen specificaties blijven altijd staan.' },
+      ],
+    },
+    {
       version: '1.73.0',
       date: '2026-12-13',
       title: 'Snellere CI met merge queue en review-cache',

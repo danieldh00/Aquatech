@@ -3,7 +3,7 @@
 namespace Tests\Feature\Domains\Klanten;
 
 use App\Domains\Klanten\Customer;
-use App\Domains\Team\SetPasswordMail;
+use App\Domains\Webshop\Accounts\AccountMail;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -72,7 +72,7 @@ final class CustomerLoginTest extends TestCase
         $this->assertSame('jan@example.com', $account->email);
         $this->assertSame('klant', $account->role?->key);
         $this->assertTrue($account->must_change_password);
-        Mail::assertQueued(SetPasswordMail::class, fn (SetPasswordMail $mail): bool => $mail->hasTo('jan@example.com'));
+        Mail::assertQueued(AccountMail::class, fn (AccountMail $mail): bool => $mail->kind === AccountMail::INVITE && $mail->hasTo('jan@example.com'));
 
         // Sending again reuses the account.
         $this->postJson('/api/customers/'.$customer->id.'/invite')->assertOk();

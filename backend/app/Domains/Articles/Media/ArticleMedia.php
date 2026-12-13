@@ -15,6 +15,11 @@ final class ArticleMedia
     /** At most this many PDFs per article. */
     public const int MAX_DOCUMENTS = 5;
 
+    /** The small picture is at most this many pixels on the long side and this many bytes. */
+    public const int THUMB_MAX_SIDE = 480;
+
+    public const int THUMB_MAX_BYTES = 102_400;
+
     /**
      * Picture and PDFs of an article, without bytes.
      *
@@ -22,7 +27,7 @@ final class ArticleMedia
      */
     public function describe(Article $article): array
     {
-        $image = ArticleImage::query()->where('article_id', $article->id)->first(ArticleImage::DESCRIPTION);
+        $image = ArticleImage::query()->where('article_id', $article->id)->select(ArticleImage::DESCRIPTION)->selectRaw('(thumb is not null) as has_thumb')->first();
         $documents = ArticleDocument::query()->where('article_id', $article->id)->orderBy('created_at')->get(ArticleDocument::DESCRIPTION);
 
         return [
@@ -34,7 +39,7 @@ final class ArticleMedia
     /**
      * Replaces the picture. Null when it was stored; otherwise the key of the reason in lang/nl/articles.php.
      */
-    public function setImage(Article $article, string $bytes, string $fileName): ?string
+    public function setImage(Article $article, string $bytes, string $fileName, ?string $thumbBytes = null): ?string
     {
         $clean = ImageCleaner::clean($bytes);
         if ($clean === null) {
@@ -49,7 +54,14 @@ final class ArticleMedia
             'content_hash' => hash('sha256', $clean['bytes']),
             'data' => Crypt::encryptString($clean['bytes']),
         ];
-        $image = ArticleImage::query()->where('article_id', $article->id)->first(['id']);
+        $image = ArticleImage::query()->where('article_id', $article->id)->first(['id', 'content_hash']);
+        // A small picture is an extra: an invalid one is skipped. An old one stays only for the same picture.
+        $thumb = $thumbBytes === null ? null : $this->cleanThumb($thumbBytes);
+        if ($thumb !== null) {
+            $values['thumb'] = Crypt::encryptString($thumb);
+        } elseif ($image === null || $image->content_hash !== $values['content_hash']) {
+            $values['thumb'] = null;
+        }
         if ($image === null) {
             $image = new ArticleImage;
             $image->forceFill(['article_id' => $article->id, ...$values])->save();
@@ -58,6 +70,49 @@ final class ArticleMedia
         }
 
         return null;
+    }
+
+    /**
+     * Stores the small picture of an existing picture (the browser made it). Null when stored; otherwise the key of
+     * the reason in lang/nl/articles.php.
+     */
+    public function setThumb(Article $article, string $bytes): ?string
+    {
+        $thumb = $this->cleanThumb($bytes);
+        $image = ArticleImage::query()->where('article_id', $article->id)->first(['id']);
+        if ($thumb === null) {
+            return 'thumb_invalid';
+        }
+        if ($image === null) {
+            return 'image_missing';
+        }
+        $image->forceFill(['thumb' => Crypt::encryptString($thumb)])->save();
+
+        return null;
+    }
+
+    /** A WebP or JPEG of at most 480 pixels and 100 kB without metadata, or null. */
+    private function cleanThumb(string $bytes): ?string
+    {
+        $clean = ImageCleaner::clean($bytes, self::THUMB_MAX_BYTES, self::THUMB_MAX_SIDE);
+
+        return $clean !== null && in_array($clean['mime'], ['image/webp', 'image/jpeg'], true) ? $clean['bytes'] : null;
+    }
+
+    /**
+     * Up to `$limit` articles whose picture has no small picture yet (after the id `$after`), and how many in all.
+     *
+     * @return array{pending: int, ids: list<string>, next: string|null}
+     */
+    public function thumbsPending(string $after = '', int $limit = 25): array
+    {
+        $query = ArticleImage::query()->whereNull('thumb');
+        $pending = (clone $query)->count();
+        $rows = $query->when($after !== '', fn ($builder) => $builder->where('article_id', '>', $after))
+            ->orderBy('article_id')->limit($limit + 1)->pluck('article_id')->map(fn (mixed $id): string => is_string($id) ? $id : '')->values()->all();
+        $ids = array_slice($rows, 0, $limit);
+
+        return ['pending' => $pending, 'ids' => $ids, 'next' => count($rows) > $limit && $ids !== [] ? $ids[count($ids) - 1] : null];
     }
 
     /**
@@ -142,15 +197,25 @@ final class ArticleMedia
     }
 
     /**
-     * The decrypted picture of an article by id, for the webshop; null when it has none.
+     * The decrypted picture of an article by id, for the webshop; null when it has none. With `$small` the small
+     * picture when there is one, otherwise the picture itself.
      *
      * @return array{bytes: string, mime: string, hash: string}|null
      */
-    public function imageOfArticle(string $articleId): ?array
+    public function imageOfArticle(string $articleId, bool $small = false): ?array
     {
-        $image = ArticleImage::query()->where('article_id', $articleId)->first(['id', 'mime', 'content_hash', 'data']);
+        $image = ArticleImage::query()->where('article_id', $articleId)->first(['id', 'mime', 'content_hash', 'data', 'thumb']);
+        if ($image === null) {
+            return null;
+        }
+        if ($small && is_string($image->thumb) && $image->thumb !== '') {
+            $bytes = Crypt::decryptString($image->thumb);
+            $info = @getimagesizefromstring($bytes);
 
-        return $image === null ? null : ['bytes' => Crypt::decryptString($image->data), 'mime' => $image->mime, 'hash' => $image->content_hash];
+            return ['bytes' => $bytes, 'mime' => $info === false ? 'image/webp' : $info['mime'], 'hash' => $image->content_hash.'-klein'];
+        }
+
+        return ['bytes' => Crypt::decryptString($image->data), 'mime' => $image->mime, 'hash' => $image->content_hash];
     }
 
     /**
@@ -177,6 +242,7 @@ final class ArticleMedia
             'height' => $image->height,
             'size_bytes' => $image->size_bytes,
             'hash' => $image->content_hash,
+            'has_thumb' => (bool) $image->getAttribute('has_thumb'),
         ];
     }
 

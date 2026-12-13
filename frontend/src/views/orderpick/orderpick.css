@@ -43,10 +43,6 @@
   overflow-wrap: anywhere;
 }
 
-.op-back {
-  margin: 0 0 16px;
-}
-
 .op-scan {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -249,4 +245,218 @@
 
 .op-line-button:disabled {
   cursor: default;
+}
+
+/* Old-app layout: a narrow centred column and a card-less scan input. */
+.op {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding-bottom: 40px;
+}
+
+.op-scanbox {
+  display: grid;
+  gap: 8px;
+}
+
+.op-scanbox .op-scan {
+  align-items: stretch;
+}
+
+.op .op-scan .op-scaninput {
+  min-height: 52px;
+  padding: 12px 14px;
+  border: 2px solid var(--color-border);
+  font-size: 1.125rem;
+}
+
+.op .op-scan .op-scaninput:focus-visible {
+  border-color: var(--at-teal);
+  outline: 2px solid var(--at-teal);
+  outline-offset: 2px;
+}
+
+/* Line rows as in the old app: status mark, name with sub line, quantity. */
+.op-section {
+  margin: 20px 0 8px;
+  color: var(--at-navy);
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.op-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.op-row:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.op-row--current {
+  border-color: var(--at-teal);
+  box-shadow: inset 3px 0 0 var(--at-teal);
+}
+
+.op-row--ok {
+  background: color-mix(in srgb, var(--at-green) 10%, var(--color-surface));
+}
+
+.op-row--missing {
+  background: color-mix(in srgb, var(--color-danger) 10%, var(--color-surface));
+}
+
+.op-row-mark {
+  text-align: center;
+  font-size: 1.125rem;
+}
+
+.op-row-main {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.op-row-sub {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+.op-row-qty {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Current-line card as in the old app: green once scanned, name 20px, big stepper and action buttons. */
+.op .op-current--ok {
+  border-color: var(--at-green);
+  background: color-mix(in srgb, var(--at-green) 10%, var(--color-surface));
+}
+
+.op-name {
+  display: block;
+  margin: 10px 0 2px;
+  font-size: 1.25rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.op-stepper {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0;
+}
+
+.op .op-stepper > button {
+  min-height: 44px;
+  width: 56px;
+  min-width: 56px;
+  padding: 0;
+  font-size: 1.625rem;
+  line-height: 1;
+}
+
+.op-stepper-input {
+  width: 90px;
+  min-height: 44px;
+  padding: 8px 6px;
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 1.625rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.op-actions-block {
+  grid-template-columns: 1fr 1fr;
+}
+
+.op .op-actions-block > button {
+  min-height: 56px;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.op-actions-block > :nth-child(n+3) {
+  grid-column: 1 / -1;
+  min-height: 44px;
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.op .op-danger {
+  color: var(--color-danger);
+}
+
+.op-summary {
+  margin: 12px 0 10px;
+}
+
+@media (max-width: 600px) {
+  .op-actions-block {
+    grid-template-columns: 1fr;
+  }
+
+  .op-actions-block > :nth-child(n+3) {
+    grid-column: auto;
+  }
+}
+
+/* A muted line under the head of a list screen. */
+.op-note {
+  margin: 0 0 12px;
+}
+
+/* Head of a detail screen: back button, title and a muted note on one line (old app). */
+.op-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.op .op-head h1 {
+  color: var(--color-text);
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 1.375rem;
+}
+
+.op-head-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 1rem;
+  text-decoration: none;
+}
+
+.op-head-back:hover {
+  background: var(--color-popup-hover);
 }

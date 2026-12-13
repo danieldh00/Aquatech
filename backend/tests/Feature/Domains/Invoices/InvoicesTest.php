@@ -10,6 +10,7 @@ use App\Domains\Settings\Modules;
 use App\Domains\Stock\Quantity;
 use App\Domains\Stock\StockLevel;
 use App\Models\User;
+use App\Support\Spreadsheet\ZipReader;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -303,6 +304,11 @@ final class InvoicesTest extends TestCase
         $export = $this->get('/api/invoices/export?from=2026-04-01&to=2026-04-30')->assertOk();
         $this->assertStringContainsString('spreadsheetml', (string) $export->headers->get('Content-Type'));
         $this->assertStringStartsWith('PK', (string) $export->getContent());
+        // The four sheets of the old export: revenue lines, invoices, totals per category, debtors.
+        $workbook = (string) (new ZipReader((string) $export->getContent()))->read('xl/workbook.xml');
+        foreach (['Omzetregels', 'Facturen', 'Totalen per categorie', 'Debiteuren'] as $sheet) {
+            $this->assertStringContainsString('name="'.$sheet.'"', $workbook);
+        }
 
         $this->postJson('/api/invoices/export/mark', ['from' => '2026-04-01', 'to' => '2026-04-30'])->assertOk();
         $this->assertNotNull(Invoice::query()->findOrFail($id)->exported_at);

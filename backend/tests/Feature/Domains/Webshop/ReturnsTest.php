@@ -16,6 +16,7 @@ use App\Domains\Webshop\Returns\ReturnStatusMail;
 use App\Domains\Webshop\Returns\WebReturnApproved;
 use App\Domains\Webshop\Returns\WebReturnCompleted;
 use App\Models\User;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
@@ -191,6 +192,7 @@ final class ReturnsTest extends TestCase
         $this->postJson('/api/webshop/returns/'.$second.'/decision', ['approve' => false, 'note' => 'Buiten de voorwaarden.'])->assertOk();
         Mail::assertQueued(ReturnStatusMail::class, fn (ReturnStatusMail $mail) => $mail->kind === 'afgewezen' && str_contains($mail->render(), 'Buiten de voorwaarden.'));
         Mail::assertQueued(ReturnStatusMail::class, 7);
+        $this->assertContains(ShouldBeEncrypted::class, class_implements(ReturnStatusMail::class), 'The mail carries personal data.');
     }
 
     public function test_without_mail_settings_a_return_still_goes_through(): void

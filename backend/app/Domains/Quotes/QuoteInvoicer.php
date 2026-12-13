@@ -121,7 +121,8 @@ final class QuoteInvoicer
                 $lines[] = [
                     'description' => QuoteText::get($english ? 'deposit_minus_en' : 'deposit_minus', ['number' => $full->number, 'rate' => $depositLine['vat_rate']]),
                     'quantity_hundredths' => 100, 'unit_price_cents' => -$depositLine['amount_cents'], 'vat_rate' => $depositLine['vat_rate'],
-                    'revenue_group' => 'producten', 'is_deposit' => true,
+                    // Revenue group overig, as in the old app (invoice-core fromWorkOrder): the ledger account of the deposit.
+                    'revenue_group' => 'overig', 'is_deposit' => true,
                 ];
             }
         }
@@ -160,7 +161,7 @@ final class QuoteInvoicer
             foreach (QuoteMath::depositSplit($amount, $full->vat_breakdown['vat'] ?? []) as $part) {
                 $lines[] = [
                     'description' => QuoteText::get($english ? 'deposit_line_en' : 'deposit_line', ['number' => $full->number, 'rate' => $part['rate']]),
-                    'quantity_hundredths' => 100, 'unit_price_cents' => $part['net_cents'], 'vat_rate' => $part['rate'], 'revenue_group' => 'producten',
+                    'quantity_hundredths' => 100, 'unit_price_cents' => $part['net_cents'], 'vat_rate' => $part['rate'], 'revenue_group' => 'overig',
                 ];
             }
 

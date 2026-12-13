@@ -35,6 +35,7 @@ final class ListArticlesRequest extends FormRequest
             'supplier' => ['nullable', 'uuid'],
             'status' => ['nullable', 'string', Rule::in([self::ACTIVE, self::ARCHIVED, self::ALL])],
             'without_category' => ['nullable', 'boolean'],
+            'concept' => ['nullable', 'boolean'],
             'stock' => ['nullable', 'string', Rule::in([self::WITH_STOCK, self::BELOW_MINIMUM])],
             'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],

@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 
-import { categoryLabels, priceSettingsPreload, updatePriceSettings, type Catalogue, type PriceSettings } from '@/api/articles'
+import {
+  categoryLabels,
+  downloadPriceOverview,
+  fetchPriceOverview,
+  priceSettingsPreload, updatePriceSettings,
+  type Catalogue,
+  type PriceOverviewRow,
+  type PriceSettings,
+} from '@/api/articles'
 import { ApiError } from '@/api/errors'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -14,7 +22,8 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { can } from '@/session'
-import { formatFactor, inputToFactor } from '@/utils/money'
+import { formatCents, formatFactor, inputToFactor } from '@/utils/money'
+import { saveFile } from '@/utils/save-file'
 
 /**
  * Artikelen > Prijsfactor: default factor, rounding and the factors per category and supplier. Viewing needs `voorraad`,
@@ -33,6 +42,34 @@ const roundingDirection = ref('')
 /** Typed factor per category id and per supplier id; empty means no own factor. */
 const categoryFactors = ref<Record<string, string>>({})
 const supplierFactors = ref<Record<string, string>>({})
+
+const overview = ref<PriceOverviewRow[]>([])
+const overviewError = ref(false)
+const exporting = useSubmit()
+const overviewColumns = [
+  { key: 'code', label: 'Code' },
+  { key: 'name', label: 'Omschrijving' },
+  { key: 'cost', label: 'Inkoop' },
+  { key: 'factor', label: 'Factor' },
+  { key: 'source', label: 'Bron' },
+  { key: 'sale', label: 'Verkoop nu' },
+  { key: 'new', label: 'Verkoop nieuw' },
+  { key: 'margin', label: 'Marge nu / nieuw' },
+  { key: 'problem', label: 'Opmerking' },
+]
+
+/** A margin as "12,5%", or a dash when it cannot be calculated. */
+function formatMargin(value: number | null): string {
+  return value === null ? '–' : `${value.toFixed(1).replace('.', ',')}%`
+}
+
+/** Downloads the overview as Excel. */
+async function exportOverview(): Promise<void> {
+  await exporting.run(async () => {
+    const result = await downloadPriceOverview()
+    saveFile(result.blob, result.filename)
+  })
+}
 
 const canSave = computed(() => can('beheer'))
 
@@ -54,7 +91,19 @@ onMounted(async () => {
   } catch (error) {
     loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
   }
+  await loadOverview()
 })
+
+/** The overview loads apart from the settings: when it fails the form still works. */
+async function loadOverview(): Promise<void> {
+  overviewError.value = false
+  try {
+    overview.value = await fetchPriceOverview()
+  } catch {
+    overview.value = []
+    overviewError.value = true
+  }
+}
 
 const labels = computed(() => categoryLabels(catalogue.value?.categories ?? []))
 const categoryRows = computed(() =>
@@ -101,6 +150,7 @@ async function save(): Promise<void> {
   })
   if (!ok || result.saved === null) return
   fill(result.saved)
+  await loadOverview()
   notice.value = `Opgeslagen. ${String(result.saved.repriced ?? 0)} verkoopprijzen bijgewerkt.`
 }
 </script>
@@ -232,6 +282,58 @@ async function save(): Promise<void> {
             />
           </template>
         </UiTable>
+      </UiCard>
+
+      <UiCard>
+        <h2>Overzicht</h2>
+        <UiAlert
+          v-if="overviewError"
+          tone="error"
+        >
+          Het overzicht kon niet worden geladen.
+        </UiAlert>
+        <UiTable
+          v-else
+          :columns="overviewColumns"
+          :rows="overview"
+          :row-key="(row) => row.id"
+          caption="Artikelen die de factor volgen"
+          empty="Geen artikelen die de factor volgen."
+        >
+          <template #cell-cost="{ row }">
+            {{ formatCents(row.cost_price_cents) }}
+          </template>
+          <template #cell-factor="{ row }">
+            {{ row.factor === null ? '–' : formatFactor(row.factor) }}
+          </template>
+          <template #cell-source="{ row }">
+            {{ row.source ?? '–' }}
+          </template>
+          <template #cell-sale="{ row }">
+            {{ formatCents(row.sale_price_cents) }}
+          </template>
+          <template #cell-new="{ row }">
+            {{ formatCents(row.new_price_cents) }}
+          </template>
+          <template #cell-margin="{ row }">
+            {{ formatMargin(row.margin_pct) }} / {{ formatMargin(row.new_margin_pct) }}
+          </template>
+        </UiTable>
+        <UiAlert
+          v-if="exporting.error.value"
+          tone="error"
+        >
+          {{ exporting.error.value }}
+        </UiAlert>
+        <div class="actions">
+          <UiButton
+            type="button"
+            :busy="exporting.busy.value"
+            @click="exportOverview"
+          >
+            Excel-export
+          </UiButton>
+        </div>
       </UiCard>
 
       <UiAlert

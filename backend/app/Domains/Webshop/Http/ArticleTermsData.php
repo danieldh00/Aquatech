@@ -31,6 +31,9 @@ final class ArticleTermsData
             'pack_size' => $terms->pack_size,
             'min_qty' => $terms->min_qty,
             'price_tiers' => $terms->wholesale()->tiers,
+            'brand' => $terms->brand ?? '',
+            'seo_title' => $terms->seo_title ?? '',
+            'seo_description' => $terms->seo_description ?? '',
         ];
     }
 

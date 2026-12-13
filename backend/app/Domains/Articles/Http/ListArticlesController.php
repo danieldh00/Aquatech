@@ -11,6 +11,7 @@ use App\Domains\Stock\StockDirectory;
 use App\Domains\Stock\StockLedger;
 use App\Domains\Stock\StockLevel;
 use App\Domains\Webshop\ArticlePromos;
+use App\Domains\Webshop\ShopArticleTerms;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 
@@ -44,6 +45,10 @@ final class ListArticlesController
         }
         if ($request->boolean('without_category')) {
             $query->whereNull('category_id')->whereNull('group_id');
+        }
+        if ($request->boolean('concept')) {
+            // A concept is not in the webshop: no published terms (an article without terms was never put there).
+            $query->whereNotIn('id', ShopArticleTerms::query()->select('article_id')->where('published', true));
         }
         if ($request->supplier() !== '') {
             $query->whereIn('id', ArticleSupplier::query()->select('article_id')->where('supplier_id', $request->supplier()));

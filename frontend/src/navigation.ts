@@ -73,7 +73,7 @@ export const navigation: readonly NavGroup[] = [
   {
     title: 'Magazijn',
     icon: 'box',
-    items: [{ label: 'Orderpick', to: { name: 'orderpick' }, icon: 'box', right: 'orderpick', module: 'orderpick' }],
+    items: [{ label: 'Orderpick', to: { name: 'orderpick' }, under: ['/orderpick'], icon: 'box', right: 'orderpick', module: 'orderpick' }],
   },
   {
     title: 'Artikelen',
@@ -88,6 +88,7 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Indeling', to: { name: 'classification' }, icon: 'tag', right: 'voorraad', section: 'Beheer', module: 'voorraad' },
       { label: 'Prijsfactor', to: { name: 'price-factor' }, icon: 'tag', right: 'voorraad', section: 'Beheer', module: 'voorraad' },
       { label: 'Samenvoegen', to: { name: 'merge-articles' }, icon: 'tag', right: 'voorraad', section: 'Beheer', module: 'voorraad' },
+      { label: 'Omzetten', to: { name: 'convert-codes' }, icon: 'tag', right: 'voorraad', section: 'Beheer', module: 'voorraad' },
       { label: 'Import en export', to: { name: 'import-export' }, icon: 'truck', right: 'voorraad', section: 'Beheer', module: 'voorraad' },
     ],
   },

@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Articles\Http\ApplyBulkPricesController;
+use App\Domains\Articles\Http\ApplyCodeConversionController;
 use App\Domains\Articles\Http\ArchiveArticleController;
 use App\Domains\Articles\Http\BulkArticlesController;
 use App\Domains\Articles\Http\CatalogueController;
@@ -11,17 +12,25 @@ use App\Domains\Articles\Http\DeleteCategoryController;
 use App\Domains\Articles\Http\DeleteKindController;
 use App\Domains\Articles\Http\DeleteUnitController;
 use App\Domains\Articles\Http\ExportArticlesController;
+use App\Domains\Articles\Http\ExportPriceOverviewController;
 use App\Domains\Articles\Http\ImportArticlesController;
 use App\Domains\Articles\Http\ImportNewArticlesController;
 use App\Domains\Articles\Http\ImportTemplateController;
 use App\Domains\Articles\Http\ListArticlesController;
+use App\Domains\Articles\Http\ListCodeConversionController;
+use App\Domains\Articles\Http\LookupSpecsController;
 use App\Domains\Articles\Http\MergeArticlesController;
 use App\Domains\Articles\Http\NewImportTemplateController;
 use App\Domains\Articles\Http\PreviewBulkPricesController;
+use App\Domains\Articles\Http\PriceOverviewController;
 use App\Domains\Articles\Http\RestoreArticleController;
 use App\Domains\Articles\Http\ShowArticleController;
 use App\Domains\Articles\Http\ShowArticleDeliveryController;
 use App\Domains\Articles\Http\ShowPriceSettingsController;
+use App\Domains\Articles\Http\ShowRelatedController;
+use App\Domains\Articles\Http\ShowSpecLookupRunController;
+use App\Domains\Articles\Http\StartSpecLookupRunController;
+use App\Domains\Articles\Http\StopSpecLookupRunController;
 use App\Domains\Articles\Http\StoreArticleController;
 use App\Domains\Articles\Http\StoreBrandController;
 use App\Domains\Articles\Http\StoreCategoryController;
@@ -38,16 +47,20 @@ use App\Domains\Articles\Http\UpdateCategoryController;
 use App\Domains\Articles\Http\UpdateKindController;
 use App\Domains\Articles\Http\UpdatePackagingsController;
 use App\Domains\Articles\Http\UpdatePriceSettingsController;
+use App\Domains\Articles\Http\UpdateRelatedController;
 use App\Domains\Articles\Labels\Http\PrintLabelsController;
 use App\Domains\Articles\Labels\Http\ShowLabelTemplatesController;
 use App\Domains\Articles\Labels\Http\UpdateLabelTemplatesController;
 use App\Domains\Articles\Media\Http\DeleteDocumentController;
 use App\Domains\Articles\Media\Http\DeleteImageController;
+use App\Domains\Articles\Media\Http\ListThumbsPendingController;
+use App\Domains\Articles\Media\Http\ReadDocumentSpecsController;
 use App\Domains\Articles\Media\Http\ShowDocumentController;
 use App\Domains\Articles\Media\Http\ShowImageController;
 use App\Domains\Articles\Media\Http\ShowMediaController;
 use App\Domains\Articles\Media\Http\StoreDocumentController;
 use App\Domains\Articles\Media\Http\StoreImageController;
+use App\Domains\Articles\Media\Http\StoreThumbController;
 use App\Domains\Articles\Media\Http\UpdateDocumentController;
 use Illuminate\Support\Facades\Route;
 
@@ -66,6 +79,12 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix(
     Route::get('/merge-suggestions', SuggestMergesController::class)->name('articles.merge-suggestions');
     Route::post('/merge', MergeArticlesController::class)->middleware('throttle:20,1,articles-merge')->name('articles.merge');
     Route::get('/code-proposal', CodeProposalController::class)->name('articles.code-proposal');
+    Route::get('/code-conversion', ListCodeConversionController::class)->name('articles.code-conversion');
+    Route::post('/code-conversion', ApplyCodeConversionController::class)->middleware('throttle:10,1,articles-code-conversion')->name('articles.code-conversion.apply');
+
+    Route::get('/spec-lookup-run', ShowSpecLookupRunController::class)->name('articles.spec-lookup-run.show');
+    Route::post('/spec-lookup-run', StartSpecLookupRunController::class)->middleware('throttle:6,60,articles-spec-lookup-run')->name('articles.spec-lookup-run.start');
+    Route::post('/spec-lookup-run/stop', StopSpecLookupRunController::class)->name('articles.spec-lookup-run.stop');
 
     Route::get('/{article}', ShowArticleController::class)->whereUuid('article')->name('articles.show');
     Route::put('/{article}', UpdateArticleController::class)->whereUuid('article')->name('articles.update');
@@ -73,12 +92,14 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix(
     Route::post('/{article}/archive', ArchiveArticleController::class)->whereUuid('article')->name('articles.archive');
     Route::post('/{article}/restore', RestoreArticleController::class)->whereUuid('article')->name('articles.restore');
     Route::post('/{article}/sub-items', StoreSubItemController::class)->whereUuid('article')->name('articles.sub-items.store');
+    Route::post('/{article}/specs/lookup', LookupSpecsController::class)->middleware('throttle:20,1,articles-specs-lookup')->whereUuid('article')->name('articles.specs.lookup');
     Route::put('/{article}/aliases', UpdateAliasesController::class)->whereUuid('article')->name('articles.aliases.update');
     Route::put('/{article}/suppliers', UpdateArticleSuppliersController::class)->whereUuid('article')->name('articles.suppliers.update');
     Route::put('/{article}/packagings', UpdatePackagingsController::class)->whereUuid('article')->name('articles.packagings.update');
     Route::get('/{article}/delivery', ShowArticleDeliveryController::class)->whereUuid('article')->name('articles.delivery.show');
     Route::put('/{article}/delivery', UpdateArticleDeliveryController::class)->whereUuid('article')->name('articles.delivery.update');
 
+    Route::get('/image-thumbs', ListThumbsPendingController::class)->name('articles.image-thumbs');
     Route::get('/{article}/media', ShowMediaController::class)->whereUuid('article')->name('articles.media.show');
     Route::get('/{article}/image', ShowImageController::class)->whereUuid('article')->name('articles.image.show');
     Route::get('/{article}/documents/{document}', ShowDocumentController::class)->whereUuid(['article', 'document'])->name('articles.documents.show');
@@ -102,12 +123,16 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix(
     Route::delete('/units/{unit}', DeleteUnitController::class)->whereUuid('unit')->name('articles.units.destroy');
 
     Route::get('/price-settings', ShowPriceSettingsController::class)->name('articles.price-settings.show');
+    Route::get('/price-overview', PriceOverviewController::class)->name('articles.price-overview');
+    Route::get('/price-overview/export', ExportPriceOverviewController::class)->name('articles.price-overview.export');
 });
 
 // Uploads are heavier than other calls and get a lower limit.
 Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:voorraad'])->prefix('articles')->group(function (): void {
+    Route::put('/{article}/image/thumb', StoreThumbController::class)->whereUuid('article')->name('articles.image.thumb');
     Route::post('/{article}/image', StoreImageController::class)->whereUuid('article')->name('articles.image.store');
     Route::post('/{article}/documents', StoreDocumentController::class)->whereUuid('article')->name('articles.documents.store');
+    Route::post('/{article}/documents/specs', ReadDocumentSpecsController::class)->whereUuid('article')->name('articles.documents.specs');
 });
 
 Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:beheer'])->prefix('articles')->group(function (): void {
@@ -130,4 +155,10 @@ Route::middleware(['auth:sanctum', 'throttle:20,1,articles-transfer', 'right:voo
     Route::post('/import', ImportArticlesController::class)->name('articles.import');
     Route::get('/import-new/template', NewImportTemplateController::class)->name('articles.import-new.template');
     Route::post('/import-new', ImportNewArticlesController::class)->name('articles.import-new');
+});
+
+/** "Past bij" links between articles: only with the module on (Beheer > Modules). */
+Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad', 'module:gerelateerde-artikelen'])->prefix('articles')->group(function (): void {
+    Route::get('/{article}/related', ShowRelatedController::class)->whereUuid('article')->name('articles.related.show');
+    Route::put('/{article}/related', UpdateRelatedController::class)->whereUuid('article')->name('articles.related.update');
 });

@@ -355,6 +355,8 @@ final class QuotesTest extends TestCase
         $deposit = Invoice::query()->where('quote_id', $id)->firstOrFail();
         $this->assertSame(Invoice::FINAL, $deposit->status);
         $this->assertSame(5000, $deposit->total_cents);
+        // Booked under revenue group overig, as in the old app (old invoice-core fromQuoteDeposit / fromWorkOrder).
+        $this->assertSame(['overig'], $deposit->lines()->pluck('revenue_group')->unique()->values()->all());
         Mail::assertQueued(InvoiceMail::class);
         $this->getJson('/api/quotes/'.$id)->assertJsonPath('can_deposit_invoice', false)->assertJsonPath('invoices.0.deposit', true);
         $this->postJson('/api/quotes/'.$id.'/deposit-invoice')->assertConflict()->assertJsonPath('code', 'deposit_exists');
@@ -364,6 +366,7 @@ final class QuotesTest extends TestCase
         $invoiceId = $made->json('invoice_id');
         $this->assertIsString($invoiceId);
         $this->getJson('/api/invoices/'.$invoiceId)->assertOk()->assertJsonPath('total_cents', 13008 - 5000);
+        $this->assertSame(['overig'], Invoice::query()->findOrFail($invoiceId)->lines()->where('is_deposit', true)->pluck('revenue_group')->all());
         $this->postJson('/api/quotes/'.$id.'/invoice')->assertConflict()->assertJsonPath('code', 'already_invoiced');
         $this->deleteJson('/api/quotes/'.$id.'?confirm=x')->assertConflict()->assertJsonPath('code', 'has_invoice');
     }

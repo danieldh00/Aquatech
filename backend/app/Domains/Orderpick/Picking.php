@@ -240,14 +240,38 @@ final class Picking
      *
      * @param  list<array{line_id: string, qty: int}>  $picked
      * @param  array<string, array{reason: string, actual_stock: int|null}>  $reasons  why a line stays on backorder (default: too little stock)
+     * @param  string|null  $clientId  key from the device: the same key again returns the first shipment and books nothing
      * @return array{shipment: array<string, mixed>, complete: bool, number: string}
      *
      * @throws ShipmentRefused
      */
-    public function pick(string $id, array $picked, int $shipmentCount, User $actor, array $reasons = []): array
+    public function pick(string $id, array $picked, int $shipmentCount, User $actor, array $reasons = [], ?string $clientId = null): array
     {
-        $result = DB::transaction(function () use ($id, $picked, $shipmentCount, $actor, $reasons): array {
+        $result = DB::transaction(function () use ($id, $picked, $shipmentCount, $actor, $reasons, $clientId): array {
             $order = $this->orders->lockForShipping($id) ?? throw new ShipmentRefused(404, 'not_found');
+            if ($clientId !== null && ($earlier = Shipments::byClientId($order->id, $clientId)) !== null) {
+                // The same pick again (lost answer): hand back the first shipment, book nothing. A key reused for other
+                // pieces is not the same pick: refuse it so the picker never sees quantities that were not shipped.
+                /** @var list<array{line_id: string, qty: int}> $earlierLines */
+                $earlierLines = $earlier['lines'];
+                $first = [];
+                foreach ($earlierLines as $line) {
+                    $first[$line['line_id']] = $line['qty'];
+                }
+                $again = [];
+                foreach ($picked as $entry) {
+                    if ($entry['qty'] > 0) {
+                        $again[$entry['line_id']] = $entry['qty'];
+                    }
+                }
+                ksort($first);
+                ksort($again);
+                if ($first !== $again) {
+                    throw new ShipmentRefused(409, 'changed');
+                }
+
+                return ['replay' => true, 'shipment' => $earlier, 'complete' => Shipments::isComplete($order), 'number' => $order->number];
+            }
             if (! $order->pickable) {
                 throw new ShipmentRefused(409, 'not_pickable');
             }
@@ -294,7 +318,7 @@ final class Picking
                 throw new ShipmentRefused(409, 'partial_not_allowed');
             }
             $this->logBackorder($order, $wanted, $shipped, $reasons, $actor);
-            $shipment = Shipments::create($order, $count + 1, $wanted, $actor);
+            $shipment = Shipments::create($order, $count + 1, $wanted, $actor, $clientId);
             $this->stock->issue($order->id, $order->number, array_filter($out, static fn (int $qty): bool => $qty > 0), $left, $actor);
             if ($complete) {
                 if (! $this->orders->markShipped($order->id)) {
@@ -303,8 +327,12 @@ final class Picking
                 }
             }
 
-            return ['shipment' => $shipment, 'shipment_number' => $count + 1, 'complete' => $complete, 'number' => $order->number, 'order_id' => $order->id, 'pieces' => array_sum($wanted)];
+            return ['replay' => false, 'shipment' => $shipment, 'shipment_number' => $count + 1, 'complete' => $complete, 'number' => $order->number, 'order_id' => $order->id, 'pieces' => array_sum($wanted)];
         });
+
+        if ($result['replay']) {
+            return ['shipment' => $result['shipment'], 'complete' => $result['complete'], 'number' => $result['number']];
+        }
 
         $this->audit->record('orderpick.picked', $actor->id, ['order' => $result['number'], 'shipment' => $result['shipment_number'], 'pieces' => $result['pieces'], 'complete' => $result['complete']]);
         if ($result['complete']) {

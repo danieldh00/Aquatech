@@ -5,6 +5,7 @@ namespace App\Domains\Klanten\Http;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Klanten\Customer;
 use App\Domains\Klanten\KlantenText;
+use App\Domains\Settings\CompanyProfile;
 use App\Domains\Team\Invitation;
 use App\Domains\Team\RoleLookup;
 use App\Models\User;
@@ -23,7 +24,7 @@ final class InviteCustomerController
     /** The default role of the kind klant (migration 0020). */
     private const string CUSTOMER_ROLE = 'klant';
 
-    public function __invoke(Request $request, Customer $customer, RoleLookup $roles, Invitation $invitation, AuditLog $audit): JsonResponse
+    public function __invoke(Request $request, Customer $customer, RoleLookup $roles, Invitation $invitation, AuditLog $audit, CompanyProfile $company): JsonResponse
     {
         AdminOnly::orForbidden($request);
         /** @var User $actor */
@@ -69,7 +70,7 @@ final class InviteCustomerController
             $customer->setRelation('account', $account);
         }
 
-        $invitation->send($account);
+        $invitation->sendCustomer($account, $company->get()['name']);
         $audit->record('klanten.customer_invited', $actor->id, ['target' => $customer->id]);
 
         return new JsonResponse([...CustomerCard::of($request, $customer), 'message' => KlantenText::get('invite_sent')]);

@@ -14,20 +14,7 @@ final class ListMovementsController
     public function __invoke(ListMovementsRequest $request, ArticleDirectory $articles): JsonResponse
     {
         $query = StockMovement::query()->select(['id', 'article_id', 'kind', 'quantity', 'balance', 'source', 'note', 'user_name', 'created_at']);
-        if ($request->article() !== '') {
-            $query->where('article_id', $request->article());
-        }
-        if ($request->kind() !== '') {
-            $query->where('kind', $request->kind());
-        }
-        $from = $request->from();
-        if ($from !== null) {
-            $query->where('created_at', '>=', $from);
-        }
-        $until = $request->until();
-        if ($until !== null) {
-            $query->where('created_at', '<', $until);
-        }
+        $request->filter($query);
         $page = $query->orderByDesc('created_at')->orderByDesc('id')->paginate(perPage: $request->perPage(), page: $request->pageNumber());
         $found = $articles->byIds(array_values(array_map(static fn (StockMovement $movement): string => $movement->article_id, $page->items())));
 

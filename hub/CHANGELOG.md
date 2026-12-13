@@ -1,5 +1,153 @@
 # Changelog
 
+## 1.76.1
+
+- Mislukte artikelen krijgen een opzoekmarkering; het starten van een ronde is vergrendeld.
+
+## 1.76.0
+
+- Achtergrondtaak voor het opzoeken van kenmerken (max. 500 artikelen per run, stopt bij limiet of fout); kolom `specs_looked_up_at` op artikelen.
+
+## 1.75.9
+
+- `StockAlertText`, `OrderPaymentReminderText`, `AccountMailText` (nieuw): onderwerp en alinea's van de mailtypes `weer_op_voorraad`, `betalingsherinnering`/`betalingsherinnering_mislukt` en `account_bevestigen`/`account_wachtwoord`/`account_uitnodiging`, woord voor woord als oud `web-orders-mail.js` en `shop-accounts.js`.
+- `OrderPaymentReminderMail`: tekst uit `OrderPaymentReminderText` (veilige naam, bedrag, reservering tot "13 december 2026 om 21:05" in Amsterdamse tijd, na vrijgeven "zolang de voorraad strekt", mislukte betaling eigen aanhef), reply-to bedrijfsadres. Een online bestelling is afrekenbaar tot plaatsen + bewaartijd, zoals oud `reservedUntilOf`.
+- `AccountMail` heeft soort `invite`; `Invitation::sendCustomer` stuurt die bij Klanten > Uitnodigen. Medewerkers houden de mail "wachtwoord instellen".
+- Ongebruikte vertaalsleutels `webshop.mail_verify_*`, `mail_reset_*`, `mail_stock_alert_*`, `mail_reminder_*` weg.
+- Test: `tests/Unit/Pariteit/WinkelmailsTest.php` met 120 gouden gevallen uit de oude app (`scripts/omzetting/pariteit/winkelmails.mjs`).
+
+## 1.75.8
+
+Fix: de frontend stuurde het bestand in het veld `file`, de server leest `image` of `document`. Nieuw: kolom `article_images.thumb` (migratie 0605, versleuteld), optionele `thumb` bij `POST /api/articles/{article}/image`, `PUT /api/articles/{article}/image/thumb`, `GET /api/articles/image-thumbs`; de shopafbeelding geeft met `?size=klein` de miniatuur. De miniatuur wordt in de browser gemaakt (WebP of JPEG, hoogstens 480 px en 100 kB; de server heeft geen beeldbibliotheek).
+
+## 1.75.7
+
+`POST /api/articles/{article}/specs/lookup` (throttle 20/min, right `voorraad`): `ArticleSpecResearch` zoekt via de Anthropic web search met de sleutel van de organisatie (nooit een abonnement), neemt een verzoek uit het dagmaximum (terug bij een fout van de dienst) en valideert met `SpecValidator` tegen de https-adressen die de zoekopdracht echt teruggaf (bron, bronzin, alle getallen en eenheden in de zin). Gebruiksfeature `kenmerken_zoeken` in AI-kosten. Frontend: knop in `ArticleMedia.vue`.
+
+## 1.75.6
+
+- `ShipmentText`: onderwerp en alinea's van mailtypes `verzonden`, `verzonden_volgcode`, `klaar_ophalen` en de `deel_`-varianten, woord voor woord als oud `web-orders-mail.js` `sendShipment`. Bewust anders: pallet en eigen bezorging noemen geen DPD en beloven geen volgcode.
+- `ShipmentMails`: backorderregels met verwachte datum (`IncomingDeliveries`), ophaaladres uit het bedrijfsprofiel, persoonlijke link alleen voor een gast, antwoorden naar het bedrijfsadres.
+- Test: `tests/Unit/Pariteit/VerzendmailTest.php` met 90 gouden zendingen uit de oude app (`scripts/omzetting/pariteit/verzendmail.mjs`).
+
+## 1.75.5
+
+- `ReturnText`: onderwerp en alinea's van mailtypes `retour_ontvangen`, `retour_goedgekeurd`, `retour_afgewezen`, `retour_afgehandeld` en de melding aan het bedrijf, woord voor woord als oud `web-returns-mail.js`.
+- `ReturnStatusMail` rendert die alinea's (`MailTemplate`), antwoorden gaan naar het bedrijfsadres. De zin over het terugbetaalde bedrag (stond niet in de oude mail) is weg.
+- Test: `tests/Unit/Pariteit/RetourmailTest.php` met 80 gouden retouren uit de oude app (`scripts/omzetting/pariteit/retourmail.mjs`).
+
+## 1.75.4
+
+Backend: tabel `article_related` (migratie 0604), `GET|PUT /api/articles/{article}/related` (module `gerelateerde-artikelen`: schrijven geeft 409 `module_off` als de module uit staat; subartikelen en zichzelf worden geweigerd). Frontend: kaart `ArticleRelated.vue`, verborgen als de module uit staat.
+
+## 1.75.3
+
+- `OrderConfirmationText`: onderwerp en alinea's van mailtypes `order_betaald`/`order_rekening` en de melding aan het bedrijf, woord voor woord als oud `web-orders-mail.js` `sendPlaced`; persoonlijke link alleen voor een gast, antwoorden naar het bedrijfsadres.
+- `OrderNoticeMail` (nieuw): melding "Nieuwe webshopbestelling" aan het e-mailadres uit het bedrijfsprofiel.
+- `MailTemplate` (nieuw, domein Mail): alinea's vullen en tonen zoals oud `fillParagraphs`/`renderMail`.
+- Test: `tests/Unit/Pariteit/BestelmailTest.php` met 80 gouden bestellingen uit de oude app (`scripts/omzetting/pariteit/bestelmail.mjs`).
+- Nog niet: de levertijdzin (`{levertijd}`); de nieuwe stack bewaart de verwachte levertijd nog niet bij de bestelling.
+
+## 1.75.2
+
+- `InvoiceSender::values`/`draft`: zelfde invulwaarden als oud `invoice-mail.js` `valuesOf`: Engels onderwerp en Engelse tekst voor een Engels document (de ingestelde teksten zijn Nederlands), `{soort_klein}` zonder "de", `{betaling}` voor credit en betaald, `{klant}` valt terug op "klant", `{datum}`/`{vervaldatum}` als 5-3-2026 (nl) of 05/03/2026 (en), `{bedrag}` in de notatie van de documenttaal met vaste spatie.
+- `InvoicePdf::money`/`date`: notatie per documenttaal; een Engelse PDF toont bedragen weer als €1,234.50.
+- Test: `tests/Feature/Pariteit/FactuurmailTest.php` met 120 gouden gevallen uit de oude app (`scripts/omzetting/pariteit/factuurmail.mjs`).
+
+## 1.75.1
+
+Lijstschermen van Orderpick gebruiken `.op-head` (titel + Vernieuwen) in plaats van de gedeelde paginakop; titelkleur alleen binnen Orderpick; ongebruikte `.op-back` verwijderd.
+
+## 1.75.0
+
+- Pariteitstest: `scripts/omzetting/pariteit/artikelcode-levering.mjs` legt de oude regels voor sprekende artikelcodes (`article-code.js`) en geblokkeerde levermethodes (`delivery-rules.js` `blockedMethods`) vast; `tests/Unit/Pariteit/ArtikelcodeLeveringTest.php` vergelijkt `ArticleCode` en `DeliveryTerms::blockedMethods`. Geen verschillen, behalve de bewuste volgorde van een kale artikelgroepcode.
+
+## 1.74.9
+
+Frontend: `ArticleShopTerms.vue` toont twee kaarten (Webshop, Tijdelijke prijsaanpassing) met één gedeelde staat en één opslagactie.
+
+## 1.74.8
+
+- `InvoiceExport`: werkboek met de vier bladen van de oude export (`Omzetregels`, `Facturen`, `Totalen per categorie`, `Debiteuren`); de nieuwe export had alleen de omzetregels.
+- `QuoteInvoicer`: aanbetalingsfactuur en aftrekregel op de eindfactuur in omzetgroep `overig` (oud `invoice-core` `fromQuoteDeposit`/`fromWorkOrder`); nieuw boekte ze op `producten`, dus op een andere grootboekrekening.
+- `VismaPayload::invoice`: kortingsfractie per regel is korting / gewoon subtotaal met teken; op een creditfactuur werd hij negatief (oud `visma.js` positief).
+- Tests: `tests/Unit/Pariteit/VismaFactuurTest.php`, uitbreiding `QuotesTest` en `InvoicesTest`.
+
+## 1.74.7
+
+Scanveld 52 px hoog, pickkop zonder verzendmethode (alleen "nalevering" als notitie).
+
+## 1.74.6
+
+- Pariteitstest rekenkernen: `scripts/omzetting/pariteit/rekenkernen.mjs` maakt met de oude kernen (`invoice-core`, `quote-core`, `price-factor`, `item-promo`, `wholesale`) een vaste set gevallen in `backend/tests/Fixtures/Pariteit/rekenkernen.json`; `tests/Unit/Pariteit/RekenkernenTest.php` legt de nieuwe PHP-kernen ernaast.
+- `InvoiceMath`: korting in procenten per omzetcategorie zelf (zoals oud per regel) en btw per categorie via `rateShares`; regels die elkaar bijna opheffen gaven tientallen centen verschil per categorie en tot 8 cent in de btw.
+- `PriceRounding::priceFrom`: inkoopprijs x factor in hele getallen (839,70 x 1,15 = 965,66, was 965,65).
+- `Promo::apply`: rondt de actieprijs af, niet de korting (2989,31 -50% = 1494,66, was 1494,65).
+- Bewust verschil (ADR 0009): btw per tarief en totaal hoogstens 1 cent anders, omdat de nieuwe app de btw over het getoonde, afgeronde bedrag neemt.
+
+## 1.74.5
+
+Artikelenlijst (frontend): tegels uit GET /api/stock (alleen met recht voorraad), kolom Marge, kolom Artikel met code en naam onder elkaar; kolom Inkoopprijs en Categorie-kolom vervallen (categorie staat onder de naam).
+
+## 1.74.4
+
+ArtikelView splitst het formulier in drie formulieren (Basis, Prijzen, Webshoptekst) die dezelfde opslagactie gebruiken; foutmelding bovenaan; leveranciers staan onder het raster.
+
+## 1.74.3
+
+- Migratie 0548: `brand`, `seo_title`, `seo_description` op `shop_article_terms`; de catalogusfeed levert ze mee en de import van de oude app neemt ze over.
+- `GET /api/articles?concept=1` toont artikelen zonder gepubliceerde webshopvoorwaarden.
+
+## 1.74.2
+
+`OrderpickHead` (terugknop, titel, grijze notitie) vervangt de terugkoppeling en paginakop op de detailschermen Picken, Ontvangen en Tellen per locatie; navigatie-item Orderpick krijgt `under: ['/orderpick']` zodat de kopbalktitel op alle orderpick-schermen blijft staan.
+
+## 1.74.1
+
+GET /api/articles/code-conversion?after=<code> geeft de volgende reeks en `next_after`; POST /api/articles/code-conversion neemt per organisatie een adviesslot, zodat twee gelijktijdige aanvragen nooit dezelfde code uitgeven.
+
+## 1.74.0
+
+Pickscherm: kaart wordt groen na scan, naam 20 px, `Besteld`-regel, aantalkiezer met −/+ en "van N", knoppen naast elkaar (rood Niet aanwezig), samenvatting zonder kader, kolom 760 px breed. Het succesbericht na een scan vervalt (de kaart zelf toont het).
+Pick met een sleutel die al gebruikt is voor andere aantallen geeft 409 `changed` in plaats van de eerste zending; de SPA geeft andere aantallen of keuzes een nieuwe sleutel.
+
+## 1.73.9
+
+Artikelscherm (frontend): kaarten Mutatie boeken, Inkoopprijs en voorraadlagen (FIFO), Gereserveerd op werkorders en Mutaties uit GET /api/stock/articles/{id}; geen nieuwe API.
+
+## 1.73.8
+
+Artikelen: GET en POST /api/articles/code-conversion (recht voorraad; hoogstens 1000 per keer, 10 per minuut). Voorstel uit de naam (`CodeReading`), omzetten in één transactie per aanvraag met nieuwe controle per regel; oude code wordt een oud nummer (`article_aliases`), audit `articles.codes_converted`.
+
+## 1.73.7
+
+`POST /api/orderpick/orders/{order}/pick` neemt een optionele `client_id` (uuid, migratie 0527, uniek per order). Dezelfde sleutel nogmaals geeft de eerste zending terug zonder boeking; de SPA stuurt de sleutel mee bij direct versturen en bij de offline wachtrij. Raakt ADR 0142 (geen sleutel op een wachtende pick).
+Pickscherm: één open regel als kaart (locatie, scanstatus, aantal met − en +, OK, Niet aanwezig, bevestigen zonder scan) met daaronder de compacte regelrijen van de oude app; scannen opent de passende regel, OK mag pas na scan.
+
+## 1.73.6
+
+QuoteDecisionNotifier: tijdformaat per taal. Prijsfactor-overzicht: aparte foutmelding bij laadfout.
+
+## 1.73.5
+
+Offertes: `QuoteAccepted` (zonder medewerker) en het nieuwe `QuoteDeclined` sturen via queue-listeners `QuoteDecisionMail` (klant: bevestiging nl/en; bedrijf: akkoord of afwijzing met reden, adres uit het offerteprofiel). Antwoorden door een medewerker sturen niets. Prijsfactor-overzicht laadt apart en ververst na opslaan.
+
+## 1.73.4
+
+Voorraad: GET /api/articles/price-overview en /export (nieuwe stack), recht voorraad, hoogstens 5000 artikelen.
+
+## 1.73.3
+
+Orderpick (picken, ontvangen, tellen): smalle gecentreerde kolom, scanveld zonder kaart, regelrijen met status en aantal.
+
+## 1.73.2
+
+Voorraad: GET /api/stock/movements/export met dezelfde filters als de lijst (artikel, soort, periode), recht voorraad.
+
+## 1.73.1
+
+Artikelen: POST /api/articles/{article}/documents/specs (recht voorraad), eigen API-sleutel van de organisatie, deelt het dagelijkse AI-maximum, verbruik als "Specificaties uit PDF lezen" in AI-kosten. Een kenmerk telt alleen met bronbestand, bronzin en de getallen uit die zin.
+
 ## 1.73.0
 
 CI: verplichte workflows draaien ook op `merge_group`; de Claude-reviews hergebruiken een eerder akkoord als de eigen diff van de PR (patch-id) gelijk blijft (`.github/scripts/review-cache.sh`). Alleen CI/documentatie, geen effect op de app.

@@ -9,7 +9,6 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
-import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 
 import OrderpickModes from './OrderpickModes.vue'
@@ -92,86 +91,85 @@ watch(() => queueState.tick, () => { void load(true) })
 </script>
 
 <template>
-  <OrderpickModes active="pick" />
-  <UiPageHeader
-    title="Orderpick"
-    subtitle="Bestellingen die klaarstaan om te picken, de oudste eerst."
-  >
-    <template #actions>
+  <div class="op">
+    <OrderpickModes active="pick" />
+    <div class="op-head">
+      <h1>Te picken</h1>
       <UiButton
         :busy="loading"
         @click="load(true)"
       >
         Vernieuwen
       </UiButton>
-    </template>
-  </UiPageHeader>
+    </div>
+    <p class="op-sub op-note">Bestellingen die klaarstaan om te picken, de oudste eerst.</p>
 
-  <div
-    class="op-stack"
-    :aria-busy="loading ? 'true' : 'false'"
-  >
-    <UiAlert
-      v-if="loadError"
-      tone="error"
+    <div
+      class="op-stack"
+      :aria-busy="loading ? 'true' : 'false'"
     >
-      De bestellingen konden niet worden geladen: {{ loadError }}
-    </UiAlert>
-    <UiAlert
-      v-if="offlineSince"
-      tone="warning"
-    >
-      Geen verbinding: dit is de lijst van {{ moment(offlineSince) }}. Je kunt de bestellingen hieronder wel picken; het wordt verstuurd zodra er weer verbinding is. Pakbon en label vragen verbinding.
-    </UiAlert>
-    <UiAlert
-      v-if="truncated"
-      tone="info"
-    >
-      Alleen de oudste bestellingen staan in de lijst. Pick die eerst; daarna verschijnen de volgende.
-    </UiAlert>
-
-    <UiCard>
-      <UiEmpty v-if="!loading && orders.length === 0 && !loadError">
-        Er staan geen bestellingen klaar om te picken.
-      </UiEmpty>
-      <ul
-        v-else
-        class="op-orders"
+      <UiAlert
+        v-if="loadError"
+        tone="error"
       >
-        <li
-          v-for="order in orders"
-          :key="order.id"
+        De bestellingen konden niet worden geladen: {{ loadError }}
+      </UiAlert>
+      <UiAlert
+        v-if="offlineSince"
+        tone="warning"
+      >
+        Geen verbinding: dit is de lijst van {{ moment(offlineSince) }}. Je kunt de bestellingen hieronder wel picken; het wordt verstuurd zodra er weer verbinding is. Pakbon en label vragen verbinding.
+      </UiAlert>
+      <UiAlert
+        v-if="truncated"
+        tone="info"
+      >
+        Alleen de oudste bestellingen staan in de lijst. Pick die eerst; daarna verschijnen de volgende.
+      </UiAlert>
+
+      <UiCard>
+        <UiEmpty v-if="!loading && orders.length === 0 && !loadError">
+          Er staan geen bestellingen klaar om te picken.
+        </UiEmpty>
+        <ul
+          v-else
+          class="op-orders"
         >
-          <RouterLink
-            class="op-order"
-            :to="{ name: 'orderpick-order', params: { id: order.id } }"
+          <li
+            v-for="order in orders"
+            :key="order.id"
           >
-            <span>
-              <span class="op-strong">{{ order.number }}</span>
-              <span class="op-sub">{{ moment(order.created_at) }} · {{ shippingLabel(order.shipping_method) }}</span>
-              <span class="op-sub">{{ order.line_count }} {{ order.line_count === 1 ? 'regel' : 'regels' }}, {{ order.pieces }} stuks</span>
-            </span>
-            <span>
-              <UiPill
-                v-if="order.waiting_for_stock"
-                tone="warning"
-              >Wacht op voorraad</UiPill>
-              <UiPill
-                v-else-if="order.ready_pieces < order.pieces"
-                tone="info"
-              >Deellevering</UiPill>
-              <UiPill
-                v-else-if="order.had_shipments"
-                tone="info"
-              >Nalevering</UiPill>
-              <UiPill
-                v-else
-                tone="success"
-              >Klaar</UiPill>
-            </span>
-          </RouterLink>
-        </li>
-      </ul>
-    </UiCard>
+            <RouterLink
+              class="op-order"
+              :to="{ name: 'orderpick-order', params: { id: order.id } }"
+            >
+              <span>
+                <span class="op-strong">{{ order.number }}</span>
+                <span class="op-sub">{{ moment(order.created_at) }} · {{ shippingLabel(order.shipping_method) }}</span>
+                <span class="op-sub">{{ order.line_count }} {{ order.line_count === 1 ? 'regel' : 'regels' }}, {{ order.pieces }} stuks</span>
+              </span>
+              <span>
+                <UiPill
+                  v-if="order.waiting_for_stock"
+                  tone="warning"
+                >Wacht op voorraad</UiPill>
+                <UiPill
+                  v-else-if="order.ready_pieces < order.pieces"
+                  tone="info"
+                >Deellevering</UiPill>
+                <UiPill
+                  v-else-if="order.had_shipments"
+                  tone="info"
+                >Nalevering</UiPill>
+                <UiPill
+                  v-else
+                  tone="success"
+                >Klaar</UiPill>
+              </span>
+            </RouterLink>
+          </li>
+        </ul>
+      </UiCard>
+    </div>
   </div>
 </template>

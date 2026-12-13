@@ -31,3 +31,36 @@ export async function resizedImage(file: File, maxSide: number = MAX_IMAGE_SIDE)
     bitmap.close()
   }
 }
+
+/** The small picture for the webshop cards: at most this wide or high. */
+export const THUMB_SIDE = 480
+
+/**
+ * A small picture of `source` (a file or a downloaded blob) for the cards of the webshop: at most THUMB_SIDE on a
+ * white canvas, as WebP, or JPEG where the browser cannot make WebP. Null when the browser cannot read the picture.
+ */
+export async function thumbnailImage(source: Blob, name = 'miniatuur'): Promise<File | null> {
+  let bitmap: ImageBitmap
+  try {
+    bitmap = await createImageBitmap(source)
+  } catch {
+    return null
+  }
+  try {
+    const scale = Math.min(1, THUMB_SIDE / Math.max(bitmap.width, bitmap.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+    const context = canvas.getContext('2d')
+    if (context === null) return null
+    context.fillStyle = '#ffffff'
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    let blob = await new Promise<Blob | null>((resolve) => { canvas.toBlob(resolve, 'image/webp', 0.8) })
+    if (blob === null || blob.type !== 'image/webp') blob = await new Promise<Blob | null>((resolve) => { canvas.toBlob(resolve, 'image/jpeg', 0.8) })
+    if (blob === null || !/^image\/(webp|jpeg)$/.test(blob.type)) return null
+    return new File([blob], `${name}.${blob.type === 'image/webp' ? 'webp' : 'jpg'}`, { type: blob.type })
+  } finally {
+    bitmap.close()
+  }
+}

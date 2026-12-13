@@ -16,6 +16,7 @@ use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
 use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
 use Tests\Feature\Domains\Webshop\WebshopTestHelpers;
@@ -119,6 +120,28 @@ final class OrderpickTest extends TestCase
         $this->assertSame(2, DB::table('audit_log')->where('event', 'orderpick.picked')->count());
         $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 1]], 'shipment_count' => 2])
             ->assertConflict()->assertJsonPath('code', 'not_pickable');
+    }
+
+    public function test_the_same_pick_key_again_returns_the_first_shipment_and_books_nothing(): void
+    {
+        $article = $this->stocked('SPR-1', '10');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 3]]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $line = $this->lineId($order, 'SPR-1');
+        $key = (string) Str::uuid();
+        $body = ['lines' => [['line_id' => $line, 'qty' => 1]], 'shipment_count' => 0, 'client_id' => $key];
+
+        $first = $this->postJson('/api/orderpick/orders/'.$order.'/pick', $body)->assertCreated()->json('shipment.id');
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', $body)
+            ->assertCreated()->assertJsonPath('shipment.id', $first)->assertJsonPath('complete', false);
+
+        $this->assertEquals(9, $this->onHand($article));
+        $this->assertSame(1, DB::table('web_order_shipments')->where('web_order_id', $order)->count());
+        $this->assertSame(1, DB::table('audit_log')->where('event', 'orderpick.picked')->count());
+        // The same key with other pieces is refused, not answered with the first shipment.
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 2]]] + $body)->assertConflict()->assertJsonPath('code', 'changed');
+        // Another key is a real second pick, and the outdated count is still refused.
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['client_id' => (string) Str::uuid()] + $body)->assertConflict()->assertJsonPath('code', 'changed');
     }
 
     public function test_the_tracking_code_of_a_shipment_can_be_set_and_cleared(): void

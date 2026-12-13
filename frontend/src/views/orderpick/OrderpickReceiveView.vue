@@ -8,9 +8,7 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
-import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
-import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 
 import OrderpickModes from './OrderpickModes.vue'
@@ -98,123 +96,116 @@ onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onVisib
 </script>
 
 <template>
-  <OrderpickModes active="receive" />
-  <UiPageHeader
-    title="Goederen ontvangen"
-    subtitle="Kies een bestelde inkooporder of scan het ordernummer, de referentie of een artikel."
-  >
-    <template #actions>
+  <div class="op">
+    <OrderpickModes active="receive" />
+    <div class="op-head">
+      <h1>Goederen ontvangen</h1>
       <UiButton
         :busy="loading"
         @click="load()"
       >
         Vernieuwen
       </UiButton>
-    </template>
-  </UiPageHeader>
+    </div>
 
-  <div
-    class="op-stack"
-    :aria-busy="loading ? 'true' : 'false'"
-  >
-    <UiCard>
-      <form
-        class="op-scan"
-        @submit.prevent="submitLookup"
-      >
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Scan of zoek"
+    <div
+      class="op-stack"
+      :aria-busy="loading ? 'true' : 'false'"
+    >
+      <div class="op-scanbox">
+        <form
+          class="op-scan"
+          @submit.prevent="submitLookup"
         >
           <UiInput
-            :id="id"
             v-model="lookupText"
-            :described-by="describedBy"
-            placeholder="Ordernummer, referentie of artikel"
+            class="op-scaninput"
+            placeholder="Scan het ordernummer of een artikel"
+            aria-label="Scan of zoek"
             autocomplete="off"
             enterkeyhint="go"
           />
-        </UiField>
-        <UiButton
-          v-if="camera.supported"
-          type="button"
-          @click="camera.on.value ? camera.stop() : camera.start()"
+          <UiButton
+            v-if="camera.supported"
+            type="button"
+            @click="camera.on.value ? camera.stop() : camera.start()"
+          >
+            {{ camera.on.value ? 'Camera uit' : 'Camera' }}
+          </UiButton>
+        </form>
+        <p
+          v-if="lookupFeedback"
+          class="op-scan-result"
+          :class="lookupFeedback.ok ? 'op-scan-result--ok' : 'op-scan-result--wrong'"
+          role="status"
         >
-          {{ camera.on.value ? 'Camera uit' : 'Camera' }}
-        </UiButton>
-      </form>
-      <p
-        v-if="lookupFeedback"
-        class="op-scan-result"
-        :class="lookupFeedback.ok ? 'op-scan-result--ok' : 'op-scan-result--wrong'"
-        role="status"
-      >
-        {{ lookupFeedback.text }}
-      </p>
-      <div
-        v-if="camera.on.value"
-        class="op-camera"
-      >
-        <video
-          :ref="(element) => { camera.video.value = element as HTMLVideoElement | null }"
-          class="op-video"
-          playsinline
-          muted
-        />
+          {{ lookupFeedback.text }}
+        </p>
+        <div
+          v-if="camera.on.value"
+          class="op-camera"
+        >
+          <video
+            :ref="(element) => { camera.video.value = element as HTMLVideoElement | null }"
+            class="op-video"
+            playsinline
+            muted
+          />
+        </div>
+        <UiAlert
+          v-if="camera.error.value"
+          tone="error"
+        >
+          {{ camera.error.value }}
+        </UiAlert>
       </div>
+
       <UiAlert
-        v-if="camera.error.value"
+        v-if="loadError"
         tone="error"
       >
-        {{ camera.error.value }}
+        De inkooporders konden niet worden geladen: {{ loadError }}
       </UiAlert>
-    </UiCard>
-
-    <UiAlert
-      v-if="loadError"
-      tone="error"
-    >
-      De inkooporders konden niet worden geladen: {{ loadError }}
-    </UiAlert>
-    <p
-      v-if="note"
-      class="op-sub"
-    >
-      {{ note }}
-    </p>
-
-    <UiCard>
-      <UiEmpty v-if="!loading && orders.length === 0 && !loadError">
-        Er zijn geen bestelde inkooporders om te ontvangen.
-      </UiEmpty>
-      <ul
-        v-else
-        class="op-orders"
+      <p
+        v-if="note"
+        class="op-sub"
       >
-        <li
-          v-for="order in orders"
-          :key="order.id"
+        {{ note }}
+      </p>
+
+      <UiCard>
+        <UiEmpty v-if="!loading && orders.length === 0 && !loadError">
+          Er zijn geen bestelde inkooporders om te ontvangen.
+        </UiEmpty>
+        <ul
+          v-else
+          class="op-orders"
         >
-          <RouterLink
-            class="op-order"
-            :to="{ name: 'orderpick-receive-order', params: { id: order.id } }"
+          <li
+            v-for="order in orders"
+            :key="order.id"
           >
-            <span>
-              <span class="op-strong">{{ order.number }}</span>
-              <span class="op-sub">
-                {{ order.supplier_name }}{{ order.supplier_reference ? ` · ${order.supplier_reference}` : '' }}{{ order.expected_on ? ` · verwacht ${expected(order.expected_on)}` : '' }}
-              </span>
-              <span class="op-sub">{{ order.line_count }} {{ order.line_count === 1 ? 'regel' : 'regels' }} · {{ order.open_quantity }} te ontvangen</span>
-            </span>
-            <UiPill
-              v-if="order.partial"
-              tone="info"
+            <RouterLink
+              class="op-order"
+              :to="{ name: 'orderpick-receive-order', params: { id: order.id } }"
             >
-              Deels ontvangen
-            </UiPill>
-          </RouterLink>
-        </li>
-      </ul>
-    </UiCard>
+              <span>
+                <span class="op-strong">{{ order.number }}</span>
+                <span class="op-sub">
+                  {{ order.supplier_name }}{{ order.supplier_reference ? ` · ${order.supplier_reference}` : '' }}{{ order.expected_on ? ` · verwacht ${expected(order.expected_on)}` : '' }}
+                </span>
+                <span class="op-sub">{{ order.line_count }} {{ order.line_count === 1 ? 'regel' : 'regels' }} · {{ order.open_quantity }} te ontvangen</span>
+              </span>
+              <UiPill
+                v-if="order.partial"
+                tone="info"
+              >
+                Deels ontvangen
+              </UiPill>
+            </RouterLink>
+          </li>
+        </ul>
+      </UiCard>
+    </div>
   </div>
 </template>

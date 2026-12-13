@@ -20,6 +20,16 @@ final class InvoiceSender
 
     public const string PAY_ONLINE_EN = 'You can also pay this invoice online right away: {link}';
 
+    /** The configured subject and text are Dutch; an English document gets these, as in the old app. */
+    public const string SUBJECT_EN = '{soort} {nummer} from {bedrijf}';
+
+    public const string MAIL_EN = "Dear {klant},\n\nPlease find attached {soort_klein} {nummer} dated {datum} for {bedrag} incl. VAT.\n\n{betaling}\n\nKind regards,\n{bedrijf}";
+
+    /** {betaling} of a credit note and of a paid invoice (old DocText mail.creditSettled / mail.alreadyPaid). */
+    private const array SETTLED = ['nl' => 'Het bedrag verrekenen wij met u.', 'en' => 'We will settle the amount with you.'];
+
+    private const array ALREADY_PAID = ['nl' => 'Deze factuur is al voldaan, dank u wel.', 'en' => 'This invoice has already been paid, thank you.'];
+
     public function __construct(private readonly InvoiceSettings $settings, private readonly AuditLog $audit, private readonly InvoicePayments $payments) {}
 
     /**
@@ -31,11 +41,12 @@ final class InvoiceSender
     {
         $settings = $this->settings->get();
         $values = $this->values($invoice);
+        $english = $invoice->language === 'en';
 
         return [
             'to' => (string) ($invoice->customer['email'] ?? ''),
-            'subject' => InvoiceSettings::fill($settings['mail_subject'], $values),
-            'text' => trim((string) preg_replace("/\n{3,}/", "\n\n", InvoiceSettings::fill($settings['mail_text'], $values))),
+            'subject' => InvoiceSettings::fill($english ? self::SUBJECT_EN : $settings['mail_subject'], $values),
+            'text' => trim((string) preg_replace("/\n{3,}/", "\n\n", InvoiceSettings::fill($english ? self::MAIL_EN : $settings['mail_text'], $values))),
         ];
     }
 
@@ -48,31 +59,43 @@ final class InvoiceSender
     {
         $settings = $this->settings->get();
         $profile = $this->settings->profile();
-        $english = $invoice->language === 'en';
+        $language = $invoice->language === 'en' ? 'en' : 'nl';
+        $english = $language === 'en';
         $kind = $invoice->isCredit() ? ($english ? 'Credit note' : 'Creditfactuur') : ($english ? 'Invoice' : 'Factuur');
-        $payment = '';
+        $dueDate = InvoicePdf::date($invoice->due_date->toDateString(), $language);
         $link = '';
-        if (! $invoice->isCredit() && $invoice->status === Invoice::FINAL) {
+        if ($invoice->isCredit()) {
+            $payment = self::SETTLED[$language];
+        } elseif ($invoice->status === Invoice::PAID) {
+            $payment = self::ALREADY_PAID[$language];
+        } else {
             $payment = InvoiceSettings::fill($english ? InvoiceSettings::ENGLISH_PAYMENT_TEXT : $settings['payment_text'], [
                 'dagen' => (string) ($invoice->payment_days ?? $settings['payment_days']),
                 'iban' => $profile['iban'] !== '' ? $profile['iban'] : 'onze rekening',
-                'nummer' => (string) $invoice->number,
-                'vervaldatum' => $invoice->due_date->format('d-m-Y'),
+                'nummer' => $invoice->number ?? '(volgt)',
+                'vervaldatum' => $dueDate,
             ]);
-            $link = (string) $this->payments->linkFor($invoice);
+            if ($invoice->status === Invoice::FINAL) {
+                $link = (string) $this->payments->linkFor($invoice);
+            }
             if ($link !== '') {
                 $payment = trim($payment."\n\n".str_replace('{link}', $link, $english ? self::PAY_ONLINE_EN : self::PAY_ONLINE));
             }
         }
+        $contact = trim((string) ($invoice->customer['contact'] ?? ''));
+        $name = trim((string) ($invoice->customer['name'] ?? ''));
 
+        // Same values as the old app (invoice-mail.js valuesOf): "factuur F2026-0001", dates and amounts in the
+        // notation of the document language, "klant" when the customer has no name.
         return [
             'soort' => $kind,
-            'soort_klein' => mb_strtolower($english ? $kind : 'de '.$kind),
-            'nummer' => (string) $invoice->number,
-            'klant' => (string) ($invoice->customer['contact'] ?? $invoice->customer['name'] ?? ''),
-            'bedrag' => InvoicePdf::money($invoice->total_cents),
-            'datum' => $invoice->invoice_date->format('d-m-Y'),
-            'vervaldatum' => $invoice->due_date->format('d-m-Y'),
+            'soort_klein' => mb_strtolower($kind),
+            'nummer' => $invoice->number ?? '('.($english ? 'draft' : 'concept').')',
+            'klant' => $contact !== '' ? $contact : ($name !== '' ? $name : ($english ? 'customer' : 'klant')),
+            // A non-breaking space after the euro sign, as the old app (Intl) wrote it, so a mail never wraps there.
+            'bedrag' => str_replace('€ ', "€\u{00A0}", InvoicePdf::money($invoice->total_cents, $language)),
+            'datum' => InvoicePdf::date($invoice->invoice_date->toDateString(), $language),
+            'vervaldatum' => $dueDate,
             'iban' => $profile['iban'],
             'betaling' => $payment,
             'betaallink' => $link,

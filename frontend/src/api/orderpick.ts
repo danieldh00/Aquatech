@@ -112,11 +112,12 @@ export function pickOrder(
   lines: { line_id: string; qty: number }[],
   shipmentCount: number,
   backorder: BackorderChoice[] = [],
+  clientId?: string,
   client: ApiClient = api,
 ): Promise<PickResult> {
   return client.request(`/api/orderpick/orders/${encodeURIComponent(id)}/pick`, {
     method: 'POST',
-    body: backorder.length > 0 ? { lines, shipment_count: shipmentCount, backorder } : { lines, shipment_count: shipmentCount },
+    body: { lines, shipment_count: shipmentCount, ...(backorder.length > 0 ? { backorder } : {}), ...(clientId === undefined ? {} : { client_id: clientId }) },
     schema: pickResultSchema,
   })
 }
