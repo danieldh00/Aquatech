@@ -64,3 +64,25 @@ export function downloadArticleTemplate(client: ApiClient = api): Promise<{ blob
 export function downloadArticleExport(client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
   return client.download('/api/articles/export')
 }
+
+/** The example file for new articles: twelve columns, an explanation and the allowed values. */
+export function downloadNewArticleTemplate(client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download('/api/articles/import-new/template')
+}
+
+/** Checks a file with new articles; writes nothing. */
+export function previewNewArticleImport(file: File, client: ApiClient = api): Promise<TransferPreview> {
+  return client.request('/api/articles/import-new', { method: 'POST', body: body(file, false, false), schema: transferPreviewSchema })
+}
+
+/** Writes the good rows of the same file; `skipErrors` leaves the wrong rows out. */
+export function applyNewArticleImport(file: File, skipErrors: boolean, client: ApiClient = api): Promise<TransferDone> {
+  return client.request('/api/articles/import-new', { method: 'POST', body: body(file, true, skipErrors), schema: transferDoneSchema })
+}
+
+/** The rows with a problem as an Excel file, to correct and send again. */
+export function downloadNewArticleErrors(file: File, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  const form = body(file, false, false)
+  form.set('errors', '1')
+  return client.download('/api/articles/import-new', undefined, 'POST', undefined, form)
+}
