@@ -268,13 +268,14 @@
   align-items: stretch;
 }
 
-.op-scaninput {
+.op .op-scan .op-scaninput {
+  min-height: 52px;
   padding: 12px 14px;
   border: 2px solid var(--color-border);
   font-size: 1.125rem;
 }
 
-.op-scaninput:focus-visible {
+.op .op-scan .op-scaninput:focus-visible {
   border-color: var(--at-teal);
   outline: 2px solid var(--at-teal);
   outline-offset: 2px;
