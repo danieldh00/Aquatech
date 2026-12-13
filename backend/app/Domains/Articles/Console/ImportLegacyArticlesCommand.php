@@ -3,6 +3,7 @@
 namespace App\Domains\Articles\Console;
 
 use App\Domains\Articles\LegacyArticleImporter;
+use App\Domains\Articles\LegacyCategoryPlacement;
 use App\Domains\Articles\LegacyPriceFactorImport;
 use App\Domains\Settings\Legacy\ParkedSettings;
 use App\Domains\Settings\Settings;
@@ -28,10 +29,10 @@ final class ImportLegacyArticlesCommand extends Command
 
     protected $description = 'Neem leveranciers, indeling en artikelen over uit de oude database (veilig opnieuw te draaien)';
 
-    public function handle(LegacyArticleImporter $importer, ConnectionResolverInterface $connections, LegacyPriceFactorImport $priceFactors): int
+    public function handle(LegacyArticleImporter $importer, ConnectionResolverInterface $connections, LegacyPriceFactorImport $priceFactors, LegacyCategoryPlacement $placement): int
     {
         if ((bool) $this->option('auto')) {
-            return $this->takeOver($importer, $priceFactors);
+            return $this->takeOver($importer, $priceFactors, $placement);
         }
         $url = $this->option('url');
         $name = 'legacy';
@@ -72,11 +73,12 @@ final class ImportLegacyArticlesCommand extends Command
      * start. The outcome is remembered in the internal setting `articlesImport` (also when nothing was there to take over);
      * a failed run is not remembered, so the next start tries again (the import is safe to repeat).
      */
-    private function takeOver(LegacyArticleImporter $importer, LegacyPriceFactorImport $priceFactors): int
+    private function takeOver(LegacyArticleImporter $importer, LegacyPriceFactorImport $priceFactors, LegacyCategoryPlacement $placement): int
     {
         $settings = new Settings;
         if ($settings->isStored('articlesImport')) {
             $this->takeOverPriceFactors($priceFactors, $settings);
+            $this->placeInCategories($placement, $settings);
 
             return self::SUCCESS;
         }
@@ -97,8 +99,33 @@ final class ImportLegacyArticlesCommand extends Command
         $settings->set('articlesImport', ['at' => now()->toIso8601String(), ...$counts]);
         $this->table(['Onderdeel', 'Aantal'], array_map(static fn (string $key, int $count): array => [$key, $count], array_keys($counts), $counts));
         $this->takeOverPriceFactors($priceFactors, $settings);
+        $this->placeInCategories($placement, $settings);
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Old articles without an own category get the category their old shop category points to (see
+     * LegacyCategoryPlacement), once; the outcome is kept in `articleCategoriesImport`. A failure never stops the start.
+     */
+    private function placeInCategories(LegacyCategoryPlacement $placement, Settings $settings): void
+    {
+        if ($settings->isStored('articleCategoriesImport')) {
+            return;
+        }
+        try {
+            $legacy = LegacySchema::fromConfig();
+            if (! $legacy->has('tenants')) {
+                return;
+            }
+            $counts = $placement->run($legacy, $legacy->mainTenantId());
+        } catch (Throwable $exception) {
+            $this->warn('Artikelen indelen in categorieën mislukt: '.Takeover::failed('artikelen', $exception));
+
+            return;
+        }
+        $settings->set('articleCategoriesImport', ['at' => now()->toIso8601String(), ...$counts]);
+        $this->info('Artikelen ingedeeld in categorieën: '.json_encode($counts));
     }
 
     /**
