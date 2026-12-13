@@ -13,6 +13,22 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.65.9',
+      date: '2026-12-13',
+      title: 'Werkorders-overzicht weer zoals voorheen',
+      items: [
+        { text: 'Het overzicht Werkorders heeft weer de tegels bovenaan (nieuw, gepland, komende 7 dagen, in uitvoering, gereed), de filters, de kolommen Uitvoerder, Uren en Laatst gewijzigd, Exporteer naar Excel, de Prullenbak en Koppel op naam.', for: ['werkorders'] },
+      ],
+    },
+    {
+      version: '1.65.8',
+      date: '2026-12-13',
+      title: 'Planning-agenda weer als tijdraster',
+      items: [
+        { text: 'De Planning heeft weer de agenda met tijdraster per dag (uitvoerders naast elkaar) of werkweek, de maandweergave, de tegels bovenaan, het paneel Klant vraagt ander moment, de lijst In te plannen, slepen naar een tijdstip (op een telefoon: kies een werkorder en tik op een moment) en Excel.', for: ['planning'] },
+      ],
+    },
+    {
       version: '1.65.7',
       date: '2026-12-13',
       title: 'Verpakkingen en voorraadweergave in de nieuwe app',

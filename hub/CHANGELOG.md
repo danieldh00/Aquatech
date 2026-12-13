@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.65.9
+
+- `GET /api/workorders` geeft `counts` (per status, komende 7 dagen, zonder klantrecord) en kent het filter `unlinked`.
+- Nieuw: `GET /api/workorders.xlsx` (zelfde filters, hoogstens 5000 regels) en `POST /api/workorders/link-customers` (koppelt op exacte naam aan precies één klant, rechten werkorders en klanten, audit `werkorders_klanten_gekoppeld`).
+- Werkorders-scherm (SPA) volgt de oude indeling; statuskleuren zoals in de oude app.
+
+## 1.65.8
+
+- Nieuw: `GET /api/planning.xlsx?from&to[&assignee_id]` (recht planning, een regel per werkdag).
+- Werkorder-JSON geeft `appointment_reason` (reden van de klant bij een ander moment).
+- Planning-scherm (SPA) volgt de oude indeling; tijdrekenwerk in `planningGrid.ts`.
+
 ## 1.65.7
 
 Nieuwe stack: migratie 0168 (code verpakking `varchar(40)`), `ArticleData` geeft per verpakking `stock` en `cost_price_cents` plus `stock_split` en `stock_loose`; migratie 0169 `articles.stock_display` en `stock_display_days`, catalogusfeed `stock.display` en `stock.display_days` (met overerving van de groep via `ArticleDirectory::stockDisplays`), de Node-shop leest ze nu uit de feed in plaats van altijd `auto`. Melding: TAK-0010, TAK-0011.
