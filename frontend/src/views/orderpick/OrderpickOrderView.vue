@@ -11,7 +11,6 @@ import {
   type BackorderChoice,
   type BackorderReason,
   scanMatches,
-  shippingLabel,
   type PickLine,
   type PickOrder,
   type PickResult,
@@ -406,7 +405,7 @@ onBeforeUnmount(() => {
       <OrderpickHead
         :title="order.number"
         :back-to="{ name: 'orderpick' }"
-        :note="`${shippingLabel(order.shipping_method)}${order.shipment_count > 0 ? ' · nalevering' : ''}`"
+        :note="order.shipment_count > 0 ? 'nalevering' : undefined"
       />
 
       <div class="op-stack">
