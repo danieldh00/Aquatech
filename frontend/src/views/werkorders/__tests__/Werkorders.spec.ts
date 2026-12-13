@@ -153,6 +153,35 @@ describe('Werkorders', () => {
     expect(wrapper.findAll('button').some((button) => button.text() === 'Opnieuw laden')).toBe(true)
   })
 
+  it('keeps the revision of the form after booking hours, so a colleague\'s change gives a conflict', async () => {
+    document.cookie = 'XSRF-TOKEN=test'
+    let reads = 0
+    let savedRevision: unknown = null
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.pathname : input.url
+      const key = `${init?.method ?? 'GET'} ${url}`
+      if (key === `GET /api/workorders/${ID}`) {
+        reads += 1
+        return Promise.resolve(new Response(JSON.stringify({ ...detail, revision: reads === 1 ? 3 : 4 }), { status: 200 }))
+      }
+      if (key === `POST /api/workorders/${ID}/hours`) return Promise.resolve(new Response(JSON.stringify(detail.hours[0]), { status: 201 }))
+      if (key === `PUT /api/workorders/${ID}`) {
+        savedRevision = (JSON.parse(init?.body as string) as { revision: number }).revision
+        return Promise.resolve(new Response(JSON.stringify({ ...detail, revision: 5 }), { status: 200 }))
+      }
+      if (key === 'GET /api/workorder-staff') return Promise.resolve(new Response(JSON.stringify({ data: [] }), { status: 200 }))
+      return Promise.resolve(new Response(JSON.stringify({ message: 'Not found' }), { status: 404 }))
+    })
+    const wrapper = mount(WerkorderView, { attachTo: document.body, global: { plugins: [await router(`/werkorders/${ID}`)] } })
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Uren boeken')?.trigger('click')
+    await flushPromises()
+    expect(reads).toBe(2)
+    await wrapper.findAll('button').find((button) => button.text() === 'Opslaan')?.trigger('click')
+    await flushPromises()
+    expect(savedRevision).toBe(3)
+  })
+
   it('shows the timesheet per employee', async () => {
     stubFetch({
       'GET /api/workorder-staff': [200, { data: [{ id: owner.id, name: 'Eigenaar' }] }],
