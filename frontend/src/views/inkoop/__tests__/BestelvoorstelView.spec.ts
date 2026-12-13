@@ -11,7 +11,7 @@ import BestelvoorstelView from '../BestelvoorstelView.vue'
 const base = '/api/purchasing'
 const proposal = orderDetail({ status: 'concept', origin: 'voorstel' })
 const liveItem = {
-  article_id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling', unit: 'st', available: '1', min_qty: '5', target: '10', incoming: '0', order_quantity: '9',
+  article_id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling', unit: 'st', available: '1', min_qty: '5', target: '10', incoming: '0', backorder: '0', backorder_orders: [], pack_plan: [], order_quantity: '9',
   unit_cost_cents: null, amount_cents: null, supplier: null, supplier_sku: null,
 }
 
@@ -58,6 +58,18 @@ describe('BestelvoorstelView', () => {
     expect(calls.indexOf(`POST ${base}/proposals/refresh`)).toBeLessThan(calls.indexOf(`GET ${base}/proposals`))
     expect(wrapper.text()).toContain('Groothandel Noord (IO2026-0001)')
     expect(wrapper.text()).toContain('Geen leverancier')
+  })
+
+  it('shows the backorder with its order numbers in the live proposal', async () => {
+    const withBackorder = { ...liveItem, backorder: '4', backorder_orders: ['WEB-2026-0003'] }
+    const { wrapper } = await mountWith({ [`GET ${base}/proposal`]: [200, { items: [withBackorder], total_cents: null }] })
+    expect(wrapper.text()).toContain('waarvan backorder 4 (WEB-2026-0003)')
+  })
+
+  it('shows the cheapest combination of purchase packs', async () => {
+    const withPlan = { ...liveItem, pack_plan: [{ name: 'doos', qty: 40, supplier_sku: 'X-40', cost_cents: 3600, count: 1 }, { name: 'zak', qty: 10, supplier_sku: 'X-10', cost_cents: 1000, count: 2 }] }
+    const { wrapper } = await mountWith({ [`GET ${base}/proposal`]: [200, { items: [withPlan], total_cents: null }] })
+    expect(wrapper.text()).toContain('1 × doos van 40 + 2 × zak van 10')
   })
 
   it('still loads when refreshing fails', async () => {

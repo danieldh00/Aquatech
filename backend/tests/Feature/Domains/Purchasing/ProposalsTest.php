@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Purchasing;
 
+use App\Domains\Purchasing\BackorderDemand;
 use App\Domains\Purchasing\ProposalDismissal;
 use App\Domains\Purchasing\PurchaseOrder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -57,6 +58,63 @@ final class ProposalsTest extends TestCase
             ->assertJsonPath('items.1.order_quantity', '5')
             ->assertJsonPath('items.1.supplier', null)
             ->assertJsonPath('total_cents', 5500);
+    }
+
+    public function test_open_backorder_comes_on_top_also_above_the_minimum(): void
+    {
+        $this->stockUser();
+        $below = $this->article('A-1', ['cost_price_cents' => 100]);
+        $above = $this->article('B-2', ['cost_price_cents' => 100]);
+        $none = $this->article('C-3');
+        $this->fakeStock([
+            $below => $this->level('0', '20'),
+            $above => $this->level('8', '5'),
+            $none => $this->level('9', '5'),
+        ]);
+        $this->app->instance(BackorderDemand::class, new class($below, $above) implements BackorderDemand
+        {
+            public function __construct(private readonly string $below, private readonly string $above) {}
+
+            public function perArticle(): array
+            {
+                return [
+                    $this->below => ['units' => 40000, 'orders' => ['WEB-2026-0003']],
+                    $this->above => ['units' => 20000, 'orders' => ['WEB-2026-0004', 'WEB-2026-0005']],
+                ];
+            }
+        });
+
+        // Below the minimum: the normal 40 to reach twice the minimum, never less than the 4 of the backorder.
+        // Above the minimum: just the 2 of the backorder, with the order numbers.
+        $this->getJson('/api/purchasing/proposal')->assertOk()
+            ->assertJsonCount(2, 'items')
+            ->assertJsonPath('items.0.code', 'A-1')->assertJsonPath('items.0.order_quantity', '40')->assertJsonPath('items.0.backorder', '4')
+            ->assertJsonPath('items.0.backorder_orders', ['WEB-2026-0003'])
+            ->assertJsonPath('items.1.code', 'B-2')->assertJsonPath('items.1.order_quantity', '2')->assertJsonPath('items.1.backorder_orders', ['WEB-2026-0004', 'WEB-2026-0005']);
+    }
+
+    public function test_the_proposal_picks_the_cheapest_combination_of_purchase_packs(): void
+    {
+        $this->stockUser();
+        $bosta = $this->supplier('Bosta');
+        $article = $this->article('A-1', ['cost_price_cents' => 200]);
+        $this->putJson("/api/articles/{$article}/suppliers", ['suppliers' => [[
+            'supplier_id' => $bosta->id,
+            'cost_price_cents' => 150,
+            'order_qty' => 1,
+            'preferred' => true,
+            'packs' => [
+                ['name' => 'zak', 'qty' => 10, 'supplier_sku' => 'X-10', 'cost_price_cents' => 1000],
+                ['name' => 'doos', 'qty' => 40, 'supplier_sku' => 'X-40', 'cost_price_cents' => 3600],
+            ],
+        ]]])->assertOk();
+        $this->fakeStock([$article => $this->level('0', '30', '60')]);
+
+        $this->getJson('/api/purchasing/proposal')->assertOk()
+            ->assertJsonPath('items.0.order_quantity', '60')
+            ->assertJsonPath('items.0.pack_plan.0.name', 'doos')->assertJsonPath('items.0.pack_plan.0.count', 1)->assertJsonPath('items.0.pack_plan.0.supplier_sku', 'X-40')
+            ->assertJsonPath('items.0.pack_plan.1.name', 'zak')->assertJsonPath('items.0.pack_plan.1.count', 2)
+            ->assertJsonPath('items.0.amount_cents', 5600);
     }
 
     public function test_refresh_approve_dismiss_and_restore(): void
