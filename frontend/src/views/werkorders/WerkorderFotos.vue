@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
 import {
   deletePhoto,
@@ -40,9 +40,17 @@ const caption = ref('')
 const customerVisible = ref(false)
 const opened = ref<WorkOrderPhoto | null>(null)
 const fileField = ref<HTMLInputElement | null>(null)
+const cameraField = ref<HTMLInputElement | null>(null)
 const progress = ref<string | null>(null)
 const uploading = useSubmit()
 const changing = useSubmit()
+
+/** The photos grouped per phase (voor, tijdens, oplevering); empty phases are left out. */
+const groups = computed(() =>
+  (Object.keys(PHOTO_KINDS) as PhotoKind[])
+    .map((phase) => ({ kind: phase, label: PHOTO_KINDS[phase], photos: photos.value.filter((photo) => photo.kind === phase) }))
+    .filter((group) => group.photos.length > 0),
+)
 
 function isKind(value: string): value is PhotoKind {
   return value in PHOTO_KINDS
@@ -124,47 +132,28 @@ onMounted(() => {
       {{ changing.error.value }}
     </UiAlert>
 
-    <ul
-      v-if="photos.length > 0"
-      class="wo-photos"
-    >
-      <li
-        v-for="photo in photos"
-        :key="photo.id"
-      >
-        <button
-          type="button"
-          class="wo-photo"
-          :aria-label="`Foto ${PHOTO_KINDS[isKind(photo.kind) ? photo.kind : 'oplevering']}${photo.caption ? ': ' + photo.caption : ''} openen`"
-          @click="opened = photo"
-        >
-          <img
-            :src="photoUrl(workOrderId, photo.id, true)"
-            alt=""
-            loading="lazy"
-            width="160"
-            height="120"
-          >
-          <span class="wo-sub">
-            {{ PHOTO_KINDS[isKind(photo.kind) ? photo.kind : 'oplevering'] }}<template v-if="!photo.customer_visible"> · alleen intern</template>
-          </span>
-        </button>
-      </li>
-    </ul>
-    <p
-      v-else-if="!loadError"
-      class="wo-sub"
-    >
-      Nog geen foto's.
+    <p class="wo-lead">
+      Leg vast hoe de installatie is aangelegd en opgeleverd; de foto's komen in het klantdossier. Foto's worden verkleind en zonder locatiegegevens versleuteld opgeslagen.
     </p>
 
     <div
       v-if="photos.length < max"
-      class="wo-photo-add"
+      class="wo-photo-bar"
     >
+      <UiButton
+        variant="primary"
+        :busy="uploading.busy.value"
+        @click="cameraField?.click()"
+      >
+        {{ uploading.busy.value ? (progress ?? 'Bezig…') : 'Foto maken' }}
+      </UiButton>
+      <UiButton @click="fileField?.click()">
+        Foto's kiezen
+      </UiButton>
       <UiField
         v-slot="{ id: fieldId }"
-        label="Soort"
+        label="Fase"
+        class="wo-photo-bar__kind"
       >
         <UiSelect
           :id="fieldId"
@@ -175,8 +164,8 @@ onMounted(() => {
       </UiField>
       <UiField
         v-slot="{ id: fieldId, describedBy }"
-        label="Bijschrift"
-        hint="Optioneel"
+        label="Bijschrift (optioneel)"
+        class="wo-photo-bar__kind"
       >
         <UiInput
           :id="fieldId"
@@ -190,32 +179,71 @@ onMounted(() => {
           v-model="customerVisible"
           type="checkbox"
         >
-        <span>Klant ziet deze foto in het portaal</span>
+        <span>Zichtbaar voor de klant</span>
       </label>
-      <div class="wo-actions">
-        <UiButton
-          variant="primary"
-          :busy="uploading.busy.value"
-          @click="fileField?.click()"
-        >
-          {{ uploading.busy.value ? (progress ?? 'Bezig…') : "Foto's toevoegen" }}
-        </UiButton>
-        <input
-          ref="fileField"
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          multiple
-          hidden
-          aria-label="Foto's kiezen"
-          @change="add"
-        >
-      </div>
+      <input
+        ref="cameraField"
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        capture="environment"
+        hidden
+        aria-label="Foto maken"
+        @change="add"
+      >
+      <input
+        ref="fileField"
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        multiple
+        hidden
+        aria-label="Foto's kiezen"
+        @change="add"
+      >
     </div>
     <p
       v-else
       class="wo-sub"
     >
       Maximaal {{ max }} foto's per werkorder.
+    </p>
+
+    <section
+      v-for="group in groups"
+      :key="group.kind"
+      class="wo-photo-group"
+    >
+      <h3>{{ group.label }} ({{ group.photos.length }})</h3>
+      <ul class="wo-photos">
+        <li
+          v-for="photo in group.photos"
+          :key="photo.id"
+        >
+          <button
+            type="button"
+            class="wo-photo"
+            @click="opened = photo"
+          >
+            <img
+              :src="photoUrl(workOrderId, photo.id, true)"
+              alt=""
+              loading="lazy"
+              width="160"
+              height="120"
+            >
+            <span class="wo-photo__badge">{{ group.label }} · {{ photo.customer_visible ? 'Klant ziet dit' : 'Alleen intern' }}</span>
+            <span
+              v-if="photo.caption"
+              class="wo-sub"
+            >{{ photo.caption }}</span>
+          </button>
+        </li>
+      </ul>
+    </section>
+    <p
+      v-if="photos.length === 0 && !loadError"
+      class="wo-sub"
+    >
+      Nog geen foto's.
     </p>
 
     <div

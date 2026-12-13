@@ -168,6 +168,7 @@ function printWorkOrder(): void {
 }
 
 const hoursForm = reactive({ date: today(), start: '', end: '', pause: '0', minutes: '', kind: 'werk', stepId: '', note: '' })
+const reportForm = reactive({ notes: '', completedOn: '', signedBy: '' })
 const materialForm = reactive({ date: today(), code: '', description: '', unit: '', quantity: '', note: '' })
 
 const saving = useSubmit()
@@ -296,6 +297,9 @@ function fill(current: WorkOrder, remember = true, keepInput = false): void {
   form.instructions = current.instructions ?? ''
   form.siteNotes = current.site_notes ?? ''
   form.internalNote = current.internal_note ?? ''
+  reportForm.notes = current.data.report.notes
+  reportForm.completedOn = current.data.report.completed_on ?? ''
+  reportForm.signedBy = current.data.report.signed_by
 }
 
 /**
@@ -406,7 +410,11 @@ function input(): WorkOrderInput {
     site_notes: form.siteNotes,
     internal_note: form.internalNote,
   }
-  if (!isNew.value) result.data = { steps: stepList.value, materials: materialList.value }
+  if (!isNew.value) result.data = {
+    steps: stepList.value,
+    materials: materialList.value,
+    report: { notes: reportForm.notes, completed_on: reportForm.completedOn || null, signed_by: reportForm.signedBy },
+  }
   if (canPlan) {
     result.planned_date = form.plannedDate || null
     result.start_time = form.startTime || null
@@ -1560,6 +1568,44 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
             </UiButton>
           </div>
           </div>
+        </UiCard>
+
+        <UiCard title="Oplevering">
+          <UiFormGrid :columns="2">
+            <UiField
+              v-slot="{ id: fieldId, describedBy }"
+              label="Opmerkingen na uitvoering"
+              class="full"
+            >
+              <UiTextarea
+                :id="fieldId"
+                v-model="reportForm.notes"
+                :described-by="describedBy"
+                :rows="3"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id: fieldId, describedBy }"
+              label="Opgeleverd op"
+            >
+              <UiInput
+                :id="fieldId"
+                v-model="reportForm.completedOn"
+                type="date"
+                :described-by="describedBy"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id: fieldId, describedBy }"
+              label="Afgetekend door (klant)"
+            >
+              <UiInput
+                :id="fieldId"
+                v-model="reportForm.signedBy"
+                :described-by="describedBy"
+              />
+            </UiField>
+          </UiFormGrid>
         </UiCard>
 
         <WerkorderFotos :work-order-id="workOrder.id" />
