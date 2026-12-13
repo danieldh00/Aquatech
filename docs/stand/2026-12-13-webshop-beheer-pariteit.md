@@ -15,3 +15,8 @@ De shop meldt na toestemming van de bezoeker `POST /api/shop/events` (stap uit `
 
 ## Verzenden (volgende PR)
 Verzenden staat nu als één kaart "Verzending" met de oude introtekst, Afhalen eerst (met het standaardgewicht), daarna DPD, Pallet en Eigen transport als omlijnde blokken, en de knop "Verzending opslaan" links, zoals in de oude app.
+
+## Zendingen bij een bestelling en Zoekmachines
+- Orderdetail heeft een kaart "Zendingen": per zending nummer, moment, wie, vervoerder en een volgcode die je kunt invullen of wissen (`PUT /api/orderpick/orders/{order}/shipments/{shipment}/tracking`, recht `orderpick`, audit `orderpick.tracking_set`), plus "Alles wat leverbaar is verzenden" (hergebruikt de pick-API).
+- Zoekmachines heeft de oude introtekst, het vinkje "Zoekmachines mogen de webshop opnemen" en de knop "Zoekmachines opslaan".
+- Nog open uit de functie-inventaris: voorraadmelding, betalingsherinnering onbetaalde bestelling, reservering op rekening vrijgeven (accountHoldDays), bulk-pakbonnen, VIES per bestelling, zakelijke aanvraag goedkeuren plus mail, handmatig status/factuur bij een bestelling, orderpick Ontvangen en Tellen plus offline picken.

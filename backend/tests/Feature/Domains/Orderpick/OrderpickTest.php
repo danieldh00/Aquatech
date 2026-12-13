@@ -40,6 +40,7 @@ final class OrderpickTest extends TestCase
         $this->actingAs(User::factory()->withRole('installateur')->create());
         $this->getJson('/api/orderpick/orders')->assertForbidden();
         $this->postJson('/api/orderpick/orders/00000000-0000-4000-8000-000000000000/pick', [])->assertForbidden();
+        $this->putJson('/api/orderpick/orders/00000000-0000-4000-8000-000000000000/shipments/00000000-0000-4000-8000-000000000000/tracking', ['tracking_code' => 'X1'])->assertForbidden();
         $this->actingAs(User::factory()->withRole('picker')->create());
         $this->getJson('/api/orderpick/orders')->assertOk();
         $this->getJson('/api/orderpick/orders/00000000-0000-4000-8000-000000000000')->assertNotFound();
@@ -117,6 +118,25 @@ final class OrderpickTest extends TestCase
         $this->assertSame(2, DB::table('audit_log')->where('event', 'orderpick.picked')->count());
         $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 1]], 'shipment_count' => 2])
             ->assertConflict()->assertJsonPath('code', 'not_pickable');
+    }
+
+    public function test_the_tracking_code_of_a_shipment_can_be_set_and_cleared(): void
+    {
+        $this->stocked('SPR-1', '10');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $shipment = $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 1]], 'shipment_count' => 0])
+            ->assertCreated()->json('shipment.id');
+        $this->assertIsString($shipment);
+        $url = '/api/orderpick/orders/'.$order.'/shipments/'.$shipment.'/tracking';
+
+        $this->putJson($url, ['tracking_code' => 'JVGL 0603 1234'])->assertOk()->assertJsonPath('shipment.tracking_code', 'JVGL 0603 1234');
+        $this->getJson('/api/orderpick/orders/'.$order)->assertOk()->assertJsonPath('order.shipments.0.tracking_code', 'JVGL 0603 1234');
+        $this->putJson($url, ['tracking_code' => 'bad<code>'])->assertUnprocessable();
+        $this->putJson($url, ['tracking_code' => ''])->assertOk()->assertJsonPath('shipment.tracking_code', null);
+        $this->putJson('/api/orderpick/orders/'.$order.'/shipments/00000000-0000-4000-8000-000000000000/tracking', ['tracking_code' => 'X1'])->assertNotFound();
+        $this->putJson('/api/orderpick/orders/00000000-0000-4000-8000-000000000000/shipments/'.$shipment.'/tracking', ['tracking_code' => 'X1'])->assertNotFound();
+        $this->assertSame(2, DB::table('audit_log')->where('event', 'orderpick.tracking_set')->count());
     }
 
     public function test_the_backorder_list_shows_open_lines_of_partly_shipped_orders_to_voorraad_only(): void
