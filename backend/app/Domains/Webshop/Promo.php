@@ -57,7 +57,7 @@ final readonly class Promo
             return ['price' => $regularCents, 'active' => false, 'lowered' => false, 'percent' => 0];
         }
         $changed = $promo->kind === self::KIND_PCT
-            ? $regularCents + Money::mulDiv($regularCents, $promo->value, Money::WHOLE_BP)
+            ? Money::mulDiv($regularCents, Money::WHOLE_BP + $promo->value, Money::WHOLE_BP)
             : $regularCents + $promo->value;
         $price = max(1, $changed);
         $lowered = $price < $regularCents;

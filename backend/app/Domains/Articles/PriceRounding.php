@@ -2,6 +2,8 @@
 
 namespace App\Domains\Articles;
 
+use App\Support\Money;
+
 /**
  * Rounding of a sale price that follows the price factor (ADR 0023), in whole cents. Same rules as
  * hub/backend/src/artikelen/price-factor.js (roundPrice).
@@ -42,7 +44,11 @@ final class PriceRounding
             return null;
         }
 
-        return self::round((int) round($costCents * (float) $factor, 0, PHP_ROUND_HALF_UP), $mode, $direction);
+        // The factor has four decimals; multiplying in whole numbers keeps 839,70 x 1,15 = 965,655 at 965,66 (a float
+        // product is 965,65499... and would round down).
+        $tenThousandths = (int) round((float) $factor * 10000);
+
+        return self::round(Money::mulDiv($costCents, $tenThousandths, 10000), $mode, $direction);
     }
 
     /**

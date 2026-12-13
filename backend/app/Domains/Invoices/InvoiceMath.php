@@ -56,7 +56,7 @@ final class InvoiceMath
         }
 
         $discount = self::discount($regular, $discountType, $discountBp, $discountCents);
-        $shares = self::allocate($discount, $buckets);
+        $shares = self::discountShares($discount, $buckets, $discountType, $discountBp);
 
         /** @var array<string, int> $bases category key => amount after discount, in the price mode of the invoice */
         $bases = [];
@@ -82,7 +82,7 @@ final class InvoiceMath
             $excl = $pricesIncl ? $base - $vat : $base;
             $vatRows[] = ['rate' => $rate, 'excl_cents' => $excl, 'vat_cents' => $vat];
             // The VAT of a rate spread over its categories, so the categories add up to the rate exactly.
-            $vatShares = self::allocate($vat, $rateBases);
+            $vatShares = $pricesIncl ? self::allocate($vat, $rateBases) : self::rateShares($vat, $rateBases, $rate, 100);
             foreach ($rateBases as $key => $categoryBase) {
                 $categoryVat = $vatShares[$key] ?? 0;
                 $categories[$key] = [
@@ -122,6 +122,56 @@ final class InvoiceMath
         }
 
         return Money::mulDiv($regular, max(0, min($bp, Money::WHOLE_BP)), Money::WHOLE_BP);
+    }
+
+    /**
+     * The discount per category. A percentage is taken from every category itself (as the old app did per line); a
+     * fixed amount is spread over the categories in proportion.
+     *
+     * @param  array<string, int>  $buckets  category key => amount of the regular lines
+     * @return array<string, int>
+     */
+    private static function discountShares(int $discount, array $buckets, string $type, int $bp): array
+    {
+        if ($type === 'amount') {
+            return self::allocate($discount, $buckets);
+        }
+
+        return self::rateShares($discount, $buckets, max(0, min($bp, Money::WHOLE_BP)), Money::WHOLE_BP);
+    }
+
+    /**
+     * A known total that is a fixed rate (numerator / denominator) of a set of amounts, split per amount: every share
+     * is the rate over its own amount, and the few cents of rounding between those and the total go one by one to the
+     * largest amounts. Spreading the total in proportion (allocate) instead goes wrong when positive and negative
+     * amounts almost cancel out: the rounding of the small total is then multiplied into every large amount.
+     *
+     * @template TKey of array-key
+     *
+     * @param  array<TKey, int>  $amounts
+     * @return array<TKey, int>
+     */
+    public static function rateShares(int $total, array $amounts, int $numerator, int $denominator): array
+    {
+        $shares = array_map(static fn (int $amount): int => Money::mulDiv($amount, $numerator, $denominator), $amounts);
+        $left = $total - array_sum($shares);
+        if ($left === 0 || $amounts === []) {
+            return $shares;
+        }
+        $sizes = array_map('abs', $amounts);
+        arsort($sizes);
+        $step = $left < 0 ? -1 : 1;
+        while ($left !== 0) {
+            foreach (array_keys($sizes) as $key) {
+                if ($left === 0) {
+                    break;
+                }
+                $shares[$key] += $step;
+                $left -= $step;
+            }
+        }
+
+        return $shares;
     }
 
     /**
