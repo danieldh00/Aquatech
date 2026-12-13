@@ -128,6 +128,7 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Visma', to: { name: 'visma' }, icon: 'invoice', right: 'facturen', module: 'visma', section: 'Koppelingen' },
       { label: 'Google Drive', to: { name: 'google-drive' }, icon: 'folder', right: 'beheer', section: 'Koppelingen' },
       { label: 'Back-ups', to: { name: 'backups' }, icon: 'shield', right: 'beheer', section: 'Systeem' },
+      { label: 'AI-kosten', to: { name: 'ai-usage' }, icon: 'chart', right: 'beheer', section: 'Systeem' },
       { label: 'Bewaking', to: { name: 'monitoring' }, icon: 'alert', right: 'beheer', section: 'Systeem' },
       { label: 'Overname oude app', to: { name: 'takeover' }, icon: 'folder', right: 'beheer', section: 'Systeem' },
     ],

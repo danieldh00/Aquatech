@@ -13,7 +13,7 @@ use Illuminate\Container\Attributes\Bind;
 interface OrderDocumentReader
 {
     /**
-     * @return array{answer: array<mixed>, model: string}
+     * @return array{answer: array<mixed>, model: string, usage?: array{input: int, output: int, cache_read: int, cache_write: int}}
      *
      * @throws OrderDocumentFailed
      */

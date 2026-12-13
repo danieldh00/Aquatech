@@ -71,6 +71,7 @@ export const screens = {
   googleDrive: { load: () => import('../views/koppelingen/GoogleDriveView.vue'), data: ['/api/admin/backups/drive'], warm: () => void import('@/api/backups').then((backups) => { backups.drivePreload.warm() }) },
   googleDriveReturn: { load: () => import('../views/koppelingen/GoogleDriveTerugView.vue') },
   backups: { load: () => import('../views/BackupsView.vue'), data: ['/api/admin/backups'], warm: () => void import('@/api/backups').then((backups) => { backups.backupsPreload.warm() }) },
+  'ai-usage': { load: () => import('../views/AiKostenView.vue'), data: [] },
   monitoring: { load: () => import('../views/BewakingView.vue'), data: ['/api/admin/monitoring'], warm: () => void import('@/api/monitoring').then((monitoring) => { monitoring.monitoringPreload.warm() }) },
   setPassword: { load: () => import('../views/WachtwoordInstellenView.vue') },
   news: { load: () => import('../views/NieuwsView.vue'), data: ['/api/news'], warm: () => void import('@/api/news').then((news) => { news.newsPreload.warm() }) },

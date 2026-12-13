@@ -1,5 +1,7 @@
 <?php
 
+use App\Domains\Settings\Http\ExportAiUsageController;
+use App\Domains\Settings\Http\ShowAiUsageController;
 use App\Domains\Settings\Http\ShowCaptchaController;
 use App\Domains\Settings\Http\ShowDocumentLayoutController;
 use App\Domains\Settings\Http\ShowModulesController;
@@ -35,4 +37,10 @@ Route::middleware(['auth:sanctum', 'throttle:20,1,settings-write', 'right:beheer
 // Public on purpose: the sign-in page uses the colours too. Only colours, nothing secret.
 Route::middleware(['throttle:120,1,theme-css'])->group(function (): void {
     Route::get('/theme.css', ThemeCssController::class)->name('settings.theme-css');
+});
+
+/* AI-kosten: Beheer > Systeem > AI-kosten. Read only, right `beheer`. */
+Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('admin/ai-usage')->group(function (): void {
+    Route::get('/', ShowAiUsageController::class)->name('ai-usage.show');
+    Route::get('/export', ExportAiUsageController::class)->name('ai-usage.export');
 });

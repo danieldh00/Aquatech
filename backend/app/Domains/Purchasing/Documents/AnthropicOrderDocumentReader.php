@@ -2,6 +2,7 @@
 
 namespace App\Domains\Purchasing\Documents;
 
+use App\Domains\Settings\AiUsageRecorder;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -99,6 +100,6 @@ final class AnthropicOrderDocumentReader implements OrderDocumentReader
         }
         $used = $response->json('model');
 
-        return ['answer' => $answer, 'model' => is_string($used) && $used !== '' ? $used : $model];
+        return ['answer' => $answer, 'model' => is_string($used) && $used !== '' ? $used : $model, 'usage' => AiUsageRecorder::tokensOf($response->json('usage'))];
     }
 }
