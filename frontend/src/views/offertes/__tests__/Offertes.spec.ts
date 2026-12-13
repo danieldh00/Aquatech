@@ -172,6 +172,34 @@ describe('Offertes', () => {
     expect(wrapper.findAll('button').some((button) => button.text() === 'Opslaan')).toBe(false)
   })
 
+  it('creates a new customer from the quote and picks it at once', async () => {
+    const customer = {
+      id: '0193a1c2-7d4e-7f00-8a00-0000000c0001', name: 'Piet Nieuw', company_name: null, email: 'piet@example.nl', phone: null, address: null,
+      customer_group: 'particulier', kvk_number: null, vat_number: null, vat_check: null, business_requested: false, wholesale: false,
+      wholesale_discount_bp: 0, payment_days: null, document_language: 'nl', reminders_off: false, login: 'geen', archived: false,
+      anonymized: false, archived_at: null, created_at: null,
+    }
+    const calls = stubFetch({
+      [`GET /api/quotes/${ID}`]: [200, { ...full, customer: { name: '', contact: null, address: null, email: null, phone: null, vat_number: null } }],
+      'POST /api/quotes/preview': [200, preview],
+      'POST /api/customers': [201, { customer }],
+    })
+    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === '+ Nieuwe klant')?.trigger('click')
+    await flushPromises()
+    const name = Array.from(document.body.querySelectorAll('dialog input')).find((input) => (input as HTMLInputElement).type === 'text')
+    expect(name).toBeDefined()
+    ;(name as HTMLInputElement).value = 'Piet Nieuw'
+    name?.dispatchEvent(new Event('input'))
+    await flushPromises()
+    const make = Array.from(document.body.querySelectorAll('dialog button')).find((button) => button.textContent.trim() === 'Klant maken')
+    make?.dispatchEvent(new Event('click'))
+    await flushPromises()
+    expect(calls).toContain('POST /api/customers')
+    expect(wrapper.text()).toContain('Gekoppeld aan een klant.')
+  })
+
   it('applies and saves a template', async () => {
     await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'nacalculatie'] }] }))
     vi.useFakeTimers()

@@ -48,6 +48,7 @@ import AddressLookupFields from '@/components/AddressLookupFields.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
+import { createCustomer } from '@/api/klanten'
 import UiDialog from '@/components/ui/UiDialog.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
@@ -536,6 +537,45 @@ function pickCustomer(hit: CustomerHit): void {
   if (!hit.vat_valid) form.vat_reverse_charge = false
 }
 
+// New customer from the quote, like the old app: made in the customer list and picked at once.
+const newCustomerOpen = ref(false)
+const creatingCustomer = useSubmit()
+const newCustomer = reactive({ name: '', email: '', phone: '', address: '' })
+const canCreateCustomer = computed(() => can('klanten'))
+
+function openNewCustomer(): void {
+  Object.assign(newCustomer, { name: '', email: '', phone: '', address: '' })
+  creatingCustomer.error.value = null
+  newCustomerOpen.value = true
+}
+
+async function saveNewCustomer(): Promise<void> {
+  const holder: { made: Awaited<ReturnType<typeof createCustomer>> | null } = { made: null }
+  const ok = await creatingCustomer.run(async () => {
+    holder.made = await createCustomer({
+      name: newCustomer.name.trim(),
+      email: newCustomer.email.trim() === '' ? null : newCustomer.email.trim(),
+      phone: newCustomer.phone.trim() === '' ? null : newCustomer.phone.trim(),
+      address: newCustomer.address.trim() === '' ? null : newCustomer.address,
+      customer_group: 'particulier',
+      company_name: null,
+      kvk_number: null,
+      vat_number: null,
+      payment_days: null,
+      document_language: 'nl',
+    })
+  })
+  const made = holder.made
+  if (!ok || made === null) return
+  newCustomerOpen.value = false
+  form.customer_id = made.id
+  form.name = made.name
+  form.address = made.address ?? ''
+  form.email = made.email ?? ''
+  form.phone = made.phone ?? ''
+  reverseChargeAllowed.value = false
+}
+
 function clearCustomer(): void {
   form.customer_id = null
   reverseChargeAllowed.value = false
@@ -987,6 +1027,14 @@ async function send(): Promise<void> {
                 </UiButton>
               </li>
             </ul>
+            <div v-if="canCreateCustomer && !form.customer_id">
+              <UiButton
+                variant="ghost"
+                @click="openNewCustomer"
+              >
+                + Nieuwe klant
+              </UiButton>
+            </div>
             <p
               v-if="form.customer_id"
               class="qt-sub"
@@ -1711,6 +1759,73 @@ async function send(): Promise<void> {
         @click="confirmStatus"
       >
         Bevestigen
+      </UiButton>
+    </template>
+  </UiDialog>
+
+  <UiDialog
+    v-model:open="newCustomerOpen"
+    title="Nieuwe klant"
+  >
+    <UiAlert
+      v-if="creatingCustomer.error.value"
+      tone="error"
+    >
+      {{ creatingCustomer.error.value }}
+    </UiAlert>
+    <UiFormGrid :columns="2">
+      <UiField
+        v-slot="{ id, describedBy, invalid }"
+        label="Naam"
+        required
+        :error="creatingCustomer.fieldError('name')"
+      >
+        <UiInput
+          :id="id"
+          v-model="newCustomer.name"
+          :described-by="describedBy"
+          :invalid="invalid"
+        />
+      </UiField>
+      <UiField
+        v-slot="{ id, describedBy, invalid }"
+        label="E-mail"
+        :error="creatingCustomer.fieldError('email')"
+      >
+        <UiInput
+          :id="id"
+          v-model="newCustomer.email"
+          type="email"
+          :described-by="describedBy"
+          :invalid="invalid"
+        />
+      </UiField>
+      <UiField
+        v-slot="{ id, describedBy }"
+        label="Telefoon"
+      >
+        <UiInput
+          :id="id"
+          v-model="newCustomer.phone"
+          :described-by="describedBy"
+        />
+      </UiField>
+    </UiFormGrid>
+    <AddressLookupFields
+      v-model="newCustomer.address"
+      label="Adres"
+      :error="creatingCustomer.fieldError('address')"
+    />
+    <template #actions>
+      <UiButton @click="newCustomerOpen = false">
+        Annuleren
+      </UiButton>
+      <UiButton
+        variant="primary"
+        :busy="creatingCustomer.busy.value"
+        @click="saveNewCustomer"
+      >
+        Klant maken
       </UiButton>
     </template>
   </UiDialog>
