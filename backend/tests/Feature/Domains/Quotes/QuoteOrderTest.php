@@ -122,8 +122,7 @@ class QuoteOrderTest extends TestCase
         Mail::fake();
         $this->actingAs(User::factory()->admin()->create());
         $this->putJson('/api/admin/modules', ['flags' => ['werkorder-automatisch' => false]])->assertOk();
-        $draft = $this->draft();
-        $draft['lines'][] = ['description' => 'Graszaad', 'quantity' => '3', 'unit' => 'kg', 'unit_price_cents' => 999, 'vat_rate' => 9, 'section' => 'materiaal'];
+        $draft = $this->draft(null, [['description' => 'Graszaad', 'quantity' => '3', 'unit' => 'kg', 'unit_price_cents' => 999, 'vat_rate' => 9, 'section' => 'materiaal']]);
         $id = $this->id($this->postJson('/api/quotes', [...$draft, 'discount_type' => 'amount', 'discount_cents' => 1001])->assertCreated());
         $quote = $this->postJson('/api/quotes/'.$id.'/status', ['status' => 'akkoord'])->assertOk()->json();
         $this->assertIsArray($quote);
@@ -140,9 +139,10 @@ class QuoteOrderTest extends TestCase
     }
 
     /**
+     * @param  list<array<string, mixed>>  $extraLines
      * @return array<string, mixed>
      */
-    private function draft(?string $articleId = null): array
+    private function draft(?string $articleId = null, array $extraLines = []): array
     {
         return [
             'title' => 'Beregening achtertuin',
@@ -151,6 +151,7 @@ class QuoteOrderTest extends TestCase
                 ['article_id' => $articleId, 'code' => $articleId === null ? null : 'KBI.20.12', 'description' => 'Sproeier', 'quantity' => '2', 'unit' => 'st', 'unit_price_cents' => 1250, 'vat_rate' => 21, 'section' => 'materiaal'],
                 ['description' => 'Aanleg', 'quantity' => '1,5', 'unit' => 'uur', 'unit_price_cents' => 5500, 'vat_rate' => 21, 'section' => 'arbeid'],
                 ['description' => 'Regensensor', 'quantity' => '1', 'unit' => 'st', 'unit_price_cents' => 2000, 'vat_rate' => 21, 'section' => 'materiaal', 'optional' => true, 'selected' => false],
+                ...$extraLines,
             ],
         ];
     }
