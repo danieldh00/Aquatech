@@ -5,6 +5,7 @@ namespace Tests\Feature\Domains\Archive;
 use App\Domains\Klanten\Customer;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use PragmaRX\Google2FA\Google2FA;
@@ -133,6 +134,8 @@ final class ArchiveTest extends TestCase
         $code = app(Google2FA::class)->getCurrentOtp('JBSWY3DPEHPK3PXP');
 
         foreach ([['plannen', $planId, 'plans'], ['offertes', $quoteId, 'quotes']] as [$kind, $id, $table]) {
+            // Fortify refuses a code it already accepted; forget it so the second call may reuse it.
+            Cache::forget('fortify.2fa_codes.'.md5($code));
             $this->postJson('/api/admin/archive/purge', ['kind' => $kind, 'ids' => [$id], 'confirm' => 'VERWIJDEREN', 'password' => 'password', 'code' => $code])
                 ->assertOk()->assertJsonPath('removed', 0)->assertJsonPath('blocked', 1);
             $this->assertDatabaseHas($table, ['id' => $id]);
