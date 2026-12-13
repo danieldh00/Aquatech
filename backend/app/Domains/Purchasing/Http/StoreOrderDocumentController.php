@@ -2,6 +2,7 @@
 
 namespace App\Domains\Purchasing\Http;
 
+use App\Domains\Articles\Media\PdfCheck;
 use App\Domains\Audit\AuditLog;
 use App\Domains\Purchasing\PurchaseOrder;
 use App\Domains\Purchasing\PurchaseOrderDocument;
@@ -26,6 +27,10 @@ final class StoreOrderDocumentController
         $bytes = is_string($path) ? file_get_contents($path) : false;
         if (! is_string($bytes) || ! str_starts_with($bytes, '%PDF-')) {
             return new JsonResponse(['message' => __('purchasing.document_not_pdf'), 'code' => 'invalid_file'], 422);
+        }
+        $problem = PdfCheck::problem($bytes);
+        if ($problem !== null) {
+            return new JsonResponse(['message' => __('articles.'.$problem), 'code' => 'invalid_file'], 422);
         }
         /** @var User $actor */
         $actor = $request->user();

@@ -189,8 +189,9 @@ final class PurchaseOrdersTest extends TestCase
 
         $this->postJson("/api/purchasing/orders/{$id}/document", ['file' => UploadedFile::fake()->createWithContent('x.pdf', 'geen pdf')])->assertUnprocessable()->assertJsonPath('code', 'invalid_file');
         $this->getJson("/api/purchasing/orders/{$id}/document")->assertNotFound();
+        $this->postJson("/api/purchasing/orders/{$id}/document", ['file' => UploadedFile::fake()->createWithContent('actief.pdf', "%PDF-1.4\n<< /JavaScript (x) >>\n%%EOF")])->assertUnprocessable()->assertJsonPath('code', 'invalid_file');
 
-        $pdf = "%PDF-1.4\nbevestiging";
+        $pdf = "%PDF-1.4\nbevestiging\n%%EOF";
         $this->post("/api/purchasing/orders/{$id}/document", ['file' => UploadedFile::fake()->createWithContent('bevestiging.pdf', $pdf)], ['Accept' => 'application/json'])
             ->assertCreated()->assertJsonPath('document.size', strlen($pdf));
         $this->getJson("/api/purchasing/orders/{$id}")->assertOk()->assertJsonPath('document.size', strlen($pdf));
@@ -198,7 +199,7 @@ final class PurchaseOrdersTest extends TestCase
         $response = $this->get("/api/purchasing/orders/{$id}/document")->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->assertSame($pdf, $response->getContent());
 
-        $this->post("/api/purchasing/orders/{$id}/document", ['file' => UploadedFile::fake()->createWithContent('nieuw.pdf', "%PDF-1.4\nfactuur")], ['Accept' => 'application/json'])->assertCreated();
+        $this->post("/api/purchasing/orders/{$id}/document", ['file' => UploadedFile::fake()->createWithContent('nieuw.pdf', "%PDF-1.4\nfactuur\n%%EOF")], ['Accept' => 'application/json'])->assertCreated();
         $this->assertSame(1, DB::table('purchase_order_documents')->count());
     }
 
