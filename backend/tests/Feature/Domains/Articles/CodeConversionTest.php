@@ -63,6 +63,20 @@ final class CodeConversionTest extends TestCase
         $this->assertSame('geen_soort', $byCode['OUD-4']['status']);
     }
 
+    public function test_a_series_continues_behind_the_given_code(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->kind();
+        foreach (['OUD-1', 'OUD-2', 'OUD-3'] as $code) {
+            $this->idOf($this->postJson('/api/articles', $this->articleInput(['code' => $code, 'name' => 'Koppeling binnendraad 20 mm 3/4"'])));
+        }
+
+        $response = $this->getJson('/api/articles/code-conversion?after=OUD-1')->assertOk()->assertJsonPath('open', 3)->assertJsonPath('next_after', null);
+        $codes = array_map(static fn (mixed $item): mixed => is_array($item) ? $item['code'] : null, (array) $response->json('items'));
+        $this->assertSame(['OUD-2', 'OUD-3'], $codes);
+        $this->getJson('/api/articles/code-conversion?after='.str_repeat('x', 61))->assertUnprocessable();
+    }
+
     public function test_apply_converts_keeps_the_old_code_and_refuses_the_rest(): void
     {
         $this->actingAs(User::factory()->withRole('installateur')->create());
