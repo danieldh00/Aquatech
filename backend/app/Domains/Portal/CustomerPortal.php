@@ -87,7 +87,7 @@ final class CustomerPortal
     public function workOrder(Customer $customer, string $id): array
     {
         $workOrder = $this->ownWorkOrder($customer, $id);
-        /** @var array{steps?: list<array{title?: string, phase?: string, done?: bool}>, report?: array{notes?: string, completed_on?: string, signed_by?: string}} $data */
+        /** @var array{steps?: list<array{title?: string, phase?: string, done?: bool}>, report?: array{notes?: string, completed_on?: string, signed_by?: string}, design?: mixed, zones?: list<array{name?: string, kind?: string, parts?: string}>, materials?: list<array{code?: string, description?: string, quantity_hundredths?: int, unit?: string}>} $data */
         $data = $workOrder->data;
 
         return [
