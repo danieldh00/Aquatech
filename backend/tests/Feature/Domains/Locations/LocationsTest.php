@@ -95,7 +95,11 @@ final class LocationsTest extends TestCase
         $shared = $this->photo($own, true);
         $this->photo($own, false);
         $onlyForeign = $this->workOrder($other, 'Kerkstraat 9, 8071 AB Nunspeet', 'gereed');
-        DB::table('work_orders')->where('id', $own)->update(['crew' => 'Ploeg Noord']);
+        $stored = DB::table('work_orders')->where('id', $own)->value('data');
+        $ownData = (array) json_decode(is_string($stored) ? $stored : '{}', true);
+        $ownData['instructions'] = 'sleutel onder de mat';
+        $ownData['internal_note'] = 'geheim';
+        DB::table('work_orders')->where('id', $own)->update(['crew' => 'Ploeg Noord', 'data' => json_encode($ownData)]);
         $key = Locations::keyOf(self::ADDRESS);
         $this->assertIsString($key);
 
