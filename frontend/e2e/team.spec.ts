@@ -63,8 +63,10 @@ test('lays out the edit dialogs of a user and a role without problems', async ({
   expect(await findLayoutProblems(page)).toEqual([])
 
   await page.goto('./beheer/rollen')
+  // The list sits below the rights matrix; the sticky top bar only overlaps the content once the page has scrolled.
   await page.getByRole('button', { name: 'Rol Installateur bewerken' }).click()
+  await page.evaluate(() => window.scrollTo(0, 0))
   await expect(page.getByRole('dialog', { name: 'Rol Installateur bewerken' })).toBeVisible()
-  await expect(page.getByRole('checkbox', { name: /Beregeningsplanner/ })).toBeChecked()
+  await expect(page.getByRole('dialog').getByRole('checkbox', { name: /Beregeningsplanner/ })).toBeChecked()
   expect(await findLayoutProblems(page)).toEqual([])
 })
