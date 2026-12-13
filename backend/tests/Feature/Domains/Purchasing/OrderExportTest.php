@@ -2,8 +2,8 @@
 
 namespace Tests\Feature\Domains\Purchasing;
 
-use App\Models\Tenant;
 use App\Models\User;
+use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
