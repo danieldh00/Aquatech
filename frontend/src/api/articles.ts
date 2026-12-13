@@ -51,6 +51,8 @@ export const articleSchema = z.extend(articleSummarySchema, {
   weight_grams: z.nullable(z.int()),
   unit_content: z.nullable(z.string()),
   stock_managed: z.boolean(),
+  /** Delivered by the supplier straight to the customer (Melding: TAK-0022). */
+  supplier_delivers: z.optional(z.boolean()),
   specifications: z.nullable(z.array(specificationSchema)),
   price: z.object({
     factor: factorSchema,
@@ -213,6 +215,8 @@ export interface ArticleInput {
   weight_grams: number | null
   unit_content: string | null
   stock_managed: boolean
+  /** Delivered by the supplier straight to the customer (Melding: TAK-0022); left out = unchanged. */
+  supplier_delivers?: boolean
   specifications: { name: string; value: string }[] | null
 }
 

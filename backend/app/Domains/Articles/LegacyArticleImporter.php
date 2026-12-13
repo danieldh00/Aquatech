@@ -246,7 +246,7 @@ final class LegacyArticleImporter
         $query = $legacy->table($schema.'.stock_items')->where('tenant_id', $tenant)
             ->select(['id', 'code', 'name', 'unit', 'ean', 'description', 'notes', 'category_id', 'main_group_id', 'sub_group_id', 'is_group', 'group_id', 'attributes', 'sub_values',
                 'vat_rate', 'revenue_group', 'cost_price', 'transport_cost', 'sale_price', 'business_price', 'price_mode', 'price_factor', 'weight_grams', 'unit_content', 'stock_managed',
-                'specifications', 'delivery_rules', 'lead_days_min', 'lead_days_max', 'archived', 'created_at', 'updated_at'])
+                'specifications', 'supplier_delivers', 'delivery_rules', 'lead_days_min', 'lead_days_max', 'archived', 'created_at', 'updated_at'])
             ->orderByRaw('(group_id IS NOT NULL)')->orderBy('created_at')->orderBy('id');
 
         foreach ($query->cursor() as $row) {
@@ -287,6 +287,8 @@ final class LegacyArticleImporter
                 'cost_price_cents' => $isGroup ? null : $this->cents($row->cost_price), 'sale_price_cents' => $isGroup ? null : $this->cents($row->sale_price),
                 'business_price_cents' => $isGroup ? null : $this->cents($row->business_price), 'price_mode' => $mode,
                 'transport_cost_cents' => $isGroup ? null : $this->cents($row->transport_cost),
+                // Delivered by the supplier to the customer (Melding: TAK-0022, ADR 0128).
+                'supplier_delivers' => ! $isGroup && $this->flag($row->supplier_delivers),
                 'price_factor' => $row->price_factor === null ? null : max(PriceRounding::MIN_FACTOR, min(PriceRounding::MAX_FACTOR, round($this->decimal($row->price_factor), 4))),
                 'weight_grams' => $row->weight_grams === null ? null : max(0, $this->whole($row->weight_grams)),
                 'unit_content' => $row->unit_content === null || $this->decimal($row->unit_content) <= 0 ? null : round($this->decimal($row->unit_content), 4),

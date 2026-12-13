@@ -106,6 +106,27 @@ final class LegacyPurchasingImportTest extends TestCase
         $this->assertSame([4550, 'Op de pakbon'], [$order->freight_cents, $order->freight_note]);
     }
 
+    public function test_an_order_for_a_customer_order_keeps_delivery_tracking_and_mail(): void
+    {
+        DB::statement('alter table oude_app_test.purchase_orders add column web_order_id uuid, add column delivery_kind text, add column delivery_to text,
+            add column tracking_code text, add column tracking_at timestamptz, add column tracking_mailed_at timestamptz, add column mail_sent_at timestamptz, add column mail_sent_to text');
+        $this->seedOldOrder();
+        DB::table('oude_app_test.purchase_orders')->where('id', self::ORDER)->update([
+            'origin' => 'klantorder', 'web_order_id' => '0193a1c2-7d4e-7f00-8a00-00000000e001', 'delivery_kind' => 'klant',
+            'delivery_to' => '{"kind":"klant","name":"Jan Tuin","street":"Dorpsstraat 1","postcode":"8071AA","city":"Nunspeet","country":"NL"}',
+            'tracking_code' => '3SABC', 'tracking_at' => '2026-12-01 10:00:00+00', 'tracking_mailed_at' => '2026-12-01 10:01:00+00',
+            'mail_sent_at' => '2026-11-30 09:00:00+00', 'mail_sent_to' => 'orders@bosta.test',
+        ]);
+
+        $this->import()->assertSuccessful();
+
+        $order = PurchaseOrder::query()->findOrFail(self::ORDER);
+        $this->assertSame(['klantorder', '0193a1c2-7d4e-7f00-8a00-00000000e001', 'klant', '3SABC', 'orders@bosta.test'], [$order->origin, $order->web_order_id, $order->delivery_kind, $order->tracking_code, $order->mail_sent_to]);
+        $this->assertEquals(['name' => 'Jan Tuin', 'street' => 'Dorpsstraat 1', 'postcode' => '8071AA', 'city' => 'Nunspeet', 'country' => 'NL'], $order->delivery_to);
+        $this->assertNotNull($order->tracking_mailed_at);
+        $this->assertNotNull($order->mail_sent_at);
+    }
+
     public function test_a_second_run_changes_nothing_and_never_overwrites(): void
     {
         $this->seedOldOrder();

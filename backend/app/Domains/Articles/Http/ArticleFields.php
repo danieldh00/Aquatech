@@ -52,6 +52,7 @@ final class ArticleFields
             'weight_grams' => ['nullable', 'integer', 'min:0', 'max:10000000'],
             'unit_content' => ['nullable', 'numeric', 'gt:0', 'max:1000000', 'decimal:0,4'],
             'stock_managed' => ['nullable', 'boolean'],
+            'supplier_delivers' => ['nullable', 'boolean'],
             'specifications' => ['nullable', 'array', 'max:50'],
             'specifications.*' => ['array:name,value'],
             'specifications.*.name' => ['required', 'string', 'max:60'],
@@ -191,6 +192,10 @@ final class ArticleFields
         // Internal transport cost per unit (Melding: TAK-0007): only changed when the caller sends the field.
         if ($request->exists('transport_cost_cents')) {
             $values['transport_cost_cents'] = $isGroup ? null : $optional('transport_cost_cents');
+        }
+        // Delivered by the supplier to the customer (Melding: TAK-0022): only changed when the caller sends the field.
+        if ($request->exists('supplier_delivers')) {
+            $values['supplier_delivers'] = ! $isGroup && $request->boolean('supplier_delivers');
         }
 
         return $values;

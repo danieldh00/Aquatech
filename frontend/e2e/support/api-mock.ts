@@ -478,6 +478,17 @@ async function mockPurchasing(page: Page): Promise<void> {
     route.fulfill({ json: { data: [purchaseOrderSummary, { ...purchaseOrderSummary, id: '0193a1c2-7d4e-7f00-8a00-0000000f0009', number: 'IO2026-0002', status: 'concept', origin: 'voorstel', total_cents: null }], total: 2, page: 1, per_page: 25 } }),
   )
   await page.route((url) => url.pathname.endsWith(`/api/purchasing/orders/${purchaseOrderId}`), (route) => route.fulfill({ json: purchaseOrder }))
+  // Supplier orders on the webshop order screen (Melding: TAK-0022).
+  await page.route((url) => url.pathname.endsWith('/api/purchasing/customer-orders'), (route) =>
+    route.fulfill({
+      json: {
+        items: [{
+          ...purchaseOrder, status: 'concept', origin: 'klantorder', web_order_number: 'W2026-0001', web_order_id: '0193a1c2-7d4e-7f00-8a00-000000150001',
+          delivery: { kind: 'klant', address: null, lines: ['Klant', 'Dorpsstraat 1', '8071 AA Nunspeet'] }, mail_sent_at: null, mail_sent_to: '',
+        }],
+      },
+    }),
+  )
   await page.route('**/api/purchasing/proposals/refresh', (route) => route.fulfill({ json: { created: 0, updated: 1, removed: 0, skipped: 0, dismissed_skipped: 0 } }))
   await page.route('**/api/purchasing/proposals', (route) =>
     route.fulfill({

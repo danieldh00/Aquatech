@@ -74,6 +74,7 @@ const form = ref({
   weight: '',
   unitContent: '',
   stockManaged: true,
+  supplierDelivers: false,
   description: '',
   notes: '',
   cost: '',
@@ -126,6 +127,7 @@ function fillForm(source: Article): void {
     weight: source.weight_grams === null ? '' : String(source.weight_grams),
     unitContent: source.unit_content ?? '',
     stockManaged: source.stock_managed,
+    supplierDelivers: source.supplier_delivers ?? false,
     description: source.description ?? '',
     notes: source.notes ?? '',
     cost: centsToInput(source.cost_price_cents),
@@ -218,6 +220,7 @@ async function saveForm(): Promise<void> {
     weight_grams: weight,
     unit_content: optional(values.unitContent),
     stock_managed: values.stockManaged,
+    supplier_delivers: !isGroup.value && values.supplierDelivers,
     specifications: current.specifications,
   }
   const result: { article: Article | null } = { article: null }
@@ -479,6 +482,25 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
                 >
                 Voorraad bijhouden
               </label>
+            </div>
+            <div
+              v-if="!isGroup"
+              class="full checkbox"
+            >
+              <label>
+                <input
+                  v-model="form.supplierDelivers"
+                  type="checkbox"
+                  aria-describedby="supplier-delivers-hint"
+                >
+                Laten leveren door leverancier
+              </label>
+              <p
+                id="supplier-delivers-hint"
+                class="hint"
+              >
+                Een webshopbestelling met dit artikel zet een inkooporder klaar bij de voorkeursleverancier, met het adres van de klant.
+              </p>
             </div>
             <UiField
               v-slot="{ id, describedBy, invalid }"

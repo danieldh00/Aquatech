@@ -13,6 +13,7 @@ use App\Domains\Webshop\Orders\OrderStock;
 use App\Domains\Webshop\Orders\PaymentGateway;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderPaid;
+use App\Domains\Webshop\Orders\WebOrderPlaced;
 use App\Domains\Webshop\StockAvailability;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
@@ -264,6 +265,7 @@ final class ShopOrdersTest extends TestCase
 
     public function test_a_retry_with_the_same_idempotency_key_gives_the_same_order(): void
     {
+        Event::fake([WebOrderPlaced::class]);
         $this->shopArticle('SPR-1', 1000);
         $customer = $this->customer();
         $headers = $this->shopHeaders() + ['Idempotency-Key' => 'c0ffee00-1111-4222-8333-444455556666'];
@@ -291,6 +293,8 @@ final class ShopOrdersTest extends TestCase
         // Without a key every request is a new order (as before).
         $this->postJson('/api/shop/orders', $this->order(), $this->shopHeaders())->assertCreated();
         $this->assertSame(2, DB::table('web_orders')->count());
+        // The purchasing side hears of each new order once, never of a retry (Melding: TAK-0022).
+        Event::assertDispatchedTimes(WebOrderPlaced::class, 2);
     }
 
     public function test_customer_orders_come_a_page_at_a_time(): void

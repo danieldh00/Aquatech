@@ -5,6 +5,7 @@ namespace App\Domains\Purchasing;
 use App\Support\Legacy\LegacySchema;
 use App\Support\Legacy\LegacyValue;
 use App\Support\Tenancy\Tenancy;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -109,7 +110,12 @@ final class LegacyPurchasingImport
 
                 continue;
             }
-            if (! in_array($origin, [PurchaseOrder::MANUAL, PurchaseOrder::PROPOSAL, PurchaseOrder::RECEIPT], true)) {
+            // An order for a customer order (Melding: TAK-0022) keeps its customer order, delivery, tracking code and mail.
+            $customerOrder = $this->customerOrderFields($old);
+            if ($origin === PurchaseOrder::CUSTOMER_ORDER && $customerOrder['web_order_id'] === null) {
+                $origin = PurchaseOrder::MANUAL;
+            }
+            if (! in_array($origin, [PurchaseOrder::MANUAL, PurchaseOrder::PROPOSAL, PurchaseOrder::RECEIPT, PurchaseOrder::CUSTOMER_ORDER], true)) {
                 $counts['orders_other_origin']++;
                 $origin = PurchaseOrder::MANUAL;
             }
@@ -124,6 +130,7 @@ final class LegacyPurchasingImport
                 'created_at' => $createdAt, 'updated_at' => LegacyValue::moment($old->updated_at) ?? $createdAt,
                 // Freight on the slip of a receipt (ADR 0120); its spread is on the stock layers (voorraad:import-oud).
                 'freight_cents' => LegacyValue::cents($old->freight_amount ?? null), 'freight_note' => LegacyValue::text($old->freight_note ?? '', 200),
+                ...$customerOrder,
             ];
             foreach ($kept as $line) {
                 $lineRows[] = [...$line, 'order_id' => $id, 'tenant_id' => $tenantId, 'created_at' => $createdAt, 'updated_at' => $createdAt];
@@ -176,6 +183,35 @@ final class LegacyPurchasingImport
         }
 
         return $kept;
+    }
+
+    /**
+     * The customer order fields of an old order (Melding: TAK-0022): the old columns exist only after its migration 121,
+     * the mail columns after migration 77. The delivery address is JSON text there, jsonb here (without the kind).
+     *
+     * @return array{web_order_id: string|null, delivery_kind: string, delivery_to: string|null, tracking_code: string, tracking_at: CarbonImmutable|null, tracking_mailed_at: CarbonImmutable|null, mail_sent_at: CarbonImmutable|null, mail_sent_to: string}
+     */
+    private function customerOrderFields(object $old): array
+    {
+        $webOrderId = LegacyValue::id($old->web_order_id ?? null);
+        $kind = LegacyValue::text($old->delivery_kind ?? '', 10);
+        $raw = json_decode(LegacyValue::text($old->delivery_to ?? '', 2000), true);
+        $address = null;
+        if ($webOrderId !== '' && is_array($raw)) {
+            $field = static fn (string $key, int $length): string => LegacyValue::text($raw[$key] ?? '', $length);
+            $address = ['name' => $field('name', 120), 'street' => $field('street', 120), 'postcode' => $field('postcode', 12), 'city' => $field('city', 80), 'country' => $field('country', 2) !== '' ? $field('country', 2) : 'NL'];
+        }
+
+        return [
+            'web_order_id' => $webOrderId !== '' ? $webOrderId : null,
+            'delivery_kind' => $webOrderId !== '' && in_array($kind, PurchaseOrder::DELIVERY_KINDS, true) ? $kind : '',
+            'delivery_to' => $address === null ? null : (string) json_encode($address),
+            'tracking_code' => LegacyValue::text($old->tracking_code ?? '', 60),
+            'tracking_at' => LegacyValue::moment($old->tracking_at ?? null),
+            'tracking_mailed_at' => LegacyValue::moment($old->tracking_mailed_at ?? null),
+            'mail_sent_at' => LegacyValue::moment($old->mail_sent_at ?? null),
+            'mail_sent_to' => LegacyValue::text($old->mail_sent_to ?? '', 400),
+        ];
     }
 
     /**

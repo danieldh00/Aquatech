@@ -178,7 +178,8 @@ final class PurchaseOrders
     }
 
     /**
-     * What is still to come per article: open quantity of orders in concept, ordered or partly received.
+     * What is still to come per article: open quantity of orders in concept, ordered or partly received. An order for a
+     * customer order counts only when it is delivered to our warehouse.
      *
      * @param  list<string>|null  $articleIds  null = all articles
      * @return array<string, int> article id to open quantity in 1/10000 units
@@ -194,6 +195,8 @@ final class PurchaseOrders
                     ->on('purchase_orders.tenant_id', '=', 'purchase_order_lines.tenant_id');
             })
             ->whereIn('purchase_orders.status', PurchaseOrder::OPEN_STATUSES)
+            // A supplier delivery straight to the customer (Melding: TAK-0022) never reaches our stock.
+            ->where(fn ($match) => $match->whereNull('purchase_orders.web_order_id')->orWhere('purchase_orders.delivery_kind', PurchaseOrder::TO_WAREHOUSE))
             ->select(['purchase_order_lines.article_id', 'purchase_order_lines.quantity', 'purchase_order_lines.received_quantity']);
         if ($excludeProposals) {
             $query->whereNot(fn ($match) => $match->where('purchase_orders.status', PurchaseOrder::CONCEPT)->where('purchase_orders.origin', PurchaseOrder::PROPOSAL));

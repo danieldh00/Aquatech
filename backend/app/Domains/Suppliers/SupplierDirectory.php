@@ -111,4 +111,23 @@ final class SupplierDirectory
 
         return ['id' => $supplier->id, 'name' => $supplier->name, 'archived' => $supplier->archived_at !== null, 'default_discount_pct' => $supplier->default_discount_pct];
     }
+
+    /**
+     * Who gets a purchase order by mail (domain Purchasing, Melding: TAK-0022): the order address, else the general
+     * address, with the contact name and customer number at the supplier. Null when the supplier does not exist.
+     *
+     * @return array{id: string, name: string, contact_name: string, email: string, order_email: string, customer_no: string, archived: bool}|null
+     */
+    public function contact(string $id): ?array
+    {
+        $supplier = Supplier::query()->select(['id', 'name', 'contact_name', 'email', 'order_email', 'customer_no', 'archived_at'])->find($id);
+        if ($supplier === null) {
+            return null;
+        }
+
+        return [
+            'id' => $supplier->id, 'name' => $supplier->name, 'contact_name' => $supplier->contact_name, 'email' => $supplier->email,
+            'order_email' => $supplier->order_email, 'customer_no' => $supplier->customer_no, 'archived' => $supplier->archived_at !== null,
+        ];
+    }
 }

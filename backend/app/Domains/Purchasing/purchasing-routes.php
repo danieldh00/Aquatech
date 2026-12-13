@@ -6,8 +6,11 @@ use App\Domains\Purchasing\Http\CancelOrderController;
 use App\Domains\Purchasing\Http\CloseOrderController;
 use App\Domains\Purchasing\Http\DeleteOrderController;
 use App\Domains\Purchasing\Http\DismissProposalController;
+use App\Domains\Purchasing\Http\GenerateCustomerOrdersController;
+use App\Domains\Purchasing\Http\ListCustomerOrdersController;
 use App\Domains\Purchasing\Http\ListOrdersController;
 use App\Domains\Purchasing\Http\ListProposalsController;
+use App\Domains\Purchasing\Http\OrderPdfController;
 use App\Domains\Purchasing\Http\PlaceOrderController;
 use App\Domains\Purchasing\Http\PreviewPriceListController;
 use App\Domains\Purchasing\Http\PriceListFieldsController;
@@ -15,12 +18,16 @@ use App\Domains\Purchasing\Http\ReadOrderDocumentController;
 use App\Domains\Purchasing\Http\ReceiveOrderController;
 use App\Domains\Purchasing\Http\RefreshProposalsController;
 use App\Domains\Purchasing\Http\RestoreProposalsController;
+use App\Domains\Purchasing\Http\SendOrderController;
 use App\Domains\Purchasing\Http\ShowOrderController;
+use App\Domains\Purchasing\Http\ShowOrderMailController;
 use App\Domains\Purchasing\Http\ShowProposalController;
 use App\Domains\Purchasing\Http\StoreOrderController;
 use App\Domains\Purchasing\Http\StoreOrderFreightInvoiceController;
 use App\Domains\Purchasing\Http\StoreReceivedOrderController;
 use App\Domains\Purchasing\Http\UpdateOrderController;
+use App\Domains\Purchasing\Http\UpdateOrderDeliveryController;
+use App\Domains\Purchasing\Http\UpdateOrderTrackingController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -38,6 +45,15 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,purchasing', 'right:voorraad'
     Route::post('/orders/{order}/receive', ReceiveOrderController::class)->whereUuid('order')->name('purchasing.orders.receive');
     Route::post('/orders/{order}/close', CloseOrderController::class)->whereUuid('order')->name('purchasing.orders.close');
     Route::post('/orders/{order}/cancel', CancelOrderController::class)->whereUuid('order')->name('purchasing.orders.cancel');
+
+    Route::get('/orders/{order}/pdf', OrderPdfController::class)->whereUuid('order')->name('purchasing.orders.pdf');
+    Route::get('/orders/{order}/mail', ShowOrderMailController::class)->whereUuid('order')->name('purchasing.orders.mail');
+    Route::put('/orders/{order}/delivery', UpdateOrderDeliveryController::class)->whereUuid('order')->name('purchasing.orders.delivery');
+    Route::post('/orders/{order}/tracking', UpdateOrderTrackingController::class)->whereUuid('order')->name('purchasing.orders.tracking');
+
+    // Purchase orders for customer orders (Melding: TAK-0022, ADR 0128).
+    Route::get('/customer-orders', ListCustomerOrdersController::class)->name('purchasing.customer-orders.index');
+    Route::post('/customer-orders/generate', GenerateCustomerOrdersController::class)->name('purchasing.customer-orders.generate');
 
     Route::get('/proposal', ShowProposalController::class)->name('purchasing.proposal');
     Route::get('/proposals', ListProposalsController::class)->name('purchasing.proposals.index');
@@ -59,4 +75,9 @@ Route::middleware(['auth:sanctum', 'throttle:10,1,purchasing-heavy', 'right:voor
 // A freight invoice on what an order received (ADR 0120): 30 per minute, as booking one on the Vracht screen.
 Route::middleware(['auth:sanctum', 'throttle:30,1,stock-freight', 'right:voorraad'])->prefix('purchasing')->group(function (): void {
     Route::post('/orders/{order}/freight-invoices', StoreOrderFreightInvoiceController::class)->whereUuid('order')->name('purchasing.orders.freight-invoices.store');
+});
+
+// A purchase order by mail to the supplier (Melding: TAK-0022): 30 per 10 minutes per user, as in the old application.
+Route::middleware(['auth:sanctum', 'throttle:30,10,purchasing-mail', 'right:voorraad'])->prefix('purchasing')->group(function (): void {
+    Route::post('/orders/{order}/send', SendOrderController::class)->whereUuid('order')->name('purchasing.orders.send');
 });

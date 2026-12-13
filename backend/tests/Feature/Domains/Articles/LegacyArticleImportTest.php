@@ -83,6 +83,8 @@ final class LegacyArticleImportTest extends TestCase
             UPDATE legacy_hub.stock_items SET delivery_rules = '[{"method":"pallet","minQty":100,"maxQty":null},{"method":"drone","minQty":1}]', lead_days_min = 3, lead_days_max = 5 WHERE id = '{s}';
             UPDATE legacy_hub.stock_items SET lead_days_min = 4 WHERE id = '{l}';
             UPDATE legacy_hub.stock_items SET transport_cost = 0.35 WHERE id = '{s}';
+            ALTER TABLE legacy_hub.stock_items ADD COLUMN supplier_delivers int NOT NULL DEFAULT 0;
+            UPDATE legacy_hub.stock_items SET supplier_delivers = 1 WHERE id = '{s}';
             INSERT INTO legacy_hub.item_aliases VALUES
                 (gen_random_uuid(), '{t}', '{l}', 'OUD-1', 'oud', now()),
                 (gen_random_uuid(), '{t}', '{l}', 'UD.KBI', 'oud', now()),
@@ -110,6 +112,8 @@ final class LegacyArticleImportTest extends TestCase
         $this->assertSame(self::GROUP, $sub->group_id);
         $this->assertSame(810, $sub->cost_price_cents);
         $this->assertSame(35, $sub->transport_cost_cents);
+        $this->assertTrue($sub->supplier_delivers);
+        $this->assertFalse($group->supplier_delivers);
         $this->assertSame(1495, $sub->sale_price_cents);
         $this->assertSame([['name' => 'Materiaal', 'value' => 'PE']], $sub->specifications);
         $this->assertSame(['Diameter' => '20'], $sub->sub_values);
