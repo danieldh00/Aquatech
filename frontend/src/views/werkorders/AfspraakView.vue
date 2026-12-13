@@ -68,6 +68,7 @@ const banner = computed<{ text: string; kind: string } | null>(() => {
   if (state.value === 'bevestigd' && response) return { text: `U heeft deze afspraak bevestigd op ${moment}. Tot dan!`, kind: 'ok' }
   if (state.value === 'ander_moment' && response) return { text: `U heeft op ${moment} om een ander moment gevraagd. Wij nemen contact met u op en sturen u een nieuwe afspraak.`, kind: 'warn' }
   if (past) return { text: 'Deze afspraak ligt in het verleden.', kind: 'warn' }
+  if (!open.value) return { text: 'U kunt op deze afspraak niet meer reageren via deze pagina.', kind: 'warn' }
   return { text: `${response && !response.current ? 'De afspraak is gewijzigd. ' : ''}Controleer het moment hieronder en bevestig de afspraak, of vraag een ander moment.${preview ? ' (Voorbeeld: het openen telt niet als bekeken.)' : ''}`, kind: '' }
 })
 
@@ -81,7 +82,9 @@ const canAddToCalendar = computed(() => {
 function downloadIcs(): void {
   const current = appointment.value
   if (current === null || current.planned_date === null) return
+  /** Formats a date and HH:MM time as an iCalendar local timestamp. */
   const stamp = (date: string, time: string): string => `${date.replace(/-/g, '')}T${time.replace(':', '')}00`
+  /** Escapes a value for use inside an iCalendar text field. */
   const text = (value: string): string => value.replace(/\\/g, '\\\\').replace(/[,;]/g, (character) => `\\${character}`).replace(/\r\n|\r|\n/g, '\\n')
   const last = current.dates[current.dates.length - 1] ?? current.planned_date
   const next = new Date(`${last}T00:00:00Z`)
