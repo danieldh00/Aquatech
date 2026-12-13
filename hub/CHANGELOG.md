@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.71.8
+
+Voorraadmelding (`shop_stock_alerts`, migratie 0525, `POST /api/shop/stock-alerts`, ronde `webshop-voorraadmelding` elke 15 min), `business_decision` op `PATCH /api/customers/{id}` plus melding aan het bedrijfsadres (`BusinessRequestNotice`), btw-bewijs op bestellingen zonder verlegging en `POST /api/webshop/orders/{id}/vat-check`. ADR 0139.
+
 ## 1.71.7
 
 - De webshop haalt in API-stand de blokken van de startpagina, de menuboom, de pagina's en de geüploade afbeeldingen uit de nieuwe app (`GET /api/shop/content`, `GET /api/shop/content/images/{id}`), met een cache van 30 s (voorbeeld 2 s). Zonder gepubliceerde inhoud blijven de vaste standaardteksten staan.

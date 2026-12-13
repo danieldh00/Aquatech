@@ -13,6 +13,16 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.71.8',
+      date: '2026-12-13',
+      title: 'Voorraadmelding, zakelijke aanvraag beantwoorden en btw-nummer opnieuw controleren',
+      items: [
+        { text: 'Een zakelijke aanvraag van een klant beantwoord je op de klantkaart met Goedkeuren of Afwijzen. Een nieuwe aanvraag komt ook per mail binnen op het bedrijfsadres.', for: ['beheer'] },
+        { text: 'In het orderdetail zie je het btw-nummer van de klant met de VIES-uitkomst en controleer je het opnieuw. De btw van de bestelling verandert daardoor niet.', for: ['beheer'] },
+        { text: 'In het orderdetail staat tot wanneer de voorraad van een openstaande bestelling vastligt.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.71.7',
       date: '2026-12-13',
       title: 'Webshop-inhoud via de nieuwe app',
