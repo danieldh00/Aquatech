@@ -13,6 +13,23 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.66.7',
+      date: '2026-12-13',
+      title: 'Werkorders: archief verbergen, tonen en archiveren',
+      items: [
+        { text: 'In het overzicht Werkorders kunnen beheerders gereed of geannuleerde werkorders archiveren en terughalen, en kiezen of het archief verborgen, ook getoond of alleen getoond wordt.', for: ['werkorders'] },
+      ],
+    },
+    {
+      version: '1.66.6',
+      date: '2026-12-13',
+      title: 'Offerte omzetten naar bestelling',
+      items: [
+        { text: 'Bij een leverancier kies je voor de inkooporder nu ook *Automatisch*: Nederlands in Nederland, anders Engels. Kies je Nederlands, dan blijft het Nederlands.', for: ['voorraad'] },
+        { text: 'Een geaccordeerde offerte zet je met één knop om naar een bestelling op rekening, met dezelfde regels en bedragen. Voorraad die er is wordt gereserveerd, de rest wacht op levering. Levert de leverancier een artikel rechtstreeks, dan staat ook die inkooporder klaar.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.66.5',
       date: '2026-12-13',
       title: 'Nieuwe app: zoeken in het menu, bel en openstaande taken',

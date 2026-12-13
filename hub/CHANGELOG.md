@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.66.7
+
+- Nieuw: `POST /api/workorders/archive` (recht beheer, hoogstens 500 id's, alleen Gereed of Geannuleerd) en het filter `archief` (verberg, toon, alleen) op `GET /api/workorders`; de lijst verbergt het archief standaard (agenda en offertekoppeling zien alles).
+- Werkorder-JSON geeft `archived`.
+
+## 1.66.6
+
+- Leveranciers: taal van de inkooporder kan op *Automatisch* (Nederlands in Nederland, anders Engels); Nederlands blijft Nederlands (migratie 0142). Een volgcode die al gemaild is gaat na wissen en opnieuw invullen niet nog eens naar de klant (migratie 0277).
+- Nieuwe stack (ADR 0129): offerte → webshopbestelling (`GET|POST /api/quotes/{id}/order`), migratie 0487 `web_orders.quote_id`; geweigerd naast een werkorder of factuur.
+
 ## 1.66.5
 
 Nieuwe stack: `GET /api/search` en `GET /api/tasks`, zoekveld in de zijbalk, bel en blok Openstaande taken (ADR 0125).
