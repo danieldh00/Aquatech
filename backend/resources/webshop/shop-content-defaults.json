@@ -1,0 +1,883 @@
+{
+ "site": {
+  "notice": {
+   "enabled": true,
+   "color": "purple",
+   "text": "Welkom op onze webshop! Momenteel zijn wij nog volop producten aan het toevoegen. Mocht er wat ontbreken wat u zoekt, neem contact op!"
+  },
+  "hero": {
+   "image": "asset:hero-tuin.jpg",
+   "title": "",
+   "text": "",
+   "button": "",
+   "link": ""
+  },
+  "banners": {
+   "enabled": true,
+   "items": [
+    {
+     "image": "asset:banner-druppelslang.jpg",
+     "title": "Efficiënt bewateren met een druppelslang",
+     "button": "Druppelslangen bekijken",
+     "link": "groep/beregening/"
+    },
+    {
+     "image": "asset:banner-pomp.jpg",
+     "title": "De beste beregeningspomp voor jouw sproei installatie",
+     "button": "Beregeningspompen bekijken",
+     "link": "groep/pomp-techniek/"
+    }
+   ]
+  },
+  "columns": {
+   "enabled": true,
+   "items": [
+    {
+     "title": "Beregening",
+     "group": "beregening",
+     "codes": []
+    },
+    {
+     "title": "Speciale producten",
+     "group": "",
+     "codes": []
+    }
+   ]
+  },
+  "benefits": {
+   "enabled": true,
+   "items": [
+    {
+     "image": "asset:usp-assortiment.png",
+     "title": "Zeer compleet assortiment",
+     "text": "Direct alles voor jouw project in huis"
+    },
+    {
+     "image": "asset:usp-bezorgd.png",
+     "title": "Bezorgd op iedere locatie",
+     "text": "Jouw producten op locatie bezorgd"
+    },
+    {
+     "image": "asset:usp-prijzen.png",
+     "title": "Scherpe zakelijke prijzen",
+     "text": "Vraag jouw zakelijk account aan"
+    }
+   ]
+  },
+  "brands": {
+   "enabled": true,
+   "title": "Onze merken",
+   "items": [
+    {
+     "image": "asset:merk-ebara.png",
+     "name": "Ebara"
+    },
+    {
+     "image": "asset:merk-metzerplas.jpg",
+     "name": "Metzerplas"
+    },
+    {
+     "image": "asset:merk-grundfos.jpg",
+     "name": "Grundfos"
+    },
+    {
+     "image": "asset:merk-rainbird.png",
+     "name": "Rain Bird"
+    },
+    {
+     "image": "asset:merk-dab.webp",
+     "name": "DAB"
+    },
+    {
+     "image": "asset:merk-pedrollo.webp",
+     "name": "Pedrollo"
+    }
+   ]
+  },
+  "quote": {
+   "enabled": true,
+   "text": "Duurzaamheid door kwaliteit!"
+  },
+  "business": {
+   "enabled": true,
+   "image": "asset:zakelijk-achtergrond.jpg",
+   "title": "Vraag direct een zakelijk account aan!",
+   "text": "En ontvang interessante prijzen!",
+   "button": "Account aanmaken",
+   "link": "",
+   "form": true
+  },
+  "contact": {
+   "phone": "06 47212019",
+   "email": "info@aquatechshop.nl",
+   "kvk": "88438252",
+   "address": "Oenenburgweg 218, 8072 GP Nunspeet"
+  },
+  "footer": {
+   "about": "Beregening, leidingen en pompen voor tuin en bedrijf, van AquaTech Service in Nunspeet."
+  }
+ },
+ "menu": {
+  "roots": [
+   {
+    "name": "Beregening",
+    "slug": "beregening_nieuw",
+    "image": "asset:cat-beregening_nieuw.webp",
+    "children": [
+     {
+      "name": "Beregeningscomputers & regensensors",
+      "slug": "beregeningscomputers-en-regensensors",
+      "intro": "Beregeningscomputers voor automatisch beregenen. Ook met Wifi verbinding voor je smartphone! Ontdek het",
+      "image": "asset:cat-beregeningscomputers-en-regensensors.webp"
+     },
+     {
+      "name": "Complete verdelers & kleppenputten",
+      "slug": "complete-verdelers-kleppenputten",
+      "intro": "Hier vind je onze complete sets. Ideaal voor een snel en goed resultaat!",
+      "image": "asset:cat-complete-verdelers-kleppenputten.webp"
+     },
+     {
+      "name": "Druppelaars & toebehoren",
+      "slug": "druppelaars-en-toebehoren",
+      "intro": "Alle producten voor micro irrigatie in kwekerij en tuin",
+      "image": "asset:cat-druppelaars-en-toebehoren.webp"
+     },
+     {
+      "name": "Druppelslangen & toebehoren",
+      "slug": "druppelslang-toebehoren",
+      "intro": "Alles wat je nodig hebt voor beregenen met druppelslangen!",
+      "image": "asset:cat-druppelslang-toebehoren.webp",
+      "children": [
+       {
+        "name": "Driptape koppelingen",
+        "slug": "driptape-koppelingen",
+        "intro": "Fittingen voor het verbinden van driptape leidingen en/of dunwandige tyleenslangen",
+        "image": "asset:cat-driptape-koppelingen.webp"
+       },
+       {
+        "name": "Druppelslang grondpennen/ankers",
+        "slug": "druppelslang-grondpennen-ankers",
+        "intro": "Hier vind je alle grondankers voor het vastleggen van jouw druppelslang of tyleenslang",
+        "image": "asset:cat-druppelslang-grondpennen-ankers.webp"
+       },
+       {
+        "name": "Druppelslang insteek koppelingen",
+        "slug": "druppelslang-insteek-koppelingen",
+        "intro": "Hier vind je alle koppelingen met slangtule. Deze koppelingen gebruik je om verbindingen te maken tussen drupppelslangen en 16mm tyleen slangen of tyleenkoppelingen. De koppelingen worden in de slang gedrukt.",
+        "image": "asset:cat-druppelslang-insteek-koppelingen.webp"
+       },
+       {
+        "name": "Druppelslangen",
+        "slug": "druppelslangen",
+        "intro": "Hier vind je alle druppelslangen voor jouw project!",
+        "image": "asset:cat-druppelslangen.webp"
+       },
+       {
+        "name": "Trekvaste druppelslang koppelingen",
+        "slug": "druppelslang-koppelingen-palaplast-lock",
+        "intro": "Alle toebehoren voor jouw druppelslangsysteem vind je hier!",
+        "image": "asset:cat-druppelslang-koppelingen-palaplast-lock.webp"
+       }
+      ]
+     },
+     {
+      "name": "Kraan/batterij computers",
+      "slug": "kraan-batterij-computers",
+      "intro": "Hier vind je kraancomputers op batterijen. Aansluiten, programma instellen en  beregenen maar!",
+      "image": "asset:cat-kraan-batterij-computers.webp"
+     },
+     {
+      "name": "Magneetkleppen & putten",
+      "slug": "magneetkleppen-putten",
+      "intro": "Magneetkleppen zijn elektrische kleppen. Je gebruikt ze voor het automatiseren van je beregeningsinstallatie. Deze elektrische kleppen worden door de beregeningscomputer open en dicht gezet. Ze zijn er in 24 en 9 volt. Zowel VAC als DC. De meeste magneetkleppen kunnen functioneren met besturing vanaf een 230v beregeningscomputer. Door de standaard mee geleverde transformator wordt 230v omgevormd naar 24 volt.\n\nEen magneetklepput wordt ook wel kleppenput of kleppenbox genoemd. In de magneetklepputten kun je de magneetkleppen veilig onderbrengen in je tuin. Je plaatst deze bij voorkeur net onder/op maaiveld niveau.\n\nWacht niet en maak beregening automatisch en veilig door deze producten! Twijfel je over bepaalde dingen? Neem contact op, we helpen je graag op weg!",
+      "image": "asset:cat-magneetkleppen-putten.webp"
+     },
+     {
+      "name": "Sproeiers & toebehoren",
+      "slug": "sproeiers-en-toebehoren",
+      "intro": "Hier vind je diverse soorten sproeiers en toebehoren voor het beregenen van jouw project",
+      "image": "asset:cat-sproeiers-en-toebehoren.webp",
+      "children": [
+       {
+        "name": "Pop-up sproeiers",
+        "slug": "pop-up-sproeiers",
+        "intro": "Hier vind je diverse pop-up sproeiers voor jouw project.\n\nEen pop-up sproeier is een sproeier die zich normaal net onder het maaiveld bevindt. Als er waterdruk op de leiding komt te staan, schuift deze sproeier automatisch uit naar boven. Als de waterdruk eraf is verdwijnt hij weer onder de grond.\n\nGebruik altijd een buitendraad knie of puntstuk tyleenkoppeling in de juiste maat voor het aansluiten van de sproeier.\n\nWe adviseren eigenlijk alle sproeiers minimaal op een tyleenleiding 25 mm aan te sluiten.",
+        "image": "asset:cat-beregening_nieuw.webp"
+       },
+       {
+        "name": "Sproeikoppen & nevelaars",
+        "slug": "sproeikoppen-en-nevalaars",
+        "intro": "Hier vind je diverse sproeikoppen voor op de Rainbird 1800 en de Hunter PSR serie pop-up sproeiers",
+        "image": "asset:cat-sproeikoppen-en-nevalaars.webp"
+       }
+      ]
+     },
+     {
+      "name": "Waterbehandeling/filters",
+      "slug": "waterbehandeling-filters"
+     },
+     {
+      "name": "Waterverdelers / manifolds",
+      "slug": "waterverdeler-manifold",
+      "intro": "Een waterverdeler, wordt ook wel manifold, verdeler of wandorgel genoemd. Deze zijn bedoeld voor het verdelen van het water van de toevoer. Dit zorgt ervoor dat er meerdere zones/groepen kunnen worden gerealiseerd uit.\n\nJe kunt hierop de watertoevoer aansluiten. Daarna kun je kogelkranen aanbrengen voor handmatige besturing. Wil je het automatiseren? Dat is makkelijk en goed mogelijk! Kijk hiervoor bij onze magneetkleppen en beregeningscomputers.\n\nIn ons assortiment tref je kant en klare verdelers. Maar je kunt natuurlijk ook zelf een waterverdeler maken van bijvoorbeeld PVC. Kijk hiervoor bij de categorie Druk PVC.",
+      "image": "asset:cat-waterverdeler-manifold.webp"
+     },
+     {
+      "name": "Beregening oud",
+      "slug": "beregening-oud",
+      "hidden": true
+     }
+    ],
+    "group": "beregening"
+   },
+   {
+    "name": "Elektra",
+    "slug": "elektra",
+    "image": "asset:cat-elektra.webp",
+    "group": "elektra"
+   },
+   {
+    "name": "Leidingen & toebehoren",
+    "match": [
+     "Leidingen & Slangen",
+     "Leidingen & toebehoren"
+    ],
+    "slug": "leidingen-slangen",
+    "intro": "Ontdek ons ruime leidingen en slangen assortiment. Je vindt hier alles wat je nodig hebt voor het afvoeren en aanvoeren van vloeistoffen terug in ons assortiment.",
+    "image": "asset:cat-leidingen-slangen.webp",
+    "children": [
+     {
+      "name": "Draadfittingen",
+      "slug": "draadfittingen",
+      "intro": "Hier vind je diverse soorten draadfittingen voor jouw project",
+      "image": "asset:cat-draadfittingen.webp",
+      "children": [
+       {
+        "name": "(kogel) kranen & toebehoren",
+        "slug": "kogel-kranen-en-toebehoren",
+        "image": "asset:cat-kogel-kranen-en-toebehoren.webp"
+       },
+       {
+        "name": "Gegalvaniseerde draadfittingen",
+        "slug": "gegalvaniseerde-draadfittingen",
+        "intro": "Hier vind je alle gegalvaniseerde draadfittingen voor jouw project",
+        "image": "asset:cat-gegalvaniseerde-draadfittingen.webp"
+       },
+       {
+        "name": "Geka messing snelkoppelingen",
+        "slug": "geka-messing-snelkoppelingen",
+        "intro": "Hier vind je alle geka snelkoppelingen, vervaardigd uit messing!\n\nGeka koppelingen voor een vlotte en makkelijke verbinding!\n\nGeka koppelingen ook wel Klauw/snelkoppelingen genoemd, zijn geschikt voor het transport van water. De koppelingen  worden vooral gebruikt in de land- en tuinbouw. Leverbaar met slangtules, binnen- en buitendraad en meer.\n\nDe Geka schroefkoppelingen zijn eenvoudig te koppelen en los te koppelen aan de slang, de bevestiging is volledig lektdicht.\n\nIn diverse maten en uitvoeringen beschikbaar, bekijk het uitgebreide assortiment koppelingen om de juiste koppeling te vinden!",
+        "image": "asset:cat-draadfittingen.webp"
+       },
+       {
+        "name": "Messing draadfittingen & koppelingen",
+        "slug": "messing-draadfittingen-koppelingen",
+        "image": "asset:cat-messing-draadfittingen-koppelingen.webp"
+       },
+       {
+        "name": "PP draadfittingen",
+        "slug": "pp-draadfittingen",
+        "intro": "Hier vind je PP draadfittingen voor jouw project",
+        "image": "asset:cat-pp-draadfittingen.webp"
+       },
+       {
+        "name": "RVS draadfittingen",
+        "slug": "rvs-draadfittingen",
+        "intro": "Hier vind je diverse hoogwaardige RVS draadfittingen voor jouw project!",
+        "image": "asset:cat-rvs-draadfittingen.webp"
+       }
+      ]
+     },
+     {
+      "name": "PVC drukbuizen & fittingen",
+      "slug": "druk-pvc-en-fittingen",
+      "image": "asset:cat-druk-pvc-en-fittingen.webp"
+     },
+     {
+      "name": "Toebehoren leidingen en slangen",
+      "slug": "toebehoren-leidingen-en-slangen-https-aquatechshop-nl-produc",
+      "intro": "Hulpmiddelen en toebehoren voor leidingen en slangen vind je hier!",
+      "image": "asset:cat-toebehoren-leidingen-en-slangen-https-aquatechshop-nl-produc.webp"
+     },
+     {
+      "name": "Tyleen & koppelingen",
+      "slug": "tyleen-en-koppelingen",
+      "intro": "Tyleen, PE leidingen en toebehoren!\n\nWij bieden een breed assortiment van kwalitatieve producten voor PE buis. . De perfecte waterleiding voor jouw project! Daarnaast een uitgebreid aanbod tyleen koppelingen.",
+      "image": "asset:cat-pe-tyleenleidingen.webp",
+      "children": [
+       {
+        "name": "PE – tyleenleidingen",
+        "slug": "pe-tyleenleidingen",
+        "intro": "Kwalitatieve tyleenslangen voor iedere klus!",
+        "image": "asset:cat-pe-tyleenleidingen.webp"
+       },
+       {
+        "name": "Tyleen koppelingen",
+        "slug": "tyleenkoppelingen",
+        "image": "asset:cat-tyleenkoppelingen.webp",
+        "children": [
+         {
+          "name": "Binnendraad tyleenkoppeling",
+          "slug": "binnendraad-tyleenkoppeling",
+          "image": "asset:cat-binnendraad-tyleenkoppeling.webp"
+         },
+         {
+          "name": "Buitendraad tyleenkoppeling",
+          "slug": "buitendraad-tyleen",
+          "image": "asset:cat-buitendraad-tyleen.webp"
+         },
+         {
+          "name": "Eindkap tyleenkoppeling",
+          "slug": "eindkap-tyleen",
+          "image": "asset:cat-eindkap-tyleen.webp"
+         },
+         {
+          "name": "Knie 90 ° tyleenkoppeling",
+          "slug": "pe-knie-90-tyleen",
+          "image": "asset:cat-pe-knie-90-tyleen.webp"
+         },
+         {
+          "name": "Knie binnendraad tyleenkoppeling",
+          "slug": "knie-binnendraad-tyleenkoppeling",
+          "image": "asset:cat-knie-binnendraad-tyleenkoppeling.webp"
+         },
+         {
+          "name": "Knie buitendraad tyleenkoppeling",
+          "slug": "knie-buitendraad-tyleenkoppeling",
+          "image": "asset:cat-knie-buitendraad-tyleenkoppeling.webp"
+         },
+         {
+          "name": "Kogelkraan tyleenkoppeling",
+          "slug": "kogelkraan-tyleenkoppeling",
+          "image": "asset:cat-kogelkraan-tyleenkoppeling.webp"
+         },
+         {
+          "name": "Recht, sok tyleenkoppeling",
+          "slug": "sok-recht-tyleenkoppeling",
+          "image": "asset:cat-sok-recht-tyleenkoppeling.webp"
+         },
+         {
+          "name": "T-stuk binnendraad tyleenkoppeling",
+          "slug": "t-stuk-binnendraad-tyleenkoppeling",
+          "image": "asset:cat-t-stuk-binnendraad-tyleenkoppeling.webp"
+         },
+         {
+          "name": "T-stuk tyleenkoppeling",
+          "slug": "pe-t-stuk-tyleen",
+          "image": "asset:cat-pe-t-stuk-tyleen.webp"
+         },
+         {
+          "name": "Verloop t-stuk tyleenkoppeling",
+          "slug": "verloop-t-stuk-tyleen",
+          "image": "asset:cat-verloop-t-stuk-tyleen.webp"
+         },
+         {
+          "name": "Verloop tyleenkoppeling",
+          "slug": "verloop-tyleenkoppeling",
+          "image": "asset:cat-verloop-tyleenkoppeling.webp"
+         }
+        ]
+       },
+       {
+        "name": "Unidelta tyleen koppelingen",
+        "slug": "unidelta-tyleen-koppelingen",
+        "intro": "Hoogwaardige tyleen koppelingen van  Unidelta! Scrol naar onder en ontdek het assortiment! De robuuste Unidelta koppelingen zijn verkrijgbaar in diverse varianten. Perfect voor het verbinden van zowel HDPE als LDPE leidingen.De Unidelta koppelingen hebben het Kiwa keurmerk. Daarom zijn  te gebruiken voor drinkwater systemen. De werkdruk van deze koppeling is tot 16 BAR/ Verkrijgbaar met een diameter van 16 tot 110 mm.\n\nZelfs al staan er sommige producten niet op onze webshop, neem contact op, dan regelen we het!",
+        "image": "asset:cat-unidelta-pe-t-stuk.webp",
+        "children": [
+         {
+          "name": "Unidelta eindkap tyleen koppeling",
+          "slug": "unidelta-pe-eindkap",
+          "intro": "Hoogwaardige Unidelta eindkappen voor tyleen slang. Betrouwbaar en robuust.\n\nDeze robuuste Unidelta koppelingen zijn verkrijgbaar in diverse varianten. Perfect voor het verbinden met zowel HDPE en LDPE leidingen.",
+          "image": "asset:cat-unidelta-pe-eindkap.webp"
+         },
+         {
+          "name": "Unidelta knie 90 graden tyleen koppeling",
+          "slug": "unidelta-pe-knie-90-graden-tyleen-koppeling",
+          "intro": "Hoogwaardige Unidelta knieën 90 graden voor tyleen slang. Betrouwbaar en robuust.\n\nDeze robuuste Unidelta koppelingen zijn verkrijgbaar in diverse varianten. Perfect voor het verbinden met zowel HDPE en LDPE leidingen.",
+          "image": "asset:cat-unidelta-pe-knie-90-graden-tyleen-koppeling.webp"
+         },
+         {
+          "name": "Unidelta knie binnendraad tyleen koppeling",
+          "slug": "unidelta-pe-knie-binnendraad-koppeling",
+          "intro": "Hoogwaardige Unidelta knie x binnendraad koppelingen voor tyleen slang.\n\nDeze robuuste Unidelta koppelingen zijn verkrijgbaar in diverse varianten. Perfect voor het verbinden met zowel HDPE en LDPE leidingen.",
+          "image": "asset:cat-unidelta-pe-knie-binnendraad-koppeling.webp"
+         },
+         {
+          "name": "Unidelta knie buitendraad tyleen koppeling",
+          "slug": "unidelta-pe-knie-buitendraad-koppeling",
+          "intro": "Hoogwaardige Unidelta knie x buitendraad koppelingen voor tyleen slang.\n\nDeze robuuste Unidelta koppelingen zijn verkrijgbaar in diverse varianten. Perfect voor het verbinden met zowel HDPE en LDPE leidingen.",
+          "image": "asset:cat-unidelta-pe-knie-buitendraad-koppeling.webp"
+         },
+         {
+          "name": "Unidelta muurplaten tbv tapkraan",
+          "slug": "unidelta-muurplaten",
+          "intro": "Hier vind je onze muurplaten van Unidelta voor het aanbrengen van jouw tapkraan",
+          "image": "asset:cat-unidelta-muurplaten.webp"
+         },
+         {
+          "name": "Unidelta PE knie 2 x knel + binnendraad",
+          "slug": "unidelta-knie-2-keer-knel-plus-binnendrad",
+          "intro": "Ideale koppeling voor het maken van bijzondere aansluitingen",
+          "image": "asset:cat-unidelta-knie-2-keer-knel-plus-binnendrad.webp"
+         },
+         {
+          "name": "Unidelta puntstuk buitendraad tyleen koppeling",
+          "slug": "unidelta-pe-puntstuk-buitendraad-koppeling",
+          "intro": "Hoogwaardige Unidelta buitendraad koppelingen voor tyleen slang.\n\nDeze robuuste Unidelta koppelingen zijn verkrijgbaar in diverse varianten. Perfect voor het verbinden met zowel HDPE en LDPE leidingen.",
+          "image": "asset:cat-unidelta-pe-puntstuk-buitendraad-koppeling.webp"
+         },
+         {
+          "name": "Unidelta rechte tyleen koppeling",
+          "slug": "unidelta-pe-rechte-koppeling",
+          "intro": "Hoogwaardige rechte Unidelta koppelingen voor tyleen slang.\n\nDeze robuuste Unidelta koppelingen zijn verkrijgbaar in diverse varianten. Perfect voor het verbinden met zowel HDPE en LDPE leidingen.",
+          "image": "asset:cat-unidelta-pe-rechte-koppeling.webp"
+         },
+         {
+          "name": "Unidelta schroefbus binnendraad tyleen koppeling",
+          "slug": "unidelta-pe-schroefbus-binnendraad-koppeling",
+          "intro": "Hoogwaardige Unidelta binnendraad koppeling voor tyleen slang.\n\nDeze robuuste Unidelta koppelingen zijn verkrijgbaar in diverse varianten. Perfect voor het verbinden met zowel HDPE en LDPE leidingen.",
+          "image": "asset:cat-unidelta-pe-puntstuk-buitendraad-koppeling.webp"
+         },
+         {
+          "name": "Unidelta t-stuk binnendraad tyleen koppeling",
+          "slug": "unidelta-t-stuk-binnendraad",
+          "intro": "Hoogwaardige Unidelta t-stuk binnendraad koppeling voor tyleen slang.\n\nDeze robuuste Unidelta koppelingen zijn verkrijgbaar in diverse varianten. Perfect voor het verbinden met zowel HDPE en LDPE leidingen.",
+          "image": "asset:cat-unidelta-t-stuk-binnendraad.webp"
+         },
+         {
+          "name": "Unidelta t-stuk buitendraad tyleen koppeling",
+          "slug": "unidelta-pe-t-stuk-buitendraad",
+          "intro": "Hoogwaardig Unidelta t-stuk buitendraad koppeling voor tyleen slang.\n\nDeze robuuste Unidelta koppelingen zijn verkrijgbaar in diverse varianten. Perfect voor het verbinden met zowel HDPE en LDPE leidingen.",
+          "image": "asset:cat-unidelta-pe-t-stuk-buitendraad.webp"
+         },
+         {
+          "name": "Unidelta T-stuk tyleen koppeling",
+          "slug": "unidelta-pe-t-stuk",
+          "intro": "Hoogwaardige Unidelta t-stuk koppelingen voor tyleen slang.\n\nDeze robuuste Unidelta koppelingen zijn verkrijgbaar in diverse varianten. Perfect voor het verbinden met zowel HDPE en LDPE leidingen.\n\n‘",
+          "image": "asset:cat-unidelta-pe-t-stuk.webp"
+         },
+         {
+          "name": "Unidelta verloop t-stuk tyleen koppeling",
+          "slug": "unidelta-pe-verloop-t-stuk-tyleen-koppeling",
+          "intro": "Hoogwaardige Unidelta t-stukken 90 voor tyleen slang. Betrouwbaar en robuust.\n\nDeze robuuste Unidelta koppelingen zijn verkrijgbaar in diverse varianten. Perfect voor het verbinden met zowel HDPE en LDPE leidingen.",
+          "image": "asset:cat-unidelta-pe-verloop-t-stuk-tyleen-koppeling.webp"
+         },
+         {
+          "name": "Unidelta verloop tyleen koppeling",
+          "slug": "unidelta-pe-verloop-tyleen-koppeling",
+          "intro": "Hoogwaardige Unidelta verloop koppelingen voor tyleen slang.\n\nDeze robuuste Unidelta koppelingen zijn verkrijgbaar in diverse varianten. Perfect voor het verbinden met zowel HDPE en LDPE leidingen.",
+          "image": "asset:cat-unidelta-pe-verloop-tyleen-koppeling.webp"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "group": "leidingen-toebehoren"
+   },
+   {
+    "name": "Pomp en techniek",
+    "slug": "pomp-en-techniek",
+    "image": "asset:cat-pomp-en-techniek.webp",
+    "children": [
+     {
+      "name": "Bovengrondse pompen",
+      "slug": "bovengrondse-pompen",
+      "intro": "Een uitgebreid aanbod beregeningspompen. Natuurlijk ook te gebruiken voor andere doelen in de tuin! Een kwalitatieve waterpomp koop je bij Aquatechshop. Onder meer Pedrollo, DAB en Ebara bieden wij aan.\n\nTwijfel je? Neem contact op, we helpen je graag op weg!",
+      "image": "asset:cat-bovengrondse-pompen.webp"
+     },
+     {
+      "name": "Bronkoppen",
+      "slug": "bronkoppen",
+      "intro": "Ontdek ons unieke aanbod van robuuste en kwalitatieve bronkoppen. Standaard voorzien van hoogwaardig GEBO fitwerk( Duits fabrikaat). Leverbaar in onder meer 110,125, 140, 160 mm en zelfs tot wel 280 millimeter!\n\nOok onze KIWA bronkop is zeer interessant voor wie een eigen drinkwaterbron realiseert. Deze is namelijk voorzien van KIWA fitwerk inclusief messing tyleenkoppeling met steunbus. Dit garandeert een veilige doorstroom van drinkwater, zonder verontreinigingen.\n\nWij zijn exclusief distributeur in Nederland van deze producten. Zoek daarom niet verder!\n\nHebt u vragen, wij helpen u graag op weg!",
+      "image": "asset:cat-bronkoppen.webp"
+     },
+     {
+      "name": "Bronpompen",
+      "slug": "bronpompen",
+      "intro": "Wij bieden een uitgebreide keuze aan diverse beproefde merken bronpompen. Voor zowel losse bronpomp motoren als hydraulische pompdelen ben je aan het juiste adres. Ook complete bronpomp sets hebben wij in het assortiment.\n\n## Wat is een bronpomp?\n\nEen bronpomp is een pomp die in een bron wordt aangebracht. Denk bijvoorbeeld aan een geboorde bron, oppervlaktewater of een regenwater opvang. Een bronpomp bestaat globaal uit een elektromotor en een pompdeel. Dit zogenaamde hydraulische pompdeel bevat ‘waaiers’ die het water bij rotatie verplaatsen naar de persuitgang. Dit pompdeel wordt aangedreven door de elektromotor. Samen vormen ze een krachtige combinatie.",
+      "image": "asset:cat-bronpompen.webp",
+      "children": [
+       {
+        "name": "Aansluitkasten",
+        "slug": "aansluitkasten-bronpomp",
+        "image": "asset:cat-aansluitkasten-230v-bronpomp.webp",
+        "children": [
+         {
+          "name": "Aansluitkast 230V bronpomp",
+          "slug": "aansluitkasten-230v-bronpomp",
+          "intro": "De aansluitkast voor jouw 230V bronpomp motor vind je hieronder!",
+          "image": "asset:cat-aansluitkasten-230v-bronpomp.webp"
+         }
+        ]
+       },
+       {
+        "name": "Complete bronpompen",
+        "slug": "complete-bronpompen",
+        "intro": "Uitgebreid assortiment complete bronpompen",
+        "image": "asset:cat-3-bronpompen-compleet.webp",
+        "children": [
+         {
+          "name": "3″ Bronpompen compleet",
+          "slug": "3-bronpompen-compleet",
+          "intro": "Ontdek onze complete bronpompen van diverse merken. Zoals Pedrollo, DAB, Franklin, Ebara en niet te vergeten: Grundfos!\n\nJe vindt hier bronpompen 3″, vanaf circa 74mm. Allen uitgevoerd in RVS. Perfect voor uw drinkwaterinstallatie of tuinberegening!\n\nHulp nodig bij het aansluiten van je bronpomp? Of twijfel je over de juiste keuze? Neem contact op, wij helpen je graag!",
+          "image": "asset:cat-3-bronpompen-compleet.webp",
+          "children": [
+           {
+            "name": "Ebara 3″ complete bronpompen",
+            "slug": "ebara-3-complete-bronpompen",
+            "intro": "Ons aanbod van het gerenommeerde merk Ebara.",
+            "image": "asset:cat-3-ebara-bronpomp-motoren.webp"
+           },
+           {
+            "name": "Grundfos 3″ complete bronpompen",
+            "slug": "grundfos-3-bronpompen",
+            "intro": "Ontdek de topkwaliteit bronpompen van Grundfos! Wij kunnen zowel de SQ, SP en SQE series leveren. Ook al staan deze momenteel wellicht nog niet allemaal in de productlijst.\n\nKoop een Grundfos bronpomp exclusief bij aquatechshop. Of het nu gaat om een beregeningsinstallatie of drinkwaterwinning, deze krachtige en betrouwbare pomp is wereldwijd de juiste keuze!\n\nTwijfel je? Neem contact op, we helpen je graag op weg!"
+           },
+           {
+            "name": "Pedrollo 3″ complete bronpompen",
+            "slug": "pedrollo-3sr-bronpompen-bronpompen-pompen",
+            "intro": "Het complete assortiment van de Pedrollo 3SR serie. Dit zijn bronpompen met een diameter van 3 inch( 76 mm) Ook wel 3 duims genoemd. Deze passen in bronnen vanaf 90 millimeter!",
+            "image": "asset:cat-pedrollo-3sr-bronpompen-bronpompen-pompen.webp"
+           }
+          ]
+         },
+         {
+          "name": "4″ Bronpompen compleet",
+          "slug": "complete-4-bronpompen",
+          "intro": "Ontdek onze complete bronpompen van diverse merken. Zoals Pedrollo, DAB, Franklin, Ebara en niet te vergeten: Grundfos!\n\nJe vindt hier bronpompen 4″, vanaf 96mm. Allen uitgevoerd in RVS. Perfect voor uw drinkwaterinstallatie of tuinberegening!\n\nHulp nodig bij het aansluiten van je bronpomp? Of twijfel je over de juiste keuze? Neem contact op, wij helpen je graag!",
+          "image": "asset:cat-complete-4-bronpompen.webp",
+          "children": [
+           {
+            "name": "DAB 4″ complete bronpompen",
+            "slug": "complete-4-bronpomp-sets",
+            "intro": "Zoek je een bronpomp voor in uw grondwaterput of een andere bron? Ontdek ons uitgebreide assortiment aan complete DAB bronpompen.",
+            "image": "asset:cat-complete-4-bronpomp-sets.webp"
+           },
+           {
+            "name": "Ebara 4″ complete bronpompen",
+            "slug": "ebara-4-complete-bronpompen",
+            "intro": "Ons aanbod van het gerennomeerde merk Ebara",
+            "image": "asset:cat-3-ebara-bronpomp-motoren.webp"
+           },
+           {
+            "name": "Pedrollo 4″ complete bronpompen",
+            "slug": "pedrollo-complete-bronpomp",
+            "intro": "Het complete assortiment van de Pedrollo 4″ bronpompen koop je exclusief bij Aquatechshop.\n\nPedrollo is een Italiaans bedrijf met expertise op het gebied van de waterpomp. Het is al decennia lang dé beregeningspomp in Nederland!\n\nMet onze expertise helpen we je op weg met jouw project!",
+            "image": "asset:cat-pedrollo-complete-bronpomp.webp"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "name": "Hydraulische pompdelen",
+        "slug": "hydraulische-pompdelen",
+        "intro": "Alle pompdelen met universele NEMA koppeling vind je hier!",
+        "image": "asset:cat-4-pompdelen.webp",
+        "children": [
+         {
+          "name": "4″ Pompdelen",
+          "slug": "4-pompdelen",
+          "intro": "Hier tref je ons uitgebreide assortiment van 4″ pompdelen met NEMA koppeling",
+          "image": "asset:cat-4-pompdelen.webp",
+          "children": [
+           {
+            "name": "Pedrollo 4″ pompdelen",
+            "slug": "pedrollo-4-losse-pompdelen",
+            "intro": "Koop de losse pedrollo 4SR pompdelen exclusief bij aquatechshop. Ideaal te combineren met een bronpompmotor van Franklin Electric!\n\n## Wat is een hydraulisch pompdeel?\n\nEen hydraulisch pomphuis dient gekoppeld te worden aan een motor. Het pomphuis bevat waaiers. Deze verplaatsen door de aandrijving van de motor het water naar de persuitgang.\n\nTwijfel je over de juiste keuze bronpomp in jouw situatie? Neem contact op, we helpen je graag op weg!",
+            "image": "asset:cat-4-pompdelen.webp"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "name": "Losse bronpomp motoren",
+        "slug": "losse-bronpomp-motoren",
+        "intro": "Hier tref je ons uitgebreide aanbod van losse bronpompmotoren in diverse merken, maten en vermogens.",
+        "image": "asset:cat-losse-bronpomp-motoren.webp",
+        "children": [
+         {
+          "name": "3″ Bronpomp motoren",
+          "slug": "3-bronpomp-motoren",
+          "intro": "Hier tref je ons aanbod 3″ bronpomp motoren!",
+          "image": "asset:cat-3-bronpomp-motoren.webp",
+          "children": [
+           {
+            "name": "3″ Ebara bronpomp motoren",
+            "slug": "3-ebara-bronpomp-motoren",
+            "intro": "Hier tref je ons uitgebreide aanbod van 3″ Ebara bronpomp motoren",
+            "image": "asset:cat-3-ebara-bronpomp-motoren.webp"
+           }
+          ]
+         },
+         {
+          "name": "4″ Bronpomp motoren",
+          "slug": "4-bronpomp-motoren",
+          "intro": "Hier tref je ons uitgebreide aanbod van 4″ bronpomp motoren!",
+          "image": "asset:cat-4-bronpomp-motoren.webp",
+          "children": [
+           {
+            "name": "4″ DAB bronpomp motoren",
+            "slug": "4-dab-bronpomp-motoren",
+            "intro": "Hier tref je ons aanbod 4″ DAB-Tesla bronpompmotoren!",
+            "image": "asset:cat-4-dab-bronpomp-motoren.webp"
+           },
+           {
+            "name": "4″ Franklin Electric bronpomp motoren",
+            "slug": "bronpomp-motoren-4",
+            "intro": "Losse bronpomp motoren van het top merk Franklin Electric.\n\nDe motoren met het oranje label zijn olie gekoeld. Topkwaliteit. Het voordeel van deze motoren is dat ze extra lang zijn t.o.v. andere bronpompmotoren. Dit geeft ruimte voor meer koeling en betere isolatie. Daarnaast zijn deze motoren volledig herwikkelbaar.\n\nDe motoren zonder oranje label zijn de watergel gekoelde motoren. Deze zijn echter niet herwikkelbaar. \n\nBeide type motoren zijn geschikt voor frequentiebesturing(VFD)\n\nLangere kabels voor op jouw Franklin motor vind je hier.",
+            "image": "asset:cat-4-bronpomp-motoren.webp"
+           },
+           {
+            "name": "4″ Pedrollo bronpomp motoren",
+            "slug": "pedrollo-bronpompmotoren",
+            "intro": "Ontdek de Italiaanse Pedrollo 4″ bronpomp motor. Dit merk staat alom bekend om zijn betrouwbaarheid en duurzaamheid. Leverbaar in zowel 230V en 400V uitvoering. Zowel de PD als PS onderwatermotor is leverbaar.\n\n4″ Losse bronpomp motor van het top merk Pedrollo. Voor onder meer het Pedrollo 4SR hydraulisch  pompdeel. Ook te koppelen met diverse andere merken pomplichamen. Dit door de zogenaamd universele NEMA koppeling.\n\nElke motor is voorzien van een zogenaamde NEMA aansluiting voor op een hydraulisch pompdeel. Dat betekent dat zeer veel merken hydraulische pomplichamen geschikt zijn voor aansluiting hierop.\n\nKies voor de betrouwbare  bronpompmotoren van Pedrollo!\n\nAls u twijfelt over de juiste keuze motor, neem gerust contact met ons op. Wij helpen u graag op weg!",
+            "image": "asset:cat-pedrollo-bronpompmotoren.webp"
+           }
+          ]
+         },
+         {
+          "name": "6″ Bronpomp motoren",
+          "slug": "6-bronpomp-motoren",
+          "intro": "Hier tref je ons aanbod van 6″ losse bronpomp motoren.\n\nZit er niet tussen wat je zoekt? Neem contact op, ook voor grotere motoren of bijzondere producten!",
+          "image": "asset:cat-6-bronpomp-motoren.webp",
+          "children": [
+           {
+            "name": "6″ Franklin Electric bronpomp motoren",
+            "slug": "6-franklin-electric-bronpomp-motoren",
+            "intro": "Hier tref je ons aanbod van 6″ bronpomp motoren van het gerenommeerde Franklin electric!",
+            "image": "asset:cat-6-bronpomp-motoren.webp"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "name": "Stroomkabels bronpomp motoren",
+        "slug": "stroomkabel-bronpomp-motor",
+        "intro": "Waterdichte stroomkabels voor het monteren op je bronpomp.\n\nVoor onder meer DAB, Franklin en Pedrollo kunnen wij kabels op maat leveren. Langere lengtes of advies nodig? We helpen je graag. Neem contact op!",
+        "image": "asset:cat-franklin-electric-kabels.webp",
+        "children": [
+         {
+          "name": "Ebara-Sumoto kabels",
+          "slug": "ebara-sumoto-motorkabels",
+          "intro": "Hier vind je alle langere kabels voor jouw Ebara-Sumoto bronpompmotor. De motoren van Ebara worden gemaakt door het Italiaanse bedrijf Sumoto.",
+          "image": "asset:cat-ebara-sumoto-motorkabels.webp"
+         },
+         {
+          "name": "Franklin Electric bronpompmotor kabels",
+          "slug": "franklin-electric-kabels",
+          "intro": "De kabel op maat voor jouw Franklin Electric bronpompmotor.\n\nPS, van de olie gekoelde motoren wordt de kabel verlengd middels een speciale mof voor waterdichte verbinding( motor met de oranje sticker). Dit omdat hiervoor geen vaste kabels zijn, zoals de watergel motor die wel beschikbaar heeft.",
+          "image": "asset:cat-franklin-electric-kabels.webp"
+         },
+         {
+          "name": "Pedrollo kabels",
+          "slug": "pedrollo-kabels",
+          "image": "asset:cat-pedrollo-kabels.webp"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "name": "Dompelpompen",
+      "slug": "dompelpompen",
+      "intro": "Koop je dompelpomp exclusief bij Aquatechshop! Voor betrouwbare producten en persoonlijke aandacht.\n\nTwijfel je over de juiste keuze in jouw situatie? Neem contact op, we helpen je graag op weg!",
+      "image": "asset:cat-dompelpompen.webp"
+     },
+     {
+      "name": "Expansievaten & toebehoren",
+      "slug": "expansievaten-en-toebehoren",
+      "intro": "Hoog kwalitatieve expansievaten voor ieder soort installatie!",
+      "image": "asset:cat-expansievaten-en-toebehoren.webp",
+      "children": [
+       {
+        "name": "RVS expansievaten",
+        "slug": "rvs-expansievaten",
+        "intro": "Topkwaliteit RVS expansievaten van onder meer het Italiaanse topmerk Varem” Wij zijn hier officieel importeur van.",
+        "image": "asset:cat-expansievaten-en-toebehoren.webp"
+       },
+       {
+        "name": "Verzinkte expansievaten (Zincvarem)",
+        "slug": "verzinkte-expansievaten-zincvarem",
+        "intro": "Topkwaliteit verzinkte expansievaten van het Italiaanse merk Varem! Voor wie kwaliteit en betaalbaarheid belangrijk vinden.",
+        "image": "asset:cat-verzinkte-expansievaten-zincvarem.webp"
+       }
+      ]
+     },
+     {
+      "name": "Motorpompen",
+      "slug": "motorpompen",
+      "intro": "Alle waterpompen met een motorische aandrijving vind je hier! Van vuilwaterpompen tot aan de normale schoonwater pomp. Heb je vragen of zoek je iets? Neem gerust contact op!",
+      "image": "asset:cat-motorpompen.webp"
+     },
+     {
+      "name": "Overige toebehoren bron & pomp",
+      "slug": "overige-toebehoren-bron-pomp",
+      "intro": "Van manometers tot aan ophangkabels voor bronpompen, je vind het allemaal op deze pagina!",
+      "image": "asset:cat-overige-toebehoren-bron-pomp.webp"
+     },
+     {
+      "name": "Pomp besturing",
+      "slug": "pompbesturing",
+      "intro": "Alles voor het besturen van pompen. Van eenvoudige drukschakelaars tot aan frequentiebesturing van bijvoorbeeld DAB. De beste pompbesturing vind je bij Aquatechshop! Twijfel je? We helpen je graag op weg!",
+      "image": "asset:cat-pompbesturing.webp"
+     }
+    ],
+    "group": "pomp-techniek"
+   }
+  ]
+ },
+ "aboutBody": "<h2>Aquatechshop.nl</h2><p>Aquatechshop.nl is ontstaan vanuit HVT Beregening, een gespecialiseerd bedrijf in beregenings- en watertechniek. Dankzij de ervaring in de sector kunnen wij onze klanten optimaal van dienst zijn. Korte lijnen, klanttevredenheid en efficiëntie zijn onze uitgangspunten.</p><h2>Scherpe tarieven</h2><p>Wij zijn totaalleverancier voor bedrijven, particulieren en organisaties. Door de goede en veelal rechtstreekse relaties met fabrikanten en leveranciers kunnen wij bewezen materialen en techniek leveren tegen zeer scherpe prijzen. Met ons koopt u als het ware de vruchten van een goed netwerk in combinatie met vakkennis en ervaring.</p><h2>Eigen technische dienst</h2><p>HVT Beregening is onze eigen technische dienst. Voor installatie en/of uitgebreid advies kunt u daarom ook bij ons terecht: <a href=\"https://www.hvtberegening.nl\">www.hvtberegening.nl</a></p><h2>Waarom Aquatechshop?</h2><ul><li><strong>Kwaliteit</strong>: bewezen en beproefde producten</li><li><strong>Betrouwbaar</strong>: verbeter uw werk door samen te werken met een ervaren en betrouwbare partner.</li><li><strong>Levering op locatie</strong>: bezorging bij u op locatie, om u te ontzorgen</li><li><strong>Persoonlijke aandacht</strong>: of je nu een professional, ondernemer of particulier bent, maatwerk vinden wij belangrijk.</li></ul><p><strong>Kwaliteit, service en betaalbaarheid komen bij ons samen.</strong></p>",
+ "legal": {
+  "algemene-voorwaarden": {
+   "slug": "algemene-voorwaarden",
+   "title": "Algemene voorwaarden",
+   "description": "De algemene voorwaarden van Aquatechshop.nl.",
+   "body": "<p>Deze voorwaarden gelden voor elk aanbod van en elke overeenkomst met Aquatechshop.nl. Door te bestellen ga je akkoord met deze voorwaarden.</p>\n<h2>1. Wie zijn wij</h2><p>Aquatechshop.nl (AquaTech Service)<br>Oenenburgweg 218, 8072 GP Nunspeet<br>K.v.k.-nummer 88438252<br>info@aquatechshop.nl<br>06 47212019</p>\n<h2>2. Aanbod en prijzen</h2><p>Alle aanbiedingen zijn vrijblijvend zolang het artikel op voorraad is. Typefouten en kennelijke vergissingen binden ons niet. De prijzen op de webshop zijn voor consumenten inclusief btw. Zakelijke klanten zien en betalen de prijzen exclusief btw, waarna de btw bij het afrekenen wordt opgeteld of, voor een levering aan een btw-plichtige in een ander EU-land, wordt verlegd. De verzendkosten staan bij het afrekenen vermeld voordat je bestelt.</p>\n<h2>3. Overeenkomst</h2><p>De overeenkomst komt tot stand op het moment dat je de bestelling plaatst. Je ontvangt direct een bevestiging per e-mail. Wij mogen een bestelling weigeren, bijvoorbeeld als een artikel niet leverbaar blijkt. Dan laten we het je zo snel mogelijk weten.</p>\n<h2>4. Levering</h2><p>Wij leveren aan het adres dat je bij het afrekenen opgeeft, via DPD, of je haalt de bestelling zelf op bij ons afhaaladres. Genoemde levertijden zijn indicatief. Bij overschrijding heb je recht op ontbinding nadat je ons schriftelijk een redelijke termijn hebt gegeven om alsnog te leveren. Het risico op beschadiging of verlies gaat over op jou zodra je de artikelen hebt ontvangen.</p>\n<h2>5. Betaling</h2><p>Je bestelling gaat op rekening. Je ontvangt een factuur per e-mail en betaalt die binnen de termijn die op de factuur staat. Blijft betaling uit, dan mogen wij na een herinnering wettelijke rente en incassokosten in rekening brengen.</p>\n<h2>6. Herroepingsrecht</h2><p>Een consument mag een bestelling binnen 14 dagen na ontvangst zonder opgave van reden herroepen. Alles hierover staat op de pagina <a href=\"../herroepingsrecht/\">Herroepingsrecht</a>, met het modelformulier. Zakelijke klanten hebben geen herroepingsrecht.</p>\n<h2>7. Conformiteit en garantie</h2><p>Wij staan ervoor in dat de artikelen aan de overeenkomst beantwoorden en geschikt zijn voor normaal gebruik. Gelden er fabrieksgaranties, dan lopen die via de fabrikant. Constateer je een gebrek, meld het ons dan binnen een redelijke termijn nadat je het hebt ontdekt, bij voorkeur met foto's.</p>\n<h2>8. Aansprakelijkheid</h2><p>Onze aansprakelijkheid is beperkt tot de directe schade en tot ten hoogste het factuurbedrag van de betreffende bestelling, behalve bij opzet of grove nalatigheid van onze kant. Voor consumenten blijven de dwingende wettelijke rechten onverminderd gelden.</p>\n<h2>9. Klachten</h2><p>Heb je een klacht? Mail of bel ons, dan reageren wij binnen 14 dagen inhoudelijk.</p>\n<h2>10. Toepasselijk recht</h2><p>Op deze voorwaarden en alle overeenkomsten is Nederlands recht van toepassing. Geschillen worden voorgelegd aan de bevoegde rechter in Nederland, tenzij de wet voor een consument anders bepaalt.</p>"
+  },
+  "privacyverklaring": {
+   "slug": "privacyverklaring",
+   "title": "Privacyverklaring",
+   "description": "Hoe Aquatechshop.nl omgaat met je persoonsgegevens.",
+   "body": "<p>Aquatechshop.nl gaat zorgvuldig om met je persoonsgegevens. In deze verklaring lees je welke gegevens we gebruiken en waarom.</p>\n<h2>Verwerkingsverantwoordelijke</h2><p>Aquatechshop.nl (AquaTech Service)<br>Oenenburgweg 218, 8072 GP Nunspeet<br>K.v.k.-nummer 88438252<br>info@aquatechshop.nl<br>06 47212019</p>\n<h2>Welke gegevens en waarvoor</h2>\n<ul><li><strong>Account en bestelling</strong>: naam, bedrijfsnaam, e-mailadres, telefoonnummer, afleveradres, btw-nummer (zakelijk) en wat je bestelt. Dit gebruiken we om je bestelling te leveren, te factureren en je te informeren over de levering. Grondslag: uitvoering van de overeenkomst.</li>\n<li><strong>Facturen en boekhouding</strong>: factuurgegevens bewaren we zeven jaar, omdat de belastingwet dat verplicht.</li>\n<li><strong>Retouren en klantcontact</strong>: gegevens die je ons stuurt bij een retour of vraag, om die af te handelen.</li>\n<li><strong>Beveiliging</strong>: je IP-adres gebruiken we kortstondig om misbruik en overbelasting van de webshop tegen te gaan. Grondslag: gerechtvaardigd belang.</li></ul>\n<h2>Met wie delen we gegevens</h2><p>Alleen met partijen die nodig zijn voor de bestelling: DPD (bezorging, met je naam, adres en eventueel telefoonnummer en e-mailadres), onze boekhoudsoftware en onze hosting- en e-mailleveranciers. Met hen hebben we afspraken over het beveiligen van je gegevens. We verkopen geen gegevens.</p>\n<h2>Cookies en meten</h2><p>Per dienst en per cookie staat alles in onze <a href=\"../cookieverklaring/\">cookieverklaring</a>. Bij je eerste bezoek vragen we wat we mogen gebruiken. Je kunt je keuze altijd wijzigen of intrekken via <em>Cookie-instellingen</em> onderaan elke pagina; weigeren is net zo makkelijk als accepteren. We bewaren je keuze, met de datum en de versie van deze tekst, in je browser.</p>\n<ul><li><strong>Noodzakelijk</strong> (geen toestemming nodig): een cookie met je winkelwagen, een cookie waarmee <em>Verder winkelen</em> naar de laatst bekeken lijst terugkeert (verdwijnt als je de browser sluit), de inlogsessie en, als je als gast bestelt, een cookie waarmee je je bestelling kunt bekijken.</li>\n<li><strong>Analytisch</strong> (alleen met jouw toestemming): we meten anoniem hoe de webshop wordt gebruikt, met Google Analytics en Microsoft Clarity. Clarity maakt schermopnames en heatmaps; alles wat je in een invoerveld typt wordt gemaskeerd. Zonder toestemming laden we niets van deze partijen en worden er geen analytische cookies geplaatst. Intrekken van je toestemming verwijdert de cookies weer. Google en Microsoft verwerken deze gegevens in onze opdracht; gegevens kunnen buiten de EU worden verwerkt. Advertentiecookies gebruiken we niet.</li></ul>\n<h2>Je rechten</h2><p>Je kunt ons vragen om inzage in, correctie of verwijdering van je gegevens, om beperking van de verwerking, of om overdracht ervan. Verwijderen kan niet voor gegevens die we wettelijk moeten bewaren. Mail ons via info@aquatechshop.nl; we reageren binnen een maand. Ben je het niet eens met hoe we met je gegevens omgaan, dan kun je een klacht indienen bij de Autoriteit Persoonsgegevens (autoriteitpersoonsgegevens.nl).</p>"
+  },
+  "cookieverklaring": {
+   "slug": "cookieverklaring",
+   "title": "Cookieverklaring",
+   "description": "Welke cookies en diensten Aquatechshop.nl gebruikt, waarvoor en hoe lang.",
+   "body": "<p>Aquatechshop.nl gebruikt cookies en vergelijkbare technieken (zoals opslag in je browser). Hieronder staat per dienst en per cookie wat we gebruiken, waarvoor, hoe lang en bij wie.</p>\n<h2>Noodzakelijke cookies (functioneel)</h2><p>Deze cookies zijn nodig om de webshop te laten werken. Ze volgen je niet, delen niets met andere partijen en hebben geen toestemming nodig.</p><h3>aquatech_winkelwagen (cookie)</h3><ul><li><strong>Doel:</strong> Onthoudt de artikelen en aantallen in je winkelwagen.</li><li><strong>Bewaartermijn:</strong> 30 dagen.</li><li><strong>Aanbieder:</strong> AquaTech Shop zelf (eerste partij).</li></ul><h3>aquatech_laatste_lijst (cookie)</h3><ul><li><strong>Doel:</strong> Onthoudt de laatst bekeken categorie of productgroep, zodat <em>Verder winkelen</em> daarheen terugkeert. Er worden geen zoektermen in bewaard.</li><li><strong>Bewaartermijn:</strong> Tot je de browser sluit.</li><li><strong>Aanbieder:</strong> AquaTech Shop zelf.</li></ul><h3>aquatech_session (cookie)</h3><ul><li><strong>Doel:</strong> Houdt je ingelogd in je account. Via een beveiligde verbinding heet de cookie __Host-aquatech_session. Alleen aanwezig als je inlogt.</li><li><strong>Bewaartermijn:</strong> Hoogstens 30 dagen, korter als je een tijd niet actief bent.</li><li><strong>Aanbieder:</strong> AquaTech Shop zelf.</li></ul><h3>aquatech_gastbestelling (cookie)</h3><ul><li><strong>Doel:</strong> Geeft je als gast toegang tot je eigen bestelling na het afrekenen. Via een beveiligde verbinding heet de cookie __Host-aquatech_gastbestelling. Alleen aanwezig als je als gast bestelt.</li><li><strong>Bewaartermijn:</strong> 180 dagen.</li><li><strong>Aanbieder:</strong> AquaTech Shop zelf.</li></ul><h3>aquatech_shop_consent (opslag in je browser)</h3><ul><li><strong>Doel:</strong> Bewaart je cookiekeuze, met de datum en de versie van deze tekst, zodat we je niet bij elk bezoek opnieuw vragen.</li><li><strong>Bewaartermijn:</strong> Tot je je keuze wijzigt of je browsergegevens wist.</li><li><strong>Aanbieder:</strong> AquaTech Shop zelf.</li></ul>\n<h2>Analytische cookies (alleen met toestemming)</h2><p>Deze diensten laden we pas nadat je op <em>Accepteren</em> hebt gedrukt. Zonder toestemming wordt er niets van deze partijen geladen en worden hun cookies niet geplaatst. Trek je je toestemming in, dan stoppen ze direct en verwijderen we hun cookies van deze site.</p><h3>Google Analytics 4</h3><ul><li><strong>Aanbieder:</strong> Google Ireland Limited (Google LLC in de Verenigde Staten).</li><li><strong>Doel:</strong> Anoniem meten hoe de webshop wordt gebruikt: welke pagina's en artikelen worden bekeken, wat er in de winkelwagen gaat en waar bezoekers afhaken, om de webshop te verbeteren. We meten nooit je naam, e-mailadres of adres. Je bestelling telt mee als aankoop (het bestelnummer en het bedrag), zonder gegevens over jou.</li><li><strong>Cookies:</strong> _ga en _ga_ gevolgd door het meet-ID. De opslag aquatech_shop_purchased in je browser onthoudt welke bestellingen al zijn doorgegeven, zodat een aankoop niet dubbel telt.</li><li><strong>Bewaartermijn:</strong> De cookies 2 jaar. De gegevens in Google Analytics zelf hoogstens 14 maanden (de termijn die wij daar hebben ingesteld).</li><li><strong>Instellingen:</strong> Alleen analytische opslag. Advertentieopslag staat uit, er worden geen advertentiegegevens gebruikt en Google Signals staat uit.</li><li><strong>Buiten de EU:</strong> Google kan gegevens in de Verenigde Staten verwerken, onder het EU-VS Data Privacy Framework en standaardcontractbepalingen.</li><li><strong>Privacybeleid:</strong> <a href=\"https://policies.google.com/privacy\" rel=\"noopener noreferrer\">policies.google.com/privacy</a></li><li><strong>Categorie:</strong> Analytisch, alleen met jouw toestemming.</li></ul><h3>Microsoft Clarity</h3><ul><li><strong>Aanbieder:</strong> Microsoft Corporation (Microsoft Ireland Operations Limited in Europa).</li><li><strong>Doel:</strong> Schermopnames en heatmaps van het gebruik van de webshop, om te zien waar bezoekers vastlopen. Alles wat je in een invoerveld typt wordt gemaskeerd en dus niet opgenomen; ook pagina's waar persoonlijke gegevens kunnen staan worden gemaskeerd. Medewerkers van de webshop worden niet opgenomen.</li><li><strong>Cookies:</strong> _clck (ongeveer 1 jaar), _clsk (1 dag), CLID (1 jaar), MUID (ongeveer 1 jaar), ANONCHK (10 minuten), MR (7 dagen) en SM (tot je de browser sluit).</li><li><strong>Bewaartermijn:</strong> Opnames 30 dagen, heatmaps tot 13 maanden, daarna verwijdert Microsoft ze.</li><li><strong>Instellingen:</strong> Alleen analytische opslag. Advertentieopslag staat uit.</li><li><strong>Buiten de EU:</strong> Microsoft kan gegevens in de Verenigde Staten verwerken, onder het EU-VS Data Privacy Framework en standaardcontractbepalingen.</li><li><strong>Privacybeleid:</strong> <a href=\"https://privacy.microsoft.com/nl-nl/privacystatement\" rel=\"noopener noreferrer\">privacy.microsoft.com/nl-nl/privacystatement</a></li><li><strong>Categorie:</strong> Analytisch, alleen met jouw toestemming.</li></ul>\n<h2>Diensten van anderen</h2><p>Bij deze diensten komt je browser in contact met een andere partij. We noemen ze hier ook als ze geen cookie op deze site plaatsen.</p><h3>Google reCAPTCHA</h3><ul><li><strong>Aanbieder:</strong> Google Ireland Limited (Google LLC in de Verenigde Staten).</li><li><strong>Doel:</strong> Beveiliging: onzichtbaar controleren of een formulier (zoals inloggen of bestellen) door een mens wordt ingevuld en niet door een robot. Het script wordt geladen zodra je een formulier gebruikt en stuurt dan gegevens over je browser en gedrag op de pagina, en je IP-adres, naar Google. Google kan daarbij een cookie (_GRECAPTCHA, ongeveer 6 maanden) plaatsen.</li><li><strong>Buiten de EU:</strong> Google kan gegevens in de Verenigde Staten verwerken, onder het EU-VS Data Privacy Framework en standaardcontractbepalingen.</li><li><strong>Privacybeleid:</strong> <a href=\"https://policies.google.com/privacy\" rel=\"noopener noreferrer\">policies.google.com/privacy</a></li><li><strong>Categorie:</strong> Noodzakelijk voor de beveiliging van de formulieren.</li></ul><h3>Mollie (online betalen)</h3><ul><li><strong>Aanbieder:</strong> Mollie B.V., Amsterdam.</li><li><strong>Doel:</strong> Veilig betalen. Kies je online betalen, dan ga je door naar de betaalpagina van Mollie. Op onze site plaatst Mollie niets; op de betaalpagina gelden de cookies en het privacybeleid van Mollie.</li><li><strong>Buiten de EU:</strong> Mollie is gevestigd in de EU.</li><li><strong>Privacybeleid:</strong> <a href=\"https://www.mollie.com/nl/privacy\" rel=\"noopener noreferrer\">mollie.com/nl/privacy</a></li><li><strong>Categorie:</strong> Noodzakelijk om te kunnen betalen.</li></ul>\n<h2>Marketing en advertenties</h2><p>We gebruiken geen marketing- of advertentiecookies en volgen je niet voor advertenties.</p>\n<h2>Je keuze wijzigen</h2><p>Je kunt je keuze altijd wijzigen of intrekken via <em>Cookie-instellingen</em> onderaan elke pagina. Weigeren is net zo makkelijk als accepteren. Cookies verwijderen kan ook in de instellingen van je browser. Noodzakelijke cookies verwijderen betekent dat je winkelwagen leeg is en dat je opnieuw moet inloggen.</p>\n<h2>Meer informatie</h2><p>Hoe we met persoonsgegevens omgaan staat in onze <a href=\"../privacyverklaring/\">privacyverklaring</a>. Vragen over cookies? Mail ons via info@aquatechshop.nl of bel 06 47212019.</p>"
+  },
+  "herroepingsrecht": {
+   "slug": "herroepingsrecht",
+   "title": "Herroepingsrecht",
+   "description": "Je bedenktijd en het modelformulier voor herroeping bij Aquatechshop.nl.",
+   "body": "<p>Dit gaat over bestellingen van consumenten. Zakelijke klanten hebben geen herroepingsrecht.</p>\n<h2>Bedenktijd van 14 dagen</h2><p>Je mag een bestelling binnen 14 dagen na ontvangst zonder opgave van reden herroepen. De termijn begint de dag nadat jij (of een door jou aangewezen derde) de artikelen hebt ontvangen. Bestelde je meerdere artikelen die apart worden bezorgd, dan begint de termijn bij het laatste artikel.</p>\n<h2>Zo doe je dat</h2><p>Log in op je account, open de bestelling onder <em>Mijn bestellingen</em> en kies <em>Retour aanvragen</em>. Je kunt ook het modelformulier hieronder invullen en mailen naar info@aquatechshop.nl. Na goedkeuring ontvang je van ons het retouradres. Stuur de artikelen binnen 14 dagen nadat je hebt herroepen terug, ongebruikt en het liefst in de originele verpakking.</p>\n<h2>Kosten en terugbetaling</h2><p>De kosten van het terugsturen zijn voor jou. Wij betalen het aankoopbedrag, inclusief de standaard verzendkosten van de heenzending, binnen 14 dagen terug nadat wij je herroeping hebben ontvangen. We mogen wachten met terugbetalen tot we de artikelen terug hebben of je hebt aangetoond dat je ze hebt teruggestuurd. De terugbetaling verwerken we met een creditnota bij je factuur.</p>\n<h2>Waardevermindering</h2><p>Is het artikel meer gebruikt dan nodig om de aard en werking vast te stellen, dan kunnen wij de waardevermindering op de terugbetaling in mindering brengen.</p>\n<h2>Uitzonderingen</h2><p>Geen herroepingsrecht bestaat bij artikelen die wij voor jou op maat maken of naar jouw wens samenstellen, en bij artikelen die door hun aard niet kunnen worden teruggestuurd of snel kunnen bederven.</p>\n<h2>Modelformulier voor herroeping</h2>\n<p>(Vul dit formulier alleen in en stuur het terug als je de overeenkomst wilt herroepen.)</p>\n<blockquote><p>Aan: Aquatechshop.nl (AquaTech Service)<br>Oenenburgweg 218, 8072 GP Nunspeet<br>K.v.k.-nummer 88438252<br>info@aquatechshop.nl<br>06 47212019</p>\n<p>Ik/Wij (*) deel(en) u hierbij mede dat ik/wij (*) onze overeenkomst betreffende de verkoop van de volgende producten herroep(en): ........................................</p>\n<p>Besteld op (*) / ontvangen op (*): ........................</p>\n<p>Bestelnummer: ........................</p>\n<p>Naam consument(en): ........................</p>\n<p>Adres consument(en): ........................</p>\n<p>Handtekening van consument(en) (alleen wanneer dit formulier op papier wordt ingediend): ........................</p>\n<p>Datum: ........................</p>\n<p>(*) Doorhalen wat niet van toepassing is.</p></blockquote>"
+  }
+ },
+ "assets": [
+  "aquatechshop-logo.png",
+  "banner-druppelslang-klein.webp",
+  "banner-druppelslang.jpg",
+  "banner-druppelslang.webp",
+  "banner-pomp-klein.webp",
+  "banner-pomp.jpg",
+  "banner-pomp.webp",
+  "betaalmethoden.png",
+  "cat-3-bronpomp-motoren.webp",
+  "cat-3-bronpompen-compleet.webp",
+  "cat-3-ebara-bronpomp-motoren.webp",
+  "cat-4-bronpomp-motoren.webp",
+  "cat-4-dab-bronpomp-motoren.webp",
+  "cat-4-pompdelen.webp",
+  "cat-6-bronpomp-motoren.webp",
+  "cat-aansluitkasten-230v-bronpomp.webp",
+  "cat-beregening_nieuw.webp",
+  "cat-beregeningscomputers-en-regensensors.webp",
+  "cat-binnendraad-tyleenkoppeling.webp",
+  "cat-bovengrondse-pompen.webp",
+  "cat-bronkoppen.webp",
+  "cat-bronpompen.webp",
+  "cat-buitendraad-tyleen.webp",
+  "cat-complete-4-bronpomp-sets.webp",
+  "cat-complete-4-bronpompen.webp",
+  "cat-complete-verdelers-kleppenputten.webp",
+  "cat-dompelpompen.webp",
+  "cat-draadfittingen.webp",
+  "cat-driptape-koppelingen.webp",
+  "cat-druk-pvc-en-fittingen.webp",
+  "cat-druppelaars-en-toebehoren.webp",
+  "cat-druppelslang-grondpennen-ankers.webp",
+  "cat-druppelslang-insteek-koppelingen.webp",
+  "cat-druppelslang-koppelingen-palaplast-lock.webp",
+  "cat-druppelslang-toebehoren.webp",
+  "cat-druppelslangen.webp",
+  "cat-ebara-sumoto-motorkabels.webp",
+  "cat-eindkap-tyleen.webp",
+  "cat-elektra.webp",
+  "cat-expansievaten-en-toebehoren.webp",
+  "cat-franklin-electric-kabels.webp",
+  "cat-gegalvaniseerde-draadfittingen.webp",
+  "cat-knie-binnendraad-tyleenkoppeling.webp",
+  "cat-knie-buitendraad-tyleenkoppeling.webp",
+  "cat-kogel-kranen-en-toebehoren.webp",
+  "cat-kogelkraan-tyleenkoppeling.webp",
+  "cat-kraan-batterij-computers.webp",
+  "cat-leidingen-slangen.webp",
+  "cat-losse-bronpomp-motoren.webp",
+  "cat-magneetkleppen-putten.webp",
+  "cat-messing-draadfittingen-koppelingen.webp",
+  "cat-motorpompen.webp",
+  "cat-overige-toebehoren-bron-pomp.webp",
+  "cat-pe-knie-90-tyleen.webp",
+  "cat-pe-t-stuk-tyleen.webp",
+  "cat-pe-tyleenleidingen.webp",
+  "cat-pedrollo-3sr-bronpompen-bronpompen-pompen.webp",
+  "cat-pedrollo-bronpompmotoren.webp",
+  "cat-pedrollo-complete-bronpomp.webp",
+  "cat-pedrollo-kabels.webp",
+  "cat-pomp-en-techniek.webp",
+  "cat-pompbesturing.webp",
+  "cat-pp-draadfittingen.webp",
+  "cat-rvs-draadfittingen.webp",
+  "cat-sok-recht-tyleenkoppeling.webp",
+  "cat-sproeiers-en-toebehoren.webp",
+  "cat-sproeikoppen-en-nevalaars.webp",
+  "cat-t-stuk-binnendraad-tyleenkoppeling.webp",
+  "cat-toebehoren-leidingen-en-slangen-https-aquatechshop-nl-produc.webp",
+  "cat-tyleenkoppelingen.webp",
+  "cat-unidelta-knie-2-keer-knel-plus-binnendrad.webp",
+  "cat-unidelta-muurplaten.webp",
+  "cat-unidelta-pe-eindkap.webp",
+  "cat-unidelta-pe-knie-90-graden-tyleen-koppeling.webp",
+  "cat-unidelta-pe-knie-binnendraad-koppeling.webp",
+  "cat-unidelta-pe-knie-buitendraad-koppeling.webp",
+  "cat-unidelta-pe-puntstuk-buitendraad-koppeling.webp",
+  "cat-unidelta-pe-rechte-koppeling.webp",
+  "cat-unidelta-pe-t-stuk-buitendraad.webp",
+  "cat-unidelta-pe-t-stuk.webp",
+  "cat-unidelta-pe-verloop-t-stuk-tyleen-koppeling.webp",
+  "cat-unidelta-pe-verloop-tyleen-koppeling.webp",
+  "cat-unidelta-t-stuk-binnendraad.webp",
+  "cat-verloop-t-stuk-tyleen.webp",
+  "cat-verloop-tyleenkoppeling.webp",
+  "cat-verzinkte-expansievaten-zincvarem.webp",
+  "cat-waterverdeler-manifold.webp",
+  "hero-tuin-klein.webp",
+  "hero-tuin.jpg",
+  "hero-tuin.webp",
+  "merk-dab.webp",
+  "merk-ebara.png",
+  "merk-grundfos.jpg",
+  "merk-metzerplas.jpg",
+  "merk-pedrollo.webp",
+  "merk-rainbird.png",
+  "over-ons-hero.webp",
+  "over-ons-tarieven.png",
+  "over-ons-technische-dienst.png",
+  "over-ons-verhaal.png",
+  "usp-assortiment.png",
+  "usp-bezorgd.png",
+  "usp-prijzen.png",
+  "zakelijk-achtergrond.jpg",
+  "zakelijk-achtergrond.webp"
+ ],
+ "noticeColors": {
+  "purple": "Paars",
+  "navy": "Donkerblauw",
+  "green": "Groen",
+  "teal": "Turquoise",
+  "orange": "Oranje",
+  "red": "Rood",
+  "grey": "Grijs"
+ },
+ "groups": {
+  "beregening": "Beregening",
+  "elektra": "Elektra",
+  "pomp-techniek": "Pomp & techniek",
+  "leidingen-toebehoren": "Leidingen & toebehoren",
+  "overig": "Overig"
+ }
+}

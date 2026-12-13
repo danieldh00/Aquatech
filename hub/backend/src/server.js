@@ -82,6 +82,7 @@ const { createApiContact } = require('./webshop/api-contact');
 const { createContact } = require('./webshop/contact');
 const { createApiShopAccounts } = require('./webshop/api-shop-accounts');
 const { createApiMedia } = require('./webshop/api-media');
+const { createApiShopContent } = require('./webshop/api-shop-content');
 const { createApiReturns } = require('./webshop/api-returns');
 const { createApiOrderInvoices } = require('./webshop/api-order-invoices');
 const { createWebReturnStore, registerWebReturnRoutes } = require('./webshop/web-returns');
@@ -3345,18 +3346,20 @@ function createApp({ accessCode = '', secret, anthropicApiKey = '', aiDailyLimit
   // (ADR 0093). Bestelmail en offerteaanvraag doet de API zelf (of nog niet): die vallen in de shop weg. Zonder schakelaar blijft alles zoals het was.
   const shopApiSettings = shopApiConfig(env.SHOP_API_URL ? env : process.env);
   const shopApi = shopApiSettings ? createShopApi({ ...shopApiSettings, ...(shopApiFetch ? { fetchImpl: shopApiFetch } : {}) }) : null;
-  const shopApiData = shopApi ? createApiStorefrontData({ api: shopApi, treeOf: (tenantId, preview) => shopContentStore.publicContent(tenantId, { preview }).tree, relatedWarmOf: (tenantId) => relatedStore.forShopAsync(tenantId) }) : null;
+  // De inhoud (blokken, menu, pagina's, afbeeldingen) komt in API-stand ook uit de API (ADR 0137).
+  const shopApiContent = shopApi ? createApiShopContent({ api: shopApi }) : null;
+  const shopApiData = shopApi ? createApiStorefrontData({ api: shopApi, treeOf: (tenantId, preview) => shopApiContent.publicContent(tenantId, { preview }).tree, relatedWarmOf: (tenantId) => relatedStore.forShopAsync(tenantId) }) : null;
   /**
    * Houdt de catalogus uit de API vers, ook zonder bezoekers: anders wacht de eerste bezoeker na een stille periode op de API.
    * @returns {Promise<void>}
    */
-  app.locals.shopApiWarm = () => (shopApiData && settingsFor(tenant.id).get('storefront') ? shopApiData.warm(tenant.id) : Promise.resolve());
+  app.locals.shopApiWarm = () => (shopApiData && settingsFor(tenant.id).get('storefront') ? Promise.all([shopApiContent.warm(), shopApiData.warm(tenant.id)]).then(() => undefined) : Promise.resolve());
   const shopApiOrders = shopApi ? createApiOrders({ api: shopApi, local: webOrders }) : null;
   const shopApiMedia = shopApi ? createApiMedia({ api: shopApi }) : null;
   storefrontRouter = createStorefront({
     addressLookup, addressGuard, db: database, tenantId: tenant.id, settingsFor: (id) => settingsFor(id), content: shopContentStore,
     ...(shopApi ? {
-      accounts: createApiShopAccounts({ api: shopApi }), data: shopApiData, itemImages: shopApiMedia.itemImages, itemDocuments: shopApiMedia.itemDocuments,
+      content: shopApiContent, accounts: createApiShopAccounts({ api: shopApi }), data: shopApiData, itemImages: shopApiMedia.itemImages, itemDocuments: shopApiMedia.itemDocuments,
       orders: shopApiOrders, orderMail: null, orderInvoices: createApiOrderInvoices({ api: shopApi }), orderSlips: createApiOrderSlips({ api: shopApi }), returns: createApiReturns({ api: shopApi }), guestOrders: createApiGuestOrders({ orders: shopApiOrders }), quoteRequests: createApiQuoteRequests({ api: shopApi }), contact: createApiContact({ api: shopApi }),
       payments: createApiPayments({ api: shopApi, onlineOf: (tenantId) => shopApiData.onlinePayment(tenantId), local: webPayments, guestCheckoutOn: (tenantId) => sanitizePayment(settingsFor(tenantId).get('shopPayment')).guestCheckout }),
     } : {

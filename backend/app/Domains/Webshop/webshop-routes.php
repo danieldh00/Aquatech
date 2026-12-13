@@ -15,6 +15,9 @@ use App\Domains\Webshop\Http\Accounts\VerifyEmailController;
 use App\Domains\Webshop\Http\AuthenticateShopClient;
 use App\Domains\Webshop\Http\CatalogueController;
 use App\Domains\Webshop\Http\Contact\ContactController;
+use App\Domains\Webshop\Http\Content\ShopContentController;
+use App\Domains\Webshop\Http\Content\ShopContentFeedController;
+use App\Domains\Webshop\Http\Content\ShopContentImagesController;
 use App\Domains\Webshop\Http\Insights\ExportFunnelController;
 use App\Domains\Webshop\Http\Insights\ExportSearchMissesController;
 use App\Domains\Webshop\Http\Insights\ListSearchMissesController;
@@ -128,6 +131,13 @@ Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':
     Route::post('/search-misses', RecordSearchMissController::class)->name('shop.search-misses');
 });
 
+// The content the shop shows (ADR 0138): blocks, menu tree, pages and their pictures. The shop keeps them in memory and
+// asks again every half minute, so the limit is roomy per shop and a picture is asked once per visitor that misses it.
+Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':content,240,24000'])->prefix('shop')->group(function (): void {
+    Route::get('/content', [ShopContentFeedController::class, 'show'])->name('shop.content');
+    Route::get('/content/images/{image}', [ShopContentFeedController::class, 'image'])->whereUuid('image')->name('shop.content.image');
+});
+
 // Contact page of the shop (ADR 0124): a mail to the company, guarded by SpamGuard.
 Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':contact,10,1000'])->prefix('shop')->group(function (): void {
     Route::post('/contact', ContactController::class)->name('shop.contact');
@@ -162,6 +172,25 @@ Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('we
     Route::get('/orders/{order}', ShowOrderController::class)->whereUuid('order')->name('webshop.orders.show');
     Route::post('/orders/{order}/cancel', CancelOrderController::class)->whereUuid('order')->name('webshop.orders.cancel');
     Route::put('/orders/{order}/allow-partial', UpdateOrderPartialController::class)->whereUuid('order')->name('webshop.orders.allow-partial');
+});
+
+// Beheer > Webshop-inhoud (ADR 0138): blocks, menu tree, pages and pictures, with draft and publish. A slug is checked
+// by ContentSanitizer (pages) or here (parts and actions).
+Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:beheer'])->prefix('webshop/content')->group(function (): void {
+    Route::get('/', [ShopContentController::class, 'show'])->name('webshop.content.show');
+    Route::put('/site', [ShopContentController::class, 'saveSite'])->name('webshop.content.site');
+    Route::put('/menu', [ShopContentController::class, 'saveMenu'])->name('webshop.content.menu');
+    Route::post('/{part}/{action}', [ShopContentController::class, 'act'])->whereIn('part', ['site', 'menu'])->whereIn('action', ['publish', 'discard', 'revert'])->name('webshop.content.act');
+    Route::put('/pages/{slug}', [ShopContentController::class, 'savePage'])->where('slug', '[A-Za-z0-9-]{1,80}')->name('webshop.content.pages.save');
+    Route::post('/pages/{slug}/{action}', [ShopContentController::class, 'actOnPage'])->where('slug', '[A-Za-z0-9-]{1,80}')->whereIn('action', ['publish', 'discard', 'revert'])->name('webshop.content.pages.act');
+    Route::delete('/pages/{slug}', [ShopContentController::class, 'removePage'])->where('slug', '[A-Za-z0-9-]{1,80}')->name('webshop.content.pages.destroy');
+    Route::get('/images/{image}', [ShopContentImagesController::class, 'show'])->whereUuid('image')->name('webshop.content.images.show');
+    Route::delete('/images/{image}', [ShopContentImagesController::class, 'destroy'])->whereUuid('image')->name('webshop.content.images.destroy');
+});
+
+// Uploading a picture is heavier: at most 30 a minute per user.
+Route::middleware(['auth:sanctum', 'throttle:30,1', 'right:beheer'])->prefix('webshop/content')->group(function (): void {
+    Route::post('/images', [ShopContentImagesController::class, 'store'])->name('webshop.content.images.store');
 });
 
 Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix('webshop')->group(function (): void {
