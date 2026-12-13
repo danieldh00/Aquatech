@@ -131,7 +131,7 @@ const locationSchema = z.object({
   address: z.string(),
   installations: z.array(z.object({
     id: z.string(), number: z.string(), status: z.string(), status_label: z.string(), title: z.string(), address: z.string(),
-    planned_date: z.nullable(z.string()), completed_on: z.string(), quote_id: z.nullable(z.string()), quote_number: z.string(), plan_title: z.string(),
+    planned_date: z.nullable(z.string()), completed_on: z.string(), quote_id: z.nullable(z.string()), quote_number: z.string(), plan_title: z.string(), installer: z.optional(z.string()),
     report: z.object({ notes: z.string(), completed_on: z.string(), signed_by: z.string() }),
     design: z.nullable(z.object({
       lawn_m2: z.number(), sprinklers: z.number(), zones: z.number(), pressure_bar: z.number(), flow_m3h: z.number(), main_pipe: z.string(), level: z.string(),

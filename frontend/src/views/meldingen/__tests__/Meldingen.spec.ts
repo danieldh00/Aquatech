@@ -195,10 +195,10 @@ describe('Meldingen', () => {
     })
     const wrapper = mount(PortaalView, { attachTo: document.body, global: { plugins: [await router(`/portaal#locatie=${KEY}`)] } })
     await flushPromises()
-    expect(wrapper.text()).toContain('Opgeleverd op')
-    expect(wrapper.text()).toContain('120 m²')
+    expect(wrapper.text()).toContain('Opgeleverd')
+    expect(wrapper.text()).toContain('120 m² gazon')
     expect(wrapper.text()).toContain('Sproeier lekt')
-    expect(wrapper.text()).toContain('4 st')
+    expect(wrapper.text()).toContain('Koppeling')
     expect(wrapper.find(`img[src="/api/portal/workorders/${WORK_ORDER}/photos/${PHOTO}?thumb=1"]`).exists()).toBe(true)
   })
   it('shows a due seizoensherinnering in Mijn portaal and turns the mails off', async () => {

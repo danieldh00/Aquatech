@@ -228,6 +228,7 @@ final class Locations
             'status_label' => WorkOrder::STATUSES[$workOrder->status] ?? $workOrder->status, 'title' => $workOrder->title, 'address' => $workOrder->address,
             'planned_date' => $workOrder->planned_date?->toDateString(), 'completed_on' => self::completedOn($workOrder),
             'quote_id' => $workOrder->quote_id, 'quote_number' => $workOrder->quote_number ?? '', 'plan_title' => $workOrder->plan_title ?? '',
+            'installer' => $workOrder->crew ?? '',
             'report' => [
                 'notes' => is_string($report['notes'] ?? null) ? $report['notes'] : '',
                 'completed_on' => is_string($report['completed_on'] ?? null) ? $report['completed_on'] : '',

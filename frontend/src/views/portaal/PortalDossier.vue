@@ -248,7 +248,7 @@ function enlarge(photo: PortalDossier['photos'][number]): void {
       <template v-if="dossier.zones && dossier.zones.length > 0">
         <h3>Zones</h3>
         <div class="pt-tablewrap">
-          <table class="pt-grid">
+          <table class="pt-table">
             <thead>
               <tr><th>Zone</th><th>Soort</th><th>Onderdelen</th></tr>
             </thead>
@@ -284,7 +284,7 @@ function enlarge(photo: PortalDossier['photos'][number]): void {
       <template v-if="dossier.materials && dossier.materials.length > 0">
         <h3>Gebruikte materialen</h3>
         <div class="pt-tablewrap">
-          <table class="pt-grid">
+          <table class="pt-table">
             <thead>
               <tr><th>Omschrijving</th><th class="pt-num">Aantal</th><th>Eenheid</th></tr>
             </thead>

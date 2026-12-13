@@ -3,15 +3,15 @@ import { onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
-import { meldingMoment, meldingTone } from '@/api/meldingen'
 import { fetchPortalLocation, portalPhotoUrl, QUOTE_STATUS_LABELS, type PortalLocation } from '@/api/portal'
-import { formatHundredths, PHOTO_KINDS, workOrderDate } from '@/api/workorders'
+import { PHOTO_KINDS } from '@/api/workorders'
 import UiAlert from '@/components/ui/UiAlert.vue'
-import UiCard from '@/components/ui/UiCard.vue'
+import UiButton from '@/components/ui/UiButton.vue'
 import UiPill from '@/components/ui/UiPill.vue'
-import UiTable from '@/components/ui/UiTable.vue'
 
+import { longDay, mediumMoment, workTone } from './portal-format'
 import PortalModal from './PortalModal.vue'
+import PortalPhotoView from './PortalPhotoView.vue'
 
 import './portaal.css'
 
@@ -23,10 +23,7 @@ const props = defineProps<{ locationKey: string }>()
 const emit = defineEmits<{ close: [] }>()
 const location = ref<PortalLocation | null>(null)
 const loadError = ref<string | null>(null)
-const materialColumns = [
-  { key: 'description', label: 'Artikel' },
-  { key: 'quantity', label: 'Geplaatst', align: 'right', width: 'small' },
-] as const
+const enlarged = ref<{ src: string; caption: string } | null>(null)
 
 onMounted(async () => {
   try {
@@ -36,9 +33,29 @@ onMounted(async () => {
   }
 })
 
+/** The design figures of an installation in one line, like the old portal. */
+function designText(design: PortalLocation['installations'][number]['design']): string {
+  if (design === null) return ''
+  return [
+    design.lawn_m2 ? `${String(Math.round(design.lawn_m2))} m² gazon` : '', design.zones ? `${String(design.zones)} zones` : '',
+    design.sprinklers ? `${String(design.sprinklers)} sproeiers` : '', design.pressure_bar ? `${String(design.pressure_bar)} bar` : '',
+    design.main_pipe ? `hoofdleiding ${design.main_pipe}` : '',
+  ].filter(Boolean).join(' · ')
+}
+
+/** Opens a photo enlarged. */
+function enlarge(installationId: string, photo: { id: string; kind: string; caption: string }): void {
+  enlarged.value = { src: portalPhotoUrl(installationId, photo.id, false), caption: photoLabel(photo) }
+}
+
 /** The kind of photo in words, for the caption and the alt text. */
 function photoLabel(photo: { kind: string; caption: string }): string {
   return photo.caption || PHOTO_KINDS[photo.kind as keyof typeof PHOTO_KINDS] || 'Foto'
+}
+
+/** Opens the print window of the browser. */
+function print(): void {
+  window.print()
 }
 </script>
 
@@ -48,17 +65,6 @@ function photoLabel(photo: { kind: string; caption: string }): string {
     wide
     @close="emit('close')"
   >
-    <div class="pt-dossier">
-      <h2>Installatiedossier</h2>
-      <p
-        v-if="location"
-        class="pt-sub"
-      >
-        {{ location.address }}
-      </p>
-    </div>
-
-    <div class="pt-stack">
     <UiAlert
       v-if="loadError"
       tone="error"
@@ -68,185 +74,164 @@ function photoLabel(photo: { kind: string; caption: string }): string {
     <p v-else-if="location === null">
       Laden…
     </p>
-    <template v-else>
-      <UiCard
+    <div
+      v-else
+      class="pt-dossier"
+    >
+      <h2>Installatiedossier {{ location.address }}</h2>
+      <p
+        v-if="location.plans.length > 0"
+        class="pt-muted-small"
+      >
+        Ontwerp: {{ location.plans.map((plan) => plan.title).join(', ') }}
+      </p>
+
+      <template
         v-for="installation in location.installations"
         :key="installation.id"
-        :title="`${installation.number} · ${installation.title || 'Installatie'}`"
       >
-        <div class="pt-row">
-          <UiPill :tone="installation.status === 'gereed' ? 'success' : 'neutral'">
+        <h3>
+          {{ installation.title || 'Installatie' }}
+          <UiPill :tone="workTone(installation.status)">
             {{ installation.status_label }}
           </UiPill>
-          <span class="pt-sub">
-            <template v-if="installation.completed_on">Opgeleverd op {{ workOrderDate(installation.completed_on) }}</template>
-            <template v-else-if="installation.planned_date">Gepland op {{ workOrderDate(installation.planned_date) }}</template>
-            <template v-else>Nog niet ingepland</template>
-            <template v-if="installation.report.signed_by">, getekend door {{ installation.report.signed_by }}</template>
-          </span>
-        </div>
-        <RouterLink
-          class="pt-link"
-          :to="{ name: 'portal', hash: `#wo=${installation.id}` }"
-        >
-          Details en afspraak
-        </RouterLink>
-        <p
+        </h3>
+        <dl class="pt-kv">
+          <dt>Werkorder</dt><dd>{{ installation.number }}</dd>
+          <template v-if="installation.quote_number">
+            <dt>Offerte</dt><dd>{{ installation.quote_number }}</dd>
+          </template>
+          <template v-if="installation.plan_title">
+            <dt>Ontwerp</dt><dd>{{ installation.plan_title }}</dd>
+          </template>
+          <template v-if="installation.completed_on">
+            <dt>Opgeleverd</dt><dd>{{ longDay(installation.completed_on) }}</dd>
+          </template>
+          <template v-else-if="installation.planned_date">
+            <dt>Gepland</dt><dd>{{ longDay(installation.planned_date) }}</dd>
+          </template>
+          <template v-if="installation.installer">
+            <dt>Monteur</dt><dd>{{ installation.installer }}</dd>
+          </template>
+          <template v-if="installation.report.signed_by">
+            <dt>Getekend door</dt><dd>{{ installation.report.signed_by }}</dd>
+          </template>
+          <template v-if="designText(installation.design)">
+            <dt>Installatie</dt><dd>{{ designText(installation.design) }}</dd>
+          </template>
+        </dl>
+        <div
           v-if="installation.report.notes"
-          class="pt-text"
+          class="pt-notes"
         >
           {{ installation.report.notes }}
-        </p>
-        <dl
-          v-if="installation.design"
-          class="pt-facts"
-        >
-          <div v-if="installation.design.lawn_m2 > 0">
-            <dt>Gazon</dt>
-            <dd>{{ installation.design.lawn_m2 }} m²</dd>
-          </div>
-          <div v-if="installation.design.sprinklers > 0">
-            <dt>Sproeiers</dt>
-            <dd>{{ installation.design.sprinklers }}</dd>
-          </div>
-          <div v-if="installation.design.zones > 0">
-            <dt>Zones</dt>
-            <dd>{{ installation.design.zones }}</dd>
-          </div>
-          <div v-if="installation.design.pressure_bar > 0">
-            <dt>Druk</dt>
-            <dd>{{ installation.design.pressure_bar }} bar</dd>
-          </div>
-          <div v-if="installation.design.flow_m3h > 0">
-            <dt>Debiet</dt>
-            <dd>{{ installation.design.flow_m3h }} m³/u</dd>
-          </div>
-        </dl>
-        <ul
+        </div>
+        <div
           v-if="installation.zones.length > 0"
-          class="pt-list"
+          class="pt-tablewrap"
         >
-          <li
-            v-for="(zone, index) in installation.zones"
-            :key="index"
-          >
-            <span class="pt-name">{{ zone.name }}</span>
-            <span
-              v-if="zone.parts"
-              class="pt-sub"
-            >{{ zone.parts }}</span>
-          </li>
-        </ul>
-        <ul
+          <table class="pt-table">
+            <thead>
+              <tr><th>Zone</th><th>Soort</th><th>Onderdelen</th></tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="(zone, index) in installation.zones"
+                :key="index"
+              >
+                <td>{{ zone.name }}</td><td>{{ zone.kind }}</td><td class="pt-wrap">
+                  {{ zone.parts }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div
           v-if="installation.photos.length > 0"
           class="pt-photos"
         >
-          <li
+          <figure
             v-for="photo in installation.photos"
             :key="photo.id"
           >
-            <a
-              :href="portalPhotoUrl(installation.id, photo.id, false)"
-              target="_blank"
-              rel="noopener"
+            <button
+              type="button"
+              title="Vergroten"
+              @click="enlarge(installation.id, photo)"
             >
               <img
                 :src="portalPhotoUrl(installation.id, photo.id, true)"
                 :alt="photoLabel(photo)"
                 loading="lazy"
               >
-            </a>
-            <span class="pt-sub">{{ photoLabel(photo) }}</span>
+            </button>
+            <figcaption>{{ photoLabel(photo) }}</figcaption>
+          </figure>
+        </div>
+      </template>
+
+      <template v-if="location.requests.length > 0">
+        <h3>Meldingen</h3>
+        <ul class="pt-steps">
+          <li
+            v-for="item in location.requests"
+            :key="item.id"
+          >
+            <span>{{ item.number }}</span>
+            <span>{{ item.kind_label }}: {{ item.subject }}</span>
+            <span class="pt-steps__phase">{{ item.status_label }}<template v-if="item.created_at"> · {{ mediumMoment(item.created_at) }}</template></span>
           </li>
         </ul>
-      </UiCard>
+      </template>
 
-      <div class="pt-grid">
-        <UiCard
-          v-if="location.requests.length > 0"
-          title="Meldingen"
-        >
-          <ul class="pt-list">
-            <li
-              v-for="item in location.requests"
-              :key="item.id"
-              class="pt-row"
-            >
-              <RouterLink
-                :to="{ name: 'portal', hash: `#melding=${item.id}` }"
-                class="pt-name"
+      <template v-if="location.quotes.length > 0">
+        <h3>Offertes</h3>
+        <ul class="pt-steps">
+          <li
+            v-for="quote in location.quotes"
+            :key="quote.id"
+          >
+            <span>
+              <RouterLink :to="{ name: 'portal-quote', params: { id: quote.id } }">{{ quote.number }}</RouterLink>
+            </span>
+            <span>{{ quote.title }}</span>
+            <span class="pt-steps__phase">{{ QUOTE_STATUS_LABELS[quote.status] ?? quote.status }}</span>
+          </li>
+        </ul>
+      </template>
+
+      <template v-if="location.materials.length > 0">
+        <h3>Geplaatste materialen</h3>
+        <div class="pt-tablewrap">
+          <table class="pt-table">
+            <thead>
+              <tr><th>Omschrijving</th><th class="pt-num">Aantal</th><th>Eenheid</th></tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="(material, index) in location.materials"
+                :key="index"
               >
-                {{ item.number }} · {{ item.subject }}
-              </RouterLink>
-              <UiPill :tone="meldingTone(item.status)">
-                {{ item.status_label }}
-              </UiPill>
-              <span class="pt-sub">{{ item.kind_label }}<template v-if="item.created_at"> · {{ meldingMoment(item.created_at) }}</template></span>
-            </li>
-          </ul>
-        </UiCard>
+                <td class="pt-wrap">{{ material.description || material.code }}</td>
+                <td class="pt-num">{{ (material.placed_hundredths / 100).toLocaleString('nl-NL') }}</td>
+                <td>{{ material.unit }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
 
-        <UiCard
-          v-if="location.quotes.length > 0"
-          title="Offertes"
-        >
-          <ul class="pt-list">
-            <li
-              v-for="quote in location.quotes"
-              :key="quote.id"
-              class="pt-row"
-            >
-              <RouterLink
-                :to="{ name: 'portal-quote', params: { id: quote.id } }"
-                class="pt-name"
-              >
-                {{ quote.number }} · {{ quote.title || 'Offerte' }}
-              </RouterLink>
-              <UiPill>{{ QUOTE_STATUS_LABELS[quote.status] ?? quote.status }}</UiPill>
-              <span class="pt-sub">{{ workOrderDate(quote.quote_date) }}</span>
-            </li>
-          </ul>
-        </UiCard>
-
-        <UiCard
-          v-if="location.plans.length > 0"
-          title="Plannen"
-        >
-          <ul class="pt-list">
-            <li
-              v-for="(plan, index) in location.plans"
-              :key="index"
-            >
-              <span class="pt-name">{{ plan.title }}</span>
-              <span class="pt-sub">Bij werkorder {{ plan.work_order_number }}</span>
-            </li>
-          </ul>
-        </UiCard>
+      <div class="pt-actions pt-actions--top">
+        <UiButton @click="print">
+          Afdrukken of opslaan als PDF
+        </UiButton>
       </div>
-
-      <UiCard
-        v-if="location.materials.length > 0"
-        title="Geplaatste materialen"
-      >
-        <UiTable
-          :columns="materialColumns"
-          :rows="location.materials"
-          :row-key="(line) => line.code || line.description"
-          caption="Geplaatste materialen"
-        >
-          <template #cell-description="{ row }">
-            <span class="pt-name">{{ row.description || row.code }}</span>
-            <span
-              v-if="row.code"
-              class="pt-sub"
-            >{{ row.code }}</span>
-          </template>
-          <template #cell-quantity="{ row }">
-            {{ formatHundredths(row.placed_hundredths) }} {{ row.unit }}
-          </template>
-        </UiTable>
-      </UiCard>
-    </template>
     </div>
+    <PortalPhotoView
+      v-if="enlarged"
+      :src="enlarged.src"
+      :caption="enlarged.caption"
+      @close="enlarged = null"
+    />
   </PortalModal>
 </template>
