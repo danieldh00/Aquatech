@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.65.1',
+      date: '2026-12-13',
+      title: 'Actieprijs en transportkosten invullen bij een artikel',
+      items: [
+        { text: 'Bij een artikel staat een blok Webshop: zet het artikel in de webshop en geef een tijdelijke prijsaanpassing op (verlagen of verhogen, in procenten of een bedrag, met start- en einddatum). In de artikellijst zie je welke actie actief of gepland is.', for: ['voorraad'] },
+        { text: 'In het blok Prijs vul je de transportkosten van de inkoop per eenheid in. Alleen voor intern gebruik; na een vrachtfactuur volgt het veld de laatste levering.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.65.0',
       date: '2026-12-13',
       title: 'Nieuwe artikelen importeren met een vast sjabloon',

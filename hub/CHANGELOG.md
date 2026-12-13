@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.65.1
+
+- Nieuwe stack, Melding: TAK-0013: invoerblok Webshop op het artikel voor `PUT /api/webshop/articles/{id}/terms` (`ArticleShopTerms.vue`); `GET /api/articles` geeft per regel `promo` {lowered, status} (`Webshop\ArticlePromos`).
+- Nieuwe stack, Melding: TAK-0007 (ADR 0126): migratie 0167 `articles.transport_cost_cents`; artikelformulier, Excel-import/-export en `artikelen:import-oud`; `CostLayers::setFreight` zet het op de vracht per eenheid van de laatste levering.
+
 ## 1.65.0
 
 Nieuwe stack: `NewArticleImport` met routes `GET /api/articles/import-new/template` en `POST /api/articles/import-new` (controleren, opslaan, `errors` = foutenoverzicht), kaart `NewArticleImportCard` op de importpagina. Melding: TAK-0019.
