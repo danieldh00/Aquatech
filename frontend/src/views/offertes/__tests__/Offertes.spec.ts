@@ -89,6 +89,23 @@ describe('Offertes', () => {
     expect(wrapper.text()).toContain('Nog geen offertes.')
   })
 
+  it('sorts the list on the server when a column header is clicked', async () => {
+    const calls = stubFetch({
+      [`GET ${quotesPath({ all: false })}`]: [200, { data: [summary], total: 1, page: 1, per_page: 50, stats }],
+      [`GET ${quotesPath({ archive: 'verberg', all: false, sort: { key: 'excl', direction: 'asc' } })}`]: [200, { data: [summary], total: 1, page: 1, per_page: 50, stats }],
+      [`GET ${quotesPath({ archive: 'verberg', all: false, sort: { key: 'excl', direction: 'desc' } })}`]: [200, { data: [summary], total: 1, page: 1, per_page: 50, stats }],
+    })
+    const wrapper = mount(OffertesView, { attachTo: document.body, global: { plugins: [await router('/offertes')] } })
+    await flushPromises()
+    const header = wrapper.findAll('thead button').find((button) => button.text().startsWith('Excl. btw'))
+    await header?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`GET ${quotesPath({ archive: 'verberg', all: false, sort: { key: 'excl', direction: 'asc' } })}`)
+    await header?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`GET ${quotesPath({ archive: 'verberg', all: false, sort: { key: 'excl', direction: 'desc' } })}`)
+  })
+
   it('edits a quote with totals from the server', async () => {
     vi.useFakeTimers()
     const calls = stubFetch({

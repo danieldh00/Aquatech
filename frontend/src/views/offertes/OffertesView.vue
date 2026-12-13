@@ -28,6 +28,7 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPager from '@/components/ui/UiPager.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
+import type { SortState } from '@/components/ui/sort'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { loadExcel, XLSX_TYPE } from '@/planner/excel'
@@ -86,15 +87,18 @@ const planSearch = ref('')
 
 const columns = computed(() => [
   { key: 'select', label: '' },
-  { key: 'number', label: 'Nummer' },
-  { key: 'title', label: 'Omschrijving' },
+  { key: 'number', label: 'Nummer', sortable: true },
+  { key: 'title', label: 'Omschrijving', sortable: true },
   ...(allUsers.value ? [{ key: 'owner', label: 'Gebruiker' }] : []),
-  { key: 'status', label: 'Status' },
-  { key: 'excl', label: 'Excl. btw', align: 'right' as const },
-  { key: 'incl', label: 'Incl. btw', align: 'right' as const },
-  { key: 'valid', label: 'Geldig tot' },
-  { key: 'updated', label: 'Laatst gewijzigd' },
+  { key: 'status', label: 'Status', sortable: true },
+  { key: 'excl', label: 'Excl. btw', align: 'right' as const, sortable: true },
+  { key: 'incl', label: 'Incl. btw', align: 'right' as const, sortable: true },
+  { key: 'valid', label: 'Geldig tot', sortable: true },
+  { key: 'updated', label: 'Laatst gewijzigd', sortable: true },
 ])
+
+/** The chosen sort of the table; the server sorts, so a new choice reloads from page 1. */
+const sort = ref<SortState | undefined>(undefined)
 
 const cards = computed(() => {
   const figures = stats.value
@@ -146,7 +150,7 @@ async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const result = await fetchQuotes({ search: search.value, status: status.value, archive: archive.value, all: allUsers.value, page: page.value })
+    const result = await fetchQuotes({ search: search.value, status: status.value, archive: archive.value, all: allUsers.value, sort: sort.value, page: page.value })
     if (current !== requestNumber) return
     quotes.value = result.data
     total.value = result.total
@@ -170,7 +174,7 @@ watch(search, () => {
     void load()
   }, SEARCH_DELAY_MS)
 })
-watch([status, archive, allUsers], () => {
+watch([status, archive, allUsers, sort], () => {
   if (page.value === 1) void load()
   else page.value = 1
 })
@@ -429,6 +433,7 @@ async function closeSelected(): Promise<void> {
 
   <div :aria-busy="loading ? 'true' : 'false'">
     <UiTable
+      v-model:sort="sort"
       :columns="columns"
       :rows="quotes"
       :row-key="(quote) => quote.id"
