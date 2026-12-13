@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.69.9
+
+- Servertaak 026 zet de servertaken van de proefomgeving op de vaste commit en werkt de proef bij; `0002-stack-bijwerken.sh` pint bij `DB_MODE=proef` ook de oude app (`OLD_APP_IMAGE`) op de digest van `:latest`, zodat een nieuwe release van de oude app de proef bijwerkt.
+
 ## 1.69.8
 
 - Backend: `POST /api/workorders/{id}/rezones` en `/rematerials` (`WorkOrderRefresh`), `PlanSource` met `PlanWorkOrderSource` (Planner), plannerkern `workOrderZones` en CLI-methode.
