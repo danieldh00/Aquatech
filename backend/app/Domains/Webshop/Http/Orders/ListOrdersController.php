@@ -14,19 +14,7 @@ final class ListOrdersController
 {
     public function __invoke(ListOrdersRequest $request): JsonResponse
     {
-        $query = WebOrder::query()->select(WebOrder::LIST_COLUMNS);
-
-        $search = $request->search();
-        if ($search !== '') {
-            $pattern = '%'.addcslashes($search, '%_\\').'%';
-            $query->where(function (Builder $match) use ($pattern): void {
-                $match->whereLike('number', $pattern)->orWhereLike('name', $pattern)->orWhereLike('email', $pattern);
-            });
-        }
-        $status = $request->status();
-        if ($status !== null) {
-            $query->where('status', $status);
-        }
+        $query = self::filtered($request, WebOrder::query()->select(WebOrder::LIST_COLUMNS));
 
         $page = $query->orderByDesc('created_at')->orderByDesc('number')->paginate(perPage: $request->perPage(), page: $request->pageNumber());
 
@@ -40,6 +28,47 @@ final class ListOrdersController
             'total' => $page->total(),
             'page' => $page->currentPage(),
             'per_page' => $page->perPage(),
+            'counts' => self::counts(),
         ]);
+    }
+
+    /**
+     * The search and status filter of the list, shared with the Excel export.
+     *
+     * @param  Builder<WebOrder>  $query
+     * @return Builder<WebOrder>
+     */
+    public static function filtered(ListOrdersRequest $request, Builder $query): Builder
+    {
+        $search = $request->search();
+        if ($search !== '') {
+            $pattern = '%'.addcslashes($search, '%_\\').'%';
+            $query->where(function (Builder $match) use ($pattern): void {
+                $match->whereLike('number', $pattern)->orWhereLike('name', $pattern)->orWhereLike('email', $pattern);
+            });
+        }
+        $status = $request->status();
+        if ($status !== null) {
+            $query->where('status', $status);
+        }
+
+        return $query;
+    }
+
+    /**
+     * The number of orders per status over all orders (the line under the filters of the screen), zero for a status
+     * without orders.
+     *
+     * @return array<string, int>
+     */
+    private static function counts(): array
+    {
+        $counts = array_fill_keys(WebOrder::STATUSES, 0);
+        foreach (WebOrder::query()->selectRaw('status, count(*) as total')->groupBy('status')->get() as $row) {
+            $total = $row->getAttribute('total');
+            $counts[$row->status] = is_numeric($total) ? (int) $total : 0;
+        }
+
+        return $counts;
     }
 }

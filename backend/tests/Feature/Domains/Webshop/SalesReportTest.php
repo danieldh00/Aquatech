@@ -1,0 +1,133 @@
+<?php
+
+namespace Tests\Feature\Domains\Webshop;
+
+use App\Models\User;
+use App\Support\Spreadsheet\XlsxReader;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Feature\Domains\Orderpick\OrderpickTestHelpers;
+use Tests\Feature\Domains\Stock\StockTestHelpers;
+use Tests\TestCase;
+
+/**
+ * The sales report of the webshop: revenue excl. VAT of shipped lines, the FIFO purchase value, profit and margin, and
+ * "unknown" when the purchase price is not known (never guessed). Only with `beheer`.
+ */
+final class SalesReportTest extends TestCase
+{
+    use OrderpickTestHelpers, RefreshDatabase, StockTestHelpers, WebshopTestHelpers;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withOnlinePayment();
+    }
+
+    public function test_report_needs_beheer_and_a_sane_period(): void
+    {
+        $this->getJson('/api/webshop/report')->assertUnauthorized();
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->getJson('/api/webshop/report')->assertForbidden();
+        $this->getJson('/api/webshop/report.xlsx')->assertForbidden();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/webshop/report?from=2026-12-10&to=2026-12-01')->assertUnprocessable()->assertJsonValidationErrors(['to']);
+        $this->getJson('/api/webshop/report?from=2020-01-01&to=2026-12-01')->assertUnprocessable()->assertJsonValidationErrors(['to']);
+        $this->getJson('/api/webshop/report?interval=hour')->assertUnprocessable()->assertJsonValidationErrors(['interval']);
+    }
+
+    public function test_shipped_lines_count_with_their_fifo_purchase_price(): void
+    {
+        $known = $this->shopArticle('SPR-1', 1000);
+        $unknown = $this->shopArticle('SPR-2', 500);
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->receive($known, '10', 400);
+        $this->receive($unknown, '10');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 3], ['code' => 'SPR-2', 'qty' => 2]]);
+        $notShipped = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', [
+            'lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 3], ['line_id' => $this->lineId($order, 'SPR-2'), 'qty' => 2]], 'shipment_count' => 0,
+        ])->assertCreated();
+        $this->assertNotSame('', $notShipped);
+        $this->actingAs(User::factory()->admin()->create());
+
+        $today = $this->today();
+        $this->getJson('/api/webshop/report?from='.$today.'&to='.$today)->assertOk()
+            ->assertJsonPath('totals.orders', 1)
+            // 3 x 10,00 + 2 x 5,00 excl. VAT.
+            ->assertJsonPath('totals.revenue_cents', 4000)
+            // Only SPR-1 has a purchase price: 3 x 4,00 against 30,00 revenue.
+            ->assertJsonPath('totals.cost_cents', 1200)
+            ->assertJsonPath('totals.profit_cents', 1800)
+            ->assertJsonPath('totals.margin_pct', 60)
+            ->assertJsonPath('totals.unknown_qty', 2)
+            ->assertJsonCount(1, 'series')
+            ->assertJsonPath('items.0.code', 'SPR-1')
+            ->assertJsonPath('categories.0.name', 'Zonder categorie');
+
+        $file = $this->get('/api/webshop/report.xlsx?from='.$today.'&to='.$today)->assertOk();
+        $table = (new XlsxReader)->read((string) $file->getContent());
+        $this->assertSame(['Onderdeel', 'Waarde'], $table['headers']);
+
+        // Another period has no sales.
+        $this->getJson('/api/webshop/report?from=2020-01-01&to=2020-02-01')->assertOk()
+            ->assertJsonPath('totals.revenue_cents', 0)
+            ->assertJsonPath('totals.margin_pct', null);
+    }
+
+    private function today(): string
+    {
+        return CarbonImmutable::now('Europe/Amsterdam')->format('Y-m-d');
+    }
+
+    /**
+     * A shipped order of 3 pieces (purchase 4,00, sale 10,00 each) of which 1 piece is returned and completed.
+     */
+    private function returnedOrder(bool $restock): void
+    {
+        $article = $this->shopArticle('SPR-1', 1000);
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->receive($article, '10', 400);
+        $customer = $this->customer();
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 3]], ['customer_id' => $customer->id, 'payment_method' => 'rekening']);
+        $line = $this->lineId($order, 'SPR-1');
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 3]], 'shipment_count' => 0])->assertCreated();
+        $return = $this->postJson('/api/shop/orders/'.$order.'/returns', [
+            'customer_id' => $customer->id, 'lines' => [['line_id' => $line, 'qty' => 1]], 'reason' => 'verkeerd',
+        ], $this->shopHeaders())->assertCreated()->json('return.id');
+        self::assertIsString($return);
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/webshop/returns/'.$return.'/decision', ['approve' => true, 'lines' => [['line_id' => $line, 'qty' => 1]]])->assertOk();
+        $this->postJson('/api/webshop/returns/'.$return.'/complete', ['restock' => $restock])->assertOk();
+    }
+
+    public function test_a_return_without_restock_lowers_the_profit_by_its_revenue(): void
+    {
+        $this->returnedOrder(false);
+        $today = $this->today();
+
+        // 3 x 10,00 sold, 1 returned: revenue 20,00, the purchase value of 3 pieces stays (the piece is gone), profit 8,00.
+        $this->getJson('/api/webshop/report?from='.$today.'&to='.$today)->assertOk()
+            ->assertJsonPath('totals.revenue_cents', 2000)
+            ->assertJsonPath('totals.cost_cents', 1200)
+            ->assertJsonPath('totals.profit_cents', 800)
+            ->assertJsonPath('totals.margin_pct', 40)
+            ->assertJsonPath('totals.return_lines', 1);
+    }
+
+    public function test_a_restocked_return_gives_its_purchase_value_back(): void
+    {
+        $this->returnedOrder(true);
+        $today = $this->today();
+
+        // Revenue 20,00 and purchase value of 2 pieces (8,00): profit 12,00.
+        $this->getJson('/api/webshop/report?from='.$today.'&to='.$today)->assertOk()
+            ->assertJsonPath('totals.revenue_cents', 2000)
+            ->assertJsonPath('totals.cost_cents', 800)
+            ->assertJsonPath('totals.profit_cents', 1200)
+            ->assertJsonPath('totals.margin_pct', 60);
+    }
+}

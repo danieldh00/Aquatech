@@ -10,6 +10,7 @@ use App\Domains\Webshop\Accounts\AccountLimit;
 use App\Domains\Webshop\Accounts\AccountLinks;
 use App\Domains\Webshop\Accounts\ShopSessions;
 use App\Domains\Webshop\Http\ThrottleShopVisitors;
+use App\Domains\Webshop\Insights\ShopFunnel;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -20,7 +21,7 @@ use Illuminate\Http\JsonResponse;
  */
 final class RegisterController
 {
-    public function __invoke(RegisterRequest $request, ShopCustomers $customers, ShopSessions $sessions, AccountLinks $links, AuditLog $audit, SpamGuard $spam): JsonResponse
+    public function __invoke(RegisterRequest $request, ShopCustomers $customers, ShopSessions $sessions, AccountLinks $links, AuditLog $audit, SpamGuard $spam, ShopFunnel $funnel): JsonResponse
     {
         if (AccountLimit::exceeded('shop-register:'.ThrottleShopVisitors::visitorOf($request), 5, 3600)) {
             return AccountLimit::refused();
@@ -35,6 +36,7 @@ final class RegisterController
         if ($user === null) {
             return new JsonResponse(['message' => __('webshop.email_taken'), 'code' => 'email_taken'], 409);
         }
+        $funnel->count('signup');
         $audit->record('webshop.registered', $user->id, ['business_requested' => $input['company_name'] !== null]);
 
         if ($pending) {

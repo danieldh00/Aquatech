@@ -15,9 +15,16 @@ use App\Domains\Webshop\Http\Accounts\VerifyEmailController;
 use App\Domains\Webshop\Http\AuthenticateShopClient;
 use App\Domains\Webshop\Http\CatalogueController;
 use App\Domains\Webshop\Http\Contact\ContactController;
+use App\Domains\Webshop\Http\Insights\ExportFunnelController;
+use App\Domains\Webshop\Http\Insights\ExportSearchMissesController;
+use App\Domains\Webshop\Http\Insights\ListSearchMissesController;
+use App\Domains\Webshop\Http\Insights\RecordSearchMissController;
+use App\Domains\Webshop\Http\Insights\RecordShopEventController;
+use App\Domains\Webshop\Http\Insights\ShowFunnelController;
 use App\Domains\Webshop\Http\ListShopClientsController;
 use App\Domains\Webshop\Http\Orders\CancelOrderController;
 use App\Domains\Webshop\Http\Orders\DeleteOrderSlipController;
+use App\Domains\Webshop\Http\Orders\ExportOrdersController;
 use App\Domains\Webshop\Http\Orders\ListCustomerOrdersController;
 use App\Domains\Webshop\Http\Orders\ListOrdersController;
 use App\Domains\Webshop\Http\Orders\PaymentWebhookController;
@@ -47,6 +54,8 @@ use App\Domains\Webshop\Http\UpdateCategoryDiscountsController;
 use App\Domains\Webshop\Http\UpdateDeliveryRulesController;
 use App\Domains\Webshop\Http\UpdateSeoController;
 use App\Domains\Webshop\Http\UpdateShippingController;
+use App\Domains\Webshop\Report\ExportReportController;
+use App\Domains\Webshop\Report\ShowReportController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -111,6 +120,12 @@ Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':
     Route::post('/quote-requests', QuoteRequestController::class)->name('shop.account.quote-requests');
 });
 
+// Insight counters of the shop: the funnel steps and the searches without a result (Melding: TAK-0005). Only counters, no visitor data.
+Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':events,120,12000'])->prefix('shop')->group(function (): void {
+    Route::post('/events', RecordShopEventController::class)->name('shop.events');
+    Route::post('/search-misses', RecordSearchMissController::class)->name('shop.search-misses');
+});
+
 // Contact page of the shop (ADR 0124): a mail to the company, guarded by SpamGuard.
 Route::middleware([AuthenticateShopClient::class, ThrottleShopVisitors::class.':contact,10,1000'])->prefix('shop')->group(function (): void {
     Route::post('/contact', ContactController::class)->name('shop.contact');
@@ -133,6 +148,13 @@ Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('we
     Route::get('/seo', ShowSeoController::class)->name('webshop.seo.show');
     Route::put('/seo', UpdateSeoController::class)->name('webshop.seo.update');
     Route::get('/orders', ListOrdersController::class)->name('webshop.orders.index');
+    Route::get('/orders.xlsx', ExportOrdersController::class)->name('webshop.orders.export');
+    Route::get('/search-misses', ListSearchMissesController::class)->name('webshop.search-misses.index');
+    Route::get('/search-misses.xlsx', ExportSearchMissesController::class)->name('webshop.search-misses.export');
+    Route::get('/funnel', ShowFunnelController::class)->name('webshop.funnel.show');
+    Route::get('/funnel.xlsx', ExportFunnelController::class)->name('webshop.funnel.export');
+    Route::get('/report', ShowReportController::class)->name('webshop.report.show');
+    Route::get('/report.xlsx', ExportReportController::class)->name('webshop.report.export');
     Route::get('/orders/{order}', ShowOrderController::class)->whereUuid('order')->name('webshop.orders.show');
     Route::post('/orders/{order}/cancel', CancelOrderController::class)->whereUuid('order')->name('webshop.orders.cancel');
     Route::put('/orders/{order}/allow-partial', UpdateOrderPartialController::class)->whereUuid('order')->name('webshop.orders.allow-partial');

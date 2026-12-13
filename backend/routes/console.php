@@ -10,6 +10,8 @@ use App\Domains\Planner\Drawing\DrawingSubmissions;
 use App\Domains\Purchasing\PriceListImport;
 use App\Domains\ServiceRequests\Season\SeasonReminders;
 use App\Domains\Webshop\Accounts\ShopSessions;
+use App\Domains\Webshop\Insights\SearchMisses;
+use App\Domains\Webshop\Insights\ShopFunnel;
 use App\Domains\Webshop\Orders\ShipmentMails;
 use App\Domains\Webshop\Orders\UnpaidOrders;
 use App\Domains\Webshop\Refunds\Refunds;
@@ -27,6 +29,12 @@ Schedule::call(fn () => app(ShopSessions::class)->prune())
     ->dailyAt('03:40')
     ->timezone('Europe/Amsterdam')
     ->withoutOverlapping();
+
+// Retention of the shop insight counters: search terms after 90 days, funnel days after 400 days.
+Schedule::call(function (): void {
+    app(SearchMisses::class)->prune();
+    app(ShopFunnel::class)->prune();
+})->name('webshop-inzichten-opruimen')->dailyAt('03:45')->timezone('Europe/Amsterdam')->withoutOverlapping();
 
 /*
  * Background rounds of the nieuwe stack. The `scheduler` container runs `schedule:work` (ops/compose.yaml); it may call

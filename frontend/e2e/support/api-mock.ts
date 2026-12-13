@@ -957,6 +957,64 @@ function webReturn(id: string, number: string, status: 'aangevraagd' | 'goedgeke
 
 /** Retouren (list and two returns) and the refunds of the order. */
 async function mockReturns(page: Page): Promise<void> {
+  await page.route((url) => url.pathname.endsWith('/api/webshop/orders'), (route) =>
+    route.fulfill({
+      json: {
+        total: 2, page: 1, per_page: 50, counts: { nieuw: 2, verzonden: 0, geannuleerd: 0 },
+        data: [['W2026-0012', 'online', 'open'], ['W2026-0011', 'rekening', null]].map(([number, method, pay], index) => ({
+          id: index === 0 ? webOrderId : '0193a1c2-7d4e-7f00-8a00-000000150009', number, customer_id: null, customer_group: 'particulier', status: 'nieuw',
+          payment_method: method, pay_status: pay, name: 'Jan Tuin', email: 'jan@example.nl', shipping_method: 'dpd', total_incl_cents: 3015,
+          paid_at: null, created_at: '2026-12-11T08:00:00Z',
+        })),
+      },
+    }),
+  )
+  await page.route((url) => url.pathname.endsWith('/api/webshop/search-misses'), (route) =>
+    route.fulfill({ json: { max_age_days: 90, items: [{ term: 'sproeier o20', hits: 7, first_at: '2026-11-02T09:00:00Z', last_at: '2026-12-10T09:00:00Z' }, { term: 'regenmeter', hits: 2, first_at: '2026-12-01T09:00:00Z', last_at: '2026-12-05T09:00:00Z' }] } }),
+  )
+  await page.route((url) => url.pathname.endsWith('/api/webshop/funnel'), (route) =>
+    route.fulfill({
+      json: {
+        days: 30, from: '2026-11-14', to: '2026-12-13',
+        steps: [
+          { key: 'product', label: 'Productpagina bekeken', count: 400, of_previous: null },
+          { key: 'cart_add', label: 'In winkelwagen gelegd', count: 80, of_previous: 20 },
+          { key: 'cart', label: 'Winkelwagen bekeken', count: 60, of_previous: 75 },
+          { key: 'checkout', label: 'Afrekenen geopend', count: 30, of_previous: 50 },
+          { key: 'order', label: 'Bestelling geplaatst', count: 12, of_previous: 40 },
+          { key: 'paid', label: 'Online betaald', count: 9, of_previous: 75 },
+        ],
+        extra: [{ key: 'checkout_login', label: 'Inlogmuur bij afrekenen getoond', count: 5 }, { key: 'signup', label: 'Account aangemaakt', count: 3 }],
+        per_day: [],
+      },
+    }),
+  )
+  await page.route((url) => url.pathname.endsWith('/api/webshop/report'), (route) =>
+    route.fulfill({
+      json: {
+        from: '2026-01-01',
+        to: '2026-12-13',
+        interval: 'month',
+        truncated: false,
+        totals: { revenue_cents: 125000, cost_cents: 60000, known_revenue_cents: 110000, qty: 40, unknown_qty: 3, profit_cents: 50000, margin_pct: 45.5, orders: 12, return_lines: 1 },
+        series: [
+          { start: '2026-10-01', revenue_cents: 40000, cost_cents: 20000, known_revenue_cents: 40000, qty: 10, unknown_qty: 0, profit_cents: 20000, margin_pct: 50 },
+          { start: '2026-11-01', revenue_cents: 85000, cost_cents: 40000, known_revenue_cents: 70000, qty: 30, unknown_qty: 3, profit_cents: 30000, margin_pct: 42.9 },
+        ],
+        items: [{ article_id: null, code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', category: 'Koppelingen', revenue_cents: 85000, cost_cents: 40000, known_revenue_cents: 70000, qty: 30, unknown_qty: 3, profit_cents: 30000, margin_pct: 42.9 }],
+        categories: [{ name: 'Koppelingen', revenue_cents: 85000, cost_cents: 40000, known_revenue_cents: 70000, qty: 30, unknown_qty: 3, profit_cents: 30000, margin_pct: 42.9 }],
+        stock: { value_cents: 450000, unknown_items: 2 },
+      },
+    }),
+  )
+  await page.route((url) => url.pathname.endsWith('/api/orderpick/backorders'), (route) =>
+    route.fulfill({
+      json: {
+        truncated: false,
+        data: [{ order_id: webOrderId, order_number: 'W2026-0012', ordered_at: '2026-12-11T08:00:00Z', code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', ordered: 5, shipped: 2, remaining: 3, ready: 0, reason: 'onvoldoende_voorraad', since: '2026-12-12T09:00:00Z' }],
+      },
+    }),
+  )
   await page.route((url) => url.pathname.endsWith(`/api/webshop/orders/${webOrderId}`), (route) => route.fulfill({ json: { order: webOrder, payments: [] } }))
   await page.route((url) => url.pathname.endsWith(`/api/webshop/orders/${webOrderId}/refunds`), (route) =>
     route.fulfill({ json: { refundable_cents: 2515, refunds: [refund] } }),

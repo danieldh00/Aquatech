@@ -25,6 +25,10 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 
+import SalesTabs from '../sales/SalesTabs.vue'
+import { WEBSHOP_SUBTITLE, WEBSHOP_TABS, WEBSHOP_TITLE } from './webshop-tabs'
+
+import '../sales/sales.css'
 import './web-orders.css'
 
 /**
@@ -94,8 +98,13 @@ onMounted(async () => {
 
 <template>
   <UiPageHeader
-    title="Retouren"
-    subtitle="Retouraanvragen uit de webshop. Open een retour om hem goed te keuren, af te wijzen of af te ronden."
+    :title="WEBSHOP_TITLE"
+    :subtitle="WEBSHOP_SUBTITLE"
+  />
+  <SalesTabs
+    label="Webshopbestellingen"
+    current="returns"
+    :items="WEBSHOP_TABS"
   />
 
   <div class="wo-stack">

@@ -84,3 +84,10 @@
 .wo-refund-form {
   margin-bottom: 8px;
 }
+
+/* The help and count lines under the filters of the webshop order screens (like .muted.small of the old app). */
+.wo-note {
+  margin: 4px 0 8px;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}

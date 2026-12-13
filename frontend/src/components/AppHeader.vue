@@ -92,7 +92,8 @@ const sections = computed(() => groups.value.filter((group) => group.place === u
 function isCurrent(item: NavItem): boolean {
   if (item.to === undefined) return false
   try {
-    return router.resolve(item.to).path === route.path
+    const path = router.resolve(item.to).path
+    return path === route.path || (item.under ?? []).some((prefix) => route.path === prefix || route.path.startsWith(`${prefix}/`))
   } catch {
     return false
   }
@@ -103,7 +104,7 @@ const pageTitle = computed(() => {
   if (customerOnly.value) return 'Mijn portaal'
   for (const group of navigation) {
     const match = group.items.find((item) => isCurrent(item))
-    if (match) return match.label
+    if (match) return match.title ?? match.label
   }
   return ''
 })

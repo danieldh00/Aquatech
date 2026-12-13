@@ -79,6 +79,8 @@ const orderPageSchema = z.object({
   total: z.int().check(z.nonnegative()),
   page: z.int().check(z.positive()),
   per_page: z.int().check(z.positive()),
+  /** Orders per status over all orders (the line under the filters). */
+  counts: z.optional(z.record(z.string(), z.int())),
 })
 export type OrderPage = z.infer<typeof orderPageSchema>
 
@@ -109,6 +111,11 @@ export function ordersPath(query: OrderQuery = {}): string {
 
 export function fetchOrders(query: OrderQuery = {}, client: ApiClient = api): Promise<OrderPage> {
   return client.request(ordersPath(query), { schema: orderPageSchema })
+}
+
+/** The orders of the list as Excel (orders and lines): the same search and status, no paging. */
+export function downloadOrdersExcel(query: OrderQuery = {}, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download(ordersPath(query).replace('/api/webshop/orders?', '/api/webshop/orders.xlsx?'))
 }
 
 export function fetchOrder(id: string, client: ApiClient = api): Promise<OrderDetail> {
