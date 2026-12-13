@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { useRoute } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import {
@@ -24,9 +24,9 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
-import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 
+import OrderpickHead from './OrderpickHead.vue'
 import { newClientId } from './counting-core'
 import { refreshQueue, userId } from './useOrderpickQueue'
 import './orderpick.css'
@@ -392,12 +392,6 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="op">
-    <p class="op-back">
-      <RouterLink :to="{ name: 'orderpick' }">
-        ← Terug naar de lijst
-      </RouterLink>
-    </p>
-
     <UiAlert
       v-if="loadError"
       tone="error"
@@ -409,9 +403,10 @@ onBeforeUnmount(() => {
     </p>
 
     <template v-if="order !== null">
-      <UiPageHeader
-        :title="`Picken ${order.number}`"
-        :subtitle="`${shippingLabel(order.shipping_method)}${order.shipment_count > 0 ? ' · nalevering' : ''}`"
+      <OrderpickHead
+        :title="order.number"
+        :back-to="{ name: 'orderpick' }"
+        :note="`${shippingLabel(order.shipping_method)}${order.shipment_count > 0 ? ' · nalevering' : ''}`"
       />
 
       <div class="op-stack">
@@ -552,7 +547,6 @@ onBeforeUnmount(() => {
             </UiButton>
             <UiButton
               v-if="!canConfirm"
-              
               @click="scanned = { ...scanned, [current.id]: true }"
             >
               Barcode werkt niet? Bevestig zonder scan

@@ -25,6 +25,7 @@ import { findLine, locationName, newClientId, nextOpenLine, summarize, totalOf, 
 import OrderpickModes from './OrderpickModes.vue'
 import { queueState, refreshQueue, userId } from './useOrderpickQueue'
 import { signalScan, useBarcodeCamera } from './useBarcodeCamera'
+import OrderpickHead from './OrderpickHead.vue'
 import './orderpick.css'
 
 /**
@@ -312,14 +313,11 @@ onBeforeUnmount(() => { camera.stop() })
 
     <!-- One location -->
     <template v-else>
-      <p class="op-back">
-        <RouterLink :to="{ name: 'orderpick-count' }">
-          ← Terug naar de locaties
-        </RouterLink>
-      </p>
-      <UiPageHeader
+      <OrderpickHead
         :title="locationName(location)"
-        :subtitle="`${progress.counted} van ${progress.total} geteld${progress.recount > 0 ? ` · ${String(progress.recount)} hertellen` : ''}`"
+        :back-to="{ name: 'orderpick-count' }"
+        back-label="← Locaties"
+        :note="`${progress.counted} van ${progress.total} geteld${progress.recount > 0 ? ` · ${String(progress.recount)} hertellen` : ''}`"
       />
       <div class="op-stack">
         <div
