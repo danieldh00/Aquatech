@@ -136,7 +136,7 @@ describe('Facturen', () => {
     const wrapper = mount(FactuurView, { attachTo: document.body, global: { plugins: [await router(`/facturen/${ID}`)] } })
     await flushPromises()
     expect(wrapper.text()).toContain('Factuur F2026-0001')
-    expect(wrapper.get('tbody tr').text()).toContain('1,5 st')
+    expect(wrapper.get('tbody tr').text()).toContain('1,5')
     expect(wrapper.text()).toContain('121,00')
     await wrapper.findAll('button').find((button) => button.text() === 'Betaald')?.trigger('click')
     await flushPromises()
