@@ -101,7 +101,7 @@ final class ListWorkOrdersController
              count(*) filter (where status = 'bezig') as bezig, count(*) filter (where status = 'gereed') as gereed,
              count(*) filter (where status = 'geannuleerd') as geannuleerd,
              count(*) filter (where status in ('open','gepland','bezig') and planned_date between ?::date and (?::date + 7)) as soon,
-             count(*) filter (where customer_id is null and status <> 'geannuleerd') as unlinked", [$today, $today],
+             count(*) filter (where customer_id is null and archived_at is null and status <> 'geannuleerd') as unlinked", [$today, $today],
         )->first();
 
         /** @var array<string, mixed> $values */

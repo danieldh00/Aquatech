@@ -236,9 +236,7 @@ final class WorkOrdersTest extends TestCase
         $this->assertStringContainsString('urenstaat-2026-01-01-2026-01-31.xlsx', $disposition);
     }
 
-    /**
-     * A staff member with work orders but without the right `planning`: own lines only.
-     */
+    /** The list gives tiles, the unlinked filter and an Excel export. */
     public function test_list_gives_tiles_filters_unlinked_and_exports_to_excel(): void
     {
         $this->actingAs(User::factory()->admin()->create());
@@ -289,6 +287,9 @@ final class WorkOrdersTest extends TestCase
         $this->get('/api/planning.xlsx?from=2026-03-02&to=2026-03-06')->assertForbidden();
     }
 
+    /**
+     * A staff member with work orders but without the right `planning`: own lines only.
+     */
     private function worker(): User
     {
         $role = new Role;
