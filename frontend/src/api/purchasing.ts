@@ -13,7 +13,7 @@ import { api, type ApiClient } from './http'
 export const ORDER_STATUSES = ['concept', 'besteld', 'deels_ontvangen', 'ontvangen', 'geannuleerd'] as const
 export type OrderStatus = (typeof ORDER_STATUSES)[number]
 
-export const ORDER_ORIGINS = ['handmatig', 'voorstel', 'ontvangst'] as const
+export const ORDER_ORIGINS = ['handmatig', 'voorstel', 'ontvangst', 'klantorder'] as const
 export type OrderOrigin = (typeof ORDER_ORIGINS)[number]
 
 /** Dutch labels for the statuses and origins, as the old screen showed them. */
@@ -28,6 +28,7 @@ export const ORIGIN_LABELS: Record<OrderOrigin, string> = {
   handmatig: 'Handmatig',
   voorstel: 'Voorstel',
   ontvangst: 'Ontvangst',
+  klantorder: 'Klantorder',
 }
 
 const quantitySchema = z.string()
@@ -76,10 +77,31 @@ export type OrderLine = z.infer<typeof orderLineSchema>
 export const orderDocumentSchema = z.object({ name: z.string(), size: z.int(), created_at: z.nullable(z.string()) })
 export type OrderDocument = z.infer<typeof orderDocumentSchema>
 
+export const DELIVERY_KINDS = ['klant', 'magazijn', 'anders'] as const
+export type DeliveryKind = (typeof DELIVERY_KINDS)[number]
+export const DELIVERY_LABELS: Record<DeliveryKind, string> = { klant: 'Klant', magazijn: 'Eigen magazijn', anders: 'Ander adres' }
+
+const deliveryAddressSchema = z.object({
+  name: z.string(),
+  street: z.string(),
+  postcode: z.string(),
+  city: z.string(),
+  country: z.string(),
+})
+export type DeliveryAddress = z.infer<typeof deliveryAddressSchema>
+
 export const orderSchema = z.extend(orderSummarySchema, {
   notes: z.nullable(z.string()),
   document: z.nullable(orderDocumentSchema),
   lines: z.array(orderLineSchema),
+  /** The customer order this order was prepared for (Melding: TAK-0022), with where the supplier delivers. */
+  web_order_id: z.optional(z.nullable(z.uuid())),
+  delivery: z.optional(z.nullable(z.object({ kind: z.enum(DELIVERY_KINDS), address: z.nullable(deliveryAddressSchema), lines: z.array(z.string()) }))),
+  tracking_code: z.optional(z.string()),
+  tracking_mailed_at: z.optional(z.nullable(z.string())),
+  /** The last mail of the order to the supplier. */
+  mail_sent_at: z.optional(z.nullable(z.string())),
+  mail_sent_to: z.optional(z.string()),
 })
 export type Order = z.infer<typeof orderSchema>
 

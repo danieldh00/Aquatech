@@ -24,6 +24,15 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $created_by
  * @property int|null $freight_cents
  * @property string $freight_note
+ * @property string|null $web_order_id
+ * @property string $delivery_kind
+ * @property array{name: string, street: string, postcode: string, city: string, country: string}|null $delivery_to
+ * @property string $tracking_code
+ * @property CarbonImmutable|null $tracking_at
+ * @property CarbonImmutable|null $tracking_mailed_at
+ * @property CarbonImmutable|null $mail_sent_at
+ * @property string $mail_sent_to
+ * @property string|null $mail_sent_by
  * @property CarbonImmutable|null $ordered_at
  * @property CarbonImmutable|null $closed_at
  * @property CarbonImmutable|null $created_at
@@ -55,8 +64,23 @@ final class PurchaseOrder extends Model
 
     public const string RECEIPT = 'ontvangst';
 
+    /** Prepared for a customer order whose articles the supplier delivers (Melding: TAK-0022). */
+    public const string CUSTOMER_ORDER = 'klantorder';
+
+    /** Delivery to the customer of the web order. */
+    public const string TO_CUSTOMER = 'klant';
+
+    /** Delivery to our own warehouse (address from the company profile). */
+    public const string TO_WAREHOUSE = 'magazijn';
+
+    /** Delivery to another address, for example a forwarder. */
+    public const string TO_OTHER = 'anders';
+
+    public const array DELIVERY_KINDS = [self::TO_CUSTOMER, self::TO_WAREHOUSE, self::TO_OTHER];
+
     /** @var list<string> */
-    protected $fillable = ['number', 'supplier_id', 'status', 'origin', 'expected_on', 'supplier_reference', 'notes', 'created_by', 'ordered_at', 'closed_at', 'freight_cents', 'freight_note'];
+    protected $fillable = ['number', 'supplier_id', 'status', 'origin', 'expected_on', 'supplier_reference', 'notes', 'created_by', 'ordered_at', 'closed_at', 'freight_cents', 'freight_note',
+        'web_order_id', 'delivery_kind', 'delivery_to', 'tracking_code', 'tracking_at', 'tracking_mailed_at', 'mail_sent_at', 'mail_sent_to', 'mail_sent_by'];
 
     /**
      * @return array<string, string>
@@ -70,6 +94,10 @@ final class PurchaseOrder extends Model
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',
             'freight_cents' => 'integer',
+            'delivery_to' => 'array',
+            'tracking_at' => 'immutable_datetime',
+            'tracking_mailed_at' => 'immutable_datetime',
+            'mail_sent_at' => 'immutable_datetime',
         ];
     }
 

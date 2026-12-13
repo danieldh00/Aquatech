@@ -13,6 +13,50 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.66.0',
+      date: '2026-12-13',
+      title: 'Klantorder laten leveren door de leverancier',
+      items: [
+        { text: 'Op een artikel zet je *Laten leveren door leverancier* aan. Bestelt een klant zo\'n artikel in de webshop, dan staat er per leverancier een inkooporder klaar met het afleveradres van de klant.', for: ['voorraad'] },
+        { text: 'Op de inkooporder keur je zo\'n order goed en verstuur je hem in één stap als mail met PDF. Elke inkooporder kun je ook als PDF downloaden of opnieuw mailen. PDF en mail gaan in de taal die bij de leverancier staat: Nederlands, Engels of Duits.', for: ['voorraad'] },
+        { text: 'Vul je de volgcode van de leverancier in, dan krijgt de klant die per mail. In de webshopbestelling zie je welke leveranciersbestellingen erbij horen.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.65.9',
+      date: '2026-12-13',
+      title: 'Werkorders-overzicht weer zoals voorheen',
+      items: [
+        { text: 'Het overzicht Werkorders heeft weer de tegels bovenaan (nieuw, gepland, komende 7 dagen, in uitvoering, gereed), de filters, de kolommen Uitvoerder, Uren en Laatst gewijzigd, Exporteer naar Excel, de Prullenbak en Koppel op naam.', for: ['werkorders'] },
+      ],
+    },
+    {
+      version: '1.65.8',
+      date: '2026-12-13',
+      title: 'Planning-agenda weer als tijdraster',
+      items: [
+        { text: 'De Planning heeft weer de agenda met tijdraster per dag (uitvoerders naast elkaar) of werkweek, de maandweergave, de tegels bovenaan, het paneel Klant vraagt ander moment, de lijst In te plannen, slepen naar een tijdstip (op een telefoon: kies een werkorder en tik op een moment) en Excel.', for: ['planning'] },
+      ],
+    },
+    {
+      version: '1.65.7',
+      date: '2026-12-13',
+      title: 'Verpakkingen en voorraadweergave in de nieuwe app',
+      items: [
+        { text: 'Verpakkingscode mag zo lang zijn als een artikelcode (tot 40 tekens, met punt en streepje).', for: ['voorraad'] },
+        { text: 'Per verpakking zie je de voorraad (basisvoorraad gedeeld door het aantal, naar beneden afgerond) en de kostprijs (kostprijs basis maal aantal), alleen ter info. Onder het blok staat de voorraad in verpakkingen, bijvoorbeeld 12 × Doos + 4 × Zak + 3 los.', for: ['voorraad'] },
+        { text: 'Per artikel of artikelgroep kies je hoe de webshop de voorraad toont: automatisch, op voorraad, met aantal, in nalevering (met dagen), niet leverbaar of wordt samengesteld. Een subartikel op automatisch volgt zijn artikelgroep.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.65.6',
+      date: '2026-12-13',
+      title: 'Deellevering per bestelling aan of uit',
+      items: [
+        { text: 'Bij een open bestelling kun je nu aanvinken of een deellevering is toegestaan. Staat het uit, dan kan de picker alleen de hele bestelling in één keer klaarzetten.' },
+      ],
+    },
+    {
       version: '1.65.5',
       date: '2026-12-13',
       title: 'Prijslijst van een leverancier met kortingen en ingangsdatum',

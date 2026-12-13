@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\WorkOrders;
 
 use App\Domains\Invoices\Invoice;
+use App\Domains\Klanten\Customer;
 use App\Domains\Settings\Settings;
 use App\Domains\Stock\StockLevel;
 use App\Domains\Team\Role;
@@ -233,6 +234,57 @@ final class WorkOrdersTest extends TestCase
         $disposition = $file->headers->get('Content-Disposition');
         $this->assertIsString($disposition);
         $this->assertStringContainsString('urenstaat-2026-01-01-2026-01-31.xlsx', $disposition);
+    }
+
+    /** The list gives tiles, the unlinked filter and an Excel export. */
+    public function test_list_gives_tiles_filters_unlinked_and_exports_to_excel(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $first = $this->id($this->postJson('/api/workorders', ['title' => 'Eerste', 'customer' => ['name' => 'Fam. Jansen']])->assertCreated());
+        $this->postJson('/api/workorders', ['title' => 'Tweede', 'customer' => ['name' => 'Fam. Jansen']])->assertCreated();
+        $this->putJson('/api/workorders/'.$first, ['status' => 'bezig'])->assertOk();
+
+        $this->getJson('/api/workorders?status=open_all')->assertOk()
+            ->assertJsonPath('counts.open', 1)->assertJsonPath('counts.bezig', 1)->assertJsonPath('counts.gereed', 0)->assertJsonPath('counts.unlinked', 2);
+        $this->getJson('/api/workorders?unlinked=1')->assertOk()->assertJsonPath('total', 2);
+
+        $export = $this->get('/api/workorders.xlsx?status=open_all');
+        $export->assertOk();
+        $this->assertStringContainsString('spreadsheetml', (string) $export->headers->get('Content-Type'));
+        $this->assertStringStartsWith('PK', (string) $export->getContent());
+    }
+
+    public function test_link_by_name_links_only_an_exact_single_match(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $customer = new Customer;
+        $customer->forceFill(['name' => 'Fam. Jansen', 'customer_group' => Customer::PRIVATE])->save();
+        $customerId = $customer->id;
+        $match = $this->id($this->postJson('/api/workorders', ['title' => 'A', 'customer' => ['name' => 'fam. jansen']])->assertCreated());
+        $other = $this->id($this->postJson('/api/workorders', ['title' => 'B', 'customer' => ['name' => 'Onbekend']])->assertCreated());
+
+        $this->postJson('/api/workorders/link-customers')->assertOk()
+            ->assertJsonPath('linked', 1)->assertJsonPath('unmatched', 1)->assertJsonPath('unlinked', 1);
+        $this->assertSame($customerId, DB::table('work_orders')->where('id', $match)->value('customer_id'));
+        $this->assertNull(DB::table('work_orders')->where('id', $other)->value('customer_id'));
+
+        $this->actingAs($this->worker());
+        $this->postJson('/api/workorders/link-customers')->assertForbidden();
+    }
+
+    public function test_planning_excel_needs_planning_and_lists_the_work_days_in_the_period(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->id($this->postJson('/api/workorders', ['title' => 'Aanleg'])->assertCreated());
+        $this->postJson('/api/workorders/'.$id.'/schedule', ['planned_date' => '2026-03-02', 'start_time' => '08:00', 'end_time' => '12:00', 'days' => 2])->assertOk();
+
+        $export = $this->get('/api/planning.xlsx?from=2026-03-02&to=2026-03-06');
+        $export->assertOk();
+        $this->assertStringStartsWith('PK', (string) $export->getContent());
+        $this->getJson('/api/workorders?from=2026-03-02&to=2026-03-06')->assertOk()->assertJsonPath('data.0.appointment_reason', '');
+
+        $this->actingAs($this->worker());
+        $this->get('/api/planning.xlsx?from=2026-03-02&to=2026-03-06')->assertForbidden();
     }
 
     /**

@@ -36,6 +36,7 @@ final class SupplierRequest extends FormRequest
             'postal_code' => $text(12),
             'city' => $text(80),
             'country' => $text(60),
+            'language' => ['nullable', 'string', Rule::in(Supplier::LANGUAGES)],
             'customer_no' => $text(40),
             'vat_no' => $text(20),
             'chamber_no' => $text(20),
@@ -101,6 +102,9 @@ final class SupplierRequest extends FormRequest
             }
         }
         $values['name'] = $this->name();
+        if (($values['language'] ?? '') === '') {
+            $values['language'] = 'nl';
+        }
         if (($values['country'] ?? '') === '') {
             $values['country'] = 'Nederland';
         }

@@ -141,7 +141,7 @@ final class OrderData
                     ],
                 ];
             }
-            $details[] = [...$this->summary($order, $lines, $names), 'notes' => $order->notes, 'document' => $documents[$order->id] ?? null, 'lines' => $rows];
+            $details[] = [...$this->summary($order, $lines, $names), ...CustomerOrderData::of($order), 'notes' => $order->notes, 'document' => $documents[$order->id] ?? null, 'lines' => $rows];
         }
 
         return $details;

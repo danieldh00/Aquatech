@@ -1,0 +1,57 @@
+<?php
+
+namespace App\Domains\Purchasing\Mail;
+
+use App\Domains\Purchasing\PurchaseOrder;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Mail\Attachment;
+use Illuminate\Mail\Mailable;
+use Illuminate\Mail\Mailables\Content;
+use Illuminate\Mail\Mailables\Envelope;
+
+/**
+ * A purchase order to the supplier with the PDF attached (Melding: TAK-0022, ADR 0128). Queued (ADR 0019); the PDF is
+ * drawn when the mail is sent, so the queue never carries the file.
+ */
+final class PurchaseOrderMail extends Mailable implements ShouldQueue
+{
+    use Queueable;
+
+    public int $tries = 5;
+
+    /** @var list<int> */
+    public array $backoff = [60, 300, 900, 3600];
+
+    public function __construct(public readonly string $orderId, public readonly string $mailSubject, public readonly string $text)
+    {
+        $this->afterCommit();
+    }
+
+    public function envelope(): Envelope
+    {
+        return new Envelope(subject: $this->mailSubject);
+    }
+
+    public function content(): Content
+    {
+        $paragraphs = '';
+        foreach (preg_split("/\n{2,}/", $this->text) ?: [] as $paragraph) {
+            $paragraphs .= '<p>'.nl2br(e($paragraph)).'</p>';
+        }
+
+        return new Content(htmlString: $paragraphs);
+    }
+
+    /**
+     * @return list<Attachment>
+     */
+    public function attachments(): array
+    {
+        $order = PurchaseOrder::query()->findOrFail($this->orderId);
+
+        $pdf = app(PurchaseOrderPdf::class);
+
+        return [Attachment::fromData(fn (): string => $pdf->render($order), $pdf->fileName($order))->withMime('application/pdf')];
+    }
+}
