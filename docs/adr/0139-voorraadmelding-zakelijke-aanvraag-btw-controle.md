@@ -12,3 +12,8 @@ Three functions of the old shop were still missing in the new stack: the "notify
 
 ## Consequences
 Additive migration only. The shop must call the stock-alert route from the product page of an article that is out of stock (Node shop thread).
+
+## Accepted limits (review of the back-in-stock notice)
+- The notice is not confirmed by the address owner: someone can make a third address receive at most ten one-time mails (per address, throttled per shop key). Double opt-in is the next step if misuse shows up.
+- Parallel requests for different articles can take one address a little over the limit of ten; the mail is still one per article and one-time.
+- Per round the first 5000 articles with an alert are looked at; more than that many sold-out articles with alerts at the same time is not expected.

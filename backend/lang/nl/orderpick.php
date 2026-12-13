@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'slips_refused' => 'Geen pakbon voor: :numbers. Deze bestellingen staan niet klaar (wachten op voorraad of betaling) of horen bij dropshipping met een eigen pakbon.',
     'not_found' => 'Bestelling niet gevonden.',
     'shipment_not_found' => 'Zending niet gevonden.',
     'not_pickable' => 'Deze bestelling staat niet klaar om te picken (al verzonden, geannuleerd of nog niet betaald).',

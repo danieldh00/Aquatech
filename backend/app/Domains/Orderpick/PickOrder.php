@@ -26,6 +26,8 @@ final readonly class PickOrder
         public array $address,
         public array $lines,
         public bool $allowPartial = true,
+        public ?CarbonImmutable $slipPrintedAt = null,
+        public bool $dropshipping = false,
     ) {}
 
     public function pickup(): bool

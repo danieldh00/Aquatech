@@ -43,6 +43,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property bool $dropshipping
  * @property string|null $dropship_proof_email
  * @property bool $allow_partial
+ * @property CarbonImmutable|null $packing_slip_printed_at
  * @property string|null $quote_id
  * @property CarbonImmutable|null $payment_reminder_sent_at
  * @property CarbonImmutable|null $stock_hold_until
@@ -112,6 +113,7 @@ final class WebOrder extends Model
             'vat_check' => 'array',
             'dropshipping' => 'boolean',
             'allow_partial' => 'boolean',
+            'packing_slip_printed_at' => 'datetime',
             'address' => 'array',
             'billing_address' => 'array',
             'shipping_excl_cents' => 'integer',

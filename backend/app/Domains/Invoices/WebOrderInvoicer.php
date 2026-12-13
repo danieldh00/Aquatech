@@ -27,7 +27,7 @@ final class WebOrderInvoicer
         private readonly CustomerDirectory $customers,
     ) {}
 
-    /** The invoice of the order, made when it does not exist yet; null when invoicing webshop orders is off. */
+    /** The invoice of the order, made when it does not exist yet; null when invoicing webshop orders is off or the order is neither paid nor shipped. */
     public function invoice(string $orderId): ?Invoice
     {
         $settings = $this->settings->get();
@@ -39,7 +39,8 @@ final class WebOrderInvoicer
             return $this->book->fresh($existing);
         }
         $order = WebOrder::query()->select(WebOrder::COLUMNS)->whereKey($orderId)->first();
-        if ($order === null || $order->paid_at === null) {
+        // Paid online: invoiced at once. On account: invoiced when the order is shipped (the old shop did the same).
+        if ($order === null || ($order->paid_at === null && $order->status !== WebOrder::SHIPPED)) {
             return null;
         }
 
@@ -51,7 +52,7 @@ final class WebOrderInvoicer
                 }
                 $final = $this->lifecycle->finalize($invoice, null);
 
-                return $this->lifecycle->setPaid($final, true, $order->paid_at, null, via: 'webshop');
+                return $order->paid_at === null ? $final : $this->lifecycle->setPaid($final, true, $order->paid_at, null, via: 'webshop');
             });
         } catch (UniqueConstraintViolationException) {
             // Another worker made it at the same moment.
@@ -97,7 +98,7 @@ final class WebOrderInvoicer
 
         $draft = [
             'customer_id' => $profile === null ? null : $order->customer_id,
-            'invoice_date' => $order->paid_at?->setTimezone('Europe/Amsterdam')->toDateString(),
+            'invoice_date' => ($order->paid_at ?? now())->setTimezone('Europe/Amsterdam')->toDateString(),
             'language' => 'nl',
             'reference' => 'Webshopbestelling '.$order->number,
             'customer' => [
