@@ -3,6 +3,7 @@
 namespace App\Domains\Articles\Specs;
 
 use App\Domains\Articles\Article;
+use App\Support\Tenancy\Tenancy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -17,7 +18,7 @@ final class SpecLookupRun
     /** At most this many articles in one round (the daily ceiling of the settings is lower by default). */
     public const int MAX_ARTICLES = 500;
 
-    private const string KEY = 'articles:spec-lookup-run';
+    private const string KEY_PREFIX = 'articles:spec-lookup-run:';
 
     /** A running round without progress for this many minutes counts as dead and may be replaced. */
     private const int STALE_MINUTES = 30;
@@ -56,8 +57,8 @@ final class SpecLookupRun
         $ids = $this->candidates()->orderBy('code')->limit(min(max($limit, 1), self::MAX_ARTICLES))->pluck('id')->map(fn (mixed $id): string => is_string($id) ? $id : '')->filter()->values()->all();
         $ids = array_values($ids);
         $id = (string) Str::uuid7();
-        Cache::put(self::KEY, ['id' => $id, 'state' => $ids === [] ? 'done' : 'running', 'total' => count($ids), 'done' => 0, 'failed' => 0, 'added' => 0, 'reason' => null], now()->addDays(2));
-        Cache::put(self::KEY.':at', now()->getTimestamp(), now()->addDays(2));
+        Cache::put($this->key(), ['id' => $id, 'state' => $ids === [] ? 'done' : 'running', 'total' => count($ids), 'done' => 0, 'failed' => 0, 'added' => 0, 'reason' => null], now()->addDays(2));
+        Cache::put($this->key().':at', now()->getTimestamp(), now()->addDays(2));
         foreach ($ids as $articleId) {
             LookupArticleSpecsJob::dispatch($id, $articleId);
         }
@@ -68,10 +69,10 @@ final class SpecLookupRun
     /** Stops the running round: the jobs that have not started skip their article. */
     public function stop(string $reason = 'stopped'): void
     {
-        Cache::lock(self::KEY.':lock', 5)->block(5, function () use ($reason): void {
+        Cache::lock($this->key().':lock', 5)->block(5, function () use ($reason): void {
             $run = $this->run();
             if ($run !== null && $run['state'] === 'running') {
-                Cache::put(self::KEY, [...$run, 'state' => 'stopped', 'reason' => $reason], now()->addDays(2));
+                Cache::put($this->key(), [...$run, 'state' => 'stopped', 'reason' => $reason], now()->addDays(2));
             }
         });
     }
@@ -87,7 +88,7 @@ final class SpecLookupRun
     /** Counts one finished article of the round; the round is done when all are. */
     public function finished(string $runId, bool $failed, int $added): void
     {
-        Cache::lock(self::KEY.':lock', 5)->block(5, function () use ($runId, $failed, $added): void {
+        Cache::lock($this->key().':lock', 5)->block(5, function () use ($runId, $failed, $added): void {
             $run = $this->run();
             if ($run === null || $run['id'] !== $runId) {
                 return;
@@ -98,15 +99,21 @@ final class SpecLookupRun
             if ($run['state'] === 'running' && $run['done'] >= $run['total']) {
                 $run['state'] = 'done';
             }
-            Cache::put(self::KEY, $run, now()->addDays(2));
-            Cache::put(self::KEY.':at', now()->getTimestamp(), now()->addDays(2));
+            Cache::put($this->key(), $run, now()->addDays(2));
+            Cache::put($this->key().':at', now()->getTimestamp(), now()->addDays(2));
         });
+    }
+
+    /** The cache key of this organisation's round; the queue worker resolves the same single organisation (ADR 0011). */
+    private function key(): string
+    {
+        return self::KEY_PREFIX.app(Tenancy::class)->id();
     }
 
     /** Whether the running round has made no progress for `STALE_MINUTES` (its jobs died). */
     private function isStale(): bool
     {
-        $at = Cache::get(self::KEY.':at');
+        $at = Cache::get($this->key().':at');
 
         return ! is_int($at) || $at < now()->subMinutes(self::STALE_MINUTES)->getTimestamp();
     }
@@ -124,7 +131,7 @@ final class SpecLookupRun
      */
     private function run(): ?array
     {
-        $run = Cache::get(self::KEY);
+        $run = Cache::get($this->key());
 
         return is_array($run) && is_string($run['id'] ?? null) && is_string($run['state'] ?? null) ? [
             'id' => $run['id'],
