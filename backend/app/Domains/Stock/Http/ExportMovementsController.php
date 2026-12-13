@@ -10,7 +10,7 @@ use Illuminate\Http\Response;
 
 /**
  * GET /api/stock/movements/export: the movement log as Excel with the same filters as the list (article, kind, period),
- * newest first, at most MAX_ROWS rows (a second sheet line says so when the period holds more).
+ * newest first, at most MAX_ROWS rows (a last row says so when the period holds more).
  */
 final class ExportMovementsController
 {
