@@ -232,6 +232,8 @@ final class LegacyQuoteImporter
             'view_count' => max(0, (int) self::num($row->view_count ?? 0)),
             'sent_at' => self::moment($row->sent_at ?? null),
             'sent_to' => self::text($row->sent_to ?? null, 400),
+            'followup_count' => max(0, min(2, (int) self::num($row->followup_count ?? 0))),
+            'followup_at' => self::moment($row->followup_at ?? null),
             'responded_at' => self::moment($row->responded_at ?? null),
             'acceptance' => $acceptance,
             'archived_at' => self::moment($row->archived_at ?? null),

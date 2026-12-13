@@ -687,6 +687,9 @@ async function mockWebshopSettings(page: Page): Promise<void> {
     route.fulfill({ json: { categories: [{ category_id: categoryId, rules: [{ method: 'dpd', min_qty: 1, max_qty: 99 }, { method: 'pallet', min_qty: 100, max_qty: null }] }] } }),
   )
   await page.route((url) => url.pathname.endsWith('/api/webshop/category-discounts'), (route) => route.fulfill({ json: { rules: [{ category_id: subCategoryId, discount_bp: 1250 }] } }))
+  await page.route((url) => url.pathname.endsWith('/api/admin/quote-follow-up'), (route) =>
+    route.fulfill({ json: { enabled: true, after_days: 7, max_reminders: 1, quotes_on: true, mail_ready: true, address_ready: true } }),
+  )
   await page.route((url) => url.pathname.endsWith('/api/admin/captcha'), (route) =>
     route.fulfill({ json: { captcha: { enabled: false, provider: 'turnstile', site_key: '', min_score: 0.5, on_unreachable: 'allow', secret_set: false, active: false, switched_off: false } } }),
   )
