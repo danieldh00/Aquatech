@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.69.5',
+      date: '2026-12-13',
+      title: 'Nieuwe app, Inkooporders met filter voor ontvangstbonnen',
+      items: [
+        { text: 'Inkooporders: vinkje "Alleen ontvangstbonnen" en de knop heet nu "+ Inkooporder", zoals in de oude app.' },
+      ],
+    },
+    {
       version: '1.69.4',
       date: '2026-12-13',
       title: 'Openbare offerte: documentlayout zoals in de oude app',
