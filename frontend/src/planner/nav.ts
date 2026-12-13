@@ -5,9 +5,14 @@
  */
 import './ui/sidebar.css'
 
+import { createMemoryHistory, createRouter } from 'vue-router'
+
 import { NAV_ICONS } from '@/components/nav-icons'
 import { blocksOf, navigation, visibleNavigation, type NavGroup, type NavItem } from '@/navigation'
-import router from '@/router'
+import { routes } from '@/router/routes'
+
+/** Only resolves paths (no guards, no browser history), so the planner page does not load the app's router. */
+const resolver = createRouter({ history: createMemoryHistory(), routes })
 
 const COMPACT_KEY = 'aquatech_nav_compact'
 const LOGO = '/app/logo-white.png'
@@ -37,7 +42,7 @@ function escapeHtml(text: string): string {
 /** The address of an entry: its own page address, or the path of its route in the app. */
 function hrefOf(item: NavItem): string {
   if (item.href !== undefined) return item.href
-  return item.to === undefined ? '#' : router.resolve(item.to).href
+  return item.to === undefined ? '#' : import.meta.env.BASE_URL.replace(/\/$/, '') + resolver.resolve(item.to).href
 }
 
 /** The icon of an entry as inline SVG. */
