@@ -119,6 +119,16 @@ export function pickOrder(
   })
 }
 
+/** Sets (or, with an empty code, clears) the tracking code of a shipment. */
+export async function setShipmentTracking(orderId: string, shipmentId: string, code: string, client: ApiClient = api): Promise<Shipment> {
+  const result = await client.request(`/api/orderpick/orders/${encodeURIComponent(orderId)}/shipments/${encodeURIComponent(shipmentId)}/tracking`, {
+    method: 'PUT',
+    body: { tracking_code: code },
+    schema: z.object({ shipment: shipmentSchema }),
+  })
+  return result.shipment
+}
+
 export function downloadPackingSlip(orderId: string, shipmentId: string, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
   return client.download(`/api/orderpick/orders/${encodeURIComponent(orderId)}/shipments/${encodeURIComponent(shipmentId)}/packing-slip.pdf`)
 }

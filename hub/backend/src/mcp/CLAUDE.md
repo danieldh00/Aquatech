@@ -1,9 +1,9 @@
 # AI-koppeling / MCP-server (backend/src/mcp)
 
-Alleen de regels voor deze map; bij tegenspraak geldt de root-`CLAUDE.md`. het volledige geheugen staat in de root-`CLAUDE.md` (zoek op "AI-koppeling").
+Only the rules for this folder; on conflict the root `CLAUDE.md` wins. The full memory is in the root `CLAUDE.md` (search "AI-koppeling").
 
-- Een nieuwe tool krijgt een scope in `SCOPES` (met de rechten van de rol), een limiet en audit bij schrijven, en schrijft hoogstens een concept: alleen wat in de app zichtbaar en corrigeerbaar is.
-- `userForGrant` controleert elk verzoek opnieuw; een klant mag de koppeling niet gebruiken. Tokens alleen als SHA-256 opslaan.
-- Leestools geven geen interne velden (`note`, `internalNote`, kostprijs) en tonen per onderdeel alleen wat de rol mag.
-- Een nieuw MCP-rapport = een soort in `REPORT_RIGHTS` met zijn recht en bladen via `buildWorkbook`; altijd Excel, nooit CSV en nooit een link die zonder inlog werkt.
-- Onduidelijke invoer: `terugvragen` in plaats van raden.
+- A new tool gets a scope in `SCOPES` (with the rights of the role), a limit and audit on writes, and writes at most a draft: only what is visible and correctable in the app.
+- `userForGrant` checks every request again; a customer may not use the connector. Store tokens only as SHA-256.
+- Read tools return no internal fields (`note`, `internalNote`, cost price) and show per part only what the role may.
+- A new MCP report = a kind in `REPORT_RIGHTS` with its right and sheets via `buildWorkbook`; always Excel, never CSV and never a link that works without login.
+- Unclear input: `terugvragen` instead of guessing.

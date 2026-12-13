@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 
-import { CAPTCHA_PROVIDERS, captchaPreload, saveCaptcha, type CaptchaInput, type CaptchaSetting } from '@/api/captcha'
+import { CAPTCHA_PROVIDERS, captchaPreload, saveCaptcha, testCaptchaSecret, type CaptchaInput, type CaptchaSetting } from '@/api/captcha'
 import { ApiError } from '@/api/errors'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -65,6 +65,26 @@ onMounted(async () => {
 
 function setEnabled(event: Event): void {
   if (form.value !== null) form.value = { ...form.value, enabled: (event.target as HTMLInputElement).checked }
+}
+
+/** "Sleutel testen": a newly typed secret is saved first, then the provider is asked about the stored one. */
+async function testSecret(): Promise<void> {
+  const current = form.value
+  if (current === null) return
+  if (current.secret.trim() !== '') {
+    await submit()
+    if (saving.error.value !== null || Object.keys(saving.fieldErrors.value).length > 0) return
+  }
+  notice.value = null
+  warning.value = null
+  const result = { value: '' }
+  const ok = await saving.run(async () => {
+    result.value = await testCaptchaSecret()
+  })
+  if (!ok) return
+  if (result.value === 'ok') notice.value = 'De dienst kent de geheime sleutel.'
+  else if (result.value === 'not_set') warning.value = 'Er is nog geen geheime sleutel opgeslagen.'
+  else warning.value = SECRET_CHECKS[result.value] ?? null
 }
 
 async function submit(): Promise<void> {
@@ -233,6 +253,12 @@ async function submit(): Promise<void> {
           :busy="saving.busy.value"
         >
           Opslaan
+        </UiButton>
+        <UiButton
+          :busy="saving.busy.value"
+          @click="testSecret"
+        >
+          Sleutel testen
         </UiButton>
       </div>
     </form>

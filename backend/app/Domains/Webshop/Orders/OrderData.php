@@ -73,6 +73,10 @@ final class OrderData
             'vat_check' => $order->vat_check,
             'cancelled_at' => $order->cancelled_at?->toIso8601String(),
             'allow_partial' => $order->allow_partial,
+            // How long the order holds its stock (online: 30 minutes while unpaid; on account: the days of the payment options).
+            'reserved_until' => ($order->getAttributes()['reserved_until'] ?? null) === null ? null : $order->reserved_until?->toIso8601String(),
+            'stock_hold_until' => ($order->getAttributes()['stock_hold_until'] ?? null) === null ? null : $order->stock_hold_until?->toIso8601String(),
+            'reservation_released_at' => ($order->getAttributes()['reservation_released_at'] ?? null) === null ? null : $order->reservation_released_at?->toIso8601String(),
             'dropshipping' => self::dropshipping($order),
             // Made from an accepted quote (ADR 0129); read raw, so a reader that selected fewer columns still works.
             'quote_id' => $order->getAttributes()['quote_id'] ?? null,

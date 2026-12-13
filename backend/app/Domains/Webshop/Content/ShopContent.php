@@ -1,0 +1,191 @@
+<?php
+
+namespace App\Domains\Webshop\Content;
+
+use Collator;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Draft, publish, discard and revert for the webshop content (ADR 0138), as in the old app: saving changes only the
+ * draft, publishing makes the draft the published version and keeps the one before it, reverting swaps the published
+ * version with the previous one. A part that was never published disappears when its draft is discarded.
+ */
+final class ShopContent
+{
+    public const string SITE = 'site';
+
+    public const string MENU = 'menu';
+
+    public const string PAGE_PREFIX = 'page:';
+
+    /**
+     * Every part of this organisation, by key.
+     *
+     * @return array<string, ShopContentItem>
+     */
+    public function items(): array
+    {
+        $items = [];
+        foreach (ShopContentItem::query()->orderBy('key')->get(ShopContentItem::COLUMNS) as $item) {
+            $items[$item->key] = $item;
+        }
+
+        return $items;
+    }
+
+    /**
+     * Saves a draft (new part or change); the published version stays as it is.
+     *
+     * @param  array<string, mixed>  $data  already cleaned
+     *
+     * @throws ContentRefused
+     */
+    public function saveDraft(string $key, array $data, ?string $userId): void
+    {
+        DB::transaction(function () use ($key, $data, $userId): void {
+            $item = $this->locked($key);
+            if ($item === null) {
+                if (str_starts_with($key, self::PAGE_PREFIX)) {
+                    // The lock on the first page row would not stop a second new page: count under a table lock of this tenant's pages.
+                    DB::statement('lock table shop_content in share row exclusive mode');
+                    if (ShopContentItem::query()->where('key', 'like', 'page:%')->count() >= ContentSanitizer::MAX_PAGES) {
+                        throw ContentRefused::because('too_many');
+                    }
+                }
+                $item = new ShopContentItem;
+                $item->key = $key;
+            }
+            $item->draft = $data;
+            $item->updated_by = $userId;
+            $item->save();
+        });
+    }
+
+    /**
+     * Makes the draft the published version; the published one becomes the previous version.
+     *
+     * @throws ContentRefused
+     */
+    public function publish(string $key, ?string $userId): void
+    {
+        DB::transaction(function () use ($key, $userId): void {
+            $item = $this->locked($key);
+            if ($item === null || $item->draft === null) {
+                throw ContentRefused::because('no_draft');
+            }
+            $item->previous = $item->published;
+            $item->published = $item->draft;
+            $item->draft = null;
+            $item->published_at = now()->toImmutable();
+            $item->published_by = $userId;
+            $item->updated_by = $userId;
+            $item->save();
+        });
+    }
+
+    /**
+     * Throws the draft away; a part that was never published goes completely.
+     *
+     * @throws ContentRefused
+     */
+    public function discard(string $key, ?string $userId): void
+    {
+        DB::transaction(function () use ($key, $userId): void {
+            $item = $this->locked($key);
+            if ($item === null) {
+                throw ContentRefused::because('not_found');
+            }
+            if ($item->published === null) {
+                $item->delete();
+
+                return;
+            }
+            $item->draft = null;
+            $item->updated_by = $userId;
+            $item->save();
+        });
+    }
+
+    /**
+     * Puts the previous published version back (the current one becomes the previous); a draft goes.
+     *
+     * @throws ContentRefused
+     */
+    public function revert(string $key, ?string $userId): void
+    {
+        DB::transaction(function () use ($key, $userId): void {
+            $item = $this->locked($key);
+            if ($item === null || $item->previous === null) {
+                throw ContentRefused::because('no_previous');
+            }
+            [$item->published, $item->previous] = [$item->previous, $item->published];
+            $item->draft = null;
+            $item->published_at = now()->toImmutable();
+            $item->published_by = $userId;
+            $item->updated_by = $userId;
+            $item->save();
+        });
+    }
+
+    /** Deletes a page completely (also the published version); false when it did not exist. */
+    public function removePage(string $slug): bool
+    {
+        return ShopContentItem::query()->where('key', self::PAGE_PREFIX.$slug)->delete() > 0;
+    }
+
+    /**
+     * What the shop shows: the published blocks, menu tree and pages, or (preview) the draft before the published
+     * version. `site` and `menu` are null without a published version (then the shop uses its defaults); pages are in
+     * their order.
+     *
+     * @return array{site: array<string, mixed>|null, menu: array<string, mixed>|null, pages: list<array<string, mixed>>}
+     */
+    public function forShop(bool $preview = false): array
+    {
+        $site = null;
+        $menu = null;
+        $pages = [];
+        foreach ($this->items() as $key => $item) {
+            $data = $preview ? ($item->draft ?? $item->published) : $item->published;
+            if ($data === null) {
+                continue;
+            }
+            if ($key === self::SITE) {
+                $site = $data;
+            } elseif ($key === self::MENU) {
+                $menu = $data;
+            } elseif (str_starts_with($key, self::PAGE_PREFIX)) {
+                $pages[] = [...$data, 'slug' => substr($key, strlen(self::PAGE_PREFIX))];
+            }
+        }
+        usort($pages, static function (array $left, array $right): int {
+            $byOrder = (is_numeric($left['order'] ?? null) ? (int) $left['order'] : 100) <=> (is_numeric($right['order'] ?? null) ? (int) $right['order'] : 100);
+
+            $leftTitle = is_string($left['title'] ?? null) ? $left['title'] : '';
+            $rightTitle = is_string($right['title'] ?? null) ? $right['title'] : '';
+
+            return $byOrder !== 0 ? $byOrder : (int) (new Collator('nl_NL'))->compare($leftTitle, $rightTitle);
+        });
+
+        return ['site' => $site, 'menu' => $menu, 'pages' => $pages];
+    }
+
+    /** Whether a picture is still in a draft, published or previous version. */
+    public function usesImage(string $imageId): bool
+    {
+        // In HTML the reference stands between escaped quotes, so the plain reference is searched for (an id is unique).
+        $needle = 'media:'.strtolower($imageId);
+
+        return ShopContentItem::query()
+            ->where(static function ($query) use ($needle): void {
+                $query->whereRaw('draft::text like ?', ['%'.$needle.'%'])
+                    ->orWhereRaw('published::text like ?', ['%'.$needle.'%'])
+                    ->orWhereRaw('previous::text like ?', ['%'.$needle.'%']);
+            })->exists();
+    }
+
+    private function locked(string $key): ?ShopContentItem
+    {
+        return ShopContentItem::query()->where('key', $key)->lockForUpdate()->first(ShopContentItem::COLUMNS);
+    }
+}

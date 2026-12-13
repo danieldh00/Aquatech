@@ -8,10 +8,23 @@
 De shop meldt na toestemming van de bezoeker `POST /api/shop/events` (stap uit `ShopFunnel::SHOP_STEPS`) en `POST /api/shop/search-misses` ({term}). Bestellen, betalen en registreren telt de API zelf. Niets wordt voor toestemming geladen.
 
 ## Nog open (backend ontbreekt of bewust later)
-- Betalen: op rekening vasthouden in dagen, betaalherinnering na een uur, betaalmethoden in de voet, Mollie-sleutel en webadres blijven onder Instellingen.
+- Betalen: op rekening vasthouden in dagen, betaalmethoden in de voet, Mollie-sleutel en webadres blijven onder Instellingen.
 - Eigen webshop (startpagina, bestellen, Planner-kopje), Google Analytics, Microsoft Clarity: horen bij de Node-shop.
 - Te picken: klantnaam, gecombineerde pakbon, pillen voor dropshipping en opmerking. Backorders: kolommen Klant en Verwacht, blok Bestellingen bij leveranciers. Bestellingen: archiefkeuze. Retouren: Excel en introtekst.
 - Orderdetail, Verzenden (opbouw in één kaart zoals oud) en Zoekmachines zijn niet beeld voor beeld vergeleken.
 
 ## Verzenden (volgende PR)
 Verzenden staat nu als één kaart "Verzending" met de oude introtekst, Afhalen eerst (met het standaardgewicht), daarna DPD, Pallet en Eigen transport als omlijnde blokken, en de knop "Verzending opslaan" links, zoals in de oude app.
+
+## Zendingen bij een bestelling en Zoekmachines
+- Orderdetail heeft een kaart "Zendingen": per zending nummer, moment, wie, vervoerder en een volgcode die je kunt invullen of wissen (`PUT /api/orderpick/orders/{order}/shipments/{shipment}/tracking`, recht `orderpick`, audit `orderpick.tracking_set`), plus "Alles wat leverbaar is verzenden" (hergebruikt de pick-API).
+- Zoekmachines heeft de oude introtekst, het vinkje "Zoekmachines mogen de webshop opnemen" en de knop "Zoekmachines opslaan".
+- Nog open uit de functie-inventaris: voorraadmelding, betalingsherinnering onbetaalde bestelling, reservering op rekening vrijgeven (accountHoldDays), bulk-pakbonnen, VIES per bestelling, zakelijke aanvraag goedkeuren plus mail, handmatig status/factuur bij een bestelling, orderpick Ontvangen en Tellen plus offline picken.
+
+## Betalingsherinnering (PR 5)
+- Betalen heeft het vinkje "Eén herinnering sturen bij een niet afgeronde betaling" (standaard aan, `payment_reminder` in `shopPaymentOptions`; de overname neemt `shopPayment.paymentReminder` mee).
+- Ronde `OrderPaymentReminders` (elke 10 min): online bestelling nog onbetaald, ouder dan een uur en nog binnen het vasthouden, één mail (`OrderPaymentReminderMail`) met de bestellink; eenmalig via `web_orders.payment_reminder_sent_at` (migratie 0489). Zonder mailinstelling of webadres gaat er niets uit.
+
+## Deel 2: voorraad vasthouden (ADR 0138)
+- Betalen heeft het veld "Voorraad reserveren bij bestelling op rekening (dagen)". Een ronde van 5 minuten geeft de voorraad van onbetaalde online bestellingen (na 30 min) en bestellingen op rekening (na de dagen) vrij; naar de betaalpagina gaan of betalen legt hem opnieuw vast.
+- Nog niet getoond in het orderdetail: tot wanneer de voorraad vastligt (de API geeft `reserved_until`, `stock_hold_until`, `reservation_released_at` al mee).

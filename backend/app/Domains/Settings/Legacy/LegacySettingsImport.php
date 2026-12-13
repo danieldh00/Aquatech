@@ -604,8 +604,8 @@ final class LegacySettingsImport
     }
 
     /**
-     * How customers may pay (Beheer > Webshop > Betalen): `shopPayment.online`, `onAccount` and `holdHours` of the old
-     * shop. Part of `shopPayment`, so it does not change that outcome; a value that does not fit is left out.
+     * How customers may pay (Beheer > Webshop > Betalen): `shopPayment.online`, `onAccount`, `holdHours` and `paymentReminder` of the
+     * old shop. Part of `shopPayment`, so it does not change that outcome; a value that does not fit is left out.
      */
     private function paymentOptions(): void
     {
@@ -624,6 +624,14 @@ final class LegacySettingsImport
         $hours = $this->field('shopPayment', 'holdHours');
         if (is_numeric($hours) && (int) $hours >= 1 && (int) $hours <= PaymentOptions::MAX_HOLD_HOURS) {
             $options['hold_hours'] = (int) $hours;
+        }
+        $reminder = $this->field('shopPayment', 'paymentReminder');
+        if (is_bool($reminder)) {
+            $options['payment_reminder'] = $reminder;
+        }
+        $days = $this->field('shopPayment', 'accountHoldDays');
+        if (is_numeric($days) && (int) $days >= 0 && (int) $days <= PaymentOptions::MAX_ACCOUNT_HOLD_DAYS) {
+            $options['account_hold_days'] = (int) $days;
         }
         if ($options !== [] && ! $this->dryRun) {
             $this->settings->set(PaymentOptions::KEY, $options);

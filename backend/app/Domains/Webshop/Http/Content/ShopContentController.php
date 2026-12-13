@@ -1,0 +1,122 @@
+<?php
+
+namespace App\Domains\Webshop\Http\Content;
+
+use App\Domains\Audit\AuditLog;
+use App\Domains\Webshop\Content\ContentRefused;
+use App\Domains\Webshop\Content\ContentSanitizer;
+use App\Domains\Webshop\Content\ShopContent;
+use App\Domains\Webshop\Content\ShopContentItem;
+use App\Models\User;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+/**
+ * Beheer > Webshop-inhoud (ADR 0138): read everything, save a draft of the blocks, the menu tree or a page, and
+ * publish, discard or revert a part. Every answer is the whole state, as in the old app.
+ */
+final class ShopContentController
+{
+    /** Actions on a part, with the audit event. */
+    private const array ACTIONS = ['publish' => 'webshop.content_published', 'discard' => 'webshop.content_discarded', 'revert' => 'webshop.content_reverted'];
+
+    public function __construct(private readonly ShopContent $content, private readonly ShopContentView $view, private readonly AuditLog $audit) {}
+
+    /** GET /api/webshop/content */
+    public function show(): JsonResponse
+    {
+        return new JsonResponse($this->view->toArray());
+    }
+
+    /** PUT /api/webshop/content/site: draft of the blocks; missing fields keep the published value. */
+    public function saveSite(SaveShopSiteRequest $request): JsonResponse
+    {
+        $base = ContentSanitizer::site($this->published(ShopContent::SITE));
+        $this->content->saveDraft(ShopContent::SITE, ContentSanitizer::site($request->all(), $base), $this->actor($request)->id);
+        $this->audit->record('webshop.content_saved', $this->actor($request)->id, ['part' => 'blokken']);
+
+        return $this->show();
+    }
+
+    /** PUT /api/webshop/content/menu: draft of the menu tree (a missing head category keeps the published one). */
+    public function saveMenu(SaveShopMenuRequest $request): JsonResponse
+    {
+        $published = $this->published(ShopContent::MENU);
+        $base = $published !== null ? ContentSanitizer::tree($published['roots'] ?? null) : null;
+        $roots = ContentSanitizer::tree($request->input('roots'), $base, strict: true);
+        $this->content->saveDraft(ShopContent::MENU, ['roots' => $roots], $this->actor($request)->id);
+        $this->audit->record('webshop.content_saved', $this->actor($request)->id, ['part' => 'menuboom']);
+
+        return $this->show();
+    }
+
+    /** PUT /api/webshop/content/pages/{slug}: draft of a page (new or changed). */
+    public function savePage(SaveShopPageRequest $request, string $slug): JsonResponse
+    {
+        $slug = strtolower($slug);
+        $this->content->saveDraft(ShopContent::PAGE_PREFIX.$slug, ContentSanitizer::page($slug, $request->all()), $this->actor($request)->id);
+        $this->audit->record('webshop.content_saved', $this->actor($request)->id, ['part' => 'pagina', 'page' => $slug]);
+
+        return $this->show();
+    }
+
+    /** POST /api/webshop/content/{site|menu}/{action} */
+    public function act(Request $request, string $part, string $action): JsonResponse
+    {
+        return $this->run($request, $part === 'menu' ? ShopContent::MENU : ShopContent::SITE, $action, ['part' => $part === 'menu' ? 'menuboom' : 'blokken']);
+    }
+
+    /** POST /api/webshop/content/pages/{slug}/{action} */
+    public function actOnPage(Request $request, string $slug, string $action): JsonResponse
+    {
+        $slug = strtolower($slug);
+
+        return $this->run($request, ShopContent::PAGE_PREFIX.$slug, $action, ['part' => 'pagina', 'page' => $slug]);
+    }
+
+    /** DELETE /api/webshop/content/pages/{slug}: the page goes completely, also from the shop. */
+    public function removePage(Request $request, string $slug): JsonResponse
+    {
+        $slug = strtolower($slug);
+        if (! $this->content->removePage($slug)) {
+            throw ContentRefused::because('not_found', 'Pagina niet gevonden.');
+        }
+        $this->audit->record('webshop.page_deleted', $this->actor($request)->id, ['page' => $slug]);
+
+        return $this->show();
+    }
+
+    /**
+     * @param  array<string, string>  $context
+     */
+    private function run(Request $request, string $key, string $action, array $context): JsonResponse
+    {
+        $userId = $this->actor($request)->id;
+        match ($action) {
+            'publish' => $this->content->publish($key, $userId),
+            'discard' => $this->content->discard($key, $userId),
+            default => $this->content->revert($key, $userId),
+        };
+        $this->audit->record(self::ACTIONS[$action] ?? 'webshop.content_reverted', $userId, $context);
+
+        return $this->show();
+    }
+
+    /**
+     * The published version of a part, or null.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function published(string $key): ?array
+    {
+        return ShopContentItem::query()->where('key', $key)->first(['id', 'published'])?->published;
+    }
+
+    private function actor(Request $request): User
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        return $user;
+    }
+}

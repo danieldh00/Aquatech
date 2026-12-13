@@ -9,6 +9,7 @@ use App\Domains\Orderpick\Http\ShowDpdController;
 use App\Domains\Orderpick\Http\ShowPickOrderController;
 use App\Domains\Orderpick\Http\TestDpdController;
 use App\Domains\Orderpick\Http\UpdateDpdController;
+use App\Domains\Orderpick\Http\UpdateShipmentTrackingController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -21,6 +22,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,orderpick', 'right:orderpick'
     Route::get('/orders', ListPickOrdersController::class)->name('orderpick.orders.index');
     Route::get('/orders/{order}', ShowPickOrderController::class)->whereUuid('order')->name('orderpick.orders.show');
     Route::post('/orders/{order}/pick', PickOrderController::class)->whereUuid('order')->name('orderpick.orders.pick');
+    Route::put('/orders/{order}/shipments/{shipment}/tracking', UpdateShipmentTrackingController::class)->whereUuid(['order', 'shipment'])->name('orderpick.tracking');
 });
 
 // PDFs and labels: a tighter limit (a label is a paid parcel at DPD; the lock and the stored label stop doubles).

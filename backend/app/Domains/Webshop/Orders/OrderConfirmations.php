@@ -48,13 +48,13 @@ final class OrderConfirmations
             lines: array_values($lines->map(fn (WebOrderLine $line): array => ['name' => $line->name, 'qty' => $line->qty, 'unit' => $line->unit, 'incl_cents' => $line->line_incl_cents])->all()),
             shippingInclCents: $order->shipping_excl_cents + $order->shipping_vat_cents,
             totalInclCents: $order->total_incl_cents,
-            url: $this->link($order),
+            url: $this->pageLink($order),
             vatShiftedNumber: $order->vat_shifted ? (string) $order->vat_number : null,
         ));
     }
 
     /** The order page of the shop; for a guest with its token, so the link works in another browser. */
-    private function link(WebOrder $order): ?string
+    public function pageLink(WebOrder $order): ?string
     {
         $base = $this->shop->base();
         if ($base === null) {

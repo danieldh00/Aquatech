@@ -1,42 +1,42 @@
 ---
 name: nieuw-scherm
-description: NIEUWE stack (frontend/, Vue 3 SPA). Bouw een scherm: eerst mockup met 3 opties, dan lazy route, view, API-client met Zod, snelheidsregels, tests, layout- en axe-check. Voor hub/ gebruik je /layout-controleren.
+description: NEW stack (frontend/, Vue 3 SPA). Build a screen: mockup with 3 options first, then lazy route, view, API client with Zod, speed rules, tests, layout and axe check. For hub/ use /layout-controleren.
 ---
 
-# Nieuw scherm (nieuwe stack)
+# New screen (new stack)
 
-Alleen voor `frontend/` (Vue 3 + TypeScript). Schermen van de bestaande app staan in `hub/frontend/`; daar
-geldt de vangrail "geen Vue" en gebruik je `/layout-controleren`.
+Only for `frontend/` (Vue 3 + TypeScript). Screens of the existing app live in `hub/frontend/`; there
+the guardrail "no Vue" applies and you use `/layout-controleren`.
 
-1. Visueel werk vraagt eerst akkoord: maak een **mockup met 3 opties** en wacht op de keuze van de eigenaar.
-   Bouw pas daarna. Een één-op-één omzetting van een bestaand scherm zonder ander uiterlijk heeft geen mockup nodig.
-2. View in `frontend/src/views/<Naam>View.vue`, herbruikbare delen in `frontend/src/components/`.
-   Kleine bestanden; splits vóór een bestand richting 200 regels gaat.
-3. Data via `frontend/src/api/<onderwerp>.ts` met de gedeelde client (`api.request`, nooit zelf `fetch`);
-   valideer elk antwoord met een Zod-schema en leid het type af met `z.infer`.
-4. Teksten in het Nederlands, tijden in Europe/Amsterdam, geld uit centen, zo min mogelijk handelingen.
+1. Visual work needs approval first: make a **mockup with 3 options** and wait for the owner's choice.
+   Build only after that. A one-to-one port of an existing screen without a different look needs no mockup.
+2. View in `frontend/src/views/<Name>View.vue`, reusable parts in `frontend/src/components/`.
+   Small files; split before a file heads towards 200 lines.
+3. Data via `frontend/src/api/<topic>.ts` with the shared client (`api.request`, never `fetch` yourself);
+   validate every response with a Zod schema and derive the type with `z.infer`.
+4. UI text in Dutch, times in Europe/Amsterdam, money from cents, as few actions as possible.
 
-## Snelheidsregels (gelden voor elk scherm)
+## Speed rules (apply to every screen)
 
-- **Route lazy**: in `frontend/src/router/index.ts` altijd `component: () => import('../views/<Naam>View.vue')`,
-  nooit een statische import van een view.
-- **Geen barrel-imports**: importeer een component uit zijn eigen bestand; maak geen `components/index.ts`.
-- **Geen globale componenten**: geen `app.component(...)`; elk scherm importeert wat het gebruikt.
-- **Schermdata tegelijk met schermcode**: start het ophalen van de data (en `/api/user`) op hetzelfde moment
-  als het laden van de route-chunk (in de route of een loader), niet pas in `onMounted` na het laden.
-  Onafhankelijke verzoeken parallel (`Promise.all`); doel: hoogstens 3 opeenvolgende netwerkrondes.
-- **Zware onderdelen** (teksteditor, grafieken, datumkiezers) via `defineAsyncComponent`, alleen op het scherm
-  dat ze gebruikt.
-- **Kleuren alleen via variabelen uit `huisstijl.css`** (`var(--…)`); nooit een hex- of rgb-waarde in een
+- **Route lazy**: in `frontend/src/router/index.ts` always `component: () => import('../views/<Name>View.vue')`,
+  never a static import of a view.
+- **No barrel imports**: import a component from its own file; do not create `components/index.ts`.
+- **No global components**: no `app.component(...)`; every screen imports what it uses.
+- **Screen data at the same time as screen code**: start fetching the data (and `/api/user`) at the same moment
+  as loading the route chunk (in the route or a loader), not only in `onMounted` after loading.
+  Independent requests in parallel (`Promise.all`); goal: at most 3 consecutive network rounds.
+- **Heavy parts** (text editor, charts, date pickers) via `defineAsyncComponent`, only on the screen
+  that uses them.
+- **Colors only via variables from `huisstijl.css`** (`var(--…)`); never a hex or rgb value in a
   component.
-- Budget: eerste lading hoogstens 1,2x het oude scherm, hoofdbundel hoogstens 50 KB gzip. Raakt je wijziging de
-  hoofdbundel of het laden, kijk dan met de bundle-visualizer en zet de meting (oud / nieuw vóór / nieuw na,
-  desktop en mobiel, eerste lading, F5 en menuklik) in de PR. Niet elk scherm hoeft de volledige meting.
+- Budget: first load at most 1.2x the old screen, main bundle at most 50 KB gzip. If your change touches the
+  main bundle or loading, look with the bundle visualizer and put the measurement (old / new before / new after,
+  desktop and mobile, first load, F5 and menu click) in the PR. Not every screen needs the full measurement.
 
 ## Tests
 
-5. Unit-tests naast de code in `__tests__/`; e2e voor de kernflow. Voeg het scherm toe aan
-   `frontend/e2e/support/screens.ts`: dan krijgt het de layouttest op 1440 en 375 px (overflow, overlap,
-   uitlijning via DOM/CSS, geen screenshots) en de axe-check.
-6. Laat de subagent `design` de geraakte schermen nalopen.
-7. Draai `npm test`, `npm run type-check` en `npm run lint` in `frontend/`.
+5. Unit tests next to the code in `__tests__/`; e2e for the core flow. Add the screen to
+   `frontend/e2e/support/screens.ts`: then it gets the layout test at 1440 and 375 px (overflow, overlap,
+   alignment via DOM/CSS, no screenshots) and the axe check.
+6. Let the subagent `design` go through the touched screens.
+7. Run `npm test`, `npm run type-check` and `npm run lint` in `frontend/`.

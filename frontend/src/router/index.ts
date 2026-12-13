@@ -20,7 +20,7 @@ let heading: RouteLocationNormalized | null = null
 router.beforeEach((to) => {
   heading = to
   void primeSession()
-  warmScreen(to.name, to.meta.public === true)
+  warmScreen(to.name, to.meta.public === true, to.meta.screen)
   return true
 })
 router.beforeEach(authGuard)

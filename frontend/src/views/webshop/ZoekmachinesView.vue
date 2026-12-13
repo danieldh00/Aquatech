@@ -7,7 +7,6 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
-import UiPill from '@/components/ui/UiPill.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
 /**
@@ -81,16 +80,9 @@ async function submit(): Promise<void> {
       novalidate
       @submit.prevent="submit"
     >
-      <UiCard title="Vrijgave">
-        <p>
-          <UiPill :tone="saved ? 'success' : 'neutral'">
-            {{ saved ? 'Vrijgegeven' : 'Gesloten' }}
-          </UiPill>
-        </p>
+      <UiCard title="Zoekmachines">
         <p class="muted">
-          Zolang de webshop gesloten is, staat op elke pagina <code>noindex</code>, blokkeert robots.txt alles en zijn er
-          geen sitemap en productfeed. Zet hem pas open bij de livegang; daarvoor is ook het webadres van de webshop nodig.
-          Zoekmachines zien altijd dezelfde inhoud als bezoekers.
+          Zolang dit uit staat, is de webshop onzichtbaar voor Google en andere zoekmachines: elke pagina krijgt <code>noindex</code>, robots.txt blokkeert alles en sitemap en productfeed bestaan niet. Zet dit pas aan als de webshop live gaat. Het webadres van de webshop (bij Betalen) moet dan ingevuld zijn; daarmee worden de canonical-links, de sitemap en de gestructureerde gegevens (prijs, voorraad, merk, EAN) gemaakt. De titel en omschrijving voor zoekmachines stel je per artikel, categorie en pagina in.
         </p>
         <label class="toggle">
           <input
@@ -99,7 +91,7 @@ async function submit(): Promise<void> {
             :checked="indexing"
             @change="setIndexing"
           >
-          <span class="toggle-label">Webshop vrijgeven voor zoekmachines</span>
+          <span class="toggle-label">Zoekmachines mogen de webshop opnemen</span>
         </label>
         <UiAlert
           v-if="indexing && !saved"
@@ -114,7 +106,7 @@ async function submit(): Promise<void> {
           variant="primary"
           :busy="saving.busy.value"
         >
-          Opslaan
+          Zoekmachines opslaan
         </UiButton>
       </div>
     </form>
@@ -133,7 +125,7 @@ async function submit(): Promise<void> {
 
 .actions {
   display: flex;
-  justify-content: flex-end;
+  justify-content: flex-start;
 }
 
 .toggle {

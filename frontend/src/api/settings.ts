@@ -40,6 +40,11 @@ export async function updateSettings(patch: SettingsPatch, client: ApiClient = a
   return (await client.request('/api/admin/settings', { method: 'PUT', body: patch, schema: settingsSchema })).data
 }
 
+/** Tests the stored AI key with a read-only call (costs nothing). Returns the key of the model it answered for. */
+export async function testAiKey(client: ApiClient = api): Promise<string> {
+  return (await client.request('/api/admin/settings/test-ai', { method: 'POST', schema: z.object({ model: z.string() }) })).model
+}
+
 export const moduleSchema = z.object({
   key: z.string(),
   label: z.string(),
@@ -122,6 +127,11 @@ export function fetchDocumentLayout(client: ApiClient = api): Promise<DocumentLa
 
 export function updateDocumentLayout(layout: DocumentLayout, client: ApiClient = api): Promise<DocumentLayoutOverview> {
   return client.request('/api/admin/document-layout', { method: 'PUT', body: layout, schema: documentLayoutOverviewSchema })
+}
+
+/** A sample PDF in the layout of the form (not saved), to judge it before saving. */
+export async function previewDocumentLayout(layout: DocumentLayout, client: ApiClient = api): Promise<Blob> {
+  return (await client.download('/api/admin/document-layout/preview', undefined, 'POST', undefined, layout)).blob
 }
 
 const mailStatusSchema = z.object({

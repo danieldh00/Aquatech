@@ -1,6 +1,7 @@
 import type { RouteRecordRaw } from 'vue-router'
 
-import { screens } from './screens'
+import { loadBeheerScreens, screens } from './screens'
+import type { BeheerScreenName } from './screens-beheer'
 
 /** Meta of the screens that need the beheer right. */
 const beheerMeta = { right: 'beheer' } as const
@@ -10,7 +11,7 @@ const facturenMeta = { right: 'facturen' } as const
 const portaalMeta = { right: 'portaal' } as const
 
 /** Beheer screens as [path, route name, screen key]; all need the beheer right. */
-const beheerScreens: [string, string, keyof typeof screens][] = [
+const beheerScreens: [string, string, BeheerScreenName][] = [
   ['/meldingen/seizoensherinneringen', 'season-reminders', 'seasonReminders'],
   ['/bestellingen', 'orders', 'orders'],
   ['/bestellingen/te-picken', 'to-pick', 'to-pick'],
@@ -49,7 +50,12 @@ const beheerScreens: [string, string, keyof typeof screens][] = [
   ['/beheer/webshop/betalen', 'webshop-payment', 'webshop-payment'],
   ['/beheer/webshop/zoekmachines', 'webshop-seo', 'webshop-seo'],
 ]
-const beheerRoutes: RouteRecordRaw[] = beheerScreens.map(([path, name, screen]) => ({ path, name, component: screens[screen].load, meta: beheerMeta }))
+const beheerRoutes: RouteRecordRaw[] = beheerScreens.map(([path, name, screen]) => ({
+  path,
+  name,
+  component: () => loadBeheerScreens().then((all) => all[screen].load()),
+  meta: { ...beheerMeta, screen },
+}))
 
 const voorraadScreens: [string, string, keyof typeof screens][] = [
   ['/artikelen/overzicht', 'articles', 'articles'],
@@ -100,9 +106,11 @@ const portaalRoutes: RouteRecordRaw[] = portaalScreens.map(([path, name, screen]
 export const routes: RouteRecordRaw[] = [
   { path: '/', name: 'home', component: screens.home.load },
   { path: '/inloggen', name: 'login', component: screens.login.load, meta: { public: true } },
+  { path: '/eerste-start', name: 'first-start', component: screens.firstStart.load, meta: { public: true } },
   // Address of the old app's sign-in page (bookmarks), so signing in works as before (ADR 0085).
   { path: '/login', redirect: (to) => ({ name: 'login', query: to.query }) },
   { path: '/beveiliging', name: 'security', component: screens.security.load },
+  { path: '/profiel', redirect: { name: 'security' } },
   { path: '/nieuws', name: 'news', component: screens.news.load },
   { path: '/klanten', name: 'customers', component: screens.customers.load, meta: { right: 'klanten' } },
   { path: '/klanten/importeren', name: 'customer-import', component: screens.customerImport.load, meta: { right: 'klanten' } },

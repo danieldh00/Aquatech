@@ -158,4 +158,36 @@ describe('Bestellingen', () => {
     expect(calls).toContain(`PUT /api/webshop/orders/${ORDER_ID}/allow-partial`)
     expect((wrapper.get('.wo-partial input[type="checkbox"]').element as HTMLInputElement).checked).toBe(false)
   })
+
+  it('shows the shipments, saves a tracking code and ships what is ready', async () => {
+    resetSessionForTests()
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'orderpick'] }] }))
+    const lineId = '0193a1c2-7d4e-7f00-8a00-0000000000b1'
+    const shipmentId = '0193a1c2-7d4e-7f00-8a00-0000000000c1'
+    const pickOrder = {
+      id: ORDER_ID, number: order.number, created_at: order.created_at, shipping_method: 'eigen', pickup: false, pickable: true, allow_partial: true, shipment_count: 1,
+      lines: [{ id: lineId, code: 'SPR-1', name: 'Sproeier', unit: 'st', location: 'A1', ordered: 2, shipped: 1, remaining: 1, ready: 1, packaging: null, scan_codes: [] }],
+      shipments: [{ id: shipmentId, number: 1, shipped_at: '2026-12-12T11:00:00+00:00', shipped_by_name: 'Piet', carrier: 'eigen', tracking_code: null, has_label: false, lines: [{ line_id: lineId, qty: 1 }] }],
+      label: { needed: false, available: false },
+    }
+    const calls = stubFetch({
+      [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order, payments: [] }],
+      [`GET /api/orderpick/orders/${ORDER_ID}`]: [200, { order: pickOrder }],
+      [`PUT /api/orderpick/orders/${ORDER_ID}/shipments/${shipmentId}/tracking`]: [200, { shipment: { ...pickOrder.shipments[0], tracking_code: 'JVGL1' } }],
+      [`POST /api/orderpick/orders/${ORDER_ID}/pick`]: [201, { shipment: pickOrder.shipments[0], complete: true, number: order.number }],
+    })
+    const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Zendingen')
+    expect(wrapper.text()).toContain('Piet')
+    await wrapper.get('input[aria-label="Volgcode van zending 1"]').setValue('JVGL1')
+    const save = wrapper.findAll('button').find((button) => button.text() === 'Opslaan')
+    await save?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`PUT /api/orderpick/orders/${ORDER_ID}/shipments/${shipmentId}/tracking`)
+    const ship = wrapper.findAll('button').find((button) => button.text() === 'Alles wat leverbaar is verzenden')
+    await ship?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`POST /api/orderpick/orders/${ORDER_ID}/pick`)
+  })
 })

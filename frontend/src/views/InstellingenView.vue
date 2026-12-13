@@ -6,6 +6,7 @@ import {
   fetchMailStatus,
   sendTestMail,
   settingsPreload,
+  testAiKey,
   updateSettings,
   type MailSource,
   type MailStatus,
@@ -237,6 +238,20 @@ function submit(): Promise<void> {
   return save(changes(), 'De instellingen zijn opgeslagen.')
 }
 
+/** "Sleutel testen" for the AI key: a newly typed key is saved first, then the stored key is tried on the chosen model. */
+async function testAi(): Promise<void> {
+  const typed = text('anthropicApiKey').trim()
+  if (typed !== '') {
+    await save({ anthropicApiKey: typed }, 'De sleutel is opgeslagen.')
+    if (saving.error.value !== null || Object.keys(saving.fieldErrors.value).length > 0) return
+  }
+  const result = { model: '' }
+  const ok = await saving.run(async () => {
+    result.model = await testAiKey()
+  })
+  if (ok) notice.value = `De sleutel werkt (model ${result.model}).`
+}
+
 function clearSecret(key: string): Promise<void> {
   return save({ [key]: '' }, 'De sleutel is gewist.')
 }
@@ -343,6 +358,13 @@ const generalError = computed(() => (Object.keys(saving.fieldErrors.value).lengt
                   @click="clearSecret(field.key)"
                 >
                   Wissen
+                </UiButton>
+                <UiButton
+                  v-if="field.key === 'anthropicApiKey'"
+                  :busy="saving.busy.value"
+                  @click="testAi"
+                >
+                  Sleutel testen
                 </UiButton>
               </div>
               <UiInput

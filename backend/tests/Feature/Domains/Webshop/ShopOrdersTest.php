@@ -174,17 +174,17 @@ final class ShopOrdersTest extends TestCase
         $business = $this->customer('zakelijk', ['company_name' => 'Jardin BV', 'email' => 'jardin@example.nl']);
         $options = app(PaymentOptions::class);
 
-        $options->save(['online' => true, 'on_account' => 'zakelijk', 'hold_hours' => 24]);
+        $options->save(['online' => true, 'on_account' => 'zakelijk', 'hold_hours' => 24, 'payment_reminder' => true, 'account_hold_days' => 14]);
         $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id, 'payment_method' => 'rekening']), $headers)
             ->assertUnprocessable()->assertJsonPath('code', 'on_account_not_allowed');
         $this->postJson('/api/shop/orders', $this->order(['customer_id' => $business->id, 'payment_method' => 'rekening']), $headers)->assertCreated();
 
-        $options->save(['online' => true, 'on_account' => 'nooit', 'hold_hours' => 24]);
+        $options->save(['online' => true, 'on_account' => 'nooit', 'hold_hours' => 24, 'payment_reminder' => true, 'account_hold_days' => 14]);
         $this->postJson('/api/shop/orders', $this->order(['customer_id' => $business->id, 'payment_method' => 'rekening']), $headers)
             ->assertUnprocessable()->assertJsonPath('code', 'on_account_not_allowed');
 
         // Online payment switched off: no online order, and on account works again for the customer the setting allows.
-        $options->save(['online' => false, 'on_account' => 'iedereen', 'hold_hours' => 24]);
+        $options->save(['online' => false, 'on_account' => 'iedereen', 'hold_hours' => 24, 'payment_reminder' => true, 'account_hold_days' => 14]);
         $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id]), $headers)
             ->assertConflict()->assertJsonPath('code', 'payment_unavailable');
         $this->postJson('/api/shop/orders', $this->order(['customer_id' => $private->id, 'payment_method' => 'rekening']), $headers)->assertCreated();
