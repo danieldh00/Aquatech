@@ -93,6 +93,20 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
       },
     }),
   )
+  await page.route((url) => url.pathname.endsWith('/api/admin/archive'), (route) =>
+    route.fulfill({ json: { kinds: [{ kind: 'plannen', label: 'Plannen', active: 12, archived: 3 }, { kind: 'offertes', label: 'Offertes', active: 8, archived: 5 }, { kind: 'werkorders', label: 'Werkorders', active: 4, archived: 9 }, { kind: 'klanten', label: 'Klanten', active: 40, archived: 2 }] } }),
+  )
+  await page.route('**/api/admin/archive/list?**', (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          { id: 'a1', title: 'Tuin Jansen', subtitle: 'Jansen', archived_at: '2026-12-10T09:00:00Z' },
+          { id: 'a2', title: 'Tuin Pieters', subtitle: 'Pieters', archived_at: '2026-12-09T09:00:00Z' },
+        ],
+        total: 2, page: 1, per_page: 50,
+      },
+    }),
+  )
   await page.route('**/api/admin/logs?**', (route) =>
     route.fulfill({
       json: {
