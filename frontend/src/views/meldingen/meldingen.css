@@ -147,3 +147,30 @@ td:has(> .ml-bar) {
   gap: 8px;
   font-size: 14px;
 }
+
+/* Seizoensherinneringen as in the old app: one card, every reminder in a box of its own. */
+.sr-intro {
+  margin: 0 0 12px;
+  color: var(--color-text-muted);
+}
+
+.sr-item {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.sr-remove {
+  justify-self: start;
+}
+
+.sr-item textarea {
+  min-height: 72px;
+}
+
+.sr-intro + [role='alert'] {
+  margin-bottom: 12px;
+}
