@@ -25,7 +25,7 @@ final class ExportProposalController
             $rows[] = [
                 $item['code'], $item['name'], $item['unit'], Quantity::format($item['available_units']), Quantity::format($item['min_units']),
                 Quantity::format($item['incoming_units']), Quantity::format($item['order_units']),
-                $supplierId === null ? '' : ($names[$supplierId] ?? ''), $item['supplier_sku'] ?? '',
+                $supplierId === null ? '' : ($names[$supplierId] ?? ''), $item['supplier_sku'],
                 $cost === null ? '' : number_format($cost / 100, 2, ',', ''), $amount === null ? '' : number_format($amount / 100, 2, ',', ''),
             ];
         }
