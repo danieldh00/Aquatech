@@ -44,6 +44,10 @@ final class InvoicesTest extends TestCase
         $this->postJson('/api/invoices/'.$id.'/finalize')->assertForbidden();
         $this->getJson('/api/invoices/settings')->assertForbidden();
         $this->getJson('/api/invoices/export')->assertForbidden();
+        $this->getJson('/api/invoices/articles?q=KBI')->assertForbidden();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/invoices/articles?q=KBI')->assertOk()->assertJsonPath('data', []);
     }
 
     public function test_unknown_or_foreign_invoice_gives_404(): void

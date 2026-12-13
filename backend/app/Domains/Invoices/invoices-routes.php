@@ -17,6 +17,7 @@ use App\Domains\Invoices\Http\ShowInvoiceSettingsController;
 use App\Domains\Invoices\Http\StoreInvoiceController;
 use App\Domains\Invoices\Http\UpdateInvoiceController;
 use App\Domains\Invoices\Http\UpdateInvoiceSettingsController;
+use App\Domains\Quotes\Http\QuoteLookupController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -28,6 +29,8 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:facturen', 'module:f
     Route::post('/preview', PreviewInvoiceController::class)->name('invoices.preview');
     Route::get('/settings', ShowInvoiceSettingsController::class)->name('invoices.settings');
     Route::put('/settings', UpdateInvoiceSettingsController::class)->name('invoices.settings.update');
+    // The article choice of the editor is the same search as in the quote editor, behind the right of invoices.
+    Route::get('/articles', [QuoteLookupController::class, 'articles'])->name('invoices.articles');
     Route::get('/export', ExportInvoicesController::class)->name('invoices.export');
     Route::post('/export/mark', MarkExportedController::class)->name('invoices.export.mark');
     Route::get('/customer-profile/{customer}', CustomerProfileController::class)->whereUuid('customer')->name('invoices.customer-profile');

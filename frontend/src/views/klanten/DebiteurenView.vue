@@ -4,6 +4,8 @@ import { RouterLink, useRoute } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import { debtorsPreload, fetchDebtors, PER_PAGE, updateDebtor, type Debtor } from '@/api/klanten'
+import { invoiceDate } from '@/api/invoices'
+import { formatCents } from '@/utils/money'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -40,13 +42,23 @@ const search = ref(initialSearch)
 const page = ref(1)
 const pageSize = ref(PER_PAGE)
 
+/** The town of an address: its last line without the postcode, as the old overview shows it. */
+function placeOf(address: string | null): string {
+  const lastLine = (address ?? '').split('\n').pop() ?? ''
+  return lastLine.replace(/^\d{4}\s?[A-Z]{2}\s+/, '').trim()
+}
+
 const mayOpenCustomer = computed(() => can('klanten'))
 
 const columns = [
   { key: 'number', label: 'Nummer' },
   { key: 'name', label: 'Naam' },
-  { key: 'contact', label: 'Contact' },
-  { key: 'source', label: 'Herkomst' },
+  { key: 'email', label: 'E-mail' },
+  { key: 'place', label: 'Plaats' },
+  { key: 'source', label: 'Bron' },
+  { key: 'invoices', label: 'Facturen', align: 'right' as const },
+  { key: 'open', label: 'Openstaand', align: 'right' as const },
+  { key: 'last', label: 'Laatste factuur' },
   { key: 'actions', label: 'Acties' },
 ]
 
@@ -231,14 +243,29 @@ async function submitEdit(): Promise<void> {
             <span
               v-if="row.contact"
               class="sub"
-            >{{ row.contact }}</span>
+            >t.a.v. {{ row.contact }}</span>
           </template>
-          <template #cell-contact="{ row }">
-            <span class="sub">{{ row.email ?? '' }}</span>
-            <span class="sub">{{ row.phone ?? '' }}</span>
+          <template #cell-email="{ row }">
+            {{ row.email ?? '–' }}
+          </template>
+          <template #cell-place="{ row }">
+            {{ placeOf(row.address) || '–' }}
           </template>
           <template #cell-source="{ row }">
             {{ row.source_label }}
+          </template>
+          <template #cell-invoices="{ row }">
+            {{ row.invoice_count ?? 0 }}
+          </template>
+          <template #cell-open="{ row }">
+            <b v-if="row.open_cents">{{ formatCents(row.open_cents) }}</b>
+            <span
+              v-else
+              class="sub"
+            >–</span>
+          </template>
+          <template #cell-last="{ row }">
+            {{ invoiceDate(row.last_invoice ?? null) || '–' }}
           </template>
           <template #cell-actions="{ row }">
             <UiButton @click="openEdit(row)">

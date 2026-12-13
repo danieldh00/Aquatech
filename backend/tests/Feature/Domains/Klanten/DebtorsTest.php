@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Klanten;
 
+use App\Domains\Invoices\Invoice;
 use App\Domains\Invoices\InvoiceSettings;
 use App\Domains\Klanten\Customer;
 use App\Domains\Klanten\Debtor;
@@ -50,6 +51,25 @@ final class DebtorsTest extends TestCase
             ->assertJsonPath('data.0.source_label', 'Factuur');
         $this->getJson('/api/debtors?q=JAN')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.name', 'Jan Jansen');
         $this->getJson('/api/debtors?q=1001')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.name', 'Piet');
+    }
+
+    public function test_list_gives_invoice_count_open_amount_and_last_invoice(): void
+    {
+        $debtor = $this->debtor(['number' => 1000]);
+        $empty = $this->debtor(['number' => 1001, 'name' => 'Leeg']);
+        $this->invoice($debtor, Invoice::FINAL, 12100, '2026-03-01');
+        $this->invoice($debtor, Invoice::PAID, 5000, '2026-04-02');
+        $this->invoice($debtor, Invoice::FINAL, -2100, '2026-02-01');
+        $this->actingAs(User::factory()->admin()->create());
+
+        $list = $this->getJson('/api/debtors')->assertOk()->json('data');
+        $this->assertIsArray($list);
+        $rows = array_column($list, null, 'id');
+        $this->assertSame(3, data_get($rows, $debtor->id.'.invoice_count'));
+        $this->assertSame(10000, data_get($rows, $debtor->id.'.open_cents'));
+        $this->assertSame('2026-04-02', data_get($rows, $debtor->id.'.last_invoice'));
+        $this->assertSame(0, data_get($rows, $empty->id.'.invoice_count'));
+        $this->assertNull(data_get($rows, $empty->id.'.last_invoice'));
     }
 
     public function test_show_and_update(): void
@@ -109,5 +129,14 @@ final class DebtorsTest extends TestCase
         $debtor->forceFill(['number' => 1000, 'name' => 'Jan', ...$fields])->save();
 
         return $debtor;
+    }
+
+    private function invoice(Debtor $debtor, string $status, int $totalCents, string $date): void
+    {
+        $invoice = new Invoice;
+        $invoice->forceFill([
+            'debtor_id' => $debtor->id, 'status' => $status, 'number' => 'T-'.bin2hex(random_bytes(4)), 'total_cents' => $totalCents, 'invoice_date' => $date,
+            'due_date' => $date, 'customer' => ['name' => $debtor->name], 'customer_name' => $debtor->name, 'vat_breakdown' => [],
+        ])->save();
     }
 }

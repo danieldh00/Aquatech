@@ -50,7 +50,7 @@
 
 .iv-line {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 3fr) minmax(0, 0.9fr) minmax(0, 0.8fr) minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1.2fr) minmax(0, 1.1fr) auto;
   gap: 8px;
   align-items: end;
   padding-bottom: 12px;
@@ -62,7 +62,7 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 
-  .iv-line > :first-child {
+  .iv-line > .iv-line-description {
     grid-column: 1 / -1;
   }
 }
@@ -133,4 +133,33 @@
   .iv-two {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.iv-article {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+  max-width: 480px;
+}
+
+.iv-results {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.iv-line-total {
+  display: block;
+  min-height: 36px;
+  padding-top: 8px;
+  font-weight: 600;
+  text-align: right;
+}
+
+/* The × per line: a touch target of at least 24 px in both directions. */
+.iv-line-remove {
+  min-width: 44px;
+  min-height: 44px;
 }

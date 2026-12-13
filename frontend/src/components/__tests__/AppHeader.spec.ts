@@ -53,7 +53,8 @@ function makeRouter() {
       { path: '/orderpick', name: 'orderpick', component: { template: '<div />' } },
       { path: '/plannen', name: 'plans', component: { template: '<div />' } },
       { path: '/beheer/sproeiers', name: 'sprinklers', component: { template: '<div />' } },
-      { path: '/beheer/koppelingen/visma', name: 'visma', component: { template: '<div />' } },
+      { path: '/facturen/visma', name: 'visma', component: { template: '<div />' } },
+      { path: '/beheer/koppelingen/visma', name: 'visma-settings', component: { template: '<div />' } },
     ],
   })
 }

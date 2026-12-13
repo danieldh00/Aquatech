@@ -163,6 +163,8 @@ const previewSchema = z.object({
   total_cents: z.int(),
   vat: z.array(vatRowSchema),
   categories: z.optional(z.array(breakdownRowSchema)),
+  /** The amount of every line of the draft, in the order sent. */
+  lines: z.optional(z.array(z.int())),
 })
 export type InvoicePreview = z.infer<typeof previewSchema>
 
@@ -282,6 +284,23 @@ export function updateInvoice(id: string, draft: Draft, client: ApiClient = api)
 
 export function deleteInvoice(id: string, client: ApiClient = api): Promise<void> {
   return client.request(one(id), { method: 'DELETE' })
+}
+
+const articleHitSchema = z.object({
+  id: z.string(),
+  code: z.nullable(z.string()),
+  name: z.string(),
+  unit: z.nullable(z.string()),
+  unit_price_cents: z.int(),
+  vat_rate: z.int(),
+})
+export type InvoiceArticleHit = z.infer<typeof articleHitSchema>
+
+/** Sellable articles with their sale price, to turn into an invoice line. */
+export function searchInvoiceArticles(search: string, client: ApiClient = api): Promise<InvoiceArticleHit[]> {
+  return client
+    .request(`${base}/articles?q=${encodeURIComponent(search)}`, { schema: z.object({ data: z.array(articleHitSchema) }) })
+    .then((result) => result.data)
 }
 
 export function previewInvoice(draft: Draft, client: ApiClient = api): Promise<InvoicePreview> {

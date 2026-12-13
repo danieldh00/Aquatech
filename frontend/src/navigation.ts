@@ -129,7 +129,7 @@ export const navigation: readonly NavGroup[] = [
       { label: 'Verzenden', to: { name: 'webshop-shipping' }, icon: 'truck', right: 'beheer', section: 'Webshop' },
       { label: 'Zoekmachines', to: { name: 'webshop-seo' }, icon: 'globe', right: 'beheer', section: 'Webshop' },
       { label: 'DPD verzendlabels', to: { name: 'dpd' }, icon: 'truck', right: 'beheer', section: 'Koppelingen' },
-      { label: 'Visma', to: { name: 'visma' }, icon: 'invoice', right: 'facturen', module: 'visma', section: 'Koppelingen' },
+      { label: 'Visma', to: { name: 'visma-settings' }, icon: 'invoice', right: 'facturen', module: 'visma', section: 'Koppelingen' },
       { label: 'Google Drive', to: { name: 'google-drive' }, icon: 'folder', right: 'beheer', section: 'Koppelingen' },
       { label: 'Auditlog', to: { name: 'audit' }, icon: 'shield', right: 'beheer', section: 'Toegang & beveiliging' },
       { label: 'Back-ups', to: { name: 'backups' }, icon: 'shield', right: 'beheer', section: 'Systeem' },

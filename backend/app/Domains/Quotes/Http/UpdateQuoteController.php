@@ -11,7 +11,7 @@ use Illuminate\Http\JsonResponse;
  */
 final class UpdateQuoteController
 {
-    public function __invoke(QuoteRequest $request, Quote $quote, QuoteBook $book, QuoteAccess $access): JsonResponse
+    public function __invoke(SaveQuoteRequest $request, Quote $quote, QuoteBook $book, QuoteAccess $access): JsonResponse
     {
         QuoteAccess::check($request, $quote);
         $book->update($quote, $request->draft());

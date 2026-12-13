@@ -89,6 +89,10 @@ export const debtorSchema = z.object({
   source_label: z.string(),
   created_at: z.nullable(z.string()),
   updated_at: z.nullable(z.string()),
+  /** Invoices of this debtor, the open amount of the final ones and the date of the latest. */
+  invoice_count: z.optional(z.int()),
+  open_cents: z.optional(z.int()),
+  last_invoice: z.optional(z.nullable(z.string())),
 })
 export type Debtor = z.infer<typeof debtorSchema>
 

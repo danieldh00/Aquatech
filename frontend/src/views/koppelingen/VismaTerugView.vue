@@ -33,7 +33,7 @@ onMounted(async () => {
   }
   try {
     await finishVismaConnect({ state, code, error })
-    await router.replace({ name: 'visma', query: { visma: 'verbonden' } })
+    await router.replace({ name: 'visma-settings', query: { visma: 'verbonden' } })
   } catch (caught) {
     failure.value = caught instanceof ApiError ? caught.userMessage : 'Onbekende fout'
   }
@@ -53,7 +53,7 @@ onMounted(async () => {
       {{ failure }}
     </UiAlert>
     <p>
-      <RouterLink :to="{ name: 'visma' }">
+      <RouterLink :to="{ name: 'visma-settings' }">
         Terug naar Visma
       </RouterLink>
     </p>
