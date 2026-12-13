@@ -1,6 +1,8 @@
 <?php
 
 use App\Domains\Auth\RequireConfirmedTwoFactor;
+use App\Domains\Logboek\AppLog;
+use App\Domains\Logboek\LogRequests;
 use App\Domains\Settings\Http\EnsureModuleOn;
 use App\Domains\Team\Http\RejectDisabledUser;
 use App\Domains\Team\Http\RequireRight;
@@ -9,6 +11,8 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /*
  * The backend is a pure JSON API for the Vue SPA in ../frontend (ADR 0010).
@@ -28,7 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->statefulApi();
         // A disabled account is refused on every API route; 2FA is mandatory for users with the right `beheer`
         // (allow-list inside the middleware).
-        $middleware->api(append: [RejectDisabledUser::class, RequireConfirmedTwoFactor::class]);
+        $middleware->api(append: [RejectDisabledUser::class, RequireConfirmedTwoFactor::class, LogRequests::class]);
         // `right:<key>` on a route: only users whose role has that right (ADR 0020).
         // `module:<key>` on a route: writing requests get 409 `module_off` while that module is off (Beheer > Modules).
         $middleware->alias(['right' => RequireRight::class, 'module' => EnsureModuleOn::class]);
@@ -42,4 +46,11 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(fn (Request $request) => true);
+        // Every reported error becomes a Logboek line with a short error code (ADR 0132); the file log keeps the trace.
+        $exceptions->report(function (Throwable $error): void {
+            $errorId = AppLog::newErrorId();
+            Log::error('[fout '.$errorId.'] '.$error->getMessage(), ['exception' => $error]);
+            $request = request();
+            app(AppLog::class)->record('error', 'fout', class_basename($error).': '.$error->getMessage(), $errorId, $request->header('X-Request-Id'), data: ['pad' => LogRequests::normalize($request->path())]);
+        })->stop();
     })->create();

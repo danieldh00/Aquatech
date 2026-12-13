@@ -1,0 +1,95 @@
+<?php
+
+namespace Tests\Feature\Domains\Logboek;
+
+use App\Domains\Logboek\AppLog;
+use App\Domains\Logboek\AppLogEntry;
+use App\Domains\Logboek\LogRequests;
+use App\Domains\Monitoring\ErrorRetention;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/** Logboek: writing cleans the text, the list filters, the screen needs `beheer`, old lines are pruned. */
+final class LogboekTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_it_needs_beheer(): void
+    {
+        $this->getJson('/api/admin/logs')->assertUnauthorized();
+        $this->getJson('/api/admin/logs.xlsx')->assertUnauthorized();
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->getJson('/api/admin/logs')->assertForbidden();
+        $this->getJson('/api/admin/logs.xlsx')->assertForbidden();
+    }
+
+    public function test_a_line_is_cleaned_before_it_is_stored(): void
+    {
+        app(AppLog::class)->record('error', 'fout', 'Mail naar jan@example.nl op NL91ABNA0417164300 mislukt, password=geheim', 'abcd1234', data: ['token' => 'xyz', 'pad' => '/api/x']);
+
+        $line = AppLogEntry::query()->firstOrFail();
+        $this->assertStringNotContainsString('jan@example.nl', $line->message);
+        $this->assertStringNotContainsString('NL91', $line->message);
+        $this->assertStringNotContainsString('geheim', $line->message);
+        $this->assertSame('***', $line->data['token']);
+        $this->assertSame('/api/x', $line->data['pad']);
+    }
+
+    public function test_it_filters_on_level_source_period_and_code(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $log = app(AppLog::class);
+        $log->record('error', 'fout', 'Kapot', 'abcd1234', 'req-1');
+        $log->record('warn', 'traag', 'GET /api/x duurde 2000 ms', durationMs: 2000);
+        $log->record('info', 'bewaking', 'Controle');
+
+        $this->assertSame(3, $this->getJson('/api/admin/logs')->assertOk()->json('total'));
+        $this->assertSame(1, $this->getJson('/api/admin/logs?level=warn')->json('total'));
+        $this->assertSame(1, $this->getJson('/api/admin/logs?source=bewaking')->json('total'));
+        $this->assertSame(1, $this->getJson('/api/admin/logs?q=abcd1234')->json('total'));
+        $this->assertSame(1, $this->getJson('/api/admin/logs?q=req-1')->json('total'));
+        $this->assertSame(0, $this->getJson('/api/admin/logs?from='.CarbonImmutable::now('Europe/Amsterdam')->addDay()->format('Y-m-d'))->json('total'));
+        $this->assertSame(3, $this->getJson('/api/admin/logs?to='.CarbonImmutable::now('Europe/Amsterdam')->format('Y-m-d'))->json('total'));
+        $this->getJson('/api/admin/logs?level=nope')->assertUnprocessable();
+    }
+
+    public function test_it_exports_to_excel(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        app(AppLog::class)->record('error', 'fout', 'Kapot');
+
+        $response = $this->get('/api/admin/logs.xlsx')->assertOk();
+        $this->assertStringContainsString('spreadsheetml', (string) $response->headers->get('Content-Type'));
+        $this->assertStringStartsWith('PK', $response->getContent());
+    }
+
+    public function test_paths_are_normalised(): void
+    {
+        $this->assertSame('/api/quotes/:id/pdf', LogRequests::normalize('api/quotes/0193a1c2-7d4e-7f00-8a00-000000000001/pdf'));
+        $this->assertSame('/api/x/:id', LogRequests::normalize('/api/x/42'));
+    }
+
+    public function test_a_slow_request_is_logged(): void
+    {
+        config(['logboek.slow_request_ms' => 0]);
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/admin/logs')->assertOk();
+
+        $this->assertTrue(AppLogEntry::query()->where('source', 'traag')->exists());
+    }
+
+    public function test_old_lines_are_pruned_by_level(): void
+    {
+        $old = CarbonImmutable::now()->subDays(40);
+        AppLogEntry::query()->create(['logged_at' => $old, 'level' => 'warn', 'source' => 'traag', 'message' => 'oud']);
+        AppLogEntry::query()->create(['logged_at' => $old, 'level' => 'error', 'source' => 'fout', 'message' => 'oud fout']);
+        AppLogEntry::query()->create(['logged_at' => CarbonImmutable::now(), 'level' => 'error', 'source' => 'fout', 'message' => 'nieuw']);
+
+        $result = app(ErrorRetention::class)->prune();
+
+        $this->assertSame(2, $result['log_lines']);
+        $this->assertSame(['nieuw'], AppLogEntry::query()->pluck('message')->all());
+    }
+}

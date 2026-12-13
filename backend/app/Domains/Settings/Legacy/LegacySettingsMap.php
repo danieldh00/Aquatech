@@ -61,7 +61,7 @@ final class LegacySettingsMap
         'ipRetentionDays' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > Bewaartermijnen.'],
         'auditRetentionDays' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > Bewaartermijnen.'],
         'logRetentionDays' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > Bewaartermijnen.'],
-        'logErrorRetentionDays' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > Bewaartermijnen; geldt hier voor mislukte achtergrondtaken (failed_jobs) en opgeloste incidenten van de bewaking (ADR 0117), er is geen apart foutlogboek.'],
+        'logErrorRetentionDays' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Instellingen > Bewaartermijnen; geldt hier voor mislukte achtergrondtaken (failed_jobs) en opgeloste incidenten van de bewaking (ADR 0117), ook de regels van het Logboek (ADR 0132: foutregels na deze termijn, de rest na logRetentionDays).'],
         'backupKeepDays' => ['status' => self::TAKEN_OVER, 'note' => 'Bewaartermijn van de kopie op Google Drive (backupDrive.keep_days, ADR 0114); de serverback-ups houdt de server zelf bij.'],
         'backupDrive' => ['status' => self::TAKEN_OVER, 'note' => 'Beheer > Koppelingen > Google Drive (ADR 0115); een oud terugkeeradres vervalt en wordt het standaardadres.'],
         'backupDriveClientSecret' => ['status' => self::TAKEN_OVER, 'note' => 'Geheim van de Google-app, versleuteld in backupDriveSecrets.'],

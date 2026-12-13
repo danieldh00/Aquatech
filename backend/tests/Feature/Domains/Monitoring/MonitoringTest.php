@@ -277,7 +277,7 @@ final class MonitoringTest extends TestCase
         MonitorIncident::query()->create([...$base, 'check_key' => 'recent', 'state' => 'opgelost', 'resolved_at' => CarbonImmutable::now()->subDays(2)]);
         MonitorIncident::query()->create([...$base, 'check_key' => 'open', 'state' => 'open']);
 
-        $this->assertSame(['failed_jobs' => 1, 'incidents' => 1], app(ErrorRetention::class)->prune());
+        $this->assertSame(['failed_jobs' => 1, 'incidents' => 1, 'log_lines' => 0], app(ErrorRetention::class)->prune());
         $this->assertSame(['nieuw'], DB::table('failed_jobs')->pluck('uuid')->all());
         $this->assertEqualsCanonicalizing(['recent', 'open'], MonitorIncident::query()->pluck('check_key')->all());
     }

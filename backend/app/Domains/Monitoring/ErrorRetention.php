@@ -2,6 +2,7 @@
 
 namespace App\Domains\Monitoring;
 
+use App\Domains\Logboek\AppLogEntry;
 use App\Domains\Settings\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +18,7 @@ final class ErrorRetention
     public function __construct(private readonly Settings $settings, private readonly Monitor $monitor) {}
 
     /**
-     * @return array{failed_jobs: int, incidents: int}
+     * @return array{failed_jobs: int, incidents: int, log_lines: int}
      */
     public function prune(): array
     {
@@ -27,6 +28,17 @@ final class ErrorRetention
             // Framework table without a tenant column: there is one organisation (ADR 0011).
             'failed_jobs' => DB::table('failed_jobs')->where('failed_at', '<', CarbonImmutable::now()->subDays($days))->delete(),
             'incidents' => $this->monitor->prune($days),
+            'log_lines' => $this->pruneLog($days),
         ];
+    }
+
+    /** Logboek lines: error lines after `$errorDays`, the others after `logRetentionDays`. */
+    private function pruneLog(int $errorDays): int
+    {
+        $now = CarbonImmutable::now();
+        $others = AppLogEntry::query()->where('level', '!=', 'error')->where('logged_at', '<', $now->subDays($this->settings->int('logRetentionDays')))->delete();
+        $errors = AppLogEntry::query()->where('level', 'error')->where('logged_at', '<', $now->subDays($errorDays))->delete();
+
+        return $others + $errors;
     }
 }
