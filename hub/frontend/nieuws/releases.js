@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.73.0',
+      date: '2026-12-13',
+      title: 'Snellere CI met merge queue en review-cache',
+      items: [],
+    },
+    {
       version: '1.72.9',
       date: '2026-12-13',
       title: 'Archief in Beheer',
