@@ -1027,6 +1027,7 @@ async function send(): Promise<void> {
             <AddressLookupFields
               v-model="form.address"
               label="Adres"
+              :allow-manual="reverseChargeAllowed"
             />
             <div class="qt-stack">
               <UiField
@@ -1066,6 +1067,7 @@ async function send(): Promise<void> {
             v-if="!form.delivery_same"
             v-model="form.delivery_address"
             label="Afleveradres"
+            :allow-manual="reverseChargeAllowed"
             :error="saving.fieldError('delivery_address')"
           />
         </UiCard>

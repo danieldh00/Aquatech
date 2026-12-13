@@ -9,17 +9,18 @@ import UiTextarea from '@/components/ui/UiTextarea.vue'
 
 /**
  * Address by postcode and house number (BAG): the three fields fill the address text, which is shown read-only, so it is the BAG text;
- * "Adres handmatig invullen" frees the field for a foreign address or one the BAG does not know. The lookup starts by itself once postcode and house number are
+ * "Adres handmatig invullen" (only offered when the caller allows it: a customer with a valid foreign VAT number) frees
+ * the field for a foreign address. The lookup starts by itself once postcode and house number are
  * complete. Used for the customer address and the delivery address of a quote.
  */
-const props = defineProps<{ label: string; error?: string }>()
+const props = defineProps<{ label: string; error?: string; allowManual?: boolean }>()
 const address = defineModel<string>({ required: true })
 
 const postcode = ref('')
 const houseNumber = ref('')
 const suffix = ref('')
 const note = ref<string | null>(null)
-/** Typing the address by hand: for a foreign address or an address the BAG does not know. */
+/** Typing the address by hand, for a foreign address. */
 const manual = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
 let asked = 0
@@ -29,6 +30,7 @@ async function find(): Promise<void> {
   try {
     const result = await lookupAddress(postcode.value.replace(/\s/g, ''), houseNumber.value, suffix.value)
     if (current !== asked) return
+    if (manual.value) return
     if (result.found && result.text !== undefined) {
       address.value = result.text
       note.value = null
@@ -112,7 +114,10 @@ onBeforeUnmount(() => {
         :readonly="!manual"
       />
     </UiField>
-    <label class="address-lookup__manual">
+    <label
+      v-if="props.allowManual === true"
+      class="address-lookup__manual"
+    >
       <input
         v-model="manual"
         type="checkbox"
