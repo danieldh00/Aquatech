@@ -107,7 +107,7 @@ const stats = computed(() => ({
   m2: visible.value.reduce((sum, plan) => sum + plan.summary.totalM2, 0),
   lawn: visible.value.reduce((sum, plan) => sum + (plan.summary.m2ByType.lawn ?? 0), 0),
   sprinklers: visible.value.reduce((sum, plan) => sum + plan.summary.sprinklers, 0),
-  owners: new Set(visible.value.map((plan) => plan.owner?.id ?? '')).size,
+  owners: new Set(visible.value.flatMap((plan) => (plan.owner ? [plan.owner.id] : []))).size,
 }))
 
 function errorText(error: unknown): string {
@@ -311,31 +311,31 @@ async function exportExcel(): Promise<void> {
       class="kpis"
     >
       <div class="kpi">
-        <dd>{{ stats.count }}</dd>
         <dt>plannen</dt>
+        <dd>{{ stats.count }}</dd>
       </div>
       <div class="kpi">
-        <dd>{{ number(stats.lawn) }}</dd>
         <dt>m² gazon</dt>
+        <dd>{{ number(stats.lawn) }}</dd>
       </div>
       <div class="kpi">
-        <dd>{{ number(stats.m2) }}</dd>
         <dt>m² in totaal</dt>
+        <dd>{{ number(stats.m2) }}</dd>
       </div>
       <div class="kpi">
-        <dd>{{ stats.sprinklers }}</dd>
         <dt>sproeiers</dt>
+        <dd>{{ stats.sprinklers }}</dd>
       </div>
       <div
         v-if="team"
         class="kpi"
       >
-        <dd>{{ stats.owners }}</dd>
         <dt>gebruikers</dt>
+        <dd>{{ stats.owners }}</dd>
       </div>
       <div class="kpi">
-        <dd>{{ stats.inReview }}</dd>
         <dt>ter controle</dt>
+        <dd>{{ stats.inReview }}</dd>
       </div>
     </dl>
 
@@ -477,8 +477,8 @@ async function exportExcel(): Promise<void> {
       </UiAlert>
       <dl class="details">
         <dt>Klant</dt>
-        <dd>{{ selected.customer || '–' }}</dd>
         <dt>Adres</dt>
+        <dd>{{ selected.customer || '–' }}</dd>
         <dd>{{ selected.address || '–' }}</dd>
         <template v-if="selected.owner">
           <dt>Gebruiker</dt>
@@ -512,12 +512,12 @@ async function exportExcel(): Promise<void> {
           </dd>
         </template>
         <dt>Sproeiers</dt>
-        <dd>{{ selected.summary.sprinklers }}</dd>
         <dt>Zones</dt>
-        <dd>{{ selected.summary.zones }}</dd>
+        <dd>{{ selected.summary.sprinklers }}</dd>
         <dt>Aangemaakt</dt>
-        <dd>{{ when(selected.createdAt) }}</dd>
+        <dd>{{ selected.summary.zones }}</dd>
         <dt>Laatst gewijzigd</dt>
+        <dd>{{ when(selected.createdAt) }}</dd>
         <dd>{{ when(selected.updatedAt) }}</dd>
         <template v-if="selected.deletedAt">
           <dt>Verwijderd</dt>
@@ -636,6 +636,8 @@ async function exportExcel(): Promise<void> {
 }
 
 .kpi {
+  display: flex;
+  flex-direction: column-reverse;
   padding: 12px 16px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
