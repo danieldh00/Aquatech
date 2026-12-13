@@ -16,6 +16,7 @@ use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\Orders\WebOrderPayment;
 use App\Domains\Webshop\PaymentOptions;
 use App\Models\User;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -264,6 +265,7 @@ final class BackgroundRoundsTest extends TestCase
         $this->travel(3)->hours();
         $this->assertSame(1, app(ShipmentMails::class)->send());
         Mail::assertQueued(ShipmentMail::class, fn (ShipmentMail $mail): bool => $mail->complete && $mail->trackingCode === null);
+        $this->assertContains(ShouldBeEncrypted::class, class_implements(ShipmentMail::class), 'The guest link carries the order access token.');
         Mail::assertQueued(ShipmentMail::class, 2);
     }
 

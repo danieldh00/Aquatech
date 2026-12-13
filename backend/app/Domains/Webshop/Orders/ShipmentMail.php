@@ -4,6 +4,7 @@ namespace App\Domains\Webshop\Orders;
 
 use App\Domains\Mail\MailTemplate;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
@@ -12,9 +13,10 @@ use Illuminate\Mail\Mailables\Envelope;
 
 /**
  * The shipping mail of one shipment (ADR 0059) with the text of the old shop (ShipmentText): what is in it, the track &
- * trace link when the carrier gave one, and what stays on backorder. For pickup it says the order is ready.
+ * trace link when the carrier gave one, and what stays on backorder. For pickup it says the order is ready. Encrypted in
+ * the queue: a guest's personal link carries the access token of the order.
  */
-final class ShipmentMail extends Mailable implements ShouldQueue
+final class ShipmentMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 
@@ -34,7 +36,9 @@ final class ShipmentMail extends Mailable implements ShouldQueue
         public readonly string $mailSubject,
         public readonly array $paragraphs,
         public readonly ?string $replyAddress = null,
-    ) {}
+    ) {
+        $this->afterCommit();
+    }
 
     public function envelope(): Envelope
     {
