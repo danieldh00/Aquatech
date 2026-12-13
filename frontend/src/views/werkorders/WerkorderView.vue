@@ -291,6 +291,20 @@ function fill(current: WorkOrder, remember = true, keepInput = false): void {
   form.internalNote = current.internal_note ?? ''
 }
 
+/**
+ * Refreshes the bookings (hours, material) after a booking, but keeps the revision and the plan data the form is
+ * based on: a save after a colleague's change then gets a conflict instead of silently undoing it.
+ */
+async function refreshBookings(workOrderId: string): Promise<void> {
+  const fresh = await fetchWorkOrder(workOrderId)
+  const base = workOrder.value
+  if (base === null) {
+    fill(fresh, true, true)
+    return
+  }
+  fill({ ...fresh, revision: base.revision, data: base.data }, true, true)
+}
+
 /** Reads the stock picture; a failure leaves the panel empty. */
 async function loadStock(workOrderId: string): Promise<void> {
   stockRows.value = await fetchStockPanel(workOrderId).catch(() => [])
@@ -307,7 +321,7 @@ async function bookStock(row: StockRow, returned: boolean): Promise<void> {
   }
   const done = await booking.run(async () => {
     await addMaterial(current.id, { used_on: today(), code: row.code, description: row.name, unit: row.unit, quantity_hundredths: returned ? -quantity : quantity, note: '', client_id: crypto.randomUUID() })
-    fill(await fetchWorkOrder(current.id), true, true)
+    await refreshBookings(current.id)
     await loadStock(current.id)
   })
   if (done) stockQuantity[row.article_id] = ''
@@ -454,7 +468,7 @@ async function bookHours(): Promise<void> {
       refreshQueue()
       return
     }
-    fill(await fetchWorkOrder(current.id), true, true)
+    await refreshBookings(current.id)
   })
   if (done) Object.assign(hoursForm, { start: '', end: '', pause: '0', minutes: '', note: '' })
 }
@@ -493,7 +507,7 @@ async function bookMaterial(): Promise<void> {
       refreshQueue()
       return
     }
-    fill(await fetchWorkOrder(current.id), true, true)
+    await refreshBookings(current.id)
   })
   if (done) {
     Object.assign(materialForm, { code: '', description: '', unit: '', quantity: '', note: '' })
@@ -506,7 +520,7 @@ async function dropHours(entryId: string): Promise<void> {
   if (!current) return
   await booking.run(async () => {
     await removeHours(current.id, entryId)
-    fill(await fetchWorkOrder(current.id), true, true)
+    await refreshBookings(current.id)
   })
 }
 
@@ -515,7 +529,7 @@ async function dropMaterial(entryId: string): Promise<void> {
   if (!current) return
   await booking.run(async () => {
     await removeMaterial(current.id, entryId)
-    fill(await fetchWorkOrder(current.id), true, true)
+    await refreshBookings(current.id)
   })
 }
 
