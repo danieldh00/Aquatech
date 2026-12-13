@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.71.7',
+      date: '2026-12-13',
+      title: 'Webshop-inhoud via de nieuwe app',
+      items: [],
+    },
+    {
       version: '1.71.6',
       date: '2026-12-13',
       title: 'Voorraad van onbetaalde en openstaande bestellingen komt vanzelf vrij',
