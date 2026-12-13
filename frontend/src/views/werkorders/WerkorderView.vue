@@ -7,6 +7,7 @@ import { fetchCustomers, lookupAddress, type Customer } from '@/api/klanten'
 import {
   addHours,
   addMaterial,
+  downloadWorkOrder,
   createWorkOrder,
   deleteWorkOrder,
   fetchStaff,
@@ -59,6 +60,7 @@ import {
 } from '@/offline/werkorders-offline'
 import { can, moduleOn, session } from '@/session'
 import { formatCents } from '@/utils/money'
+import { saveFile } from '@/utils/save-file'
 
 import WerkorderAfspraak from './WerkorderAfspraak.vue'
 import WerkorderFotos from './WerkorderFotos.vue'
@@ -160,6 +162,22 @@ async function findAddress(): Promise<void> {
   } catch (error) {
     addressNote.value = error instanceof ApiError ? error.userMessage : 'Opzoeken mislukt.'
   }
+}
+
+/** Downloads this work order as an Excel file. */
+async function exportExcel(): Promise<void> {
+  const current = workOrder.value
+  if (!current) return
+  await booking.run(async () => {
+    const file = await downloadWorkOrder(current.id)
+    saveFile(file.blob, file.filename)
+  })
+}
+
+/** Opens the plan of this work order in the planner (still the old screen, next to this app). */
+function openPlanner(): void {
+  const planId = workOrder.value?.plan_id
+  if (planId) window.location.assign(`/app/beregening/?plan=${encodeURIComponent(planId)}`)
 }
 
 /** Werkbon: the browser prints the page (print or save as PDF). */
@@ -632,6 +650,22 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
             @click="menuOpen = false; makeInvoice()"
           >
             Factuur maken
+          </button>
+        </li>
+        <li>
+          <button
+            type="button"
+            @click="menuOpen = false; exportExcel()"
+          >
+            Excel
+          </button>
+        </li>
+        <li v-if="workOrder.plan_id">
+          <button
+            type="button"
+            @click="menuOpen = false; openPlanner()"
+          >
+            Plan openen in de planner
           </button>
         </li>
         <li v-if="workOrder.quote_id">
