@@ -59,10 +59,10 @@ final class ListOrdersController
             $query->where('origin', $request->string('origin')->toString());
         }
         if ($request->filled('from')) {
-            $query->where('created_at', '>=', Carbon::parse($request->string('from')->toString(), 'Europe/Amsterdam')->startOfDay());
+            $query->where('created_at', '>=', Carbon::parse($request->string('from')->toString(), 'Europe/Amsterdam')->startOfDay()->toIso8601String());
         }
         if ($request->filled('to')) {
-            $query->where('created_at', '<', Carbon::parse($request->string('to')->toString(), 'Europe/Amsterdam')->addDay()->startOfDay());
+            $query->where('created_at', '<', Carbon::parse($request->string('to')->toString(), 'Europe/Amsterdam')->addDay()->startOfDay()->toIso8601String());
         }
         $search = $request->string('q')->trim()->toString();
         if ($search !== '') {
