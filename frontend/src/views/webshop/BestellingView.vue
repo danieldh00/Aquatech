@@ -182,8 +182,16 @@ async function shipAll(): Promise<void> {
 async function saveTracking(shipmentId: string): Promise<void> {
   const current = order.value
   if (current === null) return
-  const ok = await trackingSaving.run(() => setShipmentTracking(current.id, shipmentId, (trackingDraft.value[shipmentId] ?? '').trim()))
-  if (ok) await loadPick(current.id)
+  const saved: { shipment: PickOrder['shipments'][number] | null } = { shipment: null }
+  const ok = await trackingSaving.run(async () => {
+    saved.shipment = await setShipmentTracking(current.id, shipmentId, (trackingDraft.value[shipmentId] ?? '').trim())
+  })
+  const open = pick.value
+  if (!ok || saved.shipment === null || open === null) return
+  // Only this shipment changes: what is typed in the others stays.
+  const updated = saved.shipment
+  pick.value = { ...open, shipments: open.shipments.map((shipment) => (shipment.id === updated.id ? updated : shipment)) }
+  trackingDraft.value = { ...trackingDraft.value, [updated.id]: updated.tracking_code ?? '' }
 }
 
 // Refund without a return: an amount in euros (sent as cents) and an optional note; the API guards the maximum.
