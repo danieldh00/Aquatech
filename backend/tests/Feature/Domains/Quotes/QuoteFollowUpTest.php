@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\Quotes;
 
 use App\Domains\Quotes\FollowUp\QuoteFollowUps;
+use App\Domains\Quotes\FollowUp\QuoteFollowUpSettings;
 use App\Domains\Quotes\Quote;
 use App\Domains\Quotes\QuoteMail;
 use App\Domains\Settings\Modules;
@@ -55,7 +56,7 @@ final class QuoteFollowUpTest extends TestCase
         $this->putJson('/api/admin/quote-follow-up', ['enabled' => true, 'after_days' => 10, 'max_reminders' => 2])->assertOk()
             ->assertJsonPath('enabled', true)->assertJsonPath('after_days', 10)->assertJsonPath('max_reminders', 2);
         $this->assertTrue(app(Modules::class)->isOn('offerte-opvolging'));
-        $this->getJson('/api/admin/quote-follow-up')->assertJsonPath('after_days', 10);
+        $this->assertSame(['after_days' => 10, 'max_reminders' => 2], app(QuoteFollowUpSettings::class)->get());
         $this->putJson('/api/admin/quote-follow-up', ['enabled' => false, 'after_days' => 10, 'max_reminders' => 2])->assertOk()->assertJsonPath('enabled', false);
         $this->assertFalse(app(Modules::class)->isOn('offerte-opvolging'));
     }
