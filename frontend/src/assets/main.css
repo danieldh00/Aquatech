@@ -131,12 +131,12 @@ input[type='radio'] {
   align-items: flex-start;
 }
 
-.art-filters .grow {
+.art-filters .ui-input.grow {
   flex: 1 1 260px;
   width: auto;
 }
 
-.art-filters .auto {
+.art-filters .ui-select.auto {
   flex: 0 0 auto;
   width: auto;
 }
