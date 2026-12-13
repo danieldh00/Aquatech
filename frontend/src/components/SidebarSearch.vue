@@ -113,7 +113,6 @@ onBeforeUnmount(() => {
       spellcheck="false"
       maxlength="80"
       aria-controls="at-search-results"
-      :aria-expanded="open"
       @input="onInput"
       @focus="open = groups.length > 0 || failed"
       @keydown.esc="open = false"

@@ -1,0 +1,39 @@
+import { reactive } from 'vue'
+import * as z from 'zod/mini'
+
+import { api, type ApiClient } from './http'
+
+/** Open tasks of the signed-in user (`/api/tasks`): the dashboard block and the bell show the same list. */
+
+const itemSchema = z.object({ label: z.string(), meta: z.string(), route: z.string() })
+const taskSchema = z.object({
+  key: z.string(),
+  title: z.string(),
+  count: z.int(),
+  /** Screen of the SPA the task links to. */
+  route: z.string(),
+  items: z.array(itemSchema),
+})
+export type OpenTask = z.infer<typeof taskSchema>
+
+export async function fetchTasks(client: ApiClient = api): Promise<OpenTask[]> {
+  return (await client.request('/api/tasks', { schema: z.object({ tasks: z.array(taskSchema) }) })).tasks
+}
+
+/** Shared state: one request feeds the bell and the block. */
+export const openTasks = reactive<{ tasks: OpenTask[]; loaded: boolean }>({ tasks: [], loaded: false })
+
+/** Reloads the tasks; a failure keeps what was shown (the block simply stays as it was). */
+export async function refreshTasks(): Promise<void> {
+  try {
+    openTasks.tasks = await fetchTasks()
+    openTasks.loaded = true
+  } catch {
+    /* no connection: keep the previous list */
+  }
+}
+
+/** Total number of open points over all tasks. */
+export function taskTotal(tasks: readonly OpenTask[]): number {
+  return tasks.reduce((sum, task) => sum + task.count, 0)
+}

@@ -4,6 +4,7 @@ import { computed, defineAsyncComponent } from 'vue'
 import { can, moduleOn, session } from '@/session'
 
 import NieuwsMelding from './dashboard/NieuwsMelding.vue'
+import TakenBlok from './dashboard/TakenBlok.vue'
 
 import './dashboard/dashboard.css'
 
@@ -14,6 +15,7 @@ const showToday = can('werkorders') && moduleOn('werkorders')
 // Block KPI's (ADR 0119) in its own chunk: only administrators with the module dashboard-cijfers load it.
 const KpiBlock = defineAsyncComponent(() => import('./dashboard/KpiBlok.vue'))
 const showKpis = can('beheer') && moduleOn('dashboard-cijfers')
+const showTasks = (can('beheer') || can('voorraad') || can('planning')) && moduleOn('dashboard-taken')
 
 /** "Goedemorgen, Bea" for those who see their day (like the old app); others get "Overzicht". */
 const title = computed(() => {
@@ -35,5 +37,6 @@ const intro = computed(() => (showToday ? 'Dit staat er gepland. Kies links een 
     <NieuwsMelding />
     <TodayBlock v-if="showToday" />
     <KpiBlock v-if="showKpis" />
+    <TakenBlok v-if="showTasks" />
   </div>
 </template>

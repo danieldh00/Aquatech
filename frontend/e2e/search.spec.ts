@@ -9,7 +9,7 @@ test('finds a customer from the sidebar and opens it', async ({ page }) => {
   await page.goto('./')
   await openMenu(page)
   await page.getByRole('searchbox').fill('jansen')
-  await page.getByRole('link', { name: /Jan Jansen/ }).click()
+  await page.locator('#at-search-results').getByRole('link', { name: /Jan Jansen/ }).click()
   await expect(page).toHaveURL(/\/klanten\/c1$/)
 })
 
@@ -18,6 +18,6 @@ test('lays out the search results without problems', async ({ page }) => {
   await page.goto('./')
   await openMenu(page)
   await page.getByRole('searchbox').fill('jansen')
-  await expect(page.getByRole('link', { name: /Jan Jansen/ })).toBeVisible()
+  await expect(page.locator('#at-search-results').getByRole('link', { name: /Jan Jansen/ })).toBeVisible()
   expect(await findLayoutProblems(page)).toEqual([])
 })

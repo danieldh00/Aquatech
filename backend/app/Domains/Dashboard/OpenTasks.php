@@ -1,0 +1,73 @@
+<?php
+
+namespace App\Domains\Dashboard;
+
+use App\Domains\Settings\Modules;
+use App\Models\User;
+use App\Support\Tenancy\Tenancy;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * What is still to do for the signed-in user (the old /api/tasks): work orders to schedule, new webshop orders,
+ * purchase proposals to approve and articles without a category. Every task needs the right and the module of its own
+ * screen; only tasks with at least one open point are returned, with at most five lines each.
+ */
+final class OpenTasks
+{
+    private const int LINES = 5;
+
+    public function __construct(private readonly Tenancy $tenancy, private readonly Modules $modules) {}
+
+    /**
+     * @return list<array{key: string, title: string, count: int, route: string, items: list<array{label: string, meta: string, route: string}>}>
+     */
+    public function for(User $user): array
+    {
+        if (! $this->modules->isOn('dashboard-taken')) {
+            return [];
+        }
+        $tasks = [];
+        if ($user->hasRight('planning') && $this->modules->isOn('planning')) {
+            $query = $this->base('work_orders')->whereNull('deleted_at')->whereNull('archived_at')->where('status', 'open');
+            $tasks[] = $this->task('in-te-plannen', 'Werkorders in te plannen', $query, '/planning', ['id', 'number', 'customer_name', 'title', 'created_at'],
+                static fn (object $row): array => ['label' => $row->number.' · '.($row->customer_name !== '' ? $row->customer_name : ($row->title !== '' ? $row->title : 'Werkorder')), 'meta' => 'Aangemaakt '.substr((string) $row->created_at, 0, 10), 'route' => '/werkorders/'.$row->id]);
+        }
+        if ($user->hasRight('beheer') && $this->modules->isOn('webshop')) {
+            $query = $this->base('web_orders')->where('status', 'nieuw');
+            $tasks[] = $this->task('bestellingen', 'Webshopbestellingen verwerken', $query, '/bestellingen', ['id', 'number', 'name', 'total_incl_cents', 'created_at'],
+                static fn (object $row): array => ['label' => $row->number.' · '.$row->name, 'meta' => substr((string) $row->created_at, 0, 10).' · '.number_format($row->total_incl_cents / 100, 2, ',', '.').' euro', 'route' => '/bestellingen/'.$row->id]);
+        }
+        if ($user->hasRight('voorraad') && $this->modules->isOn('voorraad')) {
+            $query = $this->base('purchase_orders')->where('status', 'concept')->where('origin', 'voorstel');
+            $tasks[] = $this->task('bestelvoorstellen', 'Bestelvoorstellen goedkeuren (lage voorraad)', $query, '/bestelvoorstel', ['id', 'number', 'created_at'],
+                static fn (object $row): array => ['label' => (string) $row->number, 'meta' => 'Voorgesteld '.substr((string) $row->created_at, 0, 10), 'route' => '/inkooporders/'.$row->id]);
+            $withoutCategory = $this->base('articles')->whereNull('archived_at')->whereNull('category_id')->where('is_group', false);
+            $tasks[] = $this->task('zonder-categorie', 'Artikelen zonder categorie indelen', $withoutCategory, '/artikelen/overzicht', [], null);
+        }
+
+        return array_values(array_filter($tasks, static fn (array $task): bool => $task['count'] > 0));
+    }
+
+    private function base(string $table): \Illuminate\Database\Query\Builder
+    {
+        return DB::table($table)->where('tenant_id', $this->tenancy->id());
+    }
+
+    /**
+     * @param  list<string>  $columns  Empty for a task that is only a number.
+     * @param  (\Closure(object): array{label: string, meta: string, route: string})|null  $line
+     * @return array{key: string, title: string, count: int, route: string, items: list<array{label: string, meta: string, route: string}>}
+     */
+    private function task(string $key, string $title, \Illuminate\Database\Query\Builder $query, string $route, array $columns, ?\Closure $line): array
+    {
+        $count = (clone $query)->count();
+        $items = [];
+        if ($line !== null && $count > 0) {
+            foreach ((clone $query)->orderByDesc('created_at')->limit(self::LINES)->get($columns) as $row) {
+                $items[] = $line($row);
+            }
+        }
+
+        return ['key' => $key, 'title' => $title, 'count' => $count, 'route' => $route, 'items' => $items];
+    }
+}

@@ -2,6 +2,7 @@
 
 use App\Domains\Dashboard\Http\SearchController;
 use App\Domains\Dashboard\Http\ShowKpisController;
+use App\Domains\Dashboard\Http\ShowOpenTasksController;
 use App\Domains\Dashboard\Http\ShowKpiSettingsController;
 use App\Domains\Dashboard\Http\UpdateKpiSettingsController;
 use Illuminate\Support\Facades\Route;
@@ -24,3 +25,6 @@ Route::middleware(['auth:sanctum', 'throttle:20,1,settings-write', 'right:beheer
 
 /* The search box of the sidebar: one request per keystroke pause; every kind follows its own right and module. */
 Route::middleware(['auth:sanctum', 'throttle:60,1,search'])->get('/search', SearchController::class)->name('dashboard.search');
+
+/* Open tasks for the dashboard block and the bell; every task follows its own right and module. */
+Route::middleware(['auth:sanctum', 'throttle:120,1,tasks'])->get('/tasks', ShowOpenTasksController::class)->name('dashboard.tasks');

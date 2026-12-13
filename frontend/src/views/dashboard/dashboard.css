@@ -92,3 +92,18 @@ a.tile:hover, a.tile:focus-visible { border-color: var(--at-green); box-shadow: 
 @media (max-width: 600px) {
   .dash { padding-top: 0; }
 }
+
+/* Block "Openstaande taken". */
+.tasks { margin-bottom: 16px; }
+.tasks h2 { margin: 0 0 10px; font-size: 18px; text-transform: none; letter-spacing: 0; color: var(--at-navy); }
+.tasks-count, .task-badge { display: inline-block; min-width: 24px; padding: 1px 8px; font-size: 13px; font-weight: 700; text-align: center; color: #fff; background: var(--at-green); border-radius: 999px; }
+.tasks-count { margin-left: 6px; }
+.tasks-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); align-items: start; }
+.task { background: var(--color-surface); border: 1px solid var(--color-border); border-left: 5px solid var(--at-green); border-radius: var(--radius-md); }
+.task-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; color: var(--at-navy); font-weight: 700; text-decoration: none; }
+.task-items { list-style: none; margin: 0; padding: 0 14px 6px; }
+.task-items a { display: grid; gap: 1px; padding: 6px 0; border-top: 1px solid var(--color-border); color: inherit; text-decoration: none; }
+.task-label { overflow-wrap: anywhere; }
+.task-meta { font-size: 13px; color: var(--color-text-muted); }
+.task-more { margin: 0; padding: 0 14px 10px; font-size: 14px; }
+.task-more a { color: var(--at-green); font-weight: 600; text-decoration: none; }

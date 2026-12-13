@@ -2,9 +2,10 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
+import { openTasks, refreshTasks, taskTotal } from '@/api/tasks'
 import { useSubmit } from '@/composables/useSubmit'
 import { blocksOf, navigation, visibleNavigation, type NavGroup, type NavItem } from '@/navigation'
-import { can, session, signOut } from '@/session'
+import { can, moduleOn, session, signOut } from '@/session'
 
 import NavIcon from './NavIcon.vue'
 import SidebarSearch from './SidebarSearch.vue'
@@ -123,19 +124,49 @@ function onKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape') {
     menuOpen.value = false
     userMenuOpen.value = false
+    bellOpen.value = false
   }
 }
 
 /** A click outside the user menu closes it. */
 function onDocumentClick(event: MouseEvent): void {
   if (event.target instanceof Element && event.target.closest('.user-menu') === null) userMenuOpen.value = false
+  if (event.target instanceof Element && event.target.closest('.bell-menu') === null) bellOpen.value = false
+}
+
+/** The bell (open tasks) is for those who can have tasks, unless the module Openstaande taken is off. */
+const showBell = computed(() => (can('beheer') || can('voorraad') || can('planning')) && moduleOn('dashboard-taken'))
+const bellOpen = ref(false)
+const bellTotal = computed(() => taskTotal(openTasks.tasks))
+const bellTitle = computed(() => (bellTotal.value > 0 ? `${String(bellTotal.value)} openstaande ${bellTotal.value === 1 ? 'taak' : 'taken'}` : 'Geen openstaande taken'))
+let bellTimer: ReturnType<typeof setInterval> | undefined
+
+/** Opens or closes the bell popup; opening reloads the list and closes the user menu. */
+function toggleBell(): void {
+  bellOpen.value = !bellOpen.value
+  if (bellOpen.value) {
+    userMenuOpen.value = false
+    void refreshTasks()
+  }
+}
+
+/** The link of a task: the single point itself when there is only one, else the screen of the task. */
+function taskRoute(task: { count: number; route: string; items: readonly { route: string }[] }): string {
+  return task.count === 1 && task.items[0] ? task.items[0].route : task.route
 }
 
 onMounted(() => {
   document.addEventListener('keydown', onKeydown)
   document.addEventListener('click', onDocumentClick)
+  if (showBell.value) {
+    void refreshTasks()
+    bellTimer = setInterval(() => {
+      if (document.visibilityState === 'visible') void refreshTasks()
+    }, 3 * 60 * 1000)
+  }
 })
 onBeforeUnmount(() => {
+  clearInterval(bellTimer)
   document.removeEventListener('keydown', onKeydown)
   document.removeEventListener('click', onDocumentClick)
 })
@@ -192,6 +223,61 @@ async function onSignOut(): Promise<void> {
         v-if="signedIn"
         class="account"
       >
+        <div
+          v-if="showBell"
+          class="bell-menu"
+        >
+          <button
+            type="button"
+            class="bell-btn"
+            aria-haspopup="true"
+            :aria-expanded="bellOpen"
+            :title="bellTitle"
+            :aria-label="bellTotal > 0 ? bellTitle : 'Openstaande taken'"
+            @click="toggleBell"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              aria-hidden="true"
+              data-layout-ignore
+            >
+              <path
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 8H4c0-1 2-2 2-8zM10 21h4"
+              />
+            </svg>
+            <span
+              v-if="bellTotal > 0"
+              class="bell-count"
+            >{{ bellTotal > 99 ? '99+' : bellTotal }}</span>
+          </button>
+          <div
+            v-show="bellOpen"
+            class="bell-pop"
+            role="menu"
+          >
+            <RouterLink
+              v-for="task in openTasks.tasks"
+              :key="task.key"
+              role="menuitem"
+              :to="taskRoute(task)"
+            >
+              <span>{{ task.title }}</span><span class="bell-num">{{ task.count }}</span>
+            </RouterLink>
+            <p
+              v-if="openTasks.tasks.length === 0"
+              class="bell-empty"
+            >
+              Niets te doen. 🎉
+            </p>
+          </div>
+        </div>
         <div class="user-menu">
           <button
             type="button"
