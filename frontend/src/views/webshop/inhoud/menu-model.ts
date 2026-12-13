@@ -91,7 +91,10 @@ export function plain(name: string): string {
   return name.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, ' en ').replace(/[^a-z0-9]+/g, ' ').trim()
 }
 
-/** All names the tree places products on now (the shop category names, else the name), comparable. */
+/**
+ * All names the tree places products on now (the shop category names, else the name), comparable. The headings
+ * themselves place nothing: as in the shop, a category with only the name of a heading stays loose under it.
+ */
 export function placedNames(roots: MenuNode[]): Set<string> {
   const names = new Set<string>()
   const visit = (list: MenuNode[]): void => {
@@ -100,7 +103,7 @@ export function placedNames(roots: MenuNode[]): Set<string> {
       visit(node.children)
     }
   }
-  visit(roots)
+  for (const root of roots) visit(root.children)
   return names
 }
 

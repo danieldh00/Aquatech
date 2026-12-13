@@ -2,6 +2,7 @@
 
 namespace App\Domains\Webshop\Content;
 
+use App\Support\Tenancy\Tenancy;
 use Collator;
 use Illuminate\Support\Facades\DB;
 
@@ -17,6 +18,19 @@ final class ShopContent
     public const string MENU = 'menu';
 
     public const string PAGE_PREFIX = 'page:';
+
+    public function __construct(private readonly Tenancy $tenancy) {}
+
+    /**
+     * Serialises the writes of this organisation only, until the transaction ends: `content` for the parts (and for
+     * deleting a picture, which must not race a part that starts to use it), `images` for uploads.
+     *
+     * @param  'content'|'images'  $scope
+     */
+    public function lock(string $scope): void
+    {
+        DB::select('select pg_advisory_xact_lock(hashtext(?))', ['shop_'.$scope.':'.$this->tenancy->id()]);
+    }
 
     /**
      * Every part of this organisation, by key.
@@ -45,9 +59,8 @@ final class ShopContent
         DB::transaction(function () use ($key, $data, $userId): void {
             $item = $this->locked($key);
             if ($item === null) {
+                // A row lock would not stop a second new page: the count runs under the lock of this organisation (see locked()).
                 if (str_starts_with($key, self::PAGE_PREFIX)) {
-                    // The lock on the first page row would not stop a second new page: count under a table lock of this tenant's pages.
-                    DB::statement('lock table shop_content in share row exclusive mode');
                     if (ShopContentItem::query()->where('key', 'like', 'page:%')->count() >= ContentSanitizer::MAX_PAGES) {
                         throw ContentRefused::because('too_many');
                     }
@@ -184,8 +197,11 @@ final class ShopContent
             })->exists();
     }
 
+    /** The part, locked for this transaction, after the organisation lock that every write of the content takes. */
     private function locked(string $key): ?ShopContentItem
     {
+        $this->lock('content');
+
         return ShopContentItem::query()->where('key', $key)->lockForUpdate()->first(ShopContentItem::COLUMNS);
     }
 }
