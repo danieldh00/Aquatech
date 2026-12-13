@@ -4,6 +4,7 @@ namespace App\Domains\Webshop\StockAlerts;
 
 use App\Domains\Mail\MailTemplate;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
@@ -12,8 +13,9 @@ use Illuminate\Mail\Mailables\Envelope;
 /**
  * The one mail of a stock alert: the article can be ordered again, with a link to the shop when it has a web address,
  * in the words of the old shop (StockAlertText).
+ * Encrypted on the queue: the text carries customer data.
  */
-final class StockAlertMail extends Mailable implements ShouldQueue
+final class StockAlertMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 

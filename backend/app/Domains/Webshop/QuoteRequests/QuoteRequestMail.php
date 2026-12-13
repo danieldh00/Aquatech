@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\QuoteRequests;
 
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
@@ -12,8 +13,9 @@ use Illuminate\Mail\Mailables\Envelope;
 /**
  * The note to the company that a business customer asked for a quote from the cart (ADR 0094), with the text of the old
  * shop. Reply-to is the customer.
+ * Encrypted on the queue: the text carries customer data.
  */
-final class QuoteRequestMail extends Mailable implements ShouldQueue
+final class QuoteRequestMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 

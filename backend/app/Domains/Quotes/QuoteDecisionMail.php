@@ -3,6 +3,7 @@
 namespace App\Domains\Quotes;
 
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
@@ -11,8 +12,9 @@ use Illuminate\Mail\Mailables\Envelope;
 /**
  * A short plain message about the answer to a quote: the confirmation to the customer or the notice to the company.
  * Paragraphs are separated by a blank line; a link is written out as plain text. Queued (ADR 0019).
+ * Encrypted on the queue: the text carries customer data.
  */
-final class QuoteDecisionMail extends Mailable implements ShouldQueue
+final class QuoteDecisionMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 

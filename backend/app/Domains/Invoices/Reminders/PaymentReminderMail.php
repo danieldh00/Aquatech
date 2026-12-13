@@ -5,6 +5,7 @@ namespace App\Domains\Invoices\Reminders;
 use App\Domains\Invoices\InvoiceBook;
 use App\Domains\Invoices\Pdf\InvoicePdf;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Attachment;
 use Illuminate\Mail\Mailable;
@@ -15,8 +16,9 @@ use Throwable;
 /**
  * A payment reminder or dunning letter with the invoice as PDF (ADR 0053). Queued; the PDF is drawn when the mail is
  * sent. When the queue gives up, the step is marked failed, so the invoice card shows it and nobody thinks it went.
+ * Encrypted on the queue: the text carries customer data.
  */
-final class PaymentReminderMail extends Mailable implements ShouldQueue
+final class PaymentReminderMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 

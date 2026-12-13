@@ -3,6 +3,7 @@
 namespace App\Domains\Webshop\Orders;
 
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
@@ -12,8 +13,9 @@ use Illuminate\Mail\Mailables\Envelope;
  * The proof of delivery of a dropshipping order (ADR 0093), to the address the customer gave for it. A fixed text with
  * only the order number and the track & trace code: that address is not verified, so the shop never passes on text
  * of the customer to it (as in the old shop).
+ * Encrypted on the queue: the text carries customer data.
  */
-final class ShipmentProofMail extends Mailable implements ShouldQueue
+final class ShipmentProofMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 

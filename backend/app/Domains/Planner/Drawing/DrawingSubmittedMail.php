@@ -3,6 +3,7 @@
 namespace App\Domains\Planner\Drawing;
 
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
@@ -12,8 +13,9 @@ use Illuminate\Mail\Mailables\Envelope;
 /**
  * Tells the company that a drawing was submitted without an account and waits for a check (as the old application).
  * Queued (ADR 0019); a reply goes to the one who submitted it.
+ * Encrypted on the queue: the text carries customer data.
  */
-final class DrawingSubmittedMail extends Mailable implements ShouldQueue
+final class DrawingSubmittedMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 

@@ -3,6 +3,7 @@
 namespace App\Domains\ServiceRequests;
 
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
@@ -10,8 +11,9 @@ use Illuminate\Mail\Mailables\Envelope;
 
 /**
  * A short mail about a melding (ADR 0100): new for the company, an answer for the customer. Plain paragraphs.
+ * Encrypted on the queue: the text carries customer data.
  */
-final class ServiceRequestMail extends Mailable implements ShouldQueue
+final class ServiceRequestMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 
