@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Audit\Retention;
 use App\Domains\Backups\DriveBackup;
 use App\Domains\Backups\DriveCheck;
 use App\Domains\Invoices\Reminders\PaymentReminders;
@@ -7,9 +8,11 @@ use App\Domains\Monitoring\ErrorRetention;
 use App\Domains\Monitoring\Monitor;
 use App\Domains\Orderpick\ShippingLabels;
 use App\Domains\Planner\Drawing\DrawingSubmissions;
+use App\Domains\Purchasing\AutoProposals;
 use App\Domains\Purchasing\PriceListImport;
 use App\Domains\Quotes\FollowUp\QuoteFollowUps;
 use App\Domains\ServiceRequests\Season\SeasonReminders;
+use App\Domains\Settings\Modules;
 use App\Domains\Webshop\Accounts\ShopSessions;
 use App\Domains\Webshop\Insights\SearchMisses;
 use App\Domains\Webshop\Insights\ShopFunnel;
@@ -54,7 +57,8 @@ Schedule::call(fn () => app(OrderReservations::class)->release())
 Schedule::call(fn () => app(OrderPaymentReminders::class)->send())
     ->everyTenMinutes()->name('webshop-betalingsherinnering')->withoutOverlapping(10);
 
-Schedule::call(fn () => app(StockAlerts::class)->send())
+// Only while the part "Mail mij als het weer op voorraad is" is on (Beheer > Modules); waiting alerts stay until it is on again.
+Schedule::call(fn () => app(Modules::class)->isOn('webshop-voorraadmelding') ? app(StockAlerts::class)->send() : 0)
     ->everyFifteenMinutes()->name('webshop-voorraadmelding')->withoutOverlapping(15);
 
 Schedule::call(fn () => app(Refunds::class)->reconcile())
@@ -104,3 +108,18 @@ Schedule::call(fn () => app(ErrorRetention::class)->prune())
 // Prices from supplier price lists with an effective date (ADR 0127): every hour the prices that are due take effect.
 Schedule::call(fn () => app(PriceListImport::class)->applyDueChanges())
     ->hourly()->name('inkoop-prijswijzigingen')->withoutOverlapping(60);
+
+// Automatic purchase proposals (module "Automatische bestelvoorstellen", as in the old app): every hour the concept
+// proposals per preferred supplier follow the purchase proposal. Never placed without approval.
+Schedule::call(fn () => app(Modules::class)->isOn('bestelvoorstellen-automatisch') ? app(AutoProposals::class)->refresh(null) : null)
+    ->hourly()->name('inkoop-bestelvoorstellen')->withoutOverlapping(60);
+
+// Retention of personal data in logs (AVG, as the hourly upkeep of the old app): IP addresses after ipRetentionDays,
+// audit log entries and AI usage after auditRetentionDays.
+Schedule::call(fn () => app(Retention::class)->apply())
+    ->dailyAt('03:35')->timezone('Europe/Amsterdam')->name('bewaartermijnen')->withoutOverlapping(30);
+
+// Ended AI-connector consents and unused codes (OAuthGrant::prunable) and expired invitation and password links. The
+// broker `invitations` has the longest validity of the shared token table, so no valid link is removed.
+Schedule::command('model:prune')->dailyAt('03:30')->timezone('Europe/Amsterdam')->withoutOverlapping(30);
+Schedule::command('auth:clear-resets invitations')->dailyAt('03:30')->timezone('Europe/Amsterdam')->withoutOverlapping(30);

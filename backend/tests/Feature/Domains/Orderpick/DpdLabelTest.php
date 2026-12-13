@@ -14,6 +14,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
 use Tests\Feature\Domains\Webshop\WebshopTestHelpers;
 use Tests\TestCase;
@@ -24,7 +25,7 @@ use Tests\TestCase;
  */
 final class DpdLabelTest extends TestCase
 {
-    use OrderpickTestHelpers, RefreshDatabase, StockTestHelpers, WebshopTestHelpers;
+    use OrderpickTestHelpers, RefreshDatabase, StockTestHelpers, WebshopOn, WebshopTestHelpers;
 
     private const string LABEL = '%PDF-1.4 label';
 

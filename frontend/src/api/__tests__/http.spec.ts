@@ -166,6 +166,15 @@ describe('api client', () => {
     expect((error as ApiError).userMessage).toBe(message)
   })
 
+  it('adds the debug-mode details of the server to the message', async () => {
+    const body = { message: 'Server Error', debug: { cause: 'RuntimeException: kapot', place: 'app/X.php:12' } }
+    const { client } = fakeBackend([json(500, body)])
+    const error: unknown = await client.request('/api/items/1').catch((e: unknown) => e)
+    expect((error as ApiError).userMessage).toBe(
+      'Er ging iets mis. Probeer het later opnieuw. Details: RuntimeException: kapot (app/X.php:12)',
+    )
+  })
+
   it('throws when no CSRF cookie can be obtained', async () => {
     const fetcher: typeof fetch = () => Promise.resolve(new Response(null, { status: 500 }))
     const client = createApiClient({ fetcher, readCookies: () => '' })

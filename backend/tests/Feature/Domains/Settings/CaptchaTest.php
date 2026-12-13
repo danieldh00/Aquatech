@@ -134,7 +134,8 @@ final class CaptchaTest extends TestCase
         $this->postJson('/api/public/drawing', $this->drawing(['form_ms' => 900]))->assertUnprocessable()->assertJson(['error' => 'too_fast']);
         $this->postJson('/api/public/drawing', $this->drawing(['form_ms' => null]))->assertUnprocessable()->assertJson(['error' => 'too_fast']);
         $this->assertSame(0, Plan::query()->count());
-        $this->assertSame(['honeypot', 'too_fast', 'too_fast'], AuditEntry::query()->where('event', 'spam_geweigerd')->orderBy('occurred_at')->get()->map(fn (AuditEntry $entry): mixed => $entry->context['reden'] ?? null)->all());
+        // Same moment possible (frozen clock): compare without order.
+        $this->assertEqualsCanonicalizing(['honeypot', 'too_fast', 'too_fast'], AuditEntry::query()->where('event', 'spam_geweigerd')->get()->map(fn (AuditEntry $entry): mixed => $entry->context['reden'] ?? null)->all());
 
         $this->postJson('/api/public/drawing', $this->drawing())->assertCreated();
         $this->postJson('/api/public/drawing', $this->drawing())->assertCreated();

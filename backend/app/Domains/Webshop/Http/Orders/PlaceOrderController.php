@@ -3,6 +3,8 @@
 namespace App\Domains\Webshop\Http\Orders;
 
 use App\Domains\Klanten\ShopCustomers;
+use App\Domains\Settings\Modules;
+use App\Domains\Settings\SettingsText;
 use App\Domains\Settings\Spam\SpamGuard;
 use App\Domains\Webshop\Accounts\ShopSessions;
 use App\Domains\Webshop\Http\ThrottleShopVisitors;
@@ -19,7 +21,7 @@ use Illuminate\Http\JsonResponse;
  */
 final class PlaceOrderController
 {
-    public function __invoke(PlaceOrderRequest $request, OrderPlacer $placer, ShopSessions $sessions, ShopCustomers $customers, SpamGuard $spam): JsonResponse
+    public function __invoke(PlaceOrderRequest $request, OrderPlacer $placer, ShopSessions $sessions, ShopCustomers $customers, SpamGuard $spam, Modules $modules): JsonResponse
     {
         $input = $request->order();
         // With a shop session the customer comes from the session, never from the body (ADR 0048). A header that does
@@ -30,6 +32,9 @@ final class PlaceOrderController
                 return new JsonResponse(['message' => __('webshop.session_required'), 'code' => 'shop_session_required'], 401);
             }
             $input['customer_id'] = $customers->ofUser($user->id)['id'] ?? null;
+        } elseif (! $modules->isOn('webshop-gast')) {
+            // Ordering as a guest is switched off (Beheer > Modules): only a signed-in customer can order.
+            return new JsonResponse(['message' => SettingsText::get('module_off'), 'code' => 'module_off'], 409);
         } elseif ($request->idempotencyKey() === null || ! $placer->isReplay($request->idempotencyKey())) {
             $refusal = $spam->check($request, 'checkout', ThrottleShopVisitors::visitorOf($request), null, false);
             if ($refusal !== null) {

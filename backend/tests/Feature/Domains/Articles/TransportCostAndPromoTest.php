@@ -6,6 +6,7 @@ use App\Domains\Webshop\ShopArticleTerms;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Tests\Concerns\WebshopOn;
 use Tests\TestCase;
 
 /**
@@ -14,7 +15,7 @@ use Tests\TestCase;
  */
 final class TransportCostAndPromoTest extends TestCase
 {
-    use ArticleTestHelpers, RefreshDatabase;
+    use ArticleTestHelpers, RefreshDatabase, WebshopOn;
 
     public function test_transport_cost_is_saved_shown_and_kept_when_left_out(): void
     {

@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Mockery;
 use RuntimeException;
+use Tests\Concerns\WebshopOn;
 use Tests\TestCase;
 
 /**
@@ -31,7 +32,7 @@ use Tests\TestCase;
  */
 final class ShopMediaAndUpkeepTest extends TestCase
 {
-    use RefreshDatabase, WebshopTestHelpers;
+    use RefreshDatabase, WebshopOn, WebshopTestHelpers;
 
     private const string PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAFklEQVQImWM0TpvJwMDAxMDAwMDAAAAOHAE29GR5owAAAABJRU5ErkJggg==';
 

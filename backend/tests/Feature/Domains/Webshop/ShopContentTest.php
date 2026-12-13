@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
+use App\Domains\Settings\Modules;
 use App\Domains\Webshop\Content\ShopImage;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
@@ -10,6 +11,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Concerns\WebshopOn;
 use Tests\TestCase;
 
 /**
@@ -18,7 +20,7 @@ use Tests\TestCase;
  */
 final class ShopContentTest extends TestCase
 {
-    use RefreshDatabase, WebshopTestHelpers;
+    use RefreshDatabase, WebshopOn, WebshopTestHelpers;
 
     private const string PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAFklEQVQImWM0TpvJwMDAxMDAwMDAAAAOHAE29GR5owAAAABJRU5ErkJggg==';
 
@@ -40,7 +42,9 @@ final class ShopContentTest extends TestCase
             ->assertJsonPath('site.is_default', true)->assertJsonPath('site.has_draft', false)->assertJsonPath('pages', []);
         $this->assertNotEmpty($empty->json('defaults.site.hero.image'));
         $this->assertContains('hero-tuin.jpg', (array) $empty->json('assets'));
-        $this->getJson('/api/shop/content', $headers)->assertOk()->assertExactJson(['site' => null, 'menu' => null, 'pages' => []]);
+        $this->getJson('/api/shop/content', $headers)->assertOk()->assertExactJson([
+            'site' => null, 'menu' => null, 'pages' => [], 'features' => ['planner' => true, 'analytics' => false, 'clarity' => false],
+        ]);
 
         $this->putJson('/api/webshop/content/site', ['notice' => ['text' => 'Zomeractie', 'color' => 'green']])->assertOk()
             ->assertJsonPath('site.has_draft', true)->assertJsonPath('site.draft.notice.text', 'Zomeractie')->assertJsonPath('site.is_default', true);
@@ -214,5 +218,13 @@ final class ShopContentTest extends TestCase
     private function upload(?UploadedFile $file): TestResponse
     {
         return $this->post('/api/webshop/content/images', $file === null ? [] : ['image' => $file], ['Accept' => 'application/json']);
+    }
+
+    public function test_the_feed_carries_the_shop_switches_of_beheer_modules(): void
+    {
+        app(Modules::class)->update(['webshop-planner' => false, 'webshop-analytics' => true, 'webshop-clarity' => true]);
+
+        $this->getJson('/api/shop/content', $this->shopHeaders())->assertOk()
+            ->assertJsonPath('features', ['planner' => false, 'analytics' => true, 'clarity' => true]);
     }
 }

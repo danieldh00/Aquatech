@@ -17,6 +17,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Tests\Concerns\WebshopOn;
 use Tests\TestCase;
 
 /**
@@ -25,7 +26,7 @@ use Tests\TestCase;
  */
 final class ShopOrderPageTest extends TestCase
 {
-    use RefreshDatabase, WebshopTestHelpers;
+    use RefreshDatabase, WebshopOn, WebshopTestHelpers;
 
     private const string PASSWORD = 'Tuin-Plan-2026!';
 

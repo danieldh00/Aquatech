@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Support\Spreadsheet\XlsxReader;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\WebshopOn;
 use Tests\Feature\Domains\Orderpick\OrderpickTestHelpers;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
 use Tests\TestCase;
@@ -16,7 +17,7 @@ use Tests\TestCase;
  */
 final class SalesReportTest extends TestCase
 {
-    use OrderpickTestHelpers, RefreshDatabase, StockTestHelpers, WebshopTestHelpers;
+    use OrderpickTestHelpers, RefreshDatabase, StockTestHelpers, WebshopOn, WebshopTestHelpers;
 
     protected function setUp(): void
     {

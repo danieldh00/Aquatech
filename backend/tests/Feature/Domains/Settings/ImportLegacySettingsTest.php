@@ -84,6 +84,7 @@ final class ImportLegacySettingsTest extends TestCase
         $this->old('appPublicUrl', ['url' => 'https://hub.example.nl/']);
         $this->old('shopPayment', ['publicUrl' => 'https://shop.example.nl', 'guestCheckout' => false, 'holdHours' => 12, 'quoteRequestMin' => 750.4]);
         $this->old('storefront', true);
+        $this->old('shopOrdering', true);
         $this->old('aiConnector', true);
         $this->old('modules', ['planning' => false, 'bestaat-niet' => false]);
         $this->old('quoteFollowUp', ['enabled' => true, 'days' => 7]);
@@ -167,7 +168,9 @@ final class ImportLegacySettingsTest extends TestCase
         $this->assertSame(750, $settings->int('shopQuoteRequestMinEuro'));
 
         $modules = new Modules($settings);
+        // The shop must not go dark at the switch: webshop and ordering follow the old storefront and shopOrdering.
         $this->assertTrue($modules->isOn('webshop'));
+        $this->assertTrue($modules->isOn('webshop-bestellen'));
         $this->assertFalse($modules->isOn('webshop-gast'));
         $this->assertTrue($modules->isOn('ai-koppeling'));
         $this->assertTrue($modules->isOn('offerte-opvolging'));

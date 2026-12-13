@@ -14,6 +14,7 @@ use App\Support\Tenancy\Tenant;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Concerns\WebshopOn;
 use Tests\TestCase;
 
 /**
@@ -21,7 +22,7 @@ use Tests\TestCase;
  */
 final class WebOrderInvoiceTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, WebshopOn;
 
     public function test_paid_order_gets_one_paid_invoice_with_the_order_totals(): void
     {

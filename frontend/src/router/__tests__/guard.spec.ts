@@ -7,7 +7,7 @@ import { refreshSession, resetSessionForTests } from '@/session'
 import { authGuard, onAuthFailure } from '../guard'
 
 function route(name: string, fullPath: string, isPublic = false, meta: Record<string, unknown> = {}): RouteLocationNormalized {
-  return { name, fullPath, meta: { ...(isPublic ? { public: true } : {}), ...meta } } as unknown as RouteLocationNormalized
+  return { name, fullPath, path: fullPath.split('?')[0], meta: { ...(isPublic ? { public: true } : {}), ...meta } } as unknown as RouteLocationNormalized
 }
 
 describe('authGuard', () => {
@@ -52,6 +52,14 @@ describe('authGuard', () => {
   it('sends a user without the needed right home before the screen renders', async () => {
     await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: ['plannen'] }] }))
     expect(await authGuard(route('users', '/beheer/gebruikers', false, { right: 'beheer' }))).toEqual({ name: 'home' })
+  })
+
+  it('sends a user home from a screen of a module that is switched off, detail screens included', async () => {
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, modules: { webshop: false, voorraadtelling: false } }] }))
+    expect(await authGuard(route('orders', '/bestellingen', false, { right: 'beheer' }))).toEqual({ name: 'home' })
+    expect(await authGuard(route('order', '/bestellingen/abc', false, { right: 'beheer' }))).toEqual({ name: 'home' })
+    expect(await authGuard(route('stock-counts', '/voorraad/telling', false, { right: 'voorraad' }))).toEqual({ name: 'home' })
+    expect(await authGuard(route('suppliers', '/leveranciers'))).toBe(true)
   })
 
   it('lets a user with the needed right through', async () => {
