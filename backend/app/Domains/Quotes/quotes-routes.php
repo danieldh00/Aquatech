@@ -51,7 +51,7 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,offertes', 'right:offertes', 
     Route::get('/{quote}/mail', QuoteMailDraftController::class)->whereUuid('quote')->name('quotes.mail');
     Route::post('/{quote}/invoice', InvoiceQuoteController::class)->whereUuid('quote')->name('quotes.invoice');
     Route::post('/{quote}/deposit-invoice', InvoiceQuoteController::class)->whereUuid('quote')->name('quotes.deposit-invoice');
-    // Offerte omzetten naar bestelling (ADR 0129): only an administrator.
+    // Offerte omzetten naar bestelling (ADR 0129): reading with offertes, converting (POST) also needs beheer.
     Route::get('/{quote}/order', [QuoteOrderController::class, 'show'])->whereUuid('quote')->name('quotes.order.show');
     Route::post('/{quote}/order', [QuoteOrderController::class, 'store'])->whereUuid('quote')->name('quotes.order');
 });
