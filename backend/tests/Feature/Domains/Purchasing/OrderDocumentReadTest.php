@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
 
 /**
@@ -47,6 +48,7 @@ final class OrderDocumentReadTest extends TestCase
         $settings->set('aiEnabled', true);
     }
 
+    /** @return TestResponse<Response> */
     private function upload(string $content = "%PDF-1.4\n"): TestResponse
     {
         return $this->post('/api/purchasing/documents/read', ['file' => UploadedFile::fake()->createWithContent('bevestiging.pdf', $content)], ['Accept' => 'application/json']);
@@ -79,6 +81,7 @@ final class OrderDocumentReadTest extends TestCase
             ],
         ];
 
+        /** @var array{supplier_id: string|null, freight_cents: int|null, lines: list<array<string, mixed>>} $proposal */
         $proposal = $this->upload()->assertOk()->json('proposal');
 
         $this->assertSame($supplier->id, $proposal['supplier_id']);
@@ -102,6 +105,7 @@ final class OrderDocumentReadTest extends TestCase
         $this->answer = ['kind' => 'factuur', 'supplier_name' => 'Onbekende BV', 'document_number' => '1', 'document_date' => null, 'freight_amount' => null,
             'lines' => [['supplier_sku' => '1234', 'ean' => null, 'description' => 'Iets', 'quantity' => 1, 'unit' => null, 'unit_price' => 10.0, 'discount_pct' => null]]];
 
+        /** @var array{supplier_id: string|null, freight_cents: int|null, lines: list<array<string, mixed>>} $proposal */
         $proposal = $this->upload()->assertOk()->json('proposal');
 
         $this->assertNull($proposal['supplier_id']);
