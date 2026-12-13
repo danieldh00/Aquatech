@@ -139,7 +139,7 @@ final class OrderpickTest extends TestCase
 
     public function test_the_backorder_list_finds_a_backorder_behind_many_pickable_orders(): void
     {
-        $this->stocked('SPR-1', '10');
+        $this->stocked('SPR-1', '1000');
         $first = $this->placeOrder([['code' => 'SPR-1', 'qty' => 5]]);
         for ($index = 0; $index < 200; $index++) {
             $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]]);
