@@ -28,7 +28,17 @@ final class UpdateCustomerRequest extends CustomerRequest
             }],
             'wholesale_discount_bp' => ['required', 'integer', 'min:0', 'max:'.Customer::MAX_WHOLESALE_DISCOUNT_BP],
             'reminders_off' => ['required', 'boolean'],
+            // Answers an open business request from the webshop: approve makes the customer business, reject keeps it private.
+            'business_decision' => ['sometimes', 'nullable', 'in:approve,reject'],
         ];
+    }
+
+    /** `approve`, `reject` or null: the answer to the open business request of the customer. */
+    public function businessDecision(): ?string
+    {
+        $decision = $this->input('business_decision');
+
+        return $decision === 'approve' || $decision === 'reject' ? $decision : null;
     }
 
     public function wholesale(): bool

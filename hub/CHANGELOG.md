@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.71.8
+
+Voorraadmelding (`shop_stock_alerts`, migratie 0525, `POST /api/shop/stock-alerts`, ronde `webshop-voorraadmelding` elke 15 min), `business_decision` op `PATCH /api/customers/{id}` plus melding aan het bedrijfsadres (`BusinessRequestNotice`), btw-bewijs op bestellingen zonder verlegging en `POST /api/webshop/orders/{id}/vat-check`. ADR 0139.
+
+## 1.71.7
+
+- De webshop haalt in API-stand de blokken van de startpagina, de menuboom, de pagina's en de geüploade afbeeldingen uit de nieuwe app (`GET /api/shop/content`, `GET /api/shop/content/images/{id}`), met een cache van 30 s (voorbeeld 2 s). Zonder gepubliceerde inhoud blijven de vaste standaardteksten staan.
+- Nieuwe app: tabellen `shop_content` en `shop_images`, beheer-API onder `/api/webshop/content` (concept, publiceren, weggooien, terugzetten, pagina's, afbeeldingen) en de overnamestap `webshop-inhoud` (ADR 0138).
+
+## 1.71.6
+
+Voorraadhold per bestelling (`stock_hold_until`, `reserved_until`, `reservation_released_at`, migratie 0524), ronde `webshop-voorraad-vrijgeven` elke 5 minuten (`OrderReservations`), instelling `account_hold_days` in `shopPaymentOptions` (ook uit de oude `accountHoldDays`), betalingsherinnering controleert bij het claimen opnieuw dat de bestelling onbetaald is. ADR 0138.
+
+## 1.71.5
+
+- `GET /api/setup` (is het scherm open) en `POST /api/setup` (code, naam, e-mail, wachtwoord): alleen zolang er geen account bestaat en de server `SETUP_CODE` heeft; anders 404. Foute code: 422 en audit `owner.setup_refused` (nooit de code zelf); 5 pogingen per 15 minuten.
+- `auth:create-owner` blijft als terugval; beide gebruiken `OwnerSetup` (één transactie met slot).
+- Scherm `/eerste-start`; de inlogpagina stuurt er naartoe zolang het open is.
+
 ## 1.71.4
 
 - `POST /api/admin/document-layout/preview` maakt een voorbeeldofferte (verzonnen regels) met de opmaak uit het formulier; er wordt niets opgeslagen.

@@ -71,6 +71,20 @@ describe('KlantView', () => {
     expect(wrapper.text()).toContain('De klant is opgeslagen.')
   })
 
+  it('answers an open business request with approve or reject', async () => {
+    const asked = { ...noLogin, business_requested: true, company_name: 'Tuin BV', kvk_number: '12345678' }
+    const { wrapper, fetchSpy } = await mountWith({
+      [`GET ${base()}`]: [200, card(asked)],
+      [`PUT ${base()}`]: [200, card({ ...asked, business_requested: false, customer_group: 'zakelijk' })],
+    })
+    expect(wrapper.text()).toContain('Aanvraag zakelijk')
+    await button(wrapper, 'Goedkeuren').trigger('click')
+    await flushPromises()
+    expect(sentBody(fetchSpy, 'PUT')).toMatchObject({ customer_group: 'zakelijk', business_decision: 'approve' })
+    expect(wrapper.text()).toContain('Zakelijk account goedgekeurd')
+    expect(wrapper.text()).not.toContain('De klant vroeg een zakelijk account aan.')
+  })
+
   it('invites a customer and shows the answer of the server', async () => {
     const { wrapper, calls } = await mountWith({
       [`GET ${base()}`]: [200, card(noLogin)],

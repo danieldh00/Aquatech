@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Log;
 final class OrderPayments
 {
     /** Provider states from which a payment can still become paid. */
-    private const array RUNNING = ['open', 'pending', 'authorized'];
+    public const array RUNNING = ['open', 'pending', 'authorized'];
 
     public function __construct(
         private readonly PaymentGateway $gateway,
@@ -22,6 +22,7 @@ final class OrderPayments
         private readonly AuditLog $audit,
         private readonly ShopAddress $address,
         private readonly OrderConfirmations $confirmations,
+        private readonly OrderReservations $reservations,
     ) {}
 
     /**
@@ -63,13 +64,16 @@ final class OrderPayments
                 ->where('tenant_id', $order->tenant_id)
                 ->where('status', WebOrder::NEW)
                 ->where('pay_status', WebOrder::PAY_EXPIRED)
-                ->update(['pay_status' => WebOrder::PAY_OPEN, 'updated_at' => now()]);
+                ->update(['pay_status' => WebOrder::PAY_OPEN, 'reservation_released_at' => null, 'updated_at' => now()]);
             if ($reopened === 1) {
-                $this->stock->reserve($order, $this->stockLines($order));
+                $this->stock->reserve($order, OrderReservations::stockLines($order));
             }
 
             return $reopened === 1;
         });
+
+        // The customer is at the payment page: the 30 minutes start again, and stock that was freed is held again.
+        $this->reservations->holdForPayment($order);
 
         try {
             $payment = $this->gateway->create($order, $redirectUrl, $webhookUrl);
@@ -148,21 +152,6 @@ final class OrderPayments
     }
 
     /**
-     * The quantities of an order in the base unit of each article, as OrderStock::reserve wants them.
-     *
-     * @return list<array{article_id: string, qty: int}>
-     */
-    private function stockLines(WebOrder $order): array
-    {
-        $lines = [];
-        foreach (WebOrderLine::query()->select(['article_id', 'qty', 'stock_per'])->where('web_order_id', $order->id)->whereNotNull('article_id')->orderBy('position')->get() as $line) {
-            $lines[] = ['article_id' => (string) $line->article_id, 'qty' => $line->qty * $line->stock_per];
-        }
-
-        return $lines;
-    }
-
-    /**
      * Asks the provider about the payments of an order (all, or the one named) and applies the outcome.
      * Gives the pay status after the sync.
      */
@@ -213,6 +202,7 @@ final class OrderPayments
                 ->update(['pay_status' => WebOrder::PAY_PAID, 'paid_at' => now(), 'updated_at' => now()]);
             if ($changed === 1) {
                 $this->audit->record('webshop_order_paid', null, ['order' => $order->number]);
+                $this->reservations->holdAfterPayment($order);
                 DB::afterCommit(fn () => WebOrderPaid::dispatch($order->id));
                 // After the commit, so the mail can never undo the paid state Mollie already confirmed.
                 DB::afterCommit(fn () => $this->confirmations->send($order->id, true));

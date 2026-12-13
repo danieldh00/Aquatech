@@ -629,6 +629,10 @@ final class LegacySettingsImport
         if (is_bool($reminder)) {
             $options['payment_reminder'] = $reminder;
         }
+        $days = $this->field('shopPayment', 'accountHoldDays');
+        if (is_numeric($days) && (int) $days >= 0 && (int) $days <= PaymentOptions::MAX_ACCOUNT_HOLD_DAYS) {
+            $options['account_hold_days'] = (int) $days;
+        }
         if ($options !== [] && ! $this->dryRun) {
             $this->settings->set(PaymentOptions::KEY, $options);
         }

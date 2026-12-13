@@ -6,6 +6,7 @@ use App\Domains\Settings\Settings;
 use App\Domains\Stock\StockReservation;
 use App\Domains\Webshop\Orders\OrderPaymentReminderMail;
 use App\Domains\Webshop\Orders\OrderPaymentReminders;
+use App\Domains\Webshop\Orders\OrderReservations;
 use App\Domains\Webshop\Orders\PaymentGateway;
 use App\Domains\Webshop\Orders\ProviderPayment;
 use App\Domains\Webshop\Orders\ShipmentMail;
@@ -86,7 +87,7 @@ final class BackgroundRoundsTest extends TestCase
     {
         $this->stocked('SPR-1', '10');
         $order = $this->onlineOrder();
-        app(PaymentOptions::class)->save(['online' => true, 'on_account' => 'iedereen', 'hold_hours' => 2, 'payment_reminder' => true]);
+        app(PaymentOptions::class)->save(['online' => true, 'on_account' => 'iedereen', 'hold_hours' => 2, 'payment_reminder' => true, 'account_hold_days' => 14]);
 
         $this->travel(1)->hours();
         $this->assertSame(0, app(UnpaidOrders::class)->expire());
@@ -143,6 +144,66 @@ final class BackgroundRoundsTest extends TestCase
         $this->assertTrue(StockReservation::query()->where('web_order_id', $order)->exists());
     }
 
+    public function test_an_unpaid_online_order_frees_its_stock_after_30_minutes_and_holds_it_again_at_the_payment_page(): void
+    {
+        $this->stocked('SPR-1', '10');
+        $order = $this->onlineOrder();
+        $running = $this->onlineOrder();
+        $payment = new WebOrderPayment;
+        $payment->forceFill(['web_order_id' => $running, 'provider_id' => 'tr_open5678', 'status' => 'open', 'amount_cents' => 100])->save();
+
+        $this->travel(29)->minutes();
+        $this->assertSame(0, app(OrderReservations::class)->release());
+        $this->travel(2)->minutes();
+        $this->assertSame(1, app(OrderReservations::class)->release());
+        $this->assertSame(0, app(OrderReservations::class)->release());
+        $row = WebOrder::query()->findOrFail($order);
+        $this->assertSame(WebOrder::NEW, $row->status);
+        $this->assertNotNull($row->reservation_released_at);
+        $this->assertFalse(StockReservation::query()->where('web_order_id', $order)->exists());
+        $this->assertTrue(StockReservation::query()->where('web_order_id', $running)->exists());
+
+        app(OrderReservations::class)->holdForPayment($row);
+        $this->assertTrue(StockReservation::query()->where('web_order_id', $order)->exists());
+        $fresh = WebOrder::query()->findOrFail($order);
+        $this->assertNull($fresh->reservation_released_at);
+        $this->assertTrue($fresh->stock_hold_until?->isFuture());
+    }
+
+    public function test_an_order_on_account_frees_its_stock_after_the_days_of_the_payment_options(): void
+    {
+        $this->stocked('SPR-1', '10');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 2]], ['payment_method' => 'rekening']);
+        $this->assertNotNull(WebOrder::query()->findOrFail($order)->reserved_until);
+
+        $this->travel(13)->days();
+        $this->assertSame(0, app(OrderReservations::class)->release());
+        $this->travel(2)->days();
+        $this->assertSame(1, app(OrderReservations::class)->release());
+        $this->assertFalse(StockReservation::query()->where('web_order_id', $order)->exists());
+        $this->assertSame(WebOrder::NEW, WebOrder::query()->findOrFail($order)->status);
+
+        app(PaymentOptions::class)->save(['online' => true, 'on_account' => 'iedereen', 'hold_hours' => 24, 'payment_reminder' => true, 'account_hold_days' => 0]);
+        $forever = $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]], ['payment_method' => 'rekening']);
+        $this->assertNull(WebOrder::query()->findOrFail($forever)->reserved_until);
+        $this->travel(60)->days();
+        $this->assertSame(0, app(OrderReservations::class)->release());
+    }
+
+    public function test_the_reminder_is_not_claimed_for_an_order_that_was_paid_in_the_meantime(): void
+    {
+        Mail::fake();
+        config(['services.microsoft_graph.tenant_id' => 'tenant', 'services.microsoft_graph.client_id' => 'client', 'services.microsoft_graph.client_secret' => 'secret', 'mail.from.address' => 'shop@example.nl']);
+        app(Settings::class)->set('shopPublicUrl', 'https://shop.test/');
+        $this->stocked('SPR-1', '10');
+        $order = $this->onlineOrder();
+        $this->travel(61)->minutes();
+        DB::table('web_orders')->where('id', $order)->update(['pay_status' => WebOrder::PAY_PAID]);
+
+        $this->assertSame(0, app(OrderPaymentReminders::class)->send());
+        Mail::assertNothingQueued();
+    }
+
     public function test_an_unpaid_online_order_gets_one_reminder_after_an_hour(): void
     {
         Mail::fake();
@@ -169,10 +230,10 @@ final class BackgroundRoundsTest extends TestCase
         DB::table('web_orders')->where('id', $paid)->update(['pay_status' => WebOrder::PAY_PAID]);
         $this->onlineOrder();
         $this->travel(2)->hours();
-        app(PaymentOptions::class)->save(['online' => true, 'on_account' => 'iedereen', 'hold_hours' => 24, 'payment_reminder' => false]);
+        app(PaymentOptions::class)->save(['online' => true, 'on_account' => 'iedereen', 'hold_hours' => 24, 'payment_reminder' => false, 'account_hold_days' => 14]);
         $this->assertSame(0, app(OrderPaymentReminders::class)->send());
 
-        app(PaymentOptions::class)->save(['online' => true, 'on_account' => 'iedereen', 'hold_hours' => 24, 'payment_reminder' => true]);
+        app(PaymentOptions::class)->save(['online' => true, 'on_account' => 'iedereen', 'hold_hours' => 24, 'payment_reminder' => true, 'account_hold_days' => 14]);
         $this->assertSame(1, app(OrderPaymentReminders::class)->send());
         Mail::assertQueued(OrderPaymentReminderMail::class, 1);
     }

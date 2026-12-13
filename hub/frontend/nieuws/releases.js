@@ -13,6 +13,38 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.71.8',
+      date: '2026-12-13',
+      title: 'Voorraadmelding, zakelijke aanvraag beantwoorden en btw-nummer opnieuw controleren',
+      items: [
+        { text: 'Een zakelijke aanvraag van een klant beantwoord je op de klantkaart met Goedkeuren of Afwijzen. Een nieuwe aanvraag komt ook per mail binnen op het bedrijfsadres.', for: ['beheer'] },
+        { text: 'In het orderdetail zie je het btw-nummer van de klant met de VIES-uitkomst en controleer je het opnieuw. De btw van de bestelling verandert daardoor niet.', for: ['beheer'] },
+        { text: 'In het orderdetail staat tot wanneer de voorraad van een openstaande bestelling vastligt.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.71.7',
+      date: '2026-12-13',
+      title: 'Webshop-inhoud via de nieuwe app',
+      items: [],
+    },
+    {
+      version: '1.71.6',
+      date: '2026-12-13',
+      title: 'Voorraad van onbetaalde en openstaande bestellingen komt vanzelf vrij',
+      items: [
+        { text: 'Een onbetaalde online bestelling houdt de voorraad 30 minuten vast, een bestelling op rekening het aantal dagen dat je bij Beheer > Webshop > Betalen instelt. Daarna komt de voorraad vrij; de bestelling blijft staan en de voorraad wordt opnieuw vastgelegd zodra de klant naar de betaalpagina gaat of betaalt.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.71.5',
+      date: '2026-12-13',
+      title: 'Eerste start in het scherm in plaats van op de server',
+      items: [
+        { text: 'Bij een nieuwe installatie maak je het eerste account nu in een scherm aan, met de setupcode van de server. Daarna stel je bij het eerste inloggen de tweestapsverificatie in.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.71.4',
       date: '2026-12-13',
       title: 'Voorbeeld-PDF bij Documentopmaak en juiste AI-prijzen',
