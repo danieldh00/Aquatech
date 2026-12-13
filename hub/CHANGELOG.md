@@ -1,5 +1,47 @@
 # Changelog
 
+## 1.69.4
+
+- Frontend: OpenbareOfferteView in documentlayout (infobalk met PDF / afdrukken, sectietabel, totaalbalk, Voor akkoord); op smal scherm blijven omschrijving, aantal en totaal staan.
+- Backend: de openbare offerte (en Mijn portaal) geeft `reference` en `plan` {title, lawn_m2, sprinklers, zones} mee, alleen die velden van het gekoppelde plan; frontend toont "Uw referentie" en de ontwerpbalk.
+
+## 1.69.3
+
+- Offerte-editor: knop + Nieuwe klant met dialoog, zoals in de oude app.
+
+## 1.69.2
+
+- Frontend: autosave van een bestaande offerte (geen Opslaan-knop meer, "Opgeslagen" in de kop; Nieuwe offerte maakt de offerte meteen aan). OfferteView kop met statusselect (bevestigingsdialoog blijft), Excel-export (`quote-excel.ts`, bedragen uit de server), menu ⋯; kaart Status verdwijnt zonder verstuurd/fout/archief; margekaarten.
+- Frontend: adres en afleveradres van de offerte via postcode en huisnummer (BAG, `AddressLookupFields`); het adres zelf is alleen-lezen zoals in de oude app.
+- Frontend: sectiekop in de regels met het sectietotaal rechts; knoppen "+ Regel materiaal / arbeid / overig".
+
+## 1.69.1
+
+- Migratie 0143: elf kolommen op `suppliers`; `SupplierRequest` controleert ze.
+- `LegacyArticleImporter::importSuppliers` neemt de elf velden over uit de oude database.
+- Formulier in `LeveranciersView` uitgebreid.
+
+## 1.69.0
+
+- Nieuwe schermen `/klantdossiers` en `/klantdossiers/:key` op de bestaande `/api/locations` (recht werkorders, module klantdossier). Offertetotalen alleen zichtbaar met recht offertes (zoals de API al deed).
+
+## 1.68.9
+
+- Nieuwe stack, Melding: TAK-0030 (aanvulling ADR 0131, geen migratie): `InvoiceComparison` rekent een factuurregel in verpakkingen (eenheid = naam van de verpakking, of aantal × stuks per verpakking = geboekt) om naar stuks en stukprijs; `document_pack` in het antwoord en onder het aantal in `OrderInvoiceCard`. Koppelen op aantal houdt ook rekening met verpakkingen.
+
+## 1.68.8
+
+- `AppHeader`: rol-soort klant krijgt geen zijbalk, geen menuknop en vaste paginatitel "Mijn portaal".
+
+## 1.68.7
+
+- Inkooporder-detail: blok "Vracht in de kostprijs" (`OrderFreightPanel`) op `GET /api/purchasing/orders/{id}` (veld `freight`) en `POST …/freight-invoices`.
+- `GET /api/purchasing/orders/{id}/excel` (OrderExcelController) en knop in `SupplierOrderPanel`.
+
+## 1.68.6
+
+- Link "Alleen verschillen (PDF)" in `TellingView` op `statement.pdf?only=differences` (de API kon dit al).
+
 ## 1.68.5
 
 - API: `POST /api/customers/bulk` kent de actie `delete` (wachtwoord verplicht, alleen recht beheer). Wat aan een klant hangt wordt uit de databasecatalogus gehaald (`CustomerReferences`), zodat nieuwe domeinen vanzelf meetellen.
