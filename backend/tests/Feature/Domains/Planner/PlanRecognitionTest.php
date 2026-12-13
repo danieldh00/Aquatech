@@ -137,6 +137,22 @@ final class PlanRecognitionTest extends TestCase
         $this->assertSame(1, $this->calls);
     }
 
+    public function test_the_hourly_limit_per_address_counts_only_paid_calls(): void
+    {
+        $this->actingAs($this->user());
+        $this->withKey();
+        app(Settings::class)->set('aiHourlyPerIp', 1);
+        $body = ['image' => self::IMAGE, 'width' => 200, 'height' => 100];
+
+        $this->postJson('/api/plan/analyze', $body)->assertOk();
+        // The stored answer costs nothing and is not limited.
+        $this->postJson('/api/plan/analyze', $body)->assertOk()->assertJsonPath('recognition.cached', true);
+        $this->postJson('/api/plan/analyze', [...$body, 'fresh' => true])->assertStatus(429)->assertJsonPath('error', 'hourly_limit');
+        $this->assertSame(1, $this->calls);
+        // Another address has its own count.
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.7'])->postJson('/api/plan/analyze', [...$body, 'fresh' => true])->assertOk();
+    }
+
     public function test_an_error_of_the_ai_service_comes_back_readable(): void
     {
         $this->actingAs($this->user());

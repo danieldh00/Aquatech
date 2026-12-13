@@ -14,11 +14,13 @@ use App\Domains\Settings\Settings;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 
 /**
  * Reads a garden plan (an image as data URL) with the AI of the organisation (ADR 0078): scale, areas and elements in
  * pixels of that image. The same drawing gives the stored answer without cost; `fresh: true` asks the AI again.
- * Errors keep the codes of the old application: invalid_image 400, disabled/not_configured 409, daily_limit 429.
+ * Errors keep the codes of the old application: invalid_image 400, disabled/not_configured 409, daily_limit 429,
+ * hourly_limit 429 (setting `aiHourlyPerIp`: AI calls per visitor address per hour, IPv6 per /64).
  */
 final class AnalyzePlanController
 {
@@ -61,6 +63,11 @@ final class AnalyzePlanController
                 return self::answer([...$known['result'], 'recognition' => ['id' => $known['id'], 'cached' => true, 'learned' => $known['learned']]]);
             }
         }
+        $visitorKey = 'plan-ai-ip:'.self::visitorOf((string) $request->ip());
+        if (RateLimiter::tooManyAttempts($visitorKey, $settings->int('aiHourlyPerIp'))) {
+            return self::error('hourly_limit', 'Te veel herkenningen vanaf dit adres in het afgelopen uur. Probeer het later opnieuw of teken het plan zelf.', 429);
+        }
+        RateLimiter::hit($visitorKey, 3600);
         if (! $quota->take()) {
             return self::error('daily_limit', 'Het dagelijkse maximum voor automatisch herkennen is bereikt. Probeer het morgen opnieuw of teken het plan zelf.', 429);
         }
@@ -103,6 +110,17 @@ final class AnalyzePlanController
         }
 
         return [$match[1], $base64];
+    }
+
+    /** The visitor as the old app counted it: an IPv4 address, or the /64 network of an IPv6 address. */
+    private static function visitorOf(string $ip): string
+    {
+        $packed = @inet_pton($ip);
+        if ($packed === false || strlen($packed) !== 16) {
+            return $ip;
+        }
+
+        return bin2hex(substr($packed, 0, 8)).'::/64';
     }
 
     private static function side(mixed $value): bool

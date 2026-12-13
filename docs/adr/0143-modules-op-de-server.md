@@ -23,5 +23,12 @@ kept the addresses per module in `configuration.routes` (write only) and `config
 - `RouteRightsTest`: every signed-in route has `right:<key>` or a reason on its allow-list.
 
 ## Not done
-Switches still without effect: `gerelateerde-artikelen` (feature not built), `webshop-planner`, `webshop-analytics`,
-`webshop-clarity` (read by the shop front end, not proven), `plannen` (screen hidden only).
+Switches still without effect: `gerelateerde-artikelen` (feature not built), `plannen` (screen hidden only).
+`webshop-planner`, `webshop-analytics` and `webshop-clarity` go to the shop front end as `features` in
+`GET /api/shop/content`; the shop must follow them (not yet proven in the shop itself).
+
+## Also in this PR
+- `debugMode` (Beheer > Instellingen > Foutopsporing): API middleware `Logboek\AddDebugDetails` adds `debug`
+  (cause, database code, place, app frames, all through `AppLog::clean`) and `X-Aquatech-Debug` to an error answer
+  from an exception, only for `beheer` while the setting is on. The SPA shows `debug.cause` in the error message.
+- `aiHourlyPerIp`: plan recognition counts paid AI calls per visitor (IPv4, IPv6 /64) per hour; 429 `hourly_limit`.

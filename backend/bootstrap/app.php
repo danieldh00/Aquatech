@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Auth\RequireConfirmedTwoFactor;
+use App\Domains\Logboek\AddDebugDetails;
 use App\Domains\Logboek\AppLog;
 use App\Domains\Logboek\LogRequests;
 use App\Domains\Settings\Http\EnforceModuleRoutes;
@@ -32,8 +33,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // A disabled account is refused on every API route; 2FA is mandatory for users with the right `beheer`
         // (allow-list inside the middleware).
         // EnforceModuleRoutes: addresses of a module that is off (Beheer > Modules) get 409 `module_off`, from the list in
-        // Settings\ModuleRoutes.
-        $middleware->api(append: [RejectDisabledUser::class, RequireConfirmedTwoFactor::class, EnforceModuleRoutes::class, LogRequests::class]);
+        // Settings\ModuleRoutes. AddDebugDetails: error details for `beheer` while debugMode is on.
+        $middleware->api(append: [AddDebugDetails::class, RejectDisabledUser::class, RequireConfirmedTwoFactor::class, EnforceModuleRoutes::class, LogRequests::class]);
         // `right:<key>` on a route: only users whose role has that right (ADR 0020).
         // `module:<key>` on a route: writing requests get 409 `module_off` while that module is off (Beheer > Modules).
         $middleware->alias(['right' => RequireRight::class, 'module' => EnsureModuleOn::class]);

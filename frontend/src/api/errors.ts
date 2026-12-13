@@ -100,6 +100,19 @@ const userMessages: Record<number, string> = {
   429: 'Te veel verzoeken. Probeer het zo opnieuw.',
 }
 
+/**
+ * The details that debug mode (Beheer > Instellingen > Foutopsporing) adds for an admin: `debug.cause` and
+ * `debug.place` as one line, or null without them. The server has already cleaned them of secrets.
+ */
+function debugLineOf(body: unknown): string | null {
+  if (typeof body !== 'object' || body === null || !('debug' in body)) return null
+  const debug = body.debug
+  if (typeof debug !== 'object' || debug === null || !('cause' in debug)) return null
+  if (typeof debug.cause !== 'string') return null
+  const place = 'place' in debug && typeof debug.place === 'string' ? ` (${debug.place})` : ''
+  return `${debug.cause}${place}`
+}
+
 /** Builds the right error for a non-2xx response. `body` is the parsed JSON, or undefined. */
 export function errorFromResponse(path: string, status: number, body: unknown): ApiError {
   if (status === 422) {
@@ -121,6 +134,8 @@ export function errorFromResponse(path: string, status: number, body: unknown): 
       )
     }
   }
-  const userMessage = userMessages[status] ?? 'Er ging iets mis. Probeer het later opnieuw.'
+  const general = userMessages[status] ?? 'Er ging iets mis. Probeer het later opnieuw.'
+  const debugLine = debugLineOf(body)
+  const userMessage = debugLine === null ? general : `${general} Details: ${debugLine}`
   return new ApiError(`Request to ${path} failed with HTTP ${String(status)}`, status, userMessage)
 }
