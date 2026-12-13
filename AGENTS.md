@@ -98,7 +98,7 @@ If Daniël must do something on the server after a PR (rerun a server script, in
 ## Deploy in brief
 After a merge with a fragment, `release.yml` builds the image `ghcr.io/danieldh00/aquatech:<version>` (+ `:latest`); on the server a timer (`deploy/apps01/update.sh`, ~15 min, with rollback) rolls it out. Database: own PostgreSQL container next to the app (`deploy/apps01/pve/db-local.sh`), Supabase only as fallback. PostgreSQL is the only database. Scripts for the admin run **from the Proxmox host** (via `pct exec`/`qm guest exec`/ssh to the guest). Time zone Europe/Amsterdam.
 
-## Economical working (fixed workflow, decision Daniël 2026-11-16)
+## Zuinig werken (economical working, fixed workflow, decision Daniël 2026-11-16)
 1. **Targeted task**: read only the named files and their direct dependencies; no broad greps; subagents and parallel agents may work on different files (see point 8). `CLAUDE.md` is large: search it in a targeted way (e.g. "Prijsfactor", "Orderpick") instead of reading the whole file.
 2. **Reviews cost per run**: every PR to `master` gets a full Claude code review and security review; there is no skip for docs, tests or version bumps. Draft PRs are not reviewed: work in a **draft PR** and mark it *ready for review* only when the work is done, so the reviews do not run on every push. A new push cancels a running review (`cancel-in-progress`).
 3. **Locally run only the touched tests first** (`node --test test/<file>.test.js`), then push to CI; that saves rounds of push, fail and fix.

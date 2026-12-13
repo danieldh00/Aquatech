@@ -80,7 +80,7 @@ Reports (bugs and wishes, code TAK-xxxx) do not come from the admin but from col
 - **Enforce bans with hooks, not only as text**: mechanically checkable "do not" rules live in `.claude/hooks/rules.mjs` and are blocked by one Node script (`guard.mjs`, `PreToolUse` in `.claude/settings.json`); only new lines in a change count. A new ban that fits a pattern: one rule in `rules.mjs` + a test in `guard.test.mjs` (`node --test .claude/hooks/`). What needs judgment (merge conditions, parallel threads, business rules) stays text, CI or branch protection. Override only by the human: `AQUATECH_HOOKS_OFF=1`.
 - A new external integration: setting in the app, status and log visible, never tokens in the output.
 
-## Decision ladder before new code (against overbuilding)
+## Beslisladder vóór nieuwe code (against overbuilding)
 Walk this ladder before writing new code and stop at the first step that solves it:
 1. **Must it exist?** Does the task really ask for it? If not: do not build and say so.
 2. **Does it exist in the codebase?** Search first and reuse or extend; no second copy.

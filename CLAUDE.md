@@ -800,7 +800,7 @@ Reports (bugs and wishes, code TAK-xxx) do not come from the admin but from coll
 - **Public repo:** in PRs, commits and code only `Melding: TAK-xxxx`, never names, customer data or screenshots.
 - **Hooks:** the hard bans (no new dependency, never `releases.js`) stay enforced by the guard hooks.
 
-## Decision ladder before new code (against overbuilding, decision Daniël 2026-11-27)
+## Beslisladder vóór nieuwe code (decision ladder, against overbuilding, decision Daniël 2026-11-27)
 Walk this ladder before writing new code and stop at the first step that solves it:
 1. **Must it exist?** Does the task really ask for it? If not: do not build and say so.
 2. **Does it exist in the codebase already?** Search first (map in `AGENTS.md`, `map` scout) and reuse or extend; no second copy.
@@ -866,7 +866,7 @@ No rewrite: `// @ts-check` + JSDoc in the plain JavaScript, `tsc --noEmit` as th
 - **Express request**: `src/express-types.d.ts` adds `req.tenantId`, `req.user` etc.; if you put a new field on `req` in server.js, add it there too. A middleware in JSDoc is `import("express").RequestHandler`, not `Function`.
 - Order of the rollout: data model and core storage (done) → API routes (done) → the rest; the list in the baseline decides what still has to be done (now mostly `server.js`, `store.js` and the `storefront-*` files, whose browser scripts need DOM types).
 
-## Hard rules
+## Harde regels (hard rules)
 
 - **Structure check** (Daniël 2026-11-29): run `/structuurcheck` at every big milestone (e.g. a release with migrations, a new module or before go-live), and raise structural improvements (type checking, architecture, tests, management) yourself as the project grows.
 - **All URLs in the frontend relative** (`css/app.css`, never `/css/...`),
@@ -885,7 +885,7 @@ No rewrite: `// @ts-check` + JSDoc in the plain JavaScript, `tsc --noEmit` as th
 - **Never `pkill -f`** in the cloud sandbox; stop a test server with
   `kill $(lsof -ti tcp:3300)`.
 
-## Running and testing locally
+## Lokaal draaien en testen (running and testing locally)
 
 ```sh
 cd hub/backend && npm install
