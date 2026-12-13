@@ -130,15 +130,20 @@ final class ArchiveController
         $this->confirmIdentity($user, $request->string('password')->toString(), $request->string('code')->toString());
 
         $kind = $request->string('kind')->toString();
+        $ids = $this->ids($request);
         $removed = 0;
-        $blocked = 0;
-        foreach (ArchiveKind::purgeable($kind)->whereIn('id', $this->ids($request))->pluck('id') as $id) {
+        $purgeable = ArchiveKind::purgeable($kind)->whereIn('id', $ids)->pluck('id');
+        $blocked = ArchiveKind::archived($kind)->whereIn('id', $ids)->count() - $purgeable->count();
+        foreach ($purgeable as $id) {
             try {
                 DB::transaction(static function () use ($kind, $id): void {
                     ArchiveKind::purgeable($kind)->where('id', $id)->delete();
                 });
                 $removed++;
-            } catch (QueryException) {
+            } catch (QueryException $error) {
+                if ($error->getCode() !== '23503') {
+                    throw $error;
+                }
                 $blocked++;
             }
         }

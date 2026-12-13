@@ -411,7 +411,7 @@ onMounted(() => {
   >
     <p>
       {{ selected.length }} {{ labelOf(listKind).toLowerCase() }} worden voorgoed verwijderd. Dit kan niet ongedaan worden gemaakt.
-      Een record waar nog iets naar verwijst, bijvoorbeeld een factuur, blijft staan.
+      Een record waar nog iets naar verwijst (een klant met offertes, plannen of facturen), bijvoorbeeld een factuur, blijft staan.
     </p>
     <UiAlert
       v-if="purging.error.value"

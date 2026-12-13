@@ -26,6 +26,9 @@ final class ArchiveKind
 
     public const array KINDS = [self::PLANS, self::QUOTES, self::WORK_ORDERS, self::CUSTOMERS];
 
+    /** Tables that point to a customer with `ON DELETE SET NULL`: a customer with any of these is never removed, the link would be lost. */
+    private const array CUSTOMER_REFERENCES = ['plans', 'quotes', 'work_orders', 'invoices', 'web_orders', 'service_requests', 'debtors'];
+
     public const array LABELS = [self::PLANS => 'Plannen', self::QUOTES => 'Offertes', self::WORK_ORDERS => 'Werkorders', self::CUSTOMERS => 'Klanten'];
 
     /**
@@ -104,7 +107,7 @@ final class ArchiveKind
     }
 
     /**
-     * Rows of a kind that the purge may remove for good: archived ones, a customer only without a login.
+     * Rows of a kind that the purge may remove for good: archived ones, a customer only without a login or any record that points to them.
      *
      * @return Builder<Model>
      */
@@ -112,6 +115,14 @@ final class ArchiveKind
     {
         $query = self::archived($kind);
 
-        return $kind === self::CUSTOMERS ? $query->whereNull('user_id') : $query;
+        if ($kind !== self::CUSTOMERS) {
+            return $query;
+        }
+        $query->whereNull('user_id');
+        foreach (self::CUSTOMER_REFERENCES as $table) {
+            $query->whereNotExists(static fn ($inner) => $inner->from($table)->whereColumn($table.'.customer_id', 'customers.id'));
+        }
+
+        return $query;
     }
 }

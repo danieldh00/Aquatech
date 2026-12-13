@@ -104,4 +104,17 @@ final class ArchiveTest extends TestCase
         $this->assertDatabaseMissing('customers', ['id' => $gone]);
         $this->assertDatabaseHas('customers', ['id' => $stays]);
     }
+
+    public function test_a_customer_with_a_quote_or_plan_is_never_removed(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $kept = $this->customer('Heeft plan', now()->toIso8601String());
+        $planId = $this->plan('Tuin');
+        DB::table('plans')->where('id', $planId)->update(['customer_id' => $kept]);
+
+        $this->postJson('/api/admin/archive/purge', ['kind' => 'klanten', 'ids' => [$kept], 'confirm' => 'VERWIJDEREN', 'password' => 'password', 'code' => app(Google2FA::class)->getCurrentOtp('JBSWY3DPEHPK3PXP')])
+            ->assertOk()->assertJsonPath('removed', 0)->assertJsonPath('blocked', 1);
+        $this->assertDatabaseHas('customers', ['id' => $kept]);
+        $this->assertSame($kept, DB::table('plans')->where('id', $planId)->value('customer_id'));
+    }
 }
