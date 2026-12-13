@@ -230,12 +230,14 @@ final class Picking
         foreach ($order->lines as $line) {
             $names[$line->id] = ['code' => $line->code, 'name' => $line->name];
         }
+        // The picker works blind: stock numbers only go to someone with the right Voorraad.
+        $seeStock = (bool) auth()->user()?->hasRight('voorraad');
         $log = [];
         foreach (BackorderEntry::query()->where('web_order_id', $order->id)->orderByDesc('created_at')->limit(100)->get() as $entry) {
             $log[] = [
                 'line_code' => $names[$entry->web_order_line_id]['code'] ?? '', 'line_name' => $names[$entry->web_order_line_id]['name'] ?? '',
                 'qty' => $entry->qty, 'reason' => $entry->reason, 'actor_name' => $entry->actor_name,
-                'at' => $entry->created_at?->toIso8601String() ?? '', 'stock_before' => $entry->stock_before, 'stock_after' => $entry->stock_after,
+                'at' => $entry->created_at?->toIso8601String() ?? '', 'stock_before' => $seeStock ? $entry->stock_before : null, 'stock_after' => $seeStock ? $entry->stock_after : null,
             ];
         }
 
@@ -262,6 +264,9 @@ final class Picking
             }
             $reason = $reasons[$line->id]['reason'] ?? BackorderEntry::REASON_SHORT;
             $actual = $reasons[$line->id]['actual_stock'] ?? null;
+            if ($reason === BackorderEntry::REASON_WRONG && $actual === null) {
+                throw new ShipmentRefused(422, 'actual_stock_required', ['line_id' => $line->id], ['code' => $line->code]);
+            }
             $before = null;
             $after = null;
             if ($reason === BackorderEntry::REASON_WRONG && $actual !== null && $line->articleId !== null && ! isset($corrected[$line->articleId])) {

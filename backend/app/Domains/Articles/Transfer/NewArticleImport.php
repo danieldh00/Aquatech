@@ -79,12 +79,18 @@ final class NewArticleImport
             ['Let op', '', 'Nieuwe artikelen staan niet in de webshop. Onbekende eenheid, categorie, merk of leverancier is een fout: er wordt niets aangemaakt.'],
         ];
 
-        $units = array_map(static fn (Unit $unit): array => [$unit->name], Unit::query()->orderBy('name')->get(['name'])->all());
+        $units = [];
+        foreach (Unit::query()->orderBy('name')->get(['name']) as $unit) {
+            $units[] = [$unit->name];
+        }
         $categories = [];
         foreach ($this->categoryPaths() as $path) {
             $categories[] = [$path['label']];
         }
-        $brands = array_map(static fn (Brand $brand): array => [$brand->name], Brand::query()->whereNull('archived_at')->orderBy('name')->get(['name'])->all());
+        $brands = [];
+        foreach (Brand::query()->whereNull('archived_at')->orderBy('name')->get(['name']) as $brand) {
+            $brands[] = [$brand->name];
+        }
 
         return $this->writer->build([
             ['name' => 'Artikelen', 'header' => array_values(self::COLUMNS), 'rows' => []],
