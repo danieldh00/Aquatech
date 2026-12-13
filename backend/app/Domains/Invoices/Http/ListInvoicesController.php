@@ -3,13 +3,17 @@
 namespace App\Domains\Invoices\Http;
 
 use App\Domains\Invoices\Invoice;
+use App\Domains\Invoices\Reminders\InvoiceReminder;
+use App\Domains\Invoices\Reminders\PaymentReminderSettings;
+use App\Domains\Invoices\Visma\VismaInvoice;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 
 /**
  * The invoices, newest first, with filters; drafts without number first within their date. Also the open amount of the
- * filtered final invoices.
+ * filtered final invoices, the figures above the old overview (`stats`, over all invoices) and per row the latest sent
+ * payment reminder and the Visma state.
  */
 final class ListInvoicesController
 {
@@ -50,9 +54,19 @@ final class ListInvoicesController
             ->orderByDesc('invoice_date')->orderByRaw('number_sequence desc nulls first')->orderByDesc('created_at')
             ->paginate(perPage: $request->perPage(), page: $request->pageNumber());
 
+        $ids = array_values(array_map(static fn (Invoice $invoice): string => $invoice->id, $page->items()));
+        $reminders = $this->latestReminders($ids);
+        $visma = VismaInvoice::query()->select(VismaInvoice::COLUMNS)->whereIn('invoice_id', $ids)->get()->keyBy('invoice_id');
+
         $data = [];
         foreach ($page->items() as $invoice) {
-            $data[] = InvoiceData::summary($invoice);
+            $vismaRow = $visma->get($invoice->id);
+            $data[] = [
+                ...InvoiceData::summary($invoice),
+                'send_error' => $invoice->send_error,
+                'reminder' => $reminders[$invoice->id] ?? null,
+                'visma' => $vismaRow === null ? null : ['number' => $vismaRow->visma_number, 'synced' => $vismaRow->visma_invoice_id !== null && $vismaRow->visma_invoice_id !== '', 'error' => $vismaRow->error],
+            ];
         }
 
         return new JsonResponse([
@@ -61,6 +75,49 @@ final class ListInvoicesController
             'page' => $page->currentPage(),
             'per_page' => $page->perPage(),
             'open_cents' => (int) $open,
+            'stats' => $this->stats(),
         ]);
+    }
+
+    /**
+     * The four figures above the overview, over all invoices: open (final), past the due date, invoiced this month
+     * (excluding VAT, drafts excluded) and the number of drafts.
+     *
+     * @return array{open_cents: int, open_count: int, overdue_cents: int, overdue_count: int, month_excl_cents: int, draft_count: int}
+     */
+    private function stats(): array
+    {
+        $today = CarbonImmutable::now('Europe/Amsterdam');
+        $open = Invoice::query()->where('status', Invoice::FINAL);
+        $overdue = (clone $open)->where('kind', Invoice::INVOICE)->where('due_date', '<', $today->toDateString());
+        $month = Invoice::query()->where('status', '!=', Invoice::DRAFT)
+            ->whereBetween('invoice_date', [$today->startOfMonth()->toDateString(), $today->endOfMonth()->toDateString()]);
+
+        return [
+            'open_cents' => (int) $open->sum('total_cents'),
+            'open_count' => $open->count(),
+            'overdue_cents' => (int) $overdue->sum('total_cents'),
+            'overdue_count' => $overdue->count(),
+            'month_excl_cents' => (int) $month->sum('excl_cents'),
+            'draft_count' => Invoice::query()->where('status', Invoice::DRAFT)->count(),
+        ];
+    }
+
+    /**
+     * The newest sent payment reminder per invoice.
+     *
+     * @param  list<string>  $invoiceIds
+     * @return array<string, array{title: string, sent_at: string}>
+     */
+    private function latestReminders(array $invoiceIds): array
+    {
+        $latest = [];
+        $rows = InvoiceReminder::query()->select(InvoiceReminder::COLUMNS)->whereIn('invoice_id', $invoiceIds)
+            ->where('status', InvoiceReminder::SENT)->orderBy('sent_at')->get();
+        foreach ($rows as $row) {
+            $latest[$row->invoice_id] = ['title' => PaymentReminderSettings::title($row->step_key), 'sent_at' => $row->sent_at->toIso8601ZuluString()];
+        }
+
+        return $latest;
     }
 }
