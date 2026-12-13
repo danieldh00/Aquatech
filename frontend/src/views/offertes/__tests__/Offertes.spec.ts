@@ -324,7 +324,7 @@ describe('OpenbareOfferteView', () => {
     document.cookie = 'XSRF-TOKEN=test'
     vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
       // Only the public quote calls count: a timer of an earlier test (autosave) can still fire in this window.
-      if (String(input).includes('/api/public/quote')) headers.push(new Headers(init?.headers).get('X-Offerte-Token'))
+      if (input.includes('/api/public/quote')) headers.push(new Headers(init?.headers).get('X-Offerte-Token'))
       const body = init?.method === 'POST' ? { ...preview, total_cents: 36300 } : publicQuote
       return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }))
     })
