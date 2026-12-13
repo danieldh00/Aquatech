@@ -18,6 +18,7 @@ return [
     'per_pack' => 'Alleen per :pack stuks',
     'not_open_for_partial' => 'Alleen bij een nieuwe bestelling kun je deellevering aan- of uitzetten.',
     'order_not_found' => 'Deze bestelling bestaat niet.',
+    'tracking_has_label' => 'Deze zending heeft een DPD-label; de volgcode volgt het label en kan niet worden gewijzigd.',
     'invoice_not_found' => 'Er is (nog) geen factuur bij deze bestelling.',
     'guest_account_unpaid' => 'Een account bij deze bestelling kan pas als hij online betaald is.',
     'guest_online_only' => 'Zonder account kun je alleen online betalen.',

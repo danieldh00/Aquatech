@@ -15,6 +15,7 @@ import {
   type OrderDetail,
 } from '@/api/webshop'
 import { fetchOrderRefunds, refundOrder, refundStatusLabel, type OrderRefunds } from '@/api/webshop-returns'
+import { fetchPickOrder, pickOrder, setShipmentTracking, shippingLabel as pickCarrierLabel, type PickOrder } from '@/api/orderpick'
 import SupplierOrdersBlock from '@/components/purchasing/SupplierOrdersBlock.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -43,6 +44,11 @@ const loading = ref(true)
 const loadError = ref<string | null>(null)
 /** Refunds of the order and what can still be refunded; null while loading or when they could not be loaded. */
 const refunds = ref<OrderRefunds | null>(null)
+/** The order as the orderpick API knows it: shipments and what can be shipped now; null without right or shipments. */
+const pick = ref<PickOrder | null>(null)
+const trackingDraft = ref<Record<string, string>>({})
+const shipping = useSubmit()
+const trackingSaving = useSubmit()
 
 const order = computed(() => detail.value?.order ?? null)
 const canRefund = computed(
@@ -78,6 +84,7 @@ async function load(id: string): Promise<void> {
   loading.value = true
   refunds.value = null
   void loadRefunds(id)
+  void loadPick(id)
   try {
     detail.value = await fetchOrder(id)
     loadError.value = null
@@ -136,6 +143,55 @@ async function togglePartial(allow: boolean, box: HTMLInputElement): Promise<voi
   })
   if (ok && result.order !== null) detail.value = { ...detail.value, order: result.order }
   else box.checked = current.allow_partial
+}
+
+// Shipments: what has gone out with its tracking code, and shipping everything that can be delivered now.
+
+const readyLines = computed(() => (pick.value?.lines ?? []).filter((line) => line.ready > 0))
+
+const shipmentColumns = [
+  { key: 'number', label: 'Zending' },
+  { key: 'at', label: 'Verzonden' },
+  { key: 'shipped_by_name', label: 'Door' },
+  { key: 'carrier', label: 'Vervoerder' },
+  { key: 'tracking', label: 'Volgcode' },
+]
+
+/** The shipments load next to the order; an order that cannot be picked and has none just shows no block. */
+async function loadPick(id: string): Promise<void> {
+  pick.value = null
+  if (!can('orderpick')) return
+  try {
+    pick.value = await fetchPickOrder(id)
+    trackingDraft.value = Object.fromEntries(pick.value.shipments.map((shipment) => [shipment.id, shipment.tracking_code ?? '']))
+  } catch {
+    pick.value = null
+  }
+}
+
+async function shipAll(): Promise<void> {
+  const current = order.value
+  const open = pick.value
+  if (current === null || open === null) return
+  const lines = readyLines.value.map((line) => ({ line_id: line.id, qty: Math.min(line.ready, line.remaining) }))
+  const ok = await shipping.run(() => pickOrder(current.id, lines, open.shipment_count))
+  if (!ok) return
+  await load(current.id)
+}
+
+async function saveTracking(shipmentId: string): Promise<void> {
+  const current = order.value
+  if (current === null) return
+  const saved: { shipment: PickOrder['shipments'][number] | null } = { shipment: null }
+  const ok = await trackingSaving.run(async () => {
+    saved.shipment = await setShipmentTracking(current.id, shipmentId, (trackingDraft.value[shipmentId] ?? '').trim())
+  })
+  const open = pick.value
+  if (!ok || saved.shipment === null || open === null) return
+  // Only this shipment changes: what is typed in the others stays.
+  const updated = saved.shipment
+  pick.value = { ...open, shipments: open.shipments.map((shipment) => (shipment.id === updated.id ? updated : shipment)) }
+  trackingDraft.value = { ...trackingDraft.value, [updated.id]: updated.tracking_code ?? '' }
 }
 
 // Refund without a return: an amount in euros (sent as cents) and an optional note; the API guards the maximum.
@@ -293,6 +349,59 @@ async function confirmRefund(): Promise<void> {
         </UiButton>
       </UiCard>
     </div>
+
+    <UiCard
+      v-if="pick !== null && (pick.shipments.length > 0 || readyLines.length > 0)"
+      title="Zendingen"
+    >
+      <UiTable
+        v-if="pick.shipments.length > 0"
+        caption="Zendingen"
+        :columns="shipmentColumns"
+        :rows="pick.shipments"
+        :row-key="(shipment) => shipment.id"
+      >
+        <template #cell-at="{ row }">
+          {{ row.shipped_at === null ? '' : orderMoment(row.shipped_at) }}
+        </template>
+        <template #cell-carrier="{ row }">
+          {{ pickCarrierLabel(row.carrier) }}
+        </template>
+        <template #cell-tracking="{ row }">
+          <span v-if="row.has_label">{{ row.tracking_code }}</span>
+          <span
+            v-else
+            class="wo-tracking"
+          >
+            <UiInput
+              v-model="trackingDraft[row.id]"
+              :aria-label="`Volgcode van zending ${row.number}`"
+            />
+            <UiButton
+              :busy="trackingSaving.busy.value"
+              @click="saveTracking(row.id)"
+            >
+              Opslaan
+            </UiButton>
+          </span>
+        </template>
+      </UiTable>
+      <p
+        v-if="trackingSaving.error.value ?? shipping.error.value"
+        class="wo-muted"
+      >
+        {{ trackingSaving.error.value ?? shipping.error.value }}
+      </p>
+      <div v-if="pick.pickable && readyLines.length > 0">
+        <UiButton
+          variant="primary"
+          :busy="shipping.busy.value"
+          @click="shipAll"
+        >
+          Alles wat leverbaar is verzenden
+        </UiButton>
+      </div>
+    </UiCard>
 
     <UiCard title="Regels">
       <UiTable
