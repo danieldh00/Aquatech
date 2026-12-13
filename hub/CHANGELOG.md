@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.73.9
+
+Artikelscherm (frontend): kaarten Mutatie boeken, Inkoopprijs en voorraadlagen (FIFO), Gereserveerd op werkorders en Mutaties uit GET /api/stock/articles/{id}; geen nieuwe API.
+
 ## 1.73.8
 
 Artikelen: GET en POST /api/articles/code-conversion (recht voorraad; hoogstens 1000 per keer, 10 per minuut). Voorstel uit de naam (`CodeReading`), omzetten in één transactie per aanvraag met nieuwe controle per regel; oude code wordt een oud nummer (`article_aliases`), audit `articles.codes_converted`.

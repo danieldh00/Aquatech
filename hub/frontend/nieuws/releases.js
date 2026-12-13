@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.73.9',
+      date: '2026-12-13',
+      title: 'Artikelkaart met voorraadcijfers en voorraadlagen',
+      items: [
+        { text: 'Op het artikel zie je bovenaan weer de voorraad, het gereserveerde aantal, wat beschikbaar is, de locatie en de waarde. Een ontvangst, telling of correctie boek je direct op het artikel. Onderaan staan de voorraadlagen met inkoopprijs, de reserveringen op werkorders en de mutaties van dit artikel.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.73.8',
       date: '2026-12-13',
       title: 'Bestaande artikelen omzetten naar sprekende codes',
