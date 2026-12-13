@@ -19,8 +19,13 @@ import {
   invoiceWorkOrder,
   KIND_LABELS,
   parseHundredths,
+  purgeWorkOrder,
+  refreshMaterials,
+  refreshZones,
   removeHours,
   removeMaterial,
+  updateHours,
+  updateMaterial,
   spanMinutes,
   STATUS_LABELS,
   today,
@@ -30,6 +35,8 @@ import {
   type HourKind,
   type PlannedMaterial,
   type StaffMember,
+  type WorkOrderHour,
+  type WorkOrderMaterial,
   type StockRow,
   type WorkOrder,
   type WorkOrderInput,
@@ -66,6 +73,7 @@ import WerkorderAfspraak from './WerkorderAfspraak.vue'
 import WerkorderFotos from './WerkorderFotos.vue'
 
 // Costing has its own data and is only for the right `nacalculatie`: its own chunk, loaded when shown.
+const WerkorderPrint = defineAsyncComponent(() => import('./WerkorderPrint.vue'))
 const WerkorderNacalculatie = defineAsyncComponent(() => import('./WerkorderNacalculatie.vue'))
 import './workorders.css'
 
@@ -82,6 +90,7 @@ const id = computed(() => String(route.params.id))
 const isNew = computed(() => id.value === 'nieuw')
 const canPlan = can('planning')
 const canInvoice = can('facturen') && moduleOn('facturen')
+const canWipe = can('beheer')
 const canCost = can('nacalculatie') && moduleOn('nacalculatie')
 
 const workOrder = ref<WorkOrder | null>(null)
@@ -90,6 +99,10 @@ const loading = ref(true)
 const loadError = ref<string | null>(null)
 const saved = ref<string | null>(null)
 const confirmDelete = ref(false)
+const confirmWipe = ref(false)
+const confirmMaterials = ref(false)
+/** Points of attention of the plan after taking over the zones again. */
+const planWarnings = ref<string[]>([])
 /** Set while the screen shows the last saved copy because the server cannot be reached (ADR 0082). */
 const offlineSince = ref<string | null>(null)
 const queued = ref<QueuedBooking[]>([])
@@ -185,7 +198,10 @@ function printWorkOrder(): void {
   window.print()
 }
 
-const hoursForm = reactive({ date: today(), start: '', end: '', pause: '0', minutes: '', kind: 'werk', stepId: '', note: '' })
+const hoursForm = reactive({ date: today(), start: '', end: '', pause: '0', minutes: '', kind: 'werk', stepId: '', note: '', userId: '' })
+/** The booked line being changed (null = a new booking). */
+const editingHours = ref<string | null>(null)
+const editingMaterial = ref<string | null>(null)
 const reportForm = reactive({ notes: '', completedOn: '', signedBy: '' })
 const materialForm = reactive({ date: today(), code: '', description: '', unit: '', quantity: '', note: '' })
 
@@ -200,6 +216,7 @@ function stepTitle(stepId: string): string {
   return stepList.value.find((step) => step.id === stepId)?.title ?? ''
 }
 const kindOptions = HOUR_KINDS.map((kind) => ({ value: kind, label: KIND_LABELS[kind] }))
+const whoOptions = computed(() => [{ value: '', label: 'Mijzelf' }, ...staff.value.map((member) => ({ value: member.id, label: member.name }))])
 const staffOptions = computed(() => [{ value: '', label: 'Niemand' }, ...staff.value.map((member) => ({ value: member.id, label: member.name }))])
 const plannedOptions = computed(() => [
   { value: '', label: 'Kies uit het geplande materiaal' },
@@ -207,6 +224,16 @@ const plannedOptions = computed(() => [
 ])
 const plannedPick = ref('')
 
+const headColumns = [
+  { key: 'nr', label: 'Nr' },
+  { key: 'zone', label: 'Zone' },
+  { key: 'nozzle', label: 'Kop' },
+  { key: 'sector', label: 'Sector' },
+  { key: 'arc', label: 'Sproeihoek (°)', align: 'right' as const },
+  { key: 'r', label: 'Worp (m)', align: 'right' as const },
+  { key: 'left_text', label: 'Linkerrand' },
+  { key: 'position', label: 'Positie (m)' },
+]
 const hourColumns = [
   { key: 'date', label: 'Datum' },
   { key: 'who', label: 'Medewerker' },
@@ -337,6 +364,48 @@ async function refreshBookings(workOrderId: string): Promise<void> {
 /** Reads the stock picture; a failure leaves the panel empty. */
 async function loadStock(workOrderId: string): Promise<void> {
   stockRows.value = await fetchStockPanel(workOrderId).catch(() => [])
+}
+
+/** What a stock line still misses: planned minus booked off minus reserved (never negative). */
+function shortageOf(row: StockRow): number {
+  return Math.max(0, Number(row.planned) - Number(row.used) - Number(row.reserved))
+}
+
+/** The status of a stock line: shortage, booked off, reserved, extra or nothing. */
+function stockState(row: StockRow): { label: string; tone: 'danger' | 'success' | 'info' | 'neutral' } {
+  const planned = Number(row.planned)
+  const shortage = shortageOf(row)
+  if (shortage > 0) return { label: `Tekort ${shortage.toLocaleString('nl-NL', { maximumFractionDigits: 3 })}`, tone: 'danger' }
+  if (planned > 0 && Number(row.used) >= planned) return { label: 'Afgeboekt', tone: 'success' }
+  if (Number(row.reserved) > 0) return { label: 'Gereserveerd', tone: 'info' }
+  if (planned === 0 && Number(row.used) > 0) return { label: 'Extra', tone: 'neutral' }
+  return { label: '–', tone: 'neutral' }
+}
+
+const stockSummary = computed(() => {
+  const reserved = stockRows.value.filter((row) => Number(row.reserved) > 0).length
+  const short = stockRows.value.filter((row) => shortageOf(row) > 0).length
+  const tail = short > 0 ? ` · tekort bij ${String(short)}` : ''
+  return `${String(reserved)} van ${String(stockRows.value.length)} artikelen gereserveerd${tail}`
+})
+
+/** Books everything that is reserved off the stock, line by line. */
+async function bookAllReserved(): Promise<void> {
+  const current = workOrder.value
+  if (!current) return
+  await booking.run(async () => {
+    try {
+      for (const row of stockRows.value) {
+        const quantity = Math.round(Number(row.reserved) * 100)
+        if (quantity <= 0) continue
+        await addMaterial(current.id, { used_on: today(), code: row.code, description: row.name, unit: row.unit, quantity_hundredths: quantity, note: '', client_id: crypto.randomUUID() })
+      }
+    } finally {
+      // After a half failure the lines that did get booked must show, or a retry books them twice.
+      await refreshBookings(current.id)
+      await loadStock(current.id)
+    }
+  })
 }
 
 /** Books a quantity off the stock (or back with `returned`) as material on this work order. */
@@ -492,8 +561,15 @@ async function bookHours(): Promise<void> {
     kind: HOUR_KINDS.find((kind) => kind === hoursForm.kind) ?? 'werk',
     step_id: hoursForm.stepId,
     note: hoursForm.note,
+    ...(canPlan && hoursForm.userId !== '' ? { user_id: hoursForm.userId } : {}),
   }
+  const changing = editingHours.value
   const done = await booking.run(async () => {
+    if (changing) {
+      await updateHours(current.id, changing, input)
+      await refreshBookings(current.id)
+      return
+    }
     try {
       await addHours(current.id, { ...input, client_id: clientId })
     } catch (error) {
@@ -504,7 +580,49 @@ async function bookHours(): Promise<void> {
     }
     await refreshBookings(current.id)
   })
-  if (done) Object.assign(hoursForm, { start: '', end: '', pause: '0', minutes: '', stepId: '', note: '' })
+  if (done) cancelHours()
+}
+
+/** Loads a booked hours line into the form to change it. */
+function editHours(row: WorkOrderHour): void {
+  editingHours.value = row.id
+  Object.assign(hoursForm, {
+    date: row.work_date,
+    start: row.start_time ?? '',
+    end: row.end_time ?? '',
+    pause: String(row.break_minutes),
+    minutes: row.start_time && row.end_time ? '' : String(row.minutes / 60),
+    kind: row.kind,
+    stepId: row.step_id,
+    note: row.note,
+    userId: row.user_id ?? '',
+  })
+}
+
+/** Leaves change mode and empties the hours form. */
+function cancelHours(): void {
+  editingHours.value = null
+  Object.assign(hoursForm, { start: '', end: '', pause: '0', minutes: '', stepId: '', note: '', userId: '' })
+}
+
+/** Loads a booked material line into the form to change it. */
+function editMaterial(row: WorkOrderMaterial): void {
+  editingMaterial.value = row.id
+  Object.assign(materialForm, {
+    date: row.used_on,
+    code: row.code,
+    description: row.description,
+    unit: row.unit,
+    quantity: formatHundredths(row.quantity_hundredths),
+    note: row.note,
+  })
+}
+
+/** Leaves change mode and empties the material form. */
+function cancelMaterial(): void {
+  editingMaterial.value = null
+  Object.assign(materialForm, { code: '', description: '', unit: '', quantity: '', note: '' })
+  plannedPick.value = ''
 }
 
 watch(plannedPick, (code) => {
@@ -532,7 +650,13 @@ async function bookMaterial(): Promise<void> {
     quantity_hundredths: quantity,
     note: materialForm.note,
   }
+  const changing = editingMaterial.value
   const done = await booking.run(async () => {
+    if (changing) {
+      await updateMaterial(current.id, changing, input)
+      await refreshBookings(current.id)
+      return
+    }
     try {
       await addMaterial(current.id, { ...input, client_id: clientId })
     } catch (error) {
@@ -543,10 +667,7 @@ async function bookMaterial(): Promise<void> {
     }
     await refreshBookings(current.id)
   })
-  if (done) {
-    Object.assign(materialForm, { code: '', description: '', unit: '', quantity: '', note: '' })
-    plannedPick.value = ''
-  }
+  if (done) cancelMaterial()
 }
 
 async function dropHours(entryId: string): Promise<void> {
@@ -575,6 +696,39 @@ async function makeInvoice(): Promise<void> {
     invoiceId = (await invoiceWorkOrder(current.id)).invoice_id
   })
   if (done) await router.push({ name: 'invoice', params: { id: invoiceId } })
+}
+
+/** Takes over zones, design and nozzle settings from the plan again. */
+async function reZones(): Promise<void> {
+  const current = workOrder.value
+  if (!current) return
+  planWarnings.value = []
+  const done = await acting.run(async () => {
+    const result = await refreshZones(current.id)
+    fill(result)
+    planWarnings.value = result.warnings
+  })
+  if (done) saved.value = 'Zone-indeling bijgewerkt uit het plan.'
+}
+
+/** Takes over the planned material from the quote again, after confirmation. */
+async function reMaterials(): Promise<void> {
+  const current = workOrder.value
+  if (!current) return
+  const done = await acting.run(async () => {
+    fill(await refreshMaterials(current.id))
+  })
+  confirmMaterials.value = false
+  if (done) saved.value = 'Materialen bijgewerkt uit de offerte.'
+}
+
+/** Wipes the work order for good and goes back to the overview. */
+async function wipe(): Promise<void> {
+  const current = workOrder.value
+  if (!current) return
+  const done = await acting.run(() => purgeWorkOrder(current.id))
+  confirmWipe.value = false
+  if (done) await router.push({ name: 'workorders' })
 }
 
 async function remove(): Promise<void> {
@@ -668,6 +822,22 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
             Plan openen in de planner
           </button>
         </li>
+        <li v-if="workOrder.plan_id">
+          <button
+            type="button"
+            @click="menuOpen = false; reZones()"
+          >
+            Zones en afstelling opnieuw uit het plan
+          </button>
+        </li>
+        <li v-if="workOrder.quote_id">
+          <button
+            type="button"
+            @click="menuOpen = false; confirmMaterials = true"
+          >
+            Materialen opnieuw uit de offerte
+          </button>
+        </li>
         <li v-if="workOrder.quote_id">
           <button
             type="button"
@@ -685,6 +855,15 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
             Verwijderen
           </button>
         </li>
+        <li v-if="canWipe">
+          <button
+            type="button"
+            class="wo-menu__danger"
+            @click="menuOpen = false; confirmWipe = true"
+          >
+            Definitief wissen
+          </button>
+        </li>
       </ul>
     </div>
   </div>
@@ -695,6 +874,13 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
       tone="error"
     >
       De werkorder kon niet worden geladen: {{ loadError }}
+    </UiAlert>
+
+    <UiAlert
+      v-if="planWarnings.length > 0"
+      tone="warning"
+    >
+      Aandachtspunten van het plan: {{ planWarnings.join(' ') }}
     </UiAlert>
 
     <UiAlert
@@ -1107,6 +1293,29 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
           </UiTable>
         </UiCard>
 
+        <UiCard
+          v-if="(workOrder.data.heads ?? []).length > 0"
+          title="Afstelling koppen"
+        >
+          <UiTable
+            :columns="headColumns"
+            :rows="workOrder.data.heads ?? []"
+            :row-key="(head) => String(head.nr)"
+            caption="Afstelling van de sproeikoppen"
+          >
+            <template #cell-nozzle="{ row }">
+              {{ row.nozzle || row.kind }}
+              <span
+                v-if="row.body"
+                class="wo-sub"
+              >{{ row.body }}</span>
+            </template>
+            <template #cell-position="{ row }">
+              {{ row.x }} ; {{ row.y }}
+            </template>
+          </UiTable>
+        </UiCard>
+
         <UiCard title="Werkstappen">
           <template #actions>
             <span class="wo-sub">Gepland {{ plannedHours }} u · werkelijk {{ actualHours }} u</span>
@@ -1117,6 +1326,16 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
             class="wo-phase"
           >
             <h3>{{ phase.label }}</h3>
+            <div
+              class="wo-step wo-step--head"
+              aria-hidden="true"
+            >
+              <span />
+              <span>Werkstap</span>
+              <span class="wo-step__num">Gepland</span>
+              <span class="wo-step__num">Werkelijk</span>
+              <span />
+            </div>
             <div
               v-for="step in stepsOf(phase.key)"
               :key="step.id"
@@ -1238,6 +1457,9 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
           v-if="stockRows.length > 0"
           title="Voorraad"
         >
+          <p class="wo-lead">
+            {{ stockSummary }}
+          </p>
           <UiTable
             :columns="stockColumns"
             :rows="stockRows"
@@ -1252,8 +1474,8 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
               {{ row.planned }} {{ row.unit }}
             </template>
             <template #cell-state="{ row }">
-              <UiPill :tone="row.booked_off ? 'success' : 'neutral'">
-                {{ row.booked_off ? 'Afgeboekt' : '–' }}
+              <UiPill :tone="stockState(row).tone">
+                {{ stockState(row).label }}
               </UiPill>
             </template>
             <template #cell-free="{ row }">
@@ -1279,6 +1501,17 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
               </div>
             </template>
           </UiTable>
+          <div
+            v-if="stockRows.some((row) => Number(row.reserved) > 0)"
+            class="wo-actions"
+          >
+            <UiButton
+              :busy="booking.busy.value"
+              @click="bookAllReserved"
+            >
+              Alles afboeken wat gereserveerd staat
+            </UiButton>
+          </div>
         </UiCard>
 
         <UiCard title="Uren en materiaalverbruik">
@@ -1354,6 +1587,14 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
               {{ formatMinutes(row.minutes) }}
             </template>
             <template #cell-actions="{ row }">
+              <UiButton
+                v-if="row.editable"
+                variant="ghost"
+                :busy="booking.busy.value"
+                @click="editHours(row)"
+              >
+                Wijzigen
+              </UiButton>
               <UiButton
                 v-if="row.editable"
                 variant="ghost"
@@ -1443,6 +1684,18 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
               />
             </UiField>
             <UiField
+              v-if="canPlan"
+              v-slot="{ id: fieldId, describedBy }"
+              label="Medewerker"
+            >
+              <UiSelect
+                :id="fieldId"
+                v-model="hoursForm.userId"
+                :described-by="describedBy"
+                :options="whoOptions"
+              />
+            </UiField>
+            <UiField
               v-slot="{ id: fieldId, describedBy }"
               label="Werkstap (optioneel)"
               class="span-2"
@@ -1472,7 +1725,14 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
               :busy="booking.busy.value"
               @click="bookHours"
             >
-              Uren boeken
+              {{ editingHours ? 'Wijziging opslaan' : 'Uren boeken' }}
+            </UiButton>
+            <UiButton
+              v-if="editingHours"
+              variant="ghost"
+              @click="cancelHours"
+            >
+              Annuleren
             </UiButton>
           </div>
           </div>
@@ -1501,6 +1761,14 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
               {{ formatHundredths(row.quantity_hundredths) }} {{ row.unit }}
             </template>
             <template #cell-actions="{ row }">
+              <UiButton
+                v-if="row.editable"
+                variant="ghost"
+                :busy="booking.busy.value"
+                @click="editMaterial(row)"
+              >
+                Wijzigen
+              </UiButton>
               <UiButton
                 v-if="row.editable"
                 variant="ghost"
@@ -1598,7 +1866,14 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
               :busy="booking.busy.value"
               @click="bookMaterial"
             >
-              Materiaal boeken
+              {{ editingMaterial ? 'Wijziging opslaan' : 'Materiaal boeken' }}
+            </UiButton>
+            <UiButton
+              v-if="editingMaterial"
+              variant="ghost"
+              @click="cancelMaterial"
+            >
+              Annuleren
             </UiButton>
           </div>
           </div>
@@ -1693,6 +1968,11 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
     </template>
   </div>
 
+  <WerkorderPrint
+    v-if="workOrder"
+    :work-order="workOrder"
+  />
+
   <UiDialog
     v-model:open="confirmDelete"
     title="Werkorder verwijderen?"
@@ -1708,6 +1988,42 @@ const isConflict = computed(() => saving.error.value !== null && saving.error.va
         @click="remove"
       >
         Verwijderen
+      </UiButton>
+    </template>
+  </UiDialog>
+  <UiDialog
+    v-model:open="confirmWipe"
+    title="Werkorder definitief wissen?"
+  >
+    <p>Werkorder {{ workOrder?.number }} wordt definitief gewist, inclusief klantgegevens, foto's, uren en materiaal. Dit kan niet ongedaan worden gemaakt. Het nummer komt niet terug.</p>
+    <template #actions>
+      <UiButton @click="confirmWipe = false">
+        Annuleren
+      </UiButton>
+      <UiButton
+        variant="danger"
+        :busy="acting.busy.value"
+        @click="wipe"
+      >
+        Definitief wissen
+      </UiButton>
+    </template>
+  </UiDialog>
+  <UiDialog
+    v-model:open="confirmMaterials"
+    title="Materialen opnieuw uit de offerte?"
+  >
+    <p>De materiaallijst wordt opnieuw uit de offerte overgenomen. Eigen wijzigingen en afvinkingen in de materialen gaan verloren.</p>
+    <template #actions>
+      <UiButton @click="confirmMaterials = false">
+        Annuleren
+      </UiButton>
+      <UiButton
+        variant="danger"
+        :busy="acting.busy.value"
+        @click="reMaterials"
+      >
+        Overnemen
       </UiButton>
     </template>
   </UiDialog>

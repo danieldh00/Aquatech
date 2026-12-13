@@ -57,6 +57,20 @@ final class PlanKernel
     }
 
     /**
+     * Zones, design and nozzle settings of a stored plan for a work order (WorkOrderData shape), or
+     * `['problems' => [...]]` when the core could not run.
+     *
+     * @param  array<string, mixed>  $planData
+     * @return array<string, mixed>
+     */
+    public function workOrderZones(array $planData, PlannerData $data): array
+    {
+        unset($planData['background']);
+
+        return $this->run('workOrderZones', [$planData, $data->forKernel()]);
+    }
+
+    /**
      * Checks an uploaded sprinkler library with the rules of the planner core and keeps only what differs from the
      * standard. `['problems' => [...]]` when the core could not run.
      *
