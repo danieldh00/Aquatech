@@ -103,11 +103,20 @@ const allSelected = computed(() => invoices.value.length > 0 && invoices.value.e
 const chosen = computed(() => invoices.value.filter((invoice) => selected.value.includes(invoice.id)))
 /** A final, unpaid invoice that was not mailed yet: the bulk mail skips everything else. */
 const mailable = (invoice: InvoiceListRow): boolean => invoice.status === 'definitief' && invoice.sent_at === null
+/** Most invoices one bulk mail sends, like the quotes overview. */
+const MAX_BULK_MAIL = 10
 const sendable = computed(() => chosen.value.filter(mailable))
 
-/** Day of a timestamp ("2026-12-01T09:00:00Z") as Dutch text. */
+const amsterdamDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Amsterdam' })
+
+/** Day of a timestamp ("2026-12-01T09:00:00Z") in Amsterdam time as ISO date, so 00:30 local never shows the day before. */
+function isoDay(value: string): string {
+  return amsterdamDay.format(new Date(value))
+}
+
+/** Day of a timestamp as Dutch text. */
 function day(value: string | null): string {
-  return value === null ? '' : invoiceDate(value.slice(0, 10))
+  return value === null ? '' : invoiceDate(isoDay(value))
 }
 
 function toggleAll(on: boolean): void {
@@ -209,7 +218,7 @@ async function exportList(): Promise<void> {
     for (const invoice of rows) {
       sheet.addRow([
         invoice.number ?? 'Concept', invoice.invoice_date, invoice.customer_name, invoice.status_label, invoice.due_date,
-        invoice.excl_cents / 100, invoice.total_cents / 100, invoice.sent_at === null ? '' : invoice.sent_at.slice(0, 10),
+        invoice.excl_cents / 100, invoice.total_cents / 100, invoice.sent_at === null ? '' : isoDay(invoice.sent_at),
       ])
     }
     saveBlob(new Blob([await workbook.xlsx.writeBuffer()], { type: XLSX_TYPE }), `facturen_${new Date().toISOString().slice(0, 10)}.xlsx`)
@@ -320,11 +329,11 @@ async function mailSelected(): Promise<void> {
       <UiButton
         class="small"
         variant="primary"
-        :disabled="sendable.length === 0"
+        :disabled="sendable.length === 0 || sendable.length > MAX_BULK_MAIL"
         :busy="bulkBusy"
         @click="bulkOpen = true"
       >
-        Versturen per e-mail ({{ sendable.length }})
+        {{ sendable.length > MAX_BULK_MAIL ? `Versturen per e-mail (max. ${String(MAX_BULK_MAIL)})` : `Versturen per e-mail (${String(sendable.length)})` }}
       </UiButton>
       <UiButton
         class="small"

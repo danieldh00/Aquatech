@@ -88,18 +88,39 @@ final class ListInvoicesController
     private function stats(): array
     {
         $today = CarbonImmutable::now('Europe/Amsterdam');
-        $open = Invoice::query()->where('status', Invoice::FINAL);
-        $overdue = (clone $open)->where('kind', Invoice::INVOICE)->where('due_date', '<', $today->toDateString());
-        $month = Invoice::query()->where('status', '!=', Invoice::DRAFT)
-            ->whereBetween('invoice_date', [$today->startOfMonth()->toDateString(), $today->endOfMonth()->toDateString()]);
+        $row = Invoice::query()
+            ->selectRaw(
+                'COALESCE(SUM(total_cents) FILTER (WHERE status = ?), 0) AS open_cents, '
+                .'COUNT(*) FILTER (WHERE status = ?) AS open_count, '
+                .'COALESCE(SUM(total_cents) FILTER (WHERE status = ? AND kind = ? AND due_date < ?), 0) AS overdue_cents, '
+                .'COUNT(*) FILTER (WHERE status = ? AND kind = ? AND due_date < ?) AS overdue_count, '
+                .'COALESCE(SUM(excl_cents) FILTER (WHERE status != ? AND invoice_date BETWEEN ? AND ?), 0) AS month_excl_cents, '
+                .'COUNT(*) FILTER (WHERE status = ?) AS draft_count',
+                [
+                    Invoice::FINAL, Invoice::FINAL,
+                    Invoice::FINAL, Invoice::INVOICE, $today->toDateString(),
+                    Invoice::FINAL, Invoice::INVOICE, $today->toDateString(),
+                    Invoice::DRAFT, $today->startOfMonth()->toDateString(), $today->endOfMonth()->toDateString(),
+                    Invoice::DRAFT,
+                ],
+            )
+            ->toBase()
+            ->first();
+
+        $values = (array) $row;
+        $int = static function (string $key) use ($values): int {
+            $value = $values[$key] ?? 0;
+
+            return is_numeric($value) ? (int) $value : 0;
+        };
 
         return [
-            'open_cents' => (int) $open->sum('total_cents'),
-            'open_count' => $open->count(),
-            'overdue_cents' => (int) $overdue->sum('total_cents'),
-            'overdue_count' => $overdue->count(),
-            'month_excl_cents' => (int) $month->sum('excl_cents'),
-            'draft_count' => Invoice::query()->where('status', Invoice::DRAFT)->count(),
+            'open_cents' => $int('open_cents'),
+            'open_count' => $int('open_count'),
+            'overdue_cents' => $int('overdue_cents'),
+            'overdue_count' => $int('overdue_count'),
+            'month_excl_cents' => $int('month_excl_cents'),
+            'draft_count' => $int('draft_count'),
         ];
     }
 

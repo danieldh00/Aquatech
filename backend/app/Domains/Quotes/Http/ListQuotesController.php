@@ -62,14 +62,30 @@ final class ListQuotesController
      */
     private function stats(Builder $query): array
     {
-        $open = (clone $query)->whereIn('status', [Quote::DRAFT, Quote::SENT]);
-        $won = (clone $query)->where('status', Quote::ACCEPTED);
+        $row = (clone $query)
+            ->reorder()
+            ->toBase()
+            ->selectRaw(
+                'COALESCE(SUM(excl_cents) FILTER (WHERE status IN (?, ?)), 0) AS open_cents, '
+                .'COUNT(*) FILTER (WHERE status IN (?, ?)) AS open_count, '
+                .'COALESCE(SUM(excl_cents) FILTER (WHERE status = ?), 0) AS won_cents, '
+                .'COUNT(*) FILTER (WHERE status = ?) AS won_count',
+                [Quote::DRAFT, Quote::SENT, Quote::DRAFT, Quote::SENT, Quote::ACCEPTED, Quote::ACCEPTED],
+            )
+            ->first();
+
+        $values = (array) $row;
+        $int = static function (string $key) use ($values): int {
+            $value = $values[$key] ?? 0;
+
+            return is_numeric($value) ? (int) $value : 0;
+        };
 
         return [
-            'open_cents' => (int) $open->sum('excl_cents'),
-            'open_count' => $open->count(),
-            'won_cents' => (int) $won->sum('excl_cents'),
-            'won_count' => $won->count(),
+            'open_cents' => $int('open_cents'),
+            'open_count' => $int('open_count'),
+            'won_cents' => $int('won_cents'),
+            'won_count' => $int('won_count'),
         ];
     }
 }
