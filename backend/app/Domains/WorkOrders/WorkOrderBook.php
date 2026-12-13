@@ -203,7 +203,7 @@ final class WorkOrderBook
             WorkOrderMaterial::query()->where('work_order_id', $id)->delete();
             $row->deleted_at ??= CarbonImmutable::now();
             $row->title = '';
-            $row->customer = [];
+            $row->customer = self::cleanCustomer([]);
             $row->customer_name = '';
             $row->customer_id = null;
             $row->address = '';
