@@ -4,6 +4,7 @@ namespace App\Domains\Invoices;
 
 use App\Domains\Invoices\Pdf\InvoicePdf;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Attachment;
 use Illuminate\Mail\Mailable;
@@ -13,8 +14,9 @@ use Illuminate\Mail\Mailables\Envelope;
 /**
  * An invoice by e-mail with the PDF attached. Queued (ADR 0019); the PDF is drawn when the mail is sent, so the queue
  * never carries the file.
+ * Encrypted on the queue: the text carries customer data.
  */
-final class InvoiceMail extends Mailable implements ShouldQueue
+final class InvoiceMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 

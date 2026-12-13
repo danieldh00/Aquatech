@@ -3,6 +3,7 @@
 namespace App\Domains\Purchasing\Mail;
 
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
@@ -10,8 +11,9 @@ use Illuminate\Mail\Mailables\Envelope;
 
 /**
  * The tracking code of a supplier that delivers straight to the customer (Melding: TAK-0022, ADR 0128). Queued.
+ * Encrypted on the queue: the text carries customer data.
  */
-final class SupplierTrackingMail extends Mailable implements ShouldQueue
+final class SupplierTrackingMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 

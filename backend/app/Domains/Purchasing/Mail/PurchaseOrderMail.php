@@ -4,6 +4,7 @@ namespace App\Domains\Purchasing\Mail;
 
 use App\Domains\Purchasing\PurchaseOrder;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Attachment;
 use Illuminate\Mail\Mailable;
@@ -13,8 +14,9 @@ use Illuminate\Mail\Mailables\Envelope;
 /**
  * A purchase order to the supplier with the PDF attached (Melding: TAK-0022, ADR 0128). Queued (ADR 0019); the PDF is
  * drawn when the mail is sent, so the queue never carries the file.
+ * Encrypted on the queue: the text carries customer data.
  */
-final class PurchaseOrderMail extends Mailable implements ShouldQueue
+final class PurchaseOrderMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 

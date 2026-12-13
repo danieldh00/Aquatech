@@ -3,6 +3,7 @@
 namespace App\Domains\ServiceRequests\Season;
 
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
@@ -13,8 +14,9 @@ use Throwable;
 /**
  * A seizoensherinnering to a customer (ADR 0102), with a button to Mijn portaal when the app has a public address.
  * Queued; when the queue gives up, the claim is taken back, so the next hourly round tries again within the window.
+ * Encrypted on the queue: the text carries customer data.
  */
-final class SeasonReminderMail extends Mailable implements ShouldQueue
+final class SeasonReminderMail extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 
