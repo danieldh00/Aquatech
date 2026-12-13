@@ -15,12 +15,9 @@ final class UpdateShipmentController
     {
         /** @var User $actor */
         $actor = $request->user();
-        $shipments->update($shipment, $request->fields());
-        if ($request->has('order_ids')) {
-            /** @var list<string> $orderIds */
-            $orderIds = $request->validated('order_ids', []);
-            $shipments->syncOrders($shipment, $orderIds);
-        }
+        /** @var list<string>|null $orderIds */
+        $orderIds = $request->has('order_ids') ? $request->validated('order_ids', []) : null;
+        $shipments->updateWithOrders($shipment, $request->fields(), $orderIds);
         $audit->record('purchasing.shipment_updated', $actor->id, ['shipment' => $shipment->number]);
 
         return new JsonResponse($data->detail($shipment->refresh()));

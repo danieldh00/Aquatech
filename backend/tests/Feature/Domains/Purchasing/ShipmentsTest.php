@@ -136,6 +136,9 @@ final class ShipmentsTest extends TestCase
         $this->postJson('/api/purchasing/shipments', ['order_ids' => [$order]])->assertUnprocessable()->assertJsonValidationErrors('order_ids');
 
         $shipment = $this->text($this->postJson('/api/purchasing/shipments', [])->assertCreated(), 'id');
+        // A refused order list leaves the other fields unchanged.
+        $this->putJson("/api/purchasing/shipments/{$shipment}", ['status' => 'onderweg', 'order_ids' => [$order]])->assertUnprocessable();
+        $this->getJson("/api/purchasing/shipments/{$shipment}")->assertJsonPath('status', 'gepland');
         $this->putJson("/api/purchasing/shipments/{$shipment}", ['status' => 'onderweg'])->assertOk();
         $this->deleteJson("/api/purchasing/shipments/{$shipment}")->assertUnprocessable()->assertJsonValidationErrors('status');
         $this->putJson("/api/purchasing/shipments/{$shipment}", ['status' => 'geannuleerd'])->assertOk();

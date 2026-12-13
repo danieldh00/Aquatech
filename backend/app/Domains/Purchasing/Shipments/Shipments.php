@@ -36,6 +36,24 @@ final class Shipments
         return $shipment;
     }
 
+    /**
+     * Changes the fields and, when given, replaces the orders, all or nothing: a refused order list leaves the fields as they were.
+     *
+     * @param  array<string, mixed>  $input
+     * @param  list<string>|null  $orderIds
+     */
+    public function updateWithOrders(Shipment $shipment, array $input, ?array $orderIds): Shipment
+    {
+        return DB::transaction(function () use ($shipment, $input, $orderIds): Shipment {
+            $this->update($shipment, $input);
+            if ($orderIds !== null) {
+                $this->syncOrders($shipment, $orderIds);
+            }
+
+            return $shipment;
+        });
+    }
+
     /** A shipment that already arrived or was received is kept for the history; only planned or cancelled ones go. */
     public function delete(Shipment $shipment): void
     {
