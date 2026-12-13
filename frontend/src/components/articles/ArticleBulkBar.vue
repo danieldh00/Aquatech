@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 
 import { bulkArticles, categoryLabels, type ArticleSummary, type BulkArticleAction, type BulkArticleChanges, type BulkArticlesResult, type Catalogue } from '@/api/articles'
 import { ApiError } from '@/api/errors'
@@ -9,6 +9,8 @@ import UiDialog from '@/components/ui/UiDialog.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
+
+import ArticleBulkPrices from './ArticleBulkPrices.vue'
 
 /**
  * Balk onder de artikellijst voor de gekozen rijen (TAK-0009, TAK-0014): archiveren, uit het archief halen en
@@ -25,6 +27,9 @@ const busy = ref(false)
 const error = ref<string | null>(null)
 const result = ref<BulkArticlesResult | null>(null)
 const dialogOpen = ref(false)
+const pricesOpen = ref(false)
+const pricesDialog = useTemplateRef<{ reset: () => void }>('pricesDialog')
+const pricesMessage = ref<string | null>(null)
 const category = ref(KEEP)
 const unit = ref(KEEP)
 const stockManaged = ref(KEEP)
@@ -71,6 +76,17 @@ async function submitChanges(): Promise<void> {
   await run('set', changes)
 }
 
+function openPrices(): void {
+  pricesDialog.value?.reset()
+  pricesMessage.value = null
+  pricesOpen.value = true
+}
+
+function pricesDone(message: string): void {
+  pricesMessage.value = message
+  emit('done')
+}
+
 function openDialog(): void {
   category.value = KEEP
   unit.value = KEEP
@@ -106,7 +122,19 @@ function openDialog(): void {
     >
       Bulk bewerken
     </UiButton>
+    <UiButton
+      :busy="busy"
+      @click="openPrices"
+    >
+      Prijzen wijzigen
+    </UiButton>
   </div>
+  <UiAlert
+    v-if="pricesMessage"
+    tone="success"
+  >
+    {{ pricesMessage }}
+  </UiAlert>
   <UiAlert
     v-if="error && !dialogOpen"
     tone="error"
@@ -196,6 +224,12 @@ function openDialog(): void {
       </UiButton>
     </template>
   </UiDialog>
+  <ArticleBulkPrices
+    ref="pricesDialog"
+    v-model:open="pricesOpen"
+    :ids="selected.map((row) => row.id)"
+    @done="pricesDone"
+  />
 </template>
 
 <style scoped>
