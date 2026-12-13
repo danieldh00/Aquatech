@@ -15,6 +15,7 @@ import {
   type CodeProposal,
 } from '@/api/articles'
 import { ApiError } from '@/api/errors'
+import { fetchStock, type StockKpis } from '@/api/stock'
 import { promoLabel } from '@/api/articleTerms'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -28,11 +29,13 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPager from '@/components/ui/UiPager.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
+import UiStats from '@/components/ui/UiStats.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import ArticleTextarea from '@/components/articles/ArticleTextarea.vue'
 import { downloadArticleExport } from '@/api/articleTransfer'
 import { formatCents, inputToCents } from '@/utils/money'
+import { can } from '@/session'
 import { saveFile } from '@/utils/save-file'
 
 import { inputToInt } from '@/components/articles/submit-errors'
@@ -45,6 +48,25 @@ import { inputToInt } from '@/components/articles/submit-errors'
 
 const SEARCH_DELAY_MS = 300
 
+const kpiItems = computed(() => {
+  const values = stockKpis.value
+  if (values === null) return []
+  return [
+    { value: values.in_stock, label: 'artikelen op voorraad' },
+    { value: values.below_minimum, label: 'onder de minimumvoorraad' },
+    { value: values.shortage, label: 'met tekort (meer gereserveerd dan er ligt)' },
+    { value: formatCents(values.value_cents), label: values.unknown_articles > 0 ? `voorraadwaarde (inkoop, ${String(values.unknown_articles)} zonder prijs)` : 'voorraadwaarde (inkoop)' },
+  ]
+})
+
+/** Margin as a percentage of the sales price; empty without both prices. */
+function marginOf(row: ArticleSummary): string {
+  const sale = row.sale_price_cents
+  const cost = row.cost_price_cents
+  if (row.is_group || sale === null || cost === null || sale <= 0) return ''
+  return `${(((sale - cost) / sale) * 100).toFixed(1).replace('.', ',')}%`
+}
+
 const router = useRouter()
 
 const articles = ref<ArticleSummary[]>([])
@@ -52,6 +74,8 @@ const total = ref(0)
 const catalogue = ref<Catalogue | null>(null)
 const loading = ref(true)
 const loadError = ref<string | null>(null)
+/** Stock figures above the list (right voorraad); null when they are not available. */
+const stockKpis = ref<StockKpis | null>(null)
 
 const search = ref('')
 const categoryFilter = ref('')
@@ -65,16 +89,14 @@ const pageSize = ref(ARTICLES_PER_PAGE)
 
 const columns = [
   { key: 'select', label: 'Kies', width: 'small' as const },
-  { key: 'code', label: 'Code' },
-  { key: 'name', label: 'Naam' },
-  { key: 'category', label: 'Categorie' },
-  { key: 'on_hand', label: 'Voorraad', align: 'right' as const },
+  { key: 'code', label: 'Artikel' },
+  { key: 'location', label: 'Locatie' },
+  { key: 'on_hand', label: 'Op voorraad', align: 'right' as const },
   { key: 'reserved', label: 'Gereserveerd', align: 'right' as const },
   { key: 'available', label: 'Beschikbaar', align: 'right' as const },
   { key: 'min_qty', label: 'Minimum', align: 'right' as const },
-  { key: 'location', label: 'Locatie' },
-  { key: 'cost', label: 'Inkoopprijs', align: 'right' as const },
   { key: 'sale', label: 'Verkoopprijs', align: 'right' as const },
+  { key: 'margin', label: 'Marge', align: 'right' as const },
   { key: 'status', label: 'Status' },
 ]
 
@@ -164,6 +186,14 @@ onMounted(async () => {
     loadError.value = errorText(error)
   } finally {
     if (current === requestNumber) loading.value = false
+  }
+})
+onMounted(async () => {
+  if (!can('voorraad')) return
+  try {
+    stockKpis.value = (await fetchStock({ perPage: 1 })).kpis
+  } catch {
+    stockKpis.value = null
   }
 })
 onBeforeUnmount(() => {
@@ -325,6 +355,12 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
     subtitle="Artikelen en artikelgroepen met hun subartikelen."
   />
 
+  <UiStats
+    v-if="kpiItems.length > 0"
+    :items="kpiItems"
+    label="Voorraad in het kort"
+  />
+
   <div class="stack">
     <UiAlert
       v-if="loadError"
@@ -387,21 +423,21 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
         Excel-export
       </UiButton>
       <RouterLink
-        class="btn"
+        class="link-button"
         :to="{ name: 'import-export' }"
         title="De ingevulde voorraad-export teruglezen als voorraadtelling, met eerst een controle"
       >
         Telling importeren (Excel)
       </RouterLink>
       <RouterLink
-        class="btn"
+        class="link-button"
         :to="{ name: 'import-export' }"
         title="Leeg Excel-sjabloon met de toegestane waarden"
       >
         Importsjabloon downloaden
       </RouterLink>
       <RouterLink
-        class="btn"
+        class="link-button"
         :to="{ name: 'import-export' }"
         title="Nieuwe artikelen uit het sjabloon toevoegen, met eerst een controle"
       >
@@ -443,16 +479,13 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
             <RouterLink :to="{ name: 'article', params: { id: row.id } }">
               {{ row.code }}
             </RouterLink>
-          </template>
-          <template #cell-name="{ row }">
-            {{ row.name }}
+            <span class="muted name">
+              {{ row.name }}<template v-if="row.is_group"> ({{ row.sub_items_count }} subartikelen)</template>
+            </span>
             <span
-              v-if="row.is_group"
-              class="muted"
-            >({{ row.sub_items_count }} subartikelen)</span>
-          </template>
-          <template #cell-category="{ row }">
-            {{ row.category_id === null ? '–' : (labels.get(row.category_id) ?? '–') }}
+              v-if="row.category_id !== null && labels.has(row.category_id)"
+              class="muted name"
+            >{{ labels.get(row.category_id) }}</span>
           </template>
           <template #cell-on_hand="{ row }">
             {{ row.stock === null || row.stock === undefined ? '' : `${row.stock.on_hand} ${row.unit}` }}
@@ -469,8 +502,8 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
           <template #cell-location="{ row }">
             {{ row.stock?.location ?? '' }}
           </template>
-          <template #cell-cost="{ row }">
-            {{ row.is_group ? '' : formatCents(row.cost_price_cents) }}
+          <template #cell-margin="{ row }">
+            {{ marginOf(row) }}
           </template>
           <template #cell-sale="{ row }">
             {{ row.is_group ? '' : formatCents(row.sale_price_cents) }}
@@ -798,6 +831,20 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
 </template>
 
 <style scoped>
+.link-button {
+  padding: 7px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.name {
+  display: block;
+  font-size: 0.8125rem;
+}
+
 .promo {
   display: block;
   font-size: 0.75rem;

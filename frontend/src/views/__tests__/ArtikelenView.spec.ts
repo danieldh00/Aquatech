@@ -97,6 +97,31 @@ describe('ArtikelenView', () => {
     expect(rows[1]?.text()).toContain('4 subartikelen')
   })
 
+  it('shows the stock figures above the list and the margin per article', async () => {
+    const kpis = { in_stock: 7, below_minimum: 2, shortage: 1, value_cents: 123400, unknown_quantity: '0', unknown_articles: 3 }
+    resetSessionForTests()
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'voorraad'] }] }))
+    const { wrapper } = await mountWith({ 'GET /api/stock?per_page=1': [200, { data: [], total: 0, page: 1, per_page: 1, kpis }] })
+    expect(wrapper.text()).toContain('artikelen op voorraad')
+    expect(wrapper.text()).toContain('voorraadwaarde (inkoop, 3 zonder prijs)')
+    const rows = wrapper.findAll('tbody tr')
+    expect(rows[0]?.text()).toContain('60,0%')
+    expect(rows[1]?.text()).not.toContain('%')
+  })
+
+  it('leaves the figures out when the stock cannot be read', async () => {
+    resetSessionForTests()
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'voorraad'] }] }))
+    const { wrapper } = await mountWith({ 'GET /api/stock?per_page=1': [500, { message: 'stuk' }] })
+    expect(wrapper.text()).not.toContain('artikelen op voorraad')
+    expect(wrapper.findAll('tbody tr')).toHaveLength(2)
+  })
+
+  it('shows no margin without a cost price', async () => {
+    const { wrapper } = await mountWith({ [firstPage]: [200, page([summary({ cost_price_cents: null })])] })
+    expect(wrapper.findAll('tbody tr')[0]?.text()).not.toContain('%')
+  })
+
   it('shows the stock columns and flags an article under its minimum', async () => {
     const stock = { on_hand: '3', reserved: '1', available: '2', min_qty: '5', location: 'B2', below_minimum: true }
     const { wrapper } = await mountWith({ [firstPage]: [200, page([summary({ stock }), summary({ id: '0193a1c2-7d4e-7f00-8a00-0000000000a3', code: 'X.1', stock: null })])] })
