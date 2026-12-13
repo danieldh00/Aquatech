@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.71.3',
+      date: '2026-12-13',
+      title: 'Gebruiker verwijderen of uitloggen en sleutels testen',
+      items: [
+        { text: 'Bij Gebruikers kun je een account nu overal uitloggen of definitief verwijderen (met je eigen wachtwoord).', for: ['beheer'] },
+        { text: 'Bij Instellingen en Captcha en spam staat weer een knop Sleutel testen voor de AI-sleutel en de captcha-sleutel.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.71.2',
       date: '2026-12-13',
       title: 'Offerte-opvolging in Beheer',
