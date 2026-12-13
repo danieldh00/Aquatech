@@ -218,6 +218,9 @@ export interface OrderInput {
   notes: string
   supplier_reference: string
   lines: OrderLineInput[]
+  /** Only for goods received at once: freight on the slip, in cents. */
+  freight_cents?: number | null
+  freight_note?: string
 }
 
 export interface ReceiveLineInput {
@@ -380,3 +383,41 @@ export const ordersPreload = preloaded(() => fetchOrders())
 
 /** First data of the Bestelvoorstel screen: the live proposal (the screen refreshes the automatic proposals itself). */
 export const proposalPreload = preloaded(() => fetchProposal())
+
+const documentLineSchema = z.object({
+  description: z.string(),
+  supplier_sku: z.string(),
+  ean: z.string(),
+  quantity: z.nullable(z.string()),
+  unit: z.string(),
+  unit_cost_cents: z.nullable(z.int()),
+  discount_pct: z.nullable(z.string()),
+  article_id: z.nullable(z.uuid()),
+  article_code: z.nullable(z.string()),
+  article_name: z.nullable(z.string()),
+  article_unit: z.nullable(z.string()),
+  /** `sure`: linked on a code or EAN; `suggestion`: lookalike description, to confirm; `none`. */
+  match: z.enum(['sure', 'suggestion', 'none']),
+})
+export type DocumentLine = z.infer<typeof documentLineSchema>
+
+const documentProposalSchema = z.object({
+  proposal: z.object({
+    kind: z.string(),
+    supplier_id: z.nullable(z.uuid()),
+    supplier_name: z.string(),
+    document_number: z.string(),
+    document_date: z.nullable(z.string()),
+    freight_cents: z.nullable(z.int()),
+    lines: z.array(documentLineSchema),
+  }),
+})
+export type DocumentProposal = z.infer<typeof documentProposalSchema>['proposal']
+
+/** Reads a supplier PDF with the AI: a proposal for the receipt form; nothing is stored or booked. */
+export async function readOrderDocument(file: File, client: ApiClient = api): Promise<DocumentProposal> {
+  const form = new FormData()
+  form.set('file', file)
+  const answer = await client.request('/api/purchasing/documents/read', { method: 'POST', body: form, schema: documentProposalSchema })
+  return answer.proposal
+}

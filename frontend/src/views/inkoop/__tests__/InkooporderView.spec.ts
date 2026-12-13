@@ -138,4 +138,37 @@ describe('InkooporderView', () => {
     })
     expect(router.currentRoute.value.params.id).toBe(orderId)
   })
+
+  it('fills a receipt from a supplier document and sends the freight', async () => {
+    const proposal = {
+      kind: 'orderbevestiging', supplier_id: supplierId, supplier_name: 'Groothandel Noord', document_number: '2026-4411', document_date: '2026-12-01', freight_cents: 8500,
+      lines: [
+        { description: 'Koppeling', supplier_sku: 'K-1', ean: '', quantity: '4', unit: 'st', unit_cost_cents: 11990, discount_pct: '45', article_id: articleId, article_code: 'UD.KBI.20.12', article_name: 'Koppeling', article_unit: 'stuk', match: 'suggestion' },
+        { description: 'Onbekend ding', supplier_sku: '', ean: '', quantity: '1', unit: '', unit_cost_cents: null, discount_pct: null, article_id: null, article_code: null, article_name: null, article_unit: null, match: 'none' },
+      ],
+    }
+    const { wrapper, bodies } = await mountAt('nieuw', {
+      'POST /api/purchasing/documents/read': [200, { proposal }],
+      'POST /api/purchasing/orders/received': [201, orderDetail()],
+    }, { direct: '1' })
+    const input = wrapper.get('input[type="file"]')
+    Object.defineProperty(input.element, 'files', { value: [new File(['%PDF-1.4'], 'bevestiging.pdf', { type: 'application/pdf' })] })
+    await input.trigger('change')
+    await flushPromises()
+    expect(wrapper.text()).toContain('1 regels ingelezen, waarvan 1 op omschrijving gekoppeld')
+    expect(wrapper.text()).toContain('Onbekend ding')
+    expect((wrapper.get('input[aria-label="Aantal UD.KBI.20.12"]').element as HTMLInputElement).value).toBe('4')
+    await button(wrapper, 'Ontvangst boeken').trigger('click')
+    await flushPromises()
+    expect(bodies[bodies.length - 1]).toMatchObject({ freight_cents: 8500, supplier_reference: '2026-4411', lines: [{ quantity: '4', unit_cost_cents: 11990, supplier_sku: 'K-1' }] })
+  })
+
+  it('shows the error when the document cannot be read', async () => {
+    const { wrapper } = await mountAt('nieuw', { 'POST /api/purchasing/documents/read': [409, { code: 'disabled', message: 'Inlezen met AI staat uit.' }] }, { direct: '1' })
+    const input = wrapper.get('input[type="file"]')
+    Object.defineProperty(input.element, 'files', { value: [new File(['%PDF-1.4'], 'x.pdf', { type: 'application/pdf' })] })
+    await input.trigger('change')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Inlezen met AI staat uit.')
+  })
 })
