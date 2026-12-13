@@ -69,7 +69,12 @@ final class AiUsageTest extends TestCase
         $mine = AiUsage::query()->sole();
         DB::table('ai_usage')->where('id', $mine->id)->update(['created_at' => '2026-03-04 23:30:00+00']);
 
-        $this->assertSame(1, $this->getJson('/api/admin/ai-usage?from=2026-03-05&to=2026-03-05')->json('total.requests'));
+        DB::table('ai_usage')->where('id', $foreign->id)->update(['created_at' => '2026-03-05 12:00:00+00']);
+
+        $answer = $this->getJson('/api/admin/ai-usage?from=2026-03-05&to=2026-03-05');
+        $this->assertSame(1, $answer->json('total.requests'));
+        $this->assertSame('2026-03-05', $answer->json('from'));
+        $this->assertSame('2026-03-05', $answer->json('to'));
         $this->assertSame(0, $this->getJson('/api/admin/ai-usage?from=2026-03-01&to=2026-03-04')->json('total.requests'));
     }
 }

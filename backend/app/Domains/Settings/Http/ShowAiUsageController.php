@@ -49,8 +49,8 @@ final class ShowAiUsageController
         $allNames = $allUserIds === [] ? [] : User::query()->whereIn('id', $allUserIds)->pluck('name', 'id')->all();
 
         return new JsonResponse([
-            'from' => $start->format('Y-m-d'),
-            'to' => $end->format('Y-m-d'),
+            'from' => $start->setTimezone('Europe/Amsterdam')->format('Y-m-d'),
+            'to' => $end->setTimezone('Europe/Amsterdam')->format('Y-m-d'),
             'eur_cents_per_usd' => $settings->int('aiEurCentsPerUsd'),
             'model' => $settings->string('aiModel'),
             'total' => [
