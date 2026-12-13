@@ -270,7 +270,11 @@ function draft(): Draft {
   }
 }
 
+let autosaveTimer: ReturnType<typeof setTimeout> | undefined
+
 async function load(id: string): Promise<void> {
+  // A pending autosave belongs to the quote we are leaving.
+  clearTimeout(autosaveTimer)
   notice.value = null
   if (id === 'nieuw') {
     // Like the old app: "Nieuwe offerte" creates the quote at once (the server fills dates, intro and terms from the
@@ -279,6 +283,7 @@ async function load(id: string): Promise<void> {
     loading.value = true
     try {
       const made = await createQuote({ lines: [] })
+      if (route.params.id !== 'nieuw') return
       await router.replace({ name: 'quote', params: { id: made.id } })
     } catch (error) {
       loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
@@ -426,7 +431,6 @@ function schedulePreview(): void {
 watch([form, lines], schedulePreview, { deep: true })
 
 // Autosave like the old app: an existing, unlocked quote is saved a moment after the last change.
-let autosaveTimer: ReturnType<typeof setTimeout> | undefined
 /** The draft as last loaded or saved; a different draft means unsaved changes. */
 let savedDraft = ''
 const saveState = ref('')
@@ -455,6 +459,8 @@ async function autosave(): Promise<void> {
     holder.saved = await updateQuote(current.id, draft())
   })
   if (!ok || holder.saved === null) return
+  // The route changed while the save was in flight: the form now shows another quote, so take nothing over.
+  if (current.id !== String(route.params.id)) return
   // The form keeps what the user typed meanwhile; only the server's version and totals are taken over.
   quote.value = holder.saved
   savedDraft = sent

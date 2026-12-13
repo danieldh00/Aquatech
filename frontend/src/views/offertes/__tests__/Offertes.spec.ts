@@ -113,6 +113,41 @@ describe('Offertes', () => {
     expect(wrapper.find('.qt-saved').text()).toBe('Opgeslagen')
   })
 
+  it('does not take over a late autosave answer after the route moved to another quote', async () => {
+    vi.useFakeTimers()
+    const other = '0193a1c2-7d4e-7f00-8a00-0000000b0002'
+    const otherQuote = { ...full, id: other, number: 'O2026-0002', title: 'Andere' }
+    const calls = stubFetch({
+      [`GET /api/quotes/${ID}`]: [200, full],
+      [`GET /api/quotes/${other}`]: [200, otherQuote],
+      'POST /api/quotes/preview': [200, preview],
+      [`PUT /api/quotes/${ID}`]: [200, full],
+      [`PUT /api/quotes/${other}`]: [200, otherQuote],
+    })
+    const inner = globalThis.fetch
+    let release: () => void = () => undefined
+    const held = new Promise<void>((resolve) => { release = resolve })
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'PUT' && (input instanceof Request ? input.url : String(input)).includes(ID)) await held
+      return inner(input, init)
+    })
+    const instance = await router(`/offertes/${ID}`)
+    const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [instance] } })
+    await flushPromises()
+    const description = wrapper.findAll('input').find((input) => (input.element as HTMLInputElement).value === 'Sproeier')
+    await description?.setValue('Sproeier groot')
+    await vi.advanceTimersByTimeAsync(2000)
+    await instance.push(`/offertes/${other}`)
+    await flushPromises()
+    release()
+    await flushPromises()
+    expect(calls).toContain(`PUT /api/quotes/${ID}`)
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+    expect(wrapper.text()).toContain('Offerte O2026-0002')
+    expect(calls).not.toContain(`PUT /api/quotes/${other}`)
+  })
+
   it('lists the header actions of the old app: status select, PDF / afdrukken, Excel and the menu', async () => {
     stubFetch({ [`GET /api/quotes/${ID}`]: [200, full], 'POST /api/quotes/preview': [200, preview] })
     const wrapper = mount(OfferteView, { attachTo: document.body, global: { plugins: [await router(`/offertes/${ID}`)] } })
