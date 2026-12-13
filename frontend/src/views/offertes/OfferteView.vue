@@ -273,8 +273,10 @@ function draft(): Draft {
 let autosaveTimer: ReturnType<typeof setTimeout> | undefined
 
 async function load(id: string): Promise<void> {
-  // A pending autosave belongs to the quote we are leaving.
+  // A pending autosave belongs to the quote we are leaving: send it now, so nothing typed in the last moment is lost.
   clearTimeout(autosaveTimer)
+  const leaving = quote.value
+  if (leaving !== null && leaving.id !== id && hasUnsavedChanges()) void updateQuote(leaving.id, draft()).catch(() => undefined)
   notice.value = null
   if (id === 'nieuw') {
     // Like the old app: "Nieuwe offerte" creates the quote at once (the server fills dates, intro and terms from the

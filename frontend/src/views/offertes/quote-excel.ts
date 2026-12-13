@@ -1,13 +1,34 @@
 import type { Quote } from '@/api/quotes'
 import { loadExcel, XLSX_TYPE } from '@/planner/excel'
 
+/** The cell and row parts of ExcelJS this file uses (the shared typing only covers what the planner needs). */
+interface Cell {
+  font: Record<string, unknown>
+  alignment: Record<string, unknown>
+  numFmt: string
+  fill: Record<string, unknown>
+}
+interface Row {
+  font: Record<string, unknown>
+  getCell: (index: number) => Cell
+  eachCell: (callback: (cell: Cell) => void) => void
+}
+interface Sheet {
+  columns: { width: number }[]
+  addRow: (values: unknown[]) => Row
+}
+interface Book {
+  addWorksheet: (name: string) => Sheet
+  xlsx: { writeBuffer: () => Promise<ArrayBuffer> }
+}
+
 /**
  * The quote as an Excel file for the customer's own administration: header data, the lines per section and the totals
  * exactly as the server calculated them (cents / 100 for display). Internal notes and line notes never go in.
  */
 export async function quoteWorkbook(quote: Quote): Promise<{ blob: Blob; filename: string }> {
   const ExcelJS = await loadExcel()
-  const workbook = new ExcelJS.Workbook()
+  const workbook = new ExcelJS.Workbook() as unknown as Book
   const sheet = workbook.addWorksheet('Offerte')
   sheet.columns = [{ width: 14 }, { width: 58 }, { width: 10 }, { width: 8 }, { width: 13 }, { width: 8 }, { width: 14 }]
   const euro = '€ #,##0.00'
