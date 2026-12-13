@@ -143,19 +143,19 @@ function has(role: Role, right: Right): boolean {
 
 /** Whether the box cannot be changed: the fixed role, a locked right, or a right another ticked right needs. */
 function matrixLocked(role: Role, right: Right): boolean {
-  return savingRole.value === role.id || role.locked || right.locked || neededBy(right.key, role.rights, catalogue.value.data).length > 0
+  return savingRoles.value.has(role.id) || role.locked || right.locked || neededBy(right.key, role.rights, catalogue.value.data).length > 0
 }
 
 const matrixError = ref<string | null>(null)
-/** The role whose tick is being saved: its boxes stay off, so two quick ticks cannot overwrite each other. */
-const savingRole = ref<string | null>(null)
+/** The roles whose tick is being saved: their boxes stay off, so two quick ticks cannot overwrite each other. */
+const savingRoles = ref<ReadonlySet<string>>(new Set())
 /** Raised after every save so the boxes are drawn again from the stored rights (also after a refusal). */
 const matrixVersion = ref(0)
 
 /** A tick in the matrix is saved at once, with the rights it needs (the server stores the same). */
 async function toggleCell(role: Role, right: Right, on: boolean): Promise<void> {
   matrixError.value = null
-  savingRole.value = role.id
+  savingRoles.value = new Set([...savingRoles.value, role.id])
   const wanted = on ? [...role.rights, right.key] : role.rights.filter((key) => key !== right.key)
   const rights = rightsWithNeeds(wanted, catalogue.value.data).filter(
     (key) => catalogue.value.data.find((item) => item.key === key)?.locked !== true,
@@ -167,7 +167,7 @@ async function toggleCell(role: Role, right: Right, on: boolean): Promise<void> 
     matrixError.value = errorText(error)
   }
   await reload()
-  savingRole.value = null
+  savingRoles.value = new Set([...savingRoles.value].filter((id) => id !== role.id))
   matrixVersion.value += 1
 }
 
