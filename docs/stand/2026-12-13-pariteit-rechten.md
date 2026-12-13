@@ -28,3 +28,12 @@ Every queued mail with customer data now implements `ShouldBeEncrypted` (quote, 
 reminder, season reminder, service request, purchase order, supplier tracking, shipment proof, quote request, stock
 alert, appointment answer, drawing submitted). `tests/Unit/QueuedMailEncryptionTest.php` fails on a new queued mail
 without it; mails without customer data are on its allow-list with a reason.
+
+## Freight and work order cores
+
+- `scripts/omzetting/pariteit/vracht.mjs` → `tests/Unit/Pariteit/VrachtTest.php`: freight rule per level
+  (`FreightRules::resolve`) and spreading an invoice over the lines (`FreightAllocation::allocate`), 250 cases each.
+  Exact match, no accepted difference.
+- `scripts/omzetting/pariteit/werkorder.mjs` → `tests/Unit/Pariteit/WerkorderTest.php`: steps (site order, phases,
+  hours), materials and progress of a work order from quote lines, 200 cases. Exact match; only the internal step and
+  material ids differ (old: one counter for both lists).
