@@ -454,7 +454,7 @@ async function bookHours(): Promise<void> {
       refreshQueue()
       return
     }
-    fill(await fetchWorkOrder(current.id))
+    fill(await fetchWorkOrder(current.id), true, true)
   })
   if (done) Object.assign(hoursForm, { start: '', end: '', pause: '0', minutes: '', note: '' })
 }
@@ -493,7 +493,7 @@ async function bookMaterial(): Promise<void> {
       refreshQueue()
       return
     }
-    fill(await fetchWorkOrder(current.id))
+    fill(await fetchWorkOrder(current.id), true, true)
   })
   if (done) {
     Object.assign(materialForm, { code: '', description: '', unit: '', quantity: '', note: '' })
@@ -506,7 +506,7 @@ async function dropHours(entryId: string): Promise<void> {
   if (!current) return
   await booking.run(async () => {
     await removeHours(current.id, entryId)
-    fill(await fetchWorkOrder(current.id))
+    fill(await fetchWorkOrder(current.id), true, true)
   })
 }
 
@@ -515,7 +515,7 @@ async function dropMaterial(entryId: string): Promise<void> {
   if (!current) return
   await booking.run(async () => {
     await removeMaterial(current.id, entryId)
-    fill(await fetchWorkOrder(current.id))
+    fill(await fetchWorkOrder(current.id), true, true)
   })
 }
 

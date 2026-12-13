@@ -227,7 +227,7 @@
 
 .pl-seg__btn[aria-pressed='true'] {
   background: var(--at-navy);
-  color: #fff;
+  color: var(--color-surface);
 }
 
 .pl-date {
@@ -258,7 +258,7 @@
 }
 
 .pl-panel--alert {
-  border-color: #c62828;
+  border-color: var(--at-danger);
 }
 
 .pl-panel h3 {
@@ -400,7 +400,7 @@
 }
 
 .pg-today {
-  background: rgb(55 186 200 / 8%);
+  background: color-mix(in srgb, var(--at-teal) 8%, transparent);
 }
 
 .pg-now {
@@ -408,7 +408,7 @@
   right: 0;
   left: 0;
   z-index: 2;
-  border-top: 2px solid #c62828;
+  border-top: 2px solid var(--at-danger);
 }
 
 .pg-pick {
@@ -708,7 +708,7 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
+  box-shadow: 0 4px 16px var(--color-shadow);
   list-style: none;
 }
 
@@ -729,7 +729,7 @@
 }
 
 .wo-menu__danger {
-  color: var(--color-danger, #b3261e);
+  color: var(--color-danger);
 }
 
 .wo-cols {
@@ -774,7 +774,7 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
+  box-shadow: 0 4px 16px var(--color-shadow);
   list-style: none;
 }
 
@@ -798,7 +798,7 @@
   gap: 8px;
   padding: 8px 10px;
   border-radius: var(--radius-md);
-  background: rgb(26 159 91 / 10%);
+  background: var(--at-green-soft);
 }
 
 .wo-progress {
