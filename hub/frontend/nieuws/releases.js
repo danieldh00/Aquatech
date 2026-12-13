@@ -13,6 +13,20 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.72.1',
+      date: '2026-12-13',
+      title: 'Te picken: Afdrukken zoals voorheen',
+      items: [
+        { text: 'Op Te picken staat nu de knop "Afdrukken (n)" met uitleg, zoals in de oude app.' },
+      ],
+    },
+    {
+      version: '1.72.0',
+      date: '2026-12-13',
+      title: 'Webshop-inhoud via de nieuwe app',
+      items: [],
+    },
+    {
       version: '1.71.9',
       date: '2026-12-13',
       title: 'Pakbonnen in bulk afdrukken en factuur bij verzenden van een bestelling op rekening',

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.72.1
+
+Te picken: knop Afdrukken primair, Naar Orderpick secundair; pakbon-id's worden hoofdletterongevoelig ontdubbeld.
+
+## 1.72.0
+
+- De webshop haalt in API-stand de blokken van de startpagina, de menuboom, de pagina's en de geüploade afbeeldingen uit de nieuwe app (`GET /api/shop/content`, `GET /api/shop/content/images/{id}`), met een cache van 30 s (voorbeeld 2 s). Zonder gepubliceerde inhoud blijven de vaste standaardteksten staan.
+- Nieuwe app: tabellen `shop_content` en `shop_images`, beheer-API onder `/api/webshop/content` (concept, publiceren, weggooien, terugzetten, pagina's, afbeeldingen) en de overnamestap `webshop-inhoud` (ADR 0138).
+
 ## 1.71.9
 
 `POST /api/orderpick/packing-slips` (`PrePickSlips`, `web_orders.packing_slip_printed_at`, migratie 0526), `InvoiceShippedWebOrder` bij `OrderShipped`, `WebOrderInvoicer` maakt ook een factuur voor een verzonden bestelling op rekening, `GET|POST /api/webshop/orders/{order}/invoice`. ADR 0140.
