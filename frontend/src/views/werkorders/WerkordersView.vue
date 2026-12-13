@@ -86,9 +86,9 @@ const ARCHIVE_OPTIONS = [
   { value: 'alleen', label: 'Alleen archief' },
 ]
 
-/** The five tiles of the old overview. */
 const columns = computed(() => (canArchive ? [{ key: 'select', label: 'Kies' }, ...baseColumns] : baseColumns))
 
+/** The five tiles of the old overview. */
 const tiles = computed(() => {
   const value = counts.value
   if (value === null) return []

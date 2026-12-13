@@ -30,7 +30,9 @@ final class ArchiveWorkOrdersController
         } else {
             $changed = $query->whereNull('archived_at')->whereIn('status', [WorkOrder::DONE, WorkOrder::CANCELLED])->update(['archived_at' => now()]);
         }
-        $this->audit->record($restore ? 'werkorders_archief_terug' : 'werkorders_gearchiveerd', $user->id, ['aantal' => $changed]);
+        if ($changed > 0) {
+            $this->audit->record($restore ? 'werkorders_archief_terug' : 'werkorders_gearchiveerd', $user->id, ['aantal' => $changed]);
+        }
 
         return new JsonResponse(['changed' => $changed, 'skipped' => count($ids) - $changed]);
     }

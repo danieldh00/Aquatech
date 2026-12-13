@@ -94,11 +94,12 @@ Route::prefix('public/appointment')->middleware('module:werkorders')->group(func
     Route::post('/respond', [PublicAppointmentController::class, 'respond'])->middleware('throttle:10,1,afspraak-reageren')->name('public.appointment.respond');
 });
 
-// Linking by name needs the right to see customers as well.
+// The archive: rights werkorders and beheer.
 Route::middleware(['auth:sanctum', 'throttle:20,1,werkorders-archief', 'right:werkorders', 'right:beheer', 'module:werkorders'])->group(function (): void {
     Route::post('/workorders/archive', ArchiveWorkOrdersController::class)->name('workorders.archive');
 });
 
+// Linking by name needs the right to see customers as well.
 Route::middleware(['auth:sanctum', 'throttle:10,1,werkorders-koppelen', 'right:werkorders', 'right:klanten', 'module:werkorders'])->group(function (): void {
     Route::post('/workorders/link-customers', LinkWorkOrderCustomersController::class)->name('workorders.link-customers');
 });

@@ -304,8 +304,12 @@ final class WorkOrdersTest extends TestCase
         $this->postJson('/api/workorders/archive', ['ids' => [$done], 'restore' => true])->assertOk()->assertJson(['changed' => 1]);
         $this->assertCount(2, $this->getJson('/api/workorders')->json('data'));
 
+        DB::table('work_orders')->where('id', $done)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
+        $this->postJson('/api/workorders/archive', ['ids' => [$done]])->assertOk()->assertJson(['changed' => 0]);
+        $this->assertNull(DB::table('work_orders')->where('id', $done)->value('archived_at'));
+
         $this->actingAs($this->worker());
-        $this->postJson('/api/workorders/archive', ['ids' => [$done]])->assertForbidden();
+        $this->postJson('/api/workorders/archive', ['ids' => [$open]])->assertForbidden();
     }
 
     /**
