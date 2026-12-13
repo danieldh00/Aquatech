@@ -60,6 +60,25 @@ final class StockAlertsTest extends TestCase
         $this->postJson('/api/shop/stock-alerts', ['code' => 'OUT-X', 'email' => 'veel@example.nl'], $this->shopHeaders())->assertStatus(429);
     }
 
+    public function test_many_old_alerts_for_sold_out_articles_never_hold_back_an_article_that_is_back(): void
+    {
+        Mail::fake();
+        $this->mailSettings();
+        $soldOut = $this->shopArticle('OUT-1', 100);
+        $back = $this->shopArticle('BACK-1', 100);
+        foreach (range(1, 250) as $index) {
+            $this->postJson('/api/shop/stock-alerts', ['code' => 'OUT-1', 'email' => 'oud'.$index.'@example.nl'], $this->shopHeaders())->assertNoContent();
+        }
+        $this->travel(1)->days();
+        $this->postJson('/api/shop/stock-alerts', ['code' => 'BACK-1', 'email' => 'nieuw@example.nl'], $this->shopHeaders())->assertNoContent();
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->receive($back, '3');
+
+        $this->assertSame(1, app(StockAlerts::class)->send());
+        Mail::assertQueued(StockAlertMail::class, fn (StockAlertMail $mail): bool => $mail->hasTo('nieuw@example.nl'));
+        $this->assertSame(250, StockAlert::query()->where('article_id', $soldOut->id)->count());
+    }
+
     public function test_an_old_alert_lapses(): void
     {
         $this->shopArticle('SPR-7', 1000);

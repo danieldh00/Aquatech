@@ -6,6 +6,7 @@ use App\Domains\Articles\ArticleDirectory;
 use App\Domains\Mail\MailAccount;
 use App\Domains\Webshop\Orders\ShopAddress;
 use App\Domains\Webshop\StockAvailability;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -26,6 +27,9 @@ final class StockAlerts
     public const int MAX_AGE_DAYS = 180;
 
     private const int PER_ROUND = 200;
+
+    /** Articles with an alert looked at per round. */
+    private const int ARTICLES_PER_ROUND = 5000;
 
     public function __construct(
         private readonly ArticleDirectory $articles,
@@ -56,8 +60,14 @@ final class StockAlerts
             if (StockAlert::query()->where('email', $address)->count() >= self::MAX_PER_EMAIL) {
                 return 'too_many';
             }
-            $alert = new StockAlert;
-            $alert->forceFill(['article_id' => $article['id'], 'email' => $address, 'created_at' => now()])->save();
+            try {
+                $alert = new StockAlert;
+                $alert->forceFill(['article_id' => $article['id'], 'email' => $address, 'created_at' => now()]);
+                // A savepoint: a refused insert must not abort the surrounding transaction.
+                DB::transaction(static fn (): bool => $alert->save());
+            } catch (UniqueConstraintViolationException) {
+                // The same request twice at the same moment: the alert exists, which is what was asked.
+            }
 
             return 'ok';
         });
@@ -74,12 +84,20 @@ final class StockAlerts
         if ($this->mail->source() === 'none') {
             return 0;
         }
-        $alerts = StockAlert::query()->orderBy('created_at')->limit(self::PER_ROUND)->get();
-        if ($alerts->isEmpty()) {
+        // First the articles that can be ordered again (alerts of articles still out of stock never block the others),
+        // then the oldest alerts of those articles.
+        $waiting = [];
+        foreach (StockAlert::query()->distinct()->orderBy('article_id')->limit(self::ARTICLES_PER_ROUND)->pluck('article_id') as $id) {
+            if (is_string($id)) {
+                $waiting[] = $id;
+            }
+        }
+        $free = $this->stock->available($waiting);
+        $articleIds = array_values(array_filter($waiting, static fn (string $id): bool => ($free[$id] ?? 0) > 0));
+        if ($articleIds === []) {
             return 0;
         }
-        $articleIds = array_values(array_unique(array_map(static fn (StockAlert $alert): string => $alert->article_id, $alerts->all())));
-        $free = $this->stock->available($articleIds);
+        $alerts = StockAlert::query()->whereIn('article_id', $articleIds)->orderBy('created_at')->limit(self::PER_ROUND)->get();
         $known = $this->articles->byIds($articleIds);
         $base = $this->shop->base();
         $sent = 0;
