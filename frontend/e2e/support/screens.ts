@@ -79,6 +79,7 @@ export const screens: Screen[] = [
   { name: 'dpd', path: './beheer/koppelingen/dpd', view: 'src/views/koppelingen/DpdView.vue' },
   { name: 'google-drive', path: './beheer/koppelingen/google-drive', view: 'src/views/koppelingen/GoogleDriveView.vue' },
   { name: 'backups', path: './beheer/systeem/back-ups', view: 'src/views/BackupsView.vue' },
+  { name: 'logboek', path: './beheer/systeem/logboek', view: 'src/views/LogboekView.vue' },
   { name: 'monitoring', path: './beheer/systeem/bewaking', view: 'src/views/BewakingView.vue' },
   { name: 'suppliers', path: './leveranciers', view: 'src/views/LeveranciersView.vue' },
   { name: 'purchase-orders', path: './inkooporders', view: 'src/views/inkoop/InkoopordersView.vue' },
