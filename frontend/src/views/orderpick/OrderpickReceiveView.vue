@@ -9,7 +9,6 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
 import UiInput from '@/components/ui/UiInput.vue'
-import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 
 import OrderpickModes from './OrderpickModes.vue'
@@ -99,19 +98,15 @@ onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onVisib
 <template>
   <div class="op">
     <OrderpickModes active="receive" />
-    <UiPageHeader
-      title="Goederen ontvangen"
-      subtitle="Kies een bestelde inkooporder of scan het ordernummer, de referentie of een artikel."
-    >
-      <template #actions>
-        <UiButton
-          :busy="loading"
-          @click="load()"
-        >
-          Vernieuwen
-        </UiButton>
-      </template>
-    </UiPageHeader>
+    <div class="op-head">
+      <h1>Goederen ontvangen</h1>
+      <UiButton
+        :busy="loading"
+        @click="load()"
+      >
+        Vernieuwen
+      </UiButton>
+    </div>
 
     <div
       class="op-stack"

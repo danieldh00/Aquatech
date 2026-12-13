@@ -19,7 +19,6 @@ import UiCard from '@/components/ui/UiCard.vue'
 import UiEmpty from '@/components/ui/UiEmpty.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiInput from '@/components/ui/UiInput.vue'
-import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 
 import { findLine, locationName, newClientId, nextOpenLine, summarize, totalOf, parseQuantity } from './counting-core'
 import OrderpickModes from './OrderpickModes.vue'
@@ -258,19 +257,18 @@ onBeforeUnmount(() => { camera.stop() })
 
     <!-- Locations of the running count -->
     <template v-if="location === null">
-      <UiPageHeader
-        :title="count ? `Telling ${count.number}` : 'Voorraad tellen'"
-        :subtitle="count ? `Peildatum ${count.reference_date}. Kies een locatie en tel wat je daar ziet: je ziet niet hoeveel er volgens de administratie ligt.` : 'Tel de voorraad per locatie.'"
-      >
-        <template #actions>
-          <UiButton
-            :busy="loading"
-            @click="loadCount()"
-          >
-            Vernieuwen
-          </UiButton>
-        </template>
-      </UiPageHeader>
+      <div class="op-head">
+        <h1>{{ count ? `Telling ${count.number}` : 'Voorraad tellen' }}</h1>
+        <UiButton
+          :busy="loading"
+          @click="loadCount()"
+        >
+          Vernieuwen
+        </UiButton>
+      </div>
+      <p class="op-sub op-note">
+        {{ count ? `Peildatum ${count.reference_date}. Kies een locatie en tel wat je daar ziet: je ziet niet hoeveel er volgens de administratie ligt.` : 'Tel de voorraad per locatie.' }}
+      </p>
       <UiCard>
         <UiEmpty v-if="!loading && count === null && !loadError">
           Er loopt nu geen voorraadtelling. Een beheerder start die in Artikelen.
