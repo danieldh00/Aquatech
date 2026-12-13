@@ -144,7 +144,7 @@ final class ArchiveController
                 $deleted = DB::transaction(static function () use ($kind, $id): int {
                     $locked = ArchiveKind::purgeable($kind)->where('id', $id)->lockForUpdate()->pluck('id');
 
-                    return $locked->isEmpty() ? 0 : ArchiveKind::purgeable($kind)->where('id', $id)->delete();
+                    return $locked->isEmpty() ? 0 : ArchiveKind::purgeable($kind)->toBase()->where('id', $id)->delete();
                 });
                 $deleted > 0 ? $removed++ : $blocked++;
             } catch (QueryException $error) {
