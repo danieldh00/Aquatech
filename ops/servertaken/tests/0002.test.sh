@@ -30,7 +30,9 @@ cat >"$WORK/bin/docker" <<'SH'
 case "$1" in
   pull) [ ! -e "$FAKE_STATE/pullfail" ] || exit 1; exit 0 ;;
   tag) echo "$2 $3" >>"$FAKE_STATE/tags"; exit 0 ;;
-  image) echo "${@: -1}@sha256:$(cat "$FAKE_STATE/digest")" | sed 's/:master@/@/' ;;
+  image) digest="$(cat "$FAKE_STATE/digest")"
+    [[ "${@: -1}" != *:latest ]] || digest="$(cat "$FAKE_STATE/olddigest" 2>/dev/null || echo old1)"
+    echo "${@: -1}@sha256:$digest" | sed -E 's/:(master|latest)@/@/' ;;
   network) grep -qx "$3" "$FAKE_STATE/networks" 2>/dev/null ;;
   compose)
     echo "$*" >>"$FAKE_STATE/compose"
@@ -136,4 +138,18 @@ touch "$PROEF/images.env"
 n=$(ups); bash "$TASK" hub-proef >"$WORK/out" 2>&1 || fail "proef stopped"
 grep -q 'proefomgeving staat uit' "$WORK/out" || fail "proef stopped message"; [ "$(ups)" = "$n" ] || fail "stopped proef must not start"
 pass "a stopped test stack is left off by the update timer"
+
+# hub-proef runs its own copy of the old app: a new old-app release alone must update the stack.
+for name in app_key db_migrate_password db_app_password; do echo secret >"$PROEF/secrets/$name"; done
+echo tunnelnet >"$FAKE_STATE/networks"; echo old1 >"$FAKE_STATE/olddigest"
+HUB_UPDATE_LOCKED=1 bash "$TASK" hub-proef >"$WORK/out" 2>&1 || fail "proef update"
+grep -qx 'OLD_APP_IMAGE=ghcr.io/danieldh00/aquatech@sha256:old1' "$PROEF/images.env" || fail "old app pinned to its digest"
+n=$(ups); HUB_UPDATE_LOCKED=1 bash "$TASK" hub-proef >"$WORK/out" 2>&1 || fail "proef no-op"
+[ "$(ups)" = "$n" ] || fail "same old app digest must not restart"
+echo old2 >"$FAKE_STATE/olddigest"
+HUB_UPDATE_LOCKED=1 bash "$TASK" hub-proef >"$WORK/out" 2>&1 || fail "proef old app update"
+[ "$(ups)" -gt "$n" ] || fail "new old app release must restart"
+grep -qx 'OLD_APP_IMAGE=ghcr.io/danieldh00/aquatech@sha256:old2' "$PROEF/images.env" || fail "new old app digest"
+if grep -q OLD_APP_IMAGE "$STACK_DIR/images.env"; then fail "other stacks must not pin an old app"; fi
+pass "the test stack follows new releases of the old app"
 echo "all 0002 tests passed"

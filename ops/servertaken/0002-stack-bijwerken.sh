@@ -58,12 +58,23 @@ optional_secret graph_client_secret
 
 # errexit does not apply inside $(...): a failed pull must not fall back to the stale local tag.
 resolve() {
-  docker pull --quiet "$1:$IMAGE_CHANNEL" >/dev/null || return 1
-  docker image inspect --format '{{index .RepoDigests 0}}' "$1:$IMAGE_CHANNEL"
+  local tag="${2:-$IMAGE_CHANNEL}"
+  docker pull --quiet "$1:$tag" >/dev/null || return 1
+  docker image inspect --format '{{index .RepoDigests 0}}' "$1:$tag"
 }
 new_app="$(resolve "$APP_IMAGE_REPO")" || die "pull van $APP_IMAGE_REPO:$IMAGE_CHANNEL mislukt"
 new_web="$(resolve "$WEB_IMAGE_REPO")" || die "pull van $WEB_IMAGE_REPO:$IMAGE_CHANNEL mislukt"
+new_old=""
 new_env="APP_IMAGE=$new_app"$'\n'"WEB_IMAGE=$new_web"
+# The test stack runs its own copy of the old app (service oudeapp). It follows the newest release of the old
+# app on its own; without this it kept the image it first started with, because `up` never pulls and the host's
+# :latest only moves when production updates.
+if [ "$DB_MODE" = proef ]; then
+  OLD_APP_IMAGE_REPO="$(env_get OLD_APP_IMAGE_REPO "$STACK_DIR/.env" 2>/dev/null || true)"
+  OLD_APP_IMAGE_REPO="${OLD_APP_IMAGE_REPO:-ghcr.io/danieldh00/aquatech}"
+  new_old="$(resolve "$OLD_APP_IMAGE_REPO" latest)" || die "pull van $OLD_APP_IMAGE_REPO:latest mislukt"
+  new_env+=$'\n'"OLD_APP_IMAGE=$new_old"
+fi
 
 # Images that failed before are not retried every run; the run stays failed so it is visible.
 # Retry with --force, or wait for a newer image.
@@ -82,7 +93,7 @@ if [ "$new_env" != "$(cat "$STACK_DIR/images.env" 2>/dev/null)" ]; then
   cp "$STACK_DIR/images.env" "$STACK_DIR/images.prev.env" 2>/dev/null || true
 fi
 printf '%s\n' "$new_env" >"$STACK_DIR/images.env"
-log "nieuw: ${new_app##*@} / ${new_web##*@}"
+log "nieuw: ${new_app##*@} / ${new_web##*@}${new_old:+ / oude app ${new_old##*@}}"
 
 # `up` runs the one-off `migrate` service first; the other services only start when it succeeded.
 if compose up -d --remove-orphans --wait --wait-timeout 240; then
@@ -91,7 +102,7 @@ if compose up -d --remove-orphans --wait --wait-timeout 240; then
   # Keep the previous images local for a rollback without the registry: a local tag stops
   # `image prune` from removing them. No prune here: the host is shared with the old app, whose
   # own update script manages its images.
-  for key in APP_IMAGE WEB_IMAGE; do
+  for key in APP_IMAGE WEB_IMAGE OLD_APP_IMAGE; do
     ref="$(env_get "$key" "$STACK_DIR/images.prev.env" 2>/dev/null || true)"
     [ -z "$ref" ] || docker tag "$ref" "${ref%@*}:prev-$STACK" || log "kon $ref niet als prev taggen"
   done
