@@ -7,4 +7,4 @@ titel: Werkorder: zones en materialen opnieuw overnemen, werkbon afdrukken
 
 ## Changelog
 - Backend: `POST /api/workorders/{id}/rezones` en `/rematerials` (`WorkOrderRefresh`), `PlanSource` met `PlanWorkOrderSource` (Planner), plannerkern `workOrderZones` en CLI-methode.
-- Frontend: menu-acties met bevestiging, aandachtspunten van het plan, afdrukweergave `WerkorderPrint`.
+- Frontend: menu-acties (materialen met bevestiging), aandachtspunten van het plan, afdrukweergave `WerkorderPrint`.

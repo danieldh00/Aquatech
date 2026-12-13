@@ -18,6 +18,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Mockery\MockInterface;
 use Tests\Feature\Domains\Stock\StockTestHelpers;
 use Tests\TestCase;
 
@@ -325,14 +326,14 @@ final class WorkOrdersTest extends TestCase
         $planId = (string) Str::uuid();
         $quoteId = (string) Str::uuid();
         DB::table('work_orders')->where('id', $id)->update(['plan_id' => $planId, 'quote_id' => $quoteId]);
-        $this->mock(PlanSource::class, function ($mock): void {
+        $this->mock(PlanSource::class, function (MockInterface $mock): void {
             $mock->shouldReceive('zones')->andReturn([
                 'title' => 'Tuin', 'warnings' => ['Druk is krap.'], 'design' => null,
                 'zones' => [['name' => 'Zone 1', 'kind' => 'Gazon', 'parts' => '3× Rotor', 'flow_lph' => 900, 'pipe_m' => 12.5, 'pressure_bar' => 3.1, 'required_bar' => 2.8, 'ok' => true]],
                 'heads' => [['nr' => 1, 'zone' => 'Zone 1', 'kind' => 'Rotor', 'nozzle' => 'MP2000', 'sector' => '90°', 'arc' => 90, 'r' => 6.5, 'left' => 0, 'left_text' => 'rechts', 'x' => 1.0, 'y' => 2.0]],
             ]);
         });
-        $this->mock(QuoteSource::class, function ($mock) use ($quoteId): void {
+        $this->mock(QuoteSource::class, function (MockInterface $mock) use ($quoteId): void {
             $mock->shouldReceive('forWorkOrder')->andReturn([
                 'id' => $quoteId, 'number' => 'OF-1', 'status' => 'akkoord', 'title' => 'T', 'owner_id' => null, 'customer_id' => null, 'customer' => [],
                 'plan_id' => null, 'plan_title' => null, 'internal_note' => null,
