@@ -4,6 +4,7 @@ namespace App\Domains\Purchasing;
 
 use App\Support\Tenancy\BelongsToTenant;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -42,6 +43,17 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 final class PurchaseOrder extends Model
 {
     use BelongsToTenant, HasUuids;
+
+    /**
+     * Orders whose goods reach our warehouse: not a supplier delivery straight to the customer or another address
+     * (Melding: TAK-0022), whose goods never enter our stock.
+     *
+     * @param  Builder<PurchaseOrder>  $query
+     */
+    public function scopeAtWarehouse(Builder $query): void
+    {
+        $query->where(fn (Builder $match) => $match->whereNull('web_order_id')->orWhere('delivery_kind', self::TO_WAREHOUSE));
+    }
 
     public const string CONCEPT = 'concept';
 

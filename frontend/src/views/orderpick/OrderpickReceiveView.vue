@@ -1,0 +1,220 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
+
+import { ApiError } from '@/api/errors'
+import { fetchReceipts, lookupReceipt, type ReceiptSummary } from '@/api/receipts'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiEmpty from '@/components/ui/UiEmpty.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+import UiPill from '@/components/ui/UiPill.vue'
+
+import OrderpickModes from './OrderpickModes.vue'
+import { signalScan, useBarcodeCamera } from './useBarcodeCamera'
+import './orderpick.css'
+
+/**
+ * Goods receipt, step 1 (ADR 0141): the ordered purchase orders, earliest expected first. A scan (hand scanner with
+ * Enter, or the camera) of an order number or supplier reference opens that order; a scan of an article shows the
+ * orders it is still open on (one order opens at once, with that article already scanned).
+ */
+
+const router = useRouter()
+const orders = ref<ReceiptSummary[]>([])
+const note = ref('')
+const loading = ref(true)
+const loadError = ref<string | null>(null)
+const lookupText = ref('')
+const lookupFeedback = ref<{ ok: boolean; text: string } | null>(null)
+
+function errorText(error: unknown): string {
+  return error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+}
+
+async function load(): Promise<void> {
+  loading.value = true
+  try {
+    orders.value = await fetchReceipts()
+    note.value = ''
+    loadError.value = null
+  } catch (error) {
+    loadError.value = errorText(error)
+  } finally {
+    loading.value = false
+  }
+}
+
+async function lookup(raw: string): Promise<void> {
+  const code = raw.trim()
+  if (code === '') return
+  try {
+    const found = await lookupReceipt(code)
+    if (found.orders.length === 0) {
+      lookupFeedback.value = { ok: false, text: `Geen open inkooporder gevonden voor ${code}.` }
+      signalScan(false)
+      return
+    }
+    signalScan(true)
+    lookupFeedback.value = null
+    const [only] = found.orders
+    if (found.orders.length === 1 && only !== undefined) {
+      await router.push({ name: 'orderpick-receive-order', params: { id: only.id }, query: found.kind === 'article' ? { scan: code } : {} })
+      return
+    }
+    orders.value = found.orders
+    note.value = found.kind === 'article' ? `${String(found.orders.length)} orders met dit artikel. Kies de order van de levering.` : `${String(found.orders.length)} orders gevonden.`
+  } catch (error) {
+    lookupFeedback.value = { ok: false, text: errorText(error) }
+  }
+}
+
+function submitLookup(): void {
+  const value = lookupText.value
+  lookupText.value = ''
+  void lookup(value)
+}
+
+const camera = useBarcodeCamera((code) => { void lookup(code) })
+
+const dateFormat = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', dateStyle: 'medium' })
+
+function expected(date: string | null): string {
+  return date === null ? '' : dateFormat.format(new Date(`${date}T12:00:00`))
+}
+
+function onVisible(): void {
+  if (document.visibilityState === 'visible') void load()
+}
+
+onMounted(() => {
+  void load()
+  document.addEventListener('visibilitychange', onVisible)
+})
+onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onVisible) })
+</script>
+
+<template>
+  <OrderpickModes active="receive" />
+  <UiPageHeader
+    title="Goederen ontvangen"
+    subtitle="Kies een bestelde inkooporder of scan het ordernummer, de referentie of een artikel."
+  >
+    <template #actions>
+      <UiButton
+        :busy="loading"
+        @click="load()"
+      >
+        Vernieuwen
+      </UiButton>
+    </template>
+  </UiPageHeader>
+
+  <div
+    class="op-stack"
+    :aria-busy="loading ? 'true' : 'false'"
+  >
+    <UiCard>
+      <form
+        class="op-scan"
+        @submit.prevent="submitLookup"
+      >
+        <UiField
+          v-slot="{ id, describedBy }"
+          label="Scan of zoek"
+        >
+          <UiInput
+            :id="id"
+            v-model="lookupText"
+            :described-by="describedBy"
+            placeholder="Ordernummer, referentie of artikel"
+            autocomplete="off"
+            enterkeyhint="go"
+          />
+        </UiField>
+        <UiButton
+          v-if="camera.supported"
+          type="button"
+          @click="camera.on.value ? camera.stop() : camera.start()"
+        >
+          {{ camera.on.value ? 'Camera uit' : 'Camera' }}
+        </UiButton>
+      </form>
+      <p
+        v-if="lookupFeedback"
+        class="op-scan-result"
+        :class="lookupFeedback.ok ? 'op-scan-result--ok' : 'op-scan-result--wrong'"
+        role="status"
+      >
+        {{ lookupFeedback.text }}
+      </p>
+      <div
+        v-if="camera.on.value"
+        class="op-camera"
+      >
+        <video
+          :ref="(element) => { camera.video.value = element as HTMLVideoElement | null }"
+          class="op-video"
+          playsinline
+          muted
+        />
+      </div>
+      <UiAlert
+        v-if="camera.error.value"
+        tone="error"
+      >
+        {{ camera.error.value }}
+      </UiAlert>
+    </UiCard>
+
+    <UiAlert
+      v-if="loadError"
+      tone="error"
+    >
+      De inkooporders konden niet worden geladen: {{ loadError }}
+    </UiAlert>
+    <p
+      v-if="note"
+      class="op-sub"
+    >
+      {{ note }}
+    </p>
+
+    <UiCard>
+      <UiEmpty v-if="!loading && orders.length === 0 && !loadError">
+        Er zijn geen bestelde inkooporders om te ontvangen.
+      </UiEmpty>
+      <ul
+        v-else
+        class="op-orders"
+      >
+        <li
+          v-for="order in orders"
+          :key="order.id"
+        >
+          <RouterLink
+            class="op-order"
+            :to="{ name: 'orderpick-receive-order', params: { id: order.id } }"
+          >
+            <span>
+              <span class="op-strong">{{ order.number }}</span>
+              <span class="op-sub">
+                {{ order.supplier_name }}{{ order.supplier_reference ? ` · ${order.supplier_reference}` : '' }}{{ order.expected_on ? ` · verwacht ${expected(order.expected_on)}` : '' }}
+              </span>
+              <span class="op-sub">{{ order.line_count }} {{ order.line_count === 1 ? 'regel' : 'regels' }} · {{ order.open_quantity }} te ontvangen</span>
+            </span>
+            <UiPill
+              v-if="order.partial"
+              tone="info"
+            >
+              Deels ontvangen
+            </UiPill>
+          </RouterLink>
+        </li>
+      </ul>
+    </UiCard>
+  </div>
+</template>

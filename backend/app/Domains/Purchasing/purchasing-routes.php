@@ -13,7 +13,9 @@ use App\Domains\Purchasing\Http\GenerateCustomerOrdersController;
 use App\Domains\Purchasing\Http\ListCustomerOrdersController;
 use App\Domains\Purchasing\Http\ListOrdersController;
 use App\Domains\Purchasing\Http\ListProposalsController;
+use App\Domains\Purchasing\Http\ListReceiptsController;
 use App\Domains\Purchasing\Http\ListSupplierPacksController;
+use App\Domains\Purchasing\Http\LookupReceiptController;
 use App\Domains\Purchasing\Http\OrderExcelController;
 use App\Domains\Purchasing\Http\OrderPdfController;
 use App\Domains\Purchasing\Http\PlaceOrderController;
@@ -23,6 +25,7 @@ use App\Domains\Purchasing\Http\ReadFreightInvoiceController;
 use App\Domains\Purchasing\Http\ReadOrderDocumentController;
 use App\Domains\Purchasing\Http\ReadOrderInvoiceController;
 use App\Domains\Purchasing\Http\ReceiveOrderController;
+use App\Domains\Purchasing\Http\ReceiveReceiptController;
 use App\Domains\Purchasing\Http\RefreshProposalsController;
 use App\Domains\Purchasing\Http\RestoreProposalsController;
 use App\Domains\Purchasing\Http\SendOrderController;
@@ -30,6 +33,7 @@ use App\Domains\Purchasing\Http\ShowOrderController;
 use App\Domains\Purchasing\Http\ShowOrderDocumentController;
 use App\Domains\Purchasing\Http\ShowOrderMailController;
 use App\Domains\Purchasing\Http\ShowProposalController;
+use App\Domains\Purchasing\Http\ShowReceiptController;
 use App\Domains\Purchasing\Http\StoreOrderController;
 use App\Domains\Purchasing\Http\StoreOrderDocumentController;
 use App\Domains\Purchasing\Http\StoreOrderFreightInvoiceController;
@@ -100,4 +104,12 @@ Route::middleware(['auth:sanctum', 'throttle:30,1,stock-freight', 'right:voorraa
 // A purchase order by mail to the supplier (Melding: TAK-0022): 30 per 10 minutes per user, as in the old application.
 Route::middleware(['auth:sanctum', 'throttle:30,10,purchasing-mail', 'right:voorraad'])->prefix('purchasing')->group(function (): void {
     Route::post('/orders/{order}/send', SendOrderController::class)->whereUuid('order')->name('purchasing.orders.send');
+});
+
+// Goods receipt in the orderpick app (ADR 0141): right `orderpick`, modules `orderpick` and `ontvangst`, answers without prices.
+Route::middleware(['auth:sanctum', 'throttle:120,1,orderpick-receipts', 'right:orderpick', 'module:orderpick', 'module:ontvangst'])->prefix('orderpick/receipts')->group(function (): void {
+    Route::get('/', ListReceiptsController::class)->name('orderpick.receipts.index');
+    Route::get('/lookup', LookupReceiptController::class)->name('orderpick.receipts.lookup');
+    Route::get('/{order}', ShowReceiptController::class)->whereUuid('order')->name('orderpick.receipts.show');
+    Route::post('/{order}/receive', ReceiveReceiptController::class)->whereUuid('order')->name('orderpick.receipts.receive');
 });

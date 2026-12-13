@@ -293,6 +293,20 @@ final class ArticleDirectory
     }
 
     /**
+     * Ids of the articles with this EAN (exact match on the indexed column, also in capitals); a scan at the goods receipt finds order lines through it.
+     *
+     * @return list<string>
+     */
+    public function idsByEan(string $ean): array
+    {
+        if ($ean === '') {
+            return [];
+        }
+
+        return array_values(array_filter(Article::query()->whereIn('ean', array_unique([$ean, mb_strtoupper($ean)]))->pluck('id')->all(), is_string(...)));
+    }
+
+    /**
      * The given articles by id (unknown ids are left out).
      *
      * @param  list<string>  $ids

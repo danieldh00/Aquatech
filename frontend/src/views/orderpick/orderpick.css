@@ -169,3 +169,63 @@
   display: grid;
   gap: 8px;
 }
+
+/* Mode tabs (Picken, Ontvangen, Tellen). */
+.op-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+
+.op-mode {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.op-mode.active {
+  border-color: var(--at-navy);
+  background: var(--at-navy);
+  color: #fff;
+}
+
+/* The line a receipt or count is busy with, and the buttons of a handled line. */
+.op-current {
+  border: 2px solid var(--at-navy);
+}
+
+.op-scan-state {
+  margin: 8px 0;
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+
+.op-scan-state--good {
+  color: var(--at-green);
+}
+
+.op-line-button {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.op-line-button:disabled {
+  cursor: default;
+}
