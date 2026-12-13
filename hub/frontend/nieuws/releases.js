@@ -13,6 +13,22 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.76.1',
+      date: '2026-12-13',
+      title: 'Kenmerken in bulk blijft niet hangen op een mislukt artikel',
+      items: [
+        { text: 'Het bulk opzoeken van kenmerken slaat een artikel dat onverwacht mislukt voortaan over in de volgende ronde.' },
+      ],
+    },
+    {
+      version: '1.76.0',
+      date: '2026-12-13',
+      title: 'Kenmerken van alle artikelen in één keer opzoeken',
+      items: [
+        { text: 'Op Import en export start je nu "Kenmerken opzoeken" voor alle artikelen zonder kenmerken. Het loopt op de achtergrond, je ziet de voortgang en kunt stoppen. Er geldt een dagelijks maximum.' },
+      ],
+    },
+    {
       version: '1.75.9',
       date: '2026-12-13',
       title: 'Voorraadmelding, betalingsherinnering en accountmails gelijk aan de oude app',

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.76.1
+
+- Mislukte artikelen krijgen een opzoekmarkering; het starten van een ronde is vergrendeld.
+
+## 1.76.0
+
+- Achtergrondtaak voor het opzoeken van kenmerken (max. 500 artikelen per run, stopt bij limiet of fout); kolom `specs_looked_up_at` op artikelen.
+
 ## 1.75.9
 
 - `StockAlertText`, `OrderPaymentReminderText`, `AccountMailText` (nieuw): onderwerp en alinea's van de mailtypes `weer_op_voorraad`, `betalingsherinnering`/`betalingsherinnering_mislukt` en `account_bevestigen`/`account_wachtwoord`/`account_uitnodiging`, woord voor woord als oud `web-orders-mail.js` en `shop-accounts.js`.
