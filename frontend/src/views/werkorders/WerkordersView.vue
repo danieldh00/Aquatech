@@ -1,13 +1,20 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
+import { can } from '@/session'
+import { saveFile } from '@/utils/save-file'
 import {
+  downloadWorkOrderList,
+  fetchDeletedWorkOrders,
   fetchWorkOrders,
-  formatMinutes,
+  linkWorkOrderCustomers,
+  restoreWorkOrder,
+  STATUS_LABELS,
+  WORK_ORDER_STATUSES,
+  type WorkOrderCounts,
   PER_PAGE,
-  STATUS_FILTERS,
   statusTone,
   workOrderDate,
   workOrdersPreload,
@@ -17,10 +24,7 @@ import {
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
-import UiField from '@/components/ui/UiField.vue'
-import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
-import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPager from '@/components/ui/UiPager.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
@@ -43,22 +47,56 @@ const loading = ref(true)
 const loadError = ref<string | null>(null)
 const search = ref('')
 const status = ref<StatusFilter>('open_all')
-const mine = ref('')
+const mine = ref(false)
+const includeFinished = ref(false)
+const unlinkedOnly = ref(false)
+const counts = ref<WorkOrderCounts | null>(null)
+const trash = ref<WorkOrderItem[] | null>(null)
+const notice = ref<string | null>(null)
 const page = ref(1)
 const pageSize = ref(PER_PAGE)
 
-const MINE_OPTIONS = [
-  { value: '', label: 'Iedereen' },
-  { value: '1', label: 'Alleen mijn werkorders' },
+/** Same list as the old app: open ones first, then every single status. */
+const STATUS_OPTIONS = [
+  { value: 'open_all', label: 'Openstaand' },
+  ...WORK_ORDER_STATUSES.map((value) => ({ value, label: STATUS_LABELS[value] })),
 ]
 
 const columns = [
-  { key: 'number', label: 'Werkorder' },
-  { key: 'customer', label: 'Klant' },
-  { key: 'status', label: 'Status' },
+  { key: 'number', label: 'Nummer' },
+  { key: 'customer', label: 'Klant en klus' },
   { key: 'planned', label: 'Gepland' },
-  { key: 'progress', label: 'Voortgang', align: 'right' as const },
+  { key: 'assignee', label: 'Uitvoerder' },
+  { key: 'status', label: 'Status' },
+  { key: 'progress', label: 'Voortgang' },
+  { key: 'hours', label: 'Uren', align: 'right' as const },
+  { key: 'updated', label: 'Laatst gewijzigd' },
 ]
+
+const canPlan = can('planning')
+const canLink = can('klanten')
+
+/** The five tiles of the old overview. */
+const tiles = computed(() => {
+  const value = counts.value
+  if (value === null) return []
+  return [
+    { count: value.open, label: 'nieuw, nog niet gepland' },
+    { count: value.gepland, label: 'gepland' },
+    { count: value.soon, label: 'de komende 7 dagen' },
+    { count: value.bezig, label: 'in uitvoering' },
+    { count: value.gereed, label: 'gereed' },
+  ]
+})
+
+/** The status the server gets: "Ook gereed en geannuleerd" widens the open list to all statuses. */
+function statusQuery(): StatusFilter {
+  return status.value === 'open_all' && includeFinished.value ? '' : status.value
+}
+
+function currentQuery() {
+  return { search: search.value, status: statusQuery(), mine: mine.value, unlinked: unlinkedOnly.value }
+}
 
 // Only the answer of the newest request counts.
 let requestNumber = 0
@@ -67,10 +105,11 @@ async function load(): Promise<void> {
   const current = ++requestNumber
   loading.value = true
   try {
-    const result = await fetchWorkOrders({ search: search.value, status: status.value, mine: mine.value === '1', page: page.value, perPage: pageSize.value })
+    const result = await fetchWorkOrders({ ...currentQuery(), page: page.value, perPage: pageSize.value })
     if (current !== requestNumber) return
     workOrders.value = result.data
     total.value = result.total
+    counts.value = result.counts ?? counts.value
     loadError.value = null
   } catch (error) {
     if (current !== requestNumber) return
@@ -89,7 +128,7 @@ watch(search, () => {
     else page.value = 1
   }, SEARCH_DELAY_MS)
 })
-watch([status, mine], () => {
+watch([status, mine, includeFinished, unlinkedOnly], () => {
   if (page.value === 1) void load()
   else page.value = 1
 })
@@ -104,6 +143,7 @@ onMounted(async () => {
     if (current !== requestNumber) return
     workOrders.value = firstPage.data
     total.value = firstPage.total
+    counts.value = firstPage.counts ?? null
   } catch (error) {
     loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
   } finally {
@@ -114,31 +154,77 @@ onBeforeUnmount(() => {
   clearTimeout(searchTimer)
 })
 
-/** "12 dec 2026 · 08:00" or "Niet ingepland". */
-function plannedText(workOrder: WorkOrderItem): string {
-  if (workOrder.planned_date === null) return 'Niet ingepland'
-  const day = workOrderDate(workOrder.planned_date)
-  return workOrder.start_time ? `${day} · ${workOrder.start_time}` : day
+/** "13-12-2026"; empty when the work order has no date. */
+function plannedDay(workOrder: WorkOrderItem): string {
+  return workOrder.planned_date === null ? '' : workOrderDate(workOrder.planned_date)
+}
+
+/** "08:00–16:30 uur · 2 dagen". */
+function plannedTimes(workOrder: WorkOrderItem): string {
+  if (!workOrder.start_time) return ''
+  const range = workOrder.end_time ? `${workOrder.start_time}–${workOrder.end_time}` : workOrder.start_time
+  return `${range} uur${workOrder.days > 1 ? ` · ${String(workOrder.days)} dagen` : ''}`
+}
+
+const APPOINTMENT_LABELS: Record<string, { label: string; tone: 'info' | 'success' | 'danger' }> = {
+  wacht: { label: 'Aangeboden aan klant', tone: 'info' },
+  bevestigd: { label: 'Bevestigd door klant', tone: 'success' },
+  ander_moment: { label: 'Klant vraagt ander moment', tone: 'danger' },
+}
+
+/** Hours as in the old list: "32,25 u". */
+function hoursText(value: number): string {
+  return `${String(value).replace('.', ',')} u`
+}
+
+function updatedText(value: string | null): string {
+  return value === null ? '' : new Date(value).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' })
+}
+
+async function exportList(): Promise<void> {
+  try {
+    const file = await downloadWorkOrderList(currentQuery())
+    saveFile(file.blob, file.filename)
+  } catch (error) {
+    loadError.value = error instanceof ApiError ? error.userMessage : 'Exporteren mislukt'
+  }
+}
+
+async function linkByName(): Promise<void> {
+  try {
+    const result = await linkWorkOrderCustomers()
+    notice.value = result.linked > 0
+      ? `${String(result.linked)} werkorder(s) gekoppeld. ${String(result.ambiguous)} met meerdere klanten van dezelfde naam, ${String(result.unmatched)} zonder passende klant: die koppel je zelf in de werkorder.`
+      : 'Geen werkorder gevonden met een eenduidige klantnaam. Koppel ze zelf in de werkorder.'
+    await load()
+  } catch (error) {
+    loadError.value = error instanceof ApiError ? error.userMessage : 'Koppelen mislukt'
+  }
+}
+
+async function toggleTrash(): Promise<void> {
+  if (trash.value !== null) {
+    trash.value = null
+    return
+  }
+  trash.value = (await fetchDeletedWorkOrders()).data
+}
+
+async function restore(id: string): Promise<void> {
+  await restoreWorkOrder(id)
+  trash.value = (await fetchDeletedWorkOrders()).data
+  await load()
 }
 </script>
 
 <template>
-  <UiPageHeader
-    title="Werkorders"
-    subtitle="Uitvoering met werkstappen, uren en materiaal."
-  >
-    <template #actions>
-      <UiButton @click="router.push({ name: 'timesheet' })">
-        Urenstaat
-      </UiButton>
-      <UiButton
-        variant="primary"
-        @click="router.push({ name: 'workorder', params: { id: 'nieuw' } })"
-      >
-        Nieuwe werkorder
-      </UiButton>
-    </template>
-  </UiPageHeader>
+  <section class="wo-intro">
+    <h1>Werkorders</h1>
+    <p>
+      Maak van een geaccordeerde offerte een werkorder: het uitvoeringsplan met werkstappen en uren, de zone-indeling uit het plan en de materiaallijst.
+      Plan de klus in, wijs hem toe en vink af wat klaar is.
+    </p>
+  </section>
 
   <div class="wo-stack">
     <UiAlert
@@ -147,96 +233,203 @@ function plannedText(workOrder: WorkOrderItem): string {
     >
       De werkorders konden niet worden geladen: {{ loadError }}
     </UiAlert>
+    <UiAlert
+      v-if="notice"
+      tone="info"
+    >
+      {{ notice }}
+    </UiAlert>
 
-    <UiCard>
-      <UiFormGrid :columns="3">
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Zoeken"
-        >
-          <UiInput
-            :id="id"
-            v-model="search"
-            type="search"
-            :described-by="describedBy"
-            placeholder="Nummer, klant, adres of omschrijving"
-            autocomplete="off"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Status"
-        >
-          <UiSelect
-            :id="id"
-            v-model="status"
-            :described-by="describedBy"
-            :options="STATUS_FILTERS"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Uitvoerder"
-        >
-          <UiSelect
-            :id="id"
-            v-model="mine"
-            :described-by="describedBy"
-            :options="MINE_OPTIONS"
-          />
-        </UiField>
-      </UiFormGrid>
-
+    <div
+      v-if="tiles.length"
+      class="wo-tiles"
+    >
       <div
-        class="wo-list"
-        :aria-busy="loading ? 'true' : 'false'"
+        v-for="tile in tiles"
+        :key="tile.label"
+        class="wo-tile"
       >
-        <UiTable
-          :columns="columns"
-          :rows="workOrders"
-          :row-key="(workOrder) => workOrder.id"
-          caption="Werkorders"
-          :empty="loading ? 'Werkorders laden…' : 'Geen werkorders gevonden.'"
+        <b>{{ tile.count }}</b>
+        <span>{{ tile.label }}</span>
+      </div>
+    </div>
+
+    <div class="wo-filters">
+      <UiInput
+        id="wo-search"
+        v-model="search"
+        type="search"
+        aria-label="Zoeken"
+        placeholder="Zoek op nummer, klant, adres of offerte"
+        autocomplete="off"
+      />
+      <UiSelect
+        id="wo-status"
+        v-model="status"
+        aria-label="Status"
+        :options="STATUS_OPTIONS"
+      />
+      <label class="wo-check">
+        <input
+          v-model="mine"
+          type="checkbox"
         >
-          <template #cell-number="{ row }">
-            <RouterLink
-              class="wo-name"
-              :to="{ name: 'workorder', params: { id: row.id } }"
-            >
-              {{ row.number }}
-            </RouterLink>
-            <span class="wo-sub">{{ row.title || row.summary }}</span>
-          </template>
-          <template #cell-customer="{ row }">
-            <span class="wo-name">{{ row.customer_name || '–' }}</span>
+        Alleen aan mij toegewezen
+      </label>
+      <label class="wo-check">
+        <input
+          v-model="includeFinished"
+          type="checkbox"
+        >
+        Ook gereed en geannuleerd
+      </label>
+      <label
+        v-if="(counts?.unlinked ?? 0) > 0"
+        class="wo-check"
+      >
+        <input
+          v-model="unlinkedOnly"
+          type="checkbox"
+        >
+        Alleen zonder klantrecord ({{ counts?.unlinked }})
+      </label>
+    </div>
+    <div class="wo-buttons">
+      <UiButton
+        v-if="(counts?.unlinked ?? 0) > 0 && canLink"
+        title="Koppelt werkorders aan een klant als de naam precies bij één klant past"
+        @click="linkByName"
+      >
+        Koppel op naam
+      </UiButton>
+      <UiButton
+        variant="primary"
+        @click="router.push({ name: 'workorder', params: { id: 'nieuw' } })"
+      >
+        Nieuwe werkorder uit offerte
+      </UiButton>
+      <UiButton
+        v-if="canPlan"
+        title="Verwijderde werkorders bekijken en terugzetten"
+        @click="toggleTrash"
+      >
+        Prullenbak
+      </UiButton>
+      <UiButton @click="exportList">
+        Exporteer naar Excel
+      </UiButton>
+      <UiButton @click="router.push({ name: 'timesheet' })">
+        Urenstaat
+      </UiButton>
+      <UiButton @click="router.push({ name: 'planning' })">
+        Planning
+      </UiButton>
+    </div>
+
+    <div
+      class="wo-list"
+      :aria-busy="loading ? 'true' : 'false'"
+    >
+      <UiTable
+        :columns="columns"
+        :rows="workOrders"
+        :row-key="(workOrder) => workOrder.id"
+        caption="Werkorders"
+        :empty="loading ? 'Werkorders laden…' : 'Geen werkorders gevonden.'"
+      >
+        <template #cell-number="{ row }">
+          <RouterLink
+            class="wo-name"
+            :to="{ name: 'workorder', params: { id: row.id } }"
+          >
+            {{ row.number }}
+          </RouterLink>
+          <span
+            v-if="row.quote_number"
+            class="wo-sub"
+          >{{ row.quote_number }}</span>
+        </template>
+        <template #cell-customer="{ row }">
+          <span class="wo-plain">{{ row.customer_name || '–' }}</span>
+          <span
+            v-if="!row.customer_id && row.status !== 'gereed' && row.status !== 'geannuleerd'"
+            class="wo-unlinked"
+          >Niet gekoppeld</span>
+          <span class="wo-sub">{{ row.address || row.title }}</span>
+        </template>
+        <template #cell-planned="{ row }">
+          <template v-if="row.planned_date !== null">
+            <span class="wo-plain">{{ plannedDay(row) }}</span>
             <span
-              v-if="row.address"
+              v-if="plannedTimes(row)"
               class="wo-sub"
-            >{{ row.address }}</span>
-          </template>
-          <template #cell-status="{ row }">
-            <UiPill :tone="statusTone(row.status)">
-              {{ row.status_label }}
+            >{{ plannedTimes(row) }}</span>
+            <UiPill
+              v-if="row.appointment_state && APPOINTMENT_LABELS[row.appointment_state]"
+              :tone="APPOINTMENT_LABELS[row.appointment_state]?.tone"
+            >
+              {{ APPOINTMENT_LABELS[row.appointment_state]?.label }}
             </UiPill>
           </template>
-          <template #cell-planned="{ row }">
-            {{ plannedText(row) }}
-            <span
-              v-if="row.assignee_name"
-              class="wo-sub"
-            >{{ row.assignee_name }}</span>
-          </template>
-          <template #cell-progress="{ row }">
-            {{ row.progress.done }}/{{ row.progress.steps }} stappen
-            <span class="wo-sub">{{ formatMinutes(row.logged.minutes) }} geboekt</span>
-          </template>
-        </UiTable>
-        <UiPager
-          v-model:page="page"
-          v-model:page-size="pageSize"
-          :total="total"
-        />
-      </div>
+          <span
+            v-else
+            class="wo-sub"
+          >Nog niet</span>
+        </template>
+        <template #cell-assignee="{ row }">
+          {{ row.assignee_name || '–' }}
+        </template>
+        <template #cell-status="{ row }">
+          <UiPill :tone="statusTone(row.status)">
+            {{ row.status_label }}
+          </UiPill>
+        </template>
+        <template #cell-progress="{ row }">
+          <span
+            class="wo-bar"
+            :title="`${row.progress.done} van ${row.progress.steps} stappen klaar`"
+          ><span :style="{ width: `${row.progress.pct}%` }" /></span>
+          <span class="wo-sub">{{ row.progress.done }}/{{ row.progress.steps }} stappen</span>
+        </template>
+        <template #cell-hours="{ row }">
+          {{ hoursText(row.progress.hours) }}
+          <span
+            v-if="row.logged.minutes > 0"
+            class="wo-sub"
+          >{{ hoursText(row.logged.minutes / 60) }} geboekt</span>
+        </template>
+        <template #cell-updated="{ row }">
+          {{ updatedText(row.updated_at) }}
+        </template>
+      </UiTable>
+      <UiPager
+        v-model:page="page"
+        v-model:page-size="pageSize"
+        :total="total"
+      />
+    </div>
+
+    <UiCard v-if="trash !== null">
+      <h2>Prullenbak</h2>
+      <p class="wo-sub">
+        Verwijderde werkorders. Terugzetten brengt de werkorder en zijn voorraadreservering terug.
+      </p>
+      <p v-if="trash.length === 0">
+        De prullenbak is leeg.
+      </p>
+      <UiTable
+        v-else
+        :columns="[{ key: 'number', label: 'Nummer' }, { key: 'customer_name', label: 'Klant' }, { key: 'title', label: 'Titel' }, { key: 'quote_number', label: 'Offerte' }, { key: 'deleted', label: '' }]"
+        :rows="trash"
+        :row-key="(workOrder) => workOrder.id"
+        caption="Prullenbak"
+      >
+        <template #cell-deleted="{ row }">
+          <UiButton @click="restore(row.id)">
+            Terugzetten
+          </UiButton>
+        </template>
+      </UiTable>
     </UiCard>
   </div>
 </template>

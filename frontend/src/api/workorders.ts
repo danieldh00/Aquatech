@@ -155,9 +155,22 @@ export const workOrderSchema = z.extend(itemSchema, {
 })
 export type WorkOrder = z.infer<typeof workOrderSchema>
 
+/** The tiles above the list: per status, planned in the next 7 days and without a customer record. */
+export const countsSchema = z.object({
+  open: z.int(),
+  gepland: z.int(),
+  bezig: z.int(),
+  gereed: z.int(),
+  geannuleerd: z.int(),
+  soon: z.int(),
+  unlinked: z.int(),
+})
+export type WorkOrderCounts = z.infer<typeof countsSchema>
+
 const pageSchema = z.object({
   data: z.array(itemSchema),
   total: z.int().check(z.nonnegative()),
+  counts: z.optional(countsSchema),
   page: z.int().check(z.positive()),
   per_page: z.int().check(z.positive()),
 })
@@ -228,6 +241,8 @@ export interface WorkOrderQuery {
   to?: string
   /** Only open work orders without a date (agenda: In te plannen). */
   unplanned?: boolean
+  /** Only work orders without a customer record. */
+  unlinked?: boolean
   page?: number
   perPage?: number
 }
@@ -244,6 +259,7 @@ export function workOrdersPath(query: WorkOrderQuery = {}): string {
   if (query.from) params.set('from', query.from)
   if (query.to) params.set('to', query.to)
   if (query.unplanned) params.set('unplanned', '1')
+  if (query.unlinked) params.set('unlinked', '1')
   params.set('page', String(query.page ?? 1))
   params.set('per_page', String(query.perPage ?? PER_PAGE))
   return `${base}?${params.toString()}`
@@ -254,6 +270,18 @@ export const FIRST_PAGE_PATH = workOrdersPath({ status: 'open_all' })
 
 export function fetchWorkOrders(query: WorkOrderQuery = {}, client: ApiClient = api): Promise<WorkOrderPage> {
   return client.request(workOrdersPath(query), { schema: pageSchema })
+}
+
+/** The list as Excel: the same filters, no paging. */
+export function downloadWorkOrderList(query: WorkOrderQuery = {}, client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download(workOrdersPath(query).replace(base, `${base}.xlsx`))
+}
+
+const linkResultSchema = z.object({ linked: z.int(), ambiguous: z.int(), unmatched: z.int(), unlinked: z.int() })
+
+/** Links work orders without a customer record to the customer whose name fits exactly one. */
+export function linkWorkOrderCustomers(client: ApiClient = api): Promise<z.infer<typeof linkResultSchema>> {
+  return client.request(`${base}/link-customers`, { method: 'POST', schema: linkResultSchema })
 }
 
 export function fetchDeletedWorkOrders(client: ApiClient = api): Promise<WorkOrderPage> {
@@ -473,11 +501,12 @@ export const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
 
 export const KIND_LABELS: Record<HourKind, string> = { werk: 'Werk', reistijd: 'Reistijd', meerwerk: 'Meerwerk' }
 
-/** Tone of the status pill: done green, busy blue, the rest neutral. */
-export function statusTone(status: string): 'neutral' | 'success' | 'info' | 'warning' {
+/** Tone of the status pill, as in the old app: planned blue, busy orange, done green, cancelled red. */
+export function statusTone(status: string): 'neutral' | 'success' | 'info' | 'warning' | 'danger' {
   if (status === 'gereed') return 'success'
-  if (status === 'bezig') return 'info'
-  if (status === 'gepland') return 'warning'
+  if (status === 'gepland') return 'info'
+  if (status === 'bezig') return 'warning'
+  if (status === 'geannuleerd') return 'danger'
   return 'neutral'
 }
 

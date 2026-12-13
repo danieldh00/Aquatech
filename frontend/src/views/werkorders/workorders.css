@@ -1,6 +1,7 @@
 /* Styles of the work order screens (list, work order, timesheet), one file for their lazy chunks. */
 .wo-stack {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 
@@ -376,4 +377,91 @@
 
 .wo-costing__loss {
   color: var(--color-danger);
+}
+
+/* Werkorders overview as in the old app: intro, five tiles, one row of filters, one row of buttons. */
+.wo-intro h1 {
+  margin: 0 0 4px;
+}
+
+.wo-intro p {
+  max-width: 1100px;
+  margin: 0 0 16px;
+  color: var(--color-text-muted);
+}
+
+.wo-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 16px;
+}
+
+.wo-tile {
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.wo-tile b {
+  display: block;
+  font-size: 1.5rem;
+  color: var(--at-navy);
+}
+
+.wo-tile span {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.wo-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.wo-filters > :first-child {
+  flex: 1 1 280px;
+  max-width: 420px;
+}
+
+.wo-filters > :nth-child(2) {
+  flex: 0 1 200px;
+}
+
+.wo-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wo-plain {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.wo-unlinked {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 8px;
+  border: 1px solid var(--color-warning);
+  border-radius: var(--radius-pill);
+  color: color-mix(in srgb, var(--color-warning) 75%, var(--color-text));
+  font-size: 0.75rem;
+}
+
+.wo-bar {
+  display: block;
+  width: 90px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--color-border);
+}
+
+.wo-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--at-green);
 }

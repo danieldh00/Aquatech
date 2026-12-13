@@ -3,6 +3,7 @@
 namespace Tests\Feature\Domains\WorkOrders;
 
 use App\Domains\Invoices\Invoice;
+use App\Domains\Klanten\Customer;
 use App\Domains\Settings\Settings;
 use App\Domains\Stock\StockLevel;
 use App\Domains\Team\Role;
@@ -238,6 +239,41 @@ final class WorkOrdersTest extends TestCase
     /**
      * A staff member with work orders but without the right `planning`: own lines only.
      */
+    public function test_list_gives_tiles_filters_unlinked_and_exports_to_excel(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $first = $this->id($this->postJson('/api/workorders', ['title' => 'Eerste', 'customer' => ['name' => 'Fam. Jansen']])->assertCreated());
+        $this->postJson('/api/workorders', ['title' => 'Tweede', 'customer' => ['name' => 'Fam. Jansen']])->assertCreated();
+        $this->putJson('/api/workorders/'.$first, ['status' => 'bezig'])->assertOk();
+
+        $this->getJson('/api/workorders?status=open_all')->assertOk()
+            ->assertJsonPath('counts.open', 1)->assertJsonPath('counts.bezig', 1)->assertJsonPath('counts.gereed', 0)->assertJsonPath('counts.unlinked', 2);
+        $this->getJson('/api/workorders?unlinked=1')->assertOk()->assertJsonPath('total', 2);
+
+        $export = $this->get('/api/workorders.xlsx?status=open_all');
+        $export->assertOk();
+        $this->assertStringContainsString('spreadsheetml', (string) $export->headers->get('Content-Type'));
+        $this->assertStringStartsWith('PK', (string) $export->getContent());
+    }
+
+    public function test_link_by_name_links_only_an_exact_single_match(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $customer = new Customer;
+        $customer->forceFill(['name' => 'Fam. Jansen', 'customer_group' => Customer::PRIVATE])->save();
+        $customerId = $customer->id;
+        $match = $this->id($this->postJson('/api/workorders', ['title' => 'A', 'customer' => ['name' => 'fam. jansen']])->assertCreated());
+        $other = $this->id($this->postJson('/api/workorders', ['title' => 'B', 'customer' => ['name' => 'Onbekend']])->assertCreated());
+
+        $this->postJson('/api/workorders/link-customers')->assertOk()
+            ->assertJsonPath('linked', 1)->assertJsonPath('unmatched', 1)->assertJsonPath('unlinked', 1);
+        $this->assertSame($customerId, DB::table('work_orders')->where('id', $match)->value('customer_id'));
+        $this->assertNull(DB::table('work_orders')->where('id', $other)->value('customer_id'));
+
+        $this->actingAs($this->worker());
+        $this->postJson('/api/workorders/link-customers')->assertForbidden();
+    }
+
     private function worker(): User
     {
         $role = new Role;

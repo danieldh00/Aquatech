@@ -3,8 +3,10 @@
 use App\Domains\WorkOrders\Http\AppointmentController;
 use App\Domains\WorkOrders\Http\CostingController;
 use App\Domains\WorkOrders\Http\DeleteWorkOrderController;
+use App\Domains\WorkOrders\Http\ExportWorkOrdersController;
 use App\Domains\WorkOrders\Http\HoursController;
 use App\Domains\WorkOrders\Http\InvoiceWorkOrderController;
+use App\Domains\WorkOrders\Http\LinkWorkOrderCustomersController;
 use App\Domains\WorkOrders\Http\ListDeletedWorkOrdersController;
 use App\Domains\WorkOrders\Http\ListWorkOrdersController;
 use App\Domains\WorkOrders\Http\MaterialsController;
@@ -31,6 +33,7 @@ Route::middleware(['auth:sanctum', 'throttle:600,1,werkorders-foto-lezen', 'righ
 
 Route::middleware(['auth:sanctum', 'throttle:120,1,werkorders', 'right:werkorders', 'module:werkorders'])->group(function (): void {
     Route::get('/workorders', ListWorkOrdersController::class)->name('workorders.index');
+    Route::get('/workorders.xlsx', ExportWorkOrdersController::class)->name('workorders.export');
     Route::post('/workorders', StoreWorkOrderController::class)->name('workorders.store');
     Route::get('/workorders/{workOrder}', ShowWorkOrderController::class)->whereUuid('workOrder')->name('workorders.show');
     Route::put('/workorders/{workOrder}', UpdateWorkOrderController::class)->whereUuid('workOrder')->name('workorders.update');
@@ -86,6 +89,11 @@ Route::middleware(['auth:sanctum', 'throttle:30,60,werkorders-afspraakmail', 'ri
 Route::prefix('public/appointment')->middleware('module:werkorders')->group(function (): void {
     Route::get('/', [PublicAppointmentController::class, 'show'])->middleware('throttle:30,1,afspraak-lezen')->name('public.appointment.show');
     Route::post('/respond', [PublicAppointmentController::class, 'respond'])->middleware('throttle:10,1,afspraak-reageren')->name('public.appointment.respond');
+});
+
+// Linking by name needs the right to see customers as well.
+Route::middleware(['auth:sanctum', 'throttle:10,1,werkorders-koppelen', 'right:werkorders', 'right:klanten', 'module:werkorders'])->group(function (): void {
+    Route::post('/workorders/link-customers', LinkWorkOrderCustomersController::class)->name('workorders.link-customers');
 });
 
 // The invoice: rights werkorders and facturen, both modules on.

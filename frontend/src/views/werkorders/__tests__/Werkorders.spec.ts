@@ -108,14 +108,16 @@ describe('Werkorders', () => {
   })
 
   it('lists open work orders with a link, status and progress', async () => {
-    stubFetch({ [`GET ${workOrdersPath({ status: 'open_all' })}`]: [200, { data: [item], total: 1, page: 1, per_page: 50 }] })
+    stubFetch({ [`GET ${workOrdersPath({ status: 'open_all' })}`]: [200, { data: [item], total: 1, counts: { open: 0, gepland: 2, bezig: 1, gereed: 3, geannuleerd: 0, soon: 1, unlinked: 1 }, page: 1, per_page: 50 }] })
     const wrapper = mount(WerkordersView, { attachTo: document.body, global: { plugins: [await router('/werkorders')] } })
     await flushPromises()
+    expect(wrapper.find('.wo-tiles').text()).toContain('de komende 7 dagen')
+    expect(wrapper.text()).toContain('Alleen zonder klantrecord (1)')
     const row = wrapper.get('tbody tr')
     expect(row.get('a').attributes('href')).toBe(`/werkorders/${ID}`)
     expect(row.text()).toContain('Gepland')
     expect(row.text()).toContain('1/2 stappen')
-    expect(row.text()).toContain('1:30 u geboekt')
+    expect(row.text()).toContain('1,5 u geboekt')
   })
 
   it('ticks a step with the revision it started from', async () => {
