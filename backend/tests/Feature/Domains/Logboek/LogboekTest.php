@@ -4,14 +4,19 @@ namespace Tests\Feature\Domains\Logboek;
 
 use App\Domains\Logboek\AppLog;
 use App\Domains\Logboek\AppLogEntry;
+use App\Domains\Logboek\Listeners\LogFailedJob;
 use App\Domains\Logboek\LogRequests;
 use App\Domains\Monitoring\ErrorRetention;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Queue\Job;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Mockery;
+use RuntimeException;
 use Tests\TestCase;
 
 /** Logboek: writing cleans the text, the list filters, the screen needs `beheer`, old lines are pruned. */
@@ -73,24 +78,24 @@ final class LogboekTest extends TestCase
 
     public function test_a_database_error_leaves_its_values_out_of_the_line(): void
     {
-        $error = new QueryException('pgsql', 'insert into customers (name) values (?)', ['Jan Jansen'], new \RuntimeException('boom'));
+        $error = new QueryException('pgsql', 'insert into customers (name) values (?)', ['Jan Jansen'], new RuntimeException('boom'));
 
         $text = AppLog::describe($error);
 
         $this->assertStringNotContainsString('Jan Jansen', $text);
         $this->assertStringNotContainsString('insert into', $text);
         $this->assertStringStartsWith('QueryException: databasefout (SQLSTATE', $text);
-        $this->assertSame('RuntimeException: boom', AppLog::describe(new \RuntimeException('boom')));
+        $this->assertSame('RuntimeException: boom', AppLog::describe(new RuntimeException('boom')));
     }
 
     public function test_a_failed_job_with_a_database_error_leaves_its_values_out(): void
     {
-        $job = \Mockery::mock(\Illuminate\Contracts\Queue\Job::class);
+        $job = Mockery::mock(Job::class);
         $job->shouldReceive('resolveName')->andReturn('App\\Jobs\\SaveCustomer');
         $job->shouldReceive('getQueue')->andReturn('default');
-        $error = new QueryException('pgsql', 'insert into customers (name) values (?)', ['Jan Jansen'], new \RuntimeException('boom'));
+        $error = new QueryException('pgsql', 'insert into customers (name) values (?)', ['Jan Jansen'], new RuntimeException('boom'));
 
-        app(\App\Domains\Logboek\Listeners\LogFailedJob::class)->handle(new \Illuminate\Queue\Events\JobFailed('database', $job, $error));
+        app(LogFailedJob::class)->handle(new JobFailed('database', $job, $error));
 
         $line = AppLogEntry::query()->where('source', 'taak')->firstOrFail();
         $this->assertStringContainsString('SaveCustomer mislukt', $line->message);

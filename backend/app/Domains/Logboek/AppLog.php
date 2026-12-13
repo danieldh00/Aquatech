@@ -46,6 +46,18 @@ final class AppLog
         }
     }
 
+    /** Reports an unhandled error: a short code in the file log (with the trace) and a Logboek line with the same code. */
+    public static function reportError(mixed $error): void
+    {
+        if (! $error instanceof Throwable) {
+            return;
+        }
+        $errorId = self::newErrorId();
+        Log::error('[fout '.$errorId.'] '.self::describe($error), ['exception' => $error]);
+        $request = request();
+        app(self::class)->record('error', 'fout', self::describe($error), $errorId, $request->header('X-Request-Id'), data: ['pad' => LogRequests::normalize($request->path())]);
+    }
+
     /** Text for an error line: a database error only gives its code, because its message holds the SQL with the filled-in values (personal data). */
     public static function describe(Throwable $error): string
     {
