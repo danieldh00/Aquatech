@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.70.9
+
+Debiteurenlijst met `invoice_count`, `open_cents` en `last_invoice`; Visma-scherm met `view` status of settings (routes `visma` en `visma-settings`); indexen op de sorteerkolommen van facturen en offertes (migraties 0414 en 0321); offerteadressen worden bij opslaan tegen de BAG gecontroleerd (`SaveQuoteRequest`).
+
 ## 1.70.8
 
 Logboek (nieuwe app, ADR 0132): tabel `app_logs` (migratie 0602), schrijven via `AppLog` (schoongemaakt: geen geheimen, e-mailadressen of IBAN's) vanuit gerapporteerde uitzonderingen (met foutcode), trage verzoeken (`LOG_SLOW_REQUEST_MS`), mislukte jobs en nieuwe bewakingsincidenten. `GET /api/admin/logs` en `/api/admin/logs.xlsx` met het recht `beheer`; bewaartermijn via `logErrorRetentionDays` (foutregels) en `logRetentionDays` (rest). Scherm Beheer > Systeem > Logboek.

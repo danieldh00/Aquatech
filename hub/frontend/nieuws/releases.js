@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.70.9',
+      date: '2026-12-13',
+      title: 'Debiteuren, Visma-status en offerteadres gelijk aan de oude app',
+      items: [
+        { text: 'Debiteuren toont weer het aantal facturen, het openstaande bedrag en de laatste factuur per debiteur.', for: ['facturen'] },
+        { text: 'Facturen > Visma toont alleen de stand, Nu doorsturen en het logboek; de instellingen staan in Beheer > Koppelingen > Visma.', for: ['facturen'] },
+      ],
+    },
+    {
       version: '1.70.8',
       date: '2026-12-13',
       title: 'Logboek in Beheer',
