@@ -162,6 +162,7 @@ function closeDetail(): void {
   <MeldingDetail
     v-if="openId"
     :id="openId"
+    :key="openId"
     @close="closeDetail"
     @changed="load"
   />
