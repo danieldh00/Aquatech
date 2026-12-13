@@ -68,6 +68,14 @@ describe('InkoopordersView', () => {
     expect(calls).toContain(bySupplier)
   })
 
+  it('shows only receipts without an order when asked', async () => {
+    const receipts = 'GET /api/purchasing/orders?status=open&origin=ontvangst&page=1&per_page=25'
+    const { wrapper, calls } = await mountWith({ [receipts]: [200, page([])] })
+    await wrapper.find('input[type="checkbox"]').setValue(true)
+    await flushPromises()
+    expect(calls).toContain(receipts)
+  })
+
   it('starts a receipt without an order', async () => {
     const { wrapper, router } = await mountWith()
     const button = wrapper.findAll('button').find((candidate) => candidate.text() === 'Ontvangst zonder order')
