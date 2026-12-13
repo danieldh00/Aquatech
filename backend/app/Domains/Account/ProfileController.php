@@ -3,9 +3,11 @@
 namespace App\Domains\Account;
 
 use App\Domains\Audit\AuditLog;
+use App\Domains\Auth\SecurityChangeMail;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Mail;
 
 /**
  * "Mijn profiel": reads and changes the own name, e-mail address, phone and personal preferences. Only the own account,
@@ -36,6 +38,7 @@ final class ProfileController
         $preferences['mailCopy'] = $request->mailCopy();
 
         $before = ProfileData::of($user);
+        $oldEmail = $user->email;
         $user->forceFill([
             'name' => $request->name(),
             'email' => $request->email(),
@@ -46,6 +49,11 @@ final class ProfileController
             $user->forceFill(['email_verified_at' => null]);
         }
         $user->save();
+
+        if ($emailChanged) {
+            // The old address is the owner's: an attacker who knows the password cannot move the sign-in name unnoticed.
+            Mail::to($oldEmail)->queue(new SecurityChangeMail('e-mailadres gewijzigd naar '.$user->email));
+        }
 
         $changed = array_keys(array_diff_assoc(ProfileData::of($user), $before));
         if ($changed !== []) {

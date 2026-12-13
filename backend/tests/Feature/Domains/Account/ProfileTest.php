@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\Domains\Account;
 
+use App\Domains\Auth\SecurityChangeMail;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 final class ProfileTest extends TestCase
@@ -39,12 +41,16 @@ final class ProfileTest extends TestCase
 
     public function test_a_different_email_needs_the_current_password(): void
     {
+        Mail::fake();
         $user = User::factory()->create(['password' => 'Tuin-Plan-2026!']);
+        $oldEmail = $user->email;
         $body = ['name' => $user->name, 'email' => 'nieuw@example.com', 'phone' => '', 'start_page' => '', 'mail_copy' => false];
 
         $this->actingAs($user)->putJson('/api/account/profile', $body)->assertUnprocessable()->assertJsonValidationErrors('current_password');
         $this->actingAs($user)->putJson('/api/account/profile', $body + ['current_password' => 'fout'])->assertUnprocessable();
         $this->actingAs($user)->putJson('/api/account/profile', $body + ['current_password' => 'Tuin-Plan-2026!'])->assertOk()->assertJsonPath('email', 'nieuw@example.com');
+        Mail::assertQueued(SecurityChangeMail::class, 1);
+        Mail::assertQueued(SecurityChangeMail::class, fn (SecurityChangeMail $mail) => $mail->hasTo($oldEmail));
     }
 
     public function test_email_of_someone_else_is_refused_and_input_is_checked(): void
