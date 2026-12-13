@@ -20,6 +20,7 @@ final class UpdateRelatedController
         $ids = $request->ids();
 
         DB::transaction(function () use ($article, $ids): void {
+            Article::query()->whereKey($article->id)->lockForUpdate()->first();
             $article->related()->delete();
             foreach ($ids as $position => $id) {
                 $article->related()->create(['related_id' => $id, 'sort' => $position]);

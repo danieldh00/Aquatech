@@ -28,6 +28,9 @@ use App\Domains\Articles\Http\ShowArticleController;
 use App\Domains\Articles\Http\ShowArticleDeliveryController;
 use App\Domains\Articles\Http\ShowPriceSettingsController;
 use App\Domains\Articles\Http\ShowRelatedController;
+use App\Domains\Articles\Http\ShowSpecLookupRunController;
+use App\Domains\Articles\Http\StartSpecLookupRunController;
+use App\Domains\Articles\Http\StopSpecLookupRunController;
 use App\Domains\Articles\Http\StoreArticleController;
 use App\Domains\Articles\Http\StoreBrandController;
 use App\Domains\Articles\Http\StoreCategoryController;
@@ -78,6 +81,10 @@ Route::middleware(['auth:sanctum', 'throttle:120,1', 'right:voorraad'])->prefix(
     Route::get('/code-proposal', CodeProposalController::class)->name('articles.code-proposal');
     Route::get('/code-conversion', ListCodeConversionController::class)->name('articles.code-conversion');
     Route::post('/code-conversion', ApplyCodeConversionController::class)->middleware('throttle:10,1,articles-code-conversion')->name('articles.code-conversion.apply');
+
+    Route::get('/spec-lookup-run', ShowSpecLookupRunController::class)->name('articles.spec-lookup-run.show');
+    Route::post('/spec-lookup-run', StartSpecLookupRunController::class)->middleware('throttle:6,60,articles-spec-lookup-run')->name('articles.spec-lookup-run.start');
+    Route::post('/spec-lookup-run/stop', StopSpecLookupRunController::class)->name('articles.spec-lookup-run.stop');
 
     Route::get('/{article}', ShowArticleController::class)->whereUuid('article')->name('articles.show');
     Route::put('/{article}', UpdateArticleController::class)->whereUuid('article')->name('articles.update');
