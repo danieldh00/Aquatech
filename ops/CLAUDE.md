@@ -1,34 +1,34 @@
 # ops/CLAUDE.md
 
-Docker-inrichting en serverwerk voor de nieuwe stack (Laravel + Vue achter nginx), naast de oude app.
-Werkinstructie voor de beheerder: `ops/README.md`. De oude app staat in `deploy/apps01/`; die map hoort
-niet bij dit werk.
+Docker setup and server work for the new stack (Laravel + Vue behind nginx), next to the old app.
+Instructions for the admin: `ops/README.md`. The old app lives in `deploy/apps01/`; that folder is not
+part of this work.
 
-## Regels
+## Rules
 
-- **Geen hostnamen, IP-adressen, tokens of geheimen** in deze map: de repo is openbaar. Gebruik plaatshouders
-  (`<host>`). Alles wat per server verschilt staat in `<stackmap>/.env` en `<stackmap>/secrets/` op de server.
-- Claude voert nooit commando's uit op de server. Serverwerk = een genummerde, idempotente servertaak
-  `servertaken/NNNN-naam.sh` (vier cijfers, kop met Doel/Gebruik/Vereist/Idempotent/Terugdraaien), die de
-  beheerder draait vanaf een vaste commit-SHA, plus een regel in de afvinklijst van `README.md` en een test
-  in `servertaken/tests/` (nagebootste `docker`).
-- Fase 0: niets wordt in productie geïnstalleerd. Back-ups, timers en de tunnel staan onder *Nog niet*.
-- **Uitzonderingen bij de overstap** (besluit Daniël 2026-12-12, ADR 0095): `0003-proef-verversen.sh` leest productie
-  (alleen `pg_dump`) en `0004-overstap.sh` doet de overstap op dezelfde server: alleen die taak geeft `app_migrate`
-  leesrecht op schema `aquatech` (+ `BYPASSRLS`, voor de overname), installeert `pg-backup.sh` en
-  `compose.shop-api.yml` in de map van de oude app en herstart de container `aquatech`. Verder niets aan de oude app.
-- De oude app nooit aanraken: geen wijziging in `deploy/`, geen container, netwerk of volume van project
-  `aquatech` starten, stoppen of opruimen (ook geen `docker image prune`). Stacknamen zijn `hub-test` en
-  `hub-prod`; een service of alias heet nooit `aquatech` of `postgres`.
-- nginx (`docker/web/`): antwoorden van de oude app krijgen geen koppen en worden niet gewijzigd. Een scherm
-  naar de SPA = één regel in `spa-routes.conf`. `add_header` in een `location` vervangt de geërfde koppen:
-  gebruik `spa-headers.conf`.
-- Alleen PostgreSQL. Laravel gebruikt het eigen schema `hub` met rol `app` (alleen DML); alleen `migrate`
-  gebruikt `app_migrate` (DDL). Nooit rechten op schema `aquatech`.
-- Migraties zijn achterwaarts compatibel met het vorige image (eerst toevoegen, later verwijderen), zodat
-  terugrollen van images altijd kan.
-- Base images vastgezet op digest. Containers draaien als non-root, `read_only`, `cap_drop: [ALL]`,
-  `no-new-privileges` (uitzondering: `db`, zie `compose.db.yaml`). Geen poorten op de host.
-- Scriptcommentaar in het Engels, docs in het Nederlands. Geen modelnamen.
-- Na een wijziging: `bash -n` op elk script, `bash ops/servertaken/tests/*.test.sh`, en bij compose,
-  Dockerfiles of nginx ook `ops/smoke-test.sh <app-image> <web-image>`.
+- **No hostnames, IP addresses, tokens or secrets** in this folder: the repo is public. Use placeholders
+  (`<host>`). Everything that differs per server lives in `<stackmap>/.env` and `<stackmap>/secrets/` on the server.
+- Claude never runs commands on the server. Server work = a numbered, idempotent server task
+  `servertaken/NNNN-name.sh` (four digits, header with Doel/Gebruik/Vereist/Idempotent/Terugdraaien), which the
+  admin runs from a fixed commit SHA, plus a line in the checklist of `README.md` and a test
+  in `servertaken/tests/` (mocked `docker`).
+- Phase 0: nothing is installed in production. Backups, timers and the tunnel are under *Nog niet*.
+- **Exceptions at the switchover** (decision Daniël 2026-12-12, ADR 0095): `0003-proef-verversen.sh` reads production
+  (only `pg_dump`) and `0004-overstap.sh` does the switchover on the same server: only that task gives `app_migrate`
+  read access to schema `aquatech` (+ `BYPASSRLS`, for the takeover), installs `pg-backup.sh` and
+  `compose.shop-api.yml` in the folder of the old app and restarts the container `aquatech`. Nothing else on the old app.
+- Never touch the old app: no change in `deploy/`, never start, stop or clean up a container, network or volume of project
+  `aquatech` (no `docker image prune` either). Stack names are `hub-test` and
+  `hub-prod`; a service or alias is never named `aquatech` or `postgres`.
+- nginx (`docker/web/`): responses of the old app get no headers and are not modified. A screen
+  to the SPA = one line in `spa-routes.conf`. `add_header` in a `location` replaces inherited headers:
+  use `spa-headers.conf`.
+- PostgreSQL only. Laravel uses its own schema `hub` with role `app` (DML only); only `migrate`
+  uses `app_migrate` (DDL). Never rights on schema `aquatech`.
+- Migrations are backward compatible with the previous image (add first, remove later), so
+  rolling back images is always possible.
+- Base images pinned by digest. Containers run as non-root, `read_only`, `cap_drop: [ALL]`,
+  `no-new-privileges` (exception: `db`, see `compose.db.yaml`). No ports on the host.
+- Script comments and docs in English (since 2026-12-13; existing Dutch docs are translated when touched). No model names.
+- After a change: `bash -n` on every script, `bash ops/servertaken/tests/*.test.sh`, and for compose,
+  Dockerfiles or nginx also `ops/smoke-test.sh <app-image> <web-image>`.

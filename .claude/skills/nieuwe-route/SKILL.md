@@ -1,27 +1,27 @@
 ---
 name: nieuwe-route
-description: NIEUWE stack (backend/, Laravel JSON-API). Voeg een API-route toe in een domeinmap met auth, tenant, limiet, FormRequest, expliciete velden en tests op 401/403/404/422. Voor hub/ gebruik je /route-toevoegen.
+description: NEW stack (backend/, Laravel JSON API). Add an API route in a domain folder with auth, tenant, limit, FormRequest, explicit fields and tests on 401/403/404/422. For hub/ use /route-toevoegen.
 ---
 
-# Nieuwe API-route (nieuwe stack)
+# New API route (new stack)
 
-Alleen voor `backend/` (Laravel). Een route in de bestaande Express-app (`hub/`) gaat via `/route-toevoegen`.
+Only for `backend/` (Laravel). A route in the existing Express app (`hub/`) goes via `/route-toevoegen`.
 
-1. Beslisladder: moet het endpoint bestaan, bestaat er al een, kan Laravel het al?
-2. Domeinmap: `backend/app/Domains/<Onderwerp>/`. Bestaat die nog niet, maak dan `<onderwerp>-routes.php`
-   aan (wordt automatisch geladen door `routes/api.php`).
-3. Route: altijd `auth:sanctum` (tenzij bewust openbaar, dan uitleggen in de PR) en een `throttle:`-limiet.
-4. Tenant: het model gebruikt `BelongsToTenant`, dus queries blijven binnen de organisatie van de gebruiker.
-   Een id uit de URL zoek je altijd binnen de tenant op; een record van een andere organisatie geeft 404.
-   Werk nooit om de tenant-scope heen zonder dat in de PR uit te leggen.
-5. Invoer: een FormRequest per actie (`<Actie><Onderwerp>Request.php`) die body, query en routeparameters
-   valideert. Autorisatie via een Policy, aangeroepen in `authorize()` of de controller.
-6. Controller: één kleine invokable controller per actie. Queries met `select([...])` op alleen de benodigde
-   kolommen, relaties met `with()` (strict mode vangt N+1 en lazy loading). Geen `SELECT *`.
-7. Antwoord: alleen expliciet gekozen velden (API Resource of array), nooit een heel model. Tijden als
-   ISO 8601 in UTC; de frontend toont ze in Europe/Amsterdam. Geld in centen (integer).
-8. Tests in `backend/tests/Feature/Domains/<Onderwerp>/`: 401 zonder login, 403 zonder recht, 404 bij een
-   onbekend id **en bij een id van een andere tenant**, 422 bij foute invoer, en het goede pad.
-9. Draai `php artisan test --filter=<Onderwerp>`, `vendor/bin/phpstan analyse` en `vendor/bin/pint --test`.
-10. De frontend gebruikt het endpoint via `frontend/src/api/<onderwerp>.ts` met Zod-validatie van het antwoord
-    (zie `/nieuw-scherm`).
+1. Decision ladder: must the endpoint exist, is there one already, can Laravel already do it?
+2. Domain folder: `backend/app/Domains/<Topic>/`. If it does not exist yet, create `<topic>-routes.php`
+   (loaded automatically by `routes/api.php`).
+3. Route: always `auth:sanctum` (unless deliberately public, then explain in the PR) and a `throttle:` limit.
+4. Tenant: the model uses `BelongsToTenant`, so queries stay within the user's organization.
+   Always look up an id from the URL within the tenant; a record of another organization gives 404.
+   Never work around the tenant scope without explaining it in the PR.
+5. Input: one FormRequest per action (`<Action><Topic>Request.php`) that validates body, query and route
+   parameters. Authorization via a Policy, called in `authorize()` or the controller.
+6. Controller: one small invokable controller per action. Queries with `select([...])` on only the needed
+   columns, relations with `with()` (strict mode catches N+1 and lazy loading). No `SELECT *`.
+7. Response: only explicitly chosen fields (API Resource or array), never a whole model. Times as
+   ISO 8601 in UTC; the frontend shows them in Europe/Amsterdam. Money in cents (integer).
+8. Tests in `backend/tests/Feature/Domains/<Topic>/`: 401 without login, 403 without right, 404 for an
+   unknown id **and for an id of another tenant**, 422 for bad input, and the happy path.
+9. Run `php artisan test --filter=<Topic>`, `vendor/bin/phpstan analyse` and `vendor/bin/pint --test`.
+10. The frontend uses the endpoint via `frontend/src/api/<topic>.ts` with Zod validation of the response
+    (see `/nieuw-scherm`).

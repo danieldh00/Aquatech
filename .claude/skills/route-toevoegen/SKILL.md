@@ -1,20 +1,20 @@
 ---
 name: route-toevoegen
-description: Een nieuwe API-route toevoegen (rechten, tenantfilter, limiet, captcha, db.async, tests, offline).
+description: Add a new API route (rights, tenant filter, limit, captcha, db.async, tests, offline).
 ---
 
-# API-route toevoegen
+# Add API route
 
-Loop dit af voordat je de PR maakt (details in CLAUDE.md, secties *Checklist voor elke nieuwe feature* en *Beveiliging*).
+Go through this before you make the PR (details in CLAUDE.md, sections *Checklist voor elke nieuwe feature* and *Beveiliging*).
 
-1. **Hoort het hier?** Zoek eerst een bestaande route of helper (beslisladder). Een route hoort in de map van zijn onderwerp onder `hub/backend/src/` (nieuw bestand in kebab-case, met kopcommentaar, `// @ts-check` en commentaarblok per functie).
-2. **Rechten**: `requireRight(recht)` op de server (recht in `frontend/shared/roles.js`); de frontend verbergt alleen. Een klant ziet alleen eigen gegevens (`customer_id`), nooit interne velden.
-3. **Tenant**: elke query filtert op `tenant_id = req.tenantId`; id's uit de URL altijd samen met de tenant opzoeken. `node tools/tenant-filter.js` mag niet falen (uitzondering alleen met reden).
-4. **Queries**: geen `SELECT *`, geen query per regel, nieuwe `WHERE`/`ORDER BY` op een groeiende tabel krijgt een index (migratie: skill `migratie-toevoegen`). Zware leesroute = `db.async` en meten met `tools/load-measure.js`. Een lijst die kan groeien pagineert (`limit`/`offset`, antwoord met `total`).
-5. **Invoer**: server-side saneren, parameters via `?`, eigen `express.json({ limit })` voor body-routes, `Sec-Fetch-Site`-controle niet omzeilen. Id's zijn uuid (`crypto.randomUUID()`).
-6. **Openbaar of duur?** Limiet per bezoeker met `createRateLimiter` + `clientKey(req)`; openbaar formulier: captchaactie in `ACTIONS` en `captchaGate` na de limiet en vóór het werk. Uitgaande verbinding naar een door een tenant ingevulde host: `netguard.publicAddress`.
-7. **Fouten**: eigen foutantwoord na `catch` met `withCause(res, error)`; nooit `error.message` van een interne fout in `message`.
-8. **Instelling of module**: een niet-essentiële functie krijgt een schakelaar (zie CLAUDE.md, sectie *Modules aan/uit met onderdelen*); een instelling die een extern systeem aanstuurt is `liveOnly`; een geheim is `type: 'secret'`.
-9. **Offline** (alleen als de route offline moet werken): `CACHEABLE`/`QUEUEABLE` in `offline-core.js`, `Idempotency-Key`.
-10. **Tests** (PostgreSQL, `TEST_DATABASE_URL`): andere tenant geeft 404, ontbrekend recht geeft 403, ongeldige invoer geeft 400; gedeelde hulp uit `test/helpers/`. Breid `test/queries.test.js` uit voor een nieuwe route. Testdata: `platform/test-data.js` als er een tabel of status bij komt.
-11. `npm run typecheck`, `npm run codestyle`, dan alleen de geraakte tests (`node --test test/<naam>.test.js`). Daarna skill `pr-voorbereiden`.
+1. **Does it belong here?** Look for an existing route or helper first (decision ladder). A route belongs in the folder of its topic under `hub/backend/src/` (new file in kebab-case, with header comment, `// @ts-check` and a comment block per function).
+2. **Rights**: `requireRight(right)` on the server (right in `frontend/shared/roles.js`); the frontend only hides. A customer sees only own data (`customer_id`), never internal fields.
+3. **Tenant**: every query filters on `tenant_id = req.tenantId`; always look up ids from the URL together with the tenant. `node tools/tenant-filter.js` must not fail (exception only with a reason).
+4. **Queries**: no `SELECT *`, no query per line, a new `WHERE`/`ORDER BY` on a growing table gets an index (migration: skill `migratie-toevoegen`). Heavy read route = `db.async` and measure with `tools/load-measure.js`. A list that can grow paginates (`limit`/`offset`, response with `total`).
+5. **Input**: sanitize server-side, parameters via `?`, own `express.json({ limit })` for body routes, do not circumvent the `Sec-Fetch-Site` check. Ids are uuid (`crypto.randomUUID()`).
+6. **Public or expensive?** Limit per visitor with `createRateLimiter` + `clientKey(req)`; public form: captcha action in `ACTIONS` and `captchaGate` after the limit and before the work. Outgoing connection to a host entered by a tenant: `netguard.publicAddress`.
+7. **Errors**: own error response after `catch` with `withCause(res, error)`; never `error.message` of an internal error in `message`.
+8. **Setting or module**: a non-essential function gets a switch (see CLAUDE.md, section *Modules aan/uit met onderdelen*); a setting that drives an external system is `liveOnly`; a secret is `type: 'secret'`.
+9. **Offline** (only if the route must work offline): `CACHEABLE`/`QUEUEABLE` in `offline-core.js`, `Idempotency-Key`.
+10. **Tests** (PostgreSQL, `TEST_DATABASE_URL`): other tenant gives 404, missing right gives 403, invalid input gives 400; shared helpers from `test/helpers/`. Extend `test/queries.test.js` for a new route. Test data: `platform/test-data.js` if a table or status is added.
+11. `npm run typecheck`, `npm run codestyle`, then only the touched tests (`node --test test/<name>.test.js`). Then skill `pr-voorbereiden`.
