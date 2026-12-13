@@ -36,7 +36,7 @@ final class ArticleImport
     private const array FOLLOWS_GROUP = ['unit', 'vat_rate', 'revenue_group', 'category'];
 
     /** Fields a group has no value for. */
-    private const array NOT_FOR_GROUP = ['ean', 'cost_price', 'sale_price', 'business_price', 'price_mode', 'price_factor', 'weight_grams', 'unit_content', 'stock_managed'];
+    private const array NOT_FOR_GROUP = ['ean', 'cost_price', 'transport_cost', 'sale_price', 'business_price', 'price_mode', 'price_factor', 'weight_grams', 'unit_content', 'stock_managed'];
 
     private const int MAX_ALIASES = 50;
 
@@ -60,6 +60,7 @@ final class ArticleImport
             new TransferField('vat_rate', 'Btw %', ['btw', 'btwtarief'], '21', '21, 9 of 0.'),
             new TransferField('revenue_group', 'Omzetgroep', [], 'producten', 'Leeg bij een nieuw artikel = producten.'),
             new TransferField('cost_price', 'Inkoopprijs (€)', ['inkoopprijs', 'kostprijs'], '8,50', 'Excl. btw, hoogstens twee decimalen.'),
+            new TransferField('transport_cost', 'Transportkosten inkoop (€)', ['transportkosten', 'transport'], '0,35', 'Per eenheid, excl. btw, alleen intern; leeg = 0.'),
             new TransferField('sale_price', 'Verkoopprijs (€)', ['verkoopprijs'], '14,95', 'Excl. btw. Bij prijsmodus factor rekent het systeem hem zelf uit.'),
             new TransferField('business_price', 'Zakelijke prijs (€)', ['zakelijke prijs'], '', 'Excl. btw; leeg = geen eigen zakelijke prijs.'),
             new TransferField('price_mode', 'Prijsmodus', ['modus'], 'vast', 'vast of factor (dan is een inkoopprijs nodig).'),
@@ -331,7 +332,7 @@ final class ArticleImport
             'name' => '', 'unit' => '', 'ean' => '', 'description' => '', 'notes' => '', 'category_id' => null, 'options' => [],
             'vat_rate' => 21, 'revenue_group' => 'producten', 'cost_price_cents' => null, 'sale_price_cents' => null,
             'business_price_cents' => null, 'price_mode' => Article::PRICE_FIXED, 'price_factor' => null, 'weight_grams' => null,
-            'unit_content' => null, 'stock_managed' => true, 'specifications' => [],
+            'unit_content' => null, 'stock_managed' => true, 'specifications' => [], 'transport_cost_cents' => null,
         ];
     }
 
@@ -375,7 +376,7 @@ final class ArticleImport
                 $problems[] = ArticleText::get('import_category_unknown', ['value' => $values['category']]);
             }
         }
-        foreach (['cost_price' => 'cost_price_cents', 'sale_price' => 'sale_price_cents', 'business_price' => 'business_price_cents'] as $field => $target) {
+        foreach (['cost_price' => 'cost_price_cents', 'transport_cost' => 'transport_cost_cents', 'sale_price' => 'sale_price_cents', 'business_price' => 'business_price_cents'] as $field => $target) {
             if (($values[$field] ?? '') === '') {
                 continue;
             }
@@ -552,7 +553,7 @@ final class ArticleImport
     {
         $columns = [
             'name' => 'Naam', 'unit' => 'Eenheid', 'ean' => 'EAN', 'category_id' => 'Categorie', 'vat_rate' => 'Btw %',
-            'revenue_group' => 'Omzetgroep', 'cost_price_cents' => 'Inkoopprijs', 'sale_price_cents' => 'Verkoopprijs',
+            'revenue_group' => 'Omzetgroep', 'cost_price_cents' => 'Inkoopprijs', 'transport_cost_cents' => 'Transportkosten inkoop', 'sale_price_cents' => 'Verkoopprijs',
             'business_price_cents' => 'Zakelijke prijs', 'price_mode' => 'Prijsmodus', 'price_factor' => 'Prijsfactor',
             'weight_grams' => 'Gewicht', 'unit_content' => 'Inhoud per eenheid', 'stock_managed' => 'Voorraadbeheer',
             'description' => 'Omschrijving', 'notes' => 'Notities',

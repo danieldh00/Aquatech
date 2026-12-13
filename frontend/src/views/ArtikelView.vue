@@ -20,9 +20,11 @@ import {
 import ArticleAliases from '@/components/articles/ArticleAliases.vue'
 import ArticleLabels from '@/components/articles/ArticleLabels.vue'
 import ArticlePackagings from '@/components/articles/ArticlePackagings.vue'
+import ArticleShopTerms from '@/components/articles/ArticleShopTerms.vue'
 import ArticleSubItems from '@/components/articles/ArticleSubItems.vue'
 import ArticleSuppliers from '@/components/articles/ArticleSuppliers.vue'
 import FreightRuleCard from '@/components/articles/FreightRuleCard.vue'
+import DescriptionEditor from '@/components/articles/DescriptionEditor.vue'
 import ArticleTextarea from '@/components/articles/ArticleTextarea.vue'
 import CategoryQuickAdd from '@/components/articles/CategoryQuickAdd.vue'
 import { inputToInt } from '@/components/articles/submit-errors'
@@ -62,6 +64,16 @@ const catalogue = ref<Catalogue | null>(null)
 const loadError = ref<string | null>(null)
 const notice = ref<string | null>(null)
 
+/** How the shop shows the stock (Melding: TAK-0011); `auto` follows the stock. */
+const STOCK_DISPLAYS = [
+  { value: 'auto', label: 'Automatisch (volgens voorraad)' },
+  { value: 'op_voorraad', label: 'Op voorraad' },
+  { value: 'met_aantal', label: 'Op voorraad met aantal' },
+  { value: 'nalevering', label: 'In nalevering' },
+  { value: 'niet_leverbaar', label: 'Niet leverbaar' },
+  { value: 'samengesteld', label: 'Wordt samengesteld' },
+]
+
 const form = ref({
   name: '',
   unit: '',
@@ -72,9 +84,12 @@ const form = ref({
   weight: '',
   unitContent: '',
   stockManaged: true,
+  stockDisplay: 'auto',
+  stockDisplayDays: '',
   description: '',
   notes: '',
   cost: '',
+  transport: '',
   sale: '',
   business: '',
   priceMode: 'vast',
@@ -123,9 +138,12 @@ function fillForm(source: Article): void {
     weight: source.weight_grams === null ? '' : String(source.weight_grams),
     unitContent: source.unit_content ?? '',
     stockManaged: source.stock_managed,
+    stockDisplay: source.stock_display,
+    stockDisplayDays: source.stock_display_days === null ? '' : String(source.stock_display_days),
     description: source.description ?? '',
     notes: source.notes ?? '',
     cost: centsToInput(source.cost_price_cents),
+    transport: centsToInput(source.transport_cost_cents),
     sale: centsToInput(source.sale_price_cents),
     business: centsToInput(source.business_price_cents),
     priceMode: source.price_mode,
@@ -181,14 +199,18 @@ async function saveForm(): Promise<void> {
   const values = form.value
   priceErrors.value = {}
   const cost = inputToCents(values.cost)
+  const transport = inputToCents(values.transport)
   const sale = inputToCents(values.sale)
   const business = inputToCents(values.business)
   const weight = inputToInt(values.weight)
+  const displayDays = inputToInt(values.stockDisplayDays)
+  if (displayDays === undefined) priceErrors.value.displayDays = 'Geen geldig aantal dagen'
   if (cost === undefined) priceErrors.value.cost = 'Geen geldig bedrag'
+  if (transport === undefined) priceErrors.value.transport = 'Geen geldig bedrag'
   if (sale === undefined) priceErrors.value.sale = 'Geen geldig bedrag'
   if (business === undefined) priceErrors.value.business = 'Geen geldig bedrag'
   if (weight === undefined) priceErrors.value.weight = 'Geen geldig aantal gram'
-  if (cost === undefined || sale === undefined || business === undefined || weight === undefined) {
+  if (cost === undefined || transport === undefined || sale === undefined || business === undefined || weight === undefined || displayDays === undefined) {
     cardState.openAllToken += 1
     return
   }
@@ -204,6 +226,7 @@ async function saveForm(): Promise<void> {
     vat_rate: Number(values.vat),
     revenue_group: optional(values.revenueGroup),
     cost_price_cents: cost,
+    transport_cost_cents: isGroup.value ? null : transport,
     sale_price_cents: sale,
     business_price_cents: business,
     price_mode: values.priceMode,
@@ -211,6 +234,8 @@ async function saveForm(): Promise<void> {
     weight_grams: weight,
     unit_content: optional(values.unitContent),
     stock_managed: values.stockManaged,
+    stock_display: values.stockDisplay,
+    stock_display_days: values.stockDisplay === 'nalevering' ? displayDays : null,
     specifications: current.specifications,
   }
   const result: { article: Article | null } = { article: null }
@@ -475,11 +500,39 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
             </div>
             <UiField
               v-slot="{ id, describedBy, invalid }"
+              label="Voorraadweergave in de webshop"
+              :hint="isGroup ? 'Geldt ook voor de subartikelen die op automatisch staan.' : undefined"
+              :error="saving.fieldError('stock_display')"
+            >
+              <UiSelect
+                :id="id"
+                v-model="form.stockDisplay"
+                :described-by="describedBy"
+                :invalid="invalid"
+                :options="STOCK_DISPLAYS"
+              />
+            </UiField>
+            <UiField
+              v-if="form.stockDisplay === 'nalevering'"
+              v-slot="{ id, describedBy, invalid }"
+              label="Levertijd bij nalevering (dagen)"
+              :error="priceErrors.displayDays ?? saving.fieldError('stock_display_days')"
+            >
+              <UiInput
+                :id="id"
+                v-model="form.stockDisplayDays"
+                inputmode="numeric"
+                :described-by="describedBy"
+                :invalid="invalid"
+              />
+            </UiField>
+            <UiField
+              v-slot="{ id, describedBy, invalid }"
               class="full"
               label="Omschrijving"
               :error="saving.fieldError('description')"
             >
-              <ArticleTextarea
+              <DescriptionEditor
                 :id="id"
                 v-model="form.description"
                 :described-by="describedBy"
@@ -514,6 +567,20 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
                 <UiInput
                   :id="id"
                   v-model="form.cost"
+                  inputmode="decimal"
+                  :described-by="describedBy"
+                  :invalid="invalid"
+                />
+              </UiField>
+              <UiField
+                v-slot="{ id, describedBy, invalid }"
+                label="Transportkosten inkoop"
+                hint="€ per eenheid, alleen intern. Volgt de vracht van de laatste levering."
+                :error="priceErrors.transport ?? saving.fieldError('transport_cost_cents')"
+              >
+                <UiInput
+                  :id="id"
+                  v-model="form.transport"
                   inputmode="decimal"
                   :described-by="describedBy"
                   :invalid="invalid"
@@ -627,6 +694,10 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
       <ArticleLabels
         v-if="!isGroup && moduleOn('etiketten')"
         :article="article"
+      />
+      <ArticleShopTerms
+        v-if="!isGroup"
+        :article-id="article.id"
       />
       <ArticleSuppliers
         v-if="!isGroup"

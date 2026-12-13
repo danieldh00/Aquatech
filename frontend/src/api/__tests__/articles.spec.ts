@@ -69,13 +69,15 @@ const article = {
   price_factor: null,
   weight_grams: null,
   unit_content: null,
-  stock_managed: true,
+  stock_managed: true, stock_display: 'auto', stock_display_days: null,
   specifications: null,
   price: { factor: null, source: null, factor_price_cents: null, margin_pct: null },
   group: null,
   aliases: [],
   suppliers: [],
   packagings: [],
+  stock_split: [],
+  stock_loose: null,
   sub_items: [],
 }
 

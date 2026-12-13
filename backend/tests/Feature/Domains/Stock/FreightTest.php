@@ -175,6 +175,8 @@ final class FreightTest extends TestCase
         $this->postJson('/api/stock/freight/invoices', ['amount_cents' => 1000, 'invoice_number' => 'V1', 'layer_ids' => [$first]])->assertCreated();
         $this->postJson('/api/stock/freight/invoices', ['amount_cents' => 333, 'invoice_number' => 'V2', 'layer_ids' => [$first]])->assertCreated();
         $this->assertSame(1333, StockLayer::query()->findOrFail($first)->freight_cents);
+        // Transportkosten inkoop of the article follows the freight per unit of the latest delivery (Melding: TAK-0007).
+        $this->assertSame(133, Article::query()->findOrFail($article->id)->transport_cost_cents);
 
         $this->receive($article, '3', 100);
         $estimate = StockLayer::query()->findOrFail($this->layerOf($article));

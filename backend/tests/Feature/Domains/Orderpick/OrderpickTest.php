@@ -119,6 +119,64 @@ final class OrderpickTest extends TestCase
             ->assertConflict()->assertJsonPath('code', 'not_pickable');
     }
 
+    public function test_the_backorder_list_shows_open_lines_of_partly_shipped_orders_to_voorraad_only(): void
+    {
+        $this->stocked('SPR-1', '10');
+        $this->stocked('SPR-2', '10');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 5]]);
+        $this->placeOrder([['code' => 'SPR-2', 'qty' => 1]]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $this->lineId($order, 'SPR-1'), 'qty' => 2]], 'shipment_count' => 0])->assertCreated();
+        $this->getJson('/api/orderpick/backorders')->assertForbidden();
+
+        $this->actingAs(User::factory()->admin()->create());
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->getJson('/api/orderpick/backorders')->assertOk()->assertJsonCount(1, 'data')->json('data');
+        $this->assertSame(3, $rows[0]['remaining']);
+        $this->assertSame(2, $rows[0]['shipped']);
+        $this->assertSame('onvoldoende_voorraad', $rows[0]['reason']);
+    }
+
+    public function test_the_backorder_list_finds_a_backorder_behind_many_pickable_orders(): void
+    {
+        $this->stocked('SPR-1', '1000');
+        $first = $this->placeOrder([['code' => 'SPR-1', 'qty' => 5]]);
+        for ($index = 0; $index < 200; $index++) {
+            $this->placeOrder([['code' => 'SPR-1', 'qty' => 1]]);
+        }
+        DB::table('web_orders')->where('id', $first)->update(['created_at' => now()->addDay()]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->postJson('/api/orderpick/orders/'.$first.'/pick', ['lines' => [['line_id' => $this->lineId($first, 'SPR-1'), 'qty' => 2]], 'shipment_count' => 0])->assertCreated();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->getJson('/api/orderpick/backorders')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.order_id', $first);
+    }
+
+    public function test_an_order_without_partial_delivery_ships_in_one_go_or_not_at_all(): void
+    {
+        $article = $this->stocked('SPR-1', '10');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 5]]);
+        $line = $this->lineId($order, 'SPR-1');
+
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->putJson("/api/webshop/orders/{$order}/allow-partial", ['allow' => false])->assertForbidden();
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson("/api/webshop/orders/{$order}/allow-partial", ['allow' => 'misschien'])->assertUnprocessable();
+        $this->putJson("/api/webshop/orders/{$order}/allow-partial", ['allow' => false])->assertOk()->assertJsonPath('order.allow_partial', false);
+
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $this->getJson('/api/orderpick/orders/'.$order)->assertOk()->assertJsonPath('order.allow_partial', false);
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 2]], 'shipment_count' => 0])
+            ->assertConflict()->assertJsonPath('code', 'partial_not_allowed');
+        $this->assertEquals(10, $this->onHand($article));
+        $this->assertSame(0, DB::table('web_order_backorder_log')->count());
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 5]], 'shipment_count' => 0])->assertCreated()->assertJsonPath('complete', true);
+
+        // A shipped order can no longer be switched.
+        $this->actingAs(User::factory()->admin()->create());
+        $this->putJson("/api/webshop/orders/{$order}/allow-partial", ['allow' => true])->assertConflict()->assertJsonPath('code', 'not_open');
+    }
+
     public function test_a_line_left_on_backorder_is_logged_with_its_reason(): void
     {
         $article = $this->stocked('SPR-1', '10');
@@ -220,6 +278,11 @@ final class OrderpickTest extends TestCase
             public function pickable(int $limit): array
             {
                 return $this->real->pickable($limit);
+            }
+
+            public function withBackorders(int $limit): array
+            {
+                return $this->real->withBackorders($limit);
             }
 
             public function find(string $id): ?PickOrder

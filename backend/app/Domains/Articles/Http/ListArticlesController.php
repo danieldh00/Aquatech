@@ -10,6 +10,7 @@ use App\Domains\Stock\Quantity;
 use App\Domains\Stock\StockDirectory;
 use App\Domains\Stock\StockLedger;
 use App\Domains\Stock\StockLevel;
+use App\Domains\Webshop\ArticlePromos;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 
@@ -19,7 +20,7 @@ use Illuminate\Http\JsonResponse;
  */
 final class ListArticlesController
 {
-    public function __invoke(ListArticlesRequest $request, StockDirectory $stock, StockLedger $ledger): JsonResponse
+    public function __invoke(ListArticlesRequest $request, StockDirectory $stock, StockLedger $ledger, ArticlePromos $promos): JsonResponse
     {
         $query = Article::query()
             ->select(['id', 'code', 'name', 'unit', 'ean', 'category_id', 'sub_group_id', 'is_group', 'group_id', 'cost_price_cents', 'sale_price_cents', 'price_mode', 'stock_managed', 'archived_at'])
@@ -65,7 +66,9 @@ final class ListArticlesController
         $page = $query->orderBy('code')->orderBy('id')->paginate(perPage: $request->perPage(), page: $request->pageNumber());
 
         $stockIds = [];
+        $articleIds = [];
         foreach ($page->items() as $article) {
+            $articleIds[] = $article->id;
             if ($article->stock_managed && ! $article->is_group) {
                 $stockIds[] = $article->id;
             }
@@ -73,10 +76,11 @@ final class ListArticlesController
         $levels = $stockIds === [] ? collect() : StockLevel::query()->select(['article_id', 'on_hand', 'min_qty', 'location'])->whereIn('article_id', $stockIds)->get()->keyBy('article_id');
         $reserved = $ledger->reserved($stockIds);
 
+        $promoStatus = $promos->statusOf($articleIds);
         $data = [];
         foreach ($page->items() as $article) {
             $level = $levels->get($article->id);
-            $data[] = ArticleData::summary($article) + ['stock' => in_array($article->id, $stockIds, true)
+            $data[] = [...ArticleData::summary($article), 'promo' => $promoStatus[$article->id] ?? null, 'stock' => in_array($article->id, $stockIds, true)
                 ? self::stockOf($level instanceof StockLevel ? $level : null, $reserved[$article->id] ?? 0)
                 : null];
         }

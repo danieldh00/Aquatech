@@ -32,7 +32,7 @@ final class LegacyPurchasingImport
             'orders' => 0, 'orders_existing' => 0, 'orders_proposals_skipped' => 0, 'orders_without_supplier' => 0,
             'orders_number_taken' => 0, 'orders_without_lines' => 0, 'orders_other_origin' => 0,
             'lines' => 0, 'lines_without_article' => 0, 'lines_invalid' => 0,
-            'dismissals' => 0, 'price_lists' => 0, 'supplier_prices' => 0, 'price_changes_skipped' => 0,
+            'dismissals' => 0, 'price_lists' => 0, 'supplier_prices' => 0, 'discount_rules' => 0, 'discount_rules_skipped' => 0, 'price_changes' => 0, 'price_changes_skipped' => 0,
         ];
         if (! $legacy->has('purchase_orders') || ! $legacy->has('purchase_order_lines')) {
             return $counts;
@@ -47,9 +47,8 @@ final class LegacyPurchasingImport
             $this->importDismissals($legacy, $legacyTenantId, $tenantId, $articles, $counts);
             $this->importPriceLists($legacy, $legacyTenantId, $tenantId, $suppliers, $counts);
             $this->importSupplierPrices($legacy, $legacyTenantId, $tenantId, $articles, $suppliers, $counts);
-            if ($legacy->has('supplier_price_changes')) {
-                $counts['price_changes_skipped'] = (int) $legacy->table('supplier_price_changes')->where('tenant_id', $legacyTenantId)->count();
-            }
+            $this->importDiscountRules($legacy, $legacyTenantId, $tenantId, $articles, $suppliers, $counts);
+            $this->importPriceChanges($legacy, $legacyTenantId, $tenantId, $articles, $suppliers, $counts);
             $dryRun ? DB::rollBack() : DB::commit();
         } catch (\Throwable $exception) {
             DB::rollBack();
@@ -277,6 +276,92 @@ final class LegacyPurchasingImport
             DB::table('supplier_prices')->insert($chunk);
         }
         $counts['supplier_prices'] = count($rows);
+    }
+
+    /**
+     * Discount rules per article or category (ADR 0127). A rule for an article or category that did not come along is
+     * counted and left out; an existing rule for the same target stays.
+     *
+     * @param  array<string, bool>  $articles
+     * @param  array<string, bool>  $suppliers
+     * @param  array<string, int>  $counts
+     */
+    private function importDiscountRules(LegacySchema $legacy, string $legacyTenantId, string $tenantId, array $articles, array $suppliers, array &$counts): void
+    {
+        if (! $legacy->has('supplier_discount_rules')) {
+            return;
+        }
+        $categories = $this->idSet('item_categories', $tenantId);
+        $existing = [];
+        foreach (DB::table('supplier_discount_rules')->where('tenant_id', $tenantId)->get(['supplier_id', 'article_id', 'category_id']) as $row) {
+            $existing[LegacyValue::id($row->supplier_id).'|'.LegacyValue::id($row->article_id ?? $row->category_id)] = true;
+        }
+        $rows = [];
+        foreach ($legacy->table('supplier_discount_rules')->where('tenant_id', $legacyTenantId)->get(['supplier_id', 'item_id', 'category_id', 'discount_pct', 'created_at']) as $old) {
+            $supplierId = LegacyValue::id($old->supplier_id);
+            $articleId = $old->item_id === null ? null : LegacyValue::id($old->item_id);
+            $categoryId = $old->category_id === null ? null : LegacyValue::id($old->category_id);
+            $pct = LegacyValue::percentage($old->discount_pct);
+            $target = $articleId ?? $categoryId;
+            $known = $articleId !== null ? isset($articles[$articleId]) : ($categoryId !== null && isset($categories[$categoryId]));
+            if ($pct === null || (float) $pct >= 100 || $target === null || ! $known || ! isset($suppliers[$supplierId]) || isset($existing[$supplierId.'|'.$target])) {
+                $counts['discount_rules_skipped']++;
+
+                continue;
+            }
+            $existing[$supplierId.'|'.$target] = true;
+            $at = LegacyValue::moment($old->created_at) ?? now();
+            $rows[] = [
+                'id' => (string) Str::uuid7(), 'tenant_id' => $tenantId, 'supplier_id' => $supplierId, 'article_id' => $articleId,
+                'category_id' => $articleId === null ? $categoryId : null, 'discount_pct' => $pct, 'created_at' => $at, 'updated_at' => $at,
+            ];
+        }
+        DB::table('supplier_discount_rules')->insert($rows);
+        $counts['discount_rules'] = count($rows);
+    }
+
+    /**
+     * Prices from price lists that still wait for their effective date (ADR 0127). A change that is already due is taken
+     * along as well: the hourly round applies it.
+     *
+     * @param  array<string, bool>  $articles
+     * @param  array<string, bool>  $suppliers
+     * @param  array<string, int>  $counts
+     */
+    private function importPriceChanges(LegacySchema $legacy, string $legacyTenantId, string $tenantId, array $articles, array $suppliers, array &$counts): void
+    {
+        if (! $legacy->has('supplier_price_changes')) {
+            return;
+        }
+        $existing = [];
+        foreach (DB::table('supplier_price_changes')->where('tenant_id', $tenantId)->get(['article_id', 'supplier_id']) as $row) {
+            $existing[LegacyValue::id($row->article_id).'|'.LegacyValue::id($row->supplier_id)] = true;
+        }
+        $rows = [];
+        $changes = $legacy->table('supplier_price_changes')->where('tenant_id', $legacyTenantId)
+            ->get(['item_id', 'supplier_id', 'effective_on', 'supplier_sku', 'gross_price', 'discount_pct', 'cost_price', 'created_at']);
+        foreach ($changes as $old) {
+            $articleId = LegacyValue::id($old->item_id);
+            $supplierId = LegacyValue::id($old->supplier_id);
+            $cost = LegacyValue::cents($old->cost_price);
+            $gross = LegacyValue::cents($old->gross_price);
+            $day = LegacyValue::day($old->effective_on);
+            $key = $articleId.'|'.$supplierId;
+            if ($cost === null || $cost <= 0 || ($gross !== null && $gross <= 0) || $day === null || ! isset($articles[$articleId]) || ! isset($suppliers[$supplierId]) || isset($existing[$key])) {
+                $counts['price_changes_skipped']++;
+
+                continue;
+            }
+            $existing[$key] = true;
+            $at = LegacyValue::moment($old->created_at) ?? now();
+            $rows[] = [
+                'id' => (string) Str::uuid7(), 'tenant_id' => $tenantId, 'supplier_id' => $supplierId, 'article_id' => $articleId, 'price_list_id' => null,
+                'effective_on' => $day, 'supplier_sku' => LegacyValue::text($old->supplier_sku, 60), 'gross_price_cents' => $gross,
+                'discount_pct' => LegacyValue::percentage($old->discount_pct), 'cost_price_cents' => $cost, 'created_by' => null, 'created_at' => $at, 'updated_at' => $at,
+            ];
+        }
+        DB::table('supplier_price_changes')->insert($rows);
+        $counts['price_changes'] = count($rows);
     }
 
     /**

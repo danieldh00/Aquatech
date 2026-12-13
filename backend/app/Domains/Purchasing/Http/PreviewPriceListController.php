@@ -18,6 +18,6 @@ final class PreviewPriceListController
         abort_if($found === null, 404);
         $table = $request->table($reader);
 
-        return new JsonResponse($import->preview($found['id'], $found['default_discount_pct'], $table['headers'], $table['rows'], $request->mapping(), $request->discountPct()));
+        return new JsonResponse($import->preview($found['id'], $found['default_discount_pct'], $table['headers'], $table['rows'], $request->mapping(), $request->discountPct(), $request->effectiveOn()));
     }
 }

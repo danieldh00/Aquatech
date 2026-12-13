@@ -25,6 +25,7 @@ final readonly class PickOrder
         public ?string $phone,
         public array $address,
         public array $lines,
+        public bool $allowPartial = true,
     ) {}
 
     public function pickup(): bool

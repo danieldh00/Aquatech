@@ -5,6 +5,7 @@ namespace App\Domains\WorkOrders\Http;
 use App\Domains\WorkOrders\WorkLog;
 use App\Domains\WorkOrders\WorkOrder;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 
@@ -18,9 +19,38 @@ final class ListWorkOrdersController
 
     public function __invoke(ListWorkOrdersRequest $request, WorkLog $log): JsonResponse
     {
+        $query = self::filtered($request, WorkOrder::query()->select(WorkOrder::COLUMNS));
+        $page = $query->orderByRaw('planned_date is null')->orderBy('planned_date')->orderBy('start_time')->orderByDesc('number')
+            ->paginate(perPage: max(1, $request->integer('per_page', 50)), page: max(1, $request->integer('page', 1)));
+
+        /** @var list<WorkOrder> $items */
+        $items = $page->items();
+        $ids = array_map(static fn (WorkOrder $workOrder): string => $workOrder->id, $items);
+        $counts = $log->counts($ids);
+        $names = self::names(array_values(array_filter(array_map(static fn (WorkOrder $workOrder): ?string => $workOrder->assignee_id, $items))));
+
+        return new JsonResponse([
+            'data' => array_map(static fn (WorkOrder $workOrder): array => WorkOrderJson::item(
+                $workOrder, $counts[$workOrder->id] ?? null, $workOrder->assignee_id === null ? null : ($names[$workOrder->assignee_id] ?? null),
+            ), $items),
+            'total' => $page->total(),
+            'counts' => self::counts(),
+            'page' => $page->currentPage(),
+            'per_page' => $page->perPage(),
+        ]);
+    }
+
+    /**
+     * The filters of the list (search, status, mine, unplanned, unlinked, quote, period) on a query; the export uses them too.
+     *
+     * @param  Builder<WorkOrder>  $query
+     * @return Builder<WorkOrder>
+     */
+    public static function filtered(ListWorkOrdersRequest $request, Builder $query): Builder
+    {
         /** @var User $user */
         $user = $request->user();
-        $query = WorkOrder::query()->select(WorkOrder::COLUMNS)->whereNull('deleted_at');
+        $query->whereNull('deleted_at');
         foreach ($request->words() as $word) {
             $pattern = '%'.addcslashes($word, '%_\\').'%';
             $query->where(function (Builder $match) use ($pattern): void {
@@ -41,6 +71,9 @@ final class ListWorkOrdersController
         if ($request->boolean('unplanned')) {
             $query->whereNull('planned_date')->whereIn('status', WorkOrder::OPEN_STATUSES);
         }
+        if ($request->boolean('unlinked')) {
+            $query->whereNull('customer_id')->where('status', '!=', WorkOrder::CANCELLED);
+        }
         if ($request->filled('quote_id')) {
             $query->where('quote_id', $request->string('quote_id')->toString());
         }
@@ -51,23 +84,35 @@ final class ListWorkOrdersController
             $query->whereNotNull('planned_date')->where('planned_date', '<=', $to)
                 ->whereRaw("planned_date >= (?::date - interval '30 days')", [$from]);
         }
-        $page = $query->orderByRaw('planned_date is null')->orderBy('planned_date')->orderBy('start_time')->orderByDesc('number')
-            ->paginate(perPage: max(1, $request->integer('per_page', 50)), page: max(1, $request->integer('page', 1)));
 
-        /** @var list<WorkOrder> $items */
-        $items = $page->items();
-        $ids = array_map(static fn (WorkOrder $workOrder): string => $workOrder->id, $items);
-        $counts = $log->counts($ids);
-        $names = self::names(array_values(array_filter(array_map(static fn (WorkOrder $workOrder): ?string => $workOrder->assignee_id, $items))));
+        return $query;
+    }
 
-        return new JsonResponse([
-            'data' => array_map(static fn (WorkOrder $workOrder): array => WorkOrderJson::item(
-                $workOrder, $counts[$workOrder->id] ?? null, $workOrder->assignee_id === null ? null : ($names[$workOrder->assignee_id] ?? null),
-            ), $items),
-            'total' => $page->total(),
-            'page' => $page->currentPage(),
-            'per_page' => $page->perPage(),
-        ]);
+    /**
+     * The tiles above the list: per status, the open ones planned in the next 7 days and those without a customer record.
+     *
+     * @return array{open: int, gepland: int, bezig: int, gereed: int, geannuleerd: int, soon: int, unlinked: int}
+     */
+    public static function counts(): array
+    {
+        $today = CarbonImmutable::now('Europe/Amsterdam')->toDateString();
+        $row = WorkOrder::query()->whereNull('deleted_at')->toBase()->selectRaw(
+            "count(*) filter (where status = 'open') as open, count(*) filter (where status = 'gepland') as gepland,
+             count(*) filter (where status = 'bezig') as bezig, count(*) filter (where status = 'gereed') as gereed,
+             count(*) filter (where status = 'geannuleerd') as geannuleerd,
+             count(*) filter (where status in ('open','gepland','bezig') and planned_date between ?::date and (?::date + 7)) as soon,
+             count(*) filter (where customer_id is null and archived_at is null and status <> 'geannuleerd') as unlinked", [$today, $today],
+        )->first();
+
+        /** @var array<string, mixed> $values */
+        $values = $row === null ? [] : (array) $row;
+        $count = static fn (string $key): int => is_numeric($values[$key] ?? null) ? (int) $values[$key] : 0;
+
+        return [
+            'open' => $count('open'), 'gepland' => $count('gepland'), 'bezig' => $count('bezig'),
+            'gereed' => $count('gereed'), 'geannuleerd' => $count('geannuleerd'),
+            'soon' => $count('soon'), 'unlinked' => $count('unlinked'),
+        ];
     }
 
     /**

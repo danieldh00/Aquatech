@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { updatePackagings, type Article, type PackagingInput } from '@/api/articles'
 import UiAlert from '@/components/ui/UiAlert.vue'
@@ -9,7 +9,7 @@ import UiInput from '@/components/ui/UiInput.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
-import { centsToInput, inputToCents } from '@/utils/money'
+import { centsToInput, formatCents, inputToCents } from '@/utils/money'
 
 import { allMessages, inputToInt } from './submit-errors'
 
@@ -30,6 +30,9 @@ interface Row {
   ean: string
   audience: string
   active: boolean
+  /** Shown only: base stock divided by the factor, and the base cost times the factor. */
+  stock: number | null
+  cost: number | null
 }
 
 const AUDIENCES = [
@@ -47,6 +50,8 @@ const columns = [
   { key: 'business', label: 'Zakelijk' },
   { key: 'ean', label: 'EAN' },
   { key: 'audience', label: 'Voor wie' },
+  { key: 'stock', label: 'Voorraad' },
+  { key: 'cost', label: 'Kostprijs' },
   { key: 'active', label: 'Actief' },
   { key: 'actions', label: '', align: 'right' as const },
 ]
@@ -68,6 +73,8 @@ watch(() => props.article, (article) => {
     ean: packaging.ean ?? '',
     audience: packaging.audience,
     active: packaging.active,
+    stock: packaging.stock,
+    cost: packaging.cost_price_cents,
   }))
 }, { immediate: true })
 
@@ -79,8 +86,17 @@ function parentOptions(row: Row): { value: string; label: string }[] {
   ]
 }
 
+/** "12 × Doos + 4 × Zak + 3 los", empty when there is no stock figure. */
+const splitText = computed(() => {
+  const loose = props.article.stock_loose
+  if (loose === null) return ''
+  const parts = props.article.stock_split.map((part) => `${String(part.qty)} × ${part.name}`)
+  if (loose > 0 || parts.length === 0) parts.push(`${String(loose)} los`)
+  return parts.join(' + ')
+})
+
 function addRow(): void {
-  rows.value = [...rows.value, { key: nextKey++, code: '', name: '', parentCode: '', quantity: '', salePrice: '', businessPrice: '', ean: '', audience: 'iedereen', active: true }]
+  rows.value = [...rows.value, { key: nextKey++, code: '', name: '', parentCode: '', quantity: '', salePrice: '', businessPrice: '', ean: '', audience: 'iedereen', active: true, stock: null, cost: null }]
 }
 
 function removeRow(row: Row): void {
@@ -151,6 +167,7 @@ async function save(): Promise<void> {
           <div class="packagings__cell">
             <UiInput
               v-model="row.code"
+              maxlength="40"
               aria-label="Code van de verpakking"
             />
           </div>
@@ -217,6 +234,12 @@ async function save(): Promise<void> {
             />
           </div>
         </template>
+        <template #cell-stock="{ row }">
+          {{ row.stock === null ? '–' : row.stock }}
+        </template>
+        <template #cell-cost="{ row }">
+          {{ row.cost === null ? '–' : formatCents(row.cost) }}
+        </template>
         <template #cell-active="{ row }">
           <input
             v-model="row.active"
@@ -233,6 +256,12 @@ async function save(): Promise<void> {
           </UiButton>
         </template>
       </UiTable>
+      <p
+        v-if="splitText !== ''"
+        class="packagings__split"
+      >
+        Voorraad in verpakkingen: {{ splitText }}
+      </p>
       <div class="packagings__buttons">
         <UiButton @click="addRow">
           Verpakking toevoegen
@@ -261,6 +290,11 @@ async function save(): Promise<void> {
 
 .packagings__cell--wide {
   min-width: 10rem;
+}
+
+.packagings__split {
+  margin: 0;
+  color: var(--color-text-muted);
 }
 
 .packagings__buttons {

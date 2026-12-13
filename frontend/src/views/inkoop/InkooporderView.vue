@@ -16,6 +16,7 @@ import {
   inputToQuantity,
   ORIGIN_LABELS,
   placeOrder,
+  readOrderDocument,
   receiveOrder,
   STATUS_LABELS,
   updateOrder,
@@ -78,6 +79,10 @@ const reference = ref('')
 const notes = ref('')
 const lines = ref<LineRow[]>([])
 const localError = ref<string | null>(null)
+const freight = ref('')
+const freightNote = ref('')
+const documentNotice = ref<string | null>(null)
+const reading = useSubmit()
 
 const saving = useSubmit()
 const confirming = ref<'delete' | 'cancel' | 'close' | null>(null)
@@ -248,6 +253,48 @@ function addArticle(article: ArticleSummary): void {
   articleResults.value = []
 }
 
+/** Fills the receipt form from a supplier PDF; the user checks everything before booking. */
+async function onDocument(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file === undefined) return
+  documentNotice.value = null
+  const result: { proposal: Awaited<ReturnType<typeof readOrderDocument>> | null } = { proposal: null }
+  const ok = await reading.run(async () => {
+    result.proposal = await readOrderDocument(file)
+  })
+  const proposal = result.proposal
+  if (!ok || proposal === null) return
+  if (proposal.supplier_id !== null && supplierId.value === '') supplierId.value = proposal.supplier_id
+  if (proposal.document_number !== '' && reference.value === '') reference.value = proposal.document_number
+  if (proposal.freight_cents !== null) freight.value = centsToInput(proposal.freight_cents)
+  let added = 0
+  const skipped: string[] = []
+  for (const line of proposal.lines) {
+    if (line.article_id === null || line.article_code === null || lines.value.some((row) => row.articleId === line.article_id)) {
+      skipped.push(line.supplier_sku !== '' ? line.supplier_sku : line.description)
+      continue
+    }
+    lines.value.push({
+      key: `doc-${line.article_id}`,
+      articleId: line.article_id,
+      code: line.article_code,
+      name: line.article_name ?? '',
+      unit: line.article_unit ?? '',
+      sku: line.supplier_sku,
+      quantity: line.quantity ?? '1',
+      price: centsToInput(line.unit_cost_cents),
+      line: null,
+      receiveNow: '',
+    })
+    added++
+  }
+  const suggestions = proposal.lines.filter((line) => line.match === 'suggestion').length
+  documentNotice.value = `${String(added)} regels ingelezen${suggestions > 0 ? `, waarvan ${String(suggestions)} op omschrijving gekoppeld: controleer die` : ''}.`
+  if (skipped.length > 0) documentNotice.value += ` Niet gekoppeld (zoek het artikel zelf): ${skipped.join(', ')}.`
+}
+
 function removeLine(row: LineRow): void {
   lines.value = lines.value.filter((other) => other !== row)
 }
@@ -265,6 +312,15 @@ function inputOf(): OrderInput | null {
     notes: notes.value.trim(),
     supplier_reference: reference.value.trim(),
     lines: [],
+  }
+  if (direct.value && freight.value.trim() !== '') {
+    const freightCents = inputToCents(freight.value)
+    if (freightCents === undefined) {
+      localError.value = 'De vrachtkosten zijn geen geldig bedrag.'
+      return null
+    }
+    body.freight_cents = freightCents
+    body.freight_note = freightNote.value.trim()
   }
   for (const row of lines.value) {
     const quantity = inputToQuantity(row.quantity)
@@ -500,6 +556,59 @@ onBeforeUnmount(() => {
             />
           </UiField>
         </UiFormGrid>
+        <UiFormGrid v-if="direct">
+          <UiField
+            v-slot="{ id, describedBy }"
+            label="Document inlezen (PDF)"
+            hint="Orderbevestiging, proforma of factuur van de leverancier. Je controleert alles voor je boekt."
+          >
+            <input
+              :id="id"
+              class="file"
+              type="file"
+              accept="application/pdf"
+              :aria-describedby="describedBy"
+              :disabled="reading.busy.value"
+              @change="onDocument"
+            >
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy }"
+            label="Vrachtkosten (€, excl. btw)"
+            hint="Wordt over de artikelen verdeeld; een vrachtfactuur vervangt het later."
+          >
+            <UiInput
+              :id="id"
+              v-model="freight"
+              inputmode="decimal"
+              :described-by="describedBy"
+              autocomplete="off"
+            />
+          </UiField>
+          <UiField
+            v-slot="{ id, describedBy }"
+            label="Omschrijving vracht"
+          >
+            <UiInput
+              :id="id"
+              v-model="freightNote"
+              :described-by="describedBy"
+              autocomplete="off"
+            />
+          </UiField>
+        </UiFormGrid>
+        <UiAlert
+          v-if="reading.error.value"
+          tone="error"
+        >
+          {{ reading.error.value }}
+        </UiAlert>
+        <UiAlert
+          v-if="documentNotice"
+          tone="info"
+        >
+          {{ documentNotice }}
+        </UiAlert>
       </UiCard>
 
       <UiCard title="Regels">
@@ -832,5 +941,12 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 8px;
+}
+
+.file {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: var(--target-min);
+  padding: 8px 0;
 }
 </style>

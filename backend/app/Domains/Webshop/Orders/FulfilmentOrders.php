@@ -7,6 +7,7 @@ use App\Domains\Orderpick\PickOrder;
 use App\Domains\Orderpick\PickOrderLine;
 use App\Support\Tenancy\Tenancy;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -16,11 +17,27 @@ use Illuminate\Support\Facades\DB;
  */
 final class FulfilmentOrders implements OrderSource
 {
-    private const array COLUMNS = ['id', 'number', 'status', 'payment_method', 'pay_status', 'shipping_method', 'customer_group', 'created_at', 'name', 'email', 'phone', 'address', 'dropshipping'];
+    private const array COLUMNS = ['id', 'number', 'status', 'payment_method', 'pay_status', 'shipping_method', 'customer_group', 'created_at', 'name', 'email', 'phone', 'address', 'dropshipping', 'allow_partial'];
 
     public function pickable(int $limit): array
     {
         $orders = self::pickableQuery(WebOrder::query())
+            ->select(self::COLUMNS)->withExists('slip')
+            ->with(['lines' => fn ($query) => $query->select(WebOrderLine::COLUMNS)])
+            ->orderBy('created_at')->orderBy('number')
+            ->limit($limit)
+            ->get();
+
+        return array_values(array_map(self::brief(...), $orders->all()));
+    }
+
+    public function withBackorders(int $limit): array
+    {
+        $orders = self::pickableQuery(WebOrder::query())
+            ->where(function (Builder $query): void {
+                $query->whereExists(fn (QueryBuilder $sub) => $sub->selectRaw('1')->from('web_order_shipments')->whereColumn('web_order_shipments.web_order_id', 'web_orders.id'))
+                    ->orWhereExists(fn (QueryBuilder $sub) => $sub->selectRaw('1')->from('web_order_backorder_log')->whereColumn('web_order_backorder_log.web_order_id', 'web_orders.id'));
+            })
             ->select(self::COLUMNS)->withExists('slip')
             ->with(['lines' => fn ($query) => $query->select(WebOrderLine::COLUMNS)])
             ->orderBy('created_at')->orderBy('number')
@@ -82,7 +99,7 @@ final class FulfilmentOrders implements OrderSource
 
         return new PickOrder(
             $order->id, $order->number, $pickable, $order->shipping_method, $order->customer_group,
-            $order->created_at ?? now()->toImmutable(), $order->name, $order->email, $order->phone, $order->address, $lines,
+            $order->created_at ?? now()->toImmutable(), $order->name, $order->email, $order->phone, $order->address, $lines, $order->allow_partial,
         );
     }
 }

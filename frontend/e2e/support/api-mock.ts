@@ -405,6 +405,7 @@ const catalogue = {
 const articleSummary = {
   id: articleId, code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', ean: '8712345678906', category_id: subCategoryId,
   sub_group_id: kindId, is_group: false, group_id: null, sub_items_count: 0, cost_price_cents: 120, sale_price_cents: 228, price_mode: 'factor', archived: false,
+  promo: { lowered: true, status: 'actief' },
 }
 
 const article = {
@@ -450,6 +451,11 @@ async function mockArticles(page: Page): Promise<void> {
   )
   await page.route((url) => url.pathname.endsWith(`/api/articles/${articleId}/media`), (route) =>
     route.fulfill({ json: { image: null, documents: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0099', name: 'handleiding', size_bytes: 250000, public: true }] } }),
+  )
+  await page.route((url) => url.pathname.endsWith(`/api/webshop/articles/${articleId}/terms`), (route) =>
+    route.fulfill({
+      json: { article_id: articleId, published: true, promo: { kind: 'pct', value: -2000, from: null, until: '2026-07-31', status: 'actief' }, pack_size: 1, min_qty: 1, price_tiers: [] },
+    }),
   )
   await page.route((url) => url.pathname.endsWith(`/api/articles/${articleId}`), (route) => route.fulfill({ json: article }))
   await page.route((url) => url.pathname.endsWith('/api/articles'), (route) => route.fulfill({ json: { data: [articleSummary], total: 1, page: 1, per_page: 50 } }))
@@ -1007,7 +1013,7 @@ const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXB
 /** Werkorders: list, one work order, staff and the timesheet. */
 async function mockWorkOrders(page: Page): Promise<void> {
   const one = workOrder()
-  await page.route((url) => url.pathname.endsWith('/api/workorders'), (route) => route.fulfill({ json: { data: [one], total: 1, page: 1, per_page: 50 } }))
+  await page.route((url) => url.pathname.endsWith('/api/workorders'), (route) => route.fulfill({ json: { data: [one], total: 1, counts: { open: 0, gepland: 1, bezig: 0, gereed: 0, geannuleerd: 0, soon: 1, unlinked: 0 }, page: 1, per_page: 50 } }))
   await page.route((url) => /\/api\/workorders\/[0-9a-f-]{36}$/.test(url.pathname), (route) => route.fulfill({ json: one }))
   await page.route('**/api/workorder-staff', (route) => route.fulfill({ json: { data: [{ id: owner.id, name: 'Eigenaar' }] } }))
   await page.route((url) => /\/api\/workorders\/[0-9a-f-]{36}\/costing$/.test(url.pathname), (route) => route.fulfill({ json: costing }))

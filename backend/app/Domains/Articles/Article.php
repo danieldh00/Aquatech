@@ -31,6 +31,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $vat_rate
  * @property string $revenue_group
  * @property int|null $cost_price_cents
+ * @property int|null $transport_cost_cents
+ * @property string $stock_display
+ * @property int|null $stock_display_days
  * @property int|null $sale_price_cents
  * @property int|null $business_price_cents
  * @property string $price_mode
@@ -57,11 +60,14 @@ final class Article extends Model
     /** VAT rates an article can have. */
     public const array VAT_RATES = [21, 9, 0];
 
+    /** How the stock shows in the shop; `auto` follows the stock (a sub-article then follows its group). */
+    public const array STOCK_DISPLAYS = ['auto', 'op_voorraad', 'met_aantal', 'nalevering', 'niet_leverbaar', 'samengesteld'];
+
     /** The fields that can be changed after creation (the code, kind and group type stay). */
     public const array EDITABLE = [
         'name', 'unit', 'ean', 'description', 'notes', 'category_id', 'options', 'vat_rate', 'revenue_group',
         'cost_price_cents', 'sale_price_cents', 'business_price_cents', 'price_mode', 'price_factor', 'weight_grams',
-        'unit_content', 'stock_managed', 'specifications',
+        'unit_content', 'stock_managed', 'specifications', 'transport_cost_cents', 'stock_display', 'stock_display_days',
     ];
 
     /** @var list<string> */
@@ -78,6 +84,8 @@ final class Article extends Model
             'sub_values' => 'array',
             'vat_rate' => 'integer',
             'cost_price_cents' => 'integer',
+            'transport_cost_cents' => 'integer',
+            'stock_display_days' => 'integer',
             'sale_price_cents' => 'integer',
             'business_price_cents' => 'integer',
             'price_factor' => 'decimal:4',

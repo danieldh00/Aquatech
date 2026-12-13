@@ -42,6 +42,7 @@ const order = {
   vat_cents: 545,
   note: null,
   cancelled_at: null,
+  allow_partial: true,
   lines: [
     {
       position: 1, article_id: null, code: 'SPR-1', base_code: 'SPR-1', name: 'Sproeier', unit: 'st', qty: 2, stock_per: 1, vat_rate: 21,
@@ -124,5 +125,20 @@ describe('Bestellingen', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Geannuleerd op')
     expect(wrapper.findAll('button').some((button) => button.text() === 'Annuleren' && !button.element.closest('dialog'))).toBe(false)
+  })
+
+  it('switches partial delivery off for an open order', async () => {
+    const calls = stubFetch({
+      [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order, payments: [] }],
+      [`PUT /api/webshop/orders/${ORDER_ID}/allow-partial`]: [200, { order: { ...order, allow_partial: false } }],
+    })
+    const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
+    await flushPromises()
+    const box = wrapper.get('.wo-partial input[type="checkbox"]')
+    expect((box.element as HTMLInputElement).checked).toBe(true)
+    await box.setValue(false)
+    await flushPromises()
+    expect(calls).toContain(`PUT /api/webshop/orders/${ORDER_ID}/allow-partial`)
+    expect((wrapper.get('.wo-partial input[type="checkbox"]').element as HTMLInputElement).checked).toBe(false)
   })
 })

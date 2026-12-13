@@ -11,7 +11,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * A price list as an Excel file (multipart `file`, .xlsx) or as headers and rows (JSON), optionally with a column choice and a discount for this list;
- * when applying also the lines to leave out and the hand-changed articles to overwrite.
+ * when applying also the lines to leave out and the hand-changed articles to overwrite, the unknown lines to link or
+ * add, and the vanished articles to archive (ADR 0127). `effective_on` (Y-m-d) in the future puts the prices aside.
  */
 final class PriceListRequest extends FormRequest
 {
@@ -34,6 +35,15 @@ final class PriceListRequest extends FormRequest
             'exclude.*' => ['integer', 'min:1'],
             'overwrite' => ['nullable', 'array', 'max:'.PriceListImport::MAX_ROWS],
             'overwrite.*' => ['integer', 'min:1'],
+            'effective_on' => ['nullable', 'date_format:Y-m-d'],
+            'links' => ['nullable', 'array', 'max:'.PriceListImport::MAX_ROWS],
+            'links.*' => ['array:line,article_id'],
+            'links.*.line' => ['required', 'integer', 'min:1', 'distinct'],
+            'links.*.article_id' => ['required', 'uuid'],
+            'creates' => ['nullable', 'array', 'max:'.PriceListImport::MAX_ROWS],
+            'creates.*' => ['integer', 'min:1'],
+            'archive' => ['nullable', 'array', 'max:'.PriceListImport::MAX_ROWS],
+            'archive.*' => ['uuid'],
         ];
     }
 
@@ -109,5 +119,35 @@ final class PriceListRequest extends FormRequest
     public function lineNumbers(string $field): array
     {
         return array_values(array_map(fn (mixed $line): int => is_numeric($line) ? (int) $line : 0, (array) $this->input($field, [])));
+    }
+
+    public function effectiveOn(): ?string
+    {
+        return $this->filled('effective_on') ? $this->string('effective_on')->toString() : null;
+    }
+
+    /**
+     * Line number to the chosen article id.
+     *
+     * @return array<int, string>
+     */
+    public function links(): array
+    {
+        $links = [];
+        foreach ((array) $this->input('links', []) as $link) {
+            if (is_array($link) && is_numeric($link['line'] ?? null) && is_string($link['article_id'] ?? null)) {
+                $links[(int) $link['line']] = $link['article_id'];
+            }
+        }
+
+        return $links;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function archive(): array
+    {
+        return array_values(array_filter((array) $this->input('archive', []), 'is_string'));
     }
 }

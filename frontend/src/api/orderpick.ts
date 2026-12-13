@@ -60,6 +60,7 @@ const orderSchema = z.object({
   shipping_method: z.string(),
   pickup: z.boolean(),
   pickable: z.boolean(),
+  allow_partial: z.boolean(),
   shipment_count: z.int(),
   lines: z.array(lineSchema),
   shipments: z.array(shipmentSchema),
@@ -148,3 +149,28 @@ export function scanMatches(line: Pick<PickLine, 'scan_codes'>, scanned: string)
     return known === code || (/^\d+$/.test(code) && /^\d+$/.test(known) && known.replace(/^0+/, '') === code.replace(/^0+/, ''))
   })
 }
+
+export const backorderLineSchema = z.object({
+  order_id: z.uuid(),
+  order_number: z.string(),
+  ordered_at: z.string(),
+  code: z.string(),
+  name: z.string(),
+  unit: z.string(),
+  ordered: z.int(),
+  shipped: z.int(),
+  remaining: z.int(),
+  ready: z.int(),
+  reason: z.nullable(z.string()),
+  since: z.nullable(z.string()),
+})
+export type BackorderLine = z.infer<typeof backorderLineSchema>
+
+const backorderListSchema = z.object({ data: z.array(backorderLineSchema), truncated: z.boolean() })
+
+/** Open lines of partly shipped orders (right voorraad). */
+export function fetchBackorders(client: ApiClient = api): Promise<z.infer<typeof backorderListSchema>> {
+  return client.request('/api/orderpick/backorders', { schema: backorderListSchema })
+}
+
+export const backordersPreload = preloaded(() => fetchBackorders())

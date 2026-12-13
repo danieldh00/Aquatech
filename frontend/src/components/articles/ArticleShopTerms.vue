@@ -1,0 +1,328 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+
+import { ApiError } from '@/api/errors'
+import { fetchArticleTerms, updateArticleTerms, type ArticleTerms, type ArticleTermsInput } from '@/api/articleTerms'
+import UiAlert from '@/components/ui/UiAlert.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
+import UiField from '@/components/ui/UiField.vue'
+import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiInput from '@/components/ui/UiInput.vue'
+import UiPill from '@/components/ui/UiPill.vue'
+import UiSelect from '@/components/ui/UiSelect.vue'
+import { useSubmit } from '@/composables/useSubmit'
+import { centsToInput, inputToCents } from '@/utils/money'
+
+/**
+ * Card "Webshop" of an article (ADR 0045, Melding: TAK-0013): in the shop or not, the temporary price change for
+ * private customers (lower or raise, percentage or fixed amount excluding VAT, optional first and last day) and the
+ * wholesale pack size and minimum. The sale price itself never changes; the server applies the change only within the
+ * period. Price tiers are kept as they are (the import and the old screen set them).
+ */
+
+const props = defineProps<{ articleId: string }>()
+
+const DIRECTIONS = [
+  { value: 'omlaag', label: 'Verlagen (actie)' },
+  { value: 'omhoog', label: 'Verhogen' },
+]
+const KINDS = [
+  { value: 'pct', label: 'Percentage (%)' },
+  { value: 'amount', label: 'Vast bedrag (€, excl. btw)' },
+]
+const STATUS_TONES = { gepland: 'info', actief: 'success', verlopen: 'neutral' } as const
+
+const loaded = ref<ArticleTerms | null>(null)
+const loadError = ref<string | null>(null)
+const notice = ref<string | null>(null)
+const valueError = ref<string | null>(null)
+const published = ref(false)
+const direction = ref<'omlaag' | 'omhoog'>('omlaag')
+const kind = ref<'pct' | 'amount'>('pct')
+const value = ref('')
+const from = ref('')
+const until = ref('')
+const packSize = ref('1')
+const minQty = ref('1')
+const saving = useSubmit()
+
+/** Fills the form from what the server sent. Percentages are basis points, amounts cents: both show with two decimals. */
+function fill(terms: ArticleTerms): void {
+  loaded.value = terms
+  published.value = terms.published
+  const promo = terms.promo
+  direction.value = promo !== null && promo.value > 0 ? 'omhoog' : 'omlaag'
+  kind.value = promo?.kind ?? 'pct'
+  value.value = promo === null ? '' : centsToInput(Math.abs(promo.value)).replace(/,00$/, '')
+  from.value = promo?.from ?? ''
+  until.value = promo?.until ?? ''
+  packSize.value = String(terms.pack_size)
+  minQty.value = String(terms.min_qty)
+}
+
+watch(
+  () => props.articleId,
+  async (id) => {
+    loadError.value = null
+    notice.value = null
+    try {
+      fill(await fetchArticleTerms(id))
+    } catch (error) {
+      loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
+    }
+  },
+  { immediate: true },
+)
+
+const status = computed(() => loaded.value?.promo?.status ?? null)
+
+/** The promo as the API wants it: signed whole basis points or cents; null for an empty value. Undefined when unreadable. */
+function promoInput(): ArticleTermsInput['promo'] | undefined {
+  const amount = inputToCents(value.value)
+  if (amount === null) return null
+  if (amount === undefined || amount === 0) return undefined
+  return {
+    kind: kind.value,
+    value: direction.value === 'omlaag' ? -amount : amount,
+    from: from.value === '' ? null : from.value,
+    until: until.value === '' ? null : until.value,
+  }
+}
+
+async function save(): Promise<void> {
+  notice.value = null
+  valueError.value = null
+  const current = loaded.value
+  if (current === null) return
+  const promo = promoInput()
+  if (promo === undefined) {
+    valueError.value = 'Vul een getal groter dan 0 in, met hoogstens twee decimalen.'
+    return
+  }
+  const input: ArticleTermsInput = {
+    published: published.value,
+    promo,
+    pack_size: Number(packSize.value) || 1,
+    min_qty: Number(minQty.value) || 1,
+    price_tiers: current.price_tiers,
+  }
+  const result: { saved: ArticleTerms | null } = { saved: null }
+  const ok = await saving.run(async () => {
+    result.saved = await updateArticleTerms(props.articleId, input)
+  })
+  if (!ok || result.saved === null) return
+  fill(result.saved)
+  notice.value = 'De webshopinstellingen zijn opgeslagen.'
+}
+
+/** Clears the promo fields; saving then removes the change. */
+function clearPromo(): void {
+  value.value = ''
+  from.value = ''
+  until.value = ''
+}
+</script>
+
+<template>
+  <UiCard title="Webshop">
+    <UiAlert
+      v-if="loadError"
+      tone="error"
+    >
+      De webshopinstellingen konden niet worden geladen: {{ loadError }}
+    </UiAlert>
+    <form
+      v-else-if="loaded"
+      novalidate
+      @submit.prevent="save"
+    >
+      <div class="checkbox">
+        <label>
+          <input
+            v-model="published"
+            type="checkbox"
+          >
+          In de webshop
+        </label>
+      </div>
+
+      <h3 class="subtitle">
+        Tijdelijke prijsaanpassing
+        <UiPill
+          v-if="status"
+          :tone="STATUS_TONES[status]"
+        >
+          {{ status }}
+        </UiPill>
+      </h3>
+      <UiFormGrid :columns="3">
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Richting"
+        >
+          <UiSelect
+            :id="id"
+            v-model="direction"
+            :options="DIRECTIONS"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Soort"
+          :error="saving.fieldError('promo.kind')"
+        >
+          <UiSelect
+            :id="id"
+            v-model="kind"
+            :options="KINDS"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Waarde"
+          hint="Leeg: geen tijdelijke aanpassing."
+          :error="valueError ?? saving.fieldError('promo.value')"
+        >
+          <UiInput
+            :id="id"
+            v-model="value"
+            inputmode="decimal"
+            placeholder="geen aanpassing"
+            autocomplete="off"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Startdatum"
+          hint="Leeg: direct."
+          :error="saving.fieldError('promo.from')"
+        >
+          <UiInput
+            :id="id"
+            v-model="from"
+            type="date"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Einddatum"
+          hint="Leeg: tot je hem weghaalt. De einddatum telt mee."
+          :error="saving.fieldError('promo.until')"
+        >
+          <UiInput
+            :id="id"
+            v-model="until"
+            type="date"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+      </UiFormGrid>
+      <p class="muted">
+        De verkoopprijs blijft de basis. De aanpassing geldt alleen voor particulieren en gaat vanzelf in en uit. Zakelijke
+        klanten krijgen hun korting over de gewone prijs en betalen nooit meer dan de actieprijs.
+      </p>
+
+      <h3 class="subtitle">
+        Groothandel
+      </h3>
+      <UiFormGrid :columns="3">
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Bestellen per"
+          :error="saving.fieldError('pack_size')"
+        >
+          <UiInput
+            :id="id"
+            v-model="packSize"
+            inputmode="numeric"
+            autocomplete="off"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+        <UiField
+          v-slot="{ id, describedBy, invalid }"
+          label="Minimale afname"
+          :error="saving.fieldError('min_qty')"
+        >
+          <UiInput
+            :id="id"
+            v-model="minQty"
+            inputmode="numeric"
+            autocomplete="off"
+            :described-by="describedBy"
+            :invalid="invalid"
+          />
+        </UiField>
+      </UiFormGrid>
+
+      <UiAlert
+        v-if="notice"
+        tone="success"
+      >
+        {{ notice }}
+      </UiAlert>
+      <UiAlert
+        v-if="saving.error.value && Object.keys(saving.fieldErrors.value).length === 0"
+        tone="error"
+      >
+        {{ saving.error.value }}
+      </UiAlert>
+      <div class="actions">
+        <UiButton
+          type="button"
+          @click="clearPromo"
+        >
+          Aanpassing weghalen
+        </UiButton>
+        <UiButton
+          variant="primary"
+          type="submit"
+          :busy="saving.busy.value"
+        >
+          Webshop opslaan
+        </UiButton>
+      </div>
+    </form>
+  </UiCard>
+</template>
+
+<style scoped>
+.checkbox label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--target-min);
+}
+
+.subtitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0 8px;
+  font-size: 1rem;
+}
+
+.muted {
+  margin: 8px 0 0;
+  color: var(--color-text-muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+</style>

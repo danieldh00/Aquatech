@@ -1,5 +1,46 @@
 # Changelog
 
+## 1.65.9
+
+- `GET /api/workorders` geeft `counts` (per status, komende 7 dagen, zonder klantrecord) en kent het filter `unlinked`.
+- Nieuw: `GET /api/workorders.xlsx` (zelfde filters, hoogstens 5000 regels) en `POST /api/workorders/link-customers` (koppelt op exacte naam aan precies één klant, rechten werkorders en klanten, audit `werkorders_klanten_gekoppeld`).
+- Werkorders-scherm (SPA) volgt de oude indeling; statuskleuren zoals in de oude app.
+
+## 1.65.8
+
+- Nieuw: `GET /api/planning.xlsx?from&to[&assignee_id]` (recht planning, een regel per werkdag).
+- Werkorder-JSON geeft `appointment_reason` (reden van de klant bij een ander moment).
+- Planning-scherm (SPA) volgt de oude indeling; tijdrekenwerk in `planningGrid.ts`.
+
+## 1.65.7
+
+Nieuwe stack: migratie 0168 (code verpakking `varchar(40)`), `ArticleData` geeft per verpakking `stock` en `cost_price_cents` plus `stock_split` en `stock_loose`; migratie 0169 `articles.stock_display` en `stock_display_days`, catalogusfeed `stock.display` en `stock.display_days` (met overerving van de groep via `ArticleDirectory::stockDisplays`), de Node-shop leest ze nu uit de feed in plaats van altijd `auto`. Melding: TAK-0010, TAK-0011.
+
+## 1.65.6
+
+- `web_orders.allow_partial` (standaard aan), `PUT /api/webshop/orders/{order}/allow-partial` (alleen status nieuw), picken weigert met 409 `partial_not_allowed` als er minder dan het restant wordt gepickt. Melding: TAK-0023.
+
+## 1.65.5
+
+- Nieuwe stack, Melding: TAK-0015 (ADR 0127): migratie 0274 (`supplier_discount_rules`, `supplier_price_changes`, `supplier_price_lists.effective_on|archived`); `PriceListImport` met kortingsregels, `effective_on`, `links`/`creates`/`archive`, voorstellen en vervallen artikelen; routes `/api/purchasing/suppliers/{id}/discount-rules` en `/api/purchasing/price-changes`; uurronde `inkoop-prijswijzigingen`; `inkoop:import-oud` neemt kortingsregels en klaargezette prijzen mee.
+
+## 1.65.4
+
+Nieuwe stack: `DescriptionEditor` met knoppenbalk en voorbeeld (geen v-html), parser `utils/description-format.ts` met dezelfde regels als de shop. Melding: TAK-0003.
+
+## 1.65.3
+
+Nieuwe stack: `GET /api/orderpick/backorders` (recht `voorraad`, zonder prijzen), `Picking::backorders`, scherm `/artikelen/backorders`. Pakbon met Besteld/Eerder/Nu/Volgt en "Nalevering bij bestelling" bestond al; het bestelvoorstel telt backorders mee via de reservering. Melding: TAK-0023.
+
+## 1.65.2
+
+Nieuwe stack: `POST /api/purchasing/documents/read` (recht `voorraad`, eigen AI-sleutel, deelt het dagplafond), `OrderDocumentReader`/`OrderDocumentMatcher`, vracht en document inlezen in het ontvangstformulier. Melding: TAK-0021, TAK-0020.
+
+## 1.65.1
+
+- Nieuwe stack, Melding: TAK-0013: invoerblok Webshop op het artikel voor `PUT /api/webshop/articles/{id}/terms` (`ArticleShopTerms.vue`); `GET /api/articles` geeft per regel `promo` {lowered, status} (`Webshop\ArticlePromos`).
+- Nieuwe stack, Melding: TAK-0007 (ADR 0126): migratie 0167 `articles.transport_cost_cents`; artikelformulier, Excel-import/-export en `artikelen:import-oud`; `CostLayers::setFreight` zet het op de vracht per eenheid van de laatste levering.
+
 ## 1.65.0
 
 Nieuwe stack: `NewArticleImport` met routes `GET /api/articles/import-new/template` en `POST /api/articles/import-new` (controleren, opslaan, `errors` = foutenoverzicht), kaart `NewArticleImportCard` op de importpagina. Melding: TAK-0019.

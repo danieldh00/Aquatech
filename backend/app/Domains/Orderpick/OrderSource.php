@@ -19,6 +19,13 @@ interface OrderSource
      */
     public function pickable(int $limit): array;
 
+    /**
+     * The pickable orders that had a shipment or stayed behind at a pick (backorders), oldest first.
+     *
+     * @return list<PickOrder>
+     */
+    public function withBackorders(int $limit): array;
+
     /** One order, or null when unknown in this tenant. */
     public function find(string $id): ?PickOrder;
 

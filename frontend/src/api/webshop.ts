@@ -69,6 +69,7 @@ export const orderSchema = z.extend(orderSummarySchema, {
   vat_cents: z.int(),
   note: z.nullable(z.string()),
   cancelled_at: z.nullable(z.string()),
+  allow_partial: z.boolean(),
   lines: z.array(orderLineSchema),
 })
 export type Order = z.infer<typeof orderSchema>
@@ -117,6 +118,16 @@ export function fetchOrder(id: string, client: ApiClient = api): Promise<OrderDe
 export async function cancelOrder(id: string, client: ApiClient = api): Promise<Order> {
   const result = await client.request(`/api/webshop/orders/${encodeURIComponent(id)}/cancel`, {
     method: 'POST',
+    schema: z.object({ order: orderSchema }),
+  })
+  return result.order
+}
+
+/** Turns "deellevering toestaan" of a new order on or off (off: shipped in one go or not at all). */
+export async function setAllowPartial(id: string, allow: boolean, client: ApiClient = api): Promise<Order> {
+  const result = await client.request(`/api/webshop/orders/${encodeURIComponent(id)}/allow-partial`, {
+    method: 'PUT',
+    body: { allow },
     schema: z.object({ order: orderSchema }),
   })
   return result.order

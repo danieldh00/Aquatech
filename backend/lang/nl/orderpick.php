@@ -5,6 +5,7 @@ return [
     'shipment_not_found' => 'Zending niet gevonden.',
     'not_pickable' => 'Deze bestelling staat niet klaar om te picken (al verzonden, geannuleerd of nog niet betaald).',
     'changed' => 'Deze bestelling is intussen gewijzigd of al (deels) verzonden. Laad haar opnieuw.',
+    'partial_not_allowed' => 'Deze bestelling mag niet in delen worden geleverd. Lever alles in één keer of laat de bestelling wachten.',
     'unknown_line' => 'Een regel hoort niet bij deze bestelling.',
     'line_twice' => 'Een regel staat twee keer in de pick.',
     'too_many' => 'Van :code staan nog :remaining stuks open; meer kan niet in deze zending.',

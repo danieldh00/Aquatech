@@ -1,0 +1,55 @@
+import * as z from 'zod/mini'
+
+import { api, type ApiClient } from './http'
+
+/**
+ * Client for the webshop terms of one article (ADR 0045, Melding: TAK-0013): whether it is in the shop, the temporary
+ * price change for private customers and the wholesale terms, under /api/webshop/articles/{id}/terms (right
+ * `voorraad`). promo.value is signed: basis points for `pct` (-2000 = 20% lower), cents excluding VAT for `amount`.
+ */
+
+export const PROMO_STATUSES = ['gepland', 'actief', 'verlopen'] as const
+export type PromoStatus = (typeof PROMO_STATUSES)[number]
+
+const promoSchema = z.object({
+  kind: z.enum(['pct', 'amount']),
+  value: z.int(),
+  from: z.nullable(z.string()),
+  until: z.nullable(z.string()),
+  status: z.enum(PROMO_STATUSES),
+})
+export type Promo = z.infer<typeof promoSchema>
+
+export const articleTermsSchema = z.object({
+  article_id: z.uuid(),
+  published: z.boolean(),
+  promo: z.nullable(promoSchema),
+  pack_size: z.int(),
+  min_qty: z.int(),
+  price_tiers: z.array(z.object({ min_qty: z.int(), discount_bp: z.int() })),
+})
+export type ArticleTerms = z.infer<typeof articleTermsSchema>
+
+export interface ArticleTermsInput {
+  published: boolean
+  promo: { kind: 'pct' | 'amount'; value: number; from: string | null; until: string | null } | null
+  pack_size: number
+  min_qty: number
+  price_tiers: { min_qty: number; discount_bp: number }[]
+}
+
+/** The terms of an article (defaults when it never had any). */
+export function fetchArticleTerms(articleId: string, client: ApiClient = api): Promise<ArticleTerms> {
+  return client.request(`/api/webshop/articles/${articleId}/terms`, { schema: articleTermsSchema })
+}
+
+/** Saves all terms of an article at once. */
+export function updateArticleTerms(articleId: string, input: ArticleTermsInput, client: ApiClient = api): Promise<ArticleTerms> {
+  return client.request(`/api/webshop/articles/${articleId}/terms`, { method: 'PUT', body: input, schema: articleTermsSchema })
+}
+
+/** "Actie actief", "Aanpassing gepland", ...; empty for no promo or one that ended. */
+export function promoLabel(promo: { lowered: boolean; status: PromoStatus } | null): string {
+  if (promo === null || promo.status === 'verlopen') return ''
+  return `${promo.lowered ? 'Actie' : 'Aanpassing'} ${promo.status}`
+}

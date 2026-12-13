@@ -13,6 +13,83 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.65.9',
+      date: '2026-12-13',
+      title: 'Werkorders-overzicht weer zoals voorheen',
+      items: [
+        { text: 'Het overzicht Werkorders heeft weer de tegels bovenaan (nieuw, gepland, komende 7 dagen, in uitvoering, gereed), de filters, de kolommen Uitvoerder, Uren en Laatst gewijzigd, Exporteer naar Excel, de Prullenbak en Koppel op naam.', for: ['werkorders'] },
+      ],
+    },
+    {
+      version: '1.65.8',
+      date: '2026-12-13',
+      title: 'Planning-agenda weer als tijdraster',
+      items: [
+        { text: 'De Planning heeft weer de agenda met tijdraster per dag (uitvoerders naast elkaar) of werkweek, de maandweergave, de tegels bovenaan, het paneel Klant vraagt ander moment, de lijst In te plannen, slepen naar een tijdstip (op een telefoon: kies een werkorder en tik op een moment) en Excel.', for: ['planning'] },
+      ],
+    },
+    {
+      version: '1.65.7',
+      date: '2026-12-13',
+      title: 'Verpakkingen en voorraadweergave in de nieuwe app',
+      items: [
+        { text: 'Verpakkingscode mag zo lang zijn als een artikelcode (tot 40 tekens, met punt en streepje).', for: ['voorraad'] },
+        { text: 'Per verpakking zie je de voorraad (basisvoorraad gedeeld door het aantal, naar beneden afgerond) en de kostprijs (kostprijs basis maal aantal), alleen ter info. Onder het blok staat de voorraad in verpakkingen, bijvoorbeeld 12 × Doos + 4 × Zak + 3 los.', for: ['voorraad'] },
+        { text: 'Per artikel of artikelgroep kies je hoe de webshop de voorraad toont: automatisch, op voorraad, met aantal, in nalevering (met dagen), niet leverbaar of wordt samengesteld. Een subartikel op automatisch volgt zijn artikelgroep.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.65.6',
+      date: '2026-12-13',
+      title: 'Deellevering per bestelling aan of uit',
+      items: [
+        { text: 'Bij een open bestelling kun je nu aanvinken of een deellevering is toegestaan. Staat het uit, dan kan de picker alleen de hele bestelling in één keer klaarzetten.' },
+      ],
+    },
+    {
+      version: '1.65.5',
+      date: '2026-12-13',
+      title: 'Prijslijst van een leverancier met kortingen en ingangsdatum',
+      items: [
+        { text: 'Bij een leverancier leg je inkoopkortingen vast per categorie of per artikel. Een prijslijst met brutoprijzen rekent per artikel met de juiste korting.', for: ['voorraad'] },
+        { text: 'Een prijslijst kan een ingangsdatum krijgen. Ligt die later, dan worden de prijzen klaargezet en gaan ze op die dag vanzelf in. Klaargezette prijzen zie en schrap je bij het inlezen.', for: ['voorraad'] },
+        { text: 'Een onbekende regel uit de prijslijst kun je koppelen aan een bestaand artikel (met voorstellen op naam) of toevoegen als nieuw artikel. Artikelen die niet meer in de lijst staan kun je archiveren.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.65.4',
+      date: '2026-12-13',
+      title: 'Opmaak in de webshoptekst van een artikel',
+      items: [
+        { text: 'Boven het veld Omschrijving van een artikel staan knoppen voor vet, kop en opsomming, met een voorbeeld eronder. Regels met een *, - of • worden een lijstpunt, ## maakt een tussenkop.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.65.3',
+      date: '2026-12-13',
+      title: 'Overzicht van backorders',
+      items: [
+        { text: 'Nieuw scherm Artikelen > Backorders: alle regels van gedeeltelijk geleverde bestellingen met besteld, geleverd, nog te leveren, nu leverbaar en de reden.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.65.2',
+      date: '2026-12-13',
+      title: 'Leveranciersdocument inlezen bij ontvangst zonder order',
+      items: [
+        { text: 'Bij Ontvangst zonder order kun je een PDF van de leverancier inlezen (orderbevestiging, proforma of factuur). Leverancier, nummer, regels met prijs na korting en vracht worden ingevuld; jij controleert en boekt. Artikelen koppel je automatisch alleen op artikelnummer, code of EAN; een omschrijving is een voorstel dat je zelf controleert. Vrachtkosten vul je ook met de hand in.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.65.1',
+      date: '2026-12-13',
+      title: 'Actieprijs en transportkosten invullen bij een artikel',
+      items: [
+        { text: 'Bij een artikel staat een blok Webshop: zet het artikel in de webshop en geef een tijdelijke prijsaanpassing op (verlagen of verhogen, in procenten of een bedrag, met start- en einddatum). In de artikellijst zie je welke actie actief of gepland is.', for: ['voorraad'] },
+        { text: 'In het blok Prijs vul je de transportkosten van de inkoop per eenheid in. Alleen voor intern gebruik; na een vrachtfactuur volgt het veld de laatste levering.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.65.0',
       date: '2026-12-13',
       title: 'Nieuwe artikelen importeren met een vast sjabloon',

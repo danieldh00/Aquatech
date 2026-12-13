@@ -37,6 +37,8 @@ export const articleSummarySchema = z.object({
       below_minimum: z.boolean(),
     }),
   )),
+  /** The temporary price change for private customers (Melding: TAK-0013); absent or null without one. */
+  promo: z.optional(z.nullable(z.object({ lowered: z.boolean(), status: z.enum(['gepland', 'actief', 'verlopen']) }))),
 })
 export type ArticleSummary = z.infer<typeof articleSummarySchema>
 
@@ -54,10 +56,13 @@ export const articleSchema = z.extend(articleSummarySchema, {
   vat_rate: z.int(),
   revenue_group: z.nullable(z.string()),
   business_price_cents: z.nullable(z.int()),
+  transport_cost_cents: z.optional(z.nullable(z.int())),
   price_factor: factorSchema,
   weight_grams: z.nullable(z.int()),
   unit_content: z.nullable(z.string()),
   stock_managed: z.boolean(),
+  stock_display: z.string(),
+  stock_display_days: z.nullable(z.int()),
   specifications: z.nullable(z.array(specificationSchema)),
   price: z.object({
     factor: factorSchema,
@@ -92,7 +97,11 @@ export const articleSchema = z.extend(articleSummarySchema, {
     ean: z.nullable(z.string()),
     audience: z.string(),
     active: z.boolean(),
+    stock: z.nullable(z.int()),
+    cost_price_cents: z.nullable(z.int()),
   })),
+  stock_split: z.array(z.object({ code: z.string(), name: z.string(), qty: z.int() })),
+  stock_loose: z.nullable(z.int()),
   sub_items: z.array(z.object({
     id: z.uuid(),
     code: z.string(),
@@ -211,6 +220,8 @@ export interface ArticleInput {
   vat_rate: number
   revenue_group: string | null
   cost_price_cents: number | null
+  /** Internal transport cost per unit (Melding: TAK-0007); left out = unchanged. */
+  transport_cost_cents?: number | null
   sale_price_cents: number | null
   business_price_cents: number | null
   price_mode: string
@@ -218,6 +229,9 @@ export interface ArticleInput {
   weight_grams: number | null
   unit_content: string | null
   stock_managed: boolean
+  /** How the shop shows the stock (Melding: TAK-0011); left out = unchanged. */
+  stock_display?: string
+  stock_display_days?: number | null
   specifications: { name: string; value: string }[] | null
 }
 

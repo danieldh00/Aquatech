@@ -3,8 +3,11 @@
 use App\Domains\WorkOrders\Http\AppointmentController;
 use App\Domains\WorkOrders\Http\CostingController;
 use App\Domains\WorkOrders\Http\DeleteWorkOrderController;
+use App\Domains\WorkOrders\Http\ExportPlanningController;
+use App\Domains\WorkOrders\Http\ExportWorkOrdersController;
 use App\Domains\WorkOrders\Http\HoursController;
 use App\Domains\WorkOrders\Http\InvoiceWorkOrderController;
+use App\Domains\WorkOrders\Http\LinkWorkOrderCustomersController;
 use App\Domains\WorkOrders\Http\ListDeletedWorkOrdersController;
 use App\Domains\WorkOrders\Http\ListWorkOrdersController;
 use App\Domains\WorkOrders\Http\MaterialsController;
@@ -31,6 +34,7 @@ Route::middleware(['auth:sanctum', 'throttle:600,1,werkorders-foto-lezen', 'righ
 
 Route::middleware(['auth:sanctum', 'throttle:120,1,werkorders', 'right:werkorders', 'module:werkorders'])->group(function (): void {
     Route::get('/workorders', ListWorkOrdersController::class)->name('workorders.index');
+    Route::get('/workorders.xlsx', ExportWorkOrdersController::class)->name('workorders.export');
     Route::post('/workorders', StoreWorkOrderController::class)->name('workorders.store');
     Route::get('/workorders/{workOrder}', ShowWorkOrderController::class)->whereUuid('workOrder')->name('workorders.show');
     Route::put('/workorders/{workOrder}', UpdateWorkOrderController::class)->whereUuid('workOrder')->name('workorders.update');
@@ -63,6 +67,7 @@ Route::middleware(['auth:sanctum', 'throttle:60,1,werkorders-nacalculatie', 'rig
 Route::middleware(['auth:sanctum', 'throttle:60,1,werkorders-planning', 'right:planning', 'module:werkorders'])->group(function (): void {
     Route::post('/workorders/{workOrder}/schedule', ScheduleWorkOrderController::class)->whereUuid('workOrder')->name('workorders.schedule');
     Route::get('/workorders-deleted', ListDeletedWorkOrdersController::class)->name('workorders.deleted');
+    Route::get('/planning.xlsx', ExportPlanningController::class)->name('planning.export');
     Route::post('/workorders/{workOrderId}/restore', RestoreWorkOrderController::class)->whereUuid('workOrderId')->name('workorders.restore');
     Route::post('/workorders/{workOrder}/share', [AppointmentController::class, 'share'])->whereUuid('workOrder')->name('workorders.share');
     Route::delete('/workorders/{workOrder}/share', [AppointmentController::class, 'unshare'])->whereUuid('workOrder')->name('workorders.unshare');
@@ -86,6 +91,11 @@ Route::middleware(['auth:sanctum', 'throttle:30,60,werkorders-afspraakmail', 'ri
 Route::prefix('public/appointment')->middleware('module:werkorders')->group(function (): void {
     Route::get('/', [PublicAppointmentController::class, 'show'])->middleware('throttle:30,1,afspraak-lezen')->name('public.appointment.show');
     Route::post('/respond', [PublicAppointmentController::class, 'respond'])->middleware('throttle:10,1,afspraak-reageren')->name('public.appointment.respond');
+});
+
+// Linking by name needs the right to see customers as well.
+Route::middleware(['auth:sanctum', 'throttle:10,1,werkorders-koppelen', 'right:werkorders', 'right:klanten', 'module:werkorders'])->group(function (): void {
+    Route::post('/workorders/link-customers', LinkWorkOrderCustomersController::class)->name('workorders.link-customers');
 });
 
 // The invoice: rights werkorders and facturen, both modules on.
