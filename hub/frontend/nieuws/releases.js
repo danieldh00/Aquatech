@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.64.7',
+      date: '2026-12-13',
+      title: 'Nieuwe app: kopbalk, menu en dashboard als in de oude app',
+      items: [],
+    },
+    {
       version: '1.64.6',
       date: '2026-12-13',
       title: 'Toolsoverzicht AI-koppeling en btw-controle bij leveranciers',

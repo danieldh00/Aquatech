@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.64.7
+
+Kopbalk, zijbalk en dashboard van de nieuwe stack volgen het ontwerp van de oude app (ADR 0125). Demobalk verwijderd.
+
 ## 1.64.6
 
 Nieuwe stack: `AiKoppelingView.vue` toont `GET /api/admin/ai-connector/tools` (Melding: TAK-0002). Migratie 0166 (`suppliers.vat_status|vat_checked_at|vat_name`) en `POST /api/suppliers/{id}/vat-check` met dezelfde VIES-controle als bij klanten (Melding: TAK-0024). Het optionele btw-veld in de webshopkassa blijft in de oude webshop (`hub/`) en volgt bij de omzetting daarvan.
