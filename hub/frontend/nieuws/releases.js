@@ -13,6 +13,49 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.75.9',
+      date: '2026-12-13',
+      title: 'Voorraadmelding, betalingsherinnering en accountmails gelijk aan de oude app',
+      items: [
+        { text: 'De mail "weer op voorraad", de betalingsherinnering van een onbetaalde webshopbestelling en de accountmails (e-mailadres bevestigen, nieuw wachtwoord, klantaccount staat klaar) hebben weer de tekst van de oude app.', for: ['beheer'] },
+        { text: 'De betalingsherinnering noemt weer het bedrag en tot wanneer de artikelen gereserveerd zijn of de bestelling nog afgerekend kan worden; een antwoord komt bij het bedrijfsadres.', for: ['beheer'] },
+        { text: 'Een klant die je uitnodigt krijgt weer de mail "Je klantaccount staat klaar" met de naam van je bedrijf, in plaats van de mail voor medewerkers.', for: ['klanten'] },
+      ],
+    },
+    {
+      version: '1.75.8',
+      date: '2026-12-13',
+      title: 'Artikelafbeeldingen uploaden en miniaturen',
+      items: [
+        { text: 'Een afbeelding of PDF bij een artikel uploaden werkt weer: het bestand ging onder de verkeerde naam naar de server.', for: ['voorraad'] },
+        { text: 'De webshopkaartjes krijgen kleine afbeeldingen. Nieuwe afbeeldingen krijgen er automatisch een; voor bestaande staat onder Artikelen > Import en export de knop Miniaturen aanmaken.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.75.7',
+      date: '2026-12-13',
+      title: 'Kenmerken van een artikel opzoeken met AI',
+      items: [
+        { text: 'Bij Afbeelding en PDF\'s staat de knop Kenmerken opzoeken: de AI van je organisatie zoekt technische kenmerken op internet (bij voorkeur bosta.com) en voegt alleen toe wat een gevonden pagina letterlijk bewijst. Eigen specificaties worden nooit overschreven.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.75.6',
+      date: '2026-12-13',
+      title: 'Verzendmail webshop gelijk aan de oude app',
+      items: [
+        { text: 'De verzendmail van de webshop heeft weer de tekst van de oude webshop: wat er in de zending zit (met artikelnummer), de volgcode, het ophaaladres bij afhalen en bij een deellevering wat nog op backorder staat, met de verwachte datum als die bekend is.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.75.5',
+      date: '2026-12-13',
+      title: 'Retourmails webshop gelijk aan de oude app',
+      items: [
+        { text: 'De mails bij een retour hebben weer de tekst van de oude webshop: ontvangen, goedgekeurd (met retouradres), afgewezen (met reden) en afgehandeld (met de creditnota), met per artikel het artikelnummer en wat wel en niet is goedgekeurd. De melding aan het bedrijf noemt reden en toelichting.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.75.4',
       date: '2026-12-13',
       title: 'Past bij per artikel',
