@@ -1,0 +1,37 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+import { owner, stubFetch } from '@/__tests__/fake-api'
+import { refreshSession, resetSessionForTests } from '@/session'
+
+import ProfielView from '../ProfielView.vue'
+
+const profile = { name: 'Bea', email: 'bea@example.com', phone: '', start_page: '', mail_copy: false }
+
+async function mountView() {
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', name: 'home', component: { template: '<p />' } }, { path: '/facturen', name: 'invoices', component: { template: '<p />' } }, { path: '/profiel', name: 'profile', component: { template: '<p />' } }] })
+  const wrapper = mount(ProfielView, { global: { plugins: [router] } })
+  await flushPromises()
+  return wrapper
+}
+
+describe('ProfielView', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    resetSessionForTests()
+  })
+
+  it('asks for the current password only when the e-mail address changes, and saves', async () => {
+    const calls = stubFetch({ 'GET /api/me': [200, owner], 'GET /api/account/profile': [200, profile], 'PUT /api/account/profile': [200, { ...profile, email: 'nieuw@example.com' }] })
+    await refreshSession()
+    const wrapper = await mountView()
+    expect(wrapper.text()).not.toContain('Huidig wachtwoord (nodig bij een ander e-mailadres)')
+    await wrapper.find('input[type="email"]').setValue('nieuw@example.com')
+    expect(wrapper.text()).toContain('Huidig wachtwoord (nodig bij een ander e-mailadres)')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(calls).toContain('PUT /api/account/profile')
+    expect(wrapper.text()).toContain('Je profiel is opgeslagen.')
+  })
+})

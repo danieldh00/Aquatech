@@ -19,6 +19,13 @@ describe('authGuard', () => {
     vi.unstubAllGlobals()
   })
 
+  it('sends the first visit of the overview in a tab to the start page, once', async () => {
+    sessionStorage.clear()
+    stubFetch({ 'GET /api/me': [200, { ...owner, start_page: 'facturen' }] })
+    expect(await authGuard(route('home', '/'))).toEqual({ path: '/facturen' })
+    expect(await authGuard(route('home', '/'))).toBe(true)
+  })
+
   it('shows the page when the API fails, and asks again on the next navigation', async () => {
     const calls = stubFetch({ 'GET /api/me': [503, {}] })
     expect(await authGuard(route('home', '/'))).toBe(true)

@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent } from 'vue'
 
 import { can, moduleOn, session } from '@/session'
 
+import MijnPlannenBlok from './dashboard/MijnPlannenBlok.vue'
 import NieuwsMelding from './dashboard/NieuwsMelding.vue'
 import TakenBlok from './dashboard/TakenBlok.vue'
 
@@ -16,6 +17,8 @@ const showToday = can('werkorders') && moduleOn('werkorders')
 const KpiBlock = defineAsyncComponent(() => import('./dashboard/KpiBlok.vue'))
 const showKpis = can('beheer') && moduleOn('dashboard-cijfers')
 const showTasks = (can('beheer') || can('voorraad') || can('planning')) && moduleOn('dashboard-taken')
+
+const showPlans = can('plannen') && moduleOn('plannen')
 
 /** "Goedemorgen, Bea" for those who see their day (like the old app); others get "Overzicht". */
 const title = computed(() => {
@@ -38,5 +41,6 @@ const intro = computed(() => (showToday ? 'Dit staat er gepland. Kies links een 
     <TodayBlock v-if="showToday" />
     <KpiBlock v-if="showKpis" />
     <TakenBlok v-if="showTasks" />
+    <MijnPlannenBlok v-if="showPlans" />
   </div>
 </template>

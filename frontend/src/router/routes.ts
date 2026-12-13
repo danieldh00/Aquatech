@@ -9,6 +9,7 @@ export const routes: RouteRecordRaw[] = [
   // Address of the old app's sign-in page (bookmarks), so signing in works as before (ADR 0085).
   { path: '/login', redirect: (to) => ({ name: 'login', query: to.query }) },
   { path: '/beveiliging', name: 'security', component: screens.security.load },
+  { path: '/profiel', name: 'profile', component: screens.profile.load },
   { path: '/nieuws', name: 'news', component: screens.news.load },
   { path: '/klanten', name: 'customers', component: screens.customers.load, meta: { right: 'klanten' } },
   { path: '/klanten/importeren', name: 'customer-import', component: screens.customerImport.load, meta: { right: 'klanten' } },
