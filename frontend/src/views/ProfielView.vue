@@ -57,7 +57,9 @@ const startPages = computed(() => {
 })
 
 onMounted(async () => {
+  // Without confirmed 2FA the server only allows the 2FA setup (403 two_factor_required): show just that section.
   try {
+    if (!twoFactorEnabled.value) return
     const profile = await fetchProfile()
     Object.assign(form, profile, { current_password: '' })
     original.value = profile.email.toLowerCase()
@@ -108,7 +110,7 @@ async function onSecurityChanged(): Promise<void> {
     </p>
 
     <form
-      v-if="!loading && !loadError"
+      v-if="!loading && !loadError && twoFactorEnabled"
       class="stack"
       novalidate
       @submit.prevent="submit"

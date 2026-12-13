@@ -552,9 +552,9 @@ const messages = computed(() => allMessages(saving.error.value, saving.fieldErro
 
 onMounted(() => {
   loadSuppliers().catch(() => undefined)
+  const handed = takeHandedDocument()
   void load().then(() => {
-    const handed = isNew.value ? takeHandedDocument() : null
-    if (handed !== null) void readDocument(handed)
+    if (handed !== null && isNew.value) void readDocument(handed)
   })
 })
 onBeforeUnmount(() => {

@@ -34,4 +34,13 @@ describe('ProfielView', () => {
     expect(calls).toContain('PUT /api/account/profile')
     expect(wrapper.text()).toContain('Je profiel is opgeslagen.')
   })
+
+  it('shows only the 2FA setup, without loading the profile, while 2FA is not confirmed', async () => {
+    const calls = stubFetch({ 'GET /api/me': [200, { ...owner, two_factor_enabled: false }] })
+    await refreshSession()
+    const wrapper = await mountView()
+    expect(calls).not.toContain('GET /api/account/profile')
+    expect(wrapper.text()).not.toContain('kon niet worden geladen')
+    expect(wrapper.find('form').exists()).toBe(false)
+  })
 })

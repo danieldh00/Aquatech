@@ -244,7 +244,6 @@ function onDocumentPicked(event: Event): void {
         Excel
       </UiButton>
       <UiButton
-        data-feature="inkoop-inlezen"
         title="Leest een PDF of foto van een offerte, orderbevestiging, pakbon of factuur van een leverancier met AI"
         @click="documentInput?.click()"
       >

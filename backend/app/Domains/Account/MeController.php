@@ -27,9 +27,9 @@ final class MeController
             'name' => $user->name,
             'email' => $user->email,
             // The SPA sends a user with the right `beheer` to 2FA setup while this is false (RequireConfirmedTwoFactor).
+            'two_factor_enabled' => $user->two_factor_confirmed_at !== null,
             // Page the SPA opens on the first visit of a tab (Mijn profiel > Startpagina); '' = the overview.
             'start_page' => ProfileData::of($user)['start_page'],
-            'two_factor_enabled' => $user->two_factor_confirmed_at !== null,
             'role' => $role === null ? null : ['key' => $role->key, 'name' => $role->name, 'kind' => $role->kind],
             'rights' => $user->rights(),
             // Per module whether it works (Beheer > Modules); one query on the settings.
