@@ -20,3 +20,7 @@ Een klant zonder inlog als account was in de oude app een bron van uitzonderinge
 - Het debiteurnummer begint vast bij 1000 tot het domein Instellingen een eigen startnummer geeft. Openstaande bedragen per debiteur volgen met het domein Facturen.
 - De gegevens uit de oude database komen met de import (blok 0900) en de cutover over. Tot die tijd wijst een oude link `klanten/?id=` naar de nieuwe kaart, die het oude id nog niet kent. E-mailadressen worden bij de import in kleine letters gezet (uniek per organisatie).
 - Het domein staat bevroren in `hub/` (`docs/omzetting/bevroren.json`).
+
+## Aanvulling 2026-12-13: klanten verwijderen
+
+"Niets wordt verwijderd" geldt niet meer voor een klant zonder stukken. Een beheerder kan een selectie definitief verwijderen (`POST /api/customers/bulk-delete`, wachtwoord opnieuw, strakke limiet `klanten-wissen`, audit met de verwijderde id's). Een klant met een inlog of waar een ander domein naar verwijst (alle foreign keys naar `customers`, uit de databasecatalogus; ook een Visma-koppeling van de debiteur) blijft bewaard (bewaarplicht). Controle en delete lopen in één transactie op vergrendelde klantrijen. Voor AVG-verzoeken blijft Wissen (anonimiseren) de route voor klanten mét stukken.
