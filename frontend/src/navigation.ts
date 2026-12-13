@@ -115,6 +115,7 @@ export const navigation: readonly NavGroup[] = [
     items: [
       { label: 'Gebruikers', to: { name: 'users' }, icon: 'user', right: 'beheer', section: 'Organisatie & gebruikers' },
       { label: 'Rollen', to: { name: 'roles' }, icon: 'shield', right: 'beheer', section: 'Organisatie & gebruikers' },
+      { label: 'Aanvragen', to: { name: 'plan-requests' }, icon: 'table', right: 'beheer', section: 'Organisatie & gebruikers' },
       { label: 'Instellingen', to: { name: 'settings' }, icon: 'shield', right: 'beheer', section: 'Instellingen' },
       { label: 'Modules', to: { name: 'modules' }, icon: 'module', right: 'beheer', section: 'Instellingen' },
       { label: 'KPI\'s op het dashboard', to: { name: 'kpis' }, icon: 'chart', right: 'beheer', module: 'dashboard-cijfers', section: 'Instellingen' },

@@ -78,6 +78,17 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
   await mockReturns(page)
   await mockBackups(page)
   await mockMonitoring(page)
+  await page.route('**/api/admin/plan-requests?**', (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          { id: 'r1', plan_id: 'p1', action: 'bijgewerkt', title: 'Tuin Jansen', customer: 'Jansen', address: 'Dorpsstraat 1, Nunspeet', user: { id: 'u1', displayName: 'Piet Planner' }, summary: { areas: 3, totalM2: 182.5, sprinklers: 12, zones: 4 }, has_snapshot: true, plan_deleted: false, created_at: '2026-12-13T09:00:00Z', updated_at: '2026-12-13T10:00:00Z' },
+          { id: 'r2', plan_id: 'p2', action: 'verwijderd', title: 'Tuin Pieters', customer: 'Pieters', address: '', user: null, summary: {}, has_snapshot: false, plan_deleted: true, created_at: '2026-12-12T09:00:00Z', updated_at: '2026-12-12T09:00:00Z' },
+        ],
+        total: 2, page: 1, per_page: 50,
+      },
+    }),
+  )
   await page.route('**/api/admin/logs?**', (route) =>
     route.fulfill({
       json: {
