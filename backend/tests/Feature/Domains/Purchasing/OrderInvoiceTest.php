@@ -229,7 +229,7 @@ final class OrderInvoiceTest extends TestCase
         $this->link($article, [[$supplier, 100]]);
         $order = $this->text($this->postJson('/api/purchasing/orders', ['supplier_id' => $supplier->id, 'lines' => [
             ['article_id' => $article, 'quantity' => '60', 'unit_cost_cents' => 100, 'pack_name' => 'doos', 'pack_qty' => 20],
-            ['article_id' => $article, 'quantity' => '30', 'unit_cost_cents' => 100, 'pack_name' => 'zak', 'pack_qty' => 10],
+            ['article_id' => $article, 'quantity' => '30', 'unit_cost_cents' => 110, 'pack_name' => 'zak', 'pack_qty' => 10],
         ]])->assertCreated(), 'id');
         $this->postJson("/api/purchasing/orders/{$order}/place")->assertOk();
         $box = PurchaseOrderLine::query()->where('order_id', $order)->where('pack_name', 'doos')->sole();
@@ -240,13 +240,37 @@ final class OrderInvoiceTest extends TestCase
         $this->travel(1)->seconds();
         $this->postJson("/api/purchasing/orders/{$order}/receive", ['lines' => [['line_id' => $box->id, 'quantity' => '20', 'seen' => '40']]])->assertOk();
 
-        // The box line (60, in two parts) comes first; it must not take the 30 layer of the bag line.
+        // Different prices tell the lines apart, also when the box line (60) came in two parts.
         $this->postJson("/api/purchasing/orders/{$order}/invoice/apply", ['lines' => [
             ['line_id' => $box->id, 'unit_cost_cents' => 90],
             ['line_id' => $bag->id, 'unit_cost_cents' => 120],
         ]])->assertOk()->assertJsonPath('changed', 2);
         $layers = StockLayer::query()->where('article_id', $article)->where('source', StockMovement::RECEIPT)->orderBy('received_at')->get();
         $this->assertSame([['40.0000', 90], ['30.0000', 120], ['20.0000', 90]], $layers->map(fn (StockLayer $layer): array => [$layer->quantity, $layer->unit_cost_cents])->all());
+    }
+
+    public function test_a_layer_with_the_quantity_of_another_line_at_the_same_price_is_refused(): void
+    {
+        $this->stockUser();
+        $supplier = $this->supplier();
+        $article = $this->article('A-1');
+        $this->link($article, [[$supplier, 100]]);
+        $order = $this->text($this->postJson('/api/purchasing/orders', ['supplier_id' => $supplier->id, 'lines' => [
+            ['article_id' => $article, 'quantity' => '30', 'unit_cost_cents' => 100, 'pack_name' => 'doos', 'pack_qty' => 10],
+            ['article_id' => $article, 'quantity' => '20', 'unit_cost_cents' => 100, 'pack_name' => 'zak', 'pack_qty' => 5],
+        ]])->assertCreated(), 'id');
+        $this->postJson("/api/purchasing/orders/{$order}/place")->assertOk();
+        $box = PurchaseOrderLine::query()->where('order_id', $order)->where('pack_name', 'doos')->sole();
+        $bag = PurchaseOrderLine::query()->where('order_id', $order)->where('pack_name', 'zak')->sole();
+        $this->postJson("/api/purchasing/orders/{$order}/receive", ['lines' => [['line_id' => $box->id, 'quantity' => '10', 'seen' => '0']]])->assertOk();
+        $this->travel(1)->seconds();
+        $this->postJson("/api/purchasing/orders/{$order}/receive", ['lines' => [['line_id' => $box->id, 'quantity' => '20', 'seen' => '10']]])->assertOk();
+        $this->travel(1)->seconds();
+        $this->postJson("/api/purchasing/orders/{$order}/receive", ['lines' => [['line_id' => $bag->id, 'quantity' => '20', 'seen' => '0']]])->assertOk();
+
+        $this->postJson("/api/purchasing/orders/{$order}/invoice/apply", ['lines' => [['line_id' => $bag->id, 'unit_cost_cents' => 90]]])
+            ->assertStatus(409)->assertJsonPath('code', 'layers_unclear');
+        $this->assertSame([100], StockLayer::query()->where('article_id', $article)->where('source', StockMovement::RECEIPT)->distinct()->pluck('unit_cost_cents')->all());
     }
 
     public function test_two_lines_both_received_in_parts_at_the_same_price_are_refused_instead_of_guessed(): void

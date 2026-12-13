@@ -78,7 +78,7 @@ final class InvoicePrices
                 }
                 if (($linesPerArticle[$line->article_id] ?? 0) > 1) {
                     if (array_key_exists($line->id, $layersOfLines) && $layersOfLines[$line->id] === null) {
-                        throw new PurchasingConflict('layers_unclear', "De ontvangsten van {$line->code} zijn niet eenduidig aan de orderregels toe te wijzen: meer verpakkingen van dit artikel zijn in delen ontvangen tegen dezelfde prijs. Zet de prijzen van de andere regels door en laat deze regels ongewijzigd.");
+                        throw new PurchasingConflict('layers_unclear', "De ontvangsten van {$line->code} zijn niet eenduidig aan de orderregels toe te wijzen: meer verpakkingen van dit artikel staan tegen dezelfde prijs en zijn in delen of in gelijke aantallen ontvangen. Zet de prijzen van de andere regels door en laat deze regels ongewijzigd.");
                     }
                     $targets = $layersOfLines[$line->id] ?? [];
                 }
@@ -101,58 +101,48 @@ final class InvoicePrices
 
     /**
      * With more lines of one article on the order (packs, TAK-0030) a layer does not know its line, so the layers are
-     * divided over the lines before any price changes: a layer belongs to a line of the same article booked at the
-     * same price. First every line takes a layer with exactly its received quantity; only then a line without such a
-     * layer takes the remaining layers until its received quantity is covered. When two such lines share article and
-     * price the layers cannot be told apart and the invoice is refused (409 layers_unclear) instead of guessing.
+     * divided over the lines before any price changes, by the price they were booked at. A line whose price no other
+     * line of the article shares owns all layers at that price. Lines sharing a price are only told apart when every
+     * one of them was received in one go with a quantity no other has (one layer each); otherwise they cannot be told
+     * apart and get null, so a price change on them is refused instead of guessed.
      *
      * @param  list<PurchaseOrderLine>  $lines  the lines of articles that are on the order more than once
-     * @param  list<StockLayer>  $layerRows  only layers of this order, oldest first
+     * @param  list<StockLayer>  $layerRows  only layers of this order
      * @return array<string, list<string>|null> layer ids per line id; null = cannot be told apart from another line
      */
     private function assignLayers(array $lines, array $layerRows): array
     {
-        $claimed = [];
-        $assigned = [];
+        $groups = [];
         foreach ($lines as $line) {
-            foreach ($layerRows as $layer) {
-                if (! isset($claimed[$layer->id]) && $layer->article_id === $line->article_id && $layer->unit_cost_cents === $line->unit_cost_cents
-                    && Quantity::toUnits($layer->quantity) === $line->receivedUnits()) {
-                    $claimed[$layer->id] = true;
-                    $assigned[$line->id] = [$layer->id];
-                    break;
-                }
-            }
+            $groups[$line->article_id.'|'.($line->unit_cost_cents ?? '')][] = $line;
         }
-        $guessing = [];
-        foreach ($lines as $line) {
-            if (isset($assigned[$line->id]) || $line->receivedUnits() === 0) {
+        $assigned = [];
+        foreach ($groups as $group) {
+            $first = $group[0];
+            $layers = array_values(array_filter($layerRows, fn (StockLayer $layer): bool => $layer->article_id === $first->article_id
+                && $layer->unit_cost_cents === $first->unit_cost_cents));
+            if (count($group) === 1) {
+                $assigned[$first->id] = array_map(fn (StockLayer $layer): string => $layer->id, $layers);
+
                 continue;
             }
-            // Two lines of one article at the same price that were both received in parts cannot be told apart by
-            // quantity: refuse instead of guessing which layer is whose.
-            $key = $line->article_id.'|'.($line->unit_cost_cents ?? '');
-            $guessing[$key][] = $line->id;
-            $assigned[$line->id] = [];
-            $covered = 0;
-            foreach ($layerRows as $layer) {
-                if ($covered >= $line->receivedUnits()) {
+            $received = array_filter($group, fn (PurchaseOrderLine $line): bool => $line->receivedUnits() > 0);
+            $byQuantity = [];
+            foreach ($received as $line) {
+                $byQuantity[$line->receivedUnits()][] = $line;
+            }
+            $clear = count($layers) === count($received) && count($byQuantity) === count($received);
+            $owned = [];
+            foreach ($layers as $layer) {
+                $owner = $byQuantity[Quantity::toUnits($layer->quantity)][0] ?? null;
+                if ($owner === null || isset($owned[$owner->id])) {
+                    $clear = false;
                     break;
                 }
-                if (isset($claimed[$layer->id]) || $layer->article_id !== $line->article_id || $layer->unit_cost_cents !== $line->unit_cost_cents) {
-                    continue;
-                }
-                $claimed[$layer->id] = true;
-                $assigned[$line->id][] = $layer->id;
-                $covered += Quantity::toUnits($layer->quantity);
+                $owned[$owner->id] = [$layer->id];
             }
-        }
-
-        foreach ($guessing as $lineIds) {
-            if (count($lineIds) > 1) {
-                foreach ($lineIds as $lineId) {
-                    $assigned[$lineId] = null;
-                }
+            foreach ($group as $line) {
+                $assigned[$line->id] = $clear ? ($owned[$line->id] ?? []) : null;
             }
         }
 

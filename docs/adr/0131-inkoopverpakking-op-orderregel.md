@@ -17,4 +17,4 @@ Zoals in de oude app.
 
 ## Gevolgen
 - Een verpakkingsprijs die niet deelbaar is door de inhoud wijkt na afronden per stuk hoogstens een halve cent per stuk af; het orderbedrag rekent altijd met de prijs per stuk.
-- Bij factuur doorzetten worden de lagen van een artikel met meer regels verdeeld op oude prijs en ontvangen aantal (een laag kent zijn orderregel niet). Zijn twee regels van één artikel tegen dezelfde prijs allebei in delen ontvangen, dan is dat niet eenduidig en weigert de server een prijswijziging op die regels (409 `layers_unclear`) in plaats van te gokken. Een vaste koppeling laag → orderregel kan dit later oplossen.
+- Bij factuur doorzetten worden de lagen van een artikel met meer regels verdeeld op de prijs waartegen ze geboekt zijn (een laag kent zijn orderregel niet). Een regel met een eigen prijs krijgt alle lagen tegen die prijs. Delen regels een prijs, dan zijn ze alleen te onderscheiden als elke regel in één keer is ontvangen met een aantal dat geen andere regel heeft; anders weigert de server een prijswijziging op die regels (409 `layers_unclear`) in plaats van te gokken. Een vaste koppeling laag → orderregel kan dit later oplossen.
