@@ -32,7 +32,9 @@ const dossierSchema = z.object({
     planned_date: z.nullable(z.string()), completed_on: z.string(), quote_number: z.string(),
     report: z.object({ notes: z.string(), completed_on: z.string(), signed_by: z.string() }),
     design: z.nullable(z.object({
-      lawn_m2: z.number(), sprinklers: z.number(), zones: z.number(), pressure_bar: z.number(), flow_m3h: z.number(),
+      // The design is copied from the work order unfiltered: a missing or odd value counts as 0 and is not shown.
+      lawn_m2: z._default(z.catch(z.number(), 0), 0), sprinklers: z._default(z.catch(z.number(), 0), 0), zones: z._default(z.catch(z.number(), 0), 0),
+      pressure_bar: z._default(z.catch(z.number(), 0), 0), flow_m3h: z._default(z.catch(z.number(), 0), 0),
     })),
     zones: z.array(z.object({ name: z.string(), kind: z.string(), parts: z.string() })),
     photos: z.array(z.object({ id: z.string(), kind: z.string(), caption: z.string() })),

@@ -50,7 +50,7 @@ function printReport(): void {
 </script>
 
 <template>
-  <p class="pt-back">
+  <p class="pt-back no-print">
     <RouterLink :to="{ name: 'klantdossiers' }">
       Terug naar Klantdossiers
     </RouterLink>
@@ -62,6 +62,7 @@ function printReport(): void {
   >
     <template #actions>
       <UiButton
+        class="no-print"
         variant="secondary"
         :disabled="location === null"
         @click="printReport"
@@ -277,3 +278,11 @@ function printReport(): void {
     </template>
   </div>
 </template>
+
+<style scoped>
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
+</style>
