@@ -98,6 +98,18 @@ function printReport(): void {
       Laden…
     </p>
     <template v-else>
+      <UiCard title="Locatie">
+        <dl class="pt-kv">
+          <dt>Adres</dt><dd>{{ location.address }}</dd>
+          <template v-if="location.customers.length > 0">
+            <dt>Klant(en)</dt><dd>{{ location.customers.map((customer) => customer.name).join(', ') }}</dd>
+          </template>
+          <template v-if="location.plans.length > 0">
+            <dt>Tekening / plan</dt><dd>{{ location.plans.map((plan) => plan.title).join(', ') }}</dd>
+          </template>
+        </dl>
+      </UiCard>
+
       <UiCard
         v-for="installation in location.installations"
         :key="installation.id"
@@ -151,21 +163,26 @@ function printReport(): void {
             <dd>{{ installation.design.flow_m3h }} m³/u</dd>
           </div>
         </dl>
-        <ul
+        <div
           v-if="installation.zones.length > 0"
-          class="pt-list"
+          class="pt-tablewrap"
         >
-          <li
-            v-for="(zone, index) in installation.zones"
-            :key="index"
-          >
-            <span class="pt-name">{{ zone.name }}</span>
-            <span
-              v-if="zone.parts"
-              class="pt-sub"
-            >{{ zone.parts }}</span>
-          </li>
-        </ul>
+          <table class="pt-table">
+            <thead>
+              <tr><th>Zone</th><th>Soort</th><th>Onderdelen</th></tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="(zone, index) in installation.zones"
+                :key="index"
+              >
+                <td>{{ zone.name }}</td><td>{{ zone.kind }}</td><td class="pt-wrap">
+                  {{ zone.parts }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <ul
           v-if="installation.photos.length > 0"
           class="pt-photos"
