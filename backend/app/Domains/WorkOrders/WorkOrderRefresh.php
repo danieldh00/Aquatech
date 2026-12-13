@@ -28,17 +28,23 @@ final class WorkOrderRefresh
      */
     public function zonesFromPlan(WorkOrder $workOrder): array
     {
-        return DB::transaction(function () use ($workOrder): array {
+        // The plan is calculated first, outside the lock: the planner core can take seconds and must not hold the row.
+        if ($workOrder->plan_id === null) {
+            throw WorkOrderRefused::because('no_plan');
+        }
+        $planId = $workOrder->plan_id;
+        $layout = $this->plans->zones($planId);
+        if ($layout === null) {
+            throw WorkOrderRefused::because('no_plan');
+        }
+        if (isset($layout['problems'])) {
+            throw WorkOrderRefused::because('plan_failed');
+        }
+
+        return DB::transaction(function () use ($workOrder, $planId, $layout): array {
             $locked = $this->book->lock($workOrder->id);
-            if ($locked->plan_id === null) {
+            if ($locked->plan_id !== $planId) {
                 throw WorkOrderRefused::because('no_plan');
-            }
-            $layout = $this->plans->zones($locked->plan_id);
-            if ($layout === null) {
-                throw WorkOrderRefused::because('no_plan');
-            }
-            if (isset($layout['problems'])) {
-                throw WorkOrderRefused::because('plan_failed');
             }
             $data = WorkOrderData::clean([...$locked->data, 'zones' => $layout['zones'], 'heads' => $layout['heads'], 'design' => $layout['design'] ?? $locked->data['design']]);
             $locked->data = $data;

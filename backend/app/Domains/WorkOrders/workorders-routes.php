@@ -45,8 +45,8 @@ Route::middleware(['auth:sanctum', 'throttle:120,1,werkorders', 'right:werkorder
     Route::put('/workorders/{workOrder}', UpdateWorkOrderController::class)->whereUuid('workOrder')->name('workorders.update');
     Route::delete('/workorders/{workOrder}', DeleteWorkOrderController::class)->whereUuid('workOrder')->name('workorders.destroy');
     Route::get('/workorders/{workOrder}.xlsx', ExportWorkOrderController::class)->whereUuid('workOrder')->name('workorders.export-one');
-    Route::post('/workorders/{workOrder}/rezones', [RefreshWorkOrderController::class, 'zones'])->whereUuid('workOrder')->name('workorders.rezones');
-    Route::post('/workorders/{workOrder}/rematerials', [RefreshWorkOrderController::class, 'materials'])->whereUuid('workOrder')->name('workorders.rematerials');
+    Route::post('/workorders/{workOrder}/rezones', [RefreshWorkOrderController::class, 'zones'])->whereUuid('workOrder')->middleware('throttle:10,1,werkorders-opnieuw')->name('workorders.rezones');
+    Route::post('/workorders/{workOrder}/rematerials', [RefreshWorkOrderController::class, 'materials'])->whereUuid('workOrder')->middleware('throttle:10,1,werkorders-opnieuw')->name('workorders.rematerials');
     Route::get('/workorders/{workOrder}/stock', StockPanelController::class)->whereUuid('workOrder')->name('workorders.stock');
     Route::get('/workorder-staff', WorkOrderStaffController::class)->name('workorders.staff');
 
