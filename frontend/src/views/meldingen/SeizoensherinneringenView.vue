@@ -103,7 +103,7 @@ async function save(): Promise<void> {
       Seizoensherinneringen opgeslagen.
     </UiAlert>
 
-    <UiCard title="Seizoensherinneringen">
+    <UiCard>
       <p class="sr-intro">
         Klanten met een installatie (een werkorder) en een e-mailadres krijgen op de gekozen datum één keer per jaar een mail via de mailserver, en zien de herinnering twee maanden lang in hun portaal met een knop om onderhoud aan te vragen. Klanten kunnen de mails zelf uitzetten in hun portaal.
       </p>
@@ -137,6 +137,7 @@ async function save(): Promise<void> {
           <UiField
             v-slot="{ id, describedBy, invalid }"
             label="Dag"
+            hint="De mail gaat op deze dag uit, of tot 21 dagen later als hij gemist is."
             :error="submit.fieldError(`items.${index}.day`)"
           >
             <UiInput
