@@ -211,6 +211,8 @@ final class QuoteFlow
     {
         Quote::query()->whereKey($quote->id)->update([
             'sent_at' => CarbonImmutable::now(), 'sent_to' => mb_substr($to, 0, 400), 'send_error' => null,
+            // A quote sent again starts its follow-up over (ADR 0133).
+            'followup_count' => 0, 'followup_at' => null,
             'status' => DB::raw("CASE WHEN status = 'concept' THEN 'verzonden' ELSE status END"),
         ]);
     }

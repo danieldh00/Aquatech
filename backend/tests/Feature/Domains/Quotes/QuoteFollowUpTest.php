@@ -102,6 +102,22 @@ final class QuoteFollowUpTest extends TestCase
         Mail::assertNothingQueued();
     }
 
+    public function test_sending_a_quote_again_starts_the_follow_up_over(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        app(Modules::class)->update(['offerte-opvolging' => true]);
+        $sent = CarbonImmutable::parse('2026-06-01 10:00:00');
+        $id = $this->sentQuote($sent, 'Opnieuw');
+        $this->assertSame(1, app(QuoteFollowUps::class)->run($sent->addDays(8))['sent']);
+
+        $this->postJson('/api/quotes/'.$id.'/send', ['to' => 'klant@example.com'])->assertOk();
+        $quote = Quote::query()->select(Quote::COLUMNS)->whereKey($id)->firstOrFail();
+        $this->assertSame(0, $quote->followup_count);
+        $this->assertNull($quote->followup_at);
+        // Just sent again: no reminder before the days have passed.
+        $this->assertSame(0, app(QuoteFollowUps::class)->run(CarbonImmutable::now()->addDay())['sent']);
+    }
+
     /** A sent quote with a public link, made through the API and then moved to the given moment. */
     private function sentQuote(CarbonImmutable $sentAt, string $title): string
     {
