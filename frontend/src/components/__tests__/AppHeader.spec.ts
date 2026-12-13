@@ -36,6 +36,7 @@ function makeRouter() {
       { path: '/beheer/etiketten', name: 'label-templates', component: { template: '<div />' } },
       { path: '/beheer/koppelingen/google-drive', name: 'google-drive', component: { template: '<div />' } },
       { path: '/beheer/systeem/back-ups', name: 'backups', component: { template: '<div />' } },
+      { path: '/beheer/beveiliging/auditlog', name: 'audit', component: { template: '<div />' } },
       { path: '/beheer/systeem/bewaking', name: 'monitoring', component: { template: '<div />' } },
       { path: '/beheer/captcha', name: 'captcha', component: { template: '<div />' } },
       { path: '/beheer/webshop/levermethodes', name: 'webshop-delivery-rules', component: { template: '<div />' } },
@@ -191,7 +192,7 @@ describe('AppHeader sub-headings and badges', () => {
     await router.push('/beheer/kleuren')
     const wrapper = mount(AppHeader, { global: { plugins: [router] } })
 
-    expect(wrapper.findAll('.at-nav-subhead').map((heading) => heading.text())).toEqual(['Organisatie & gebruikers', 'Instellingen', 'Webshop', 'Koppelingen', 'Systeem'])
+    expect(wrapper.findAll('.at-nav-subhead').map((heading) => heading.text())).toEqual(['Organisatie & gebruikers', 'Instellingen', 'Webshop', 'Koppelingen', 'Toegang & beveiliging', 'Systeem'])
     const open = () => wrapper.findAll('.at-nav-sec').filter((group) => group.classes().includes('open')).map((group) => group.get('.at-nav-sec-head').text())
     expect(open()).toEqual(['Beheer'])
 
