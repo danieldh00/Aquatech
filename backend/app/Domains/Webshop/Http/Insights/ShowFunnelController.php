@@ -15,6 +15,6 @@ final class ShowFunnelController
     {
         $request->validate(['days' => ['nullable', 'integer', 'min:1', 'max:'.ShopFunnel::MAX_RANGE_DAYS]]);
 
-        return new JsonResponse($funnel->report($request->integer('days', 30)), 200, ['Cache-Control' => 'no-store']);
+        return new JsonResponse($funnel->report(($request->integer('days') ?: 30)), 200, ['Cache-Control' => 'no-store']);
     }
 }

@@ -15,7 +15,7 @@ final class ExportFunnelController
     public function __invoke(Request $request, ShopFunnel $funnel, XlsxWriter $writer): Response
     {
         $request->validate(['days' => ['nullable', 'integer', 'min:1', 'max:'.ShopFunnel::MAX_RANGE_DAYS]]);
-        $report = $funnel->report($request->integer('days', 30));
+        $report = $funnel->report(($request->integer('days') ?: 30));
 
         $stepRows = [];
         foreach ([...$report['steps'], ...$report['extra']] as $step) {
