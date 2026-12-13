@@ -1,26 +1,28 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import {
   downloadInvoiceExport,
   fetchInvoices,
+  fetchMailDraft,
   invoiceDate,
   invoicesPreload,
   markInvoicesExported,
   PER_PAGE,
   saveFile,
+  sendInvoice,
   STATUS_FILTERS,
   statusTone,
-  type InvoiceSummary,
+  type InvoiceListRow,
+  type InvoiceStats,
   type StatusFilter,
 } from '@/api/invoices'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
-import UiField from '@/components/ui/UiField.vue'
-import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiDialog from '@/components/ui/UiDialog.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPager from '@/components/ui/UiPager.vue'
@@ -29,7 +31,14 @@ import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { formatCents } from '@/utils/money'
+import { loadExcel, XLSX_TYPE } from '@/planner/excel'
+import { saveFile as saveBlob } from '@/utils/save-file'
 
+import SalesStats from '../sales/SalesStats.vue'
+import SalesTabs from '../sales/SalesTabs.vue'
+import { INVOICE_TABS } from './invoice-tabs'
+
+import '../sales/sales.css'
 import './invoices.css'
 
 /**
@@ -41,8 +50,10 @@ import './invoices.css'
 const SEARCH_DELAY_MS = 300
 
 const router = useRouter()
+const route = useRoute()
 
-const invoices = ref<InvoiceSummary[]>([])
+const invoices = ref<InvoiceListRow[]>([])
+const stats = ref<InvoiceStats | null>(null)
 const total = ref(0)
 const openCents = ref(0)
 const loading = ref(true)
@@ -55,14 +66,57 @@ const page = ref(1)
 const pageSize = ref(PER_PAGE)
 const exportDone = ref<string | null>(null)
 const exporting = useSubmit()
+const exportFrom = ref('')
+const exportTo = ref('')
+const exportOnlyNew = ref(true)
+const selected = ref<string[]>([])
+const bulkBusy = ref(false)
+const bulkResult = ref<string | null>(null)
+const bulkOpen = ref(false)
+const tab = computed(() => (route.query.tab === 'export' ? 'export' : 'list'))
 
 const columns = [
+  { key: 'select', label: '' },
   { key: 'number', label: 'Nummer' },
+  { key: 'date', label: 'Datum' },
   { key: 'customer', label: 'Klant' },
   { key: 'status', label: 'Status' },
   { key: 'due', label: 'Vervalt' },
+  { key: 'excl', label: 'Excl. btw', align: 'right' as const },
   { key: 'total', label: 'Totaal', align: 'right' as const },
+  { key: 'sent', label: 'Verstuurd' },
+  { key: 'books', label: 'Boekhouding' },
 ]
+
+const cards = computed(() => {
+  const figures = stats.value
+  if (figures === null) return []
+  return [
+    { value: formatCents(figures.open_cents), label: `openstaand (${String(figures.open_count)})` },
+    { value: formatCents(figures.overdue_cents), label: `over de vervaldatum (${String(figures.overdue_count)})` },
+    { value: formatCents(figures.month_excl_cents), label: 'gefactureerd deze maand (excl. btw)' },
+    { value: String(figures.draft_count), label: 'concepten' },
+  ]
+})
+
+const allSelected = computed(() => invoices.value.length > 0 && invoices.value.every((invoice) => selected.value.includes(invoice.id)))
+const chosen = computed(() => invoices.value.filter((invoice) => selected.value.includes(invoice.id)))
+/** A final, unpaid invoice that was not mailed yet: the bulk mail skips everything else. */
+const mailable = (invoice: InvoiceListRow): boolean => invoice.status === 'definitief' && invoice.sent_at === null
+const sendable = computed(() => chosen.value.filter(mailable))
+
+/** Day of a timestamp ("2026-12-01T09:00:00Z") as Dutch text. */
+function day(value: string | null): string {
+  return value === null ? '' : invoiceDate(value.slice(0, 10))
+}
+
+function toggleAll(on: boolean): void {
+  selected.value = on ? invoices.value.map((invoice) => invoice.id) : []
+}
+
+function toggle(id: string, on: boolean): void {
+  selected.value = on ? [...selected.value, id] : selected.value.filter((other) => other !== id)
+}
 
 // Only the answer of the newest request counts: an older, slower answer never overwrites a newer search.
 let requestNumber = 0
@@ -76,6 +130,8 @@ async function load(): Promise<void> {
     invoices.value = result.data
     total.value = result.total
     openCents.value = result.open_cents
+    stats.value = result.stats
+    selected.value = []
     loadError.value = null
   } catch (error) {
     if (current !== requestNumber) return
@@ -110,6 +166,7 @@ onMounted(async () => {
     invoices.value = firstPage.data
     total.value = firstPage.total
     openCents.value = firstPage.open_cents
+    stats.value = firstPage.stats
   } catch (error) {
     loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
   } finally {
@@ -123,178 +180,361 @@ onBeforeUnmount(() => {
 async function exportPeriod(): Promise<void> {
   exportDone.value = null
   await exporting.run(async () => {
-    saveFile(await downloadInvoiceExport({ from: from.value, to: to.value }))
+    saveFile(await downloadInvoiceExport({ from: exportFrom.value, to: exportTo.value, onlyNew: exportOnlyNew.value }))
   })
 }
 
 async function markExported(): Promise<void> {
   exportDone.value = null
-  const done = await exporting.run(() => markInvoicesExported({ from: from.value, to: to.value }))
+  const done = await exporting.run(() => markInvoicesExported({ from: exportFrom.value, to: exportTo.value, onlyNew: exportOnlyNew.value }))
   if (done) {
     exportDone.value = 'De facturen in deze periode staan als geëxporteerd.'
     void load()
   }
+}
+
+/** The selected invoices, or without a selection all rows on this page, as an Excel file. */
+async function exportList(): Promise<void> {
+  const rows = chosen.value.length > 0 ? chosen.value : invoices.value
+  await exporting.run(async () => {
+    const ExcelJS = await loadExcel()
+    const workbook = new ExcelJS.Workbook()
+    const sheet = workbook.addWorksheet('Facturen')
+    sheet.columns = [
+      { header: 'Nummer', width: 16 }, { header: 'Datum', width: 12 }, { header: 'Klant', width: 30 }, { header: 'Status', width: 12 },
+      { header: 'Vervalt', width: 12 }, { header: 'Excl. btw', width: 14 }, { header: 'Totaal', width: 14 }, { header: 'Verstuurd', width: 12 },
+    ]
+    sheet.getRow(1).font = { bold: true }
+    sheet.views = [{ state: 'frozen', ySplit: 1 }]
+    for (const invoice of rows) {
+      sheet.addRow([
+        invoice.number ?? 'Concept', invoice.invoice_date, invoice.customer_name, invoice.status_label, invoice.due_date,
+        invoice.excl_cents / 100, invoice.total_cents / 100, invoice.sent_at === null ? '' : invoice.sent_at.slice(0, 10),
+      ])
+    }
+    saveBlob(new Blob([await workbook.xlsx.writeBuffer()], { type: XLSX_TYPE }), `facturen_${new Date().toISOString().slice(0, 10)}.xlsx`)
+  })
+}
+
+/** Mails every selected invoice that can still be sent, with the proposal for the mail (address, subject and text). */
+async function mailSelected(): Promise<void> {
+  bulkOpen.value = false
+  bulkBusy.value = true
+  bulkResult.value = null
+  let done = 0
+  const skipped: string[] = []
+  for (const invoice of sendable.value) {
+    const label = invoice.number ?? 'concept'
+    try {
+      const draft = await fetchMailDraft(invoice.id)
+      if (draft.to === null || draft.to === '') {
+        skipped.push(`${label}: geen e-mailadres`)
+        continue
+      }
+      await sendInvoice(invoice.id, { to: draft.to, subject: draft.subject, text: draft.text })
+      done += 1
+    } catch (error) {
+      skipped.push(`${label}: ${error instanceof ApiError ? error.userMessage : 'mislukt'}`)
+    }
+  }
+  bulkBusy.value = false
+  bulkResult.value = `${String(done)} ${done === 1 ? 'factuur' : 'facturen'} verstuurd${skipped.length > 0 ? `; overgeslagen: ${skipped.join('; ')}` : ''}`
+  await load()
 }
 </script>
 
 <template>
   <UiPageHeader
     title="Facturen"
-    subtitle="Facturen en creditfacturen. Totalen en btw rekent de server."
+    subtitle="Facturen vanuit een werkorder (knop Factuur maken in het menu van de werkorder), uit afgeronde webshopbestellingen of als losse verkoop. Een concept pas je vrij aan; definitief krijgt hij een doorlopend nummer, een debiteur en ligt hij vast. Versturen gaat per e-mail met de factuur als PDF. De export voor de boekhouding zet elke regel onder de juiste omzetcategorie."
+  />
+
+  <UiAlert
+    v-if="loadError"
+    tone="error"
   >
-    <template #actions>
-      <UiButton @click="router.push({ name: 'invoice-settings' })">
-        Instellingen
+    De facturen konden niet worden geladen: {{ loadError }}
+  </UiAlert>
+
+  <SalesStats :items="cards" />
+  <SalesTabs
+    label="Facturen"
+    :current="tab"
+    :items="INVOICE_TABS"
+  />
+
+  <template v-if="tab === 'list'">
+    <div class="sl-filters">
+      <UiSelect
+        id="f-status"
+        v-model="status"
+        class="auto"
+        aria-label="Status"
+        :options="STATUS_FILTERS"
+      />
+      <label>Van
+        <UiInput
+          id="f-from"
+          v-model="from"
+          class="auto"
+          type="date"
+        />
+      </label>
+      <label>Tot en met
+        <UiInput
+          id="f-to"
+          v-model="to"
+          class="auto"
+          type="date"
+        />
+      </label>
+      <UiInput
+        id="f-search"
+        v-model="search"
+        class="grow"
+        type="search"
+        aria-label="Zoeken"
+        placeholder="Zoek op nummer, klant of betreft"
+        autocomplete="off"
+      />
+      <span class="spacer" />
+      <UiButton
+        :busy="exporting.busy.value"
+        @click="exportList"
+      >
+        Exporteer naar Excel
       </UiButton>
       <UiButton
         variant="primary"
         @click="router.push({ name: 'invoice', params: { id: 'nieuw' } })"
       >
-        Nieuwe factuur
+        + Losse factuur
       </UiButton>
-    </template>
-  </UiPageHeader>
+    </div>
 
-  <div class="iv-stack">
+    <div
+      v-if="selected.length > 0"
+      class="sl-bulk"
+    >
+      <b>{{ selected.length }} geselecteerd</b>
+      <UiButton
+        class="small"
+        variant="primary"
+        :disabled="sendable.length === 0"
+        :busy="bulkBusy"
+        @click="bulkOpen = true"
+      >
+        Versturen per e-mail ({{ sendable.length }})
+      </UiButton>
+      <UiButton
+        class="small"
+        variant="ghost"
+        :disabled="bulkBusy"
+        @click="selected = []"
+      >
+        Selectie wissen
+      </UiButton>
+      <span class="sl-bulk-hint">Exporteren naar Excel gebruikt dan alleen de selectie.</span>
+    </div>
     <UiAlert
-      v-if="loadError"
+      v-if="bulkResult"
+      tone="info"
+    >
+      {{ bulkResult }}
+    </UiAlert>
+    <UiAlert
+      v-if="exporting.error.value"
       tone="error"
     >
-      De facturen konden niet worden geladen: {{ loadError }}
+      {{ exporting.error.value }}
     </UiAlert>
 
-    <UiCard>
-      <UiFormGrid :columns="4">
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Zoeken"
-        >
-          <UiInput
-            :id="id"
-            v-model="search"
-            type="search"
-            :described-by="describedBy"
-            placeholder="Nummer, klant of betreft"
-            autocomplete="off"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Status"
-        >
-          <UiSelect
-            :id="id"
-            v-model="status"
-            :described-by="describedBy"
-            :options="STATUS_FILTERS"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Vanaf"
-        >
-          <UiInput
-            :id="id"
-            v-model="from"
-            type="date"
-            :described-by="describedBy"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Tot en met"
-        >
-          <UiInput
-            :id="id"
-            v-model="to"
-            type="date"
-            :described-by="describedBy"
-          />
-        </UiField>
-      </UiFormGrid>
-
-      <p class="iv-sub">
-        Openstaand in deze selectie: <span class="iv-strong">{{ formatCents(openCents) }}</span>
-      </p>
-
-      <div
-        class="iv-list"
-        :aria-busy="loading ? 'true' : 'false'"
+    <div :aria-busy="loading ? 'true' : 'false'">
+      <UiTable
+        :columns="columns"
+        :rows="invoices"
+        :row-key="(invoice) => invoice.id"
+        caption="Facturen"
+        :empty="loading ? 'Facturen laden…' : 'Geen facturen gevonden.'"
       >
-        <UiTable
-          :columns="columns"
-          :rows="invoices"
-          :row-key="(invoice) => invoice.id"
-          caption="Facturen"
-          :empty="loading ? 'Facturen laden…' : 'Geen facturen gevonden.'"
+        <template #head-select>
+          <input
+            class="sl-check"
+            type="checkbox"
+            aria-label="Alle zichtbare facturen selecteren"
+            :checked="allSelected"
+            @change="toggleAll(($event.target as HTMLInputElement).checked)"
+          >
+        </template>
+        <template #cell-select="{ row }">
+          <input
+            class="sl-check"
+            type="checkbox"
+            :aria-label="`Factuur ${row.number ?? 'concept'} selecteren`"
+            :checked="selected.includes(row.id)"
+            @change="toggle(row.id, ($event.target as HTMLInputElement).checked)"
+          >
+        </template>
+        <template #cell-number="{ row }">
+          <RouterLink
+            class="sl-name"
+            :to="{ name: 'invoice', params: { id: row.id } }"
+          >
+            {{ row.number ?? 'Concept' }}
+          </RouterLink>
+          <span
+            v-if="row.kind === 'credit'"
+            class="sl-tag sl-tag--credit"
+          >Credit</span>
+          <span
+            v-if="row.source === 'webshop'"
+            class="sl-tag"
+          >Webshop</span>
+        </template>
+        <template #cell-date="{ row }">
+          {{ invoiceDate(row.invoice_date) }}
+        </template>
+        <template #cell-customer="{ row }">
+          <span class="sl-wrap">{{ row.customer_name || '–' }}</span>
+        </template>
+        <template #cell-status="{ row }">
+          <UiPill :tone="statusTone(row)">
+            {{ row.overdue ? 'Over de vervaldatum' : row.status_label }}
+          </UiPill>
+          <span
+            v-if="row.reminder"
+            class="sl-row-note"
+            :title="`${row.reminder.title} verstuurd op ${day(row.reminder.sent_at)}`"
+          >{{ row.reminder.title }}</span>
+        </template>
+        <template #cell-due="{ row }">
+          {{ invoiceDate(row.due_date) }}
+        </template>
+        <template #cell-excl="{ row }">
+          <span :class="{ 'sl-neg': row.excl_cents < 0 }">{{ formatCents(row.excl_cents) }}</span>
+        </template>
+        <template #cell-total="{ row }">
+          <b :class="{ 'sl-neg': row.total_cents < 0 }">{{ formatCents(row.total_cents) }}</b>
+        </template>
+        <template #cell-sent="{ row }">
+          <template v-if="row.sent_at">
+            {{ day(row.sent_at) }}
+          </template>
+          <span
+            v-else-if="row.send_error"
+            class="sl-fail"
+            :title="row.send_error"
+          >mislukt</span>
+          <span
+            v-else
+            class="sl-muted"
+          >–</span>
+        </template>
+        <template #cell-books="{ row }">
+          <template v-if="row.visma?.synced">
+            Visma {{ row.visma.number ?? '' }}
+          </template>
+          <span
+            v-else-if="row.visma?.error"
+            class="sl-fail"
+            :title="row.visma.error"
+          >Visma mislukt</span>
+          <template v-else-if="row.exported_at">
+            {{ day(row.exported_at) }}
+          </template>
+          <span
+            v-else
+            class="sl-muted"
+          >–</span>
+        </template>
+      </UiTable>
+      <UiPager
+        v-model:page="page"
+        v-model:page-size="pageSize"
+        :total="total"
+        unit="facturen"
+        simple
+      />
+    </div>
+
+    <UiDialog
+      v-model:open="bulkOpen"
+      title="Facturen versturen"
+    >
+      <p>
+        {{ sendable.length }} {{ sendable.length === 1 ? 'factuur' : 'facturen' }} nu per e-mail versturen aan de klant, met de PDF als bijlage?
+        Facturen zonder e-mailadres worden overgeslagen. Al eerder verstuurde facturen worden niet opnieuw gestuurd.
+      </p>
+      <template #actions>
+        <UiButton @click="bulkOpen = false">
+          Annuleren
+        </UiButton>
+        <UiButton
+          variant="primary"
+          @click="mailSelected"
         >
-          <template #cell-number="{ row }">
-            <RouterLink
-              class="iv-name"
-              :to="{ name: 'invoice', params: { id: row.id } }"
-            >
-              {{ row.number ?? 'Concept' }}
-            </RouterLink>
-            <span class="iv-sub">{{ row.kind_label }} · {{ invoiceDate(row.invoice_date) }}</span>
-          </template>
-          <template #cell-customer="{ row }">
-            <span class="iv-name">{{ row.customer_name || '–' }}</span>
-            <span
-              v-if="row.reference"
-              class="iv-sub"
-            >{{ row.reference }}</span>
-          </template>
-          <template #cell-status="{ row }">
-            <UiPill :tone="statusTone(row)">
-              {{ row.overdue ? 'Te laat' : row.status_label }}
-            </UiPill>
-          </template>
-          <template #cell-due="{ row }">
-            {{ invoiceDate(row.due_date) }}
-          </template>
-          <template #cell-total="{ row }">
-            {{ formatCents(row.total_cents) }}
-          </template>
-        </UiTable>
-        <UiPager
-          v-model:page="page"
-          v-model:page-size="pageSize"
-          :total="total"
+          Versturen
+        </UiButton>
+      </template>
+    </UiDialog>
+  </template>
+
+  <UiCard
+    v-else
+    title="Export voor Visma eAccounting"
+  >
+    <p class="iv-sub">
+      Een Excel-bestand met per factuur per omzetcategorie één regel (grootboekrekening, btw-tarief, bedrag excl. en incl. btw), plus een blad met de facturen, de totalen per categorie en de debiteuren. Alleen definitieve en betaalde facturen; concepten tellen niet mee.
+    </p>
+    <div class="sl-filters">
+      <label>Factuurdatum van
+        <UiInput
+          id="x-from"
+          v-model="exportFrom"
+          class="auto"
+          type="date"
         />
-      </div>
-    </UiCard>
-
-    <UiCard title="Export voor de boekhouding">
-      <p class="iv-sub">
-        Excel met per factuur de omzet per categorie en grootboekrekening, over de periode hierboven (leeg = alles).
-      </p>
-      <UiAlert
-        v-if="exporting.error.value"
-        tone="error"
+      </label>
+      <label>tot en met
+        <UiInput
+          id="x-to"
+          v-model="exportTo"
+          class="auto"
+          type="date"
+        />
+      </label>
+      <label class="iv-check"><input
+        v-model="exportOnlyNew"
+        type="checkbox"
+      > Alleen nog niet geëxporteerd</label>
+    </div>
+    <UiAlert
+      v-if="exporting.error.value"
+      tone="error"
+    >
+      {{ exporting.error.value }}
+    </UiAlert>
+    <UiAlert
+      v-if="exportDone"
+      tone="success"
+    >
+      {{ exportDone }}
+    </UiAlert>
+    <div class="iv-actions">
+      <UiButton
+        variant="primary"
+        :busy="exporting.busy.value"
+        @click="exportPeriod"
       >
-        {{ exporting.error.value }}
-      </UiAlert>
-      <UiAlert
-        v-if="exportDone"
-        tone="success"
+        Excel downloaden
+      </UiButton>
+      <UiButton
+        variant="ghost"
+        :busy="exporting.busy.value"
+        @click="markExported"
       >
-        {{ exportDone }}
-      </UiAlert>
-      <div class="iv-actions">
-        <UiButton
-          :busy="exporting.busy.value"
-          @click="exportPeriod"
-        >
-          Excel downloaden
-        </UiButton>
-        <UiButton
-          variant="ghost"
-          :busy="exporting.busy.value"
-          @click="markExported"
-        >
-          Markeren als geëxporteerd
-        </UiButton>
-      </div>
-    </UiCard>
-  </div>
+        Markeren als geëxporteerd
+      </UiButton>
+    </div>
+  </UiCard>
 </template>
