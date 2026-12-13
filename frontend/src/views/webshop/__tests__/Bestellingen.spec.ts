@@ -144,6 +144,23 @@ describe('Bestellingen', () => {
     expect(wrapper.findAll('button').some((button) => button.text() === 'Annuleren' && !button.element.closest('dialog'))).toBe(false)
   })
 
+  it('shows the VAT number of the customer and checks it again', async () => {
+    const unchecked = { ...order, vat_shifted: false, vat_number: 'BE0123456789', vat_check: { status: 'onbereikbaar', checked_at: '2026-12-12T10:00:00+00:00', request_id: null, name: null } }
+    const calls = stubFetch({
+      [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order: unchecked, payments: [] }],
+      [`POST /api/webshop/orders/${ORDER_ID}/vat-check`]: [200, { order: { ...unchecked, vat_check: { ...unchecked.vat_check, status: 'geldig', name: 'Jardin SA' } } }],
+    })
+    const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('BE0123456789')
+    expect(wrapper.text()).toContain('VIES was niet bereikbaar')
+    await wrapper.findAll('button').find((button) => button.text() === 'Opnieuw controleren')?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`POST /api/webshop/orders/${ORDER_ID}/vat-check`)
+    expect(wrapper.text()).toContain('geldig bij VIES')
+    expect(wrapper.text()).toContain('Jardin SA')
+  })
+
   it('switches partial delivery off for an open order', async () => {
     const calls = stubFetch({
       [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order, payments: [] }],

@@ -70,6 +70,14 @@ export const orderSchema = z.extend(orderSummarySchema, {
   note: z.nullable(z.string()),
   cancelled_at: z.nullable(z.string()),
   allow_partial: z.boolean(),
+  /** VAT evidence: the number the customer gave and its VIES check (the VAT of the order never follows a later check). */
+  vat_shifted: z.optional(z.boolean()),
+  vat_number: z.optional(z.nullable(z.string())),
+  vat_check: z.optional(z.nullable(z.object({ status: z.string(), checked_at: z.nullable(z.string()), name: z.optional(z.nullable(z.string())) }))),
+  /** How long the order holds its stock (online: 30 minutes while unpaid; on account: the days of Betalen). */
+  reserved_until: z.optional(z.nullable(z.string())),
+  stock_hold_until: z.optional(z.nullable(z.string())),
+  reservation_released_at: z.optional(z.nullable(z.string())),
   lines: z.array(orderLineSchema),
 })
 export type Order = z.infer<typeof orderSchema>
@@ -131,6 +139,12 @@ export async function cancelOrder(id: string, client: ApiClient = api): Promise<
 }
 
 /** Turns "deellevering toestaan" of a new order on or off (off: shipped in one go or not at all). */
+/** Checks the VAT number of the order with VIES again; only the evidence changes. */
+export async function recheckOrderVat(id: string, client: ApiClient = api): Promise<Order> {
+  const result = await client.request(`/api/webshop/orders/${encodeURIComponent(id)}/vat-check`, { method: 'POST', body: {}, schema: z.object({ order: orderSchema }) })
+  return result.order
+}
+
 export async function setAllowPartial(id: string, allow: boolean, client: ApiClient = api): Promise<Order> {
   const result = await client.request(`/api/webshop/orders/${encodeURIComponent(id)}/allow-partial`, {
     method: 'PUT',

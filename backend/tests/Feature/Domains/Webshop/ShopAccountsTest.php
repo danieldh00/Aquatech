@@ -6,6 +6,7 @@ use App\Domains\Auth\LegacyPassword;
 use App\Domains\Klanten\Customer;
 use App\Domains\Settings\Settings;
 use App\Domains\Webshop\Accounts\AccountMail;
+use App\Domains\Webshop\Accounts\BusinessRequestMail;
 use App\Domains\Webshop\Http\Accounts\LoginController;
 use App\Domains\Webshop\NoStockInformation;
 use App\Domains\Webshop\Orders\MollieGateway;
@@ -112,6 +113,25 @@ final class ShopAccountsTest extends TestCase
         $this->postJson('/api/shop/account/logout', [], $this->sessionHeaders($session))->assertNoContent();
         $this->getJson('/api/shop/account', $this->sessionHeaders($session))->assertUnauthorized();
         Mail::assertNothingQueued();
+    }
+
+    public function test_a_business_registration_mails_the_company_once(): void
+    {
+        $this->withMail();
+        app(Settings::class)->set('quoteProfile', ['companyName' => 'AquaTech Service', 'email' => 'info@aquatech.test']);
+        $this->postJson('/api/shop/account/register', $this->registration(['company_name' => 'Tuin BV', 'kvk_number' => '12345678']), $this->shopHeaders())->assertCreated();
+        $this->postJson('/api/shop/account/register', $this->registration(['email' => 'piet@example.nl']), $this->shopHeaders())->assertCreated();
+
+        Mail::assertQueued(BusinessRequestMail::class, 1);
+        Mail::assertQueued(BusinessRequestMail::class, fn (BusinessRequestMail $mail): bool => $mail->hasTo('info@aquatech.test') && $mail->companyName === 'Tuin BV' && $mail->hasReplyTo('jan@example.nl'));
+    }
+
+    public function test_without_a_company_address_a_business_registration_sends_no_mail(): void
+    {
+        $this->withMail();
+        $this->postJson('/api/shop/account/register', $this->registration(['company_name' => 'Tuin BV', 'kvk_number' => '12345678']), $this->shopHeaders())->assertCreated();
+
+        Mail::assertNotQueued(BusinessRequestMail::class);
     }
 
     public function test_with_mail_the_address_must_be_confirmed_before_signing_in(): void

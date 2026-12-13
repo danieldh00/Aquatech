@@ -71,6 +71,30 @@ final class VatShift
     }
 
     /**
+     * The VAT number a customer keeps on the account, with the check stored there, as evidence on an order that
+     * is not shifted (the VAT stays 21%; the beheerder can see the number was or was not valid, as in the old shop).
+     * Nothing is asked of VIES here. Null without a customer or a number.
+     *
+     * @return array{number: string, check: VatEvidence}|null
+     */
+    public function recordOnly(?string $customerId): ?array
+    {
+        $profile = $customerId === null ? null : $this->customers->invoiceProfile($customerId);
+        $number = VatNumber::normalize($profile['vat_number'] ?? null);
+        if ($profile === null || $number === '') {
+            return null;
+        }
+        $status = $profile['vat_status'] ?? null;
+
+        return ['number' => $number, 'check' => [
+            'status' => in_array($status, [VatCheckResult::VALID, VatCheckResult::INVALID], true) ? $status : VatCheckResult::UNREACHABLE,
+            'checked_at' => now()->toIso8601String(),
+            'request_id' => null,
+            'name' => null,
+        ]];
+    }
+
+    /**
      * Whether a well-formed VAT number belongs to the delivery country, outside the Netherlands, and the order is
      * delivered (pickup is a supply in the Netherlands).
      */

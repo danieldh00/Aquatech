@@ -18,6 +18,7 @@ use App\Domains\Webshop\Orders\OrderReservations;
 use App\Domains\Webshop\Orders\ShipmentMails;
 use App\Domains\Webshop\Orders\UnpaidOrders;
 use App\Domains\Webshop\Refunds\Refunds;
+use App\Domains\Webshop\StockAlerts\StockAlerts;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -52,6 +53,9 @@ Schedule::call(fn () => app(OrderReservations::class)->release())
 
 Schedule::call(fn () => app(OrderPaymentReminders::class)->send())
     ->everyTenMinutes()->name('webshop-betalingsherinnering')->withoutOverlapping(10);
+
+Schedule::call(fn () => app(StockAlerts::class)->send())
+    ->everyFifteenMinutes()->name('webshop-voorraadmelding')->withoutOverlapping(15);
 
 Schedule::call(fn () => app(Refunds::class)->reconcile())
     ->everyFifteenMinutes()->name('webshop-terugbetalingen-afstemmen')->withoutOverlapping(15);
