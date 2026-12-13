@@ -17,6 +17,7 @@ import {
   type PickResult,
   type Shipment,
 } from '@/api/orderpick'
+import { cachedPickOrder, enqueueWork, isOffline, rememberPickOrder } from '@/offline/orderpick-offline'
 import { can } from '@/session'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -27,6 +28,8 @@ import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 
+import { newClientId } from './counting-core'
+import { refreshQueue, userId } from './useOrderpickQueue'
 import './orderpick.css'
 
 /**
@@ -58,6 +61,8 @@ const scanText = ref('')
 const scanFeedback = ref<{ ok: boolean; text: string } | null>(null)
 const sending = ref(false)
 const sendError = ref<string | null>(null)
+const offlineSince = ref<string | null>(null)
+const queuedPick = ref(false)
 const result = ref<PickResult | null>(null)
 const links = ref<Record<string, { url: string; filename: string }>>({})
 const documentBusy = ref<string | null>(null)
@@ -76,7 +81,7 @@ const openCount = computed(() => lines.value.filter((line) => states.value[line.
 const pickedLines = computed(() =>
   lines.value.filter((line) => states.value[line.id] === 'ok').map((line) => ({ line_id: line.id, qty: quantityOf(line) })).filter((line) => line.qty > 0),
 )
-const canFinish = computed(() => order.value?.pickable === true && openCount.value === 0 && pickedLines.value.length > 0 && result.value === null && reasonsComplete.value)
+const canFinish = computed(() => order.value?.pickable === true && openCount.value === 0 && pickedLines.value.length > 0 && result.value === null && !queuedPick.value && reasonsComplete.value)
 const currentLineId = computed(() => lines.value.find((line) => states.value[line.id] === 'open')?.id ?? null)
 
 function errorText(error: unknown): string {
@@ -108,12 +113,23 @@ async function load(id: string): Promise<void> {
   result.value = null
   sendError.value = null
   clearLinks()
+  queuedPick.value = false
+  offlineSince.value = null
   try {
-    reset(await fetchPickOrder(id))
+    const found = await fetchPickOrder(id)
+    if (userId() !== '') rememberPickOrder(userId(), found)
+    reset(found)
     loadError.value = null
   } catch (error) {
-    order.value = null
-    loadError.value = errorText(error)
+    const cached = userId() === '' ? null : cachedPickOrder(userId(), id)
+    if (isOffline(error) && cached !== null) {
+      reset(cached.value)
+      offlineSince.value = cached.at
+      loadError.value = null
+    } else {
+      order.value = null
+      loadError.value = errorText(error)
+    }
   } finally {
     loading.value = false
   }
@@ -255,6 +271,17 @@ async function finish(): Promise<void> {
     result.value = await pickOrder(current.id, pickedLines.value, current.shipment_count, backorderChoices.value)
     stopCamera()
   } catch (error) {
+    if (isOffline(error) && userId() !== '') {
+      // No connection: the pick waits in the queue and is sent when the browser is online again (packing slip and label need the server).
+      enqueueWork(userId(), {
+        kind: 'pick', clientId: newClientId(), orderId: current.id, orderNumber: current.number, lines: pickedLines.value,
+        shipmentCount: current.shipment_count, backorder: backorderChoices.value, queuedAt: new Date().toISOString(),
+      })
+      refreshQueue()
+      queuedPick.value = true
+      stopCamera()
+      return
+    }
     sendError.value = errorText(error)
     if (error instanceof ApiError && error.status === 409) {
       // Changed by someone else or no longer pickable: show the order as it is now.
@@ -340,6 +367,18 @@ onBeforeUnmount(() => {
         tone="error"
       >
         {{ sendError }}
+      </UiAlert>
+      <UiAlert
+        v-if="offlineSince && !queuedPick"
+        tone="warning"
+      >
+        Geen verbinding: dit is de bestelling van {{ moment(offlineSince) }}. Je kunt hem wel picken; het wordt verstuurd zodra er weer verbinding is.
+      </UiAlert>
+      <UiAlert
+        v-if="queuedPick"
+        tone="success"
+      >
+        Gepickt. Zonder verbinding: dit wordt verstuurd zodra er weer verbinding is. Pakbon en label maak je daarna in Picken.
       </UiAlert>
 
       <UiCard
