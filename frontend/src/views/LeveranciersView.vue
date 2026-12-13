@@ -19,6 +19,7 @@ import {
   type SupplierStatus,
   type SupplierSummary,
 } from '@/api/suppliers'
+import SupplierDiscountRules from '@/components/purchasing/SupplierDiscountRules.vue'
 import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
@@ -687,6 +688,11 @@ async function onDelete(): Promise<void> {
         </div>
       </UiFormGrid>
     </form>
+    <SupplierDiscountRules
+      v-if="editing"
+      :key="editing.id"
+      :supplier-id="editing.id"
+    />
     <template #actions>
       <UiButton @click="dialogOpen = false">
         Annuleren

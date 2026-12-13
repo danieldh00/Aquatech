@@ -24,10 +24,15 @@ final class ApplyPriceListController
         $table = $request->table($reader);
 
         $outcome = $import->apply(
-            $found['id'], $found['default_discount_pct'], $table['headers'], $table['rows'], $request->mapping(), $request->discountPct(),
-            $request->lineNumbers('exclude'), $request->lineNumbers('overwrite'), $request->fileName(), $actor->id,
+            $found['id'], $found['name'], $found['default_discount_pct'], $table['headers'], $table['rows'], $request->mapping(), $request->discountPct(), $request->effectiveOn(),
+            ['exclude' => $request->lineNumbers('exclude'), 'overwrite' => $request->lineNumbers('overwrite'), 'links' => $request->links(),
+                'creates' => $request->lineNumbers('creates'), 'archive' => $request->archive()],
+            $request->fileName(), $actor->id,
         );
-        $audit->record('purchasing.price_list_applied', $actor->id, ['supplier' => $found['name'], 'changed' => $outcome['changed'], 'added' => $outcome['added']]);
+        $audit->record('purchasing.price_list_applied', $actor->id, [
+            'supplier' => $found['name'], 'effective_on' => $outcome['effective_on'], 'changed' => $outcome['changed'], 'added' => $outcome['added'],
+            'scheduled' => $outcome['scheduled'], 'linked' => $outcome['linked'], 'created' => $outcome['created'], 'archived' => $outcome['archived'],
+        ]);
 
         return new JsonResponse($outcome);
     }

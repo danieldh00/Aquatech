@@ -162,9 +162,29 @@ export const priceListPreviewSchema = z.object({
       new_cost_price_cents: centsSchema,
       old_sale_price_cents: centsSchema,
       new_sale_price_cents: centsSchema,
+      /** The discount used for a gross price, with where it came from (artikel, categorie, lijst, leverancier). */
+      discount_pct: z.optional(z.nullable(z.string())),
+      discount_source: z.optional(z.nullable(z.string())),
+      /** For an unknown row: existing articles with a similar name, only a choice for the user. */
+      suggestions: z.optional(z.array(z.object({ article_id: z.uuid(), code: z.string(), name: z.string() }))),
     }),
   ),
   counts: z.object({ nieuw: countSchema, wijzigt: countSchema, ongewijzigd: countSchema, onbekend: countSchema, fout: countSchema }),
+  effective_on: z.optional(z.string()),
+  deferred: z.optional(z.boolean()),
+  /** Articles an earlier list of this supplier priced that are not in this list. */
+  vanished: z.optional(
+    z.array(
+      z.object({
+        article_id: z.uuid(),
+        code: z.string(),
+        name: z.string(),
+        supplier_sku: z.string(),
+        other_suppliers: countSchema,
+        can_archive: z.boolean(),
+      }),
+    ),
+  ),
 })
 export type PriceListPreview = z.infer<typeof priceListPreviewSchema>
 
@@ -173,6 +193,11 @@ export const priceListApplySchema = z.object({
   added: countSchema,
   unchanged: countSchema,
   skipped: countSchema,
+  scheduled: z.optional(countSchema),
+  linked: z.optional(countSchema),
+  created: z.optional(countSchema),
+  archived: z.optional(countSchema),
+  effective_on: z.optional(z.string()),
   failed: z.array(z.object({ line: z.int(), message: z.string() })),
 })
 export type PriceListApplyResult = z.infer<typeof priceListApplySchema>
@@ -329,10 +354,17 @@ export function applyPriceList(supplierId: string, input: PriceListApplyInput, c
   return client.request(`/api/purchasing/price-lists/${encodeURIComponent(supplierId)}/apply`, { method: 'POST', body: input, schema: priceListApplySchema })
 }
 
-/** What goes with an uploaded price list: lines to skip and lines whose hand-changed price may be overwritten. */
+/**
+ * What goes with an uploaded price list: lines to skip, lines whose hand-changed price may be overwritten, the effective
+ * date (a date in the future puts the prices aside), unknown lines to link or add, and vanished articles to archive.
+ */
 export interface PriceListFileOptions {
   exclude?: number[]
   overwrite?: number[]
+  effectiveOn?: string
+  links?: { line: number; articleId: string }[]
+  creates?: number[]
+  archive?: string[]
 }
 
 /** The Excel file goes up as it is (multipart `file`); the server reads it, no spreadsheet library in the browser. */
@@ -341,12 +373,23 @@ function priceListForm(file: File, options: PriceListFileOptions): FormData {
   form.set('file', file)
   for (const line of options.exclude ?? []) form.append('exclude[]', String(line))
   for (const line of options.overwrite ?? []) form.append('overwrite[]', String(line))
+  if (options.effectiveOn !== undefined && options.effectiveOn !== '') form.set('effective_on', options.effectiveOn)
+  options.links?.forEach((link, index) => {
+    form.append(`links[${String(index)}][line]`, String(link.line))
+    form.append(`links[${String(index)}][article_id]`, link.articleId)
+  })
+  for (const line of options.creates ?? []) form.append('creates[]', String(line))
+  for (const articleId of options.archive ?? []) form.append('archive[]', articleId)
   return form
 }
 
 /** Checks an Excel price list of a supplier; writes nothing. */
-export function previewPriceListFile(supplierId: string, file: File, client: ApiClient = api): Promise<PriceListPreview> {
-  return client.request(`/api/purchasing/price-lists/${encodeURIComponent(supplierId)}/preview`, { method: 'POST', body: priceListForm(file, {}), schema: priceListPreviewSchema })
+export function previewPriceListFile(supplierId: string, file: File, effectiveOn = '', client: ApiClient = api): Promise<PriceListPreview> {
+  return client.request(`/api/purchasing/price-lists/${encodeURIComponent(supplierId)}/preview`, {
+    method: 'POST',
+    body: priceListForm(file, { effectiveOn }),
+    schema: priceListPreviewSchema,
+  })
 }
 
 /** Applies the same Excel price list: new and changed rows, hand-changed prices only for the lines in `overwrite`. */
