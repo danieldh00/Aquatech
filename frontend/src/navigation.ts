@@ -150,7 +150,7 @@ export const navigation: readonly NavGroup[] = [
     title: null,
     place: 'footer',
     items: [
-      { label: 'Beveiliging', to: { name: 'security' }, icon: 'user' },
+      { label: 'Mijn profiel', to: { name: 'security' }, icon: 'user' },
       { label: 'AI-koppeling', to: { name: 'ai-connector' }, icon: 'module', module: 'ai-koppeling' },
     ],
   },

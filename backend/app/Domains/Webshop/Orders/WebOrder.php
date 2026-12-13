@@ -43,8 +43,12 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property bool $dropshipping
  * @property string|null $dropship_proof_email
  * @property bool $allow_partial
+ * @property CarbonImmutable|null $packing_slip_printed_at
  * @property string|null $quote_id
  * @property CarbonImmutable|null $payment_reminder_sent_at
+ * @property CarbonImmutable|null $stock_hold_until
+ * @property CarbonImmutable|null $reserved_until
+ * @property CarbonImmutable|null $reservation_released_at
  * @property CarbonImmutable|null $paid_at
  * @property CarbonImmutable|null $cancelled_at
  * @property CarbonImmutable|null $created_at
@@ -88,6 +92,7 @@ final class WebOrder extends Model
         'phone', 'address', 'billing_address', 'shipping_method', 'shipping_excl_cents', 'shipping_vat_cents', 'prices_excl',
         'excl_cents', 'vat_cents', 'total_incl_cents', 'note', 'vat_shifted', 'vat_number', 'vat_check', 'paid_at', 'cancelled_at',
         'created_at', 'updated_at', 'dropshipping', 'dropship_proof_email', 'allow_partial', 'quote_id',
+        'stock_hold_until', 'reserved_until', 'reservation_released_at',
     ];
 
     /** The columns of an order list. */
@@ -108,6 +113,7 @@ final class WebOrder extends Model
             'vat_check' => 'array',
             'dropshipping' => 'boolean',
             'allow_partial' => 'boolean',
+            'packing_slip_printed_at' => 'datetime',
             'address' => 'array',
             'billing_address' => 'array',
             'shipping_excl_cents' => 'integer',
@@ -116,6 +122,9 @@ final class WebOrder extends Model
             'vat_cents' => 'integer',
             'total_incl_cents' => 'integer',
             'paid_at' => 'immutable_datetime',
+            'stock_hold_until' => 'immutable_datetime',
+            'reserved_until' => 'immutable_datetime',
+            'reservation_released_at' => 'immutable_datetime',
             'cancelled_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',

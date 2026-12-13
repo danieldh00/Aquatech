@@ -141,3 +141,24 @@ input[type='radio'] {
   flex: 0 0 auto;
   width: auto;
 }
+
+/* Checkbox filters and the push-apart spacer of the filter row (old Artikelen list). */
+.art-filters .chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  white-space: nowrap;
+}
+
+.art-filters .chk input {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--color-accent);
+}
+
+.art-filters .spacer {
+  flex: 1 1 auto;
+}

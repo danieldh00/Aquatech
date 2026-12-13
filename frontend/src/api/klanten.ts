@@ -160,6 +160,8 @@ export interface CustomerUpdate extends CustomerInput {
   wholesale: boolean
   wholesale_discount_bp: number
   reminders_off: boolean
+  /** Answers an open business request from the webshop (only with the right `beheer`). */
+  business_decision?: 'approve' | 'reject'
 }
 
 export interface DebtorInput {

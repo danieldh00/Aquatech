@@ -66,6 +66,7 @@ async function router(path: string): Promise<Router> {
       { path: '/bestellingen/zoektermen', name: 'webshop-search-misses', component: empty },
       { path: '/bestellingen/funnel', name: 'webshop-funnel', component: empty },
       { path: '/bestellingen/:id', name: 'order', component: empty },
+      { path: '/facturen/:id', name: 'invoice', component: empty },
     ],
   })
   await instance.push(path)
@@ -142,6 +143,40 @@ describe('Bestellingen', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Geannuleerd op')
     expect(wrapper.findAll('button').some((button) => button.text() === 'Annuleren' && !button.element.closest('dialog'))).toBe(false)
+  })
+
+  it('shows the VAT number of the customer and checks it again', async () => {
+    const unchecked = { ...order, vat_shifted: false, vat_number: 'BE0123456789', vat_check: { status: 'onbereikbaar', checked_at: '2026-12-12T10:00:00+00:00', request_id: null, name: null } }
+    const calls = stubFetch({
+      [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order: unchecked, payments: [] }],
+      [`POST /api/webshop/orders/${ORDER_ID}/vat-check`]: [200, { order: { ...unchecked, vat_check: { ...unchecked.vat_check, status: 'geldig', name: 'Jardin SA' } } }],
+    })
+    const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('BE0123456789')
+    expect(wrapper.text()).toContain('VIES was niet bereikbaar')
+    await wrapper.findAll('button').find((button) => button.text() === 'Opnieuw controleren')?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`POST /api/webshop/orders/${ORDER_ID}/vat-check`)
+    expect(wrapper.text()).toContain('geldig bij VIES')
+    expect(wrapper.text()).toContain('Jardin SA')
+  })
+
+  it('makes the invoice of a shipped order by hand and then shows it', async () => {
+    const invoiceId = '0193a1c2-7d4e-7f00-8a00-0000000000c1'
+    const calls = stubFetch({
+      [`GET /api/webshop/orders/${ORDER_ID}`]: [200, { order: { ...order, status: 'verzonden', payment_method: 'rekening', pay_status: null }, payments: [] }],
+      [`GET /api/webshop/orders/${ORDER_ID}/invoice`]: [200, { invoice: null }],
+      [`POST /api/webshop/orders/${ORDER_ID}/invoice`]: [201, { invoice: { id: invoiceId, number: 'F2026-0001', status: 'definitief', status_label: 'Openstaand', total_cents: 3140 } }],
+    })
+    const wrapper = mount(BestellingView, { attachTo: document.body, global: { plugins: [await router(`/bestellingen/${ORDER_ID}`)] } })
+    await flushPromises()
+    await wrapper.findAll('button').find((button) => button.text() === 'Factuur maken')?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`POST /api/webshop/orders/${ORDER_ID}/invoice`)
+    expect(wrapper.text()).toContain('F2026-0001')
+    expect(wrapper.text()).toContain('Openstaand')
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Factuur maken')).toBe(false)
   })
 
   it('switches partial delivery off for an open order', async () => {

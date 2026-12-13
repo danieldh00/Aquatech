@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent } from 'vue'
+import { computed, defineAsyncComponent, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 
 import { can, moduleOn, session } from '@/session'
 
@@ -16,6 +17,23 @@ const showToday = can('werkorders') && moduleOn('werkorders')
 const KpiBlock = defineAsyncComponent(() => import('./dashboard/KpiBlok.vue'))
 const showKpis = can('beheer') && moduleOn('dashboard-cijfers')
 const showTasks = (can('beheer') || can('voorraad') || can('planning')) && moduleOn('dashboard-taken')
+
+const MijnPlannenBlok = defineAsyncComponent(() => import('./dashboard/MijnPlannenBlok.vue'))
+const showPlans = can('plannen') && moduleOn('plannen')
+
+/** The first visit of the overview in a tab goes to the start page of Mijn profiel, once per tab (like the old app). */
+const router = useRouter()
+onMounted(() => {
+  const startPage = session.user?.start_page ?? ''
+  if (!/^[a-z0-9-]{1,40}$/.test(startPage)) return
+  try {
+    if (sessionStorage.getItem('aquatech_start_page_done') !== null) return
+    sessionStorage.setItem('aquatech_start_page_done', '1')
+  } catch {
+    return
+  }
+  void router.replace({ path: `/${startPage}` })
+})
 
 /** "Goedemorgen, Bea" for those who see their day (like the old app); others get "Overzicht". */
 const title = computed(() => {
@@ -38,5 +56,6 @@ const intro = computed(() => (showToday ? 'Dit staat er gepland. Kies links een 
     <TodayBlock v-if="showToday" />
     <KpiBlock v-if="showKpis" />
     <TakenBlok v-if="showTasks" />
+    <MijnPlannenBlok v-if="showPlans" />
   </div>
 </template>

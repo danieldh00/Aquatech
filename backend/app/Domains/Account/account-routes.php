@@ -2,10 +2,17 @@
 
 use App\Domains\Account\EndOtherSessionsController;
 use App\Domains\Account\MeController;
+use App\Domains\Account\ProfileController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth:sanctum', 'throttle:60,1'])->group(function (): void {
     Route::get('/me', MeController::class)->name('account.me');
+    Route::get('/account/profile', [ProfileController::class, 'show'])->name('account.profile');
+});
+
+// Changing the e-mail address (= sign-in name) checks the current password: tight limit against guessing.
+Route::middleware(['auth:sanctum', 'throttle:5,15,account-profile'])->group(function (): void {
+    Route::put('/account/profile', [ProfileController::class, 'update'])->name('account.profile.update');
 });
 
 // "Overal elders uitloggen" (ADR 0013): only ever reduces access, so no password confirmation; a tight limit instead.

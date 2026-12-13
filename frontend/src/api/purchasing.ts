@@ -543,3 +543,17 @@ export async function uploadOrderDocument(orderId: string, file: File, client: A
   const answer = await client.request(orderDocumentPath(orderId), { method: 'POST', body: form, schema: z.object({ document: orderDocumentSchema }) })
   return answer.document
 }
+
+/** A supplier document picked on the order list ("Inlezen uit document"): the new order opens with it and reads it. */
+let handedDocument: File | null = null
+
+export function handDocumentToNewOrder(file: File): void {
+  handedDocument = file
+}
+
+/** Takes the document handed over by the list (once). */
+export function takeHandedDocument(): File | null {
+  const file = handedDocument
+  handedDocument = null
+  return file
+}

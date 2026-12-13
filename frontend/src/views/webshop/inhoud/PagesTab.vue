@@ -29,7 +29,9 @@ const COLUMNS = [
   { key: 'actions', label: '' },
 ] as const
 
-const open = ref<{ slug: string, isNew: boolean } | null>(null)
+/** The page being edited; `session` keeps the editor mounted when a new page gets its name on the first save. */
+const open = ref<{ slug: string, isNew: boolean, session: number } | null>(null)
+let sessions = 0
 
 const rows = computed(() => props.view.pages.map((page) => {
   const working = page.draft ?? page.published ?? {}
@@ -42,7 +44,7 @@ const hasAbout = computed(() => props.view.pages.some((page) => page.slug === 'o
 const legalButtons = computed(() => Object.values(props.view.defaults.legal).filter((legal) => !props.view.pages.some((page) => page.slug === legal.slug)))
 
 function edit(slug: string, isNew = false): void {
-  open.value = { slug, isNew }
+  open.value = { slug, isNew, session: ++sessions }
   emit('editing', true)
 }
 
@@ -52,7 +54,7 @@ function back(): void {
 }
 
 function saved(slug: string): void {
-  if (open.value) open.value = { slug, isNew: false }
+  if (open.value) open.value = { ...open.value, slug, isNew: false }
 }
 
 async function remove(slug: string): Promise<void> {
@@ -71,7 +73,7 @@ defineExpose({ back })
 <template>
   <PageEditor
     v-if="open"
-    :key="open.isNew ? `new:${open.slug}` : open.slug"
+    :key="open.session"
     :view="view"
     :slug="open.slug"
     :is-new="open.isNew"

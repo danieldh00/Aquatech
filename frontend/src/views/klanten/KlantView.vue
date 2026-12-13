@@ -102,9 +102,10 @@ watch(
   },
 )
 
-async function save(): Promise<void> {
+async function save(decision?: 'approve' | 'reject'): Promise<void> {
   const current = customer.value
   if (current === null) return
+  if (decision !== undefined) form.value.customer_group = decision === 'approve' ? 'zakelijk' : 'particulier'
   const isWholesale = business.value && wholesale.value
   const ok = await saving.run(async () => {
     show(
@@ -113,10 +114,11 @@ async function save(): Promise<void> {
         wholesale: isWholesale,
         wholesale_discount_bp: isWholesale ? (parsePercent(discount.value) ?? 0) : 0,
         reminders_off: remindersOff.value,
+        ...(decision === undefined ? {} : { business_decision: decision }),
       }),
     )
   })
-  notice.value = ok ? 'De klant is opgeslagen.' : null
+  notice.value = ok ? (decision === 'approve' ? 'Zakelijk account goedgekeurd: prijzen excl. btw.' : decision === 'reject' ? 'Aanvraag afgewezen: de klant blijft particulier.' : 'De klant is opgeslagen.') : null
 }
 
 /** Runs an action on the card and shows the answer. */
@@ -265,11 +267,41 @@ async function erase(): Promise<void> {
         Deze klant staat in het archief. Haal hem terug om hem te wijzigen.
       </UiAlert>
 
+      <UiAlert
+        v-if="customer.business_requested && !customer.archived"
+        tone="warning"
+      >
+        <span class="request">
+          <UiPill tone="warning">
+            Aanvraag zakelijk
+          </UiPill>
+          <span>De klant vroeg een zakelijk account aan.</span>
+          <span
+            v-if="mayManage"
+            class="request-actions"
+          >
+            <UiButton
+              variant="primary"
+              :busy="saving.busy.value"
+              @click="save('approve')"
+            >
+              Goedkeuren
+            </UiButton>
+            <UiButton
+              :busy="saving.busy.value"
+              @click="save('reject')"
+            >
+              Afwijzen
+            </UiButton>
+          </span>
+        </span>
+      </UiAlert>
+
       <UiCard title="Gegevens">
         <form
           id="customer-form"
           novalidate
-          @submit.prevent="save"
+          @submit.prevent="save()"
         >
           <fieldset
             class="plain"
@@ -603,6 +635,19 @@ async function erase(): Promise<void> {
   display: grid;
   gap: 16px;
   min-width: 0;
+}
+
+.request {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+}
+
+.request-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .plain {
