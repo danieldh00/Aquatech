@@ -133,12 +133,13 @@
 }
 
 /* Appointment with the customer (ADR 0081). */
-.wo-appointment-state {
+.wo-appt-title {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin: 0 0 12px;
+  margin: 0 0 6px;
+  font-size: 14px;
 }
 
 .wo-appointment-reason {
@@ -151,8 +152,15 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin: 0 0 8px;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.wo-link > :first-child {
+  flex: 1;
+  min-width: 200px;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
 }
 
 /* Public appointment page: a narrow column, facts as label + value. */
@@ -708,8 +716,16 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
-  box-shadow: 0 4px 16px var(--color-shadow);
+  box-shadow: 0 8px 24px var(--color-shadow);
   list-style: none;
+  max-height: 280px;
+  overflow: auto;
+}
+
+.wo-pick__list button:hover,
+.wo-pick__list button:focus-visible {
+  border-radius: 6px;
+  background: var(--at-green-soft);
 }
 
 .wo-menu__list button {
@@ -795,9 +811,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
+  margin: 6px 0;
   padding: 8px 10px;
-  border-radius: var(--radius-md);
+  border-radius: 8px;
   background: var(--at-green-soft);
 }
 
@@ -812,11 +829,9 @@
 }
 
 .wo-appt {
-  border: 0;
+  margin-top: 14px;
+  padding-top: 12px;
   border-top: 1px solid var(--color-border);
-  border-radius: 0;
-  box-shadow: none;
-  padding-inline: 0;
 }
 
 @media (max-width: 900px) {
