@@ -6,6 +6,7 @@ import { ApiError } from '@/api/errors'
 import { can } from '@/session'
 import { saveFile } from '@/utils/save-file'
 import {
+  archiveWorkOrders,
   downloadWorkOrderList,
   fetchDeletedWorkOrders,
   fetchWorkOrders,
@@ -18,6 +19,7 @@ import {
   statusTone,
   workOrderDate,
   workOrdersPreload,
+  type ArchiveMode,
   type StatusFilter,
   type WorkOrderItem,
 } from '@/api/workorders'
@@ -50,6 +52,8 @@ const status = ref<StatusFilter>('open_all')
 const mine = ref(false)
 const includeFinished = ref(false)
 const unlinkedOnly = ref(false)
+const archive = ref<ArchiveMode>('verberg')
+const selected = ref<Set<string>>(new Set())
 const counts = ref<WorkOrderCounts | null>(null)
 const trash = ref<WorkOrderItem[] | null>(null)
 const notice = ref<string | null>(null)
@@ -62,7 +66,7 @@ const STATUS_OPTIONS = [
   ...WORK_ORDER_STATUSES.map((value) => ({ value, label: STATUS_LABELS[value] })),
 ]
 
-const columns = [
+const baseColumns = [
   { key: 'number', label: 'Nummer' },
   { key: 'customer', label: 'Klant en klus' },
   { key: 'planned', label: 'Gepland' },
@@ -75,8 +79,16 @@ const columns = [
 
 const canPlan = can('planning')
 const canLink = can('klanten')
+const canArchive = can('beheer')
+const ARCHIVE_OPTIONS = [
+  { value: 'verberg', label: 'Archief verbergen' },
+  { value: 'toon', label: 'Archief ook tonen' },
+  { value: 'alleen', label: 'Alleen archief' },
+]
 
 /** The five tiles of the old overview. */
+const columns = computed(() => (canArchive ? [{ key: 'select', label: 'Kies' }, ...baseColumns] : baseColumns))
+
 const tiles = computed(() => {
   const value = counts.value
   if (value === null) return []
@@ -95,7 +107,7 @@ function statusQuery(): StatusFilter {
 }
 
 function currentQuery() {
-  return { search: search.value, status: statusQuery(), mine: mine.value, unlinked: unlinkedOnly.value }
+  return { search: search.value, status: statusQuery(), mine: mine.value, unlinked: unlinkedOnly.value, archive: archive.value }
 }
 
 // Only the answer of the newest request counts.
@@ -128,7 +140,8 @@ watch(search, () => {
     else page.value = 1
   }, SEARCH_DELAY_MS)
 })
-watch([status, mine, includeFinished, unlinkedOnly], () => {
+watch([status, mine, includeFinished, unlinkedOnly, archive], () => {
+  selected.value = new Set()
   if (page.value === 1) void load()
   else page.value = 1
 })
@@ -199,6 +212,26 @@ async function linkByName(): Promise<void> {
     await load()
   } catch (error) {
     loadError.value = error instanceof ApiError ? error.userMessage : 'Koppelen mislukt'
+  }
+}
+
+function toggleSelected(id: string): void {
+  const next = new Set(selected.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  selected.value = next
+}
+
+async function archiveSelected(restore: boolean): Promise<void> {
+  try {
+    const result = await archiveWorkOrders([...selected.value], restore)
+    notice.value = restore
+      ? `${String(result.changed)} werkorder(s) teruggehaald uit het archief.`
+      : `${String(result.changed)} werkorder(s) gearchiveerd.${result.skipped > 0 ? ` ${String(result.skipped)} overgeslagen: alleen werkorders met status Gereed of Geannuleerd kunnen in het archief.` : ''}`
+    selected.value = new Set()
+    await load()
+  } catch (error) {
+    loadError.value = error instanceof ApiError ? error.userMessage : 'Archiveren mislukt'
   }
 }
 
@@ -291,6 +324,13 @@ async function restore(id: string): Promise<void> {
         >
         Ook gereed en geannuleerd
       </label>
+      <UiSelect
+        v-if="canArchive"
+        id="wo-archive"
+        v-model="archive"
+        aria-label="Archief"
+        :options="ARCHIVE_OPTIONS"
+      />
       <label
         v-if="(counts?.unlinked ?? 0) > 0"
         class="wo-check"
@@ -323,6 +363,21 @@ async function restore(id: string): Promise<void> {
       >
         Prullenbak
       </UiButton>
+      <template v-if="canArchive && selected.size > 0">
+        <span class="wo-plain">{{ selected.size }} geselecteerd</span>
+        <UiButton
+          v-if="archive !== 'alleen'"
+          @click="archiveSelected(false)"
+        >
+          Archiveren
+        </UiButton>
+        <UiButton
+          v-if="archive !== 'verberg'"
+          @click="archiveSelected(true)"
+        >
+          Terughalen
+        </UiButton>
+      </template>
       <UiButton @click="exportList">
         Exporteer naar Excel
       </UiButton>
@@ -345,6 +400,15 @@ async function restore(id: string): Promise<void> {
         caption="Werkorders"
         :empty="loading ? 'Werkorders laden…' : 'Geen werkorders gevonden.'"
       >
+        <template #cell-select="{ row }">
+          <input
+            type="checkbox"
+            class="wo-select"
+            :checked="selected.has(row.id)"
+            :aria-label="`Kies ${row.number}`"
+            @change="toggleSelected(row.id)"
+          >
+        </template>
         <template #cell-number="{ row }">
           <RouterLink
             class="wo-name"
@@ -363,6 +427,9 @@ async function restore(id: string): Promise<void> {
             v-if="!row.customer_id && row.status !== 'gereed' && row.status !== 'geannuleerd'"
             class="wo-unlinked"
           >Niet gekoppeld</span>
+          <UiPill v-if="row.archived">
+            Archief
+          </UiPill>
           <span class="wo-sub">{{ row.address || row.title }}</span>
         </template>
         <template #cell-planned="{ row }">

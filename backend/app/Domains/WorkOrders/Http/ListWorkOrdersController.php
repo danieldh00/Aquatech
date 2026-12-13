@@ -51,6 +51,13 @@ final class ListWorkOrdersController
         /** @var User $user */
         $user = $request->user();
         $query->whereNull('deleted_at');
+        // Archive (like the old app): hidden unless asked for; the agenda and the quote link always see everything.
+        $archive = $request->string('archief')->toString();
+        if ($archive === 'alleen') {
+            $query->whereNotNull('archived_at');
+        } elseif ($archive !== 'toon' && ! $request->filled('from') && ! $request->filled('quote_id')) {
+            $query->whereNull('archived_at');
+        }
         foreach ($request->words() as $word) {
             $pattern = '%'.addcslashes($word, '%_\\').'%';
             $query->where(function (Builder $match) use ($pattern): void {

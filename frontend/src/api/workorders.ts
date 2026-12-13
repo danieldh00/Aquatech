@@ -53,6 +53,7 @@ const itemSchema = z.object({
   deleted_at: z.nullable(z.string()),
   appointment_state: z.optional(z.string()),
   appointment_reason: z.optional(z.string()),
+  archived: z.optional(z.boolean()),
 })
 export type WorkOrderItem = z.infer<typeof itemSchema>
 
@@ -233,6 +234,8 @@ export interface MaterialInput {
   client_id?: string
 }
 
+export type ArchiveMode = 'verberg' | 'toon' | 'alleen'
+
 export interface WorkOrderQuery {
   search?: string
   status?: StatusFilter
@@ -244,6 +247,8 @@ export interface WorkOrderQuery {
   unplanned?: boolean
   /** Only work orders without a customer record. */
   unlinked?: boolean
+  /** The archive: hidden (default), shown with the rest, or only the archive. */
+  archive?: ArchiveMode
   page?: number
   perPage?: number
 }
@@ -261,6 +266,7 @@ export function workOrdersPath(query: WorkOrderQuery = {}): string {
   if (query.to) params.set('to', query.to)
   if (query.unplanned) params.set('unplanned', '1')
   if (query.unlinked) params.set('unlinked', '1')
+  if (query.archive && query.archive !== 'verberg') params.set('archief', query.archive)
   params.set('page', String(query.page ?? 1))
   params.set('per_page', String(query.perPage ?? PER_PAGE))
   return `${base}?${params.toString()}`
@@ -283,6 +289,13 @@ export function downloadPlanning(from: string, to: string, assignee = '', client
   const query = new URLSearchParams({ from, to })
   if (assignee !== '') query.set('assignee_id', assignee)
   return client.download(`/api/planning.xlsx?${query.toString()}`)
+}
+
+const archiveResultSchema = z.object({ changed: z.int(), skipped: z.int() })
+
+/** Puts finished work orders in the archive, or brings them back (right beheer). */
+export function archiveWorkOrders(ids: readonly string[], restore: boolean, client: ApiClient = api): Promise<z.infer<typeof archiveResultSchema>> {
+  return client.request(`${base}/archive`, { method: 'POST', body: { ids, restore }, schema: archiveResultSchema })
 }
 
 const linkResultSchema = z.object({ linked: z.int(), ambiguous: z.int(), unmatched: z.int(), unlinked: z.int() })

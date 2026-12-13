@@ -27,6 +27,7 @@ final class ListWorkOrdersRequest extends FormRequest
             'assignee_id' => ['nullable', 'string', 'max:36'],
             'unplanned' => ['nullable', 'boolean'],
             'unlinked' => ['nullable', 'boolean'],
+            'archief' => ['nullable', Rule::in(['verberg', 'toon', 'alleen'])],
             'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:500'],
         ];

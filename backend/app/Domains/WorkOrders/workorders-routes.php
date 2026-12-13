@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\WorkOrders\Http\AppointmentController;
+use App\Domains\WorkOrders\Http\ArchiveWorkOrdersController;
 use App\Domains\WorkOrders\Http\CostingController;
 use App\Domains\WorkOrders\Http\DeleteWorkOrderController;
 use App\Domains\WorkOrders\Http\ExportPlanningController;
@@ -94,6 +95,10 @@ Route::prefix('public/appointment')->middleware('module:werkorders')->group(func
 });
 
 // Linking by name needs the right to see customers as well.
+Route::middleware(['auth:sanctum', 'throttle:20,1,werkorders-archief', 'right:werkorders', 'right:beheer', 'module:werkorders'])->group(function (): void {
+    Route::post('/workorders/archive', ArchiveWorkOrdersController::class)->name('workorders.archive');
+});
+
 Route::middleware(['auth:sanctum', 'throttle:10,1,werkorders-koppelen', 'right:werkorders', 'right:klanten', 'module:werkorders'])->group(function (): void {
     Route::post('/workorders/link-customers', LinkWorkOrderCustomersController::class)->name('workorders.link-customers');
 });

@@ -50,6 +50,7 @@ final class WorkOrderJson
             'revision' => $workOrder->revision,
             'updated_at' => $workOrder->updated_at?->toIso8601String(),
             'deleted_at' => $workOrder->deleted_at?->toIso8601String(),
+            'archived' => $workOrder->archived_at !== null,
         ];
     }
 
