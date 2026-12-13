@@ -50,6 +50,18 @@ final class InvoicesTest extends TestCase
         $this->getJson('/api/invoices/articles?q=KBI')->assertOk()->assertJsonPath('data', []);
     }
 
+    public function test_article_search_gives_own_articles_without_cost_price_and_never_those_of_another_organisation(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $own = $this->article('UD.KBI.20.12');
+        $foreign = $this->article('UD.KBI.25.12');
+        DB::table('articles')->where('id', $foreign->id)->update(['tenant_id' => Tenant::query()->create(['name' => 'Andere organisatie'])->id]);
+
+        $response = $this->getJson('/api/invoices/articles?q=KBI')->assertOk();
+        $response->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $own->id)->assertJsonPath('data.0.unit_price_cents', 250);
+        $this->assertStringNotContainsString('cost', (string) $response->getContent());
+    }
+
     public function test_unknown_or_foreign_invoice_gives_404(): void
     {
         $this->actingAs(User::factory()->admin()->create());

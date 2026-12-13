@@ -224,6 +224,11 @@ export function fetchDebtors(query: { search?: string; page?: number; perPage?: 
   return client.request(debtorsPath(query), { schema: debtorPageSchema })
 }
 
+/** The debtors of the current search as an Excel file. */
+export function downloadDebtorExport(search = '', client: ApiClient = api): Promise<{ blob: Blob; filename: string }> {
+  return client.download(`/api/debtors/export${search === '' ? '' : `?q=${encodeURIComponent(search)}`}`)
+}
+
 export function updateDebtor(id: string, input: DebtorInput, client: ApiClient = api): Promise<Debtor> {
   return client.request(`/api/debtors/${encodeURIComponent(id)}`, { method: 'PUT', body: input, schema: debtorSchema })
 }
