@@ -46,6 +46,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property list<array{method: string, min_qty: int, max_qty: int|null}> $delivery_rules
  * @property int|null $lead_days_min
  * @property int|null $lead_days_max
+ * @property CarbonImmutable|null $specs_looked_up_at
  * @property CarbonImmutable|null $archived_at
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
@@ -98,6 +99,7 @@ final class Article extends Model
             'delivery_rules' => 'array',
             'lead_days_min' => 'integer',
             'lead_days_max' => 'integer',
+            'specs_looked_up_at' => 'immutable_datetime',
             'archived_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',

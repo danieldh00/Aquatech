@@ -1,0 +1,122 @@
+<?php
+
+namespace App\Domains\Articles\Specs;
+
+use App\Domains\Articles\Article;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
+
+/**
+ * One bulk round that looks the specifications up for articles that have none and were never looked up (the old
+ * "alles in één keer"). The jobs run on the queue worker, so closing the window does not stop it; the state lives in
+ * the cache. It stops by itself when the AI is off, not set up, out of credit or at the daily ceiling.
+ */
+final class SpecLookupRun
+{
+    /** At most this many articles in one round (the daily ceiling of the settings is lower by default). */
+    public const int MAX_ARTICLES = 500;
+
+    private const string KEY = 'articles:spec-lookup-run';
+
+    /**
+     * The state of the current or last round, with how many articles are still waiting for a lookup.
+     *
+     * @return array{state: string, total: int, done: int, failed: int, added: int, reason: string|null, pending: int}
+     */
+    public function status(): array
+    {
+        $run = $this->run();
+
+        return [
+            'state' => $run === null ? 'idle' : ($run['state']),
+            'total' => $run['total'] ?? 0,
+            'done' => $run['done'] ?? 0,
+            'failed' => $run['failed'] ?? 0,
+            'added' => $run['added'] ?? 0,
+            'reason' => $run['reason'] ?? null,
+            'pending' => $this->candidates()->count(),
+        ];
+    }
+
+    /**
+     * Starts a round for the next `$limit` candidates and queues one job per article. Null when a round is running.
+     *
+     * @return list<string>|null the article ids that were queued
+     */
+    public function start(int $limit): ?array
+    {
+        $current = $this->run();
+        if ($current !== null && $current['state'] === 'running') {
+            return null;
+        }
+        $ids = $this->candidates()->orderBy('code')->limit(min(max($limit, 1), self::MAX_ARTICLES))->pluck('id')->map(fn (mixed $id): string => is_string($id) ? $id : '')->filter()->values()->all();
+        $ids = array_values($ids);
+        $id = (string) Str::uuid7();
+        Cache::put(self::KEY, ['id' => $id, 'state' => $ids === [] ? 'done' : 'running', 'total' => count($ids), 'done' => 0, 'failed' => 0, 'added' => 0, 'reason' => null], now()->addDays(2));
+        foreach ($ids as $articleId) {
+            LookupArticleSpecsJob::dispatch($id, $articleId);
+        }
+
+        return $ids;
+    }
+
+    /** Stops the running round: the jobs that have not started skip their article. */
+    public function stop(string $reason = 'stopped'): void
+    {
+        $run = $this->run();
+        if ($run !== null && $run['state'] === 'running') {
+            Cache::put(self::KEY, [...$run, 'state' => 'stopped', 'reason' => $reason], now()->addDays(2));
+        }
+    }
+
+    /** Whether the round with this id is still running (a job of an older or stopped round does nothing). */
+    public function isRunning(string $runId): bool
+    {
+        $run = $this->run();
+
+        return $run !== null && $run['id'] === $runId && $run['state'] === 'running';
+    }
+
+    /** Counts one finished article of the round; the round is done when all are. */
+    public function finished(string $runId, bool $failed, int $added): void
+    {
+        $run = $this->run();
+        if ($run === null || $run['id'] !== $runId) {
+            return;
+        }
+        $run['done']++;
+        $run['failed'] += $failed ? 1 : 0;
+        $run['added'] += $added;
+        if ($run['state'] === 'running' && $run['done'] >= $run['total']) {
+            $run['state'] = 'done';
+        }
+        Cache::put(self::KEY, $run, now()->addDays(2));
+    }
+
+    /**
+     * @return Builder<Article>
+     */
+    private function candidates(): Builder
+    {
+        return Article::query()->whereNull('archived_at')->whereNull('group_id')->whereNull('specs_looked_up_at')->whereRaw("specifications = '[]'::jsonb");
+    }
+
+    /**
+     * @return array{id: string, state: string, total: int, done: int, failed: int, added: int, reason: string|null}|null
+     */
+    private function run(): ?array
+    {
+        $run = Cache::get(self::KEY);
+
+        return is_array($run) && is_string($run['id'] ?? null) && is_string($run['state'] ?? null) ? [
+            'id' => $run['id'],
+            'state' => $run['state'],
+            'total' => is_int($run['total'] ?? null) ? $run['total'] : 0,
+            'done' => is_int($run['done'] ?? null) ? $run['done'] : 0,
+            'failed' => is_int($run['failed'] ?? null) ? $run['failed'] : 0,
+            'added' => is_int($run['added'] ?? null) ? $run['added'] : 0,
+            'reason' => is_string($run['reason'] ?? null) ? $run['reason'] : null,
+        ] : null;
+    }
+}
