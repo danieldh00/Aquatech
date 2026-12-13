@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Domains\Webshop\Http\Orders;
+
+use App\Domains\Webshop\Orders\WebOrder;
+use App\Domains\Webshop\Orders\WebOrderLine;
+use App\Support\Spreadsheet\XlsxWriter;
+use Illuminate\Http\Response;
+
+/**
+ * GET /api/webshop/orders.xlsx: the orders of the list (same search and status, no paging, at most 5000) as Excel with
+ * a sheet of orders and a sheet of order lines, like the export of the old app. Amounts in euros.
+ */
+final class ExportOrdersController
+{
+    private const int LIMIT = 5000;
+
+    private const array STATUS_LABELS = ['nieuw' => 'Nieuw', 'verzonden' => 'Verzonden', 'geannuleerd' => 'Geannuleerd'];
+
+    private const array SHIPPING_LABELS = ['dpd' => 'DPD', 'pallet' => 'Pallet', 'eigen' => 'Eigen transport', 'ophalen' => 'Afhalen'];
+
+    public function __invoke(ListOrdersRequest $request, XlsxWriter $writer): Response
+    {
+        $orders = ListOrdersController::filtered($request, WebOrder::query()->select(WebOrder::COLUMNS))
+            ->with(['lines' => fn ($query) => $query->select(WebOrderLine::COLUMNS)->orderBy('position')])
+            ->orderByDesc('created_at')->orderByDesc('number')->limit(self::LIMIT)->get();
+
+        $orderRows = [];
+        $lineRows = [];
+        foreach ($orders as $order) {
+            $address = $order->address;
+            $billing = $order->billing_address;
+            $orderRows[] = [
+                $order->number,
+                $order->created_at?->timezone('Europe/Amsterdam')->format('d-m-Y H:i') ?? '',
+                self::STATUS_LABELS[$order->status] ?? $order->status,
+                $order->name, $address['company'] ?? '', $order->email, $order->phone ?? '',
+                trim(($address['street'] ?? '').' '.($address['house_number'] ?? '')), $address['postcode'] ?? '', $address['city'] ?? '',
+                $billing === null ? '' : trim(($billing['street'] ?? '').' '.($billing['house_number'] ?? '').', '.($billing['postcode'] ?? '').' '.($billing['city'] ?? ''), ' ,'),
+                $order->excl_cents / 100, $order->vat_cents / 100, $order->total_incl_cents / 100,
+                $order->customer_group, $order->vat_number ?? '', $order->vat_shifted ? 'ja' : '',
+                self::SHIPPING_LABELS[$order->shipping_method] ?? $order->shipping_method,
+                ($order->shipping_excl_cents + ($order->vat_shifted ? 0 : $order->shipping_vat_cents)) / 100,
+                $order->note ?? '',
+            ];
+            foreach ($order->lines as $line) {
+                $lineRows[] = [$order->number, $line->code, $line->name, $line->qty, $line->unit_excl_cents / 100, $line->vat_rate, $line->unit_incl_cents / 100, $line->line_incl_cents / 100];
+            }
+        }
+
+        $sheets = [
+            ['name' => 'Bestellingen', 'header' => [
+                'Nummer', 'Besteld', 'Status', 'Klant', 'Bedrijf', 'E-mail', 'Telefoon', 'Afleveradres', 'Postcode', 'Plaats', 'Factuuradres (indien afwijkend)',
+                'Totaal excl. btw', 'Btw', 'Totaal incl. btw', 'Klantgroep', 'Btw-nummer', 'Btw verlegd', 'Verzending', 'Verzendkosten', 'Opmerking',
+            ], 'rows' => $orderRows],
+            ['name' => 'Regels', 'header' => ['Nummer', 'Artikelnummer', 'Omschrijving', 'Aantal', 'Prijs excl. btw', 'Btw %', 'Prijs incl. btw', 'Totaal incl. btw'], 'rows' => $lineRows],
+        ];
+
+        return new Response($writer->build($sheets), 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="webshop-bestellingen_'.now('Europe/Amsterdam')->format('Y-m-d').'.xlsx"',
+            'Cache-Control' => 'no-store',
+        ]);
+    }
+}

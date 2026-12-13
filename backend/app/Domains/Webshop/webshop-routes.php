@@ -19,6 +19,7 @@ use App\Domains\Webshop\Http\ListShopClientsController;
 use App\Domains\Webshop\Http\Orders\CancelOrderController;
 use App\Domains\Webshop\Http\Orders\DeleteOrderSlipController;
 use App\Domains\Webshop\Http\Orders\ListCustomerOrdersController;
+use App\Domains\Webshop\Http\Orders\ExportOrdersController;
 use App\Domains\Webshop\Http\Orders\ListOrdersController;
 use App\Domains\Webshop\Http\Orders\PaymentWebhookController;
 use App\Domains\Webshop\Http\Orders\PlaceOrderController;
@@ -133,6 +134,7 @@ Route::middleware(['auth:sanctum', 'throttle:60,1', 'right:beheer'])->prefix('we
     Route::get('/seo', ShowSeoController::class)->name('webshop.seo.show');
     Route::put('/seo', UpdateSeoController::class)->name('webshop.seo.update');
     Route::get('/orders', ListOrdersController::class)->name('webshop.orders.index');
+    Route::get('/orders.xlsx', ExportOrdersController::class)->name('webshop.orders.export');
     Route::get('/orders/{order}', ShowOrderController::class)->whereUuid('order')->name('webshop.orders.show');
     Route::post('/orders/{order}/cancel', CancelOrderController::class)->whereUuid('order')->name('webshop.orders.cancel');
     Route::put('/orders/{order}/allow-partial', UpdateOrderPartialController::class)->whereUuid('order')->name('webshop.orders.allow-partial');

@@ -87,7 +87,8 @@ const sections = computed(() => groups.value.filter((group) => group.place === u
 /** Whether this entry points at the page that is open now. */
 function isCurrent(item: NavItem): boolean {
   try {
-    return router.resolve(item.to).path === route.path
+    const path = router.resolve(item.to).path
+    return path === route.path || (item.under ?? []).some((prefix) => route.path === prefix || route.path.startsWith(`${prefix}/`))
   } catch {
     return false
   }
@@ -97,7 +98,7 @@ function isCurrent(item: NavItem): boolean {
 const pageTitle = computed(() => {
   for (const group of navigation) {
     const match = group.items.find((item) => isCurrent(item))
-    if (match) return match.label
+    if (match) return match.title ?? match.label
   }
   return ''
 })

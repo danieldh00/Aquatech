@@ -929,6 +929,26 @@ function webReturn(id: string, number: string, status: 'aangevraagd' | 'goedgeke
 
 /** Retouren (list and two returns) and the refunds of the order. */
 async function mockReturns(page: Page): Promise<void> {
+  await page.route((url) => url.pathname.endsWith('/api/webshop/orders'), (route) =>
+    route.fulfill({
+      json: {
+        total: 2, page: 1, per_page: 50, counts: { nieuw: 2, verzonden: 0, geannuleerd: 0 },
+        data: [['W2026-0012', 'online', 'open'], ['W2026-0011', 'rekening', null]].map(([number, method, pay], index) => ({
+          id: index === 0 ? webOrderId : '0193a1c2-7d4e-7f00-8a00-000000150009', number, customer_id: null, customer_group: 'particulier', status: 'nieuw',
+          payment_method: method, pay_status: pay, name: 'Jan Tuin', email: 'jan@example.nl', shipping_method: 'dpd', total_incl_cents: 3015,
+          paid_at: null, created_at: '2026-12-11T08:00:00Z',
+        })),
+      },
+    }),
+  )
+  await page.route((url) => url.pathname.endsWith('/api/orderpick/backorders'), (route) =>
+    route.fulfill({
+      json: {
+        truncated: false,
+        data: [{ order_id: webOrderId, order_number: 'W2026-0012', ordered_at: '2026-12-11T08:00:00Z', code: 'UD.KBI.20.12', name: 'Koppeling binnendraad 20 mm × ½"', unit: 'st', ordered: 5, shipped: 2, remaining: 3, ready: 0, reason: 'onvoldoende_voorraad', since: '2026-12-12T09:00:00Z' }],
+      },
+    }),
+  )
   await page.route((url) => url.pathname.endsWith(`/api/webshop/orders/${webOrderId}`), (route) => route.fulfill({ json: { order: webOrder, payments: [] } }))
   await page.route((url) => url.pathname.endsWith(`/api/webshop/orders/${webOrderId}/refunds`), (route) =>
     route.fulfill({ json: { refundable_cents: 2515, refunds: [refund] } }),

@@ -1,32 +1,36 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import {
+  downloadOrdersExcel,
   fetchOrders,
   orderMoment,
   ordersPreload,
   ORDER_STATUSES,
   paymentLabel,
   PER_PAGE,
-  shippingLabel,
   STATUS_LABELS,
   type OrderStatus,
   type OrderSummary,
 } from '@/api/webshop'
 import UiAlert from '@/components/ui/UiAlert.vue'
-import UiCard from '@/components/ui/UiCard.vue'
-import UiField from '@/components/ui/UiField.vue'
-import UiFormGrid from '@/components/ui/UiFormGrid.vue'
+import UiButton from '@/components/ui/UiButton.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPager from '@/components/ui/UiPager.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
+import { useSubmit } from '@/composables/useSubmit'
 import { formatCents } from '@/utils/money'
+import { saveFile } from '@/utils/save-file'
 
+import SalesTabs from '../sales/SalesTabs.vue'
+import { WEBSHOP_SUBTITLE, WEBSHOP_TABS, WEBSHOP_TITLE } from './webshop-tabs'
+
+import '../sales/sales.css'
 import './web-orders.css'
 
 /**
@@ -50,11 +54,31 @@ const statusOptions = [{ value: '', label: 'Alle statussen' }, ...ORDER_STATUSES
 
 const columns = [
   { key: 'number', label: 'Nummer' },
+  { key: 'created', label: 'Besteld' },
   { key: 'customer', label: 'Klant' },
-  { key: 'status', label: 'Status' },
-  { key: 'payment', label: 'Betaling' },
+  { key: 'email', label: 'E-mail' },
   { key: 'total', label: 'Totaal', align: 'right' as const },
+  { key: 'status', label: 'Status' },
 ]
+
+const counts = ref<Record<string, number>>({})
+const exporting = useSubmit()
+
+/** The line under the filters: "Nieuw: 3 · Verzonden: 10 · Geannuleerd: 1". */
+const countsLine = computed(() => ORDER_STATUSES.map((value) => `${STATUS_LABELS[value]}: ${String(counts.value[value] ?? 0)}`).join(' · '))
+
+/** The orders of the current search and status as an Excel file. */
+async function exportOrders(): Promise<void> {
+  await exporting.run(async () => {
+    const file = await downloadOrdersExcel({ search: search.value, status: status.value })
+    saveFile(file.blob, file.filename)
+  })
+}
+
+/** An online order that is not paid yet says so next to the status, like the old list. */
+function waitsForPayment(order: OrderSummary): boolean {
+  return order.payment_method === 'online' && order.status === 'nieuw' && order.pay_status !== null && order.pay_status !== 'betaald'
+}
 
 // Only the answer of the newest request counts: an older, slower answer never overwrites a newer search.
 let requestNumber = 0
@@ -67,6 +91,7 @@ async function load(): Promise<void> {
     if (current !== requestNumber) return
     orders.value = result.data
     total.value = result.total
+    counts.value = result.counts ?? counts.value
     loadError.value = null
   } catch (error) {
     if (current !== requestNumber) return
@@ -100,6 +125,7 @@ onMounted(async () => {
     if (current !== requestNumber) return
     orders.value = firstPage.data
     total.value = firstPage.total
+    counts.value = firstPage.counts ?? {}
   } catch (error) {
     loadError.value = error instanceof ApiError ? error.userMessage : 'Onbekende fout'
   } finally {
@@ -119,89 +145,100 @@ function statusTone(order: OrderSummary): 'neutral' | 'success' | 'warning' | 'd
 
 <template>
   <UiPageHeader
-    title="Bestellingen"
-    subtitle="Bestellingen uit de webshop. Verzenden doe je voorlopig nog in de huidige app; retouren staan onder Retouren."
+    :title="WEBSHOP_TITLE"
+    :subtitle="WEBSHOP_SUBTITLE"
+  />
+  <SalesTabs
+    label="Webshopbestellingen"
+    current="orders"
+    :items="WEBSHOP_TABS"
   />
 
-  <div class="wo-stack">
-    <UiAlert
-      v-if="loadError"
-      tone="error"
+  <UiAlert
+    v-if="loadError"
+    tone="error"
+  >
+    De bestellingen konden niet worden geladen: {{ loadError }}
+  </UiAlert>
+  <UiAlert
+    v-if="exporting.error.value"
+    tone="error"
+  >
+    {{ exporting.error.value }}
+  </UiAlert>
+
+  <div class="sl-filters">
+    <UiSelect
+      id="wo-status"
+      v-model="status"
+      class="auto"
+      aria-label="Status"
+      :options="statusOptions"
+    />
+    <UiInput
+      id="wo-search"
+      v-model="search"
+      class="grow"
+      type="search"
+      aria-label="Zoeken"
+      placeholder="Zoek op nummer, naam of e-mail"
+      autocomplete="off"
+    />
+    <UiButton
+      variant="primary"
+      :busy="exporting.busy.value"
+      @click="exportOrders"
     >
-      De bestellingen konden niet worden geladen: {{ loadError }}
-    </UiAlert>
+      Exporteer naar Excel
+    </UiButton>
+  </div>
+  <p class="wo-note">
+    Bestellingen uit de eigen webshop (startpagina /). Een nieuwe bestelling reserveert de voorraad; <i>Verzonden</i> boekt de artikelen af, <i>Annuleren</i> geeft de reservering vrij. Betalen gaat op rekening of online via Mollie; een online bestelling kan pas verzonden worden als hij betaald is.
+  </p>
+  <p class="wo-note">
+    {{ countsLine }}
+  </p>
 
-    <UiCard>
-      <UiFormGrid :columns="3">
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Zoeken"
-        >
-          <UiInput
-            :id="id"
-            v-model="search"
-            type="search"
-            :described-by="describedBy"
-            placeholder="Nummer, naam of e-mail"
-            autocomplete="off"
-          />
-        </UiField>
-        <UiField
-          v-slot="{ id, describedBy }"
-          label="Status"
-        >
-          <UiSelect
-            :id="id"
-            v-model="status"
-            :described-by="describedBy"
-            :options="statusOptions"
-          />
-        </UiField>
-      </UiFormGrid>
-
-      <div
-        class="wo-list"
-        :aria-busy="loading ? 'true' : 'false'"
-      >
-        <UiTable
-          :columns="columns"
-          :rows="orders"
-          :row-key="(order) => order.id"
-          caption="Bestellingen"
-          :empty="loading ? 'Bestellingen laden…' : 'Geen bestellingen gevonden.'"
-        >
-          <template #cell-number="{ row }">
-            <RouterLink
-              class="wo-name"
-              :to="{ name: 'order', params: { id: row.id } }"
-            >
-              {{ row.number }}
-            </RouterLink>
-            <span class="wo-sub">{{ orderMoment(row.created_at) }}</span>
-          </template>
-          <template #cell-customer="{ row }">
-            <span class="wo-name">{{ row.name }}</span>
-            <span class="wo-sub">{{ row.email }}</span>
-          </template>
-          <template #cell-status="{ row }">
-            <UiPill :tone="statusTone(row)">
-              {{ STATUS_LABELS[row.status] }}
-            </UiPill>
-            <span class="wo-sub">{{ shippingLabel(row.shipping_method) }}</span>
-          </template>
-          <template #cell-payment="{ row }">
-            {{ paymentLabel(row) }}
-          </template>
-          <template #cell-total="{ row }">
-            {{ formatCents(row.total_incl_cents) }}
-          </template>
-        </UiTable>
-        <UiPager
-          v-model:page="page"
-          v-model:page-size="pageSize"
-          :total="total"
-        />
-      </div>
-    </UiCard>
+  <div :aria-busy="loading ? 'true' : 'false'">
+    <UiTable
+      :columns="columns"
+      :rows="orders"
+      :row-key="(order) => order.id"
+      caption="Bestellingen"
+      :empty="loading ? 'Bestellingen laden…' : 'Geen bestellingen.'"
+    >
+      <template #cell-number="{ row }">
+        <RouterLink :to="{ name: 'order', params: { id: row.id } }">
+          {{ row.number }}
+        </RouterLink>
+      </template>
+      <template #cell-created="{ row }">
+        {{ orderMoment(row.created_at) }}
+      </template>
+      <template #cell-customer="{ row }">
+        {{ row.name }}
+      </template>
+      <template #cell-email="{ row }">
+        {{ row.email }}
+      </template>
+      <template #cell-total="{ row }">
+        {{ formatCents(row.total_incl_cents) }}
+      </template>
+      <template #cell-status="{ row }">
+        <UiPill :tone="statusTone(row)">
+          {{ STATUS_LABELS[row.status] }}
+        </UiPill>
+        <span
+          v-if="waitsForPayment(row)"
+          class="wo-note"
+        > {{ paymentLabel(row) }}</span>
+      </template>
+    </UiTable>
+    <UiPager
+      v-model:page="page"
+      v-model:page-size="pageSize"
+      :total="total"
+      simple
+    />
   </div>
 </template>

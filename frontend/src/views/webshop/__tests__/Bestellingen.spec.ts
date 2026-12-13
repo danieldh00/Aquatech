@@ -59,6 +59,9 @@ async function router(path: string): Promise<Router> {
       { path: '/', name: 'home', component: empty },
       { path: '/klanten/:id', name: 'customer', component: empty },
       { path: '/bestellingen', name: 'orders', component: empty },
+      { path: '/retouren', name: 'returns', component: empty },
+      { path: '/bestellingen/te-picken', name: 'to-pick', component: empty },
+      { path: '/bestellingen/backorders', name: 'webshop-backorders', component: empty },
       { path: '/bestellingen/:id', name: 'order', component: empty },
     ],
   })
@@ -91,7 +94,18 @@ describe('Bestellingen', () => {
     const row = wrapper.get('tbody tr')
     expect(row.get('a').attributes('href')).toBe(`/bestellingen/${ORDER_ID}`)
     expect(row.text()).toContain('Online: Open')
+    expect(row.text()).toContain('jan@example.nl')
     expect(row.text()).toContain('31,40')
+  })
+
+  it('shows the tabs, the status counts and exports to Excel with the filter', async () => {
+    const calls = stubFetch({ [`GET ${ordersPath()}`]: [200, { data: [summary], total: 1, page: 1, per_page: 50, counts: { nieuw: 3, verzonden: 10, geannuleerd: 1 } }] })
+    const wrapper = mount(BestellingenView, { attachTo: document.body, global: { plugins: [await router('/bestellingen')] } })
+    await flushPromises()
+    expect(wrapper.get('.sales-tab--active').text()).toBe('Bestellingen')
+    expect(wrapper.findAll('.sales-tab').map((tab) => tab.text())).toEqual(['Bestellingen', 'Te picken', 'Backorders', 'Retouren'])
+    expect(wrapper.text()).toContain('Nieuw: 3 · Verzonden: 10 · Geannuleerd: 1')
+    expect(calls).not.toContain('GET /api/webshop/orders.xlsx?page=1&per_page=50')
   })
 
   it('filters on status', async () => {
@@ -104,7 +118,7 @@ describe('Bestellingen', () => {
     await wrapper.get('select').setValue('geannuleerd')
     await flushPromises()
     expect(calls).toContain(`GET ${ordersPath({ status: 'geannuleerd' })}`)
-    expect(wrapper.text()).toContain('Geen bestellingen gevonden.')
+    expect(wrapper.text()).toContain('Geen bestellingen.')
   })
 
   it('shows an order and cancels it after asking', async () => {

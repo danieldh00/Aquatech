@@ -7,6 +7,7 @@ use App\Domains\Webshop\Orders\NoOrderStock;
 use App\Domains\Webshop\Orders\OrderStock;
 use App\Domains\Webshop\Orders\WebOrder;
 use App\Domains\Webshop\StockAvailability;
+use App\Support\Spreadsheet\XlsxReader;
 use App\Models\User;
 use App\Support\Tenancy\Tenant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -65,6 +66,8 @@ final class WebshopOrdersAdminTest extends TestCase
         $this->getJson('/api/webshop/orders?q=PIET')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $second);
         $this->getJson('/api/webshop/orders?q=-0001')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $first);
         $this->getJson('/api/webshop/orders?status=geannuleerd')->assertOk()->assertJsonPath('total', 0);
+        // The counts are over all orders, whatever the filter.
+        $this->getJson('/api/webshop/orders?q=PIET')->assertOk()->assertJsonPath('counts', ['nieuw' => 2, 'verzonden' => 0, 'geannuleerd' => 0]);
         $this->getJson('/api/webshop/orders?status=weg&per_page=500')->assertUnprocessable()->assertJsonValidationErrors(['status', 'per_page']);
 
         $this->getJson('/api/webshop/orders/'.$first)->assertOk()
@@ -98,5 +101,23 @@ final class WebshopOrdersAdminTest extends TestCase
         $this->getJson('/api/webshop/orders/'.$id)->assertNotFound();
         $this->postJson('/api/webshop/orders/'.$id.'/cancel')->assertNotFound();
         $this->getJson('/api/webshop/orders')->assertOk()->assertJsonPath('total', 0);
+    }
+
+    public function test_export_is_excel_with_the_filter_and_needs_beheer(): void
+    {
+        $this->shopArticle('SPR-1', 1000);
+        $this->placeOrder('Jan Tuin');
+        $this->placeOrder('Piet Gras');
+        $this->getJson('/api/webshop/orders.xlsx')->assertUnauthorized();
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->getJson('/api/webshop/orders.xlsx')->assertForbidden();
+
+        $this->actingAs(User::factory()->admin()->create());
+        $response = $this->get('/api/webshop/orders.xlsx?q=piet')->assertOk();
+        $this->assertStringContainsString('spreadsheetml', (string) $response->headers->get('Content-Type'));
+        $table = (new XlsxReader)->read($response->getContent());
+        $this->assertSame('Nummer', $table['headers'][0]);
+        $this->assertCount(1, $table['rows']);
+        $this->assertSame('Piet Gras', $table['rows'][0]['cells'][3]);
     }
 }

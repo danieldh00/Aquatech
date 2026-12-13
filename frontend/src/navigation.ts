@@ -5,7 +5,11 @@ import { moduleOn } from './session'
 /** One entry in the sidebar. */
 export interface NavItem {
   readonly label: string
+  /** Title in the top bar when it differs from the menu label (the old module title, for example Webshopbestellingen). */
+  readonly title?: string
   readonly to: RouteLocationRaw
+  /** Paths that also count as this entry (its tabs and detail pages), so the menu keeps marking it. */
+  readonly under?: readonly string[]
   /** Icon name from `components/nav-icons.ts`; without one the module icon shows. */
   readonly icon?: string
   /** Only shown to a user whose role has this right (the route checks it too). */
@@ -56,8 +60,7 @@ export const navigation: readonly NavGroup[] = [
     icon: 'tag',
     items: [
       { label: 'Offertes', to: { name: 'quotes' }, icon: 'quote', right: 'offertes', module: 'offertes' },
-      { label: 'Bestellingen', to: { name: 'orders' }, icon: 'box', right: 'beheer' },
-      { label: 'Retouren', to: { name: 'returns' }, icon: 'box', right: 'beheer' },
+      { label: 'Bestellingen', title: 'Webshopbestellingen', to: { name: 'orders' }, under: ['/bestellingen', '/retouren'], icon: 'box', right: 'beheer' },
       { label: 'Klanten', to: { name: 'customers' }, icon: 'user', right: 'klanten' },
       { label: 'Facturen', to: { name: 'invoices' }, icon: 'invoice', right: 'facturen', module: 'facturen' },
       { label: 'Debiteuren', to: { name: 'debtors' }, icon: 'invoice', right: 'facturen' },
