@@ -149,11 +149,12 @@ final class ArticleSpecReadingTest extends TestCase
             ['name' => 'E', 'value' => '6 bar', 'source' => 'f.pdf', 'quote' => 'maximale 6 m3/h'],
             ['name' => 'F', 'value' => '25mm', 'source' => 'f.pdf', 'quote' => 'diameter 25 cm'],
             ['name' => 'G', 'value' => '6bar', 'source' => 'f.pdf', 'quote' => 'werkdruk 6 m'],
+            ['name' => 'H', 'value' => '1 m', 'source' => 'f.pdf', 'quote' => 'lengte 1 mm'],
             'rommel',
         ]];
         $result = SpecValidator::validate($answer, ['f.pdf'], []);
         $this->assertSame([['name' => 'A', 'value' => '1,5 bar'], ['name' => 'C', 'value' => 'goed']], $result['added']);
-        $this->assertSame(6, $result['skipped']);
+        $this->assertSame(7, $result['skipped']);
         $this->assertSame([], SpecValidator::validate([], ['f.pdf'], [])['added']);
     }
 }

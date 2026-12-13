@@ -57,8 +57,8 @@ final class SpecValidator
         }
         $quote = (string) preg_replace('/\s+/u', ' ', $quote);
         preg_match_all('/\d+(?:[.,]\d+)?/', $value, $numbers);
-        if ($numbers[0] === []) {
-            return str_contains($quote, mb_strtolower((string) preg_replace('/\s+/u', ' ', $value)));
+        if ($numbers[0] === [] && ! str_contains($quote, mb_strtolower((string) preg_replace('/\s+/u', ' ', $value)))) {
+            return false;
         }
         foreach ($numbers[0] as $number) {
             // A whole number only: 2 is not found in 2,5 or 12.
@@ -66,10 +66,11 @@ final class SpecValidator
                 return false;
             }
         }
-        // The letters of the value (units, names, also glued to a number as in 25mm) must be in the sentence too.
+        // The letters of the value (units, names, also glued to a number as in 25mm) must be whole words of the sentence: m is not mm.
         preg_match_all('/\pL+/u', mb_strtolower($value), $runs);
+        preg_match_all('/\pL+/u', $quote, $quoteRuns);
         foreach ($runs[0] as $run) {
-            if (! str_contains($quote, $run)) {
+            if (! in_array($run, $quoteRuns[0], true)) {
                 return false;
             }
         }
