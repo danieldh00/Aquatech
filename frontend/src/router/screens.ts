@@ -48,6 +48,7 @@ export const screens = {
   invoiceSettings: { load: () => import('../views/facturen/FactuurInstellingenView.vue') },
   orderpick: { load: () => import('../views/orderpick/OrderpickView.vue'), warm: () => void import('@/api/orderpick').then((orderpick) => { orderpick.pickListPreload.warm() }) },
   'orderpick-order': { load: () => import('../views/orderpick/OrderpickOrderView.vue') },
+  'orderpick-count': { load: () => import('../views/orderpick/OrderpickCountView.vue') },
   'orderpick-receive': { load: () => import('../views/orderpick/OrderpickReceiveView.vue') },
   'orderpick-receive-order': { load: () => import('../views/orderpick/OrderpickReceiveOrderView.vue') },
   visma: { load: () => import('../views/koppelingen/VismaKoppelingView.vue'), data: ['/api/visma'], warm: () => void import('@/api/visma').then((visma) => { visma.vismaPreload.warm() }) },
