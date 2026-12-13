@@ -287,7 +287,7 @@ export function workOrderZones(planData, tenantData = {}) {
   if (!state.zones.length) return { zones: [], design: null, heads: [], warnings: [] };
   const calc = Hydraulics.calculate(state);
   const zones = [];
-  for (const result of calc.zones) {
+  for (const [zoneIndex, result] of calc.zones.entries()) {
     if (result.empty) continue;
     const counts = {};
     const drip = [];
@@ -305,7 +305,7 @@ export function workOrderZones(planData, tenantData = {}) {
     const parts = [...Object.entries(counts).map(([label, count]) => `${count}× ${label}`), ...drip];
     const kinds = new Set(result.members.map((member) => (member.kind === 'spr' ? (member.ref.areaId ? 'Sproeiers in beplanting' : 'Gazon') : 'Druppelirrigatie')));
     zones.push({
-      name: result.zone.name || `Zone ${zones.length + 1}`,
+      name: result.zone.name || `Zone ${zoneIndex + 1}`,
       kind: [...kinds].join(' + '),
       parts: parts.join(', '),
       flow_lph: Math.round(result.q),

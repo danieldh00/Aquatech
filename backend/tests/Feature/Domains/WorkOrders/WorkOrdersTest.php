@@ -44,6 +44,8 @@ final class WorkOrdersTest extends TestCase
         $this->getJson('/api/workorders/'.$id)->assertForbidden();
         $this->get('/api/workorders/'.$id.'.xlsx')->assertForbidden();
         $this->postJson('/api/workorders/'.$id.'/hours', ['work_date' => '2026-01-01', 'minutes' => 60])->assertForbidden();
+        $this->postJson('/api/workorders/'.$id.'/rezones')->assertForbidden();
+        $this->postJson('/api/workorders/'.$id.'/rematerials')->assertForbidden();
         $this->getJson('/api/worklog?from=2026-01-01&to=2026-01-31')->assertForbidden();
 
         // Without planning: no agenda, no deleted list, no restore.
@@ -72,6 +74,8 @@ final class WorkOrdersTest extends TestCase
             $this->postJson('/api/workorders/'.$id.'/materials', ['used_on' => '2026-01-01', 'description' => 'X', 'quantity_hundredths' => 100])->assertNotFound();
             $this->postJson('/api/workorders/'.$id.'/invoice')->assertNotFound();
             $this->postJson('/api/workorders/'.$id.'/restore')->assertNotFound();
+            $this->postJson('/api/workorders/'.$id.'/rezones')->assertNotFound();
+            $this->postJson('/api/workorders/'.$id.'/rematerials')->assertNotFound();
         }
         $this->getJson('/api/workorders')->assertOk()->assertJsonPath('total', 0);
     }
