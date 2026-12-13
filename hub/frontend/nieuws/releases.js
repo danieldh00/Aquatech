@@ -13,6 +13,23 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.73.8',
+      date: '2026-12-13',
+      title: 'Bestaande artikelen omzetten naar sprekende codes',
+      items: [
+        { text: 'Artikelen > Omzetten: bestaande artikelen krijgen een sprekende code (merk.soort.diameter.draadmaat). Soort, diameter en draadmaat worden uit de omschrijving gelezen; u controleert en zet om. De oude code blijft als oud nummer vindbaar.', for: ['voorraad'] },
+      ],
+    },
+    {
+      version: '1.73.7',
+      date: '2026-12-13',
+      title: 'Een wachtende pick wordt nooit dubbel geboekt',
+      items: [
+        { text: 'Een pick die zonder verbinding wacht en daarna opnieuw wordt verstuurd, boekt de voorraad niet twee keer af.', for: ['orderpick'] },
+        { text: 'Picken toont één open regel met grote knoppen en daaronder alle regels compact, zoals in de oude app.', for: ['orderpick'] },
+      ],
+    },
+    {
       version: '1.73.6',
       date: '2026-12-13',
       title: 'Offertemail in het Engels zonder Nederlands woord',

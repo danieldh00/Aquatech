@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.73.8
+
+Artikelen: GET en POST /api/articles/code-conversion (recht voorraad; hoogstens 1000 per keer, 10 per minuut). Voorstel uit de naam (`CodeReading`), omzetten in één transactie per aanvraag met nieuwe controle per regel; oude code wordt een oud nummer (`article_aliases`), audit `articles.codes_converted`.
+
+## 1.73.7
+
+`POST /api/orderpick/orders/{order}/pick` neemt een optionele `client_id` (uuid, migratie 0527, uniek per order). Dezelfde sleutel nogmaals geeft de eerste zending terug zonder boeking; de SPA stuurt de sleutel mee bij direct versturen en bij de offline wachtrij. Raakt ADR 0142 (geen sleutel op een wachtende pick).
+Pickscherm: één open regel als kaart (locatie, scanstatus, aantal met − en +, OK, Niet aanwezig, bevestigen zonder scan) met daaronder de compacte regelrijen van de oude app; scannen opent de passende regel, OK mag pas na scan.
+
 ## 1.73.6
 
 QuoteDecisionNotifier: tijdformaat per taal. Prijsfactor-overzicht: aparte foutmelding bij laadfout.
