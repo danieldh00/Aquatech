@@ -11,8 +11,10 @@ use App\Domains\Articles\Http\DeleteKindController;
 use App\Domains\Articles\Http\DeleteUnitController;
 use App\Domains\Articles\Http\ExportArticlesController;
 use App\Domains\Articles\Http\ImportArticlesController;
+use App\Domains\Articles\Http\ImportNewArticlesController;
 use App\Domains\Articles\Http\ImportTemplateController;
 use App\Domains\Articles\Http\ListArticlesController;
+use App\Domains\Articles\Http\NewImportTemplateController;
 use App\Domains\Articles\Http\RestoreArticleController;
 use App\Domains\Articles\Http\ShowArticleController;
 use App\Domains\Articles\Http\ShowArticleDeliveryController;
@@ -118,4 +120,6 @@ Route::middleware(['auth:sanctum', 'throttle:20,1,articles-transfer', 'right:voo
     Route::get('/export', ExportArticlesController::class)->name('articles.export');
     Route::get('/import/template', ImportTemplateController::class)->name('articles.import.template');
     Route::post('/import', ImportArticlesController::class)->name('articles.import');
+    Route::get('/import-new/template', NewImportTemplateController::class)->name('articles.import-new.template');
+    Route::post('/import-new', ImportNewArticlesController::class)->name('articles.import-new');
 });

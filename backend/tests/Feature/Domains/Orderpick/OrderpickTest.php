@@ -119,6 +119,93 @@ final class OrderpickTest extends TestCase
             ->assertConflict()->assertJsonPath('code', 'not_pickable');
     }
 
+    public function test_a_line_left_on_backorder_is_logged_with_its_reason(): void
+    {
+        $article = $this->stocked('SPR-1', '10');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 5]]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $line = $this->lineId($order, 'SPR-1');
+
+        // Without a reason the default is "onvoldoende voorraad".
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', ['lines' => [['line_id' => $line, 'qty' => 2]], 'shipment_count' => 0])->assertCreated();
+        $entry = DB::table('web_order_backorder_log')->where('web_order_id', $order)->sole();
+        $this->assertSame(3, $entry->qty);
+        $this->assertSame('onvoldoende_voorraad', $entry->reason);
+        $this->assertNull($entry->stock_before);
+        $this->getJson('/api/orderpick/orders/'.$order)->assertOk()->assertJsonPath('order.backorder_log.0.qty', 3)->assertJsonPath('order.backorder_log.0.stock_before', null);
+        $this->assertEquals(8, $this->onHand($article));
+    }
+
+    public function test_a_picker_without_the_right_voorraad_cannot_correct_the_stock(): void
+    {
+        $article = $this->stocked('SPR-1', '10');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 5]]);
+        $this->actingAs(User::factory()->withRole('picker')->create());
+        $line = $this->lineId($order, 'SPR-1');
+
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', [
+            'lines' => [['line_id' => $line, 'qty' => 1]], 'shipment_count' => 0,
+            'backorder' => [['line_id' => $line, 'reason' => 'voorraad_klopte_niet', 'actual_stock' => 1000000]],
+        ])->assertForbidden()->assertJsonPath('code', 'stock_right');
+        $this->assertEquals(10, $this->onHand($article));
+        $this->assertSame(0, StockMovement::query()->where('kind', StockMovement::CORRECTION)->count());
+        $this->assertSame(0, DB::table('web_order_backorder_log')->count());
+    }
+
+    public function test_wrong_stock_is_corrected_to_the_counted_quantity_and_logged(): void
+    {
+        $article = $this->stocked('SPR-1', '10');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 5]]);
+        $this->actingAs(User::factory()->admin()->create());
+        $line = $this->lineId($order, 'SPR-1');
+
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', [
+            'lines' => [['line_id' => $line, 'qty' => 1]], 'shipment_count' => 0,
+            'backorder' => [['line_id' => $line, 'reason' => 'voorraad_klopte_niet', 'actual_stock' => 1]],
+        ])->assertCreated();
+
+        $this->assertEquals(0, $this->onHand($article));
+        $this->assertSame(StockMovement::CORRECTION, StockMovement::query()->where('article_id', $article->id)->where('kind', StockMovement::CORRECTION)->sole()->kind);
+        $entry = DB::table('web_order_backorder_log')->where('web_order_id', $order)->sole();
+        $this->assertSame('voorraad_klopte_niet', $entry->reason);
+        $this->assertSame(10, $entry->stock_before);
+        $this->assertSame(1, $entry->stock_after);
+        $this->getJson('/api/orderpick/orders/'.$order)->assertOk()->assertJsonPath('order.backorder_log.0.stock_before', 10)->assertJsonPath('order.backorder_log.0.stock_after', 1);
+    }
+
+    public function test_wrong_stock_without_a_counted_quantity_is_refused(): void
+    {
+        $this->stocked('SPR-1', '10');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 5]]);
+        $this->actingAs(User::factory()->admin()->create());
+        $line = $this->lineId($order, 'SPR-1');
+
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', [
+            'lines' => [['line_id' => $line, 'qty' => 1]], 'shipment_count' => 0,
+            'backorder' => [['line_id' => $line, 'reason' => 'voorraad_klopte_niet']],
+        ])->assertStatus(422)->assertJsonPath('code', 'actual_stock_required');
+        $this->assertSame(0, DB::table('web_order_backorder_log')->count());
+    }
+
+    public function test_a_counted_stock_below_what_is_in_the_shipment_is_refused(): void
+    {
+        $article = $this->stocked('SPR-1', '10');
+        $order = $this->placeOrder([['code' => 'SPR-1', 'qty' => 5]]);
+        $this->actingAs(User::factory()->admin()->create());
+        $line = $this->lineId($order, 'SPR-1');
+
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', [
+            'lines' => [['line_id' => $line, 'qty' => 3]], 'shipment_count' => 0,
+            'backorder' => [['line_id' => $line, 'reason' => 'voorraad_klopte_niet', 'actual_stock' => 1]],
+        ])->assertStatus(422)->assertJsonPath('code', 'actual_stock_low');
+        $this->assertEquals(10, $this->onHand($article));
+        $this->assertSame(0, DB::table('web_order_backorder_log')->count());
+        $this->postJson('/api/orderpick/orders/'.$order.'/pick', [
+            'lines' => [['line_id' => $line, 'qty' => 3]], 'shipment_count' => 0,
+            'backorder' => [['line_id' => $line, 'reason' => 'iets-anders']],
+        ])->assertUnprocessable();
+    }
+
     public function test_a_failed_mark_as_shipped_rolls_the_whole_pick_back(): void
     {
         Event::fake([OrderShipped::class]);

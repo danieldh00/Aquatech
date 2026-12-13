@@ -52,4 +52,20 @@ final class StockShipmentStock implements ShipmentStock
         }
         $this->reservations->replace(Reservations::WEB_ORDER, $orderId, array_map(static fn (int $qty): int => $qty * Quantity::SCALE, $remaining));
     }
+
+    public function correct(string $articleId, int $actual, string $orderNumber, ?User $actor): array
+    {
+        $this->ledger->lockArticles([$articleId]);
+        $onHand = $this->ledger->snapshot([$articleId])[$articleId]['on_hand'] ?? 0;
+        $delta = $actual * Quantity::SCALE - $onHand;
+        if ($delta !== 0) {
+            try {
+                $this->ledger->book($articleId, $delta, StockMovement::CORRECTION, 'bestelling:'.$orderNumber, '', $actor);
+            } catch (StockException $error) {
+                throw new ShipmentRefused(409, 'article_refused', ['article_id' => $articleId], message: $error->getMessage());
+            }
+        }
+
+        return ['before' => intdiv($onHand, Quantity::SCALE), 'after' => $actual];
+    }
 }

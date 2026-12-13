@@ -31,4 +31,14 @@ interface ShipmentStock
      * @throws ShipmentRefused
      */
     public function issue(string $orderId, string $orderNumber, array $picked, array $remaining, ?User $actor): void;
+
+    /**
+     * Corrects the stock of an article to the quantity the picker counted (movement `correctie`, source
+     * `bestelling:<number>`), inside the caller's transaction. Returns the stock before and after, in whole base units.
+     *
+     * @return array{before: int, after: int}
+     *
+     * @throws ShipmentRefused
+     */
+    public function correct(string $articleId, int $actual, string $orderNumber, ?User $actor): array;
 }
