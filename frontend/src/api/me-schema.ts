@@ -7,6 +7,8 @@ export const meSchema = z.object({
   id: z.uuid(),
   name: z.string(),
   email: z.email(),
+  /** Start page of Mijn profiel (first segment of a path, e.g. `facturen`); empty for the overview. */
+  start_page: z.optional(z.string()),
   two_factor_enabled: z.boolean(),
   /** The role of the user (ADR 0020); null for an account without a role. */
   role: z.nullable(z.object({ key: z.string(), name: z.string(), kind: z.string() })),

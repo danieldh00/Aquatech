@@ -362,7 +362,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
         class="stack"
         @submit.prevent="saveForm"
       >
-        <UiCard title="Gegevens">
+        <UiCard title="Basis">
           <UiAlert
             v-if="formError"
             tone="error"
@@ -578,7 +578,7 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
           </UiFormGrid>
         </UiCard>
 
-        <UiCard title="Prijs">
+        <UiCard title="Prijzen en prijsbepaling">
           <template v-if="!isGroup">
             <UiFormGrid :columns="3">
               <UiField

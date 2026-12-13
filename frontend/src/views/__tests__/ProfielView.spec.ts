@@ -1,0 +1,60 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+import { owner, stubFetch } from '@/__tests__/fake-api'
+import TwoFactorSetup from '@/components/security/TwoFactorSetup.vue'
+import { refreshSession, resetSessionForTests } from '@/session'
+
+import ProfielView from '../ProfielView.vue'
+
+const profile = { name: 'Bea', email: 'bea@example.com', phone: '', start_page: '', mail_copy: false }
+
+async function mountView() {
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', name: 'home', component: { template: '<p />' } }, { path: '/facturen', name: 'invoices', component: { template: '<p />' } }, { path: '/profiel', name: 'security', component: { template: '<p />' } }] })
+  const wrapper = mount(ProfielView, { global: { plugins: [router] } })
+  await flushPromises()
+  return wrapper
+}
+
+describe('ProfielView', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    resetSessionForTests()
+  })
+
+  it('asks for the current password only when the e-mail address changes, and saves', async () => {
+    const calls = stubFetch({ 'GET /api/me': [200, owner], 'GET /api/account/profile': [200, profile], 'PUT /api/account/profile': [200, { ...profile, email: 'nieuw@example.com' }] })
+    await refreshSession()
+    const wrapper = await mountView()
+    expect(wrapper.text()).not.toContain('Huidig wachtwoord (nodig bij een ander e-mailadres)')
+    await wrapper.find('input[type="email"]').setValue('nieuw@example.com')
+    expect(wrapper.text()).toContain('Huidig wachtwoord (nodig bij een ander e-mailadres)')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(calls).toContain('PUT /api/account/profile')
+    expect(wrapper.text()).toContain('Je profiel is opgeslagen.')
+  })
+
+  it('shows only the 2FA setup, without loading the profile, while 2FA is not confirmed', async () => {
+    const calls = stubFetch({ 'GET /api/me': [200, { ...owner, two_factor_enabled: false }] })
+    await refreshSession()
+    const wrapper = await mountView()
+    expect(calls).not.toContain('GET /api/account/profile')
+    expect(wrapper.text()).not.toContain('kon niet worden geladen')
+    expect(wrapper.find('form').exists()).toBe(false)
+  })
+
+  it('loads the profile once 2FA gets confirmed on this page', async () => {
+    const me = { ...owner, two_factor_enabled: false }
+    const calls = stubFetch({ 'GET /api/me': [200, me], 'GET /api/account/profile': [200, profile] })
+    await refreshSession()
+    const wrapper = await mountView()
+    expect(calls).not.toContain('GET /api/account/profile')
+    me.two_factor_enabled = true
+    wrapper.findComponent(TwoFactorSetup).vm.$emit('changed')
+    await flushPromises()
+    expect(calls).toContain('GET /api/account/profile')
+    expect((wrapper.find('input[type="email"]').element as HTMLInputElement).value).toBe('bea@example.com')
+  })
+})

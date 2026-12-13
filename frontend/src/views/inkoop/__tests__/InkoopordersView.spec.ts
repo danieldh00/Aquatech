@@ -6,6 +6,7 @@ import { fakeApi, owner, stubFetch, type Routes } from '@/__tests__/fake-api'
 import { orderSummary, supplierId } from '@/__tests__/purchasing-fixtures'
 import { refreshSession, resetSessionForTests } from '@/session'
 
+import { takeHandedDocument } from '@/api/purchasing'
 import { saveFile } from '@/utils/save-file'
 
 import InkoopordersView from '../InkoopordersView.vue'
@@ -101,5 +102,17 @@ describe('InkoopordersView', () => {
     await button?.trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe('/inkooporders/nieuw?direct=1')
+  })
+
+  it('hands a picked supplier document to a new order', async () => {
+    const { wrapper, router } = await mountWith()
+    const file = new File(['%PDF'], 'bevestiging.pdf', { type: 'application/pdf' })
+    const input = wrapper.get('input[type="file"]')
+    Object.defineProperty(input.element, 'files', { value: [file], configurable: true })
+    await input.trigger('change')
+    await flushPromises()
+    expect(router.currentRoute.value.params.id).toBe('nieuw')
+    expect(takeHandedDocument()).toBe(file)
+    expect(takeHandedDocument()).toBeNull()
   })
 })

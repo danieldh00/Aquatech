@@ -24,7 +24,7 @@ export const screens = {
   home: { load: () => import('../views/HomeView.vue'), data: ['/api/status'], warm: () => void import('@/api/status').then((status) => { status.statusPreload.warm() }) },
   login: { load: () => import('../views/LoginView.vue') },
   firstStart: { load: () => import('../views/EersteStartView.vue') },
-  security: { load: () => import('../views/SecurityView.vue') },
+  security: { load: () => import('../views/ProfielView.vue') },
   customers: { load: () => import('../views/klanten/KlantenView.vue'), warm: () => void import('@/api/klanten').then((klanten) => { klanten.customersPreload.warm() }) },
   customerImport: { load: () => import('../views/klanten/KlantenImportView.vue') },
   customer: { load: () => import('../views/klanten/KlantView.vue') },
