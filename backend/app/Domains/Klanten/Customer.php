@@ -32,6 +32,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $payment_days
  * @property string $document_language
  * @property bool $reminders_off
+ * @property bool $auto_invoice
  * @property string|null $user_id
  * @property CarbonImmutable|null $archived_at
  * @property CarbonImmutable|null $anonymized_at
@@ -58,7 +59,7 @@ final class Customer extends Model
     public const array COLUMNS = [
         'id', 'name', 'company_name', 'email', 'phone', 'address', 'customer_group', 'kvk_number', 'vat_number', 'vat_status',
         'vat_checked_at', 'vat_name', 'business_requested_at', 'wholesale', 'wholesale_discount_bp', 'payment_days',
-        'document_language', 'reminders_off', 'user_id', 'archived_at', 'anonymized_at', 'created_at', 'updated_at',
+        'document_language', 'reminders_off', 'auto_invoice', 'user_id', 'archived_at', 'anonymized_at', 'created_at', 'updated_at',
     ];
 
     /** Columns of the linked account that the customer card and the invitation mail need. */
@@ -86,6 +87,7 @@ final class Customer extends Model
         'payment_days' => null,
         'document_language' => 'nl',
         'reminders_off' => false,
+        'auto_invoice' => true,
         'user_id' => null,
         'archived_at' => null,
         'anonymized_at' => null,
@@ -114,6 +116,7 @@ final class Customer extends Model
             'wholesale_discount_bp' => 'integer',
             'payment_days' => 'integer',
             'reminders_off' => 'boolean',
+            'auto_invoice' => 'boolean',
             'archived_at' => 'immutable_datetime',
             'anonymized_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',

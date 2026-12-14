@@ -34,7 +34,7 @@ final class CustomerRecordSource implements PersonDataSource
             ['Telefoon', $customer->phone], ['Adres', $customer->address], ['Klantgroep', $customer->customer_group],
             ['KvK-nummer', $customer->kvk_number], ['Btw-nummer', $customer->vat_number], ['Groothandel', $customer->wholesale],
             ['Betaaltermijn (dagen)', $customer->payment_days], ['Documenttaal', $customer->document_language],
-            ['Geen betalingsherinneringen', $customer->reminders_off], ['Aangemaakt', $customer->created_at?->toIso8601String()],
+            ['Geen betalingsherinneringen', $customer->reminders_off], ['Automatisch factureren', $customer->auto_invoice], ['Aangemaakt', $customer->created_at?->toIso8601String()],
             ['Gearchiveerd', $customer->archived_at?->toIso8601String()],
         ];
         $sheets = [new PersonSheet('Klant', ['Gegeven', 'Waarde'], $record)];

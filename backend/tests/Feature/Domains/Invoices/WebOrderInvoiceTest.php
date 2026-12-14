@@ -168,6 +168,19 @@ final class WebOrderInvoiceTest extends TestCase
         $this->assertNull($invoice->number);
     }
 
+    public function test_a_customer_without_automatic_invoicing_gets_a_concept(): void
+    {
+        $customer = new \App\Domains\Klanten\Customer;
+        $customer->forceFill(['name' => 'Jan Tuin', 'email' => 'jan@example.com', 'customer_group' => \App\Domains\Klanten\Customer::PRIVATE, 'auto_invoice' => false])->save();
+        $order = $this->order();
+        $order->forceFill(['customer_id' => $customer->id])->save();
+
+        $invoice = app(WebOrderInvoicer::class)->invoice($order->id);
+        $this->assertNotNull($invoice);
+        $this->assertSame(Invoice::DRAFT, $invoice->status);
+        $this->assertNull($invoice->number);
+    }
+
     /**
      * @param  array<string, bool>  $changes
      */

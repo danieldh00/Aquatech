@@ -39,6 +39,8 @@ export const customerSchema = z.object({
   payment_days: z.nullable(z.int()),
   document_language: z.enum(['nl', 'en']),
   reminders_off: z.boolean(),
+  /** Orders of this customer are invoiced and mailed automatically; off = a concept invoice to check first. */
+  auto_invoice: z.boolean().default(true),
   login: z.enum(LOGIN_STATES),
   archived: z.boolean(),
   /** Personal data erased (AVG); the card stays for the invoices and cannot be restored. */
@@ -160,6 +162,7 @@ export interface CustomerUpdate extends CustomerInput {
   wholesale: boolean
   wholesale_discount_bp: number
   reminders_off: boolean
+  auto_invoice: boolean
   /** Answers an open business request from the webshop (only with the right `beheer`). */
   business_decision?: 'approve' | 'reject'
 }

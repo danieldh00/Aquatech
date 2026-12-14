@@ -102,12 +102,12 @@ final class CustomerDirectory
      * term and document language, and the VAT number with the outcome of the last VIES check. Null for an unknown or
      * anonymised customer.
      *
-     * @return array{id: string, name: string, company_name: string|null, email: string|null, phone: string|null, address: string|null, vat_number: string|null, vat_status: string|null, payment_days: int|null, language: string}|null
+     * @return array{id: string, name: string, company_name: string|null, email: string|null, phone: string|null, address: string|null, vat_number: string|null, vat_status: string|null, payment_days: int|null, language: string, auto_invoice: bool}|null
      */
     public function invoiceProfile(string $customerId): ?array
     {
         $customer = Customer::query()
-            ->select(['id', 'name', 'company_name', 'email', 'phone', 'address', 'vat_number', 'vat_status', 'payment_days', 'document_language'])
+            ->select(['id', 'name', 'company_name', 'email', 'phone', 'address', 'vat_number', 'vat_status', 'payment_days', 'document_language', 'auto_invoice'])
             ->whereKey($customerId)
             ->whereNull('anonymized_at')
             ->first();
@@ -126,6 +126,7 @@ final class CustomerDirectory
             'vat_status' => $customer->vat_status,
             'payment_days' => $customer->payment_days,
             'language' => $customer->document_language,
+            'auto_invoice' => $customer->auto_invoice,
         ];
     }
 }
