@@ -31,10 +31,4 @@ describe('crumbsFor', () => {
     expect(crumbsFor('/artikelen/artikel/42', groups, resolve, null, true)[2]?.label).toBe('Details')
     expect(crumbsFor('/nergens', groups, resolve, null, false)).toEqual([])
   })
-
-  it('puts Beheer first for pages under /beheer', () => {
-    const beheer = { root: { label: 'Beheer', to: '/beheer/aanvragen' }, groups: [{ title: 'Koppelingen', items: [{ label: 'DPD', to: '/beheer/koppelingen/dpd', right: 'beheer' }] }] }
-    const crumbs = crumbsFor('/beheer/koppelingen/dpd', groups, resolve, null, false, beheer)
-    expect(crumbs.map((crumb) => crumb.label)).toEqual(['Beheer', 'Koppelingen', 'DPD'])
-  })
 })

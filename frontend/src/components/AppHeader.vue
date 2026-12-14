@@ -2,10 +2,9 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
-import { beheerMenu } from '@/beheer-menu'
-import { crumbsFor } from '@/breadcrumbs'
+import { crumbsFor, DETAIL_PREFIXES, type Crumb } from '@/breadcrumbs'
 import { openTasks, refreshTasks, taskTotal } from '@/api/tasks'
-import { currentRecordLabel, useSubmit } from '@/composables/useSubmit'
+import { currentBeheerTrail, currentRecordLabel, useSubmit } from '@/composables/useSubmit'
 import { blocksOf, navigation, visibleNavigation, type NavGroup, type NavItem } from '@/navigation'
 import { can, moduleOn, session, signOut } from '@/session'
 
@@ -88,23 +87,21 @@ function isCurrent(item: NavItem): boolean {
   if (item.to === undefined) return false
   try {
     const path = router.resolve(item.to).path
-    return path === route.path || (item.under ?? []).some((prefix) => route.path === prefix || route.path.startsWith(`${prefix}/`))
+    return path === route.path || [...(item.under ?? []), ...(DETAIL_PREFIXES[path] ?? [])].some((prefix) => route.path === prefix || route.path.startsWith(`${prefix}/`))
   } catch {
     return false
   }
 }
 
 /** Trail to the open screen (group > sub-heading > page > record), shown in the top bar; empty on the overview. */
-const crumbs = computed(() =>
-  customerOnly.value ? [{ label: 'Mijn portaal' }] : crumbsFor(
-    route.path,
-    groups.value,
-    (to) => router.resolve(to).path,
-    currentRecordLabel.value,
-    Object.keys(route.params).length > 0,
-    { root: { label: 'Beheer', to: { name: 'plan-requests' } }, groups: beheerMenu },
-  ),
-)
+const crumbs = computed<Crumb[]>(() => {
+  if (customerOnly.value) return [{ label: 'Mijn portaal' }]
+  const trail = route.path.startsWith('/beheer') ? currentBeheerTrail.value : null
+  if (trail !== null) {
+    return [{ label: 'Beheer', to: { name: 'plan-requests' } }, { label: trail.group }, { label: trail.page }]
+  }
+  return crumbsFor(route.path, groups.value, (to) => router.resolve(to).path, currentRecordLabel.value, Object.keys(route.params).length > 0)
+})
 
 /** The badge of an entry, 0 when it has none. */
 function countOf(item: NavItem): number {

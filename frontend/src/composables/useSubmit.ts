@@ -64,3 +64,19 @@ export function useRecordLabel(label: () => string | null | undefined): void {
     recordLabel.value = null
   })
 }
+
+/** Group and page of the open Beheer screen; the Beheer menu sets it, the top bar shows it after "Beheer". */
+const beheerTrailState = ref<{ group: string; page: string } | null>(null)
+
+/** The Beheer group and page as the top bar reads them. */
+export const currentBeheerTrail: Readonly<Ref<{ group: string; page: string } | null>> = beheerTrailState
+
+/** Lets the Beheer menu name the open page ("Koppelingen", "DPD verzendlabels") for the top bar; cleared when it goes away. */
+export function useBeheerTrail(trail: () => { group: string; page: string } | null): void {
+  watchEffect(() => {
+    beheerTrailState.value = trail()
+  })
+  onBeforeUnmount(() => {
+    beheerTrailState.value = null
+  })
+}

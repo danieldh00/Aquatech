@@ -1,10 +1,13 @@
 import { mount } from '@vue/test-utils'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { fakeApi, owner, stubFetch } from '@/__tests__/fake-api'
 import { refreshSession, resetSessionForTests } from '@/session'
+
+import { useBeheerTrail } from '@/composables/useSubmit'
 
 import AppHeader from '../AppHeader.vue'
 
@@ -121,10 +124,12 @@ describe('AppHeader', () => {
     expect(trail.get('[aria-current="page"]').text()).toBe('Details')
   })
 
-  it('shows group, sub-heading and page for a Beheer screen', async () => {
+  it('shows Beheer, group and page for a Beheer screen once the menu names them', async () => {
     await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
     const router = makeRouter()
     await router.push('/beheer/koppelingen/dpd')
+    const menu = defineComponent({ setup() { useBeheerTrail(() => ({ group: 'Koppelingen', page: 'DPD verzendlabels' })); return () => null } })
+    mount(menu)
     const wrapper = mount(AppHeader, { global: { plugins: [router] } })
 
     const labels = wrapper.get('[aria-label="Kruimelpad"]').findAll('li').map((item) => item.text())
