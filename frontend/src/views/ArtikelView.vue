@@ -57,7 +57,7 @@ void import('@/components/articles/ArticleMedia.vue').then((module) => { mediaCa
  * verpakkingen and subartikelen each have their own card and their own save. Every save returns the whole article.
  */
 
-// Every block of this screen opens and closes on its own and starts closed (TAK-0031).
+// Every block of this screen opens and closes on its own and starts closed (TAK-0031), except Basis (TAK-0037).
 const cardState = reactive({ enabled: true, openAllToken: 0 })
 provide(COLLAPSIBLE_CARDS, cardState)
 
@@ -394,7 +394,10 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
             novalidate
             @submit.prevent="saveForm"
           >
-            <UiCard title="Basis">
+            <UiCard
+              title="Basis"
+              start-open
+            >
               <UiFormGrid>
                 <UiField
                   v-slot="{ id, describedBy }"

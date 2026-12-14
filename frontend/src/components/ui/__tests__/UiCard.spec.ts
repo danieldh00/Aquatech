@@ -36,6 +36,14 @@ describe('UiCard', () => {
     expect(wrapper.get('#body').isVisible()).toBe(true)
   })
 
+  it('starts open with startOpen but can still be closed', async () => {
+    const state = reactive({ enabled: true, openAllToken: 0 })
+    const wrapper = mount(UiCard, { props: { title: 'Basis', startOpen: true }, slots: { default: '<p id="body">Inhoud</p>' }, attachTo: document.body, global: { provide: { [COLLAPSIBLE_CARDS as symbol]: state } } })
+    expect(wrapper.get('#body').isVisible()).toBe(true)
+    await wrapper.get('button').trigger('click')
+    expect(wrapper.get('#body').isVisible()).toBe(false)
+  })
+
   it('is not collapsible without the provider', () => {
     const wrapper = mount(UiCard, { props: { title: 'Prijs' }, slots: { default: 'Inhoud' } })
     expect(wrapper.find('button').exists()).toBe(false)
