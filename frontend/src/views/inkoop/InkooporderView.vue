@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import { fetchArticles, type ArticleSummary } from '@/api/articles'
 import { ApiError } from '@/api/errors'
@@ -565,13 +565,6 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <RouterLink
-    class="back"
-    :to="{ name: 'purchase-orders' }"
-  >
-    Terug naar inkooporders
-  </RouterLink>
-
   <UiPageHeader
     :title="title"
     :subtitle="direct ? 'Wat binnenkomt zonder bestelling: opslaan boekt het meteen in.' : undefined"
@@ -1050,11 +1043,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.back {
-  display: inline-block;
-  margin-bottom: 8px;
-}
-
 .stack {
   display: grid;
   gap: 16px;

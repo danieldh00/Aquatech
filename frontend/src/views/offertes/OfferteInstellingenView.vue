@@ -100,12 +100,6 @@ async function save(): Promise<void> {
 </script>
 
 <template>
-  <p class="qt-back">
-    <RouterLink :to="{ name: 'quotes' }">
-      Terug naar offertes
-    </RouterLink>
-  </p>
-
   <UiPageHeader
     title="Offerte-instellingen"
     subtitle="Nummering, tarieven, standaardteksten en mail van de offerte."

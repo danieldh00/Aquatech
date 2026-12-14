@@ -229,16 +229,7 @@ async function erase(): Promise<void> {
   <UiPageHeader
     :title="customer?.name ?? 'Klant'"
     :subtitle="customer?.company_name ?? undefined"
-  >
-    <template #actions>
-      <RouterLink
-        class="back"
-        :to="{ name: 'customers' }"
-      >
-        Terug naar klanten
-      </RouterLink>
-    </template>
-  </UiPageHeader>
+  />
 
   <UiAlert
     v-if="loadError"
@@ -717,11 +708,5 @@ async function erase(): Promise<void> {
   display: grid;
   gap: 12px;
   margin-top: 16px;
-}
-
-.back {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--target-min);
 }
 </style>

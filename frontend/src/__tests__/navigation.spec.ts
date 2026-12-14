@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { beheerMenu, searchBeheerMenu, visibleBeheerMenu } from '../beheer-menu'
+import { routes } from '../router/routes'
 import { blocksOf, moduleOfRoute, navigation, visibleNavigation, type NavGroup } from '../navigation'
 
 const groups: NavGroup[] = [
@@ -44,6 +45,13 @@ describe('visibleNavigation', () => {
     const visible = visibleBeheerMenu((right) => right === 'facturen', () => true)
     expect(visible.flatMap((group) => group.items.map((item) => item.label))).toEqual(['Visma eAccounting'])
     expect(searchBeheerMenu(beheerMenu, 'mollie').flatMap((group) => group.items.map((item) => item.label))).toEqual(['Betalen'])
+  })
+
+  it('opens Beheer > Overzicht > Plannen on its own Beheer route, not the planner screen', () => {
+    const overview = beheerMenu.find((group) => group.title === 'Overzicht')
+    const item = overview?.items.find((candidate) => candidate.label === 'Plannen')
+    expect(item?.to).toEqual({ name: 'beheer-plans' })
+    expect(routes.find((route) => route.name === 'beheer-plans')?.path).toBe('/beheer/plannen')
   })
 
   it('still finds the module of a Beheer screen', () => {

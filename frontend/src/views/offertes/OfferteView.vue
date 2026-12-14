@@ -809,12 +809,6 @@ async function send(): Promise<void> {
 </script>
 
 <template>
-  <p class="qt-back">
-    <RouterLink :to="{ name: 'quotes' }">
-      ← Overzicht
-    </RouterLink>
-  </p>
-
   <UiPageHeader :title="title">
     <template #actions>
       <label

@@ -7,18 +7,6 @@
   margin-bottom: 14px;
 }
 
-.kd-back {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
-  padding: 7px 12px;
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  background: var(--color-surface, #fff);
-  color: var(--color-text);
-  text-decoration: none;
-}
-
 .kd-bar__spacer {
   flex: 1;
 }

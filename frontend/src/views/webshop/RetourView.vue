@@ -165,12 +165,6 @@ async function complete(): Promise<void> {
     :subtitle="webReturn ? orderMoment(webReturn.created_at) : undefined"
   />
 
-  <p class="wo-back">
-    <RouterLink :to="{ name: 'returns' }">
-      Terug naar retouren
-    </RouterLink>
-  </p>
-
   <UiAlert
     v-if="loadError"
     tone="error"

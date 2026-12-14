@@ -28,7 +28,7 @@ export const beheerMenu: readonly BeheerGroup[] = [
     title: 'Overzicht',
     items: [
       { label: 'Aanvragen', to: { name: 'plan-requests' }, right: 'beheer', words: 'historie wijzigingen planherkenning export excel' },
-      { label: 'Plannen', to: { name: 'plans' }, right: 'plannen', words: 'plan overzicht alle gebruikers' },
+      { label: 'Plannen', to: { name: 'beheer-plans' }, right: 'beheer', words: 'plan overzicht alle gebruikers' },
     ],
   },
   {

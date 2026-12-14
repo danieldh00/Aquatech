@@ -52,6 +52,7 @@ export const beheerScreens = {
     warm: () => void import('@/api/mail-layout').then((layout) => { layout.mailLayoutPreload.warm() }),
   },
   'label-templates': { load: () => import('../views/EtikettenView.vue'), data: ['/api/articles/label-templates'] },
+  'beheer-plans': { load: () => import('../views/planner/PlannenView.vue'), data: ['/api/plans?all=1'], warm: () => void import('@/api/plans').then((plans) => { plans.plansPreload.warm() }) },
   sprinklers: { load: () => import('../views/planner/SproeiersView.vue') },
 } satisfies Record<string, Screen>
 

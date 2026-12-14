@@ -306,13 +306,6 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
 </script>
 
 <template>
-  <RouterLink
-    class="back"
-    :to="{ name: 'articles' }"
-  >
-    Terug naar artikelen
-  </RouterLink>
-
   <UiAlert
     v-if="loadError"
     tone="error"
@@ -828,11 +821,6 @@ const actionError = computed(() => acting.fieldError('article') ?? acting.error.
 </template>
 
 <style scoped>
-.back {
-  display: inline-block;
-  margin-bottom: 8px;
-}
-
 .kind {
   display: flex;
   flex-wrap: wrap;

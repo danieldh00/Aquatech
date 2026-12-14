@@ -22,10 +22,6 @@
   overflow-wrap: anywhere;
 }
 
-.iv-back {
-  margin: 0 0 16px;
-}
-
 .iv-actions {
   display: flex;
   flex-wrap: wrap;

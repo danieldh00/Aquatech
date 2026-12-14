@@ -22,10 +22,6 @@
   overflow-wrap: anywhere;
 }
 
-.wo-back {
-  margin: 0 0 16px;
-}
-
 .wo-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));

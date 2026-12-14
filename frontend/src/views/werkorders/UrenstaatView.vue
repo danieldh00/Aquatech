@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
 import { downloadTimesheet, fetchStaff, fetchTimesheet, today, type StaffMember, type Timesheet } from '@/api/workorders'
@@ -73,12 +72,6 @@ onMounted(async () => {
 </script>
 
 <template>
-  <p class="wo-back">
-    <RouterLink :to="{ name: 'workorders' }">
-      Terug naar werkorders
-    </RouterLink>
-  </p>
-
   <UiPageHeader
     title="Urenstaat"
     :subtitle="canPlan ? 'Geboekte uren en materiaal van iedereen.' : 'Jouw geboekte uren en materiaal.'"

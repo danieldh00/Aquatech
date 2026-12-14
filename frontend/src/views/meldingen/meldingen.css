@@ -25,10 +25,6 @@
   overflow-wrap: anywhere;
 }
 
-.ml-back {
-  margin: 0 0 16px;
-}
-
 .ml-actions {
   display: flex;
   flex-wrap: wrap;
