@@ -30,7 +30,12 @@ function isCurrent(item: BeheerItem): boolean {
 }
 
 const currentGroup = computed(() => menu.value.find((group) => group.items.some(isCurrent))?.title ?? null)
-const currentLabel = computed(() => menu.value.flatMap((group) => group.items).find(isCurrent)?.label ?? 'Beheer')
+/** Label of the folded button on a narrow screen, like the old app: "Group: Page". */
+const currentLabel = computed(() => {
+  const group = menu.value.find((candidate) => candidate.items.some(isCurrent))
+  const item = group?.items.find(isCurrent)
+  return group && item ? `${group.title}: ${item.label}` : 'Beheer'
+})
 
 /** Reads the group the user opened last; storage can be blocked. */
 function remembered(): string | null {
@@ -182,6 +187,8 @@ function isOpen(title: string): boolean {
 }
 .beheer-search {
   width: 100%;
+  min-height: 38px;
+  background: #fff;
 }
 .beheer-toggle {
   display: none;
@@ -196,28 +203,28 @@ function isOpen(title: string): boolean {
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  min-height: 32px;
-  padding: 6px 10px;
+  min-height: 31px;
+  padding: 5px 10px;
   border: 0;
   background: none;
-  color: var(--at-navy);
+  color: var(--color-text);
   font: inherit;
+  font-size: 13px;
   font-weight: 700;
   text-align: left;
   cursor: pointer;
 }
 .beheer-chevron {
   flex: none;
-  transform: rotate(-90deg);
   transition: transform 0.15s;
 }
 .beheer-chevron.open {
-  transform: none;
+  transform: rotate(180deg);
 }
 .beheer-items {
   display: flex;
   flex-direction: column;
-  margin: 0 0 6px 10px;
+  margin: 0 0 6px 14px;
   border-left: 1px solid var(--color-border);
 }
 .beheer-item {
@@ -226,7 +233,8 @@ function isOpen(title: string): boolean {
   min-height: 28px;
   padding: 4px 10px;
   border-left: 3px solid transparent;
-  margin-left: -1px;
+  margin-left: 4px;
+  font-size: 13px;
   color: var(--color-text);
   text-decoration: none;
 }
@@ -270,6 +278,9 @@ function isOpen(title: string): boolean {
   }
   .beheer-list.open {
     display: flex;
+  }
+  .beheer-search {
+    min-height: 44px;
   }
   .beheer-item {
     min-height: 44px;
