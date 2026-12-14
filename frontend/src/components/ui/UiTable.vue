@@ -1,12 +1,17 @@
 <script setup lang="ts" generic="Row">
+import { computed, getCurrentInstance, useSlots } from 'vue'
+
 import UiEmpty from './UiEmpty.vue'
-import type { SortState } from './sort'
+import { sortRows, type SortState } from './sort'
 
 /**
  * Typed table. Cells print `row[key]` when it is a string or number; a `cell-<key>` slot overrides that.
  * Width is a preset (no inline styles allowed by the CSP). The wrapper scrolls sideways, the page never does.
- * A `sortable` column gets a clickable header (aria-sort on the th); the table only reports the choice through
- * `v-model:sort`, the screen sorts (on the server or in the list).
+ * Every column sorts by default (click the header: ascending, descending; aria-sort on the th). Opt out with
+ * `sortable: false`; columns without a label (checkbox/action columns) and columns with a `head-<key>` slot never sort.
+ * Without `v-model:sort` the table sorts the rows it is given (the loaded page for a server-paginated list).
+ * With `v-model:sort` the screen sorts (on the server or in the list): the table only reports the choice and
+ * only columns marked `sortable: true` get a header button.
  */
 interface Column {
   key: string
@@ -18,7 +23,7 @@ interface Column {
 
 const sort = defineModel<SortState | undefined>('sort', { default: undefined })
 
-defineProps<{
+const props = defineProps<{
   columns: readonly Column[]
   rows: readonly Row[]
   rowKey: (row: Row) => string
@@ -27,6 +32,24 @@ defineProps<{
 }>()
 
 defineSlots<Record<`cell-${string}`, (props: { row: Row }) => unknown> & Record<`head-${string}`, () => unknown>>()
+
+const slots = useSlots()
+/** True when the parent binds `v-model:sort` or `@update:sort`: then the parent sorts. */
+const controlled = ((getCurrentInstance()?.vnode.props ?? {}) as Record<string, unknown>)['onUpdate:sort'] !== undefined
+
+/** Whether a column has a sort button. */
+function isSortable(column: Column): boolean {
+  if (slots[`head-${column.key}`]) return false
+  if (controlled) return column.sortable === true
+  return column.sortable !== false && column.label.trim() !== ''
+}
+
+const shownRows = computed<readonly Row[]>(() => {
+  const choice = sort.value
+  const column = props.columns.find((candidate) => candidate.key === choice?.key)
+  if (controlled || !choice || !column || !isSortable(column)) return props.rows
+  return sortRows(props.rows, choice)
+})
 
 /** Next sort after a click on a header: a new column starts ascending, the same column flips. */
 function toggleSort(key: string): void {
@@ -70,11 +93,11 @@ function cellText(row: Row, key: string): string {
             :key="column.key"
             scope="col"
             :class="[`ui-table--${column.align ?? 'left'}`, column.width && `ui-table--w-${column.width}`]"
-            :aria-sort="column.sortable === true ? ariaSort(column.key) : undefined"
+            :aria-sort="isSortable(column) ? ariaSort(column.key) : undefined"
           >
             <slot :name="`head-${column.key}`">
               <button
-                v-if="column.sortable === true"
+                v-if="isSortable(column)"
                 type="button"
                 class="ui-table__sort"
                 @click="toggleSort(column.key)"
@@ -93,7 +116,7 @@ function cellText(row: Row, key: string): string {
       </thead>
       <tbody>
         <tr
-          v-for="row in rows"
+          v-for="row in shownRows"
           :key="rowKey(row)"
         >
           <td
