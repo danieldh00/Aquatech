@@ -20,14 +20,14 @@ final class DisableTwoFactorController
 {
     public function __invoke(Request $request, DisableTwoFactorAuthentication $disable): JsonResponse
     {
-        $input = $request->validate(['password' => ['required', 'string', 'max:1024'], 'code' => ['required', 'string', 'max:64']]);
+        $request->validate(['password' => ['required', 'string', 'max:1024'], 'code' => ['required', 'string', 'max:64']]);
         /** @var User $user */
         $user = $request->user();
 
-        if (! Hash::check($input['password'], $user->password)) {
+        if (! Hash::check($request->string('password')->toString(), $user->password)) {
             throw ValidationException::withMessages(['password' => 'Het wachtwoord klopt niet.']);
         }
-        if ($user->two_factor_confirmed_at === null || ! $this->codeIsValid($user, trim($input['code']))) {
+        if ($user->two_factor_confirmed_at === null || ! $this->codeIsValid($user, trim($request->string('code')->toString()))) {
             throw ValidationException::withMessages(['code' => 'De code klopt niet.']);
         }
 
@@ -44,7 +44,7 @@ final class DisableTwoFactorController
             if (is_string($secret) && app(TwoFactorAuthenticationProvider::class)->verify($secret, str_replace(' ', '', $code))) {
                 return true;
             }
-            $codes = $user->two_factor_recovery_codes === null ? [] : json_decode(decrypt($user->two_factor_recovery_codes), true, 4, JSON_THROW_ON_ERROR);
+            $codes = $user->two_factor_recovery_codes === null ? [] : json_decode((string) decrypt($user->two_factor_recovery_codes), true, 4, JSON_THROW_ON_ERROR);
 
             if (! is_array($codes)) {
                 return false;

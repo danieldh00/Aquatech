@@ -51,7 +51,7 @@ final class ProfileData
             return null;
         }
         try {
-            $codes = json_decode(decrypt($user->two_factor_recovery_codes), true, 4, JSON_THROW_ON_ERROR);
+            $codes = json_decode((string) decrypt($user->two_factor_recovery_codes), true, 4, JSON_THROW_ON_ERROR);
         } catch (\Throwable) {
             return null;
         }
