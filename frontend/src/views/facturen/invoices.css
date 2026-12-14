@@ -176,3 +176,8 @@
   max-width: 420px;
   margin-left: auto;
 }
+
+.iv-totals-card .iv-totals {
+  max-width: none;
+  margin: 8px 0 0;
+}
