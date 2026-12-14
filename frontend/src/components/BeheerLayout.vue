@@ -25,7 +25,7 @@ function isCurrent(item: BeheerItem): boolean {
   try {
     const target = router.resolve(item.to)
     // The OAuth return screens (.../terug) count as their parent entry.
-    return target.name === route.name || route.path.startsWith(`${target.path}/`)
+    return target.name === route.name || route.path === `${target.path}/terug`
   } catch {
     return false
   }
