@@ -126,6 +126,11 @@ defineSlots<{
   margin-block: 0;
 }
 
+/* A button placed straight in a card keeps its own width instead of stretching. */
+.ui-card__body > :deep(.ui-button) {
+  align-self: flex-start;
+}
+
 .ui-card__actions {
   display: flex;
   flex-wrap: wrap;
