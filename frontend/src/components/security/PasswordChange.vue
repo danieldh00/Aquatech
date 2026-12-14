@@ -2,6 +2,8 @@
 import { ref } from 'vue'
 
 import { updatePassword } from '@/api/auth'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
 /** Change the password. The backend enforces at least 12 characters and a data-breach check (ADR 0013). */
@@ -24,18 +26,16 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <section
-    class="card"
-    aria-labelledby="password-title"
-  >
-    <h2 id="password-title">
-      Wachtwoord wijzigen
-    </h2>
+  <UiCard title="Wachtwoord">
     <form
-      class="form"
+      class="pw-form"
       novalidate
       @submit.prevent="submit"
     >
+      <p class="hint">
+        Minimaal 12 tekens. Wachtwoorden uit bekende datalekken worden geweigerd. Na het wijzigen word je op je andere
+        toestellen uitgelogd.
+      </p>
       <label for="current-password">Huidig wachtwoord</label>
       <input
         id="current-password"
@@ -60,14 +60,8 @@ async function submit(): Promise<void> {
         autocomplete="new-password"
         minlength="12"
         required
-        aria-describedby="new-password-hint"
+       
       >
-      <p
-        id="new-password-hint"
-        class="hint"
-      >
-        Minimaal 12 tekens. Wachtwoorden uit bekende datalekken worden geweigerd.
-      </p>
       <p
         v-if="fieldError('password')"
         class="field-error"
@@ -97,25 +91,32 @@ async function submit(): Promise<void> {
       >
         Je wachtwoord is gewijzigd.
       </p>
-      <button
-        class="btn btn-primary"
+      <UiButton
+        class="pw-submit"
         type="submit"
-        :disabled="busy"
+        variant="primary"
+        :busy="busy"
       >
-        Wachtwoord opslaan
-      </button>
+        Wachtwoord wijzigen
+      </UiButton>
     </form>
-  </section>
+  </UiCard>
 </template>
 
 <style scoped>
-h2 {
-  margin: 0 0 12px;
-  font-size: 1.125rem;
+.pw-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
-
-.btn-primary {
+.pw-form > * {
+  margin: 0;
+}
+.pw-form label {
   margin-top: 8px;
+}
+.pw-submit {
   align-self: flex-start;
+  margin-top: auto;
 }
 </style>

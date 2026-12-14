@@ -10,11 +10,17 @@ const profileSchema = z.object({
   phone: z.string(),
   start_page: z.string(),
   mail_copy: z.boolean(),
+  /** Read-only information for the info rows of the page. */
+  username: z.optional(z.string()),
+  role: z.optional(z.string()),
+  created_at: z.optional(z.nullable(z.string())),
+  version: z.optional(z.string()),
+  recovery_codes_left: z.optional(z.nullable(z.int())),
 })
 export type Profile = z.infer<typeof profileSchema>
 
 /** The profile sent to the server; `current_password` only when the e-mail address changes. */
-export type ProfileInput = Profile & { current_password?: string }
+export type ProfileInput = Pick<Profile, 'name' | 'email' | 'phone' | 'start_page' | 'mail_copy'> & { current_password?: string }
 
 export function fetchProfile(client: ApiClient = api): Promise<Profile> {
   return client.request('/api/account/profile', { schema: profileSchema })

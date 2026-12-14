@@ -128,4 +128,17 @@ describe('TwoFactorSetup', () => {
     expect(wrapper.text()).toContain('Tweestapsverificatie is verplicht')
     expect(wrapper.emitted('changed')).toBeUndefined()
   })
+
+  it('when on: shows the remaining recovery codes and turns 2FA off with password + code', async () => {
+    const calls = stubFetch({ 'POST /api/account/two-factor/disable': [200, { disabled: true }] })
+    const wrapper = mount(TwoFactorSetup, { props: { enabled: true, recoveryLeft: 10 } })
+    expect(wrapper.text()).toContain('Nog 10 herstelcodes over.')
+    expect(wrapper.text()).toContain('Aan')
+    await wrapper.get('#off-password').setValue('Tuin-Plan-2026!')
+    await wrapper.get('#off-code').setValue('123456')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(calls).toContain('POST /api/account/two-factor/disable')
+    expect(wrapper.emitted('changed')).toHaveLength(1)
+  })
 })
