@@ -12,6 +12,9 @@ final class ShowTakeoverController
 {
     public function __invoke(Takeover $takeover): JsonResponse
     {
-        return new JsonResponse(['steps' => $takeover->steps()]);
+        // `counts` is always a JSON object: an empty PHP array would encode as `[]`, which the screen rejects.
+        $steps = array_map(static fn (array $step): array => [...$step, 'counts' => (object) $step['counts']], $takeover->steps());
+
+        return new JsonResponse(['steps' => $steps]);
     }
 }
