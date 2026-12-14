@@ -26,12 +26,34 @@ optional_secret() {
   log "lege plaatshouder secrets/$1 aangemaakt"
 }
 
-# Free space check: refuse to work with less than 20% free on the Docker data disk.
+# Percentage free on the Docker data disk (empty when it cannot be determined).
+disk_free_pct() {
+  df -P "${1:-${DOCKER_DATA_ROOT:-/var/lib/docker}}" 2>/dev/null | awk 'NR==2 { gsub("%", "", $5); print 100 - $5 }'
+}
+
+# Frees Docker disk space without touching anything in use: only dangling images (no tag, no container) and the
+# build cache. Never tagged images, containers, volumes or networks, so no database data and no rollback images.
+# Logs the usage before and after.
+make_room() {
+  local path="${1:-${DOCKER_DATA_ROOT:-/var/lib/docker}}" before after
+  before="$(disk_free_pct "$path")"
+  log "schijf $path: ${before:-?}% vrij; opruimen van ongebruikte Docker-gegevens"
+  docker image prune -f >/dev/null 2>&1 || log "image prune mislukt"
+  docker builder prune -f >/dev/null 2>&1 || log "builder prune mislukt"
+  after="$(disk_free_pct "$path")"
+  log "schijf $path: ${after:-?}% vrij na opruimen (was ${before:-?}%)"
+}
+
+# Free space check: refuse to work with less than 20% free on the Docker data disk. Tries to clean up first.
 require_disk() {
   local path="${1:-${DOCKER_DATA_ROOT:-/var/lib/docker}}" free
-  free=$(df -P "$path" 2>/dev/null | awk 'NR==2 { gsub("%", "", $5); print 100 - $5 }')
+  free="$(disk_free_pct "$path")"
   [[ "$free" =~ ^[0-9]+$ ]] || die "kon vrije ruimte op $path niet bepalen"
-  [ "$free" -ge 20 ] || die "minder dan 20% vrij op $path ($free%)"
+  if [ "$free" -lt 20 ]; then
+    make_room "$path"
+    free="$(disk_free_pct "$path")"
+  fi
+  [[ "$free" =~ ^[0-9]+$ ]] && [ "$free" -ge 20 ] || die "minder dan 20% vrij op $path (${free:-?}%) ook na opruimen; maak ruimte op de schijf"
 }
 
 # Reads one KEY from an env file without executing it (the file is never sourced).
@@ -96,9 +118,10 @@ image_build() {
 # current build, available build, the moment of this check and the channel. A failed check message is added
 # by 0006 (`checkError`). Never writes through a symlink.
 write_update_status() { # <current> <available> <channel>
-  local dir="$STACK_DIR/update/status" tmp
+  local dir="$STACK_DIR/update/status" tmp free
   [ -d "$dir" ] && [ ! -L "$dir" ] || return 0
   tmp="$(mktemp "$dir/.status.XXXXXX")"
-  printf '{"current":"%s","available":"%s","checkedAt":"%s","channel":"%s"}\n' "$1" "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$3" >"$tmp"
+  free="$(disk_free_pct)"; [[ "$free" =~ ^[0-9]+$ ]] || free=null
+  printf '{"current":"%s","available":"%s","checkedAt":"%s","channel":"%s","diskFreePct":%s}\n' "$1" "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$3" "$free" >"$tmp"
   chmod 644 "$tmp"; mv -f "$tmp" "$dir/status.json"
 }

@@ -86,13 +86,14 @@ final class SystemUpdateTest extends TestCase
 
     public function test_equal_builds_are_not_newer_and_garbage_is_ignored(): void
     {
-        $this->host(['current' => 'aaaaaaa', 'available' => 'aaaaaaa', 'checkError' => "Controle mislukt: x\u{0007}y"]);
+        $this->host(['current' => 'aaaaaaa', 'available' => 'aaaaaaa', 'checkError' => "Controle mislukt: x\u{0007}y", 'diskFreePct' => 19]);
         file_put_contents($this->status.'/run.json', json_encode(['state' => 'hacked', 'step' => '<script>', 'version' => '../../etc', 'message' => str_repeat('a', 900)]));
         $this->actingAs(User::factory()->admin()->create());
 
         $this->getJson('/api/admin/system-update')->assertOk()
             ->assertJsonPath('newer', false)
             ->assertJsonPath('check_error', 'Controle mislukt: x y')
+            ->assertJsonPath('disk_free_pct', 19)
             ->assertJsonPath('status.state', 'idle')
             ->assertJsonPath('status.step', null)
             ->assertJsonPath('status.version', null);

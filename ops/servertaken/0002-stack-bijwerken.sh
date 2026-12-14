@@ -184,12 +184,15 @@ if compose up -d --remove-orphans --wait --wait-timeout 240; then
     write_update_status "$(image_build "$new_app")" "$(image_build "$new_app")" "$IMAGE_CHANNEL" || true
   fi
   # Keep the previous images local for a rollback without the registry: a local tag stops
-  # `image prune` from removing them. No prune here: the host is shared with the old app, whose
-  # own update script manages its images.
+  # `image prune` from removing them. Then drop the dangling images (older builds without a tag or container)
+  # and the build cache, so the disk does not fill up update after update. Dangling only: the old app's tagged
+  # images stay.
   for key in APP_IMAGE WEB_IMAGE OLD_APP_IMAGE; do
     ref="$(env_get "$key" "$STACK_DIR/images.prev.env" 2>/dev/null || true)"
     [ -z "$ref" ] || docker tag "$ref" "${ref%@*}:prev-$STACK" || log "kon $ref niet als prev taggen"
   done
+  docker image prune -f >/dev/null 2>&1 || log "image prune mislukt"
+  docker builder prune -f >/dev/null 2>&1 || log "builder prune mislukt"
   exit 0
 fi
 

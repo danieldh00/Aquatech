@@ -29,3 +29,9 @@ on the proef or force a check. The proef also did not appear to follow `master`.
 - No maintenance mode (503 on writes) during a roll-out: the stack restarts in seconds and 0002 rolls back on failure.
 - The old Servertaken checklist is not part of this screen; the new stack's server tasks are listed in
   `ops/servertaken/README.md`.
+
+## Addendum: disk space (2026-12-14)
+
+- `require_disk` (lib.sh) now runs `make_room` below 20% free: `docker image prune -f` (dangling only) and `docker builder prune -f`, with the free percentage logged before and after. Tagged images (including the `prev-<stack>` rollback tags), containers, volumes and networks are never touched.
+- 0002 runs the same two prunes after every successful update, so old builds do not pile up.
+- `status.json` carries `diskFreePct`; Beheer > Systeem > Updates shows it and warns below 20%.

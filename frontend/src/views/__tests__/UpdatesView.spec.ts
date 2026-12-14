@@ -71,6 +71,12 @@ describe('UpdatesView', () => {
     expect(wrapper.text()).toContain('Controle mislukt: handtekening niet bevestigd')
   })
 
+  it('warns when the disk is nearly full', async () => {
+    const { wrapper } = await mountWith({ 'GET /api/admin/system-update': [200, answer({ disk_free_pct: 15 })] })
+    expect(wrapper.text()).toContain('15%')
+    expect(wrapper.text()).toContain('te weinig')
+  })
+
   it('sends the shown build and the password to install', async () => {
     const { wrapper, fetchSpy } = await mountWith({
       'GET /api/admin/system-update': [200, answer()],
