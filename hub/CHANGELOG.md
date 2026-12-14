@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.77.5
+
+Melding: TAK-0046. Shop API: `GET /api/shop/orders/{order}` krijgt `fulfilment` (per regel ordered/delivered/backorder/status/expected_on, zendingen met track & trace). De lijst `…/customers/{id}/orders` en `/api/shop/account/orders` krijgen `has_backorder` per bestelling. Nieuw: `GET /api/shop/customers/{id}/backorders` en `GET /api/shop/account/backorders` (open backorderregels over alle eigen bestellingen). Verwachte datum uit `IncomingDeliveries`.
+
 ## 1.77.4
 
 - Servertaak 0002 start de nieuwe app alleen met images die door `nieuw-images.yml` op master met cosign zijn ondertekend (zelfde regel als de oude app, B-03): cosign zet de kanaal-tag om naar een gecontroleerde digest, alleen die digest wordt gepulld. Zonder geldige handtekening of zonder cosign verandert er niets. Noodschakelaar `IMAGE_SIGNATURE=off` in de `.env` van de stack.

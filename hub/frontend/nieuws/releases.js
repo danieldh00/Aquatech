@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.77.5',
+      date: '2026-12-14',
+      title: 'Klant ziet backorders in Mijn account',
+      items: [
+        { text: 'Klanten zien in de webshop per bestelregel wat besteld, geleverd en nog in backorder is, met de verwachte leverdatum of "Levertijd volgt".' },
+      ],
+    },
+    {
       version: '1.77.4',
       date: '2026-12-14',
       title: 'Alleen ondertekende versies van de nieuwe app',
