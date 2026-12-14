@@ -278,7 +278,7 @@
         <td class="wrap" data-label="Leverancier">${esc(line.supplierName)}${line.supplierArchived ? ' <span class="pill">Gearchiveerd</span>' : ''}</td>
         <td data-label="Artikelnummer leverancier"><input data-field="supplierSku" value="${esc(line.supplierSku)}" maxlength="80" aria-label="Artikelnummer van de leverancier"></td>
         <td class="num" data-label="Inkoopprijs (€)"><input data-field="costPrice" class="short" type="number" min="0" step="0.0001" inputmode="decimal" value="${line.costPrice == null ? '' : line.costPrice}" placeholder="van het artikel" aria-label="Inkoopprijs">${line.grossPrice == null ? '' : `<div class="xi-note">Bruto € ${esc(line.grossPrice)}${line.discountPct == null ? '' : `, korting ${esc(line.discountPct)}%`}${line.priceListAt ? `, ingelezen ${esc(String(line.priceListAt).slice(0, 10))}` : ''}</div>`}</td>
-        <td class="num" data-label="Levertijd (dagen)"><input data-field="leadDays" class="short" type="number" min="0" max="365" step="1" inputmode="numeric" value="${line.leadDays == null ? '' : line.leadDays}" placeholder="onbekend" aria-label="Levertijd van de leverancier in dagen"></td>
+        <td class="num" data-label="Levertijd (dagen)"><input data-field="leadDays" class="short" inputmode="numeric" maxlength="9" title="Een aantal dagen, of een bereik zoals 50-60" value="${esc(leadText(line))}" placeholder="bijv. 50-60" aria-label="Levertijd van de leverancier in dagen, een getal of een bereik zoals 50-60"></td>
         <td data-label="Voorraad bij leverancier"><select data-field="stockStatus" aria-label="Voorraadstatus bij de leverancier">${STOCK_STATUSES.map(([value, label]) => `<option value="${value}" ${line.stockStatus === value ? 'selected' : ''}>${label}</option>`).join('')}</select></td>
         <td class="num"><button class="btn small danger" type="button" data-drop="${index}">Weghalen</button></td></tr>
         <tr class="sup-detail"><td colspan="7"><div class="sup-detail-grid">
@@ -299,6 +299,17 @@
     const free = state.choices.filter((supplier) => !used.has(supplier.id));
     $('#sup-add-select').innerHTML = `<option value="">Kies een leverancier…</option>${free.map((supplier) => `<option value="${esc(supplier.id)}">${esc(supplier.name)}</option>`).join('')}`;
     $('#d-suppliers .row').hidden = archivedItem;
+  }
+
+  /**
+   * Maakt de tekst voor het veld Levertijd: "50" of "50-60"; wat de gebruiker zojuist typte blijft staan.
+   * @param {{ leadDays: *, leadDaysMin?: * }} line De leverancierregel.
+   * @returns {string} De tekst voor het veld.
+   */
+  function leadText(line) {
+    if (typeof line.leadDays === 'string') return line.leadDays;
+    if (line.leadDays == null) return '';
+    return line.leadDaysMin != null && line.leadDaysMin < line.leadDays ? `${line.leadDaysMin}-${line.leadDays}` : String(line.leadDays);
   }
 
   /** Neemt de ingevulde velden uit de tabel over in de regels (voor weghalen of toevoegen). */

@@ -64,6 +64,35 @@ test('leveranciers: invoer opschonen en controleren', () => {
   assert.deepStrictEqual(sanitizeItemSuppliers([]).value, []);
 });
 
+test('leveranciers per artikel: levertijd als getal of bereik (TAK-0038)', () => {
+  /**
+   * Schoont één leverancierregel met deze levertijd op.
+   * @param {*} leadDays De levertijd.
+   * @param {*} [leadDaysMin] Het eerder opgeslagen minimum.
+   * @returns {object} Het resultaat van sanitizeItemSuppliers.
+   */
+  const lead = (leadDays, leadDaysMin) => sanitizeItemSuppliers([{ supplierId: 'a', leadDays, leadDaysMin }]);
+  /**
+   * Geeft [minimum, maximum] van de eerste regel.
+   * @param {object} result Het resultaat van lead().
+   * @returns {number[]} Het paar.
+   */
+  const pairOf = (result) => [result.value[0].leadDaysMin, result.value[0].leadDays];
+  assert.deepStrictEqual(pairOf(lead('50-60')), [50, 60]);
+  assert.deepStrictEqual(pairOf(lead(' 50 - 60 ')), [50, 60]);
+  assert.deepStrictEqual(pairOf(lead('50\u201360')), [50, 60]);
+  assert.deepStrictEqual(pairOf(lead('50')), [50, 50]);
+  assert.deepStrictEqual(pairOf(lead(21)), [21, 21], 'een los getal: minimum gelijk aan maximum');
+  assert.deepStrictEqual(pairOf(lead(60, 50)), [50, 60], 'een bestaand minimum blijft bij een getal');
+  assert.deepStrictEqual(pairOf(lead(40, 50)), [40, 40], 'een minimum boven het maximum vervalt');
+  assert.deepStrictEqual(pairOf(lead('')), [null, null]);
+  for (const bad of ['60-50', 'abc', '5-', '1-2-3', '-5', '400', '10-366', 1.5]) {
+    const result = lead(bad);
+    assert.strictEqual(result.field, 'leadDays', bad);
+    assert.match(result.error, /bereik zoals 50-60/);
+  }
+});
+
 test('leveranciers: aanmaken, wijzigen, koppelen aan een artikel, archiveren en verwijderen', async () => {
   const { server, as } = await setup();
   try {
