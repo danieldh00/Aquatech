@@ -79,10 +79,11 @@ echo "staging verwijderd" > "${path.join(root, 'staging-gedaan')}"
   fs.writeFileSync(path.join(opsTasks, 'lib.sh'), '# nep\n');
   fs.writeFileSync(path.join(opsTasks, '0001-stack-aanmaken.sh'), `#!/usr/bin/env bash
 mkdir -p "$HUB_ROOT/$1/repo/ops/servertaken"
-printf '%s\\n' "$1 $2 \${DB_MODE:-} \${OLD_APP_NETWORK:-} \${APP_DOMAIN:-}" >> "${path.join(root, 'proef-0001')}"
+printf '%s\\n' "$1 $2 \${DB_MODE:-} \${OLD_APP_NETWORK:-} \${APP_DOMAIN:-} \${DB_HOST:-} \${DB_NETWORK:-} \${IMAGE_CHANNEL:-}" >> "${path.join(root, 'proef-0001')}"
 touch "$HUB_ROOT/$1/.env"
 printf '#!/usr/bin/env bash\\necho "$*" > "%s"\\n' "${path.join(root, 'proef-0003')}" > "$HUB_ROOT/$1/repo/ops/servertaken/0003-proef-verversen.sh"
 printf '#!/usr/bin/env bash\\necho "$*" > "%s"\\n' "${path.join(root, 'proef-0002')}" > "$HUB_ROOT/$1/repo/ops/servertaken/0002-stack-bijwerken.sh"
+printf '#!/usr/bin/env bash\\necho "$* $OLD_APP_DIR" > "%s"\\n' "${path.join(root, 'prod-0004')}" > "$HUB_ROOT/$1/repo/ops/servertaken/0004-overstap.sh"
 `, { mode: 0o755 });
   fs.writeFileSync(path.join(repo, 'grow-disk.sh'), `#!/usr/bin/env bash\necho "schijf vergroot" > "${path.join(root, 'schijf-gedaan')}"\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(repo, 'setup-app-update.sh'), `#!/usr/bin/env bash\necho "setup met \$SETUP_REF"\n${setupBody}\n`, { mode: 0o755 });
@@ -149,6 +150,9 @@ test('hostscript: openstaand voert de taak uit, legt hem vast en doet daarna nie
   assert.strictEqual(fs.readFileSync(path.join(root, 'proef-0003'), 'utf8').trim(), 'hub-proef --installeren', 'taak 025 richt de knop en de timer in en ververst');
   assert.strictEqual(proefRuns[1], `hub-proef ${REF}`, 'taak 026 zet de servertaken van de proef op de vaste commit');
   assert.strictEqual(fs.readFileSync(path.join(root, 'proef-0002'), 'utf8').trim(), 'hub-proef', 'taak 026 werkt de proef meteen bij');
+  // Task 027: production stack on the existing database (container name, shared network), master images, then 0004.
+  assert.strictEqual(proefRuns[2], `hub-prod ${REF} bestaand aquatech_default aquatech.den-hollander.com aquatech-postgres aquatech_default master`, 'task 027 creates hub-prod next to the old app');
+  assert.match(fs.readFileSync(path.join(root, 'prod-0004'), 'utf8').trim(), /^hub-prod \S+$/, 'task 027 runs the cutover for hub-prod with the old app directory');
   assert.ok(fs.existsSync(path.join(appDir, 'backup-gedraaid')), 'taak 004 maakt direct een back-up');
   assert.deepStrictEqual(fs.readdirSync(systemdDir).sort(), ['aquatech-restore-test-drive.path', 'aquatech-restore-test-drive.service', 'aquatech-restore-test.path', 'aquatech-restore-test.service', 'aquatech-restore-test.timer']);
   assert.match(fs.readFileSync(path.join(root, 'systemctl.log'), 'utf8'), /enable --now aquatech-restore-test\.timer aquatech-restore-test\.path aquatech-restore-test-drive\.path/);

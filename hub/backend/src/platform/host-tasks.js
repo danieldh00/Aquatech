@@ -185,6 +185,12 @@ const HOST_TASKS = [
     description: 'Zet de servertaken van de proefomgeving op de nieuwste versie en werkt de proef meteen bij. Daarna haalt de proefomgeving zelf (elk kwartier) ook nieuwe versies van de huidige app op, zoals de webshop; die bleef tot nu toe op de versie van de eerste start staan. De live app en haar database blijven ongemoeid.',
     addedAt: '2026-12-13',
   },
+  {
+    id: '027-overstap-nieuwe-app',
+    title: 'Overstappen naar de nieuwe app',
+    description: 'Zet de nieuwe app (Laravel en Vue) in productie naast de huidige, op de bestaande database in een eigen schema. Eerst een versleutelde back-up; dan stopt de proefomgeving (geheugen), komen rollen en leesrecht op de oude gegevens erbij, draaien migraties en de overname van alle gegevens, instellingen en accounts (zelfde wachtwoord en 2FA), en leest de webshop voortaan uit de nieuwe app. De huidige app blijft draaien als terugval. Vooraf in de huidige app: Visma automatisch doorsturen en seizoensherinneringen uit. Daarna: in Cloudflare de hostnaam aquatech.den-hollander.com naar http://hub-web:8080.',
+    addedAt: '2026-12-14',
+  },
 ];
 
 const MAX_FILE_BYTES = 64 * 1024;
