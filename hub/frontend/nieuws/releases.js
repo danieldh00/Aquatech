@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.77.6',
+      date: '2026-12-14',
+      title: 'Sorteren op elke kolom in tabellen',
+      items: [
+        { text: 'Elke tabel sorteert nu op elke kolom: klik op de kolomkop voor oplopend en aflopend.' },
+      ],
+    },
+    {
       version: '1.77.5',
       date: '2026-12-14',
       title: 'Klant ziet backorders in Mijn account',

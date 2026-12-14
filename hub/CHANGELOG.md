@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.77.6
+
+UiTable: every labelled column sorts by default (`sortable: false` opts out; unlabeled columns and `head-<key>` slots never sort). Without `v-model:sort` the table sorts the given rows itself (nl locale, numeric text, nl dates, money/percentages, empty last); with `v-model:sort` the screen still sorts and only `sortable: true` columns get a button. Melding: TAK-0047.
+
 ## 1.77.5
 
 Melding: TAK-0046. Shop API: `GET /api/shop/orders/{order}` krijgt `fulfilment` (per regel ordered/delivered/backorder/status/expected_on, zendingen met track & trace). De lijst `…/customers/{id}/orders` en `/api/shop/account/orders` krijgen `has_backorder` per bestelling. Nieuw: `GET /api/shop/customers/{id}/backorders` en `GET /api/shop/account/backorders` (open backorderregels over alle eigen bestellingen). Verwachte datum uit `IncomingDeliveries`.
