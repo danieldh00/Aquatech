@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.76.7',
+      date: '2026-12-14',
+      title: 'Zendingen bij inkooporders (schermen)',
+      items: [
+        { text: 'Nieuw: Inkoop > Zendingen. Je ziet per zending de verwachte aankomst, de levering op ons magazijn en de uiterste ophaaldatum van de container, met een waarschuwing als die nadert. Op een inkooporder maak je met "Zending maken" een zending en zie je wanneer de goederen verwacht worden.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.76.6',
       date: '2026-12-13',
       title: 'Zendingen bij inkooporders (backend)',

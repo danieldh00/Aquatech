@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.76.7
+
+TAK-0033 deel 2: Vue-schermen voor zendingen (lijst en formulier), blok Zendingen op de inkooporder, menu-item Inkoop > Zendingen en API-client `api/shipments.ts`.
+
 ## 1.76.6
 
 Backend van TAK-0033 deel 1: tabellen `shipments` en `shipment_orders` (migratie 0279), `ShipmentSchedule` (berekende datums, handmatige datum wint), routes onder `/api/purchasing/shipments` en `/api/purchasing/orders/{order}/shipments`.
