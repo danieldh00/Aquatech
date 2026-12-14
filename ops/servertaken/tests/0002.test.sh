@@ -21,6 +21,7 @@ DB_MODE=eigen
 DB_HOST=
 DB_NETWORK=
 OLD_APP_NETWORK=
+IMAGE_SIGNATURE=off
 ENV
 
 # Fake docker: digest comes from $FAKE_STATE/digest, `compose up` fails when $FAKE_STATE/fail exists,
@@ -48,10 +49,19 @@ case "$1" in
 esac
 SH
 chmod +x "$WORK/bin/docker"
-# Fake cosign: verifies the tag and prints the verified digest ($FAKE_STATE/olddigest) like cosign's JSON;
-# fails when $FAKE_STATE/cosignfail exists. A pull of an old-app tag (instead of a digest) exits 9 in fake docker.
-printf '#!/usr/bin/env bash\necho "$*" >>"%s/cosign"\n[ ! -e "%s/cosignfail" ] || exit 1\nprintf %s "$(cat "%s/olddigest")"\n' \
-  "$FAKE_STATE" "$FAKE_STATE" "'[{\"critical\":{\"image\":{\"docker-manifest-digest\":\"sha256:%s\"}}}]'" "$FAKE_STATE" >"$WORK/bin/cosign"
+# Fake cosign: verifies the tag and prints the verified digest like cosign's JSON: the old app's from
+# $FAKE_STATE/olddigest (fails when $FAKE_STATE/cosignfail exists), the new stack's from $FAKE_STATE/digest (fails
+# when $FAKE_STATE/newcosignfail exists). A pull of an old-app tag (instead of a digest) exits 9 in fake docker.
+cat >"$WORK/bin/cosign" <<'SH'
+#!/usr/bin/env bash
+echo "$*" >>"$FAKE_STATE/cosign"
+if [[ "${@: -1}" == *aquatech:latest ]]; then
+  [ ! -e "$FAKE_STATE/cosignfail" ] || exit 1; source_file=olddigest
+else
+  [ ! -e "$FAKE_STATE/newcosignfail" ] || exit 1; source_file=digest
+fi
+printf '[{"critical":{"image":{"docker-manifest-digest":"sha256:%s"}}}]' "$(cat "$FAKE_STATE/$source_file")"
+SH
 chmod +x "$WORK/bin/cosign"
 # Fake id: root unless $FAKE_STATE/uid says otherwise.
 printf '#!/usr/bin/env bash\ncat "%s/uid" 2>/dev/null || echo 0\n' "$FAKE_STATE" >"$WORK/bin/id"
@@ -203,4 +213,20 @@ if HUB_UPDATE_WAIT=1 bash "$TASK" hub-test >"$WORK/out" 2>&1; then fail "busy lo
 grep -q 'andere update loopt nog' "$WORK/out" || fail "busy lock message"
 run || fail "timer run with busy lock skips quietly"; grep -q 'andere update loopt al' "$WORK/out" || fail "timer skip message"
 wait "$holder"; pass "a server task waits for the lock; the timer skips quietly"
+# The new stack's own images: with IMAGE_SIGNATURE=required (the default) only a digest signed by nieuw-images.yml
+# on master starts, pulled by digest; without a valid signature nothing changes.
+SIGNED="$HUB_ROOT/hub-test"; sed -i '/^IMAGE_SIGNATURE=/d' "$SIGNED/.env"
+NEW1=$(printf 'a%.0s' {1..64}); NEW2=$(printf 'b%.0s' {1..64})
+echo "$NEW1" >"$FAKE_STATE/digest"; : >"$FAKE_STATE/cosign"; run --force || fail "signed update"
+grep -qx "APP_IMAGE=ghcr.io/x/app@sha256:$NEW1" "$SIGNED/images.env" || fail "app pinned to the verified digest"
+grep -qF 'nieuw-images\.yml@refs/heads/master' "$FAKE_STATE/cosign" || fail "checked against nieuw-images.yml on master"
+grep -q 'ghcr.io/x/web:master' "$FAKE_STATE/cosign" || fail "web image checked too"
+echo "$NEW2" >"$FAKE_STATE/digest"; touch "$FAKE_STATE/newcosignfail"; n=$(ups); before="$(cat "$SIGNED/images.env")"
+if run; then fail "unsigned new image must fail"; fi
+grep -q 'niet bevestigd' "$WORK/out" || fail "signature failure reported"
+[ "$(ups)" = "$n" ] || fail "unsigned image must not start"; [ "$(cat "$SIGNED/images.env")" = "$before" ] || fail "images.env untouched"
+rm "$FAKE_STATE/newcosignfail"; mv "$WORK/bin/cosign" "$WORK/cosign.off"
+if run; then fail "missing cosign must fail"; fi; grep -q 'cosign ontbreekt' "$WORK/out" || fail "missing cosign reported"
+mv "$WORK/cosign.off" "$WORK/bin/cosign"
+pass "the new stack only starts images signed by nieuw-images.yml on master, pulled by digest"
 echo "all 0002 tests passed"

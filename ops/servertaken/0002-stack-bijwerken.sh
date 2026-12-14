@@ -67,14 +67,42 @@ for name in app_key db_migrate_password db_app_password; do
 done
 optional_secret graph_client_secret
 
+# Like the old app (B-03, deploy/apps01/update.sh): only images with a cosign signature from nieuw-images.yml on
+# master start. cosign resolves the channel tag and verifies that digest; only then is exactly that digest pulled.
+# IMAGE_SIGNATURE=off in the stack's .env skips the check (emergency only, logged).
+SIGNATURE="$(env_get IMAGE_SIGNATURE "$STACK_DIR/.env" 2>/dev/null || true)"
+SIGNATURE="${SIGNATURE:-required}"
+[[ "$SIGNATURE" =~ ^(required|off)$ ]] || die "IMAGE_SIGNATURE moet required of off zijn"
+[ "$SIGNATURE" = off ] && log "LET OP: handtekening van de images wordt niet gecontroleerd (IMAGE_SIGNATURE=off)"
+[ "$SIGNATURE" = off ] || command -v cosign >/dev/null 2>&1 || die "cosign ontbreekt (oude servertaak 011); zonder handtekeningcontrole start er niets"
+
 # errexit does not apply inside $(...): a failed pull must not fall back to the stale local tag.
+# Exit 1 = pull failed, 2 = no valid signature.
 resolve() {
-  local tag="${2:-$IMAGE_CHANNEL}"
-  docker pull --quiet "$1:$tag" >/dev/null || return 1
-  docker image inspect --format '{{index .RepoDigests 0}}' "$1:$tag"
+  local tag="${2:-$IMAGE_CHANNEL}" output digest
+  if [ "$SIGNATURE" = off ]; then
+    docker pull --quiet "$1:$tag" >/dev/null || return 1
+    docker image inspect --format '{{index .RepoDigests 0}}' "$1:$tag"
+    return 0
+  fi
+  output="$(cosign verify \
+    --certificate-identity-regexp '^https://github\.com/danieldh00/[Aa]quatech/\.github/workflows/nieuw-images\.yml@refs/heads/master$' \
+    --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' "$1:$tag" 2>/dev/null)" || return 2
+  digest="$(grep -oE '"docker-manifest-digest": *"sha256:[0-9a-f]{64}"' <<<"$output" | grep -oE 'sha256:[0-9a-f]{64}' | sort -u)"
+  [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || return 2
+  docker pull --quiet "$1@$digest" >/dev/null || return 1
+  printf '%s@%s' "$1" "$digest"
 }
-new_app="$(resolve "$APP_IMAGE_REPO")" || die "pull van $APP_IMAGE_REPO:$IMAGE_CHANNEL mislukt"
-new_web="$(resolve "$WEB_IMAGE_REPO")" || die "pull van $WEB_IMAGE_REPO:$IMAGE_CHANNEL mislukt"
+# resolve_or_die <repo>: the verified digest, or stop with the reason.
+resolve_or_die() {
+  local result rc=0
+  result="$(resolve "$1")" || rc=$?
+  [ "$rc" -ne 2 ] || die "handtekening van $1:$IMAGE_CHANNEL niet bevestigd (nieuw-images.yml op master); niets bijgewerkt"
+  [ "$rc" -eq 0 ] || die "pull van $1:$IMAGE_CHANNEL mislukt"
+  printf '%s' "$result"
+}
+new_app="$(resolve_or_die "$APP_IMAGE_REPO")" || exit 1
+new_web="$(resolve_or_die "$WEB_IMAGE_REPO")" || exit 1
 new_env="APP_IMAGE=$new_app"$'\n'"WEB_IMAGE=$new_web"
 # The test stack runs its own copy of the old app (service oudeapp). It follows the newest release of the old
 # app on its own; without this it kept the image it first started with, because `up` never pulls and the host's
