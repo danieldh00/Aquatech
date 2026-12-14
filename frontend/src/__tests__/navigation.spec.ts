@@ -47,6 +47,13 @@ describe('visibleNavigation', () => {
     expect(searchBeheerMenu(beheerMenu, 'mollie').flatMap((group) => group.items.map((item) => item.label))).toEqual(['Betalen'])
   })
 
+  it('hides the season reminders settings when that module is off', () => {
+    const labels = (isOn: (module: string) => boolean) =>
+      visibleBeheerMenu(() => true, isOn).flatMap((group) => group.items.map((item) => item.label))
+    expect(labels(() => true)).toContain('Seizoensherinneringen')
+    expect(labels((module) => module !== 'seizoensherinneringen')).not.toContain('Seizoensherinneringen')
+  })
+
   it('opens Beheer > Overzicht > Plannen on its own Beheer route, not the planner screen', () => {
     const overview = beheerMenu.find((group) => group.title === 'Overzicht')
     const item = overview?.items.find((candidate) => candidate.label === 'Plannen')

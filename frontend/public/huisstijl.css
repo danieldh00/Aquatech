@@ -10,6 +10,9 @@
 
 :root {
   --at-navy: #172f5e;
+  --at-surface: #fff;
+  --at-line: #dde3e8;
+  --at-preview-bg: #f4f6f8;
   --at-green: #137a41;
   --at-green-dark: #137a41;
   --at-green-soft: #e7f5ed;
