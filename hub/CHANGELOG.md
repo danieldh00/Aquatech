@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.79.0
+
+Nieuwe route `/beheer/plannen` (`beheer-plans`) in het Beheer-chunk, zelfde `PlannenView`; menu-item Plannen wijst daarheen. De terug-knoppen op detailschermen (artikel, factuur, offerte, werkorder, bestelling, retour, inkooporder, zending, klant, klantdossier e.a.) zijn verwijderd.
+
 ## 1.78.9
 
 Nieuwe stack: kruimelpad in `AppHeader` (`src/breadcrumbs.ts`, afgeleid van de zijbalk en het Beheer-menu; detailschermen noemen het record via `useRecordLabel`) en `ArticlePackagings` onder het tweekolomsraster van `ArtikelView`.
