@@ -31,6 +31,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiStats from '@/components/ui/UiStats.vue'
 import UiTable from '@/components/ui/UiTable.vue'
+import { sortRows, type SortState } from '@/components/ui/sort'
 import { useSubmit } from '@/composables/useSubmit'
 import ArticleTextarea from '@/components/articles/ArticleTextarea.vue'
 import { downloadArticleExport } from '@/api/articleTransfer'
@@ -98,16 +99,16 @@ const pageSize = ref(ARTICLE_LIST_PAGE_SIZE)
 
 const columns = [
   { key: 'select', label: '' },
-  { key: 'code', label: 'Artikel', sortKey: 'code' },
-  { key: 'location', label: 'Locatie', sortValue: (row: ArticleSummary) => row.stock?.location },
-  { key: 'on_hand', label: 'Op voorraad', align: 'right' as const, sortValue: (row: ArticleSummary) => numberOf(row.stock?.on_hand) },
-  { key: 'reserved', label: 'Gereserveerd', align: 'right' as const, sortValue: (row: ArticleSummary) => numberOf(row.stock?.reserved) },
-  { key: 'available', label: 'Beschikbaar', align: 'right' as const, sortValue: (row: ArticleSummary) => numberOf(row.stock?.available) },
-  { key: 'min_qty', label: 'Minimum', align: 'right' as const, sortValue: (row: ArticleSummary) => numberOf(row.stock?.min_qty) },
-  { key: 'sale', label: 'Verkoopprijs', align: 'right' as const, sortKey: 'sale_price_cents' },
-  { key: 'margin', label: 'Marge', align: 'right' as const, sortValue: (row: ArticleSummary) => marginOf(row) },
-  { key: 'webshop', label: 'Webshop', sortValue: (row: ArticleSummary) => row.shop_published === true },
-  { key: 'value', label: 'Waarde', align: 'right' as const, sortValue: (row: ArticleSummary) => row.stock?.value_cents },
+  { key: 'code', label: 'Artikel', sortable: true, sortValue: (row: ArticleSummary) => row.code },
+  { key: 'location', label: 'Locatie', sortable: true, sortValue: (row: ArticleSummary) => row.stock?.location },
+  { key: 'on_hand', label: 'Op voorraad', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => numberOf(row.stock?.on_hand) },
+  { key: 'reserved', label: 'Gereserveerd', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => numberOf(row.stock?.reserved) },
+  { key: 'available', label: 'Beschikbaar', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => numberOf(row.stock?.available) },
+  { key: 'min_qty', label: 'Minimum', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => numberOf(row.stock?.min_qty) },
+  { key: 'sale', label: 'Verkoopprijs', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => row.sale_price_cents },
+  { key: 'margin', label: 'Marge', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => marginOf(row) },
+  { key: 'webshop', label: 'Webshop', sortable: true, sortValue: (row: ArticleSummary) => row.shop_published === true },
+  { key: 'value', label: 'Waarde', align: 'right' as const, sortable: true, sortValue: (row: ArticleSummary) => row.stock?.value_cents },
 ]
 
 /** A stock quantity as text ("22") to a number for sorting; undefined without stock. */
@@ -118,7 +119,14 @@ function numberOf(text: string | undefined): number | undefined {
 // Article groups opened in the list, with their loaded sub-articles shown under the group like the old app.
 const openGroups = ref<string[]>([])
 const subArticles = ref<Record<string, ArticleSummary[]>>({})
-const rows = computed(() => articles.value.flatMap((article) => (openGroups.value.includes(article.id) ? [article, ...(subArticles.value[article.id] ?? [])] : [article])))
+const sort = ref<SortState | undefined>(undefined)
+/** The loaded page sorted on the chosen column; sub-articles stay under their group. */
+const sortedArticles = computed(() => {
+  const choice = sort.value
+  const column = columns.find((candidate) => candidate.key === choice?.key)
+  return choice === undefined || column === undefined || column.sortValue === undefined ? articles.value : sortRows(articles.value, choice, column.sortValue)
+})
+const rows = computed(() => sortedArticles.value.flatMap((article) => (openGroups.value.includes(article.id) ? [article, ...(subArticles.value[article.id] ?? [])] : [article])))
 
 /** Opens or closes the sub-articles of a group; the first opening loads them. */
 async function toggleGroup(group: ArticleSummary): Promise<void> {
@@ -504,6 +512,7 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
           :total="total"
         />
         <UiTable
+          v-model:sort="sort"
           :columns="columns"
           :rows="rows"
           :row-key="(article) => article.id"
@@ -916,6 +925,10 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
   background: none;
   color: var(--color-text-muted);
   cursor: pointer;
+}
+
+.list :deep(td:nth-child(2)) {
+  min-width: 300px;
 }
 
 .list :deep(tr.sub-item > td:first-child) {

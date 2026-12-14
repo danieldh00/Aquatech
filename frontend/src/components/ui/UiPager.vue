@@ -134,10 +134,16 @@ function setPageSize(value: string): void {
 
 .ui-pager__left,
 .ui-pager__size {
+  white-space: nowrap;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
+}
+
+.ui-pager__size :deep(select) {
+  width: auto;
+  min-width: 5rem;
 }
 
 .ui-pager__page {

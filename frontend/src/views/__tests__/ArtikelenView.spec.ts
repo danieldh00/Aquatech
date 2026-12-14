@@ -166,6 +166,20 @@ describe('ArtikelenView', () => {
     expect(wrapper.findAll('tbody tr')).toHaveLength(1)
   })
 
+  it('sorts the groups and keeps the sub-articles under their group', async () => {
+    const groupA = summary({ id: '0193a1c2-7d4e-7f00-8a00-0000000000a2', code: 'A', is_group: true, sub_items_count: 1 })
+    const groupB = summary({ id: '0193a1c2-7d4e-7f00-8a00-0000000000a3', code: 'B', is_group: false })
+    const sub = summary({ id: '0193a1c2-7d4e-7f00-8a00-0000000000a5', code: 'A.1', group_id: groupA.id })
+    const { wrapper } = await mountWith({ [firstPage]: [200, page([groupA, groupB])], [`GET /api/articles?group=${groupA.id}&page=1&per_page=200`]: [200, page([sub])] })
+    await wrapper.find('button.toggle').trigger('click')
+    await flushPromises()
+    const header = wrapper.findAll('th button').find((candidate) => candidate.text().startsWith('Artikel'))
+    await header?.trigger('click')
+    await header?.trigger('click')
+    const codes = wrapper.findAll('tbody tr').map((row) => row.find('a.code').text())
+    expect(codes).toEqual(['B', 'A', 'A.1'])
+  })
+
   it('has the filter checkboxes and the import/export buttons of the old list', async () => {
     const { wrapper } = await mountWith()
     const labels = wrapper.findAll('.art-filters label.chk').map((label) => label.text())
