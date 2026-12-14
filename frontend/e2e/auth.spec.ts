@@ -84,7 +84,7 @@ test('sets up 2FA and shows the recovery codes once', async ({ page }) => {
 
   await expect(page.getByText('code-8-abcdef')).toBeVisible()
   await page.getByRole('button', { name: 'Ik heb ze bewaard' }).click()
-  await expect(page.getByText('Tweestapsverificatie staat aan.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Uitzetten' })).toBeVisible()
   await openMenu(page)
   await expect(page.getByRole('navigation')).toBeVisible()
 })

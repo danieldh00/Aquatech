@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Account\DisableTwoFactorController;
 use App\Domains\Account\EndOtherSessionsController;
 use App\Domains\Account\MeController;
 use App\Domains\Account\ProfileController;
@@ -18,4 +19,9 @@ Route::middleware(['auth:sanctum', 'throttle:5,15,account-profile'])->group(func
 // "Overal elders uitloggen" (ADR 0013): only ever reduces access, so no password confirmation; a tight limit instead.
 Route::middleware(['auth:sanctum', 'throttle:5,1,account-sessions'])->group(function (): void {
     Route::post('/account/sessions/end-others', EndOtherSessionsController::class)->name('account.sessions.end-others');
+});
+
+// Turning the own 2FA off needs password + code: tight limit against guessing.
+Route::middleware(['auth:sanctum', 'throttle:5,15,account-two-factor'])->group(function (): void {
+    Route::post('/account/two-factor/disable', DisableTwoFactorController::class)->name('account.two-factor.disable');
 });

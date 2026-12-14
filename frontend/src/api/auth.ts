@@ -70,6 +70,11 @@ export function regenerateRecoveryCodes(client: ApiClient = api): Promise<void> 
   return client.request('/api/auth/user/two-factor-recovery-codes', { method: 'POST' })
 }
 
+/** Turns the own 2FA off after the current password and a code from the app (or a recovery code). */
+export function disableTwoFactor(input: { password: string; code: string }, client: ApiClient = api): Promise<void> {
+  return client.request('/api/account/two-factor/disable', { method: 'POST', body: input })
+}
+
 export function updatePassword(
   input: { current_password: string; password: string; password_confirmation: string },
   client: ApiClient = api,

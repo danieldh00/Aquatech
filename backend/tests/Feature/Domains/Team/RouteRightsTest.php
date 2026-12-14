@@ -24,6 +24,7 @@ final class RouteRightsTest extends TestCase
         'api/me' => 'own account and the flags of the session',
         'api/account/profile' => 'own profile only',
         'api/account/sessions/end-others' => 'own sessions only',
+        'api/account/two-factor/disable' => 'own 2FA only',
         'api/address-lookup' => 'postcode lookup, no organisation data',
         'api/news' => 'filters on the audience of the account; writing needs right nieuws',
         'api/news/seen' => 'own read marker only',
