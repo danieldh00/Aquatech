@@ -115,7 +115,8 @@ final class CustomerBackordersTest extends TestCase
         $flags = [];
         foreach ($orders as $row) {
             $this->assertIsArray($row);
-            $flags[(string) $row['id']] = $row['has_backorder'];
+            $this->assertIsString($row['id']);
+            $flags[$row['id']] = $row['has_backorder'];
         }
         $this->assertTrue($flags[$partly]);
         $this->assertFalse($flags[$untouched]);
