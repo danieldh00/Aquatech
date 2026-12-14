@@ -2,8 +2,9 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
+import { crumbsFor, DETAIL_PREFIXES, type Crumb } from '@/breadcrumbs'
 import { openTasks, refreshTasks, taskTotal } from '@/api/tasks'
-import { useSubmit } from '@/composables/useSubmit'
+import { currentBeheerTrail, currentRecordLabel, useSubmit } from '@/composables/useSubmit'
 import { blocksOf, navigation, visibleNavigation, type NavGroup, type NavItem } from '@/navigation'
 import { can, moduleOn, session, signOut } from '@/session'
 
@@ -86,20 +87,20 @@ function isCurrent(item: NavItem): boolean {
   if (item.to === undefined) return false
   try {
     const path = router.resolve(item.to).path
-    return path === route.path || (item.under ?? []).some((prefix) => route.path === prefix || route.path.startsWith(`${prefix}/`))
+    return path === route.path || [...(item.under ?? []), ...(DETAIL_PREFIXES[path] ?? [])].some((prefix) => route.path === prefix || route.path.startsWith(`${prefix}/`))
   } catch {
     return false
   }
 }
 
-/** Name of the open screen, shown in the top bar like the module title in the old app; empty on the overview. */
-const pageTitle = computed(() => {
-  if (customerOnly.value) return 'Mijn portaal'
-  for (const group of navigation) {
-    const match = group.items.find((item) => isCurrent(item))
-    if (match) return match.title ?? match.label
+/** Trail to the open screen (group > sub-heading > page > record), shown in the top bar; empty on the overview. */
+const crumbs = computed<Crumb[]>(() => {
+  if (customerOnly.value) return [{ label: 'Mijn portaal' }]
+  const trail = route.path.startsWith('/beheer') ? currentBeheerTrail.value : null
+  if (trail !== null) {
+    return [{ label: 'Beheer', to: { name: 'plan-requests' } }, { label: trail.group }, { label: trail.page }]
   }
-  return ''
+  return crumbsFor(route.path, groups.value, (to) => router.resolve(to).path, currentRecordLabel.value, Object.keys(route.params).length > 0)
 })
 
 /** The badge of an entry, 0 when it has none. */
@@ -240,14 +241,34 @@ async function onSignOut(): Promise<void> {
         alt="AquaTech Service"
       >
       <span
-        v-if="pageTitle"
+        v-if="crumbs.length > 0"
         class="brand-sep"
         aria-hidden="true"
       />
-      <span
-        v-if="pageTitle"
-        class="brand-name"
-      >{{ pageTitle }}</span>
+      <div
+        v-if="crumbs.length > 0"
+        class="brand-name crumbs"
+        role="navigation"
+        aria-label="Kruimelpad"
+      >
+        <ol>
+          <li
+            v-for="(crumb, index) in crumbs"
+            :key="index"
+            :aria-current="crumb.to === undefined ? 'page' : undefined"
+          >
+            <RouterLink
+              v-if="crumb.to !== undefined"
+              :to="crumb.to"
+            >
+              {{ crumb.label }}
+            </RouterLink>
+            <template v-else>
+              {{ crumb.label }}
+            </template>
+          </li>
+        </ol>
+      </div>
     </div>
     <div class="topbar-right">
       <span

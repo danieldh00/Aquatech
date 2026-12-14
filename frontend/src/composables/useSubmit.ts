@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { onBeforeUnmount, ref, watchEffect, type Ref } from 'vue'
 
 import { ApiError, ApiValidationError, type FieldErrors } from '@/api/errors'
 
@@ -42,4 +42,44 @@ export function useSubmit() {
   }
 
   return { busy, error, fieldErrors, fieldError, run }
+}
+
+// Lives here (not in its own file) so the build adds no extra chunk to the preload map of the main bundle.
+/** Name of the record that is open (article code, invoice number); a detail screen sets it, the top bar shows it. */
+const recordLabel = ref<string | null>(null)
+
+/** The record label as the top bar reads it. */
+export const currentRecordLabel: Readonly<Ref<string | null>> = recordLabel
+
+/**
+ * Lets a detail screen name the open record in the trail of the top bar ("Artikelen > Artikelen > UD.KBI.20.12").
+ * An empty or missing value falls back to a generic label; the name is cleared when the screen goes away.
+ */
+export function useRecordLabel(label: () => string | null | undefined): void {
+  let mine: string | null = null
+  watchEffect(() => {
+    const value = label()
+    mine = value === null || value === undefined || value.trim() === '' ? null : value.trim()
+    recordLabel.value = mine
+  })
+  onBeforeUnmount(() => {
+    // A screen that opens before this one unmounts has already set its own name; only clear what is still ours.
+    if (recordLabel.value === mine) recordLabel.value = null
+  })
+}
+
+/** Group and page of the open Beheer screen; the Beheer menu sets it, the top bar shows it after "Beheer". */
+const beheerTrailState = ref<{ group: string; page: string } | null>(null)
+
+/** The Beheer group and page as the top bar reads them. */
+export const currentBeheerTrail: Readonly<Ref<{ group: string; page: string } | null>> = beheerTrailState
+
+/** Lets the Beheer menu name the open page ("Koppelingen", "DPD verzendlabels") for the top bar; cleared when it goes away. */
+export function useBeheerTrail(trail: () => { group: string; page: string } | null): void {
+  watchEffect(() => {
+    beheerTrailState.value = trail()
+  })
+  onBeforeUnmount(() => {
+    beheerTrailState.value = null
+  })
 }

@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import { searchBeheerMenu, visibleBeheerMenu, type BeheerItem } from '@/beheer-menu'
+import { useBeheerTrail } from '@/composables/useSubmit'
 import { can, moduleOn } from '@/session'
 
 /*
@@ -37,6 +38,12 @@ const currentLabel = computed(() => {
   const group = menu.value.find((candidate) => candidate.items.some(isCurrent))
   const item = group?.items.find(isCurrent)
   return group && item ? `${group.title}: ${item.label}` : 'Beheer'
+})
+
+useBeheerTrail(() => {
+  const group = menu.value.find((candidate) => candidate.items.some(isCurrent))
+  const item = group?.items.find(isCurrent)
+  return group && item ? { group: group.title, page: item.label } : null
 })
 
 /** Reads the group the user opened last; storage can be blocked. */

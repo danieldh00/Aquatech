@@ -1,10 +1,13 @@
 import { mount } from '@vue/test-utils'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { fakeApi, owner, stubFetch } from '@/__tests__/fake-api'
 import { refreshSession, resetSessionForTests } from '@/session'
+
+import { useBeheerTrail } from '@/composables/useSubmit'
 
 import AppHeader from '../AppHeader.vue'
 
@@ -22,11 +25,12 @@ function makeRouter() {
       { path: '/retouren', name: 'returns', component: { template: '<div />' } },
       { path: '/offertes', name: 'quotes', component: { template: '<div />' } },
       { path: '/facturen', name: 'invoices', component: { template: '<div />' } },
+      { path: '/facturen/:id', name: 'invoice', component: { template: '<div />' } },
       { path: '/ai-koppeling', name: 'ai-connector', component: { template: '<div />' } },
       { path: '/inloggen', name: 'login', component: { template: '<div />' } },
+      { path: '/beheer/aanvragen', name: 'plan-requests', component: { template: '<div />' } },
       { path: '/beheer/gebruikers', name: 'users', component: { template: '<div />' } },
       { path: '/beheer/rollen', name: 'roles', component: { template: '<div />' } },
-      { path: '/beheer/aanvragen', name: 'plan-requests', component: { template: '<div />' } },
       { path: '/beheer/instellingen', name: 'settings', component: { template: '<div />' } },
       { path: '/beheer/modules', name: 'modules', component: { template: '<div />' } },
       { path: '/beheer/kpis', name: 'kpis', component: { template: '<div />' } },
@@ -105,6 +109,31 @@ describe('AppHeader', () => {
     const active = wrapper.get('[aria-current="page"]')
     expect(active.text()).toBe('Overzicht')
     expect(wrapper.text()).toContain('Uitloggen')
+  })
+
+  it('shows a trail of clickable crumbs with the record name last', async () => {
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
+    const router = makeRouter()
+    await router.push('/facturen/abc')
+    const wrapper = mount(AppHeader, { global: { plugins: [router] } })
+
+    const trail = wrapper.get('[aria-label="Kruimelpad"]')
+    expect(trail.findAll('li').map((item) => item.text())).toEqual(['Verkoop', 'Facturen', 'Details'])
+    expect(trail.findAll('a').map((link) => link.text())).toEqual(['Verkoop', 'Facturen'])
+    expect(trail.get('[aria-current="page"]').text()).toBe('Details')
+  })
+
+  it('shows Beheer, group and page for a Beheer screen once the menu names them', async () => {
+    await refreshSession(fakeApi({ 'GET /api/me': [200, owner] }))
+    const router = makeRouter()
+    await router.push('/beheer/koppelingen/dpd')
+    const menu = defineComponent({ setup() { useBeheerTrail(() => ({ group: 'Koppelingen', page: 'DPD verzendlabels' })); return () => null } })
+    const menuWrapper = mount(menu)
+    const wrapper = mount(AppHeader, { global: { plugins: [router] } })
+
+    const labels = wrapper.get('[aria-label="Kruimelpad"]').findAll('li').map((item) => item.text())
+    expect(labels).toEqual(['Beheer', 'Koppelingen', 'DPD verzendlabels'])
+    menuWrapper.unmount()
   })
 
   it('goes to the sign-in page after the server ended the session', async () => {

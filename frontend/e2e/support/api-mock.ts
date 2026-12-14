@@ -462,7 +462,7 @@ const article = {
   price: { factor: '1.9000', source: 'categorie', factor_price_cents: 228, margin_pct: 47.4 },
   group: null,
   aliases: [{ alias: 'OUD-123', kind: 'oud' }],
-  suppliers: [{ supplier_id: supplierId, supplier_name: 'Groothandel Noord', supplier_sku: 'GN-4711', cost_price_cents: 120, order_qty: 10, lead_days: 3, preferred: true, supplier_product_name: '', supplier_note: '', packs: [] }],
+  suppliers: [{ supplier_id: supplierId, supplier_name: 'Groothandel Noord', supplier_sku: 'GN-4711', cost_price_cents: 120, order_qty: 10, lead_days: 3, lead_days_min: 3, preferred: true, supplier_product_name: '', supplier_note: '', packs: [] }],
   packagings: [{ id: '0193a1c2-7d4e-7f00-8a00-0000000e0009', code: 'DS', name: 'Doos', parent_code: null, parent_qty: null, factor: 25, sale_price_cents: null, business_price_cents: null, ean: null, audience: 'iedereen', active: true, stock: 0, cost_price_cents: 3000 }],
   stock_split: [],
   stock_loose: null,

@@ -25,7 +25,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
-import { useSubmit } from '@/composables/useSubmit'
+import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { centsToInput, formatCents, inputToCents } from '@/utils/money'
 
 import './web-orders.css'
@@ -40,6 +40,7 @@ import './web-orders.css'
 const route = useRoute()
 
 const detail = ref<ReturnDetail | null>(null)
+useRecordLabel(() => detail.value?.return.number)
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 

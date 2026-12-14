@@ -46,7 +46,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import UiTextarea from '@/components/ui/UiTextarea.vue'
-import { useSubmit } from '@/composables/useSubmit'
+import { useSubmit, useRecordLabel } from '@/composables/useSubmit'
 import { centsToInput, formatCents, inputToCents } from '@/utils/money'
 
 import { backupText, statusTone } from './order-status'
@@ -83,6 +83,7 @@ interface LineRow {
 }
 
 const order = ref<Order | null>(null)
+useRecordLabel(() => order.value?.number)
 const loading = ref(false)
 const loadError = ref<string | null>(null)
 const notice = ref<string | null>(null)
