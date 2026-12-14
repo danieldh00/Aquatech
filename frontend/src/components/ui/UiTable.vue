@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="Row">
-import { computed, getCurrentInstance, useSlots } from 'vue'
+import { computed, getCurrentInstance, inject, useSlots } from 'vue'
+import { routerKey, type RouteLocationRaw } from 'vue-router'
 
 import UiEmpty from './UiEmpty.vue'
 import { sortKeyOf, sortRows, type SortState } from './sort'
@@ -36,7 +37,25 @@ const props = defineProps<{
   empty?: string
   /** Extra class on a body row (for example an indented sub-row). */
   rowClass?: (row: Row) => string | undefined
+  /** Where a click on the row goes (the whole row is clickable; keep a link in one cell for keyboard users). */
+  rowTo?: (row: Row) => RouteLocationRaw
 }>()
+
+/** The router when the app has one; tables in a test without router just do not navigate. */
+const router = inject(routerKey, null)
+
+/** Open the row's target, unless the click was on a link, button or field (those do their own thing) or the user is selecting text. */
+function openRow(row: Row, event: MouseEvent): void {
+  if (!props.rowTo || !router || event.defaultPrevented || event.button !== 0) return
+  const target = event.target as HTMLElement | null
+  if (target?.closest('a, button, input, select, textarea, label')) return
+  if (window.getSelection()?.toString()) return
+  if (event.ctrlKey || event.metaKey) {
+    window.open(router.resolve(props.rowTo(row)).href, '_blank')
+    return
+  }
+  void router.push(props.rowTo(row))
+}
 
 defineSlots<Record<`cell-${string}`, (props: { row: Row }) => unknown> & Record<`head-${string}`, () => unknown>>()
 
@@ -129,7 +148,8 @@ function cellText(row: Row, key: string): string {
         <tr
           v-for="row in shownRows"
           :key="rowKey(row)"
-          :class="rowClass?.(row)"
+          :class="[rowClass?.(row), rowTo && 'ui-table__row--link']"
+          @click="openRow(row, $event)"
         >
           <td
             v-for="column in columns"
@@ -173,6 +193,10 @@ function cellText(row: Row, key: string): string {
   border-bottom: 1px solid var(--color-border);
   vertical-align: middle;
   white-space: nowrap;
+}
+
+.ui-table__row--link {
+  cursor: pointer;
 }
 
 .ui-table tbody tr:last-child td {
