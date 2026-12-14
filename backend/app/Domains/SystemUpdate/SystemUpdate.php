@@ -337,10 +337,12 @@ final class SystemUpdate
             return null;
         }
 
-        /** @var array<string, mixed>|null $result */
-        $result = is_array($parsed) && ! array_is_list($parsed) ? $parsed : null;
+        if (! is_array($parsed) || array_is_list($parsed)) {
+            return null;
+        }
 
-        return $result;
+        /** @var array<string, mixed> $parsed */
+        return $parsed;
     }
 
     /**
