@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.78.4',
+      date: '2026-12-14',
+      title: 'Bestelling openen door op de rij te klikken',
+      items: [
+        { text: 'Op alle lijsten opent een klik op de rij het item (bestelling, artikel, offerte, factuur, werkorder, klant, enzovoort).' },
+        { text: 'Na een nieuwe versie werkt een geopende pagina weer: links laden de nieuwe versie automatisch.' },
+      ],
+    },
+    {
       version: '1.78.3',
       date: '2026-12-14',
       title: 'Nieuwe contactpagina in de webshop',

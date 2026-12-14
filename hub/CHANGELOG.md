@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.78.4
+
+Hele rij klikbaar (UiTable `rowTo`) op 13 lijsten; eenmalige herlaad bij een verouderd schermbestand (`router/chunk-reload.ts`).
+
 ## 1.78.3
 
 Webshop `/contact/` optie C (TAK-0032): `contactPage()` tekent `.contact-tiles` en onderwerp-chips (radio + label, zonder script) in plaats van de navy balk en keuzelijst; zelfde veldnamen en onderwerpsleutels. Vangrail `frozen-domain` kent een `*`-uitzondering en laat de storefront-bestanden toe.
