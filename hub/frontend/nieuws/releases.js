@@ -13,6 +13,16 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.78.5',
+      date: '2026-12-14',
+      title: 'Overal dezelfde indeling van schermen',
+      items: [
+        { text: 'Facturen, Debiteuren, Visma en Factuurinstellingen hebben nu dezelfde kop en tabbalk, en de titel staat altijd bovenin.' },
+        { text: 'Kaarten (zoals bij het archief) hebben overal dezelfde ruimte tussen formulier, knoppen en tabel.' },
+        { text: 'De knop "Bestand kiezen" heeft overal het uiterlijk van de app.' },
+      ],
+    },
+    {
       version: '1.78.4',
       date: '2026-12-14',
       title: 'Bestelling openen door op de rij te klikken',
