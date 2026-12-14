@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.78.2
+
+Servertaak `029-nieuwe-app-updaten-herstellen` in de lijst servertaken (`hub/backend/src/platform/host-tasks.js`, de enige toegestane wijziging in de bevroren oude app): zet het updaten vanuit de nieuwe app (knoppen op Beheer > Systeem > Updates) opnieuw in voor elke bestaande stack en toont een diagnose. Geen effect op de oude app.
+
 ## 1.78.1
 
 Rooktests (`tests/smoke/rooktests.spec.js`) gebruiken de selectors van de Vue-inlogpagina (`#email`, `#password`, knop *Inloggen*) en het dashboard (`.dash h1`) in plaats van die van de oude app. `SMOKE_ORG` vervalt (de nieuwe login heeft geen organisatiecode).
