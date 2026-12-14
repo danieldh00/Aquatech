@@ -3,6 +3,8 @@
 Short entry point for AI agents. Details: `CLAUDE.md` (full working memory per area), `README.md` (overview), `hub/DOCS.md`.
 **One source for the rules:** if both files say something, `CLAUDE.md` wins; this file is the quick map.
 
+**The old app (`hub/`) is frozen (Daniël 2026-12-14, hard rule).** Nothing new is built in `hub/` anymore: no features, no fixes, also not for meldingen (TAK) or tasks from the hourly runs. All work goes into the new stack (`backend/` Laravel + `frontend/` Vue). `hub/` only changes for the cutover or a fallback, with the owner's explicit OK, until it is removed; the one exception is the server-task list (`hub/backend/src/platform/host-tasks.js` + its test, with `deploy/apps01/pve/servertaken.sh`). The guard hook enforces this via `docs/omzetting/bevroren.json` (domain "oude app (alles)"). A melding that only exists in the old app: rebuild it in the new stack, or reject it with that reason.
+
 ## What this is
 AquaTech Hub: multitenant SaaS for irrigation experts, built from modules (dashboard → modules, e.g. Beregeningsplanner, offertes, werkorders, planning, facturen, artikelen/voorraad/inkoop, klanten, portaal, orderpick, webshop).
 Webshop = `/` (root), the app = `/app/` (dashboard, modules, `/app/api`). Runs as a plain web server in Docker (port 3300); nothing depends on Home Assistant. **UI text stays in Dutch.** Code comments and docs: English from 2026-12-13 (see *Language policy* in `CLAUDE.md`).
