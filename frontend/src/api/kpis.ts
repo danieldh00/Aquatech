@@ -15,7 +15,7 @@ const tileSchema = z.object({
   key: z.string(),
   title: z.string(),
   value: z.int(),
-  unit: z.enum(['cents', 'count']),
+  unit: z.enum(['cents', 'count', 'percent']),
   detail: z.string(),
   /** Screen of the SPA the tile links to. */
   route: z.string(),
@@ -62,7 +62,8 @@ export function saveKpiSettings(choice: KpiChoice, client: ApiClient = api): Pro
 
 export const kpiSettingsPreload = preloaded(() => fetchKpiSettings())
 
-/** The value of a tile as shown: euros for an amount, the plain number for a count. */
+/** The value of a tile as shown: euros for an amount, a percentage (value in basis points) or the plain number for a count. */
 export function kpiValue(tile: KpiTile): string {
+  if (tile.unit === 'percent') return `${(tile.value / 100).toFixed(1).replace('.', ',')} %`
   return tile.unit === 'cents' ? formatCents(tile.value) : String(tile.value)
 }

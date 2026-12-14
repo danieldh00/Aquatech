@@ -157,6 +157,14 @@ final class DashboardKpisTest extends TestCase
         $this->putJson('/api/admin/dashboard-kpis', ['items' => array_map(static fn ($kpi): array => ['key' => $kpi->key, 'enabled' => true], KpiCatalog::all()), 'period' => $period])->assertOk();
     }
 
+    /** A value that must be a string (narrows mixed JSON for the static analysis). */
+    private function text(mixed $value): string
+    {
+        $this->assertIsString($value);
+
+        return $value;
+    }
+
     public function test_the_default_tiles_follow_the_catalogue_and_amounts_are_cents(): void
     {
         $this->seedData();
@@ -165,7 +173,7 @@ final class DashboardKpisTest extends TestCase
         $modules->update(['webshop' => true]);
 
         $tiles = $this->tiles();
-        $this->assertSame(['openstaand', 'vervallen', 'omzet', 'offertes'], array_keys($tiles));
+        $this->assertSame(['openstaand', 'vervallen', 'omzet', 'offertes', 'winst', 'marge'], array_keys($tiles));
         // The credit counts in the open amount (as in the old application); the draft and the paid invoices do not.
         $this->assertSame(['value' => 30250, 'unit' => 'cents'], ['value' => $tiles['openstaand']['value'], 'unit' => $tiles['openstaand']['unit']]);
         $this->assertSame('3 open facturen (incl. btw)', $tiles['openstaand']['detail']);
@@ -198,12 +206,32 @@ final class DashboardKpisTest extends TestCase
         $this->assertSame('€ 121,00 incl. btw', $tiles['webshop_nieuw']['detail']);
         $this->assertSame(18150, $tiles['webshop_omzet']['value']);
         $this->assertSame('incl. btw, 2 bestellingen (deze maand)', $tiles['webshop_omzet']['detail']);
+        // Nothing shipped yet: no profit, and the margin says its purchase price is not known (never guessed).
+        $this->assertSame(0, $tiles['winst']['value']);
+        $this->assertSame('cents', $tiles['winst']['unit']);
+        $this->assertSame(0, $tiles['marge']['value']);
+        $this->assertSame('percent', $tiles['marge']['unit']);
+        $this->assertStringContainsString('nog geen bekende kostprijs', $this->text($tiles['marge']['detail']));
+        // The loose invoices of the month have no known cost price: reported, not counted.
+        $this->assertStringContainsString('aan overige facturen zonder kostprijs', $this->text($tiles['winst']['detail']));
         $this->assertSame(1, $tiles['voorraad_minimum']['value']);
         $this->assertSame('artikel moet worden bijbesteld', $tiles['voorraad_minimum']['detail']);
         $this->assertSame(2, $tiles['inkooporders_open']['value']);
         $this->assertSame('inkooporders wachten op ontvangst', $tiles['inkooporders_open']['detail']);
         $this->assertSame(2, $tiles['bezetting']['value']);
         $this->assertSame('werkorders ingepland, 0 uitvoerders (07-13/12)', $tiles['bezetting']['detail']);
+    }
+
+    public function test_the_profit_tiles_say_when_more_work_orders_are_invoiced_than_they_count(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        app(Modules::class)->update(['webshop' => true]);
+        $this->allOn();
+        for ($i = 0; $i < 101; $i++) {
+            $this->invoice('definitief', 1210, 1000, '2026-12-01', ['work_order_id' => (string) Str::uuid(), 'source' => 'werkorder']);
+        }
+
+        $this->assertStringContainsString('de werkorders zijn afgekapt (meer dan 100)', $this->text($this->tiles()['winst']['detail']));
     }
 
     public function test_the_period_changes_the_periodic_tiles(): void
@@ -230,8 +258,8 @@ final class DashboardKpisTest extends TestCase
         $this->seedData();
         $this->actingAs(User::factory()->admin()->create());
         $this->putJson('/api/admin/dashboard-kpis', ['items' => [['key' => 'offertes', 'enabled' => true], ['key' => 'openstaand', 'enabled' => true], ['key' => 'werkorders_open', 'enabled' => true]], 'period' => 'week'])->assertOk();
-        // What is not in the choice comes last with its default (vervallen and omzet are on by default).
-        $this->assertSame(['offertes', 'openstaand', 'werkorders_open', 'vervallen', 'omzet'], array_keys($this->tiles()));
+        // What is not in the choice comes last with its default (vervallen, omzet, winst and marge are on by default).
+        $this->assertSame(['offertes', 'openstaand', 'werkorders_open', 'vervallen', 'omzet', 'winst', 'marge'], array_keys($this->tiles()));
 
         app(Modules::class)->update(['facturen' => false]);
         $this->assertSame(['offertes', 'werkorders_open'], array_keys($this->tiles()));

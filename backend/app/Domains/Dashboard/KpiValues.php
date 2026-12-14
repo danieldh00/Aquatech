@@ -2,6 +2,9 @@
 
 namespace App\Domains\Dashboard;
 
+use App\Domains\Webshop\Report\SalesReport;
+use App\Domains\WorkOrders\WorkOrder;
+use App\Domains\WorkOrders\WorkOrderCosting;
 use App\Support\Tenancy\Tenancy;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +16,12 @@ use Illuminate\Support\Facades\DB;
 final class KpiValues
 {
     private const string ZONE = 'Europe/Amsterdam';
+
+    /** Most work orders costed for one profit figure (each costing reads a few rows). */
+    private const int PROFIT_WORK_ORDERS = 100;
+
+    /** @var array<string, array{profit: int, revenue: int, unknown: list<string>}> */
+    private array $profitCache = [];
 
     public function __construct(private readonly Tenancy $tenancy) {}
 
@@ -57,6 +66,7 @@ final class KpiValues
             'werkorders_open' => $this->openWorkOrders(),
             'webshop_nieuw' => $this->newWebOrders(),
             'webshop_omzet' => $this->webRevenue($fromAt, $toAt, $label),
+            'winst', 'marge' => $this->profit($kpi->key, $from, $to, $label),
             'voorraad_minimum' => $this->belowMinimum(),
             'inkooporders_open' => $this->openPurchaseOrders(),
             'bezetting' => $this->occupancy(self::rangeOf('week', $today)),
@@ -136,6 +146,80 @@ final class KpiValues
             ->selectRaw('count(*) as count, coalesce(sum(total_incl_cents), 0) as amount')->first();
 
         return ['value' => self::cents($row?->amount), 'unit' => 'cents', 'detail' => 'incl. btw, '.self::count($row?->count).' '.self::plural($row?->count, 'bestelling', 'bestellingen').' ('.$label.')'];
+    }
+
+    /**
+     * Gross profit and margin of the whole business: the webshop (FIFO cost of the shipped articles, the sales report)
+     * plus every work order with a final invoice dated in the period (revenue, material at purchase price and hours at the
+     * cost per hour, as the nacalculatie of that work order; a work order counts for its whole invoiced amount). What has
+     * no known cost price stays out of profit and margin and is mentioned in the detail: webshop sales without a purchase
+     * price, work orders with missing cost prices, and invoices that belong to neither (loose invoices, deposits). Nothing
+     * is guessed.
+     *
+     * @return array{value: int, unit: string, detail: string}
+     */
+    private function profit(string $key, string $from, string $to, string $label): array
+    {
+        ['profit' => $profit, 'revenue' => $revenue, 'unknown' => $unknown] = $this->profitFigures($from, $to);
+        $hint = $unknown === [] ? '' : ', niet meegeteld: '.implode(', ', $unknown);
+        if ($key === 'marge') {
+            return ['value' => $revenue > 0 ? (int) round($profit * 10000 / $revenue) : 0, 'unit' => 'percent', 'detail' => ($revenue > 0 ? 'van de omzet met bekende kostprijs' : 'nog geen bekende kostprijs').$hint.' ('.$label.')'];
+        }
+
+        return ['value' => $profit, 'unit' => 'cents', 'detail' => 'excl. btw, zonder verzendkosten'.$hint.' ('.$label.')'];
+    }
+
+    /**
+     * The profit, the revenue with a known cost price and the not-counted remarks of a period. Computed once per period
+     * for both tiles (the sales report is a heavy build).
+     *
+     * @return array{profit: int, revenue: int, unknown: list<string>}
+     */
+    private function profitFigures(string $from, string $to): array
+    {
+        if (isset($this->profitCache[$from.'|'.$to])) {
+            return $this->profitCache[$from.'|'.$to];
+        }
+        $report = (new SalesReport)->build($from, $to, 'month');
+        $web = $report['totals'];
+        $unknown = [];
+        if ($report['truncated']) {
+            $unknown[] = 'de webshoprapportage is afgekapt (te veel regels)';
+        }
+        $profit = $web['profit_cents'];
+        $revenue = $web['known_revenue_cents'];
+        if ($web['unknown_qty'] > 0) {
+            $unknown[] = rtrim(rtrim(number_format($web['unknown_qty'], 3, ',', '.'), '0'), ',').' webshopstuks zonder inkoopprijs';
+        }
+        $tenantId = $this->tenancy->id();
+        $invoices = DB::table('invoices')->where('tenant_id', $tenantId)->whereIn('status', ['definitief', 'betaald'])->whereBetween('invoice_date', [$from, $to]);
+        $workOrderIds = (clone $invoices)->whereNotNull('work_order_id')->distinct()->limit(self::PROFIT_WORK_ORDERS + 1)->pluck('work_order_id')->all();
+        if (count($workOrderIds) > self::PROFIT_WORK_ORDERS) {
+            $workOrderIds = array_slice($workOrderIds, 0, self::PROFIT_WORK_ORDERS);
+            $unknown[] = 'de werkorders zijn afgekapt (meer dan '.self::PROFIT_WORK_ORDERS.')';
+        }
+        $incomplete = 0;
+        $costing = app(WorkOrderCosting::class);
+        foreach (WorkOrder::query()->whereIn('id', $workOrderIds)->get() as $workOrder) {
+            $result = $costing->of($workOrder)['costing'];
+            if ($result['invoiced']['count'] === 0 || ! $result['cost']['complete']) {
+                $incomplete++;
+
+                continue;
+            }
+            $profit += $result['margin_cents'];
+            $revenue += $result['revenue_cents'];
+        }
+        if ($incomplete > 0) {
+            $unknown[] = $incomplete.' '.self::plural($incomplete, 'werkorder', 'werkorders').' zonder volledige kostprijs';
+        }
+        $other = (clone $invoices)->whereNull('work_order_id')->whereNull('web_order_id')->whereNull('deposit')
+            ->selectRaw('coalesce(sum(excl_cents), 0) as amount, count(*) as count')->first();
+        if (self::count($other?->count) > 0) {
+            $unknown[] = self::euros($other?->amount).' aan overige facturen zonder kostprijs';
+        }
+
+        return $this->profitCache[$from.'|'.$to] = ['profit' => $profit, 'revenue' => $revenue, 'unknown' => $unknown];
     }
 
     /** @return array{value: int, unit: string, detail: string} */

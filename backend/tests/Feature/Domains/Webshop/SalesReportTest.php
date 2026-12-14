@@ -25,6 +25,14 @@ final class SalesReportTest extends TestCase
         $this->withOnlinePayment();
     }
 
+    /** A value that must be a string (narrows mixed JSON for the static analysis). */
+    private function text(mixed $value): string
+    {
+        $this->assertIsString($value);
+
+        return $value;
+    }
+
     public function test_report_needs_beheer_and_a_sane_period(): void
     {
         $this->getJson('/api/webshop/report')->assertUnauthorized();
@@ -67,6 +75,16 @@ final class SalesReportTest extends TestCase
             ->assertJsonCount(1, 'series')
             ->assertJsonPath('items.0.code', 'SPR-1')
             ->assertJsonPath('categories.0.name', 'Zonder categorie');
+
+        // The dashboard tiles use the same figures: profit in cents, margin in basis points, unknown pieces in the hint.
+        $tiles = [];
+        foreach ((array) $this->getJson('/api/kpis')->assertOk()->json('kpis') as $tile) {
+            $this->assertIsArray($tile);
+            $tiles[$this->text($tile['key'])] = $tile;
+        }
+        $this->assertSame(1800, $tiles['winst']['value']);
+        $this->assertStringContainsString('2 webshopstuks zonder inkoopprijs', $this->text($tiles['winst']['detail']));
+        $this->assertSame(6000, $tiles['marge']['value']);
 
         $file = $this->get('/api/webshop/report.xlsx?from='.$today.'&to='.$today)->assertOk();
         $table = (new XlsxReader)->read((string) $file->getContent());
