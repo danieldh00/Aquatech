@@ -55,6 +55,7 @@ final class CustomersListTest extends TestCase
                     'payment_days' => null,
                     'document_language' => 'nl',
                     'reminders_off' => false,
+                    'auto_invoice' => true,
                     'login' => 'geen',
                     'archived' => false,
                     'anonymized' => false,
