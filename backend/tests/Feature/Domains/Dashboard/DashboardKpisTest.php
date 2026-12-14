@@ -203,9 +203,9 @@ final class DashboardKpisTest extends TestCase
         $this->assertSame('cents', $tiles['winst']['unit']);
         $this->assertSame(0, $tiles['marge']['value']);
         $this->assertSame('percent', $tiles['marge']['unit']);
-        $this->assertStringContainsString('nog geen bekende kostprijs', $tiles['marge']['detail']);
+        $this->assertStringContainsString('nog geen bekende kostprijs', (string) $tiles['marge']['detail']);
         // The loose invoices of the month have no known cost price: reported, not counted.
-        $this->assertStringContainsString('aan overige facturen zonder kostprijs', $tiles['winst']['detail']);
+        $this->assertStringContainsString('aan overige facturen zonder kostprijs', (string) $tiles['winst']['detail']);
         $this->assertSame(1, $tiles['voorraad_minimum']['value']);
         $this->assertSame('artikel moet worden bijbesteld', $tiles['voorraad_minimum']['detail']);
         $this->assertSame(2, $tiles['inkooporders_open']['value']);
@@ -223,7 +223,7 @@ final class DashboardKpisTest extends TestCase
             $this->invoice('definitief', 1210, 1000, '2026-12-01', ['work_order_id' => (string) Str::uuid(), 'source' => 'werkorder']);
         }
 
-        $this->assertStringContainsString('de werkorders zijn afgekapt (meer dan 100)', $this->tiles()['winst']['detail']);
+        $this->assertStringContainsString('de werkorders zijn afgekapt (meer dan 100)', (string) $this->tiles()['winst']['detail']);
     }
 
     public function test_the_period_changes_the_periodic_tiles(): void

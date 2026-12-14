@@ -69,9 +69,13 @@ final class SalesReportTest extends TestCase
             ->assertJsonPath('categories.0.name', 'Zonder categorie');
 
         // The dashboard tiles use the same figures: profit in cents, margin in basis points, unknown pieces in the hint.
-        $tiles = collect((array) $this->getJson('/api/kpis')->assertOk()->json('kpis'))->keyBy('key');
+        $tiles = [];
+        foreach ((array) $this->getJson('/api/kpis')->assertOk()->json('kpis') as $tile) {
+            $this->assertIsArray($tile);
+            $tiles[(string) $tile['key']] = $tile;
+        }
         $this->assertSame(1800, $tiles['winst']['value']);
-        $this->assertStringContainsString('2 webshopstuks zonder inkoopprijs', $tiles['winst']['detail']);
+        $this->assertStringContainsString('2 webshopstuks zonder inkoopprijs', (string) $tiles['winst']['detail']);
         $this->assertSame(6000, $tiles['marge']['value']);
 
         $file = $this->get('/api/webshop/report.xlsx?from='.$today.'&to='.$today)->assertOk();
