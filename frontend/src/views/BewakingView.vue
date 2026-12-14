@@ -257,7 +257,7 @@ function incidentKey(row: Incident): string {
         v-if="!overview.mail_configured"
         tone="warning"
       >
-        Er is geen mail ingesteld (Beheer > Instellingen > E-mail): meldingen per mail komen niet aan.
+        Er is geen mail ingesteld (Beheer > Koppelingen > Microsoft 365): meldingen per mail komen niet aan.
       </UiAlert>
 
       <UiCard title="Stand">

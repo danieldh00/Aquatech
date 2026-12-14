@@ -91,7 +91,7 @@ final class ImportLegacyMailCommand extends Command
         ]);
 
         if ($result['mode'] !== 'graph') {
-            $this->warn('De oude app verstuurt niet via Microsoft Graph. Vul Graph in bij Beheer > Instellingen > E-mail.');
+            $this->warn('De oude app verstuurt niet via Microsoft Graph. Vul Graph in bij Beheer > Koppelingen > Microsoft 365.');
         }
         if ($auto && $result['secret'] !== 'no_key') {
             // Remembered also when nothing usable was found, so it runs once and the screen can say why. Without the
@@ -99,17 +99,17 @@ final class ImportLegacyMailCommand extends Command
             (new Settings)->set('mailImport', ['at' => now()->toIso8601String(), ...$result]);
         }
         if (! $result['tenant'] || ! $result['client'] || ! $result['sender']) {
-            $this->warn('Niet alles gevonden: er is niets opgeslagen. Vul de mail in bij Beheer > Instellingen > E-mail.');
+            $this->warn('Niet alles gevonden: er is niets opgeslagen. Vul de mail in bij Beheer > Koppelingen > Microsoft 365.');
 
             return $auto ? self::SUCCESS : self::FAILURE;
         }
         if ($result['secret'] !== 'imported') {
-            $this->warn('Zonder clientgeheim gaat de mail nog niet via deze instellingen; vul het geheim in bij Beheer > Instellingen > E-mail.');
+            $this->warn('Zonder clientgeheim gaat de mail nog niet via deze instellingen; vul het geheim in bij Beheer > Koppelingen > Microsoft 365.');
         }
         if ($dryRun) {
             $this->info('Proefrun: er is niets opgeslagen.');
         } elseif ($result['written']) {
-            $this->info('Opgeslagen. Stuur nu een testmail (Beheer > Instellingen > E-mail) voordat je gebruikers uitnodigt.');
+            $this->info('Opgeslagen. Stuur nu een testmail (Beheer > Koppelingen > Microsoft 365) voordat je gebruikers uitnodigt.');
         }
 
         return self::SUCCESS;

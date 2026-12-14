@@ -39,11 +39,11 @@ final class ArticleSpecReading
             throw new OrderDocumentFailed('no_documents', 'Dit artikel heeft geen PDF. Voeg eerst een PDF toe.', 422);
         }
         if (! $this->settings->bool('aiEnabled')) {
-            throw new OrderDocumentFailed('disabled', 'Lezen met AI staat uit (Beheer > Instellingen > AI).', 409);
+            throw new OrderDocumentFailed('disabled', 'Lezen met AI staat uit (Beheer > Koppelingen > AI-sleutel).', 409);
         }
         $apiKey = $this->settings->string('anthropicApiKey');
         if ($apiKey === '') {
-            throw new OrderDocumentFailed('not_configured', 'Lezen is niet ingesteld: een beheerder kan de API-sleutel invullen bij Beheer > Instellingen > AI.', 409);
+            throw new OrderDocumentFailed('not_configured', 'Lezen is niet ingesteld: een beheerder kan de API-sleutel invullen bij Beheer > Koppelingen > AI-sleutel.', 409);
         }
         $model = $this->settings->string('aiModel');
         $model = array_key_exists($model, AiModels::SELECTABLE) ? $model : AiModels::DEFAULT;

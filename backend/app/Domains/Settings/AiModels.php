@@ -3,7 +3,7 @@
 namespace App\Domains\Settings;
 
 /**
- * The AI models a beheerder can choose (Beheer > Instellingen > AI), with the prices of Anthropic per million tokens in
+ * The AI models a beheerder can choose (Beheer > Koppelingen > AI-sleutel), with the prices of Anthropic per million tokens in
  * dollars. A price change: adjust the amounts here; requests already logged keep the cost they were logged with.
  */
 final class AiModels

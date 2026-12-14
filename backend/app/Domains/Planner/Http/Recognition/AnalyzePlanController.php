@@ -47,11 +47,11 @@ final class AnalyzePlanController
         $width = is_numeric($width) ? (int) $width : 0;
         $height = is_numeric($height) ? (int) $height : 0;
         if (! $settings->bool('aiEnabled')) {
-            return self::error('disabled', 'Automatisch herkennen met AI staat uit (Beheer > Instellingen > AI). De lokale herkenning en tekenen werken wel.', 409);
+            return self::error('disabled', 'Automatisch herkennen met AI staat uit (Beheer > Koppelingen > AI-sleutel). De lokale herkenning en tekenen werken wel.', 409);
         }
         $apiKey = $settings->string('anthropicApiKey');
         if ($apiKey === '') {
-            return self::error('not_configured', 'Automatisch herkennen is niet ingesteld: een beheerder kan de API-sleutel invullen bij Beheer > Instellingen > AI.', 409);
+            return self::error('not_configured', 'Automatisch herkennen is niet ingesteld: een beheerder kan de API-sleutel invullen bij Beheer > Koppelingen > AI-sleutel.', 409);
         }
         $model = $settings->string('aiModel');
         $model = array_key_exists($model, AiModels::SELECTABLE) ? $model : AiModels::DEFAULT;

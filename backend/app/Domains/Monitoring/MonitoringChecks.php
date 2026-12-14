@@ -249,7 +249,7 @@ final class MonitoringChecks
     {
         $credentials = $this->mail->credentials();
         if (! $credentials->complete()) {
-            return self::problem('waarschuwing', 'Er is geen mail ingesteld (Beheer > Instellingen > E-mail): mails en meldingen per mail komen niet aan.');
+            return self::problem('waarschuwing', 'Er is geen mail ingesteld (Beheer > Koppelingen > Microsoft 365): mails en meldingen per mail komen niet aan.');
         }
 
         return $this->cached('mail', $credentials->fingerprint(), function () use ($credentials): array {
@@ -257,7 +257,7 @@ final class MonitoringChecks
                 $this->graph->forget();
                 $this->graph->token($credentials);
             } catch (Throwable $error) {
-                return self::problem('fout', 'Microsoft Graph weigert de mailkoppeling: '.$error->getMessage().' Controleer Beheer > Instellingen > E-mail.');
+                return self::problem('fout', 'Microsoft Graph weigert de mailkoppeling: '.$error->getMessage().' Controleer Beheer > Koppelingen > Microsoft 365.');
             }
 
             return self::ok();

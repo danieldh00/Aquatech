@@ -58,7 +58,7 @@ final class AnthropicArticleSpecResearcher implements ArticleSpecResearcher
             Log::warning('Kenmerken opzoeken: de AI-dienst gaf een fout.', ['status' => $status]);
 
             throw match (true) {
-                $status === 401 => new OrderDocumentFailed('auth', 'De API-sleutel wordt geweigerd. Controleer de API-sleutel bij Beheer > Instellingen > AI.'),
+                $status === 401 => new OrderDocumentFailed('auth', 'De API-sleutel wordt geweigerd. Controleer de API-sleutel bij Beheer > Koppelingen > AI-sleutel.'),
                 $status === 402 => new OrderDocumentFailed('no_credit', 'Het API-tegoed bij Anthropic is op.', 402),
                 $status === 429 => new OrderDocumentFailed('rate_limited', 'De AI-dienst is even overbelast. Probeer het later opnieuw.', 429),
                 default => new OrderDocumentFailed('api_error', 'Fout bij de AI-dienst. Probeer het later opnieuw.'),

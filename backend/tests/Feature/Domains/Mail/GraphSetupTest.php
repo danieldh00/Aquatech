@@ -1,0 +1,163 @@
+<?php
+
+namespace Tests\Feature\Domains\Mail;
+
+use App\Domains\Mail\GraphSetup;
+use App\Domains\Settings\Settings;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+/** Automatic Microsoft 365 mail setup (device code + app registration), as in the old app's mail-graph-setup.js. */
+final class GraphSetupTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const string ORG = '0193a1c2-7d4e-7f00-8a00-00000000b001';
+
+    private const string GRAPH_SP = '0193a1c2-7d4e-7f00-8a00-00000000b002';
+
+    private const string ROLE = '0193a1c2-7d4e-7f00-8a00-00000000b003';
+
+    private const string APP_OBJECT = '0193a1c2-7d4e-7f00-8a00-00000000b004';
+
+    private const string APP_ID = '0193a1c2-7d4e-7f00-8a00-00000000b005';
+
+    private const string APP_SP = '0193a1c2-7d4e-7f00-8a00-00000000b006';
+
+    /**
+     * @param  array<string, mixed>  $tokenAnswer
+     * @param  list<array<string, mixed>>  $existingApps
+     */
+    private function fakeMicrosoft(array $tokenAnswer = ['access_token' => 'admin-token'], int $tokenStatus = 200, array $existingApps = []): void
+    {
+        Http::fake([
+            'login.microsoftonline.com/organizations/oauth2/v2.0/devicecode' => Http::response(['device_code' => 'dev-code', 'user_code' => 'ABCD-EFGH', 'verification_uri' => 'https://microsoft.com/devicelogin', 'expires_in' => 900, 'interval' => 5]),
+            'login.microsoftonline.com/organizations/oauth2/v2.0/token' => Http::response($tokenAnswer, $tokenStatus),
+            'graph.microsoft.com/v1.0/organization*' => Http::response(['value' => [['id' => self::ORG, 'displayName' => 'Voorbeeld BV']]]),
+            'graph.microsoft.com/v1.0/servicePrincipals?*00000003-0000-0000-c000-000000000000*' => Http::response(['value' => [['id' => self::GRAPH_SP, 'appRoles' => [['id' => self::ROLE, 'value' => 'Mail.Send', 'allowedMemberTypes' => ['Application']]]]]]),
+            'graph.microsoft.com/v1.0/applications?*' => Http::response(['value' => $existingApps]),
+            'graph.microsoft.com/v1.0/applications/'.self::APP_OBJECT.'/addPassword' => Http::response(['secretText' => 'nieuw-geheim-123']),
+            'graph.microsoft.com/v1.0/applications' => Http::response(['id' => self::APP_OBJECT, 'appId' => self::APP_ID], 201),
+            'graph.microsoft.com/v1.0/servicePrincipals?*'.self::APP_ID.'*' => Http::response(['value' => []]),
+            'graph.microsoft.com/v1.0/servicePrincipals/'.self::GRAPH_SP.'/appRoleAssignedTo' => Http::response(['id' => 'x'], 201),
+            'graph.microsoft.com/v1.0/servicePrincipals' => Http::response(['id' => self::APP_SP], 201),
+        ]);
+    }
+
+    public function test_guest_gets_401_and_staff_without_beheer_403(): void
+    {
+        $id = str_repeat('a', 32);
+        $this->postJson('/api/admin/mail/graph-setup')->assertUnauthorized();
+        $this->postJson("/api/admin/mail/graph-setup/{$id}/poll")->assertUnauthorized();
+
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $this->postJson('/api/admin/mail/graph-setup')->assertForbidden();
+        $this->postJson("/api/admin/mail/graph-setup/{$id}/poll")->assertForbidden();
+        $this->deleteJson("/api/admin/mail/graph-setup/{$id}")->assertForbidden();
+    }
+
+    public function test_invalid_sender_is_422_and_unknown_id_404(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson('/api/admin/mail/graph-setup', ['from' => 'Naam <a@b.nl>'])->assertUnprocessable()->assertJsonValidationErrors(['from']);
+        $this->postJson('/api/admin/mail/graph-setup/NIET-GELDIG/poll')->assertNotFound();
+    }
+
+    public function test_full_setup_creates_the_app_and_stores_only_encrypted_secret(): void
+    {
+        $this->fakeMicrosoft();
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+
+        $login = $this->postJson('/api/admin/mail/graph-setup', ['from' => 'info@voorbeeld.nl'])->assertOk()
+            ->assertJsonPath('userCode', 'ABCD-EFGH')->assertJsonPath('verificationUri', 'https://microsoft.com/devicelogin');
+        $id = $login->json('id');
+        $this->assertIsString($id);
+
+        $done = $this->postJson("/api/admin/mail/graph-setup/{$id}/poll")->assertOk()
+            ->assertJsonPath('status', 'done')->assertJsonPath('tenantId', self::ORG)->assertJsonPath('clientId', self::APP_ID)
+            ->assertJsonPath('organization', 'Voorbeeld BV');
+        $this->assertStringNotContainsString('nieuw-geheim-123', (string) $done->getContent());
+
+        $settings = new Settings;
+        $this->assertSame(self::ORG, $settings->string('mailGraphTenantId'));
+        $this->assertSame(self::APP_ID, $settings->string('mailGraphClientId'));
+        $this->assertSame('nieuw-geheim-123', $settings->string('mailGraphSecret'));
+        $this->assertSame('info@voorbeeld.nl', $settings->string('mailSender'));
+        $this->assertDatabaseMissing('settings', ['key' => 'mailGraphSecret', 'value' => json_encode('nieuw-geheim-123')]);
+        $this->assertDatabaseHas('audit_log', ['event' => 'mail.graph_setup_done', 'user_id' => $admin->id]);
+
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://graph.microsoft.com/v1.0/applications'
+            && $request['tags'] === [GraphSetup::APP_TAG] && $request['signInAudience'] === 'AzureADMyOrg'
+            && data_get($request->data(), 'requiredResourceAccess.0.resourceAccess.0') === ['id' => self::ROLE, 'type' => 'Role']);
+        Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/appRoleAssignedTo') && $request['principalId'] === self::APP_SP);
+
+        // The session is gone after success.
+        $this->postJson("/api/admin/mail/graph-setup/{$id}/poll")->assertOk()->assertJsonPath('status', 'expired');
+    }
+
+    public function test_pending_while_not_signed_in_and_session_is_bound_to_its_user(): void
+    {
+        $this->fakeMicrosoft(['error' => 'authorization_pending'], 400);
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->startedId();
+
+        $this->postJson("/api/admin/mail/graph-setup/{$id}/poll")->assertOk()->assertJsonPath('status', 'pending');
+
+        $this->actingAs(User::factory()->admin()->create());
+        $this->postJson("/api/admin/mail/graph-setup/{$id}/poll")->assertOk()->assertJsonPath('status', 'expired');
+        $this->assertSame('', (new Settings)->string('mailGraphClientId'));
+    }
+
+    public function test_refused_sign_in_gives_dutch_message(): void
+    {
+        $this->fakeMicrosoft(['error' => 'invalid_grant', 'error_description' => 'AADSTS65001: no consent'], 400);
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->startedId();
+
+        $this->postJson("/api/admin/mail/graph-setup/{$id}/poll")->assertOk()->assertJsonPath('status', 'denied')
+            ->assertJsonPath('message', fn (string $message): bool => str_contains($message, 'AADSTS65001') && str_contains($message, 'toestemming'));
+    }
+
+    public function test_an_app_with_the_same_name_not_made_by_aquatech_is_left_alone(): void
+    {
+        $this->fakeMicrosoft(existingApps: [['id' => self::APP_OBJECT, 'appId' => self::APP_ID, 'tags' => []]]);
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->startedId();
+
+        $this->postJson("/api/admin/mail/graph-setup/{$id}/poll")->assertStatus(409)->assertJsonPath('code', 'graph_setup_failed');
+        Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'addPassword'));
+        $this->assertSame('', (new Settings)->string('mailGraphSecret'));
+    }
+
+    public function test_a_sign_in_link_outside_microsoft_is_refused(): void
+    {
+        Http::fake([
+            'login.microsoftonline.com/*' => Http::response(['device_code' => 'dev-code', 'user_code' => 'ABCD-EFGH', 'verification_uri' => 'https://evilmicrosoft.com/devicelogin', 'expires_in' => 900, 'interval' => 5]),
+        ]);
+        $this->actingAs(User::factory()->admin()->create());
+
+        $this->postJson('/api/admin/mail/graph-setup')->assertStatus(502)->assertJsonPath('code', 'graph_setup_failed');
+    }
+
+    public function test_cancel_removes_the_session(): void
+    {
+        $this->fakeMicrosoft();
+        $this->actingAs(User::factory()->admin()->create());
+        $id = $this->startedId();
+
+        $this->deleteJson("/api/admin/mail/graph-setup/{$id}")->assertOk();
+        $this->postJson("/api/admin/mail/graph-setup/{$id}/poll")->assertOk()->assertJsonPath('status', 'expired');
+    }
+
+    private function startedId(): string
+    {
+        $id = $this->postJson('/api/admin/mail/graph-setup')->assertOk()->json('id');
+        $this->assertIsString($id);
+
+        return $id;
+    }
+}
