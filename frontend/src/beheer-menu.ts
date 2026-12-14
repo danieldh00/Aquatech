@@ -83,6 +83,7 @@ export const beheerMenu: readonly BeheerGroup[] = [
     title: 'Systeem',
     items: [
       { label: 'Back-ups', to: { name: 'backups' }, right: 'beheer', words: 'kopie database herstellen versleuteld' },
+      { label: 'Updates', to: { name: 'system-update' }, right: 'beheer', words: 'versie bijwerken installeren nieuwe versie automatisch uitrolvenster release controleren' },
       { label: 'Back-ups naar Google Drive', to: { name: 'google-drive' }, right: 'beheer', words: 'google drive kopie buiten server offsite cloud upload oauth' },
       { label: 'Archief', to: { name: 'archive' }, right: 'beheer', words: 'archiveren archief testdata testplannen terughalen verwijderen opruimen go-live bewaarplicht' },
       { label: 'AI-kosten', to: { name: 'ai-usage' }, right: 'beheer', words: 'verbruik tokens kosten export per gebruiker' },

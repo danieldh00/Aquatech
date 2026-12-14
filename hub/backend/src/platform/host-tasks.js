@@ -185,6 +185,12 @@ const HOST_TASKS = [
     description: 'Zet de servertaken van de proefomgeving op de nieuwste versie en werkt de proef meteen bij. Daarna haalt de proefomgeving zelf (elk kwartier) ook nieuwe versies van de huidige app op, zoals de webshop; die bleef tot nu toe op de versie van de eerste start staan. De live app en haar database blijven ongemoeid.',
     addedAt: '2026-12-13',
   },
+  {
+    id: '028-nieuwe-app-updaten-vanuit-de-app',
+    title: 'Nieuwe app: updaten vanuit de app inrichten',
+    description: 'Zet de knoppen Nu controleren en Nu updaten, het schakelaartje Automatisch bijwerken en het uitrolvenster in de nieuwe app aan (Beheer > Systeem > Updates). Maakt de mappen update/status en update/request, zet een pad-unit en een kwartiertimer die het schakelaartje en het venster respecteren, en werkt meteen bij naar de nieuwste versie (de app herstart kort). De proefomgeving en, als die er al staat, de nieuwe productiestack worden ingericht. De live app en haar database blijven ongemoeid.',
+    addedAt: '2026-12-14',
+  },
 ];
 
 const MAX_FILE_BYTES = 64 * 1024;

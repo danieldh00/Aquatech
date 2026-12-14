@@ -405,6 +405,7 @@ HOST_TASK_IDS=(
   024-wal-archivering-inrichten
   025-proefomgeving-nieuwe-stack
   026-proefomgeving-oude-app-bijwerken
+  028-nieuwe-app-updaten-vanuit-de-app
 )
 HOST_TASKS_LEDGER="host-tasks.json"
 # Functienaam van een taak (streepjes worden underscores).
@@ -606,6 +607,24 @@ hosttask_026_proefomgeving_oude_app_bijwerken() {
   [[ "$rc" -eq 0 ]] || return "$rc"
   # Wait for a running timer update instead of skipping it, so "done" means the test stack really was updated.
   HUB_UPDATE_WAIT=900 bash "$stack_dir/repo/ops/servertaken/0002-stack-bijwerken.sh" hub-proef
+}
+# Taak 028: updaten vanuit de nieuwe app (Beheer > Systeem > Updates): zet de servertaken van elke bestaande stack op de vaste
+# commit (0001 zet alleen de repo-checkout; .env en geheimen blijven) en richt 0006 in (mappen, pad-unit, timer die het
+# schakelaartje en het uitrolvenster respecteert, direct een run). hub-prod alleen als die er al staat (na de overstap).
+hosttask_028_nieuwe_app_updaten_vanuit_de_app() {
+  local dir rc=0 stack found=0 root="${HUB_ROOT:-/opt/aquatech-hub}"
+  dir="$(mktemp -d)"
+  fetch_task_file "$dir/lib.sh" ops/servertaken/lib.sh && fetch_task_file "$dir/0001-stack-aanmaken.sh" ops/servertaken/0001-stack-aanmaken.sh \
+    || { rm -rf "$dir"; return 1; }
+  for stack in hub-proef hub-prod; do
+    [[ -f "$root/$stack/.env" ]] || continue
+    found=1
+    bash "$dir/0001-stack-aanmaken.sh" "$stack" "$TASKS_REF" || { rc=$?; break; }
+    bash "$root/$stack/repo/ops/servertaken/0006-updaten-vanuit-de-app.sh" "$stack" --installeren || { rc=$?; break; }
+  done
+  rm -rf "$dir"
+  [[ "$found" -eq 1 ]] || { echo "FOUT: geen nieuwe stack gevonden; draai eerst taak 025." >&2; return 1; }
+  return "$rc"
 }
 # Taak 020: de hersteltestscripts vernieuwen (de wegwerp-app zet de verplichte tweestapsverificatie uit, zelfde inrichting als taak 002)
 # en compose.yml vernieuwen (taak 001), zodat de noodschakelaar ADMIN_TOTP_REQUIRED uit .env de app bereikt.

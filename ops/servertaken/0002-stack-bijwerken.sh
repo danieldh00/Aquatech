@@ -3,7 +3,9 @@
 # Doel:      kanaal-tag (master of stable) oplossen naar een digest; bij een nieuwe digest: pull,
 #            migraties (service migrate, in het eigen schema van Laravel), herstart en healthcheck.
 #            Faalt de start, dan terug naar de vorige digests. De oude app wordt niet aangeraakt.
-# Gebruik:   sudo ops/servertaken/0002-stack-bijwerken.sh <hub-test|hub-prod|hub-proef> [--force]
+# Gebruik:   sudo ops/servertaken/0002-stack-bijwerken.sh <hub-test|hub-prod|hub-proef> [--force|--controleren]
+#              --controleren  alleen kijken: lost het kanaal op, zet de uitkomst in update/status/status.json (voor
+#                             Beheer > Systeem > Updates, servertaak 0006) en installeert niets
 # Vereist:   0001 uitgevoerd; root (de stackmap en .env zijn alleen voor root leesbaar). Bij
 #            DB_MODE=bestaand: de Docker-netwerken uit .env bestaan en de rollen/het schema staan op de server.
 # Idempotent: zonder nieuwe digest gebeurt er niets. Mislukte digests (images.failed.env) worden
@@ -15,7 +17,7 @@ source "$(dirname "$0")/lib.sh"
 
 use_stack "${1:-}"
 FORCE="${2:-}"
-[[ -z "$FORCE" || "$FORCE" == --force ]] || die "onbekende optie: $FORCE (alleen --force)"
+[[ -z "$FORCE" || "$FORCE" == --force || "$FORCE" == --controleren ]] || die "onbekende optie: $FORCE (--force of --controleren)"
 [ "$(id -u)" = 0 ] || die "draai als root"
 require_cmd docker flock
 [ -f "$STACK_DIR/.env" ] || die "$STACK_DIR/.env ontbreekt; draai eerst 0001"
@@ -53,6 +55,13 @@ APP_URL="$(env_get APP_URL "$STACK_DIR/.env")"; APP_DOMAIN="$(env_get APP_DOMAIN
 DB_MODE="$(env_get DB_MODE "$STACK_DIR/.env")"
 DB_NETWORK="$(env_get DB_NETWORK "$STACK_DIR/.env")"; OLD_APP_NETWORK="$(env_get OLD_APP_NETWORK "$STACK_DIR/.env")"
 check_db_mode "$DB_MODE" "$(env_get DB_HOST "$STACK_DIR/.env")" "$DB_NETWORK" "$OLD_APP_NETWORK"
+# The directories shared with the app for Beheer > Systeem > Updates (0006): status is written here (the app reads it),
+# request is written by the app (group 82 = www-data in the app image). Created before `up`, otherwise Docker makes
+# them root-owned when it creates the mount.
+if [ "$DB_MODE" != eigen ]; then
+  install -d -m 0755 "$STACK_DIR/update" "$STACK_DIR/update/status"
+  install -d -m 2770 -o root -g "${APP_GID:-82}" "$STACK_DIR/update/request"
+fi
 if [ "$DB_MODE" = bestaand ]; then
   # We join the old stack's networks; we never create them (that would hide a typo until the app cannot reach its database).
   for network in "$DB_NETWORK" "$OLD_APP_NETWORK"; do
@@ -133,6 +142,16 @@ if [ "$DB_MODE" = proef ]; then
   new_env+=$'\n'"OLD_APP_IMAGE=$new_old"
 fi
 
+# Beheer > Systeem > Updates (servertaak 0006): what runs and what is available, as short build names (the commit the
+# image was built from, see APP_VERSION in the Dockerfile). Only when the status directory exists; never fatal.
+if [ -d "$STACK_DIR/update/status" ]; then
+  write_update_status "$(image_build "$(env_get APP_IMAGE "$STACK_DIR/images.env" 2>/dev/null || true)")" "$(image_build "$new_app")" "$IMAGE_CHANNEL" || true
+fi
+if [ "$FORCE" = --controleren ]; then
+  log "controle klaar: beschikbaar $(image_build "$new_app")"
+  exit 0
+fi
+
 # Images that failed before are not retried every run; the run stays failed so it is visible.
 # Retry with --force, or wait for a newer image.
 if [ "$FORCE" != --force ] && [ "$new_env" = "$(cat "$STACK_DIR/images.failed.env" 2>/dev/null)" ]; then
@@ -160,6 +179,9 @@ log "nieuw: ${new_app##*@} / ${new_web##*@}${new_old:+ / oude app ${new_old##*@}
 if compose up -d --remove-orphans --wait --wait-timeout 240; then
   log "bijgewerkt en gezond"
   rm -f "$STACK_DIR/images.failed.env"
+  if [ -d "$STACK_DIR/update/status" ]; then
+    write_update_status "$(image_build "$new_app")" "$(image_build "$new_app")" "$IMAGE_CHANNEL" || true
+  fi
   # Keep the previous images local for a rollback without the registry: a local tag stops
   # `image prune` from removing them. No prune here: the host is shared with the old app, whose
   # own update script manages its images.
