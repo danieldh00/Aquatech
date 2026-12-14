@@ -20,6 +20,9 @@ final class KpiValues
     /** Most work orders costed for one profit figure (each costing reads a few rows). */
     private const int PROFIT_WORK_ORDERS = 100;
 
+    /** @var array<string, array{profit: int, revenue: int, unknown: list<string>}> */
+    private array $profitCache = [];
+
     public function __construct(private readonly Tenancy $tenancy) {}
 
     /**
@@ -157,10 +160,34 @@ final class KpiValues
      */
     private function profit(string $key, string $from, string $to, string $label): array
     {
-        $web = (new SalesReport)->build($from, $to, 'month')['totals'];
+        ['profit' => $profit, 'revenue' => $revenue, 'unknown' => $unknown] = $this->profitFigures($from, $to);
+        $hint = $unknown === [] ? '' : ', niet meegeteld: '.implode(', ', $unknown);
+        if ($key === 'marge') {
+            return ['value' => $revenue > 0 ? (int) round($profit * 10000 / $revenue) : 0, 'unit' => 'percent', 'detail' => ($revenue > 0 ? 'van de omzet met bekende kostprijs' : 'nog geen bekende kostprijs').$hint.' ('.$label.')'];
+        }
+
+        return ['value' => $profit, 'unit' => 'cents', 'detail' => 'excl. btw, zonder verzendkosten'.$hint.' ('.$label.')'];
+    }
+
+    /**
+     * The profit, the revenue with a known cost price and the not-counted remarks of a period. Computed once per period
+     * for both tiles (the sales report is a heavy build).
+     *
+     * @return array{profit: int, revenue: int, unknown: list<string>}
+     */
+    private function profitFigures(string $from, string $to): array
+    {
+        if (isset($this->profitCache[$from.'|'.$to])) {
+            return $this->profitCache[$from.'|'.$to];
+        }
+        $report = (new SalesReport)->build($from, $to, 'month');
+        $web = $report['totals'];
+        $unknown = [];
+        if ($report['truncated']) {
+            $unknown[] = 'de webshoprapportage is afgekapt (te veel regels)';
+        }
         $profit = $web['profit_cents'];
         $revenue = $web['known_revenue_cents'];
-        $unknown = [];
         if ($web['unknown_qty'] > 0) {
             $unknown[] = rtrim(rtrim(number_format($web['unknown_qty'], 3, ',', '.'), '0'), ',').' webshopstuks zonder inkoopprijs';
         }
@@ -187,12 +214,8 @@ final class KpiValues
         if (self::count($other?->count) > 0) {
             $unknown[] = self::euros($other?->amount).' aan overige facturen zonder kostprijs';
         }
-        $hint = $unknown === [] ? '' : ', niet meegeteld: '.implode(', ', $unknown);
-        if ($key === 'marge') {
-            return ['value' => $revenue > 0 ? (int) round($profit * 10000 / $revenue) : 0, 'unit' => 'percent', 'detail' => ($revenue > 0 ? 'van de omzet met bekende kostprijs' : 'nog geen bekende kostprijs').$hint.' ('.$label.')'];
-        }
 
-        return ['value' => $profit, 'unit' => 'cents', 'detail' => 'excl. btw, zonder verzendkosten'.$hint.' ('.$label.')'];
+        return $this->profitCache[$from.'|'.$to] = ['profit' => $profit, 'revenue' => $revenue, 'unknown' => $unknown];
     }
 
     /** @return array{value: int, unit: string, detail: string} */
