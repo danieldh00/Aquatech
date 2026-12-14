@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Domains\Webshop;
 
-use App\Domains\Articles\Article;
 use App\Domains\Orderpick\Shipment;
 use App\Domains\Orderpick\ShipmentLine;
 use App\Domains\Webshop\IncomingDeliveries;
