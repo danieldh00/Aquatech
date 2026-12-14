@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.77.6
+
+UiTable: every labelled column sorts by default (`sortable: false` opts out; unlabeled columns and `head-<key>` slots never sort). Without `v-model:sort` the table sorts the given rows itself (nl locale, numeric text, nl dates, money/percentages, empty last); with `v-model:sort` the screen still sorts and only `sortable: true` columns get a button. Melding: TAK-0047.
+
+## 1.77.5
+
+Melding: TAK-0046. Shop API: `GET /api/shop/orders/{order}` krijgt `fulfilment` (per regel ordered/delivered/backorder/status/expected_on, zendingen met track & trace). De lijst `…/customers/{id}/orders` en `/api/shop/account/orders` krijgen `has_backorder` per bestelling. Nieuw: `GET /api/shop/customers/{id}/backorders` en `GET /api/shop/account/backorders` (open backorderregels over alle eigen bestellingen). Verwachte datum uit `IncomingDeliveries`.
+
+## 1.77.4
+
+- Servertaak 0002 start de nieuwe app alleen met images die door `nieuw-images.yml` op master met cosign zijn ondertekend (zelfde regel als de oude app, B-03): cosign zet de kanaal-tag om naar een gecontroleerde digest, alleen die digest wordt gepulld. Zonder geldige handtekening of zonder cosign verandert er niets. Noodschakelaar `IMAGE_SIGNATURE=off` in de `.env` van de stack.
+
+## 1.77.3
+
+- `spa-routes.conf`: alle overige SPA-schermen (`/app/`, `/app/login`, werkorders, planning, afspraak, portaal, meldingen, klantdossiers, orderpick, bestellingen, retouren, zendingen, inkoop, profiel, eerste-start, Beheer-subpagina's, artikelen samenvoegen/omzetten/backorders). `/app/beheer/` zelf, `/app/api/` en de webshop blijven bij de oude app.
+- nginx: `/app/mcp`, `/app/oauth/(register|authorize|token|revoke)` en `/.well-known/oauth-*` naar Laravel via `$laravel_uri` (`REQUEST_URI`); doorsturen van `/app/artikelen/`, `/app/klantdossier/`, `/app/webshop-bestellingen/`; `/app/sw.js` ruimt de oude service worker op.
+- SPA: oude links `<module>/?id=<uuid>` gaan naar `/<module>/<uuid>` (`router/legacy-links.ts`).
+- Rooktest uitgebreid.
+
+## 1.77.2
+
+- `UiTable` (nieuwe app): onder 700 px is de eerste kolom `position: sticky` met schaduwrand; staat er een selectievakje in de eerste kolom, dan blijft de tweede kolom staan. Zelfde regel als `.tablewrap` in `hub/frontend/shared/brand.css`.
+
+## 1.77.1
+
+- Servertaak 0003 (proefomgeving verversen) maskeert in het foutlog nu ook `Basic`-inloggegevens, gequote waarden met spaties (`password = "a b c"`, ook enkele quotes) en wachtwoorden in adressen tot de laatste `@`.
+- `readFailureLog` (platform/proefomgeving.js) opent het foutlog met `O_NONBLOCK`: een FIFO op die plek laat de server niet meer wachten en wordt geweigerd.
+- Test dat elke geheime instelling (`type: 'secret'` in settings.js) uit de proefkopie gewist wordt, of bewust blijft (AI-sleutel, Graph-geheim).
+
+## 1.77.0
+
+Melding: TAK-0038, nieuwe stack. Migratie 0171: `article_suppliers.lead_days_min` (ondergrens; leeg = gelijk aan `lead_days`, dat de bovengrens blijft, dus berekeningen gebruiken het maximum). De API geeft en neemt `lead_days_min` en `lead_days`; een bereik met een ondergrens boven de bovengrens of zonder bovengrens geeft 422. Het veld in het leveranciersblok is een tekstveld ("50-60" of "50"). De import uit de oude database neemt `lead_days_min` mee als de kolom bestaat.
+
 ## 1.76.9
 
 Melding: TAK-0038. Migratie 126: `item_suppliers.lead_days_min` (ondergrens; leeg = gelijk aan `lead_days`). `lead_days` blijft de bovengrens, dus alle berekeningen (levertijd in de webshop) gebruiken het maximum. `sanitizeItemSuppliers` leest een getal of een bereik (`parseLeadRange`); het veld in het leveranciersblok is een tekstveld dat "50-60" toont. Prijslijst-import zet min en max gelijk.

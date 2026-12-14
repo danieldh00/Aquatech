@@ -40,7 +40,7 @@ export interface NavGroup {
   /** Icon of the collapsible group head (old app: NAV_GROUPS). */
   readonly icon?: string
   /** Where the group sits: loose links at the top, collapsible groups, or the compact links at the bottom. */
-  readonly place?: 'top' | 'footer'
+  readonly place?: 'top' | 'single' | 'footer'
   readonly items: readonly NavItem[]
 }
 
@@ -116,46 +116,17 @@ export const navigation: readonly NavGroup[] = [
     ],
   },
   {
-    title: 'Beheer',
-    icon: 'shield',
-    items: [
-      { label: 'Gebruikers', to: { name: 'users' }, icon: 'user', right: 'beheer', section: 'Organisatie & gebruikers' },
-      { label: 'Rollen', to: { name: 'roles' }, icon: 'shield', right: 'beheer', section: 'Organisatie & gebruikers' },
-      { label: 'Aanvragen', to: { name: 'plan-requests' }, icon: 'table', right: 'beheer', section: 'Organisatie & gebruikers' },
-      { label: 'Instellingen', to: { name: 'settings' }, icon: 'shield', right: 'beheer', section: 'Instellingen' },
-      { label: 'Modules', to: { name: 'modules' }, icon: 'module', right: 'beheer', section: 'Instellingen' },
-      { label: 'KPI\'s op het dashboard', to: { name: 'kpis' }, icon: 'chart', right: 'beheer', module: 'dashboard-cijfers', section: 'Instellingen' },
-      { label: 'Kleuren', to: { name: 'theme' }, icon: 'shield', right: 'beheer', section: 'Instellingen' },
-      { label: 'Sproeiers', to: { name: 'sprinklers' }, icon: 'sprinkler', right: 'beheer', module: 'beregening', section: 'Instellingen' },
-      { label: 'Documentopmaak', to: { name: 'document-layout' }, icon: 'quote', right: 'beheer', section: 'Instellingen' },
-      { label: 'Etiketten', to: { name: 'label-templates' }, icon: 'tag', right: 'beheer', module: 'etiketten', section: 'Instellingen' },
-      { label: 'Mail-opmaak', to: { name: 'mail-layout' }, icon: 'news', right: 'beheer', section: 'Instellingen' },
-      { label: 'Offerte-opvolging', to: { name: 'quote-follow-up' }, icon: 'quote', right: 'beheer', module: 'offertes', section: 'Instellingen' },
-      { label: 'Captcha en spam', to: { name: 'captcha' }, icon: 'shield', right: 'beheer', section: 'Instellingen' },
-      { label: 'Webshop-inhoud', to: { name: 'webshop-content' }, icon: 'globe', right: 'beheer', section: 'Webshop' },
-      { label: 'Levermethodes', to: { name: 'webshop-delivery-rules' }, icon: 'truck', right: 'beheer', section: 'Webshop' },
-      { label: 'Zakelijke kortingen', to: { name: 'webshop-category-discounts' }, icon: 'tag', right: 'beheer', section: 'Webshop' },
-      { label: 'Verzenden', to: { name: 'webshop-shipping' }, icon: 'truck', right: 'beheer', section: 'Webshop' },
-      { label: 'Betalen', to: { name: 'webshop-payment' }, icon: 'invoice', right: 'beheer', section: 'Webshop' },
-      { label: 'Zoekmachines', to: { name: 'webshop-seo' }, icon: 'globe', right: 'beheer', section: 'Webshop' },
-      { label: 'DPD verzendlabels', to: { name: 'dpd' }, icon: 'truck', right: 'beheer', section: 'Koppelingen' },
-      { label: 'Visma', to: { name: 'visma-settings' }, icon: 'invoice', right: 'facturen', module: 'visma', section: 'Koppelingen' },
-      { label: 'Google Drive', to: { name: 'google-drive' }, icon: 'folder', right: 'beheer', section: 'Koppelingen' },
-      { label: 'Auditlog', to: { name: 'audit' }, icon: 'shield', right: 'beheer', section: 'Toegang & beveiliging' },
-      { label: 'Back-ups', to: { name: 'backups' }, icon: 'shield', right: 'beheer', section: 'Systeem' },
-      { label: 'Archief', to: { name: 'archive' }, icon: 'table', right: 'beheer', section: 'Systeem' },
-      { label: 'Logboek', to: { name: 'logboek' }, icon: 'table', right: 'beheer', section: 'Systeem' },
-      { label: 'AI-kosten', to: { name: 'ai-usage' }, icon: 'chart', right: 'beheer', section: 'Systeem' },
-      { label: 'Bewaking', to: { name: 'monitoring' }, icon: 'alert', right: 'beheer', section: 'Systeem' },
-      { label: 'Overname oude app', to: { name: 'takeover' }, icon: 'folder', right: 'beheer', section: 'Systeem' },
-    ],
+    // One entry like in the old app; the groups and screens of Beheer sit in the menu column of the page (beheer-menu.ts).
+    title: null,
+    place: 'single',
+    items: [{ label: 'Beheer', to: { name: 'plan-requests' }, under: ['/beheer'], icon: 'shield', right: 'beheer' }],
   },
   {
     title: null,
     place: 'footer',
     items: [
+      { label: 'Naar de webshop', href: '/', icon: 'cart', module: 'webshop' },
       { label: 'Mijn profiel', to: { name: 'security' }, icon: 'user' },
-      { label: 'AI-koppeling', to: { name: 'ai-connector' }, icon: 'module', module: 'ai-koppeling' },
     ],
   },
 ]
@@ -177,6 +148,16 @@ export function visibleNavigation(
     .filter((group) => group.items.length > 0)
 }
 
+/** Beheer screens (route name) that belong to a module and disappear with it; the Beheer menu reads this too. */
+export const beheerScreenModules: Readonly<Record<string, string>> = {
+  sprinklers: 'beregening',
+  'quote-follow-up': 'offertes',
+  'label-templates': 'etiketten',
+  kpis: 'dashboard-cijfers',
+  'visma-settings': 'visma',
+  'ai-connector': 'ai-koppeling',
+}
+
 /**
  * The module (Beheer > Modules) a screen belongs to, read from the sidebar: the item with that route name, or the item
  * whose `under` paths hold the path (a detail screen such as /bestellingen/:id). Null when no module item covers it.
@@ -191,6 +172,8 @@ export function moduleOfRoute(name: string | null, path: string, groups: readonl
       }
     }
   }
+  const beheerModule = name === null ? undefined : beheerScreenModules[name]
+  if (beheerModule !== undefined) return beheerModule
   return null
 }
 

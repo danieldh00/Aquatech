@@ -6,6 +6,8 @@
 
 > **Workflow and context:** the general workflow (project-independent, portable to other projects) is in `docs/WERKWIJZE.md`; the AquaTech-specific context (product, price rules, environment) in `docs/AQUATECH-CONTEXT.md`. On conflict this file wins.
 
+> **The old app (`hub/`) is frozen (Daniël 2026-12-14, hard rule).** Nothing new is built in `hub/` anymore: no features, no fixes, also not for meldingen (TAK) or tasks from the hourly runs. All work goes into the new stack (`backend/` Laravel + `frontend/` Vue). `hub/` only changes for the cutover or a fallback, with the owner's explicit OK, until it is removed; the one exception is the server-task list (`hub/backend/src/platform/host-tasks.js` + its test, with `deploy/apps01/pve/servertaken.sh`). The guard hook enforces this via `docs/omzetting/bevroren.json` (domain "oude app (alles)"). A melding that only exists in the old app: rebuild it in the new stack, or reject it with that reason.
+
 ## Language policy (Daniël 2026-12-13, token efficiency)
 
 - Work internally in English: reasoning, plans, task lists, tool calls, subagent prompts, thread briefs, handoffs, summaries, memory/notes, code comments, commit messages, runbooks and project knowledge files.

@@ -1,25 +1,35 @@
 <script setup lang="ts" generic="Row">
+import { computed, getCurrentInstance, useSlots } from 'vue'
+
 import UiEmpty from './UiEmpty.vue'
-import type { SortState } from './sort'
+import { sortKeyOf, sortRows, type SortState } from './sort'
 
 /**
  * Typed table. Cells print `row[key]` when it is a string or number; a `cell-<key>` slot overrides that.
  * Width is a preset (no inline styles allowed by the CSP). The wrapper scrolls sideways, the page never does.
- * A `sortable` column gets a clickable header (aria-sort on the th); the table only reports the choice through
- * `v-model:sort`, the screen sorts (on the server or in the list).
+ * Every column sorts by default (click the header: ascending, descending; aria-sort on the th). Opt out with
+ * `sortable: false`; a column filled by a `cell-<key>` slot sorts on `row[sortKey ?? key]` or on its `sortValue(row)`, and gets
+ * no button when neither gives a value. Columns without a label (checkbox/action columns) and columns with a `head-<key>` slot never sort.
+ * Without `v-model:sort` the table sorts the rows it is given (the loaded page for a server-paginated list).
+ * With `v-model:sort` the screen sorts (on the server or in the list): the table only reports the choice and
+ * only columns marked `sortable: true` get a header button.
  */
-interface Column {
+interface Column<Row> {
   key: string
   label: string
   align?: 'left' | 'right'
   width?: 'small' | 'medium' | 'large'
   sortable?: boolean
+  /** Row field to sort on when it is not `row[key]` (slot-filled columns). */
+  sortKey?: string
+  /** Value to sort on when no single row field fits (slot-filled columns). */
+  sortValue?: (row: Row) => unknown
 }
 
 const sort = defineModel<SortState | undefined>('sort', { default: undefined })
 
-defineProps<{
-  columns: readonly Column[]
+const props = defineProps<{
+  columns: readonly Column<Row>[]
   rows: readonly Row[]
   rowKey: (row: Row) => string
   caption?: string
@@ -27,6 +37,28 @@ defineProps<{
 }>()
 
 defineSlots<Record<`cell-${string}`, (props: { row: Row }) => unknown> & Record<`head-${string}`, () => unknown>>()
+
+const slots = useSlots()
+/** True when the parent binds `v-model:sort` or `@update:sort`: then the parent sorts. */
+const controlled = ((getCurrentInstance()?.vnode.props ?? {}) as Record<string, unknown>)['onUpdate:sort'] !== undefined
+
+/** Whether a column has a sort button. */
+function isSortable(column: Column<Row>): boolean {
+  if (slots[`head-${column.key}`]) return false
+  if (controlled) return column.sortable === true
+  if (column.sortable === false || column.label.trim() === '') return false
+  if (column.sortValue || props.rows.length === 0) return true
+  const field = column.sortKey ?? column.key
+  return props.rows.some((row) => sortKeyOf((row as Record<string, unknown>)[field]) !== undefined)
+}
+
+const shownRows = computed<readonly Row[]>(() => {
+  const choice = sort.value
+  const column = props.columns.find((candidate) => candidate.key === choice?.key)
+  if (controlled || !choice || !column || !isSortable(column)) return props.rows
+  const field = column.sortKey
+  return sortRows(props.rows, choice, column.sortValue ?? (field ? (row: Row) => (row as Record<string, unknown>)[field] : undefined))
+})
 
 /** Next sort after a click on a header: a new column starts ascending, the same column flips. */
 function toggleSort(key: string): void {
@@ -70,11 +102,11 @@ function cellText(row: Row, key: string): string {
             :key="column.key"
             scope="col"
             :class="[`ui-table--${column.align ?? 'left'}`, column.width && `ui-table--w-${column.width}`]"
-            :aria-sort="column.sortable === true ? ariaSort(column.key) : undefined"
+            :aria-sort="isSortable(column) ? ariaSort(column.key) : undefined"
           >
             <slot :name="`head-${column.key}`">
               <button
-                v-if="column.sortable === true"
+                v-if="isSortable(column)"
                 type="button"
                 class="ui-table__sort"
                 @click="toggleSort(column.key)"
@@ -93,7 +125,7 @@ function cellText(row: Row, key: string): string {
       </thead>
       <tbody>
         <tr
-          v-for="row in rows"
+          v-for="row in shownRows"
           :key="rowKey(row)"
         >
           <td
@@ -188,6 +220,35 @@ function cellText(row: Row, key: string): string {
 .ui-table--w-large {
   width: 24rem;
   white-space: normal;
+}
+
+/*
+ * Narrow screens: the first column stays in view while the table scrolls sideways, like the old app (brand.css,
+ * .tablewrap). With a selection checkbox in the first column, the second column sticks instead.
+ */
+@media (max-width: 700px) {
+  .ui-table {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  .ui-table:not(:has(> tbody > tr > td:first-child input[type='checkbox'])) > :is(thead, tbody) > tr > :is(th, td):first-child,
+  .ui-table:has(> tbody > tr > td:first-child input[type='checkbox']) > :is(thead, tbody) > tr > :is(th, td):nth-child(2) {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    max-width: min(46vw, 190px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    background-color: var(--color-surface);
+    box-shadow: 6px 0 6px -6px var(--color-shadow);
+  }
+
+  .ui-table:not(:has(> tbody > tr > td:first-child input[type='checkbox'])) > thead > tr > th:first-child,
+  .ui-table:has(> tbody > tr > td:first-child input[type='checkbox']) > thead > tr > th:nth-child(2) {
+    z-index: 2;
+    background-color: var(--color-th);
+  }
 }
 
 .ui-table__caption {

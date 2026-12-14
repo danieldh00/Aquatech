@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { beheerMenu, searchBeheerMenu, visibleBeheerMenu } from '../beheer-menu'
 import { blocksOf, moduleOfRoute, navigation, visibleNavigation, type NavGroup } from '../navigation'
 
 const groups: NavGroup[] = [
@@ -23,11 +24,31 @@ describe('visibleNavigation', () => {
     expect(labels(visibleNavigation(groups, () => false, () => true))).toEqual(['Overzicht', 'Nieuws', 'Visma'])
   })
 
-  it('puts the four settings screens in Beheer, only with the right beheer', () => {
-    const beheer = navigation.find((group) => group.title === 'Beheer')
-    const settings = beheer?.items.filter((item) => ['Instellingen', 'Modules', 'Kleuren', 'Documentopmaak'].includes(item.label)) ?? []
-    expect(settings).toHaveLength(4)
-    expect(settings.every((item) => item.right === 'beheer')).toBe(true)
+  it('shows Beheer as one entry; its screens sit in the Beheer menu column', () => {
+    const single = navigation.find((group) => group.place === 'single')
+    expect(single?.items.map((item) => item.label)).toEqual(['Beheer'])
+    expect(navigation.find((group) => group.title === 'Beheer')).toBeUndefined()
+  })
+
+  it('puts "Naar de webshop" first in the footer, only while the webshop is on', () => {
+    const footer = navigation.find((group) => group.place === 'footer')
+    expect(footer?.items[0]).toMatchObject({ label: 'Naar de webshop', href: '/', module: 'webshop' })
+    const on = visibleNavigation(navigation, () => true, () => true).find((group) => group.place === 'footer')
+    const off = visibleNavigation(navigation, () => true, (module) => module !== 'webshop').find((group) => group.place === 'footer')
+    expect(on?.items.map((item) => item.label)).toContain('Naar de webshop')
+    expect(off?.items.map((item) => item.label)).not.toContain('Naar de webshop')
+  })
+
+  it('keeps the old group order and hides items without the right', () => {
+    expect(beheerMenu.map((group) => group.title)).toEqual(['Overzicht', 'Organisatie & gebruikers', 'Webshop', 'Modules', 'Koppelingen', 'Toegang & beveiliging', 'Systeem'])
+    const visible = visibleBeheerMenu((right) => right === 'facturen', () => true)
+    expect(visible.flatMap((group) => group.items.map((item) => item.label))).toEqual(['Visma eAccounting'])
+    expect(searchBeheerMenu(beheerMenu, 'mollie').flatMap((group) => group.items.map((item) => item.label))).toEqual(['Betalen'])
+  })
+
+  it('still finds the module of a Beheer screen', () => {
+    expect(moduleOfRoute('label-templates', '/beheer/etiketten')).toBe('etiketten')
+    expect(moduleOfRoute('visma-settings', '/beheer/koppelingen/visma')).toBe('visma')
   })
 })
 

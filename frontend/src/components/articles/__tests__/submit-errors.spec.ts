@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { allMessages, inputToInt } from '../submit-errors'
+import { allMessages, inputToInt, inputToLeadRange, leadRangeToInput } from '../submit-errors'
 
 describe('allMessages', () => {
   it('lists unique field messages first', () => {
@@ -23,5 +23,21 @@ describe('inputToInt', () => {
     expect(inputToInt('  ')).toBeNull()
     expect(inputToInt('1,5')).toBeUndefined()
     expect(inputToInt('-3')).toBeUndefined()
+  })
+})
+
+describe('lead time range', () => {
+  it('reads a number or a range and refuses the rest', () => {
+    expect(inputToLeadRange('50-60')).toEqual({ min: 50, max: 60 })
+    expect(inputToLeadRange(' 50 – 60 ')).toEqual({ min: 50, max: 60 })
+    expect(inputToLeadRange('21')).toEqual({ min: 21, max: 21 })
+    expect(inputToLeadRange('')).toBeNull()
+    for (const bad of ['60-50', 'abc', '5-', '1-2-3', '400', '10-366']) expect(inputToLeadRange(bad)).toBeUndefined()
+  })
+
+  it('writes a range only when the bounds differ', () => {
+    expect(leadRangeToInput(50, 60)).toBe('50-60')
+    expect(leadRangeToInput(21, 21)).toBe('21')
+    expect(leadRangeToInput(null, null)).toBe('')
   })
 })

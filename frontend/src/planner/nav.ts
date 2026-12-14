@@ -141,6 +141,7 @@ export function mountPlannerNav(user: NavUser): void {
   const rights = new Set(user.rights)
   const groups = visibleNavigation(navigation, (right) => rights.has(right), (module) => user.modules?.[module] !== false)
   const top = groups.filter((group) => group.place === 'top')
+  const single = groups.filter((group) => group.place === 'single')
   const footer = groups.filter((group) => group.place === 'footer')
   const sections = groups.filter((group) => group.place === undefined)
   const body = document.body
@@ -154,6 +155,7 @@ export function mountPlannerNav(user: NavUser): void {
     ${SEARCH_HTML}
     ${top.map((group) => `<div class="at-nav-list at-nav-top">${group.items.map((item) => linkOf(item, user)).join('')}</div>`).join('')}
     ${sections.map((group) => sectionOf(group, user)).join('')}
+    ${single.map((group) => `<div class="at-nav-list at-nav-single">${group.items.map((item) => linkOf(item, user)).join('')}</div>`).join('')}
     <div class="at-nav-list at-nav-foot">${footer.map((group) => group.items.map((item) => linkOf(item, user)).join('')).join('')}</div>
     <button type="button" class="at-nav-collapse" title="Zijbalk in- of uitklappen" aria-label="Zijbalk in- of uitklappen"><span class="at-nav-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></span><span class="at-nav-label">Inklappen</span></button>`
   const backdrop = document.createElement('div')

@@ -18,7 +18,7 @@ final class CustomerOrderPage
     /** Pages beyond this are never asked by the shop; it keeps OFFSET cheap. */
     public const int MAX_PAGE = 500;
 
-    public static function respond(?string $customerId, Request $request): JsonResponse
+    public static function respond(?string $customerId, Request $request, ?OrderBackorders $backorders = null): JsonResponse
     {
         $page = max(1, min(self::MAX_PAGE, $request->integer('page', 1)));
         $perPage = max(1, min(self::MAX_PER_PAGE, $request->integer('per_page', self::PER_PAGE)));
@@ -35,7 +35,10 @@ final class CustomerOrderPage
             ->limit($perPage)
             ->get();
 
-        return self::answer(array_values($orders->map(fn (WebOrder $order) => OrderData::summary($order))->all()), $page, $perPage, $total);
+        // The label "Deels in backorder" per order (TAK-0046), from one query for the whole page.
+        $flagged = ($backorders ?? app(OrderBackorders::class))->withOpenBackorder(array_values(array_map(static fn (WebOrder $order): string => $order->id, $orders->all())));
+
+        return self::answer(array_values($orders->map(fn (WebOrder $order) => [...OrderData::summary($order), 'has_backorder' => isset($flagged[$order->id])])->all()), $page, $perPage, $total);
     }
 
     /**

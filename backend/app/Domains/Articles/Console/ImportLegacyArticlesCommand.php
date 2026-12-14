@@ -61,7 +61,7 @@ final class ImportLegacyArticlesCommand extends Command
             $this->warn('Proefrun: er is niets opgeslagen.');
         }
         if ($counts['images_skipped'] + $counts['documents_skipped'] > 0) {
-            $this->line('Afbeeldingen en PDF\'s zijn niet overgenomen (versleuteld met de sleutel van de oude app): upload ze opnieuw op het artikelscherm.');
+            $this->line('Afbeeldingen en PDF\'s komen met een eigen stap: php artisan artikelmedia:import-oud --sleutelbestand=<hoofdsleutel oude app>.');
         }
 
         return self::SUCCESS;

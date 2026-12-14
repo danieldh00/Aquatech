@@ -80,6 +80,7 @@ Reports (bugs and wishes, code TAK-xxxx) do not come from the admin but from col
 - No model names or IDs in commits, PRs, code or docs. Never secrets, passwords or personal data in repo, chat or memory (certainly not in a public repo).
 - **Enforce bans with hooks, not only as text**: mechanically checkable "do not" rules live in `.claude/hooks/rules.mjs` and are blocked by one Node script (`guard.mjs`, `PreToolUse` in `.claude/settings.json`); only new lines in a change count. A new ban that fits a pattern: one rule in `rules.mjs` + a test in `guard.test.mjs` (`node --test .claude/hooks/`). What needs judgment (merge conditions, parallel threads, business rules) stays text, CI or branch protection. Override only by the human: `AQUATECH_HOOKS_OFF=1`.
 - A new external integration: setting in the app, status and log visible, never tokens in the output.
+- **Freeze the old codebase at cutover** (Daniël 2026-12-14): in a strangler conversion, once the new stack goes live nothing new is built in the old code anymore, also not by scheduled report runs. Reports and tasks are built only in the new stack. The old code only changes for the cutover or a fallback, with the owner's OK, until it is removed. Enforce it with the guard hook (freeze list), not only as text.
 
 ## Beslisladder vóór nieuwe code (against overbuilding)
 Walk this ladder before writing new code and stop at the first step that solves it:

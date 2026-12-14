@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { record } from './record'
 
 /**
  * Client for Beheer > Instellingen, Modules, Kleuren and Documentopmaak (/api/admin/...). Every route needs the
@@ -26,7 +27,7 @@ export const settingSchema = z.object({
 })
 export type Setting = z.infer<typeof settingSchema>
 
-const settingsSchema = z.object({ data: z.record(z.string(), settingSchema) })
+const settingsSchema = z.object({ data: record(settingSchema) })
 export type SettingsMap = Record<string, Setting>
 
 /** Changed values by key. An empty secret or address removes the stored value. */

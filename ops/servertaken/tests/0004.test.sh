@@ -32,6 +32,7 @@ DB_SCHEMA=hub
 DB_HOST=postgres
 DB_NETWORK=oldnet
 OLD_APP_NETWORK=oldnet
+IMAGE_SIGNATURE=off
 ENV
 printf 'IMAGE_TAG=latest\nCOMPOSE_FILE=compose.yml:compose.localdb.yml:compose.runtime-role.yml\n' >"$OLD_APP_DIR/.env"
 chmod 600 "$OLD_APP_DIR/.env"

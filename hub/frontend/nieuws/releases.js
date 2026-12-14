@@ -13,6 +13,58 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.77.6',
+      date: '2026-12-14',
+      title: 'Sorteren op elke kolom in tabellen',
+      items: [
+        { text: 'Elke tabel sorteert nu op elke kolom: klik op de kolomkop voor oplopend en aflopend.' },
+      ],
+    },
+    {
+      version: '1.77.5',
+      date: '2026-12-14',
+      title: 'Klant ziet backorders in Mijn account',
+      items: [
+        { text: 'Klanten zien in de webshop per bestelregel wat besteld, geleverd en nog in backorder is, met de verwachte leverdatum of "Levertijd volgt".' },
+      ],
+    },
+    {
+      version: '1.77.4',
+      date: '2026-12-14',
+      title: 'Alleen ondertekende versies van de nieuwe app',
+      items: [],
+    },
+    {
+      version: '1.77.3',
+      date: '2026-12-14',
+      title: 'Alle schermen via de nieuwe app',
+      items: [
+        { text: 'Alle schermen openen nu in de nieuwe app, ook de startpagina, werkorders, planning, portaal, orderpick en webshopbestellingen. Oude bladwijzers en links in mails blijven werken.', for: ['beheer'] },
+      ],
+    },
+    {
+      version: '1.77.2',
+      date: '2026-12-14',
+      title: 'Eerste kolom van tabellen blijft staan op de telefoon',
+      items: [
+        { text: 'Op een smal scherm blijft de eerste kolom van een tabel (meestal nummer of naam) staan als je de tabel opzij schuift, zoals in de vorige versie van de app.' },
+      ],
+    },
+    {
+      version: '1.77.1',
+      date: '2026-12-14',
+      title: 'Foutlog van de proefomgeving beter afgeschermd',
+      items: [],
+    },
+    {
+      version: '1.77.0',
+      date: '2026-12-14',
+      title: 'Levertijd van een leverancier als bereik (nieuwe app)',
+      items: [
+        { text: 'Bij de leveranciers van een artikel kun je de levertijd nu als bereik invullen, bijvoorbeeld 50-60 dagen. Een enkel getal werkt nog zoals voorheen.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.76.9',
       date: '2026-12-14',
       title: 'Levertijd van een leverancier als bereik',

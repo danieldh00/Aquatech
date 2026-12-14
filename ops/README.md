@@ -37,7 +37,7 @@ Eén adres voor alles. nginx beslist per pad (`docker/web/nginx.conf`):
 | `/api/…`, `/sanctum/csrf-cookie`, `/up` | Laravel |
 | `/api/health` (exact) | oude app (haar updatescript en bewaking gebruiken het) |
 | `/app/spa-assets/…`, `/app/fonts/…`, `/app/huisstijl.css`, `/app/app-shell.css` | bestanden uit de SPA-build |
-| schermpaden uit `docker/web/spa-routes.conf` (nu `/app/inloggen`, `/app/beveiliging`) | `index.html` van de SPA |
+| schermpaden uit `docker/web/spa-routes.conf` (sinds de overstap alle schermen van de nieuwe app, ook `/app/`) | `index.html` van de SPA |
 | al het andere (oude app onder `/app/…`, webshop op `/`) | oude Node-container, ongewijzigd |
 
 - **Een scherm overzetten** = één regel in `docker/web/spa-routes.conf` (uitleg staat in dat bestand).

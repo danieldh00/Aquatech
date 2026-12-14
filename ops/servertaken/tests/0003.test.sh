@@ -59,6 +59,8 @@ case "$1" in
       echo 'app-1 | DB_PASSWORD=hunter2 token: abc123'
       echo 'app-1 | {"password":"jsonpw","x":1} Authorization: Bearer bearertok'
       echo 'app-1 | postgres://app:urlpw@db:5432/aquatech'
+      echo 'app-1 | Authorization: Basic YmFzaWN1c2VyOmJhc2ljcHc= password = "spaced pw words" secret: '"'"'single quoted'"'"''
+      echo 'app-1 | redis://user:atpw@part2/rest@cache:6379/0'
     fi
     exit 0 ;;
   *) exit 0 ;;
@@ -123,7 +125,7 @@ reset; touch "$FAKE_STATE/upfail"; : >"$STACK_DIR/images.env"
 if run hub-proef; then fail "failed start must fail"; fi
 log_file="$OLD_APP_DIR/update/status/proef-fout.log"
 grep -q 'connect() failed (111' "$log_file" || fail "cause in the old app's status directory"
-if grep -q 'hunter2\|abc123\|jsonpw\|bearertok\|urlpw' "$log_file"; then fail "passwords and tokens kept out of the failure log"; fi
+if grep -q 'hunter2\|abc123\|jsonpw\|bearertok\|urlpw\|YmFzaWN1\|spaced\|words\|single\|quoted\|atpw\|part2' "$log_file"; then fail "passwords and tokens kept out of the failure log"; fi
 grep -q '"state":"mislukt"' <<<"$(status)" && grep -q 'connect() failed' <<<"$(status)" || fail "cause in the status message"
 [ "$(stat -c %a "$log_file")" = 644 ] || fail "failure log readable for the old app"
 touch "$FAKE_STATE/dumpfail"
@@ -160,4 +162,14 @@ done
 grep -q "PathExists=$OLD_APP_DIR/update/request/proef-verversen.json" "$SYSTEMD_DIR/hub-proef-verversen.path" || fail "path unit"
 grep -q 'enable --now hub-proef-verversen.path hub-proef-bijwerken.timer' "$FAKE_STATE/systemctl" || fail "units enabled"
 pass "--installeren places and enables the button's path unit and the update timer"
+# Every secret setting of the old app is wiped from the copy, unless it is deliberately kept (comment in 0003).
+SETTINGS="$TASKS/../../hub/backend/src/platform/settings.js"
+KEPT="anthropicApiKey mailGraphSecret"
+secrets="$(grep -oE "^  [a-zA-Z]+: \{ type: 'secret'" "$SETTINGS" | awk '{ sub(":", "", $1); print $1 }')"
+[ "$(wc -l <<<"$secrets")" -ge 10 ] || fail "secret settings found in settings.js"
+for key in $secrets; do
+  [[ " $KEPT " == *" $key "* ]] && continue
+  grep -q "'$key'" "$TASK" || fail "secret setting $key is not wiped from the test copy"
+done
+pass "every secret setting of the old app is wiped from the copy or deliberately kept"
 echo "all 0003 tests passed"

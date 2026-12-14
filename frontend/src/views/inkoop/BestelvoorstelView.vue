@@ -53,7 +53,7 @@ const lineColumns = [
   { key: 'sku', label: 'Art.nr. leverancier' },
   { key: 'quantity', label: 'Aantal', align: 'right' as const },
   { key: 'price', label: 'Prijs', align: 'right' as const },
-  { key: 'amount', label: 'Bedrag', align: 'right' as const },
+  { key: 'amount', label: 'Bedrag', sortKey: 'amount_cents', align: 'right' as const },
   { key: 'actions', label: 'Acties', align: 'right' as const },
 ]
 const dismissedColumns = [
@@ -68,7 +68,7 @@ const liveColumns = [
   { key: 'incoming', label: 'Onderweg', align: 'right' as const },
   { key: 'order', label: 'Bestellen', align: 'right' as const },
   { key: 'supplier', label: 'Leverancier' },
-  { key: 'amount', label: 'Bedrag', align: 'right' as const },
+  { key: 'amount', label: 'Bedrag', sortKey: 'amount_cents', align: 'right' as const },
 ]
 
 function errorText(error: unknown): string {

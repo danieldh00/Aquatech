@@ -44,10 +44,10 @@ const AUDIENCES = [
 const columns = [
   { key: 'code', label: 'Code' },
   { key: 'name', label: 'Naam' },
-  { key: 'parent', label: 'Bevat' },
+  { key: 'parent', label: 'Bevat', sortKey: 'parentCode' },
   { key: 'quantity', label: 'Aantal' },
   { key: 'sale', label: 'Verkoopprijs' },
-  { key: 'business', label: 'Zakelijk' },
+  { key: 'business', label: 'Zakelijk', sortKey: 'businessPrice' },
   { key: 'ean', label: 'EAN' },
   { key: 'audience', label: 'Voor wie' },
   { key: 'stock', label: 'Voorraad' },

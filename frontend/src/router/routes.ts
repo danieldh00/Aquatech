@@ -150,7 +150,9 @@ export const routes: RouteRecordRaw[] = [
   { path: '/orderpick/:id', name: 'orderpick-order', component: screens['orderpick-order'].load, meta: { right: 'orderpick' } },
   { path: '/plannen', name: 'plans', component: screens.plans.load, meta: { right: 'plannen' } },
   { path: '/koppelen', name: 'connect', component: screens.connect.load },
-  { path: '/ai-koppeling', name: 'ai-connector', component: screens.aiConnector.load },
+  // Under Beheer > Koppelingen like the old app (AI-koppeling (MCP)); the old address keeps working.
+  { path: '/beheer/koppelingen/ai-koppeling', name: 'ai-connector', component: screens.aiConnector.load },
+  { path: '/ai-koppeling', redirect: { name: 'ai-connector' } },
   { path: '/ai-rapport/:token', name: 'ai-report', component: screens.aiReport.load },
   ...voorraadRoutes,
   { path: '/wachtwoord-instellen', name: 'set-password', component: screens.setPassword.load, meta: { public: true, anyone: true } },

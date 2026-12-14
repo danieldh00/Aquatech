@@ -1,12 +1,12 @@
-// Proefomgeving van de nieuwe stack (servertaak 025, ops/servertaken/0003-proef-verversen.sh): de app draait daar niets
-// zelf. Ze toont alleen de stand die het hostscript schrijft en zet een aanvraag "verversen" klaar, net als de
-// hersteltest (platform/restore-test.js):
+// Test environment of the new stack (servertaak 025, ops/servertaken/0003-proef-verversen.sh): the app runs nothing
+// there itself. It only shows the state the host script writes and places a "refresh" request, like the restore
+// test (platform/restore-test.js):
 //
-// - statusmap (UPDATE_STATUS_DIR, alleen-lezen): `proef.json` {state bezig|klaar|mislukt, message, at, startedAt};
-// - aanvraagmap (UPDATE_REQUEST_DIR): `proef-verversen.json` = verversen (een path-unit op de host start het script,
-//   dat de aanvraag eerst weghaalt en verder niets uit het bestand vertrouwt);
-// - statusmap: `proef-fout.log` = de laatste logregels van een mislukte verversing (het script haalt wachtwoorden en
-//   sleutels eruit); alleen getoond als de stand mislukt is, zodat niemand in de terminal hoeft te scrollen.
+// - status directory (UPDATE_STATUS_DIR, read-only): `proef.json` {state bezig|klaar|mislukt, message, at, startedAt};
+// - request directory (UPDATE_REQUEST_DIR): `proef-verversen.json` = refresh (a path unit on the host starts the script,
+//   which removes the request first and trusts nothing else in the file);
+// - status directory: `proef-fout.log` = the last log lines of a failed refresh (the script strips passwords and
+//   keys); only shown when the state is failed, so nobody has to scroll in a terminal.
 // @ts-check
 const fs = require('fs');
 const path = require('path');
@@ -16,23 +16,24 @@ const STATES = ['bezig', 'klaar', 'mislukt'];
 const REQUEST_FILE = 'proef-verversen.json';
 const STATUS_FILE = 'proef.json';
 const FAILURE_LOG = 'proef-fout.log';
-// Grenzen voor het foutlog: genoeg voor de oorzaak, nooit een groot bestand in het geheugen.
+// Limits for the failure log: enough for the cause, never a large file in memory.
 const LOG_MAX_BYTES = 64 * 1024;
 const LOG_MAX_LINES = 80;
 const LOG_LINE_MAX = 300;
-// Een verversing duurt minuten; een script dat hard stopte laat "bezig" staan, na dit maximum telt dat niet meer.
+// A refresh takes minutes; a script that stopped hard leaves "bezig" behind, after this maximum it no longer counts.
 const RUNNING_MAX_MS = 60 * 60 * 1000;
 
 /**
- * Leest de laatste regels van het foutlog: alleen een gewoon bestand (geen symlink), begrensd, zonder stuurtekens.
- * @param {string} statusDir Statusmap van de host.
- * @returns {string} De regels (leeg als er geen log is).
+ * Reads the last lines of the failure log: only a regular file (no symlink), bounded, without control characters.
+ * @param {string} statusDir Status directory of the host.
+ * @returns {string} The lines (empty when there is no log).
  */
 function readFailureLog(statusDir) {
   const file = path.join(statusDir, FAILURE_LOG);
   try {
-    // O_NOFOLLOW: een symlink faalt al bij openen; de controle gaat over het geopende bestand zelf (geen race tussen controle en lezen).
-    const handle = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    // O_NOFOLLOW: a symlink already fails on open; the check is on the opened file itself (no race between check and
+    // read). O_NONBLOCK: a FIFO placed there opens without waiting for a writer, and the isFile check then refuses it.
+    const handle = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
     try {
       const stat = fs.fstatSync(handle);
       if (!stat.isFile()) return '';
@@ -51,17 +52,17 @@ function readFailureLog(statusDir) {
 }
 
 /**
- * Maakt de bediening van de proefomgeving.
- * @param {object} options statusDir en requestDir (leeg = niet ingericht), now (voor tests).
- * @param {string} options.statusDir Statusmap van de host.
- * @param {string} options.requestDir Aanvraagmap.
- * @param {() => number} [options.now] Huidige tijd in ms.
- * @returns {{ view: () => object, requestRefresh: (by: { userId: string }) => { error?: string, status?: number, message?: string } }} De bediening.
+ * Creates the controls of the test environment.
+ * @param {object} options statusDir and requestDir (empty = not set up), now (for tests).
+ * @param {string} options.statusDir Status directory of the host.
+ * @param {string} options.requestDir Request directory.
+ * @param {() => number} [options.now] Current time in ms.
+ * @returns {{ view: () => object, requestRefresh: (by: { userId: string }) => { error?: string, status?: number, message?: string } }} The controls.
  */
 function createProefomgeving({ statusDir, requestDir, now = Date.now }) {
   /**
-   * De stand voor het scherm: alleen vaste, gesaneerde velden.
-   * @returns {{ configured: boolean, installed: boolean, requested: boolean, state: string|null, message: string, at: string|null, startedAt: string|null, log: string }} De stand.
+   * The state for the screen: only fixed, sanitized fields.
+   * @returns {{ configured: boolean, installed: boolean, requested: boolean, state: string|null, message: string, at: string|null, startedAt: string|null, log: string }} The state.
    */
   function view() {
     const configured = Boolean(statusDir && requestDir);
@@ -86,9 +87,9 @@ function createProefomgeving({ statusDir, requestDir, now = Date.now }) {
   }
 
   /**
-   * Zet de aanvraag "verversen" klaar.
-   * @param {{ userId: string }} by Wie het vraagt.
-   * @returns {{ error?: string, status?: number, message?: string }} Leeg bij succes, anders de fout.
+   * Places the "refresh" request.
+   * @param {{ userId: string }} by Who asks.
+   * @returns {{ error?: string, status?: number, message?: string }} Empty on success, otherwise the error.
    */
   function requestRefresh(by) {
     const current = view();

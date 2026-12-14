@@ -21,6 +21,7 @@ const link = (supplierId: string, name: string, extra: Record<string, unknown> =
   cost_price_cents: 1250,
   order_qty: 10,
   lead_days: 3,
+  lead_days_min: 3,
   preferred: false,
   supplier_product_name: '',
   supplier_note: '',
@@ -77,18 +78,38 @@ describe('ArticleSuppliers', () => {
     expect(requests).toEqual([{
       method: 'PUT',
       path: `/api/articles/${ids.article}/suppliers`,
-      body: { suppliers: [{ supplier_id: ids.supplierA, supplier_sku: 'H-9', cost_price_cents: 1234, order_qty: 6, lead_days: null, preferred: false, supplier_product_name: '', supplier_note: '', packs: [] }] },
+      body: { suppliers: [{ supplier_id: ids.supplierA, supplier_sku: 'H-9', cost_price_cents: 1234, order_qty: 6, lead_days_min: null, lead_days: null, preferred: false, supplier_product_name: '', supplier_note: '', packs: [] }] },
     }])
     expect(wrapper.emitted('saved')).toHaveLength(1)
   })
 
+  it('shows and sends a lead time range, and refuses a reversed one', async () => {
+    const requests = recordFetch(200, article())
+    const wrapper = mountIt([link(ids.supplierA, 'Hunter', { lead_days_min: 50, lead_days: 60 })])
+    const input = wrapper.get('input[aria-label="Levertijd Hunter"]')
+    expect((input.element as HTMLInputElement).value).toBe('50-60')
+    await input.setValue('60-50')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(requests).toHaveLength(0)
+    expect(wrapper.text()).toContain('bereik zoals 50-60')
+    await input.setValue('45 – 55')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(requests[0]?.body).toMatchObject({ suppliers: [{ lead_days_min: 45, lead_days: 55 }] })
+    await input.setValue('21')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(requests[1]?.body).toMatchObject({ suppliers: [{ lead_days_min: 21, lead_days: 21 }] })
+  })
+
   it('sends an empty sku as null and prefills existing values', async () => {
     const requests = recordFetch(200, article())
-    const wrapper = mountIt([link(ids.supplierA, 'Hunter', { supplier_sku: null, cost_price_cents: null, order_qty: null, lead_days: null })])
+    const wrapper = mountIt([link(ids.supplierA, 'Hunter', { supplier_sku: null, cost_price_cents: null, order_qty: null, lead_days: null, lead_days_min: null })])
     expect((wrapper.get('input[aria-label="Inkoopprijs Hunter"]').element as HTMLInputElement).value).toBe('')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(requests[0]?.body).toEqual({ suppliers: [{ supplier_id: ids.supplierA, supplier_sku: null, cost_price_cents: null, order_qty: null, lead_days: null, preferred: false, supplier_product_name: '', supplier_note: '', packs: [] }] })
+    expect(requests[0]?.body).toEqual({ suppliers: [{ supplier_id: ids.supplierA, supplier_sku: null, cost_price_cents: null, order_qty: null, lead_days_min: null, lead_days: null, preferred: false, supplier_product_name: '', supplier_note: '', packs: [] }] })
   })
 
   it('refuses invalid numbers without a request', async () => {

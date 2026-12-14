@@ -93,6 +93,7 @@ final class SettingsRegistry
             'plannerImport' => SettingDefinition::internal(),
             'workOrdersImport' => SettingDefinition::internal(),
             'serviceRequestsImport' => SettingDefinition::internal(),
+            'articleMediaImport' => SettingDefinition::internal(),
             'shopContentImport' => SettingDefinition::internal(),
             // Outcome of `instellingen:import-oud --auto` (ADR 0085) and the archive of every old setting as it was
             // (read by ParkedSettings; secrets encrypted with the key of this app).

@@ -7,6 +7,7 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiCard from '@/components/ui/UiCard.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+import UiTable from '@/components/ui/UiTable.vue'
 
 /**
  * Artikelen omzetten: existing articles get a speaking code (BRAND.KIND.DIAMETER.THREAD). Kind, diameter and thread
@@ -30,6 +31,21 @@ const loadError = ref<string | null>(null)
 const busy = ref(false)
 const applyError = ref<string | null>(null)
 const notice = ref<string | null>(null)
+
+/** Columns as in the old screen (Bestaande omzetten): new code and remark each in their own column. */
+const columns = [
+  { key: 'choose', label: '', width: 'small' },
+  { key: 'code', label: 'Oude code' },
+  { key: 'name', label: 'Naam', width: 'large' },
+  { key: 'kind', label: 'Soort' },
+  { key: 'diameter', label: 'Diameter' },
+  { key: 'thread', label: 'Draadmaat' },
+  { key: 'new', label: 'Nieuwe code' },
+  { key: 'note', label: 'Opmerking', width: 'large' },
+] as const
+
+/** Kinds for the select; the template cannot narrow `proposals` inside a slot. */
+const kinds = computed(() => proposals.value?.kinds ?? [])
 
 const chosen = computed(() => lines.value.filter((line) => line.chosen && line.result?.ok !== true))
 const allChosen = computed(() => lines.value.length > 0 && lines.value.every((line) => line.chosen))
@@ -138,98 +154,87 @@ async function apply(): Promise<void> {
     >
       {{ applyError }}
     </UiAlert>
-    <table class="grid">
-      <thead>
-        <tr>
-          <th>
-            <input
-              type="checkbox"
-              aria-label="Alles kiezen"
-              :checked="allChosen"
-              @change="toggleAll(($event.target as HTMLInputElement).checked)"
-            >
-          </th>
-          <th>Code nu</th>
-          <th>Omschrijving</th>
-          <th>Soort</th>
-          <th>Diameter</th>
-          <th>Draadmaat</th>
-          <th>Nieuwe code / uitkomst</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr
-          v-for="line in lines"
-          :key="line.item.id"
+    <UiTable
+      :columns="columns"
+      :rows="lines"
+      :row-key="(line) => line.item.id"
+      caption="Artikelen om om te zetten"
+    >
+      <template #head-choose>
+        <input
+          type="checkbox"
+          aria-label="Alles kiezen"
+          :checked="allChosen"
+          @change="toggleAll(($event.target as HTMLInputElement).checked)"
         >
-          <td>
-            <input
-              v-model="line.chosen"
-              type="checkbox"
-              :aria-label="`${line.item.code} omzetten`"
-              :disabled="line.result?.ok === true"
-            >
-          </td>
-          <td>{{ line.item.code }}</td>
-          <td>{{ line.item.name }}</td>
-          <td>
-            <select
-              v-model="line.kind"
-              class="input"
-              :aria-label="`Soort van ${line.item.code}`"
-              :disabled="line.result?.ok === true"
-            >
-              <option value="">
-                Kies een soort
-              </option>
-              <option
-                v-for="kind in proposals.kinds"
-                :key="kind.id"
-                :value="kind.id"
-              >
-                {{ kind.label }}
-              </option>
-            </select>
-          </td>
-          <td>
-            <input
-              v-model="line.diameter"
-              class="input narrow"
-              inputmode="numeric"
-              maxlength="4"
-              :aria-label="`Diameter van ${line.item.code}`"
-              :disabled="line.item.is_group || line.result?.ok === true"
-            >
-          </td>
-          <td>
-            <input
-              v-model="line.thread"
-              class="input narrow"
-              maxlength="20"
-              :aria-label="`Draadmaat van ${line.item.code}`"
-              :disabled="line.item.is_group || line.result?.ok === true"
-            >
-          </td>
-          <td>
-            <template v-if="line.result">
-              <strong v-if="line.result.ok">{{ line.result.code }}</strong>
-              <span v-else>{{ line.result.error }}</span>
-              <small
-                v-if="line.result.warning"
-                class="note"
-              >{{ line.result.warning }}</small>
-            </template>
-            <template v-else>
-              <strong v-if="line.item.new_code">{{ line.item.new_code }}</strong>
-              <small
-                v-if="line.item.note"
-                class="note"
-              >{{ line.item.note }}</small>
-            </template>
-          </td>
-        </tr>
-      </tbody>
-    </table>
+      </template>
+      <template #cell-choose="{ row: line }">
+        <input
+          v-model="line.chosen"
+          type="checkbox"
+          :aria-label="`${line.item.code} omzetten`"
+          :disabled="line.result?.ok === true"
+        >
+      </template>
+      <template #cell-code="{ row: line }">
+        <strong>{{ line.item.code }}</strong>
+      </template>
+      <template #cell-name="{ row: line }">
+        {{ line.item.name }}
+      </template>
+      <template #cell-kind="{ row: line }">
+        <select
+          v-model="line.kind"
+          class="input"
+          :aria-label="`Soort van ${line.item.code}`"
+          :disabled="line.result?.ok === true"
+        >
+          <option value="">
+            (kies een soort)
+          </option>
+          <option
+            v-for="kind in kinds"
+            :key="kind.id"
+            :value="kind.id"
+          >
+            {{ kind.label }}
+          </option>
+        </select>
+      </template>
+      <template #cell-diameter="{ row: line }">
+        <input
+          v-model="line.diameter"
+          class="input narrow"
+          inputmode="numeric"
+          maxlength="4"
+          :aria-label="`Diameter van ${line.item.code}`"
+          :disabled="line.item.is_group || line.result?.ok === true"
+        >
+      </template>
+      <template #cell-thread="{ row: line }">
+        <input
+          v-model="line.thread"
+          class="input narrow"
+          maxlength="20"
+          :aria-label="`Draadmaat van ${line.item.code}`"
+          :disabled="line.item.is_group || line.result?.ok === true"
+        >
+      </template>
+      <template #cell-new="{ row: line }">
+        <strong v-if="line.result?.ok">{{ line.result.code }}</strong>
+        <strong v-else-if="!line.result && line.item.new_code">{{ line.item.new_code }}</strong>
+      </template>
+      <template #cell-note="{ row: line }">
+        <span
+          v-if="line.result"
+          class="note"
+        >{{ [line.result.ok ? '' : line.result.error, line.result.warning ?? ''].filter(Boolean).join(' ') }}</span>
+        <span
+          v-else-if="line.item.note"
+          class="note"
+        >{{ line.item.note }}</span>
+      </template>
+    </UiTable>
     <div class="actions">
       <UiButton
         variant="primary"
@@ -254,7 +259,6 @@ async function apply(): Promise<void> {
 }
 
 .note {
-  display: block;
   color: var(--color-text-muted);
 }
 

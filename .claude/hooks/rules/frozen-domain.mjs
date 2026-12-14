@@ -3,6 +3,7 @@
 //   { "domeinen": [ { "naam": "nieuws", "paden": ["hub/backend/src/platform/news.js", "hub/frontend/nieuws/"],
 //                     "sinds": "2026-12-12", "reden": "in omzetting" } ] }
 // A path ending in "/" freezes the whole directory. No file or an empty list: nothing is blocked.
+// Optional "behalve": paths (same notation) that stay editable inside a frozen directory.
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { bashCommand, editedFile, isRecord } from '../lib/input.mjs';
@@ -13,7 +14,7 @@ export const name = 'frozen-domain';
 export const FROZEN_FILE = 'docs/omzetting/bevroren.json';
 
 /**
- * @typedef {{ naam: string, paden: string[], sinds: string, reden: string }} FrozenDomain
+ * @typedef {{ naam: string, paden: string[], behalve: string[], sinds: string, reden: string }} FrozenDomain
  */
 
 /**
@@ -31,6 +32,7 @@ export function loadFrozenDomains(projectDir) {
     return list.filter(isRecord).map((entry) => ({
       naam: typeof entry.naam === 'string' ? entry.naam : '(naamloos)',
       paden: Array.isArray(entry.paden) ? entry.paden.filter((pad) => typeof pad === 'string' && pad.startsWith('hub/')) : [],
+      behalve: Array.isArray(entry.behalve) ? entry.behalve.filter((pad) => typeof pad === 'string') : [],
       sinds: typeof entry.sinds === 'string' ? entry.sinds : '',
       reden: typeof entry.reden === 'string' ? entry.reden : '',
     }));
@@ -44,7 +46,9 @@ export function loadFrozenDomains(projectDir) {
  * @param {string} rel @param {FrozenDomain[]} domains
  */
 export function frozenDomainOf(rel, domains) {
-  return domains.find((domain) => domain.paden.some((pad) => (pad.endsWith('/') ? rel.startsWith(pad) || rel === pad.slice(0, -1) : rel === pad))) ?? null;
+  /** @param {string} pad */
+  const covers = (pad) => (pad.endsWith('/') ? rel.startsWith(pad) || rel === pad.slice(0, -1) : rel === pad);
+  return domains.find((domain) => domain.paden.some(covers) && !domain.behalve.some(covers)) ?? null;
 }
 
 /** @param {string} path @param {FrozenDomain} domain */

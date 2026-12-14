@@ -3,6 +3,7 @@ import * as z from 'zod/mini'
 import { preloaded } from '@/preload'
 
 import { api, type ApiClient } from './http'
+import { record } from './record'
 
 /**
  * Client for articles, article groups with sub-articles, the classification (categories, brands, kinds, units) and the
@@ -52,7 +53,7 @@ export const articleSchema = z.extend(articleSummarySchema, {
   notes: z.nullable(z.string()),
   main_group_id: z.nullable(z.uuid()),
   options: z.nullable(z.array(optionSchema)),
-  sub_values: z.record(z.string(), z.string()),
+  sub_values: record(z.string()),
   vat_rate: z.int(),
   revenue_group: z.nullable(z.string()),
   business_price_cents: z.nullable(z.int()),
@@ -82,6 +83,8 @@ export const articleSchema = z.extend(articleSummarySchema, {
     cost_price_cents: z.nullable(z.int()),
     order_qty: z.nullable(z.int()),
     lead_days: z.nullable(z.int()),
+    /** Lower bound of the lead time; equal to lead_days for a single number (Melding: TAK-0038). */
+    lead_days_min: z.nullable(z.int()),
     preferred: z.boolean(),
     supplier_product_name: z.string(),
     supplier_note: z.string(),
@@ -108,7 +111,7 @@ export const articleSchema = z.extend(articleSummarySchema, {
     id: z.uuid(),
     code: z.string(),
     name: z.string(),
-    sub_values: z.record(z.string(), z.string()),
+    sub_values: record(z.string()),
     sale_price_cents: z.nullable(z.int()),
     archived: z.boolean(),
   })),
@@ -266,6 +269,7 @@ export interface SupplierLinkInput {
   cost_price_cents: number | null
   order_qty: number | null
   lead_days: number | null
+  lead_days_min: number | null
   preferred: boolean
   supplier_product_name: string
   supplier_note: string
