@@ -56,7 +56,7 @@ final class WebOrderInvoicer
         try {
             $made = DB::transaction(function () use ($order, $settings): Invoice {
                 $invoice = $this->book->create($this->draft($order), ['source' => 'webshop', 'web_order_id' => $order->id]);
-                if (! $settings['web_orders_finalize']) {
+                if (! $this->finalizes($order, $settings)) {
                     return $invoice;
                 }
                 $final = $this->lifecycle->finalize($invoice, null);
@@ -103,7 +103,7 @@ final class WebOrderInvoicer
                     $draft = $this->draft($order, $this->shipmentLines($order, $shipment->id), $first, $shipments->count() > 1 ? ' (levering '.$shipment->number.')' : '');
                     $invoice = $this->book->create($draft, ['source' => 'webshop', 'web_order_id' => $order->id, 'web_order_shipment_id' => $shipment->id]);
 
-                    return $settings['web_orders_finalize'] ? $this->lifecycle->finalize($invoice, null) : $invoice;
+                    return $this->finalizes($order, $settings) ? $this->lifecycle->finalize($invoice, null) : $invoice;
                 });
             } catch (UniqueConstraintViolationException) {
                 // Another worker invoiced this shipment at the same moment.
@@ -119,6 +119,26 @@ final class WebOrderInvoicer
         $first = Invoice::query()->where('web_order_id', $order->id)->where('kind', Invoice::INVOICE)->orderBy('created_at')->orderBy('id')->value('id');
 
         return is_string($first) ? $this->book->fresh($first) : null;
+    }
+
+    /**
+     * Whether the invoice is finalized (and so mailed) at once: the invoicing setting is on and the customer is not set to
+     * "Automatisch factureren: uit" (TAK-0045); otherwise it stays a concept for a person to check and send. An order
+     * paid online is always finalized and marked paid: a concept would never receive the paid state.
+     *
+     * @param  array{web_orders_finalize: bool}&array<string, mixed>  $settings
+     */
+    private function finalizes(WebOrder $order, array $settings): bool
+    {
+        if (! $settings['web_orders_finalize']) {
+            return false;
+        }
+        if ($order->paid_at !== null) {
+            return true;
+        }
+        $profile = $order->customer_id === null ? null : $this->customers->invoiceProfile($order->customer_id);
+
+        return $profile === null || $profile['auto_invoice'];
     }
 
     /**

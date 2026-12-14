@@ -51,6 +51,7 @@ const form = ref(emptyCustomerForm())
 const wholesale = ref(false)
 const discount = ref('')
 const remindersOff = ref(false)
+const autoInvoice = ref(true)
 
 const saving = useSubmit()
 const acting = useSubmit()
@@ -79,6 +80,7 @@ function show(next: CustomerCard): void {
   wholesale.value = next.customer.wholesale
   discount.value = next.customer.wholesale_discount_bp === 0 ? '' : String(next.customer.wholesale_discount_bp / 100).replace('.', ',')
   remindersOff.value = next.customer.reminders_off
+  autoInvoice.value = next.customer.auto_invoice
   confirming.value = null
 }
 
@@ -114,6 +116,7 @@ async function save(decision?: 'approve' | 'reject'): Promise<void> {
         wholesale: isWholesale,
         wholesale_discount_bp: isWholesale ? (parsePercent(discount.value) ?? 0) : 0,
         reminders_off: remindersOff.value,
+        auto_invoice: autoInvoice.value,
         ...(decision === undefined ? {} : { business_decision: decision }),
       }),
     )
@@ -348,6 +351,13 @@ async function erase(): Promise<void> {
                   type="checkbox"
                 >
                 <span>Geen betalingsherinneringen sturen</span>
+              </label>
+              <label class="check full">
+                <input
+                  v-model="autoInvoice"
+                  type="checkbox"
+                >
+                <span>Facturen automatisch maken en versturen (uit = concept om eerst te controleren)</span>
               </label>
               <UiAlert
                 v-if="saveGeneralError"

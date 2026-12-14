@@ -209,7 +209,7 @@ describe('Offertes', () => {
     const customer = {
       id: '0193a1c2-7d4e-7f00-8a00-0000000c0001', name: 'Piet Nieuw', company_name: null, email: 'piet@example.nl', phone: null, address: null,
       customer_group: 'particulier', kvk_number: null, vat_number: null, vat_check: null, business_requested: false, wholesale: false,
-      wholesale_discount_bp: 0, payment_days: null, document_language: 'nl', reminders_off: false, login: 'geen', archived: false,
+      wholesale_discount_bp: 0, payment_days: null, document_language: 'nl', reminders_off: false, auto_invoice: true, login: 'geen', archived: false,
       anonymized: false, archived_at: null, created_at: null,
     }
     const calls = stubFetch({

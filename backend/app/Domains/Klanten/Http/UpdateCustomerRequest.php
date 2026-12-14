@@ -28,6 +28,7 @@ final class UpdateCustomerRequest extends CustomerRequest
             }],
             'wholesale_discount_bp' => ['required', 'integer', 'min:0', 'max:'.Customer::MAX_WHOLESALE_DISCOUNT_BP],
             'reminders_off' => ['required', 'boolean'],
+            'auto_invoice' => ['sometimes', 'boolean'],
             // Answers an open business request from the webshop: approve makes the customer business, reject keeps it private.
             'business_decision' => ['sometimes', 'nullable', 'in:approve,reject'],
         ];
@@ -50,6 +51,12 @@ final class UpdateCustomerRequest extends CustomerRequest
     {
         // Only a wholesale customer has a fixed discount.
         return $this->wholesale() ? $this->integer('wholesale_discount_bp') : 0;
+    }
+
+    /** Whether orders of this customer are invoiced and mailed automatically; unchanged when the field is not sent. */
+    public function autoInvoice(?bool $current): bool
+    {
+        return $this->has('auto_invoice') ? $this->boolean('auto_invoice') : ($current ?? true);
     }
 
     public function remindersOff(): bool

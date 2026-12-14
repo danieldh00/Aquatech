@@ -58,6 +58,7 @@ final class UpdateCustomerController
                 ...$fields,
                 ...$pricing,
                 'reminders_off' => $request->remindersOff(),
+                'auto_invoice' => $request->autoInvoice($customer->auto_invoice),
                 // A decided group answers an open business request from the webshop.
                 'business_requested_at' => $pricingChanged || $decision !== null ? null : $customer->business_requested_at,
             ])->save();
