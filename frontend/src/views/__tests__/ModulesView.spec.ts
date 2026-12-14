@@ -23,11 +23,29 @@ describe('ModulesView', () => {
 
   it('shows a card per category with the parts under their module', async () => {
     const { wrapper } = await mountWith({ 'GET /api/admin/modules': [200, modulesOverview] })
-    const cards = wrapper.findAll('section')
-    expect(cards).toHaveLength(2)
-    expect(cards[0]?.text()).toContain('Verkoop')
-    expect(cards[0]?.get('.parts').text()).toContain('Betalingsherinneringen')
-    expect(cards[1]?.text()).toContain('Visma eAccounting')
+    const categories = wrapper.findAll('section.md-category')
+    expect(categories).toHaveLength(3)
+    expect(categories[0]?.text()).toContain('Verkoop')
+    expect(categories[0]?.get('.md-parts').text()).toContain('Betalingsherinneringen')
+    expect(categories[1]?.text()).toContain('Visma eAccounting')
+    expect(categories[2]?.text()).toContain('Altijd aan')
+  })
+
+  it('filters on search word and on Uit, and counts the switches that work', async () => {
+    const { wrapper } = await mountWith({ 'GET /api/admin/modules': [200, modulesOverview] })
+    expect(wrapper.get('.md-count').text()).toBe('2 van 3 aan')
+    await wrapper.get('.md-search').setValue('visma')
+    expect(wrapper.findAll('article')).toHaveLength(1)
+    await wrapper.get('.md-search').setValue('')
+    await wrapper.findAll('.md-filter button')[2]?.trigger('click')
+    expect(wrapper.findAll('article')).toHaveLength(1)
+    expect(wrapper.get('article').text()).toContain('Facturen')
+  })
+
+  it('switches a whole category with Alles uit', async () => {
+    const { wrapper } = await mountWith({ 'GET /api/admin/modules': [200, modulesOverview] })
+    await wrapper.get('.md-all').trigger('click')
+    expect((wrapper.get('input[name="facturen"]').element as HTMLInputElement).checked).toBe(false)
   })
 
   it('warns that a module needs another one that is switched off, and disables its parts', async () => {

@@ -243,8 +243,7 @@ async function remove(): Promise<void> {
     </UiAlert>
     <UiCard v-if="roles.length > 0">
       <p class="hint matrix-intro">
-        Wat elke rol mag. Een vinkje slaat direct op en geldt bij het volgende verzoek van de gebruikers met die rol.
-        De beheerder heeft vaste rechten, zodat er altijd iemand kan beheren.
+        Een vinkje slaat direct op. De beheerder heeft vaste rechten, zodat er altijd iemand kan beheren.
       </p>
       <div class="matrix-wrap">
         <table
@@ -519,7 +518,10 @@ async function remove(): Promise<void> {
 }
 
 .matrix thead th {
-  overflow-wrap: anywhere;
+  min-width: 5.5rem;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
 }
 
 @media (width <= 640px) {
@@ -529,7 +531,9 @@ async function remove(): Promise<void> {
   }
 
   .matrix thead th {
+    min-width: 0;
     font-size: 0.625rem;
+    overflow-wrap: anywhere;
   }
 
   .matrix tbody th {
