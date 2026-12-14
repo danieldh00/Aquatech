@@ -4,7 +4,7 @@
 
 ## Besluit
 - Mijn profiel heeft weer "Uitzetten", zoals in de oude app: wachtwoord plus een code uit de app of een herstelcode (`POST /api/account/two-factor/disable`, 5 per 15 minuten).
-- Dit vervangt de regel in ADR 0013-gebruik dat uitzetten bewust niet werd aangeboden.
+- Dit keert het eerdere uitgangspunt om dat uitzetten bewust niet werd aangeboden (ADR 0013 noemt het niet; de code deed dat wel).
 - Is 2FA voor de rol verplicht, dan vraagt de app direct daarna opnieuw om instellen. Het fundament blijft 2FA afdwingen.
 - Herstelcodes worden met `hash_equals` vergeleken. Een gebruikte TOTP-code wordt door de Fortify-provider geweigerd bij herhaling.
 

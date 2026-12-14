@@ -19,7 +19,7 @@ final class ProfileData
     }
 
     /**
-     * The last five fields are read-only information for the profile page (never changed through the form).
+     * The last five fields are read-only information for the profile page (never changed through the form); the app version only for users with the right `beheer`.
      *
      * @return array{name: string, email: string, phone: string, start_page: string, mail_copy: bool, username: string, role: string, created_at: string|null, version: string, recovery_codes_left: int|null}
      */
@@ -37,7 +37,7 @@ final class ProfileData
             'username' => $user->email,
             'role' => $user->role->name ?? '',
             'created_at' => $user->created_at?->toIso8601String(),
-            'version' => config()->string('app.version'),
+            'version' => $user->hasRight('beheer') ? config()->string('app.version') : '',
             'recovery_codes_left' => self::recoveryCodesLeft($user),
         ];
     }

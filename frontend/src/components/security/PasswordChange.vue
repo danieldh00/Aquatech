@@ -32,7 +32,10 @@ async function submit(): Promise<void> {
       novalidate
       @submit.prevent="submit"
     >
-      <p class="hint">
+      <p
+        id="new-password-hint"
+        class="hint"
+      >
         Minimaal 12 tekens. Wachtwoorden uit bekende datalekken worden geweigerd. Na het wijzigen word je op je andere
         toestellen uitgelogd.
       </p>
@@ -60,7 +63,7 @@ async function submit(): Promise<void> {
         autocomplete="new-password"
         minlength="12"
         required
-       
+        aria-describedby="new-password-hint"
       >
       <p
         v-if="fieldError('password')"

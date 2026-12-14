@@ -24,7 +24,7 @@ final class ProfileTest extends TestCase
 
         $this->actingAs($user)->getJson('/api/account/profile')->assertOk()->assertExactJson([
             'name' => 'Bea', 'email' => 'bea@example.com', 'phone' => '06 12345678', 'start_page' => 'facturen', 'mail_copy' => true,
-            'username' => 'bea@example.com', 'role' => '', 'created_at' => $user->created_at?->toIso8601String(), 'version' => config('app.version'), 'recovery_codes_left' => null,
+            'username' => 'bea@example.com', 'role' => '', 'created_at' => $user->created_at?->toIso8601String(), 'version' => '', 'recovery_codes_left' => null,
         ]);
     }
 
