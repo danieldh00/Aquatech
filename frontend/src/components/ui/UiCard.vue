@@ -122,8 +122,8 @@ defineSlots<{
   gap: 12px;
 }
 
-.ui-card__body > :deep(p) {
-  margin: 0;
+.ui-card__body > :deep(*) {
+  margin-block: 0;
 }
 
 .ui-card__actions {
