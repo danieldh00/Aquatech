@@ -34,16 +34,8 @@ final class CustomerBackordersTest extends TestCase
         parent::setUp();
         $this->app->instance(StockAvailability::class, new NoStockInformation);
         $this->app->instance(OrderStock::class, new NoOrderStock);
-        $this->app->instance(IncomingDeliveries::class, new class($this->expected) implements IncomingDeliveries
-        {
-            /** @param array<string, string> $dates */
-            public function __construct(private array &$dates) {}
-
-            public function expectedOn(array $articleIds): array
-            {
-                return array_intersect_key($this->dates, array_flip($articleIds));
-            }
-        });
+        $this->mock(IncomingDeliveries::class)->shouldReceive('expectedOn')
+            ->andReturnUsing(fn (array $articleIds): array => array_intersect_key($this->expected, array_flip($articleIds)));
         $this->headers = $this->shopHeaders();
     }
 
