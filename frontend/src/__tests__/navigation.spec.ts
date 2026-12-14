@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { beheerMenu, searchBeheerMenu, visibleBeheerMenu } from '../beheer-menu'
+import { moduleOfBeheerScreen } from '../beheer-modules'
 import { routes } from '../router/routes'
 import { blocksOf, moduleOfRoute, navigation, visibleNavigation, type NavGroup } from '../navigation'
 
@@ -73,8 +74,12 @@ describe('visibleNavigation', () => {
   })
 
   it('still finds the module of a Beheer screen', () => {
-    expect(moduleOfRoute('label-templates', '/beheer/etiketten')).toBe('etiketten')
-    expect(moduleOfRoute('visma-settings', '/beheer/koppelingen/visma')).toBe('visma')
+    expect(moduleOfBeheerScreen('label-templates')).toBe('etiketten')
+    expect(moduleOfBeheerScreen('dpd')).toBe('orderpick')
+    expect(moduleOfBeheerScreen('beheer-plans')).toBe('plannen')
+    expect(moduleOfBeheerScreen('webshop-seo')).toBe('webshop')
+    expect(moduleOfBeheerScreen('users')).toBeNull()
+    expect(moduleOfBeheerScreen('visma-settings')).toBe('visma')
   })
 })
 
