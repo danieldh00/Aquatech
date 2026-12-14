@@ -171,15 +171,45 @@ final class WebOrderInvoiceTest extends TestCase
 
     public function test_a_customer_without_automatic_invoicing_gets_a_concept(): void
     {
-        $customer = new Customer;
-        $customer->forceFill(['name' => 'Jan Tuin', 'email' => 'jan@example.com', 'customer_group' => Customer::PRIVATE, 'auto_invoice' => false])->save();
-        $order = $this->order();
-        $order->forceFill(['customer_id' => $customer->id])->save();
+        $order = $this->orderOfManualCustomer(paid: false);
+        $order->forceFill(['payment_method' => 'rekening', 'status' => WebOrder::SHIPPED])->save();
 
         $invoice = app(WebOrderInvoicer::class)->invoice($order->id);
         $this->assertNotNull($invoice);
         $this->assertSame(Invoice::DRAFT, $invoice->status);
         $this->assertNull($invoice->number);
+    }
+
+    public function test_a_paid_order_is_invoiced_and_paid_even_without_automatic_invoicing(): void
+    {
+        $order = $this->orderOfManualCustomer(paid: true);
+
+        $invoice = app(WebOrderInvoicer::class)->invoice($order->id);
+        $this->assertNotNull($invoice);
+        $this->assertSame(Invoice::PAID, $invoice->status);
+    }
+
+    public function test_per_shipment_invoices_stay_concepts_for_a_customer_without_automatic_invoicing(): void
+    {
+        $order = $this->orderOfManualCustomer(paid: false);
+        $order->forceFill(['payment_method' => 'rekening', 'pay_status' => null])->save();
+        $lines = WebOrderLine::query()->where('web_order_id', $order->id)->orderBy('position')->get();
+        $this->shipment($order, 1, [[$lines[0]->id, 1]]);
+        ShipmentCreated::dispatch($order->id);
+
+        $invoices = Invoice::query()->where('web_order_id', $order->id)->get();
+        $this->assertCount(1, $invoices);
+        $this->assertSame(Invoice::DRAFT, $invoices[0]->status);
+    }
+
+    private function orderOfManualCustomer(bool $paid): WebOrder
+    {
+        $customer = new Customer;
+        $customer->forceFill(['name' => 'Jan Tuin', 'email' => 'jan@example.com', 'customer_group' => Customer::PRIVATE, 'auto_invoice' => false])->save();
+        $order = $this->order($paid);
+        $order->forceFill(['customer_id' => $customer->id])->save();
+
+        return $order;
     }
 
     /**

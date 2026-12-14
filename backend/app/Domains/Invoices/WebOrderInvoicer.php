@@ -123,7 +123,8 @@ final class WebOrderInvoicer
 
     /**
      * Whether the invoice is finalized (and so mailed) at once: the invoicing setting is on and the customer is not set to
-     * "Automatisch factureren: uit" (TAK-0045); otherwise it stays a concept for a person to check and send.
+     * "Automatisch factureren: uit" (TAK-0045); otherwise it stays a concept for a person to check and send. An order
+     * paid online is always finalized and marked paid: a concept would never receive the paid state.
      *
      * @param  array{web_orders_finalize: bool}&array<string, mixed>  $settings
      */
@@ -131,6 +132,9 @@ final class WebOrderInvoicer
     {
         if (! $settings['web_orders_finalize']) {
             return false;
+        }
+        if ($order->paid_at !== null) {
+            return true;
         }
         $profile = $order->customer_id === null ? null : $this->customers->invoiceProfile($order->customer_id);
 
