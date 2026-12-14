@@ -27,7 +27,10 @@ final class ReleaseSync
     {
         $entries = $this->read(Config::string('news.releases_file'));
         $tenantId = $this->tenancy->id();
-        $existing = array_flip(array_map('strval', ReleaseNote::query()->pluck('version')->all()));
+        $existing = [];
+        foreach (ReleaseNote::query()->pluck('version') as $version) {
+            $existing[(string) $version] = true;
+        }
         $counts = ['versions' => count($entries), 'new' => 0, 'updated' => 0];
         $rows = [];
         foreach ($entries as $entry) {
@@ -100,7 +103,11 @@ final class ReleaseSync
                 if (! is_array($item['for']) || array_filter($item['for'], static fn (mixed $right): bool => ! is_string($right)) !== []) {
                     throw new RuntimeException("Releasenotes: onjuiste rechten in versie {$raw['version']}.");
                 }
-                $entry['for'] = array_values(array_map('strval', $item['for']));
+                $rights = [];
+                foreach ($item['for'] as $right) {
+                    $rights[] = (string) $right;
+                }
+                $entry['for'] = $rights;
             }
             $items[] = $entry;
         }
