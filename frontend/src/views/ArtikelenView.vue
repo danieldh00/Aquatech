@@ -22,6 +22,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import ArticleBulkBar from '@/components/articles/ArticleBulkBar.vue'
 import CategoryQuickAdd from '@/components/articles/CategoryQuickAdd.vue'
 import UiDialog from '@/components/ui/UiDialog.vue'
+import UiFilterMenu from '@/components/ui/UiFilterMenu.vue'
 import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
@@ -34,10 +35,8 @@ import UiTable from '@/components/ui/UiTable.vue'
 import { sortRows, type SortState } from '@/components/ui/sort'
 import { useSubmit } from '@/composables/useSubmit'
 import ArticleTextarea from '@/components/articles/ArticleTextarea.vue'
-import { downloadArticleExport } from '@/api/articleTransfer'
 import { formatCents, inputToCents } from '@/utils/money'
 import { can } from '@/session'
-import { saveFile } from '@/utils/save-file'
 
 import { inputToInt } from '@/components/articles/submit-errors'
 
@@ -94,6 +93,8 @@ const low = ref(false)
 const inStock = ref(false)
 const withoutCategory = ref(false)
 const concept = ref(false)
+/** How many of the checkbox filters in the Filters menu are on. */
+const activeFilters = computed(() => [low, inStock, withoutCategory, concept, archived].filter((flag) => flag.value).length)
 const page = ref(1)
 const pageSize = ref(ARTICLE_LIST_PAGE_SIZE)
 
@@ -387,16 +388,6 @@ async function submitNew(): Promise<void> {
 }
 
 const newFields = ['is_group', 'sub_group_id', 'diameter', 'thread', 'code', 'name', 'unit', 'vat_rate', 'category_id', 'ean', 'description', 'notes', 'cost_price_cents', 'sale_price_cents', 'business_price_cents', 'weight_grams']
-/** Excel with every article (stock list for a count), like the button of the old list. */
-async function exportExcel(): Promise<void> {
-  try {
-    const result = await downloadArticleExport()
-    saveFile(result.blob, result.filename)
-  } catch (error) {
-    loadError.value = errorText(error)
-  }
-}
-
 const newGeneralError = computed(() => (newFields.some((name) => creating.fieldError(name) !== undefined) ? null : creating.error.value))
 </script>
 
@@ -444,26 +435,28 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
         aria-label="Leverancier"
         :options="supplierOptions"
       />
-      <label class="chk"><input
-        v-model="low"
-        type="checkbox"
-      > Alleen onder minimum</label>
-      <label class="chk"><input
-        v-model="inStock"
-        type="checkbox"
-      > Alleen met voorraad</label>
-      <label class="chk"><input
-        v-model="withoutCategory"
-        type="checkbox"
-      > Alleen zonder categorie</label>
-      <label class="chk"><input
-        v-model="concept"
-        type="checkbox"
-      > Alleen concepten</label>
-      <label class="chk"><input
-        v-model="archived"
-        type="checkbox"
-      > Ook gearchiveerd</label>
+      <UiFilterMenu :count="activeFilters">
+        <label class="chk"><input
+          v-model="low"
+          type="checkbox"
+        > Alleen onder minimum</label>
+        <label class="chk"><input
+          v-model="inStock"
+          type="checkbox"
+        > Alleen met voorraad</label>
+        <label class="chk"><input
+          v-model="withoutCategory"
+          type="checkbox"
+        > Alleen zonder categorie</label>
+        <label class="chk"><input
+          v-model="concept"
+          type="checkbox"
+        > Alleen concepten</label>
+        <label class="chk"><input
+          v-model="archived"
+          type="checkbox"
+        > Ook gearchiveerd</label>
+      </UiFilterMenu>
       <span class="spacer" />
       <UiButton
         variant="primary"
@@ -471,32 +464,12 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
       >
         + Artikel
       </UiButton>
-      <UiButton
-        title="Voorraadlijst als Excel"
-        @click="exportExcel"
-      >
-        Excel-export
-      </UiButton>
       <RouterLink
         class="link-button"
         :to="{ name: 'import-export' }"
-        title="De ingevulde voorraad-export teruglezen als voorraadtelling, met eerst een controle"
+        title="Excel-export, voorraadtelling importeren, importsjabloon en artikelen importeren"
       >
-        Telling importeren (Excel)
-      </RouterLink>
-      <RouterLink
-        class="link-button"
-        :to="{ name: 'import-export' }"
-        title="Leeg Excel-sjabloon met de toegestane waarden"
-      >
-        Importsjabloon downloaden
-      </RouterLink>
-      <RouterLink
-        class="link-button"
-        :to="{ name: 'import-export' }"
-        title="Nieuwe artikelen uit het sjabloon toevoegen, met eerst een controle"
-      >
-        Artikelen importeren
+        Import / export
       </RouterLink>
     </div>
 

@@ -376,10 +376,10 @@ final class ArticleDirectory
         return ['data' => $data, 'total' => $result->total()];
     }
 
-    /** The number of active, stock-managed articles (no article groups): the "artikelen op voorraad" tile. */
+    /** The number of active articles (no article groups), stock-managed or not: the "artikelen op voorraad" tile, like the old list. */
     public function trackedCount(): int
     {
-        return Article::query()->where('is_group', false)->where('stock_managed', true)->whereNull('archived_at')->count();
+        return Article::query()->where('is_group', false)->whereNull('archived_at')->count();
     }
 
     /**
