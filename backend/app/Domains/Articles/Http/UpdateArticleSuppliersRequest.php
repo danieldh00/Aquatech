@@ -21,12 +21,13 @@ final class UpdateArticleSuppliersRequest extends FormRequest
     {
         return [
             'suppliers' => ['present', 'array', 'max:20'],
-            'suppliers.*' => ['array:supplier_id,supplier_sku,cost_price_cents,order_qty,lead_days,preferred,supplier_product_name,supplier_note,packs'],
+            'suppliers.*' => ['array:supplier_id,supplier_sku,cost_price_cents,order_qty,lead_days,lead_days_min,preferred,supplier_product_name,supplier_note,packs'],
             'suppliers.*.supplier_id' => ['required', 'uuid', 'distinct'],
             'suppliers.*.supplier_sku' => ['nullable', 'string', 'max:60'],
             'suppliers.*.cost_price_cents' => ['nullable', 'integer', 'min:0', 'max:10000000000'],
             'suppliers.*.order_qty' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'suppliers.*.lead_days' => ['nullable', 'integer', 'min:0', 'max:365'],
+            'suppliers.*.lead_days_min' => ['nullable', 'integer', 'min:0', 'max:365'],
             'suppliers.*.preferred' => ['nullable', 'boolean'],
             'suppliers.*.supplier_product_name' => ['nullable', 'string', 'max:200'],
             'suppliers.*.supplier_note' => ['nullable', 'string', 'max:1000'],
@@ -54,6 +55,15 @@ final class UpdateArticleSuppliersRequest extends FormRequest
 
                     return;
                 }
+                foreach ($this->array('suppliers') as $row) {
+                    $max = is_array($row) ? ($row['lead_days'] ?? null) : null;
+                    $min = is_array($row) ? ($row['lead_days_min'] ?? null) : null;
+                    if ($min !== null && ($max === null || $min > $max)) {
+                        $validator->errors()->add('suppliers', ArticleText::get('lead_range_invalid'));
+
+                        return;
+                    }
+                }
                 $links = $this->links();
                 if (count(array_filter($links, static fn (array $link): bool => $link['preferred'])) > 1) {
                     $validator->errors()->add('suppliers', ArticleText::get('preferred_once'));
@@ -69,7 +79,7 @@ final class UpdateArticleSuppliersRequest extends FormRequest
     }
 
     /**
-     * @return list<array{supplier_id: string, supplier_sku: string, cost_price_cents: int|null, order_qty: int, lead_days: int|null, preferred: bool, supplier_product_name: string, supplier_note: string, packs: list<array{name: string, qty: int, supplier_sku: string, cost_price_cents: int|null}>}>
+     * @return list<array{supplier_id: string, supplier_sku: string, cost_price_cents: int|null, order_qty: int, lead_days: int|null, lead_days_min: int|null, preferred: bool, supplier_product_name: string, supplier_note: string, packs: list<array{name: string, qty: int, supplier_sku: string, cost_price_cents: int|null}>}>
      */
     public function links(): array
     {
@@ -84,6 +94,7 @@ final class UpdateArticleSuppliersRequest extends FormRequest
                 'cost_price_cents' => is_int($row['cost_price_cents'] ?? null) ? $row['cost_price_cents'] : null,
                 'order_qty' => is_int($row['order_qty'] ?? null) ? $row['order_qty'] : 1,
                 'lead_days' => is_int($row['lead_days'] ?? null) ? $row['lead_days'] : null,
+                'lead_days_min' => is_int($row['lead_days'] ?? null) ? (is_int($row['lead_days_min'] ?? null) ? $row['lead_days_min'] : $row['lead_days']) : null,
                 'preferred' => filter_var($row['preferred'] ?? false, FILTER_VALIDATE_BOOLEAN),
                 'supplier_product_name' => is_string($row['supplier_product_name'] ?? null) ? trim($row['supplier_product_name']) : '',
                 'supplier_note' => is_string($row['supplier_note'] ?? null) ? trim($row['supplier_note']) : '',

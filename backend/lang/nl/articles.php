@@ -29,6 +29,7 @@ return [
     'alias_double' => 'Het oude nummer :alias staat twee keer in de lijst.',
     'supplier_unknown' => 'Een gekozen leverancier bestaat niet.',
     'supplier_double' => 'Een leverancier staat twee keer in de lijst.',
+    'lead_range_invalid' => 'Vul een aantal dagen in, of een bereik zoals 50-60 (de ondergrens niet hoger dan de bovengrens, hele dagen van 0 tot en met 365).',
     'preferred_once' => 'Er kan maar één voorkeursleverancier zijn.',
     'packaging_code_double' => 'De verpakkingscode :code staat twee keer in de lijst.',
     'packaging_parent_unknown' => 'De verpakking :code verwijst naar een verpakking die niet in de lijst staat.',

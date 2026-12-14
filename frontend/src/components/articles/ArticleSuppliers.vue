@@ -11,7 +11,7 @@ import UiTable from '@/components/ui/UiTable.vue'
 import { useSubmit } from '@/composables/useSubmit'
 import { centsToInput, inputToCents } from '@/utils/money'
 
-import { allMessages, inputToInt } from './submit-errors'
+import { allMessages, inputToInt, inputToLeadRange, leadRangeToInput } from './submit-errors'
 
 /** Card "Leveranciers": the suppliers of an article with their own sku, price, order quantity and lead time. */
 
@@ -60,7 +60,7 @@ watch(() => props.article, (article) => {
     sku: link.supplier_sku ?? '',
     cost: centsToInput(link.cost_price_cents),
     orderQty: link.order_qty === null ? '' : String(link.order_qty),
-    leadDays: link.lead_days === null ? '' : String(link.lead_days),
+    leadDays: leadRangeToInput(link.lead_days_min, link.lead_days),
     preferred: link.preferred,
     productName: link.supplier_product_name,
     note: link.supplier_note,
@@ -105,9 +105,13 @@ async function save(): Promise<void> {
   for (const row of rows.value) {
     const cost = inputToCents(row.cost)
     const orderQty = inputToInt(row.orderQty)
-    const leadDays = inputToInt(row.leadDays)
-    if (cost === undefined || orderQty === undefined || leadDays === undefined) {
+    const lead = inputToLeadRange(row.leadDays)
+    if (cost === undefined || orderQty === undefined) {
       localError.value = `${row.name}: controleer de bedragen en aantallen.`
+      return
+    }
+    if (lead === undefined) {
+      localError.value = `${row.name}: vul bij levertijd een aantal dagen in, of een bereik zoals 50-60.`
       return
     }
     const packs: SupplierLinkInput['packs'] = []
@@ -125,7 +129,8 @@ async function save(): Promise<void> {
       supplier_sku: row.sku.trim() === '' ? null : row.sku.trim(),
       cost_price_cents: cost,
       order_qty: orderQty,
-      lead_days: leadDays,
+      lead_days_min: lead === null ? null : lead.min,
+      lead_days: lead === null ? null : lead.max,
       preferred: row.preferred,
       supplier_product_name: row.productName.trim(),
       supplier_note: row.note.trim(),
