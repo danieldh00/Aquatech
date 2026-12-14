@@ -57,6 +57,9 @@ Schedule::call(fn () => app(OrderReservations::class)->release())
 Schedule::call(fn () => app(OrderPaymentReminders::class)->send())
     ->everyTenMinutes()->name('webshop-betalingsherinnering')->withoutOverlapping(10);
 
+// The version log of Nieuws follows the release notes file in the image: a new version shows up within the hour.
+Schedule::command('nieuws:versies-bijwerken')->hourly()->name('nieuws-versies-bijwerken')->withoutOverlapping(10);
+
 // Only while the part "Mail mij als het weer op voorraad is" is on (Beheer > Modules); waiting alerts stay until it is on again.
 Schedule::call(fn () => app(Modules::class)->isOn('webshop-voorraadmelding') ? app(StockAlerts::class)->send() : 0)
     ->everyFifteenMinutes()->name('webshop-voorraadmelding')->withoutOverlapping(15);

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Account;
 
+use App\Domains\News\ReleaseNotes;
 use App\Models\User;
 
 /**
@@ -37,7 +38,7 @@ final class ProfileData
             'username' => $user->email,
             'role' => $user->role->name ?? '',
             'created_at' => $user->created_at?->toIso8601String(),
-            'version' => $user->hasRight('beheer') ? config()->string('app.version') : '',
+            'version' => $user->hasRight('beheer') ? app(ReleaseNotes::class)->displayVersion(config()->string('app.version')) : '',
             'recovery_codes_left' => self::recoveryCodesLeft($user),
         ];
     }

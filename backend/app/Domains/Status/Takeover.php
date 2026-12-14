@@ -32,6 +32,7 @@ final class Takeover
         ['key' => 'planner', 'label' => 'Beregeningsplannen', 'setting' => 'plannerImport'],
         ['key' => 'werkorders', 'label' => 'Werkorders en uren', 'setting' => 'workOrdersImport'],
         ['key' => 'meldingen', 'label' => 'Meldingen van klanten', 'setting' => 'serviceRequestsImport'],
+        ['key' => 'nieuws', 'label' => 'Nieuwsberichten', 'setting' => 'newsImport'],
     ];
 
     /**

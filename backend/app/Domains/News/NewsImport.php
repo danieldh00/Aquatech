@@ -10,7 +10,7 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Copies the messages of the old page Nieuws and every user's last visit ("newsSeenAt") into the new tables
+ * Copies the messages of the old page Nieuws and every user's last visit ("newsSeenAt", "seenRelease") into the new tables
  * (ADR 0012, step 4 of docs/OMZETTING.md). Idempotent: messages keep their old uuid, so a second run updates
  * instead of duplicating. Authors and visits are matched to new accounts by e-mail address; an author without
  * a new account keeps only the name. A dry run counts without writing.
@@ -83,12 +83,13 @@ final class NewsImport
                     ['title', 'body', 'audience', 'pinned', 'author_id', 'author_name', 'published_at', 'updated_at'],
                 );
             }
-            foreach ($visits as $userId => $seenAt) {
-                // Never move a visit back: a newer visit in the new app wins.
+            foreach ($visits as $userId => $visit) {
+                // Never move a visit back: a newer visit in the new app wins (it also holds the newer seen version).
                 DB::statement(
-                    'insert into news_reads (id, tenant_id, user_id, seen_at, created_at, updated_at) values (?, ?, ?, ?, now(), now())
-                     on conflict (tenant_id, user_id) do update set seen_at = greatest(news_reads.seen_at, excluded.seen_at), updated_at = now()',
-                    [(string) Str::uuid7(), $tenantId, $userId, $seenAt],
+                    'insert into news_reads (id, tenant_id, user_id, seen_at, seen_release, created_at, updated_at) values (?, ?, ?, ?, ?, now(), now())
+                     on conflict (tenant_id, user_id) do update set seen_at = greatest(news_reads.seen_at, excluded.seen_at),
+                       seen_release = coalesce(news_reads.seen_release, excluded.seen_release), updated_at = now()',
+                    [(string) Str::uuid7(), $tenantId, $userId, $visit['at'], $visit['release']],
                 );
             }
         });
@@ -130,11 +131,11 @@ final class NewsImport
     }
 
     /**
-     * Last visit of Nieuws per new account, from the old preference `newsSeenAt`.
+     * Last visit of Nieuws per new account, from the old preferences `newsSeenAt` and `seenRelease`.
      *
      * @param  array<string, array{email: string, preferences: string}>  $legacyUsers
      * @param  array<string, string>  $accounts
-     * @return array<string, string> new user id => ISO time
+     * @return array<string, array{at: string, release: string|null}> new user id => ISO time and the newest version seen
      */
     private function visits(array $legacyUsers, array $accounts): array
     {
@@ -146,8 +147,12 @@ final class NewsImport
             if ($userId === null || ! is_string($seen) || $seen === '') {
                 continue;
             }
+            $release = $preferences['seenRelease'] ?? null;
             try {
-                $visits[$userId] = CarbonImmutable::parse($seen)->utc()->toIso8601ZuluString();
+                $visits[$userId] = [
+                    'at' => CarbonImmutable::parse($seen)->utc()->toIso8601ZuluString(),
+                    'release' => is_string($release) && preg_match('/^\d{1,4}\.\d{1,4}\.\d{1,4}$/', $release) === 1 ? $release : null,
+                ];
             } catch (Throwable) {
                 continue;
             }

@@ -30,11 +30,19 @@ test('a user without the right reads but cannot post', async ({ page }) => {
   await page.route('**/api/me', (route) => route.fulfill({ json: { ...owner, rights: ['plannen'] } }))
   await page.route(
     (url) => url.pathname.endsWith('/api/news'),
-    (route) => route.fulfill({ json: { data: [], unread: 0, seen_at: '2026-12-10T08:00:00Z', can_post: false } }),
+    (route) => route.fulfill({ json: { data: [], releases: [], seen_release: null, unread: 0, seen_at: '2026-12-10T08:00:00Z', can_post: false } }),
   )
   await page.goto('./nieuws')
   await expect(page.getByText('Er zijn nog geen berichten.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Nieuw bericht' })).toHaveCount(0)
+})
+
+test('shows the version log next to the messages', async ({ page }) => {
+  await mockApi(page)
+  await page.goto('./nieuws')
+  await expect(page.getByRole('heading', { level: 2, name: 'Wat is nieuw in de app' })).toBeVisible()
+  await expect(page.getByText('versie 1.77.8')).toBeVisible()
+  expect(await findLayoutProblems(page)).toEqual([])
 })
 
 test('lays out the message dialog without problems', async ({ page }) => {

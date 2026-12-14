@@ -93,8 +93,8 @@ final class MeTest extends TestCase
 
         $this->actingAs($user)->getJson('/api/me')->assertOk();
 
-        // The role, the settings row with the module switches, the last visit of Nieuws and the unread count.
-        $this->assertSame(4, $queries);
+        // The role, the settings row with the module switches, the last visit of Nieuws, the unread messages and the new versions.
+        $this->assertSame(5, $queries);
     }
 
     public function test_two_factor_enabled_is_true_after_confirmation(): void
