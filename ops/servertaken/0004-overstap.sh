@@ -7,9 +7,10 @@
 #            terugval. Het oude schema wordt alleen gelezen.
 #            Stappen: versleutelde back-up (pg-backup.sh, nu ook schema hub) → proefomgeving stoppen (geheugen) →
 #            rollen en schema op de bestaande server (docker/db/10-roles.sh) + leesrecht op het oude schema voor de
-#            overname → nieuwste images, migraties en overname (0002) → shopsleutel → oude webshop op de nieuwe API.
+#            overname → nieuwste images, migraties en overname (0002) → shopsleutel → oude webshop op de nieuwe API →
+#            bijwerk-timer (0002 elk kwartier).
 # Gebruik:   sudo ops/servertaken/0004-overstap.sh hub-prod [--terugval]
-#              --terugval  oude webshop terug op de eigen database en de nieuwe stack stoppen. De tunnel wijst daarna
+#              --terugval  oude webshop terug op de eigen database, bijwerk-timer uit en de nieuwe stack stoppen. De tunnel wijst daarna
 #                          weer naar de oude app (http://aquatech:3300). Wat in de nieuwe app is ingevoerd, staat niet
 #                          in de oude database.
 #            Eerste keer via servertaak 027 van de oude app (die roept 0001 met DB_MODE=bestaand aan en daarna deze).
@@ -60,6 +61,8 @@ if [ "$MODE" = --terugval ]; then
     restart_old_app
     log "oude webshop leest weer uit de eigen database"
   fi
+  # The update timer would start the stack again on the next new image.
+  systemctl disable --now hub-prod-bijwerken.timer >/dev/null 2>&1 || true
   # Images may be unknown when 0002 never ran; stopping needs no image.
   APP_IMAGE=placeholder.invalid/app WEB_IMAGE=placeholder.invalid/web compose stop || true
   log "nieuwe stack gestopt; zet de public hostname in Cloudflare terug naar http://aquatech:3300"
@@ -138,6 +141,30 @@ files="$(old_compose_files)"
 [[ ":$files:" == *":$SHOP_OVERRIDE:"* ]] || set_old_compose_files "$files:$SHOP_OVERRIDE"
 restart_old_app
 log "oude webshop leest uit de nieuwe API"
+
+# 7. New images roll out by themselves, like the old app's update timer: 0002 every quarter of an hour (rolls back on a
+#    failed start). --terugval switches it off again.
+units="${SYSTEMD_DIR:-/etc/systemd/system}"
+cat >"$units/hub-prod-bijwerken.service" <<UNIT
+[Unit]
+Description=AquaTech nieuwe app: nieuwste images (servertaak 0002)
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env bash $REPO_DIR/ops/servertaken/0002-stack-bijwerken.sh hub-prod
+TimeoutStartSec=900
+UNIT
+cat >"$units/hub-prod-bijwerken.timer" <<UNIT
+[Unit]
+Description=AquaTech nieuwe app elk kwartier bijwerken
+[Timer]
+OnCalendar=*:11/15
+Persistent=true
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now hub-prod-bijwerken.timer
+log "hub-prod-bijwerken.timer staat aan (elk kwartier nieuwe images)"
 
 log "klaar. Laatste stap (Cloudflare, geen servercommando): public hostname $(env_get APP_DOMAIN "$STACK_DIR/.env") naar http://hub-web:8080"
 log "terugval: 0004-overstap.sh hub-prod --terugval en de hostname terug naar http://aquatech:3300"

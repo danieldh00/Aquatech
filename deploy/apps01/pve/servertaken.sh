@@ -610,8 +610,8 @@ hosttask_026_proefomgeving_oude_app_bijwerken() {
 }
 # Taak 027: overstap van productie naar de nieuwe app (docs/omzetting/cutover.md, ADR 0095). Maakt de stack hub-prod
 # naast de oude app op de BESTAANDE PostgreSQL (DB_MODE=bestaand, schema hub) en draait daarna 0004-overstap.sh:
-# versleutelde back-up, proef stoppen, rollen, leesrecht op het oude schema, migraties en overname, shopsleutel.
-# De oude app blijft draaien als terugval (0004-overstap.sh hub-prod --terugval). Daarna in Cloudflare de hostnaam
+# versleutelde back-up, proef stoppen, rollen, leesrecht op het oude schema, migraties en overname, shopsleutel,
+# bijwerk-timer; daarna 0005 (back-ups zichtbaar in de nieuwe app). De oude app blijft draaien als terugval (0004-overstap.sh hub-prod --terugval). Daarna in Cloudflare de hostnaam
 # van productie naar http://hub-web:8080 (geen servercommando).
 hosttask_027_overstap_nieuwe_app() {
   local dir rc=0 db_network tunnel_network host="${PROD_HOST:-aquatech.den-hollander.com}"
@@ -633,7 +633,9 @@ hosttask_027_overstap_nieuwe_app() {
     bash "$dir/0001-stack-aanmaken.sh" hub-prod "$TASKS_REF" || rc=$?
   rm -rf "$dir"
   [[ "$rc" -eq 0 ]] || return "$rc"
-  OLD_APP_DIR="$APP_DIR" bash "$stack_dir/repo/ops/servertaken/0004-overstap.sh" hub-prod
+  OLD_APP_DIR="$APP_DIR" bash "$stack_dir/repo/ops/servertaken/0004-overstap.sh" hub-prod || return 1
+  # Beheer > Systeem > Back-ups of the new app shows the server dumps (read-only mirror, ADR 0114).
+  OLD_APP_DIR="$APP_DIR" bash "$stack_dir/repo/ops/servertaken/0005-back-ups-zichtbaar.sh" hub-prod --installeren
 }
 # Taak 020: de hersteltestscripts vernieuwen (de wegwerp-app zet de verplichte tweestapsverificatie uit, zelfde inrichting als taak 002)
 # en compose.yml vernieuwen (taak 001), zodat de noodschakelaar ADMIN_TOTP_REQUIRED uit .env de app bereikt.
