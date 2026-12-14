@@ -277,6 +277,7 @@ function onDocumentPicked(event: Event): void {
           :columns="columns"
           :rows="orders"
           :row-key="(order) => order.id"
+          :row-to="(order) => ({ name: 'purchase-order', params: { id: order.id } })"
           caption="Inkooporders"
           :empty="loading ? 'Inkooporders laden…' : 'Geen inkooporders gevonden.'"
         >

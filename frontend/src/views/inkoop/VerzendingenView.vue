@@ -109,6 +109,7 @@ onMounted(load)
         :columns="columns"
         :rows="shipments"
         :row-key="(shipment) => shipment.id"
+        :row-to="(shipment) => ({ name: 'shipment', params: { id: shipment.id } })"
         caption="Zendingen"
         :empty="loading ? 'Zendingen laden…' : 'Geen zendingen gevonden.'"
       >

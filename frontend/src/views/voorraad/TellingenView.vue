@@ -179,6 +179,7 @@ async function submit(): Promise<void> {
           :columns="columns"
           :rows="counts"
           :row-key="(count) => count.id"
+          :row-to="(count) => ({ name: 'stock-count', params: { id: count.id } })"
           caption="Tellingen"
           :empty="loading ? 'Tellingen laden…' : 'Nog geen tellingen.'"
         >

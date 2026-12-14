@@ -437,6 +437,7 @@ async function closeSelected(): Promise<void> {
       :columns="columns"
       :rows="quotes"
       :row-key="(quote) => quote.id"
+      :row-to="(quote) => ({ name: 'quote', params: { id: quote.id } })"
       caption="Offertes"
       :empty="loading ? 'Offertes laden…' : 'Nog geen offertes. Kies Nieuwe offerte uit plan om de stuklijst van een beregeningsplan over te nemen.'"
     >

@@ -362,6 +362,7 @@ async function submitNew(): Promise<void> {
       :columns="columns"
       :rows="customers"
       :row-key="(customer) => customer.id"
+      :row-to="(customer) => ({ name: 'customer', params: { id: customer.id } })"
       caption="Klanten"
       :empty="loading ? 'Klanten laden…' : 'Geen klanten gevonden.'"
     >

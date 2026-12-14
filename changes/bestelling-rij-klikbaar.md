@@ -3,7 +3,8 @@ titel: Bestelling openen door op de rij te klikken
 ---
 
 ## Nieuws
-- Webshopbestellingen: een klik op de rij opent de bestelling.
+- Op alle lijsten opent een klik op de rij het item (bestelling, artikel, offerte, factuur, werkorder, klant, enzovoort).
+- Na een nieuwe versie werkt een geopende pagina weer: links laden de nieuwe versie automatisch.
 
 ## Changelog
-Webshopbestellingen: hele rij klikbaar (UiTable `rowTo`).
+Hele rij klikbaar (UiTable `rowTo`) op 13 lijsten; eenmalige herlaad bij een verouderd schermbestand (`router/chunk-reload.ts`).

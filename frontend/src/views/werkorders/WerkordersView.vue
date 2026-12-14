@@ -429,6 +429,7 @@ async function restore(id: string): Promise<void> {
         :columns="columns"
         :rows="sorted"
         :row-key="(workOrder) => workOrder.id"
+        :row-to="(workOrder) => ({ name: 'workorder', params: { id: workOrder.id } })"
         caption="Werkorders"
         :empty="loading ? 'Werkorders laden…' : 'Geen werkorders gevonden.'"
       >

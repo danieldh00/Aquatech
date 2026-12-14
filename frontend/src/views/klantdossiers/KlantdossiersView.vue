@@ -140,6 +140,7 @@ onMounted(async () => {
       :columns="columns"
       :rows="shown"
       :row-key="(location) => location.key"
+      :row-to="(location) => ({ name: 'klantdossier', params: { key: location.key } })"
       caption="Klantdossiers"
       :empty="loading ? 'Klantdossiers laden…' : 'Geen dossiers gevonden.'"
     >
