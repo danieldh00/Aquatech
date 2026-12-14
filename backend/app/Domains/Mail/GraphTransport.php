@@ -39,7 +39,7 @@ final class GraphTransport extends AbstractTransport
         $sender = $credentials->sender;
         // config/mail.php falls back to an example.com placeholder when MAIL_FROM_ADDRESS is empty.
         if ($sender === '' || str_ends_with(strtolower($sender), '@example.com')) {
-            throw new RuntimeException('Microsoft Graph sender mailbox is not configured (Beheer > Instellingen > E-mail, or MAIL_FROM_ADDRESS).');
+            throw new RuntimeException('Microsoft Graph sender mailbox is not configured (Beheer > Koppelingen > Microsoft 365, or MAIL_FROM_ADDRESS).');
         }
 
         $response = Http::withToken($this->tokens->token($credentials))

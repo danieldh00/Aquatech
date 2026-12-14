@@ -24,7 +24,7 @@ final class SavePlanCorpusController
     public function __invoke(Request $request, Settings $settings, PlanCorpus $corpus, AuditLog $audit): JsonResponse
     {
         if (! $settings->bool('planCorpus')) {
-            return self::error('disabled', 'Het meetcorpus staat uit (Beheer > Instellingen > AI).', 409);
+            return self::error('disabled', 'Het meetcorpus staat uit (Beheer > Koppelingen > AI-sleutel).', 409);
         }
         /** @var User $user */
         $user = $request->user();

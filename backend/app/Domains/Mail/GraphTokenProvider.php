@@ -34,7 +34,7 @@ final class GraphTokenProvider
         }
 
         if ($credentials->tenantId === '' || $credentials->clientId === '' || $credentials->clientSecret === '') {
-            throw new RuntimeException('Microsoft Graph is not configured (Beheer > Instellingen > E-mail, or GRAPH_TENANT_ID, GRAPH_CLIENT_ID, GRAPH_CLIENT_SECRET).');
+            throw new RuntimeException('Microsoft Graph is not configured (Beheer > Koppelingen > Microsoft 365, or GRAPH_TENANT_ID, GRAPH_CLIENT_ID, GRAPH_CLIENT_SECRET).');
         }
 
         $response = Http::asForm()

@@ -146,7 +146,7 @@ final class AnthropicPlanRecognizer implements PlanRecognizer
         Log::warning('Plan herkennen: de AI-dienst gaf een fout.', ['status' => $status, 'type' => self::errorType($response)]);
 
         return match (true) {
-            $status === 401 => new RecognitionFailed('auth', 'De API-sleutel wordt geweigerd. Controleer de API-sleutel bij Beheer > Instellingen > AI.'),
+            $status === 401 => new RecognitionFailed('auth', 'De API-sleutel wordt geweigerd. Controleer de API-sleutel bij Beheer > Koppelingen > AI-sleutel.'),
             self::noCredit($response) => new RecognitionFailed('no_credit', 'Het API-tegoed bij Anthropic is op. Koop tegoed via console.anthropic.com; daarna werkt automatisch herkennen meteen weer.', 402),
             $status === 403 => new RecognitionFailed('permission', "Deze API-sleutel heeft geen toegang: {$detail}"),
             $status === 404 => new RecognitionFailed('not_found', "Model niet beschikbaar voor deze API-sleutel: {$detail}"),

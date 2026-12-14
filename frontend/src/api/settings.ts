@@ -164,3 +164,40 @@ export const settingsPreload = preloaded(() => fetchSettings())
 export const modulesPreload = preloaded(() => fetchModules())
 export const themePreload = preloaded(() => fetchTheme())
 export const documentLayoutPreload = preloaded(() => fetchDocumentLayout())
+
+const graphLoginSchema = z.object({
+  id: z.string(),
+  userCode: z.string(),
+  verificationUri: z.string(),
+  expiresIn: z.int(),
+  interval: z.int(),
+})
+export type GraphLogin = z.infer<typeof graphLoginSchema>
+
+const graphPollSchema = z.object({
+  status: z.enum(['pending', 'expired', 'denied', 'done']),
+  message: z.optional(z.nullable(z.string())),
+  tenantId: z.optional(z.string()),
+  clientId: z.optional(z.string()),
+  expiresAt: z.optional(z.string()),
+  organization: z.optional(z.string()),
+})
+export type GraphPoll = z.infer<typeof graphPollSchema>
+
+/**
+ * Starts the automatic Microsoft 365 mail setup: Microsoft gives a code and a link; the administrator signs in there.
+ * `from` is the sender mailbox to store together with the new app (empty keeps the current one).
+ */
+export function startGraphSetup(from: string, client: ApiClient = api): Promise<GraphLogin> {
+  return client.request('/api/admin/mail/graph-setup', { method: 'POST', body: from === '' ? {} : { from }, schema: graphLoginSchema })
+}
+
+/** Asks once whether the sign-in is done; `done` means app, permission and secret are created and stored. */
+export function pollGraphSetup(id: string, client: ApiClient = api): Promise<GraphPoll> {
+  return client.request(`/api/admin/mail/graph-setup/${encodeURIComponent(id)}/poll`, { method: 'POST', schema: graphPollSchema })
+}
+
+/** Breaks off a sign-in session. */
+export async function cancelGraphSetup(id: string, client: ApiClient = api): Promise<void> {
+  await client.request(`/api/admin/mail/graph-setup/${encodeURIComponent(id)}`, { method: 'DELETE', schema: z.object({ ok: z.boolean() }) })
+}

@@ -36,7 +36,7 @@ export const beheerMenu: readonly BeheerGroup[] = [
     items: [
       { label: 'Gebruikers', to: { name: 'users' }, right: 'beheer', words: 'account wachtwoord toevoegen bekijken als klant gasten inloglink organisatiecode' },
       { label: 'Rollen', to: { name: 'roles' }, right: 'beheer', words: 'rechten planner installateur klant' },
-      { label: 'Instellingen', to: { name: 'settings' }, right: 'beheer', words: 'algemeen bewaartermijnen betalen offerte e-mail graph ai sleutel' },
+      { label: 'Instellingen', to: { name: 'settings' }, right: 'beheer', words: 'algemeen bewaartermijnen betalen offerte foutopsporing openbaar adres' },
       { label: 'Kleuren', to: { name: 'theme' }, right: 'beheer', words: 'thema huisstijl kleur contrast navy groen teal uiterlijk' },
       { label: 'Documentopmaak', to: { name: 'document-layout' }, right: 'beheer', words: 'pdf factuur pakbon logo kop voet voettekst lettertype huisstijl opmaak briefpapier paginanummer' },
       { label: 'Mail-opmaak', to: { name: 'mail-layout' }, right: 'beheer', words: 'mail e-mail opmaak teksten onderwerp logo kleuren huisstijl bevestiging verzending retour wachtwoord herinnering inkooporder voorbeeld testmail invulvelden' },
@@ -68,6 +68,8 @@ export const beheerMenu: readonly BeheerGroup[] = [
     title: 'Koppelingen',
     items: [
       { label: 'Visma eAccounting', to: { name: 'visma-settings' }, right: 'facturen', words: 'boekhouding facturen debiteuren verbinden oauth client id secret sandbox productie omzetcategorie artikel betalingstermijn automatisch doorsturen pauzeren toestemmingen' },
+      { label: 'Microsoft 365 (mail)', to: { name: 'microsoft-mail' }, right: 'beheer', words: 'mail e-mail graph office 365 outlook exchange entra app registratie afzender clientgeheim testmail automatisch inrichten' },
+      { label: 'AI-sleutel', to: { name: 'ai-key' }, right: 'beheer', words: 'ai anthropic claude api sleutel key model limiet plan herkennen omschrijvingen past bij testen' },
       { label: 'DPD verzendlabels', to: { name: 'dpd' }, right: 'beheer', words: 'dpd label verzenden pakket volgcode track trace delis depot orderpick afzender testmodus' },
       { label: 'AI-koppeling (MCP)', to: { name: 'ai-connector' }, right: 'beheer', words: 'mcp claude chatgpt connector offerte concept koppelen oauth handleiding spraak' },
     ],

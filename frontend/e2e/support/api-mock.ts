@@ -326,8 +326,13 @@ async function mockSettings(page: Page): Promise<void> {
     aiEnabled: setting('bool', true),
     aiModel: setting('choice', 'claude-opus-5-5', { options: aiModels }),
     aiDailyLimit: setting('int', 30, { min: 0, max: 500 }),
+    mailGraphTenantId: setting('text', 'voorbeeld.onmicrosoft.com'),
+    mailGraphClientId: setting('text', '0193a1c2-7d4e-7f00-8a00-00000000a002'),
+    mailSender: setting('text', 'info@voorbeeld.nl'),
+    mailGraphSecret: setting('secret', null, { default: null, set: true, hint: null }),
   }
   await page.route('**/api/admin/settings', (route) => route.fulfill({ json: { data: settings } }))
+  await page.route('**/api/admin/mail', (route) => route.fulfill({ json: { source: 'settings', import: null } }))
   const modules = {
     data: [
       { key: 'offertes', label: 'Offertes', summary: 'Offertes maken en versturen.', category: 'verkoop', part_of: null, needs: null, default: true, enabled: true, on: true },

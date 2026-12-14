@@ -31,11 +31,11 @@ final class ArticleSpecResearch
             throw new OrderDocumentFailed('sub_article', 'Een subartikel volgt zijn artikelgroep: zoek de kenmerken bij de artikelgroep.', 422);
         }
         if (! $this->settings->bool('aiEnabled')) {
-            throw new OrderDocumentFailed('disabled', 'Opzoeken met AI staat uit (Beheer > Instellingen > AI).', 409);
+            throw new OrderDocumentFailed('disabled', 'Opzoeken met AI staat uit (Beheer > Koppelingen > AI-sleutel).', 409);
         }
         $apiKey = $this->settings->string('anthropicApiKey');
         if ($apiKey === '') {
-            throw new OrderDocumentFailed('not_configured', 'Opzoeken is niet ingesteld: een beheerder kan de API-sleutel invullen bij Beheer > Instellingen > AI.', 409);
+            throw new OrderDocumentFailed('not_configured', 'Opzoeken is niet ingesteld: een beheerder kan de API-sleutel invullen bij Beheer > Koppelingen > AI-sleutel.', 409);
         }
         $model = $this->settings->string('aiModel');
         $model = array_key_exists($model, AiModels::SELECTABLE) ? $model : AiModels::DEFAULT;

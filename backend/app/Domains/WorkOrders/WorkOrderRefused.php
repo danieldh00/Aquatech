@@ -35,7 +35,7 @@ final class WorkOrderRefused extends RuntimeException
         'stock_refused' => [409, 'De voorraad kon niet worden bijgewerkt.'],
         'public_url_missing' => [409, 'Vul eerst het openbare adres van de app in (Beheer > Instellingen).'],
         'not_planned' => [409, 'Plan eerst een datum in.'],
-        'mail_not_configured' => [409, 'Er is geen mailserver ingesteld (Beheer > Instellingen > E-mail).'],
+        'mail_not_configured' => [409, 'Er is geen mailserver ingesteld (Beheer > Koppelingen > Microsoft 365).'],
         'invalid_answer' => [422, 'Ongeldige invoer.'],
         'closed' => [409, 'Deze afspraak kan niet meer worden gewijzigd.'],
         'past' => [409, 'Deze afspraak ligt in het verleden.'],

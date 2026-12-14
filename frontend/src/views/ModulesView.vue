@@ -87,10 +87,10 @@ function toggle(key: string, event: Event): void {
 const SETUP_ROUTE: Record<string, string> = {
   'offerte-opvolging': 'quote-follow-up',
   betalingsherinneringen: 'invoice-settings',
-  'plan-herkennen-ai': 'settings',
+  'plan-herkennen-ai': 'ai-key',
   'tekening-indienen': 'settings',
   etiketten: 'label-templates',
-  'inkoop-inlezen': 'settings',
+  'inkoop-inlezen': 'ai-key',
   webshop: 'webshop-payment',
   'webshop-analytics': 'webshop-seo',
   'webshop-clarity': 'webshop-seo',

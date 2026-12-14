@@ -15,8 +15,8 @@ import UiCard from '@/components/ui/UiCard.vue'
 
 const REASONS: Record<string, string> = {
   daily_limit: 'Het dagelijkse maximum voor AI-verzoeken is bereikt. De rest volgt bij de volgende ronde.',
-  disabled: 'Opzoeken met AI staat uit (Beheer > Instellingen > AI).',
-  not_configured: 'Er is geen API-sleutel ingesteld (Beheer > Instellingen > AI).',
+  disabled: 'Opzoeken met AI staat uit (Beheer > Koppelingen > AI-sleutel).',
+  not_configured: 'Er is geen API-sleutel ingesteld (Beheer > Koppelingen > AI-sleutel).',
   auth: 'De API-sleutel wordt geweigerd.',
   no_credit: 'Het API-tegoed bij Anthropic is op.',
   stopped: 'De ronde is gestopt.',
