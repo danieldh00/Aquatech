@@ -35,7 +35,6 @@ export function crumbsFor(
   record: string | null,
   hasParams: boolean,
 ): Crumb[] {
-  if (path === '/') return [{ label: 'Overzicht' }]
   let best: { group: NavGroup; item: NavItem; prefix: string } | null = null
   for (const group of groups) {
     for (const item of group.items) {
@@ -52,7 +51,7 @@ export function crumbsFor(
       }
     }
   }
-  if (best === null) return []
+  if (best === null) return path === '/' ? [{ label: 'Overzicht' }] : []
 
   const { group, item, prefix } = best
   const rest = path.slice(prefix.length).split('/').filter((segment) => segment !== '')
@@ -61,10 +60,9 @@ export function crumbsFor(
   if (item.section !== undefined && item.section !== item.label) {
     crumbs.push({ label: item.section, to: group.items.find((other) => other.section === item.section)?.to })
   }
-  crumbs.push({ label: item.title ?? item.label, to: rest.length > 0 ? item.to : undefined })
-  if (rest.length > 0) {
-    const last = rest[rest.length - 1] ?? ''
-    crumbs.push({ label: record ?? (hasParams ? 'Details' : humanize(last)) })
+  crumbs.push({ label: item.title ?? item.label, to: rest.length ? item.to : undefined })
+  if (rest.length) {
+    crumbs.push({ label: record ?? (hasParams ? 'Details' : humanize(rest.at(-1) ?? '')) })
   }
   return crumbs
 }

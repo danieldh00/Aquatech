@@ -67,29 +67,30 @@ const beheerRoutes: RouteRecordRaw[] = beheerScreens.map((entry) => {
   }
 })
 
-const voorraadScreens: [string, string, keyof typeof screens][] = [
-  ['/artikelen/overzicht', 'articles', 'articles'],
-  ['/artikelen/artikel/:id', 'article', 'article'],
-  ['/artikelen/indeling', 'classification', 'classification'],
+/** Voorraad screens as [path, route name, screen key], or [path, name] when the screen key equals the name. */
+const voorraadScreens: ([string, keyof typeof screens] | [string, string, keyof typeof screens])[] = [
+  ['/artikelen/overzicht', 'articles'],
+  ['/artikelen/artikel/:id', 'article'],
+  ['/artikelen/indeling', 'classification'],
   ['/artikelen/import-export', 'import-export', 'importExport'],
   ['/artikelen/samenvoegen', 'merge-articles', 'mergeArticles'],
   ['/artikelen/omzetten', 'convert-codes', 'convertCodes'],
-  ['/artikelen/prijsfactor', 'price-factor', 'price-factor'],
-  ['/inkoop/vracht', 'freight', 'freight'],
-  ['/artikelen/voorraad', 'stock', 'stock'],
-  ['/artikelen/mutaties', 'stock-movements', 'stock-movements'],
-  ['/artikelen/gereserveerd', 'stock-reservations', 'stock-reservations'],
-  ['/artikelen/backorders', 'backorders', 'backorders'],
-  ['/artikelen/telling', 'stock-counts', 'stock-counts'],
-  ['/artikelen/telling/:id', 'stock-count', 'stock-count'],
-  ['/leveranciers', 'suppliers', 'suppliers'],
-  ['/inkooporders', 'purchase-orders', 'purchase-orders'],
-  ['/inkooporders/:id', 'purchase-order', 'purchase-order'],
-  ['/zendingen', 'shipments', 'shipments'],
-  ['/zendingen/:id', 'shipment', 'shipment'],
-  ['/bestelvoorstel', 'purchase-proposal', 'purchase-proposal'],
+  ['/artikelen/prijsfactor', 'price-factor'],
+  ['/inkoop/vracht', 'freight'],
+  ['/artikelen/voorraad', 'stock'],
+  ['/artikelen/mutaties', 'stock-movements'],
+  ['/artikelen/gereserveerd', 'stock-reservations'],
+  ['/artikelen/backorders', 'backorders'],
+  ['/artikelen/telling', 'stock-counts'],
+  ['/artikelen/telling/:id', 'stock-count'],
+  ['/leveranciers', 'suppliers'],
+  ['/inkooporders', 'purchase-orders'],
+  ['/inkooporders/:id', 'purchase-order'],
+  ['/zendingen', 'shipments'],
+  ['/zendingen/:id', 'shipment'],
+  ['/bestelvoorstel', 'purchase-proposal'],
 ]
-const voorraadRoutes: RouteRecordRaw[] = voorraadScreens.map(([path, name, screen]) => ({ path, name, component: screens[screen].load, meta: voorraadMeta }))
+const voorraadRoutes: RouteRecordRaw[] = voorraadScreens.map((entry) => ({ path: entry[0], name: entry[1], component: screens[entry.length === 3 ? entry[2] : entry[1]].load, meta: voorraadMeta }))
 
 const werkordersScreens: [string, string, keyof typeof screens][] = [
   ['/klantdossiers', 'klantdossiers', 'klantdossiers'],
