@@ -1,6 +1,18 @@
 {
   "domeinen": [
     {
+      "naam": "oude app (alles)",
+      "paden": [
+        "hub/"
+      ],
+      "behalve": [
+        "hub/backend/src/platform/host-tasks.js",
+        "hub/backend/test/host-tasks.test.js"
+      ],
+      "sinds": "2026-12-14",
+      "reden": "besluit Daniël 2026-12-14: niets meer bouwen in de oude app, ook niet bij meldingen/uurruns; alleen servertaken-lijst blijft open. Overstap of terugval in hub/ alleen met akkoord eigenaar (AQUATECH_HOOKS_OFF=1 door de mens)"
+    },
+    {
       "naam": "klanten",
       "paden": [
         "hub/backend/src/verkoop/customers.js",

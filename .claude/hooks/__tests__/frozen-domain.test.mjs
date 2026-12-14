@@ -80,3 +80,12 @@ test('ignores frozen paths outside hub/', () => {
   assert.equal(frozenDomainOf('backend/app/X.php', domains), null);
   assert.equal(frozenDomainOf('hub/frontend/x/index.html', domains)?.naam, 'x');
 });
+
+test('an exception inside a frozen directory stays editable', () => {
+  const dir = project({ domeinen: [{ naam: 'oude app', paden: ['hub/'], behalve: ['hub/backend/src/platform/host-tasks.js', 'hub/docs/'], sinds: '2026-12-14', reden: 'bevroren' }] });
+  assert.match(check(edit('Edit', { file_path: join(dir, 'hub/backend/src/server.js') }, dir)) ?? '', /domein "oude app"/);
+  assert.match(check(bash('echo x > hub/frontend/app.js', dir)) ?? '', /domein "oude app"/);
+  assert.equal(check(edit('Edit', { file_path: join(dir, 'hub/backend/src/platform/host-tasks.js') }, dir)), null);
+  assert.equal(check(edit('Write', { file_path: join(dir, 'hub/docs/a.md') }, dir)), null);
+  assert.equal(check(edit('Edit', { file_path: join(dir, 'backend/app/Foo.php') }, dir)), null);
+});
