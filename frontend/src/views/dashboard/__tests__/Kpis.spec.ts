@@ -28,6 +28,7 @@ describe('KPI values', () => {
   it('shows an amount in euros from whole cents and a count as a plain number', () => {
     expect(kpiValue(tile({}))).toMatch(/302,50/)
     expect(kpiValue(tile({ unit: 'count', value: 7 }))).toBe('7')
+    expect(kpiValue(tile({ unit: 'percent', value: 6000 }))).toBe('60,0 %')
   })
 })
 
