@@ -13,6 +13,15 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.78.6',
+      date: '2026-12-14',
+      title: 'Modules aan/uit weer zoals voorheen',
+      items: [
+        { text: 'Beheer > Modules heeft weer de oude indeling: zoekveld, filter Alles/Aan/Uit, snelkeuze per categorie, kaarten met schakelaars en "Altijd aan".', for: ['beheer'] },
+        { text: 'Beheer > Rollen: kolomkoppen breken niet meer midden in een woord en de uitleg staat nog maar één keer.', for: ['beheer'] },
+      ],
+    },
+    {
       version: '1.78.5',
       date: '2026-12-14',
       title: 'Overal dezelfde indeling van schermen',
