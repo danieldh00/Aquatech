@@ -3,6 +3,7 @@ import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vu
 import { api } from '@/api/http'
 import { forgetUser, markTwoFactorMissing, primeSession } from '@/session'
 
+import { reloadOnStaleChunk } from './chunk-reload'
 import { authGuard, onAuthFailure } from './guard'
 import { legacyItemLink } from './legacy-links'
 import { routes } from './routes'
@@ -29,6 +30,9 @@ router.beforeEach((to) => {
 router.beforeEach(authGuard)
 router.afterEach(() => {
   heading = null
+})
+router.onError((error, to) => {
+  reloadOnStaleChunk(error, router.resolve(to).href)
 })
 api.setAuthFailureHandler((reason) => {
   const target = onAuthFailure(reason, heading ?? router.currentRoute.value, { forget: forgetUser, markTwoFactorMissing })

@@ -368,6 +368,7 @@ async function mailSelected(): Promise<void> {
         :columns="columns"
         :rows="invoices"
         :row-key="(invoice) => invoice.id"
+        :row-to="(invoice) => ({ name: 'invoice', params: { id: invoice.id } })"
         caption="Facturen"
         :empty="loading ? 'Facturen laden…' : 'Geen facturen gevonden.'"
       >

@@ -489,6 +489,7 @@ const newGeneralError = computed(() => (newFields.some((name) => creating.fieldE
           :columns="columns"
           :rows="rows"
           :row-key="(article) => article.id"
+          :row-to="(article) => ({ name: 'article', params: { id: article.id } })"
           :row-class="rowClass"
           caption="Artikelen"
           :empty="loading ? 'Artikelen laden…' : 'Geen artikelen gevonden.'"

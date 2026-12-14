@@ -138,6 +138,7 @@ onMounted(async () => {
           :columns="columns"
           :rows="returns"
           :row-key="(item) => item.id"
+          :row-to="(item) => ({ name: 'return', params: { id: item.id } })"
           caption="Retouren"
           :empty="loading ? 'Retouren laden…' : 'Geen retouren gevonden.'"
         >

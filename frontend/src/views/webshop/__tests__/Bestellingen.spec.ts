@@ -90,6 +90,16 @@ describe('Bestellingen', () => {
     document.body.innerHTML = ''
   })
 
+  it('opens the order when the row is clicked outside the number', async () => {
+    stubFetch({ [`GET ${ordersPath()}`]: [200, { data: [summary], total: 1, page: 1, per_page: 50 }] })
+    const testRouter = await router('/bestellingen')
+    const wrapper = mount(BestellingenView, { attachTo: document.body, global: { plugins: [testRouter] } })
+    await flushPromises()
+    await wrapper.get('tbody tr td:nth-child(4)').trigger('click')
+    await flushPromises()
+    expect(testRouter.currentRoute.value.path).toBe(`/bestellingen/${ORDER_ID}`)
+  })
+
   it('lists the orders with a link, payment and total', async () => {
     const routes: Routes = { [`GET ${ordersPath()}`]: [200, { data: [summary], total: 1, page: 1, per_page: 50 }] }
     stubFetch(routes)

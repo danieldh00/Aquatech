@@ -171,6 +171,7 @@ onMounted(async () => {
       :columns="columns"
       :rows="items"
       :row-key="(item) => item.id"
+      :row-to="(item) => ({ name: 'order', params: { id: item.id } })"
       caption="Te picken"
       :empty="loading ? 'Lijst laden…' : 'Niets te picken: er zijn geen nieuwe bestellingen die klaarstaan.'"
     >

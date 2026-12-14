@@ -126,6 +126,7 @@ onMounted(async () => {
       :columns="columns"
       :rows="rows"
       :row-key="(row) => `${row.order_id}-${row.code}`"
+      :row-to="(row) => ({ name: 'order', params: { id: row.order_id } })"
       caption="Backorders"
       :empty="loading ? 'Backorders laden…' : 'Geen backorders: alles wat besteld is, is leverbaar.'"
     >

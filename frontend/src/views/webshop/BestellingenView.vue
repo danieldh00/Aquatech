@@ -204,6 +204,7 @@ function statusTone(order: OrderSummary): 'neutral' | 'success' | 'warning' | 'd
       :columns="columns"
       :rows="orders"
       :row-key="(order) => order.id"
+      :row-to="(order) => ({ name: 'order', params: { id: order.id } })"
       caption="Bestellingen"
       :empty="loading ? 'Bestellingen laden…' : 'Geen bestellingen.'"
     >
