@@ -22,6 +22,7 @@ const loadError = ref<string | null>(null)
 const notice = ref<string | null>(null)
 const saving = useSubmit()
 
+/** Readable text for a failed request. */
 function errorText(error: unknown): string {
   return error instanceof ApiError ? error.userMessage : 'Onbekende fout'
 }
@@ -77,6 +78,7 @@ function needsNote(item: ModuleSwitch): string | null {
   return `Werkt pas als ${labels.value[item.needs] ?? item.needs} aan staat.`
 }
 
+/** Store the own switch of a module or part as edited on the screen. */
 function toggle(key: string, event: Event): void {
   flags.value = { ...flags.value, [key]: (event.target as HTMLInputElement).checked }
 }
@@ -99,6 +101,7 @@ const SETUP_ROUTE: Record<string, string> = {
 
 const filter = ref<'alles' | 'aan' | 'uit'>('alles')
 const search = ref('')
+/** Information only: always-on parts of the app. Keep in sync with ALWAYS_ON in hub/frontend/dashboard/modules.js (not in the API). */
 const ALWAYS_ON = [
   'Dashboard', 'Klanten', 'Gebruikers en rollen', 'Inloggen en tweestapsverificatie', 'Mijn profiel', 'Beheer en instellingen',
   'Back-ups en hersteltest', 'Updates', 'Bewaking en logboek', 'Mail versturen',
@@ -135,15 +138,16 @@ const counts = computed(() => {
 
 const dirtyCount = computed(() => (overview.value?.data ?? []).filter((item) => flags.value[item.key] !== item.enabled).length)
 
-/** Turn every module of a category on or off at once. */
-function setAll(group: Group, value: boolean): void {
+/** Turn every shown module of a category on or off at once (search and filter limit what is shown). */
+function setAll(group: Group & { shown: Group['modules'] }, value: boolean): void {
   const next = { ...flags.value }
-  for (const { module } of group.modules) next[module.key] = value
+  for (const { module } of group.shown) next[module.key] = value
   flags.value = next
 }
 
-function categoryAnyOn(group: Group): boolean {
-  return group.modules.some(({ module }) => flags.value[module.key] === true)
+/** Whether any module that is shown in the category is on. */
+function categoryAnyOn(group: Group & { shown: Group['modules'] }): boolean {
+  return group.shown.some(({ module }) => flags.value[module.key] === true)
 }
 
 /** Scroll to a category from the quick-jump row. */
