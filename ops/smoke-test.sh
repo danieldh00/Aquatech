@@ -80,7 +80,10 @@ for path in /app/inloggen /app/inloggen/ /app/beveiliging /app/beveiliging/twees
   /app/artikelen/overzicht /app/artikelen/artikel/0193a1c2-7d4e-7f00-8a00-000000000001 /app/artikelen/indeling /app/artikelen/prijsfactor /app/artikelen/import-export /app/leveranciers \
   /app/inkooporders /app/inkooporders/nieuw /app/bestelvoorstel \
   /app/beheer/gebruikers /app/beheer/rollen /app/beheer/instellingen /app/beheer/modules /app/beheer/kleuren /app/beheer/documentopmaak /app/koppelen /app/ai-koppeling /app/ai-rapport/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
-  '/app/wachtwoord-instellen?token=abc&email=a%40example.com'; do
+  '/app/wachtwoord-instellen?token=abc&email=a%40example.com' \
+  /app/ /app/login /app/werkorders '/app/werkorders/?id=1' /app/planning /app/portaal /app/meldingen /app/klantdossiers /app/orderpick/ontvangen \
+  /app/bestellingen /app/retouren /app/zendingen /app/inkoop/vracht /app/profiel /app/eerste-start /app/openbaar/afspraak.html \
+  /app/artikelen/samenvoegen /app/beheer/systeem/overname /app/beheer/webshop/inhoud /app/beheer/koppelingen/dpd; do
   out="$(get "$path")" || fail "$path"
   has "$out" '<div id="app"' || fail "$path does not give the SPA: $out"
   if has "$out" 'nep-oude-app'; then fail "$path reached the old app"; fi
@@ -123,13 +126,32 @@ has "$out" 'cache-control: public, max-age=604800' || fail "planner vendor files
 ok "planner page with its own CSP, redirect without slash, vendor files below it"
 
 # Everything else goes to the old app, with Host and X-Forwarded-* kept, and without our headers.
-for path in / /app/ '/app/werkorders/?id=1' /app/beheer/ /app/inloggenx /app/api/me /api/health /winkelwagen; do
+for path in / /app/beheer/ /app/beheer/beheer.js /app/hoofdbeheer/ /app/inloggenx /app/api/me /api/health /winkelwagen; do
   out="$(get "$path" --header 'Host: hub.example.test' --header 'X-Forwarded-Proto: https')" || fail "$path"
   has "$out" "nep-oude-app uri=$path host=hub.example.test proto=https " || fail "$path did not reach the old app unchanged: $out"
   if has "$out" 'content-security-policy'; then fail "$path: old-app answer got our CSP"; fi
   if has "$out" 'x-robots-tag'; then fail "$path: old-app answer got our X-Robots-Tag"; fi
 done
 ok "unknown paths, the webshop root, /app/api/ and /api/health reach the old app, unchanged and without our headers"
+
+# Cutover: the old app's MCP and OAuth addresses reach Laravel; old module addresses redirect; the old service worker
+# is replaced by one that retires itself.
+out="$(get /.well-known/oauth-authorization-server)" || fail "OAuth metadata"
+has "$out" '"issuer"' || fail "/.well-known/oauth-authorization-server did not reach Laravel: $out"
+out="$(get /.well-known/oauth-protected-resource/app/mcp)" || fail "resource metadata"
+has "$out" '"resource"' || fail "/.well-known/oauth-protected-resource/app/mcp did not reach Laravel: $out"
+out="$(get /app/mcp)" || true
+if has "$out" 'nep-oude-app'; then fail "/app/mcp reached the old app"; fi
+# GET is refused by Laravel's MCP route itself (405, POST only); the fake old app would answer 200.
+has "$out" '405 Method Not Allowed' || fail "/app/mcp did not reach Laravel: $out"
+for pair in /app/artikelen/=/app/artikelen/overzicht /app/klantdossier/=/app/klantdossiers /app/webshop-bestellingen/=/app/bestellingen; do
+  out="$(get "${pair%%=*}" -O /dev/null)" || true
+  has "$out" "location: ${pair#*=}" || fail "${pair%%=*} must redirect to ${pair#*=}: $out"
+done
+out="$(get /app/sw.js)" || fail "/app/sw.js"
+has "$out" 'registration.unregister' || fail "/app/sw.js is not the retiring worker"
+has "$out" 'cache-control: no-cache' || fail "/app/sw.js must be no-cache"
+ok "old MCP/OAuth addresses reach Laravel, old module addresses redirect, old service worker retires"
 
 psql_as() { compose exec -T db psql -v ON_ERROR_STOP=1 -qtA -U "$1" -d aquatech -c "$2"; }
 [ "$(psql_as postgres "SELECT count(*) FROM pg_roles WHERE rolname IN ('app','app_migrate') AND (rolsuper OR rolcreaterole OR rolcreatedb)")" = 0 ] ||

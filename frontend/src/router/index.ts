@@ -4,6 +4,7 @@ import { api } from '@/api/http'
 import { forgetUser, markTwoFactorMissing, primeSession } from '@/session'
 
 import { authGuard, onAuthFailure } from './guard'
+import { legacyItemLink } from './legacy-links'
 import { routes } from './routes'
 import { warmScreen } from './screens'
 
@@ -17,6 +18,8 @@ const router = createRouter({
 // the user was going to, not the one being left.
 let heading: RouteLocationNormalized | null = null
 
+// Old-app links `<module>/?id=<uuid>` (mails, bookmarks) go to the item address first.
+router.beforeEach(legacyItemLink)
 router.beforeEach((to) => {
   heading = to
   void primeSession()
