@@ -32,8 +32,12 @@ De migrate-container (`ops/docker/app/entrypoint.sh`, case `migrate`) draait na 
 
 Volgorde: mail, instellingen, klanten, artikelen en leveranciers, voorraad, inkoop, bestellingen, facturen, Visma, factuurbetalingen, AI-koppelingen, planner, werkorders, meldingen (`Status\Takeover::STEPS` en `entrypoint.sh` houden dezelfde lijst). Voorraad en inkoop slaan stil over zolang de artikelen ontbreken en proberen het bij de volgende start opnieuw; daarna nooit meer. Terugval met de hand: `php artisan voorraad:import-oud --dry-run` en `php artisan inkoop:import-oud --dry-run`, daarna zonder `--dry-run`.
 
-## Inloggen zoals voorheen (ADR 0085)
-- Bij de overstap één regel in `ops/docker/web/spa-routes.conf`: `~^/app/login(/|$) 1;`. Dan stuurt het oude inlogadres (bladwijzers) naar `/app/inloggen`. Niet eerder: tot de overstap is `/app/login` nog de inlog van de oude app.
+## Routering bij de overstap (2026-12-14, staat klaar)
+- `ops/docker/web/spa-routes.conf` stuurt alle schermen van de nieuwe app naar de SPA, ook `/app/` (startpagina) en `/app/login` (oude inlogadres, bladwijzers → `/app/inloggen`). De oude app houdt alleen wat niet in de lijst staat: zijn eigen Beheer-pagina `/app/beheer/` (o.a. Systeem > Updates met de servertaken), `/app/api/` en zijn bestanden, en de webshop op `/`.
+- Oude adressen met een ander adres in de nieuwe app sturen door (nginx): `/app/artikelen/` → `/app/artikelen/overzicht`, `/app/klantdossier/` → `/app/klantdossiers`, `/app/webshop-bestellingen/` → `/app/bestellingen`. Oude links `<module>/?id=<uuid>` (werkorders, offertes, facturen, bestellingen, meldingen, inkooporders, retouren, zendingen) gaan in de SPA naar `/<module>/<uuid>` (`frontend/src/router/legacy-links.ts`).
+- MCP en OAuth: `/app/mcp`, `/app/oauth/*` en de `/.well-known/oauth-*`-adressen gaan naar Laravel (`$laravel_uri` in nginx.conf/laravel.conf).
+- `/app/sw.js` is een service worker die de oude (offline) service worker in browsers opruimt: caches weg, zichzelf afmelden, pagina's opnieuw laden.
+- Dit geldt ook al op de proefomgeving (zelfde image).
 - Controle na de overstap: als beheerder inloggen met de oude gebruikersnaam, het oude wachtwoord en de code uit de bestaande authenticator-app. Er volgt geen wachtwoordwijziging.
 
 ## Overstap op apps01 (ADR 0095, besluit Daniël 2026-12-12)
