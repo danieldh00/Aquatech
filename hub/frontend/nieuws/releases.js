@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.77.7',
+      date: '2026-12-14',
+      title: 'Sorteren ook op kolommen met eigen weergave',
+      items: [
+        { text: 'Kolommen met bedragen, datums en aantallen die anders getoond worden sorteren nu op de echte waarde.' },
+      ],
+    },
+    {
       version: '1.77.6',
       date: '2026-12-14',
       title: 'Sorteren op elke kolom in tabellen',
