@@ -1,4 +1,4 @@
-import type { NewsItem, NewsPage } from '@/api/news'
+import type { NewsItem, NewsPage, Release } from '@/api/news'
 
 /** Messages as /api/news returns them. */
 export const newsPinned: NewsItem = {
@@ -25,6 +25,19 @@ export const newsFresh: NewsItem = {
   is_new: true,
 }
 
-export function newsPage(items: NewsItem[] = [newsPinned, newsFresh], canPost = true): NewsPage {
-  return { data: items, unread: items.filter((item) => item.is_new).length, seen_at: '2026-12-10T08:00:00Z', can_post: canPost }
+/** The version log as /api/news returns it, newest first. */
+export const releaseLog: Release[] = [
+  { version: '1.77.8', date: '2026-12-14', title: 'Updates in de nieuwe app', items: [{ text: 'Beheer > Systeem > Updates toont de **draaiende versie**.' }] },
+  { version: '1.77.7', date: '2026-12-08', title: 'Sorteren in tabellen', items: [{ text: 'Kolommen sorteren op de echte waarde.' }, { text: 'Ook bedragen.' }] },
+]
+
+export function newsPage(items: NewsItem[] = [newsPinned, newsFresh], canPost = true, releases: Release[] = releaseLog): NewsPage {
+  return {
+    data: items,
+    releases,
+    seen_release: '1.77.7',
+    unread: items.filter((item) => item.is_new).length,
+    seen_at: '2026-12-10T08:00:00Z',
+    can_post: canPost,
+  }
 }

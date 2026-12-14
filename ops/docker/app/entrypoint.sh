@@ -77,6 +77,10 @@ case "${1:-app}" in
     php artisan werkorders:import-oud --auto --no-interaction || true
     # Meldingen van klanten met foto's (ADR 0100): na de werkorders; foto's wachten op LEGACY_MASTER_KEY_FILE.
     php artisan meldingen:import-oud --auto --no-interaction || true
+    # Nieuwsberichten and the visits ("gezien") after the staff accounts: authors and readers are matched on e-mail address.
+    php artisan import:nieuws --auto --no-interaction || true
+    # The version log of Nieuws, straight from the release notes in the image; the scheduler keeps it up to date after this.
+    php artisan nieuws:versies-bijwerken --no-interaction || true
     exit 0 ;;
   *) exec "$@" ;;
 esac

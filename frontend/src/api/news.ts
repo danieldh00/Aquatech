@@ -27,9 +27,22 @@ export const newsItemSchema = z.object({
 })
 export type NewsItem = z.infer<typeof newsItemSchema>
 
+/** One version of the log "Wat is nieuw in de app", with only the items this reader may see. */
+export const releaseSchema = z.object({
+  version: z.string(),
+  date: z.string(),
+  title: z.string(),
+  items: z.array(z.object({ text: z.string() })),
+})
+export type Release = z.infer<typeof releaseSchema>
+
 const newsPageSchema = z.object({
   data: z.array(newsItemSchema),
-  /** Number of new messages, also beyond the list. */
+  /** The version log, newest first. */
+  releases: z.array(releaseSchema),
+  /** The newest version the reader saw at the previous visit; null = never looked. */
+  seen_release: z.nullable(z.string()),
+  /** Number of new messages and versions, also beyond the list. */
   unread: z.int().check(z.nonnegative()),
   seen_at: z.string(),
   can_post: z.boolean(),

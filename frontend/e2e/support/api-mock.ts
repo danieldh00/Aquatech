@@ -197,6 +197,8 @@ function newsItem(index: number, title: string, extra: Record<string, unknown> =
   }
 }
 
+const NEWS_RELEASES = [{ version: '1.77.8', date: '2026-12-14', title: 'Updates in de nieuwe app', items: [{ text: 'Beheer > Systeem > Updates toont de **draaiende versie**.' }] }]
+
 /** Nieuws; a placed message joins the top of the list, so a flow can see it. */
 async function mockNews(page: Page): Promise<void> {
   const items = [
@@ -213,7 +215,7 @@ async function mockNews(page: Page): Promise<void> {
         items.splice(1, 0, created)
         return route.fulfill({ status: 201, json: { data: created, mailed: input.mail ? 3 : null } })
       }
-      return route.fulfill({ json: { data: items, unread: 1, seen_at: '2026-12-10T08:00:00Z', can_post: true } })
+      return route.fulfill({ json: { data: items, releases: NEWS_RELEASES, seen_release: '1.77.7', unread: 1, seen_at: '2026-12-10T08:00:00Z', can_post: true } })
     },
   )
 }

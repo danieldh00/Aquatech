@@ -43,7 +43,7 @@ describe('NieuwsView', () => {
 
   it('shows the messages with their marks and marks the page as seen', async () => {
     const { wrapper, calls } = await mountWith({ 'GET /api/news': [200, newsPage()], 'POST /api/news/seen': [200, { unread: 0 }] })
-    const cards = wrapper.findAll('section')
+    const cards = wrapper.findAll('section.ui-card')
     expect(cards).toHaveLength(2)
     expect(cards[0]?.text()).toContain('Kerstsluiting')
     expect(cards[0]?.text()).toContain('Vastgezet')
@@ -52,6 +52,24 @@ describe('NieuwsView', () => {
     expect(cards[0]?.get('.body').text()).toContain('Fijne feestdagen!')
     expect(cards[1]?.text()).toContain('Nieuw')
     expect(calls).toContain('POST /api/news/seen')
+  })
+
+  it('shows the version log with new marks, bold text and the version number', async () => {
+    const { wrapper } = await mountWith({ 'GET /api/news': [200, newsPage()], 'POST /api/news/seen': [200, { unread: 0 }] })
+    const releases = wrapper.findAll('.release')
+    expect(releases).toHaveLength(2)
+    expect(releases[0]?.text()).toContain('Updates in de nieuwe app')
+    expect(releases[0]?.text()).toContain('versie 1.77.8')
+    expect(releases[0]?.text()).toContain('14 december 2026')
+    expect(releases[0]?.text()).toContain('Nieuw')
+    expect(releases[0]?.get('strong').text()).toBe('draaiende versie')
+    expect(releases[1]?.classes()).not.toContain('release--new')
+    expect(releases[1]?.findAll('li')).toHaveLength(2)
+  })
+
+  it('says so when there are no versions to show', async () => {
+    const { wrapper } = await mountWith({ 'GET /api/news': [200, newsPage([newsPinned], false, [])] })
+    expect(wrapper.text()).toContain('Nog niets te melden.')
   })
 
   it('does not mark as seen without new messages and hides editing without the right', async () => {

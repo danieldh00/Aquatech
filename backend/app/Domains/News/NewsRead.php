@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $tenant_id
  * @property string $user_id
  * @property CarbonImmutable $seen_at
+ * @property string|null $seen_release
  */
 final class NewsRead extends Model
 {
@@ -22,7 +23,7 @@ final class NewsRead extends Model
     protected $table = 'news_reads';
 
     /** @var list<string> */
-    protected $fillable = ['user_id', 'seen_at'];
+    protected $fillable = ['user_id', 'seen_at', 'seen_release'];
 
     /**
      * @return array<string, string>
