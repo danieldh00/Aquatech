@@ -4,6 +4,7 @@ namespace App\Domains\SystemUpdate;
 
 use Carbon\CarbonImmutable;
 use Exception;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use JsonException;
 use RuntimeException;
@@ -150,7 +151,7 @@ final class SystemUpdate
         if (! $this->configured() || $this->pending() === null) {
             return false;
         }
-        @unlink($this->request().'/request.json');
+        File::delete($this->request().'/request.json');
 
         return true;
     }
@@ -352,7 +353,7 @@ final class SystemUpdate
         file_put_contents($temporary, json_encode($value, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n");
         chmod($temporary, 0640);
         if (! rename($temporary, $directory.'/'.$name)) {
-            @unlink($temporary);
+            File::delete($temporary);
             throw new RuntimeException('Kon '.$name.' niet schrijven.');
         }
     }
