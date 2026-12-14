@@ -199,11 +199,13 @@ final class DashboardKpisTest extends TestCase
         $this->assertSame(18150, $tiles['webshop_omzet']['value']);
         $this->assertSame('incl. btw, 2 bestellingen (deze maand)', $tiles['webshop_omzet']['detail']);
         // Nothing shipped yet: no profit, and the margin says its purchase price is not known (never guessed).
-        $this->assertSame(0, $tiles['webshop_winst']['value']);
-        $this->assertSame('cents', $tiles['webshop_winst']['unit']);
-        $this->assertSame(0, $tiles['webshop_marge']['value']);
-        $this->assertSame('percent', $tiles['webshop_marge']['unit']);
-        $this->assertSame('nog geen bekende inkoopprijs (deze maand)', $tiles['webshop_marge']['detail']);
+        $this->assertSame(0, $tiles['winst']['value']);
+        $this->assertSame('cents', $tiles['winst']['unit']);
+        $this->assertSame(0, $tiles['marge']['value']);
+        $this->assertSame('percent', $tiles['marge']['unit']);
+        $this->assertStringContainsString('nog geen bekende kostprijs', $tiles['marge']['detail']);
+        // The loose invoices of the month have no known cost price: reported, not counted.
+        $this->assertStringContainsString('aan overige facturen zonder kostprijs', $tiles['winst']['detail']);
         $this->assertSame(1, $tiles['voorraad_minimum']['value']);
         $this->assertSame('artikel moet worden bijbesteld', $tiles['voorraad_minimum']['detail']);
         $this->assertSame(2, $tiles['inkooporders_open']['value']);

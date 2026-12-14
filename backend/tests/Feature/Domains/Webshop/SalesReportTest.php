@@ -70,9 +70,9 @@ final class SalesReportTest extends TestCase
 
         // The dashboard tiles use the same figures: profit in cents, margin in basis points, unknown pieces in the hint.
         $tiles = collect((array) $this->getJson('/api/kpis')->assertOk()->json('kpis'))->keyBy('key');
-        $this->assertSame(1800, $tiles['webshop_winst']['value']);
-        $this->assertStringContainsString('2 stuks zonder inkoopprijs', $tiles['webshop_winst']['detail']);
-        $this->assertSame(6000, $tiles['webshop_marge']['value']);
+        $this->assertSame(1800, $tiles['winst']['value']);
+        $this->assertStringContainsString('2 webshopstuks zonder inkoopprijs', $tiles['winst']['detail']);
+        $this->assertSame(6000, $tiles['marge']['value']);
 
         $file = $this->get('/api/webshop/report.xlsx?from='.$today.'&to='.$today)->assertOk();
         $table = (new XlsxReader)->read((string) $file->getContent());
