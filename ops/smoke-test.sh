@@ -142,7 +142,8 @@ out="$(get /.well-known/oauth-protected-resource/app/mcp)" || fail "resource met
 has "$out" '"resource"' || fail "/.well-known/oauth-protected-resource/app/mcp did not reach Laravel: $out"
 out="$(get /app/mcp)" || true
 if has "$out" 'nep-oude-app'; then fail "/app/mcp reached the old app"; fi
-has "$out" 'x-robots-tag: noindex' || fail "/app/mcp did not reach Laravel: $out"
+# GET is refused by Laravel's MCP route itself (405, POST only); the fake old app would answer 200.
+has "$out" '405 Method Not Allowed' || fail "/app/mcp did not reach Laravel: $out"
 for pair in /app/artikelen/=/app/artikelen/overzicht /app/klantdossier/=/app/klantdossiers /app/webshop-bestellingen/=/app/bestellingen; do
   out="$(get "${pair%%=*}" -O /dev/null)" || true
   has "$out" "location: ${pair#*=}" || fail "${pair%%=*} must redirect to ${pair#*=}: $out"
