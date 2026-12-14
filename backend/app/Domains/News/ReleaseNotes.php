@@ -18,7 +18,7 @@ final class ReleaseNotes
     {
         $parts = array_map(static fn (string $part): int => min(9999, (int) $part), explode('.', $version));
 
-        return ($parts[0] ?? 0) * 100_000_000 + ($parts[1] ?? 0) * 10_000 + ($parts[2] ?? 0);
+        return $parts[0] * 100_000_000 + ($parts[1] ?? 0) * 10_000 + ($parts[2] ?? 0);
     }
 
     /**

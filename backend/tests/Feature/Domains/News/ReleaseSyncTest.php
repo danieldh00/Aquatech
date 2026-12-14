@@ -4,6 +4,7 @@ namespace Tests\Feature\Domains\News;
 
 use App\Domains\News\ReleaseNote;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\PendingCommand;
 use Tests\TestCase;
 
 /** nieuws:versies-bijwerken reads a release notes file (JavaScript, like the old app writes it) with Node. */
@@ -30,8 +31,8 @@ final class ReleaseSyncTest extends TestCase
     {
         $this->write("it's here", '1.77.8');
 
-        $this->artisan('nieuws:versies-bijwerken')->assertSuccessful();
-        $this->artisan('nieuws:versies-bijwerken')->assertSuccessful();
+        $this->sync()->assertSuccessful();
+        $this->sync()->assertSuccessful();
 
         $this->assertSame(2, ReleaseNote::query()->count());
         $note = ReleaseNote::query()->where('version', '1.77.8')->firstOrFail();
@@ -43,10 +44,10 @@ final class ReleaseSyncTest extends TestCase
     public function test_an_update_of_the_file_changes_the_stored_version(): void
     {
         $this->write('eerste tekst', '1.77.8');
-        $this->artisan('nieuws:versies-bijwerken')->assertSuccessful();
+        $this->sync()->assertSuccessful();
         $this->write('tweede tekst', '1.77.8');
 
-        $this->artisan('nieuws:versies-bijwerken')->assertSuccessful();
+        $this->sync()->assertSuccessful();
 
         $this->assertSame('tweede tekst', ReleaseNote::query()->where('version', '1.77.8')->firstOrFail()->items[0]['text']);
     }
@@ -55,7 +56,7 @@ final class ReleaseSyncTest extends TestCase
     {
         $this->write('tekst', '1.77.8');
 
-        $this->artisan('nieuws:versies-bijwerken', ['--droog' => true])->assertSuccessful();
+        $this->sync(['--droog' => true])->assertSuccessful();
 
         $this->assertSame(0, ReleaseNote::query()->count());
     }
@@ -64,7 +65,7 @@ final class ReleaseSyncTest extends TestCase
     {
         file_put_contents($this->file, "const RELEASES = [{ version: '1.0.0', date: '2026-01-01', title: 'a', items: [] }, { version: 'x', date: '2026-01-01', title: 'b', items: [] }];\nmodule.exports = { RELEASES };");
 
-        $this->artisan('nieuws:versies-bijwerken')->assertFailed();
+        $this->sync()->assertFailed();
 
         $this->assertSame(0, ReleaseNote::query()->count());
     }
@@ -73,7 +74,18 @@ final class ReleaseSyncTest extends TestCase
     {
         config(['news.releases_file' => $this->file.'.bestaat-niet']);
 
-        $this->artisan('nieuws:versies-bijwerken')->assertFailed();
+        $this->sync()->assertFailed();
+    }
+
+    /**
+     * @param  array<string, bool|string>  $options
+     */
+    private function sync(array $options = []): PendingCommand
+    {
+        $command = $this->artisan('nieuws:versies-bijwerken', $options);
+        $this->assertInstanceOf(PendingCommand::class, $command);
+
+        return $command;
     }
 
     private function write(string $text, string $version): void

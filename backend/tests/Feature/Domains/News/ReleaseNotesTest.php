@@ -41,7 +41,7 @@ final class ReleaseNotesTest extends TestCase
 
         $response = $this->actingAs($admin)->getJson('/api/news')->assertOk();
 
-        $this->assertSame(['1.10.1', '1.10.0', '1.9.0'], array_column($response->json('releases'), 'version'));
+        $this->assertSame(['1.10.1', '1.10.0', '1.9.0'], $this->versions($response->json('releases')));
         $response->assertJsonPath('releases.1.items.0.text', 'Voor beheer.')
             ->assertJsonPath('releases.1.date', '2026-12-10')
             ->assertJsonPath('releases.1.title', 'Nieuwer')
@@ -54,7 +54,7 @@ final class ReleaseNotesTest extends TestCase
 
         $response = $this->actingAs($user)->getJson('/api/news')->assertOk();
 
-        $this->assertSame(['1.10.0', '1.9.0'], array_column($response->json('releases'), 'version'));
+        $this->assertSame(['1.10.0', '1.9.0'], $this->versions($response->json('releases')));
         $this->assertSame([['text' => 'Ook voor iedereen.']], $response->json('releases.0.items'));
         $this->assertStringNotContainsString('Intern.', (string) $response->getContent());
     }
@@ -88,6 +88,16 @@ final class ReleaseNotesTest extends TestCase
         $this->assertSame('1.10.2 (build 1a2b3c4)', $releases->displayVersion('0.0.0-1a2b3c4d5e6f'));
         $this->assertSame('1.10.2', $releases->displayVersion('0.0.0'));
         $this->assertSame('2.0.0', $releases->displayVersion('2.0.0'));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function versions(mixed $releases): array
+    {
+        $this->assertIsArray($releases);
+
+        return array_values(array_map(static fn (mixed $release): string => is_array($release) && is_string($release['version'] ?? null) ? $release['version'] : '', $releases));
     }
 
     private function unread(User $user): int
