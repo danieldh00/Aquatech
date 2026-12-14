@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.77.1',
+      date: '2026-12-14',
+      title: 'Foutlog van de proefomgeving beter afgeschermd',
+      items: [],
+    },
+    {
       version: '1.77.0',
       date: '2026-12-14',
       title: 'Levertijd van een leverancier als bereik (nieuwe app)',
