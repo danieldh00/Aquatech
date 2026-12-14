@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.79.3
+
+Nieuwe stack: `KleurenView.vue` met kleurvlak + hex-veld per kleur en live voorbeeld; `.crumbs` in `app-shell.css` toont op smal scherm alleen de laatste stap.
+
+## 1.79.2
+
+Nieuwe stack: `FactuurView.vue` zet de acties van een definitieve factuur in de paginakop, de status-pill en meta-regel in één rij, een statusregel en hint in de Betaling-kaart en een smalle, rechts uitgelijnde Totaal-kaart.
+
 ## 1.79.1
 
 Nieuwe stack: taak `nog-niet-gefactureerd` in `OpenTasks` (leveringen ouder dan 30 dagen zonder definitieve factuur, per levering of voor de hele bestelling; recht `facturen`).
