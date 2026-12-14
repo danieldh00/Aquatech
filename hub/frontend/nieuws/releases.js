@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.79.4',
+      date: '2026-12-14',
+      title: 'Overzicht gebruikt de volle breedte',
+      items: [
+        { text: 'Het Overzicht gebruikt weer de volle breedte van het scherm en de kopbalk toont "Overzicht".' },
+      ],
+    },
+    {
       version: '1.79.3',
       date: '2026-12-14',
       title: 'Kleuren kiezen werkt weer zichtbaar',
