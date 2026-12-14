@@ -190,6 +190,35 @@ function cellText(row: Row, key: string): string {
   white-space: normal;
 }
 
+/*
+ * Narrow screens: the first column stays in view while the table scrolls sideways, like the old app (brand.css,
+ * .tablewrap). With a selection checkbox in the first column, the second column sticks instead.
+ */
+@media (max-width: 700px) {
+  .ui-table {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  .ui-table:not(:has(> tbody > tr > td:first-child input[type='checkbox'])) > :is(thead, tbody) > tr > :is(th, td):first-child,
+  .ui-table:has(> tbody > tr > td:first-child input[type='checkbox']) > :is(thead, tbody) > tr > :is(th, td):nth-child(2) {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    max-width: min(46vw, 190px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    background-color: var(--color-surface);
+    box-shadow: 6px 0 6px -6px var(--color-shadow);
+  }
+
+  .ui-table:not(:has(> tbody > tr > td:first-child input[type='checkbox'])) > thead > tr > th:first-child,
+  .ui-table:has(> tbody > tr > td:first-child input[type='checkbox']) > thead > tr > th:nth-child(2) {
+    z-index: 2;
+    background-color: var(--color-th);
+  }
+}
+
 .ui-table__caption {
   position: absolute;
   width: 1px;
