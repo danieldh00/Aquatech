@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.78.1
+
+Rooktests (`tests/smoke/rooktests.spec.js`) gebruiken de selectors van de Vue-inlogpagina (`#email`, `#password`, knop *Inloggen*) en het dashboard (`.dash h1`) in plaats van die van de oude app. `SMOKE_ORG` vervalt (de nieuwe login heeft geen organisatiecode).
+
 ## 1.78.0
 
 Nieuwe stack: tabel `release_notes` (migratie 0072) gevuld uit `hub/frontend/nieuws/releases.js` via `nieuws:versies-bijwerken` (elk uur door de scheduler), `news_reads.seen_release` (migratie 0073), `GET /api/news` geeft `releases` en `seen_release`, het aantal ongelezen in `/api/me` telt nieuwe versies mee. `import:nieuws --auto` neemt berichten en bezoeken (ook `seenRelease`) bij de eerste start over. Mijn profiel toont het versienummer uit het logboek met de build erachter.

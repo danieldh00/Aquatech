@@ -13,6 +13,12 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.78.1',
+      date: '2026-12-14',
+      title: 'Rooktests voor de nieuwe app',
+      items: [],
+    },
+    {
       version: '1.78.0',
       date: '2026-12-14',
       title: 'Nieuws en versielogboek in de nieuwe app',
