@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.77.0',
+      date: '2026-12-14',
+      title: 'Levertijd van een leverancier als bereik (nieuwe app)',
+      items: [
+        { text: 'Bij de leveranciers van een artikel kun je de levertijd nu als bereik invullen, bijvoorbeeld 50-60 dagen. Een enkel getal werkt nog zoals voorheen.', for: ['voorraad'] },
+      ],
+    },
+    {
       version: '1.76.9',
       date: '2026-12-14',
       title: 'Levertijd van een leverancier als bereik',

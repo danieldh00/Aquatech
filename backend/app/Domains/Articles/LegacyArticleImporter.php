@@ -359,8 +359,10 @@ final class LegacyArticleImporter
             }
         }
 
+        // The lower bound of the lead time exists only in databases of version 1.76.9 and later.
+        $hasLeadMin = $legacy->selectOne('select 1 as found from information_schema.columns where table_schema = ? and table_name = ? and column_name = ?', [$schema, 'item_suppliers', 'lead_days_min']) !== null;
         foreach ($legacy->table($schema.'.item_suppliers')->where('tenant_id', $tenant)->orderBy('rank')->orderBy('created_at')
-            ->get(['item_id', 'supplier_id', 'supplier_sku', 'cost_price', 'order_qty', 'lead_days', 'preferred', 'created_at']) as $row) {
+            ->get(['item_id', 'supplier_id', 'supplier_sku', 'cost_price', 'order_qty', 'lead_days', ...($hasLeadMin ? ['lead_days_min'] : []), 'preferred', 'created_at']) as $row) {
             $articleId = $this->str($row->item_id);
             $supplierId = $this->str($row->supplier_id);
             $key = $articleId.'|'.$supplierId;
@@ -375,6 +377,7 @@ final class LegacyArticleImporter
                 'article_id' => $articleId, 'supplier_id' => $supplierId, 'supplier_sku' => $this->text($row->supplier_sku, 60) ?? '',
                 'cost_price_cents' => $this->cents($row->cost_price), 'order_qty' => max(1, $this->whole($row->order_qty)),
                 'lead_days' => $row->lead_days === null ? null : max(0, $this->whole($row->lead_days)), 'preferred' => $wantsPreferred,
+                'lead_days_min' => $row->lead_days === null ? null : max(0, min($this->whole($row->lead_days), $this->whole($row->lead_days_min ?? $row->lead_days))),
                 'created_at' => $this->moment($row->created_at),
             ])->save();
             $seen[$key] = true;

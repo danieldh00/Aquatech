@@ -55,11 +55,14 @@ publish_failure_log() {
   rm -f "$FAILURE_LOG"
   [ -d "$dir" ] && [ -f "$source" ] && [ ! -L "$source" ] && [ "$source" -nt "$STATUS_FILE" ] || return 0
   tmp="$(mktemp "$dir/.proef-fout.XXXXXX")"
-  # Masks key=value, key: value and JSON ("key":"value"), bearer tokens and passwords in URLs.
+  # Masks key=value, key: value, quoted values with spaces (key = "a b c" or 'a b c'), JSON ("key":"value"),
+  # Bearer and Basic credentials and passwords in URLs (up to the last @, so a password may contain @ or /).
   tail -n 200 "$source" | sed -E \
-    -e 's/(bearer[[:space:]]+)[^[:space:],"]+/\1***/Ig' \
+    -e 's/((bearer|basic)[[:space:]]+)[^[:space:],"]+/\1***/Ig' \
+    -e "s/((password|passwd|pwd|secret|token|api[_-]?key|app_key|authorization)[^=:\"']{0,20}[\"']?[[:space:]]*[=:][[:space:]]*)\"[^\"]*\"/\\1\"***\"/Ig" \
+    -e "s/((password|passwd|pwd|secret|token|api[_-]?key|app_key|authorization)[^=:\"']{0,20}[\"']?[[:space:]]*[=:][[:space:]]*)'[^']*'/\\1'***'/Ig" \
     -e 's/("?(password|passwd|pwd|secret|token|api[_-]?key|app_key|authorization)[^=:"]{0,20}"?[[:space:]]*[=:][[:space:]]*"?)[^[:space:],"]+/\1***/Ig' \
-    -e 's#(://[^/@[:space:]:]+:)[^/@[:space:]]+@#\1***@#g' >"$tmp"
+    -e 's#(://[^/[:space:]@:]+:)[^[:space:]]*@#\1***@#g' >"$tmp"
   chmod 644 "$tmp"; mv -f "$tmp" "$FAILURE_LOG"
   grep -m1 -iE 'error|fatal|failed|exception|unhealthy' "$FAILURE_LOG" | tr -d '\\"\000-\037' | cut -c1-150 || true
 }

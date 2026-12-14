@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.77.0
+
+Melding: TAK-0038, nieuwe stack. Migratie 0171: `article_suppliers.lead_days_min` (ondergrens; leeg = gelijk aan `lead_days`, dat de bovengrens blijft, dus berekeningen gebruiken het maximum). De API geeft en neemt `lead_days_min` en `lead_days`; een bereik met een ondergrens boven de bovengrens of zonder bovengrens geeft 422. Het veld in het leveranciersblok is een tekstveld ("50-60" of "50"). De import uit de oude database neemt `lead_days_min` mee als de kolom bestaat.
+
 ## 1.76.9
 
 Melding: TAK-0038. Migratie 126: `item_suppliers.lead_days_min` (ondergrens; leeg = gelijk aan `lead_days`). `lead_days` blijft de bovengrens, dus alle berekeningen (levertijd in de webshop) gebruiken het maximum. `sanitizeItemSuppliers` leest een getal of een bereik (`parseLeadRange`); het veld in het leveranciersblok is een tekstveld dat "50-60" toont. Prijslijst-import zet min en max gelijk.
