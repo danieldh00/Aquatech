@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.79.1',
+      date: '2026-12-14',
+      title: 'Lijst "Geleverd, nog niet gefactureerd"',
+      items: [
+        { text: 'Op het dashboard staat bij Openstaande taken nu "Geleverd, nog niet gefactureerd": bestellingen waarvan een levering ouder is dan 30 dagen en waarvoor nog geen definitieve factuur is. Zo blijft er geen levering onbetaald liggen.' },
+      ],
+    },
+    {
       version: '1.79.0',
       date: '2026-12-14',
       title: 'Beheer > Plannen blijft in Beheer',
