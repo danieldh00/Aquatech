@@ -13,6 +13,14 @@
 (function (root) {
   const RELEASES = [
     {
+      version: '1.78.8',
+      date: '2026-12-14',
+      title: 'Automatisch factureren per klant',
+      items: [
+        { text: 'Op de klantkaart kun je per klant aanzetten of facturen automatisch worden gemaakt en gemaild. Staat het uit, dan blijft de factuur een concept om eerst te controleren.', for: ['klanten', 'facturen'] },
+      ],
+    },
+    {
       version: '1.78.7',
       date: '2026-12-14',
       title: 'Microsoft 365-mail weer automatisch inrichten',

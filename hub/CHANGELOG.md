@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.78.8
+
+Melding: TAK-0045. Migration 0113 adds `customers.auto_invoice` (default true). `WebOrderInvoicer` only finalizes (and so mails) when the setting and the customer flag are both on; otherwise a concept stays. Exposed on the customer card and its update request (optional field).
+
 ## 1.78.7
 
 - Nieuwe stack: automatische Graph-inrichting overgenomen uit de oude app (`hub/backend/src/platform/mail-graph-setup.js`): `POST /api/admin/mail/graph-setup`, `POST …/{id}/poll`, `DELETE …/{id}` (recht `beheer`, limieten 10/uur en 30/min). Device code flow met de openbare client "Microsoft Graph Command Line Tools"; maakt app "AquaTech Hub mail" (tag `aquatech-hub-mail`, een app met dezelfde naam zonder tag wordt niet aangeraakt), app-identiteit, Mail.Send (toepassing) en een clientgeheim van 12 maanden. Sessie versleuteld in de cache (max. 15 min), gebonden aan organisatie en gebruiker; het geheim gaat alleen versleuteld in de instellingen, nooit naar de browser. Audit `mail.graph_setup_done`.
