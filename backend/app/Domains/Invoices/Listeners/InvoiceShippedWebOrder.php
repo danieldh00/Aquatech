@@ -4,12 +4,13 @@ namespace App\Domains\Invoices\Listeners;
 
 use App\Domains\Invoices\WebOrderInvoicer;
 use App\Domains\Orderpick\OrderShipped;
+use App\Domains\Orderpick\ShipmentCreated;
 use Illuminate\Contracts\Queue\ShouldQueue;
 
 /**
- * A webshop order that is completely shipped gets its invoice when it has none yet: an order on account is invoiced
- * at shipping (an online paid order already has its invoice from the payment, so nothing changes there). Queued and
- * retried; running twice changes nothing.
+ * An order on account is invoiced at shipping, per shipment and only for what was shipped (TAK-0045); an online paid
+ * order already has its invoice from the payment, so nothing changes there. Queued and retried; running twice changes
+ * nothing.
  */
 final class InvoiceShippedWebOrder implements ShouldQueue
 {
@@ -21,6 +22,11 @@ final class InvoiceShippedWebOrder implements ShouldQueue
     public function __construct(private readonly WebOrderInvoicer $invoicer) {}
 
     public function handle(OrderShipped $event): void
+    {
+        $this->invoicer->invoice($event->orderId);
+    }
+
+    public function handleShipment(ShipmentCreated $event): void
     {
         $this->invoicer->invoice($event->orderId);
     }

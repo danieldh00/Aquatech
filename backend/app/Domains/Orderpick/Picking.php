@@ -335,6 +335,7 @@ final class Picking
         }
 
         $this->audit->record('orderpick.picked', $actor->id, ['order' => $result['number'], 'shipment' => $result['shipment_number'], 'pieces' => $result['pieces'], 'complete' => $result['complete']]);
+        ShipmentCreated::dispatch($result['order_id']);
         if ($result['complete']) {
             OrderShipped::dispatch($result['order_id']);
         }
