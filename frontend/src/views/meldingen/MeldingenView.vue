@@ -11,7 +11,7 @@ import UiPill from '@/components/ui/UiPill.vue'
 import UiTable from '@/components/ui/UiTable.vue'
 import type { SortState } from '@/components/ui/sort'
 
-import { can } from '@/session'
+import { can, moduleOn } from '@/session'
 
 import MeldingDetail from './MeldingDetail.vue'
 
@@ -80,7 +80,7 @@ function closeDetail(): void {
 <template>
   <UiPageHeader title="Meldingen">
     <template
-      v-if="can('beheer')"
+      v-if="can('beheer') && moduleOn('seizoensherinneringen')"
       #actions
     >
       <UiButton @click="router.push({ name: 'season-reminders' })">

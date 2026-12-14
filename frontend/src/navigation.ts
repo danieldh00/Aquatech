@@ -154,6 +154,7 @@ export const beheerScreenModules: Readonly<Record<string, string>> = {
   'quote-follow-up': 'offertes',
   'label-templates': 'etiketten',
   kpis: 'dashboard-cijfers',
+  'season-reminders': 'seizoensherinneringen',
   'visma-settings': 'visma',
   'ai-connector': 'ai-koppeling',
 }

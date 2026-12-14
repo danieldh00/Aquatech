@@ -547,9 +547,10 @@ async function submit(): Promise<void> {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  background: var(--panel);
-  border: 1px solid var(--line);
+  background: var(--at-surface);
+  border: 1px solid var(--at-line, #dde3e8);
   border-radius: var(--radius);
+  box-shadow: 0 1px 3px rgb(23 47 94 / 8%);
 }
 
 .md-card.off {
