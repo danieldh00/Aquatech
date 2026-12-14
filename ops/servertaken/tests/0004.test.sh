@@ -113,7 +113,7 @@ grep -q 'COMPOSE_FILE=compose.yml:compose.localdb.yml:compose.runtime-role.yml$'
 grep -q 'up -d aquatech' "$FAKE_STATE/docker" || fail "old app restarted"
 grep -q 'compose.* stop' "$FAKE_STATE/docker" || fail "new stack stopped"
 grep -q 'aquatech:3300' "$WORK/out" || fail "tunnel back named"
-grep -q 'disable --now hub-prod-bijwerken.timer' "$FAKE_STATE/systemctl" || fail "update timer off on terugval"
+grep -q 'disable --now hub-prod-bijwerken.timer hub-prod-aanvraag.path' "$FAKE_STATE/systemctl" || fail "update timer and request watcher off on terugval"
 pass "terugval puts the old shop back, switches the update timer off and stops the new stack"
 
 echo "all 0004 tests passed"

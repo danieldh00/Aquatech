@@ -20,9 +20,14 @@ services:
     environment:
       DB_HOST: ${DB_HOST}
       BACKUP_DIR: /backups
+      # Beheer > Systeem > Updates (servertaak 0006): the host writes status/, the app only writes request/.
+      UPDATE_STATUS_DIR: /update/status
+      UPDATE_REQUEST_DIR: /update/request
     volumes:
       - storage:/var/www/html/storage
       - ${BACKUP_HOST_DIR:-/opt/aquatech-hub/hub-prod/backups}:/backups:ro
+      - ${UPDATE_HOST_DIR:-/opt/aquatech-hub/hub-prod/update}/status:/update/status:ro
+      - ${UPDATE_HOST_DIR:-/opt/aquatech-hub/hub-prod/update}/request:/update/request
   queue:
     environment:
       DB_HOST: ${DB_HOST}

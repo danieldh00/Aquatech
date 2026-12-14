@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.77.8
+
+Servertaak 028 (`hosttask_028_nieuwe_app_updaten_vanuit_de_app` in `deploy/apps01/pve/servertaken.sh`, `HOST_TASKS` in `host-tasks.js`) richt `ops/servertaken/0006-updaten-vanuit-de-app.sh` in voor de nieuwe stack. De oude app verandert verder niet.
+
+## 1.77.7
+
+UiTable: column option `sortKey` (row field) and `sortValue(row)` for slot-filled columns; an unsorted column without any value in the rows gets no sort button. `sortKey` set on slot columns of 19 uncontrolled lists. Melding: TAK-0047.
+
 ## 1.77.6
 
 UiTable: every labelled column sorts by default (`sortable: false` opts out; unlabeled columns and `head-<key>` slots never sort). Without `v-model:sort` the table sorts the given rows itself (nl locale, numeric text, nl dates, money/percentages, empty last); with `v-model:sort` the screen still sorts and only `sortable: true` columns get a button. Melding: TAK-0047.

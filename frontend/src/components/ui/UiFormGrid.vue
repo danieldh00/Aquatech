@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Form grid: one column on a phone, `columns` columns on wide screens. Children with class `full` span the row. */
-withDefaults(defineProps<{ columns?: 2 | 3 | 4 }>(), { columns: 2 })
+withDefaults(defineProps<{ columns?: 1 | 2 | 3 | 4 }>(), { columns: 2 })
 </script>
 
 <template>

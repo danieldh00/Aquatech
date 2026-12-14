@@ -27,6 +27,7 @@ const beheerScreens: [string, string, BeheerScreenName][] = [
   ['/beheer/koppelingen/google-drive', 'google-drive', 'googleDrive'],
   ['/beheer/koppelingen/google-drive/terug', 'google-drive-return', 'googleDriveReturn'],
   ['/beheer/systeem/back-ups', 'backups', 'backups'],
+  ['/beheer/systeem/updates', 'system-update', 'system-update'],
   ['/beheer/systeem/ai-kosten', 'ai-usage', 'ai-usage'],
   ['/beheer/beveiliging/auditlog', 'audit', 'audit'],
   ['/beheer/systeem/archief', 'archive', 'archive'],

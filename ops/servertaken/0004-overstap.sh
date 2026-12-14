@@ -62,7 +62,8 @@ if [ "$MODE" = --terugval ]; then
     log "oude webshop leest weer uit de eigen database"
   fi
   # The update timer would start the stack again on the next new image.
-  systemctl disable --now hub-prod-bijwerken.timer >/dev/null 2>&1 || true
+  # 0006 (task 028) adds a request watcher that can also start an update; stop both.
+  systemctl disable --now hub-prod-bijwerken.timer hub-prod-aanvraag.path >/dev/null 2>&1 || true
   # Images may be unknown when 0002 never ran; stopping needs no image.
   APP_IMAGE=placeholder.invalid/app WEB_IMAGE=placeholder.invalid/web compose stop || true
   log "nieuwe stack gestopt; zet de public hostname in Cloudflare terug naar http://aquatech:3300"

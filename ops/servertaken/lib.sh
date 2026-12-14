@@ -78,5 +78,27 @@ compose() {
     proef) files+=(-f "$OPS_DIR/compose.db.yaml" -f "$OPS_DIR/compose.proef.yaml") ;;
     *) die "DB_MODE in $STACK_DIR/.env moet eigen, bestaand of proef zijn" ;;
   esac
-  docker compose "${files[@]}" --env-file "$STACK_DIR/.env" --env-file "$STACK_DIR/images.env" "$@"
+  # Shared with the app (read-only status, writable requests) for Beheer > Systeem > Updates (0006).
+  UPDATE_HOST_DIR="$STACK_DIR/update" docker compose "${files[@]}" --env-file "$STACK_DIR/.env" --env-file "$STACK_DIR/images.env" "$@"
+}
+
+# The build name of an app image: the commit it was built from (APP_VERSION=0.0.0-<sha>, nieuw-images.yml), 7 characters.
+# Without that variable the first 12 characters of the digest; empty for an empty or unknown image.
+image_build() {
+  local image="${1:-}" version
+  [ -n "$image" ] || return 0
+  version="$(docker image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$image" 2>/dev/null | sed -n 's/^APP_VERSION=0\.0\.0-\([0-9a-f]\{7,40\}\)$/\1/p' | head -n1)" || true
+  if [ -n "$version" ]; then printf '%s' "${version:0:7}"; return 0; fi
+  case "$image" in *@sha256:*) image="${image##*@sha256:}"; printf '%s' "${image:0:12}" ;; esac
+}
+
+# Writes `<stack>/update/status/status.json` in one go (world-readable, the app mounts it read-only):
+# current build, available build, the moment of this check and the channel. A failed check message is added
+# by 0006 (`checkError`). Never writes through a symlink.
+write_update_status() { # <current> <available> <channel>
+  local dir="$STACK_DIR/update/status" tmp
+  [ -d "$dir" ] && [ ! -L "$dir" ] || return 0
+  tmp="$(mktemp "$dir/.status.XXXXXX")"
+  printf '{"current":"%s","available":"%s","checkedAt":"%s","channel":"%s"}\n' "$1" "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$3" >"$tmp"
+  chmod 644 "$tmp"; mv -f "$tmp" "$dir/status.json"
 }

@@ -57,7 +57,7 @@ export async function mockApi(page: Page, visitor: Visitor = 'owner'): Promise<M
     return route.fulfill({ json: { ...owner, two_factor_enabled: state.visitor === 'owner' } })
   })
   await page.route('**/api/account/profile', (route) =>
-    route.fulfill({ json: { name: owner.name, email: owner.email, phone: '', start_page: '', mail_copy: false } }),
+    route.fulfill({ json: { name: owner.name, email: owner.email, phone: '', start_page: '', mail_copy: false, username: owner.email, role: 'Beheerder', created_at: '2026-10-19T10:00:00+00:00', version: '1.77.7', recovery_codes_left: 10 } }),
   )
   await page.route('**/api/auth/logout', (route) => {
     state.visitor = 'guest'

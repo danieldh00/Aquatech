@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import {
   confirmTwoFactor,
   enableTwoFactor,
+  disableTwoFactor,
   fetchRecoveryCodes,
   fetchTwoFactorQrCode,
   isPasswordConfirmed,
@@ -11,17 +12,20 @@ import {
   secretFromOtpauthUrl,
   type TwoFactorQrCode,
 } from '@/api/auth'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
 import PasswordConfirm from './PasswordConfirm.vue'
 import RecoveryCodes from './RecoveryCodes.vue'
 
 /**
- * Two-factor authentication: set it up (QR code, confirm with a code, save recovery codes) or, when it is
- * already on, make new recovery codes. Turning 2FA off is deliberately not offered: it is mandatory, and a
- * lost authenticator without recovery codes is handled by the server-side emergency brake (ADR 0013).
+ * Two-factor authentication, laid out like the old Mijn profiel: set it up (QR code, confirm with a code, save recovery
+ * codes) or, when it is on, the AAN badge, the number of recovery codes left and the "Uitzetten" form (password + code).
+ * New recovery codes stay available as a secondary action. A lost authenticator without recovery codes is handled by
+ * the server-side emergency brake (ADR 0013).
  */
-const props = defineProps<{ enabled: boolean }>()
+const props = defineProps<{ enabled: boolean, recoveryLeft?: number | null }>()
 const emit = defineEmits<{ changed: [] }>()
 const { busy, error, fieldError, run } = useSubmit()
 
@@ -30,6 +34,8 @@ const step = ref<Step>('idle')
 const qr = ref<TwoFactorQrCode | null>(null)
 const code = ref('')
 const recoveryCodes = ref<string[]>([])
+const offPassword = ref('')
+const offCode = ref('')
 let afterConfirm: (() => Promise<void>) | null = null
 
 const qrSrc = computed(() => (qr.value ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(qr.value.svg)}` : ''))
@@ -92,7 +98,17 @@ function cancelSetup(): void {
 
 async function newRecoveryCodes(): Promise<void> {
   const ok = await run(() => regenerateRecoveryCodes())
-  if (ok) await loadRecoveryCodes()
+  if (!ok) return
+  await loadRecoveryCodes()
+  emit('changed')
+}
+
+/** Turns 2FA off (password + code); the parent refreshes the session, after which a required role must set it up again. */
+async function submitOff(): Promise<void> {
+  const ok = await run(() => disableTwoFactor({ password: offPassword.value, code: offCode.value }))
+  offPassword.value = ''
+  offCode.value = ''
+  if (ok) emit('changed')
 }
 
 function finish(): void {
@@ -102,13 +118,13 @@ function finish(): void {
 </script>
 
 <template>
-  <section
-    class="card"
-    aria-labelledby="two-factor-title"
-  >
-    <h2 id="two-factor-title">
-      Tweestapsverificatie
-    </h2>
+  <UiCard title="Tweestapsverificatie">
+    <template
+      v-if="props.enabled"
+      #actions
+    >
+      <span class="badge">Aan</span>
+    </template>
 
     <PasswordConfirm
       v-if="step === 'confirm-password'"
@@ -184,17 +200,54 @@ function finish(): void {
       @done="finish"
     />
 
-    <div v-else-if="props.enabled">
-      <p>Tweestapsverificatie staat aan.</p>
-      <button
-        class="btn btn-secondary"
-        type="button"
-        :disabled="busy"
-        @click="withConfirmedPassword(newRecoveryCodes)"
+    <form
+      v-else-if="props.enabled"
+      class="form off"
+      novalidate
+      @submit.prevent="submitOff"
+    >
+      <p
+        v-if="typeof props.recoveryLeft === 'number'"
+        class="hint"
       >
-        Nieuwe herstelcodes maken
-      </button>
-    </div>
+        Nog {{ props.recoveryLeft }} herstelcode{{ props.recoveryLeft === 1 ? '' : 's' }} over.
+      </p>
+      <p class="hint">
+        Uitzetten kan met je wachtwoord en een code uit de app (of een herstelcode). Telefoon en herstelcodes kwijt?
+        Vraag een beheerder om het uit te zetten.
+      </p>
+      <label for="off-password">Wachtwoord</label>
+      <input
+        id="off-password"
+        v-model="offPassword"
+        class="input"
+        type="password"
+        autocomplete="current-password"
+        required
+      >
+      <label for="off-code">Code uit de app of herstelcode</label>
+      <input
+        id="off-code"
+        v-model="offCode"
+        class="input"
+        autocomplete="one-time-code"
+        required
+      >
+      <div class="actions">
+        <UiButton
+          type="submit"
+          :busy="busy"
+        >
+          Uitzetten
+        </UiButton>
+        <UiButton
+          :disabled="busy"
+          @click="withConfirmedPassword(newRecoveryCodes)"
+        >
+          Nieuwe herstelcodes maken
+        </UiButton>
+      </div>
+    </form>
 
     <div v-else>
       <p>Tweestapsverificatie is verplicht. Stel hem in voordat je verdergaat.</p>
@@ -215,7 +268,7 @@ function finish(): void {
     >
       {{ fieldError('code') ?? error }}
     </p>
-  </section>
+  </UiCard>
 </template>
 
 <style scoped>
@@ -225,9 +278,36 @@ function finish(): void {
   gap: 8px;
 }
 
-h2 {
-  margin: 0 0 12px;
-  font-size: 1.125rem;
+/* AAN badge next to the title, like the old Mijn profiel. */
+.badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--at-green, #137a41);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.off {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.off > p,
+.off > label {
+  margin: 0;
+}
+
+.off > label {
+  margin-top: 8px;
+}
+
+.off .actions {
+  margin-top: auto;
+  padding-top: 8px;
 }
 
 p {

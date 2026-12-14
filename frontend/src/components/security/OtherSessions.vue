@@ -2,6 +2,8 @@
 import { ref } from 'vue'
 
 import { endOtherSessions } from '@/api/auth'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiCard from '@/components/ui/UiCard.vue'
 import { useSubmit } from '@/composables/useSubmit'
 
 /**
@@ -20,14 +22,8 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <section
-    class="card"
-    aria-labelledby="sessions-title"
-  >
-    <h2 id="sessions-title">
-      Ingelogde apparaten
-    </h2>
-    <div class="form">
+  <UiCard title="Ingelogde apparaten">
+    <div class="sessions">
       <p class="hint">
         Kwijt je een apparaat of heb je "Ingelogd blijven" aangezet op een apparaat dat niet van jou is? Log dan overal
         elders uit. Dit apparaat blijft ingelogd tot de sessie verloopt; zet daarna bij het inloggen opnieuw "Ingelogd blijven" aan. Koppelingen met Claude blijven werken.
@@ -46,26 +42,27 @@ async function submit(): Promise<void> {
       >
         Je bent op alle andere apparaten uitgelogd.
       </p>
-      <button
-        class="btn btn-secondary"
-        type="button"
-        :disabled="busy"
+      <UiButton
+        class="sessions-button"
+        :busy="busy"
         @click="submit"
       >
         Overal elders uitloggen
-      </button>
+      </UiButton>
     </div>
-  </section>
+  </UiCard>
 </template>
 
 <style scoped>
-h2 {
-  margin: 0 0 12px;
-  font-size: 1.125rem;
+.sessions {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
-
-.btn {
-  margin-top: 8px;
+.sessions > * {
+  margin: 0;
+}
+.sessions-button {
   align-self: flex-start;
 }
 </style>

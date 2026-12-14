@@ -33,7 +33,7 @@ describe('ProfielView', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
     expect(calls).toContain('PUT /api/account/profile')
-    expect(wrapper.text()).toContain('Je profiel is opgeslagen.')
+    expect(wrapper.text()).toContain('Je gegevens zijn opgeslagen.')
   })
 
   it('shows only the 2FA setup, without loading the profile, while 2FA is not confirmed', async () => {
@@ -56,5 +56,29 @@ describe('ProfielView', () => {
     await flushPromises()
     expect(calls).toContain('GET /api/account/profile')
     expect((wrapper.find('input[type="email"]').element as HTMLInputElement).value).toBe('bea@example.com')
+  })
+
+  it('shows the read-only info rows and saves the preferences card without the unsaved personal data', async () => {
+    const info = { ...profile, username: 'bea@example.com', role: 'Beheerder', created_at: '2026-10-19T10:00:00+00:00', version: '1.77.7', recovery_codes_left: 8 }
+    const bodies: unknown[] = []
+    const calls = stubFetch({ 'GET /api/me': [200, owner], 'GET /api/account/profile': [200, info], 'PUT /api/account/profile': [200, { ...info, mail_copy: true }] })
+    const stubbed = globalThis.fetch
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT') bodies.push(init.body)
+      return stubbed(input, init)
+    })
+    await refreshSession()
+    const wrapper = await mountView()
+    expect(wrapper.text()).toContain('Gebruikersnaam')
+    expect(wrapper.text()).toContain('19 oktober 2026')
+    expect(wrapper.text()).toContain('1.77.7')
+    expect(wrapper.text()).toContain('Nog 8 herstelcodes over.')
+    await wrapper.find('input[type="text"]').setValue('Onopgeslagen naam')
+    await wrapper.find('input[type="checkbox"]').setValue(true)
+    await wrapper.findAll('form')[1]?.trigger('submit')
+    await flushPromises()
+    expect(calls.filter((call) => call === 'PUT /api/account/profile')).toHaveLength(1)
+    expect(JSON.parse(String(bodies[0]))).toMatchObject({ name: 'Bea', mail_copy: true })
+    expect(wrapper.text()).toContain('Je voorkeuren zijn opgeslagen.')
   })
 })

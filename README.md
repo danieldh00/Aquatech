@@ -72,6 +72,7 @@ webserver in Docker (poort 3300) met PostgreSQL als enige database (een eigen co
   nieuwe app draait op een eigen subdomein achter Cloudflare Access met een kopie van de productiedatabase; mail gaat alleen
   naar één vangadres en koppelingen naar buiten staan uit. *Proefomgeving verversen* zet een verse kopie terug en laat de
   overname opnieuw draaien (ADR 0095, `ops/servertaken/0003-proef-verversen.sh`).
+- **Updates in de nieuwe app** (Beheer > Systeem > Updates, ADR 0147): draaiende en beschikbare build, *Nu controleren*, *Nu updaten* (met wachtwoord), automatisch bijwerken en uitrolvenster. De app schrijft alleen aanvragen; de server rolt uit (`ops/servertaken/0006-updaten-vanuit-de-app.sh`, servertaak 028).
 - **Logboek** (Beheer > Systeem > Logboek): één plek voor fouten, trage verzoeken, stilstand van de server, mislukte taken en
   bewakingsmeldingen. Elke foutmelding in de app noemt een foutcode en verzoek-id; zoek die in het logboek (filters op niveau,
   bron, periode en tekst, Excel-export). Gebufferd en begrensd opgeslagen in de database (`app_logs`), bewaartermijn instelbaar
