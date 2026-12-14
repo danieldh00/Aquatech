@@ -4,7 +4,7 @@ titel: Overal dezelfde indeling van schermen
 
 ## Nieuws
 - Facturen, Debiteuren, Visma en Factuurinstellingen hebben nu dezelfde kop en tabbalk, en de titel staat altijd bovenin.
-- Kaarten (zoals in Beheer > Archief) hebben overal dezelfde ruimte tussen formulier, knoppen en tabel.
+- Kaarten (zoals bij het archief) hebben overal dezelfde ruimte tussen formulier, knoppen en tabel.
 - De knop "Bestand kiezen" heeft overal het uiterlijk van de app.
 
 ## Changelog
