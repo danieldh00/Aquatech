@@ -44,13 +44,25 @@ final class OpenTasksTest extends TestCase
         $this->assertSame('/bestellingen/'.$id, $response->json('tasks.0.items.0.route'));
     }
 
-    private function newOrder(string $tenantId): void
+    /** @return list<string> */
+    private function taskKeys(): array
     {
+        $tasks = $this->getJson('/api/tasks')->assertOk()->json('tasks');
+        $this->assertIsArray($tasks);
+
+        return array_values(array_map(static fn (mixed $task): string => is_array($task) && is_string($task['key'] ?? null) ? $task['key'] : '', $tasks));
+    }
+
+    private function newOrder(string $tenantId): string
+    {
+        $id = (string) Str::uuid();
         DB::table('web_orders')->insert([
-            'id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'number' => 'WEB-2026-'.random_int(1000, 9999), 'customer_group' => 'particulier', 'status' => 'nieuw',
+            'id' => $id, 'tenant_id' => $tenantId, 'number' => 'WEB-2026-'.random_int(1000, 9999), 'customer_group' => 'particulier', 'status' => 'nieuw',
             'payment_method' => 'online', 'name' => 'Jan Jansen', 'email' => 'jan@example.com', 'address' => '{}', 'shipping_method' => 'dpd',
             'prices_excl' => false, 'excl_cents' => 1000, 'vat_cents' => 210, 'total_incl_cents' => 1210, 'created_at' => now(), 'updated_at' => now(),
         ]);
+
+        return $id;
     }
 
     public function test_an_order_of_another_tenant_is_not_counted(): void
@@ -78,16 +90,13 @@ final class OpenTasksTest extends TestCase
         $this->actingAs(User::factory()->admin()->create());
         app(Modules::class)->update(['webshop' => true]);
         $tenantId = app(Tenancy::class)->id();
-        $this->newOrder($tenantId);
-        $orderId = (string) DB::table('web_orders')->value('id');
+        $orderId = $this->newOrder($tenantId);
         DB::table('web_order_shipments')->insert([
             'id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'web_order_id' => $orderId, 'number' => 1, 'carrier' => 'dpd',
             'created_at' => now()->subDays(31), 'updated_at' => now()->subDays(31),
         ]);
 
-        $response = $this->getJson('/api/tasks')->assertOk();
-        $keys = array_column($response->json('tasks'), 'key');
-        $this->assertContains('nog-niet-gefactureerd', $keys);
+        $this->assertContains('nog-niet-gefactureerd', $this->taskKeys());
     }
 
     public function test_a_recent_shipment_is_not_a_not_invoiced_task(): void
@@ -95,14 +104,12 @@ final class OpenTasksTest extends TestCase
         $this->actingAs(User::factory()->admin()->create());
         app(Modules::class)->update(['webshop' => true]);
         $tenantId = app(Tenancy::class)->id();
-        $this->newOrder($tenantId);
-        $orderId = (string) DB::table('web_orders')->value('id');
+        $orderId = $this->newOrder($tenantId);
         DB::table('web_order_shipments')->insert([
             'id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'web_order_id' => $orderId, 'number' => 1, 'carrier' => 'dpd',
             'created_at' => now()->subDays(5), 'updated_at' => now()->subDays(5),
         ]);
 
-        $keys = array_column($this->getJson('/api/tasks')->assertOk()->json('tasks'), 'key');
-        $this->assertNotContains('nog-niet-gefactureerd', $keys);
+        $this->assertNotContains('nog-niet-gefactureerd', $this->taskKeys());
     }
 }
