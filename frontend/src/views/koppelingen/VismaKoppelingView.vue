@@ -26,7 +26,7 @@ import UiField from '@/components/ui/UiField.vue'
 import UiFormGrid from '@/components/ui/UiFormGrid.vue'
 import UiInput from '@/components/ui/UiInput.vue'
 import SalesTabs from '../sales/SalesTabs.vue'
-import { INVOICE_TABS } from '../facturen/invoice-tabs'
+import { INVOICE_SUBTITLE, INVOICE_TABS, INVOICE_TITLE } from '../facturen/invoice-tabs'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import UiPill from '@/components/ui/UiPill.vue'
 import UiSelect from '@/components/ui/UiSelect.vue'
@@ -199,16 +199,22 @@ function onErrorsChange(): void {
 </script>
 
 <template>
-  <SalesTabs
-    v-if="statusPart"
-    label="Facturen"
-    current="visma"
-    :items="INVOICE_TABS"
-  />
+  <template v-if="statusPart">
+    <UiPageHeader
+      :title="INVOICE_TITLE"
+      :subtitle="INVOICE_SUBTITLE"
+    />
 
+    <SalesTabs
+      label="Facturen"
+      current="visma"
+      :items="INVOICE_TABS"
+    />
+  </template>
   <UiPageHeader
+    v-else
     title="Visma eAccounting"
-    :subtitle="statusPart ? 'Stand van de koppeling, wachtende facturen doorsturen en het logboek.' : 'Verbinden, app-gegevens en keuzes van de koppeling met de boekhouding.'"
+    subtitle="Verbinden, app-gegevens en keuzes van de koppeling met de boekhouding."
   />
 
   <div class="vm-stack">
