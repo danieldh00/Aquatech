@@ -39,6 +39,7 @@ const viewSchema = z.object({
   newer: z.optional(z.boolean()),
   channel: z.optional(z.string()),
   check_error: z.optional(z.string()),
+  disk_free_pct: z.optional(z.nullable(z.number())),
   status: z.optional(runSchema),
   pending: z.optional(z.nullable(pendingSchema)),
   auto: z.optional(z.boolean()),

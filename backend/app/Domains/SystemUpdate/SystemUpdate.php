@@ -77,6 +77,7 @@ final class SystemUpdate
             'newer' => $newer,
             'channel' => $status['channel'],
             'check_error' => $status['checkError'],
+            'disk_free_pct' => $status['diskFreePct'],
             'status' => $status['run'] + ['checked_at' => $checkedAt?->toIso8601String()],
             'pending' => $this->pending(),
             'auto' => $this->auto(),
@@ -232,7 +233,7 @@ final class SystemUpdate
     /**
      * What `status.json` and `run.json` of the host say, cleaned.
      *
-     * @return array{current: ?string, available: ?string, checkedAt: ?CarbonImmutable, channel: string, checkError: string, run: array<string, mixed>}
+     * @return array{current: ?string, available: ?string, checkedAt: ?CarbonImmutable, channel: string, checkError: string, diskFreePct: ?int, run: array<string, mixed>}
      */
     private function hostStatus(): array
     {
@@ -258,6 +259,7 @@ final class SystemUpdate
             'checkedAt' => $this->time($status['checkedAt'] ?? null),
             'channel' => $this->text($status['channel'] ?? '', 20),
             'checkError' => $this->text($status['checkError'] ?? '', 300),
+            'diskFreePct' => is_int($status['diskFreePct'] ?? null) && $status['diskFreePct'] >= 0 && $status['diskFreePct'] <= 100 ? $status['diskFreePct'] : null,
             'run' => [
                 'state' => $state,
                 'step' => $step,

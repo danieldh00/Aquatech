@@ -253,6 +253,10 @@ const disableCheck = computed(() => view.value?.checking === true || pending.val
             <dd>{{ view.available ? `${view.available}${newer ? ' (nieuw)' : ''}` : '–' }}</dd>
             <dt>Laatst gecontroleerd</dt>
             <dd>{{ when(status?.checked_at) }}</dd>
+            <template v-if="view.disk_free_pct != null">
+              <dt>Schijfruimte vrij</dt>
+              <dd>{{ view.disk_free_pct }}%{{ view.disk_free_pct < 20 ? ' (te weinig: updates stoppen onder 20%)' : '' }}</dd>
+            </template>
           </dl>
           <p
             class="muted"
