@@ -86,7 +86,7 @@ test('sets up 2FA and shows the recovery codes once', async ({ page }) => {
   await page.getByRole('button', { name: 'Ik heb ze bewaard' }).click()
   await expect(page.getByRole('button', { name: 'Uitzetten' })).toBeVisible()
   await openMenu(page)
-  await expect(page.getByRole('navigation')).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Hoofdmenu' })).toBeVisible()
 })
 
 test('sends the owner to the login screen when the session expired elsewhere', async ({ page }) => {
