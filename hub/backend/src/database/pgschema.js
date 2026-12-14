@@ -2396,6 +2396,11 @@ const PG_MIGRATIONS = [
   ALTER TABLE purchase_order_lines ADD COLUMN pack_name ${TEXT_TYPE} NOT NULL DEFAULT '';
   ALTER TABLE purchase_order_lines ADD COLUMN pack_qty NUMERIC(14,4);
   `,
+  // 126: levertijd van een leverancier als bereik (TAK-0038). lead_days blijft de bovengrens (alle berekeningen gebruiken die), lead_days_min is de
+  // ondergrens; leeg = gelijk aan lead_days. Alleen toevoegen; bestaande waarden blijven staan.
+  `
+  ALTER TABLE item_suppliers ADD COLUMN lead_days_min BIGINT;
+  `,
 ];
 
 module.exports = { PG_BASE, PG_BASE_VERSION, PG_MIGRATIONS, UUID_COLUMNS, RENAMED_COLUMNS, RENAMED_COLUMNS_VERSION, legacyUuid };

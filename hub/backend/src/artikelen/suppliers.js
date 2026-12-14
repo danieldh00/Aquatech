@@ -190,6 +190,30 @@ function sanitizeSupplier(input, { partial = false } = {}) {
 }
 
 /**
+ * Leest de levertijd van een leverancier: een heel aantal dagen ("50"), een bereik ("50-60", ook "50 - 60" en "50–60") of leeg.
+ * @param {*} value Het getal of de tekst; leeg = onbekend.
+ * @param {*} [minimum] Alleen bij een getal: het eerder opgeslagen minimum (geldt alleen als het niet boven het getal ligt).
+ * @returns {{ min: ?number, max: ?number, error?: string }} Minimum en maximum (een enkel getal geeft beide gelijk), of een fout.
+ */
+function parseLeadRange(value, minimum) {
+  const message = 'Vul een aantal dagen in, of een bereik zoals 50-60 (hele dagen van 0 tot en met 365, van niet hoger dan tot).';
+  if (value === undefined || value === null || String(value).trim() === '') return { min: null, max: null };
+  let low;
+  let high;
+  if (typeof value === 'number') {
+    high = value;
+    low = Number.isInteger(minimum) && minimum <= high ? minimum : high;
+  } else {
+    const match = /^(\d{1,4})(?:\s*[-\u2013\u2014]\s*(\d{1,4}))?$/.exec(String(value).trim());
+    if (!match) return { min: null, max: null, error: message };
+    low = Number(match[1]);
+    high = match[2] === undefined ? low : Number(match[2]);
+  }
+  if (!Number.isInteger(low) || !Number.isInteger(high) || low < 0 || high > 365 || low > high) return { min: null, max: null, error: message };
+  return { min: low, max: high };
+}
+
+/**
  * Controleert en schoont de inkoopverpakkingen van één leverancier bij één artikel.
  * @param {*} packs De invoer: [{ name, qty, supplierSku, costPrice }]; qty is het aantal stuks in de verpakking.
  * @returns {{ value?: object[], error?: string, field?: string }} De schone verpakkingen, of een fout.
@@ -244,12 +268,11 @@ function sanitizeItemSuppliers(entries) {
       if (!Number.isFinite(orderQty) || orderQty <= 0 || orderQty > MAX_ORDER_QTY) return { error: 'De bestelhoeveelheid moet groter zijn dan 0.', field: 'orderQty' };
       orderQty = round3(orderQty);
     }
-    // Levertijd van de leverancier in kalenderdagen (leeg = onbekend); dient voor de levertijd in de webshop als het artikel niet op voorraad is.
-    let leadDays = null;
-    if (entry.leadDays !== undefined && entry.leadDays !== null && entry.leadDays !== '') {
-      leadDays = Number(entry.leadDays);
-      if (!Number.isInteger(leadDays) || leadDays < 0 || leadDays > 365) return { error: 'De levertijd van de leverancier is een heel aantal dagen van 0 tot en met 365.', field: 'leadDays' };
-    }
+    // Levertijd van de leverancier in kalenderdagen (leeg = onbekend), een getal of een bereik zoals "50-60"; dient voor de levertijd in de webshop als het artikel niet op voorraad is.
+    const lead = parseLeadRange(entry.leadDays, entry.leadDaysMin);
+    if (lead.error) return { error: lead.error, field: 'leadDays' };
+    const leadDays = lead.max;
+    const leadDaysMin = lead.min;
     const stockStatus = entry.stockStatus === undefined || entry.stockStatus === null ? '' : String(entry.stockStatus);
     if (!STOCK_STATUSES.includes(stockStatus)) return { error: 'De voorraadstatus van de leverancier is onbekend, leverbaar of niet leverbaar.', field: 'stockStatus' };
     const pricing = {};
@@ -266,7 +289,7 @@ function sanitizeItemSuppliers(entries) {
       if (packs.error) return packs;
       maker.packs = packs.value;
     }
-    value.push({ supplierId, supplierSku: cleanText(entry.supplierSku, 80), costPrice, orderQty, leadDays, stockStatus, preferred: Boolean(entry.preferred), ...pricing, ...maker });
+    value.push({ supplierId, supplierSku: cleanText(entry.supplierSku, 80), costPrice, orderQty, leadDays, leadDaysMin, stockStatus, preferred: Boolean(entry.preferred), ...pricing, ...maker });
   }
   // Hoogstens één voorkeur: de eerste die is aangevinkt; zonder voorkeur is de eerste leverancier het.
   const firstPreferred = value.findIndex((entry) => entry.preferred);
@@ -545,7 +568,7 @@ function createSupplierStore(db) {
   function forItem(tenantId, itemId) {
     const item = prepare('SELECT id FROM stock_items WHERE tenant_id = ? AND id = ?').get(tenantId, String(itemId || ''));
     if (!item) return null;
-    const rows = prepare(`SELECT l.supplier_id, l.supplier_sku, l.supplier_product_name, l.supplier_note, l.cost_price, l.gross_price, l.discount_pct, l.price_list_at, l.order_qty, l.lead_days, l.preferred, l.rank, l.stock_status, s.name AS supplier_name, s.archived AS supplier_archived
+    const rows = prepare(`SELECT l.supplier_id, l.supplier_sku, l.supplier_product_name, l.supplier_note, l.cost_price, l.gross_price, l.discount_pct, l.price_list_at, l.order_qty, l.lead_days, l.lead_days_min, l.preferred, l.rank, l.stock_status, s.name AS supplier_name, s.archived AS supplier_archived
       FROM item_suppliers l JOIN suppliers s ON s.tenant_id = l.tenant_id AND s.id = l.supplier_id
       WHERE l.tenant_id = ? AND l.item_id = ?
       ORDER BY l.rank, l.created_at, l.id`).all(tenantId, item.id);
@@ -553,7 +576,7 @@ function createSupplierStore(db) {
     return rows.map((row) => ({
       supplierProductName: row.supplier_product_name, supplierNote: row.supplier_note, packs: packsBySupplier.get(row.supplier_id) || [],
       supplierId: row.supplier_id, supplierName: row.supplier_name, supplierArchived: Boolean(Number(row.supplier_archived)), supplierSku: row.supplier_sku,
-      costPrice: row.cost_price == null ? null : Number(row.cost_price), orderQty: Number(row.order_qty), leadDays: row.lead_days == null ? null : Number(row.lead_days), preferred: Boolean(Number(row.preferred)),
+      costPrice: row.cost_price == null ? null : Number(row.cost_price), orderQty: Number(row.order_qty), leadDays: row.lead_days == null ? null : Number(row.lead_days), leadDaysMin: row.lead_days == null ? null : Number(row.lead_days_min ?? row.lead_days), preferred: Boolean(Number(row.preferred)),
       rank: Number(row.rank), stockStatus: row.stock_status, grossPrice: numberOrNull(row.gross_price), discountPct: numberOrNull(row.discount_pct), priceListAt: row.price_list_at || null,
     }));
   }
@@ -602,8 +625,8 @@ function createSupplierStore(db) {
         const priceListAt = entry.priceListAt !== undefined ? entry.priceListAt : (before ? before.price_list_at : null);
         const productName = entry.supplierProductName !== undefined ? entry.supplierProductName : (before ? before.supplier_product_name : '');
         const note = entry.supplierNote !== undefined ? entry.supplierNote : (before ? before.supplier_note : '');
-        prepare('INSERT INTO item_suppliers (id, tenant_id, item_id, supplier_id, supplier_sku, supplier_product_name, supplier_note, cost_price, gross_price, discount_pct, price_list_at, order_qty, lead_days, stock_status, rank, preferred, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-          .run(crypto.randomUUID(), tenantId, item.id, entry.supplierId, entry.supplierSku, productName, note, entry.costPrice, grossPrice, discountPct, priceListAt, entry.orderQty, entry.leadDays, entry.stockStatus, rank, rank === 0 ? 1 : 0, timestamp);
+        prepare('INSERT INTO item_suppliers (id, tenant_id, item_id, supplier_id, supplier_sku, supplier_product_name, supplier_note, cost_price, gross_price, discount_pct, price_list_at, order_qty, lead_days, lead_days_min, stock_status, rank, preferred, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(crypto.randomUUID(), tenantId, item.id, entry.supplierId, entry.supplierSku, productName, note, entry.costPrice, grossPrice, discountPct, priceListAt, entry.orderQty, entry.leadDays, entry.leadDaysMin, entry.stockStatus, rank, rank === 0 ? 1 : 0, timestamp);
         (entry.packs !== undefined ? entry.packs : oldPacks.get(entry.supplierId) || []).forEach((pack, position) => {
           prepare('INSERT INTO item_supplier_packs (id, tenant_id, item_id, supplier_id, name, qty, supplier_sku, cost_price, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
             .run(crypto.randomUUID(), tenantId, item.id, entry.supplierId, pack.name, pack.qty, pack.supplierSku, pack.costPrice, position, timestamp);
@@ -710,11 +733,11 @@ function createSupplierStore(db) {
    */
   function priceListContext(tenantId, supplierId) {
     const wanted = String(supplierId);
-    const rows = prepare('SELECT item_id, supplier_id, supplier_sku, cost_price, gross_price, discount_pct, price_list_at, order_qty, lead_days, stock_status, preferred FROM item_suppliers WHERE tenant_id = ? ORDER BY item_id, rank, created_at, id').all(tenantId);
+    const rows = prepare('SELECT item_id, supplier_id, supplier_sku, cost_price, gross_price, discount_pct, price_list_at, order_qty, lead_days, lead_days_min, stock_status, preferred FROM item_suppliers WHERE tenant_id = ? ORDER BY item_id, rank, created_at, id').all(tenantId);
     const links = new Map();
     const entriesByItem = new Map();
     for (const row of rows) {
-      const entry = { supplierId: row.supplier_id, supplierSku: row.supplier_sku, costPrice: row.cost_price == null ? null : Number(row.cost_price), grossPrice: numberOrNull(row.gross_price), discountPct: numberOrNull(row.discount_pct), priceListAt: row.price_list_at || null, orderQty: Number(row.order_qty), leadDays: row.lead_days == null ? null : Number(row.lead_days), stockStatus: row.stock_status, preferred: Boolean(Number(row.preferred)) };
+      const entry = { supplierId: row.supplier_id, supplierSku: row.supplier_sku, costPrice: row.cost_price == null ? null : Number(row.cost_price), grossPrice: numberOrNull(row.gross_price), discountPct: numberOrNull(row.discount_pct), priceListAt: row.price_list_at || null, orderQty: Number(row.order_qty), leadDays: row.lead_days == null ? null : Number(row.lead_days), leadDaysMin: row.lead_days == null ? null : Number(row.lead_days_min ?? row.lead_days), stockStatus: row.stock_status, preferred: Boolean(Number(row.preferred)) };
       if (!entriesByItem.has(row.item_id)) entriesByItem.set(row.item_id, []);
       entriesByItem.get(row.item_id).push(entry);
       if (row.supplier_id === wanted) links.set(row.item_id, entry);

@@ -376,6 +376,7 @@
  *   price_list_at: string|null,
  *   supplier_product_name: string,
  *   supplier_note: string,
+ *   lead_days_min: number|null,
  * }} ItemSuppliersRow
  */
 

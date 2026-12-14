@@ -335,7 +335,7 @@ function commitLine({ stock, suppliers, tenantId, supplier, user, item, entries,
   if (existing) {
     Object.assign(existing, { costPrice: line.price, grossPrice: line.grossPrice, discountPct: line.discountPct, priceListAt });
     if (line.orderQty != null) existing.orderQty = line.orderQty;
-    if (line.leadDays != null) existing.leadDays = line.leadDays;
+    if (line.leadDays != null) { existing.leadDays = line.leadDays; existing.leadDaysMin = line.leadDays; }
     if (line.sku) existing.supplierSku = line.sku;
   } else {
     copies.push({ supplierId: supplier.id, supplierSku: line.sku || '', costPrice: line.price, grossPrice: line.grossPrice, discountPct: line.discountPct, priceListAt, orderQty: line.orderQty == null ? 1 : line.orderQty, leadDays: line.leadDays ?? null, stockStatus: '', preferred: !copies.length });
