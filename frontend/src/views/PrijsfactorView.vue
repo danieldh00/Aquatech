@@ -53,7 +53,7 @@ const overviewColumns = [
   { key: 'factor', label: 'Factor' },
   { key: 'source', label: 'Bron' },
   { key: 'sale', label: 'Verkoop nu' },
-  { key: 'new', label: 'Verkoop nieuw' },
+  { key: 'new', label: 'Verkoop nieuw', sortKey: 'new_price_cents' },
   { key: 'margin', label: 'Marge nu / nieuw' },
   { key: 'problem', label: 'Opmerking' },
 ]

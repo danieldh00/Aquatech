@@ -61,7 +61,7 @@ const columns = computed(() => [
   { key: 'code', label: 'Code' },
   { key: 'name', label: 'Omschrijving' },
   { key: 'location', label: 'Locatie' },
-  { key: 'expected', label: 'Verwacht', align: 'right' as const },
+  { key: 'expected', label: 'Verwacht', sortKey: 'expected_qty', align: 'right' as const },
   { key: 'counted', label: 'Geteld', align: 'right' as const },
   { key: 'difference', label: 'Verschil', align: 'right' as const },
   { key: 'value', label: 'Waarde verschil', align: 'right' as const },

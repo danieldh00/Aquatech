@@ -130,7 +130,7 @@ const layerColumns = [
   { key: 'received_at', label: 'Ontvangen' },
   { key: 'article', label: 'Artikel' },
   { key: 'quantity', label: 'Aantal', align: 'right' as const },
-  { key: 'unit_cost', label: 'Inkoop per stuk', align: 'right' as const },
+  { key: 'unit_cost', label: 'Inkoop per stuk', sortKey: 'unit_cost_cents', align: 'right' as const },
   { key: 'freight', label: 'Vracht', align: 'right' as const },
   { key: 'note', label: 'Opmerking' },
 ]
@@ -138,13 +138,13 @@ const planColumns = [
   { key: 'article', label: 'Artikel' },
   { key: 'quantity', label: 'Aantal', align: 'right' as const },
   { key: 'rule', label: 'Regel' },
-  { key: 'amount', label: 'Vracht', align: 'right' as const },
+  { key: 'amount', label: 'Vracht', sortKey: 'amount_cents', align: 'right' as const },
 ]
 const invoiceColumns = [
   { key: 'invoice_date', label: 'Datum' },
   { key: 'carrier', label: 'Vervoerder' },
   { key: 'invoice_number', label: 'Factuurnummer' },
-  { key: 'amount', label: 'Bedrag', align: 'right' as const },
+  { key: 'amount', label: 'Bedrag', sortKey: 'amount_cents', align: 'right' as const },
   { key: 'layers', label: 'Ontvangsten', align: 'right' as const },
   { key: 'created_by', label: 'Geboekt door' },
 ]

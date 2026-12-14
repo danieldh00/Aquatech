@@ -116,3 +116,24 @@ describe('UiTable default sorting', () => {
     expect(column(wrapper, 3)).toEqual(['20', '5', ''])
   })
 })
+
+describe('UiTable slot-filled columns', () => {
+  interface Line { id: string; total_cents: number; label: string }
+  const lines: Line[] = [
+    { id: '1', total_cents: 500, label: 'x' },
+    { id: '2', total_cents: 100, label: 'y' },
+    { id: '3', total_cents: 300, label: 'z' },
+  ]
+  const slot = { 'cell-total': '<template #cell-total="{ row }">€ {{ row.total_cents / 100 }}</template>', 'cell-calc': '<template #cell-calc="{ row }">{{ row.total_cents }}</template>' }
+  const base = [{ key: 'label', label: 'Naam' }]
+
+  it('sorts on sortKey and sortValue, hides the button when no value exists', async () => {
+    const columns = [...base, { key: 'total', label: 'Totaal', sortKey: 'total_cents' }, { key: 'calc', label: 'Calc', sortValue: (row: Line) => -row.total_cents }, { key: 'dead', label: 'Dood' }]
+    const wrapper = mount(UiTable<Line>, { props: { columns, rows: lines, rowKey: (row: Line) => row.id }, slots: slot })
+    expect(wrapper.findAll('th').map((header) => header.find('button').exists())).toEqual([true, true, true, false])
+    await wrapper.findAll('th')[1]?.find('button').trigger('click')
+    expect(wrapper.findAll('tbody tr').map((row) => row.findAll('td')[1]?.text())).toEqual(['€ 1', '€ 3', '€ 5'])
+    await wrapper.findAll('th')[2]?.find('button').trigger('click')
+    expect(wrapper.findAll('tbody tr').map((row) => row.findAll('td')[2]?.text())).toEqual(['500', '300', '100'])
+  })
+})

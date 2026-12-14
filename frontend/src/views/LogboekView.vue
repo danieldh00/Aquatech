@@ -40,7 +40,7 @@ const columns = [
   { key: 'level', label: 'Niveau', width: 'small' as const },
   { key: 'source', label: 'Bron', width: 'medium' as const },
   { key: 'message', label: 'Melding' },
-  { key: 'duration', label: 'Duur', align: 'right' as const, width: 'small' as const },
+  { key: 'duration', label: 'Duur', sortKey: 'duration_ms', align: 'right' as const, width: 'small' as const },
 ]
 
 const levelOptions = [{ value: '', label: 'Alles' }, ...LOG_LEVELS]

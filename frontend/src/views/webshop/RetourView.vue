@@ -55,7 +55,7 @@ const formError = ref<string | null>(null)
 const lineColumns = computed(() => [
   { key: 'code', label: 'Code' },
   { key: 'name', label: 'Omschrijving' },
-  { key: 'requested', label: 'Gevraagd', align: 'right' as const },
+  { key: 'requested', label: 'Gevraagd', sortKey: 'requested_qty', align: 'right' as const },
   { key: 'approved', label: webReturn.value?.status === 'aangevraagd' ? 'Goedkeuren' : 'Goedgekeurd', align: 'right' as const },
 ])
 
@@ -63,7 +63,7 @@ const refundColumns = [
   { key: 'created', label: 'Datum' },
   { key: 'status', label: 'Status' },
   { key: 'note', label: 'Toelichting' },
-  { key: 'amount', label: 'Bedrag', align: 'right' as const },
+  { key: 'amount', label: 'Bedrag', sortKey: 'amount_cents', align: 'right' as const },
 ]
 
 const restockOptions = [

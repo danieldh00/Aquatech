@@ -29,8 +29,8 @@ const countLine = computed(() => (rows.value.length === 0 ? '' : `${String(rows.
 const columns = [
   { key: 'term', label: 'Zoekterm' },
   { key: 'hits', label: 'Keer gezocht', align: 'right' as const },
-  { key: 'first', label: 'Eerste keer' },
-  { key: 'last', label: 'Laatste keer' },
+  { key: 'first', label: 'Eerste keer', sortKey: 'first_at' },
+  { key: 'last', label: 'Laatste keer', sortKey: 'last_at' },
 ]
 
 /** A date like "22 okt 2026". */

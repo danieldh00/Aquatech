@@ -156,12 +156,12 @@ const topItems = computed(() => (report.value?.items ?? []).slice(0, TOP))
 const topCategories = computed(() => (report.value?.categories ?? []).slice(0, TOP))
 
 const itemColumns = [
-  { key: 'item', label: 'Artikel' },
+  { key: 'item', label: 'Artikel', sortKey: 'name' },
   { key: 'category', label: 'Categorie' },
   { key: 'qty', label: 'Aantal', align: 'right' as const },
-  { key: 'revenue', label: 'Omzet', align: 'right' as const },
+  { key: 'revenue', label: 'Omzet', sortKey: 'revenue_cents', align: 'right' as const },
   { key: 'cost', label: 'Inkoop', align: 'right' as const },
-  { key: 'profit', label: 'Brutowinst', align: 'right' as const },
+  { key: 'profit', label: 'Brutowinst', sortKey: 'profit_cents', align: 'right' as const },
   { key: 'margin', label: 'Marge', align: 'right' as const },
 ]
 </script>

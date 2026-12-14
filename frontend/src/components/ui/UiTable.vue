@@ -2,29 +2,34 @@
 import { computed, getCurrentInstance, useSlots } from 'vue'
 
 import UiEmpty from './UiEmpty.vue'
-import { sortRows, type SortState } from './sort'
+import { sortKeyOf, sortRows, type SortState } from './sort'
 
 /**
  * Typed table. Cells print `row[key]` when it is a string or number; a `cell-<key>` slot overrides that.
  * Width is a preset (no inline styles allowed by the CSP). The wrapper scrolls sideways, the page never does.
  * Every column sorts by default (click the header: ascending, descending; aria-sort on the th). Opt out with
- * `sortable: false`; columns without a label (checkbox/action columns) and columns with a `head-<key>` slot never sort.
+ * `sortable: false`; a column filled by a `cell-<key>` slot sorts on `row[sortKey ?? key]` or on its `sortValue(row)`, and gets
+ * no button when neither gives a value. Columns without a label (checkbox/action columns) and columns with a `head-<key>` slot never sort.
  * Without `v-model:sort` the table sorts the rows it is given (the loaded page for a server-paginated list).
  * With `v-model:sort` the screen sorts (on the server or in the list): the table only reports the choice and
  * only columns marked `sortable: true` get a header button.
  */
-interface Column {
+interface Column<Row> {
   key: string
   label: string
   align?: 'left' | 'right'
   width?: 'small' | 'medium' | 'large'
   sortable?: boolean
+  /** Row field to sort on when it is not `row[key]` (slot-filled columns). */
+  sortKey?: string
+  /** Value to sort on when no single row field fits (slot-filled columns). */
+  sortValue?: (row: Row) => unknown
 }
 
 const sort = defineModel<SortState | undefined>('sort', { default: undefined })
 
 const props = defineProps<{
-  columns: readonly Column[]
+  columns: readonly Column<Row>[]
   rows: readonly Row[]
   rowKey: (row: Row) => string
   caption?: string
@@ -38,17 +43,21 @@ const slots = useSlots()
 const controlled = ((getCurrentInstance()?.vnode.props ?? {}) as Record<string, unknown>)['onUpdate:sort'] !== undefined
 
 /** Whether a column has a sort button. */
-function isSortable(column: Column): boolean {
+function isSortable(column: Column<Row>): boolean {
   if (slots[`head-${column.key}`]) return false
   if (controlled) return column.sortable === true
-  return column.sortable !== false && column.label.trim() !== ''
+  if (column.sortable === false || column.label.trim() === '') return false
+  if (column.sortValue || props.rows.length === 0) return true
+  const field = column.sortKey ?? column.key
+  return props.rows.some((row) => sortKeyOf((row as Record<string, unknown>)[field]) !== undefined)
 }
 
 const shownRows = computed<readonly Row[]>(() => {
   const choice = sort.value
   const column = props.columns.find((candidate) => candidate.key === choice?.key)
   if (controlled || !choice || !column || !isSortable(column)) return props.rows
-  return sortRows(props.rows, choice)
+  const field = column.sortKey
+  return sortRows(props.rows, choice, column.sortValue ?? (field ? (row: Row) => (row as Record<string, unknown>)[field] : undefined))
 })
 
 /** Next sort after a click on a header: a new column starts ascending, the same column flips. */

@@ -129,7 +129,7 @@ const lineColumns = [
   { key: 'price', label: 'Prijs excl.', align: 'right' as const },
   { key: 'vat', label: 'Btw', align: 'right' as const },
   { key: 'group', label: 'Omzetgroep' },
-  { key: 'amount', label: 'Totaal', align: 'right' as const },
+  { key: 'amount', label: 'Totaal', sortKey: 'amount_cents', align: 'right' as const },
 ]
 
 function blankLine(): LineForm {

@@ -69,7 +69,7 @@ const columns = [
   { key: 'status', label: 'Status' },
   { key: 'origin', label: 'Herkomst' },
   { key: 'created', label: 'Aangemaakt' },
-  { key: 'expected', label: 'Verwacht' },
+  { key: 'expected', label: 'Verwacht', sortKey: 'expected_on' },
   { key: 'lines', label: 'Regels', align: 'right' as const },
   { key: 'total', label: 'Totaal', align: 'right' as const },
   { key: 'open', label: 'Nog open', align: 'right' as const },

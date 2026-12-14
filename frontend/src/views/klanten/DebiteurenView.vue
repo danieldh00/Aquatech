@@ -74,7 +74,7 @@ const columns = [
   { key: 'source', label: 'Bron' },
   { key: 'invoices', label: 'Facturen', align: 'right' as const },
   { key: 'open', label: 'Openstaand', align: 'right' as const },
-  { key: 'last', label: 'Laatste factuur' },
+  { key: 'last', label: 'Laatste factuur', sortKey: 'last_invoice' },
   { key: 'actions', label: 'Acties' },
 ]
 
