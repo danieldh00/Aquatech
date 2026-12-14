@@ -71,6 +71,10 @@ final class ImportLegacyArticleMediaCommand extends Command
         } elseif ($auto && $counts['images_waiting'] + $counts['documents_waiting'] > 0) {
             // The files need the key of the old app: try again at the next start; what is here already stays.
             $this->warn('Afbeeldingen en PDF\'s van artikelen wachten op de hoofdsleutel van de oude app (LEGACY_MASTER_KEY_FILE).');
+        } elseif ($auto && $counts['images_unreadable'] + $counts['documents_unreadable'] > 0) {
+            // Opening failed: most likely a wrong or damaged key file. Not remembered, so the next start tries again.
+            $this->warn('Afbeeldingen en PDF\'s van artikelen konden niet worden geopend met de hoofdsleutel van de oude app (LEGACY_MASTER_KEY_FILE): controleer de sleutel.');
+            Takeover::failed('artikelmedia', new \RuntimeException('Bestanden niet te openen met de oude hoofdsleutel.'));
         } elseif ($auto) {
             Takeover::succeeded('artikelmedia');
             $settings->set('articleMediaImport', ['at' => now()->toIso8601String(), ...$counts]);

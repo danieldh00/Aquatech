@@ -13,7 +13,8 @@ use Throwable;
 /**
  * Takes the pictures and PDFs of articles over from the old app (ADR 0146). The old app sealed them with its master key
  * (`vault.sealBytes`, context `<tenant>:artikel-afbeelding:<id>`, `…-klein:<id>` and `<tenant>:artikel-pdf:<id>`);
- * without that key everything waits (`*_waiting`) and the caller runs again. An article that already has a picture
+ * without that key everything waits (`*_waiting`) and the caller runs again. `*_unreadable` = could not be opened with the
+ * key (wrong key: the caller runs again), `*_refused` = opened but refused by the checks of this app (final). An article that already has a picture
  * here keeps it, and a PDF with the same content is never added twice, so running it again is safe.
  */
 final class LegacyArticleMediaImport
@@ -26,8 +27,8 @@ final class LegacyArticleMediaImport
     public function run(LegacySchema $legacy, string $legacyTenantId, bool $dryRun = false, ?string $masterKey = null): array
     {
         $counts = [
-            'images' => 0, 'images_existing' => 0, 'images_unreadable' => 0, 'images_waiting' => 0,
-            'documents' => 0, 'documents_existing' => 0, 'documents_unreadable' => 0, 'documents_waiting' => 0,
+            'images' => 0, 'images_existing' => 0, 'images_unreadable' => 0, 'images_refused' => 0, 'images_waiting' => 0,
+            'documents' => 0, 'documents_existing' => 0, 'documents_unreadable' => 0, 'documents_refused' => 0, 'documents_waiting' => 0,
         ];
         $articles = [];
         foreach (Article::query()->pluck('id')->all() as $id) {
@@ -101,7 +102,7 @@ final class LegacyArticleMediaImport
                 foreach ($targets as $articleId) {
                     $article = Article::query()->find($articleId, ['id']);
                     if ($article === null || $this->media->setImage($article, $bytes, is_string($old->name) ? $old->name : 'afbeelding', $thumb) !== null) {
-                        $counts['images_unreadable']++;
+                        $counts['images_refused']++;
 
                         continue;
                     }
@@ -140,8 +141,13 @@ final class LegacyArticleMediaImport
                 }
                 $id = LegacyValue::id($old->id);
                 $bytes = is_string($old->data) ? LegacyWorkOrderImport::openFile($old->data, $masterKey, $legacyTenantId.':artikel-pdf:'.$id) : null;
-                if ($bytes === null || PdfCheck::problem($bytes) !== null) {
+                if ($bytes === null) {
                     $counts['documents_unreadable']++;
+
+                    continue;
+                }
+                if (PdfCheck::problem($bytes) !== null) {
+                    $counts['documents_refused']++;
 
                     continue;
                 }
@@ -153,7 +159,7 @@ final class LegacyArticleMediaImport
                     continue;
                 }
                 if ($present->count() >= ArticleMedia::MAX_DOCUMENTS) {
-                    $counts['documents_unreadable']++;
+                    $counts['documents_refused']++;
 
                     continue;
                 }

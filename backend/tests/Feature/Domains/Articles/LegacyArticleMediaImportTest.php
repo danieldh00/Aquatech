@@ -119,6 +119,23 @@ final class LegacyArticleMediaImportTest extends TestCase
         $this->assertSame($first, ArticleImage::query()->where('article_id', $this->articleIds[0])->value('content_hash'));
     }
 
+    public function test_auto_with_a_wrong_key_is_not_remembered_and_retries(): void
+    {
+        (new Settings)->set('articlesImport', ['at' => now()->toIso8601String()]);
+        $keyFile = (string) tempnam(sys_get_temp_dir(), 'sleutel');
+        file_put_contents($keyFile, bin2hex(random_bytes(32)));
+        config(['database.legacy_master_key_file' => $keyFile]);
+        $this->import(['--auto' => true])->assertSuccessful()->expectsOutputToContain('controleer de sleutel');
+        $this->assertFalse((new Settings)->isStored('articleMediaImport'));
+        $this->assertArrayHasKey('artikelmedia', (new Settings)->array('takeoverFailures'));
+
+        file_put_contents($keyFile, bin2hex($this->key));
+        $this->import(['--auto' => true])->assertSuccessful();
+        unlink($keyFile);
+        $this->assertTrue((new Settings)->isStored('articleMediaImport'));
+        $this->assertSame(2, ArticleImage::query()->count());
+    }
+
     public function test_a_wrong_key_reads_nothing_and_a_dry_run_saves_nothing(): void
     {
         $keyFile = (string) tempnam(sys_get_temp_dir(), 'sleutel');
