@@ -10,6 +10,7 @@ use App\Domains\Webshop\Orders\WebOrderLine;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * The invoice of a paid webshop order (ADR 0050): the lines of the order as they were priced, the shipping as a line,
@@ -43,7 +44,7 @@ final class WebOrderInvoicer
             && ! Invoice::query()->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)->whereNull('web_order_shipment_id')->exists()) {
             return $this->invoiceShipments($order, $settings);
         }
-        $existing = Invoice::query()->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)->orderBy('created_at')->value('id');
+        $existing = Invoice::query()->where('web_order_id', $orderId)->where('kind', Invoice::INVOICE)->orderBy('created_at')->orderBy('id')->value('id');
         if (is_string($existing)) {
             return $this->book->fresh($existing);
         }
@@ -92,18 +93,26 @@ final class WebOrderInvoicer
             }
             try {
                 $final = DB::transaction(function () use ($order, $shipment, $settings, $shipments): Invoice {
+                    // Serialise parallel workers of the same order, so the shipping costs land on one invoice only.
+                    WebOrder::query()->select(['id'])->whereKey($order->id)->lockForUpdate()->first();
                     $first = ! Invoice::query()->where('web_order_id', $order->id)->where('kind', Invoice::INVOICE)->exists();
                     $draft = $this->draft($order, $this->shipmentLines($order, $shipment->id), $first, $shipments->count() > 1 ? ' (levering '.$shipment->number.')' : '');
                     $invoice = $this->book->create($draft, ['source' => 'webshop', 'web_order_id' => $order->id, 'web_order_shipment_id' => $shipment->id]);
 
                     return $settings['web_orders_finalize'] ? $this->lifecycle->finalize($invoice, null) : $invoice;
                 });
-                $this->sender->autoSend($final, null);
             } catch (UniqueConstraintViolationException) {
                 // Another worker invoiced this shipment at the same moment.
+                continue;
+            }
+            try {
+                $this->sender->autoSend($final, null);
+            } catch (Throwable $error) {
+                // A mail problem never blocks invoicing the next shipment; the invoice stays unsent and can be sent by hand.
+                Log::warning('Factuur van webshopbestelling niet verstuurd', ['order' => $order->number, 'error' => $error->getMessage()]);
             }
         }
-        $first = Invoice::query()->where('web_order_id', $order->id)->where('kind', Invoice::INVOICE)->orderBy('created_at')->value('id');
+        $first = Invoice::query()->where('web_order_id', $order->id)->where('kind', Invoice::INVOICE)->orderBy('created_at')->orderBy('id')->value('id');
 
         return is_string($first) ? $this->book->fresh($first) : null;
     }
