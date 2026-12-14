@@ -27,8 +27,6 @@ const inBeheer = computed(() => route.path.startsWith('/beheer/') && route.meta.
   display: flex;
   flex-direction: column;
   gap: 20px;
-  max-width: var(--content-max);
-  margin: 0 auto;
   padding: 20px var(--space-page) 32px;
 }
 

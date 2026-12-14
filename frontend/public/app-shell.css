@@ -22,7 +22,7 @@ button { font-family: inherit; }
 .shell-header .brand-logo { height: 30px; }
 
 /* Inhoud. */
-.shell-main { max-width: var(--content-max); margin: 0 auto; padding: 20px var(--space-page); color: var(--color-text-muted); }
+.shell-main { padding: 20px var(--space-page); color: var(--color-text-muted); }
 
 /* Zijbalk (ook als lege balk in de schil). */
 .shell-sidebar, .at-nav {
