@@ -19,6 +19,7 @@ export function customer(index: number, name: string, extra: Partial<Customer> =
     payment_days: null,
     document_language: 'nl',
     reminders_off: false,
+    auto_invoice: true,
     login: 'geen',
     archived: false,
     anonymized: false,

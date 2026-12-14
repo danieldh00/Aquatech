@@ -40,7 +40,7 @@ export const customerSchema = z.object({
   document_language: z.enum(['nl', 'en']),
   reminders_off: z.boolean(),
   /** Orders of this customer are invoiced and mailed automatically; off = a concept invoice to check first. */
-  auto_invoice: z.boolean().default(true),
+  auto_invoice: z.boolean(),
   login: z.enum(LOGIN_STATES),
   archived: z.boolean(),
   /** Personal data erased (AVG); the card stays for the invoices and cannot be restored. */
