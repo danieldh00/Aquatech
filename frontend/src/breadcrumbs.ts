@@ -19,7 +19,7 @@ function humanize(segment: string): string {
 
 /**
  * The trail for the open page, derived from the sidebar: group > sub-heading > entry, plus one step for a detail or
- * sub page below that entry (the record name, or the last address segment). Empty on the overview and on pages the
+ * sub page below that entry (the record name, or the last address segment). The overview has the single step "Overzicht"; empty on pages the
  * sidebar does not know. Every step but the last links to its page.
  *
  * @param path path of the open route.
@@ -35,6 +35,7 @@ export function crumbsFor(
   record: string | null,
   hasParams: boolean,
 ): Crumb[] {
+  if (path === '/') return [{ label: 'Overzicht' }]
   let best: { group: NavGroup; item: NavItem; prefix: string } | null = null
   for (const group of groups) {
     for (const item of group.items) {
