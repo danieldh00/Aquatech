@@ -8,6 +8,7 @@ import UiAlert from '@/components/ui/UiAlert.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { refreshSession } from '@/session'
 
 /**
  * Beheer > Modules: switch modules and their parts on or off. A card per category; parts sit under their module.
@@ -167,7 +168,9 @@ async function submit(): Promise<void> {
     fill(await updateModules({ ...flags.value }))
   })
   if (ok) {
-    notice.value = 'De modules zijn opgeslagen. Herlaad de pagina om het menu bij te werken.'
+    // Reload the user so the menu, dashboard and Beheer follow the new switches; a failure only leaves them as they were.
+    await refreshSession().catch(() => null)
+    notice.value = 'De modules zijn opgeslagen. Het menu is bijgewerkt.'
   }
 }
 </script>

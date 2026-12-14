@@ -1,13 +1,16 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 import SettingsForm, { type SettingsSection } from '@/components/settings/SettingsForm.vue'
 import UiPageHeader from '@/components/ui/UiPageHeader.vue'
+import { moduleOn } from '@/session'
 
 /**
  * Beheer > Instellingen: general settings of the organisation. Microsoft 365 mail and the AI key live under
  * Beheer > Koppelingen (their own screens), like the other connections.
  */
 
-const sections: SettingsSection[] = [
+const allSections: SettingsSection[] = [
   {
     title: 'Algemeen',
     fields: [
@@ -38,6 +41,14 @@ const sections: SettingsSection[] = [
     ],
   },
 ]
+
+/** Sections of a module (Beheer > Modules), by title: hidden while that module is off. */
+const sectionModules: Record<string, string> = {
+  'Webshop: online betalen': 'webshop',
+  'Webshop: offerte aanvragen': 'webshop-offerte',
+}
+
+const sections = computed(() => allSections.filter((section) => sectionModules[section.title] === undefined || moduleOn(sectionModules[section.title] ?? '')))
 </script>
 
 <template>
