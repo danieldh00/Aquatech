@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.79.1
+
+Nieuwe stack: taak `nog-niet-gefactureerd` in `OpenTasks` (leveringen ouder dan 30 dagen zonder definitieve factuur, per levering of voor de hele bestelling; recht `facturen`).
+
 ## 1.79.0
 
 Nieuwe route `/beheer/plannen` (`beheer-plans`) in het Beheer-chunk, zelfde `PlannenView`; menu-item Plannen wijst daarheen. De terug-knoppen op detailschermen (artikel, factuur, offerte, werkorder, bestelling, retour, inkooporder, zending, klant, klantdossier e.a.) zijn verwijderd.
