@@ -548,12 +548,30 @@ const purchaseOrder = {
   ],
 }
 
+const shipmentId = '0193a1c2-7d4e-7f00-8a00-0000000f0021'
+const shipmentSummary = {
+  id: shipmentId, number: 'ZD2026-0001', status: 'onderweg', transport_type: 'container_40ft',
+  container_number: 'MSKU1234567', bill_of_lading: 'BL-778', shipping_line: 'Maersk', vessel: 'Maersk Elba', vessel_imo: '9778',
+  load_port: 'Shanghai', discharge_port: 'Rotterdam', tracking_url: 'https://example.com/track', product_type: 'Pvc-leidingwerk',
+  expected_weight_kg: 18000, production_start_on: '2026-11-01', production_days: 30, ready_on_manual: null, departure_on_manual: null,
+  transit_days: 35, eta_on_manual: null, arrival_on_actual: null, handling_days: 3, free_time_days: 7, notes: '',
+  schedule: { ready_on: '2026-12-01', departure_on: '2026-12-01', arrival_on: '2027-01-05', arrival_actual: false, delivery_on: '2027-01-08', pickup_deadline_on: '2027-01-12', days_until_pickup_deadline: 20 },
+}
+
 /** Inkooporders, one order and the Bestelvoorstel. */
 async function mockPurchasing(page: Page): Promise<void> {
   await page.route((url) => url.pathname.endsWith('/api/purchasing/orders'), (route) =>
     route.fulfill({ json: { data: [purchaseOrderSummary, { ...purchaseOrderSummary, id: '0193a1c2-7d4e-7f00-8a00-0000000f0009', number: 'IO2026-0002', status: 'concept', origin: 'voorstel', total_cents: null }], total: 2, page: 1, per_page: 25 } }),
   )
   await page.route((url) => url.pathname.endsWith(`/api/purchasing/orders/${purchaseOrderId}`), (route) => route.fulfill({ json: purchaseOrder }))
+  // Shipments of purchase orders (Melding: TAK-0033).
+  await page.route((url) => url.pathname.endsWith('/api/purchasing/shipments'), (route) => route.fulfill({ json: { shipments: [shipmentSummary] } }))
+  await page.route((url) => url.pathname.endsWith(`/api/purchasing/shipments/${shipmentId}`), (route) =>
+    route.fulfill({ json: { ...shipmentSummary, orders: [{ id: purchaseOrderId, number: 'IO2026-0001', status: 'besteld', supplier_id: '0193a1c2-7d4e-7f00-8a00-0000000f0030', supplier_name: 'Groothandel Noord', expected_on: '2027-01-20' }] } }),
+  )
+  await page.route((url) => url.pathname.endsWith(`/api/purchasing/orders/${purchaseOrderId}/shipments`), (route) =>
+    route.fulfill({ json: { shipments: [shipmentSummary], expected_delivery_on: '2027-01-20' } }),
+  )
   // Supplier orders on the webshop order screen (Melding: TAK-0022).
   await page.route((url) => url.pathname.endsWith('/api/purchasing/customer-orders'), (route) =>
     route.fulfill({

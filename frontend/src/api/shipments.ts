@@ -1,0 +1,177 @@
+import * as z from 'zod/mini'
+
+import { api, type ApiClient } from './http'
+
+/**
+ * Client for the shipments of purchase orders (domain Purchasing, ADR 0145, Melding: TAK-0033), under
+ * /api/purchasing/shipments. Every route needs the right `voorraad`. The server calculates every date; the
+ * `schedule` of a shipment is what the screen shows, the `*_manual` fields are what the planner typed.
+ */
+
+export const SHIPMENT_STATUSES = ['gepland', 'onderweg', 'aangekomen', 'ontvangen', 'geannuleerd'] as const
+export type ShipmentStatus = (typeof SHIPMENT_STATUSES)[number]
+
+export const SHIPMENT_STATUS_LABELS: Record<ShipmentStatus, string> = {
+  gepland: 'Gepland',
+  onderweg: 'Onderweg',
+  aangekomen: 'Aangekomen',
+  ontvangen: 'Ontvangen',
+  geannuleerd: 'Geannuleerd',
+}
+
+export const TRANSPORT_TYPES = ['container_20ft', 'container_40ft', 'container_45ft', 'megatrailer', 'vrachtwagen', 'anders'] as const
+export type TransportType = (typeof TRANSPORT_TYPES)[number]
+
+export const TRANSPORT_TYPE_LABELS: Record<TransportType, string> = {
+  container_20ft: 'Container 20 ft',
+  container_40ft: 'Container 40 ft',
+  container_45ft: 'Container 45 ft',
+  megatrailer: 'Megatrailer',
+  vrachtwagen: 'Vrachtwagen',
+  anders: 'Anders',
+}
+
+const dateOrNull = z.nullable(z.string())
+const intOrNull = z.nullable(z.int())
+
+const scheduleSchema = z.object({
+  ready_on: dateOrNull,
+  departure_on: dateOrNull,
+  arrival_on: dateOrNull,
+  arrival_actual: z.boolean(),
+  delivery_on: dateOrNull,
+  pickup_deadline_on: dateOrNull,
+  days_until_pickup_deadline: intOrNull,
+})
+export type ShipmentSchedule = z.infer<typeof scheduleSchema>
+
+export const shipmentSchema = z.object({
+  id: z.uuid(),
+  number: z.string(),
+  status: z.enum(SHIPMENT_STATUSES),
+  transport_type: z.enum(TRANSPORT_TYPES),
+  container_number: z.string(),
+  bill_of_lading: z.string(),
+  shipping_line: z.string(),
+  vessel: z.string(),
+  vessel_imo: z.string(),
+  load_port: z.string(),
+  discharge_port: z.string(),
+  tracking_url: z.string(),
+  product_type: z.string(),
+  expected_weight_kg: intOrNull,
+  production_start_on: dateOrNull,
+  production_days: intOrNull,
+  ready_on_manual: dateOrNull,
+  departure_on_manual: dateOrNull,
+  transit_days: intOrNull,
+  eta_on_manual: dateOrNull,
+  arrival_on_actual: dateOrNull,
+  handling_days: z.int(),
+  free_time_days: intOrNull,
+  notes: z.string(),
+  schedule: scheduleSchema,
+})
+export type Shipment = z.infer<typeof shipmentSchema>
+
+const shipmentOrderSchema = z.object({
+  id: z.uuid(),
+  number: z.string(),
+  status: z.string(),
+  supplier_id: z.uuid(),
+  supplier_name: z.string(),
+  expected_on: dateOrNull,
+})
+export type ShipmentOrder = z.infer<typeof shipmentOrderSchema>
+
+export const shipmentDetailSchema = z.extend(shipmentSchema, { orders: z.array(shipmentOrderSchema) })
+export type ShipmentDetail = z.infer<typeof shipmentDetailSchema>
+
+const shipmentListSchema = z.object({ shipments: z.array(shipmentSchema) })
+const orderShipmentsSchema = z.object({ shipments: z.array(shipmentSchema), expected_delivery_on: dateOrNull })
+export type OrderShipments = z.infer<typeof orderShipmentsSchema>
+
+/** What the form sends; every field is optional on an update. Dates are `YYYY-MM-DD` or null. */
+export interface ShipmentInput {
+  status?: ShipmentStatus
+  transport_type?: TransportType
+  container_number?: string
+  bill_of_lading?: string
+  shipping_line?: string
+  vessel?: string
+  vessel_imo?: string
+  load_port?: string
+  discharge_port?: string
+  tracking_url?: string
+  product_type?: string
+  expected_weight_kg?: number | null
+  production_start_on?: string | null
+  production_days?: number | null
+  ready_on?: string | null
+  departure_on?: string | null
+  transit_days?: number | null
+  eta_on?: string | null
+  arrival_on?: string | null
+  handling_days?: number
+  free_time_days?: number | null
+  notes?: string
+  order_ids?: string[]
+}
+
+export type ShipmentFilter = 'open' | 'alle' | ShipmentStatus
+
+const shipmentPath = (id: string): string => `/api/purchasing/shipments/${encodeURIComponent(id)}`
+
+/** The shipments, soonest expected arrival first; `open` is planned, underway and arrived. */
+export async function fetchShipments(status: ShipmentFilter = 'open', client: ApiClient = api): Promise<Shipment[]> {
+  const query = status === 'alle' ? '' : `?status=${encodeURIComponent(status)}`
+  const result = await client.request(`/api/purchasing/shipments${query}`, { schema: shipmentListSchema })
+  return result.shipments
+}
+
+export function fetchShipment(id: string, client: ApiClient = api): Promise<ShipmentDetail> {
+  return client.request(shipmentPath(id), { schema: shipmentDetailSchema })
+}
+
+export function createShipment(input: ShipmentInput, client: ApiClient = api): Promise<ShipmentDetail> {
+  return client.request('/api/purchasing/shipments', { method: 'POST', body: input, schema: shipmentDetailSchema })
+}
+
+export function updateShipment(id: string, input: ShipmentInput, client: ApiClient = api): Promise<ShipmentDetail> {
+  return client.request(shipmentPath(id), { method: 'PUT', body: input, schema: shipmentDetailSchema })
+}
+
+export async function deleteShipment(id: string, client: ApiClient = api): Promise<void> {
+  await client.request(shipmentPath(id), { method: 'DELETE', schema: z.object({ deleted: z.boolean() }) })
+}
+
+/** The shipments an order hangs on and the latest expected delivery date over them. */
+export function fetchOrderShipments(orderId: string, client: ApiClient = api): Promise<OrderShipments> {
+  return client.request(`/api/purchasing/orders/${encodeURIComponent(orderId)}/shipments`, { schema: orderShipmentsSchema })
+}
+
+/** Pill tone per shipment status; the text always says the status too. */
+export function shipmentTone(status: ShipmentStatus): 'neutral' | 'success' | 'warning' | 'danger' | 'info' {
+  switch (status) {
+    case 'gepland':
+      return 'neutral'
+    case 'onderweg':
+      return 'info'
+    case 'aangekomen':
+      return 'warning'
+    case 'ontvangen':
+      return 'success'
+    case 'geannuleerd':
+      return 'danger'
+  }
+}
+
+/** The free-time warning: empty when no deadline is known or it is far away. */
+export function pickupWarning(schedule: ShipmentSchedule): string {
+  const days = schedule.days_until_pickup_deadline
+  if (days === null) return ''
+  if (days < 0) return `Uiterste ophaaldatum ${String(-days)} dag${days === -1 ? '' : 'en'} verstreken`
+  if (days === 0) return 'Vandaag is de uiterste ophaaldatum'
+  if (days <= 3) return `Nog ${String(days)} dag${days === 1 ? '' : 'en'} tot de uiterste ophaaldatum`
+  return ''
+}

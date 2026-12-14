@@ -95,6 +95,8 @@ export const screens: Screen[] = [
   { name: 'purchase-order-new', path: './inkooporders/nieuw?direct=1', view: 'src/views/inkoop/InkooporderView.vue' },
   { name: 'plans', path: './plannen', view: 'src/views/planner/PlannenView.vue' },
   { name: 'sprinklers', path: './beheer/sproeiers', view: 'src/views/planner/SproeiersView.vue' },
+  { name: 'shipments', path: './zendingen', view: 'src/views/inkoop/VerzendingenView.vue' },
+  { name: 'shipment', path: './zendingen/0193a1c2-7d4e-7f00-8a00-0000000f0021', view: 'src/views/inkoop/VerzendingView.vue' },
   { name: 'purchase-proposal', path: './bestelvoorstel', view: 'src/views/inkoop/BestelvoorstelView.vue' },
   { name: 'quote-follow-up', path: './beheer/instellingen/offerte-opvolging', view: 'src/views/OfferteOpvolgingView.vue' },
   { name: 'captcha', path: './beheer/captcha', view: 'src/views/CaptchaView.vue' },
