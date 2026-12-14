@@ -61,7 +61,7 @@ jobs:
           deel() {
             local waarde=false
             if [ -e "$2" ]; then
-              if [ "$files" = ALLES ] || grep -Eq "$3|^\.github/workflows/ci\.yml$" <<<"$files"; then waarde=true; fi
+              if [ "$files" = ALLES ] || grep -Eq "$3|^\.github/workflows/app-ci\.yml$" <<<"$files"; then waarde=true; fi
             fi
             echo "$1=$waarde" | tee -a "$GITHUB_OUTPUT"
           }
