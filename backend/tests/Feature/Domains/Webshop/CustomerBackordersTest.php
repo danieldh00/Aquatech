@@ -34,7 +34,7 @@ final class CustomerBackordersTest extends TestCase
         $this->app->instance(StockAvailability::class, new NoStockInformation);
         $this->app->instance(OrderStock::class, new NoOrderStock);
         $this->mock(IncomingDeliveries::class)->shouldReceive('expectedOn')
-            ->andReturnUsing(fn (array $articleIds): array => array_intersect_key($this->expected, array_flip($articleIds)));
+            ->andReturnUsing(fn (array $articleIds): array => array_filter($this->expected, static fn (string $id): bool => in_array($id, $articleIds, true), ARRAY_FILTER_USE_KEY));
         $this->headers = $this->shopHeaders();
     }
 
@@ -110,12 +110,18 @@ final class CustomerBackordersTest extends TestCase
         $this->ship($done, 'KK-32', 10);
         $this->expected[$article->id] = '2026-12-28';
 
-        $flags = collect($this->getJson('/api/shop/customers/'.$customer->id.'/orders', $this->headers)->assertOk()->json('data'))->pluck('has_backorder', 'id');
+        $orders = $this->getJson('/api/shop/customers/'.$customer->id.'/orders', $this->headers)->assertOk()->json('data');
+        $this->assertIsArray($orders);
+        $flags = [];
+        foreach ($orders as $row) {
+            $flags[$row['id']] = $row['has_backorder'];
+        }
         $this->assertTrue($flags[$partly]);
         $this->assertFalse($flags[$untouched]);
         $this->assertFalse($flags[$done]);
 
         $lines = $this->getJson('/api/shop/customers/'.$customer->id.'/backorders', $this->headers)->assertOk()->json('data');
+        $this->assertIsArray($lines);
         $this->assertCount(2, $lines);
         $this->assertSame([$partly, $partly], array_column($lines, 'order_id'));
         $this->assertSame(['SPR-1', 'KK-32'], array_column($lines, 'code'));

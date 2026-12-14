@@ -36,7 +36,7 @@ final class CustomerOrderPage
             ->get();
 
         // The label "Deels in backorder" per order (TAK-0046), from one query for the whole page.
-        $flagged = ($backorders ?? app(OrderBackorders::class))->withOpenBackorder(array_values($orders->pluck('id')->all()));
+        $flagged = ($backorders ?? app(OrderBackorders::class))->withOpenBackorder(array_values(array_map(static fn (WebOrder $order): string => $order->id, $orders->all())));
 
         return self::answer(array_values($orders->map(fn (WebOrder $order) => [...OrderData::summary($order), 'has_backorder' => isset($flagged[$order->id])])->all()), $page, $perPage, $total);
     }

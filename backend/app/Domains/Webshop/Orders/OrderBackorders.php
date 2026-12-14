@@ -37,16 +37,20 @@ final class OrderBackorders
         if ($orderIds === []) {
             return [];
         }
-        $candidates = array_values(array_unique([
-            ...Shipment::query()->whereIn('web_order_id', $orderIds)->pluck('web_order_id')->all(),
-            ...BackorderEntry::query()->whereIn('web_order_id', $orderIds)->pluck('web_order_id')->all(),
-        ]));
+        $candidates = [];
+        foreach ([Shipment::query(), BackorderEntry::query()] as $query) {
+            foreach ($query->whereIn('web_order_id', $orderIds)->pluck('web_order_id') as $orderId) {
+                if (is_string($orderId)) {
+                    $candidates[$orderId] = true;
+                }
+            }
+        }
         if ($candidates === []) {
             return [];
         }
-        $orders = WebOrder::query()->select(['id'])->where('status', WebOrder::NEW)->whereIn('id', $candidates)
+        $orders = WebOrder::query()->select(['id'])->where('status', WebOrder::NEW)->whereIn('id', array_keys($candidates))
             ->with(['lines' => fn ($query) => $query->select(WebOrderLine::COLUMNS)])->get();
-        $shipped = Shipments::shippedPerLine($this->lineIds($orders->all()));
+        $shipped = Shipments::shippedPerLine($this->lineIds($orders));
         $flagged = [];
         foreach ($orders as $order) {
             foreach ($order->lines as $line) {
@@ -69,7 +73,7 @@ final class OrderBackorders
     public function forOrder(WebOrder $order): array
     {
         $lines = $order->lines->all();
-        $shipped = Shipments::shippedPerLine(array_map(static fn (WebOrderLine $line): string => $line->id, $lines));
+        $shipped = Shipments::shippedPerLine(array_values(array_map(static fn (WebOrderLine $line): string => $line->id, $lines)));
         $started = $order->status === WebOrder::NEW && $this->started($order->id);
         $expected = $this->expectedDates($lines, $shipped, $started);
         $rows = [];
@@ -90,8 +94,13 @@ final class OrderBackorders
      */
     public function openLinesOf(string $customerId): array
     {
-        $ids = WebOrder::query()->where('customer_id', $customerId)->where('status', WebOrder::NEW)->pluck('id')->all();
-        $flagged = array_keys($this->withOpenBackorder(array_values($ids)));
+        $ids = [];
+        foreach (WebOrder::query()->where('customer_id', $customerId)->where('status', WebOrder::NEW)->pluck('id') as $id) {
+            if (is_string($id)) {
+                $ids[] = $id;
+            }
+        }
+        $flagged = array_keys($this->withOpenBackorder($ids));
         if ($flagged === []) {
             return [];
         }
@@ -102,7 +111,7 @@ final class OrderBackorders
         foreach ($orders as $order) {
             array_push($allLines, ...$order->lines->all());
         }
-        $shipped = Shipments::shippedPerLine(array_map(static fn (WebOrderLine $line): string => $line->id, $allLines));
+        $shipped = Shipments::shippedPerLine(array_values(array_map(static fn (WebOrderLine $line): string => $line->id, $allLines)));
         $expected = $this->expectedDates($allLines, $shipped, true);
         $data = [];
         foreach ($orders as $order) {
@@ -148,11 +157,11 @@ final class OrderBackorders
     }
 
     /**
-     * @param  list<WebOrderLine>  $lines
+     * @param  iterable<WebOrderLine>  $lines
      * @param  array<string, int>  $shipped
      * @return array<string, string>
      */
-    private function expectedDates(array $lines, array $shipped, bool $started): array
+    private function expectedDates(iterable $lines, array $shipped, bool $started): array
     {
         if (! $started) {
             return [];
@@ -189,10 +198,10 @@ final class OrderBackorders
     }
 
     /**
-     * @param  list<WebOrder>  $orders
+     * @param  iterable<WebOrder>  $orders
      * @return list<string>
      */
-    private function lineIds(array $orders): array
+    private function lineIds(iterable $orders): array
     {
         $ids = [];
         foreach ($orders as $order) {
