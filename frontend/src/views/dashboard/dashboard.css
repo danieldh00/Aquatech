@@ -2,7 +2,7 @@
  * Startscherm (Overzicht) in de opmaak van de oude app (hub/frontend/dashboard/dashboard.css), zodat gebruikers geen
  * verschil zien. Alleen variabelen uit huisstijl.css; gedeeld door de onderdelen van het startscherm.
  */
-.dash { width: 100%; max-width: 1008px; margin: 0 auto; padding: 4px 0 28px; }
+.dash { width: 100%; padding: 4px 0 28px; } /* Full window width, like every other screen (Daniël 2026-12-14): no max-width here. */
 .dash .intro h1 { margin: 0 0 4px; font-size: 26px; font-weight: 700; color: var(--at-navy); }
 .dash .intro p { margin: 0 0 20px; color: var(--color-text-muted); }
 .dash .btn { text-decoration: none; }

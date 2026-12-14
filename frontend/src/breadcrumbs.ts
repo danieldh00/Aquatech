@@ -19,7 +19,7 @@ function humanize(segment: string): string {
 
 /**
  * The trail for the open page, derived from the sidebar: group > sub-heading > entry, plus one step for a detail or
- * sub page below that entry (the record name, or the last address segment). Empty on the overview and on pages the
+ * sub page below that entry (the record name, or the last address segment). The overview has the single step "Overzicht"; empty on pages the
  * sidebar does not know. Every step but the last links to its page.
  *
  * @param path path of the open route.
@@ -51,7 +51,7 @@ export function crumbsFor(
       }
     }
   }
-  if (best === null) return []
+  if (best === null) return path === '/' ? [{ label: 'Overzicht' }] : []
 
   const { group, item, prefix } = best
   const rest = path.slice(prefix.length).split('/').filter((segment) => segment !== '')
@@ -60,10 +60,9 @@ export function crumbsFor(
   if (item.section !== undefined && item.section !== item.label) {
     crumbs.push({ label: item.section, to: group.items.find((other) => other.section === item.section)?.to })
   }
-  crumbs.push({ label: item.title ?? item.label, to: rest.length > 0 ? item.to : undefined })
-  if (rest.length > 0) {
-    const last = rest[rest.length - 1] ?? ''
-    crumbs.push({ label: record ?? (hasParams ? 'Details' : humanize(last)) })
+  crumbs.push({ label: item.title ?? item.label, to: rest.length ? item.to : undefined })
+  if (rest.length) {
+    crumbs.push({ label: record ?? (hasParams ? 'Details' : humanize(rest[rest.length - 1] ?? '')) })
   }
   return crumbs
 }

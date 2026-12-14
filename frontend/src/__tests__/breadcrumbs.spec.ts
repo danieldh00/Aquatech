@@ -15,6 +15,10 @@ const groups: NavGroup[] = [
 const resolve = (to: unknown): string => String(to)
 
 describe('crumbsFor', () => {
+  it('shows the single step Overzicht on the overview', () => {
+    expect(crumbsFor('/', groups, resolve, null, false)).toEqual([{ label: 'Overzicht' }])
+  })
+
   it('gives group, page and record name for a detail page', () => {
     const crumbs = crumbsFor('/artikelen/artikel/42', groups, resolve, 'UD.KBI.20.12', true)
     expect(crumbs.map((crumb) => crumb.label)).toEqual(['Artikelen', 'Artikelen', 'UD.KBI.20.12'])
