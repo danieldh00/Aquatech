@@ -17,6 +17,8 @@ final class OpenTasks
 {
     private const int LINES = 5;
 
+    private const int NOT_INVOICED_DAYS = 30;
+
     public function __construct(private readonly Tenancy $tenancy, private readonly Modules $modules) {}
 
     /**
@@ -37,6 +39,21 @@ final class OpenTasks
             $query = $this->base('web_orders')->where('status', 'nieuw');
             $tasks[] = $this->task('bestellingen', 'Webshopbestellingen verwerken', $query, '/bestellingen', ['id', 'number', 'name', 'total_incl_cents', 'created_at'],
                 static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'name'), 'meta' => substr(Cells::text($row, 'created_at'), 0, 10).' · '.number_format(Cells::int($row, 'total_incl_cents') / 100, 2, ',', '.').' euro', 'route' => '/bestellingen/'.Cells::text($row, 'id')]);
+        }
+        if ($user->hasRight('facturen') && $this->modules->isOn('webshop')) {
+            // Orders with a shipment older than 30 days that was never invoiced for real: still a concept or no invoice at all (TAK-0045).
+            $query = $this->base('web_orders')->where('status', '!=', 'geannuleerd')->whereNull('paid_at')->whereExists(function (Builder $shipment): void {
+                $shipment->selectRaw('1')->from('web_order_shipments as s')->whereColumn('s.web_order_id', 'web_orders.id')
+                    ->where('s.created_at', '<', now()->subDays(self::NOT_INVOICED_DAYS))
+                    ->whereNotExists(function (Builder $invoice): void {
+                        $invoice->selectRaw('1')->from('invoices as i')->whereColumn('i.web_order_id', 'web_orders.id')->where('i.kind', 'factuur')->where('i.status', '!=', 'concept')
+                            ->where(static function (Builder $match): void {
+                                $match->whereNull('i.web_order_shipment_id')->orWhereColumn('i.web_order_shipment_id', 's.id');
+                            });
+                    });
+            });
+            $tasks[] = $this->task('nog-niet-gefactureerd', 'Geleverd, nog niet gefactureerd', $query, '/bestellingen', ['id', 'number', 'name', 'updated_at'],
+                static fn (object $row): array => ['label' => Cells::text($row, 'number').' · '.Cells::text($row, 'name'), 'meta' => 'Laatst gewijzigd '.substr(Cells::text($row, 'updated_at'), 0, 10), 'route' => '/bestellingen/'.Cells::text($row, 'id')]);
         }
         if ($user->hasRight('voorraad') && $this->modules->isOn('voorraad')) {
             $query = $this->base('purchase_orders')->where('status', 'concept')->where('origin', 'voorstel');
