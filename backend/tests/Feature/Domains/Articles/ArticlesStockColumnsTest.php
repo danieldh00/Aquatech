@@ -42,4 +42,26 @@ final class ArticlesStockColumnsTest extends TestCase
             ->assertJsonPath('data.0.stock.available', '7')
             ->assertJsonPath('data.0.stock.below_minimum', true);
     }
+
+    public function test_a_group_sums_its_sub_articles_and_the_list_shows_orders_value_and_group_filter(): void
+    {
+        $this->actingAs(User::factory()->withRole('installateur')->create());
+        $group = $this->article('G.1', 0, ['is_group' => true, 'stock_managed' => false]);
+        $first = $this->article('G.1.1', 100, ['group_id' => $group->id, 'stock_managed' => true, 'cost_price_cents' => 50]);
+        $second = $this->article('G.1.2', 100, ['group_id' => $group->id, 'stock_managed' => true, 'cost_price_cents' => 50]);
+        $this->receive($first, '4');
+        $this->receive($second, '6');
+        StockReservation::query()->create(['article_id' => $first->id, 'work_order_id' => (string) Str::uuid7(), 'quantity' => '1']);
+        StockReservation::query()->create(['article_id' => $second->id, 'work_order_id' => (string) Str::uuid7(), 'quantity' => '2']);
+
+        $row = collect($this->getJson('/api/articles')->assertOk()->json('data'))->firstWhere('code', 'G.1');
+        $this->assertSame('10', $row['stock']['on_hand']);
+        $this->assertSame('3', $row['stock']['reserved']);
+        $this->assertSame('7', $row['stock']['available']);
+        $this->assertSame(2, $row['stock']['orders']);
+        $this->assertFalse($row['shop_published']);
+
+        $this->getJson("/api/articles?group={$group->id}")->assertOk()->assertJsonPath('total', 2)
+            ->assertJsonPath('data.0.stock.orders', 1)->assertJsonPath('data.0.stock.on_hand', '4');
+    }
 }

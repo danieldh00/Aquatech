@@ -164,8 +164,9 @@ final class ArticlesTest extends TestCase
             $queries++;
         });
         $this->getJson('/api/articles?per_page=1')->assertOk();
-        // Role of the user, count and page (with the sub-item counts), stock levels and reservations: a fixed number per page.
-        $this->assertLessThanOrEqual(5, $queries);
+        // Role of the user, count and page (with the sub-item counts), group members, stock levels, reservations, stock
+        // value, work order counts, promos and webshop link: a fixed number per page.
+        $this->assertLessThanOrEqual(10, $queries);
     }
 
     public function test_the_concept_filter_shows_articles_that_are_not_published_in_the_webshop(): void

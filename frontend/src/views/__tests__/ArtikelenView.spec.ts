@@ -48,7 +48,7 @@ function summary(overrides: Record<string, unknown> = {}) {
 }
 
 const page = (data: unknown[]) => ({ data, total: data.length, page: 1, per_page: 50 })
-const firstPage = 'GET /api/articles?page=1&per_page=50'
+const firstPage = 'GET /api/articles?page=1&per_page=25'
 
 async function mountWith(routes: Routes = {}) {
   const calls = stubFetch({ [firstPage]: [200, page([summary(), summary({ id: '0193a1c2-7d4e-7f00-8a00-0000000000a2', code: 'UD.KBI', name: 'Koppeling', is_group: true, sub_items_count: 4 })])], 'GET /api/articles/catalogue': [200, catalogue], ...routes })
@@ -93,7 +93,7 @@ describe('ArtikelenView', () => {
     const rows = wrapper.findAll('tbody tr')
     expect(rows).toHaveLength(2)
     expect(rows[0]?.text()).toContain('Beregening › Sproeiers')
-    expect(rows[1]?.text()).toContain('Artikelgroep')
+    expect(rows[1]?.text()).toContain('4 subartikelen')
     expect(rows[1]?.text()).toContain('4 subartikelen')
   })
 
@@ -128,8 +128,42 @@ describe('ArtikelenView', () => {
     const cells = wrapper.findAll('tbody tr')[0]?.text() ?? ''
     expect(cells).toContain('3 st')
     expect(cells).toContain('B2')
-    expect(cells).toContain('Onder minimum')
-    expect(wrapper.findAll('tbody tr')[1]?.text()).not.toContain('Onder minimum')
+    expect(cells).toContain('Bijbestellen')
+    expect(wrapper.findAll('tbody tr')[1]?.text()).not.toContain('Bijbestellen')
+  })
+
+  it('shows the five tiles of the old list, with the tracked count instead of the on-hand count', async () => {
+    const kpis = { in_stock: 2, tracked: 1669, reserving_orders: 2, below_minimum: 1, shortage: 0, value_cents: 63197, unknown_quantity: '0', unknown_articles: 0 }
+    resetSessionForTests()
+    await refreshSession(fakeApi({ 'GET /api/me': [200, { ...owner, rights: [...owner.rights, 'voorraad'] }] }))
+    const { wrapper } = await mountWith({ 'GET /api/stock?per_page=1': [200, { data: [], total: 0, page: 1, per_page: 1, kpis }] })
+    const tiles = wrapper.findAll('.ui-stat').map((tile) => tile.text())
+    expect(tiles).toHaveLength(5)
+    expect(tiles[0]).toContain('1669')
+    expect(tiles[3]).toContain('open werkorders met een reservering')
+  })
+
+  it('shows the webshop link, the value and a work order count, and opens an article group', async () => {
+    const stock = { on_hand: '3', reserved: '1', available: '2', min_qty: '0', location: '', below_minimum: false, value_cents: 300, orders: 1 }
+    const group = summary({ id: '0193a1c2-7d4e-7f00-8a00-0000000000a2', code: 'UD.KBI', name: 'Koppeling', is_group: true, sub_items_count: 1, stock })
+    const sub = summary({ id: '0193a1c2-7d4e-7f00-8a00-0000000000a5', code: 'UD.KBI.20', name: 'Sub', group_id: group.id, price_mode: 'factor', shop_published: true, stock })
+    const { wrapper, calls } = await mountWith({
+      [firstPage]: [200, page([group])],
+      [`GET /api/articles?group=${group.id}&page=1&per_page=200`]: [200, page([sub])],
+    })
+    expect(wrapper.findAll('tbody tr')[0]?.text()).toContain('niet gekoppeld')
+    expect(wrapper.findAll('tbody tr')[0]?.text()).toContain('1 werkorder')
+    await wrapper.find('button.toggle').trigger('click')
+    await flushPromises()
+    expect(calls).toContain(`GET /api/articles?group=${group.id}&page=1&per_page=200`)
+    const rows = wrapper.findAll('tbody tr')
+    expect(rows).toHaveLength(2)
+    expect(rows[1]?.classes()).toContain('sub-item')
+    expect(rows[1]?.text()).toContain('Gekoppeld')
+    expect(rows[1]?.text()).toContain('× factor')
+    expect(rows[1]?.text()).toContain('€')
+    await wrapper.find('button.toggle').trigger('click')
+    expect(wrapper.findAll('tbody tr')).toHaveLength(1)
   })
 
   it('has the filter checkboxes and the import/export buttons of the old list', async () => {
@@ -153,17 +187,17 @@ describe('ArtikelenView', () => {
   })
 
   it('asks the server for concepts only with "Alleen concepten"', async () => {
-    const { wrapper, calls } = await mountWith({ 'GET /api/articles?concept=1&page=1&per_page=50': [200, page([summary()])] })
+    const { wrapper, calls } = await mountWith({ 'GET /api/articles?concept=1&page=1&per_page=25': [200, page([summary()])] })
     await wrapper.findAll('.art-filters label.chk input')[3]?.setValue(true)
     await flushPromises()
-    expect(calls).toContain('GET /api/articles?concept=1&page=1&per_page=50')
+    expect(calls).toContain('GET /api/articles?concept=1&page=1&per_page=25')
   })
 
   it('asks the server for archived articles too with "Inclusief gearchiveerd"', async () => {
-    const { wrapper, calls } = await mountWith({ 'GET /api/articles?status=alle&page=1&per_page=50': [200, page([summary({ archived: true })])] })
+    const { wrapper, calls } = await mountWith({ 'GET /api/articles?status=alle&page=1&per_page=25': [200, page([summary({ archived: true })])] })
     await wrapper.findAll('.art-filters label.chk input')[4]?.setValue(true)
     await flushPromises()
-    expect(calls).toContain('GET /api/articles?status=alle&page=1&per_page=50')
+    expect(calls).toContain('GET /api/articles?status=alle&page=1&per_page=25')
     expect(wrapper.findAll('tbody tr')[0]?.text()).toContain('Gearchiveerd')
   })
 
