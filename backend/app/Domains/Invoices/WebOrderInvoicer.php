@@ -64,7 +64,11 @@ final class WebOrderInvoicer
                 return $order->paid_at === null ? $final : $this->lifecycle->setPaid($final, true, $order->paid_at, null, via: 'webshop');
             });
             // Mailed right away when the invoicing setting "automatisch versturen" is on (TAK-0045); a draft is never sent.
-            $this->sender->autoSend($made, null);
+            try {
+                $this->sender->autoSend($made, null);
+            } catch (Throwable $error) {
+                Log::warning('Factuur van webshopbestelling niet verstuurd', ['order' => $order->number, 'error' => $error->getMessage()]);
+            }
 
             return $made;
         } catch (UniqueConstraintViolationException) {
