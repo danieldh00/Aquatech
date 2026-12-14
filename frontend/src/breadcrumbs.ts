@@ -62,7 +62,7 @@ export function crumbsFor(
   }
   crumbs.push({ label: item.title ?? item.label, to: rest.length ? item.to : undefined })
   if (rest.length) {
-    crumbs.push({ label: record ?? (hasParams ? 'Details' : humanize(rest.at(-1) ?? '')) })
+    crumbs.push({ label: record ?? (hasParams ? 'Details' : humanize(rest[rest.length - 1] ?? '')) })
   }
   return crumbs
 }
