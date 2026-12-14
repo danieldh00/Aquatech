@@ -111,7 +111,7 @@ final class OrderBackorders
         foreach ($orders as $order) {
             array_push($allLines, ...$order->lines->all());
         }
-        $shipped = Shipments::shippedPerLine(array_values(array_map(static fn (WebOrderLine $line): string => $line->id, $allLines)));
+        $shipped = Shipments::shippedPerLine(array_map(static fn (WebOrderLine $line): string => $line->id, $allLines));
         $expected = $this->expectedDates($allLines, $shipped, true);
         $data = [];
         foreach ($orders as $order) {
